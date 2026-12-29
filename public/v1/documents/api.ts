@@ -591,7 +591,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
     await ensureDefaultDocumentAssets(orgId);
     const query = asObject(request.query);
-    const { workflowLibrary } = await import("./workflows/library.js");
+    const { workflowLibrary, callScriptStarts } = await import("./workflows/library.js");
+    if (cleanText(query.starts) === "1") return { ok: true, starts: callScriptStarts() };
     return { ok: true, workflows: await workflowLibrary(ctx, { archived: cleanText(query.archived) === "1", departmentId: cleanText(query.department_id) }) };
   });
 

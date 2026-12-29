@@ -7,7 +7,10 @@
  *   Map      every step, branch and outcome (doc-workflow/workflow-map.js, the one map there is).
  *   Preview  the workflow played from its start; nothing is saved.
  *
- *   FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, testDraft, embedded, onSave, onChange })  -> { save, publish, destroy, definition, dirty }
+ * A call script and a document's workflow are edited here too: doc-workflow/firstmate-workflow-editor.js reads them as a flow,
+ * writes the flow back, and says what is its own in `host` (its name and buttons, its kinds and their settings, its preview).
+ *
+ *   FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, testDraft, embedded, host, onSave, onChange })  -> { save, publish, destroy, definition, dirty }
  *   FirstMateFlowEditor.workspace(host, { flowId, back })   the same with the shared assistant beside it, where it has one
  *   FirstMateFlowEditor.open(flowId, { readOnly, onSave, onClose })                  the workspace in a window of its own
  *   FirstMateFlowEditor.edit(flowId, ...)   whichever editor a flow has: a compiled call script opens its script
@@ -136,6 +139,7 @@
 html[data-fm-theme="dark"] .fme .fme-panel-head input.fme-title:not(:hover,:focus){background-color:transparent!important;border-color:transparent!important}
 html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select){background-color:#fff!important;color:#101828!important;border-color:#d0d5dd!important}
 /* Less room: the page keeps it, and what is being changed comes up from below. */
+.fme-panel.is-wide{width:min(440px,46%)}
 .fme.is-narrow .fme-panel{position:absolute;left:0;right:0;bottom:0;z-index:8;width:auto;max-height:min(74%,560px);border-radius:18px 18px 12px 12px;box-shadow:0 -12px 40px rgba(16,24,40,.22)}
 .fme.is-narrow .fme-canvas{padding:4px 4px 14px}.fme.is-narrow .fme-screen{padding:14px 14px 16px}
 @media (pointer:coarse){.fme-btn.icon{width:36px;height:36px}.fme-panel :is(input[type=text],input[type=number],textarea,select){font-size:16px}}
@@ -223,6 +227,8 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
 
   function mount(el, options = {}){
     ensureStyles();
+    /** What another kind of workflow brings of its own (firstmate-workflow-editor.js); {} for a flow. */
+    const H = options.host || {};
     const readOnly = !!options.readOnly, embedded = !!options.embedded, dis = readOnly ? 'disabled' : '';
     // What is saved: a flow, or (a setup's draft that says so) the first change of a new one. A bare definition is its host's.
     const keeps = () => !readOnly && (!!flowId || !options.definition || options.autosaveDraft === true);
@@ -230,6 +236,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     let stepId = '', picked = '', moreOpen = false, aside = '', sheetOpen = false, view = readOnly ? 'map' : 'edit', narrow = false;
     let issues = [], actions = [], flows = [], kinds = [], styles = [], widgets = null, serverFit = null, publishing = false;
     let last = '', undone = [], redone = [], typing = { path: '', at: 0 };
+    let told = { turn: '', after: '' };
     let head = null, saver = null, map = null, player = null, canvas = null, watch = null, shown = null;
     // Whether what is selected has its settings open beside it. They stay open from one line to the next, until closed.
     let settingsOpen = false;
@@ -242,10 +249,10 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     if (embedded) box.dataset.embedded = '';
 
     const kindInfo = (kind) => kinds.find((entry) => entry.kind === kind) || null;
-    const nameOf = (kind) => blockName(kind, flow?.kind) || kindInfo(kind)?.title || kind;
-    const iconOf = (block) => block.kind === 'action' ? ACTION_ICONS[block.automation] || BLOCK_ICONS.action : BLOCK_ICONS[block.kind] || K?.icon(block.kind) || 'fa-square';
+    const nameOf = (kind) => H.nameOf?.(kind) || blockName(kind, flow?.kind) || kindInfo(kind)?.title || kind;
+    const iconOf = (block) => H.iconOf?.(block) || (block.kind === 'action' ? ACTION_ICONS[block.automation] || BLOCK_ICONS.action : BLOCK_ICONS[block.kind] || K?.icon(block.kind) || 'fa-square');
     /** Where a block needs more than the style offers: the server's word from the last save, otherwise worked out here the same way. */
-    const fitList = () => !K || !styles.length ? [] : serverFit || K.fit(flow, styles, kinds);
+    const fitList = () => !K || !styles.length || options.host ? [] : serverFit || K.fit(flow, styles, kinds);
     const fitAt = (path) => fitList().filter((issue) => issue.path === path);
     const stepIndex = (id) => flow.steps.findIndex((step) => step.id === id);
     const stepOf = (id) => flow.steps.find((step) => step.id === id);
@@ -253,7 +260,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     const issueAt = (path) => issues.filter((issue) => issue.path === path);
     const issuesUnder = (prefix) => issues.filter((issue) => issue.path === prefix || issue.path.startsWith(`${prefix}.`));
     const issueHtml = (path) => issueAt(path).map((issue) => `<span class="fme-issue" role="alert" data-issue="${esc(path)}">${esc(issue.message)}</span>`).join('');
-    const graph = () => root.FMWorkflowGraph.of(flow, { text: (key, words, values) => key === 'page_n' ? L('step_n', 'Step {n}', values) : L(`map_${key}`, words, values), icon: (kind, block) => iconOf(block || { kind }), line: summaryLine });
+    const graph = () => root.FMWorkflowGraph.of(flow, { text: (key, words, values) => key === 'page_n' ? L('step_n', 'Step {n}', values) : L(`map_${key}`, words, values), icon: (kind, block) => iconOf(block || { kind }), line: summaryLine, ...(H.outcomes === false ? { outcomes: false } : {}) });
     const inPlayer = () => K && styles.length ? K.presentationOf(flow, styles) : { id: flow.style?.id, params: flow.style?.params || {} };
 
     // ── Loading ──
@@ -352,7 +359,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     function afterChange(){
       options.onChange?.(clone(flow));
       if (keeps()) saver.touch(); else tell();
-      const mark = head?.element.querySelector('.efr-icon'); if (mark) { mark.className = `fas ${flow.icon || 'fa-diagram-project'} efr-icon`; }
+      const mark = H.icon ? null : head?.element.querySelector('.efr-icon'); if (mark) { mark.className = `fas ${flow.icon || 'fa-diagram-project'} efr-icon`; }
       canvas?.refresh();
     }
     function restore(json){
@@ -371,7 +378,10 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const before = JSON.parse(last), was = new Map(before.steps.map((row) => [row.id, row]));
       const touched = next.steps.find((row) => JSON.stringify(row) !== JSON.stringify(was.get(row.id)));
       const block = touched?.blocks.find((entry) => JSON.stringify(entry) !== JSON.stringify(was.get(touched.id)?.blocks?.find((old) => old.id === entry.id)));
-      undone.push({ was: last, stepId }); redone = [];
+      // All the assistant saves for one request is one step to undo.
+      const turn = EF.turn?.() || '';
+      if (!(turn && told.turn === turn && told.after === last)) undone.push({ was: last, stepId });
+      redone = []; told = { turn, after: json };
       if (touched) { stepId = touched.id; picked = block?.id || ''; }
       flow = next; last = json; typing = { path: '', at: 0 }; serverFit = null; issues = [];
       if (!stepOf(stepId)) stepId = flow.steps[0].id;
@@ -382,19 +392,19 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     // ── Drawing ──
     const button = (id, icon, label, attrs = '') => `<button type="button" class="efr-btn is-icon" ${attrs} title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
     function build(){
-      box.innerHTML = `<div data-row></div><div data-banner></div><div class="fme-body"><div class="fme-stage"></div><aside class="fme-panel" hidden aria-label="${esc(L('settings_of', 'What is selected'))}"></aside></div>`;
+      box.innerHTML = `<div data-row></div><div data-banner></div><div class="fme-body efr-under"><div class="fme-stage"></div><aside class="fme-panel" hidden aria-label="${esc(L('settings_of', 'What is selected'))}"></aside></div>`;
       const MODES = [...(readOnly ? [] : [{ id: 'edit', label: L('view_edit', 'Edit'), icon: 'fa-pen' }]), { id: 'map', label: L('view_map', 'Map'), icon: 'fa-diagram-project' }, { id: 'preview', label: L('view_preview', 'Preview'), icon: 'fa-play' }];
       const own = !embedded && !options.testDraft && !readOnly;
       head = EF.head({
-        source, icon: flow.icon || 'fa-diagram-project', start: options.frame?.start, title: options.frame?.title, onHead: options.frame?.onHead, untitled: L('new_flow', 'New workflow'), nameLabel: L('flow_name', 'Workflow name'),
-        actions: () => own ? [{ id: 'publish', label: publishing ? L('publishing', 'Publishing…') : L('publish', 'Publish'), icon: 'fa-upload', primary: true, busy: publishing, disabled: publishing || (!!published && published === version && !saver.dirty && saver.state === 'saved'), run: () => void save({ publish: true }) }] : [],
-        ...(readOnly ? {} : { menu: () => [{ label: L('flow_settings', 'Settings'), icon: 'fa-sliders', run: () => showAside('settings') }, ...(styles.length ? [{ label: L('style', 'Style'), icon: 'fa-palette', run: () => showAside('style') }] : [])] })
+        source: H.source || source, icon: H.icon || flow.icon || 'fa-diagram-project', start: options.frame?.start, title: options.frame?.title, onHead: options.frame?.onHead, untitled: H.untitled || L('new_flow', 'New workflow'), nameLabel: L('flow_name', 'Workflow name'),
+        actions: H.actions || (() => own ? [{ id: 'publish', label: publishing ? L('publishing', 'Publishing…') : L('publish', 'Publish'), icon: 'fa-upload', primary: true, busy: publishing, disabled: publishing || (!!published && published === version && !saver.dirty && saver.state === 'saved'), run: () => void save({ publish: true }) }] : []),
+        ...(readOnly ? {} : { menu: H.menu ? () => H.menu(showAside) : () => [{ label: L('flow_settings', 'Settings'), icon: 'fa-sliders', run: () => showAside('settings') }, ...(styles.length ? [{ label: L('style', 'Style'), icon: 'fa-palette', run: () => showAside('style') }] : [])] })
       });
       const row = options.toolbarHost || box.querySelector('[data-row]');
       const bar = head.row(row, { modes: MODES, mode: () => view, onMode: (id) => setView(id),
         tools: readOnly ? undefined : (host) => host.insertAdjacentHTML('beforeend', `<button type="button" class="efr-btn is-icon" data-fme-layout aria-haspopup="true" title="${esc(L('layout', 'Layout'))}" aria-label="${esc(L('layout', 'Layout'))}"><i class="fas fa-table-columns" aria-hidden="true"></i></button>${button('undo', 'fa-rotate-left', L('undo', 'Undo'), 'data-fme-undo disabled')}${button('redo', 'fa-rotate-right', L('redo', 'Redo'), 'data-fme-redo disabled')}`) });
       bar.classList.add('fme-toolbar'); if (embedded) bar.dataset.embedded = '';
-      bar.addEventListener('click', (event) => { const layouts = event.target.closest('[data-fme-layout]'); if (layouts) root.FirstMateWorkflowCanvas.layoutPicker(layouts, { value: layoutId(), ids: ['cards', 'pages', 'long', 'focus', ...(flow.kind === 'call' ? [] : ['wizard', 'stepper', 'closeout'])], onPick: setLayout }); else if (event.target.closest('[data-fme-undo]')) undo(); else if (event.target.closest('[data-fme-redo]')) redo(); });
+      bar.addEventListener('click', (event) => { const layouts = event.target.closest('[data-fme-layout]'); if (layouts) root.FirstMateWorkflowCanvas.layoutPicker(layouts, { value: layoutId(), ids: ['cards', 'pages', 'long', 'focus', ...(flow.kind === 'workflow' ? ['wizard', 'stepper', 'closeout'] : [])], onPick: setLayout }); else if (event.target.closest('[data-fme-undo]')) undo(); else if (event.target.closest('[data-fme-redo]')) redo(); });
       const wide = () => { const now = box.clientWidth > 0 && box.clientWidth < 760; if (now === narrow) return; narrow = now; box.classList.toggle('is-narrow', narrow); sheetOpen = false; settingsOpen = false; renderPanel({ still: true }); };
       watch = root.ResizeObserver ? new ResizeObserver(wide) : null;
       watch?.observe(box); wide();
@@ -441,12 +451,14 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         return;
       }
       if (view === 'edit') { mountCanvas(el_); return; }
+      if (H.preview) { el_.innerHTML = '<div class="fme-play"></div>'; playAll(); return; }
       if (['stage', 'rail'].includes(inPlayer().id)) { el_.innerHTML = `<div class="fme-play ${inPlayer().id === 'rail' ? 'is-window' : ''}"></div>`; playAll(); return; }
       const wideOf = K ? K.sheetWidth(styles.find((entry) => entry.id === inPlayer().id), inPlayer().params) : 560;
       el_.innerHTML = `<div class="fme-canvas"><div class="fme-paper" style="--fme-paper:${Math.min(Number(wideOf) || 560, 960)}px"></div></div>`;
       playAll();
     }
     function playAll(){
+      if (H.preview) { const place = shown.querySelector('.fme-play'); player?.destroy?.(); place.innerHTML = '<div style="height:100%"></div>'; player = H.preview(place.firstElementChild, clone(flow), () => { if (alive && view === 'preview') playAll(); }); return; }
       const chosen = inPlayer(), staged = ['stage', 'rail'].includes(chosen.id);
       const play = shown.querySelector('.fme-play');
       if (staged !== !!play || (play && play.classList.contains('is-window') !== (chosen.id === 'rail'))) { showView(); return; }
@@ -459,17 +471,21 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
 
     // ── The canvas: this flow as its lines ──
     const fresh = new Set(), keysNow = () => [...allKeys(flow)];
+    /** What may be filled in, by its path: { path: name }. A flow's own words are the kit's. */
+    const names = () => H.values ? new Map(H.values(flow).flatMap((group) => group.items.map((item) => [item.expr, item.title]))) : null;
     const LIGHT = { action: 1, contact: 1, project: 1, buttons: 1, check: 1 };
     /** Typed or drawn words back to what is stored: a pill is its template, and a typed [first name] becomes one. */
     function readWords(node){
       let out = '';
       const walk = (parent) => { for (const child of parent.childNodes) { if (child.nodeType === 3) out += child.nodeValue; else if (child.nodeType === 1) { if (child.dataset?.tpl) out += child.dataset.tpl; else if (child.tagName === 'BR') out += '\n'; else { if (/^(DIV|P)$/.test(child.tagName) && out && !out.endsWith('\n')) out += '\n'; walk(child); } } } };
       walk(node); out = out.replace(/\u00a0/g, ' ').replace(/\n$/, '');
-      return K ? K.templated(out, keysNow()) : out;
+      return K ? K.templated(out, H.values ? [] : keysNow(), names()) : out;
     }
-    const onlyWhen = (block) => { const rule = block.when && Object.keys(block.when).length ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null; return !block.when || !Object.keys(block.when).length ? '' : L('only_when_said', 'Only when {rule}', { rule: rule ? root.FMWorkflowMap.ruleWords(graph(), { kind: 'rule', rule }) : L('a_rule', 'its rule says so') }); };
+    const onlyWhen = (block) => { if (block.when_expr) return L('only_when_said', 'Only when {rule}', { rule: L('a_rule', 'its rule says so') }); const rule = block.when && Object.keys(block.when).length ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null; return !block.when || !Object.keys(block.when).length ? '' : L('only_when_said', 'Only when {rule}', { rule: rule ? root.FMWorkflowMap.ruleWords(graph(), { kind: 'rule', rule }) : L('a_rule', 'its rule says so') }); };
     function lineOf(block, path){
-      const base = { id: block.id, kind: block.kind, bad: issuesUnder(path).length > 0 || undefined, badge: onlyWhen(block) || undefined };
+      const own = H.lineOf?.(block);
+      const base = { id: block.id, kind: block.kind, bad: issuesUnder(path).length > 0 || undefined, badge: onlyWhen(block) || undefined, ...(own || {}) };
+      if (own) return base;
       switch (block.kind) {
         case 'say': return !clean(block.text) && !clean(block.image) && block.heading ? { ...base, kind: 'heading', text: block.heading } : !clean(block.text) && !block.heading && (block.image || fresh.has(block.id)) ? { ...base, kind: 'image', src: block.image || '' } : { ...base, text: block.text, heading: block.heading || '', src: block.image || '' };
         case 'note': return { ...base, text: block.text };
@@ -480,18 +496,18 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       }
     }
     const chipNote = (block) => block.kind === 'action' ? words(block.preview || block.input?.text || block.input?.body || '').slice(0, 220) : block.kind === 'contact' || block.kind === 'project' ? answerList().filter((answer) => Object.values(block.from || {}).includes(answer.key)).map((answer) => answer.label).join(', ') : '';
-    const quickKinds = () => [{ kind: 'say', label: flow.kind === 'call' ? L('q_line', 'Line') : L('q_text', 'Text'), icon: 'fa-comment' }, { kind: 'note', label: L('block_note', 'Note'), icon: 'fa-circle-info' }, { kind: 'ask', label: L('block_ask', 'Question'), icon: 'fa-circle-question' }, { kind: 'choice', label: L('q_fork', 'Fork'), icon: 'fa-code-branch' }, { kind: 'action', label: L('block_action', 'Action'), icon: 'fa-bolt' }, { kind: 'widget', label: L('q_widget', 'Widget'), icon: 'fa-puzzle-piece' }]
+    const quickKinds = (id) => H.quick ? H.quick(stepOf(id)) : [{ kind: 'say', label: flow.kind === 'call' ? L('q_line', 'Line') : L('q_text', 'Text'), icon: 'fa-comment' }, { kind: 'note', label: L('block_note', 'Note'), icon: 'fa-circle-info' }, { kind: 'ask', label: L('block_ask', 'Question'), icon: 'fa-circle-question' }, { kind: 'choice', label: L('q_fork', 'Fork'), icon: 'fa-code-branch' }, { kind: 'action', label: L('block_action', 'Action'), icon: 'fa-bolt' }, { kind: 'widget', label: L('q_widget', 'Widget'), icon: 'fa-puzzle-piece' }]
       .filter((entry) => !kinds.length || kindInfo(entry.kind));
     /** A kind with a renderer of its own is drawn by it, as it will be when it plays. */
     function drawReal(line, slot){
-      let handles = [], gone = false; const block = clone(line.block), F = root.FirstMateFlows;
-      slot.classList.add('fmf'); slot.dataset.style = 'stage'; slot.dataset.kind = flow.kind;
-      const failed = () => { slot.innerHTML = `<div class="wfc-chip"><i class="fas ${iconOf(block)}" aria-hidden="true"></i><span>${esc(summaryLine(block))}${block.kind === 'widget' && block.widget ? `<small>${esc(L('widget_live', 'Shows the real thing when it plays.'))}</small>` : ''}</span></div>`; };
+      let handles = [], gone = false; const block = H.real?.(line.block) || clone(line.block), F = root.FirstMateFlows;
+      slot.classList.add('fmf', 'fmdw-vars'); slot.dataset.style = 'stage'; slot.dataset.kind = flow.kind; slot.inert = true;
+      const failed = () => { slot.innerHTML = `<div class="wfc-chip"><i class="fas ${iconOf(line.block)}" aria-hidden="true"></i><span>${esc(summaryLine(line.block))}${line.about ? `<small>${esc(line.about)}</small>` : ''}${block.kind === 'widget' && block.widget ? `<small>${esc(L('widget_live', 'Shows the real thing when it plays.'))}</small>` : ''}</span></div>`; };
       if (block.kind === 'widget' && !widgets && K) K.widgetCatalog().then((list) => { widgets = list; if (!gone && slot.querySelector('.wfc-chip')) failed(); });
-      const context = (one) => ({ block: one, value: undefined, answers: {}, preview: true, kind: flow.kind, surface: 'preview', audience: flow.audience || 'staff', context: { contact: null, project: null, run: null, flow }, orgId: orgId(), L: F.util.L, esc, soleChoice: false,
+      const context = (one) => ({ block: one, value: undefined, answers: {}, preview: true, kind: flow.kind, surface: 'preview', audience: flow.audience || 'staff', context: { contact: null, project: null, run: null, flow }, orgId: orgId(), L: F.util.L, esc, soleChoice: false, ...(H.context || {}),
         change(){}, advance(){}, live: () => ({}), footerAction(){}, run(){}, prompt: () => Promise.resolve(''), jump(){}, marker: () => '', busy: () => false, mount: (child, holder) => put(child, holder) });
       const put = (one, holder) => { const box_ = document.createElement('div'); box_.className = 'fmf-b'; holder.append(box_); const renderer = F.blockRenderer(one.kind); if (renderer) handles.push(renderer.mount(box_, context(one)) || null); };
-      Promise.resolve(F?.prepareStep?.({ blocks: [block] })).then(() => { if (gone) return; if (!F?.blockRenderer(block.kind) || (block.kind === 'widget' && !block.widget)) failed(); else { put(block, slot); const look = () => { if (!gone && !slot.querySelector('.wfc-chip') && (!slot.offsetHeight || slot.querySelector('.fmf-widget-missing'))) failed(); }; look(); setTimeout(look, 1500); } }).catch(failed);
+      Promise.resolve(F?.prepareStep?.({ blocks: [block] })).then(() => { if (gone) return; if (!F?.blockRenderer(block.kind) || (block.kind === 'widget' && !block.widget)) failed(); else { put(block, slot); const look = (late) => { if (!gone && !slot.querySelector('.wfc-chip') && ((late && slot.offsetHeight < 12) || slot.querySelector('.fmf-widget-missing'))) failed(); }; look(false); setTimeout(look, 1500, true); } }).catch(failed);
       return () => { gone = true; handles.forEach((handle) => { try { handle?.destroy?.(); } catch { /* it is going anyway */ } }); handles = []; };
     }
     const blockAt = (id, line) => { const s = stepIndex(id), b = flow.steps[s]?.blocks.findIndex((block) => block.id === line) ?? -1; return { s, b, row: flow.steps[s], block: flow.steps[s]?.blocks[b], at: `steps.${s}.blocks.${b}` }; };
@@ -500,7 +516,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const go = (target) => { graph().connect(id, exitId, target); canvas.choose(id, exitId); changed(); renderPanel(); };
       const ends = (outcome) => { if (exitId !== 'next') return go({ outcome }); const row = stepOf(id), made = addBlock(id, 'outcome'); row.blocks.find((block) => block.id === made).outcome = outcome; graph().connect(id, 'next', { end: true }); changed(); };
       EF.menu(anchor, [...flow.steps.filter((row) => row.id !== id).map((row) => ({ label: row.title || L('step_n', 'Step {n}', { n: stepIndex(row.id) + 1 }), icon: 'fa-arrow-right', run: () => go({ step: row.id }) })), { label: L('new_step_option', '+ A new step').replace(/^\+\s*/, ''), icon: 'fa-plus', run: () => canvas.addStep(id, exitId) }, '-',
-        ...flow.outcomes.map((outcome) => ({ label: outcome.label || outcome.id, icon: 'fa-flag-checkered', run: () => ends(outcome.id) })), { label: L('new_outcome_option', '+ A new outcome').replace(/^\+\s*/, ''), icon: 'fa-flag', run: () => { const made = addOutcome(); ends(made.id); showAside(`outcome:${made.id}`); } },
+        ...(H.outcomes === false ? [] : [...flow.outcomes.map((outcome) => ({ label: outcome.label || outcome.id, icon: 'fa-flag-checkered', run: () => ends(outcome.id) })), { label: L('new_outcome_option', '+ A new outcome').replace(/^\+\s*/, ''), icon: 'fa-flag', run: () => { const made = addOutcome(); ends(made.id); showAside(`outcome:${made.id}`); } }]),
         ...(exitId.startsWith('option:') ? [{ label: L('goes_next', 'Carry on (after this step)'), icon: 'fa-arrow-down', run: () => go({}) }] : [{ label: L('ends_here', 'End here'), icon: 'fa-stop', run: () => go({ end: true }) }])]);
     }
     function lineMenu(anchor, id, line){
@@ -518,7 +534,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     /** A picture from this computer, kept with the organization's files. */
     async function pickPicture(id){
       const at = flow.steps.flatMap((row) => row.blocks).find((block) => block.id === id); if (!at || readOnly) return;
-      const url = await (options.pickImage ? options.pickImage() : choosePicture()).catch((error) => { toast(clean(error?.message) || L('picture_failed', 'That picture could not be added.'), 'error'); return ''; });
+      const url = await (H.pickImage ? H.pickImage() : choosePicture()).catch((error) => { toast(clean(error?.message) || L('picture_failed', 'That picture could not be added.'), 'error'); return ''; });
       if (!url || !alive) return;
       const now = flow.steps.flatMap((row) => row.blocks).find((block) => block.id === id); if (!now) return;
       now.image = url; fresh.delete(id); changed(); renderPanel();
@@ -528,7 +544,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         readOnly, kind: () => flow.kind, graph, ruleWords: (exit) => root.FMWorkflowMap.ruleWords(graph(), exit), bad: (id) => issuesUnder(`steps.${stepIndex(id)}`).length > 0,
         lines: (id) => { const s = stepIndex(id); return (flow.steps[s]?.blocks || []).map((block, b) => lineOf(block, `steps.${s}.blocks.${b}`)); },
         draw: (_id, line, slot) => drawReal(line, slot),
-        html: (value) => K ? K.pills(value, 'wfc-tok') : esc(value), read: readWords, quick: quickKinds,
+        html: (value) => K ? K.pills(value, 'wfc-tok', names()) : esc(value), read: readWords, quick: quickKinds,
         write(id, line, field, value){
           const { s, block, at } = blockAt(id, line);
           if (!line) { flow.steps[s].title = value.trim(); clearIssues(`steps.${s}.title`); return changed(`steps.${s}.title`); }
@@ -549,7 +565,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         addAnswer(id, line){ const { block } = blockAt(id, line), n = block.options.length + 1; block.options.push({ id: uniqueId('option', new Set(block.options.map((option) => option.id))), label: L('option_n', 'Option {n}', { n }) }); changed(); return n - 1; },
         addStep(id, exitId){ const made = graph().addStep(id, { title: L('new_step', 'New step'), exitId }), key = typeof made === 'string' ? made : made?.id; stepId = key; changed(); return key; },
         menu: lineMenu, target: targetMenu, openOutcome: (id) => showAside(`outcome:${id}`),
-        values: (anchor, insert) => EF.menu(anchor, [...new Set(K ? K.words(keysNow()) : keysNow())].map((word) => ({ label: word.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), icon: 'fa-user-tag', run: () => insert(K ? K.templated(`[${word}]`, keysNow()) : `{{answers.${word}}}`) }))),
+        values: (anchor, insert) => H.values ? valuesMenu(anchor, (item) => insert(`{{${item.expr}}}`)) : EF.menu(anchor, [...new Set(K ? K.words(keysNow()) : keysNow())].map((word) => ({ label: word.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), icon: 'fa-user-tag', run: () => insert(K ? K.templated(`[${word}]`, keysNow()) : `{{answers.${word}}}`) }))),
         onPick(id, line, { settings, added } = {}){
           stepId = id; picked = line; const kind = blockAt(id, line).block?.kind;
           // A line that is more than words says the rest in its settings.
@@ -564,6 +580,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     // ── The panel ──
     /** What the panel is about: a step, what an outcome does, the workflow's settings, its style; '' is no panel. */
     const subject = () => aside || (view === 'edit' && settingsOpen ? 'step' : '');
+    const panelOf = (id) => (H.panels || []).find((entry) => `panel:${entry.id}` === id);
     function showAside(id){ aside = aside === id ? '' : id; if (narrow) sheetOpen = !!aside; renderPanel(); }
     function closePanel(){ if (aside) aside = ''; else settingsOpen = false; sheetOpen = false; renderPanel(); }
     function renderPanel({ still = false } = {}){
@@ -581,11 +598,13 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const active = document.activeElement, focus = panel.contains(active) ? active.dataset.path : '', caret = focus && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
       const body = panel.querySelector('.fme-panel-body'), same = was === about && panel.dataset.step === stepId, scroll = same ? body?.scrollTop || 0 : 0;
       moreOpen = same && !!panel.querySelector('.fme-more[open]');
-      const { title, html } = about === 'settings' ? { title: headTitle(L('flow_settings', 'Settings')), html: settingsHtml() } : about === 'style' ? { title: headTitle(L('style', 'Style')), html: K.styleFormHtml(flow, styles, kinds, { readOnly }).replace('data-style-id', 'data-style-id data-style-form') } : about.startsWith('outcome:') ? outcomePanel(about.slice(8)) : stepPanel();
-      panel.dataset.about = about; panel.dataset.step = stepId;
+      const { title, html } = about === 'settings' ? { title: headTitle(L('flow_settings', 'Settings')), html: settingsHtml() } : about === 'style' ? { title: headTitle(L('style', 'Style')), html: K.styleFormHtml(flow, styles, kinds, { readOnly }).replace('data-style-id', 'data-style-id data-style-form') } : about.startsWith('outcome:') ? outcomePanel(about.slice(8)) : about.startsWith('panel:') ? { title: headTitle(panelOf(about)?.label || ''), html: '<div data-host-panel style="display:contents"></div>' } : stepPanel();
+      if (about.startsWith('panel:') && was === about && !panel.hidden) return;
+      panel.dataset.about = about; panel.dataset.step = stepId; panel.classList.toggle('is-wide', !!panelOf(about)?.wide);
       panel.innerHTML = `<div class="fme-panel-head">${title}${true ? `<button type="button" class="fme-btn ghost icon" data-panel-close title="${esc(L('close', 'Close'))}" aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div><div class="fme-panel-body" ${about === 'style' ? 'data-style-form' : ''}>${html}</div>`;
       panel.querySelector('.fme-panel-body').scrollTop = scroll;
       if (focus) { const again = panel.querySelector(`[data-path="${CSS.escape(focus)}"]`); again?.focus?.({ preventScroll: true }); if (caret && again?.setSelectionRange) try { again.setSelectionRange(...caret); } catch { /* a number has no caret */ } }
+      const own = panel.querySelector('[data-host-panel]'); if (own) panelOf(about)?.render(own);
       placeIssues();
       if (panel.hidden) {
         panel.hidden = false;
@@ -607,7 +626,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const title = `<input class="fme-title" type="text" data-path="steps.${index}.title" value="${esc(row.title)}" placeholder="${esc(L('step_n', 'Step {n}', { n: index + 1 }))}" aria-label="${esc(L('step_title', 'Step name'))}" ${dis}><button type="button" class="fme-btn ghost icon bad" data-step-remove data-edit-only title="${esc(L('remove_step', 'Remove this step'))}" aria-label="${esc(L('remove_step', 'Remove this step'))}" ${flow.steps.length < 2 ? 'disabled' : ''}><i class="fas fa-trash-can" aria-hidden="true"></i></button>`;
       const b = row.blocks.findIndex((block) => block.id === picked);
       if (b >= 0) return { title: `<i class="fas ${iconOf(row.blocks[b])}" aria-hidden="true" style="color:var(--primary-readable,#2563eb);width:18px;text-align:center"></i>${headTitle(nameOf(row.blocks[b].kind))}`, html: `<div class="fme-one" style="display:contents">${blockEditor(row, index, row.blocks[b], b)}</div>` };
-      return { title, html: `<label class="fme-f"><span>${esc(L('subtitle', 'A line under its name'))}</span><input type="text" data-path="steps.${index}.subtitle" data-optional value="${esc(row.subtitle || '')}" ${dis}></label>${goesHtml(row, index)}` };
+      return { title, html: `<label class="fme-f"><span>${esc(L('subtitle', 'A line under its name'))}</span><input type="text" data-path="steps.${index}.subtitle" data-optional value="${esc(row.subtitle || '')}" ${dis}></label>${H.stepForm?.(row, `steps.${index}`, form) || ''}${goesHtml(row, index)}${index || row.when || row.when_expr ? whenHtml(row, `steps.${index}`) : ''}` };
     }
     /** Where the step goes on to. An answer's way is set on the answer; making a new branch is the map's. */
     function goesHtml(row, index){
@@ -648,22 +667,26 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     function targetOptions(current, { allowNext = false, allowOutcomes = false, endLabel } = {}){
       return `${allowNext ? `<option value="" ${!current ? 'selected' : ''}>${esc(L('goes_next', 'Carry on (after this step)'))}</option>` : `<option value="" ${!current ? 'selected' : ''}>${esc(endLabel || L('ends_here', 'End here'))}</option>`}
         <optgroup label="${esc(L('steps', 'Steps'))}">${flow.steps.map((step) => `<option value="step:${esc(step.id)}" ${current === `step:${step.id}` ? 'selected' : ''}>${esc(step.title || step.id)}</option>`).join('')}<option value="new-step">${esc(L('new_step_option', '+ A new step'))}</option></optgroup>
-        ${allowOutcomes ? `<optgroup label="${esc(L('outcomes', 'Outcomes'))}">${flow.outcomes.map((outcome) => `<option value="outcome:${esc(outcome.id)}" ${current === `outcome:${outcome.id}` ? 'selected' : ''}>${esc(outcome.label || outcome.id)}</option>`).join('')}<option value="new-outcome">${esc(L('new_outcome_option', '+ A new outcome'))}</option></optgroup>` : ''}`;
+        ${allowOutcomes && H.outcomes !== false ? `<optgroup label="${esc(L('outcomes', 'Outcomes'))}">${flow.outcomes.map((outcome) => `<option value="outcome:${esc(outcome.id)}" ${current === `outcome:${outcome.id}` ? 'selected' : ''}>${esc(outcome.label || outcome.id)}</option>`).join('')}<option value="new-outcome">${esc(L('new_outcome_option', '+ A new outcome'))}</option></optgroup>` : ''}`;
     }
 
     /** Words to put in what is written: [first name], [company name], the answers so far. Saved as {{templates}}. */
     const templateChips = (path) => readOnly ? '' : `<button type="button" class="fme-btn small ghost fme-insert" data-insert-into="${esc(path)}" data-edit-only aria-haspopup="menu"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('insert_word', 'Insert'))}</button>`;
+    /** The host's values, a group at a time. */
+    const valuesMenu = (anchor, pick) => EF.menu(anchor, H.values(flow).filter((group) => group.items.length).flatMap((group, at) => [...(at ? ['-'] : []), ...group.items.map((item) => ({ label: item.title, icon: group.icon || 'fa-user-tag', run: () => pick(item) }))]));
     function insertMenu(anchor){
+      if (H.values) return void valuesMenu(anchor, (item) => putWord(anchor.dataset.insertInto, item.title));
       const list = [...new Set(K ? K.words([...allKeys(flow)]) : allKeys(flow))], path = anchor.dataset.insertInto;
-      EF.menu(anchor, list.map((word) => ({ label: word.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), icon: 'fa-user-tag', run: () => {
+      EF.menu(anchor, list.map((word) => ({ label: word.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), icon: 'fa-user-tag', run: () => putWord(path, word) })));
+    }
+    function putWord(path, word){
         const field = box.querySelector(`[data-path="${CSS.escape(path)}"]`); if (!field) return;
         const start = field.selectionStart ?? field.value.length, end = field.selectionEnd ?? field.value.length, put = `[${word}]`;
         field.value = `${field.value.slice(0, start)}${put}${field.value.slice(end)}`;
         field.focus({ preventScroll: true }); field.selectionStart = field.selectionEnd = start + put.length;
         field.dispatchEvent(new Event('input', { bubbles: true }));
-      } })));
     }
-    const words = (value) => K ? K.friendly(value) : String(value ?? '');
+    const words = (value) => K ? K.friendly(value, names()) : String(value ?? '');
 
     const actionTitle = (id) => actions.find((action) => action.id === id)?.title || id;
     function actionSelect(path, current){
@@ -717,6 +740,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     const more = (html, paths = []) => `<details class="fme-more" ${paths.some((path) => issueAt(path).length) || moreOpen ? 'open' : ''}><summary>${esc(L('more', 'More'))}</summary><div class="fme-f" style="gap:10px">${html}</div></details>`;
     /** "Only when": one rule in words over what was answered; a longer condition stays as it is written. */
     function whenHtml(block, at){
+      if (block.when_expr) return `<label class="fme-f"><span>${esc(L('only_when', 'Only when'))}</span><textarea class="code" rows="2" data-path="${at}.when_expr" data-optional ${dis}>${esc(block.when_expr)}</textarea></label>`;
       const rule = block.when ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null, list = answerList();
       if (block.when && Object.keys(block.when).length && !rule) return `<label class="fme-f"><span>${esc(L('only_when', 'Only when'))}</span><textarea class="code" rows="2" data-path="${at}.when" data-type="json" ${dis}>${esc(JSON.stringify(block.when))}</textarea>${issueHtml(`${at}.when`)}</label>`;
       const answer = list.find((entry) => entry.key === rule?.key), needs = rule && root.FMWorkflowGraph.needsValue(rule.op);
@@ -726,7 +750,17 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         ${needs ? answer?.options.length ? `<select data-when-part="value" aria-label="${esc(L('answer_kind', 'Answer'))}" style="flex:1 1 110px;width:auto" ${dis}>${answer.options.some((option) => option.value === rule.value) ? '' : `<option value="${esc(rule.value)}" selected>${esc(rule.value)}</option>`}${answer.options.map((option) => `<option value="${esc(option.value)}" ${option.value === rule.value ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>` : `<input type="text" data-when-part="value" value="${esc(rule.value)}" aria-label="${esc(L('answer_kind', 'Answer'))}" style="flex:1 1 110px;width:auto" ${dis}>` : ''}</div>${issueHtml(`${at}.when`)}</div>`;
     }
 
-    const keyField = (at, block) => `<label class="fme-f"><span>${esc(L('answer_key', 'Saved as'))}</span><input type="text" data-path="${at}.key" value="${esc(block.key)}" ${dis}>${issueHtml(`${at}.key`)}</label>`;
+    /** Small print under a question, how its answers look, and a line under each of them. */
+    const aboutField = (block, at) => `<label class="fme-f"><span>${esc(L('about_question', 'A line under the question'))}</span><input type="text" data-path="${at}.description" data-optional value="${esc(block.description || '')}" ${dis}></label>`;
+    const LOOKS = { ask: [['', () => L('look_auto', 'Automatic')], ['list', () => L('look_list', 'List')], ['cards', () => L('look_cards', 'Cards')], ['dropdown', () => L('look_dropdown', 'Drop-down')]], choice: [['', () => L('look_buttons', 'Buttons')], ['tiles', () => L('look_tiles', 'Tiles')], ['cards', () => L('look_cards', 'Cards')]] };
+    const lookField = (block, at) => { const list = H.looks?.(block) || (block.kind === 'choice' || ['select', 'multi'].includes(block.input) ? LOOKS[block.kind].map(([id, word]) => [id, word()]) : null); return !list ? '' : `<label class="fme-f"><span>${esc(L('answers_look', 'Answers look like'))}</span><select data-path="${at}.display" data-optional ${dis}>${list.map(([id, word]) => `<option value="${id}" ${clean(block.display) === id ? 'selected' : ''}>${esc(word)}</option>`).join('')}</select></label>`; };
+    const answersAbout = (block, at) => !(block.options || []).length || (block.kind === 'ask' && !['select', 'multi'].includes(block.input)) ? '' : `<div class="fme-f"><span>${esc(L('about_answers', 'A line under each answer'))}</span>${block.options.map((option, o) => `<input type="text" data-path="${at}.options.${o}.description" data-optional value="${esc(option.description || '')}" placeholder="${esc(option.label)}" aria-label="${esc(option.label)}" style="margin-bottom:6px" ${dis}>`).join('')}</div>`;
+    const keyField = (at, block) => H.keyField ? H.keyField(block, at, form) : `<label class="fme-f"><span>${esc(L('answer_key', 'Saved as'))}</span><input type="text" data-path="${at}.key" value="${esc(block.key)}" ${dis}>${issueHtml(`${at}.key`)}</label>`;
+    /** What a host's own forms are written with. */
+    const form = { esc, L, dis, more, issueHtml, whenHtml, keyField, aboutField,
+      input: (label, path, value, extra = '') => `<label class="fme-f"><span>${esc(label)}</span><input type="text" data-path="${path}" value="${esc(value ?? '')}" ${extra} ${dis}></label>`,
+      check: (label, path, on) => `<label class="fme-check"><input type="checkbox" data-path="${path}" data-type="bool" ${on ? 'checked' : ''} ${dis}>${esc(label)}</label>`,
+      select: (label, path, value, list, extra = '') => `<label class="fme-f"><span>${esc(label)}</span><select data-path="${path}" ${extra} ${dis}>${list.map(([id, word]) => `<option value="${esc(id)}" ${String(value ?? '') === id ? 'selected' : ''}>${esc(word)}</option>`).join('')}</select></label>` };
     function blockEditor(step, index, block, b){
       const at = `steps.${index}.blocks.${b}`;
       const errors = issuesUnder(at);
@@ -740,18 +774,18 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         case 'ask': {
           const custom = block.saves_to && !SAVES_TO.includes(block.saves_to);
           body = `<label class="fme-f"><span>${esc(L('question', 'Question'))}</span><input type="text" data-path="${at}.label" value="${esc(block.label)}" ${dis}>${issueHtml(`${at}.label`)}</label>
-            <div class="fme-row"><label class="fme-f"><span>${esc(L('answer_kind', 'Answer'))}</span><select data-path="${at}.input" data-rerender ${dis}>${ASK_INPUTS.map((input) => `<option value="${input}" ${block.input === input ? 'selected' : ''}>${esc(inputName(input))}</option>`).join('')}</select></label>
+            <div class="fme-row"><label class="fme-f"><span>${esc(L('answer_kind', 'Answer'))}</span><select data-path="${at}.input" data-rerender ${dis}>${(H.inputs || ASK_INPUTS).map((input) => `<option value="${input}" ${block.input === input ? 'selected' : ''}>${esc(inputName(input))}</option>`).join('')}</select></label>
               <label class="fme-check" style="min-height:36px"><input type="checkbox" data-path="${at}.required" data-type="bool" ${block.required ? 'checked' : ''} ${dis}>${esc(L('required', 'Required'))}</label></div>
             ${['select', 'multi'].includes(block.input) ? optionsEditor(step, index, block, b, false) : ''}
-            <label class="fme-f"><span>${esc(L('saves_to', 'Also write it to'))}</span><select data-saves-to="${at}" ${dis}><option value="">${esc(L('saves_nowhere', 'Nowhere else'))}</option>${SAVES_TO.map((field) => `<option value="${field}" ${block.saves_to === field ? 'selected' : ''}>${esc(plainWords(field))}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>${esc(L('saves_custom', 'A custom field…'))}</option></select>${issueHtml(`${at}.saves_to`)}</label>
-            ${custom ? `<label class="fme-f"><span>${esc(L('custom_field', 'Custom field'))}</span><input type="text" data-path="${at}.saves_to" value="${esc(block.saves_to)}" placeholder="project.cf.roof_age" ${dis}></label>` : ''}
-            ${more(`${['select', 'multi', 'yes_no'].includes(block.input) ? '' : `<label class="fme-f"><span>${esc(L('placeholder', 'Hint inside the box'))}</span><input type="text" data-path="${at}.placeholder" value="${esc(block.placeholder || '')}" ${dis}></label>`}${keyField(at, block)}`, [`${at}.key`])}`;
+            ${H.askForm ? H.askForm(block, at, form) : `<label class="fme-f"><span>${esc(L('saves_to', 'Also write it to'))}</span><select data-saves-to="${at}" ${dis}><option value="">${esc(L('saves_nowhere', 'Nowhere else'))}</option>${SAVES_TO.map((field) => `<option value="${field}" ${block.saves_to === field ? 'selected' : ''}>${esc(plainWords(field))}</option>`).join('')}<option value="custom" ${custom ? 'selected' : ''}>${esc(L('saves_custom', 'A custom field…'))}</option></select>${issueHtml(`${at}.saves_to`)}</label>
+            ${custom ? `<label class="fme-f"><span>${esc(L('custom_field', 'Custom field'))}</span><input type="text" data-path="${at}.saves_to" value="${esc(block.saves_to)}" placeholder="project.cf.roof_age" ${dis}></label>` : ''}`}
+            ${whenHtml(block, at)}${more(`${aboutField(block, at)}${lookField(block, at)}${answersAbout(block, at)}`+`${['select', 'multi', 'yes_no'].includes(block.input) ? '' : `<label class="fme-f"><span>${esc(L('placeholder', 'Hint inside the box'))}</span><input type="text" data-path="${at}.placeholder" value="${esc(block.placeholder || '')}" ${dis}></label>`}${keyField(at, block)}`, [`${at}.key`])}`;
           break;
         }
         case 'choice':
           body = `<label class="fme-f"><span>${esc(L('question', 'Question'))}</span><input type="text" data-path="${at}.label" value="${esc(block.label)}" ${dis}></label>
             ${optionsEditor(step, index, block, b, true)}
-            <label class="fme-check"><input type="checkbox" data-path="${at}.required" data-type="bool" ${block.required ? 'checked' : ''} ${dis}>${esc(L('required', 'Required'))}</label>${more(keyField(at, block), [`${at}.key`])}`;
+            <label class="fme-check"><input type="checkbox" data-path="${at}.required" data-type="bool" ${block.required ? 'checked' : ''} ${dis}>${esc(L('required', 'Required'))}</label>${whenHtml(block, at)}${more(`${aboutField(block, at)}${lookField(block, at)}${answersAbout(block, at)}${H.askForm ? H.askForm(block, at, form) : ''}${keyField(at, block)}`, [`${at}.key`])}`;
           break;
         case 'contact':
           body = `<label class="fme-f"><span>${esc(L('contact_mode', 'The contact'))}</span><select data-path="${at}.mode" ${dis}>${[['find_or_create', L('find_or_create', 'Find it, or make it')], ['find', L('find', 'Find it')], ['create', L('create', 'Make a new one')]].map(([value, label]) => `<option value="${value}" ${block.mode === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>${fromEditor(at, block, ['name', 'phone', 'email', 'address'])}`;
@@ -778,7 +812,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
             <div class="fme-row"><button type="button" class="fme-btn small" data-button-add data-edit-only ${block.buttons.length >= 6 ? 'disabled' : ''}><i class="fas fa-plus"></i>${esc(L('add_button', 'Add a button'))}</button>
               <label class="fme-f"><span>${esc(L('auto', 'Do without asking'))}</span><select data-path="${at}.auto" ${dis}><option value="">${esc(L('auto_none', 'Nothing; wait for a click'))}</option>${block.buttons.map((button) => `<option value="${button.kind}" ${block.auto === button.kind ? 'selected' : ''}>${esc(button.label || buttonName(button.kind))}</option>`).join('')}</select></label></div>${issueHtml(`${at}.buttons`)}`;
           break;
-        default: body = genericBody(block, at);
+        default: body = H.blockForm?.(block, at, form) || genericBody(block, at);
       }
       return `<div class="fme-block ${errors.length ? 'has-error' : ''}" data-step="${esc(step.id)}" data-block-index="${b}" data-block-kind="${esc(block.kind)}">${head}${body}</div>`;
     }
@@ -871,7 +905,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       // A generated form leaves an emptied optional field out rather than saving "".
       if (field.value === '' && (field.closest('[data-generic]') || field.hasAttribute('data-optional'))) return undefined;
       // [first name] words are saved as their templates ({{contact.first_name}}).
-      if (field.hasAttribute('data-words')) return K ? K.templated(field.value, [...allKeys(flow)]) : field.value;
+      if (field.hasAttribute('data-words')) return K ? K.templated(field.value, H.values ? [] : [...allKeys(flow)], names()) : field.value;
       return field.value;
     }
     /** Writes one field: a whole-block JSON box keeps the block's id and kind; an `each` with nothing in it is removed. */
@@ -972,6 +1006,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
 
     /** The kinds that may go on a step, by family, as the frame's menu. */
     function addMenu(anchor, id, add){
+      if (H.palette) return void EF.menu(anchor, H.palette(stepOf(id)).filter((group) => group.length).flatMap((group, at) => [...(at ? ['-'] : []), ...group.map((entry) => ({ label: entry.label, icon: entry.icon, disabled: entry.disabled, run: () => add(entry.kind) }))]));
       const row = stepOf(id), groups = K ? K.palette(kinds, flow, row) : [], known = groups.flatMap((group) => group.kinds.map((info) => info.kind));
       const list = known.length ? groups : [{ kinds: BLOCK_KINDS.map((kind) => ({ kind })) }], extra = [{ label: L('block_heading', 'Heading'), icon: 'fa-heading', run: () => add('heading') }, { label: L('block_picture', 'Picture'), icon: 'fa-image', run: () => add('image') }];
       EF.menu(anchor, list.flatMap((group, at) => [...(at ? ['-'] : []), ...group.kinds.map((info) => ({ label: nameOf(info.kind), icon: BLOCK_ICONS[info.kind] || K?.icon(info.kind), run: () => add(info.kind) })), ...(at ? [] : extra)]));
@@ -979,10 +1014,10 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     /** A line of a kind on a step. A heading and a picture are words shown their own way (the contract's `say`). */
     function addBlock(id, kind, at){
       const row = stepOf(id), as = kind === 'heading' || kind === 'image' ? 'say' : kind;
-      const added = newBlock(as, row, flow) || K?.newBlock(kindInfo(as) || { kind: as, fields: {} }, row, flow) || { id: `${as}_${row.blocks.length + 1}`, kind: as, label: '' };
+      const added = H.newBlock?.(kind, row, flow, { uniqueId, ids: allBlockIds(row), keys: allKeys(flow) }) || newBlock(as, row, flow) || K?.newBlock(kindInfo(as) || { kind: as, fields: {} }, row, flow) || { id: `${as}_${row.blocks.length + 1}`, kind: as, label: '' };
       if (added.kind === 'outcome' && !added.outcome) added.outcome = addOutcome().id;
       row.blocks.splice(at ?? row.blocks.length, 0, added);
-      if (kind === 'heading') { added.heading = L('new_heading', 'New heading'); }
+      if (kind === 'heading' && added.kind === 'say') { added.heading = L('new_heading', 'New heading'); }
       if (kind === 'image') { fresh.add(added.id); void pickPicture(added.id); }
       if (added.kind === 'ask') added.label = ''; if (added.kind === 'choice') added.label = '';
       changed();
@@ -1040,6 +1075,14 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       get state(){ return state().id; },
       setView,
       undo, redo,
+      /** Someone else's version of the whole (the assistant's, a panel's): one step to undo. */
+      take: (definition) => { if (flow) take(definition); },
+      /** A host's panel, by its id. */
+      openPanel: (id) => { if (flow) { aside = ''; showAside(`panel:${id}`); } },
+      get stepId(){ return stepId; },
+      select(id){ if (!stepOf(id)) return; stepId = id; picked = ''; canvas?.select(id, '', { quiet: true }); map?.select(id); renderPanel(); },
+      /** The name, the state and the buttons, when the host's have changed. */
+      draw: () => head?.draw?.(),
       /** What is selected, for the assistant: the step, and the block on it (the same words the document editors use). */
       selected(){
         if (!flow) return {};

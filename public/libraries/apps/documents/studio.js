@@ -927,6 +927,30 @@
         };
       }).filter((option) => option.id);
     }
+    /** The ready-made call scripts (config library), read once. Nothing is copied into the organization until one is started. */
+    const scriptStarts = () => state.scriptStarts ||= Promise.resolve(api().workflows.starts?.(orgId())).then((list) => arrayValue(list).map(objectValue).filter((start) => cleanText(start.name))).catch(() => { state.scriptStarts = null; return []; });
+    /** Makes a call script, blank or from a ready-made one, and gives back what opens it. */
+    async function makeCallScript(start, name = ''){
+      const named = firstText(name, start?.name, st('call_scripts_untitled', 'Untitled script')), definition = start ? { ...clone(start.definition), name: named } : blankWorkflowDefinition(named);
+      // One still without a name of its own: its assistant asks for one.
+      const res = await api().workflows.create(orgId(), { purpose: 'call_script', name: named, ...(start || cleanText(name) ? {} : { metadata: { untitled: true } }), description: cleanText(start?.description), definition });
+      const made = objectValue(res.workflow || res);
+      return () => { void openWorkflowEditor({ ...made, purpose: 'call_script', definition: made.definition || definition }); };
+    }
+    /** Where there is no call script yet: the ready-made ones and a blank one, a press away. */
+    function drawNoScripts(host, may){
+      const card = (id, icon, name, about) => `<button type="button" class="fmdx-start-card" data-script-start="${esc(id)}"><i class="fas ${icon}" aria-hidden="true"></i><span><strong>${esc(name)}</strong>${about ? `<small>${esc(about)}</small>` : ''}</span></button>`;
+      host.innerHTML = `<strong>${esc(st('call_scripts_empty', 'No call scripts yet'))}</strong><span>${esc(st('call_scripts_empty_about', 'A script takes whoever calls through the call, step by step.'))}</span>${may ? `<div class="fmdx-starts">${card('', 'fa-plus', st('call_scripts_blank', 'Blank script'), '')}</div>` : ''}`;
+      if (!may) return;
+      const starts = scriptStarts();
+      void starts.then((list) => { const place = host.querySelector('.fmdx-starts'); if (place) place.insertAdjacentHTML('afterbegin', list.map((start) => card(start.id, 'fa-headset', start.name, start.description)).join('')); });
+      host.querySelector('.fmdx-starts').addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-script-start]'); if (!button || button.disabled) return;
+        button.disabled = true;
+        try { const open = await makeCallScript((await starts).find((start) => start.id === button.dataset.scriptStart) || null); void loadLists(); open(); }
+        catch (error) { button.disabled = false; showToast(toastTitle(), errorMessage(error, 'Could not create the script.'), false); }
+      });
+    }
     /** A call script or a staff workflow to start from, for whoever may edit them (GP-753). */
     async function flowStarts(){
       const editor = window.FirstMateFlowEditor || await Promise.resolve(window.FirstMateEmbeddableApps?.need?.('FirstMateFlowEditor')).catch(() => null) || window.FirstMateFlowEditor;
@@ -938,12 +962,8 @@
         return (thread) => { state.carryThread = thread; void openStaffWorkflow(made.id); };
       } });
       return [
-        { id: 'call_script', label: themeText('workflow_kind_call', 'Call script'), icon: 'fa-headset', note: scratch, make: async (name) => {
-          const named = firstText(name, st('call_scripts_untitled', 'Untitled script')), definition = blankWorkflowDefinition(named);
-          const res = await api().workflows.create(orgId(), { purpose: 'call_script', name: named, ...(cleanText(name) ? {} : { metadata: { untitled: true } }), definition });
-          const made = objectValue(res.workflow || res);
-          return () => { void openWorkflowEditor({ ...made, purpose: 'call_script', definition: made.definition || definition }); };
-        } },
+        { id: 'call_script', label: themeText('workflow_kind_call', 'Call script'), icon: 'fa-headset', note: scratch, make: (name) => makeCallScript(null, name) },
+        ...(await scriptStarts()).map((start) => ({ id: `script:${start.id}`, label: start.name, icon: 'fa-headset', note: themeText('workflow_kind_call', 'Call script'), make: (name) => makeCallScript(start, name) })),
         staff('staff_workflow', themeText('workflow_kind_staff', 'Staff workflow'), 'fa-diagram-project', scratch, () => editor.blankFlow('workflow')),
         ...arrayValue(library.templates).filter((template) => cleanText(objectValue(template.definition).kind) === 'workflow').map((template) => staff(`flow:${template.id}`, firstText(template.title, 'Workflow'), firstText(objectValue(template.definition).icon, 'fa-diagram-project'), themeText('workflow_kind_staff', 'Staff workflow'), () => clone(template.definition)))
       ];
@@ -1311,6 +1331,12 @@
 
     function drawCardList(body, kind){
       let list = body.querySelector(':scope > [data-list]');
+      const wireReset = () => list.querySelector('[data-list-reset]')?.addEventListener('click', () => {
+        state.filters[kind] = newFilter();
+        state.listTools?.refresh();
+        drawCardList(body, kind);
+        list.querySelector('[data-list-tools] input')?.focus({ preventScroll: true });
+      });
       const fresh = list?.dataset.list !== kind;
       if (fresh) {
         closeVersions();
@@ -1324,12 +1350,7 @@
           <div class="${gridClass(kind)}" data-list-group="rest"></div>
           <div class="fmdx-state" data-list-none hidden><strong>${esc(themeText('list_none', 'Nothing matches'))}</strong><button type="button" class="fmdx-btn" data-list-reset>${esc(themeText('list_show_all', 'Show everything'))}</button></div></div>`;
         list = body.querySelector(':scope > [data-list]');
-        list.querySelector('[data-list-reset]').addEventListener('click', () => {
-          state.filters[kind] = newFilter();
-          state.listTools?.refresh();
-          drawCardList(body, kind);
-          list.querySelector('[data-list-tools] input')?.focus({ preventScroll: true });
-        });
+        wireReset();
         wirePinDrag(list.querySelector('[data-list-group="pinned"]'));
         list.querySelector('[data-scripts-new]')?.addEventListener('click', () => openNewWorkflowModal());
         mountListTools(list, kind);
@@ -1355,7 +1376,11 @@
         // Filtered out or archived: its card goes, and its open versions with it.
         cards.forEach((card, id) => { if (state.versions?.el.dataset.versionsOf === id) closeVersions(); card.remove(); });
         list.querySelector('[data-list-divider]').hidden = !order.pinned.length || !order.rest.length;
-        list.querySelector('[data-list-none]').hidden = order.pinned.length + order.rest.length > 0;
+        const none = list.querySelector('[data-list-none]'), empty = !(order.pinned.length + order.rest.length);
+        // Looking at call scripts only, and there is none: that is where the first one is made.
+        const on = empty && kind === 'workflow' ? listTypes(kind).filter((type) => !filterOf(kind).hiddenTypes.has(type.id)) : [], scripts = on.length === 1 && on[0].id === 'kind:call_script' && !on[0].count && !filterOf(kind).query;
+        none.hidden = !empty;
+        if (scripts !== !!none.dataset.scripts) { if (scripts) { none.dataset.scripts = '1'; none.dataset.plain = none.innerHTML; drawNoScripts(none, true); } else { delete none.dataset.scripts; none.innerHTML = none.dataset.plain; wireReset(); } }
         cardsOf().forEach(fillCard);
       };
       if (fresh || calm() || body.offsetParent === null || cardsOf().length > 120) place(); else glide(cardsOf, place);
@@ -1389,6 +1414,8 @@
     function listTypes(kind){
       const types = new Map();
       for (const row of listRows(kind)) { const type = typeOfRow(kind, row); types.set(type.id, { ...type, count: (types.get(type.id)?.count || 0) + 1 }); }
+      // A workflow is a document's, a call script or a staff workflow, whether or not there is one yet.
+      if (kind === 'workflow' && !scriptsOnly && state.workflowKinds) for (const own of ['call_script', 'staff']) { const type = typeOfRow(kind, { kind: own }); if (!types.has(type.id)) types.set(type.id, { ...type, count: 0 }); }
       return [...types.values()].sort((a, b) => a.at - b.at);
     }
     const otherType = () => themeText('list_other', 'Other');
@@ -2683,8 +2710,8 @@
 
     function renderWorkflowList(body){
       if (scriptsOnly && !arrayValue(state.workflows).length && !filterOf('workflow').archived) {
-        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-phone-volume"></i><strong>${esc(st('call_scripts_empty', 'No call scripts yet'))}</strong>${state.canEditScripts ? `<button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${esc(st('call_scripts_new', 'New script'))}</button>` : ''}</div>`;
-        body.querySelector('[data-empty-new]')?.addEventListener('click', () => openNewWorkflowModal());
+        body.innerHTML = '<div class="fmdx-state" data-no-scripts></div>';
+        drawNoScripts(body.firstElementChild, state.canEditScripts);
         return;
       }
       if (!arrayValue(state.workflows).length && !filterOf('workflow').archived) {
@@ -2720,7 +2747,7 @@
         schema_version: 1,
         name: firstText(name, 'New Workflow'),
         contract: { params: {}, outputs: {} },
-        steps: [{ id: 'st_page_1', title: (globalThis.PlatformLanguage?.text("documents","m_6bb8069fae869e","Page 1") ?? "Page 1"), audience: ['internal'], sections: [{ id: 'sec_page_1', title: (globalThis.PlatformLanguage?.text("documents","m_2128b09a02a1b0","Field section") ?? "Field section"), items: [], style: {}, transition: { type: 'grow', duration_ms: 220 } }] }]
+        steps: [{ id: 'page_1', title: '', audience: ['internal'], sections: [{ id: 'page_1_1', title: '', items: [] }] }]
       };
     }
 
@@ -2855,10 +2882,9 @@
 
     // ── A workflow's or call script's draft (GP-706, GP-709) ─────────────────
     // What its editor and its agent are changing, kept on the server (the workflow's `draft`) until it is published: the
-    // editor saves it a moment after each change, and the agent's call_script_write leaves pages of lines that the editor
-    // lays out here (FMWorkflowEditor.stepFromLines) and saves as the definition; a workflow's agent (workflow_write)
-    // leaves a whole definition.
-    /** The script's draft definition (read fresh), or null when it has none. Pages the agent wrote are laid out and saved. */
+    // editor saves it a moment after each change, and its agent leaves a whole definition there. (A draft from before GP-746
+    // may hold only the pages the agent wrote: they are read here as the definition they stand for.)
+    /** The script's draft definition (read fresh), or null when it has none. */
     async function readScriptDraft(workflow){
       const id = cleanText(workflow?.id);
       if (!id) return null;
@@ -2868,9 +2894,10 @@
       const draft = objectValue(record.draft);
       if (arrayValue(objectValue(draft.definition).steps).length) return clone(draft.definition);
       const pages = arrayValue(draft.pages);
-      if (!pages.length || !window.FMWorkflowEditor?.stepFromLines) return null;
+      if (!pages.length) return null;
       const base = arrayValue(objectValue(record.definition).steps).length ? clone(record.definition) : blankWorkflowDefinition(record.name);
-      const steps = pages.map((page, index) => window.FMWorkflowEditor.stepFromLines({ id: `page_${index + 1}`, title: firstText(objectValue(page).title), lines: arrayValue(objectValue(page).lines) }));
+      const steps = pages.map(objectValue).map((page, index) => ({ id: `page_${index + 1}`, title: firstText(page.title), audience: ['internal'], sections: [{ id: `page_${index + 1}_1`, title: '',
+        items: arrayValue(page.lines).map(objectValue).map((line, at) => ({ id: `page_${index + 1}_${at + 1}`, ...(line.item ? objectValue(line.item) : { kind: 'say', text: cleanText(line.say) }) })) }] }));
       const definition = { ...base, name: firstText(record.name, base.name), steps };
       state.workflowSaver?.touch();
       return definition;
@@ -3013,13 +3040,8 @@
     }
 
     // ── Workflow editor: thin host around the shared visual editor ────────────
-    // What a call can ask (comms/calls/script-workflows.ts INPUTS): a call script's Fields offer only these.
-    const CALL_SCRIPT_KINDS = new Set(['text', 'number', 'currency', 'percent', 'date', 'select', 'multi_select', 'boolean', 'choice_group']);
+    /** What a document's workflow can ask, with what this organization has turned off. */
     function workflowItemKinds(){
-      const kinds = allWorkflowItemKinds();
-      return scriptOpen() ? kinds.filter((kind) => CALL_SCRIPT_KINDS.has(kind.id)) : kinds;
-    }
-    function allWorkflowItemKinds(){
       const kinds = arrayValue(state.catalog?.itemKinds)
         .map((entry) => ({
           ...objectValue(entry),
@@ -3052,14 +3074,11 @@
       return state.workflowDef;
     }
 
-    /** A panel's heading, as the settings tray draws its own (doc-editor/widget-tray.js). */
-    const trayHead = (icon, title) => `<div class="fmde-tray-head"><span class="fmde-tray-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><strong class="fmde-tray-title">${esc(title)}</strong></div>`;
     function renderWorkflowDefinitionPanel(host){
       if (!host) return;
       const definition = objectValue(currentWorkflowDefinition());
       host.innerHTML = `
-        ${trayHead('fa-code', scriptOpen() ? st('call_scripts_definition', ' Script definition').trim() : (globalThis.PlatformLanguage?.text("documents","m_cb3ffee428ed81"," Workflow definition") ?? " Workflow definition").trim())}
-        <div class="fmdx-data-body">
+        <div class="fmdx-data-body" style="padding:0">
           <textarea class="fmdx-wf-json" data-wf-definition-json spellcheck="false" style="min-height:420px">${String(esc(JSON.stringify(definition, null, 2)))}</textarea>
           <button type="button" class="fmdx-btn primary" data-wf-definition-apply><i class="fas fa-check"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_71b6a6dfb3851c"," Apply definition") ?? " Apply definition")}</button>
         </div>`;
@@ -3164,92 +3183,54 @@
       }
     }
 
+    /** The one workflow editor (doc-workflow/firstmate-workflow-editor.js) over the open workflow or call script. */
     function mountWorkflowCanvas(){
       const canvas = root.querySelector('[data-wf-canvas]');
       if (!canvas || !state.workflowDef) return;
+      const t = (key, fallback) => globalThis.PlatformLanguage?.text('documents', key, fallback) ?? fallback;
       if (!window.FMWorkflowEditor?.mount) {
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_d08399aef41777","Editor unavailable") ?? "Editor unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_effa54f1cbb776","The shared workflow wrapper is not loaded.") ?? "The shared workflow wrapper is not loaded.")}</span></div>`;
+        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-triangle-exclamation"></i><strong>${esc(t('m_d08399aef41777', 'Editor unavailable'))}</strong></div>`;
         return;
       }
       canvas.innerHTML = '';
-      // The document editor's open layout in the editor frame: the name, state and Publish are the frame's, Setup and the
-      // other panels are in its menu, and the settings panel is closed until something is being changed.
-      const frame = objectValue(objectValue(state.scriptWorkspace).frame);
-      const panel = (id) => () => { state.workflowEditorHandle?.openSidePanel?.(id); };
-      state.workflowHead = EF.head({
-        source: workflowSource(), icon: scriptOpen() ? 'fa-headset' : 'fa-diagram-project', start: frame.start, title: frame.title, onHead: frame.onHead,
-        untitled: scriptOpen() ? st('call_scripts_untitled', 'Untitled script') : 'Untitled workflow',
-        actions: () => [{ id: 'publish', label: globalThis.PlatformLanguage?.text('documents', 'template_editor_menu_publish', 'Publish') ?? 'Publish', icon: 'fa-rocket', primary: true,
-          busy: state.workflowPublishing === true, disabled: state.workflowPublishing === true || !state.workflowDirty && Number(state.workflow?.current_version || 0) > 0, run: () => void publishWorkflow() }],
-        menu: () => [
-          { label: globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup", icon: 'fa-sliders', onClick: panel('setup') },
-          { label: globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior", icon: 'fa-database', onClick: panel('program') },
-          ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ label: globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition", icon: 'fa-code', onClick: panel('definition') }] : [])
-        ]
+      const call = scriptOpen(), frame = objectValue(objectValue(state.scriptWorkspace).frame);
+      const upload = { organizationId: orgId(), ownerType: 'document_workflow', ownerId: firstText(state.workflow?.id, 'workflow') };
+      const mediaUrl = (ref) => cleanText(ref?.url) || cleanText(window.PlatformAPI?.media?.fileUrl?.(orgId(), firstText(ref?.media_id, ref?.id), 'original'));
+      const handle = state.workflowEditorHandle = window.FMWorkflowEditor.mount(canvas, {
+        definition: clone(state.workflowDef), call, workflow: () => ({ id: state.workflow?.id, name: firstText(state.workflow?.name) }), frame,
+        itemKinds: workflowItemKinds(),
+        // The name, the state and Publish are the workflow's own; its panels are in the menu, and nothing is open until asked for.
+        head: {
+          source: workflowSource(), icon: call ? 'fa-headset' : 'fa-diagram-project', untitled: call ? st('call_scripts_untitled', 'Untitled script') : t('workflow_untitled', 'Untitled workflow'),
+          actions: () => [{ id: 'publish', label: t('template_editor_menu_publish', 'Publish'), icon: 'fa-rocket', primary: true,
+            busy: state.workflowPublishing === true, disabled: state.workflowPublishing === true || !state.workflowDirty && Number(state.workflow?.current_version || 0) > 0, run: () => void publishWorkflow() }],
+          menu: (open) => [{ label: t('m_b06faf127e1505', 'Setup'), icon: 'fa-sliders', run: () => open('panel:setup') },
+            ...(call ? [] : [{ label: t('m_f8e3874860785b', 'Data & behavior'), icon: 'fa-database', run: () => open('panel:program') }]),
+            ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ label: t('m_1846607b19e14c', 'Definition'), icon: 'fa-code', run: () => open('panel:definition') }] : [])]
+        },
+        panels: [
+          { id: 'setup', label: call ? st('call_scripts_setup_title', 'Script setup') : t('workflow_setup_title', 'Workflow setup'), render: (host) => {
+            host.innerHTML = '<div data-wf-icon-field></div><div data-wf-tags-field></div>';
+            mountWorkflowIconField(host.querySelector('[data-wf-icon-field]'));
+            TE.mountAssetTagField(host.querySelector('[data-wf-tags-field]'), orgId(), state.workflow, 'workflows');
+          } },
+          { id: 'definition', wide: true, label: call ? st('call_scripts_definition', ' Script definition').trim() : t('m_cb3ffee428ed81', ' Workflow definition').trim(), render: renderWorkflowDefinitionPanel },
+          { id: 'program', wide: true, label: t('m_f8e3874860785b', 'Data & behavior'), render: async (host) => {
+            const { mountProgramPanel } = await import('/libraries/apps/documents/program-panel.js');
+            if (!host.isConnected) return;
+            await mountProgramPanel(host, { organizationId: orgId(), getProgram: () => currentWorkflowDefinition().program, onChange(program) {
+              const definition = clone(currentWorkflowDefinition()); definition.program = program;
+              state.workflowDef = definition; handle.setDefinition(definition); markWorkflowDirty();
+            } });
+          } }
+        ],
+        values: () => TE.flowValues(false),
+        resolveScope: TE.sampleScope(),
+        theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
+        async pickImage(){ const picked = await pickDocumentMedia(upload); return picked ? mediaUrl(Array.isArray(picked) ? picked[0] : picked) : ''; },
+        onChange: (definition) => { state.workflowDef = definition; markWorkflowDirty(); }
       });
-      try {
-        state.workflowEditorHandle = window.FMWorkflowEditor.mount(canvas, {
-          shell: state.workflowHead.shell({ panel: 'closed', panelLabel: globalThis.PlatformLanguage?.text("documents","m_b3ecc234f63212","Details") ?? "Details" }),
-          definition: clone(state.workflowDef),
-          name: firstText(state.workflow?.name),
-          itemKinds: workflowItemKinds(),
-          itemKindsOnly: scriptOpen(),
-          outcomes: scriptOpen(),
-          toast: (message, ok) => showToast(toastTitle(), message, ok),
-          catalog: state.catalog,
-          capabilities: objectValue(state.catalog?.capabilities),
-          theme: arrayValue(state.catalog?.themes)[0]?.definition || null,
-          themeContext: { branding: objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding) },
-          profile: capabilityEnabled('documents.designer_profile') ? 'designer' : 'website',
-          mode: 'visual',
-          allowedModes: ['visual', 'preview'],
-          agentEnabled: capabilityEnabled('documents.agent'),
-          resolveScope: TE.sampleScope(),
-          samplePreviews: TE.flowSamples(),
-          // What "{" in the words offers. An answer that is one of a list is kept as its code, so only typed ones are.
-          variables: () => ({ groups: TE.flowValues(scriptOpen(), arrayValue(state.workflowDef?.steps).flatMap((step) => arrayValue(step?.sections)).flatMap((section) => arrayValue(section?.items))
-            .filter((item) => cleanText(item?.writes) && ['text', 'number', 'currency', 'date'].includes(firstText(item.kind, 'text')))
-            .map((item) => { const path = cleanText(item.writes); return { label: firstText(item.label, path), expr: scriptOpen() ? `answers.${path.replace(/^(params|outputs)\./, '').replace(/[.[\]]+/g, '__')}` : path }; })) }),
-          collaboration: { actor: editorActor() },
-          sidePanels: [
-            { id: 'setup', alone: true, label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {
-              host.innerHTML = `${trayHead('fa-sliders', scriptOpen() ? st('call_scripts_setup_title', 'Script setup') : globalThis.PlatformLanguage?.text("documents","workflow_setup_title","Workflow setup") ?? "Workflow setup")}<div class="fmdx-data-body"><div data-wf-icon-field></div><div data-wf-tags-field></div></div>`;
-              mountWorkflowIconField(host.querySelector('[data-wf-icon-field]'));
-              TE.mountAssetTagField(host.querySelector('[data-wf-tags-field]'), orgId(), state.workflow, 'workflows');
-            } },
-            ...(capabilityEnabled('documents.advanced_definition_editing') ? [{ id: 'definition', alone: true, label: (globalThis.PlatformLanguage?.text("documents","m_1846607b19e14c","Definition") ?? "Definition"), render: renderWorkflowDefinitionPanel }] : []),
-            { id: 'program', alone: true, label: (globalThis.PlatformLanguage?.text("documents","m_f8e3874860785b","Data & behavior") ?? "Data & behavior"), render: async host => {
-              const { mountProgramPanel } = await import('/libraries/apps/documents/program-panel.js');
-              if (!host.isConnected) return;
-              await mountProgramPanel(host, { organizationId: orgId(), getProgram: () => currentWorkflowDefinition().program, onChange(program) {
-                const definition = clone(currentWorkflowDefinition()); definition.program = program;
-                state.workflowDef = definition; state.workflowEditorHandle?.setDefinition?.(definition); markWorkflowDirty();
-              } });
-            } },
-          ],
-          chrome: {
-            orgId: orgId(),
-            palette: EF.palette(scriptOpen() ? 'call_script' : 'workflow'),
-            upload: { ownerType: 'document_workflow', ownerId: firstText(state.workflow?.id, 'workflow'), collection: 'documents' }
-          },
-          media: {
-            pick(){ return pickDocumentMedia({ organizationId: orgId(), ownerType: 'document_workflow', ownerId: firstText(state.workflow?.id, 'workflow') }); },
-            url(mediaRef, variant){
-              const ref = typeof mediaRef === 'string' ? { media_id: mediaRef } : objectValue(mediaRef);
-              if (ref.url) return ref.url;
-              if (!window.PlatformAPI?.media?.fileUrl) return '';
-              return window.PlatformAPI.media.fileUrl(orgId(), firstText(ref.media_id, ref.id), variant || ref.variant || 'original');
-            }
-          },
-          onChange: (definition) => {
-            state.workflowDef = definition;
-            markWorkflowDirty();
-          }
-        });
-      } catch (error) {
-        console.warn('FMWorkflowEditor mount failed', error);
-        canvas.innerHTML = `<div class="fmdx-state" style="margin:20px"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_61445ee660b4e6","Editor failed to start") ?? "Editor failed to start")}</strong><span>${String(esc(errorMessage(error, '')))}</span></div>`;
-      }
+      state.workflowHead = { draw: () => handle.draw(), destroy(){} };
     }
 
     function renderWorkflowEditor(force){

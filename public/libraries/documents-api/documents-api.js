@@ -244,6 +244,8 @@
     list(orgId, filters = {}){ return request(`/organizations/${enc(orgId)}/workflows${query(filters)}`); },
     /** Document workflows, call scripts and staff workflows together: [{ id, name, kind: 'document'|'call_script'|'staff', status, tags, current_version, updated_at, has_draft, icon, flow }]. */
     async library(orgId, { archived = false, ...filters } = {}){ return (await request(`/organizations/${enc(orgId)}/workflows/library${query({ ...filters, ...(archived ? { archived: '1' } : {}) })}`)).workflows || []; },
+    /** The ready-made call scripts to start one from: [{ id, name, description, definition }]. */
+    async starts(orgId){ return (await request(`/organizations/${enc(orgId)}/workflows/library${query({ starts: '1' })}`)).starts || []; },
     create(orgId, workflow = {}){ return request(`/organizations/${enc(orgId)}/workflows`, { method: 'POST', body: workflow }); },
     get(orgId, workflowId){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}`); },
     patch(orgId, workflowId, patch = {}){ return request(`/organizations/${enc(orgId)}/workflows/${enc(workflowId)}`, { method: 'PATCH', body: patch }); },

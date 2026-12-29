@@ -55,6 +55,7 @@
 .wfc .fms{border-radius:0;background:transparent}
 .wfc-steps{position:absolute;left:12px;top:12px;z-index:5;display:none;align-items:center;gap:8px;height:36px;padding:0 13px;border:1px solid var(--fm-border,#e4e7ec);border-radius:11px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(16,24,40,.08)}
 .wfc .fms-title,.wfc [data-f]{outline:none;border-radius:7px}
+.wfc .fmdw-field-label{font-size:14px;font-weight:700;line-height:1.4;letter-spacing:0;text-transform:none;color:inherit}
 .wfc:not([data-readonly]) [data-f]{cursor:text;min-width:1ch;transition:box-shadow .12s,background .12s}
 .wfc:not([data-readonly]) :is(.fms-title,.wfc-line [data-f]):hover{background:color-mix(in srgb,var(--fm-text,#101828) 4%,transparent)}
 .wfc [data-f]:focus{background:color-mix(in srgb,var(--fm-text,#101828) 4%,transparent)}
@@ -105,6 +106,7 @@
 .wfc-drop{position:absolute;z-index:9;height:3px;border-radius:3px;background:var(--primary,#d93025);pointer-events:none}
 .wfc :is(button,.wfc-chip,.wfc-box):focus-visible{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:1px}
 .wfc-scrim{display:none}
+.wfc .fmdw-vars :is(button,input,select,textarea):disabled{opacity:1}
 @container wfc (max-width:900px){
   .wfc-tree{position:absolute;inset:0 auto 0 0;z-index:7;width:min(290px,84%);box-shadow:0 0 40px rgba(16,24,40,.2);transform:translateX(-106%);visibility:hidden;transition:transform .26s cubic-bezier(.2,.8,.25,1),visibility 0s .26s}
   .wfc-tree[data-open]{transform:none;visibility:visible;transition:transform .26s cubic-bezier(.2,.8,.25,1)}

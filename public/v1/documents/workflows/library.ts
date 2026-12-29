@@ -4,6 +4,8 @@
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { canAccessDepartmentResource, hasResourcePermission, matchesDepartmentFilter } from "../../workforce/department-access.js";
+import { libraryEntries } from "../../config-library/library.js";
+import { DOCUMENT_WORKFLOW_KIND } from "../../config-library/kinds/document-shared.js";
 import { listDocumentWorkflows } from "../storage.js";
 import { withWorkflowIcons } from "./icon.js";
 
@@ -30,4 +32,14 @@ export async function workflowLibrary(auth: PlatformAuthContext, options: { arch
   return [...documents, ...scripts, ...flows.filter((flow) => flow.kind === "workflow" || !known.has(flow.id)).map((flow): WorkflowLibraryRow => ({
     id: flow.id, name: flow.name, kind: flow.kind === "call" ? "call_script" : "staff", status: flow.archived ? "archived" : flow.published_version ? "active" : "draft", tags: [], description: flow.description,
     icon: flow.icon || "fa-diagram-project", current_version: flow.published_version, updated_at: flow.updated_at, has_draft: flow.latest_version > flow.published_version, flow: true }))];
+}
+
+/**
+ * The ready-made call scripts (config library `document_workflow` entries with purpose call_script) somebody may start one
+ * from. Nothing is copied into an organization until it does.
+ */
+export function callScriptStarts(): Array<{ id: string; name: string; description: string; definition: JsonObject }> {
+  return libraryEntries<JsonObject>(DOCUMENT_WORKFLOW_KIND)
+    .filter((entry) => entry.data.purpose === "call_script" && entry.data.status !== "archived")
+    .map((entry) => ({ id: entry.id, name: text(entry.data.name), description: text(entry.data.description), definition: object(entry.data.definition) }));
 }

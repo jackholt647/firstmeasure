@@ -4968,7 +4968,7 @@
         sectionEl.style.setProperty('--fmdw-enter-ms', `${Math.max(0, Number(transition.duration_ms || 220))}ms`);
         const background = firstText(obj(section.style).background);
         if (background) sectionEl.style.background = background;
-        if (cleanText(section.title)) sectionEl.innerHTML = `<h3>${esc(section.title)}</h3>${cleanText(section.description) ? `<p>${esc(section.description)}</p>` : ''}`;
+        if (cleanText(section.title) && cleanText(section.title).toLowerCase() !== cleanText(step.title).toLowerCase()) sectionEl.innerHTML = `<h3>${esc(section.title)}</h3>${cleanText(section.description) ? `<p>${esc(section.description)}</p>` : ''}`;
         const body = document.createElement('div'); body.className = `fmdw-section-items${columns ? ` fmdw-cols-${columns}` : ''}`; sectionEl.appendChild(body); into.appendChild(sectionEl);
         // Lines that say how wide they are share rows by that; the ones that do not have a row of their own (GP-746).
         if (!columns && arr(section.items).some((item) => ['half', 'third'].includes(cleanText(item.width)))) body.classList.add('fmdw-lines');
@@ -5761,8 +5761,8 @@
   const CSS = `
 /* FMDocWorkflow runtime (self-injected). Visual language mirrors
    documents.css / customer_portal.css: neutral grays, --primary accents. */
-.fmdw{--fmdw-primary:var(--cp-primary,var(--fm-primary,var(--primary,#2563EB)));--fmdw-on-primary:var(--cp-on-primary,var(--fmdx-on-primary,#fff));--fmdw-primary-text:var(--cp-primary,var(--primary-readable,var(--fmdw-primary)));--fmdw-ink:var(--fm-text,#111827);--fmdw-muted:var(--fm-text-3,#667085);--fmdw-line:var(--fm-border,#e4e7ec);--fmdw-bg:var(--fm-surface-2,#f8fafc);--fmdw-card:var(--fm-surface,#fff);
-  display:flex;align-items:stretch;width:100%;max-width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--fmdw-bg);color:var(--fmdw-ink);font-family:inherit}
+.fmdw,.fmdw-vars{--fmdw-primary:var(--cp-primary,var(--fm-primary,var(--primary,#2563EB)));--fmdw-on-primary:var(--cp-on-primary,var(--fmdx-on-primary,#fff));--fmdw-primary-text:var(--cp-primary,var(--primary-readable,var(--fmdw-primary)));--fmdw-ink:var(--fm-text,#111827);--fmdw-muted:var(--fm-text-3,#667085);--fmdw-line:var(--fm-border,#e4e7ec);--fmdw-bg:var(--fm-surface-2,#f8fafc);--fmdw-card:var(--fm-surface,#fff)}
+.fmdw{display:flex;align-items:stretch;width:100%;max-width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--fmdw-bg);color:var(--fmdw-ink);font-family:inherit}
 .fmdw,.fmdw *,.fmdw *::before,.fmdw *::after{box-sizing:border-box}
 /* rail */
 .fmdw-rail{flex:none;width:230px;min-width:0;border-right:1px solid var(--fmdw-line);background:var(--fm-surface,#fff);display:flex;flex-direction:column;overflow:auto}

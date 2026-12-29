@@ -206,7 +206,8 @@
       // A line keeps the id it is stored with; one stored without gets the same one each time.
       const ownIds = new Set((drawn(step) ? [] : arr(step.sections).flatMap((section) => arr(obj(section).items)).concat(arr(step.items))).map((item) => text(obj(item).id)).filter(Boolean));
       const idOf = (item, fallback) => unique(ownIds.has(text(item.id)) ? flowId(item.id, fallback) : fallback);
-      const blocks = sections(step).flatMap((section) => [...(section.title && section.items.length ? [{ id: `${section.id}_title`, kind: 'heading', text: section.title, section }] : []), ...section.items.map((item) => ({ ...item, section }))]).flatMap(({ section, ...item }) => {
+      // A section named as its page is says nothing the page has not said.
+      const blocks = sections(step).flatMap((section) => [...(section.title && section.items.length && section.title.toLowerCase() !== text(step.title).toLowerCase() ? [{ id: `${section.id}_title`, kind: 'heading', text: section.title, section }] : []), ...section.items.map((item) => ({ ...item, section }))]).flatMap(({ section, ...item }) => {
         const kind = text(item.kind), gate = gateOf(item, section);
         const done = (block) => { if (gate.length) waiting.push({ block, gate }); options.lines?.set(`${id}/${block.id}`, item); return [block]; };
         if (kind === 'say' || kind === 'heading' || kind === 'image') {
