@@ -52,7 +52,10 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
   await mountPortal('portal.crew_payouts',{mode:'crew',subject_scope:'mine',projected_enabled:true});
   await portal.locator('[data-section="timesheets"]').waitFor();
   const stats=await portal.locator('.mp-stats').innerText();
-  for(const expected of ['Earned, not paid yet','$965.00','Next pay date','Weekly','Paid','$4,180.00','Projected','$2,340.00','Held for review','−$80.00'])assert.ok(stats.includes(expected),`stats show ${expected}`);
+  // What was paid this year: in January the fixture's payments, days ago, may be last year's.
+  const year=new Date().getFullYear(),paidThen=[[-5,124200],[-8,20000]].reduce((sum,[offset,cents])=>sum+(new Date(Date.now()+offset*864e5).getUTCFullYear()===year?cents:0),0);
+  const paidStat=(paidThen/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
+  for(const expected of ['Earned, not paid yet','$965.00','Next pay date','Weekly',`Paid in ${year}`,paidStat,'Projected','$2,340.00','Held for review','−$80.00'])assert.ok(stats.includes(expected),`stats show ${expected}`);
   assert.equal((stats.match(/Projected/g)||[]).length,1,'one Projected, the rule forecast');
   assert.match(await portal.locator('[data-section="attention"]').innerText(),/Hourly from the time clock[\s\S]*Your hourly rate is not set yet/);
   const projected=await portal.locator('[data-section="projected"]').innerText();
@@ -70,7 +73,7 @@ test('every self-service Earnings tab shows My pay, projected only when permitte
   assert.match(await portal.locator('[data-section="held"]').innerText(),/Correction: Maple St/);
   // Pay runs and payments made outside them are one list, newest first; a run still being paid is under what is owed.
   const paid=await portal.locator('[data-section="payments"]').innerText();
-  assert.match(paid,/Weekly[\s\S]*Paid outside a pay run · Hourly · Check 1042/);assert.ok(paid.includes('$200.00')&&!paid.includes('$980.00'));
+  assert.match(paid,/Weekly[\s\S]*Paid outside a pay run\s· Hourly\s· Check 1042/);assert.ok(paid.includes('$200.00')&&!paid.includes('$980.00'));
   assert.match(await portal.locator('[data-section="owed"]').first().innerText(),/Being paid[\s\S]*\$980\.00/);
   // A line opens in place to what it was worked out from, and closes again.
   const commissionLine=portal.locator('[data-section="owed"] [data-line]',{hasText:'Estimator commission: Maple St'});

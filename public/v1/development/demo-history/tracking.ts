@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import type { PermissionReport } from '../../assignee-tracking/core.js';
 import type { StoredPoint } from '../../assignee-tracking/store.js';
 import type { ProjectPlan } from './plan.js';
-import { timesheetPeople } from './timesheets.js';
+import { timesheetPeople, type TimesheetPerson } from './timesheets.js';
 
 const MIN = 60_000;
 const text = (value: unknown) => String(value ?? '').trim();

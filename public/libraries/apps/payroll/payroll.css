@@ -484,6 +484,16 @@ button.fmp-ts-day:focus-visible{outline:2px solid var(--primary-readable,#d93025
 }
 
 /* ---- People (people.js) ---- */
+/* Which days a screen is about: as Timesheets says its week. */
+.fmp-span{display:flex;flex:none;align-items:center;gap:2px;margin-left:-9px}
+.fmp-span>.fmp-icon-btn[disabled]{opacity:.35;pointer-events:none}
+.fmp-span-name{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 9px;border:0;border-radius:8px;background:none;color:var(--fm-text,#101828);font-family:inherit;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;transition:background-color .14s ease}
+.fmp-span-name>i{color:var(--fm-text-4,#98a2b3);font-size:10px}
+.fmp-span-name:hover,.fmp-span-name[aria-expanded="true"]{background:var(--fm-surface-3,#f2f4f7)}
+.fmp-span-now{padding:0 10px;color:var(--primary-readable,#d93025);animation:fmp-enter .24s var(--fmp-ease) both}
+/* On a phone the one figure at the end of every row is named once, above them. */
+.fmp-people .fmdg.card[data-figure]::before{content:attr(data-figure);display:block;padding:2px var(--fmp-pad) 6px;border-bottom:1px solid color-mix(in srgb,var(--fm-border,#e4e7ec) 60%,transparent);color:var(--fm-text-3,#667085);font-size:12px;font-weight:600;text-align:right}
+.fmp-people .fmdg-total .fmdg-item-lead>small{white-space:normal}
 .fmp-people .fmdg{--fmdg-pad:var(--fmp-pad)}
 .fmp-people-who{display:flex;align-items:center;gap:10px;width:100%;min-width:0;container:fmp-people-who / inline-size}
 .fmp-people-who>.fmp-person{flex:0 1 auto}
@@ -494,7 +504,7 @@ button.fmp-ts-day:focus-visible{outline:2px solid var(--primary-readable,#d93025
 .fmp-people-branch{flex:0 1 200px;min-width:0}
 /* A narrow place: the search takes what the button leaves. */
 @container fmp (max-width:370px){.fmp-people-who .fmp-person-name>small{white-space:normal}}
-@container fmp (max-width:520px){:is(.fmp-people .fmp-tools,.fmp-ledger-tools)>.fmp-search{flex:1 1 120px}.fmp-people .fmp-tools>.fmp-gap{display:none}.fmp-people-branch{flex:0 1 130px}}
+@container fmp (max-width:520px){:is(.fmp-people .fmp-tools,.fmp-ledger-tools)>.fmp-search{flex:1 1 120px}.fmp-people .fmp-span-now{display:none}.fmp-people .fmp-tools>.fmp-gap{display:none}.fmp-people-branch{flex:0 1 130px}}
 /* A wide screen keeps the whole list in sight beside the panel. */
 .fmp-people>.fmp-scroll,.fmp-people>.fmp-tools{transition:margin-right .3s var(--fmp-ease)}
 @container fmp (min-width:1100px){.fmp-people.fmsp-open>:is(.fmp-scroll,.fmp-tools){margin-right:var(--fmsp-w,480px)}}
@@ -537,6 +547,7 @@ button.fmp-ts-day:focus-visible{outline:2px solid var(--primary-readable,#d93025
 .fmp-p-part>header>small{flex:1;min-width:0;color:var(--fm-text-3,#667085);font-size:12px}
 .fmp-p-part>header.acts{min-height:42px}
 .fmp-p-part>header>.fmp-num{margin-right:24px;font-weight:700}
+.fmp-p-part>header>.fmp-num>small{margin-right:7px;color:var(--fm-text-3,#667085);font-size:12px;font-weight:500}
 .fmp-p-part>header>.fmp-icon-btn{width:30px;height:30px;margin-left:-4px}
 .fmp-p-part>header>.fmp-btn{height:30px}
 @media (pointer:coarse){.fmp-p-part>header>.fmp-icon-btn{width:38px;height:38px}.fmp-p-part>header>.fmp-btn,.fmp-p-problems .fmp-att-steps>.fmp-btn{height:38px}.fmp-p-part>header.acts{min-height:48px}}

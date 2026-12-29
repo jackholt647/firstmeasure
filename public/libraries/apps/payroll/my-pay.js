@@ -302,8 +302,8 @@
       const moreOf = (list, id) => (list.length > firstOf(list, id).length ? `<button type="button" class="mp-all" data-all="${esc(id)}">${esc(t('show_all_count', 'Show all {count}', { count:list.length }))}</button>` : '');
       // -- What was paid: in pay runs and outside them, one list, newest first --
       const paid = [
-        ...payments.filter((payment) => clean(payment.status) === 'paid').map((payment) => ({ at:clean(payment.pay_date), html:() => line({ key:`payment:${payment.id}`, title:dateLabel(payment.pay_date), sub:[runName(payment), withoutDay(shortDates(payment.payment_reference), dateLabel(payment.pay_date))].filter(Boolean).join('\u00a0\u00b7 '), amount:money(projectId ? payment.amount_cents : payment.net_cents, payment.currency || currency), more:arr(payment.allocations).length ? () => earningsHtml(allocated(payment).filter((row) => !projectId || clean(row.entry.project_id) === projectId), `payment:${payment.id}`) : null }) })),
-        ...(projectId ? [] : arr(report.off_cycle_payments)).map((payment) => ({ at:clean(payment.paid_on), html:() => line({ key:`outside:${payment.id}`, title:dateLabel(payment.paid_on), sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(payment.kind), withoutDay(shortDates(payment.reference), dateLabel(payment.paid_on))].filter(Boolean).join('\u00a0\u00b7 '), amount:money(payment.amount_cents, payment.currency || currency) }) }))
+        ...payments.filter((payment) => clean(payment.status) === 'paid').map((payment) => ({ at:clean(payment.pay_date), cents:num(payment.net_cents), html:() => line({ key:`payment:${payment.id}`, title:dateLabel(payment.pay_date), sub:[runName(payment), withoutDay(shortDates(payment.payment_reference), dateLabel(payment.pay_date))].filter(Boolean).join('\u00a0\u00b7 '), amount:money(projectId ? payment.amount_cents : payment.net_cents, payment.currency || currency), more:arr(payment.allocations).length ? () => earningsHtml(allocated(payment).filter((row) => !projectId || clean(row.entry.project_id) === projectId), `payment:${payment.id}`) : null }) })),
+        ...(projectId ? [] : arr(report.off_cycle_payments)).map((payment) => ({ at:clean(payment.paid_on), cents:num(payment.amount_cents), html:() => line({ key:`outside:${payment.id}`, title:dateLabel(payment.paid_on), sub:[t('paid_outside', 'Paid outside a pay run'), kindLabel(payment.kind), withoutDay(shortDates(payment.reference), dateLabel(payment.paid_on))].filter(Boolean).join('\u00a0\u00b7 '), amount:money(payment.amount_cents, payment.currency || currency) }) }))
       ].sort((a, b) => b.at.localeCompare(a.at));
       const paidPart = paid.length ? part('payments', t('paid', 'Paid'), firstOf(paid, 'payments').map((row) => row.html()).join('') + moreOf(paid, 'payments'), { sub:result.truncated ? t('truncated', 'Showing your newest records.') : '' }) : '';
 
@@ -331,7 +331,8 @@
       const stats = [
         stat(t('earned_not_paid', 'Earned, not paid yet'), money(totals.owed_cents, currency), '', t('my_owed_tip', 'What you have earned that has not been paid yet.')),
         stat(t('next_pay_date', 'Next pay date'), next.pay_date ? dateLabel(next.pay_date, { weekday:true }) : t('not_set', 'Not set'), clean(next.schedule_name)),
-        stat(t('paid', 'Paid'), money(totals.paid_cents, currency)),
+        // Which days it is of: this year's pay dates.
+        stat(t('paid_in', 'Paid in {period}', { period:today.slice(0, 4) }), money(paid.filter((payment) => payment.at.startsWith(today.slice(0, 4))).reduce((sum, payment) => sum + payment.cents, 0), currency)),
         ...forecastStats
       ].join('');
       put(`<div class="mp-stats">${stats}</div>`, [[problems, commissionPart, ...owedParts, heldPart, forecastPart], [hoursPart, paidPart]]);
@@ -394,7 +395,7 @@
         if (!data.loading) render();
       });
       const [mine, timesheets] = await Promise.all([
-        api.earnings.me(orgId, { ...(projectId ? { project_id:projectId } : {}), payment_limit:50 }).then((value) => ({ value })).catch((error) => ({ error })),
+        api.earnings.me(orgId, { ...(projectId ? { project_id:projectId } : {}), payment_limit:120 }).then((value) => ({ value })).catch((error) => ({ error })),
         !wantsTimesheets() || !api.timesheets?.mine ? null : api.timesheets.mine(orgId, { from:dayKey(from), through:dayKey(today), ...(projectId ? { limit:500 } : {}) }).then((value) => ({ value })).catch((error) => ({ error }))
       ]);
       if (destroyed || current !== token) return;
