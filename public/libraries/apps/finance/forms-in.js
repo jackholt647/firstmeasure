@@ -680,7 +680,7 @@
         const show = () => { const rest = left(); host.querySelector('[data-left]').textContent = rest < 0 ? core.minus(rest, currency) : money(rest, currency); host.querySelector('.fmi-total').classList.toggle('bad', rest < 0); };
         const onInput = () => { touched = true; say(host); show(); };
         // An empty row takes what is left when it is gone to; it is selected, so another number replaces it.
-        const onFocus = ({ target }) => { const row = rows.find((one) => inputs.get(one.id) === target); if (row && !target.value && left() > 0) { target.value = (Math.min(left(), room(row)) / 100).toFixed(2); touched = true; show(); } requestAnimationFrame(() => document.activeElement === target && target.select()); };
+        const onFocus = ({ target }) => { const row = rows.find((one) => inputs.get(one.id) === target); if (row && !target.value && left() > 0) { target.value = (Math.min(left(), room(row)) / 100).toFixed(2); touched = true; show(); } const { value } = target; target.select?.(); requestAnimationFrame(() => document.activeElement === target && target.value === value && target.select()); };
         host.addEventListener('input', onInput); host.addEventListener('focusin', onFocus);
         show(); controls.submit({ label:t('apply', 'Apply') });
         return {

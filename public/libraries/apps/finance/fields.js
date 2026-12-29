@@ -129,7 +129,7 @@
     lock(slot, input, locked);
     input.addEventListener('input', tell);
     // Typed over, not added to; and it says what was understood once it is left.
-    input.addEventListener('focus', () => requestAnimationFrame(() => { if (document.activeElement === input) input.select(); }));
+    input.addEventListener('focus', () => { const { value } = input; input.select(); requestAnimationFrame(() => { if (document.activeElement === input && input.value === value) input.select(); }); });
     input.addEventListener('blur', () => { const read = core.centsOf(input.value); if (read !== null) input.value = typed(read); });
     return { get:() => core.centsOf(input.value), set(next){ input.value = typed(next); }, focus:() => input.focus(), input };
   };
