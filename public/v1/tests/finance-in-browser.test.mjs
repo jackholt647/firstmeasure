@@ -320,10 +320,11 @@ run('Remind all with two hundred', { route:{ financeNew:'remind', financeList:'o
   await panel(page).waitFor({ state:'detached' });
 });
 
-run('Invoice all: one invoice a project, and without an address it cannot be ticked', { route:{ financeNew:'invoice_many' } }, async (page, data) => {
+run('Invoice all: one invoice a project, a draft as it is, and without an address it cannot be ticked', { route:{ financeNew:'invoice_many' } }, async (page, data) => {
   assert.equal(await panel(page).locator('[data-row="scheduled:sch_elm_2"]').isDisabled(), true);
   await panel(page).getByText('No email address').waitFor();
-  await submit(page).getByText('Send 1 \u00b7 $8,420.00').click();
+  await submit(page).getByText('Send 2 \u00b7 $13,220.00').click();
+  await called(data, 'POST payments:invoices/inv_1050/email');
   const { body } = await called(data, 'POST payments:invoice-batches/');
   assert.deepEqual([body.project_id, body.obligation_ids, body.send], ['prj_maple', ['sch_maple_2'], true]);
   await submit(page).getByText('Done').waitFor();
