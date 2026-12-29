@@ -4,10 +4,12 @@ import { z, ZodError } from "zod";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { PlatformError } from "../platform/errors.js";
 import { resolveOrganizationTimezone } from "../platform/timezone.js";
+import { registerCompanySettings } from "./company_settings.js";
 import { jobsCsv, recordsCsv } from "./csv.js";
 import {
   attentionArgs, cashFlowArgs, jobsArgs, readAttentionList, readCashFlow, readJobs, readRecordDetail, readRecords, readSummary, readViews, recordDetailArgs, recordsArgs, summaryArgs, viewsArgs
 } from "./reads.js";
+import { registerReports } from "./reports.js";
 import { cashSettingsSchema, readCashSettings, saveCashSettings } from "./settings.js";
 import { dayIn, text } from "./values.js";
 
@@ -36,9 +38,12 @@ export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: false, error: "internal_error", message: "An unexpected financial reporting error occurred." });
   });
 
+  registerCompanySettings(app);
+  registerReports(app);
+
   app.get("/", async () => ({
     ok: true, api: "financials",
-    endpoints: Object.fromEntries(["records", "records/:recordId", "views", "summary", "attention", "jobs", "cash-flow", "settings"].map((name) => [name, `/organizations/:orgId/${name}`]))
+    endpoints: Object.fromEntries(["records", "records/:recordId", "views", "summary", "attention", "jobs", "cash-flow", "reports/:kind", "company-settings", "settings"].map((name) => [name, `/organizations/:orgId/${name}`]))
   }));
 
   app.get("/organizations/:orgId/records", async (request, reply) => {

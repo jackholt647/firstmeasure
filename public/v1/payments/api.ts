@@ -66,6 +66,7 @@ import {
   listProjectInvoices,
   listUninvoicedObligations,
   markInvoiceDue,
+  sendInvoice,
   quickInvoiceCandidates,
   readInvoice,
   prepareInvoiceDocument,
@@ -718,17 +719,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const body = emailInvoiceSchema.parse(request.body ?? {});
-    let invoice = await readInvoice(orgId, getParam(request.params, "invoiceId"));
-    let portalUrl = "";
-    if (body.include_portal_link === true) {
-      if (invoice.render_paid_in_full !== true && !cleanText(invoice.portal_published_at) && cleanText(invoice.status) !== "paid") {
-        invoice = await markInvoiceDue(orgId, cleanText(invoice.id), {}, ctx);
-      }
-      const { ensureCustomerPortalRecord } = await import("../platform/api.js");
-      const portal = await ensureCustomerPortalRecord(orgId, cleanText(invoice.project_id), { actor_user_id: ctx.userId }, requestPublicBaseUrl(request));
-      portalUrl = cleanText(portal.portal.live_url);
-    }
-    return { ok: true, ...(await emailInvoice(orgId, cleanText(invoice.id), body, portalUrl, ctx)) };
+    return { ok: true, ...(await sendInvoice(orgId, getParam(request.params, "invoiceId"), body, ctx, requestPublicBaseUrl(request))) };
   });
 
   app.post("/organizations/:orgId/payments", async (request, reply) => {

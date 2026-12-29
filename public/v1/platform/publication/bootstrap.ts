@@ -29,6 +29,7 @@ import { registerCallAnalysisPublication } from '../../comms/calls/analysis-publ
 import { registerCallPublication } from '../../comms/calls/publication.js';
 import { registerPayrollPublication } from '../../payroll/publication.js';
 import { registerFinancialsPublication } from '../../financials/publication.js';
+import { registerFinancialsActions } from '../../financials/actions.js';
 import { registerAssigneeTrackingPublication } from "../../assignee-tracking/publication.js";
 import { registerTodoPublication } from "../../work/publication.js";
 import { registerDepartmentPublication } from '../../workforce/department-publication.js';
@@ -108,6 +109,7 @@ export function initializePublication() {
   registerCommsAgentPublication();
   registerPayrollPublication();
   registerFinancialsPublication();
+  registerFinancialsActions();
   registerAssigneeTrackingPublication();
   registerTodoPublication();
   registerDepartmentPublication();

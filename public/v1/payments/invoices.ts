@@ -21,6 +21,7 @@ import { readDefaultDocumentThemeId } from "../documents/settings.js";
 import { dayIn } from "../financials/values.js";
 import { organizationToday, resolveOrganizationTimezone } from "../platform/timezone.js";
 import { emitWorkEvent } from "../work/engine.js";
+import { takeInvoiceNumber } from "./invoice_numbers.js";
 import { releaseInvoiceCredits } from "./credits.js";
 import { assertRetainageNotReleased, companyRetainagePercent, holdRetainage, isRetainage, projectRetainagePercent, retainedByLine, undoRetainage } from "./retainage.js";
 import {
@@ -105,6 +106,10 @@ export async function getInvoicePaymentSettings(orgId: string, branchIdValue = "
     surcharge_enabled: paymentSettings.surcharge_enabled === true,
     // Shown next to the Pay button on every online checkout (empty: a default notice).
     refund_policy: cleanText(paymentSettings.refund_policy).slice(0, 2000),
+    // Printed on every new invoice that has no note of its own.
+    note: cleanText(paymentSettings.invoice_note).slice(0, 2000),
+    // What a project without a percent of its own holds back.
+    retainage_percent: Math.min(99, Math.max(0, Number(paymentSettings.default_retainage_percent) || 0)),
     surcharge_mode: cleanText(paymentSettings.surcharge_mode) === "card_only" || !cleanText(paymentSettings.surcharge_mode)
       ? "card_only"
       : cleanText(paymentSettings.surcharge_mode)
@@ -496,7 +501,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   const data = {
     schema_version: PAYMENT_INVOICE_SCHEMA_VERSION,
     id,
-    invoice_number: cleanText(draft?.invoice_number) || invoiceNumber(id, issueDate),
+    invoice_number: cleanText(draft?.invoice_number) || await takeInvoiceNumber(orgId, branchId) || invoiceNumber(id, issueDate),
     organization_id: orgId,
     branch_id: branchId,
     project_id: projectId,
@@ -525,7 +530,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
     render_paid_in_full: typeof input.render_paid_in_full === "boolean"
       ? input.render_paid_in_full
       : obligations.length > 0 && supplementalReceivableCents === 0 && obligations.every((obligation) => deriveObligationStatus(obligation) === "paid"),
-    notes: cleanText(input.notes),
+    notes: input.notes === undefined ? paymentSettings.note : cleanText(input.notes),
     email_deliveries: [],
     ...(options.batch ? { batch: options.batch } : {}),
     ...(draft?.batch ? { batch: draft.batch } : {}),
@@ -1018,6 +1023,16 @@ export async function renderInvoicePdf(orgId: string, invoiceId: string) {
 }
 
 /** `delivery` is set by a reminder (reminders.ts): the key that sends it once, and which reminder it was. */
+/** Emails an invoice. With the link to pay it, one not issued yet is issued first. */
+export async function sendInvoice(orgId: string, invoiceId: string, input: JsonObject, ctx: PlatformAuthContext, publicBaseUrl: string) {
+  const invoice = await readInvoice(orgId, invoiceId);
+  if (input.include_portal_link !== true) return emailInvoice(orgId, invoiceId, input, "", ctx);
+  if (invoice.render_paid_in_full !== true && !cleanText(invoice.portal_published_at) && cleanText(invoice.status) !== "paid") await markInvoiceDue(orgId, invoiceId, {}, ctx);
+  const { ensureCustomerPortalRecord } = await import("../platform/api.js");
+  const { portal } = await ensureCustomerPortalRecord(orgId, cleanText(invoice.project_id), { actor_user_id: ctx.userId }, publicBaseUrl);
+  return emailInvoice(orgId, invoiceId, input, cleanText(portal.live_url), ctx);
+}
+
 export async function emailInvoice(orgId: string, invoiceId: string, input: JsonObject, portalUrl: string, ctx: PlatformAuthContext, delivery: { idempotencyKey?: string; reminder?: JsonObject; automation?: string } = {}) {
   const rendered = await renderInvoicePdf(orgId, invoiceId);
   const invoice = rendered.invoice;
@@ -1089,7 +1104,7 @@ export async function emailInvoice(orgId: string, invoiceId: string, input: Json
       break;
     } catch (error) { if (!isRevisionConflict(error) || tries >= 8) throw error; }
   }
-  await recordPaymentEvent(orgId, sent.ok ? "invoice.emailed" : "invoice.email_failed", {
+  await recordPaymentEvent(orgId, !sent.ok ? "invoice.email_failed" : delivery.reminder ? "invoice.reminded" : "invoice.emailed", {
     project_id: cleanText(invoice.project_id), invoice_id: invoiceId, recipient, include_portal_link: includePortal
   }, ctx);
   if (sent.ok) {

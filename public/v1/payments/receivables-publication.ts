@@ -7,7 +7,7 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 
 import { isAppFlagEnabled } from "../platform/app_flags.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { forbidden } from "../platform/errors.js";
+import { badRequest, forbidden } from "../platform/errors.js";
 import { registerAction } from "../platform/publication/actions.js";
 import type { JsonSchema } from "../platform/publication/contracts.js";
 import { backendImplementationDigest } from "../platform/publication/implementation.js";
@@ -18,12 +18,14 @@ import { billProject, createBill, createBillSchema, createVendor, createVendorSc
 import { applyPayment, applyPaymentSchema, readScheduled, recordPayment, recordPaymentSchema, updateInvoice, updateInvoiceSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
 import { createExpense, createExpenseSchema, readExpense, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
-import { readInvoice } from "./invoices.js";
+import { disputeResponseSchema, saveDisputeResponse } from "./disputes.js";
+import { readInvoice, sendInvoice } from "./invoices.js";
 import { applyCreditSchema, billsQuery, createCreditSchema, creditsQuery, emailStatementSchema, releaseRetainageSchema, requireBranch, requireInvoicing, requireProject, retainageSchema, salesTaxQuery, seesBranch, statementSchema, voidCreditSchema } from "./receivables_access.js";
 import { readReminderSettings, reminderSettingsSchema, remindInvoices, remindInvoicesSchema, saveReminderSettings } from "./reminders.js";
 import { projectRetainage, releaseRetainage, setProjectRetainage } from "./retainage.js";
 import { salesTaxReport } from "./sales_tax.js";
 import { customerStatement, emailStatement } from "./statements.js";
+import { emailInvoiceSchema } from "./schemas.js";
 import { readPayment } from "./storage.js";
 
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none" }) as JsonSchema;
@@ -68,6 +70,17 @@ export function registerReceivablesPublication() {
   publish({ id: "invoice.update", effect: "write", permission: "manage_project_billing", input: updateInvoiceSchema.extend({ invoice_id: id }),
     description: "Changes an invoice. A draft takes anything payments.invoice.create takes (line_items replaces all of its lines; what is left out stays). One already issued only takes due_date and notes: to change its amounts, void it and make a new one.",
     run: async (auth, { invoice_id, ...input }) => { requireBranch(auth, (await readInvoice(auth.orgId, invoice_id)).branch_id, "manage"); return { invoice: await updateInvoice(auth.orgId, invoice_id, input, auth) }; } });
+  publish({ id: "invoice.send", effect: "external", permission: "manage_project_billing", input: emailInvoiceSchema.pick({ message: true, subject: true }).extend({ invoice_id: id, recipient: z.string().trim().email().optional() }).strict(),
+    description: "Emails one invoice to the customer, or to recipient, with its PDF and the link to pay it. A draft is issued first: it is owed from then on. To invoice several projects at once use payments.invoices.batch.send; to ask again for one already sent, payments.invoices.remind.",
+    run: async (auth, { invoice_id, ...input }) => {
+      const invoice = await readInvoice(auth.orgId, invoice_id), recipient = input.recipient || String((invoice.customer as JsonObject | undefined)?.email || "").trim();
+      requireBranch(auth, invoice.branch_id, "manage");
+      if (!recipient) throw badRequest("invoice_email_required", "A customer email address is required.");
+      return sendInvoice(auth.orgId, invoice_id, { ...input, recipient, include_portal_link: true }, auth, env.publicBaseUrl);
+    } });
+  publish({ id: "dispute.respond", effect: "write", permission: "manage_company_settings", bills: true, input: disputeResponseSchema.extend({ dispute_id: id }).strict(),
+    description: "Writes the company's answer to a card dispute. action save keeps a draft, submit hands it to FirstMate to file with the bank, reopen takes it back to change it. decision accept gives the money up: submit only what the person has read and agreed to.",
+    run: async (auth, { dispute_id, ...input }) => saveDisputeResponse(auth.orgId, dispute_id, input, auth) });
   publish({ id: "scheduled.update", effect: "write", permission: "manage_project_billing", input: updateScheduledSchema.extend({ obligation_id: id }),
     description: "Renames a scheduled payment or gives it a due date, while no invoice bills it. Its amount comes from the signed agreement and changes only with a change order.",
     run: async (auth, { obligation_id, ...input }) => { requireBranch(auth, (await readScheduled(auth.orgId, obligation_id)).branch_id, "manage"); return { obligation: await updateScheduled(auth.orgId, obligation_id, input, auth) }; } });

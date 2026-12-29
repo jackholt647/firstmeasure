@@ -59,6 +59,42 @@ test("every receivables action runs as the person, and a repeated key does nothi
   assert.equal((await invoke("bill.read", { bill_id: entered.id })).bill.state, "void");
 });
 
+test("the company's money settings are one read and one save, a report is a figure and its files, and an invoice is sent", async () => {
+  const client = sessionClient(), { orgId } = await registerOwner(client), finance = `/v1/financials/organizations/${orgId}`, base = `/v1/payments/organizations/${orgId}`;
+  await signedProject(client, orgId, "p_fin", { deposit: 1000, final: 4000 });
+  const invoke = async (action: string, input: Record<string, unknown>, key = "") => (await client.request("POST", `/v1/publication/organizations/${orgId}/actions/invoke`, {
+    action, target: { scope: "organization", organizationId: orgId }, input, ...(key ? { idempotencyKey: key } : {}) })).value;
+
+  const saved = (await client.request("PATCH", `${finance}/company-settings`, { cash: { opening_balance_cents: 50_000 }, retainage: { percent: 5 } })).settings;
+  assert.deepEqual([saved.cash.opening_balance_cents, saved.retainage.percent], [50_000, 5]);
+  assert.equal((await client.request("GET", `${finance}/settings`)).settings.opening_balance_cents, 50_000, "the cash chart reads the same");
+  const changed = (await invoke("financials.settings", { invoices: { default_due_days: 21 } }, "settings-1")).settings;
+  assert.deepEqual([changed.invoices.default_due_days, changed.retainage.percent, changed.cash.opening_balance_cents], [21, 5, 50_000], "what is not sent stays");
+
+  const obligations = (await client.request("GET", `${base}/projects/p_fin/obligations`)).obligations as any[];
+  const { invoice } = await client.request("POST", `${base}/projects/p_fin/invoices`, { obligation_ids: [obligations.find((row) => row.label === "Deposit").id], retainage_percent: 0 });
+  const sent = await invoke("payments.invoice.send", { invoice_id: invoice.id, recipient: "customer@example.test" }, "send-1");
+  assert.equal(sent.sent, true);
+  assert.ok((await client.request("GET", `${base}/invoices/${invoice.id}`)).invoice.portal_published_at, "a draft is issued when it is sent");
+
+  const made = await invoke("financials.export", { kind: "invoices" });
+  assert.equal(made.report.total.open, 100_000);
+  const file = await client.raw("GET", made.files.csv);
+  assert.match(String(file.headers["content-type"]), /text\/csv/);
+  assert.match(file.body, /1000\.00/);
+
+  // An expense's file opens where the expense keeps it.
+  const { expense } = await client.request("POST", `${base}/expenses`, { amount_cents: 1_000, vendor: { name: "Corner Hardware" } });
+  await client.request("POST", `${base}/expenses/${expense.id}/attachments`, { file_name: "slip.png", content_type: "image/png", data_base64: Buffer.from("png").toString("base64") });
+  const [kept] = (await client.request("GET", `${finance}/records/${encodeURIComponent(`expense:${expense.id}`)}`)).files;
+  assert.match(kept.url, new RegExp(`/expenses/${expense.id}/attachments/`));
+  assert.equal((await client.raw("GET", kept.url)).statusCode, 200);
+
+  const { upsertDocument } = await import("../platform/storage.js");
+  await upsertDocument(orgId, "payment_disputes", { id: "dispute_a", data: { id: "dispute_a", organization_id: orgId, status: "open", amount_cents: 4_000 } }, { replace: true });
+  assert.ok((await invoke("payments.dispute.respond", { dispute_id: "dispute_a", decision: "contest", summary: "The roof was finished." }, "dispute-1")).dispute);
+});
+
 test("apps and connected agents cannot give credits, and each action asks for its own permission", async () => {
   const { publishedActionPermission } = await import("../platform/publication/permission-bundles.js");
   const { appBlockedReason } = await import("../platform/publication/exposure.js");
@@ -67,4 +103,8 @@ test("apps and connected agents cannot give credits, and each action asks for it
   assert.equal(publishedActionPermission("payments.bill.pay"), "manage_project_billing");
   assert.equal(publishedActionPermission("payments.reminders.save"), "manage_company_settings");
   assert.equal(publishedActionPermission("payments.statement.read"), "view_financials");
+  assert.equal(publishedActionPermission("payments.invoice.send"), "manage_project_billing");
+  assert.equal(publishedActionPermission("payments.dispute.respond"), "manage_company_settings");
+  assert.equal(publishedActionPermission("financials.settings"), "manage_company_settings");
+  assert.equal(publishedActionPermission("financials.export"), "view_financials");
 });

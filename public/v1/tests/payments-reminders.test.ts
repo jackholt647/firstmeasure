@@ -60,6 +60,9 @@ test("a reminder goes out once per invoice and step, and never for one that owes
   const sent = (await client.request("GET", `${base}/invoices/${late.id}`)).invoice.email_deliveries;
   assert.deepEqual([sent.length, sent[0].recipient, sent[0].reminder.step_id], [1, "r_late@example.test", "due"]);
 
+  const { history } = await client.request("GET", `/v1/financials/organizations/${orgId}/records/${encodeURIComponent(`invoice:${late.id}`)}`);
+  assert.equal(history.filter((row: any) => row.kind === "reminded").length, 1, "its history says it was a reminder");
+
   const { reminders } = await client.request("GET", `${base}/reminders`);
   assert.ok(reminders.steps.length, "the wording a person's reminder starts from");
   const now = await client.request("POST", `${base}/invoices/remind`, { invoice_ids: [late.id, paid.id, out.id, "nope"], request_id: "now-1" });

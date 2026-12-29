@@ -221,6 +221,8 @@ idempotency key (backoff), and never retries a write without a key.
   echo is not mirrored twice; refunds and voids made in Forward's portal are
   mirrored from webhooks.
 - A payment recorded by hand is reversed on our books only.
+- `id` is the page's id for the attempt. Asking again with the same one answers 200 with the refund already made
+  (`created: false`) and moves no money; the same id for another payment or amount is refused (`refund_id_used`).
 
 ## Credits and write-offs
 
@@ -279,8 +281,7 @@ wording are the config library entry `automation_rule_default/platform_payment_r
   on a day the invoice was already emailed.
 - **Remind now** checks the same, says what happened to each invoice, and uses the wording of the step nearest to
   today unless given its own.
-- Marking an invoice due without `due_at` makes it due today: pass `due_at` to keep a later date, or nothing is left to
-  remind about before it.
+- A sent reminder is `invoice.reminded` in the invoice's history; sending the invoice itself is `invoice.emailed`.
 
 ## Sales tax
 
@@ -396,13 +397,15 @@ published actions with the same rules are in `payments/receivables-publication.t
 - **Expense**: `id, revision, project_id, branch_id, title, vendor: { id, name }, category, expense_date, method, reference,
   memo, amount_cents, state` (`paid`, `planned`, `void`)`, receipt_ids, expense_target_keys, attachments`.
 
-Published actions, each over the same function with the same permission: `payments.credits.list`, `.credit.create`,
+Published actions, each over the same function with the same permission: `payments.invoice.send` (issues a draft,
+then emails it), `.dispute.respond`, `.credits.list`, `.credit.create`,
 `.credit.apply`, `.credit.void`, `.invoice.update`, `.invoices.remind`, `.scheduled.update`, `.payment.record`,
 `.payment.reallocate`, `.payment.void`, `.retainage.read`, `.retainage.set`, `.retainage.release`, `.statement.read`,
 `.statement.email`, `.reminders.read`, `.reminders.save`, `.salesTax.report`, `.vendors.list`, `.vendor.create`,
 `.bills.list`, `.bill.read`, `.bill.create`, `.bill.update`, `.bill.pay`, `.bill.payment.undo`, `.bill.void`,
 `.expense.read`, `.expense.create`, `.expense.update` and `.expense.void`. Approving someone's reimbursement is
-deliberately not one. Apps cannot give credits, refund or void a payment.
+deliberately not one. The company's money settings and the reports are `financials.settings` and `financials.export`
+([Financials](financials-app.md#reports-and-settings)). Apps cannot give credits, refund or void a payment.
 
 ## Settings › Money: Payments, Payouts, Disputes (GP-76)
 
