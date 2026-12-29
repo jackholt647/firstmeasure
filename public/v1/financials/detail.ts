@@ -97,15 +97,28 @@ function linesOf(row: Row, item: JsonObject): RecordLine[] {
 
 // ── What paid it, or what it paid ────────────────────────────────────────────
 
+/** What of each amount an invoice bills was paid before it: the invoice asks for less than was agreed. */
+function paidAhead(invoice: JsonObject, money: ProjectMoney) {
+  const amounts = new Map(money.obligations.map((entry) => [text(entry.id), cents(entry.amount_cents)]));
+  return new Map(objects(invoice.line_items).filter((entry) => text(entry.obligation_id)).map((entry) => [text(entry.obligation_id), Math.max(0, (amounts.get(text(entry.obligation_id)) || 0) - cents(entry.amount_cents))]));
+}
+
 function allocationsOf({ record, item, money }: Row, byId: Map<string, Row>): RecordAllocation[] {
   const to = (id: string, amount: number, title = "", date = ""): RecordAllocation => {
     const other = byId.get(id)?.record;
     return { record_id: other ? id : "", title: other ? other.title : title, number: other?.number || "", date: other?.date || date, amount_cents: amount, state: other?.state || "", method: other?.method || "" };
   };
   /** One line per payment, however many amounts it was split over. */
-  const paid = (obligationIds: string[]) => {
-    const amounts = new Map<string, number>();
-    for (const allocation of liveAllocations(money)) if (obligationIds.includes(text(allocation.obligation_id))) amounts.set(text(allocation.payment_id), (amounts.get(text(allocation.payment_id)) || 0) + Math.round(Number(allocation.amount_cents) || 0));
+  const paid = (obligationIds: string[], ahead = new Map<string, number>()) => {
+    const amounts = new Map<string, number>(), left = new Map(ahead);
+    for (const allocation of [...liveAllocations(money)].sort((a, b) => text(a.created_at).localeCompare(text(b.created_at)))) {
+      const on = text(allocation.obligation_id), paymentId = text(allocation.payment_id), amount = Math.round(Number(allocation.amount_cents) || 0);
+      if (!obligationIds.includes(on)) continue;
+      // Paid before the invoice asked for the rest: that part is not on the invoice.
+      const before = amount > 0 ? Math.min(amount, left.get(on) || 0) : 0;
+      if (before) left.set(on, left.get(on)! - before);
+      if (amount - before) amounts.set(paymentId, (amounts.get(paymentId) || 0) + amount - before);
+    }
     return [...amounts].filter(([, amount]) => amount).map(([paymentId, amount]) => to(byId.has(`refund:${paymentId}`) ? `refund:${paymentId}` : `payment:${paymentId}`, amount));
   };
   const credited = (matches: (part: JsonObject) => boolean) => money.credits.filter((credit) => text(credit.status) !== "void")
@@ -122,7 +135,7 @@ function allocationsOf({ record, item, money }: Row, byId: Map<string, Row>): Re
     return [...amounts].filter(([, entry]) => entry.amount).map(([key, entry]) => to(key, entry.amount, entry.title));
   };
   switch (record.type) {
-    case "invoice": return sorted([...paid(billedAmounts(item)), ...credited((part) => text(part.invoice_id) === id)]);
+    case "invoice": return sorted([...paid(billedAmounts(item), paidAhead(item, money)), ...credited((part) => text(part.invoice_id) === id)]);
     case "scheduled": return sorted(paid([id]));
     case "payment": return owedOn(liveAllocations(money).filter((allocation) => text(allocation.payment_id) === id).map((allocation) => ({ obligation: text(allocation.obligation_id), cents: Math.round(Number(allocation.amount_cents) || 0) })));
     case "refund": return record.parent_id ? [to(record.parent_id, record.amount_cents ?? 0)] : [];
@@ -194,7 +207,7 @@ const EVENT_IDS: Partial<Record<RecordType, string[]>> = {
 const EVENT_KINDS: Record<string, string> = {
   "invoice.created": "created", "invoice.emailed": "sent", "invoice.email_failed": "failed", "invoice.marked_due": "sent", "invoice.voided": "voided", "invoice.reminded": "reminded", "invoice.viewed": "viewed", "invoice.updated": "edited",
   "invoice.production_hold_set": "production_hold", "invoice.production_hold_cleared": "production_hold_cleared", "invoice.retainage_held": "retainage_held", "invoice.retainage_released": "retainage_released",
-  "payment.created": "created", "payment.received": "payment", "payment.automatically_applied": "applied", "payment.cleared": "cleared", "payment.cleared_at_provider": "cleared", "payment.uncleared": "uncleared", "payment.reallocated": "applied", "payment.refunded": "refunded", "payment.failed": "failed", "payment.voided": "voided", "payment.returned": "bounced", "payment.moved": "moved",
+  "payment.created": "created", "payment.received": "payment", "payment.automatically_applied": "applied", "payment.cleared": "cleared", "payment.cleared_at_provider": "cleared", "payment.uncleared": "uncleared", "payment.reallocated": "applied", "payment.updated": "edited", "payment.refunded": "refunded", "payment.failed": "failed", "payment.voided": "voided", "payment.returned": "bounced", "payment.moved": "moved",
   "payment_credit.created": "created", "payment_credit.applied": "applied", "payment_credit.voided": "voided", "payment_payable.created": "created", "payment_payable.updated": "edited", "payment_payable.voided": "voided", "payment_disbursement.created": "paid", "payment_disbursement.voided": "voided",
   "payment_obligation.marked_due": "sent", "payment_obligation.recognized": "ready", "project_expense.created": "created", "project_expense.updated": "edited", "project_expense.actual_overridden": "edited",
   "receipt.uploaded": "created", "receipt.extracted": "read", "receipt.review_updated": "edited", "receipt.project_assigned": "moved", "receipt.applied": "applied", "receipt.voided": "voided",
@@ -213,6 +226,8 @@ async function historyOf(orgId: string, { record, item, money }: Row, document: 
   const own = events.filter((event) => {
     const payload = object(event.payload);
     if (QUIET.has(types(event))) return false;
+    // An amount the invoice bills being due is the invoice being sent.
+    if (record.type === "invoice" && types(event) === "payment_obligation.marked_due") return false;
     if (keys.some((key) => names(payload, key, id))) return true;
     // Money received on an invoice, and paid on a bill, is part of its story.
     return (paidBy.has(text(payload.payment_id)) && ["payment.received", "payment.refunded", "payment.failed", "payment.voided", "payment.returned", "payment.moved"].includes(types(event))) || (payouts.has(text(payload.disbursement_id)) && types(event).startsWith("payment_disbursement."));

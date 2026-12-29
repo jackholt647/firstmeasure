@@ -72,14 +72,13 @@ export function resolveScope(decl: Pick<KindDeclaration, "takes" | "needs" | "ow
 }
 
 /** The picker's rule: a kind takes at least one scope the host provides (organization does not count) and needs
- *  nothing the host lacks; a kind that lists hosts (it draws with what only they give it) is offered only on those, and
- *  there without a scope to take when it is about the whole organization.
+ *  nothing the host lacks; a kind that lists hosts is offered only on those, and there whether or not they give what
+ *  it can take.
  *  Groups never decide it. */
 export function offers(decl: Pick<KindDeclaration, "takes" | "needs"> & { hosts?: string[] } | null, provides: readonly Scope[], host = "") {
   const given = new Set(provides);
   if (decl?.hosts?.length && !decl.hosts.includes(host)) return false;
-  const takes = (decl?.takes || []).filter((s) => s !== ALWAYS);
-  return !!decl && (takes.length || !decl.hosts?.length ? takes.some((s) => given.has(s)) : true) && decl.needs.every((s) => given.has(s));
+  return !!decl && (!!decl.hosts?.length || decl.takes.some((s) => s !== ALWAYS && given.has(s))) && decl.needs.every((s) => given.has(s));
 }
 export const offeredKinds = (provides: readonly Scope[], host = "") => poolKinds().filter((decl) => offers(decl, provides, host)).map((decl) => decl.id);
 

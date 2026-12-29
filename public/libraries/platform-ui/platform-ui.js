@@ -686,8 +686,10 @@
       return to;
     }
     patchAttributes(from, to, preserve);
+    // Read before the children are patched: a new one is moved out of `to`.
+    const words = from.nodeName === 'TEXTAREA' ? to.textContent : '';
     patchChildList(from, to, options, added);
-    if (from.nodeName === 'TEXTAREA' && from.ownerDocument.activeElement !== from) from.value = to.textContent;
+    if (from.nodeName === 'TEXTAREA' && from.ownerDocument.activeElement !== from && from.value !== words) from.value = words;
     if (from.nodeName === 'SELECT') {
       const chosen = [...to.options].findIndex((option) => option.hasAttribute('selected'));
       if (from.selectedIndex !== Math.max(0, chosen) && from.ownerDocument.activeElement !== from) from.selectedIndex = Math.max(0, chosen);

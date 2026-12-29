@@ -117,8 +117,11 @@ test('every dashboard tile is a screen that fits its tile', () => withBrowser(as
     assert.ok(await page.locator(`#${kind}`).evaluate((host) => host.scrollWidth <= host.clientWidth + 1), `${kind} fits`);
   }
   await shoot(page, 'dashboard-tiles');
+  // No room for a panel in a tile: what is pressed there opens in Financials.
   await row(page, 'invoice:inv_1042').first().click();
-  await page.getByText('Deposit').first().waitFor();
+  await page.waitForFunction(() => window.Portal.navigation.read().financeRecord === 'invoice:inv_1042');
+  assert.deepEqual(await page.evaluate(() => { const { tab, financeView } = window.Portal.navigation.read(); return [tab, financeView]; }), ['financials', 'in']);
+  assert.equal(await page.locator('#place aside[role="dialog"]').count(), 0);
   await page.evaluate(() => Object.values(window.tiles).forEach((tile) => tile.destroy()));
   assert.equal(await page.locator('#place .fmf-tile').count(), 0);
   assert.deepEqual(errors, []);

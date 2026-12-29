@@ -683,6 +683,12 @@ export async function voidInvoice(orgId: string, invoiceId: string, input: JsonO
       }
     }
   }
+  // What it billed is due when it was before the invoice asked for it.
+  for (const obligationId of asArray(invoice.obligation_ids).map(cleanText).filter((id) => id && id !== supplementalObligationId)) {
+    const obligation = await readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, obligationId).then(documentView, () => null), { before_invoice, invoice_id: _invoice, ...metadata } = asObject(obligation?.metadata);
+    if (!obligation || !before_invoice || ["paid", "void"].includes(deriveObligationStatus(obligation))) continue;
+    await saveObligation(orgId, { ...obligation, due_at: cleanText(asObject(before_invoice).due_at), due_rule: cleanText(asObject(before_invoice).due_rule), metadata, updated_by_user_id: ctx.userId });
+  }
   const now = nowIso();
   const document = await upsertDocument(orgId, PAYMENT_INVOICE_COLLECTION, {
     id: invoiceId,

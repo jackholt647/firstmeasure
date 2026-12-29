@@ -25,7 +25,7 @@
   'use strict';
   if (root.FirstMateSidePanel) return;
   const SCRIPT_SRC = String(root.document?.currentScript?.src || '');
-  const STYLE_REV = '20261229-gp750i';
+  const STYLE_REV = '20261229-gp750j';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const L = (key, fallback) => root.PlatformLanguage?.text?.('side-panel', key, fallback) ?? fallback;
   const open = new WeakMap();
@@ -109,12 +109,12 @@
     const view = doc.defaultView; view.addEventListener('keydown', claim, true);
     el.querySelector('[data-sp-close]').addEventListener('click', () => ask('close'));
 
-    // Narrow: dragging the header down puts the panel away.
+    // Narrow: dragging the header down puts the panel away, from where the finger left it; one that stays open glides back.
     const head = el.querySelector('.fmsp-head');
     let drag = null;
     head.addEventListener('pointerdown', (event) => { if (!el.classList.contains('narrow') || event.target.closest('button,a,input')) return; drag = { y:event.clientY, at:event.timeStamp, dy:0 }; head.setPointerCapture?.(event.pointerId); el.classList.add('dragging'); });
     head.addEventListener('pointermove', (event) => { if (!drag) return; drag.dy = Math.max(0, event.clientY - drag.y); el.style.translate = `0 ${drag.dy}px`; });
-    const drop = (event) => { if (!drag) return; const { dy, at } = drag; drag = null; el.classList.remove('dragging'); el.style.translate = ''; if (dy > 110 || (dy > 30 && dy / Math.max(1, event.timeStamp - at) > .6)) ask('swipe'); };
+    const drop = (event) => { if (!drag) return; const { dy, at } = drag; drag = null; el.classList.remove('dragging'); if (dy > 110 || (dy > 30 && dy / Math.max(1, event.timeStamp - at) > .6)) ask('swipe'); if (!closed) el.style.translate = ''; };
     head.addEventListener('pointerup', drop); head.addEventListener('pointercancel', drop);
 
     const panel = {

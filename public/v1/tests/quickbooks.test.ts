@@ -523,6 +523,14 @@ test("credits, write-offs and retainage leave QuickBooks owing what we say is du
   await agrees(plain, 370);
   assert.equal((await books("CreditMemo")).find(m => m.PrivateNote.includes(open.id)).Balance, 20);
 
+  // Money given back that is no longer owed is one refund there, never a credit as well: income comes down once.
+  const finished = await issue(60_000), memos = (await books("CreditMemo")).length;
+  const paid = (await owner.request("POST", `${money(orgId)}/payments`, { project_id: projectId, amount_cents: 60_000, method: { type: "check" }, allocation_obligation_ids: finished.obligation_ids })).payment;
+  await owner.request("POST", `${money(orgId)}/payments/${paid.id}/refunds`, { amount_cents: 15_000, reason: "Gutter left out", credit_invoices: true });
+  await sync();
+  await agrees(finished, 0);
+  assert.deepEqual([(await books("RefundReceipt")).map(r => r.TotalAmt), (await books("CreditMemo")).length], [[150], memos]);
+
   // Retainage: due without it, and billed in full by the invoice that releases it.
   await owner.request("PUT", `${money(orgId)}/projects/${projectId}/retainage`, { retainage_percent: 10 });
   const held = await issue(200_000);

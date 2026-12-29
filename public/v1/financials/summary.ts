@@ -12,7 +12,7 @@ import { quickBooksConnected } from "./quickbooks.js";
 import { moneyRows } from "./records.js";
 import { seesCompany, visibleMoney } from "./scope.js";
 import { readCashSettings } from "./settings.js";
-import { addDays, cents, object, text } from "./values.js";
+import { addDays, cents, object, sum, text } from "./values.js";
 
 export type Used = Record<typeof USED[number], boolean>;
 
@@ -51,11 +51,13 @@ export const publicFigures = ({ tax_collected_cents: _tax, remaining_cents: _rem
 export async function projectSummary(orgId: string, money: ProjectMoney, today: string) {
   const [used, settings] = await Promise.all([readUsed(orgId, [money], today, money.project!.id), readCashSettings(orgId)]);
   const figures = publicFigures(projectFigures(money, today)), records = new Map<string, string[]>();
-  for (const { record } of moneyRows(money, today)) if (record.direction === "out" && record.state !== "void") records.set(record.category_key, [...(records.get(record.category_key) || []), record.id]);
+  const rows = moneyRows(money, today), loose = rows.filter(({ record }) => (record.type === "payment" || record.type === "credit") && record.unapplied_cents);
+  for (const { record } of rows) if (record.direction === "out" && record.state !== "void") records.set(record.category_key, [...(records.get(record.category_key) || []), record.id]);
   return {
     today, used,
     /** `records`: how many bills, receipts and expenses are behind a cost, and `record_id` which one when there is one. `finished`: as the Jobs list has it. */
-    figures: { ...figures, finished: jobRow(money, today).state === "closed", costs: figures.costs.map((cost) => { const behind = records.get(cost.key) || []; return { ...cost, records: behind.length, record_id: behind.length === 1 ? behind[0]! : "" }; }) },
+    // `unapplied_cents`: money and credits of this project on no invoice yet, and which one when it is one.
+    figures: { ...figures, unapplied_cents: sum(loose, ({ record }) => record.unapplied_cents || 0), unapplied_id: loose.length === 1 ? loose[0]!.record.id : "", finished: jobRow(money, today).state === "closed", costs: figures.costs.map((cost) => { const behind = records.get(cost.key) || []; return { ...cost, records: behind.length, record_id: behind.length === 1 ? behind[0]! : "" }; }) },
     currency: "USD", settings, ...(used.financing ? { financing: loansOf(money, today) } : {})
   };
 }

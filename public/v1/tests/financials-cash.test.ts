@@ -77,6 +77,17 @@ test("money that has to clear is in the bank after the clearing time, or the day
   assert.equal(cashOn(cleared, TODAY, { cents: 0, on: "2026-06-30" }), 40_000);
 });
 
+test("cash is in hand the day it is received, whatever a check takes to clear", () => {
+  const by = (type: string) => flow({ payments: [paid(40_000, { received_at: `${TODAY}T15:00:00.000Z`, method: { type } })] }).balance_today_cents;
+  assert.deepEqual([by("cash"), by("check")], [140_000, 100_000]);
+});
+
+test("what is entered for the balance's own day after it was typed changes it; what was there already does not", () => {
+  const at = `${TODAY}T16:00:00.000Z`, entered = (created_at: string) => moved({ disbursements: [{ id: "d1", amount_cents: 10_000, status: "paid", paid_at: `${TODAY}T15:00:00.000Z`, created_at }] }, 0);
+  const now = (created_at: string) => cashOn(entered(created_at), TODAY, { cents: 100_000, on: TODAY, at });
+  assert.deepEqual([now(`${TODAY}T15:30:00.000Z`), now(`${TODAY}T16:30:00.000Z`)], [100_000, 90_000]);
+});
+
 test("a due day is one day wherever it is shown", () => {
   for (const due_at of ["2026-11-12", "2026-11-12T00:00:00.000Z", dueMoment("2026-11-12")]) {
     const { invoices, scheduled } = receivables(job({ obligations: [amount(10_000, { id: "a", due_at }), amount(20_000, { id: "b", due_at })], invoices: [invoice("inv", 10_000, ["a"], { due_date: "2026-11-12" })] }), TODAY);

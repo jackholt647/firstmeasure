@@ -54,6 +54,12 @@ test("costs and payments say who, how and on which paper", async () => {
   assert.deepEqual([back.method, back.check, back.invoice], ["Refund · Card · Visa 4242", "", "INV-1006"]);
 });
 
+test("the invoices report can be only what is still open", async () => {
+  const all = await reports.readReport(place.owner, "invoices", {}), open = await reports.readReport(place.owner, "invoices", { open: "1" });
+  assert.ok(open.count > 0 && open.count < all.count && open.rows.every((row) => Number(row.open) > 0));
+  assert.deepEqual([open.total!.open, open.bars], [all.total!.open, all.bars], "the same money is owed");
+});
+
 test("the PDF has the aging, the organization's day, and no column nobody has anything in", async () => {
   const report = await reports.readReport(place.owner, "invoices", {}), params = reports.reportParams(report, {}, "2026-12-28");
   assert.equal(params.generated_at, "2026-12-28");

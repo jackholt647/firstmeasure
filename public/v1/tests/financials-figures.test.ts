@@ -9,6 +9,12 @@ import { TODAY, amount, bill, invoice, job, list, on, paid, pay, receipt, refund
 
 const figures = (parts: Partial<Record<keyof ProjectMoney, unknown>>, open = true) => projectFigures(job(parts, open), TODAY);
 
+test("a draft's own extra item is not to invoice until it is sent, so the contract still adds up", () => {
+  const obligations = [amount(300_000, { id: "deposit" }), amount(700_000, { id: "final" })], draft = invoice("inv", 325_000, ["deposit"], { status: "draft", supplemental_receivable_cents: 25_000 });
+  const now = figures({ obligations, invoices: [draft] });
+  assert.deepEqual([now.contract_cents, now.to_invoice_cents], [1_000_000, 1_000_000]);
+});
+
 test("a list, its bill and its receipt are one purchase", () => {
   const lists = [list("shingles", 400_000)];
   assert.equal(figures({ lists }).cost_cents, 400_000, "only planned");

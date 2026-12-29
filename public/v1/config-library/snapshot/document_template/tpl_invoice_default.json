@@ -1,11 +1,11 @@
 {
   "kind": "document_template",
   "id": "tpl_invoice_default",
-  "revision": 1,
-  "sha256": "1ab8187a46017c37317bae87a80ab1416afea7f84977b93dfb1b3134f598a4b7",
+  "revision": 4,
+  "sha256": "69918a897bdece3f2b5fba90b30289c9c7af7da439318f936e89d2a64c48b400",
   "title": "Invoice",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-29T06:27:16.409Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Invoice",
     "document_type": "invoice",
@@ -503,11 +503,119 @@
                     "media": null,
                     "fit": "contain",
                     "focal": {
-                      "x": 0.5,
+                      "x": 0,
                       "y": 0.5
                     },
                     "crop": null,
                     "alt": "Company logo"
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750i1",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-body-font)",
+                      "size_pt": 10.5,
+                      "color": "var(--fm-text)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": {
+                    "if": "!not_empty(org.logo_url) && not_empty(coalesce(org.name, ''))"
+                  },
+                  "visible": true,
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_gp750i2",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "",
+                            "bind": "coalesce(org.name, '')",
+                            "font": {
+                              "size_pt": 13,
+                              "weight": 800
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.4,
+                    "letter_spacing": 0
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750i3",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-body-font)",
+                      "size_pt": 10.5,
+                      "color": "var(--fm-text)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": {
+                    "if": "not_empty(coalesce(org.phone, '')) || not_empty(coalesce(org.email, ''))"
+                  },
+                  "visible": true,
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_gp750i4",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "",
+                            "bind": "concat(coalesce(org.phone, ''), not_empty(coalesce(org.phone, '')) && not_empty(coalesce(org.email, '')) ? ' · ' : '', coalesce(org.email, ''))",
+                            "font": {
+                              "size_pt": 8.5,
+                              "color": "var(--fm-color-muted)"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.4,
+                    "letter_spacing": 0
                   },
                   "anchor": "flow"
                 },
@@ -744,14 +852,19 @@
                               },
                               {
                                 "text": "",
-                                "bind": "coalesce(params.project.title, project.title, 'Project')"
-                              },
-                              {
-                                "text": "\n"
-                              },
+                                "bind": "not_empty(coalesce(params.project.address, project.address, '')) && (!not_empty(coalesce(params.project.title, project.title, '')) || (coalesce(params.project.address, project.address, '') | trim | lower) == (coalesce(params.project.title, project.title, '') | trim | lower) || contains(coalesce(params.project.address, project.address, '') | trim | lower, concat(coalesce(params.project.title, project.title, '') | trim | lower, ','))) ? coalesce(params.project.address, project.address, '') : coalesce(coalesce(params.project.title, project.title, ''), 'Project')"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "blk_e0ueisp1ixws_addr",
+                            "type": "paragraph",
+                            "align": "left",
+                            "collapse_empty": true,
+                            "runs": [
                               {
                                 "text": "",
-                                "bind": "coalesce(params.project.address, project.address, '')",
+                                "bind": "not_empty(coalesce(params.project.title, project.title, '')) && not_empty(coalesce(params.project.address, project.address, '')) && !(!not_empty(coalesce(params.project.title, project.title, '')) || (coalesce(params.project.address, project.address, '') | trim | lower) == (coalesce(params.project.title, project.title, '') | trim | lower) || contains(coalesce(params.project.address, project.address, '') | trim | lower, concat(coalesce(params.project.title, project.title, '') | trim | lower, ','))) ? coalesce(params.project.address, project.address, '') : ''",
                                 "font": {
                                   "size_pt": 9.5,
                                   "weight": 400,
@@ -1700,6 +1813,146 @@
                           "anchor": "flow"
                         },
                         {
+                          "id": "nd_gp750i5",
+                          "type": "frame",
+                          "name": "",
+                          "frame": {
+                            "x": 0,
+                            "y": 0,
+                            "w": 0,
+                            "h": "auto",
+                            "rotation": 0,
+                            "z": 0,
+                            "layout": "flow",
+                            "constraints": {
+                              "h": "left",
+                              "v": "top"
+                            }
+                          },
+                          "style": {},
+                          "locks": {},
+                          "bind": {
+                            "if": "coalesce(params.account.credited_cents, 0) > 0"
+                          },
+                          "visible": true,
+                          "props": {
+                            "background": null,
+                            "clip": false,
+                            "flow": {
+                              "direction": "row",
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                0,
+                                0,
+                                0
+                              ],
+                              "align": "start",
+                              "wrap": false
+                            },
+                            "overflow": "visible"
+                          },
+                          "children": [
+                            {
+                              "id": "nd_gp750i6",
+                              "type": "text",
+                              "name": "",
+                              "frame": {
+                                "x": 0,
+                                "y": 0,
+                                "w": 0,
+                                "h": "auto",
+                                "rotation": 0,
+                                "z": 0,
+                                "layout": "flow",
+                                "constraints": {
+                                  "h": "left",
+                                  "v": "top"
+                                },
+                                "grow": 1
+                              },
+                              "style": {
+                                "font": {
+                                  "family": "var(--fm-body-font)",
+                                  "size_pt": 10.5,
+                                  "color": "var(--fm-text)"
+                                }
+                              },
+                              "locks": {},
+                              "bind": null,
+                              "visible": true,
+                              "props": {
+                                "blocks": [
+                                  {
+                                    "id": "blk_gp750i7",
+                                    "type": "paragraph",
+                                    "align": "left",
+                                    "runs": [
+                                      {
+                                        "text": "Credits"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "valign": "top",
+                                "auto_fit": false,
+                                "line_height": 1.4,
+                                "letter_spacing": 0
+                              },
+                              "anchor": "flow"
+                            },
+                            {
+                              "id": "nd_gp750i8",
+                              "type": "text",
+                              "name": "",
+                              "frame": {
+                                "x": 0,
+                                "y": 0,
+                                "w": 110,
+                                "h": "auto",
+                                "rotation": 0,
+                                "z": 0,
+                                "layout": "flow",
+                                "constraints": {
+                                  "h": "left",
+                                  "v": "top"
+                                }
+                              },
+                              "style": {
+                                "font": {
+                                  "family": "var(--fm-body-font)",
+                                  "size_pt": 10.5,
+                                  "color": "var(--fm-text)"
+                                }
+                              },
+                              "locks": {},
+                              "bind": null,
+                              "visible": true,
+                              "props": {
+                                "blocks": [
+                                  {
+                                    "id": "blk_gp750i9",
+                                    "type": "paragraph",
+                                    "align": "right",
+                                    "runs": [
+                                      {
+                                        "text": "",
+                                        "bind": "params.account.credited_cents | money"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "valign": "top",
+                                "auto_fit": false,
+                                "line_height": 1.4,
+                                "letter_spacing": 0
+                              },
+                              "anchor": "flow"
+                            }
+                          ],
+                          "anchor": "flow"
+                        },
+                        {
                           "id": "nd_e0uej1oqrtc20",
                           "type": "frame",
                           "name": "",
@@ -1774,7 +2027,7 @@
                                     "align": "left",
                                     "runs": [
                                       {
-                                        "text": "Balance before this invoice"
+                                        "text": "Balance"
                                       }
                                     ]
                                   }
@@ -1899,6 +2152,7 @@
       "default": true
     },
     "requires_pricebook_items": [],
+    "requires_company_services": [],
     "pricebook_defaults": []
   }
 }

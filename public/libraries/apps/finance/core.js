@@ -11,7 +11,7 @@
   const S = window.FirstMateScreens;
   if (!S) return;
   const { clean, obj, arr, num, esc, ui, perm, feature } = S;
-  const REV = '20261229-gp750i';
+  const REV = '20261229-gp750j';
   const SRC = String(document.currentScript?.src || '');
   const api = () => window.FinancialsAPI;
 
@@ -37,7 +37,7 @@
     'new.statement':{ all:[WRITE], operation:'payments.statement.email' },
     'retainage.release':{ all:[WRITE], operation:'payments.retainage.release' },
     // On a record
-    'record.edit':{ all:[WRITE], operation:['payments.invoice.update', 'payments.bill.update', 'payments.expense.update', 'payments.scheduled.update'] },
+    'record.edit':{ all:[WRITE], operation:['payments.invoice.update', 'payments.bill.update', 'payments.expense.update', 'payments.scheduled.update', 'payments.payment.update'] },
     'record.send':{ all:[WRITE], operation:'payments.invoice.send' },
     'record.remind':{ all:[WRITE], operation:'payments.invoices.remind' },
     'record.invoice':{ all:[WRITE], operation:'payments.invoice.create' },
@@ -162,7 +162,7 @@
     return { tone, label:word() };
   }
   /** The state, and a bell on what the customer was reminded of: its words say when. */
-  const stateMark = (record) => { const on = clean(record.reminded_on); return ui.status(stateOf(record)) + (on ? `<i class="fas fa-bell fmf-reminded${on === today() ? ' now' : ''}"${S.tip(on === today() ? t('reminded_today', 'Reminded today') : t('reminded_on', 'Reminded {date}', { date:S.dateNear(on) }))}></i>` : ''); };
+  const stateMark = (record) => { const on = clean(record.reminded_on), state = ui.status(stateOf(record)); return !on ? state : `<span class="fmf-state">${state}<i class="fas fa-bell fmf-reminded${on === today() ? ' now' : ''}"${S.tip(on === today() ? t('reminded_today', 'Reminded today') : t('reminded_on', 'Reminded {date}', { date:S.dateNear(on) }))}></i></span>`; };
   const METHODS = {
     card:() => t('method_card', 'Card'), ach:() => t('method_ach', 'Bank transfer'), bank:() => t('method_ach', 'Bank transfer'), check:() => t('method_check', 'Check'), cash:() => t('method_cash', 'Cash'),
     financing:() => t('method_financing', 'Financing'), wire:() => t('method_wire', 'Wire'), other:() => t('method_other', 'Other')
@@ -176,6 +176,9 @@
   /** The line under the name: what it is, when the name says who it is with. */
   const recordUnder = (record) => { const party = partyName(record), title = recordTitle(record); return !party ? '' : title === party ? [typeWord(typeOf(record)), clean(record.number)].filter(Boolean).join(' ') : title; };
   const amount = (record, cents = record.amount_cents) => (TYPES[typeOf(record)]?.unpriced ? '' : S.money(cents, record.currency));
+  /** What a record comes to: what is still open of an invoice, a scheduled payment or a bill, the whole of everything else. */
+  const LEADS = new Set(['invoice', 'scheduled', 'bill']);
+  const leads = (record) => (LEADS.has(typeOf(record)) && num(record.open_cents) ? num(record.open_cents) : num(record.amount_cents));
   /** A record's mark in a list: its icon, on its state's colour only when the state asks for something. */
   const recordMark = (record) => { const { tone } = stateOf(record); return ui.mark(TYPES[typeOf(record)]?.icon || 'fa-circle', ['danger', 'warn'].includes(tone) ? tone : 'neutral'); };
 
@@ -197,7 +200,7 @@
   const defineResource = (name, read) => { RESOURCES[name] = read; };
   /** A shared library one form needs, loaded when it is first opened: core.library('payment-intake/payment-intake.js'). */
   const library = (path) => core.loadFile(new URL(`../../${path}`, SRC).href);
-  const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', send:'forms-in.js', apply:'forms-in.js', respond:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', receipt_many:'forms-out.js', pay_bill:'forms-out.js' };
+  const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', payment_edit:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', send:'forms-in.js', apply:'forms-in.js', respond:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', receipt_many:'forms-out.js', pay_bill:'forms-out.js' };
   /* What a file stands on, asked for with it: they meet when something is mounted, so the order they arrive in is free. */
   const WITH = { 'records-out.js':['fields.js', 'picture.js'], 'forms-in.js':['fields.js'], 'forms-out.js':['fields.js', 'picture.js', 'records-out.js'] };
   const loadWith = (file) => Promise.all([...(WITH[file] || []), file].map((one) => core.load(one)));
@@ -220,6 +223,12 @@
 
   /** On, and known to be: `feature` says yes until the flags are read, which is wrong for what most companies do not have. */
   const turnedOn = (key) => obj(obj((window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.()).effective_by_key)[key] === true;
+  /* A dashboard tile with no room for a panel: what is pressed there opens in Financials, or in its project. */
+  const small = (ctx) => !!ctx.params.tile && (ctx.area().clientWidth < 420 || ctx.area().clientHeight < 340) && !!window.Portal?.navigation?.navigate;
+  function elsewhere(ctx, { record = '', form = '' }){
+    const project = clean(ctx.scope.project_id), out = record ? TYPES[typeOf(record)]?.file === 'out' : FORM_FILES[form] === 'forms-out.js';
+    window.Portal.navigation.navigate({ ...(project ? { project, projectTab:'money' } : { tab:'financials', financeView:out ? 'out' : 'in' }), financeList:null, financeRecord:record || null, financeNew:form || null }, { source:'financials' });
+  }
   /** Whether this person may do it, and the record's state allows it. */
   const canDo = (ctx, id, record) => !!ACTIONS[`record.${id}`] && ctx.can(`record.${id}`) && arr(record?.can).includes(id);
 
@@ -234,9 +243,9 @@
      */
     context:(ctx) => ({
       get projectId(){ return clean(ctx.scope.project_id); },
-      openRecord(id, params = {}){ if (ctx.routed) ctx.go({ record:id, params }); else void showRecord(ctx, id, params); },
+      openRecord(id, params = {}){ if (ctx.routed) ctx.go({ record:id, params }); else if (small(ctx)) elsewhere(ctx, { record:id }); else void showRecord(ctx, id, params); },
       // `pressed`: someone asked for it just now, not a page that was opened again. The receipt form's camera opens on that.
-      openNew(id, given = {}){ const params = { ...given, pressed:true }; if (ctx.routed) ctx.go({ form:id, params }); else void showForm(ctx, id, params); },
+      openNew(id, given = {}){ const params = { ...given, pressed:true }; if (ctx.routed) ctx.go({ form:id, params }); else if (small(ctx)) elsewhere(ctx, { form:id, record:clean(given.record_id || obj(given.record).id) }); else void showForm(ctx, id, params); },
       /** Runs one of a record's actions from a row or the panel. `detail` is optional: a row has only the record. */
       async act(id, record, anchor, detail = null){
         const part = await partOf(typeOf(record));
@@ -270,13 +279,16 @@
   /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
   const changed = () => window.dispatchEvent(new Event('fm:payments:updated'));
 
+  /** Goes to one of the lists; on a dashboard or beside the assistant it is in the app. */
+  const goList = (ctx, view, list = '') => (ctx.routed ? ctx.go({ view, list }) : window.Portal?.navigation?.navigate?.({ tab:'financials', financeView:view, financeList:list || null }, { source:'financials' }));
+
   /** Today where the company works, YYYY-MM-DD (the server's last word on it). */
   const today = () => window.FinancialsAPI?.today?.() || S.dayKey();
 
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
-    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, today, create:undefined
+    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, leads, canDo,
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, goList, today, create:undefined
   });
   window.FirstMateFinance = core;
 })();

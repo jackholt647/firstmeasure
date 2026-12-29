@@ -1,11 +1,11 @@
 {
   "kind": "document_template",
   "id": "tpl_customer_statement_default",
-  "revision": 1,
-  "sha256": "2e323b7691a1df7da396f3f32ef4e6e8786403a57842437ff4a7d960188ae274",
+  "revision": 2,
+  "sha256": "3acaab46775619f56fd75cb4ba8ab7536acc3144277506441b932d2045858b34",
   "title": "Customer Statement",
-  "updated_at": "2026-12-29T01:55:15.443Z",
-  "updated_by": "snapshot",
+  "updated_at": "2026-12-29T06:52:29.500Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Customer Statement",
     "document_type": "customer_statement",
@@ -671,6 +671,116 @@
                     "alt": "Company logo"
                   },
                   "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750s1",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-display-font)",
+                      "size_pt": 12.5,
+                      "weight": 800,
+                      "color": "var(--fm-text)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": {
+                    "if": "!not_empty(org.logo_url) && not_empty(coalesce(org.name, ''))"
+                  },
+                  "visible": true,
+                  "anchor": "flow",
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_gp750s2",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "",
+                            "bind": "coalesce(org.name, '')",
+                            "font": {
+                              "size_pt": 13,
+                              "weight": 800
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.4,
+                    "letter_spacing": 0
+                  }
+                },
+                {
+                  "id": "nd_gp750s3",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-display-font)",
+                      "size_pt": 12.5,
+                      "weight": 800,
+                      "color": "var(--fm-text)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": {
+                    "if": "not_empty(coalesce(org.phone, '')) || not_empty(coalesce(org.email, ''))"
+                  },
+                  "visible": true,
+                  "anchor": "flow",
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_gp750s4",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "",
+                            "bind": "concat(coalesce(org.phone, ''), not_empty(coalesce(org.phone, '')) && not_empty(coalesce(org.email, '')) ? ' · ' : '', coalesce(org.email, ''))",
+                            "font": {
+                              "size_pt": 8.5,
+                              "color": "var(--fm-color-muted)"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.4,
+                    "letter_spacing": 0
+                  }
                 },
                 {
                   "id": "nd_statement008",

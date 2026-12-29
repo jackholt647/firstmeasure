@@ -57,7 +57,8 @@ Everything money does is a **record**, one shape, from one read (`financials/rec
 A type's `can` words are the actions of the same name (`record.<action>` below). The words `open`, `money in`, `owed`
 mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
 
-`next` is what a row and "Due next" offer as their button: a draft is sent, an invoice due today or late reminded, a
+`next` is what a row and "Due next" offer as their button: a draft is sent, an invoice due today or late reminded (not again
+on the day of a reminder: `reminded_on`, a bell beside the state), a
 receipt read and not accepted reviewed. A paid invoice still has `send` in `can` and no `next`. Only a check or bank
 transfer recorded by hand is marked cleared, and undone (`unclear`), or sent back by its bank (`bounce`: `payments/:id/void`
 with the reason `returned`, so what it paid is owed again and its history says so). What the processor charged it also clears and refunds.
@@ -70,7 +71,8 @@ published action, and the assistant shows the receipt instead.
 
 **Reads** (all `/v1/financials/organizations/:orgId/…`, access `view_financials`; branch scope applied on the server):
 
-- `GET records?project_id&direction&types&states&party&category&from&through&date_field=date|due&q&sort=date|due|amount|open|name&dir&limit&cursor&branch_id&format=csv`
+- `GET records?project_id&direction&types&states&stage&party&category&from&through&date_field=date|due&q&sort=date|due|amount|open|name&dir&limit&cursor&branch_id&format=csv`
+  (`stage=to_invoice`: scheduled amounts that can be billed now and invoices not sent yet, one list of what to invoice)
   → `{ records, next_cursor, count, totals: { amount_cents, open_cents }, counts: { <state or type>: n } }`
 - `GET records/:id` → `{ record, lines, allocations, history, files, links }`. What it is made of is
   `lines` `{ id, label, note, quantity, unit_cents, amount_cents, kind }`; `allocations` what paid it or what it paid,
@@ -85,7 +87,7 @@ published action, and the assistant shows the receipt instead.
   expenses are behind a cost, `record_id` which when it is one.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
   kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
-  `invoice_draft` `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+  `invoice_draft` (a draft from an earlier day that no loan already asks for) `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin, unpriced }], next_cursor, count, totals }`
 - `POST payments/:paymentId/move` `{ project_id }` (`manage_project_billing` on both projects; published as `payments.payment.move`).
 - `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_on, opening_cents, balance_today_cents,
@@ -110,6 +112,20 @@ call it. The browser adds nothing up and never guesses: an unknown figure is sai
 of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project` (records) or `finance.jobs` (jobs, with the filters `state` and `result`): title, icon, `filters` (the query above), columns, sort, order, and `used` (which
 `summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all`, `accept_all` or none). Expenses lists what was spent, expenses and accepted
 receipts, never voided ones; To review the receipts nobody accepted yet. Pay runs are Payroll's: no list here has them, and in the cash chart they open there. A new view needs no release. Columns are declared in `list.js`.
+
+## Addresses, tiles and closing
+
+- `financePeriod` is a period's id (`month`, also `this_month`) or two days, `2026-11-01..2026-11-30`; a month (`2026-11`)
+  and other ways to join two days are read too (`core.periodId`). `financeList` without `financeView` opens the tab that
+  has that list. Jobs keeps its search, period and sort in the address as the lists do.
+- Some days of the cash chart are a place too: `financeRecord=cash:<from>:<through>` is the panel behind a bar, so Back
+  from a record opened in it comes back to it. The bar is marked while its panel is open.
+- An invoice, bill or scheduled payment that is partly open leads with what is open (`core.leads`); its total is a fact.
+- The buttons under a record keep their words: up to three, fewer when they do not fit, the rest under the menu.
+- A dashboard tile under 420 by 340 px has no room for a panel: what is pressed there opens in Financials, or in its
+  project (`elsewhere` in `core.js`). A list in a tile is as tall as its row, at most 440 px in a row of its own.
+- The project window sends `fm:project:closing` (cancelable, `detail.goOn`) before it closes; a form with something typed
+  holds it and asks (`record.js`).
 
 ## A customer's loan
 

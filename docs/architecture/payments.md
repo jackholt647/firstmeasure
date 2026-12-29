@@ -409,11 +409,19 @@ its tax exactly; a credit's part is `credited_tax_cents`. Released retainage is 
   was drafted; without terms it is due that day. Sending it again never moves the date.
 - **An invoice.** A draft is changed like it was made and keeps its number; what is left out stays. An issued one takes
   only `due_date` and `notes`: to change its amounts it is voided and made again.
-- **A scheduled payment** is renamed or dated until an invoice bills it. Its amount is the signed agreement's.
+- **A scheduled payment** is renamed or dated until an invoice bills it. Its amount changes only with the whole schedule:
+  see "Changing a schedule".
 - **A payment that arrived outside FirstMate** is recorded as cash, check, transfer or other, never as a charge. It pays
   what is named, otherwise what is due next; the rest stays unapplied.
 - **What a payment pays** is replaced as a whole. All of it is checked first (no more than the payment, no more than is
   owed, same project), so a refused change leaves it as it was. A payment that was refunded stays as it is.
+- **Changing a schedule** (`payments/reschedule.ts`, "Change schedule" in Financials). The payments nobody has invoiced or
+  paid are split, joined, renamed, dated or given other amounts, all in one save. They must add up to what was agreed
+  (`payment_schedule_total`): the total is the agreement's, changed only by a new one or a change order. One invoiced
+  in the meantime refuses the save (`payment_schedule_changed`). Held-back retainage is never in it.
+- **A refund the customer does not owe again** (`credit_invoices: true`): what it reopens on an invoice is credited by the same
+  amount (`payments/refund_credits.ts`), once per refund and invoice. The credit names its refund (`refund_id`) and is not
+  sent to QuickBooks, which has the refund itself. Without it, the money is owed again.
 - **A payment recorded by mistake** is voided: what it paid is owed again and the customer is told nothing. One the
   processor took is refunded instead, and one entered in QuickBooks is voided there.
 
@@ -434,6 +442,7 @@ published actions with the same rules are in `payments/receivables-publication.t
 | `POST /credits/:id/void` (`refund_payments`) | `{ reason? }` | `{ credit, invoices }` |
 | `PATCH /invoices/:id` (`manage_project_billing`) | a draft: what creating one takes; an issued one: `{ due_date?, notes? }` | `{ invoice }` |
 | `PATCH /obligations/:id` (`manage_project_billing`) | `{ label?, due_date? }` (an empty date takes it off) | `{ obligation }` |
+| `PUT /projects/:projectId/schedule` (`manage_project_billing`) | `{ payments: [{ obligation_id?, label, amount_cents, due_date? }], request_id? }`: every payment still open, in order | the schedule as it is now |
 | `POST /payments/:id/reallocate` (`manage_project_billing`) | `{ allocations: [{ invoice_id or obligation_id, amount_cents }] }`, all it pays | `{ payment, allocations, unapplied_cents }` |
 | `POST /payments/:id/void` (`refund_payments`) | `{ reason? }` | `{ payment, invoices }` |
 | `GET /projects/:projectId/retainage` | | `Retainage` |
@@ -487,7 +496,7 @@ published actions with the same rules are in `payments/receivables-publication.t
 
 Published actions, each over the same function with the same permission: `payments.invoice.send` (issues a draft,
 then emails it), `.dispute.respond`, `.credits.list`, `.credit.create`,
-`.credit.apply`, `.credit.void`, `.invoice.update`, `.invoices.remind`, `.scheduled.update`, `.payment.record`,
+`.credit.apply`, `.credit.void`, `.invoice.update`, `.invoices.remind`, `.scheduled.update`, `.schedule.set`, `.payment.record`,
 `.payment.reallocate`, `.payment.void`, `.retainage.read`, `.retainage.set`, `.retainage.release`, `.statement.read`,
 `.statement.email`, `.reminders.read`, `.reminders.save`, `.salesTax.report`, `.vendors.list`, `.vendor.create`,
 `.bills.list`, `.bill.read`, `.bill.create`, `.bill.update`, `.bill.pay`, `.bill.payment.undo`, `.bill.void`,
@@ -497,7 +506,8 @@ deliberately not one. The company's money settings and the reports are `financia
 
 ## Settings › Money: Payments
 
-Money's sub-tabs are Payments, Accounts and Manage. Payments is payment
+Money is one page; where Forward's portal is available it is the first of three
+sub-tabs, before Accounts and Manage. It is payment
 processing with, under it, Financials' own settings screen
 (`apps/finance/settings.js`, the one behind the gear in Financials). Payouts and
 disputes are lists in Financials › Money in ([Financials](financials-app.md)).

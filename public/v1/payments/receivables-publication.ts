@@ -15,7 +15,7 @@ import type { JsonObject } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
 import { branchScope, canManageBranches } from "../workforce/branch-scope.js";
 import { billProject, createBill, createBillSchema, createVendor, createVendorSchema, findVendors, listBills, payBill, payBillSchema, readBill, takeBackBillPayment, updateBill, updateBillSchema, voidBill } from "./bills.js";
-import { applyPayment, applyPaymentSchema, readScheduled, recordPayment, recordPaymentSchema, updateInvoice, updateInvoiceSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
+import { applyPayment, applyPaymentSchema, readScheduled, recordPayment, recordPaymentSchema, updateInvoice, updateInvoiceSchema, updatePayment, updatePaymentSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
 import { reschedule, rescheduleSchema } from "./reschedule.js";
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
 import { createExpense, createExpenseSchema, readExpense, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
@@ -94,6 +94,9 @@ export function registerReceivablesPublication() {
   publish({ id: "payment.record", effect: "write", permission: "manage_project_billing", input: recordPaymentSchema.omit({ request_id: true }),
     description: "Records money a customer already paid by cash, check, transfer or another way. invoice_ids or obligation_ids say what it pays; without them it pays what is due next, and what is left over stays unapplied. Never for a card or bank account charge: the person enters those in the payment form. Only after the person confirmed the project, amount and method.",
     run: async (auth, input, key) => { await requireProject(auth, input.project_id, "manage"); return recordPayment(auth.orgId, { ...input, request_id: key }, auth); } });
+  publish({ id: "payment.update", effect: "write", permission: "manage_project_billing", input: updatePaymentSchema.extend({ payment_id: id }),
+    description: "Corrects a payment that was recorded by hand: the day it was received, the check number, who paid or the note. Never its amount: void it and record it again. What it pays is changed with payments.payment.reallocate.",
+    run: async (auth, { payment_id, ...input }) => { await onPayment(auth, payment_id); return updatePayment(auth.orgId, payment_id, input, auth); } });
   publish({ id: "payment.reallocate", effect: "write", permission: "manage_project_billing", input: applyPaymentSchema.extend({ payment_id: id }),
     description: "Changes what a received payment pays. allocations is the whole list, each an invoice_id or obligation_id with amount_cents; anything not listed is owed again.",
     run: async (auth, { payment_id, ...input }) => { await onPayment(auth, payment_id); return applyPayment(auth.orgId, payment_id, input, auth); } });
@@ -142,7 +145,7 @@ export function registerReceivablesPublication() {
     description: "Switches the automatic payment reminders on or off, or changes their hour, days and wording (steps replaces all of them; keep a step's id when only its words change). The placeholders are {company}, {customer}, {invoice}, {amount}, {due_date} and {days_past_due}.",
     run: async (auth, input) => ({ reminders: await saveReminderSettings(auth.orgId, input) }) });
   publish({ id: "invoices.remind", effect: "external", permission: "manage_project_billing", input: remindInvoicesSchema.omit({ request_id: true }),
-    description: "Emails a payment reminder now for the invoices named, with a result for each. Paid, void, disputed and held invoices, and customers without an email or who opted out, are skipped with the reason. Only after the person confirmed the list.",
+    description: "Emails a payment reminder now for the invoices named, with a result for each. Paid, void, disputed and held invoices, and customers without an email or who opted out, are skipped with the reason. Emails customers, so first say who would get one and what each owes, and ask; call this only after the person said yes to that list, also when they asked to remind everyone.",
     run: async (auth, input, key) => remindInvoices(auth.orgId, { ...input, request_id: key }, auth, (branchId) => canManageBranches(branchScope(auth), [String(branchId || "") || "default"]), env.publicBaseUrl) });
 
   publish({ id: "salesTax.report", effect: "read", permission: "view_financials", input: salesTaxQuery.strict(),

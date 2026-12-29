@@ -226,7 +226,7 @@
       else if (how === 'link') way = { sheet:F.sheet(place, { html:'<div data-f="to"></div><div data-f="message"></div>', fields:{ to:F.email({ label:t('to', 'To'), value:customer.email }), message:messageField() } }) };
       else way = { sheet:F.sheet(place, {
         html:`<div class="fms-row">${how === 'check' ? '<div data-f="number"></div>' : how === 'other' ? '<div data-f="kind"></div>' : ''}<div data-f="date"></div></div>${Object.values(needs).some((list) => arr(list).includes('payer')) ? '<div data-f="payer"></div>' : ''}<div data-f="note"></div><div data-f="files"></div>`,
-        fields:{ number:F.text({ label:t('check_number', 'Check number'), max:60 }), kind:F.select({ label:t('col_method', 'Method'), value:'ach', options:[{ value:'ach', label:t('method_ach', 'Bank transfer') }, { value:'card', label:t('card_elsewhere', 'Card, charged elsewhere') }, { value:'other', label:t('method_other', 'Other') }] }), date:F.date({ label:t('received_on', 'Received'), value:today(ctx) }), payer:F.text({ label:t('paid_by', 'Paid by'), value:customer.name, max:200 }), note:F.note({ lines:1 }), files:F.files({ area:controls.panel.el }) }
+        fields:{ number:F.text({ label:t('check_number', 'Check number'), max:60 }), kind:F.select({ label:t('col_method', 'Method'), value:'ach', options:[{ value:'ach', label:t('method_ach', 'Bank transfer') }, { value:'card', label:t('card_elsewhere', 'Card, charged elsewhere') }, { value:'other', label:t('method_other', 'Other') }] }), date:F.date({ label:t('received_on', 'Received'), value:today(ctx), past:true }), payer:F.text({ label:t('paid_by', 'Paid by'), value:customer.name, max:200 }), note:F.note({ lines:1 }), files:F.files({ area:controls.panel.el }) }
       }) };
       words();
     }
@@ -357,7 +357,7 @@
     });
   }
   core.defineForm('send', {
-    title:() => t('send_invoice', 'Send invoice'), icon:'fa-paper-plane', action:'record.send', submitLabel:() => t('send', 'Send'),
+    title:() => t('send_invoice', 'Send invoice'), icon:'fa-paper-plane', about:false, action:'record.send', submitLabel:() => t('send', 'Send'),
     mount:(host, ctx, params, controls) => emailForm(host, ctx, params, controls, { label:t('send', 'Send'), send:({ record, ...with_ }) => emailInvoice(ctx, record, with_) })
   });
 
@@ -422,7 +422,7 @@
   const rowOf = (record, off = '') => ({ id:record.id, record, title:core.recordName(record), under:[core.recordUnder(record), clean(obj(record.project).title), core.stateOf(record).label].filter(Boolean).join(' \u00b7 '), cents:dueOf(record), currency:record.currency, off });
 
   core.defineForm('remind', {
-    title:(params) => (params.record_id ? t('remind_customer', 'Remind') : t('remind_all', 'Remind all')), icon:'fa-bell', action:'record.remind', submitLabel:() => t('remind', 'Remind'),
+    title:(params) => (params.record_id ? t('remind_customer', 'Remind') : t('remind_all', 'Remind all')), icon:'fa-bell', about:false, action:'record.remind', submitLabel:() => t('remind', 'Remind'),
     mount(host, ctx, params, controls){
       if (params.record_id) return emailForm(host, ctx, params, controls, {
         label:t('send_reminder', 'Send reminder'), kind:'remind',
@@ -488,7 +488,7 @@
   const isSent = (record) => core.typeOf(record) === 'invoice' && !!clean(obj(record).state) && record.state !== 'draft';
   const WIDE = 900;
   core.defineForm('invoice', {
-    title:(params) => (core.typeOf(params.record || clean(params.record_id)) === 'invoice' ? t('edit_invoice', 'Edit invoice') : t('new_invoice', 'Invoice')), icon:'fa-file-invoice-dollar', action:'new.invoice',
+    title:(params) => (core.typeOf(params.record || clean(params.record_id)) === 'invoice' ? t('edit_invoice', 'Edit invoice') : t('new_invoice', 'Invoice')), icon:'fa-file-invoice-dollar', about:(params) => !isSent(params.record), action:'new.invoice',
     width:(params, area) => (!isSent(params.record) && (params.record || params.project_id) && area.clientWidth >= 1000 ? WIDE : 480), submitLabel:() => t('send', 'Send'),
     mount(host, ctx, params, controls){
       return reading(host, controls, async () => {
@@ -543,9 +543,8 @@
     function addLine(line = {}, focus = false){
       const row = document.createElement('div');
       row.className = 'fmi-line';
-      row.innerHTML = `<input class="fms-input" type="text" maxlength="300" placeholder="${esc(t('description', 'Description'))}" aria-label="${esc(t('description', 'Description'))}" data-words><input class="fms-input fms-num" type="text" inputmode="decimal" placeholder="0.00" aria-label="${esc(t('col_amount', 'Amount'))}" data-cents>${ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-xmark', attrs:'data-off-line' })}`;
+      row.innerHTML = `<input class="fms-input" type="text" maxlength="300" placeholder="${esc(t('description', 'Description'))}" aria-label="${esc(t('description', 'Description'))}" data-words>${F.moneyBox(`aria-label="${esc(t('col_amount', 'Amount'))}" data-cents`, line.amount_cents, currency)}${ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-xmark', attrs:'data-off-line' })}`;
       row.querySelector('[data-words]').value = clean(line.description);
-      if (num(line.amount_cents)) row.querySelector('[data-cents]').value = (num(line.amount_cents) / 100).toFixed(2);
       list.appendChild(row); words();
       if (focus) row.querySelector('input').focus();
     }
@@ -566,7 +565,7 @@
     }
     async function ask(){
       const mine = turn += 1, asked = body();
-      if (!asked.line_items.length) { figures(null); words(); clearPaper(); return; }
+      if (!asked.line_items.length) { total.classList.remove('wait'); figures(null); words(); clearPaper(); return; }
       total.classList.add('wait');
       try {
         const answer = await pay().projects.invoicePreview(ctx.orgId, projectId, { ...asked, ...(made ? { invoice_id:made.id } : {}) });
@@ -577,7 +576,8 @@
       } catch (error) { if (!gone && mine === turn) { figures(null); total.textContent = t('total_unknown', 'Not worked out'); clearPaper(); if (error?.status === 400) say(host, clean(error.message)); } }
       finally { if (mine === turn) total.classList.remove('wait'); words(); }
     }
-    const later = () => { touched = true; clearTimeout(timer); timer = setTimeout(ask, 350); };
+    // From the first tick on the old total is not the answer any more.
+    const later = () => { touched = true; turn += 1; total.classList.add('wait'); clearTimeout(timer); timer = setTimeout(ask, 350); };
     function clearPaper(){ picture?.destroy?.(); picture = null; paper.innerHTML = ''; resolved = null; }
     async function drawPaper(){
       if (!shown() || !resolved) return;
@@ -663,6 +663,28 @@
     }
   });
 
+  // What was typed about a payment that was recorded by hand. Its amount is not one of those: that is a new payment.
+  core.defineForm('payment_edit', {
+    title:() => t('edit_payment', 'Edit payment'), icon:'fa-pen', action:'record.edit', submitLabel:() => t('save', 'Save'),
+    mount(host, ctx, params, controls){
+      return reading(host, controls, async () => { const record = await recordOf(ctx, params); return { record, payment:obj((await pay().payments.get(ctx.orgId, stored(record))).payment) }; }, ({ record, payment }) => {
+        const F = fields(), check = record.method === 'check';
+        host.innerHTML = `<div class="fms-row">${check ? '<div data-f="number"></div>' : ''}<div data-f="date"></div></div><div data-f="payer"></div><div data-f="note"></div>${PROBLEM}`;
+        const sheet = F.sheet(host, { fields:{ ...(check ? { number:F.text({ label:t('check_number', 'Check number'), max:60, value:clean(obj(payment.method).check_number) || clean(record.method_detail).replace(/^#/, '') }) } : {}),
+          date:F.date({ value:record.date, past:true }), payer:F.text({ label:t('paid_by', 'Paid by'), max:200, value:clean(obj(payment.metadata).payer) }), note:F.note({ value:clean(payment.notes) }) } });
+        controls.submit({ label:t('save', 'Save') });
+        return {
+          submit(){
+            const { number, date, payer, note } = sheet.values();
+            if (!sheet.check({ date:t('date_needed', 'Enter the date') })) return false;
+            return attempt(host, async () => { await pay().payments.update(ctx.orgId, stored(record), { ...(check ? { check_number:number } : {}), ...(date === record.date ? {} : { received_date:date }), payer, notes:note }); return { open:record.id }; });
+          },
+          dirty:() => sheet.dirty(), destroy:() => sheet.destroy()
+        };
+      });
+    }
+  });
+
   core.defineForm('credit', {
     title:() => t('credit_or_write_off', 'Credit or write off'), icon:'fa-tag', action:'record.credit', submitLabel:() => t('credit', 'Credit'),
     mount(host, ctx, params, controls){
@@ -704,7 +726,7 @@
       }, ({ record, credit, rows, now }) => {
         const { currency } = record, whole = credit ? num(record.open_cents) || num(record.amount_cents) : num(record.amount_cents);
         if (!rows.length) { host.innerHTML = ui.state({ icon:'fa-circle-check', title:t('nothing_open', 'Nothing is open') }); controls.submit({ hidden:true }); return {}; }
-        host.innerHTML = `<div class="fmi-share" role="group">${rows.map((row) => `<label data-share="${esc(row.id)}"><span><b>${esc(core.recordTitle(row))}</b><small>${esc([t('open_amount', '{amount} open', { amount:money(num(row.open_cents) || (row.state === 'paid' ? 0 : num(row.amount_cents)), row.currency) }), row.due_date ? dateLabel(row.due_date) : ''].filter(Boolean).join(' \u00b7 '))}</small></span><input class="fms-input fms-num" type="text" inputmode="decimal" placeholder="0.00" value="${now.has(row.id) ? (now.get(row.id) / 100).toFixed(2) : ''}" aria-label="${esc(core.recordTitle(row))}"></label>`).join('')}</div>
+        host.innerHTML = `<div class="fmi-share" role="group">${rows.map((row) => `<label data-share="${esc(row.id)}"><span><b>${esc(core.recordTitle(row))}</b><small>${esc([t('open_amount', '{amount} open', { amount:money(num(row.open_cents) || (row.state === 'paid' ? 0 : num(row.amount_cents)), row.currency) }), row.due_date ? dateLabel(row.due_date) : ''].filter(Boolean).join(' \u00b7 '))}</small></span>${fields().moneyBox(`aria-label="${esc(core.recordTitle(row))}"`, now.get(row.id), currency)}</label>`).join('')}</div>
           <div class="fmi-total"><span>${esc(t('left_to_apply', 'Left'))}</span><b class="fms-num" data-left></b></div>${PROBLEM}`;
         const inputs = new Map([...host.querySelectorAll('[data-share]')].map((label) => [label.dataset.share, label.querySelector('input')]));
         const room = (row) => (row.state === 'paid' ? 0 : dueOf(row)) + (now.get(row.id) || 0), shares = () => rows.map((row) => ({ row, cents:core.centsOf(inputs.get(row.id).value) || 0 }));
@@ -714,7 +736,7 @@
         const show = () => { const rest = left(); host.querySelector('[data-left]').textContent = rest < 0 ? core.minus(rest, currency) : money(rest, currency); host.querySelector('.fmi-total').classList.toggle('bad', rest < 0); };
         const onInput = () => { touched = true; say(host); show(); };
         // An empty row takes what is left when it is gone to; it is selected, so another number replaces it.
-        const onFocus = ({ target }) => { const row = rows.find((one) => inputs.get(one.id) === target); if (row && !target.value && left() > 0) { target.value = (Math.min(left(), room(row)) / 100).toFixed(2); touched = true; show(); } const { value } = target; target.select?.(); requestAnimationFrame(() => document.activeElement === target && target.value === value && target.select()); };
+        const onFocus = ({ target }) => { const row = rows.find((one) => inputs.get(one.id) === target); if (row && !target.value && left() > 0) { target.value = fields().typed(Math.min(left(), room(row))); touched = true; show(); } const { value } = target; target.select?.(); requestAnimationFrame(() => document.activeElement === target && target.value === value && target.select()); };
         host.addEventListener('input', onInput); host.addEventListener('focusin', onFocus);
         show(); controls.submit({ label:t('apply', 'Apply') });
         return {
@@ -800,7 +822,7 @@
   // ---- Payment schedule and autopay ------------------------------------------------------------------------
 
   core.defineForm('schedule', {
-    title:() => t('payment_schedule', 'Payment schedule'), icon:'fa-calendar-days', action:'record.edit', submitLabel:() => t('save', 'Save'),
+    title:() => t('payment_schedule', 'Payment schedule'), icon:'fa-calendar-days', about:false, action:'record.edit', submitLabel:() => t('save', 'Save'),
     mount(host, ctx, params, controls){
       return reading(host, controls, async () => {
         const record = await recordOf(ctx, params), projectId = clean(params.project_id) || clean(obj(obj(record).project).id), customer = await customerOf(ctx, projectId), ref = clean(customer.ref.id) || clean(customer.ref.contact_id) || clean(customer.ref.email);
@@ -812,7 +834,7 @@
         const ruled = { on_signature:t('due_on_signature', 'On signing'), project_start:t('due_on_start', 'When work starts'), project_completion:t('due_on_completion', 'When work is done'), manual:t('due_later', 'No date yet') };
         const pays = autopay || saved.length, open = rows.filter(change), agreed = open.reduce((sum, row) => sum + num(row.amount_cents), 0), whole = rows.reduce((sum, row) => sum + num(row.amount_cents), 0);
         const entry = (row = {}) => `<div class="fmi-term" data-term="${esc(clean(row.id))}"><input class="fms-input" type="text" maxlength="200" value="${esc(clean(row.label))}" placeholder="${esc(t('name', 'Name'))}" aria-label="${esc(t('name', 'Name'))}" data-label>
-              <input class="fms-input fms-num" type="text" inputmode="decimal" value="${num(row.amount_cents) ? (num(row.amount_cents) / 100).toFixed(2) : ''}" placeholder="0.00" aria-label="${esc(t('col_amount', 'Amount'))}" data-cents>
+              ${F.moneyBox(`aria-label="${esc(t('col_amount', 'Amount'))}" data-cents`, row.amount_cents)}
               <span><input class="fms-input" type="date" value="${esc(clean(row.due_at).slice(0, 10))}" aria-label="${esc(t('col_due', 'Due'))}" data-due>${clean(row.due_at) || !ruled[clean(row.due_rule)] || clean(row.due_rule) === 'manual' ? '' : `<small>${esc(ruled[clean(row.due_rule)])}</small>`}</span>${ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-xmark', attrs:'data-off-term' })}</div>`;
         host.innerHTML = `<div class="fmi-about">${ui.mark('fa-user')}<span><b>${esc(customer.name || clean(customer.project.title))}</b><small>${esc(customer.name ? clean(customer.project.title) : '')}</small></span><b class="fms-num">${esc(money(whole))}</b></div>
           <div class="fmi-schedule">${rows.filter((row) => !change(row)).map((row) => { const id = clean(row.id), paid = num(row.allocated_cents) >= num(row.amount_cents) && num(row.amount_cents) > 0; return `<div class="fmi-due" data-row="${esc(id)}"><b>${esc(row.label)}</b><b class="fms-num">${esc(money(row.amount_cents))}</b><small>${esc(row.due_at ? dateLabel(row.due_at) : '')}</small>
@@ -872,7 +894,7 @@
   // ---- Answering a dispute ---------------------------------------------------------------------------------
 
   core.defineForm('respond', {
-    title:() => t('answer_dispute', 'Answer the dispute'), icon:'fa-scale-balanced', action:'record.respond', submitLabel:() => t('submit', 'Submit'),
+    title:() => t('answer_dispute', 'Answer the dispute'), icon:'fa-scale-balanced', about:false, action:'record.respond', submitLabel:() => t('submit', 'Submit'),
     mount(host, ctx, params, controls){
       return reading(host, controls, async () => {
         const record = await recordOf(ctx, params), [answer] = await Promise.all([pay().disputes.get(ctx.orgId, stored(record)), core.load('disputes.js')]);
