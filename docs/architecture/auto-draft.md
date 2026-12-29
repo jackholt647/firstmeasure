@@ -22,7 +22,8 @@ Corrections from QA go to people: the drafting account always counts as offline.
 
 Straight to people, at no cost: more than one structure, non-residential, full house, instant. Imagery that has not
 arrived after 20 minutes also goes to people. Technical failures are tried three times, a minute or more apart, reusing
-the drawing already paid for.
+the drawing already paid for. A person also gets the order when Claude has refused for 7 minutes in a row
+(`FIRSTMEASURE_AUTO_DRAFT_PATIENCE_MIN`), when its own work passes 13 minutes, or 45 minutes after its drawing began.
 
 ## Where it lives
 
@@ -34,7 +35,7 @@ the drawing already paid for.
 
 Its files end in `.php` and start with a line that answers 404, so no web server shows them; the server takes that line off into a
 private temporary folder (`unpackPipeline`). Edit them as the JavaScript they are and keep the first line. The folder is
-loaded from `FIRSTMEASURE_EDITOR_RUNTIME_ROOT` and read again for every order, and the work runs in a thread of its own, so
+loaded from `FIRSTMEASURE_EDITOR_RUNTIME_ROOT` and read again for every order, and the work runs in processes of its own, so
 changing the prompt, model, effort or thresholds (`config.json.php`) needs only a measure-internal release, no restart.
 It brings no packages: the platform part passes in the ones the server already has.
 
@@ -47,11 +48,29 @@ Without a saved key the **worker** looks in its own settings: `FIRSTMEASURE_AUTO
 `anthropic.api_key` in its provider keys file. A worker without a key, or without the folder, passes flagged orders to the
 drafting queue within seconds, so the code can ship before the key is there.
 
-Optional: `FIRSTMEASURE_AUTO_DRAFT=off`, `FIRSTMEASURE_AUTO_DRAFT_CONCURRENCY` (default 2),
+Optional: `FIRSTMEASURE_AUTO_DRAFT=off`, `FIRSTMEASURE_AUTO_DRAFT_COMPUTE` (see below), `FIRSTMEASURE_AUTO_DRAFT_PATIENCE_MIN`,
 `FIRSTMEASURE_AUTO_DRAFT_EDITOR_URL`, `FIRSTMEASURE_AUTO_DRAFT_EMAIL`, `FIRSTMEASURE_AUTO_DRAFT_NAME`.
 
 The worker opens the editor on `PUBLIC_BASE_URL`, or where that is unset on `app.1m8.ai` (production data) or `dev.1m8.ai`.
 A local stack sets `FIRSTMEASURE_AUTO_DRAFT_EDITOR_URL`.
+
+## Waiting, and never getting lost
+
+There is no limit on how many orders or test attempts are under way (`firstmeasure/drafting.ts` is what both share).
+
+- *Places.* Only computing takes turns: `max(2, min(processors - 2, memory / 3 GB))` at once, for orders and for tests each, so a larger server does
+  more by itself. Browsers that send orders to QA have as many places of their own, and Google 3D views are rendered two at a time; the others
+  wait in line. Whoever waits for Claude holds only an open connection, so there the limits are Anthropic's own.
+- *Refusals* (`waits.mjs.php`). Each passing cause has its own wait: rate, ramp, overload, Claude's own faults, network, credits, spend limit, key. A wait
+  doubles with a random spread, or is what `retry-after` says. Attempts wait up to a day, for money or a key up to a week; orders 7 minutes. Models that share limits
+  share a gate, money and key close one for everything: while it is closed one asks now and then, and once that works the others follow one after another.
+  Whatever would fail every time (another 400, 403, 404, 413) fails at once. An answer that breaks off is paid for as far as it got, so after 8 of those it ends.
+- *Stored.* The cause, since when, and the next try are on the record (`wait`), the gates in `model_test_state/claude`. Both survive a restart. Paid answers are saved before
+  anything else happens and given back when the work goes on from the top.
+- *Found again.* Each worker gives one sign of life; work of a worker silent for 90 seconds is taken over. Every five minutes a sweep puts unfinished work back in line that nobody has there.
+- *Always an end.* Computing that takes a server or its own process down three times ends the attempt, or gives the order to a person. Waiting for Claude never counts.
+- *Missing buildings.* A passing failure holds the whole attempt instead of leaving a building out. `POST /admin/model-tests/runs/:id/finish` ("Finish the missing buildings") draws
+  only those an attempt lacks; the rest stays as it is.
 
 ## Costs
 
@@ -69,23 +88,23 @@ an attempt never writes to its project.
 
 **Any number run at once.** An attempt computes for a few seconds and then waits minutes for Claude, so the two are apart:
 
-- Computing happens in a short-lived process per attempt (`segment.mjs.php`), a few at a time (`workbench` in `model_tests.ts`,
-  `FIRSTMEASURE_MODEL_TEST_COMPUTE`, 2 by default, and one more for questions and fix window pictures). A process, not a thread: a server
+- Computing happens in a short-lived process per attempt (`segment.mjs.php`), a few at a time (`workbench` in `drafting.ts`,
+  `FIRSTMEASURE_MODEL_TEST_COMPUTE`, by default as many as the machine allows, and one more for questions and fix window pictures). A process, not a thread: a server
   never gets all of a thread's memory back.
 - When it needs an answer it writes the request to a file in the attempt's private temporary folder and ends. The worker sends that file
   (`askClaude` in `ask.mjs.php`) and holds only the connection. The answer goes into `model_test_answers`, and the attempt starts again from the
   top: paid answers come back by a hash of the request, pictures from the folder, until it reaches its next question.
 - So everything before a question has to come out exactly the same each time: no clock, no chance, nothing fetched twice. The process also runs
   with `--no-concurrent-recompilation`, because V8 otherwise gives different last decimals now and then. The attempt's `answers` say which
-  question each answer was for. One that asks something else at a place already answered by the same edition stays and waits from there on,
-  instead of paying again and again.
-- "Too busy" (429, 529) is waited out for up to six hours, with everyone who wants the same model in one line; other errors fail as fast as for
-  an order. The 40 minute limit counts computing and answers, not waiting for a turn. Orders use `connect` in `claude.mjs.php` and none of this.
-- `doing` on an attempt is what it does now: `claude`, `busy`, `computing` or `line`. `draw_ms` is what the drawing took without the waiting.
+  question each answer was for. An answer is also found by its words alone, when only a picture came out a hair differently. An attempt that
+  leaves six answers of the same edition unused ends instead of paying again and again.
+- Refusals are waited out as described under "Waiting, and never getting lost". The limit of 2 hours counts computing and answers, not waiting. Orders go
+  the same way (`stepOrder`, `sendOrder` in `index.mjs.php`); `runAutoDraft` and `connect` are only for servers from before that.
+- `doing` on an attempt or order is what it does now: `claude`, `busy`, `computing`, `line` or `sending`; `wait` says why it is `busy`. `draw_ms` is what the drawing took without the waiting.
 - One click can line up 1000 (`MOST_PER_CLICK`), only to catch typing slips; the page asks first above 20 attempts or $10.
 
 A release restarts the worker. It puts its attempts back in line first, which does not count against them, and they carry on from their paid
-answers. Only an answer still being written is lost. Three unexpected stops, or 15 starts, end an attempt. The worker gives one sign of life for all
+answers. Only an answer still being written is lost. Three unexpected stops while computing end an attempt. The worker gives one sign of life for all
 its attempts (`model_test_workers`). `POST /admin/model-tests/runs/:id/retry` runs a failed or stopped one again under its own number, and
 `/stop` ends one that is waiting or under way.
 
