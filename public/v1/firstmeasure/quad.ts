@@ -245,17 +245,16 @@ nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}
 nav a{color:#adede5;text-decoration:none;margin-right:10px}
 button{padding:7px 13px;border:1px solid #3b4a50;border-radius:8px;background:#172126;color:#fff;font:inherit;font-size:14px;cursor:pointer}
 button[aria-pressed=true]{background:#adede5;border-color:#adede5;color:#0b1013;font-weight:600}
-main{flex:1;min-height:0;display:grid;place-items:center}
-section{grid-area:1/1;height:100%;max-width:100%;aspect-ratio:4/3;display:grid;grid-template:1fr 1fr/1fr 1fr;gap:2px}
+main{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden}
+section{grid-area:1/1;height:100%;max-width:100%;aspect-ratio:4/3;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:2px}
 section a{position:relative;min-width:0;min-height:0;cursor:zoom-in}
 section img{width:100%;height:100%;object-fit:contain;display:block}
-section span{position:absolute;left:8px;top:8px;padding:3px 9px;background:#081317cc;border-radius:5px;font-size:13px;font-weight:600;color:#fff}
 section a:is(:hover,:focus-visible){outline:3px solid #8aefdf;outline-offset:-4px}
 p{grid-area:1/1;text-align:center;padding:1rem}
 [hidden]{display:none!important}
 </style>
 <nav aria-label="Buildings"><a href="/v1/firstmeasure/quad">← Projects</a>${Array.from({ length: count }, (_, i) => `<button type="button" data-building="${i + 1}">Building ${i + 1}</button>`).join("")}<button type="button" data-building="">Middle of the property</button></nav>
-<main><p role="status"></p><section hidden>${angles.map(a => `<a data-side="${a.name}" target="_blank"><img alt="Seen from the ${a.name}"><span>${a.name[0]!.toUpperCase() + a.name.slice(1)}</span></a>`).join("")}</section></main>
+<main><p role="status"></p><section hidden>${angles.map(a => `<a data-side="${a.name}" target="_blank"><img alt="Seen from the ${a.name}"></a>`).join("")}</section></main>
 <script>
 const words=document.querySelector('p'), grid=document.querySelector('section'), buttons=[...document.querySelectorAll('button')], made=new Map();
 let asked=0;

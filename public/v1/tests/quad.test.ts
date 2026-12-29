@@ -32,6 +32,7 @@ test("the page of several buildings starts on the first and shows the one that i
     await page.goto("https://quad.invalid/quad");
     await page.locator("section").waitFor({ timeout: 4000 });
     assert.deepEqual([...asked].sort(), ["east", "north", "south", "west"].map(s => `?image=${s}&building=1`));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.querySelector("section")!.getBoundingClientRect().bottom <= innerHeight + 1), "all four fit in the window");
     await page.getByRole("button", { name: "Building 3" }).click();
     await page.getByText("does not reach this building").waitFor({ timeout: 4000 });
     await page.getByRole("button", { name: "Middle of the property" }).click();
