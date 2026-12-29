@@ -4,7 +4,7 @@ import { hasPermission } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import type { CrmCollection } from "./records.js";
-import { canManageSharedViews, collectionPermission, listViews, saveView, setViewPreference, viewDefinitionSchema, type ViewDefinition } from "./views.js";
+import { canManageSharedViews, collectionOffered, collectionPermission, listViews, saveView, setViewPreference, viewDefinitionSchema, type ViewDefinition } from "./views.js";
 
 // View suggestions (docs/architecture/crm.md, "Starting a view"): what New view offers to start from. Each sets what a
 // view lists and its filters; the person names it and can change anything after. They are data here, next to the
@@ -77,7 +77,8 @@ export const SCRATCH_CHOICES: Array<{ id: string; collection: CrmCollection; ico
   { id: "projects", collection: "projects", icon: "fa-helmet-safety", name: { key: "sg_scratch_projects", text: "{projects}", terms: { projects: PROJECTS } }, hint: { key: "sg_scratch_projects_hint", text: "Jobs at any stage, done ones too" } },
   { id: "todos", collection: "follow_ups", icon: "fa-list-check", name: { key: "sg_scratch_todos", text: "To-dos" }, hint: { key: "sg_scratch_todos_hint", text: "Calls and to-dos" } },
   { id: "appointments", collection: "appointments", icon: "fa-calendar-check", name: { key: "sg_scratch_appointments", text: "{appointments}", terms: { appointments: { term: "crm.appointments", text: "Appointments" } } }, hint: { key: "sg_scratch_appointments_hint", text: "Booked meetings" } },
-  { id: "outreach", collection: "outreach", icon: "fa-bullhorn", name: { key: "sg_scratch_outreach", text: "Outreach" }, hint: { key: "sg_scratch_outreach_hint", text: "Posts, campaigns and announcements you send out" } }
+  { id: "outreach", collection: "outreach", icon: "fa-bullhorn", name: { key: "sg_scratch_outreach", text: "Outreach" }, hint: { key: "sg_scratch_outreach_hint", text: "Posts, campaigns and announcements you send out" } },
+  { id: "assistant", collection: "assistant", icon: "fa-wand-magic-sparkles", name: { key: "sg_scratch_assistant", text: "Assistant" }, hint: { key: "sg_scratch_assistant_hint", text: "Ask, and it opens what you need" } }
 ];
 
 /** The suggestions this person can start from (a collection they may see), each with the view made from it, if any. */
@@ -85,7 +86,8 @@ export async function listSuggestions(ctx: PlatformAuthContext) {
   const views = await listViews(ctx);
   const mine = (id: string) => views.find(view => view.definition.suggestion === id && view.owner_user_id === ctx.userId)
     || views.find(view => view.definition.suggestion === id);
-  const allowed = (collection: CrmCollection) => hasPermission(ctx, collectionPermission(collection));
+  const assistant = await collectionOffered(ctx, "assistant");
+  const allowed = (collection: CrmCollection) => collection === "assistant" ? assistant : hasPermission(ctx, collectionPermission(collection));
   return {
     suggestions: VIEW_SUGGESTIONS.filter(s => allowed(s.collection)).map(s => {
       const view = mine(s.id);

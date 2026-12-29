@@ -203,5 +203,26 @@ test("suggestions, pinning one, the projects collection over the API, changing w
   const empty = await client.request("POST", `${base}/query`, { view_id: outreach.view.id });
   assert.equal(empty.total, 0); assert.deepEqual(empty.rows, []);
   await client.request("POST", `${base}/query`, { collection: "nonsense" }, 400);
+
+  // The assistant's view (GP-770): every company has it, pinned and after the others; it lists nothing. Where the
+  // assistant is off the view, its collection and its choice are gone, and they are back when it is.
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  const withAssistant = { "apps.assistant": true }, withoutAssistant = { "apps.assistant": false };
+  const seen = async () => ({
+    view: (await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "assistant"),
+    collection: (await client.request("GET", `${base}/meta`)).collections.some((c: any) => c.id === "assistant"),
+    choice: (await client.request("GET", `${base}/view-suggestions`)).scratch.some((c: any) => c.id === "assistant")
+  });
+  await saveCapabilityValues(orgId, withAssistant);
+  const on = await seen();
+  assert.deepEqual([on.view.collection, on.view.definition.layout, on.view.definition.layouts, on.view.pinned, on.collection, on.choice], ["assistant", "assistant", ["assistant"], true, true, true]);
+  const first = (await client.request("GET", `${base}/views`)).views.find((v: any) => v.pinned);
+  assert.notEqual(first.preset_key, "assistant", "the CRM does not open on it");
+  assert.deepEqual((await client.request("POST", `${base}/query`, { view_id: on.view.id })).rows, []);
+  await saveCapabilityValues(orgId, withoutAssistant);
+  const off = await seen();
+  assert.deepEqual([off.view, off.collection, off.choice], [undefined, false, false]);
+  await saveCapabilityValues(orgId, withAssistant);
+  assert.equal((await seen()).view.id, on.view.id);
   void userId;
 });

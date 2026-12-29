@@ -55,6 +55,7 @@ import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
 import { commsInstructions, commsTools } from '../../comms/assistant.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
+import { assistantViewContext } from '../page-view.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
 import { notificationCheckInstructions, notificationCheckTools } from './notification-checks.js';
@@ -952,6 +953,7 @@ ${dashboardInstructions}
 ${run.scratch.statsContext || ''}
 ${notificationAssistantInstructions}
 ${notificationCheckInstructions}
+${assistantViewContext(run)}
 ${run.subjectId === "notifications" ? "The user is in Notification settings. Help them configure notifications through this conversation." : ""}
 ${run.scratch.channelContext || ""}
 ${run.scratch.projectContext || ""}

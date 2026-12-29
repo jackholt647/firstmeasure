@@ -5,7 +5,7 @@ import { z } from "zod";
 import { env } from "../src/config/env.js";
 import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
 import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
-import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import type { JsonObject } from "../platform/storage.js";
 import { evaluateConditions, validateConditions } from "../work/conditions.js";
 import { branchScope } from "../workforce/branch-scope.js";
@@ -142,7 +142,7 @@ export const overviewSchema = z.object({
 });
 /** Every layout a view can be drawn in. `map` (projects and leads on a map, the CRM header floating over it) and `tiles` (a card per row): GP-700. */
 /** `pipeline` (GP-717): the overview's pipeline widget over the whole view. */
-export const VIEW_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline"] as const;
+export const VIEW_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline", "assistant"] as const;
 export type ViewLayout = typeof VIEW_LAYOUTS[number];
 /** The layouts each collection can be drawn in, in the order the layout switch offers them (app.js renderHeader). */
 export const COLLECTION_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
@@ -151,7 +151,8 @@ export const COLLECTION_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
   contacts: ["overview", "list", "board", "pipeline", "tiles"],
   follow_ups: ["overview", "list", "board"],
   appointments: ["overview", "list", "calendar", "board"],
-  outreach: ["overview"]
+  outreach: ["overview"],
+  assistant: ["assistant"]
 };
 /** The layouts a view of each collection offers when it does not say (GP-735; app.js defaultLayouts): the ones that suit most views of it, not every one. */
 const DEFAULT_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
@@ -160,7 +161,8 @@ const DEFAULT_LAYOUTS: Record<CrmCollection, ViewLayout[]> = {
   contacts: ["list", "tiles"],
   follow_ups: ["list"],
   appointments: ["list", "calendar"],
-  outreach: ["overview"]
+  outreach: ["overview"],
+  assistant: ["assistant"]
 };
 /**
  * The layouts a view offers in its switch, in order (GP-715): its own `layouts`, else the one it opens on and its
@@ -266,8 +268,15 @@ function canEdit(ctx: PlatformAuthContext, view: CrmView) {
   return canManageSharedViews(ctx) || (view.owner_user_id === ctx.userId && !view.preset_key);
 }
 export function collectionPermission(collection: string) {
+  // The assistant acts as the person using it, so its view needs no permission of its own (assistantOffered says whether there is one).
+  if (collection === "assistant") return "";
   // Outreach reaches people (contacts); its views list no rows of their own.
   return collection === "contacts" || collection === "outreach" ? "view_contacts" : "view_projects";
+}
+
+/** Whether this person may use a collection: its permission, and for the assistant's views the assistant itself. */
+export async function collectionOffered(ctx: PlatformAuthContext, collection: string) {
+  return collection === "assistant" ? can(ctx, "apps.assistant").catch(() => false) : hasPermission(ctx, collectionPermission(collection));
 }
 
 function assertFilter(definition: ViewDefinition) {
@@ -281,7 +290,9 @@ export async function listViews(ctx: PlatformAuthContext) {
   const prefs = new Map((await db.prepare("SELECT view_id,pinned,hidden,position FROM crm_view_prefs WHERE organization_id=? AND user_id=?").all(ctx.orgId, ctx.userId))
     .map(row => [text(row.view_id), { pinned: Number(row.pinned) === 1, hidden: Number(row.hidden) === 1, position: Number(row.position || 0) }]));
   const roles = viewerRoles(ctx);
-  return rows.filter(view => canSee(ctx, view)).map(view => {
+  // Where the assistant is off, its view is not listed; it is back when the assistant is.
+  const assistant = rows.some(view => view.collection === "assistant") && await collectionOffered(ctx, "assistant");
+  return rows.filter(view => canSee(ctx, view) && (view.collection !== "assistant" || assistant)).map(view => {
     const pref = prefs.get(view.id);
     // "*" makes a view everyone's default (a pinned preset).
     const isDefault = view.default_role_ids.some(id => id === "*" || roles.includes(id));

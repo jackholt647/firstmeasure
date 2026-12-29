@@ -187,9 +187,14 @@
       const pipeline = def.pipeline && typeof def.pipeline === 'object' ? def.pipeline : null;
       return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}), ...(pipeline ? { pipeline } : {}), ...(typeof def.assistant_open === 'boolean' ? { assistant_open: def.assistant_open } : {}) };
     }
+    /** The assistant as a view (GP-770): it lists nothing, so nothing that finds, filters or arranges rows is offered on it. */
+    const isAssistant = (collection = state.draft?.collection) => collection === 'assistant';
+    /** Collections with no rows (ROWLESS_COLLECTIONS in crm/records.ts). */
+    const rowless = (collection) => collection === 'outreach' || isAssistant(collection);
     /** Every layout a collection can be drawn in, in the switch's order (COLLECTION_LAYOUTS in crm/views.ts). */
     function collectionLayouts(collection){
       if (collection === 'outreach') return ['overview'];
+      if (isAssistant(collection)) return ['assistant'];
       if (collection === 'appointments') return ['overview', 'list', 'calendar', 'board'];
       // The pipeline widget over the whole view (GP-717), tiles and the map (GP-700, crm/layouts.js): the pipeline and tiles
       // for projects, leads and contacts; the map for projects and leads.
@@ -197,7 +202,7 @@
     }
     /** The layouts a view that does not say offers (GP-735, offeredLayouts in crm/views.ts): the one it opens on and its collection's usual ones. */
     function defaultLayouts(collection, layout){
-      const usual = { opportunities: ['list', 'board'], projects: ['list', 'board', 'map'], contacts: ['list', 'tiles'], appointments: ['list', 'calendar'], outreach: ['overview'] }[collection] || ['list'];
+      const usual = { opportunities: ['list', 'board'], projects: ['list', 'board', 'map'], contacts: ['list', 'tiles'], appointments: ['list', 'calendar'], outreach: ['overview'], assistant: ['assistant'] }[collection] || ['list'];
       return [...new Set([layout, ...usual])].filter((id) => collectionLayouts(collection).includes(id));
     }
     /** The layouts a view offers in its switch (GP-715): its own list; the server sends every saved view with one. */
@@ -205,7 +210,7 @@
       const all = collectionLayouts(collection), own = arr(def?.layouts).filter((id) => all.includes(id));
       return own.length ? own : defaultLayouts(collection, text(def?.layout) || 'list');
     }
-    const LAYOUT_LOOK = () => ({ overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
+    const LAYOUT_LOOK = () => ({ assistant: ['fa-wand-magic-sparkles', L('assistant_layout', 'Assistant')], overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
     /** Draws the view in a layout; one the view does not offer yet is added to the ones it offers. */
     function drawAs(def, layout){
       def.layout = layout;
@@ -248,6 +253,7 @@
     function blankDraft(collection){
       // A new view starts as an overview (docs/architecture/crm-overview.md). Outreach lists nothing: its overview is
       // what goes out, the week and everything scheduled, with no pipeline or list.
+      if (isAssistant(collection)) return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'assistant', layouts:['assistant'], columns:[] } };
       const overview = collection === 'outreach' ? { overview: { widgets: [{ id:'w1', kind:'schedule', style:'week', span:12 }, { id:'w2', kind:'schedule', style:'agenda', span:12 }] } } : {};
       return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', layouts: defaultLayouts(collection, 'overview'), columns:[], ...overview } };
     }
@@ -257,7 +263,7 @@
     let countsRun = 0;
     async function loadCounts(){
       const run = ++countsRun;
-      const pinned = state.views.filter((v) => v.pinned).slice(0, 20);
+      const pinned = state.views.filter((v) => v.pinned && !rowless(v.collection)).slice(0, 20);
       if (api().counts) {
         while (state.loading && state.pending) await state.pending;
         if (run !== countsRun || !pinned.length) return;
@@ -329,6 +335,7 @@
     async function query(options = {}){
       const draft = state.draft; if (!draft) return;
       const ticket = ++state.sequence;
+      if (isAssistant(draft.collection)) { state.loading = false; state.result = null; state.resultCollection = draft.collection; state.error = ''; renderView(); return; }
       let settled; state.pending = new Promise((resolve) => { settled = resolve; });
       state.loading = true; state.quietLoading = !!options.quiet; if (!options.quiet) renderLoading();
       const definition = normalizedDefinition(draft.definition);
@@ -353,7 +360,7 @@
         settled();
       }
     }
-    const defaultGroup = (collection) => collection === 'opportunities' || collection === 'projects' ? 'stage_id' : collection === 'contacts' ? 'state' : collection === 'follow_ups' ? 'list_key' : collection === 'outreach' ? '' : 'type';
+    const defaultGroup = (collection) => collection === 'opportunities' || collection === 'projects' ? 'stage_id' : collection === 'contacts' ? 'state' : collection === 'follow_ups' ? 'list_key' : rowless(collection) ? '' : 'type';
 
     function changeDraft(mutate, options = {}){
       if (!state.draft) return;
@@ -436,6 +443,10 @@
         head.innerHTML = `<div class="crm-head-title"></div><label class="crm-search" hidden><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-search aria-label="${esc(L('search_view', 'Search this view'))}" enterkeyhint="search"></label><div class="crm-head-actions"></div>`;
       }
       const titleSlot = head.querySelector(':scope > .crm-head-title'), search = head.querySelector(':scope > .crm-search'), actions = head.querySelector(':scope > .crm-head-actions');
+      // The assistant's view has the things it shows between its name and its buttons, kept across redraws (it draws them).
+      const onAssistant = state.panel === 'view' && isAssistant();
+      head.classList.toggle('is-assistant', onAssistant);
+      if (!onAssistant) head.querySelector(':scope > .fma-page-tabs')?.remove();
       if (state.panel !== 'view') {
         const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources') };
         const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap' };
@@ -457,6 +468,15 @@
       const total = state.result?.total;
       titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft));
       showTopBarTitle(head, titleSlot, draft.definition?.icon || info.icon || 'fa-list', draft.name);
+      if (onAssistant) {
+        search.hidden = true;
+        actions.className = 'crm-head-actions';
+        const button = (action, icon, label) => `<button type="button" class="crm-btn icon" data-agent-page="${action}" aria-label="${esc(label)}" title="${esc(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
+        const html = `${button('new', 'fas fa-pen-to-square', L('ag_new', 'New conversation'))}${button('conversations', 'fas fa-clock-rotate-left', L('ag_conversations', 'Conversations'))}
+          <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>`;
+        if (!actions.querySelector('[data-agent-page]')) actions.innerHTML = html;
+        return;
+      }
       search.hidden = fixedMap;
       const input = search.querySelector('input');
       const placeholder = L('search_in_view', 'Search {name}', { name: draft.name });
@@ -664,6 +684,10 @@
       content.classList.remove('crm-fill');
       content.querySelector('.crm-loading')?.remove();
       // Tiles and boards sit on the page's grey in the full view (GP-700); their widgets keep a background.
+      const isAgent = isAssistant();
+      if (!isAgent) destroyAgentPage();
+      host.classList.toggle('crm-agent-on', isAgent);
+      if (isAgent) { destroyOverview(); destroyMap(); content.classList.remove('crm-bare'); renderBulkbar(); renderAgentPage(content); return; }
       const bare = !state.error && ['tiles', 'board', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout);
       if (content.classList.contains('crm-bare') !== bare) content.classList.toggle('crm-bare', bare);
       // The full-screen pipeline (GP-717) is the overview with its one pipeline widget as the whole view.
@@ -706,7 +730,7 @@
     /** "1 lead", "12 leads": the collection's own words, from the terminology catalog. */
     function countLabel(collection, n){
       const nouns = { opportunities: [['crm.lead', 'Lead'], ['crm.leads', 'Leads']], contacts: [['contacts.contact', 'Contact'], ['contacts.contacts', 'Contacts']], follow_ups: [['', L('one_todo', 'To-do')], ['crm.follow_ups', 'To-dos']], appointments: [['crm.appointment', 'Appointment'], ['crm.appointments', 'Appointments']], projects: [['projects.project', 'Project'], ['projects.projects', 'Projects']] }[collection] || [['', ''], ['', '']];
-      if (collection === 'outreach') return '';
+      if (rowless(collection)) return '';
       const [key, fallback] = nouns[n === 1 ? 0 : 1];
       return `${Number(n).toLocaleString()} ${term(key, fallback).toLowerCase()}`;
     }
@@ -1025,6 +1049,46 @@
       try { mapView.handle?.destroy?.(); } catch (_) { /* already gone */ }
       mapView.node.remove(); mapView = null;
     }
+    // ---- The assistant as a view (GP-770) -------------------------------------------------------------------
+    // The page's own assistant, not another one: PlatformAssistant drawn as a page (global-assistant.md "As a page") in
+    // the view's place, on a new conversation. While it is on screen it is the page's assistant (dock.host): the docked
+    // column stays away and the top bar's button comes here.
+    let agentPage = null;
+    function renderAgentPage(content){
+      if (agentPage?.content === content && content.contains(agentPage.node)) return;
+      destroyAgentPage();
+      if (state.meta?.assistant === false || !window.PlatformAssistant?.mountSurface) {
+        content.innerHTML = `<div class="crm-empty"><h3>${esc(L('ag_off', 'The assistant is turned off'))}</h3></div>`; return;
+      }
+      const node = document.createElement('div');
+      node.className = 'crm-agent';
+      content.replaceChildren(node);
+      const head = host.querySelector('.crm-head');
+      let tabs = head.querySelector(':scope > .fma-page-tabs');
+      if (!tabs) { tabs = document.createElement('div'); tabs.className = 'fma-page-tabs'; head.querySelector(':scope > .crm-head-actions').before(tabs); }
+      tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', L('ag_shown', 'What the assistant showed'));
+      const leave = window.PlatformAssistant.dock?.host?.(node, { tray:true, isOpen:() => true, toggle:() => agentPage?.surface?.focusInput?.(), focus:() => agentPage?.surface?.focusInput?.() });
+      agentPage = { content, node, tabs, leave, surface:null };
+      agentPage.surface = window.PlatformAssistant.mountSurface(node, {
+        orgId,
+        page:{ tabs, onConversations:(open) => host.querySelector('[data-agent-page="conversations"]')?.setAttribute('aria-expanded', String(open)) },
+        // Where the person is, as the page's assistant says it; `assistant_view` tells it that it is the page.
+        getContext:() => ({ ...(window.Portal?.assistantContext?.read?.() || {}), surface:'global', app:APP_ID, tab:'crm', subtab:'assistant', subtab_label:text(state.draft?.name).slice(0, 160), assistant_view:true })
+      });
+      if (!window.matchMedia?.('(pointer: coarse)').matches) setTimeout(() => agentPage?.surface?.focusInput?.(), 60);
+    }
+    function agentPageAction(action){
+      if (action === 'conversations') { agentPage?.surface?.toggleConversations?.(); return; }
+      // A reply still being written finishes in its own conversation, found under Conversations; the new one does not wait.
+      if (agentPage?.surface?.newConversation?.() === false) { const { content } = agentPage; destroyAgentPage(); renderHeader(); renderAgentPage(content); }
+    }
+    function destroyAgentPage(){
+      if (!agentPage) return;
+      const { surface, leave, node, tabs } = agentPage;
+      agentPage = null;
+      try { surface?.destroy?.(); } catch (_) { /* already gone */ }
+      leave?.(); node.remove(); tabs.remove();
+    }
     function destroyOverview(){
       if (!overview) return;
       try { overview.handle?.destroy?.(); } catch (_) { /* already gone */ }
@@ -1224,6 +1288,7 @@
       if (t.matches('input, textarea, select, [contenteditable]')) return;
       if ((event.ctrlKey || event.metaKey || event.altKey) && event.key.toLowerCase() !== 'k') return;
       if (state.worklist) { worklistKey(event); return; }
+      if (state.panel === 'view' && isAssistant() && ['/', 'f', 'j', 'k'].includes(event.key) && !(event.ctrlKey || event.metaKey)) { if (event.key === '/') { event.preventDefault(); agentPage?.surface?.focusInput?.(); } return; }
       if (event.key === '/') { event.preventDefault(); host.querySelector('[data-search]')?.focus(); }
       else if (event.key === 'f') { event.preventDefault(); openFilters(); }
       else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); stepRow(event.key === 'j' ? 1 : -1); }
@@ -1301,6 +1366,7 @@
       }
       if (d.display !== undefined) return openDisplay(t);
       if (d.viewPop !== undefined) return openViewPop(t);
+      if (d.agentPage !== undefined) return agentPageAction(d.agentPage);
       if (d.viewMenu !== undefined) return openViewMenu(t);
       if (d.worklist !== undefined) return openWorklist();
       if (d.openList) { setRailOpen(false); return openRunner({ listKey: d.openList }); }
@@ -1446,7 +1512,7 @@
       const cols = visibleColumns(def);
       const el = openPop(anchor, '', { width: 320, alignRight: true });
       let switchNote = '';
-      const collections = arr(state.meta?.collections);
+      const collections = arr(state.meta?.collections).filter((c) => !isAssistant(c.id));
       const render = () => {
         const current = normalizedDefinition(state.draft.definition), columns = visibleColumns(current), sort = current.sort[0] || {};
         // What it lists: changing it is an ordinary unsaved change (switchCollection).
@@ -1533,10 +1599,10 @@
       const view = state.saved;
       const can = view?.editable;
       const el = openPop(anchor, `
-        <button type="button" class="crm-pop-item crm-phone-only" data-vm="display"><i class="fas fa-sliders"></i>${esc(L('display', 'Display'))}</button>
+        ${isAssistant() ? '' : `<button type="button" class="crm-pop-item crm-phone-only" data-vm="display"><i class="fas fa-sliders"></i>${esc(L('display', 'Display'))}</button>`}
         ${view?.id ? `<button type="button" class="crm-pop-item" data-vm="pin"><i class="fas fa-thumbtack"></i>${esc(viewById(view.id)?.pinned ? L('unpin_views', 'Unpin from the views menu') : L('pin_views', 'Pin to the views menu'))}</button>` : ''}
         <button type="button" class="crm-pop-item" data-vm="details"><i class="fas fa-pen"></i>${esc(L('vd_menu', 'Name, icon and description'))}</button>
-        <button type="button" class="crm-pop-item" data-vm="start_over"><i class="fas fa-wand-magic-sparkles"></i>${esc(L('so_menu', 'Start over from a suggestion'))}</button>
+        ${isAssistant() ? '' : `<button type="button" class="crm-pop-item" data-vm="start_over"><i class="fas fa-wand-magic-sparkles"></i>${esc(L('so_menu', 'Start over from a suggestion'))}</button>`}
         <button type="button" class="crm-pop-item" data-vm="duplicate"><i class="fas fa-copy"></i>${esc(L('duplicate_view', 'Save a copy'))}</button>
         ${view?.id && state.meta?.can_share_views ? `<button type="button" class="crm-pop-item" data-vm="share"><i class="fas fa-user-group"></i>${esc(L('who_sees', 'Who sees this view'))}</button>` : ''}
         ${view?.id && !can ? `<button type="button" class="crm-pop-item" data-vm="hide"><i class="fas fa-eye-slash"></i>${esc(L('hide_view', 'Hide this view'))}</button>` : ''}
@@ -1666,12 +1732,12 @@
     }
     /** Name it, then create it; "Adjust filters" opens the filter editor on the new view. */
     function drawNaming(el, picker, start){
-      const filterable = start.collection !== 'outreach';
+      const filterable = !rowless(start.collection);
       el.innerHTML = `<form class="crm-newview crm-nvp" data-nv-form novalidate>
           <h5><i class="fas ${esc(start.icon || 'fa-list')}" aria-hidden="true"></i> ${esc(L('nvp_name_it', 'Name the view'))}</h5>
           <label class="crm-field"><span>${esc(L('nv_name', 'Name'))}</span><input type="text" data-nv-name maxlength="120" required autocomplete="off" value="${esc(start.name)}" placeholder="${esc(L('nv_name_placeholder', 'For example: Hot roofing leads'))}" aria-describedby="crm-nv-error"></label>
           <p class="crm-nv-error" id="crm-nv-error" hidden>${esc(L('nv_name_needed', 'Give the view a name.'))}</p>
-          <p class="crm-nv-next"><i class="fas ${filterable ? 'fa-filter' : 'fa-bullhorn'}" aria-hidden="true"></i><span>${esc(!filterable ? L('nvp_outreach_next', 'It lists no one: its overview shows what is scheduled to go out.') : start.suggestion ? L('nvp_suggestion_next', 'Its filters are set for you. Adjust them now or any time.') : L('nv_next', 'Next you add filters to choose which of them it shows. You can change them any time.'))}</span></p>
+          <p class="crm-nv-next"><i class="fas ${filterable ? 'fa-filter' : isAssistant(start.collection) ? 'fa-wand-magic-sparkles' : 'fa-bullhorn'}" aria-hidden="true"></i><span>${esc(isAssistant(start.collection) ? L('nvp_assistant_next', 'It opens on a new conversation each time.') : !filterable ? L('nvp_outreach_next', 'It lists no one: its overview shows what is scheduled to go out.') : start.suggestion ? L('nvp_suggestion_next', 'Its filters are set for you. Adjust them now or any time.') : L('nv_next', 'Next you add filters to choose which of them it shows. You can change them any time.'))}</span></p>
           <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nvp-back>${esc(L('back', 'Back'))}</button>
             ${filterable && start.suggestion ? `<button type="button" class="crm-btn small" data-nvp-adjust>${esc(L('nvp_adjust', 'Create and adjust filters'))}</button>` : ''}
             <button type="submit" class="crm-btn small primary" data-nv-create>${esc(L('nv_create', 'Create view'))}</button></div>
@@ -1924,7 +1990,7 @@
         ...state.views.map((v) => ({ label: v.name, hint: term(collectionInfo(v.collection).term, collectionInfo(v.collection).label), run: () => openView(v.id) })),
         ...(feature('funnel') ? [{ label: term('crm.funnel', 'Funnel'), hint: L('insights', 'Insights'), run: () => openPanel('reports') }] : []),
         { label: L('duplicates', 'Duplicates'), hint: L('insights', 'Insights'), run: () => openPanel('duplicates') },
-        ...(state.panel === 'view' ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
+        ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
       ];
       const el = openPop(anchor, `<input type="search" data-pop-filter placeholder="${esc(L('command', 'Go to a view or run a command'))}" aria-label="${esc(L('command', 'Go to a view or run a command'))}" autofocus><div class="crm-options" style="margin-top:6px">${items.map((it, i) => `<button type="button" class="crm-pop-item" data-pick-field="${i}" data-cmd="${i}">${esc(it.label)}<span class="crm-pop-hint">${esc(it.hint)}</span></button>`).join('')}</div>`, { width: 420 });
       el.style.left = `${Math.max(12, (host.clientWidth - 420) / 2)}px`; el.style.top = '64px';
@@ -2848,7 +2914,7 @@
     // A contact made from the header's New contact (GP-718): a view of contacts shows it.
     const onContactMade = () => { if (host.isConnected && state.panel === 'view' && state.draft?.collection === 'contacts') query({ quiet: true }); };
     registerSlotHandlers(); contactMade.add(onContactMade);
-    return { destroy(){ contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // ---- The view header's slot (GP-718) ------------------------------------------------------------------------
@@ -2876,7 +2942,7 @@
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261222-gp718';
+  const STYLE_REV = '20261229-gp770';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

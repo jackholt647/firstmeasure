@@ -66,7 +66,10 @@ export const BASE_VIEWS: PresetView[] = [
     icon: "fa-briefcase", description: "Every project on the map, by stage, as tiles and as a list." } },
   { key: "my_contacts", name: "My Contacts", collection: "contacts", pinned: true, definition: {
     layout: "tiles", layouts: ["tiles", "list"], sort: [{ key: "name", dir: "asc" }],
-    icon: "fa-address-book", description: "Every contact as tiles and as a list." } }
+    icon: "fa-address-book", description: "Every contact as tiles and as a list." } },
+  // The assistant as a view (GP-770). Last, so nobody's CRM opens on another view than before.
+  { key: "assistant", name: "Assistant", collection: "assistant", pinned: true, definition: {
+    layout: "assistant", layouts: ["assistant"], icon: "fa-wand-magic-sparkles" } }
 ];
 
 /**
