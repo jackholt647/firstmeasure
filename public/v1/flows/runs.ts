@@ -264,6 +264,30 @@ function knownSteps(definition: FlowDefinition, path: string[], from: string, co
   return ids;
 }
 
+/**
+ * The steps on either side of the one a run is on, as they read (flows.md, "Layouts"): `trail`, the ones it came through,
+ * and `ahead`, the ones it goes on to while there is one way on. A style that shows the steps as cards draws them; words
+ * and questions only, nothing is read for them (a widget or a check there is named, not filled).
+ */
+function cardsAround(definition: FlowDefinition, run: Pick<FlowRun, "path" | "step_id">, context: JsonObject) {
+  const known = knownSteps(definition, run.path, run.step_id, context), at = run.path.length, view = (id: string) => stepView(stepOf(definition, id), context);
+  const ahead: ReturnType<typeof stepView>[] = [];
+  // Past a question that decides the way, what comes next is not known until it is answered.
+  for (let index = at; index < known.length - 1 && ahead.length < 24 && !undecided(stepOf(definition, known[index]!), context); index++) ahead.push(view(known[index + 1]!));
+  const ends = (id: string) => !undecided(stepOf(definition, id), context) && !land(definition, resolveNext(stepOf(definition, id), context), context).to;
+  return { trail: known.slice(0, at).slice(-30).map(view), ahead, last: ends(run.step_id), last_ahead: ends(ahead.at(-1)?.id || run.step_id) };
+}
+/** One long page shows every step it knows live, so theirs are read as the step a run is on is. */
+async function liveAhead(auth: PlatformAuthContext, loaded: Loaded, around: ReturnType<typeof cardsAround>, context: JsonObject) {
+  const style = loaded.definition.style;
+  if (style?.id !== "stage" || object(style.params).layout !== "long") return around;
+  return { ...around, ahead: await Promise.all(around.ahead.map((step) => withViews(auth, loaded, step, stepOf(loaded.definition, step.id), context))) };
+}
+/** Whether a step still waits for the answer that says where it goes. */
+function undecided(step: FlowStep, context: JsonObject) {
+  return stepBlocks(step).some(({ block }) => block.kind === "choice" && shown(block, context) && block.options.some((option) => option.to || option.outcome) && !text(object(context.answers)[block.key]));
+}
+
 export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
   const outline = await outlineOf(auth, loaded);
   const count = (status: string) => outline.filter((entry) => entry.status === status).length;
@@ -279,6 +303,7 @@ export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
       ...(definition.resume === false ? { resume: false } : {}) },
     step: await withViews(auth, loaded, stepView(current, context), current, context),
     outline,
+    ...await liveAhead(auth, loaded, cardsAround(definition, run, context), context),
     can_back: run.status === "open" && run.path.length > 0,
     can_forward: run.status === "open" && run.forward.length > 0,
     contact: loaded.contact.id ? { id: loaded.contact.id, name: text(loaded.contact.name) } : null,
@@ -833,7 +858,7 @@ export function previewStep(definitionValue: unknown, input: { step_id?: string;
     run: { kind: definition.kind }, user: { first_name: text(user.first_name) || text(user.name).split(" ")[0] || "you", name: text(user.name) },
     organization: { name: text(organization.name || organization.company_name) || "your company" } };
   const step = stepOf(definition, text(input.step_id) || land(definition, { to: definition.start, outcome: null }, context).to || definition.start);
-  return { step: stepView(step, context), next: land(definition, resolveNext(step, context), context), style: definition.style || null };
+  return { step: stepView(step, context), next: land(definition, resolveNext(step, context), context), style: definition.style || null, ...cardsAround(definition, { path: [], step_id: step.id }, context) };
 }
 
 /**

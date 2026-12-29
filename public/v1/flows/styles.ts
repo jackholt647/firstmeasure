@@ -62,6 +62,16 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
     { key: "say_label", label: ["flows_param_say_label", "Mark lines to say"], type: "boolean", default: true }],
     offers: { width: [280, 520], fill: false, agent: false, preview: false, audiences: ["staff"], surfaces: ["call"] } },
   /**
+   * The steps as cards (GP-746, flows.md "Layouts"; `libraries/flows/stage.js`): what a call plays unless its script says
+   * otherwise. `cards`: every step a card in one long scroll, the step before and the one after in sight, and a click
+   * goes back. `pages`: one card at a time. `long`: every step on one sheet, one button at the end. `focus`: one question
+   * at a time, large.
+   */
+  stage: { id: "stage", label: ["flows_style_stage", "Cards"], params: [
+    { key: "layout", label: ["flows_param_layout", "Layout"], type: "choice", default: "cards", options: [opt("cards", "flows_param_layout_cards", "Scrolling cards"), opt("pages", "flows_param_layout_pages", "Page by page"), opt("long", "flows_param_layout_long", "One long page"), opt("focus", "flows_param_layout_focus", "One question at a time")] },
+    { key: "say_label", label: ["flows_param_say_label", "Mark lines to say"], type: "boolean", default: true }],
+    offers: { width: [280, 760], fill: true, agent: false, preview: false, audiences: ["staff"], surfaces: ["call", "modal", "panel", "preview", "page"] } },
+  /**
    * A large window of steps. Presets are named by how they look, not where they are used; their ids stay as first
    * stored (decision 20 in flows-slots-decisions.md):
    *   `closeout` "Checklist": lettered steps in a rail with a status icon each, a window with the flow's icon, title and
@@ -156,7 +166,7 @@ export const STYLE_FRAMES: Record<string, StyleFrame> = {
  */
 export const NEW_FLOW_STYLE = { id: "rail", params: { preset: "wizard" } } as const;
 /** What each surface plays when nothing else says (v1: the surface chose the wrapper). */
-export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "call_script", preview: "panel", page: "panel", setup: "setup_sheet", document: "document_stepper" };
+export const SURFACE_DEFAULT_STYLE: Record<FlowSurface, string> = { modal: "modal", panel: "panel", call: "stage", preview: "panel", page: "panel", setup: "setup_sheet", document: "document_stepper" };
 
 /** A style as the player and editor see it: the frame, with the library entry's label, defaults and offers over it. */
 export type FlowStyle = StyleFrame & { description: string };

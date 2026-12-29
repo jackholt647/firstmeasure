@@ -12,7 +12,7 @@
  *
  * Which style plays: the instance (`mount(el, { style })`) → the presentation (the flow's own `style`, the
  * organization's overrides from `setPresentationSource`, an edit-mode draft; each may override one surface) → the
- * surface's default (modal → modal, panel/preview → panel, call → call_script). A style that does not offer the
+ * surface's default (modal → modal, panel/preview → panel, call → stage). A style that does not offer the
  * surface is passed over.
  *
  *   FirstMateFlows.open(flowId, { label, source, style, projectId, subtitle, onChange, toast })
@@ -58,9 +58,9 @@
     content_blocks: 'documents', payment_schedule: 'documents', review: 'documents', signature: 'documents', payment: 'documents',
     // Public flows (phase 3, website forms): the form's own blocks.
     contact_details: 'public', consent: 'public', appointment: 'public', property_measurement: 'public' };
-  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper', booking_dialog: 'booking-dialog', event_editor: 'event-editor', public_page: 'public-page' };
+  const STYLE_FILES = { modal: 'modal', panel: 'panel', call_script: 'call-script', stage: 'stage', rail: 'rail', setup_sheet: 'setup-sheet', setup_agentic: 'setup-sheet', document_stepper: 'document-stepper', booking_dialog: 'booking-dialog', event_editor: 'event-editor', public_page: 'public-page' };
   /** What each surface plays when nothing else says (mirrors `SURFACE_DEFAULT_STYLE`, v1/flows/styles.ts). */
-  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel', setup: 'setup_sheet', document: 'document_stepper' };
+  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'stage', preview: 'panel', page: 'panel', setup: 'setup_sheet', document: 'document_stepper' };
   const loading = new Map();
   function loadScript(path){
     const url = `${moduleBase}${path}?v=${encodeURIComponent(moduleVersion)}`;
@@ -86,7 +86,8 @@
   }
   function ensureStyle(id){
     if (styles.has(id)) return Promise.resolve(styles.get(id));
-    return loadScript(`styles/${STYLE_FILES[id] || id}.js`).then(() => styles.get(id));
+    // A style may stand on a file of its own (the stage's cards): it is there before the style draws.
+    return loadScript(`styles/${STYLE_FILES[id] || id}.js`).then(() => Promise.all((styles.get(id)?.needs || []).map(loadScript))).then(() => styles.get(id));
   }
 
   // ── The style catalog and presentation ───────────────────────────────────
@@ -309,9 +310,11 @@
     }
 
     /** The values on screen now, by key: what a redraw in another style keeps. */
-    function collect(){
+    const typed = new Map();
+    function collect(only){
       const answers = {};
       for (const entry of mounted) {
+        if (only && entry.step !== only) continue;
         const key = entry.key || entry.block.key;
         if (!key || !COLLECTS.has(entry.block.kind)) continue;
         const value = entry.handle?.value?.();
@@ -343,7 +346,7 @@
         /** Values are read on Next; a change redraws the footer (a button that counts what is confirmed) and tells a
          *  host that follows the answers (`options.onAnswers`). */
         change(){ nav(); if (typeof options.onAnswers === 'function') { try { options.onAnswers({ ...(view?.run?.answers || {}), ...collect() }, view); } catch {} } },
-        advance: () => advance(),
+        advance: () => advance(false, step.id),
         mount: (child, container) => mountBlock(child, container, step, values, collecting),
         /** What every block on the step holds now, by key (per row for `each`). */
         live: () => collect(),
@@ -359,7 +362,7 @@
         marker: (stepId) => clean(frame?.marker?.(stepId)) || String(Math.max(0, (view?.outline || []).findIndex((entry) => entry.id === stepId)) + 1),
         busy: () => busy
       };
-      const entry = { block, handle: null, key, row: each ? each.row : undefined };
+      const entry = { block, handle: null, key, row: each ? each.row : undefined, step: step.id, box };
       mounted.push(entry);
       try { entry.handle = renderer.mount(box, ctx) || null; } catch (failure) { console.warn('[flows] block failed to draw', block.kind, failure); }
     }
@@ -410,17 +413,23 @@
       destroyBlocks();
       if (finished && !buttons) {
         // A test run's end says nothing was saved (the frame's own words), and lists what would have happened, if anything.
-        frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id, test: !!view?.run?.test });
+        frame.done({ title: step.title || flow.name || '', who, outcome: view.outcome, contact: !!view.contact?.id, project: !!view.project?.id, test: !!view?.run?.test, ...cards(), step, answers: values });
         if (view?.run?.test && view.test?.would?.length) el.appendChild(testNote(view, true));
         editable?.changed?.();
         options.onDone?.(view);
         return;
       }
       const stepEl = document.createElement('div');
-      const collecting = flat(step.blocks).filter((block) => COLLECTS.has(block.kind) && block.key);
-      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [] });
+      const collects = (one) => flat(one.blocks).filter((block) => COLLECTS.has(block.kind) && block.key), collecting = collects(step), around = cards();
+      // A style that keeps every step on screen (the stage) gets back what was typed on this one before the person went elsewhere.
+      if (frame.keeps && typed.has(step.id) && !finished) Object.assign(values, typed.get(step.id));
+      const live = frame.whole && !finished ? around.ahead.map((one) => ({ step: one, el: document.createElement('div') })) : [];
+      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [], ...around, answers: values, live,
+        sole: collecting.length === 1 && collecting[0].kind === 'choice' && !live.length, answered: () => collect(step.id)[collecting[0]?.key] !== undefined,
+        missing: () => mounted.filter((entry) => entry.block.required && COLLECTS.has(entry.block.kind) && entry.row === undefined && entry.handle?.valid?.() === false).map((entry) => entry.box) });
       if (!preview && view?.run?.test) stepEl.appendChild(testNote(view, false));
       layout(step, stepEl, values, collecting);
+      for (const one of live) { await ensureBlocks(one.step).catch(() => null); if (!alive || mine !== generation) return; layout(one.step, one.el, { ...values, ...(typed.get(one.step.id) || {}) }, collects(one.step)); }
       nav();
       editable?.changed?.();
       if (buttons && view?.run?.status === 'open' && !preview) {
@@ -430,6 +439,14 @@
       if (buttons?.auto && !preview && finished) runButton(buttons.auto, '', view, handlers);
       if (frame.autofocus !== false) el.querySelector('input,textarea')?.focus?.({ preventScroll: true });
     }
+
+    /** The steps either side of this one, as the server reads them, for a style that shows them (the stage). */
+    function cards(){
+      if (!preview) { const ahead = view?.ahead || []; return { trail: view?.trail || [], ahead, last: view?.last === true, lastAhead: view?.last_ahead === true }; }
+      return { trail: preview.path.map((id) => preview.seen.get(id)).filter(Boolean), ahead: preview.ahead || [], last: preview.last === true, lastAhead: preview.lastAhead === true };
+    }
+    /** What is typed on the steps on screen stays with them while the person looks elsewhere. */
+    function hold(){ if (frame?.keeps) for (const id of new Set(mounted.map((entry) => entry.step))) typed.set(id, collect(id)); }
 
     /**
      * Puts a step's blocks on screen: in order; consecutive blocks with `each` one box per row (`.fmf-row`); blocks
@@ -503,20 +520,28 @@
     }
     /** Free navigation: straight to a step the run knows (never past a step that does something on leaving). */
     async function jump(stepId){
-      if (busy || preview || !view || stepId === view.step?.id) return;
-      busy = true; error = '';
+      if (busy) return;
+      if (preview) {
+        const at = preview.path.indexOf(stepId); if (at < 0) return;
+        hold(); preview.path = preview.path.slice(0, at); preview.done = null;
+        await previewTo(stepId).catch((failure) => { error = clean(failure?.message); });
+        return draw({ direction: 'back' });
+      }
+      if (!view || stepId === view.step?.id) return;
+      const earlier = (view.run?.path || []).includes(stepId);
+      hold(); busy = true; error = '';
       try { view = await api(`/runs/${encodeURIComponent(view.run.id)}/jump`, { method: 'POST', body: { step_id: stepId, revision: view.run.revision } }); }
       catch (failure) { error = clean(failure?.message); }
       busy = false;
-      if (error) nav(); else await draw({ direction: 'jump' });
+      if (error) nav(); else await draw({ direction: earlier ? 'back' : 'jump' });
     }
 
     async function start(){
-      error = ''; busy = false;
+      error = ''; busy = false; typed.clear();
       try {
         if (options.definition) {
           const definition = options.definition;
-          preview = { definition, flow: definition, kind: definition.kind, path: [], answers: { ...(options.answers || {}) }, step: null };
+          preview = { definition, flow: definition, kind: definition.kind, path: [], seen: new Map(), answers: { ...(options.answers || {}) }, step: null };
           // The editor's style preview opens on the step being edited (`stepId`); a missing step falls back to the start.
           await previewTo(options.stepId && (definition.steps || []).some((entry) => entry.id === options.stepId) ? options.stepId : null);
         } else if (options.runId) {
@@ -531,29 +556,44 @@
     }
     async function previewTo(stepId, answers = preview.answers){
       const result = await api('/flows/preview', { method: 'POST', body: { definition: preview.definition, ...(stepId ? { step_id: stepId } : {}), answers } });
-      preview.step = result.step; preview.next = result.next;
+      preview.step = result.step; preview.next = result.next; preview.ahead = result.ahead || []; preview.last = result.last === true; preview.lastAhead = result.last_ahead === true;
+      preview.seen.set(result.step.id, result.step);
     }
 
-    async function advance(silent = false){
+    /**
+     * Leaves the step with what is on it. A style with every step on screen (`whole`) leaves them one after another, up to
+     * the one that asked (`upTo`: an answer that decides the way) or to the end, and stops where something is missing.
+     */
+    async function advance(silent = false, upTo = ''){
       if (busy) return;
-      const step = preview ? preview.step : view.step;
-      const answers = collect();
+      const live = [...new Set(mounted.map((entry) => entry.step))], first = (preview ? preview.step : view.step).id;
+      const chain = frame?.whole && !silent ? [first, ...live.filter((id) => id !== first)].slice(0, upTo && live.includes(upTo) ? Math.max(1, [first, ...live.filter((id) => id !== first)].indexOf(upTo) + 1) : undefined) : [first];
+      const held = new Map(chain.map((id) => [id, collect(live.length > 1 ? id : undefined)]));
       busy = true; error = ''; if (!silent) nav();
+      if (frame?.whole) hold();
       let moved = false;
       try {
-        if (preview) {
-          preview.answers = { ...preview.answers, ...answers };
-          await previewTo(step.id, preview.answers);
-          const next = preview.next || {};
-          if (next.to) { preview.path.push(step.id); await previewTo(next.to); moved = true; }
-          else { preview.done = next.outcome || 'end'; }
-        } else {
-          view = await api(`/runs/${encodeURIComponent(view.run.id)}/steps/${encodeURIComponent(step.id)}`, { method: 'POST', body: { answers, revision: view.run.revision } });
-          moved = true;
-          if (view.project?.id && !options.projectId) root.dispatchEvent(new CustomEvent('fm:flow-run:changed', { detail: { run_id: view.run.id, project_id: view.project.id, contact_id: view.contact?.id || '' } }));
+        for (const id of chain) {
+          const step = preview ? preview.step : view.step, answers = held.get(id);
+          // The way turned out to be another one than what is on screen: stop there and draw it.
+          if (step.id !== id || (!preview && view.run.status !== 'open')) break;
+          if (preview) {
+            preview.answers = { ...preview.answers, ...answers };
+            await previewTo(step.id, preview.answers);
+            const next = preview.next || {};
+            if (next.to) { preview.path.push(step.id); await previewTo(next.to); moved = true; }
+            else { preview.done = next.outcome || 'end'; }
+          } else {
+            view = await api(`/runs/${encodeURIComponent(view.run.id)}/steps/${encodeURIComponent(step.id)}`, { method: 'POST', body: { answers, revision: view.run.revision } });
+            moved = true;
+            if (view.project?.id && !options.projectId) root.dispatchEvent(new CustomEvent('fm:flow-run:changed', { detail: { run_id: view.run.id, project_id: view.project.id, contact_id: view.contact?.id || '' } }));
+          }
+          typed.delete(step.id);
         }
       } catch (failure) { error = clean(failure?.message) || L('failed', 'That didn’t save. Try again.'); }
       busy = false;
+      // Left some steps before one refused: draw where the run is now, with its error.
+      if (error && moved) { const said = error; await draw({ direction: 'forward' }); error = said; nav(); return; }
       // A failed save keeps the step and what was typed (focus back on the first field, as v1); a silent advance (a
       // step of end buttons) changes nothing on screen.
       if (error) { nav(); if (!el.contains(document.activeElement)) el.querySelector('input,textarea')?.focus?.({ preventScroll: true }); }
@@ -562,7 +602,7 @@
     }
     async function back(){
       if (busy) return;
-      busy = true; error = '';
+      hold(); busy = true; error = '';
       try {
         if (preview) { const to = preview.path.pop(); preview.done = null; await previewTo(to); }
         else view = await api(`/runs/${encodeURIComponent(view.run.id)}/back`, { method: 'POST', body: {} });
