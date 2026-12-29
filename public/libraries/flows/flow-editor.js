@@ -644,8 +644,8 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         if (structured) return `<label class="fme-f"><span>${esc(title)}</span><textarea class="code" rows="2" data-path="${at}" data-type="json" ${dis}>${esc(value === undefined ? '' : JSON.stringify(value))}</textarea>${issueHtml(at)}</label>`;
         if (Array.isArray(prop.enum)) return `<label class="fme-f"><span>${esc(title)}</span><select data-path="${at}" ${dis}><option value=""></option>${prop.enum.map((option) => `<option value="${esc(option)}" ${option === value ? 'selected' : ''}>${esc(plainWords(option))}</option>`).join('')}</select></label>`;
         if (prop.type === 'boolean') return `<label class="fme-check"><input type="checkbox" data-path="${at}" data-type="bool" ${value ? 'checked' : ''} ${dis}>${esc(title)}</label>`;
-        const long = isLong(name);
-        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy data-words ${dis}>${esc(words(value ?? ''))}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" data-words value="${esc(words(value ?? ''))}" ${dis}>`}${issueHtml(at)}</label>`;
+        const long = isLong(name), smsWords = name === 'text' && automation === 'communications.sendSms.v1';
+        return `<label class="fme-f"><span>${esc(title)}</span>${long ? `<textarea rows="3" data-path="${at}" data-copy data-words ${smsWords ? `placeholder="${esc(L('se_text_unwritten', 'Write your text. Nothing is sent until you do.'))}"` : ''} ${dis}>${esc(words(value ?? ''))}</textarea>${templateChips(at)}` : `<input type="text" data-path="${at}" data-words value="${esc(words(value ?? ''))}" ${dis}>`}${issueHtml(at)}</label>`;
       };
       const isLong = (name) => props?.[name]?.['x-control'] === 'template_long_text' || ['text', 'message', 'body'].includes(name);
       // What it must know, says or already has is in the open; what few people set is folded.

@@ -1,7 +1,7 @@
 {
   "label": {
     "key": "view_closed",
-    "text": "Closed"
+    "text": "Resolved"
   },
   "icon": "fa-box-archive",
   "order": 90,

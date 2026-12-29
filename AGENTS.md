@@ -828,6 +828,17 @@ with capacity from the assignee's units; what an overlap does (`warn`, `block`,
 `tests/schedule-events.test.ts` and `tests/scheduling-event-writes.test.ts` for
 changes here.
 
+## Communications
+
+Read [Communications](docs/architecture/communications-app.md) before changing the Communications tab, a project's
+Comms tab, their widgets, the inbox read, or how a message is written and sent. There is one inbox, one conversation and
+one reply box (`apps/comms/kit.js`, `kit-composer.js`); the places that show them are thin hosts, and a project's tab is
+the company inbox kept to one project. Never draw a second list, thread or composer, or add something to one place only.
+What the inbox shows is a view, which is data (config library kind `comms_view`); header buttons are slots. The pieces
+lay themselves out by their own width, so they work on a phone, in a widget and beside the assistant. No AI buttons or
+drafts of its own: the page's assistant writes into the reply box and the person sends. Run
+`tests/comms-kit-browser.test.mjs` and the other `tests/comms-*.test.mjs` for changes here.
+
 ## Calendar sync
 
 Read [calendar sync](docs/architecture/calendar-sync.md) and
@@ -1031,6 +1042,16 @@ Facebook, Instagram or Threads sign-in, posting or lead ads: a network posts
 automatically only through a registered social publisher
 (`social/publishers.ts`) for a connected account, and every other network stays
 manual. Run `tests/meta-connections.test.ts` for changes here.
+
+## Texting compliance
+
+Read [texting compliance](docs/architecture/sms-compliance.md) before adding anything that texts a customer, a default
+or template with a text in it, or changing the texting registration, STOP and START, or consent. Every text goes through
+`sendCommunication`; a number that opted out is refused everywhere (`sms_opted_out`), and the first text to a number gets
+the opt-out line on the server. No default has words that go out in a business's name: it ships empty and nothing is sent
+until the business writes it. Everything a registration sends is in the agreement document the business ticks one box for;
+submitting without it is refused. Run `tests/sms-opt-out.test.ts`, `tests/sms-own-words.test.ts` and
+`tests/sms-setup.test.ts` for changes here.
 
 ## Realtime: one stream per page
 

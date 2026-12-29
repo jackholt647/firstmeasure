@@ -243,6 +243,8 @@ export const feedbackTools: AgentTool[] = [
       const why: Record<string, string> = {
         already_sent: "This customer was already asked for feedback on this project. Ask whether to send it again (resend true).",
         no_reachable_channel: "The project's customer has no phone number or email for the ways requests are sent. Ask for one (or another way to send it).",
+        no_message: "The company has not written its feedback text yet, so no text was sent. Ask what it should say (draft one only if they ask), save it with feedback_settings_save, then send again.",
+        sms_opted_out: "This customer opted out of texts, and there is no other way set to reach them.",
         feedback_disabled: "Feedback requests are turned off for this company."
       };
       return { ok: true, sent: [], skipped: reason || true, ...(why[reason] ? { why: why[reason] } : {}) };
@@ -254,7 +256,7 @@ export const feedbackTools: AgentTool[] = [
       ? { automation_offer: "Requests only go out when someone asks. After saying it was sent, offer in one line to set up an automation that asks every customer by itself from now on (\"Let me know if you want to build an automation to send these for every finished project.\"), (its replies, Set that up and Not now, are already under your reply). If they want it: ask when (when the job is done, after the final payment, when the crew closes out, or their own words) and save it with feedback_timing_set." }
       : {};
     if (offer.automation_offer) replyOptions(run, ["Set that up", "Not now"], "Or tell me when to ask them...");
-    return { ok: true, sent, ...offer };
+    return { ok: true, sent, ...(value.sms_skipped ? { text_not_sent: value.sms_skipped === "no_message" ? "No text went out: the company has not written its feedback text yet. Offer to add it." : "No text went out: this customer opted out of texts." } : {}), ...offer };
   }, "manage_projects"),
 
   tool("feedback_results", "The feedback requests sent and what came back, newest first: per request the project, the customer, status, rating, comment, when they rated and who did the work (the project's scheduled assignees); in all how many were sent, opened and rated, the average rating, and each assignee's rated jobs and average. Narrow it with project_id, since and until (dates, YYYY-MM-DD: when they rated, or when it was sent while unrated), max_rating (low ratings to follow up on) or min_rating. Answer from it: who needs a follow-up call (low ratings, with what they said), what customers complained about, which assignee gets the best ratings.", {
@@ -338,23 +340,26 @@ registerAgenticSubflow(FEEDBACK_SEND_SUBFLOW, async (run, input): Promise<Agenti
 
 > ${preview.sms}
 
-Does that read right?` : "";
+Does that read right?` : preview?.channels.includes("sms") ? ` ${preview.customer.name || "They"} would get ${by}. What should the text say? I can draft one if you'd like.` : "";
+  // The text is the business's to write; a draft only when they ask for one.
+  const unwritten = Boolean(preview?.channels.includes("sms") && !preview.sms);
   return {
     id: FEEDBACK_SEND_SUBFLOW, state: "not_set_up", input,
-    why: "Customer feedback is not set up yet, so a request would go out with the default wording and no review page.",
+    why: "Customer feedback is not set up yet, so there is no text written and no review page.",
     opening: `Sure. Feedback isn't set up yet, so let's go over a couple of things first, then I'll send it.${look}`,
     steps: [
       "Say in one line that feedback is not set up yet and you will go over a couple of things, then send it. Ask one question at a time, each with suggested replies, and acknowledge each answer in a few words before the next.",
       "This is the project's conversation, not the setup workspace: there is no summary or review pages widget beside it, so say what you would show in the message itself (and list review pages found as a short list).",
       "The opening already says how it goes (the channels) and shows the text: do not ask the channels again; change them (feedback_settings_save channels) only if they ask.",
-      ...(preview ? [`The request as the customer would get it now (the link is added when it is sent): to ${preview.customer.name || "the customer"} by ${preview.channels.join(", ") || "no channel"}; text: "${preview.sms}"; email subject: "${preview.email_subject}".`] : []),
+      ...(preview ? [`The request as the customer would get it now (the link is added when it is sent): to ${preview.customer.name || "the customer"} by ${preview.channels.join(", ") || "no channel"}; text: ${preview.sms ? `"${preview.sms}"` : "not written yet, so none is sent"}; email subject: "${preview.email_subject}".`] : []),
+      ...(unwritten ? ["The company writes its own text. Save what they say with feedback_settings_save messages sms_text, adding {{link}} at the end when they left it out. Write a draft only when they ask for one, and save it only after they agree to it."] : []),
       ...steps,
       "Do not ask when requests should go out: this is one request now, not an automation.",
       `Then send it: feedback_request_send again${projectId ? ` with project_id ${projectId}` : ""} and setup_done true, and say "All right, I sent that." Then offer the automation as its answer says.`,
-      "If they want to skip all this and just send it: feedback_request_send with setup_done true right away (the default wording)."
+      "If they want to skip all this and just send it: feedback_request_send with setup_done true right away (what is written goes; a text with no words is not sent)."
     ],
     placeholder: "Or tell me how you'd like it to read...",
-    replies: look ? [{ label: "Looks good" }, { label: "Make it shorter" }, { label: "Just send it as is" }] : [{ label: "Sounds good" }, { label: "Just send it as is" }]
+    replies: unwritten ? [{ label: "Draft one for me" }, { label: "Just send the email" }] : look ? [{ label: "Looks good" }, { label: "Make it shorter" }, { label: "Just send it as is" }] : [{ label: "Sounds good" }, { label: "Just send it as is" }]
   };
 });
 

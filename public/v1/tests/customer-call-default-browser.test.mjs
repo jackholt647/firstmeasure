@@ -42,7 +42,8 @@ test('a customer phone link opens the FirstMate phone, with a subtle call from t
     assert.equal(await start.isVisible(),true,'the FirstMate call is the main action');
     assert.equal(await device.isVisible(),true);
     assert.equal((await device.innerText()).trim(),'Call from this device');
-    const [startBox,deviceBox]=[await start.boundingBox(),await device.boundingBox()];
+    // Both in one read: the tray may still be sliding in.
+    const [startBox,deviceBox]=await page.evaluate(()=>['[data-phone=start]','[data-phone-device-call]'].map(s=>{const {y,height}=document.querySelector('.fm-phone-dialer-content '+s).getBoundingClientRect();return {y,height};}));
     assert.ok(deviceBox.y>=startBox.y+startBox.height-1,'call from this device sits under Start call');
     const look=await device.evaluate(button=>{const style=getComputedStyle(button);return {background:style.backgroundColor,size:parseFloat(style.fontSize)};});
     assert.equal(look.background,'rgba(0, 0, 0, 0)','call from this device is a subtle text button');

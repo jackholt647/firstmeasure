@@ -1168,8 +1168,8 @@
         </div>`;
         else screen = `<div class="fb-sms-thread">
           <div class="fb-sms-from">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_12629ab4bb91ce",`${v0} &middot; TEXT MESSAGE`,{v0}) ?? `${v0} &middot; TEXT MESSAGE`)(esc(theme.name.toUpperCase()))}</div>
-          <button type="button" class="fb-pv-open fb-sms-bubble" data-fb-pv-open>${previewMessageHtml(text(messages().sms_text), 'fb-sms-link')}</button>
-          <div class="fb-sms-time">${(globalThis.PlatformLanguage?.htmlText("settings","m_08395ff7aa8e3a","Delivered") ?? "Delivered")}</div>
+          <button type="button" class="fb-pv-open fb-sms-bubble" data-fb-pv-open>${text(messages().sms_text) ? previewMessageHtml(text(messages().sms_text), 'fb-sms-link') : esc(t('text_none', 'No text is written yet, so none is sent.'))}</button>
+          ${text(messages().sms_text) ? `<div class="fb-sms-time">${(globalThis.PlatformLanguage?.htmlText("settings","m_08395ff7aa8e3a","Delivered") ?? "Delivered")}</div>` : ''}
         </div>`;
       } else if (step === 'rating') {
         screen = `${brand}<div class="fb-pv-card">

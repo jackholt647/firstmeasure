@@ -1,55 +1,51 @@
-// GP-193: a new project is a draft with no id until its first save. Its Comms tab must still draw: Overview shows the
-// empty channel cards (it was blank until the person switched views), and Calls shows the project's own empty list,
-// never the whole company's call workspace. When the draft is saved the tab loads the project's data. Runs the real
-// files in Chromium.
-import { test } from 'node:test';
+// GP-193: a new project is a draft with no id until its first save. Its Comms tab still draws: an empty inbox, never the
+// whole company's conversations, and nothing is asked of the server for it. Send saves the draft first, so what is
+// written belongs to the project. Once the draft is saved the tab shows the project's own.
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { box, conversation, did, inbound, launch, names, openProjectTab, pane, poll, row, rows, send, start } from './helpers/comms-kit-page.mjs';
 
-const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const file = (name) => readFileSync(new URL(`../public/libraries/apps/comms/${name}`, import.meta.url), 'utf8');
-const ORIGIN = 'http://fm.test';
-const PAGE = `<!doctype html><html><head><script>window.FirstMateEmbeddableApps={registerApp(app){window.__commsApp=app;}};
-  window.__APP={userOrgId:'org_1'};window.__requests=[];
-  window.CommsAPI={overview:(org,project)=>{window.__requests.push('overview:'+project);return Promise.resolve({overview:{channels:{}}});},customer:()=>new Promise(()=>{})};</script>
-  <script src="/libraries/apps/comms/communications-ui.js"></script><script src="/libraries/apps/comms/workspace.js"></script><script src="/libraries/apps/comms/project.js"></script></head>
-  <body style="margin:0"><div id="panel" style="height:600px;width:1100px"></div></body></html>`;
+const conversations = () => [
+  conversation('mine', 'sms', { name:'Pat Customer', address:'+12065550100', project_id:'project_saved', messages:[inbound('About this roof', 5)] }),
+  conversation('other', 'sms', { name:'Another Customer', address:'+12065550111', project_id:'project_9', messages:[inbound('Someone else entirely', 1)] })
+];
+const CONTACTS = [{ id:'c1', name:'Pat Customer', email:'pat@example.com', phone:'+12065550100', primary:true }];
+let browser;
+before(async () => { browser = await launch(); });
+after(() => browser?.close());
 
-test('a draft project draws its Comms tab and loads once it is saved', async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+test('a draft project draws an empty inbox, and the project\'s own once it is saved', async () => {
+  const { page, server, errors, close } = await openProjectTab(browser, { project:{ title:'' }, conversations:conversations(), contacts:CONTACTS });
   try {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-    await page.route(`${ORIGIN}/**`, (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
-      const name = url.pathname.split('/').pop();
-      return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: file(name) });
-    });
-    await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => Portal.CommunicationsUI.cssLoaded());
-    // The project window's host: a draft project has no id yet.
-    await page.evaluate(() => {
-      window.__draft = { title: '' };
-      const host = { getProject: () => window.__draft };
-      window.__comms = window.__commsApp.mount({ panelRoot: document.getElementById('panel'), host, project: window.__draft, active: true });
-    });
-    await page.waitForFunction(() => document.querySelector('[data-co-content] .fmco-cards'), null, { timeout: 5000 });
-    assert.deepEqual(await page.evaluate(() => window.__requests), [], 'nothing is read for a draft');
-    const [search, settings] = await page.evaluate(() => ['.fmco-search', '[data-co-settings]'].map((q) => document.querySelector(q).getBoundingClientRect().height));
-    assert.equal(settings, search, 'the settings button is as tall as the search box');
+    assert.equal(await page.getByRole('heading', { name:'Comms' }).isVisible(), true);
+    assert.equal(await page.getByRole('button', { name:'Send', exact:true }).first().isVisible(), true);
+    await poll(page);
+    assert.equal(await rows(page).count(), 0, 'not the company\'s conversations');
+    assert.deepEqual(server.requests(/^GET (inbox|upcoming|projects)/).map((request) => request.path), [], 'nothing is read for a draft');
 
-    await page.evaluate(() => document.querySelector('[data-co-tab=calls]').click());
-    assert.equal(await page.evaluate(() => !!document.querySelector('[data-co-content] [data-co-calls-draft]')), true, 'Calls shows the project\'s empty list');
-    assert.equal(await page.evaluate(() => !!document.querySelector('[data-co-content] .fmcm')), false, 'not the company call workspace');
-    await page.evaluate(() => document.querySelector('[data-co-tab=overview]').click());
-    assert.equal(await page.evaluate(() => !!document.querySelector('[data-co-content] .fmco-cards')), true);
+    // It gets its id in place.
+    await page.evaluate(() => { window.project.id = 'project_saved'; window.tab.setActive(true); });
+    await poll(page);
+    await row(page, 'Pat Customer').waitFor();
+    assert.deepEqual(await names(page), ['Pat Customer']);
+    const reads = server.requests(/^GET inbox/).map((request) => request.path);
+    assert.ok(reads.length && reads.every((path) => path.includes('project_id=project_saved')), reads.join(' '));
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
 
-    // The draft is saved (it gets its id in place): the next activation reads the project's data.
-    await page.evaluate(() => { window.__draft.id = 'project_saved'; window.__comms.setActive(true); });
-    await page.waitForFunction(() => window.__requests.includes('overview:project_saved'), null, { timeout: 5000 });
-  } finally {
-    await browser.close();
-  }
+test('Send on a draft saves the project first, and the message is that project\'s', async () => {
+  const { page, server, close } = await openProjectTab(browser, { project:{ title:'' }, conversations:conversations(), contacts:CONTACTS });
+  try {
+    await start(page, 'Text');
+    await pane(page).getByRole('textbox', { name:'To' }).fill('206 555 0100');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await did(page, 'save-project'), [[]]);
+    await box(page).fill('Hello from the draft');
+    const held = server.hold(/POST messages/);
+    await send(page).click();
+    await held.arrived;
+    assert.equal(server.requests(/POST messages/)[0].body.project_id, 'project_saved');
+    held.release();
+  } finally { await close(); }
 });

@@ -152,33 +152,6 @@ export async function initializeCommsSchema(db: SqlStore) {
 // Reusable message templates
 // ---------------------------------------------------------------------------
 
-const STARTER_TEMPLATES = [
-  {
-    seed_key: "sms_missed_call",
-    name: "Sorry we missed you",
-    channel: "sms",
-    category: "Calls",
-    body: "Hi {{first_name}}, this is {{sender_name}} from {{company_name}}. I just tried to reach you about {{project_name}}. Call or text me back when you have a moment.",
-    variables: ["first_name", "sender_name", "company_name", "project_name"]
-  },
-  {
-    seed_key: "sms_follow_up",
-    name: "Quick follow-up",
-    channel: "sms",
-    category: "Calls",
-    body: "Hi {{first_name}}, here is the follow-up I promised from {{company_name}}: ",
-    variables: ["first_name", "company_name"]
-  },
-  {
-    seed_key: "sms_appointment",
-    name: "Appointment confirmation",
-    channel: "sms",
-    category: "Scheduling",
-    body: "Hi {{first_name}}, your appointment with {{company_name}} is confirmed for {{appointment_time}}. Reply here if anything changes.",
-    variables: ["first_name", "company_name", "appointment_time"]
-  }
-] as const;
-
 function templateFromRow(row: CommsJson) {
   return {
     ...row,
@@ -188,44 +161,12 @@ function templateFromRow(row: CommsJson) {
   } as CommsJson;
 }
 
-export async function seedCommsTemplates(organizationId: string, branchId = "default") {
-  return (await getCommunicationsDatabase().transaction(async () => {
-  const db = getCommsDatabase();
-  const normalizedBranchId = branchId || "default";
-  const markerKey = `templates_seeded:${organizationId}:${normalizedBranchId}`;
-  const seeded = (await db.prepare("SELECT 1 AS seeded FROM comms_meta WHERE key = ?").get(markerKey));
-  if (seeded) return;
-  const now = nowIso();
-  const insert = db.prepare(`INSERT INTO comms_templates (
-    id, organization_id, branch_id, name, channel, category, subject, body,
-    variables_json, seed_key, active, created_at, updated_at
-  ) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING`);
-  for (const starter of STARTER_TEMPLATES) {
-    (await insert.run(
-      `cmt_${randomUUID().replace(/-/g, "").slice(0, 20)}`,
-      organizationId,
-      normalizedBranchId,
-      starter.name,
-      starter.channel,
-      starter.category,
-      starter.body,
-      json(starter.variables),
-      starter.seed_key,
-      now,
-      now
-    ));
-  }
-  (await db.prepare("INSERT INTO comms_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(markerKey, now));
-
-  }, organizationId));
-}
-
+/** The organization's own templates. It starts with none: FirstMate writes no texts for a business (messaging/own_words.ts). */
 export async function listCommsTemplates(
   organizationId: string,
   branchId = "default",
   options: { channel?: string; active?: boolean } = {}
 ) {
-  (await seedCommsTemplates(organizationId, branchId));
   const conditions = ["organization_id = ?", "branch_id = ?"];
   const params: unknown[] = [organizationId, branchId || "default"];
   const channel = cleanText(options.channel).toLowerCase();
@@ -497,6 +438,8 @@ export async function listAutoReplyRecords(organizationId: string, options: Comm
   const params: unknown[] = [organizationId];
   const projectId = cleanText(options.project_id);
   if (projectId) { conditions.push("project_id = ?"); params.push(projectId); }
+  const conversationId = cleanText(options.conversation_id);
+  if (conversationId) { conditions.push("conversation_id = ?"); params.push(conversationId); }
   const status = cleanText(options.status);
   if (status) { conditions.push("status = ?"); params.push(status); }
   const limit = Math.max(1, Math.min(200, Number(options.limit || 50)));

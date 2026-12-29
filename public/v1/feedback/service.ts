@@ -6,7 +6,7 @@
 
 import { sendOrganizationTransactionalEmail } from "../email/organization_outbound.js";
 import { messageEmail, messageValues } from "../email/message-html.js";
-import { sendCommunication } from "../messaging/communications_service.js";
+import { normalizeAddress, sendCommunication } from "../messaging/communications_service.js";
 import { sendCommunicationSchema } from "../messaging/schemas.js";
 import { badRequest, notFound } from "../platform/errors.js";
 import {
@@ -33,6 +33,7 @@ import {
   writeFeedbackSettings,
   type EnsureFeedbackRequestInput
 } from "./storage.js";
+import { optedOutNumbers, SMS_OPTED_OUT } from "../messaging/opt_out.js";
 
 export { readFeedbackSettings, writeFeedbackSettings, listFeedbackRequestRecords };
 
@@ -224,16 +225,20 @@ export async function sendFeedbackRequest(orgId: string, requestId: string, opti
   const requested = asArray(options.channels).map((entry) => cleanText(entry).toLowerCase()).filter(Boolean);
   // Only by a channel the organization has switched on (Text Messages, Email, Customer Portal; feedback/setup.ts).
   const available = await (await import("./setup.js")).availableFeedbackChannels(orgId);
-  const useSms = available.sms && (requested.length ? requested.includes("sms") : configuredChannels.sms !== false) && !!contact.phone;
+  const wantsSms = available.sms && (requested.length ? requested.includes("sms") : configuredChannels.sms !== false) && !!contact.phone;
   const useEmail = available.email && (requested.length ? requested.includes("email") : configuredChannels.email !== false) && !!contact.email;
   const usePortal = available.portal && (requested.length ? requested.includes("portal") : configuredChannels.portal === true);
+  // Per-run overrides let a scope-set automation own its copy without changing
+  // the branch defaults used by every other feedback request.
+  const messages = { ...asObject(settings.messages), ...asObject(options.message_overrides) };
+  // No text until the business has written one, and none to someone who opted out: the other channels still go.
+  const smsSkipped = !wantsSms ? "" : !cleanText(messages.sms_text) ? "no_message" : (await optedOutNumbers(orgId, [normalizeAddress("sms", contact.phone)])).length ? SMS_OPTED_OUT : "";
+  const useSms = wantsSms && !smsSkipped;
+  if (smsSkipped && !useEmail && !usePortal) return { skipped: true, reason: smsSkipped, request_id: requestId };
   if (!useSms && !useEmail && !usePortal) {
     return { skipped: true, reason: "no_reachable_channel", request_id: requestId };
   }
 
-  // Per-run overrides let a scope-set automation own its copy without changing
-  // the branch defaults used by every other feedback request.
-  const messages = { ...asObject(settings.messages), ...asObject(options.message_overrides) };
   const now = new Date().toISOString();
   const sends: JsonObject[] = [];
 
@@ -301,7 +306,7 @@ export async function sendFeedbackRequest(orgId: string, requestId: string, opti
     idempotency_key: `feedback.request.sent:${requestId}:${previousSends.length}`
   });
 
-  return { ok: true, request_id: requestId, sends, link };
+  return { ok: true, request_id: requestId, sends, link, ...(smsSkipped ? { sms_skipped: smsSkipped } : {}) };
 }
 
 /**

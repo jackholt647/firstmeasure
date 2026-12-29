@@ -8,7 +8,7 @@ import type { FlowDefinition, FlowDefinitionInput } from "./contracts.js";
  *  call   Did they answer? → yes: the greeting and the questions, then what's next (appointment, call back, not
  *         interested) · no: did you leave a voicemail, then the no-answer actions (a text, an email, a call back) ·
  *         wrong number: not a lead.
- *  text   the first text (its copy shown), then whether they replied.
+ *  text   the first text (the business writes it), then whether they replied.
  *  email  the first email (its copy shown), then whether they replied.
  *
  * Outcomes route the lead: ready for an appointment starts the sales board, not interested and not a lead mark it lost,
@@ -42,12 +42,11 @@ export const SUGGESTED_QUESTIONS: NewLeadAnswers["questions"] = [
     { id: "search", label: "Online search" }, { id: "referral", label: "A friend or neighbor" }, { id: "social", label: "Social media" }, { id: "sign", label: "A yard sign or truck" }, { id: "other", label: "Other" }] }
 ];
 
-export const DEFAULT_TEXT = "Hi {{contact.first_name}}, this is {{user.first_name}} with {{organization.name}}. Thanks for reaching out! We tried calling. When's a good time to talk? Reply STOP to opt out.";
-export const DEFAULT_FIRST_TEXT = "Hi {{contact.first_name}}, this is {{user.first_name}} with {{organization.name}}. Thanks for reaching out! What can we help you with? Reply STOP to opt out.";
 export const DEFAULT_EMAIL_SUBJECT = "Thanks for reaching out to {{organization.name}}";
 export const DEFAULT_EMAIL = "Hi {{contact.first_name}},\n\nThanks for reaching out to {{organization.name}}. We tried to call you and would love to hear about your project. Reply to this email or call us back whenever suits you.\n\n{{user.first_name}}";
 
-const sms = (id: string, label: string, copy: string) => ({ id, kind: "action" as const, label, automation: "communications.sendSms.v1",
+/** A text starts with no words: the business writes its own, and until then nothing is sent (messaging/own_words.ts). */
+const sms = (id: string, label: string, copy = "") => ({ id, kind: "action" as const, label, automation: "communications.sendSms.v1",
   input: { to: "{{project.contacts.0.phone}}", text: copy }, preview: copy, explainer: "Sent from your company number when you continue.", when: { match: "all", rules: [{ field: "project.contacts.0.phone", operator: "is_present" }] } });
 const email = (id: string, label: string, subject: string, copy: string) => ({ id, kind: "action" as const, label, automation: "communications.sendEmail.v1",
   input: { to: "{{project.contacts.0.email}}", subject, text: copy }, preview: copy, explainer: "Sent from your company email when you continue.", when: { match: "all", rules: [{ field: "project.contacts.0.email", operator: "is_present" }] } });
@@ -76,7 +75,7 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinitionInput {
 
   if (answers.contact === "call") {
     const noAnswer = [
-      ...(answers.no_answer.includes("text") ? [sms("no_answer_text", "Text them", DEFAULT_TEXT)] : []),
+      ...(answers.no_answer.includes("text") ? [sms("no_answer_text", "Text them")] : []),
       ...(answers.no_answer.includes("retry") ? [followUp("no_answer_retry", "Try the lead again", 4)] : []),
       ...(answers.no_answer.includes("email") ? [email("no_answer_email", "Email them", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL)] : [])
     ];
@@ -105,7 +104,7 @@ export function newLeadFlow(answers: NewLeadAnswers): FlowDefinitionInput {
       metadata: { created_from: "leads.setup", contact: answers.contact, no_answer: answers.no_answer, style: "script" }
     } as FlowDefinitionInput;
   }
-  const first = answers.contact === "text" ? sms("first_text", "Text the lead", DEFAULT_FIRST_TEXT) : email("first_email", "Email the lead", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL.replace("We tried to call you and would love", "We'd love"));
+  const first = answers.contact === "text" ? sms("first_text", "Text the lead") : email("first_email", "Email the lead", DEFAULT_EMAIL_SUBJECT, DEFAULT_EMAIL.replace("We tried to call you and would love", "We'd love"));
   return {
     name: answers.contact === "text" ? "New lead text" : "New lead email", description: "The first message to a new lead, what you ask when they reply, and where the lead goes next.",
     icon: answers.contact === "text" ? "fa-comment-sms" : "fa-envelope", color: "#2563eb", kind: "workflow", audience: "staff", start: "send", outcomes,

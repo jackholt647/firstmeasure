@@ -617,7 +617,7 @@
     }
 
     // ---- one place it is drawn
-    const field = (name, id = channel) => `<div class="fmme-field" data-field="${name}" role="textbox" spellcheck="true" ${FIELDS[name].line ? 'data-line' : 'aria-multiline="true"'} aria-label="${esc(FIELDS[name].label())}" data-placeholder="${esc(text(obj(options.placeholder)[name]) || (name === 'body' ? id === 'email' ? L('write_email', 'Write an email') : id === 'post' ? L('write_post', 'Write a post') : L('write_text', 'Write a text') : FIELDS[name].label()))}"></div>`;
+    const field = (name, id = channel) => `<div class="fmme-field" data-field="${name}" role="textbox" spellcheck="true" ${FIELDS[name].line ? 'data-line' : 'aria-multiline="true"'} aria-label="${esc(FIELDS[name].label())}" data-placeholder="${esc(text(obj(options.placeholder)[name]) || (name === 'body' ? id === 'email' ? L('write_email', 'Write an email') : id === 'post' ? L('write_post', 'Write a post') : L('text_unwritten', 'Write your text. Nothing is sent until you do.') : FIELDS[name].label()))}"></div>`;
     const face = (look) => look.logo ? `<img src="${esc(look.logo)}" alt="">` : esc((look.name[0] || '?').toUpperCase());
     function stageHtml() {
       const look = brand(options.look), style = F().styles(look);

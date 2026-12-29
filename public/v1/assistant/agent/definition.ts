@@ -53,6 +53,7 @@ import { conversationPlaceContext } from '../project-context.js';
 import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
+import { commsInstructions, commsTools } from '../../comms/assistant.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
@@ -282,6 +283,8 @@ const TOOLS: AgentTool[] = [
   ...threadMoveTools,
   // The docked assistant moves itself left or right (GP-338).
   ...placementTools,
+  // Communications (GP-748): a draft into the person's reply box, their calling panel ready to dial.
+  ...commsTools.map((tool): AgentTool => ({ ...tool, gate: (run) => run.ctx && !actionsAllowed(run) ? ACTIONS_DISABLED : tool.gate!(run) })),
   ...tutorialTools,
   {
     name: "open_payment_setup",
@@ -940,6 +943,8 @@ ${feedbackInstructions}
 ${supplierInstructions}
 
 ${smsSetupInstructions}
+
+${commsInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
 

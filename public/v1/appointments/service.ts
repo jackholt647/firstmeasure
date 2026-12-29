@@ -440,7 +440,9 @@ export async function sendConfirmationGroup(rows: ConfirmationRow[], options: { 
   const messageIds: string[] = [];
   const errors: string[] = [];
 
-  if (wantsSms) {
+  // No text until the business has written one (Settings › Scheduling › Confirmations).
+  if (wantsSms && !cleanText(messages.sms_text)) errors.push("sms: no_message");
+  else if (wantsSms) {
     try {
       const { sendProjectSms } = await import("../comms/service.js");
       let text = mergeFields(cleanText(messages.sms_text), vars);
@@ -456,7 +458,7 @@ export async function sendConfirmationGroup(rows: ConfirmationRow[], options: { 
       const messageId = cleanText(asObject(asObject(result).message).id);
       if (messageId) messageIds.push(messageId);
     } catch (error) {
-      errors.push(`sms: ${(error as Error).message}`);
+      errors.push(`sms: ${(error as { code?: string }).code === "sms_opted_out" ? "sms_opted_out" : (error as Error).message}`);
     }
   }
 

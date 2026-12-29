@@ -35,6 +35,18 @@
     try { if (window.top !== window && window.top.PlatformNavigator) return window.top.PlatformNavigator; } catch (_) {}
     return null;
   }
+  // A draft into the reply box, the calling panel ready to dial (GP-748): loaded with the first reply that has one.
+  const commsRendersUrl = new URL('./comms-renders.js?v=20261228-gp748', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  let commsRendersLoading;
+  function ensureCommsRenders(){
+    if (window.PlatformCommsRenders) return Promise.resolve(window.PlatformCommsRenders);
+    return commsRendersLoading ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script'); script.src = commsRendersUrl;
+      script.onload = () => resolve(window.PlatformCommsRenders);
+      script.onerror = () => { commsRendersLoading = null; script.remove(); reject(new Error('Could not load Communications.')); };
+      document.head.append(script);
+    });
+  }
   async function ensureNavigator(){
     const ready = navigatorNow();
     if (ready) return ready;
@@ -1665,7 +1677,7 @@
     const host = surface.container || document.querySelector('main.main') || document.querySelector('.main');
     if (!host || (!embedded && !window.FirstMateWindows)) return;
     host.appendChild(drawer);
-    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); const go=event.target.closest('[data-platform-navigate]'); if (go) { let renders=null; try { renders=JSON.parse(go.dataset.platformNavigate); } catch (_) {} if (Array.isArray(renders)) void playNavigation(renders, {silent:true}); } });
+    drawer.addEventListener('click', event => { if (event.target.closest('[data-payment-setup]')) openPaymentSetup(); const hand=event.target.closest('[data-comms-render]'); if (hand) { try { void playComms([JSON.parse(hand.dataset.commsRender)]); } catch (_) {} } const go=event.target.closest('[data-platform-navigate]'); if (go) { let renders=null; try { renders=JSON.parse(go.dataset.platformNavigate); } catch (_) {} if (Array.isArray(renders)) void playNavigation(renders, {silent:true}); } });
     const tooltip = document.createElement('div');
     tooltip.className = 'fma-tooltip';
     tooltip.hidden = true;
@@ -1881,7 +1893,7 @@
     let navigation=null;try{navigation=navigatorNow()?.context?.()||null;}catch(_){}
     // What else plays in this conversation adds its part (an agentic tutorial's `tutorial`, GP-326): provideContext.
     const provided={};for(const [key,read] of contextProviders){try{const value=read();if(value!==undefined&&value!==null)provided[key]=value;}catch(_){}}
-    return {...surface.getContext?.(),...provided,displayed_widgets:displayed_widgets.slice(0,32),...(navigation?{navigation}:{})};
+    return {...surface.getContext?.(),...(commsThread&&commsThread===state.threadId?window.PlatformCommsRenders?.context?.():{}),...provided,displayed_widgets:displayed_widgets.slice(0,32),...(navigation?{navigation}:{})};
   }
   const refreshedWidgets=new Set();
   function refreshPresentedWidgets(){
@@ -2140,6 +2152,8 @@
       const title = clean(route.length === 1 ? route[0].title : '');
       html += `<button type="button" class="fma-action" data-platform-navigate="${esc(JSON.stringify(route.map(render => ({ type:'platform_navigate', ...(render.target ? { target:render.target } : {}), ...(clean(render.label) ? { label:clean(render.label) } : {}), ...(Array.isArray(render.steps) ? { steps:render.steps } : {}), ...(clean(render.pace) ? { pace:clean(render.pace) } : {}) }))))}"><i class="fas ${point ? 'fa-hand-point-up' : 'fa-location-arrow'}" aria-hidden="true"></i> ${esc(title || (point ? (globalThis.PlatformLanguage?.text("platform-assistant","point_again","Show me") ?? "Show me") : (globalThis.PlatformLanguage?.text("platform-assistant","navigate_again","Go there") ?? "Go there")))}</button>`;
     }
+    // The draft went into the reply box, or the calling panel opened, when the reply came; the chip does it again (GP-748).
+    for (const render of commsRendersOf(data.renders)) html += `<button type="button" class="fma-action" data-comms-render="${esc(JSON.stringify(render.type === 'comms_draft' ? { type:render.type, draft:object(render.draft) } : { type:render.type, call:object(render.call) }))}"><i class="fas ${render.type === 'comms_draft' ? 'fa-reply' : 'fa-phone'}" aria-hidden="true"></i> ${render.type === 'comms_draft' ? (globalThis.PlatformLanguage?.htmlText("platform-assistant","comms_draft_again","Put it in the reply box") ?? "Put it in the reply box") : (globalThis.PlatformLanguage?.htmlText("platform-assistant","comms_call_again","Open the call") ?? "Open the call")}</button>`;
     html += widgetsHtml(data.renders);
     const panels = panelsOf(message);
     if (panels.length) {
@@ -2535,6 +2549,36 @@
       if (stepped) open();
     }
     return results;
+  }
+
+  let commsThread = '';
+  const COMMS_RENDERS = ['comms_draft', 'comms_call_open'];
+  const commsRendersOf = (renders) => array(renders).filter(render => COMMS_RENDERS.includes(render?.type));
+  /**
+   * Plays a reply's Communications renders (GP-748, comms-renders.js): its draft goes into the reply box, or the calling
+   * panel opens. One that could not be placed is said under the reply, a draft with its words so nothing is lost; the
+   * next turn hears how it went (ui_context.comms_draft, comms_call).
+   */
+  async function playComms(renders){
+    const list = commsRendersOf(renders);
+    if (!list.length || disposed) return;
+    const thread = state.threadId;
+    let stepped = false, results = [];
+    // As playNavigation: on a phone it steps aside so the person sees the reply box or the panel.
+    try { if (!embedded && state.open && !voiceCall && window.matchMedia('(max-width: 760px)').matches) { close(); stepped = true; } } catch (_) {}
+    try { results = await (await ensureCommsRenders()).play(list, { navigate: async (steps) => (await ensureNavigator())?.playRenders(steps) || [] }); }
+    catch (error) { console.warn('[assistant] comms renders failed', error); results = list.map(render => ({ type:render.type, ok:false, render })); }
+    commsThread = thread;
+    const failed = results.filter(result => !result.ok);
+    if (!failed.length || disposed || state.threadId !== thread) return;
+    for (const result of failed) {
+      const words = result.type === 'comms_draft'
+        ? `${globalThis.PlatformLanguage?.text("platform-assistant","comms_draft_not_placed","I couldn’t put this in the reply box, so here it is to copy:") ?? "I couldn’t put this in the reply box, so here it is to copy:"}\n\n${clean(object(result.render.draft).text)}`
+        : (globalThis.PlatformLanguage?.text("platform-assistant","comms_call_not_opened","I couldn’t open the calling panel. You can start the call from Communications.") ?? "I couldn’t open the calling panel. You can start the call from Communications.");
+      state.messages.push({ id:`local_${Date.now()}_${result.type}`, role:'assistant', content:words, data:{ status:'needs_input', local:true } });
+    }
+    renderMessages({ animateLast:true });
+    if (stepped) open();
   }
 
   function runNavigationAction(action){
@@ -3015,7 +3059,7 @@
         for (const file of typed?.files || []) attachments.push((await window.AssistantAPI.upload(call.orgId,call.threadId,file)).attachment.media_id);
         const result = await window.AssistantAPI.send(call.orgId, call.threadId, {message,intent:'voice',attachments,ui_context:widgetUiContext()}, {signal:AbortSignal.timeout(AGENT_TIMEOUT_MS)});
         for(const action of array(result.actions))if(action.kind==='project_tray')runNavigationAction(action);
-        void playNavigation(result.assistant_message?.data?.renders, { read:result.assistant_message?.content });
+        void playNavigation(result.assistant_message?.data?.renders, { read:result.assistant_message?.content }).then(() => playComms(result.assistant_message?.data?.renders));
         if (state.threadId === call.threadId) {
           const data = await window.AssistantAPI.thread(call.orgId, call.threadId);
           if (state.threadId !== call.threadId) return;
@@ -3671,7 +3715,7 @@
       els.input?.focus();
       updateComposer();
       if (array(object(state.messages.at(-1)?.data).renders).some(render => render.type === 'payment_setup')) openPaymentSetup();
-      if (clean(state.messages.at(-1)?.role) === 'assistant') { const reply = state.messages.at(-1); void followConversation(reply, playNavigation(object(reply.data).renders, { read:reply.content })); }
+      if (clean(state.messages.at(-1)?.role) === 'assistant') { const reply = state.messages.at(-1); const going = playNavigation(object(reply.data).renders, { read:reply.content }); void followConversation(reply, going); void going.then(() => playComms(object(reply.data).renders)); }
       // The assistant started an agentic flow (GP-342, agentic_flow_start): its workspace opens over the page.
       if (clean(state.messages.at(-1)?.role) === 'assistant') { const started = array(object(state.messages.at(-1)?.data).renders).find(render => render?.type === 'agentic_flow_open' && render.flow); if (started) void openAgenticFlow(started); }
       // The assistant moved itself (platform_move_assistant, GP-338): slide across now.

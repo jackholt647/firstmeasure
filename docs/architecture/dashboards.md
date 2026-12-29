@@ -88,7 +88,7 @@ Three more catalog fields make a platform widget a full tile, with no kind of it
   `sizing.mode: "content"` is a natural-height row.
 - **Menu.** `"menu": [{ id, label, labelKey?, icon }]` adds items to the tile's ⋯ menu. They are data: running one
   calls the renderer's `action(id, { anchor })` (the runtime handle's `action`).
-- **Settings.** `"settings": [{ key, type: "multi" | "select" | "text", label, labelKey?, choicesFrom? }]` adds fields
+- **Settings.** `"settings": [{ key, type: "multi" | "select" | "text", label, labelKey?, choicesFrom?, choices? }]` adds fields
   that write `options.config.<key>`. `choicesFrom` names a value or function in the host's context (`"day.statChoices"`)
   that gives `[{ value | id, label }]`; without it, the choices are the `configSchema` enum.
 

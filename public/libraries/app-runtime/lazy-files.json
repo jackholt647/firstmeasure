@@ -419,6 +419,7 @@
   "libraries/field-visit/field-visit.js",
   "libraries/financials-api/financials-api.js",
   "libraries/flows/flow-editor.js",
+  "libraries/flows/sms-agreement.js",
   "libraries/insights/firstmate-insights.js",
   "libraries/markup/firstmate-markup.js",
   "libraries/materials-api/materials-api.js",

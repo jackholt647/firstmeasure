@@ -140,16 +140,11 @@ async function createProject(client: TestClient, orgId: string, suffix: string) 
   };
 }
 
-test("comms: message templates seed, filter, and support the full settings CRUD flow", async () => {
+test("comms: message templates start empty, filter, and support the full settings CRUD flow", async () => {
   const { client, orgId } = await registerOwner();
 
   const seeded = await client.request("GET", `/v1/comms/organizations/${orgId}/templates?channel=sms&active=true`);
-  assert.equal(seeded.templates.length, 3);
-  assert.ok(seeded.templates.some((item: any) => item.seed_key === "sms_missed_call"));
-  assert.deepEqual(
-    seeded.templates.find((item: any) => item.seed_key === "sms_missed_call").variables,
-    ["first_name", "sender_name", "company_name", "project_name"]
-  );
+  assert.deepEqual(seeded.templates, [], "FirstMate writes no texts for a business");
 
   const created = await client.request("POST", `/v1/comms/organizations/${orgId}/templates`, {
     name: "Crew arrival",
@@ -174,15 +169,10 @@ test("comms: message templates seed, filter, and support the full settings CRUD 
   const active = await client.request("GET", `/v1/comms/organizations/${orgId}/templates?channel=sms&active=true`);
   assert.ok(!active.templates.some((item: any) => item.id === created.template.id));
 
-  const starterId = seeded.templates.find((item: any) => item.seed_key === "sms_appointment").id;
-  const removedStarter = await client.raw("DELETE", `/v1/comms/organizations/${orgId}/templates/${starterId}`);
-  assert.equal(removedStarter.statusCode, 204);
-
   const removed = await client.raw("DELETE", `/v1/comms/organizations/${orgId}/templates/${created.template.id}`);
   assert.equal(removed.statusCode, 204);
   const afterDelete = await client.request("GET", `/v1/comms/organizations/${orgId}/templates`);
   assert.ok(!afterDelete.templates.some((item: any) => item.id === created.template.id));
-  assert.ok(!afterDelete.templates.some((item: any) => item.id === starterId), "deleted starter templates must not be reseeded");
 });
 
 test("comms: org inbox provisioning is idempotent and slugged from the org name", async () => {

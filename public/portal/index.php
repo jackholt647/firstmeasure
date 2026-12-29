@@ -2751,6 +2751,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/people/companies-page.js?v=<?= portalAssetVersion('../libraries/apps/people/companies-page.js') ?>"></script>
   <script src="../libraries/apps/people/people-home.js?v=<?= portalAssetVersion('../libraries/apps/people/people-home.js') ?>"></script>
   <script src="../libraries/apps/people/people-settings.js?v=<?= portalAssetVersion('../libraries/apps/people/people-settings.js') ?>"></script>
+  <script src="../libraries/flows/sms-agreement.js?v=<?= portalAssetVersion('../libraries/flows/sms-agreement.js') ?>"></script>
   <script src="../libraries/apps/settings/sms-registration.js?v=<?= portalAssetVersion('../libraries/apps/settings/sms-registration.js') ?>"></script>
   <script src="../libraries/apps/settings/company.js?v=<?= portalAssetVersion('../libraries/apps/settings/company.js') ?>"></script>
   <script src="../libraries/apps/promo-inject/app.js?v=<?= portalAssetVersion('../libraries/apps/promo-inject/app.js') ?>"></script>

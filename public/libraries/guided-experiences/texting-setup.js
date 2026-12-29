@@ -10,7 +10,9 @@
 // domain workflow is drawn in the Communications setup's step the same way (workflowHere loads it there).
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261218-gp676e';
+const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261228-gp747';
+// What goes to the carriers and the box that agrees to it, on both Reviews.
+const AGREEMENT_SRC = '/libraries/flows/sms-agreement.js?v=20261228-gp747';
 const LAUNCH_POINT = 'comms.texting.setup';
 const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261128-footer';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -53,7 +55,7 @@ export async function workflowHere(sources, ready){
   if (!window.FirstMateSetupWizard?.open || !ready(window)) throw new Error('This could not load. Close the setup and try again.');
   return window;
 }
-const registrationHere = () => workflowHere([REGISTRATION_SRC], (win) => !!win.FirstMateSmsRegistration?.open);
+const registrationHere = () => workflowHere([AGREEMENT_SRC, REGISTRATION_SRC], (win) => !!win.FirstMateSmsRegistration?.open && !!win.FirstMateSmsAgreement);
 
 // The switches just turned on reach the page and the portal: capabilities, app flags and the session are read again,
 // and the project Comms tab and the Communications page redraw their channels (Texts, Email).
@@ -103,6 +105,7 @@ export async function textingAgent({ orgId, title = 'Set up your business phone'
     if (clean(pick.kind) !== 'agentic' || !clean(pick.flow_id)) return 'step';
     if (!window.FirstMateAgenticFlow?.open) await loadScript('/libraries/flows/agentic.js');
     // Its widgets, here even when this page has an older flow player that does not know them yet.
+    if (!window.FirstMateSmsAgreement) await loadScript(AGREEMENT_SRC).catch(() => null);
     if (!window.FirstMateAgenticSmsWidgets) await loadScript('/libraries/flows/agentic-sms-widgets.js').catch(() => null);
     await new Promise((resolve, reject) => {
       const handle = window.FirstMateAgenticFlow.open(null, { orgId, flowId: pick.flow_id, subject: {}, onClose: resolve, onError: reject });

@@ -351,7 +351,8 @@
       // Hidden by the app's own state (its part is not drawn, the feature behind it is off): not drawn, in edit mode
       // too, since Show could not bring it back (GP-333). Only what the organization hid is drawn there, faded.
       const pinned = item.kind === 'segmented' ? pinnedOptions(item) : null;
-      if (state.hidden === true || pinned === 'alone') { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
+      const empty = item.action?.type === 'menu' && !this.editing() && item.items?.length && !menuEntries(item.items, context).length;
+      if (state.hidden === true || pinned === 'alone' || empty) { const old = this.nodes.get(item.id); old?.remove(); this.nodes.delete(item.id); return null; }
       if (pinned) item = pinned;
       // What a search holds is typed into it: it is put in place, never a reason to draw the box again.
       const searching = item.kind === 'search';
@@ -959,9 +960,13 @@
   doc?.addEventListener('pointerdown', (event) => {
     if (openPopoverState && event.target instanceof Element && !openPopoverState.panel.contains(event.target) && !openPopoverState.button.contains(event.target)) closePopover(false);
   }, true);
-  doc?.addEventListener('keydown', (event) => {
-    if (openPopoverState && event.key === 'Escape') { event.preventDefault(); closePopover(true); }
-  });
+  // Escape closes the open menu or popover and nothing behind it: heard on the window, before the modal stack (which
+  // listens on the document, capturing) closes the project window or dialog the slot is in.
+  root.addEventListener?.('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || (!openMenuState && !openPopoverState)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (openMenuState) closeMenu(true); else closePopover(true);
+  }, true);
 
   // ---- menus: Enter, Space, ArrowDown open; arrows, Home, End, type-ahead move; Escape closes to the button --------
   let openMenuState = null;
@@ -969,7 +974,9 @@
     if (!openMenuState) return;
     const { popup, button } = openMenuState;
     openMenuState = null;
-    popup.remove();
+    popup.dataset.leaving = ''; popup.inert = true;
+    if (root.matchMedia?.('(prefers-reduced-motion:reduce)').matches || !popup.animate) popup.remove();
+    else { const leave = popup.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-4px) scale(.98)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }); leave.onfinish = leave.oncancel = () => popup.remove(); }
     button.setAttribute('aria-expanded', 'false');
     if (focusButton) button.focus({ preventScroll: true });
   }
@@ -995,11 +1002,18 @@
     Object.assign(popup.style, { left: `${Math.round(left - origin.left)}px`, top: `${Math.round(at.bottom + 6 - origin.top)}px` });
     popup.dataset.slotFixed = '';
   }
+  /** A menu's entries as they stand: one whose own handler says it is hidden (its part is off) is not offered. */
+  function menuEntries(entries, context){
+    return (entries || []).filter((entry) => {
+      const id = entry?.handler_state || (entry?.action?.type === 'handler' ? entry.action.id : ''), code = id ? handlers.get(id) : null;
+      try { return code?.state?.(context, entry)?.hidden !== true; } catch (error) { devWarn(`state of ${id} failed`, error); return true; }
+    });
+  }
   function openMenu(instance, item, button, entries){
     if (openMenuState?.button === button) { closeMenu(true); return; }
     closeMenu(false);
     const context = instance.fullContext();
-    const menuItems = entries || item?.items || [];
+    const menuItems = menuEntries(entries || item?.items, context);
     const popup = doc.createElement('div');
     popup.className = 'fm-slot-popup';
     popup.setAttribute('role', 'menu');
@@ -1080,8 +1094,7 @@
       const items = [...openMenuState.popup.querySelectorAll('[role=menuitem]')];
       const at = items.indexOf(doc.activeElement);
       const go = (index) => { event.preventDefault(); items[(index + items.length) % items.length]?.focus(); };
-      if (event.key === 'Escape') { event.preventDefault(); closeMenu(true); }
-      else if (event.key === 'ArrowDown') go(at + 1);
+      if (event.key === 'ArrowDown') go(at + 1);
       else if (event.key === 'ArrowUp') go(at - 1);
       else if (event.key === 'Home') go(0);
       else if (event.key === 'End') go(items.length - 1);
@@ -1341,13 +1354,13 @@
     [data-app-header="shared"]>.app-header-strip+.app-header-tools:empty{display:none}
     @media(min-width:801px){
       app-tab-strip.app-tabstrip{align-items:center;background:transparent;border:0}
-      app-tab-strip.app-tabstrip>button{min-height:38px;padding:0 12px;gap:8px;border:1px solid #d0d5dd;border-width:1px 0 1px 1px;border-left-color:#eaecf0;background:#fff;color:#667085;font-size:12px;font-weight:900}
-      app-tab-strip.app-tabstrip>button:first-child{border-left-color:#d0d5dd;border-radius:10px 0 0 10px}
+      app-tab-strip.app-tabstrip>button{min-height:38px;padding:0 12px;gap:8px;border:1px solid var(--fm-border-strong,#d0d5dd);border-width:1px 0 1px 1px;border-left-color:var(--fm-border,#eaecf0);background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085);font-size:12px;font-weight:900}
+      app-tab-strip.app-tabstrip>button:first-child{border-left-color:var(--fm-border-strong,#d0d5dd);border-radius:10px 0 0 10px}
       app-tab-strip.app-tabstrip>button:last-child{border-right-width:1px;border-radius:0 10px 10px 0}
       app-tab-strip.app-tabstrip>button:only-child{border-radius:10px}
-      app-tab-strip.app-tabstrip>button:hover{background:#f8fafc;color:#344054;border-color:#d0d5dd #d0d5dd #d0d5dd #eaecf0}
-      app-tab-strip.app-tabstrip>button:first-child:hover{border-left-color:#d0d5dd}
-      app-tab-strip.app-tabstrip>button[aria-current=page]{background:#fff linear-gradient(rgba(var(--primary-rgb,217,48,37),.1),rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}
+      app-tab-strip.app-tabstrip>button:hover{background:var(--fm-surface-2,#f8fafc);color:var(--fm-text-2,#344054);border-color:var(--fm-border-strong,#d0d5dd) var(--fm-border-strong,#d0d5dd) var(--fm-border-strong,#d0d5dd) var(--fm-border,#eaecf0)}
+      app-tab-strip.app-tabstrip>button:first-child:hover{border-left-color:var(--fm-border-strong,#d0d5dd)}
+      app-tab-strip.app-tabstrip>button[aria-current=page]{background:var(--fm-surface,#fff) linear-gradient(rgba(var(--primary-rgb,217,48,37),.1),rgba(var(--primary-rgb,217,48,37),.1));color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}
       app-tab-strip.app-tabstrip[data-fit=icons]>button:has(>i){min-width:40px;padding:0 12px}
       app-tab-strip.app-tabstrip[data-fit=icons]>button>i{font-size:14px}
       .app-header-strip app-tab-strip.app-tabstrip>button:first-child{margin-left:auto}
@@ -1382,7 +1395,8 @@
       :where(app-slot[data-fit=icons] :is(i ~ .fm-slot-label,.fm-slot-label:has(~ i)),app-slot [data-slot-show=icon] :is(i ~ .fm-slot-label,.fm-slot-label:has(~ i))){display:none}
       :where(app-slot :is(button,input,select):focus-visible){outline:2px solid var(--primary,#245cc5);outline-offset:2px}
       :where(app-slot .fm-slot-menu-wrap){position:relative}
-      :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 14px 34px rgba(15,23,42,.16)}
+      :where(.fm-slot-popup,.fm-slot-popover-panel){position:absolute;right:0;top:calc(100% + 6px);z-index:50;min-width:200px;max-height:min(60vh,420px);overflow:auto;padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-elevated,#fff);box-shadow:0 14px 34px rgba(15,23,42,.16)}
+      @media (prefers-reduced-motion:no-preference){:where(.fm-slot-popup){transform-origin:100% 0;animation:fm-slot-popup .14s cubic-bezier(.2,.8,.2,1)}@keyframes fm-slot-popup{from{opacity:0;transform:translateY(-4px) scale(.98)}}}
       :where(.fm-slot-popover-panel){padding:12px;min-width:240px}
       .fm-slot-shown{width:min(430px,calc(100vw - 32px));max-height:min(620px,70vh);padding:8px;border-radius:16px;box-sizing:border-box;box-shadow:0 24px 70px rgba(15,23,42,.22);background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);animation:fm-slot-shown-in .16s ease-out}
       @keyframes fm-slot-shown-in{from{opacity:0;transform:translateY(-6px)}}@keyframes fm-slot-shown-up{from{transform:translateY(100%)}}
@@ -1397,9 +1411,11 @@
       .fm-slot-shown-check{width:16px;height:16px;display:flex;align-items:center;justify-content:center;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:5px;box-sizing:border-box}.fm-slot-shown-check i{font-size:8px;opacity:0}.fm-slot-shown-option[aria-pressed=true] .fm-slot-shown-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.fm-slot-shown-option[aria-pressed=true] .fm-slot-shown-check i{opacity:1}
       @media(max-width:700px){.fm-slot-shown{position:fixed;inset:auto 0 0;width:auto;max-height:78vh;border-width:0;border-radius:20px 20px 0 0;padding:6px 10px calc(12px + env(safe-area-inset-bottom));z-index:2147483000;box-shadow:0 0 0 100vmax rgba(15,23,42,.35);overscroll-behavior:contain;animation:fm-slot-shown-up .26s cubic-bezier(.2,.8,.2,1)}.fm-slot-shown-options{grid-template-columns:1fr;gap:0}.fm-slot-shown-option{height:48px;border-color:transparent;font-size:14px!important}.fm-slot-shown-option[aria-pressed=true]{border-color:transparent;background:transparent}.fm-slot-shown-option small{font-size:12px}}
       @media(prefers-reduced-motion:reduce){.fm-slot-shown{animation:none}}
-      :where(.fm-slot-menuitem){display:flex;width:100%;align-items:center;gap:10px;min-height:34px;padding:8px 10px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;text-align:left;color:#101828;cursor:pointer}
-      :where(.fm-slot-menuitem:hover,.fm-slot-menuitem:focus-visible){background:#f2f4f7;outline:none}
-      :where(.fm-slot-menuitem[data-emphasis=danger]){color:#b42318}
+      :where(.fm-slot-menuitem){display:flex;width:100%;align-items:center;gap:10px;min-height:34px;padding:8px 10px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;text-align:left;color:var(--fm-text,#101828);cursor:pointer}
+      :where(.fm-slot-menuitem>i:first-child){flex:none;width:17px;text-align:center;color:var(--fm-text-3,#667085)}
+      :where(.fm-slot-menuitem[data-emphasis=danger]>i:first-child){color:inherit}
+      :where(.fm-slot-menuitem:hover,.fm-slot-menuitem:focus-visible){background:var(--fm-hover,#f2f4f7);outline:none}
+      :where(.fm-slot-menuitem[data-emphasis=danger]){color:var(--fm-danger,#b42318)}
       :where(app-slot [data-slot-hidden]){opacity:.4}:where(app-slot [data-slot-show="overflow"]){outline:1px dashed #98a2b3;outline-offset:2px}app-slot :is([data-slot-overflowed],[data-slot-show="hidden"])[hidden]{display:none!important}
       :where(.fm-slot-badge){min-width:16px;padding:0 5px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10px;line-height:16px}
       :where(.fm-slot-badge[data-badge=dot]){min-width:0;width:8px;height:8px;padding:0}

@@ -33,8 +33,9 @@ export const visitActionSchema = z.object({
   target_tab: id.optional(),
   icon: z.string().trim().max(120).optional(),
   tone: z.enum(["success", "warning", "neutral", "danger"]).optional(),
-  /** `customer_text` names the appointment type's customer text (`appointment_configuration.customer_texts`) that turns this message off. */
-  notify: z.object({ channel: z.enum(["sms", "email"]), message: z.string().trim().min(1).max(2000), customer_text: id.optional() }).strict().optional(),
+  /** An empty message is the business's own to write (Settings › Scheduling › Confirmations, "On my way"); nothing is texted until then.
+   *  `customer_text` names the appointment type's customer text (`appointment_configuration.customer_texts`) that turns this message off. */
+  notify: z.object({ channel: z.enum(["sms", "email"]), message: z.string().trim().max(2000), customer_text: id.optional() }).strict().optional(),
   /** Sends the project's prepared workflow document (the board's, `scope_template_id`, else the first) to the customer:
    *  a portal link, and the PDF too with `include_pdf`. */
   effect: z.object({ kind: z.enum(["send_workflow_to_portal"]), scope_template_id: id.optional(), include_pdf: z.boolean().optional() }).strict().optional(),

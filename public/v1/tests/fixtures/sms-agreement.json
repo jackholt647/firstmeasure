@@ -1,0 +1,163 @@
+{
+ "version": "2026-12-28",
+ "business": "Ortiz Roofing",
+ "items": [
+  {
+   "id": "description",
+   "kind": "text",
+   "group": "program",
+   "label": "What you text about",
+   "text": "Ortiz Roofing uses FirstMate to text customers who have agreed to receive texts: replies to their questions, appointment reminders, project updates, estimates and billing notices and marketing and promotional offers. Marketing and promotional texts go only to customers who gave separate written consent. Customers can reply STOP to opt out or HELP for help."
+  },
+  {
+   "id": "consent_process",
+   "kind": "text",
+   "group": "consent",
+   "label": "How customers agree",
+   "text": "Customers agree to receive texts from Ortiz Roofing before we text them: by phone or in person with a team member, or on a form (paper or online) that names us and shows the consent wording. We keep a record of each agreement with the mobile number, the date, how the customer agreed and the wording used. Marketing and promotional texts are sent only after the customer also agrees in writing (a signed form or an unchecked-by-default checkbox). Customers can reply STOP to opt out and HELP for help. Opt-in methods: VERBAL, PAPER FORM."
+  },
+  {
+   "id": "consent_wording",
+   "kind": "text",
+   "group": "consent",
+   "label": "The words they agree to",
+   "text": "I agree to receive text messages from Ortiz Roofing about replies to their questions, appointment reminders, project updates, estimates and billing notices and marketing and promotional offers. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not a condition of purchase. SMS opt-in data and consent will not be shared with third parties for marketing. Privacy Policy: https://dev.1m8.ai/v1/public/sms-policies/abc/privacy. SMS Terms: https://dev.1m8.ai/v1/public/sms-policies/abc/terms."
+  },
+  {
+   "id": "sample1",
+   "kind": "message",
+   "group": "examples",
+   "label": "Example text 1",
+   "text": "Ortiz Roofing: Thanks for reaching out. How can we help with your project? Reply STOP to opt out."
+  },
+  {
+   "id": "sample2",
+   "kind": "message",
+   "group": "examples",
+   "label": "Example text 2",
+   "text": "Ortiz Roofing: Your appointment is confirmed for tomorrow at 10:00 AM. Reply HELP for help or STOP to opt out."
+  },
+  {
+   "id": "sample3",
+   "kind": "message",
+   "group": "examples",
+   "label": "Example text 3",
+   "text": "Ortiz Roofing: Our seasonal offer is available this week. Reply or call us for details. Reply STOP to opt out."
+  },
+  {
+   "id": "sample4",
+   "kind": "message",
+   "group": "examples",
+   "label": "Example text 4",
+   "text": "Ortiz Roofing: Refer a neighbor and you both get a discount on your next project. Reply STOP to opt out."
+  },
+  {
+   "id": "start_reply",
+   "kind": "message",
+   "group": "replies",
+   "label": "START",
+   "text": "Ortiz Roofing: Subscribed to customer care, updates, marketing texts. Msg freq varies. Msg & data rates may apply. HELP for help; STOP to opt out. Consent is not a condition of purchase."
+  },
+  {
+   "id": "stop_reply",
+   "kind": "message",
+   "group": "replies",
+   "label": "STOP",
+   "text": "Ortiz Roofing: You are unsubscribed and will receive no more SMS messages. Reply START to resubscribe."
+  },
+  {
+   "id": "help_reply",
+   "kind": "message",
+   "group": "replies",
+   "label": "HELP",
+   "text": "Ortiz Roofing SMS: Help at office@ortizroofing.com. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out."
+  },
+  {
+   "id": "first_text",
+   "kind": "message",
+   "group": "first_text",
+   "label": "Added to your first text to each customer",
+   "text": "Reply STOP to opt out."
+  },
+  {
+   "id": "privacy",
+   "kind": "link",
+   "group": "pages",
+   "label": "Privacy policy",
+   "text": "https://dev.1m8.ai/v1/public/sms-policies/abc/privacy"
+  },
+  {
+   "id": "terms",
+   "kind": "link",
+   "group": "pages",
+   "label": "Texting terms",
+   "text": "https://dev.1m8.ai/v1/public/sms-policies/abc/terms"
+  },
+  {
+   "id": "usecase",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Registered as",
+   "text": "Low volume: customer care, account notifications, marketing"
+  },
+  {
+   "id": "industry",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Industry",
+   "text": "Construction"
+  },
+  {
+   "id": "reseller",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Resells texting",
+   "text": "No"
+  },
+  {
+   "id": "links",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Links in texts",
+   "text": "No"
+  },
+  {
+   "id": "phone_numbers",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Phone numbers in texts",
+   "text": "No"
+  },
+  {
+   "id": "number_pool",
+   "kind": "answer",
+   "group": "answers",
+   "label": "50 or more numbers",
+   "text": "No"
+  },
+  {
+   "id": "lending",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Loans or lending",
+   "text": "No"
+  },
+  {
+   "id": "age_gated",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Age-restricted",
+   "text": "No"
+  },
+  {
+   "id": "auto_renewal",
+   "kind": "answer",
+   "group": "answers",
+   "label": "Renews each year",
+   "text": "Yes"
+  }
+ ],
+ "attestation": "I’ve read everything above, and it is right for Ortiz Roofing. Everyone we text has given us the consent the law requires to receive our texts, and we keep a record of it. Marketing texts go only to customers who also agreed in writing. We accept the privacy policy and texting terms above, and we follow them.",
+ "hash": "f5c38673c08a30b83654eace19b7d197352b8ec42ba073226d4240f3fcad4e6c",
+ "agreed": null
+}

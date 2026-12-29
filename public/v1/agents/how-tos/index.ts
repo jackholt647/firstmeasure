@@ -30,6 +30,8 @@ import { chartOrTableOnAPage } from "./entries/chart_or_table_on_a_page.js";
 import { themeFromAPhoto } from "./entries/theme_from_a_photo.js";
 import { formThatBranches } from "./entries/form_that_branches.js";
 import { changeSomeonesPay } from "./entries/change_someones_pay.js";
+import { workUnansweredMessages } from "./entries/work_unanswered_messages.js";
+import { workCallList } from "./entries/work_call_list.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
@@ -60,7 +62,9 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   recordPaymentAlreadyMade,
   chartOrTableOnAPage,
   themeFromAPhoto,
-  formThatBranches
+  formThatBranches,
+  workUnansweredMessages,
+  workCallList
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

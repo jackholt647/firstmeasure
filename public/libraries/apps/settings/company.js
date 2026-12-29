@@ -7026,6 +7026,7 @@
         `)}
         ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_820b9cb136d6ed","Messages") ?? "Messages"), `
           <div class="ss-item stack" data-message-box><input type="hidden" id="csApptConfirmSmsText"><input type="hidden" id="csApptConfirmEmailSubject"><input type="hidden" id="csApptConfirmEmailBody"><div id="csApptConfirmMessage" data-settings-autosave="off"></div></div>
+          <div class="ss-item stack" data-message-box><span>${(globalThis.PlatformLanguage?.htmlText("settings","on_my_way_text","“I’m on my way” text") ?? "“I’m on my way” text")}</span><input type="hidden" id="csApptOnMyWayText"><div id="csApptOnMyWayMessage" data-settings-autosave="off"></div></div>
         `)}
         ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_744709d066fbc1","Who sees confirmation status") ?? "Who sees confirmation status"), `
           ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_164a2749228801","Visible to") ?? "Visible to"), `<select class="ss-input" id="csApptConfirmVisibility">${ssOptions([['everyone', (globalThis.PlatformLanguage?.text("settings","m_b768683ff3624d","Everyone who can see the schedule") ?? "Everyone who can see the schedule")], ['permission', (globalThis.PlatformLanguage?.text("settings","m_42c77eddbd24a6","Only people with the permission") ?? "Only people with the permission")]], String(visibility.mode) === 'permission' ? 'permission' : 'everyone')}</select>`)}
@@ -7037,6 +7038,7 @@
 
       // The stored messages stay in these inputs, exactly; the message editor shows them and writes what the person changes.
       const smsText = host.querySelector('#csApptConfirmSmsText'), emailSubject = host.querySelector('#csApptConfirmEmailSubject'), emailBody = host.querySelector('#csApptConfirmEmailBody');
+      const onMyWay = host.querySelector('#csApptOnMyWayText'); onMyWay.value = String(messages.on_my_way_text || '');
       smsText.value = String(messages.sms_text || ''); emailSubject.value = String(messages.email_subject || ''); emailBody.value = String(messages.email_body || '');
       Promise.resolve(window.FirstMateMessageEditor || window.FirstMateEmbeddableApps?.need('FirstMateMessageEditor')).then((library) => {
         if (!smsText.isConnected) return;
@@ -7051,6 +7053,11 @@
           variables:['customer_first_name', 'customer_name', 'company_name', { key:'appointment_summary', sample:visit }, { key:'appointment_list', sample:visit }, { key:'confirm_link', sample:links.confirm }, { key:'portal_link', sample:() => portal?.checked ? links.portal : '' }]
         });
         portal?.addEventListener('change', () => message.refresh());
+        const who = words('sample_technician', 'Sam Rivera'), arrival = words('sample_arrival', '9:30 AM');
+        library.mount(host.querySelector('#csApptOnMyWayMessage'), {
+          channels:['sms'], fields:{ sms:{ body:onMyWay } }, max:{ body:20000 }, label:window.PlatformLanguage?.text?.('settings', 'on_my_way_text', '“I’m on my way” text') ?? '“I’m on my way” text',
+          variables:[{ key:'customer.name', as:'customer_name' }, { key:'technician.name', label:words('v_technician', 'Who is coming'), sample:who }, { key:'project.address', label:words('v_address', 'Address'), sample:'12 Oak Street' }, { key:'arrival.eta', label:words('v_arrival', 'Arrival time'), sample:arrival }]
+        });
       }).catch(() => showToast(window.PlatformLanguage?.text?.('message-editor', 'load_failed', 'The message could not be opened. Try again.') ?? 'The message could not be opened. Try again.', '', false));
 
       const syncModeRows = () => {
@@ -7085,6 +7092,7 @@
           },
           messages: {
             sms_text: host.querySelector('#csApptConfirmSmsText')?.value || '',
+            on_my_way_text: host.querySelector('#csApptOnMyWayText')?.value || '',
             email_subject: host.querySelector('#csApptConfirmEmailSubject')?.value || '',
             email_body: host.querySelector('#csApptConfirmEmailBody')?.value || ''
           },
@@ -7418,7 +7426,7 @@
         const minutes = (globalThis.PlatformLanguage?.htmlText("settings","m_75670ff67d20f0","min") ?? "min");
         const saveButton = (view) => `<div class="ss-actions"><button class="cs-btn primary" data-sched-save="${view}" type="button">${(globalThis.PlatformLanguage?.htmlText("settings","m_08de00f61b9fe1","Save Settings") ?? "Save Settings")}</button></div>`;
         const initialView = viewState.schedulingView || readSettingsRoute().settingsView || 'types';
-        const copy = (key, label, fallback) => ssStack(label, `<textarea class="ss-input" data-ss-copy="${key}" rows="2">${escapeHtml(selfMessages[key] || fallback)}</textarea>`);
+        const copy = (key, label, fallback) => ssStack(label, `<textarea class="ss-input" data-ss-copy="${key}" rows="2" placeholder="${escapeHtml(fallback)}">${escapeHtml(selfMessages[key] || '')}</textarea>`);
         paneScheduling.innerHTML = `
           <nav class="fm-settings-subtabs" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_4ce4f23ee4a39d","Scheduling settings") ?? "Scheduling settings")}" data-settings-subtabs="scheduling">${schedulingViews.map(([id, label]) => `<button type="button" class="fm-settings-subtab" role="tab" aria-selected="false" data-settings-subtab="scheduling:${id}" data-settings-subtab-value="${id}"><span>${escapeHtml(label)}</span></button>`).join('')}</nav>
           <div class="ss-view" data-sched-pane="types" hidden><div data-sched-presets data-settings-autosave="off"></div></div>
@@ -7484,7 +7492,7 @@
               ${copy('approved', (globalThis.PlatformLanguage?.htmlText("settings","m_d1705775bd4abd","Request approved") ?? "Request approved"), 'Your appointment change has been confirmed for {{appointment_time}}.')}
               ${copy('declined', (globalThis.PlatformLanguage?.htmlText("settings","m_e8fb402621c180","Request declined") ?? "Request declined"), "We couldn't approve the requested appointment change. Your original appointment is still reserved.")}
               ${copy('no_slots', (globalThis.PlatformLanguage?.htmlText("settings","m_432be520abf01c","No openings message") ?? "No openings message"), "We couldn't find an open time in that range. Our team will follow up.")}
-            `, { tip:`${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{appointment_time}}` })}
+            `, { tip:`${(globalThis.PlatformLanguage?.text("settings","reschedule_words_tip","The portal and email use the grey words until you write your own. Texts are sent only in words you write.") ?? "The portal and email use the grey words until you write your own. Texts are sent only in words you write.")} ${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{appointment_time}}` })}
             ${saveButton('rescheduling')}
           </div>
           <div class="ss-view" data-sched-pane="assignment" hidden>
@@ -7540,7 +7548,8 @@
             reschedule_staff_notification:checkedOr('[data-ss-staff-notification]', false),
             reschedule_review_todo:checkedOr('[data-ss-review-todo]', true),
             reschedule_customer_notification:paneScheduling.querySelector('[data-ss-customer-notification]')?.value || 'none',
-            messages:{ ...selfMessages, ...Object.fromEntries(Array.from(paneScheduling.querySelectorAll('[data-ss-copy]')).map((input) => [input.dataset.ssCopy, input.value])) }
+            // A field nobody wrote in is not saved: the portal and email use the grey words, and texts stay as they were.
+            messages:{ ...selfMessages, ...Object.fromEntries(Array.from(paneScheduling.querySelectorAll('[data-ss-copy]')).filter((input) => input.value.trim() || typeof selfMessages[input.dataset.ssCopy] === 'string').map((input) => [input.dataset.ssCopy, input.value])) }
           }
         });
         const collectTravel = () => {

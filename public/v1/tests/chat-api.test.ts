@@ -290,8 +290,23 @@ test("live chat: settings, widget flow, team inbox, claiming, closing", async ()
   assert.equal(teamDetail.messages.length, 3, "internal note is visible to the team");
   assert.ok(teamDetail.messages.some((message: any) => message.internal));
 
+  // GP-748: an agent reads the same chat and closes it as a published action, as the person.
+  const [{ backgroundAuthContext }, { userPublicationContext }, { invokeAction }] = await Promise.all([import("../platform/auth.js"), import("../platform/publication/context.js"), import("../platform/publication/actions.js")]);
+  (await import("../platform/publication/bootstrap.js")).initializePublication();
+  const publication = userPublicationContext(await backgroundAuthContext(orgId, String(sent.state.claimed_by_user_id)), { executionKind: "agent", mode: "command" });
+  const invoke = async (action: string, key?: string) => (await invokeAction(publication, { action, target: { scope: "organization", organizationId: orgId } }, { conversation_id: conversationId }, key ? { idempotencyKey: key } : {})).value as any;
+  const read = await invoke("chat.conversation.read");
+  assert.deepEqual([read.visitor.name, read.message_count, read.messages.filter((message: any) => message.internal).length], ["Casey Visitor", 3, 1]);
+  assert.equal(read.messages[0].text, "Hi! Do you do cedar shake roofs?");
+
+  // The retired suggestion and polish routes are gone, and a page still open from before is told so.
+  for (const gone of [`conversations/${conversationId}/suggest`, "compose/polish"]) assert.equal((await owner.raw("POST", `/v1/chat/organizations/${orgId}/chat/${gone}`, { text: "hi" })).statusCode, 404);
+  assert.equal((await owner.request("GET", `/v1/chat/organizations/${orgId}/chat/inbox`)).features.suggestions, false);
+  assert.equal((await owner.request("GET", settingsUrl)).settings.ai.suggestions.enabled, true, "stored settings still read back");
+
   // Release, then close from the team side.
   await owner.request("POST", `/v1/chat/organizations/${orgId}/chat/conversations/${conversationId}/release`, {});
+  assert.ok((await invoke("chat.conversation.close", "close-1")).closed_at);
   const closed = await owner.request("POST", `/v1/chat/organizations/${orgId}/chat/conversations/${conversationId}/close`, {});
   assert.ok(closed.state.closed_at);
   const closedFeed = await visitor.request("GET", `/v1/chat/public/widgets/${widgetKey}/conversations/${conversationId}/feed`);
