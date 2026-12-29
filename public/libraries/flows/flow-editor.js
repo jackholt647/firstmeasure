@@ -2,8 +2,8 @@
  * The editor of staff workflows (docs/architecture/flows.md, "One editor"), in the frame every visual editor has. Three
  * views of one definition, as documents' workflows and call scripts have (doc-workflow/firstmate-workflow-editor.js):
  *
- *   Edit     the step as people see it, drawn by the flow player in the flow's own style; a block is picked on it and
- *            changed in the panel beside it. The steps are the strip under it.
+ *   Edit     the steps as cards in one scroll, the way they play, words changed where they stand (workflow-canvas.js, the
+ *            canvas every kind of workflow is edited on); what words cannot say is set in the panel beside it.
  *   Map      every step, branch and outcome (doc-workflow/workflow-map.js, the one map there is).
  *   Preview  the workflow played from its start; nothing is saved.
  *
@@ -23,6 +23,17 @@
   const L = (key, fallback, values) => root.PlatformLanguage?.text?.('flows', key, fallback, values) ?? String(fallback).replace(/\{(\w+)\}/g, (_m, name) => values?.[name] ?? '');
   const orgId = () => clean(root.__APP?.userOrgId || root.__APP?.orgId);
   const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
+  /** One picture from this computer, uploaded to the organization's files: its address. */
+  function choosePicture(){
+    return new Promise((resolve, reject) => {
+      const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*';
+      input.addEventListener('cancel', () => resolve('')); input.addEventListener('change', async () => {
+        const file = input.files?.[0]; if (!file) return resolve('');
+        try { const made = await root.PlatformAPI.media.upload(orgId(), file, { resize: true }), id = made?.id || made?.media?.id; resolve(clean(root.PlatformAPI.media.fileUrl?.(orgId(), id) || made?.url || '')); } catch (error) { reject(error); }
+      });
+      input.click();
+    });
+  }
   const toast = (message, kind = 'success') => root.Portal?.ui?.showToast?.(message, kind);
   /** `/v1/flows`, beside the platform API's base (`/v1/platform`), absolute so PlatformAPI does not prefix it. */
   const flowsBase = () => new URL((clean(root.PlatformAPI?.baseUrl?.()) || `${location.origin}/v1/platform`).replace(/\/platform\/?$/, '/flows'), location.href).href.replace(/\/$/, '');
@@ -42,6 +53,7 @@
   const ensureKit = () => need('flow-editor-kit.js', 'FirstMateFlowEditorKit');
   const ensureFrame = () => need('../editor-frame/editor-frame.js', 'FirstMateEditorFrame');
   const ensurePlayer = () => need('flow-player.js', 'FirstMateFlows');
+  const ensureCanvas = () => need('stage.js', 'FirstMateStage').then(() => need('workflow-canvas.js', 'FirstMateWorkflowCanvas'));
   const calm = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const EASE = 'cubic-bezier(.2,.8,.25,1)';
   const api = (path, options = {}) => {
@@ -58,7 +70,7 @@
   const ACTION_ICONS = { 'communications.sendSms.v1': 'fa-comment-sms', 'communications.sendEmail.v1': 'fa-envelope', 'work.createTodo.v1': 'fa-list-check', 'scopes.activateTemplate.v1': 'fa-table-columns', 'sales.markLost.v1': 'fa-circle-xmark' };
   const OUTCOME_COLORS = ['#16a34a', '#2563eb', '#f59e0b', '#667085', '#dc2626', '#7a271a', '#7c3aed'];
   const blockName = (kind, flowKind) => ({
-    say: flowKind === 'call' ? L('block_say', 'Say') : L('block_show', 'Show'), note: L('block_note', 'Note'), ask: L('block_ask', 'Question'),
+    say: flowKind === 'call' ? L('block_say', 'Say') : L('block_text', 'Text'), note: L('block_note', 'Note'), ask: L('block_ask', 'Question'),
     choice: L('block_choice', 'Choice'), contact: L('block_contact', 'Contact'), project: L('block_project', 'Lead or project'), action: L('block_action', 'Action'),
     outcome: L('block_outcome', 'End with an outcome'), buttons: L('block_buttons', 'End buttons')
   }[kind]);
@@ -74,6 +86,10 @@
 .fme-body{position:relative;flex:1;min-height:0;display:flex;gap:12px}
 .fme-stage{position:relative;flex:1;min-width:0;min-height:0;display:flex}
 .fme-view{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.fme-view.is-edit{display:flex;flex-direction:row}
+.fme-one>.fme-block{border:0;border-radius:0;padding:0}.fme-one .fme-block-head{display:none}
+.fme-play{flex:1;min-height:0;border:1px solid var(--fme-line);border-radius:16px;overflow:hidden;background:var(--fm-surface-2,#f8fafc)}
+.fme-play.is-window{display:grid;grid-template-columns:minmax(0,1080px);justify-content:center;align-content:center;padding:clamp(8px,3cqw,28px);border-color:transparent;background:transparent}.fme-play.is-window>div{height:min(720px,100%)!important}
 .fme-map{border:1px solid var(--fme-line);border-radius:16px;overflow:hidden;background:var(--fm-surface-2,#f9fafb)}
 .fme .fmf-preview-tag{display:none}
 .fme-stage{container-type:size}.fme-canvas{position:relative;flex:1;min-height:0;overflow:auto;display:flex;padding:8px 14px 20px;scrollbar-gutter:stable}
@@ -81,14 +97,6 @@
 /* The page is paper: what people get when it plays is light, whatever the editor's colours are. */
 .fme-screen{border-radius:16px;background:#fff;color:#101828;color-scheme:light;box-shadow:0 1px 3px rgba(16,24,40,.08),0 12px 34px rgba(16,24,40,.12);padding:18px 20px 20px}
 .fme-screen[data-drawing]{position:absolute;inset:0;visibility:hidden}
-.fme-view.is-edit .fme-screen{cursor:pointer;user-select:none;-webkit-user-select:none}.fme-view.is-edit .fme-screen *{cursor:pointer!important}
-.fme-mark{position:absolute;z-index:2;pointer-events:none;border:2px solid var(--primary-readable,#2563eb);border-radius:10px;transition:left .18s ${EASE},top .18s ${EASE},width .18s ${EASE},height .18s ${EASE},opacity .15s}
-.fme-foot{display:flex;justify-content:center;padding:12px 0 0}
-.fme-strip{flex:none;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none;margin:0 auto;max-width:100%}.fme-strip::-webkit-scrollbar{display:none}
-.fme-tab{flex:none;display:inline-flex;align-items:center;gap:7px;height:36px;max-width:190px;padding:0 12px 0 7px;border:1px solid var(--fme-line);border-radius:11px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#475467);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;transition:border-color .15s,color .15s}
-.fme-tab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fme-tab b{flex:none;min-width:22px;height:22px;padding:0 5px;border-radius:7px;display:grid;place-items:center;background:var(--fm-surface-2,#f2f4f7);font-size:11px}
-.fme-tab:hover{border-color:var(--fm-border-strong,#c4cad4)}.fme-tab[aria-current=true]{border-color:var(--primary-readable,#2563eb);color:var(--primary-readable,#2563eb)}.fme-tab[aria-current=true] b{background:var(--primary,#2563eb);color:var(--on-primary,#fff)}
-.fme-tab.is-add{padding:0;width:36px;justify-content:center;border-style:dashed}.fme-tab i.bad{color:var(--fm-danger,#d92d20);font-size:11px}
 .fme-panel{flex:none;width:352px;min-height:0;display:flex;flex-direction:column;border:1px solid var(--fme-line);border-radius:16px;background:var(--fm-surface,#fff);box-shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.08);overflow:hidden}
 .fme-panel-head{flex:none;display:flex;align-items:center;gap:4px;padding:9px 9px 9px 12px;border-bottom:1px solid var(--fme-line)}
 .fme-panel-head strong{flex:1;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -222,7 +230,9 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     let stepId = '', picked = '', moreOpen = false, aside = '', sheetOpen = false, view = readOnly ? 'map' : 'edit', narrow = false;
     let issues = [], actions = [], flows = [], kinds = [], styles = [], widgets = null, serverFit = null, publishing = false;
     let last = '', undone = [], redone = [], typing = { path: '', at: 0 };
-    let head = null, saver = null, map = null, player = null, drawTimer = 0, drawing = 0, watch = null, screenWatch = null, shown = null;
+    let head = null, saver = null, map = null, player = null, canvas = null, watch = null, shown = null;
+    // Whether what is selected has its settings open beside it. They stay open from one line to the next, until closed.
+    let settingsOpen = false;
     const listeners = new Set();
     const tell = () => { listeners.forEach((fn) => fn()); drawHistory(); };
 
@@ -256,7 +266,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     async function load(){
       try {
         const [frame, kit, , , data, found] = await Promise.all([ensureFrame(), ensureKit().catch(() => null), need('../doc-workflow/workflow-graph.js', 'FMWorkflowGraph'), need('../doc-workflow/workflow-map.js', 'FMWorkflowMap'),
-          (readOnly ? api('/flows/library') : library()).catch(() => null), flowId ? readLatest() : null, ensurePlayer().catch(() => null)]);
+          (readOnly ? api('/flows/library') : library()).catch(() => null), flowId ? readLatest() : null, ensurePlayer().catch(() => null), ensureCanvas()]);
         if (!alive) return;
         EF = frame; K = kit; registries(data);
         actions = Array.isArray(data?.actions) ? data.actions : []; flows = Array.isArray(data?.flows) ? data.flows : [];
@@ -286,7 +296,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       serverFit = sent === JSON.stringify(flow) && Array.isArray(result.fit) ? result.fit : null;
       shared.at = 0;
       if (made || publish) root.dispatchEvent(new CustomEvent('fm:flows:changed', { detail: { flow_id: flowId, by: el } }));
-      if (again && alive) { renderPanel(); renderStrip(); }
+      if (again && alive) { renderPanel(); canvas?.refresh(); }
       options.onSaved?.(result);
       return result;
     }
@@ -343,15 +353,14 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       options.onChange?.(clone(flow));
       if (keeps()) saver.touch(); else tell();
       const mark = head?.element.querySelector('.efr-icon'); if (mark) { mark.className = `fas ${flow.icon || 'fa-diagram-project'} efr-icon`; }
-      renderStrip();
-      drawSoon();
+      canvas?.refresh();
     }
     function restore(json){
       flow = normalize(JSON.parse(json)); last = json; typing = { path: '', at: 0 }; serverFit = null; issues = [];
       if (!stepOf(stepId)) stepId = stepOf(flow.start) ? flow.start : flow.steps[0].id;
       if (picked && !stepOf(stepId).blocks.some((block) => block.id === picked)) picked = '';
       if (aside.startsWith('outcome:') && !outcomeOf(aside.slice(8))) aside = '';
-      map?.refresh(); renderPanel(); afterChange();
+      map?.refresh(); afterChange(); canvas?.select(stepId, picked, { quiet: true }); renderPanel();
     }
     function step(from, to){ const entry = from.pop(); if (!entry) return; to.push({ was: last, stepId }); if (flow.steps && JSON.parse(entry.was).steps.some((row) => row.id === entry.stepId)) stepId = entry.stepId; restore(entry.was); }
     const undo = () => step(undone, redone), redo = () => step(redone, undone);
@@ -367,7 +376,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       flow = next; last = json; typing = { path: '', at: 0 }; serverFit = null; issues = [];
       if (!stepOf(stepId)) stepId = flow.steps[0].id;
       map?.refresh(); if (touched) map?.select(touched.id);
-      renderPanel(); renderStrip(); drawSoon(0); tell();
+      canvas?.refresh(); canvas?.select(stepId, picked, { quiet: true }); renderPanel(); tell();
     }
 
     // ── Drawing ──
@@ -383,10 +392,10 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       });
       const row = options.toolbarHost || box.querySelector('[data-row]');
       const bar = head.row(row, { modes: MODES, mode: () => view, onMode: (id) => setView(id),
-        tools: readOnly ? undefined : (host) => host.insertAdjacentHTML('beforeend', `${button('undo', 'fa-rotate-left', L('undo', 'Undo'), 'data-fme-undo disabled')}${button('redo', 'fa-rotate-right', L('redo', 'Redo'), 'data-fme-redo disabled')}`) });
+        tools: readOnly ? undefined : (host) => host.insertAdjacentHTML('beforeend', `<button type="button" class="efr-btn is-icon" data-fme-layout aria-haspopup="true" title="${esc(L('layout', 'Layout'))}" aria-label="${esc(L('layout', 'Layout'))}"><i class="fas fa-table-columns" aria-hidden="true"></i></button>${button('undo', 'fa-rotate-left', L('undo', 'Undo'), 'data-fme-undo disabled')}${button('redo', 'fa-rotate-right', L('redo', 'Redo'), 'data-fme-redo disabled')}`) });
       bar.classList.add('fme-toolbar'); if (embedded) bar.dataset.embedded = '';
-      bar.addEventListener('click', (event) => { if (event.target.closest('[data-fme-undo]')) undo(); else if (event.target.closest('[data-fme-redo]')) redo(); });
-      const wide = () => { const now = box.clientWidth > 0 && box.clientWidth < 760; if (now === narrow) return; narrow = now; box.classList.toggle('is-narrow', narrow); sheetOpen = false; renderPanel({ still: true }); drawSoon(0); };
+      bar.addEventListener('click', (event) => { const layouts = event.target.closest('[data-fme-layout]'); if (layouts) root.FirstMateWorkflowCanvas.layoutPicker(layouts, { value: layoutId(), ids: ['cards', 'pages', 'long', 'focus', ...(flow.kind === 'call' ? [] : ['wizard', 'stepper', 'closeout'])], onPick: setLayout }); else if (event.target.closest('[data-fme-undo]')) undo(); else if (event.target.closest('[data-fme-redo]')) redo(); });
+      const wide = () => { const now = box.clientWidth > 0 && box.clientWidth < 760; if (now === narrow) return; narrow = now; box.classList.toggle('is-narrow', narrow); sheetOpen = false; settingsOpen = false; renderPanel({ still: true }); };
       watch = root.ResizeObserver ? new ResizeObserver(wide) : null;
       watch?.observe(box); wide();
       showView();
@@ -399,15 +408,23 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       if (back) back.disabled = !undone.length; if (forth) forth.disabled = !redone.length;
     }
 
+    // ── How it is laid out: the stage's layouts, and the rail's three looks ──
+    function layoutId(){ const { id, params } = inPlayer(); return id === 'stage' ? params.layout || 'cards' : id === 'rail' ? params.preset || 'closeout' : ''; }
+    function setLayout(id){
+      const rail = ['wizard', 'stepper', 'closeout'].includes(id);
+      flow.style = rail ? { id: 'rail', params: { preset: id } } : { id: 'stage', params: { ...(flow.style?.id === 'stage' ? flow.style.params || {} : {}), layout: id } };
+      changed(); if (aside === 'style') renderPanel(); if (view !== 'preview') setView('preview'); else playAll();
+    }
+
     // ── The three views ──
     function setView(id){
       if (!alive || id === view) return;
-      view = id; aside = ''; sheetOpen = false;
+      view = id; aside = ''; sheetOpen = false; settingsOpen = false; picked = '';
       showView(); renderPanel(); head?.drawModes?.();
     }
     function showView(){
       const stage = box.querySelector('.fme-stage'), before = shown;
-      map?.destroy(); map = null; player?.destroy?.(); player = null; screenWatch?.disconnect(); drawing += 1;
+      map?.destroy(); map = null; player?.destroy?.(); player = null; canvas?.destroy(); canvas = null;
       const el_ = document.createElement('div');
       el_.className = `fme-view is-${view}`; shown = el_;
       stage.append(el_);
@@ -423,107 +440,132 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
           removed: (id) => { if (stepId === id) stepId = flow.steps[0].id; } });
         return;
       }
+      if (view === 'edit') { mountCanvas(el_); return; }
+      if (['stage', 'rail'].includes(inPlayer().id)) { el_.innerHTML = `<div class="fme-play ${inPlayer().id === 'rail' ? 'is-window' : ''}"></div>`; playAll(); return; }
       const wideOf = K ? K.sheetWidth(styles.find((entry) => entry.id === inPlayer().id), inPlayer().params) : 560;
-      el_.innerHTML = `<div class="fme-canvas"><div class="fme-paper" style="--fme-paper:${Math.min(Number(wideOf) || 560, 960)}px"></div></div>${view === 'edit' ? '<div class="fme-foot"><div class="fme-strip" role="tablist"></div></div>' : ''}`;
-      if (view === 'edit') {
-        const paper = el_.querySelector('.fme-paper');
-        el_.querySelector('.fme-canvas').addEventListener('click', (event) => pick(blockUnder(event.clientX, event.clientY), true));
-        screenWatch = root.ResizeObserver ? new ResizeObserver(() => drawMark(true)) : null; screenWatch?.observe(paper);
-        renderStrip(); drawSoon(0);
-      } else playAll();
+      el_.innerHTML = `<div class="fme-canvas"><div class="fme-paper" style="--fme-paper:${Math.min(Number(wideOf) || 560, 960)}px"></div></div>`;
+      playAll();
     }
     function playAll(){
-      const paper = shown.querySelector('.fme-paper'), chosen = inPlayer();
-      paper.innerHTML = '<div class="fme-screen"><div data-play></div></div>';
+      const chosen = inPlayer(), staged = ['stage', 'rail'].includes(chosen.id);
+      const play = shown.querySelector('.fme-play');
+      if (staged !== !!play || (play && play.classList.contains('is-window') !== (chosen.id === 'rail'))) { showView(); return; }
+      const paper = shown.querySelector('.fme-paper,.fme-play');
+      paper.innerHTML = staged ? '<div data-play style="height:100%"></div>' : '<div class="fme-screen"><div data-play></div></div>';
       player?.destroy?.();
       player = root.FirstMateFlows?.preview?.(paper.querySelector('[data-play]'), clone(flow), { style: chosen.id, styleParams: chosen.params, editable: false, onClose: () => { if (alive && view === 'preview') playAll(); } });
       if (!player) paper.querySelector('[data-play]').textContent = L('player_missing', 'The preview could not be loaded.');
     }
-    const drawSoon = (after = 300) => { clearTimeout(drawTimer); if (view === 'edit' && shown) drawTimer = setTimeout(drawScreen, after); };
-    /** Draws the step again out of sight and swaps it in once it is there, so nothing flickers while somebody types. */
-    function drawScreen(){
-      const paper = shown?.querySelector('.fme-paper');
-      if (!alive || view !== 'edit' || !paper || !root.FirstMateFlows?.preview) return;
-      const mine = drawing += 1, chosen = inPlayer(), next = document.createElement('div');
-      next.className = 'fme-screen'; next.dataset.drawing = ''; next.inert = true;
-      next.innerHTML = '<div data-screen></div>';
-      paper.querySelectorAll('.fme-screen[data-drawing]').forEach((old) => old.remove());
-      paper.prepend(next);
-      if (K) paper.style.setProperty('--fme-paper', `${Math.min(Number(K.sheetWidth(styles.find((entry) => entry.id === chosen.id), chosen.params)) || 560, 960)}px`);
-      const at = next.firstElementChild, played = root.FirstMateFlows.preview(at, clone(flow), { style: chosen.id, styleParams: chosen.params, stepId, editable: false });
-      const began = Date.now(), current = () => paper.querySelector('.fme-screen:not([data-drawing])');
-      const wait = () => {
-        if (!alive || mine !== drawing || !next.isConnected) { played?.destroy?.(); next.remove(); return; }
-        const failed = at.querySelector(':scope>.fmf-err'), ready = !at.querySelector('.fmf-loading') && at.childElementCount;
-        if (!ready && Date.now() - began < 12000) { setTimeout(wait, 40); return; }
-        const old = current();
-        // A half-written block cannot be drawn: the picture before it stays, and the panel says what is missing.
-        if (failed && old && old.dataset.step === stepId) { played?.destroy?.(); next.remove(); return; }
-        const same = old?.dataset.step === stepId;
-        delete next.dataset.drawing; next.dataset.step = stepId; next._played = played;
-        if (old) { old._played?.destroy?.(); old.remove(); }
-        if (!same && !calm()) next.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE });
-        drawMark(true);
-      };
-      setTimeout(wait, 30);
-    }
-    /** Where a block is on the page: what it drew, taken together (its box itself has no size). */
-    function rectOf(node){
-      const parts = [...node.children].map((child) => child.getBoundingClientRect()).filter((at) => at.width && at.height);
-      if (!parts.length) return null;
-      const left = Math.min(...parts.map((at) => at.left)), top = Math.min(...parts.map((at) => at.top));
-      return { left, top, width: Math.max(...parts.map((at) => at.right)) - left, height: Math.max(...parts.map((at) => at.bottom)) - top };
-    }
-    const drawn = () => [...(shown?.querySelectorAll('.fme-screen:not([data-drawing]) .fmf-b[data-block]') || [])];
-    function blockUnder(x, y){
-      const hits = drawn().map((node) => ({ id: node.dataset.block, at: rectOf(node) })).filter(({ at }) => at && x >= at.left - 6 && x <= at.left + at.width + 6 && y >= at.top - 6 && y <= at.top + at.height + 6);
-      return hits.sort((a, b) => a.at.width * a.at.height - b.at.width * b.at.height)[0]?.id || '';
-    }
-    function drawMark(still = false){
-      const paper = shown?.querySelector('.fme-paper'); if (!paper || view !== 'edit') return;
-      let mark = paper.querySelector('.fme-mark');
-      const node = picked && drawn().find((entry) => entry.dataset.block === picked), at = node && rectOf(node);
-      if (!at) { mark?.remove(); return; }
-      const base = paper.getBoundingClientRect(), fresh = !mark;
-      if (fresh) { mark = document.createElement('div'); mark.className = 'fme-mark'; paper.append(mark); }
-      if (still || fresh) mark.style.transition = 'none';
-      Object.assign(mark.style, { left: `${at.left - base.left - 6}px`, top: `${at.top - base.top - 6}px`, width: `${at.width + 12}px`, height: `${at.height + 12}px` });
-      if (still || fresh) { mark.getBoundingClientRect(); mark.style.transition = ''; }
-    }
-    /** Picks a block, on the page or in the list; '' is the step itself. */
-    function pick(id, fromPage = false){
-      picked = stepOf(stepId)?.blocks.some((block) => block.id === id) ? id : '';
-      aside = ''; moreOpen = false;
-      if (fromPage && narrow) sheetOpen = !!picked || !sheetOpen;
-      renderPanel(); drawMark();
-      if (picked) requestAnimationFrame(() => { inSight(); const panel = box.querySelector('.fme-panel-body'), block = panel?.querySelector('.fme-block[data-block-index]'); if (block) panel.scrollTo({ top: Math.max(0, block.offsetTop - panel.offsetTop - 12), behavior: calm() ? 'auto' : 'smooth' }); });
-    }
-    /** On a narrow screen the sheet covers the lower half: what is picked stays above it. */
-    function inSight(){
-      const canvas = shown?.querySelector('.fme-canvas'), panel = box.querySelector('.fme-panel'); if (!canvas) return;
-      const cover = narrow && sheetOpen && !panel.hidden ? panel.offsetHeight : 0;
-      canvas.style.paddingBottom = cover ? `${cover + 20}px` : '';
-      const mark = canvas.querySelector('.fme-mark'); if (!mark) return;
-      const at = mark.getBoundingClientRect(), room = canvas.getBoundingClientRect(), low = room.bottom - cover - 12;
-      const by = at.top < room.top + 8 ? at.top - room.top - 8 : at.bottom > low ? Math.min(at.bottom - low, at.top - room.top - 8) : 0;
-      if (by) canvas.scrollBy({ top: by, behavior: calm() ? 'auto' : 'smooth' });
-    }
-    function goTo(id){ if (!stepOf(id)) return; stepId = id; picked = ''; aside = ''; renderStrip(); renderPanel(); drawMark(); drawSoon(0); }
 
-    function renderStrip(){
-      const strip = shown?.querySelector('.fme-strip'); if (!strip) return;
-      const html = `${flow.steps.map((row, index) => `<button type="button" class="fme-tab" role="tab" data-go="${esc(row.id)}" aria-current="${row.id === stepId}" title="${esc(row.title || row.id)}"><b>${index + 1}</b><span>${esc(row.title || L('step_n', 'Step {n}', { n: index + 1 }))}</span>${issuesUnder(`steps.${index}`).length ? '<i class="fas fa-circle-exclamation bad" aria-hidden="true"></i>' : ''}</button>`).join('')}<button type="button" class="fme-tab is-add" data-step-add title="${esc(L('add_step', 'Step'))}" aria-label="${esc(L('add_step', 'Step'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>`;
-      if (strip._html === html) return;
-      const keep = strip.scrollLeft; strip._html = html; strip.innerHTML = html; strip.scrollLeft = keep;
-      const now = strip.querySelector('[aria-current=true]');
-      if (now) { const left = now.offsetLeft - strip.offsetLeft; if (left < strip.scrollLeft || left + now.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollTo({ left: left - 40, behavior: calm() ? 'auto' : 'smooth' }); }
+    // ── The canvas: this flow as its lines ──
+    const fresh = new Set(), keysNow = () => [...allKeys(flow)];
+    const LIGHT = { action: 1, contact: 1, project: 1, buttons: 1, check: 1 };
+    /** Typed or drawn words back to what is stored: a pill is its template, and a typed [first name] becomes one. */
+    function readWords(node){
+      let out = '';
+      const walk = (parent) => { for (const child of parent.childNodes) { if (child.nodeType === 3) out += child.nodeValue; else if (child.nodeType === 1) { if (child.dataset?.tpl) out += child.dataset.tpl; else if (child.tagName === 'BR') out += '\n'; else { if (/^(DIV|P)$/.test(child.tagName) && out && !out.endsWith('\n')) out += '\n'; walk(child); } } } };
+      walk(node); out = out.replace(/\u00a0/g, ' ').replace(/\n$/, '');
+      return K ? K.templated(out, keysNow()) : out;
+    }
+    const onlyWhen = (block) => { const rule = block.when && Object.keys(block.when).length ? root.FMWorkflowGraph.ruleOfConditions(block.when) : null; return !block.when || !Object.keys(block.when).length ? '' : L('only_when_said', 'Only when {rule}', { rule: rule ? root.FMWorkflowMap.ruleWords(graph(), { kind: 'rule', rule }) : L('a_rule', 'its rule says so') }); };
+    function lineOf(block, path){
+      const base = { id: block.id, kind: block.kind, bad: issuesUnder(path).length > 0 || undefined, badge: onlyWhen(block) || undefined };
+      switch (block.kind) {
+        case 'say': return !clean(block.text) && !clean(block.image) && block.heading ? { ...base, kind: 'heading', text: block.heading } : !clean(block.text) && !block.heading && (block.image || fresh.has(block.id)) ? { ...base, kind: 'image', src: block.image || '' } : { ...base, text: block.text, heading: block.heading || '', src: block.image || '' };
+        case 'note': return { ...base, text: block.text };
+        case 'ask': return { ...base, label: `${block.label}`, input: block.input, note: block.placeholder || '', options: ['select', 'multi'].includes(block.input) ? block.options.map((option) => ({ id: option.id, label: option.label })) : undefined };
+        case 'choice': return { ...base, label: block.label, options: block.options.map((option) => ({ id: option.id, label: option.label })) };
+        case 'outcome': { const outcome = outcomeOf(block.outcome); return { ...base, label: outcome?.label || '', color: outcome?.color }; }
+        default: return LIGHT[block.kind] ? { ...base, kind: 'chip', icon: iconOf(block), label: summaryLine(block), note: chipNote(block) } : { ...base, block, name: nameOf(block.kind) };
+      }
+    }
+    const chipNote = (block) => block.kind === 'action' ? words(block.preview || block.input?.text || block.input?.body || '').slice(0, 220) : block.kind === 'contact' || block.kind === 'project' ? answerList().filter((answer) => Object.values(block.from || {}).includes(answer.key)).map((answer) => answer.label).join(', ') : '';
+    const quickKinds = () => [{ kind: 'say', label: flow.kind === 'call' ? L('q_line', 'Line') : L('q_text', 'Text'), icon: 'fa-comment' }, { kind: 'note', label: L('block_note', 'Note'), icon: 'fa-circle-info' }, { kind: 'ask', label: L('block_ask', 'Question'), icon: 'fa-circle-question' }, { kind: 'choice', label: L('q_fork', 'Fork'), icon: 'fa-code-branch' }, { kind: 'action', label: L('block_action', 'Action'), icon: 'fa-bolt' }, { kind: 'widget', label: L('q_widget', 'Widget'), icon: 'fa-puzzle-piece' }]
+      .filter((entry) => !kinds.length || kindInfo(entry.kind));
+    /** A kind with a renderer of its own is drawn by it, as it will be when it plays. */
+    function drawReal(line, slot){
+      let handles = [], gone = false; const block = clone(line.block), F = root.FirstMateFlows;
+      slot.classList.add('fmf'); slot.dataset.style = 'stage'; slot.dataset.kind = flow.kind;
+      const failed = () => { slot.innerHTML = `<div class="wfc-chip"><i class="fas ${iconOf(block)}" aria-hidden="true"></i><span>${esc(summaryLine(block))}${block.kind === 'widget' && block.widget ? `<small>${esc(L('widget_live', 'Shows the real thing when it plays.'))}</small>` : ''}</span></div>`; };
+      if (block.kind === 'widget' && !widgets && K) K.widgetCatalog().then((list) => { widgets = list; if (!gone && slot.querySelector('.wfc-chip')) failed(); });
+      const context = (one) => ({ block: one, value: undefined, answers: {}, preview: true, kind: flow.kind, surface: 'preview', audience: flow.audience || 'staff', context: { contact: null, project: null, run: null, flow }, orgId: orgId(), L: F.util.L, esc, soleChoice: false,
+        change(){}, advance(){}, live: () => ({}), footerAction(){}, run(){}, prompt: () => Promise.resolve(''), jump(){}, marker: () => '', busy: () => false, mount: (child, holder) => put(child, holder) });
+      const put = (one, holder) => { const box_ = document.createElement('div'); box_.className = 'fmf-b'; holder.append(box_); const renderer = F.blockRenderer(one.kind); if (renderer) handles.push(renderer.mount(box_, context(one)) || null); };
+      Promise.resolve(F?.prepareStep?.({ blocks: [block] })).then(() => { if (gone) return; if (!F?.blockRenderer(block.kind) || (block.kind === 'widget' && !block.widget)) failed(); else { put(block, slot); const look = () => { if (!gone && !slot.querySelector('.wfc-chip') && (!slot.offsetHeight || slot.querySelector('.fmf-widget-missing'))) failed(); }; look(); setTimeout(look, 1500); } }).catch(failed);
+      return () => { gone = true; handles.forEach((handle) => { try { handle?.destroy?.(); } catch { /* it is going anyway */ } }); handles = []; };
+    }
+    const blockAt = (id, line) => { const s = stepIndex(id), b = flow.steps[s]?.blocks.findIndex((block) => block.id === line) ?? -1; return { s, b, row: flow.steps[s], block: flow.steps[s]?.blocks[b], at: `steps.${s}.blocks.${b}` }; };
+    /** Where a way may go, as the frame's menu. */
+    function targetMenu(anchor, id, exitId){
+      const go = (target) => { graph().connect(id, exitId, target); canvas.choose(id, exitId); changed(); renderPanel(); };
+      const ends = (outcome) => { if (exitId !== 'next') return go({ outcome }); const row = stepOf(id), made = addBlock(id, 'outcome'); row.blocks.find((block) => block.id === made).outcome = outcome; graph().connect(id, 'next', { end: true }); changed(); };
+      EF.menu(anchor, [...flow.steps.filter((row) => row.id !== id).map((row) => ({ label: row.title || L('step_n', 'Step {n}', { n: stepIndex(row.id) + 1 }), icon: 'fa-arrow-right', run: () => go({ step: row.id }) })), { label: L('new_step_option', '+ A new step').replace(/^\+\s*/, ''), icon: 'fa-plus', run: () => canvas.addStep(id, exitId) }, '-',
+        ...flow.outcomes.map((outcome) => ({ label: outcome.label || outcome.id, icon: 'fa-flag-checkered', run: () => ends(outcome.id) })), { label: L('new_outcome_option', '+ A new outcome').replace(/^\+\s*/, ''), icon: 'fa-flag', run: () => { const made = addOutcome(); ends(made.id); showAside(`outcome:${made.id}`); } },
+        ...(exitId.startsWith('option:') ? [{ label: L('goes_next', 'Carry on (after this step)'), icon: 'fa-arrow-down', run: () => go({}) }] : [{ label: L('ends_here', 'End here'), icon: 'fa-stop', run: () => go({ end: true }) }])]);
+    }
+    function lineMenu(anchor, id, line){
+      const { row, b, block } = blockAt(id, line);
+      if (!line) {
+        const s = stepIndex(id);
+        return EF.menu(anchor, [{ label: L('step_settings', 'Step settings'), icon: 'fa-sliders', run: () => { stepId = id; picked = ''; settingsOpen = true; canvas.select(id, '', { quiet: true }); renderPanel(); } }, { label: L('branch', 'Branch'), icon: 'fa-code-branch', run: () => { setView('map'); map?.select(id); } },
+          { label: L('copy_step', 'Copy this step'), icon: 'fa-clone', run: () => { const copy = clone(flow.steps[s]), taken = allKeys(flow); copy.id = uniqueId('step', new Set(flow.steps.map((entry) => entry.id))); copy.blocks.forEach((entry) => { if (entry.key) { entry.key = uniqueId(entry.key.replace(/_\d+$/, ''), taken); taken.add(entry.key); } }); graph().insertStep(copy, id, 'next'); changed(); canvas.select(copy.id); } },
+          ...(flow.start === id ? [] : [{ label: L('start_here', 'Start here'), icon: 'fa-play', run: () => { flow.start = id; changed(); } }]), '-', { label: L('remove_step', 'Remove this step'), icon: 'fa-trash-can', danger: true, disabled: flow.steps.length < 2, run: () => { graph().removeStep(id); picked = ''; changed(); } }]);
+      }
+      return EF.menu(anchor, [{ label: L('settings', 'Settings'), icon: 'fa-sliders', run: () => { settingsOpen = true; aside = ''; renderPanel(); } }, ...(block.kind === 'say' ? [...(block.heading ? [] : [{ label: L('add_heading', 'Add a heading'), icon: 'fa-heading', run: () => { block.heading = L('new_heading', 'New heading'); changed(); } }]), { label: block.image ? L('change_picture', 'Change the picture') : L('add_picture', 'Add a picture'), icon: 'fa-image', run: () => void pickPicture(block.id) }] : []),
+        { label: L('copy', 'Copy'), icon: 'fa-clone', run: () => { const copy = clone(block); copy.id = uniqueId(block.kind, allBlockIds(row)); if (copy.key) copy.key = uniqueId(copy.key.replace(/_\d+$/, ''), allKeys(flow)); row.blocks.splice(b + 1, 0, copy); changed(); canvas.select(id, copy.id); } },
+        ...(b ? [{ label: L('move_up', 'Move up'), icon: 'fa-arrow-up', run: () => { move(row.blocks, b, -1); changed(); } }] : []), ...(b < row.blocks.length - 1 ? [{ label: L('move_down', 'Move down'), icon: 'fa-arrow-down', run: () => { move(row.blocks, b, 1); changed(); } }] : [])]);
+    }
+    /** A picture from this computer, kept with the organization's files. */
+    async function pickPicture(id){
+      const at = flow.steps.flatMap((row) => row.blocks).find((block) => block.id === id); if (!at || readOnly) return;
+      const url = await (options.pickImage ? options.pickImage() : choosePicture()).catch((error) => { toast(clean(error?.message) || L('picture_failed', 'That picture could not be added.'), 'error'); return ''; });
+      if (!url || !alive) return;
+      const now = flow.steps.flatMap((row) => row.blocks).find((block) => block.id === id); if (!now) return;
+      now.image = url; fresh.delete(id); changed(); renderPanel();
+    }
+    function mountCanvas(host){
+      const adapter = {
+        readOnly, kind: () => flow.kind, graph, ruleWords: (exit) => root.FMWorkflowMap.ruleWords(graph(), exit), bad: (id) => issuesUnder(`steps.${stepIndex(id)}`).length > 0,
+        lines: (id) => { const s = stepIndex(id); return (flow.steps[s]?.blocks || []).map((block, b) => lineOf(block, `steps.${s}.blocks.${b}`)); },
+        draw: (_id, line, slot) => drawReal(line, slot),
+        html: (value) => K ? K.pills(value, 'wfc-tok') : esc(value), read: readWords, quick: quickKinds,
+        write(id, line, field, value){
+          const { s, block, at } = blockAt(id, line);
+          if (!line) { flow.steps[s].title = value.trim(); clearIssues(`steps.${s}.title`); return changed(`steps.${s}.title`); }
+          if (!block) return;
+          const key = field === 'text' && block.kind === 'say' && !clean(block.text) && block.heading && !block.image ? 'heading' : field, option = field.match(/^option:(\d+)$/);
+          if (option) { const one = block.options[Number(option[1])]; if (!one) return; one.label = value.trim(); } else block[key] = key === 'label' ? value.trim() : value;
+          clearIssues(at); changed(`${at}.${field}`);
+          const field_ = box.querySelector(`.fme-panel [data-path="${CSS.escape(option ? `${at}.options.${option[1]}.label` : `${at}.${key}`)}"]`); if (field_) field_.value = field_.hasAttribute('data-words') ? words(value) : value;
+        },
+        add: (id, kind, index) => addBlock(id, kind, index), more: (anchor, id, _index, add) => addMenu(anchor, id, add),
+        move(from, line, to, index){
+          const { row, b, block } = blockAt(from, line), into = stepOf(to); if (!block || !into) return line;
+          row.blocks.splice(b, 1);
+          if (into !== row && allBlockIds(into).has(block.id)) block.id = uniqueId(block.kind, allBlockIds(into));
+          into.blocks.splice(index, 0, block); issues = []; changed(); return block.id;
+        },
+        remove(id, line){ const { row, b } = blockAt(id, line); if (b < 0) return; row.blocks.splice(b, 1); issues = []; changed(); },
+        addAnswer(id, line){ const { block } = blockAt(id, line), n = block.options.length + 1; block.options.push({ id: uniqueId('option', new Set(block.options.map((option) => option.id))), label: L('option_n', 'Option {n}', { n }) }); changed(); return n - 1; },
+        addStep(id, exitId){ const made = graph().addStep(id, { title: L('new_step', 'New step'), exitId }), key = typeof made === 'string' ? made : made?.id; stepId = key; changed(); return key; },
+        menu: lineMenu, target: targetMenu, openOutcome: (id) => showAside(`outcome:${id}`),
+        values: (anchor, insert) => EF.menu(anchor, [...new Set(K ? K.words(keysNow()) : keysNow())].map((word) => ({ label: word.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), icon: 'fa-user-tag', run: () => insert(K ? K.templated(`[${word}]`, keysNow()) : `{{answers.${word}}}`) }))),
+        onPick(id, line, { settings, added } = {}){
+          stepId = id; picked = line; const kind = blockAt(id, line).block?.kind;
+          // A line that is more than words says the rest in its settings.
+          if (settings) { settingsOpen = !(settingsOpen && !aside); aside = ''; } else if (line && !['say', 'note', 'ask', 'choice'].includes(kind) && (added || !narrow || !settingsOpen)) { settingsOpen = true; aside = ''; }
+          renderPanel(); tell();
+        }
+      };
+      canvas = root.FirstMateWorkflowCanvas.mount(host, adapter);
+      canvas.refresh({ still: true }); if (stepId !== canvas.stepId) canvas.select(stepId, '', { still: true, quiet: true }); stepId = canvas.stepId;
     }
 
     // ── The panel ──
     /** What the panel is about: a step, what an outcome does, the workflow's settings, its style; '' is no panel. */
-    const subject = () => aside || (view === 'edit' && (!narrow || sheetOpen) ? 'step' : '');
+    const subject = () => aside || (view === 'edit' && settingsOpen ? 'step' : '');
     function showAside(id){ aside = aside === id ? '' : id; if (narrow) sheetOpen = !!aside; renderPanel(); }
-    function closePanel(){ if (aside) aside = ''; sheetOpen = false; if (narrow) picked = ''; renderPanel(); drawMark(); if (narrow) shown?.querySelector('.fme-canvas')?.style.removeProperty('padding-bottom'); }
+    function closePanel(){ if (aside) aside = ''; else settingsOpen = false; sheetOpen = false; renderPanel(); }
     function renderPanel({ still = false } = {}){
       const panel = box.querySelector('.fme-panel'); if (!panel || !flow) return;
       const about = subject(), was = panel.dataset.about || '';
@@ -541,7 +583,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       moreOpen = same && !!panel.querySelector('.fme-more[open]');
       const { title, html } = about === 'settings' ? { title: headTitle(L('flow_settings', 'Settings')), html: settingsHtml() } : about === 'style' ? { title: headTitle(L('style', 'Style')), html: K.styleFormHtml(flow, styles, kinds, { readOnly }).replace('data-style-id', 'data-style-id data-style-form') } : about.startsWith('outcome:') ? outcomePanel(about.slice(8)) : stepPanel();
       panel.dataset.about = about; panel.dataset.step = stepId;
-      panel.innerHTML = `<div class="fme-panel-head">${title}${about !== 'step' || narrow || readOnly ? `<button type="button" class="fme-btn ghost icon" data-panel-close title="${esc(L('close', 'Close'))}" aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div><div class="fme-panel-body" ${about === 'style' ? 'data-style-form' : ''}>${html}</div>`;
+      panel.innerHTML = `<div class="fme-panel-head">${title}${true ? `<button type="button" class="fme-btn ghost icon" data-panel-close title="${esc(L('close', 'Close'))}" aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</div><div class="fme-panel-body" ${about === 'style' ? 'data-style-form' : ''}>${html}</div>`;
       panel.querySelector('.fme-panel-body').scrollTop = scroll;
       if (focus) { const again = panel.querySelector(`[data-path="${CSS.escape(focus)}"]`); again?.focus?.({ preventScroll: true }); if (caret && again?.setSelectionRange) try { again.setSelectionRange(...caret); } catch { /* a number has no caret */ } }
       placeIssues();
@@ -563,9 +605,9 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     function stepPanel(){
       const index = stepIndex(stepId), row = flow.steps[index];
       const title = `<input class="fme-title" type="text" data-path="steps.${index}.title" value="${esc(row.title)}" placeholder="${esc(L('step_n', 'Step {n}', { n: index + 1 }))}" aria-label="${esc(L('step_title', 'Step name'))}" ${dis}><button type="button" class="fme-btn ghost icon bad" data-step-remove data-edit-only title="${esc(L('remove_step', 'Remove this step'))}" aria-label="${esc(L('remove_step', 'Remove this step'))}" ${flow.steps.length < 2 ? 'disabled' : ''}><i class="fas fa-trash-can" aria-hidden="true"></i></button>`;
-      const blocks = row.blocks.map((block, b) => block.id === picked ? blockEditor(row, index, block, b)
-        : `<button type="button" class="fme-line ${issuesUnder(`steps.${index}.blocks.${b}`).length ? 'has-error' : ''}" data-pick="${esc(block.id)}" title="${esc(nameOf(block.kind))}"><i class="fas ${iconOf(block)}" aria-hidden="true"></i><span class="t">${esc(summaryLine(block))}</span></button>`).join('');
-      return { title, html: `${blocks}<button type="button" class="fme-btn dash" data-block-add data-edit-only aria-haspopup="menu"><i class="fas fa-plus" aria-hidden="true"></i>${esc(L('add_block', 'Add'))}</button>${goesHtml(row, index)}` };
+      const b = row.blocks.findIndex((block) => block.id === picked);
+      if (b >= 0) return { title: `<i class="fas ${iconOf(row.blocks[b])}" aria-hidden="true" style="color:var(--primary-readable,#2563eb);width:18px;text-align:center"></i>${headTitle(nameOf(row.blocks[b].kind))}`, html: `<div class="fme-one" style="display:contents">${blockEditor(row, index, row.blocks[b], b)}</div>` };
+      return { title, html: `<label class="fme-f"><span>${esc(L('subtitle', 'A line under its name'))}</span><input type="text" data-path="steps.${index}.subtitle" data-optional value="${esc(row.subtitle || '')}" ${dis}></label>${goesHtml(row, index)}` };
     }
     /** Where the step goes on to. An answer's way is set on the answer; making a new branch is the map's. */
     function goesHtml(row, index){
@@ -693,7 +735,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       let body = '';
       switch (block.kind) {
         case 'say': case 'note':
-          body = `<textarea rows="3" data-path="${at}.text" data-words aria-label="${esc(blockName(block.kind, flow.kind))}" placeholder="${esc(block.kind === 'say' ? (flow.kind === 'call' ? L('say_hint_words', 'What to say, e.g. Hi [first name]…') : L('show_hint', 'What to show')) : L('note_hint', 'A tip for whoever plays it; never said to the customer'))}" ${dis}>${esc(words(block.text))}</textarea>${templateChips(`${at}.text`)}${issueHtml(`${at}.text`)}`;
+          body = `${block.kind === 'say' && (block.heading || block.image || moreOpen) ? `<label class="fme-f"><span>${esc(L('block_heading', 'Heading'))}</span><input type="text" data-path="${at}.heading" data-words data-optional value="${esc(words(block.heading || ''))}" ${dis}></label>` : ''}<textarea rows="3" data-path="${at}.text" data-words aria-label="${esc(blockName(block.kind, flow.kind))}" placeholder="${esc(block.kind === 'say' ? (flow.kind === 'call' ? L('say_hint_words', 'What to say, e.g. Hi [first name]…') : L('show_hint', 'What to show')) : L('note_hint', 'A tip for whoever plays it; never said to the customer'))}" ${dis}>${esc(words(block.text))}</textarea>${templateChips(`${at}.text`)}${issueHtml(`${at}.text`)}${block.kind === 'say' ? `${block.image ? `<img src="${esc(block.image)}" alt="" style="width:100%;border-radius:12px;display:block">` : ''}<div class="fme-row"><button type="button" class="fme-btn small" data-picture data-edit-only><i class="fas fa-image" aria-hidden="true"></i>${esc(block.image ? L('change_picture', 'Change the picture') : L('add_picture', 'Add a picture'))}</button>${block.image ? `<button type="button" class="fme-btn small ghost bad" data-picture-remove data-edit-only>${esc(L('remove', 'Remove'))}</button>` : ''}</div>` : ''}${whenHtml(block, at)}`;
           break;
         case 'ask': {
           const custom = block.saves_to && !SAVES_TO.includes(block.saves_to);
@@ -764,8 +806,8 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const picker = `<label class="fme-f"><span>${esc(K.fieldLabel('widget'))}</span><select data-path="${at}.widget" data-widget-pick ${dis}>${!block.widget ? `<option value="">${esc(L('pick_widget', 'Pick a widget'))}</option>` : ''}${block.widget && !chosen ? `<option value="${esc(block.widget)}" selected>${esc(block.widget)}</option>` : ''}
         ${Object.entries(apps).map(([app, entries]) => `<optgroup label="${esc(app)}">${entries.map((entry) => `<option value="${esc(entry.id)}" ${entry.id === block.widget ? 'selected' : ''}>${esc(entry.title)}</option>`).join('')}</optgroup>`).join('')}</select>${issueHtml(`${at}.widget`)}</label>`;
       const config = chosen && Object.keys(chosen.configSchema?.properties || {}).length ? `<span class="fme-sub">${esc(K.fieldLabel('config'))}</span>${K.formHtml(chosen.configSchema, block.config, `${at}.config`, opts)}`
-        : chosen ? '' : `<label class="fme-f"><span>${esc(K.fieldLabel('config'))}</span><textarea class="code" rows="2" data-path="${at}.config" data-type="json" ${dis}>${esc(JSON.stringify(block.config || {}))}</textarea>${issueHtml(`${at}.config`)}</label>`;
-      return `${picker}${config}${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'widget', 'version', 'config']) })}`;
+        : chosen || !block.widget ? '' : `<label class="fme-f"><span>${esc(K.fieldLabel('config'))}</span><textarea class="code" rows="2" data-path="${at}.config" data-type="json" ${dis}>${esc(JSON.stringify(block.config || {}))}</textarea>${issueHtml(`${at}.config`)}</label>`;
+      return !block.widget ? picker : `${picker}${config}${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'widget', 'version', 'config']) })}`;
     }
 
 
@@ -797,11 +839,11 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       issues = issueList(error);
       if (go && issues.length) {
         const first = issues.map((issue) => issue.path.match(/^(steps|outcomes)\.(\d+)(?:\.blocks\.(\d+))?/)).find(Boolean);
-        if (first?.[1] === 'steps') { if (view !== 'edit') setView('edit'); const row = flow.steps[Number(first[2])]; aside = ''; if (row) { if (row.id !== stepId) goTo(row.id); picked = row.blocks[Number(first[3])]?.id || ''; if (narrow) sheetOpen = true; } }
+        if (first?.[1] === 'steps') { if (view !== 'edit') setView('edit'); const row = flow.steps[Number(first[2])]; aside = ''; if (row) { stepId = row.id; picked = row.blocks[Number(first[3])]?.id || ''; settingsOpen = true; canvas?.select(stepId, picked, { quiet: true }); } }
         else if (first) aside = `outcome:${flow.outcomes[Number(first[2])]?.id}`;
         else if (issues.some((issue) => /^(description|start|icon|color|entry)/.test(issue.path))) aside = 'settings';
       }
-      renderPanel(); renderStrip(); drawMark();
+      canvas?.refresh(); renderPanel();
       if (go) requestAnimationFrame(() => box.querySelector('.fme-panel .fme-issue')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
     }
     function clearIssues(path){ if (!issues.length) return; const before = issues.length; issues = issues.filter((issue) => !(issue.path === path || issue.path.startsWith(`${path}.`))); if (before !== issues.length) box.querySelectorAll(`[data-issue="${CSS.escape(path)}"]`).forEach((node) => node.remove()); }
@@ -928,39 +970,37 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     }
 
 
-    /** The kinds that may go on this step, by family, as the frame's menu. */
-    function addMenu(anchor){
-      const row = stepOf(stepId), groups = K ? K.palette(kinds, flow, row) : [], known = groups.flatMap((group) => group.kinds.map((info) => info.kind));
-      const list = known.length ? groups : [{ kinds: BLOCK_KINDS.map((kind) => ({ kind })) }];
-      EF.menu(anchor, list.flatMap((group, at) => [...(at ? ['-'] : []), ...group.kinds.map((info) => ({ label: nameOf(info.kind), icon: BLOCK_ICONS[info.kind] || K?.icon(info.kind), run: () => addBlock(info.kind) }))]));
+    /** The kinds that may go on a step, by family, as the frame's menu. */
+    function addMenu(anchor, id, add){
+      const row = stepOf(id), groups = K ? K.palette(kinds, flow, row) : [], known = groups.flatMap((group) => group.kinds.map((info) => info.kind));
+      const list = known.length ? groups : [{ kinds: BLOCK_KINDS.map((kind) => ({ kind })) }], extra = [{ label: L('block_heading', 'Heading'), icon: 'fa-heading', run: () => add('heading') }, { label: L('block_picture', 'Picture'), icon: 'fa-image', run: () => add('image') }];
+      EF.menu(anchor, list.flatMap((group, at) => [...(at ? ['-'] : []), ...group.kinds.map((info) => ({ label: nameOf(info.kind), icon: BLOCK_ICONS[info.kind] || K?.icon(info.kind), run: () => add(info.kind) })), ...(at ? [] : extra)]));
     }
-    function addBlock(kind){
-      const row = stepOf(stepId), added = newBlock(kind, row, flow) || K?.newBlock(kindInfo(kind) || { kind, fields: {} }, row, flow) || { id: `${kind}_${row.blocks.length + 1}`, kind, label: '' };
+    /** A line of a kind on a step. A heading and a picture are words shown their own way (the contract's `say`). */
+    function addBlock(id, kind, at){
+      const row = stepOf(id), as = kind === 'heading' || kind === 'image' ? 'say' : kind;
+      const added = newBlock(as, row, flow) || K?.newBlock(kindInfo(as) || { kind: as, fields: {} }, row, flow) || { id: `${as}_${row.blocks.length + 1}`, kind: as, label: '' };
       if (added.kind === 'outcome' && !added.outcome) added.outcome = addOutcome().id;
-      const at = row.blocks.findIndex((block) => block.id === picked);
-      row.blocks.splice(at < 0 ? row.blocks.length : at + 1, 0, added);
-      changed(); pick(added.id);
-      if (root.matchMedia?.('(pointer:fine)').matches) requestAnimationFrame(() => box.querySelector('.fme-block :is(textarea,input[type=text])')?.focus({ preventScroll: true }));
+      row.blocks.splice(at ?? row.blocks.length, 0, added);
+      if (kind === 'heading') { added.heading = L('new_heading', 'New heading'); }
+      if (kind === 'image') { fresh.add(added.id); void pickPicture(added.id); }
+      if (added.kind === 'ask') added.label = ''; if (added.kind === 'choice') added.label = '';
+      changed();
+      return added.id;
     }
 
     function onClick(event){
       const target = event.target;
       if (!flow || !box.contains(target)) return;
       const at = target.closest('button'); if (!at || at.disabled) return;
-      if (at.dataset.go) { if (at.dataset.go === stepId && narrow) { sheetOpen = !sheetOpen; renderPanel(); } else goTo(at.dataset.go); return; }
       if (at.hasAttribute('data-panel-close')) return closePanel();
-      if (at.dataset.pick) return pick(at.dataset.pick);
       if (readOnly) return;
-      if (at.hasAttribute('data-step-add')) {
-        // A step after this one: this step goes to it, and it goes on to where this one went.
-        const made = graph().addStep(stepId, { title: L('new_step', 'New step'), exitId: 'next' }), id = typeof made === 'string' ? made : made?.id;
-        changed(); goTo(id); requestAnimationFrame(() => { const title = box.querySelector('.fme-title'); if (title && root.matchMedia?.('(pointer:fine)').matches) { title.focus(); title.select(); } }); return;
-      }
-      if (at.hasAttribute('data-block-add')) return addMenu(at);
+      if (at.hasAttribute('data-picture')) { void pickPicture(picked); return; }
+      if (at.hasAttribute('data-picture-remove')) { const now = stepOf(stepId).blocks.find((block) => block.id === picked); if (now) { delete now.image; changed(); renderPanel(); } return; }
       if (at.dataset.insertInto) return insertMenu(at);
       if (at.hasAttribute('data-icon-pick')) return pickIcon();
       if (at.hasAttribute('data-branch')) { const id = stepId; setView('map'); map?.select(id); return; }
-      if (at.hasAttribute('data-step-remove')) { graph().removeStep(stepId); if (!stepOf(stepId)) stepId = flow.steps[0].id; picked = ''; changed(); goTo(stepId); return; }
+      if (at.hasAttribute('data-step-remove')) { graph().removeStep(stepId); if (!stepOf(stepId)) stepId = flow.steps[0].id; picked = ''; changed(); canvas?.select(stepId, '', { quiet: true }); renderPanel(); return; }
       if (at.dataset.effectAdd !== undefined) { flow.outcomes[Number(at.dataset.effectAdd)].effects.push({ automation: '', input: {}, explainer: '' }); changed(); renderPanel(); return; }
       if (at.dataset.effectRemove !== undefined) { flow.outcomes[Number(at.closest('[data-outcome]').dataset.outcome)].effects.splice(Number(at.dataset.effectRemove), 1); changed(); renderPanel(); return; }
       const blockEl = at.closest('[data-block-index]'), row = blockEl && stepOf(blockEl.dataset.step), b = blockEl ? Number(blockEl.dataset.blockIndex) : -1, block = row?.blocks[b];
@@ -972,7 +1012,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       else if (at.hasAttribute('data-button-add')) block.buttons.push({ kind: 'close', label: '', target: '' });
       else if (at.dataset.buttonRemove !== undefined) { const [gone] = block.buttons.splice(Number(at.dataset.buttonRemove), 1); if (block.auto === gone.kind && !block.buttons.some((entry) => entry.kind === gone.kind)) delete block.auto; }
       else return;
-      issues = []; changed(); renderPanel(); drawMark();
+      issues = []; changed(); renderPanel();
     }
     function onKey(event){
       if (!flow || !alive || !box.isConnected || event.defaultPrevented) return;
@@ -981,8 +1021,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       if (!inside) return;
       if (meta && key === 's' && !readOnly) { event.preventDefault(); void saver.flush(); return; }
       if (meta && !writing && !readOnly && (key === 'z' || key === 'y')) { event.preventDefault(); if (key === 'y' || event.shiftKey) redo(); else undo(); return; }
-      if (key === 'escape' && box.contains(event.target) && (aside || (narrow && sheetOpen) || picked)) { event.preventDefault(); event.stopPropagation(); if (aside || narrow) closePanel(); else pick(''); }
-      if ((key === 'delete' || key === 'backspace') && !writing && !readOnly && view === 'edit' && picked && event.target.matches('[data-pick],body,.fme-canvas')) { const row = stepOf(stepId); row.blocks = row.blocks.filter((block) => block.id !== picked); picked = ''; changed(); renderPanel(); drawMark(); }
+      if (key === 'escape' && box.contains(event.target) && (aside || settingsOpen)) { event.preventDefault(); event.stopPropagation(); closePanel(); }
     }
 
     box.addEventListener('input', onInput);
@@ -1019,8 +1058,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         if (options.autosaveDraft && saver?.dirty) void saver.settle(false);
         root.removeEventListener('fm:flows:changed', onElsewhere);
         const rest = saver?.destroy();
-        alive = false; clearTimeout(drawTimer); watch?.disconnect(); screenWatch?.disconnect(); map?.destroy(); player?.destroy?.();
-        shown?.querySelectorAll('.fme-screen').forEach((screen) => screen._played?.destroy?.());
+        alive = false; watch?.disconnect(); map?.destroy(); player?.destroy?.(); canvas?.destroy();
         document.removeEventListener('keydown', onKey);
         (options.toolbarHost || box).querySelector?.('.fme-toolbar')?.remove();
         head?.destroy(); listeners.clear(); el.innerHTML = '';

@@ -171,7 +171,7 @@
 
   // ── Style fit (mirrors v1/flows/fit.ts) ──────────────────────────────────
   /** What each surface plays when nothing else says (v1/flows/styles.ts `SURFACE_DEFAULT_STYLE`). */
-  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'call_script', preview: 'panel', page: 'panel' };
+  const SURFACE_STYLE = { modal: 'modal', panel: 'panel', call: 'stage', preview: 'panel', page: 'panel' };
   const flatBlocks = (blocks, at) => array(blocks).flatMap((block, index) => [{ block, path: `${at}.${index}` }, ...flatBlocks(block.blocks, `${at}.${index}.blocks`)]);
   /** The styles a flow is checked against: its own style and the defaults of the surfaces it may play on (a call script: the call too). */
   function fitStyleIds(flow){

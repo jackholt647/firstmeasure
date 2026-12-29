@@ -35,6 +35,7 @@
 .fms-card[data-pick]{cursor:pointer}
 .fms-card[data-pick]:hover,.fms-card[data-pick]:focus-visible{opacity:.95;border-color:var(--fm-border-strong,#d0d5dd);outline:none}
 .fms-card[data-pick]>.fms-body{pointer-events:none}
+.fms[data-editing] .fms-card:is([data-state=done],[data-state=next]){opacity:.7}.fms[data-editing] .fms-card:is(:hover,:focus-within){opacity:1}
 .fms-num{position:absolute;right:calc(100% + 12px);top:22px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:900;color:var(--fm-text-3,#667085);background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);transition:background .3s,color .3s,border-color .3s}
 .fms-card[data-state=now]>.fms-num{color:var(--on-primary,#fff);background:var(--primary,#d93025);border-color:var(--primary,#d93025)}
 .fms-card[data-state=done]>.fms-num{color:var(--fm-success,#067647);background:var(--fm-success-soft,#ecfdf3);border-color:var(--fm-success-line,#abefc6)}
@@ -189,7 +190,7 @@
     box.addEventListener('click', pick); box.addEventListener('keydown', pick);
 
     /** Draws these cards: the ones already there stay where they are, so nothing on them is lost or flickers. */
-    function set(next, { now: at = now, still = false, from } = {}){
+    function set(next, { now: at = now, still = false, hold = false, from } = {}){
       const ids = new Set(next.map((card) => card.id)), was = now, fresh = !list.length;
       for (const [id, entry] of cards) if (!ids.has(id)) { entry.node.remove(); entry.gap?.remove(); cards.delete(id); }
       list = next; now = at;
@@ -225,7 +226,7 @@
       }
       if ((layout === 'pages' || layout === 'focus') && was !== now && !still && !fresh) slide(cardOf(now), from === 'end' ? -1 : 1);
       room();
-      if (was !== now || fresh) go(now, { still: still || fresh }); else { fade(); away(); }
+      if ((was !== now || fresh) && !hold) go(now, { still: still || fresh }); else { fade(); away(); }
     }
     function slide(node, way){ if (!calm()) node?.animate?.([{ opacity: 0, transform: `translateX(${way * 34}px)` }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
     function go(id, { still = false } = {}){

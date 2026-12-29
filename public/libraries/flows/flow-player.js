@@ -424,7 +424,7 @@
       // A style that keeps every step on screen (the stage) gets back what was typed on this one before the person went elsewhere.
       if (frame.keeps && typed.has(step.id) && !finished) Object.assign(values, typed.get(step.id));
       const live = frame.whole && !finished ? around.ahead.map((one) => ({ step: one, el: document.createElement('div') })) : [];
-      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [], ...around, answers: values, live,
+      frame.show(stepEl, { step, title: step.title || flow.name || '', who, direction: options2.direction || 'jump', outline: view?.outline || [...around.trail, step, ...around.ahead].map(({ id, title, icon }) => ({ id, title, ...(icon ? { icon } : {}) })), ...around, answers: values, live,
         sole: collecting.length === 1 && collecting[0].kind === 'choice' && !live.length, answered: () => collect(step.id)[collecting[0]?.key] !== undefined,
         missing: () => mounted.filter((entry) => entry.block.required && COLLECTS.has(entry.block.kind) && entry.row === undefined && entry.handle?.valid?.() === false).map((entry) => entry.box) });
       if (!preview && view?.run?.test) stepEl.appendChild(testNote(view, false));

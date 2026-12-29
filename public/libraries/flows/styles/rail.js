@@ -66,6 +66,7 @@ dialog.fmfr-dialog::backdrop{background:rgba(15,23,42,.48);backdrop-filter:blur(
   width:min(1080px,calc(100vw - 28px));height:min(760px,calc(100vh - 28px));display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#101828}
 .fmfr-shell[data-size="wide_1180"]{width:min(1180px,calc(100vw - 28px))}
 .fmfr-shell[data-size="custom"]:not(.is-small){width:min(var(--fmfr-w,1080px),calc(100vw - 28px));height:min(var(--fmfr-h,760px),calc(100vh - 28px));min-width:min(var(--fmfr-min-w,0px),calc(100vw - 28px));max-width:min(var(--fmfr-max-w,100vw),calc(100vw - 28px));min-height:min(var(--fmfr-min-h,0px),calc(100vh - 28px));max-height:min(var(--fmfr-max-h,100vh),calc(100vh - 28px))}
+.fmfr-shell.is-inline{width:100%!important;height:min(720px,100%)!important;min-width:0;max-width:none;box-shadow:0 1px 3px rgba(16,24,40,.08),0 12px 34px rgba(16,24,40,.12)!important}
 .fmfr-shell.is-small{width:min(460px,calc(100vw - 28px));height:auto;container-type:normal;container-name:none}
 .fmfr-head{min-height:62px;padding:13px 16px;border-bottom:1px solid #eaecf0;display:flex;align-items:center;justify-content:space-between;gap:14px}
 .fmfr-title{display:flex;align-items:center;gap:10px;min-width:0}
@@ -178,11 +179,21 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
 @container fmfrwin (max-width:560px){dialog.fmfr-dialog[open][data-frame="sheet"]{place-items:end center}.fmfr-shell[data-frame="sheet"]:not(.is-small){width:100vw;height:calc(100vh - 40px);min-width:0;max-width:none;min-height:0;max-height:none;border-radius:20px 20px 0 0}}
 `;
 
+  /** The window itself: its header, the steps and the footer. */
+  const shellHtml = ({ icon, small, esc, L }) => `<div class="fmfr-shell${small ? ' is-small' : ''}" role="document"><div class="fmfr-head"><div class="fmfr-title"><i class="fas ${esc(icon)}" aria-hidden="true"></i><div><strong></strong><span></span></div></div><button type="button" class="fmfr-close" data-fmfr-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="fmfr-body" data-fmfr-body></div><div class="fmfr-foot" data-fmfr-foot></div></div>`;
+  /** The same window drawn in a page instead of over it: an editor's preview shows all of it, its footer too. */
+  function inline(host, settings, { flow, esc, L }){
+    host.innerHTML = shellHtml({ icon: flow?.icon || 'fa-diagram-project', small: false, esc, L });
+    const shell = host.firstElementChild; shell.classList.add('is-inline'); apply(shell, settings);
+    shell.querySelector('[data-fmfr-close]').inert = true;
+    return { shell, body: shell.querySelector('[data-fmfr-body]'), foot: shell.querySelector('[data-fmfr-foot]'), title(text, sub){ shell.querySelector('.fmfr-title strong').textContent = text || ''; const span = shell.querySelector('.fmfr-title span'); span.textContent = sub || ''; span.style.display = sub ? '' : 'none'; } };
+  }
+
   /** A dialog of the rail's look: `{ node, shell, body, foot, title(text, subtitle), close }`. Escape and the X close it. */
   function dialog({ title = '', subtitle = '', icon = 'fa-diagram-project', small = false, settings = PRESETS.closeout, onClose, esc, L }){
     const node = document.createElement('dialog');
     node.className = 'fmfr-dialog';
-    node.innerHTML = `<div class="fmfr-backdrop-hit" data-fmfr-close aria-hidden="true"></div><div class="fmfr-shell${small ? ' is-small' : ''}" role="document"><div class="fmfr-head"><div class="fmfr-title"><i class="fas ${esc(icon)}" aria-hidden="true"></i><div><strong></strong><span></span></div></div><button type="button" class="fmfr-close" data-fmfr-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="fmfr-body" data-fmfr-body></div><div class="fmfr-foot" data-fmfr-foot></div></div>`;
+    node.innerHTML = `<div class="fmfr-backdrop-hit" data-fmfr-close aria-hidden="true"></div>${shellHtml({ icon, small, esc, L })}`;
     const shell = node.querySelector('.fmfr-shell');
     const set = (text, sub) => { shell.querySelector('.fmfr-title strong').textContent = text || ''; const span = shell.querySelector('.fmfr-title span'); span.textContent = sub || ''; span.style.display = sub ? '' : 'none'; };
     set(title, subtitle);
@@ -210,7 +221,8 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
       const { esc } = F.util;
       const L = F.util.L;
       const settings = effective(ctx.params);
-      const win = ctx.window || null;
+      const win = ctx.window || (ctx.preview && !host.closest('.fmfr-shell') ? inline(host, settings, { flow: ctx.flow, esc, L }) : null);
+      if (win && !ctx.window) host = win.body;
       const shell = win?.shell || host.closest('.fmfr-shell');
       const foot = win?.foot || null;
       let rootEl = null, outline = [], current = '', footInfo = null;
@@ -223,6 +235,7 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
         if (!button || !(rootEl?.contains(button) || foot?.contains(button))) return;
         if (button.dataset.fmfrNav === 'back') return ctx.handlers.back();
         if (button.dataset.fmfrNav === 'next') return ctx.handlers.next();
+        if (button.dataset.fmfrNav === 'restart') return ctx.handlers.restart();
         const action = (lastNav?.actions || []).find((entry) => entry.id === button.dataset.fmfrNav);
         action?.press();
       };
@@ -260,6 +273,11 @@ dialog.fmfr-dialog[data-frame="sheet"]::backdrop{background:rgba(16,24,40,.55);b
         nav(state){
           lastNav = state;
           if (!foot) return;
+          if (state.previewEnd) {
+            const outcome = state.previewEnd.outcome;
+            foot.innerHTML = `<div class="fmfr-foot-info">${outcome ? `<span class="fmf-outcome" style="background:${esc(outcome.color)}">${esc(outcome.label)}</span>` : esc(L('preview_end', 'The flow ends here.'))}</div><div class="fmfr-actions"><button type="button" class="fmfr-btn is-primary" data-fmfr-nav="restart">${esc(L('start_over', 'Start over'))}</button></div>`;
+            return;
+          }
           const info = foot.querySelector('.fmfr-foot-info'), actions = foot.querySelector('.fmfr-actions');
           if (!info || !actions) return;
           // The status note shows unless a block was placed in the footer (it takes the note's place).
