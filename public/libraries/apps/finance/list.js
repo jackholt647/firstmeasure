@@ -83,7 +83,9 @@
     const summaryName = core.queryName('summary', { project_id:project });
     const used = () => obj(obj(data.get(summaryName)).used);
     const choices = () => core.choicesOf(data.get('views'), collection, used());
-    const choice = () => { const all = choices(); return all.find((view) => view.id === place.list) || only() || all[0] || null; };
+    /** The list on screen stays while it is open, also when its last record leaves it. */
+    let stands = null;
+    const choice = () => { const all = choices(); return all.find((view) => view.id === place.list) || (stands && stands.list === place.list ? stands.view : null) || only() || all[0] || null; };
     /** A tile is one list: before there is anything in it, it is that list, empty. */
     const only = () => { const key = `${collection}.${place.list}`, view = ctx.params.tile && obj(data.get('views'))[key]; return view ? { id:place.list, key, ...view } : null; };
     const sortNow = () => place.sort || obj(choice()).sort || { id:'date', dir:'desc' };
@@ -159,7 +161,7 @@
       if (error && !answer) { grid?.destroy(); grid = null; rowsHost.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true }); return; }
       // Rows stay until the next ones are here: going down the list or typing never blanks it.
       const same = keptFor === `${place.list}|${place.period}`;
-      if (answer) { kept = answer; keptFor = `${place.list}|${place.period}`; }
+      if (answer) { kept = answer; keptFor = `${place.list}|${place.period}`; if (data.get(summaryName)) stands = { list:place.list, view:choice() }; }
       const loading = !answer && !(kept && same);
       if (view) drawTools();
       if (rowsHost.querySelector(':scope > .fms-state')) rowsHost.replaceChildren();

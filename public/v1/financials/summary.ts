@@ -45,8 +45,8 @@ export async function companySummary(ctx: PlatformAuthContext, options: { today:
   const open = answerJobs(monies, today, { state: "open" }).totals;
   return { today, figures: { ...companyFigures(monies, today, options), ...cash, open_jobs_profit_cents: open.profit_cents, open_jobs_without_costs: open.cost_unknown, open_jobs_unpriced: open.unpriced, open_jobs_so_far: open.so_far }, used, currency: "USD", settings };
 }
-export type PublicProjectFigures = Omit<ProjectFigures, "tax_collected_cents" | "remaining_cents">;
-export const publicFigures = ({ tax_collected_cents: _tax, remaining_cents: _remaining, ...figures }: ProjectFigures): PublicProjectFigures => figures;
+export type PublicProjectFigures = Omit<ProjectFigures, "tax_collected_cents" | "overpaid_cents" | "remaining_cents">;
+export const publicFigures = ({ tax_collected_cents: _tax, overpaid_cents: _over, remaining_cents: _remaining, ...figures }: ProjectFigures): PublicProjectFigures => figures;
 
 export async function projectSummary(orgId: string, money: ProjectMoney, today: string) {
   const [used, settings] = await Promise.all([readUsed(orgId, [money], today, money.project!.id), readCashSettings(orgId)]);

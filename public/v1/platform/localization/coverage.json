@@ -1,7 +1,7 @@
 {
   "files": 516,
   "namespaces": 137,
-  "messages": 23019,
+  "messages": 23021,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -651,8 +651,8 @@
       "file": "public/libraries/apps/finance/list.js",
       "namespace": "finance",
       "references": 0,
-      "candidates": 1,
-      "edits": 1
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/finance/one.js",

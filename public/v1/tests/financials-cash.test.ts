@@ -103,3 +103,10 @@ test("one purchase leaves the bank once, on the day it was made or its bill was 
   }).filter((item) => item.amount_cents < 0);
   assert.deepEqual(out.map((item) => [item.date, item.amount_cents, item.record_id]), [["2026-07-03", -12_000, "receipt:r2"], ["2026-07-09", -90_000, "bill:b1"]]);
 });
+
+test("what is put in after the balance was read that day moves it, a payment or a purchase alike", () => {
+  const at = `${TODAY}T14:00:00.000Z`, before = `${TODAY}T13:00:00.000Z`, after = `${TODAY}T15:00:00.000Z`;
+  const buys = (created_at: string) => moved({ payments: [paid(50_000, { method: "cash", received_at: created_at, created_at })], disbursements: [{ id: "d1", kind: "fuel", amount_cents: 4_200, status: "paid", paid_at: created_at, created_at }], receipts: [receipt(1_000, { purchase_date: TODAY, uploaded_at: created_at })] });
+  assert.equal(cashOn(buys(before), TODAY, { cents: 100_000, on: TODAY, at }), 100_000, "in the balance already");
+  assert.equal(cashOn(buys(after), TODAY, { cents: 100_000, on: TODAY, at }), 144_800);
+});

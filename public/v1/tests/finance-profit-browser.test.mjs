@@ -127,7 +127,7 @@ test('retained money can be let go, once it was asked', () => withBrowser(async 
   const { page, data, errors, close } = await openApp(browser, { app:'project', adjust:held });
   assert.match(await words(rail(page).locator('.fmf-profit-list')), /Credited \$200\.00 Retained \$842\.00 Release$/);
   await rail(page).locator('[data-release]').click();
-  await page.getByText('Invoice the retained $842.00?').waitFor();
+  await page.getByText('Send the customer an invoice for the retained $842.00?').waitFor();
   assert.equal(data.calls.length, 0);
   await page.getByRole('button', { name:'Release' }).last().click();
   await called(data, 'POST payments:projects/prj_maple/retainage/release');

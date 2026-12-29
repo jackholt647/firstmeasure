@@ -1057,11 +1057,11 @@ export async function renderInvoicePdf(orgId: string, invoiceId: string) {
   return renderInvoiceDocumentPdf(orgId, await readInvoice(orgId, invoiceId));
 }
 
-/** Emails an invoice. With the link to pay it, one not issued yet is issued first. */
+/** Emails an invoice. One not issued yet is issued first: what the customer has is owed and can be paid. */
 export async function sendInvoice(orgId: string, invoiceId: string, input: JsonObject, ctx: PlatformAuthContext, publicBaseUrl: string) {
   const invoice = await readInvoice(orgId, invoiceId);
-  if (input.include_portal_link !== true) return emailInvoice(orgId, invoiceId, input, "", ctx);
   if (invoice.render_paid_in_full !== true && !cleanText(invoice.portal_published_at) && cleanText(invoice.status) !== "paid") await markInvoiceDue(orgId, invoiceId, {}, ctx);
+  if (input.include_portal_link !== true) return emailInvoice(orgId, invoiceId, input, "", ctx);
   const { ensureCustomerPortalRecord } = await import("../platform/api.js");
   const { portal } = await ensureCustomerPortalRecord(orgId, cleanText(invoice.project_id), { actor_user_id: ctx.userId }, publicBaseUrl);
   return emailInvoice(orgId, invoiceId, input, cleanText(portal.live_url), ctx);

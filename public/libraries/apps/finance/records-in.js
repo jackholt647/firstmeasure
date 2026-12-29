@@ -62,7 +62,8 @@
       orgId:ctx.orgId, title:core.recordTitle(record), subtitle:core.partyName(record), icon:'fa-file-invoice-dollar', status:{ key:record.state, label:state.label },
       // Written from the invoice, so it is changed there and not here.
       documentActions:{ edit:false, send:false, pdf:false, project:false, void:false },
-      actions:[{ id:'pdf', label:t('download', 'Download'), icon:'fa-download', run:(_viewer, button) => saveInvoice(ctx, record, button) }],
+      // Not `pdf`: that is the viewer's own button, which is off here.
+      actions:[{ id:'download', label:t('download', 'Download'), icon:'fa-download', run:(_viewer, button) => saveInvoice(ctx, record, button) }],
       load:async () => ({ document:obj((await api().invoices.document(ctx.orgId, id)).document) })
     });
     return viewer;

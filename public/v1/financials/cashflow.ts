@@ -87,7 +87,7 @@ function projectCash(money: ProjectMoney, today: string, clearingHours: number):
       add({ id: `bill:${text(bill.id)}`, kind: "bill", party: billVendor(bill), label: text(bill.memo || bill.notes), amount_cents: -open_cents, date: due_date, basis: due_date ? "due_date" : "none", due_date, late: state === "overdue", category_key: costKind(bill.category || bill.kind, money), record_id: `bill:${text(bill.id)}`, moved: false });
     }
     const costs = projectCosts(money);
-    costs.spent.forEach((item, index) => add({ id: `spent:${project?.id || "company"}:${index}`, kind: item.kind === "material" ? "material" : "purchase", label: item.label || "", amount_cents: -item.cents, date: item.day, basis: "purchase", category_key: item.kind, record_id: item.record_id || "", moved: true }));
+    costs.spent.forEach((item, index) => add({ id: `spent:${project?.id || "company"}:${index}`, kind: item.kind === "material" ? "material" : "purchase", label: item.label || "", amount_cents: -item.cents, entered_at: item.entered_at || "", date: item.day, basis: "purchase", category_key: item.kind, record_id: item.record_id || "", moved: true }));
     if (project?.open) for (const row of costs.rows) if (row.key !== "labor" && row.key !== "commission") {
       const still = row.expected_cents - (row.actual_cents || 0), days = row.key === "material" ? project.window.deliveries.map(at).filter(Boolean) : [];
       if (still <= 0) continue;

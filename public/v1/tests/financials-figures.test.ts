@@ -213,3 +213,13 @@ test("the company is the sum of its jobs and the money on none, and a period cou
   assert.deepEqual([june.collected_cents, june.spent_cents], [50_000, 0]);
   assert.equal(companyFigures([two], TODAY).spent_cents, null, "no cost was ever recorded");
 });
+
+test("what a customer paid above the contract is theirs, not profit", () => {
+  const parts = { obligations: [amount(1_000_000, { id: "o1", allocated_cents: 1_000_000 })], payments: [paid(1_028_500)], payables: [bill(600_000)] };
+  const over = figures(parts);
+  assert.deepEqual([over.collected_cents, over.overpaid_cents, over.profit_cents, over.profit_to_date_cents], [1_028_500, 28_500, 400_000, 400_000]);
+  const company = companyFigures([job(parts)], TODAY);
+  assert.deepEqual([company.collected_cents, company.profit_cents], [1_028_500, 400_000]);
+  const open = figures({ payments: [paid(30_000)], payables: [bill(10_000)] });
+  assert.deepEqual([open.overpaid_cents, open.profit_cents], [0, 20_000], "with nothing agreed, what came in is what was earned");
+});
