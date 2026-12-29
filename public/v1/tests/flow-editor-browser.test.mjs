@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 // The editor of staff workflows (docs/architecture/flows.md, "The editor") in a real browser against the real server:
-// the same three views as every workflow (Edit, Map, Preview), a step edited on its own screen, saved by itself as a
+// the same three views as every workflow (Edit, Map, Preview), a step edited on its own card, saved by itself as a
 // draft with expected_version and published on purpose, the server's issues beside the field they name, somebody else's
 // version taken, a branch made on the map that is a step in Edit and the reverse, the registry's palette, forms, styles
 // and fit warnings, only looking, and what edit mode opens. FLOW_SCREENSHOTS=<dir> keeps screenshots.
@@ -110,7 +110,7 @@ async function withEditor(options, run) {
     page.setDefaultTimeout(8000);
     if (options.mount) {
       await page.evaluate((mount) => { window.ed = window.FirstMateFlowEditor.mount(document.getElementById('host'), mount); }, options.mount);
-      await page.waitForSelector(options.mount.readOnly ? '.fmwm-card' : '.fme-screen[data-step]');
+      await page.waitForSelector(options.mount.readOnly ? '.fmwm-card' : '.wfc .fms-card');
     }
     await run(opened);
     assert.deepEqual(opened.errors, [], 'no page errors');
@@ -119,31 +119,40 @@ async function withEditor(options, run) {
     throw error;
   } finally { await browser.close(); }
 }
-const step = (page, name) => page.locator('.fme-tab', { hasText: name }).first().click();
-const block = (page, name) => page.locator(`${PANEL}[data-pick]`, { hasText: name }).first().click();
-const add = async (page, name) => { await page.locator('[data-block-add]').click(); await page.locator('.efr-pop button', { hasText: name }).first().click(); };
+const NOW = '.wfc .fms-card[data-state=now] ';
+/** Goes to a step and waits for its card to have come to rest (a hand on the page stops the slide where it is). */
+const step = async (page, name) => { await page.locator('.wfc-tree [data-go]', { hasText: name }).first().click(); await page.waitForFunction((words) => document.querySelector('.wfc .fms-card[data-state=now] .fms-title')?.textContent.includes(words) && !document.querySelector('.fms-view')._glide, name); };
+/** Touches a line of the step being worked on and has its settings open. */
+const block = async (page, name) => {
+  const line = page.locator(`${NOW}.wfc-line`, { hasText: name }).first();
+  await line.locator('.fms-q > b, .fms-say, .fms-note, .wfc-chip, .fms-h').first().click();
+  if (!await page.locator('.fme-panel[data-about=step]').isVisible()) await line.locator('[data-do=settings]').click();
+  await page.locator('.fme-panel[data-about=step]').waitFor();
+};
+const add = async (page, name) => { await page.locator(`${NOW}[data-add-more]`).click(); await page.locator('.efr-pop button', { hasText: name }).first().click(); };
 const state = (page, wanted) => page.waitForFunction((id) => window.ed.state === id, wanted);
 const view = (page, name) => page.locator(`[data-editor-mode=${name}]`).first().click();
 const newLead = async (id) => { const { newLeadFlow, SUGGESTED_QUESTIONS } = await import('../flows/new-lead.js'); await inject('POST', `/v1/flows/organizations/${orgId}/flows`, { id, definition: newLeadFlow({ contact: 'call', no_answer: ['text', 'retry'], questions: SUGGESTED_QUESTIONS.slice(0, 3) }) }); };
 
-test('a step is edited on its own screen, saved by itself as a draft and published on purpose', () => withEditor({ mount: { flowId: 'new_lead_call' } }, async ({ page, requests }) => {
+test('a step is edited on its own card, saved by itself as a draft and published on purpose', () => withEditor({ mount: { flowId: 'new_lead_call' } }, async ({ page, requests }) => {
   const flow = await latest('new_lead_call');
-  assert.equal(await page.locator('.fme-tab[data-go]').count(), flow.definition.steps.length, 'one page per step along the bottom');
-  assert.equal(await page.locator('.fme-screen .fmf-b').count() > 0, true, 'the step is drawn as people see it');
+  assert.equal(await page.locator('.wfc-tree [data-go]:not(.is-ref):not(.is-end)').count(), flow.definition.steps.length, 'every step is in the list of steps');
+  assert.equal(await page.locator(`${NOW}.wfc-line`).count(), flow.definition.steps.find((entry) => entry.id === flow.definition.start).blocks.length, 'the step is its lines, as people see them');
   await shot(page, '01-edit');
 
-  // Words are typed and inserted as words: [first name] is saved as {{contact.first_name}}.
+  // Words are typed on the card and inserted as words: a first name is saved as {{contact.first_name}}.
   await step(page, 'They answered');
-  await page.locator(`${PANEL}[data-pick]`).first().click();
-  const say = page.locator(`${PANEL}textarea`).first();
-  await say.fill('Hi, this is Dana with Summit Roofing. ');
-  await page.locator('[data-insert-into]').first().click();
-  await page.locator('.efr-pop button', { hasText: /first name/i }).click();
-  assert.match(await say.inputValue(), /Summit Roofing\. \[first name\]/i);
-  await page.waitForFunction(() => /Summit Roofing/.test(document.querySelector('.fme-screen:not([data-drawing])')?.textContent || ''));
+  const say = page.locator(`${NOW}.wfc-line .fms-say [data-f=text]`).first();
+  await say.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('Hi, this is Dana with Summit Roofing. ');
+  await page.locator('.wfc-line[data-picked] [data-do=value]').click();
+  await page.locator('.efr-pop button', { hasText: /first name/i }).first().click();
+  await page.keyboard.press('Escape');
+  assert.match(await say.innerText(), /Summit Roofing\. first name/i);
 
-  await add(page, /^Question/);
-  await page.locator(`${PANEL}input[data-path$=".label"]`).fill('How old is the roof?');
+  await page.locator(`${NOW}[data-add=ask]`).click();
+  await page.waitForFunction(() => document.activeElement?.dataset?.f === 'label');
+  await page.keyboard.type('How old is the roof?'); await page.keyboard.press('Enter');
+  await page.locator('.wfc-line[data-picked] [data-do=settings]').click();
   await page.locator(`${PANEL}select[data-path$=".input"]`).selectOption('number');
   await state(page, 'draft');
   let saved = await latest('new_lead_call');
@@ -164,8 +173,8 @@ test('a step is edited on its own screen, saved by itself as a draft and publish
 
   // The preview plays what is on the screen, whole.
   await view(page, 'preview');
-  await page.locator('.fme-screen .fmf-option', { hasText: 'They answered' }).click();
-  await page.waitForFunction(() => /Summit Roofing/.test(document.querySelector('.fme-screen')?.textContent || ''));
+  await page.locator('.fme-stage .fmf-option', { hasText: 'They answered' }).click();
+  await page.waitForFunction(() => /Summit Roofing/.test(document.querySelector('.fme-stage')?.innerText || ''));
   await shot(page, '02-preview');
   await view(page, 'edit');
 
@@ -184,8 +193,8 @@ test("the server's issue is beside its field; somebody else's version is not wri
     const key = page.locator(`${PANEL}input[data-path$=".key"]`), was = await key.inputValue();
     await key.fill('need');
     await state(page, 'error');
-    // The key it clashes with is asked on a later step, which the strip marks; the issue is beside the field there.
-    await page.locator('.fme-tab', { hasText: 'The job' }).locator('i.bad').waitFor();
+    // The key it clashes with is asked on a later step, which the list of steps marks; the issue is beside the field there.
+    await page.locator('.wfc-tree [data-go]', { hasText: 'The job' }).locator('i.bad').waitFor();
     await step(page, 'The job');
     await block(page, 'What do you need done');
     await page.locator('.fme-issue').first().waitFor();
@@ -240,11 +249,12 @@ test('a branch made on the map is a step in Edit, and a step made in Edit is on 
 
     await view(page, 'edit');
     await step(page, 'Check the address');
-    assert.equal(await page.locator(`${PANEL}.fme-title`).inputValue(), 'Check the address');
+    assert.equal(await page.locator(`${NOW}.fms-title`).innerText(), 'Check the address');
     // The other way round: a step added here is a card there.
-    await page.locator('.fme-strip [data-step-add],.fme-strip .is-add').first().click();
-    await page.locator(`${PANEL}.fme-title`).fill('Say goodbye');
-    await page.keyboard.press('Tab');
+    await page.locator(`${NOW}.wfc-out [data-target]`).click();
+    await page.locator('.efr-pop button', { hasText: 'A new step' }).click();
+    await page.waitForFunction(() => document.activeElement?.dataset?.f === 'title');
+    await page.keyboard.type('Say goodbye'); await page.keyboard.press('Enter');
     await view(page, 'map');
     await page.waitForFunction(() => [...document.querySelectorAll('.fmwm-title')].some((title) => title.value === 'Say goodbye'));
     await state(page, 'draft');
@@ -271,7 +281,7 @@ test('blocks, their settings, styles and what does not fit come from the registr
   await newLead('registry_call');
   await withEditor({ mount: { flowId: 'registry_call' }, alter }, async ({ page }) => {
     await step(page, 'They answered');
-    await page.locator('[data-block-add]').click();
+    await page.locator(`${NOW}[data-add-more]`).click();
     const offered = await page.locator('.efr-pop button').allInnerTexts();
     assert.ok(offered.some((label) => /Mystery/.test(label)), 'the menu is the registry');
     await page.keyboard.press('Escape');
@@ -282,7 +292,7 @@ test('blocks, their settings, styles and what does not fit come from the registr
     assert.match(await page.locator(`${PANEL}.fmk-fit`).first().innerText(), /needs 320px/);
     await add(page, /^Mystery/);
     assert.equal(await page.locator(`${PANEL}textarea[data-type="json-block"]`).count(), 1, 'a kind with no form is still editable');
-    await page.locator(`${PANEL}[data-block-remove]`).click();
+    await page.locator('.wfc-line[data-picked] [data-do=remove]').click();
 
     await page.locator('.is-more').first().click();
     await page.locator('.efr-pop button', { hasText: 'Style' }).click();
@@ -297,7 +307,7 @@ test('blocks, their settings, styles and what does not fit come from the registr
 
     // A public workflow is offered no data or action blocks.
     await page.evaluate(() => { window.ed = window.FirstMateFlowEditor.mount(document.getElementById('host'), { definition: { ...window.FirstMateFlowEditor.blankFlow('workflow'), audience: 'public' } }); });
-    await page.locator('[data-block-add]').click();
+    await page.locator(`${NOW}[data-add-more]`).click();
     const open = (await page.locator('.efr-pop button').allInnerTexts()).join('\n');
     assert.match(open, /Question/);
     assert.doesNotMatch(open, /Widget|Action|Project|Check/);
@@ -341,8 +351,9 @@ test('Edit flow opens the editor the flow has, and publishing redraws the flow o
     await page.waitForFunction(() => /Check the job\./.test(document.querySelector('#side .fmf')?.textContent || ''));
     assert.equal(await page.evaluate(async () => (window.__edit = await window.FirstMateFlowEditor.edit('closeout_like')).which), 'flow');
     const dialog = page.locator('.fm-flow-editor-modal');
-    await dialog.locator('.fme-panel [data-pick]').first().click();
-    await dialog.locator('.fme-panel textarea').first().fill('Check the whole job, [first name].');
+    // A typed [first name] is the value, as everywhere.
+    await dialog.locator('.wfc-line .fms-say [data-f=text]').first().click();
+    await page.keyboard.press('Control+A'); await page.keyboard.type('Check the whole job, [first name].'); await page.keyboard.press('Escape');
     await dialog.locator('[data-editor-action=publish]').click();
     await page.waitForFunction(() => /Check the whole job/.test(document.querySelector('#side .fmf')?.textContent || ''), null, { timeout: 15000 });
     assert.ok(requests.some((entry) => entry.method === 'POST' && entry.path.endsWith('/flows/closeout_like/push') && entry.status === 200), 'the open run was moved to the published version');

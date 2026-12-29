@@ -841,7 +841,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const props = info?.fields?.properties || {};
       let html;
       if (block.kind === 'widget') html = widgetBody(block, at, info, opts);
-      else if (Object.keys(props).length) html = K.formHtml(info.fields, block, at, { ...opts, skip: new Set(['description']) });
+      else if (Object.keys(props).length) html = K.formHtml(info.fields, block, at, { ...opts, skip: new Set(['description', 'width']) });
       else html = K.jsonPanelHtml(block, at, opts);
       const more = !readOnly || block.when || block.each ? K.moreHtml(block, at, { ...opts, whenHtml }) : '';
       return `<div class="fme-generic" data-generic>${info?.description ? `<p class="fmk-hint">${esc(info.description)}</p>` : ''}${html}${more}</div>`;
@@ -855,7 +855,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         ${Object.entries(apps).map(([app, entries]) => `<optgroup label="${esc(app)}">${entries.map((entry) => `<option value="${esc(entry.id)}" ${entry.id === block.widget ? 'selected' : ''}>${esc(entry.title)}</option>`).join('')}</optgroup>`).join('')}</select>${issueHtml(`${at}.widget`)}</label>`;
       const config = chosen && Object.keys(chosen.configSchema?.properties || {}).length ? `<span class="fme-sub">${esc(K.fieldLabel('config'))}</span>${K.formHtml(chosen.configSchema, block.config, `${at}.config`, opts)}`
         : chosen || !block.widget ? '' : `<label class="fme-f"><span>${esc(K.fieldLabel('config'))}</span><textarea class="code" rows="2" data-path="${at}.config" data-type="json" ${dis}>${esc(JSON.stringify(block.config || {}))}</textarea>${issueHtml(`${at}.config`)}</label>`;
-      return !block.widget ? picker : `${picker}${config}${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'widget', 'version', 'config']) })}`;
+      return !block.widget ? picker : `${picker}${config}${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'width', 'widget', 'version', 'config']) })}`;
     }
 
 
