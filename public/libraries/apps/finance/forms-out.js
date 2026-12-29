@@ -47,7 +47,7 @@
         due:F.date({ label:t('col_due', 'Due'), value:clean(obj(saved).due_date) }),
         number:F.text({ label:t('col_number', 'Number'), value:clean(obj(saved).bill_number), max:80 }),
         project:F.project(ctx, { value:project, none:bill || !saved || !project.id ? '' : t('no_project', 'No project') }),
-        costs:O.costs(ctx, { keys:saved ? keysOf(saved) : [], project:clean(ctx.projectId) || project.id, cents:saved ? num(saved.amount_cents) : null }),
+        costs:O.costs(ctx, { keys:saved ? keysOf(saved) : [], said:saved ? '' : clean(params.category), project:clean(ctx.projectId) || project.id, cents:saved ? num(saved.amount_cents) : null }),
         date:F.date({ label:bill ? t('bill_date', 'Bill date') : t('col_date', 'Date'), value:clean(saved ? saved.bill_date || saved.expense_date || record.date : bill ? '' : dayKey()) }),
         method:F.method({ value:clean(saved ? saved.method : 'card').toLowerCase() }),
         memo:F.note({ value:clean(obj(saved).memo) }),

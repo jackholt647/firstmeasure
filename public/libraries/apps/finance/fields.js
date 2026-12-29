@@ -241,7 +241,7 @@
     return {
       // While it is typed in, the words are the answer already: a form sent with Enter has them.
       get:() => (words !== null && free ? { ...NOTHING, name:clean(words) } : now),
-      set(next){ now = { ...NOTHING, ...obj(next) }; words = null; showValue(); },
+      set(next){ now = { ...NOTHING, ...(free && typeof next === 'string' ? { name:clean(next) } : obj(next)) }; words = null; showValue(); },
       focus:() => input.focus(), ask, input, destroy(){ clearTimeout(timer); asked += 1; }
     };
   };

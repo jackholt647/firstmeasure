@@ -40,7 +40,7 @@ const schema = z.object({
   /** Rows are drawn under a heading for each month or each customer or vendor. */
   group: z.enum(["", "month", "party"]).optional(),
   /** The button that does one thing for every row. */
-  action: z.enum(["", "remind_all", "invoice_all"]).optional(),
+  action: z.enum(["", "remind_all", "invoice_all", "accept_all"]).optional(),
   /** The layouts offered, in order; the first, or `default_layout`, opens. Leave out to offer every layout the screen has. */
   layouts: z.array(id).min(1).max(12).refine(...unique("layout")).optional(),
   default_layout: id.optional(),

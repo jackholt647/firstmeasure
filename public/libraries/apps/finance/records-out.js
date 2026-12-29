@@ -73,7 +73,7 @@
    * costs(ctx, { label, keys, project, cents, suggested, many }): the field. `many`: a receipt can be for several
    * things; a bill has one category or the lists it pays for. `about()` says what it is for has changed.
    */
-  const costs = (ctx, { label = t('col_category', 'Category'), keys = [], project = '', cents = null, suggested = [], many = false } = {}) => (slot, tell) => {
+  const costs = (ctx, { label = t('col_category', 'Category'), keys = [], project = '', cents = null, suggested = [], said = '', many = false } = {}) => (slot, tell) => {
     let about = { project, cents, suggested }, chosen = arr(keys), own = chosen.length > 0, extra = [], painted = '';
     const id = `fmo-c${Math.random().toString(36).slice(2, 8)}`;
     slot.innerHTML = `<span id="${id}">${esc(label)}</span><div class="fmo-chips" role="group" aria-labelledby="${id}"></div>`;
@@ -85,6 +85,9 @@
     /** The likely answer, until someone gives theirs. */
     function guess(all){
       if (own) return;
+      // The assistant's own word for it: an id or a name.
+      const named = said && all.find((one) => [one.key, one.label].some((word) => [clean(said), `${CATEGORY}${clean(said)}`].some((given) => clean(word).toLowerCase() === given.toLowerCase())));
+      if (named) { chosen = [named.key]; return; }
       const known = arr(about.suggested).filter((key) => all.some((one) => one.key === key)), exact = all.filter(same);
       chosen = known.length ? known : exact.length === 1 ? [exact[0].key] : [];
     }

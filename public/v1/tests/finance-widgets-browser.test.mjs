@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { called, row, shoot, withBrowser } from './helpers/finance-app.mjs';
 import { openMoneyIn } from './helpers/finance-in.mjs';
+import { moneyOut } from './helpers/finance-money-out.mjs';
 
 async function open(browser, scripts, options = {}){
   const app = await openMoneyIn(browser, { size:{ width:560, height:640 }, icons:true, ...options });
@@ -62,6 +63,27 @@ test('a form the assistant filled in is checked and sent by the person', () => w
   assert.deepEqual([body.method.type, body.method.check_number], ['check', '2207']);
   assert.deepEqual(errors, []);
   await close();
+}));
+
+test('an expense and a bill payment arrive filled in as well', () => withBrowser(async (browser) => {
+  const { page, errors, data, close } = await open(browser, WIDGETS, { adjust:moneyOut });
+  const said = () => page.locator('#place [role="form"]').evaluate((form) => Object.fromEntries([...form.querySelectorAll('[data-f]')].map((slot) => [slot.dataset.f, slot.querySelector('input,textarea,select')?.value || ''])));
+  await widget(page, 'financials.form', { form:'expense', values:{ project_id:'prj_maple', amount_cents:6420, vendor:'City Landfill', date:'2026-12-02', category:'disposal', memo:'Two loads' } });
+  await page.locator('#place [data-f="vendor"] input').waitFor();
+  const expense = await said();
+  assert.deepEqual([expense.vendor, expense.date, expense.memo], ['City Landfill', '2026-12-02', 'Two loads']);
+  assert.match(expense.amount, /64\.20/);
+  await page.locator('#place [data-f="costs"] [aria-pressed="true"]', { hasText:'Disposal' }).waitFor();
+  await shoot(page, 'assistant-expense');
+  assert.equal(data.calls.length, 0);
+  await close();
+  const bill = await open(browser, WIDGETS);
+  await widget(bill.page, 'financials.form', { form:'pay_bill', record_id:'bill:bill_1', values:{ amount_cents:100000, method:'check', reference:'1180' } });
+  await bill.page.locator('#place [data-f="reference"] input').waitFor();
+  assert.equal(await bill.page.locator('#place [data-f="reference"] input').inputValue(), '1180');
+  assert.match(await bill.page.locator('#place [data-f="amount"] input').inputValue(), /1,?000/);
+  assert.deepEqual([...errors, ...bill.errors], []);
+  await bill.close();
 }));
 
 test('without a record or a form the widget says what it needs; without access it shows nothing', () => withBrowser(async (browser) => {

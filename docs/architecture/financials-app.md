@@ -94,7 +94,7 @@ call it. The browser adds nothing up and never guesses: an unknown figure is sai
 
 **Views are data.** The choices above a list (Open, Overdue, To invoice, Payments, Payouts…) are config library entries
 of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project` (records) or `finance.jobs` (jobs, with the filters `state` and `result`): title, icon, `filters` (the query above), columns, sort, order, and `used` (which
-`summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all` or none). A new view needs no release. Columns are declared in `list.js`.
+`summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all`, `accept_all` or none). A new view needs no release. Columns are declared in `list.js`.
 
 ## Browser files: `public/libraries/apps/finance/`
 
