@@ -136,6 +136,7 @@ import {
 import { registerPaymentsAdminApi } from "./admin_api.js";
 import { registerReceivablesApi } from "./receivables_api.js";
 import { registerBillsApi } from "./bills_api.js";
+import { registerExpensesApi } from "./expense_records_api.js";
 import { registerMoneyOnboardingAttentionSource } from "./onboarding_attention.js";
 import {
   applyReceiptSchema,
@@ -444,7 +445,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   });
 
   // GP-532: Financials › Receipts assigns a receipt uploaded without a project to one (one at a time; a batch is
-  // several calls). A receipt already on another project answers 409 receipt_project_conflict.
+  // several calls), or moves one from the wrong project, which then waits to be accepted again.
   app.post("/organizations/:orgId/receipts/:receiptId/project", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
@@ -1453,6 +1454,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   registerPaymentsBrowserApi(app, hostedSignup);
   registerReceivablesApi(app, requestPublicBaseUrl);
   registerBillsApi(app);
+  registerExpensesApi(app);
 
   // Bank-account status passthrough — bank accounts are managed inside
   // Forward's merchant portal (portal-only per the rep); we only display.

@@ -1059,8 +1059,8 @@ async function syncExpense(pass: Pass, expense: Obj) {
   return step(pass, "expense", ourId, async () => {
     const paidFrom = text(pass.settings.accounts.expensesPaidFrom);
     const payload: Obj = {
-      PaymentType: paidFromCard(pass, paidFrom) ? "CreditCard" : "Cash", AccountRef: { value: paidFrom }, TxnDate: day(expense.created_at),
-      Line: [costLine(spent, [text(expense.title), text(expense.notes)].filter(Boolean).join(" - "), pass.settings.accounts.expenses, job)],
+      PaymentType: paidFromCard(pass, paidFrom) ? "CreditCard" : "Cash", AccountRef: { value: paidFrom }, TxnDate: day(expense.spent_at || expense.created_at),
+      Line: [costLine(spent, [text(expense.title) || text(object(expense.vendor).name), text(expense.notes)].filter(Boolean).join(" - "), pass.settings.accounts.expenses, job)],
       PrivateNote: `FirstMate expense ${ourId}`.slice(0, 4000), ...placement(pass, text(expense.branch_id)),
     };
     return put(pass, "expense", ourId, payload, link);
@@ -1083,7 +1083,7 @@ async function costWork(pass: Pass): Promise<Array<() => Promise<unknown>>> {
   const payables = costs.payables.filter(p => billDate(p) >= start || was("bill", text(p.id)));
   const receipts = costs.receipts.filter(r => day(receiptFacts(r).date) >= start || was("bill", text(r.id)) || was("receipt", text(r.id)));
   const billPayments = costs.billPayments.filter(b => !b.fromQuickBooks && (b.date >= start || was("bill_payment", b.id)));
-  const expenses = costs.expenses.filter(e => day(e.created_at) >= start || was("expense", text(e.id)));
+  const expenses = costs.expenses.filter(e => day(e.spent_at || e.created_at) >= start || was("expense", text(e.id)));
   return [
     ...estimates.map(d => () => syncEstimate(pass, d)),
     ...orders.map(o => () => syncPurchaseOrder(pass, o)),

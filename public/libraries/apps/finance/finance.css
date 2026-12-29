@@ -110,7 +110,7 @@
 .fmo-none{padding:11px 9px;color:var(--fm-text-3,#667085)}
 /* The search at a button: the list is part of the little window. */
 .fmo-pop{width:min(320px,calc(100vw - 24px));min-height:0;padding:12px;border-radius:12px}
-.fmo-pop .fmo-list{position:static;max-height:264px;margin-top:8px;padding:0;border:0;box-shadow:none;background:none}
+.fmo-pop .fmo-list{position:static;height:236px;max-height:40vh;margin-top:8px;padding:0;border:0;box-shadow:none;background:none}
 .fmo-over{outline:2px dashed var(--primary-readable,#d93025);outline-offset:-6px;border-radius:12px}
 .fmo-tile{position:relative;display:grid;place-items:center;overflow:hidden;width:72px;height:72px;border-radius:9px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-3,#667085);font-size:20px;animation:fms-enter .2s ease both}
 .fmo-tile>img{width:100%;height:100%;object-fit:cover}

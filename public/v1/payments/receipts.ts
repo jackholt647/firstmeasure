@@ -413,6 +413,24 @@ export function receiptAuditView(receiptValue: JsonObject): JsonObject {
   };
 }
 
+/** Takes the receipt out of the documents of a project it was moved from. The file itself stays with the receipt. */
+async function removeReceiptFromProjectLibrary(orgId: string, projectId: string, receiptId: string) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const projectDoc = await readDocument(orgId, "projects", projectId).catch(() => null);
+    if (!projectDoc) return;
+    const project = asObject(projectDoc.data), documents = asArray(project.documents).map(asObject);
+    const kept = documents.filter((item) => cleanText(asObject(item.metadata).receipt_id) !== receiptId);
+    if (kept.length === documents.length) return;
+    try {
+      await upsertDocument(orgId, "projects", {
+        id: projectId, expected_revision: Number(projectDoc.revision || 0), data: { ...project, documents: kept, updated_at: nowIso() },
+        metadata: { ...asObject(projectDoc.metadata), source: "expense_receipt_upload" }
+      }, { replace: true });
+      return;
+    } catch (error) { if (attempt === 1) throw error; }
+  }
+}
+
 async function attachReceiptToProjectLibrary(orgId: string, projectId: string, receiptId: string, media: JsonObject, support: ReturnType<typeof receiptFileSupport>) {
   const mediaId = cleanText(media.id || media.media_id);
   const mediaMetadata = asObject(media.metadata);
@@ -680,7 +698,7 @@ export async function patchReceipt(orgId: string, receiptId: string, input: Json
   if (expectedRevision && expectedRevision !== Number(current.revision || 0)) throw conflict("receipt_revision_conflict", "Receipt revision does not match.");
   const overrides = asObject(current.user_overrides);
   const nextOverrides: JsonObject = { ...overrides };
-  for (const key of ["title", "currency", "purchase_date", "purchase_time", "purchase_timezone"]) {
+  for (const key of ["title", "vendor_name", "currency", "purchase_date", "purchase_time", "purchase_timezone"]) {
     if (Object.prototype.hasOwnProperty.call(input, key)) nextOverrides[key] = cleanText(input[key]);
   }
   if (Object.prototype.hasOwnProperty.call(input, "total_cents")) nextOverrides.total_cents = integerCents(input.total_cents);
@@ -832,8 +850,8 @@ export async function reextractReceipt(orgId: string, receiptId: string, ctx: Pl
  * Keeping this mutation in the receipt domain preserves the receipt revision,
  * evidence history, project document reference, and attribution suggestions.
  * GP-532: Financials › Receipts assigns receipts uploaded without a project the
- * same way (`from: "office"`, a project manager); a receipt already on another
- * project is never moved.
+ * same way (`from: "office"`, a project manager). GP-761: the office may also move one that is on the wrong project; what
+ * it was filed under belongs to the project it leaves, so it waits to be accepted again. The field never moves one.
  */
 export async function associateReceiptWithProject(
   orgId: string,
@@ -847,11 +865,12 @@ export async function associateReceiptWithProject(
   const current = await readReceipt(orgId, receiptId);
   if (cleanText(current.status) === "void") throw conflict("receipt_voided", "A voided receipt cannot be associated with a project.");
   const existingProjectId = cleanText(current.project_id);
-  if (existingProjectId && existingProjectId !== projectId) {
-    throw conflict("receipt_project_conflict", "This receipt is already associated with another project.");
-  }
+  const moving = !!existingProjectId && existingProjectId !== projectId;
+  if (moving && !office) throw conflict("receipt_project_conflict", "This receipt is already associated with another project.");
+  const payBack = asObject(current.reimbursement_request);
+  if (moving && (Object.keys(asObject(current.reimbursement)).length || ["approved", "paid"].includes(cleanText(payBack.status)))) throw conflict("receipt_being_paid_back", "This receipt is being paid back on its project, so it cannot move.");
   await readDocument(orgId, "projects", projectId);
-  const associations = asArray(current.associations).map(asObject);
+  const associations = asArray(current.associations).map(asObject).filter((entry) => !(moving && cleanText(entry.kind) === "project"));
   if (!associations.some((entry) => cleanText(entry.kind) === "project" && cleanText(entry.id) === projectId)) {
     associations.push({
       kind: "project",
@@ -861,8 +880,9 @@ export async function associateReceiptWithProject(
       metadata: asObject(metadataValue)
     });
   }
-  let libraryDocument = asObject(current.library_document);
+  let libraryDocument = moving ? {} : asObject(current.library_document);
   const mediaId = cleanText(asObject(current.file).media_id);
+  if (moving && mediaId) await removeReceiptFromProjectLibrary(orgId, existingProjectId, receiptId);
   if (mediaId && !Object.keys(libraryDocument).length) {
     const media = await readMediaMetadata(orgId, mediaId);
     libraryDocument = await attachReceiptToProjectLibrary(
@@ -887,6 +907,7 @@ export async function associateReceiptWithProject(
     associations,
     library_document: libraryDocument,
     suggested_target_keys: suggestions,
+    ...(moving ? { status: integerCents(effective.total_cents) > 0 ? "ready" : "needs_review", attributed_target_keys: [], attribution: {}, applied_at: "", ...(cleanText(payBack.id) ? { reimbursement_request: { ...payBack, project_id: projectId } } : {}) } : {}),
     updated_by_user_id: ctx.userId,
     updated_at: nowIso(),
     metadata: {

@@ -285,10 +285,10 @@
     }
 
     body.addEventListener('click', onClick); body.addEventListener('change', onTick);
-    const stop = F.receive(controls.panel.el, add), watch = ctx.data.watch([O.summaryName(ctx)], draw);
+    const stop = F.receive(controls.panel.el, add), watch = ctx.data.watch([O.settingsName], draw);
     let named = '';
     /** Each project's own lists, so what a receipt is filed under can be said by its name. */
-    function follow(){ const wanted = [...new Set(items.map((item) => clean(obj(item.receipt).project_id)).filter(Boolean))].sort(); if (wanted.join() === named) return; named = wanted.join(); watch.use([O.summaryName(ctx), ...wanted.map((id) => queryName('costs', { id }))]); }
+    function follow(){ const wanted = [...new Set(items.map((item) => clean(obj(item.receipt).project_id)).filter(Boolean))].sort(); if (wanted.join() === named) return; named = wanted.join(); watch.use([O.settingsName, ...wanted.map((id) => queryName('costs', { id }))]); }
     draw();
     if (waiting) void readWaiting();
     if (arr(params.files).length) add(params.files);

@@ -187,7 +187,7 @@ async function expenseOverrides(orgId: string, projectId: string) {
 export async function listSupplementalExpenses(orgId: string, projectId: string) {
   const docs = await listDocuments(orgId, PAYMENT_EXPENSE_ITEM_COLLECTION);
   return docs.map(documentView)
-    .filter((item) => cleanText(item.project_id) === projectId && cleanText(item.status || "active") !== "archived")
+    .filter((item) => cleanText(item.project_id) === projectId && !["archived", "void"].includes(cleanText(item.status)))
     .sort((a, b) => cleanText(a.created_at).localeCompare(cleanText(b.created_at)));
 }
 
@@ -502,7 +502,7 @@ function expenseCategoryTargets(categories: ExpenseCategory[], receipts: JsonObj
 
 async function projectExpenseTargets(orgId: string, projectId: string, sources?: ExpenseSummarySources): Promise<ExpenseTarget[]> {
   const [listDocs, supplemental, overrides] = sources
-    ? [sources.materialLists, sources.supplementalExpenses.filter((item) => cleanText(item.project_id) === projectId && cleanText(item.status || "active") !== "archived"), sources.overrides.filter((item) => cleanText(item.project_id) === projectId)]
+    ? [sources.materialLists, sources.supplementalExpenses.filter((item) => cleanText(item.project_id) === projectId && !["archived", "void"].includes(cleanText(item.status))), sources.overrides.filter((item) => cleanText(item.project_id) === projectId)]
     : await Promise.all([
       listDocuments(orgId, "material_lists").then((docs) => docs.map(documentView)),
       listSupplementalExpenses(orgId, projectId),
@@ -545,7 +545,7 @@ async function projectExpenseTargets(orgId: string, projectId: string, sources?:
       target_key: targetKey,
       source_type: "supplemental_expense",
       source_id: cleanText(item.id),
-      title: cleanText(item.title || "Additional expense"),
+      title: cleanText(item.title || asObject(item.vendor).name || "Additional expense"),
       resource_type: cleanText(item.resource_type || "other"),
       color: cleanText(asObject(item.metadata).color || "#7c3aed"),
       sort_order: Number(item.sort_order || 10_000),

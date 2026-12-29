@@ -24,6 +24,8 @@
   core.defineResource('receipt', ({ orgId, args }) => api().receipts.get(orgId, args.id).then((answer) => answer.receipt));
   core.defineResource('costs', ({ orgId, args }) => api().projects.expenses(orgId, args.id).then((answer) => obj(answer.expense_summary)));
 
+  core.defineResource('cost_settings', ({ orgId }) => api().request(org(orgId, '/cost-settings')));
+
   const readFile = (file) => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(clean(reader.result)); reader.onerror = () => reject(new Error(t('file_unreadable', 'This file could not be read'))); reader.readAsDataURL(file); });
   /** `kind` is bill or expense: the two are kept the same way. */
   const calls = {
@@ -51,8 +53,8 @@
    * from counting twice, so a list that costs exactly this is offered as the answer.
    */
   const CATEGORY = 'expense_category:', CATEGORY_OF = { material:'material_order', labor:'labor' };
-  const summaryName = (ctx) => queryName('summary', { project_id:ctx.projectId });
-  const settingsOf = (ctx) => obj(obj(ctx.data.get(summaryName(ctx))).settings);
+  const settingsName = queryName('cost_settings');
+  const settingsOf = (ctx) => obj(ctx.data.get(settingsName));
   const categoriesOf = (ctx) => arr(settingsOf(ctx).categories).filter((one) => !one.hidden && one.id !== 'reimbursement').map((one) => ({ key:`${CATEGORY}${one.id}`, label:clean(one.label), cents:0, type:'' }));
   const costsName = (project) => (project ? queryName('costs', { id:project }) : '');
   function costOptions(ctx, project){
@@ -76,7 +78,7 @@
     const id = `fmo-c${Math.random().toString(36).slice(2, 8)}`;
     slot.innerHTML = `<span id="${id}">${esc(label)}</span><div class="fmo-chips" role="group" aria-labelledby="${id}"></div>`;
     const host = slot.querySelector('.fmo-chips');
-    const names = () => [summaryName(ctx), ...(about.project ? [costsName(about.project)] : [])];
+    const names = () => [settingsName, ...(about.project ? [costsName(about.project)] : [])];
     const options = () => costOptions(ctx, about.project);
     const same = (one) => one.list && one.cents > 0 && one.cents === about.cents;
     const waiting = () => !!about.project && ctx.data.loading(costsName(about.project));
@@ -185,9 +187,11 @@
     return write(ctx, () => (type === 'receipt' ? calls.place(ctx, id, project.id) : calls.update(ctx, type, id, { project_id:project.id })), project.id ? t('moved_to', 'Moved to {project}', { project:project.name }) : t('moved', 'Moved'));
   }
 
+  /** A paid bill still takes its paper. Pay runs, reimbursements and payments out keep theirs where they were made. */
+  const takesFiles = (ctx, record) => ctx.can('record.edit') && record.state !== 'void' && !record.kind;
   /** The files on a bill or an expense: each opens, more are added or dropped here, one is taken off. */
   function filesHtml(detail, ctx){
-    const list = arr(detail.files), can = ctx.canDo('edit', detail.record);
+    const list = arr(detail.files), can = takesFiles(ctx, detail.record);
     if (!list.length && !can) return '';
     return `<div class="fmf-files">${list.map((file) => `<span class="fmo-tile" data-key="${esc(file.id)}"><a href="${esc(file.url)}" target="_blank" rel="noopener" data-file="${esc(file.id)}" aria-label="${esc(file.name)}"${core.tip(file.name)}>${/^image\//.test(clean(file.content_type)) ? `<img src="${esc(file.url)}" alt="" loading="lazy">` : ui.icon('fa-file-pdf')}</a>${can ? `<button type="button" data-file-off="${esc(file.id)}" aria-label="${esc(t('remove_named', 'Remove {name}', { name:file.name }))}">${ui.icon('fa-xmark')}</button>` : ''}</span>`).join('')}${can ? `<button type="button" class="fmo-tile fmo-add" data-key="add" data-file-add aria-label="${esc(t('add_file', 'Add file'))}"${list.length ? core.tip(t('add_file', 'Add file')) : ''}>${ui.icon('fa-paperclip')}${list.length ? '' : `<span>${esc(t('add_file', 'Add file'))}</span>`}</button>` : ''}</div>`;
   }
@@ -204,7 +208,7 @@
       if (back) void ask(ctx, back, t('take_back_ask', 'Take this payment back?'), t('take_back', 'Take back'), () => calls.takeBack(ctx, id, back.dataset.takeBack), t('taken_back', 'Taken back'));
     };
     root.addEventListener('click', onClick);
-    const stop = core.fields.receive(root.closest('.fmsp') || root, (files) => { if (ctx.canDo('edit', now.record)) add(files); });
+    const stop = core.fields.receive(root.closest('.fmsp') || root, (files) => { if (takesFiles(ctx, now.record)) add(files); });
     const watch = type === 'bill' ? ctx.data.watch([queryName('bill', { id })], redraw) : null;
     return { update(next){ now = next; }, destroy(){ stop(); watch?.stop(); root.removeEventListener('click', onClick); } };
   }
@@ -220,8 +224,8 @@
       voidAction
     ],
     body(detail, ctx, markup){
-      const { record } = detail, id = stored(record), payments = arr(obj(ctx.data.get(queryName('bill', { id }))).payments);
-      const rows = payments.map((one) => `<li class="${one.voided ? 'fmo-off' : ''}" data-key="${esc(one.id)}"><span><b>${esc(dateNear(one.paid_date))}</b><small>${esc([one.voided ? t('taken_back', 'Taken back') : '', one.method ? core.methodWord(one.method) : '', clean(one.reference)].filter(Boolean).join(' \u00b7 '))}</small></span><b class="fms-num">${esc(money(one.amount_cents, record.currency))}</b>${!one.voided && ctx.canDo('take_back', record) ? ui.iconButton({ label:t('take_back', 'Take back'), icon:'fa-rotate-left', attrs:`data-take-back="${esc(one.id)}"` }) : ''}</li>`);
+      const { record } = detail, id = stored(record), saved = obj(ctx.data.get(queryName('bill', { id }))), payments = arr(saved.payments), back = ctx.can('record.take_back') && !saved.made_by;
+      const rows = payments.map((one) => `<li class="${one.voided ? 'fmo-off' : ''}" data-key="${esc(one.id)}"><span><b>${esc(dateNear(one.paid_date))}</b><small>${esc([one.voided ? t('taken_back', 'Taken back') : '', one.method ? core.methodWord(one.method) : '', clean(one.reference)].filter(Boolean).join(' \u00b7 '))}</small></span><b class="fms-num">${esc(money(one.amount_cents, record.currency))}</b>${!one.voided && back ? ui.iconButton({ label:t('take_back', 'Take back'), icon:'fa-rotate-left', attrs:`data-take-back="${esc(one.id)}"` }) : ''}</li>`);
       return `${markup.section('payments', t('allocations', 'Payments'), rows.length ? `<ul class="fmf-lines">${rows.join('')}</ul>` : '')}${markup.section('files', t('files', 'Files'), filesHtml(detail, ctx))}`;
     },
     run(id, detail, ctx, anchor){
@@ -290,8 +294,8 @@
     const SAVED = { total:'total_cents', vendor:'vendor_name', date:'purchase_date', time:'purchase_time' };
     function save(){
       clearTimeout(timer); timer = 0;
-      if (!unsaved.size) return saving;
-      const sent = new Map(unsaved);
+      const sent = new Map([...unsaved].filter(([field]) => SAVED[field]));
+      if (!sent.size) return saving;
       saving = saving.then(async () => {
         try {
           const next = await calls.correct(ctx, id, Object.fromEntries([...sent].map(([field, value]) => [SAVED[field], field === 'total' ? num(value) : value])));
@@ -329,14 +333,14 @@
         const next = { total:said.cents, vendor:said.vendor, date:said.date, time:said.time };
         for (const [field, value] of Object.entries(next)) if (!unsaved.has(field) && !host.querySelector(`[data-f="${field}"]`)?.contains(document.activeElement) && clean(sheet.get(field)) !== clean(value)) sheet.set(field, value);
         const project = projectNow();
-        if (sheet.field('project') && !unsaved.has('project') && project.name && (sheet.get('project').id !== project.id || !sheet.get('project').name)) sheet.set('project', project);
-        costField().about({ project:clean((sheet.field('project') ? sheet.get('project') : projectNow()).id), cents:sheet.get('total'), suggested:arr(one.suggested_target_keys) });
+        if (!unsaved.has('project') && project.name && (sheet.get('project').id !== project.id || !sheet.get('project').name)) sheet.set('project', project);
+        costField().about({ project:clean(sheet.get('project').id), cents:sheet.get('total'), suggested:arr(one.suggested_target_keys) });
         twin.look(sheet.get('vendor'), sheet.get('total'));
         return;
       }
       const payBack = !clean(obj(one.reimbursement_request).id);
       sheet = F.sheet(host, {
-        html:`<div><div data-f="total"></div>${TWINS}</div><div data-f="vendor"></div><div class="fms-row"><div data-f="date"></div><div data-f="time"></div></div>${ctx.projectId && said.project === ctx.projectId ? '' : '<div data-f="project"></div>'}<div data-f="costs"></div>${payBack ? F.folded(t('pay_back', 'Pay back'), '<div data-f="payee"></div>', !!kept_().payee?.name) : ''}`,
+        html:`<div><div data-f="total"></div>${TWINS}</div><div data-f="vendor"></div><div class="fms-row"><div data-f="date"></div><div data-f="time"></div></div><div data-f="project"></div><div data-f="costs"></div>${payBack ? F.folded(t('pay_back', 'Pay back'), '<div data-f="payee"></div>', !!kept_().payee?.name) : ''}`,
         fields:{
           total:F.amount({ label:t('total', 'Total'), cents:said.cents, currency:said.currency }),
           vendor:F.text({ label:t('col_who_out', 'Vendor'), value:said.vendor }),
@@ -351,7 +355,7 @@
       twin = twins(host.querySelector('[data-twins]'), ctx, { skip:(other) => other === first.id });
       // The place it names, when only one project is called that: offered, never assumed.
       if (!said.project && clean(obj(one.extraction).project_reference)) void F.SEARCHES.project(ctx)(clean(one.extraction.project_reference)).then((found) => {
-        if (gone || !sheet?.field('project') || found.length !== 1 || sheet.get('project').id) return;
+        if (gone || !sheet || found.length !== 1 || sheet.get('project').id) return;
         const offer = document.createElement('button');
         offer.type = 'button'; offer.className = 'fms-chip fms-enter fmr-offer'; offer.innerHTML = `${ui.icon('fa-location-dot')}<span>${esc(found[0].name)}</span>`;
         offer.addEventListener('click', () => { offer.remove(); sheet.set('project', found[0]); changed('project', found[0]); });
@@ -361,18 +365,19 @@
     }
 
     // ---- Everything around them ----
+    const payNow = (request) => request.status === 'approved' && request.payment_timing === 'off_cycle' && ctx.can('record.reimburse_paid');
     function payBackHtml(one, markup){
       const request = obj(one.reimbursement_request), [tone, word] = PAY_BACK[request.status] || [];
       if (!request.id || !word) return '';
       const when = request.status === 'approved' ? (request.payment_timing === 'off_cycle' ? t('back_now', 'Now') : t('back_next_run', 'Next pay run')) : '';
-      const buttons = [can('reimburse_approve') ? ui.button({ label:t('approve', 'Approve'), icon:'fa-check', attrs:'data-run="reimburse_approve" aria-haspopup="menu"' }) : '', can('reimburse_ask') ? ui.button({ label:t('ask', 'Ask'), icon:'fa-reply', tone:'quiet', attrs:'data-run="reimburse_ask"' }) : '', can('reimburse_decline') ? ui.button({ label:t('decline', 'Decline'), tone:'quiet', attrs:'data-run="reimburse_decline"' }) : '', can('reimburse_paid') ? ui.button({ label:t('mark_paid', 'Mark paid'), icon:'fa-check', attrs:'data-run="reimburse_paid"' }) : ''].join('');
+      const buttons = [can('reimburse_approve') ? ui.button({ label:t('approve', 'Approve'), icon:'fa-check', attrs:'data-run="reimburse_approve" aria-haspopup="menu"' }) : '', can('reimburse_ask') ? ui.button({ label:t('ask', 'Ask'), icon:'fa-reply', tone:'quiet', attrs:'data-run="reimburse_ask"' }) : '', can('reimburse_decline') ? ui.button({ label:t('decline', 'Decline'), tone:'quiet', attrs:'data-run="reimburse_decline"' }) : '', payNow(request) ? ui.button({ label:t('mark_paid', 'Mark paid'), icon:'fa-check', attrs:'data-run="reimburse_paid"' }) : ''].join('');
       return `<section class="fmf-part fmr-back" data-key="back"><div class="fmr-back-head"><h3>${esc(t('pay_back', 'Pay back'))}</h3>${ui.status({ tone, label:word() })}</div>${markup.facts([markup.fact(t('person', 'Person'), clean(obj(request.requested_by).name)), markup.fact(t('col_amount', 'Amount'), num(request.amount_cents) ? money(request.amount_cents, request.currency) : ''), markup.fact(t('when', 'When'), when), markup.fact(t('memo', 'Note'), clean(request.note)), markup.fact(t('your_note', 'Your note'), clean(request.review_note))])}${buttons ? `<div class="fmr-back-do">${buttons}</div>` : ''}</section>`;
     }
     const warn = (text, attrs = '') => `<div class="fmf-warn" data-key="${esc(text)}">${ui.icon('fa-triangle-exclamation')}${attrs ? `<button type="button" class="fmf-link" ${attrs}>${esc(text)}</button>` : `<span>${esc(text)}</span>`}</div>`;
     function drawAround(one){
       const { markup } = core.record, { record } = now, review = can('review'), said = receiptOf(one), read = obj(one.extraction), twin = clean(one.duplicate_of_receipt_id);
       const filed = arr(obj(one.attribution).target_keys).map((key) => costOptions(ctx, said.project).find((option) => option.key === key)?.label).filter(Boolean);
-      ui.patch(at('top'), `${trouble ? warn(trouble) : ''}${stopped(one) && review ? warn(stopped(one)) : ''}${twin && review ? warn(t('receipt_twin', 'The same picture is already here'), `data-open-record="receipt:${esc(twin)}"`) : ''}${review ? '' : `<div class="fmf-top" data-key="top"><div class="fmf-sum"><b class="fms-num">${esc(said.cents ? money(said.cents, said.currency) : t('no_total', 'No total'))}</b>${core.stateMark(record)}</div>
+      ui.patch(at('top'), `${trouble ? warn(trouble) : ''}${stopped(one) && review ? warn(stopped(one)) : ''}${twin && review ? warn(t('receipt_twin', 'The same picture is already here'), `data-open-record="receipt:${esc(twin)}"`) : ''}${review && record.state !== 'review' ? `<div data-key="state">${core.stateMark(record)}</div>` : ''}${review ? '' : `<div class="fmf-top" data-key="top"><div class="fmf-sum"><b class="fms-num">${esc(said.cents ? money(said.cents, said.currency) : t('no_total', 'No total'))}</b>${core.stateMark(record)}</div>
         ${record.state === 'reading' ? ui.skeleton(3, { lead:false }) : markup.facts([markup.fact(t('col_date', 'Date'), said.date ? dateLabel(said.date) : ''), markup.fact(t('time', 'Time'), said.time), record.project && !ctx.projectId ? markup.fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : '', markup.fact(t('col_category', 'Category'), filed.join(', '))])}</div>`}`);
       const openNow = (part) => at('more').querySelector(`[data-fold="${part}"]`)?.getAttribute('aria-expanded') === 'true';
       const lines = arr(read.line_items).map((line, index) => ({ id:index, label:clean(line.description || line.label), quantity:num(line.quantity) || 1, unit_cents:num(line.unit_price_cents), amount_cents:num(line.total_cents ?? line.amount_cents) })).filter((line) => line.label);
@@ -392,6 +397,7 @@
     function draw(){
       if (gone) return;
       const one = receipt(), error = ctx.data.error(name);
+      main.firstElementChild.classList.toggle('bare', !one && !!error);
       if (!one && error) { at('top').innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true }); at('fields').replaceChildren(); return; }
       if (!one) { if (!at('top').childElementCount) at('top').innerHTML = ui.skeleton(5, { lead:false }); return; }
       if (!view) {
@@ -420,12 +426,12 @@
     async function accept(anchor){
       const one = receipt();
       if (!sheet || !one) return;
-      const ok = await save();
-      const values = { cents:sheet.get('total'), date:sheet.get('date'), time:sheet.get('time'), project:clean((sheet.field('project') ? sheet.get('project') : projectNow()).id), keys:sheet.get('costs') };
+      const values = { cents:sheet.get('total'), date:sheet.get('date'), time:sheet.get('time'), project:clean(sheet.get('project').id), keys:sheet.get('costs') };
       const needed = missing(ctx, values);
       for (const field of ['total', 'date', 'time', 'project', 'costs']) sheet.error(field, needed[field] || '');
       if (Object.keys(needed).length) { sheet.focus(Object.keys(needed)[0]); return; }
-      if (ok === false || unsaved.size) return;
+      if (unsaved.has('project')) void place(sheet.get('project'));
+      if (await save() === false || unsaved.size) return;
       if (stopped(one)) { trouble = ''; draw(); return; }
       if (clean(one.duplicate_of_receipt_id) && !(await ui.confirm(anchor, { title:t('accept_twin', 'Accept the same picture twice?'), confirmLabel:t('accept', 'Accept') }))) return;
       const payee = sheet.field('payee') ? sheet.get('payee') : null, suggested = arr(one.suggested_target_keys);
@@ -436,15 +442,16 @@
         } catch (error) { trouble = clean(error?.message) || t('not_accepted', 'It could not be accepted'); return 'no'; }
       }, { root });
       if (done !== 'yes') { draw(); body?.scrollTo?.({ top:main.querySelector('[data-top]').offsetTop - 12, behavior:'smooth' }); return; }
-      core.toast(t('accepted', 'Accepted'), receiptName(one)); core.changed();
-      onward();
+      const fresh = now.record.state === 'review';
+      core.toast(fresh ? t('accepted', 'Accepted') : t('saved', 'Saved'), receiptName(one)); core.changed();
+      if (fresh) onward(); else kept.delete(id);
     }
 
     const onClick = (event) => { const button = event.target.closest('[data-step]'); if (button) step(num(button.dataset.step)); };
     const onKey = (event) => { if ((event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.target.closest('input,textarea,select,[role="radiogroup"]')) return; event.preventDefault(); step(event.key === 'ArrowRight' ? 1 : -1); };
     panel?.addEventListener('click', onClick); panel?.addEventListener('keydown', onKey); main.addEventListener('focusout', onLeave);
     main.addEventListener('click', (event) => { if (event.target.closest('[data-act="retry"]')) { event.stopPropagation(); at('top').replaceChildren(); void ctx.data.reload([name]); draw(); } });
-    const watch = ctx.data.watch([name, waiting, summaryName(ctx)], draw);
+    const watch = ctx.data.watch([name, waiting, settingsName], draw);
     live.set(id, { accept, onward });
     if (arriving && !still()) main.animate?.([{ transform:`translateX(${40 * arriving}px)`, opacity:0 }, {}], { duration:240, easing:'cubic-bezier(.22,.8,.24,1)' });
     arriving = 0;
@@ -458,17 +465,17 @@
 
   core.definePart('receipt', {
     icon:'fa-receipt', whole:true, mount:mountReceipt,
-    actions:(record) => [
-      { id:'review', label:t('accept', 'Accept'), icon:'fa-check', primary:true },
-      ...(record.state === 'review' ? [] : [{ id:'move', label:record.project ? t('move', 'Move') : t('choose_project', 'Choose project'), icon:'fa-arrow-right-arrow-left' }]),
+    actions:(record, ctx) => [
+      { id:'review', label:record.state === 'review' ? t('accept', 'Accept') : t('save', 'Save'), icon:'fa-check', primary:record.state === 'review' },
+      { id:'download', label:t('download', 'Download'), icon:'fa-arrow-down', more:ctx.canDo('review', record) },
       { id:'read_again', needs:'review', label:t('read_again', 'Read again'), icon:'fa-rotate', more:true },
       { id:'quickbooks_retry', label:t('send_again', 'Send again'), icon:'fa-rotate' },
-      { ...voidAction, more:record.state === 'review' }
+      { ...voidAction, more:true }
     ],
     async run(id, detail, ctx, anchor){
       const { record } = detail, key = stored(record), panel = live.get(key);
       if (id === 'review') return panel ? panel.accept(anchor) : ctx.openRecord(record.id, { record });
-      if (id === 'move') return move(ctx, anchor, record);
+      if (id === 'download') { const link = document.createElement('a'); link.href = api().receipts.fileUrl(ctx.orgId, key); link.download = clean(obj(detail.files?.[0]).name); link.click(); return true; }
       if (id === 'read_again') return ctx.perform(async () => { await calls.readAgain(ctx, key); return true; }, { root:anchor.closest('.fms-in-panel'), done:t('read_done', 'Read again') });
       if (id === 'void') { const done = await ask(ctx, anchor, t('void_receipt', 'Void this receipt?'), t('void_it', 'Void'), () => calls.discardReceipt(ctx, key), t('state_void', 'Void')); if (done && record.state === 'review') panel?.onward(); return done; }
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
@@ -486,5 +493,5 @@
     }
   });
 
-  core.out = { stored, calls, costs, costOptions, filedUnder, settingsOf, summaryName, receiptOf, receiptName, missing, stopped, payeeRef, twins, TWINS, CATEGORY };
+  core.out = { stored, calls, costs, costOptions, filedUnder, settingsOf, settingsName, receiptOf, receiptName, missing, stopped, payeeRef, twins, TWINS, CATEGORY };
 })();

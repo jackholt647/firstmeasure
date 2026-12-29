@@ -6,7 +6,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { isRevisionConflict, withProjectDocumentLock } from "../platform/project_document_mutation.js";
 import { listDocuments, readDocument, readMediaFile, storeMediaUpload, upsertDocument, type JsonObject } from "../platform/storage.js";
-import { readExpenseCategories } from "./expenses.js";
+import { assertExpenseTargetKeys, readExpenseCategories } from "./expenses.js";
 import { cents, day, list, object, text, view } from "./project_money.js";
 import { organizationCalendar } from "./receivable_lines.js";
 import {
@@ -26,13 +26,14 @@ const ATTACHMENT_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", 
 const id = z.string().trim().min(1).max(200);
 const date = z.string().trim().max(40);
 const amount = z.number().int().min(1).max(1_000_000_000);
-const vendor = z.object({ id: id.optional(), name: z.string().trim().max(200).optional() }).strict();
+export const vendorSchema = z.object({ id: id.optional(), name: z.string().trim().max(200).optional() }).strict();
+const targetKeys = z.array(z.string().trim().min(1).max(400)).max(20).optional();
 const fields = {
   bill_number: z.string().trim().max(80).optional(), bill_date: date.optional(), due_date: date.optional(), category: z.string().trim().max(120).optional(),
   memo: z.string().trim().max(4000).optional(), project_id: z.string().trim().max(200).optional()
 };
-export const createBillSchema = z.object({ vendor, amount_cents: amount, ...fields, expense_target_keys: z.array(z.string().trim().min(1).max(400)).max(20).optional(), request_id: id.optional() }).strict();
-export const updateBillSchema = z.object({ vendor: vendor.optional(), amount_cents: amount.optional(), ...fields }).strict();
+export const createBillSchema = z.object({ vendor: vendorSchema, amount_cents: amount, ...fields, expense_target_keys: targetKeys, request_id: id.optional() }).strict();
+export const updateBillSchema = z.object({ vendor: vendorSchema.optional(), amount_cents: amount.optional(), ...fields, expense_target_keys: targetKeys }).strict();
 export const payBillSchema = z.object({
   amount_cents: amount.optional(), paid_date: date.optional(), method: z.string().trim().max(80).optional(), reference: z.string().trim().max(120).optional(),
   notes: z.string().trim().max(1000).optional(), request_id: id.optional()
@@ -113,11 +114,11 @@ export async function createVendor(orgId: string, input: z.infer<typeof createVe
   return { vendor: { id: text(connection.id), name: text(connection.name), email: input.email || "", phone: input.phone || "", roles: ["material_supplier"] }, created: true };
 }
 
-async function vendorFields(orgId: string, input: z.infer<typeof vendor>) {
+export async function vendorFields(orgId: string, input: z.infer<typeof vendorSchema>) {
   const vendors = await listVendors(orgId), wanted = text(input.id), name = text(input.name);
   const known = wanted ? vendors.find((row) => row.id === wanted) : vendors.find((row) => row.name.toLowerCase() === name.toLowerCase());
   if (wanted && !known) throw badRequest("vendor_unknown", "This vendor is not in your suppliers.");
-  if (!known && !name) throw badRequest("vendor_required", "Choose who this bill is from.");
+  if (!known && !name) throw badRequest("vendor_required", "Choose the vendor.");
   const saved = known ? { id: known.id, name: known.name } : { id: "", name };
   return { vendor: saved, payee_ref: { kind: known ? "organization_connection" : "vendor", id: saved.id, name: saved.name }, vendor_ref: saved };
 }
@@ -128,7 +129,7 @@ function billDay(value: unknown, label: string) {
   return result;
 }
 
-async function categoryOf(orgId: string, branchId: string, value: unknown) {
+export async function categoryOf(orgId: string, branchId: string, value: unknown) {
   const wanted = text(value);
   if (!wanted) return "other";
   const known = (await readExpenseCategories(orgId, branchId)).find((row) => row.id === wanted);
@@ -186,6 +187,7 @@ export async function updateBill(orgId: string, billId: string, input: z.infer<t
     const from = input.vendor ? await vendorFields(orgId, input.vendor) : null;
     const category = input.category === undefined ? null : await categoryOf(orgId, text(project.branch_id || first.branch_id) || "default", input.category);
     const billDate = input.bill_date === undefined ? null : billDay(input.bill_date, "bill date"), dueDate = input.due_date === undefined ? null : billDay(input.due_date, "due date");
+    const keys = input.expense_target_keys?.length ? await assertExpenseTargetKeys(orgId, projectId, input.expense_target_keys) : input.expense_target_keys;
     const { before, after } = await changePayable(orgId, billId, ctx, (payable) => {
       if (text(payable.status) === "void") throw badRequest("bill_void", "This bill is void.");
       if (madeBy(payable)) throw badRequest("bill_made_elsewhere", madeBy(payable) === "payroll" ? "This bill comes from a pay run. Change it in Payroll." : "This bill comes from a reimbursement. Change it on the receipt.");
@@ -198,7 +200,8 @@ export async function updateBill(orgId: string, billId: string, input: z.infer<t
         ...(input.bill_number !== undefined ? { bill_number: text(input.bill_number) } : {}), ...(billDate !== null ? { bill_date: billDate } : {}), ...(dueDate !== null ? { due_at: midnight(dueDate) } : {}),
         ...(category !== null ? { category, kind: category } : {}), ...(input.memo !== undefined ? { memo: text(input.memo), notes: text(input.memo) } : {}),
         // The cost lines it was filed under belong to the project it leaves.
-        ...(moved ? { project_id: projectId, expense_target_keys: [], ...(projectId ? { branch_id: text(project.branch_id) || "default" } : {}) } : {})
+        ...(moved ? { project_id: projectId, expense_target_keys: [], ...(projectId ? { branch_id: text(project.branch_id) || "default" } : {}) } : {}),
+        ...(keys ? { expense_target_keys: keys } : {})
       };
     });
     await recordPaymentEvent(orgId, "payment_payable.updated", { project_id: text(after.project_id), payable_id: billId, fields: Object.keys(input), amount_cents: cents(after.amount_cents) }, ctx);
@@ -247,18 +250,24 @@ export async function voidBill(orgId: string, billId: string, ctx: PlatformAuthC
   });
 }
 
-export async function attachBillFile(orgId: string, billId: string, input: z.infer<typeof billAttachmentSchema>, ctx: PlatformAuthContext) {
-  const contentType = text(input.content_type).toLowerCase().split(";")[0] || "", payable = await readPayable(orgId, billId);
+/** Checks and keeps one PDF or photo for a bill or an expense; `kept` is what is on it already. */
+export async function storeCostFile(orgId: string, kept: unknown[], input: z.infer<typeof billAttachmentSchema>, about: JsonObject, ctx: PlatformAuthContext) {
+  const contentType = text(input.content_type).toLowerCase().split(";")[0] || "";
   if (!ATTACHMENT_TYPES.has(contentType)) throw badRequest("bill_attachment_type", "Attach a PDF or a photo.");
-  if (list(payable.attachments).length >= MAX_ATTACHMENTS) throw badRequest("bill_attachment_limit", `A bill can have up to ${MAX_ATTACHMENTS} files.`);
+  if (kept.length >= MAX_ATTACHMENTS) throw badRequest("bill_attachment_limit", `Up to ${MAX_ATTACHMENTS} files can be attached.`);
   const bytes = Buffer.from(input.data_base64.replace(/^data:[^,]*,/, ""), "base64");
   if (!bytes.length) throw badRequest("bill_attachment_empty", "This file is empty.");
   if (bytes.length > BILL_ATTACHMENT_MAX_BYTES) throw badRequest("bill_attachment_too_large", "A file can be up to 10 MB.");
   const media = object(await storeMediaUpload(orgId, {
     ownerType: "organization", ownerId: orgId, slot: ATTACHMENT_SLOT, scope: "payments", fileName: text(input.file_name).replace(/[\r\n"\\/]+/g, "_"), contentType, bytes,
-    metadata: { document_type: "receipt", source: "bill_attachment", payable_id: billId, ...(text(payable.project_id) ? { project_id: text(payable.project_id) } : {}), uploaded_by_user_id: ctx.userId }
+    metadata: { document_type: "receipt", ...about, uploaded_by_user_id: ctx.userId }
   }));
-  const file = { media_id: text(media.id), file_name: text(media.file_name) || text(input.file_name), content_type: text(media.content_type) || contentType, size_bytes: cents(media.size_bytes) || bytes.length, uploaded_at: new Date().toISOString(), uploaded_by_user_id: ctx.userId };
+  return { media_id: text(media.id), file_name: text(media.file_name) || text(input.file_name), content_type: text(media.content_type) || contentType, size_bytes: cents(media.size_bytes) || bytes.length, uploaded_at: new Date().toISOString(), uploaded_by_user_id: ctx.userId };
+}
+
+export async function attachBillFile(orgId: string, billId: string, input: z.infer<typeof billAttachmentSchema>, ctx: PlatformAuthContext) {
+  const payable = await readPayable(orgId, billId), projectId = text(payable.project_id);
+  const file = await storeCostFile(orgId, list(payable.attachments), input, { source: "bill_attachment", payable_id: billId, ...(projectId ? { project_id: projectId } : {}) }, ctx);
   await changePayable(orgId, billId, ctx, (current) => ({ ...current, attachments: [...list(current.attachments), file] }));
   return { file, bill: await readBill(orgId, billId) };
 }

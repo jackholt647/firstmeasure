@@ -265,8 +265,9 @@
       box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', label);
       box.innerHTML = '<div data-f="one"></div>';
       let answer = null;
-      const layer = core.kit().layer(anchor, box, { align:'end', onClose(){ all.destroy(); resolve(answer); } });
       const all = sheet(box, { fields:{ one:picker({ label, search, none }) }, onChange(_name, value){ answer = value; layer.close('select'); } });
+      // Filled first: where it opens depends on how tall it is.
+      const layer = core.kit().layer(anchor, box, { align:'end', onClose(){ all.destroy(); resolve(answer); } });
       all.focus('one'); void all.field('one').ask();
     });
   }
