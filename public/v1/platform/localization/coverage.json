@@ -1,7 +1,7 @@
 {
-  "files": 494,
+  "files": 496,
   "namespaces": 138,
-  "messages": 21586,
+  "messages": 21814,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1229,11 +1229,18 @@
       "edits": 1
     },
     {
+      "file": "public/libraries/apps/settings/form-editor.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 2,
+      "edits": 2
+    },
+    {
       "file": "public/libraries/apps/settings/forms.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 119,
-      "edits": 59
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/live_chat.js",
@@ -2230,6 +2237,13 @@
       "edits": 3
     },
     {
+      "file": "public/libraries/flows/form-as-flow.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
       "file": "public/libraries/flows/launch.js",
       "namespace": "flows",
       "references": 0,
@@ -2996,7 +3010,7 @@
       "file": "public/libraries/platform-widgets/forms-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
-      "candidates": 22,
+      "candidates": 19,
       "edits": 6
     },
     {

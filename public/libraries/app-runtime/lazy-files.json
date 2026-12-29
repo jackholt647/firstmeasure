@@ -29,7 +29,8 @@
   "libraries/apps/documents/studio.js",
   "libraries/apps/web-editor/app.js",
   "libraries/apps/canvassing/app.js",
-  "libraries/apps/automations/app.js"
+  "libraries/apps/automations/app.js",
+  "libraries/apps/settings/form-editor.js"
  ],
  "routed": {
   "libraries/platform-widgets/theme-widgets.js": [
@@ -55,6 +56,10 @@
   ],
   "libraries/platform-widgets/template-widgets.js": [
    "FirstMateTemplateEditor"
+  ],
+  "libraries/apps/settings/forms.js": [
+   "FirstMateFormEditor",
+   "FirstMateEditorFrame"
   ]
  },
  "start": {
@@ -148,9 +153,8 @@
    "libraries/doc-editor/widget-tray.js",
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
-  "libraries/apps/settings/forms.js": [
-   "libraries/flows/flow-editor.js",
-   "libraries/flows/flow-script-editor.js"
+  "libraries/apps/settings/form-editor.js": [
+   "libraries/editor-frame/editor-frame.js"
   ],
   "libraries/apps/stats/app.js": [
    "libraries/stats-api/stats-api.js"
@@ -200,6 +204,7 @@
   "FirstMateEditorFrame": "libraries/editor-frame/editor-frame.js",
   "FirstMateFlowEditor": "libraries/flows/flow-editor.js",
   "FirstMateFlowScriptEditor": "libraries/flows/flow-script-editor.js",
+  "FirstMateFormEditor": "libraries/apps/settings/form-editor.js",
   "FirstMateJourneyMap": "libraries/apps/payroll/journey-map.js",
   "FirstMateTemplateEditor": "libraries/apps/documents/template-editor.js"
  },
@@ -324,6 +329,7 @@
   "libraries/apps/settings/domains.js",
   "libraries/apps/settings/feed.js",
   "libraries/apps/settings/feedback.js",
+  "libraries/apps/settings/form-editor.js",
   "libraries/apps/settings/money-overlay-enforcer.js",
   "libraries/apps/settings/payroll.js",
   "libraries/apps/settings/phone-marketing.js",

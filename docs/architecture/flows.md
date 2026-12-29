@@ -990,13 +990,11 @@ and answers by kind and status; the shared document tools edit it. A viewer is r
 `registerAgenticDocumentViewer`: it is never remembered on a draft as its flow. Viewing a document holds the project
 window's details tray like a document flow (`syncDetailsTrayHold`). Run `tests/document-viewer-flow.test.ts`.
 
-**The form builder** (GP-584, Jack 2026-12-07). A website form opened from Settings › Forms is the agentic flow
-`flow_template/form_build` about it (`subject: "form"`, opener subject `{ form_id }`; the route checks
-`manage_company_settings` and that the form is the organization's), full screen over the Settings app
-(`FirstMateSettingsFullScreen`) with `header: false` and the builder's own bar (back, name, widget tabs, Agent, Publish).
-Its widgets are host widgets drawn by `apps/settings/forms.js` (preview; build, style, pricing and settings beside the
-preview; submissions); `forms/form-flow.ts` registers its context, opening and reopen line. See
-[forms](forms.md), "Authoring".
+**The form editor** (GP-584, GP-754). A website form is opened beside the agentic flow `flow_template/form_build`
+(`subject: "form"`, opener subject `{ form_id }`; the route checks `manage_company_settings` and that the form is the
+organization's), in the visual editors' frame. Its one widget, `preview`, is the form, edited where it stands
+(`apps/settings/form-editor.js`); `set.place` on `agentic_flow_show` goes to a part of it. `forms/form-flow.ts`
+registers its context. See [forms](forms.md), "The form editor".
 
 **Dev mode** (GP-319). The dev console's **Agentic flows** section ([dev console](dev-console.md),
 `dev-console/sections/agentic-flows.js`) lists the flow open on the page first, then the organization's agentic flows
@@ -1322,8 +1320,8 @@ boundary stays true, word for word:
 - Keys, routes, rate limits, the honeypot, the retry identity, booking, measurement signing and
   the confirmation email are unchanged. Staff entry plays the same flow in the `modal` style over
   the staff routes (`settings.staff`).
-- The forms builder (Templates › Forms since GP-728; it was Settings → Forms and Workflows) stays the authoring home for public flows; in phase 3 its Build
-  tab is still the forms block editor (see "What phase 3 built").
+- The form editor (Templates › Forms) stays the authoring home for public flows: it edits the form's own blocks on
+  the page the player draws (GP-754).
 
 ## Setups are flows
 
@@ -1537,26 +1535,16 @@ the record, not in the definition, so it applies at once without publishing. Whe
 route refuses a request whose `Origin` is another site (403 `form_domain_not_allowed`); our own host (the hosted link)
 and requests with no `Origin` (a direct link) are always allowed. Staff routes are not affected.
 
-**Not in this phase.** The forms builder's Build tab is still the forms block editor beside the agentic builder
-(GP-599), and its preview still the embed's own renderer; the embed's old renderer stays as the fallback until phase
-5 removes it.
+The embed's old renderer stays as the fallback until phase 5 removes it.
 
-**One library, two places: Forms and Workflows.** Every flow an organization has is listed by one component,
-`libraries/apps/settings/forms.js` (`FirstMateFormsAndWorkflows`, also `FirstMateFormsSettings`): website forms
-(kind, steps, submissions, status; marked Embeddable, with embed code, link and allowed websites a click away) and
-call scripts and staff workflows (kind, version, New menu; marked Staff only; Edit opens the flow editor, Archive and
-Restore, Show archived). Create new offers the form templates and the blank call script, blank staff workflow and
-flow templates. It is mounted in Templates' Forms section (`documents/studio.js`, GP-728: Templates' tiles, New workspace and editor
-space; it was Global Settings' Forms and Workflows category, whose old links open it) and in CRM settings' Forms and Workflows tab (`crm/app.js`, behind
-`can_share_views`), which replaced the Flows tab: CRM settings has exactly General, Automations and Forms and
-Workflows (`crmSettings=flows` links open the new tab). The server still decides each part: website forms need
-`manage_company_settings` (a 403 leaves them out of the list), call scripts and workflows are editable where the flows
-API answers `can_edit`.
+**Website forms have their own list** (GP-754): `libraries/apps/settings/forms.js` (`FirstMateFormsSettings`), in
+Templates › Forms and in CRM settings' Forms tab (`crm/app.js`, behind `can_share_views`; `crmSettings=flows` links open
+it). Call scripts and staff workflows are listed in Templates › Workflows. Website forms need `manage_company_settings`.
 
 **Tests.** `npm run test:forms:flows` (`tests/forms-flows.test.ts`: every form template decoded, the condition
 equivalence matrix, replay equals `collectAnswers` and the embed's path over random answers; and the whole forms API
 suite again with the switch on, `tests/forms-api-flows.test.ts`); `tests/forms-api.test.ts` covers the served flow,
-the recorded run and allowed websites; `tests/flow-editor-browser.test.mjs` drives the CRM tab.
+the recorded run and allowed websites; `tests/forms-browser.test.ts` drives the editor.
 
 ## What phase 4 built (2026-11-28, document workflows)
 
