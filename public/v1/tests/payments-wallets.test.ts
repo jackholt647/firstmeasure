@@ -15,7 +15,7 @@ after(async () => {
 });
 
 test("wallets are off until set up, and then only for a customer paying by card through Forward", async () => {
-  const { createOrganization } = await import("../platform/storage.js"), { checkoutWallets } = await import("../payments/intake.js"), { env } = await import("../src/config/env.js");
+  const { createOrganization } = await import("../platform/storage.js"), { checkoutWallets } = await import("../payments/intake.js"), { upsertMerchantConfig } = await import("../payments/merchant_config.js"), { env } = await import("../src/config/env.js");
   await createOrganization({ id: "org_wallets", name: "Summit Roofing" } as any);
   const checkout = { organization_id: "org_wallets", provider: "forward", method: "card", channel: "portal" }, setup = env as any;
   assert.equal(await checkoutWallets(checkout), null);
@@ -23,6 +23,8 @@ test("wallets are off until set up, and then only for a customer paying by card 
   setup.forwardGooglePayMerchantId = "BCR2TEST";
   assert.equal(await checkoutWallets(checkout), null, "a merchant id without a registered domain is not enough");
   setup.forwardGooglePayDomains = ["app.1m8.ai"];
+  assert.equal(await checkoutWallets(checkout), null, "the company's Digital wallets switch is off");
+  await upsertMerchantConfig("org_wallets", { provider: "forward", forward: { enabled_rails: { wallets: true } } } as any, { skipFlag: true });
   assert.deepEqual(await checkoutWallets(checkout), { label: "Summit Roofing", google_pay: { merchant_id: "BCR2TEST", domains: ["app.1m8.ai"] } });
   setup.forwardApplePayDomains = ["app.1m8.ai"];
   assert.deepEqual(await checkoutWallets({ ...checkout, channel: "partner" }), { label: "Summit Roofing", apple_pay: { domains: ["app.1m8.ai"] }, google_pay: { merchant_id: "BCR2TEST", domains: ["app.1m8.ai"] } });

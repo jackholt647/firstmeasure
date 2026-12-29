@@ -63,7 +63,7 @@
       if(closed)return;
       if(state==='open')touched=true;
       const bank=step==='bank',label=bank?'Link bank account':'Payment setup';
-      overlay.querySelector('[data-title]').textContent=bank?'Link your bank account':'Set up payments';dialog.setAttribute('aria-label',label);
+      overlay.querySelector('[data-title]').textContent=bank?'Bank account':'Set up payments';dialog.setAttribute('aria-label',label);
       if(state==='bank_settings'){
         status.textContent='Link the bank account your money is paid out to in Settings.';
         const go=document.createElement('button');go.type='button';go.textContent='Open bank accounts';go.onclick=()=>{close();openBankSettings();};status.append(go);return;

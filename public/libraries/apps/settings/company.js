@@ -5407,6 +5407,7 @@
         .mpay-title>i{color:#667085;font-size:12px;width:14px;text-align:center}
         .mpay-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:7px 0;border-bottom:1px solid #f0f2f5}
         .mpay-row:last-child{border-bottom:0}
+        .mpay-row[data-mp-bank-section]{flex-wrap:wrap}.mpay-row[data-mp-bank-section] .mpay-control{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
         .mpay-row-stack{display:grid;justify-content:stretch;gap:7px;padding:10px 0 12px}
         .mpay-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:850;color:#344054;margin:0}
         .mpay-control{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}

@@ -12,7 +12,7 @@ import {
 } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
 import { getInvoicePaymentSettings } from "./invoices.js";
-import { getMerchantConfig, upsertMerchantConfig } from "./merchant_config.js";
+import { getMerchantConfig, getMerchantConfigForOps, upsertMerchantConfig } from "./merchant_config.js";
 import { PROVIDER_WEBHOOK_CTX } from "./payouts.js";
 import { chargingIsOff, createForwardAdapter, FORWARD_PROVIDER, ForwardApiError, forwardIdempotencyKey } from "./providers/forward.js";
 import { createMockAdapter } from "./providers/mock.js";
@@ -389,8 +389,8 @@ export type PrepareCheckoutInput = {
 
 /**
  * Apple Pay and Google Pay on a card checkout. Each is offered only once it is set up for the server (a registered
- * domain; for Google also its merchant id), and only when the customer is the one holding the device: on a staff screen
- * the wallet would be the employee's own.
+ * domain; for Google also its merchant id), the company has "Digital wallets" on in Settings, Money, Payments, and the
+ * customer is the one holding the device: on a staff screen the wallet would be the employee's own.
  */
 export async function checkoutWallets(checkout: JsonObject) {
   if (cleanText(checkout.provider) !== FORWARD_PROVIDER || cleanText(checkout.method) !== "card" || !["portal", "partner"].includes(cleanText(checkout.channel))) return null;
@@ -398,6 +398,8 @@ export async function checkoutWallets(checkout: JsonObject) {
   const google = env.forwardGooglePayMerchantId && env.forwardGooglePayDomains.length
     ? { merchant_id: env.forwardGooglePayMerchantId, domains: env.forwardGooglePayDomains } : null;
   if (!apple && !google) return null;
+  const config = await getMerchantConfigForOps(cleanText(checkout.organization_id)).catch(() => null);
+  if (config?.forward.enabled_rails.wallets !== true) return null;
   const organization = asObject(await readOrganization(cleanText(checkout.organization_id)).catch(() => ({})));
   return { label: cleanText(organization.name) || "Payment", ...(apple ? { apple_pay: apple } : {}), ...(google ? { google_pay: google } : {}) };
 }

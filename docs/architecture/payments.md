@@ -252,7 +252,8 @@ Built and switched off. The customer portal, a document's pay form and partner i
 buttons above the card form when the checkout the server prepared names them (`checkoutWallets` in `payments/intake.ts`:
 card checkouts a customer pays, never one on a staff or crew screen, where the wallet would be the employee's). A wallet
 pays the same checkout with the same kind of token as a typed card, is never saved, and is offered only on the domains
-it is registered for and on a device that has it.
+it is registered for and on a device that has it. A company turns them on itself: "Digital wallets" in Settings, Money,
+Payments is off until it does.
 
 | Setting (web servers) | Value |
 |---|---|
