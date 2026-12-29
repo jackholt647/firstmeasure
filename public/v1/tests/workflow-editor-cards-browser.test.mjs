@@ -204,3 +204,25 @@ test('a definition nobody edited is written back as it was, every shipped workfl
   }, shipped);
   assert.deepEqual(changed, []);
 }));
+
+test('a preview shows what comes after a question that decides the way, to look at only, until another answer is given', () => {
+  const step = (id, title, next = null) => ({ id, title, blocks: [{ id: `say_${id}`, kind: 'say', text: `Words of ${title}` }], next });
+  return withWorkflowEditor({ flow: { schema_version: 2, name: 'Forks', kind: 'call', start: 'one', style: { id: 'stage', params: { layout: 'cards' } }, steps: [
+    { id: 'one', title: 'Opening', blocks: [{ id: 'talk', kind: 'choice', key: 'talk', label: 'Time to talk?', options: [{ id: 'yes', label: 'Yes', to: 'two' }, { id: 'later', label: 'Later', to: 'four' }] }, { id: 'note', kind: 'ask', key: 'note', label: 'Notes', input: 'text' }], next: 'two' },
+    step('two', 'Details', 'three'), step('three', 'Book it'), step('four', 'Call back')] } }, async ({ page }) => {
+    await page.getByRole('button', { name: 'Preview' }).or(page.getByRole('tab', { name: 'Preview' })).first().click();
+    const cards = () => page.locator('.fme-play .fms-card').evaluateAll((all) => all.map((card) => [card.dataset.card, card.dataset.state, card.hasAttribute('data-maybe'), card.hasAttribute('data-pick')]));
+    await page.locator('.fme-play .fms-card[data-maybe]').nth(1).waitFor();
+    assert.deepEqual(await cards(), [['one', 'now', false, false], ['two', 'next', true, false], ['three', 'next', true, false]]);
+    await page.locator('.fme-play .fms-card[data-card=two]').click();
+    assert.equal((await cards())[0][1], 'now', 'a card that is only likely does not take the run along');
+    await page.locator('.fme-play').getByText('Later', { exact: true }).click();
+    assert.deepEqual((await cards()).map(([id]) => id), ['one'], 'another answer takes them away');
+    await page.locator('.fme-play').getByText('Yes', { exact: true }).click();
+    assert.deepEqual((await cards()).map(([id]) => id), ['one', 'two', 'three']);
+    await page.locator('.fme-play').getByText('Later', { exact: true }).click();
+    await page.locator('.fme-play [data-act=next]').click();
+    await page.waitForFunction(() => document.querySelector('.fme-play .fms-card[data-state=now]')?.dataset.card === 'four');
+    assert.deepEqual((await cards()).map(([id, state]) => [id, state]), [['one', 'done'], ['four', 'now']]);
+  });
+});

@@ -70,7 +70,7 @@
       const deck = S().deck(host, { layout, kind, onPick: (id) => { if (info?.ahead?.some((step) => step.id === id)) ctx.handlers.next(); else ctx.handlers.jump(id); } });
       deck.root.toggleAttribute('data-plain', plain);
       if (ctx.window?.shell && ctx.flow?.name) { const title = ctx.window.shell.querySelector('[data-title]'); if (title) title.textContent = ctx.flow.name; }
-      let info = null, foot = null, state = null, groups = [], at = 0, problem = '', fromEnd = false, first = true;
+      let info = null, foot = null, state = null, groups = [], at = 0, problem = '', fromEnd = false, first = true, cardsNow = null, shownCards = [];
       const read = new Map();
       /** A step as it reads: kept while its words and answers are the same, so nothing is drawn again for nothing. */
       function readCard(step, done){
@@ -161,13 +161,18 @@
           const ahead = (given.ahead || []).filter((step) => !on.has(step.id)).map((step, index) => ({ id: step.id, title: step.title, state: 'next', pick: !index && !given.sole, el: readCard(step, false) }));
           info.lastAhead = given.lastAhead;
           live[live.length - 1].el.append(foot);
-          const cards = [...trail, ...live, ...ahead].map((card, index) => ({ ...card, n: index + 1 }));
+          // Past a question that decides the way: where its first answer leads, to be seen coming, gone once another is given.
+          const likely = (given.likely || []).map((step) => ({ id: step.id, title: step.title, state: 'next', maybe: true, el: readCard(step, false) }));
+          cardsNow = () => { const by = given.likelyBy, picked = by && given.answer?.(by.key); return [...trail, ...live, ...ahead, ...(picked && picked !== by.answer ? [] : likely)].map((card, index) => ({ ...card, n: index + 1 })); };
           // A redraw of the same step keeps its place; the questions are mounted into the card right after this.
-          queueMicrotask(() => { if (!info || info.body !== stepEl) return; group(); draw(); deck.set(cards, { now: given.step.id, still: same || first, from: given.direction === 'back' ? 'end' : '' }); fromEnd = false; settle(); });
+          queueMicrotask(() => { if (!info || info.body !== stepEl) return; group(); draw(); deck.set(shownCards = cardsNow(), { now: given.step.id, still: same || first, from: given.direction === 'back' ? 'end' : '' }); fromEnd = false; settle(); });
         },
         nav(next){ state = next; draw(); },
         /** Lines came or went with an answer: one question at a time counts again. */
-        changed(){ if (focus) { group(); draw(); } else deck.fit(); },
+        changed(){
+          const next = cardsNow?.(); if (next && info?.body && next.length !== shownCards.length) deck.set(shownCards = next, { now: info.step.id, still: true, hold: true });
+          if (focus) { group(); draw(); } else deck.fit();
+        },
         done(given){
           info = { ...(info || {}), ...given, body: null }; state = null;
           const steps = [...(given.trail || []), ...(given.step && !(given.trail || []).some((step) => step.id === given.step.id) ? [given.step] : [])], el = document.createElement('div');

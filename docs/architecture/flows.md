@@ -1441,7 +1441,7 @@ A flow keeps it as `style: { id: 'stage', params: { layout } }`, a workflow as `
 
 | Layout | What it is |
 |---|---|
-| `cards` | Each step a card in one scroll. The one in hand is lit, those before it can be touched to go back, the next can be seen coming. A call script's unless it says otherwise. |
+| `cards` | Each step a card in one scroll. The one in hand is lit, those before it can be touched to go back, the next can be seen coming, past a question that decides the way by its first answer (`likely`: fainter, only to look at, gone once another answer is given). A call script's unless it says otherwise. |
 | `pages` | One step at a time. A document workflow's unless it says otherwise. |
 | `long` | Every step the way goes through on one page, all of it live. |
 | `focus` | One question at a time, large; for a phone or a customer. |

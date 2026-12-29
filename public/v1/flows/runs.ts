@@ -284,15 +284,25 @@ function knownSteps(definition: FlowDefinition, path: string[], from: string, co
 /**
  * The steps on either side of the one a run is on, as they read (flows.md, "Layouts"): `trail`, the ones it came through,
  * and `ahead`, the ones it goes on to while there is one way on. A style that shows the steps as cards draws them; words
- * and questions only, nothing is read for them (a widget or a check there is named, not filled).
+ * and questions only, nothing is read for them (a widget or a check there is named, not filled). `likely` goes on from a
+ * question that decides the way by its first answer that leads somewhere, only to be looked at: never live, never the way
+ * on. `likely_by` is the question of the step a run is on and that answer, so another answer takes them away.
  */
 function cardsAround(definition: FlowDefinition, run: Pick<FlowRun, "path" | "step_id">, context: JsonObject) {
   const known = knownSteps(definition, run.path, run.step_id, context), at = run.path.length, view = (id: string, live = false) => stepView(stepOf(definition, id), context, live);
   const ahead: ReturnType<typeof stepView>[] = [];
   // Past a question that decides the way, what comes next is not known until it is answered.
   for (let index = at; index < known.length - 1 && ahead.length < 24 && !undecided(stepOf(definition, known[index]!), context); index++) ahead.push(view(known[index + 1]!, true));
+  const likely: ReturnType<typeof stepView>[] = [], seen = new Set([...run.path, run.step_id, ...ahead.map((step) => step.id)]);
+  for (let id = ahead.at(-1)?.id || run.step_id; ahead.length + likely.length < 24;) {
+    const step = stepOf(definition, id), asks = undecided(step, context), to = asks ? leading(asks)?.to : undefined;
+    const next = land(definition, to ? { to, outcome: null } : resolveNext(step, context), context).to;
+    if (!next || seen.has(next)) break;
+    seen.add(next); likely.push(view(next)); id = next;
+  }
+  const here = likely.length && !ahead.length ? undecided(stepOf(definition, run.step_id), context) : undefined;
   const ends = (id: string) => !undecided(stepOf(definition, id), context) && !land(definition, resolveNext(stepOf(definition, id), context), context).to;
-  return { trail: known.slice(0, at).slice(-30).map((id) => view(id)), ahead, last: ends(run.step_id), last_ahead: ends(ahead.at(-1)?.id || run.step_id) };
+  return { trail: known.slice(0, at).slice(-30).map((id) => view(id)), ahead, ...(likely.length ? { likely, ...(here && leading(here) ? { likely_by: { key: here.key, answer: leading(here)!.id } } : {}) } : {}), last: ends(run.step_id), last_ahead: ends(ahead.at(-1)?.id || run.step_id) };
 }
 /** One long page shows every step it knows live, so theirs are read as the step a run is on is. */
 async function liveAhead(auth: PlatformAuthContext, loaded: Loaded, around: ReturnType<typeof cardsAround>, context: JsonObject) {
@@ -300,10 +310,12 @@ async function liveAhead(auth: PlatformAuthContext, loaded: Loaded, around: Retu
   if (style?.id !== "stage" || object(style.params).layout !== "long") return around;
   return { ...around, ahead: await Promise.all(around.ahead.map((step) => withViews(auth, loaded, step, stepOf(loaded.definition, step.id), context))) };
 }
-/** Whether a step still waits for the answer that says where it goes. */
-function undecided(step: FlowStep, context: JsonObject) {
-  return stepBlocks(step).some(({ block }) => block.kind === "choice" && shown(block, context) && block.options.some((option) => option.to || option.outcome) && !text(object(context.answers)[block.key]));
+type ChoiceBlock = Extract<FlowBlock, { kind: "choice" }>;
+/** The question a step still waits on to know where it goes. */
+function undecided(step: FlowStep, context: JsonObject): ChoiceBlock | undefined {
+  return stepBlocks(step).map(({ block }) => block).find((block): block is ChoiceBlock => block.kind === "choice" && shown(block, context) && block.options.some((option) => option.to || option.outcome) && !text(object(context.answers)[block.key]));
 }
+const leading = (block: ChoiceBlock) => block.options.find((option) => option.to);
 
 export async function runView(auth: PlatformAuthContext, loaded: Loaded) {
   const outline = await outlineOf(auth, loaded);

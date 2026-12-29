@@ -32,6 +32,7 @@
 .fms-card{position:relative;width:min(var(--fms-card),100%);flex:none;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:18px;box-shadow:0 1px 3px rgba(16,24,40,.05);padding:22px var(--fms-in) 20px;transition:opacity .35s ease,box-shadow .3s ease,border-color .3s ease;scroll-margin:96px}
 .fms-card[data-state=now]{border-color:var(--fm-border-strong,#d0d5dd);box-shadow:0 14px 38px rgba(16,24,40,.11),0 2px 6px rgba(16,24,40,.05)}
 .fms-card:is([data-state=done],[data-state=next]){opacity:.62}
+.fms .fms-card[data-maybe]{opacity:.42}
 .fms-card[data-pick]{cursor:pointer}
 .fms-card[data-pick]:hover,.fms-card[data-pick]:focus-visible{opacity:.95;border-color:var(--fm-border-strong,#d0d5dd);outline:none}
 .fms-card[data-pick]>.fms-body{pointer-events:none}
@@ -233,7 +234,7 @@
         else if (want !== node) track.insertBefore(node, want);
         before = node;
         if (node.dataset.state !== state) node.dataset.state = state;
-        node.toggleAttribute('data-first', !index); node.toggleAttribute('data-last', index === next.length - 1);
+        node.toggleAttribute('data-maybe', !!card.maybe); node.toggleAttribute('data-first', !index); node.toggleAttribute('data-last', index === next.length - 1);
         const picks = !!card.pick; if (node.hasAttribute('data-pick') !== picks) { node.toggleAttribute('data-pick', picks); if (picks) { node.tabIndex = 0; node.setAttribute('role', 'button'); } else { node.removeAttribute('tabindex'); node.removeAttribute('role'); } }
         if (picks) node.setAttribute('aria-label', L('go_to', 'Go to {step}', { step: card.title || card.n || index + 1 }));  else node.removeAttribute('aria-label');
         const mark = node.firstElementChild, number = state === 'done' && !options.editing ? '<i class="fas fa-check"></i>' : esc(card.n ?? index + 1);
