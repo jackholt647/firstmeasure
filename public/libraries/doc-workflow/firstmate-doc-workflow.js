@@ -443,7 +443,7 @@
   // stepper's own selection does (tests/document-workflow-decoder.test.ts), so what anyone sees is the same either
   // way. With the switch off nothing here runs and nothing extra is loaded.
   const SCRIPT_SRC = (() => { try { return document.currentScript?.src || ''; } catch (e) { return ''; } })();
-  const PLAN_REV = '20261128-flows-documents';
+  const PLAN_REV = '20261229-gp746';
   let planLoading = null;
   function flowsDocumentsOn(opts){
     if (opts.flows === true) return true;
