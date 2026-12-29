@@ -83,6 +83,8 @@ export type AgentLoopConfig = {
   reportResult?: boolean;
   /** The agent writes its reply in the same step as report_result, which ends the turn. Others report, then reply. */
   replyWithReport?: boolean;
+  /** Where this says so, every report must bring suggested replies (GP-770: the assistant's own view, where they are the next step). */
+  repliesRequired?: (run: AgentRun) => boolean;
   /** When this says so, a plain reply with no report_result is the answer, not a failure (GP-352: an agentic flow's turn). */
   textAnswers?: (run: AgentRun) => boolean;
   /** How much history to replay into the conversation. Default 40 messages. */

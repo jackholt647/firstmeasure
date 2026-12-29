@@ -120,6 +120,16 @@ test("a turn ends with the reply that came with report_result, and its last roun
   const other = await turn((round) => round === 1 ? [say("Wrapping up."), call("report_result", { status: "success", summary: "Saved." }, "r1")] : [say("Jamie makes $26 now.")], "ending_other");
   assert.equal(other.bodies.length, 2); assert.equal(other.result.assistant_message.content, "Jamie makes $26 now.");
   assert.match(other.bodies[0].tools.find((tool: any) => tool.name === "report_result").description, /^REQUIRED final call before answering\./);
+  // Where every reply ends with next steps (loop.repliesRequired, GP-770), the report must bring them, in the same step.
+  const required = (sent: any) => sent.bodies[0].tools.find((tool: any) => tool.name === "report_result").parameters.required;
+  assert.deepEqual(required(together), ["status", "summary"]);
+  registerAgent({
+    id: "ending_replies", title: "Replies", description: "", platformTools: false, loop: { maxRounds: 4, replyWithReport: true, repliesRequired: () => true }, model: () => ({ model: "test-model", effort: "low", timeoutMs: 5_000 }), systemPrompt: () => "You are a test agent.",
+    tools: [{ name: "noop", description: "", parameters: { type: "object", properties: {} }, execute: async () => ({}) }], settings: { defaults: () => ({}), normalize: (value: unknown) => value || {} } as any
+  } as any);
+  const steps = await turn(() => [say("Carol owes $900."), call("report_result", { status: "success", summary: "Told.", suggested_replies: ["Remind Carol", "Only overdue ones"] }, "r1")], "ending_replies");
+  assert.deepEqual(required(steps), ["status", "summary", "suggested_replies"]);
+  assert.equal(steps.bodies.length, 1); assert.deepEqual(steps.result.assistant_message.data.suggested_replies, ["Remind Carol", "Only overdue ones"]);
   // Busy to the end: the last round has no tools and answers with what was done.
   const long = await turn((round, body) => body.tool_choice === "none" ? [say("I set Jamie's rate. The refresh is still to do.")] : [call("save_rate", { step: round }, `c${round}`)]);
   assert.equal(long.bodies.length, 4);
