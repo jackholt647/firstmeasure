@@ -666,7 +666,7 @@ export const LAYOUT_OPS = `- insert_text {before|after|inside, text, like?: a te
 - insert_photos {before|after|inside, media_ids (document_photos), columns? (1-4), height? (points; default: the photo's own shape at its width), fit?}: one photo, or rows of photos side by side
 - side_by_side {node_ids (2-3, in order left to right), widths? (parts, e.g. [1,1] or [2,3]), gap? (points, default 24), height?}: puts them next to each other in one row where the first one was (a photo beside its text). Photos fill their column.
 - page_break {before}: what starts at that node goes to the next page (in a body that flows onto next pages)
-- add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into
+- add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into. A page before it may print over several sheets, so the new one can come out as sheet 3: that is still the page they asked for, leave it there
 - move {node_id, before|after|inside}; remove {node_id}; remove_page {page_id}
 - replace_photo {node_id, media_id}
 - style {node_id, scale? (against what it is now: 1.3 is 30% bigger, 0.8 smaller; use it for "bigger" and "smaller"), size_pt? (only for a size they named), weight?, color?, family?, italic?, align?, fill?, visible?, height?}
