@@ -197,7 +197,9 @@ async function changeOrderFigures(orgId: string, document: JsonObject, params: J
 function invoiceFigures(params: JsonObject, account: JsonObject) {
   const schedule = asArray(account.schedule).map(asObject);
   const bill = cleanText(params.bill);
-  const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0) : schedule.filter((row) => row.id === bill);
+  // One payment, several (their ids with commas between, from Financials' invoice form) or everything open.
+  const chosen = new Set(bill.split(",").map(cleanText));
+  const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0) : schedule.filter((row) => chosen.has(cleanText(row.id)));
   const charges = asArray(params.line_items).map(asObject)
     .map((line) => ({ label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
     .filter((line) => line.amount_cents > 0);

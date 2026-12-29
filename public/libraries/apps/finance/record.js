@@ -127,33 +127,37 @@
     let handle = null, sending = false, done = false;
     const given = { ...params, ...(ctx.projectId ? { project_id:ctx.projectId } : {}), ...(record ? { record_id:record } : {}) };
     const entry = openPanel(ctx, key, {
-      id:`finance-${id}`, label:clean(form.title(given)), width:num(form.width) || 480, header:`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(form.title(given))}</strong></span></div>`,
-      canClose(_reason, panel){ if (done || !handle?.dirty?.()) return true; void ui.discard(panel.el.querySelector('[data-sp-close]')).then((yes) => { if (yes) { done = true; panel.close('close'); } }); return false; },
+      id:`finance-${id}`, label:clean(form.title(given)), width:num(typeof form.width === 'function' ? form.width(given, area) : form.width) || 480, header:`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(form.title(given))}</strong></span></div>`,
+      canClose(_reason, panel){ if (done) return true; if (sending || handle?.busy?.()) return false; if (!handle?.dirty?.()) return true; void ui.discard(panel.el.querySelector('[data-sp-close]')).then((yes) => { if (yes) { done = true; panel.close('close'); } }); return false; },
       onClose:(reason, mine) => left(ctx, reason, mine, { form:id, record }),
       mount(body, panel){
-        body.innerHTML = `<form class="fms fms-finance fms-in-panel fmf-form" novalidate><div class="fms-form" data-form></div><div class="fms-panel-foot" data-foot>${ui.button({ label:clean(form.submitLabel?.(given)) || t('save', 'Save'), tone:'primary', attrs:'data-submit' })}</div></form>`;
+        // Not a <form>: Forward's own payment form sits inside one of these, and a form cannot be in a form.
+        body.innerHTML = `<div role="form" aria-label="${esc(form.title(given))}" class="fms fms-finance fms-in-panel fmf-form"><div class="fms-form" data-form></div><div class="fms-panel-foot" data-foot>${ui.button({ label:clean(form.submitLabel?.(given)) || t('save', 'Save'), tone:'primary', attrs:'data-submit' })}</div></div>`;
         const root = body.firstElementChild, submit = root.querySelector('[data-submit]');
         const controls = {
           panel,
           /** The button's words follow what is typed ("Pay $240.00"); `on` false while it cannot be sent. */
           submit({ label, on = true, hidden = false } = {}){ if (label) { submit.querySelector('span').textContent = label; submit.setAttribute('aria-label', label); } submit.disabled = !on; root.querySelector('[data-foot]').hidden = hidden; },
           title(text){ panel.header(`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(text)}</strong></span></div>`, text); },
-          close(){ done = true; panel.close('close'); }
+          close(){ done = true; panel.close('close'); },
+          /** What `submit` answers, for something that finished without the button (a card charged in Forward's own form). */
+          finish
         };
-        async function send(){
-          if (sending || submit.disabled) return;
-          sending = true;
-          // The form checks itself and answers false when something is missing; what it writes goes through ctx.perform.
-          const result = await ctx.perform(() => handle.submit(), { root });
-          sending = false;
-          if (!result) return;
+        function finish(result){
           done = true;
           core.changed();
           const next = clean(obj(result).open);
           if (next && ctx.routed) ctx.go({ form:'', record:next }, { replace:true });
           else { panel.close('close'); if (next) void openRecord(ctx, next); }
         }
-        root.addEventListener('submit', (event) => { event.preventDefault(); void send(); });
+        async function send(){
+          if (sending || submit.disabled) return;
+          sending = true;
+          // The form checks itself and answers false when something is missing; what it writes goes through ctx.perform.
+          const result = await ctx.perform(() => handle.submit(), { root });
+          sending = false;
+          if (result) finish(result);
+        }
         submit.addEventListener('click', () => void send());
         root.addEventListener('keydown', (event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } });
         handle = form.mount(root.querySelector('[data-form]'), ctx, given, controls) || {};

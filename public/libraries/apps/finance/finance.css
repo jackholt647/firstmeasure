@@ -145,3 +145,99 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmf-answer{display:grid;gap:8px;justify-items:start}
 .fmf-answer>p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
 .fmf-answer>.note{color:var(--fm-danger,#b42318);font-weight:600}
+
+/* ---- Money coming in: forms-in.js ---- */
+.fmi-rest,.fmi-way{display:grid;gap:16px;min-width:0}
+.fmf-form .fms-field{grid-template-columns:minmax(0,1fr)}
+.fmi-way:empty,.fmi-rest:empty{display:none}
+.fmi-way.in{animation:fms-enter .22s var(--fms-ease,ease) both}
+.fmi-way>[data-fee]:empty,.fmi-kept:empty{display:none}
+.fmi-fee{padding-top:2px}
+.fmi-problem{color:var(--fm-danger,#b42318);font-weight:600;overflow-wrap:anywhere;animation:fms-enter .2s ease both}
+.fmf-form .pp-select>select.fms-input{border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff)}
+.fmi-about{display:flex;align-items:center;gap:11px}
+.fmi-about>span:nth-child(2){display:grid;flex:1;min-width:0}
+.fmi-about small{color:var(--fm-text-3,#667085);font-size:12px}
+.fmi-about>b{font-size:16px}
+/* Forward's fields as part of the form they are in: PaymentIntake's own frame, heading and colours give way. */
+.fmi-intake .fmpi-modal{overflow:visible;padding:0;background:none;color:inherit;font:inherit}
+.fmi-intake .fmpi-form{padding:0;border:0;background:none}
+.fmi-intake .fmpi-form>h3{display:none}
+.fmi-intake .fmpi-field span,.fmi-intake .fmpi-check span,.fmi-intake .fmpi-policy{color:var(--fm-text-3,#667085);font-size:12px;font-weight:600;text-transform:none}
+.fmi-intake .fmpi-policy strong{color:inherit}
+.fmi-intake .fmpi-field :is(input,select){height:38px;padding:0 11px;border-color:var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font-size:14px;font-weight:400}
+.fmi-intake .fmpi-field input::placeholder{color:var(--fm-text-4,#98a2b3)}
+.fmi-intake .fmpi-actions{position:sticky;bottom:0;margin:0 -20px -24px;padding:12px 20px;border-top:1px solid var(--fm-border,#eef0f3);background:var(--fm-surface,#fff)}
+.fmi-intake .fmpi-primary{height:34px;min-width:120px;padding:0 14px;border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff);font-weight:650}
+.fmi-intake .fmpi-primary:disabled{border-color:transparent;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-4,#98a2b3);opacity:1}
+.fmi-intake .fmpi-error{padding:0;border:0;background:none;color:var(--fm-danger,#b42318);font-weight:600}
+.fmi-intake .fmpi-wait{background:var(--fm-surface,#fff)}
+/* Many at once */
+.fmi-all{position:sticky;z-index:1;top:0;background:var(--fm-surface,#fff);border-bottom:1px solid var(--fm-border-strong,#d0d5dd)}
+.fms-form:not(.fmi-finished)>.fmi-all+.fmi-many{margin-top:-16px}
+.fmi-finished>:is(.fmi-all,[data-f="extra"]){display:none}
+.fmi-many .fmo-tick:has(.fms-status:is(.ok,.info)):has(>input:disabled){opacity:1}
+.fmi-many b,.fmi-many small{overflow-wrap:anywhere}
+.fmi-many .fms-status{margin-top:3px;font-size:12px;white-space:normal}
+/* An invoice, and what its customer sees where there is room */
+.fmi-invoice,.fmi-invoice-form{display:grid;gap:16px;align-content:start;min-width:0}
+.fmi-paper{display:none}
+.fmi-lines{display:grid;gap:8px}
+.fmi-lines:empty{display:none}
+.fmi-line{display:grid;grid-template-columns:minmax(0,1fr) 108px 34px;gap:8px;align-items:center;animation:fms-enter .2s ease both}
+.fmi-line>.fms-num{text-align:end}
+.fmi-line.bad>[data-cents]{border-color:var(--fm-danger,#b42318)}
+.fmi-percent{position:relative;width:84px;opacity:0;visibility:hidden;transform:translateX(8px);transition:opacity .18s ease,transform .2s var(--fms-ease,ease),visibility 0s .2s}
+.fmi-percent.on{opacity:1;visibility:visible;transform:none;transition:opacity .18s ease,transform .2s var(--fms-ease,ease),visibility 0s}
+.fmi-percent>.fms-input{padding-inline-end:28px;text-align:end}
+.fmi-percent>i{position:absolute;inset:0 11px 0 auto;display:grid;place-items:center;color:var(--fm-text-3,#667085);font-style:normal}
+.fmi-total{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--fm-border,#eef0f3)}
+.fmi-invoice .fmi-total{border-bottom:1px solid var(--fm-border,#eef0f3)}
+.fmf-form .fms-panel-foot>[data-save]{margin-inline-end:auto}
+.fmi-total>span{flex:1;color:var(--fm-text-3,#667085);font-weight:600}
+.fmi-total>b{font-size:18px;font-weight:700;transition:opacity .15s ease}
+.fmi-total>b.wait{opacity:.45}
+.fmi-total.bad>b{color:var(--fm-danger,#b42318)}
+@container fmspanel (min-width:760px){
+  .fms-form:has(>.fmi-rest>.fmi-invoice){padding-bottom:0}
+  .fmi-invoice{grid-template-columns:minmax(340px,5fr) minmax(0,6fr);gap:28px}
+  .fmi-invoice-form{padding-bottom:24px}
+  .fmi-paper{position:sticky;top:0;display:block;align-self:start;overflow:auto;min-height:320px;max-height:min(76vh,860px);padding:20px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7)}
+  .fmi-sheet{box-shadow:0 2px 14px rgba(16,24,40,.12);color:#101828;--fm-text:#101828;color-scheme:light}
+}
+/* What a payment pays */
+.fmi-share>label{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0}
+.fmi-share>label+label{border-top:1px solid var(--fm-border,#eef0f3)}
+.fmi-share>label>span{display:grid;flex:1;min-width:0}
+.fmi-share b{font-weight:600;overflow-wrap:anywhere}
+.fmi-share small{color:var(--fm-text-3,#667085);font-size:12px}
+.fmi-share .fms-input{flex:none;width:118px;text-align:end}
+/* A statement */
+.fmi-pad{padding:1px}
+.fmi-statement .fmi-total{border-top:0;border-bottom:1px solid var(--fm-border-strong,#d0d5dd)}
+.fmi-row{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:46px;padding:6px 0}
+.fmi-row+.fmi-row{border-top:1px solid var(--fm-border,#eef0f3)}
+.fmi-row>span{display:grid;min-width:0}
+.fmi-row b{font-weight:600;overflow-wrap:anywhere}
+.fmi-row :is(time,small){color:var(--fm-text-3,#667085);font-size:12px}
+.fmi-none{padding:22px 0;color:var(--fm-text-3,#667085);text-align:center}
+/* The payment schedule */
+.fmi-due{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:8px 12px;align-items:center;padding:12px 0}
+.fmi-due+.fmi-due{border-top:1px solid var(--fm-border,#eef0f3)}
+.fmi-due>b{font-weight:600;overflow-wrap:anywhere}
+.fmi-due>.fms-input[type="date"]{width:min(160px,100%)}
+.fmi-due>small{color:var(--fm-text-3,#667085);font-size:12px}
+.fmi-due>:is(.fms-num,.fms-status){justify-self:end}
+.fmi-due>.fms-status{white-space:normal}
+@container fmspanel (max-width:340px){.fmi-due{grid-template-columns:minmax(0,1fr) 96px}}
+.fmi-autopay{display:grid;border-top:1px solid var(--fm-border-strong,#d0d5dd);padding-top:8px}
+.fmi-consent{align-items:flex-start}
+.fmi-consent>input{margin-top:1px}
+/* Files a dispute's answer already has */
+.fmi-kept{display:grid;gap:2px}
+.fmi-kept>span{display:flex;align-items:center;gap:6px}
+.fmi-kept a{display:flex;flex:1;align-items:center;gap:8px;min-width:0;color:inherit;font-weight:600;text-decoration:none}
+.fmi-kept a>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmi-kept a:hover{text-decoration:underline}
+@media (pointer:coarse){.fmi-line{grid-template-columns:minmax(0,1fr) 108px 38px}.fmi-intake .fmpi-field :is(input,select){height:44px;font-size:16px}.fmi-intake .fmpi-primary{height:38px}}
+@media (prefers-reduced-motion:reduce){:is(.fmi-way.in,.fmi-problem,.fmi-line){animation:none}:is(.fmi-percent,.fmi-percent.on,.fmi-total>b){transition:none}}

@@ -9,10 +9,8 @@
   'use strict';
   const core = window.FirstMateFinance;
   if (!core) return;
-  const { t, clean, obj, arr, num, esc, ui, money, dateLabel } = core;
+  const { t, clean, obj, arr, num, esc, ui, money, dateLabel, storedId:stored } = core;
   const api = () => window.PaymentsAPI;
-  /** 'invoice:inv_1' is inv_1 to the payments API. */
-  const stored = (record) => clean(typeof record === 'string' ? record : obj(record).id).replace(/^[a-z]+:/, '');
 
   // What the payments API knows about a record beyond what every record has. Read again with the rest after a write.
   core.defineResource('invoice', ({ orgId, args }) => api().invoices.get(orgId, args.id));

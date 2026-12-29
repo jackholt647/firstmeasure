@@ -122,7 +122,9 @@
     schedules(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/payment-schedules`)); },
     obligations(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/obligations`)); },
     payments(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/payments`)); },
-    invoices(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices`)); }
+    invoices(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices`)); },
+    // An invoice before it is made: { start:true } its first values, { params } what they come to and look like.
+    invoiceDraft(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices/draft`), { method: 'POST', body: payload || {} }); }
   };
 
   const expenses = {

@@ -126,6 +126,8 @@
     receipt:{ icon:'fa-receipt', file:'out', wide:860, word:() => t('type_receipt', 'Receipt') }
   };
   const typeOf = (record) => clean(obj(record).type) || clean(typeof record === 'string' ? record : obj(record).id).split(':')[0];
+  /** 'invoice:inv_1' is inv_1 to the payments API. */
+  const storedId = (record) => clean(typeof record === 'string' ? record : obj(record).id).replace(/^[a-z]+:/, '');
   const typeWord = (type) => TYPES[type]?.word() || '';
 
   /* A state's word and colour. Colour means one thing: green is settled, amber needs doing soon, red is wrong or late,
@@ -221,7 +223,7 @@
 
   Object.assign(core, S, {
     t:core.t, store:core.store, perform:core.perform, REV,
-    ACTIONS, TYPES, STATES, queryName, typeOf, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
+    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
     definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, changed, create:undefined
   });
   window.FirstMateFinance = core;

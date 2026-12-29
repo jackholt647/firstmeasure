@@ -635,6 +635,11 @@ test("project invoices generate PDFs, publish due payments to the portal, email 
   assert.deepEqual(drafted.resolved.scope.params.billing.obligation_ids, [finalObligation.id]);
   assert.ok(drafted.resolved.scope.params.billing.lines.some((line: any) => line.label === "Dump fee" && line.amount_cents === 5000));
   assert.ok(!drafted.resolved.scope.params.billing.lines.some((line: any) => /Sales tax/.test(line.label)), "no tax once switched off");
+  // Financials' invoice form bills several scheduled payments on one invoice (GP-760).
+  const severalIds = started.params.account.bill_options.map((option: any) => String(option.value)).filter((value: string) => value && value !== "balance").slice(0, 2);
+  assert.equal(severalIds.length, 2);
+  const several = await client.request("POST", draftPath, { params: { ...started.params, bill: severalIds.join(","), tax_enabled: false } });
+  assert.deepEqual([...several.resolved.scope.params.billing.obligation_ids].sort(), [...severalIds].sort());
   // GP-157: there is no "other charges only" choice; billing no payment bills the charges, and the amount due follows
   // them although the draft started with an amount of its own.
   assert.ok(!started.params.account.bill_options.some((option: any) => option.value === "custom"));
