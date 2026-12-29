@@ -332,7 +332,7 @@ registerDocumentWidgetResolver("doc.payment_history", async (ctx, config) => {
 
 registerDocumentWidgetResolver("doc.report_table", async (ctx, config) => {
   const columns = asArray(paramsPathValue(ctx, config.columns, "params.columns")).map(asObject)
-    .map((column) => ({ key: cleanText(column.key), label: cleanText(column.label || column.key) }))
+    .map((column) => ({ key: cleanText(column.key), label: cleanText(column.label || column.key), ...(column.align === "right" ? { align: "right" } : {}) }))
     .filter((column) => column.key);
   const rows = asArray(paramsPathValue(ctx, config.rows, "params.rows")).map(asObject);
   return { columns, rows };

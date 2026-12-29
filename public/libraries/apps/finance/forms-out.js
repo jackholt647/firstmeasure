@@ -253,7 +253,7 @@
       try {
         if (!window.FirstMateCamera) await core.library('camera-capture/camera-capture.js');
         if (gone) return;
-        await window.FirstMateCamera.open({ orgId:ctx.orgId, modes:['photo'], title:t('new_receipt', 'Receipt'), onCapture:(entry) => { if (entry.file) add([entry.file]); } });
+        await window.FirstMateCamera.open({ orgId:ctx.orgId, modes:['photo'], title:t('new_receipt', 'Receipt'), onCapture:(entry) => { if (entry.file) add([entry.file]); }, onFile:(file) => add([file]) });
       } catch (_) { core.toast(t('no_camera', 'The camera could not be opened'), '', false); }
       camera = false;
       alright();

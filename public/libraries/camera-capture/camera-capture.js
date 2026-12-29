@@ -104,6 +104,9 @@
  * person's gesture. It is shared with the page's same-origin frames (the board's quick camera opens in the project's
  * window); a stream nobody takes within PRESTART_TTL is stopped, and `cancelPrestart()` stops it at once.
  *
+ * `onFile(file)`, optional: the device's picker also offers PDFs (a receipt that came by email). One is handed over as it
+ * is, not as a photo, and the camera closes.
+ *
  * `overlay({ stage, video })`, optional, draws over the live viewport (the document scanner's page outline) and
  * returns a function that removes it.
  *
@@ -606,7 +609,7 @@
         </div>
         <div class="fmc-modes" role="radiogroup" aria-label="${esc(T('modes', 'Camera mode'))}" ${modes.length > 1 ? '' : 'hidden'}><div class="fmc-modes-track">${modes.map((mode) => `<button type="button" role="radio" data-fmc-mode="${mode}" aria-checked="${mode === modes[0]}">${esc(MODE_LABELS[mode])}</button>`).join('')}</div></div>
       </div>
-      <input type="file" accept="image/*${modes.includes('video') ? ',video/*' : ''}" multiple hidden data-fmc-input>`;
+      <input type="file" accept="image/*${modes.includes('video') ? ',video/*' : ''}${typeof options.onFile === 'function' ? ',application/pdf' : ''}" multiple hidden data-fmc-input>`;
     const $ = (sel) => shell.querySelector(sel);
     const video = $('video'), stage = $('.fmc-stage'), strip = $('.fmc-strip'), tray = $('.fmc-tray'), zoomGroup = $('.fmc-zoom'), status = $('.fmc-status');
     const shutter = $('[data-fmc-shutter]'), torchBtn = $('[data-fmc-torch]'), flip = $('[data-fmc-switch]'), doneBtn = $('[data-fmc-done]'), input = $('[data-fmc-input]');
@@ -1211,8 +1214,10 @@
     }
     function choose(){ input.value = ''; input.click(); }
     input.addEventListener('change', () => {
+      let handed = false;
       for (const file of input.files || []) {
         const type = String(file.type || '');
+        if (type === 'application/pdf' && typeof options.onFile === 'function') { options.onFile(file); handed = true; continue; }
         // In Scan, a picture chosen from the device is a page like one taken with the shutter.
         if (type.startsWith('image/')) add(file, URL.createObjectURL(file), mode === 'scan' ? { kind: 'scan' } : {});
         else if (type.startsWith('video/') && modes.includes('video')) {
@@ -1220,6 +1225,7 @@
           void videoThumbnail(file).then((thumb) => { if (thumb) { entry.thumbnail = thumb; renderTile(entry); syncControls(); } });
         }
       }
+      if (handed) void finish();
     });
 
     // Modes: tap one, or swipe the row (or the preview) sideways.

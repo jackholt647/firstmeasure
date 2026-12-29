@@ -54,7 +54,7 @@
   /** What an outgoing amount looks like where both directions are listed: with a minus, never in red. */
   const signed = (record, cents) => (record.direction === 'out' && cents ? core.minus(cents, record.currency) : money(cents, record.currency));
   const QUICK_WORDS = {
-    remind:['fa-bell', () => t('remind', 'Remind')], invoice:['fa-file-invoice-dollar', () => t('invoice', 'Invoice')], review:['fa-check', () => t('review', 'Review')], pay:['fa-money-check-dollar', () => t('record_payment', 'Record payment')],
+    remind:['fa-bell', () => t('remind', 'Remind')], invoice:['fa-file-invoice-dollar', () => t('invoice', 'Invoice')], review:['fa-check', () => t('review', 'Review')], pay:['fa-money-check-dollar', () => t('record_payment', 'Record payment')], record_payment:['fa-credit-card', () => t('take_payment', 'Take payment')],
     apply:['fa-arrow-right-arrow-left', () => t('apply', 'Apply')], respond:['fa-reply', () => t('respond', 'Respond')], quickbooks_retry:['fa-rotate', () => t('send_again', 'Send again')], send:['fa-paper-plane', (record) => (core.typeOf(record) === 'invoice' ? t('send', 'Send') : t('send_invoice', 'Send invoice'))], funded:['fa-check', () => t('mark_funded', 'Mark funded')]
   };
 

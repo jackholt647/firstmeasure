@@ -62,6 +62,11 @@ test("pay counts when it is earned, and expected commission adds what payroll st
   assert.equal(typed.cost_to_date_cents, 170_000, "labor typed on the list and the pay earned for it are the same work");
 });
 
+test("an expense is a cost of the day it was spent, not of the day it was changed", () => {
+  const spent = { id: "gas", title: "Gas", category: "fuel", status: "active", actual_override_cents: 4_300, spent_at: "2026-06-30T00:00:00.000Z", updated_at: "2026-07-09T15:00:00.000Z" };
+  assert.deepEqual(projectCosts(job({ expenses: [spent] })).movements.map((item) => [item.day, item.cents]), [["2026-06-30", 4_300]]);
+});
+
 test("a typed actual stands until receipts are filed, and is never below the bills", () => {
   const typed = { lists: [list("shingles", 400_000)], overrides: [{ target_key: "scope_resource_list:shingles", actual_cents: 380_000, active: true }] };
   assert.equal(figures(typed).cost_cents, 380_000);

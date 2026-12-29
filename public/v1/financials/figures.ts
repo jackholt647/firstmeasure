@@ -288,7 +288,7 @@ function costLines(money: ProjectMoney): Line[] {
     }),
     ...money.expenses.filter((expense) => !["archived", "void"].includes(text(expense.status)) && !listExpenses(money).has(expenseKey(expense))).map((expense): Line => {
       const key = expenseKey(expense);
-      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), items: 0, planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: day(expense) };
+      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), items: 0, planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: expenseDay(expense, money.timeZone) };
     })
   ];
 }

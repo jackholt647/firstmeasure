@@ -3703,6 +3703,7 @@
       for (const column of columns) {
         const th = h("th", null, cleanText(column.label || column.key));
         if (many) th.style.overflowWrap = "anywhere";
+        if (column.align === "right") th.style.textAlign = "right";
         if (tight) { th.style.fontSize = "5.5pt"; th.style.letterSpacing = "0"; }
         headRow.appendChild(th);
       }
@@ -3723,6 +3724,7 @@
         for (const column of columns) {
           const td = h("td", null, cleanText(row && row[column.key]));
           td.style.overflowWrap = "anywhere";
+          if (column.align === "right") td.style.textAlign = "right";
           tr.appendChild(td);
         }
         tbody.appendChild(tr);

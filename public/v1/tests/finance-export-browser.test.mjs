@@ -69,6 +69,13 @@ test('a report: its period, its figures, its files, a row, and back', () => with
     await panel(page).locator('[data-dg-row="a"]').click();
     await panel(page).getByText('Teresa Nguyen').first().waitFor();
     assert.equal(await page.evaluate(() => routes.at(-1).financeRecord), 'invoice:inv_1042');
+    // A report is a place: Back from the record is the report again, and Back from that the list of reports.
+    const at = (record) => page.evaluate((financeRecord) => Portal.navigation.open({ ...routes.at(-1), financeRecord }), record);
+    await at('export:invoices');
+    await panel(page).locator('.fmf-report').waitFor();
+    await at('export');
+    await panel(page).locator('.fmf-report').waitFor({ state:'detached' });
+    await panel(page).getByText('Invoices and aging').waitFor();
     assert.deepEqual(errors, []);
     await close();
   }

@@ -42,9 +42,12 @@ test("what a company needs of a check is asked of every way in", async () => {
   const client = sessionClient(), { orgId } = await registerOwner(client), base = `/v1/payments/organizations/${orgId}`;
   await signedProject(client, orgId, "p_check", { deposit: 500, final: 500 });
   await settings(client, orgId, { record_payment: { required: { check: ["check_number", "payer"] } } });
+  assert.deepEqual((await client.request("GET", `/v1/payments/organizations/${orgId}/cost-settings`)).record_payment.required.check, ["check_number", "payer"], "the form knows what to ask for");
   const payment = { project_id: "p_check", amount_cents: 1_000, method: { type: "check", recorded: true } };
   assert.equal(await client.refused("POST", `${base}/payments`, payment), "payment_details_needed");
-  await client.request("POST", `${base}/payments`, { ...payment, method: { ...payment.method, check_number: "2041" }, metadata: { payer: "Pat Customer" } });
+  const recorded = await client.request("POST", `${base}/payments`, { ...payment, method: { ...payment.method, check_number: "2041" }, metadata: { payer: "Pat Customer" } }), one = `${base}/payments/${recorded.payment.id}`;
+  assert.equal(await client.refused("PATCH", one, { check_number: "" }), "payment_details_needed", "and it cannot be emptied afterwards");
+  await client.request("PATCH", one, { check_number: "2042", notes: "" });
 });
 
 test("a refund is owed again only when that is asked for", async () => {

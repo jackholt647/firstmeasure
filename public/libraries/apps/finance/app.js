@@ -52,6 +52,13 @@
       } }) || null;
   };
 
+  /** What has an address of its own besides records and forms (record.js, PLACE): how each is opened. */
+  const screen = (id, width) => (ctx, record) => core.load('record.js').then(() => core.record.openScreen(ctx, id, { label:BUTTONS[id].label(), icon:BUTTONS[id].icon, width, params:id === 'export' ? { of:ctx, place:record } : {}, record }));
+  core.places = {
+    cash:(ctx, record) => core.load('chart.js').then(() => { const [, from, through] = record.split(':'); return core.openCash(ctx, { from, through }, { named:true }); }),
+    attention:screen('attention', 480), export:screen('export', 600)
+  };
+
   /** The buttons, wherever the app puts them, and what they open. `ctx()` is the screen on show. */
   function toolbar({ slotId, ctx, context, scope, hides = () => '' }){
     let host = null, slot = null, attention = 0, payments = 'on', settings = null, alive = true;
@@ -63,7 +70,8 @@
       if (id === 'new') { ui.menu(anchor || button(id), { align:'end', items:newItems(now), onSelect:(item) => now.openNew(item.id) }); return; }
       if (id === 'settings') { openSettings(); return; }
       await core.load('record.js');
-      core.record.openScreen(now, id, { label:BUTTONS[id].label(), icon:BUTTONS[id].icon, width:id === 'export' ? 600 : 480, params:id === 'export' ? { of:now } : {} });
+      if (now.routed) { now.go({ record:core.record.shown(now) === `screen:${id}` ? '' : id, form:'' }); return; }
+      core.places[id](now, id);
     }
     function openSettings(section = ''){
       const opened = settings || core.openSettings(context, scope, { section, onClose(){ settings = null; button('settings')?.focus({ preventScroll:true }); } });

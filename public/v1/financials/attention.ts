@@ -15,7 +15,6 @@
  *   invoice_draft      an invoice written before today and never sent
  *   payment_unmatched  money at the processor that matches nothing here
  *   receipt_review     a receipt read and waiting to be filed
- *   receipt_no_project a receipt filed on no project
  *   quickbooks         a record QuickBooks refused (only for who can fix the connection)
  *   payments_setup     taking payments is not set up, not finished or was declined, or the money cannot be paid out until a bank account is linked (`bank_…`; the same people)
  *
@@ -56,6 +55,11 @@ const toReview = async (rows: Row[], ctx: PlatformAuthContext) => {
 };
 /** Reminding the customer is what the item asks for; then it is their turn for a while. The invoice stays in Overdue. */
 const justReminded = ({ item: invoice, money }: Row, today: string) => { const on = dayIn(invoice.reminded_at, money.timeZone); return !!on && on > addDays(today, -REMINDED_DAYS); };
+/** Somebody took it up since the bank refused it: the project was paid in another way, or its customer was asked for the money again. */
+const triedAgain = (payment: Row["item"], money: ProjectMoney) => {
+  const failed = text(payment.failed_at), since = (at: unknown) => !!failed && text(at) > failed;
+  return money.payments.some((other) => text(other.direction) === "inbound" && since(other.created_at) && !["failed", "returned", "voided"].includes(text(other.status))) || money.invoices.some((invoice) => since(invoice.reminded_at) || since(invoice.sent_at));
+};
 /** The loans that came through and nobody has asked for the money since, with what to ask it on. */
 const toAskFor = (rows: Row[]) => rows.filter(({ record }) => record.type === "financing" && record.state === "funded").map((row) => ({ row, next: rows.find(({ record }) => record.id === row.record.next_id) })).filter(({ row, next }) => !askedSince(row.item, next));
 /** Said once: what a loan is to pay is asked for under the loan. */
@@ -65,8 +69,8 @@ const allowed = (row: Row, act: RecordAction) => row.record.can.includes(act) ? 
 type Reader = (rows: Row[], monies: ProjectMoney[], ctx: PlatformAuthContext, today: string) => AttentionItem[] | Promise<AttentionItem[]>;
 const READERS: Record<AttentionKind, Reader> = {
   dispute: (rows) => rows.filter(({ record }) => record.type === "dispute" && record.state === "needs_response").map((row) => item("dispute", row, "respond", { reason: row.record.memo })),
-  payment_failed: (rows, _monies, _ctx, today) => rows.filter(({ record, money }) => record.type === "payment" && record.state === "failed" && record.date >= addDays(today, -FAILED_DAYS) && (!money.project || projectFigures(money, today).owed_cents > 0))
-    .map((row) => item("payment_failed", row, "view", { reason: row.record.memo })),
+  payment_failed: (rows, _monies, _ctx, today) => rows.filter(({ record, item, money }) => record.type === "payment" && record.state === "failed" && record.date >= addDays(today, -FAILED_DAYS) && (!money.project || projectFigures(money, today).owed_cents > 0) && !triedAgain(item, money))
+    .map((row) => item("payment_failed", row, allowed(row, "record_payment"), { reason: row.record.memo })),
   overdue: (rows, _monies, _ctx, today) => {
     const named = forLoans(rows);
     return rows.filter((row) => row.record.direction === "in" && row.record.state === "overdue" && !named.has(row.record.id) && !justReminded(row, today)).map((row) => item("overdue", row, row.record.type === "invoice" ? "remind" : allowed(row, "invoice")));
@@ -88,8 +92,7 @@ const READERS: Record<AttentionKind, Reader> = {
     const request = object(row.item.pay_back), name = text(object(request.requested_by).name);
     return item("reimbursement", row, "reimburse_approve", { amount_cents: cents(request.amount_cents), reason: text(request.note), party: name ? { name } : null });
   }) : [],
-  receipt_review: async (rows, _monies, ctx) => (await toReview(rows, ctx)).filter((row) => !!row.record.project).map((row) => item("receipt_review", row, "review")),
-  receipt_no_project: async (rows, _monies, ctx) => (await toReview(rows, ctx)).filter((row) => !row.record.project).map((row) => item("receipt_no_project", row, "move")),
+  receipt_review: async (rows, _monies, ctx) => (await toReview(rows, ctx)).map((row) => item("receipt_review", row, "review")),
   quickbooks: async (rows, _monies, ctx) => {
     if (!hasPermission(ctx, "manage_company_settings")) return [];
     const refused = await quickBooksRefusals(ctx.orgId), byLink = new Map(rows.flatMap((row) => (row.books?.links || []).map((link) => [link, row] as const)));

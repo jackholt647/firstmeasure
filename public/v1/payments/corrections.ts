@@ -7,6 +7,7 @@ import { listDocuments, readDocument, type JsonObject } from "../platform/storag
 import { readDocumentInstance } from "../documents/storage.js";
 import { createInvoice, prepareInvoiceDocument, readInvoice } from "./invoices.js";
 import { assertDayCame, cents, changeObligation, changeRecord, day, list, object, openCents, text, view, withProjectMoneyLock } from "./project_money.js";
+import { assertDetailsKept } from "./recorded_details.js";
 import { isRetainage } from "./retainage.js";
 import { createInvoiceSchema } from "./schemas.js";
 import { createPayment, deriveObligationStatus, dueMoment, failRecordedPayment, listProjectObligations, patchProjectFinancialRefs, PAYMENT_ALLOCATION_COLLECTION, PAYMENT_INVOICE_COLLECTION, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_TRANSACTION_COLLECTION, readPayment, reallocatePayment, recordLedger, recordPaymentEvent } from "./storage.js";
@@ -105,6 +106,7 @@ export async function updatePayment(orgId: string, paymentId: string, input: z.i
     const payment = await readPayment(orgId, paymentId);
     if (text(payment.direction) !== "inbound" || text(payment.kind) === "customer_refund" || wasCharged(payment) || text(object(payment.metadata).source) === "quickbooks") throw badRequest("payment_not_editable", "Only a payment recorded by hand can be changed.");
     if (["voided", "returned"].includes(text(payment.status))) throw badRequest("payment_not_editable", "This payment is void.");
+    await assertDetailsKept(orgId, input, payment);
     await changeRecord(orgId, PAYMENT_TRANSACTION_COLLECTION, paymentId, (next) => ({ kind: "payment_transaction", project_id: projectId, direction: "inbound", payment_kind: text(next.kind), status: text(next.status) }), (current) => {
       const method = object(current.method), number = text(input.check_number).replace(/^#/, "");
       return {

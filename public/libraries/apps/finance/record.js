@@ -77,9 +77,9 @@
     const entry = [...forms].find((one) => one.project && one.panel?.isOpen?.());
     if (entry && asks(entry, () => { entry.quiet = true; event.detail.goOn(); }, null, [...document.querySelectorAll('[data-window-action="close"]')].find((button) => button.getClientRects().length))) event.preventDefault();
   });
-  /** Some days of the cash chart are a place in the address, as a record is, and a screen in the panel. */
-  const DAYS = /^cash:(\d{4}-\d\d-\d\d):(\d{4}-\d\d-\d\d)$/;
-  const keyOf = ({ record = '', form = '' }) => (form ? `form:${form}:${record}` : DAYS.test(record) ? `screen:${record}` : record ? `record:${record}` : '');
+  /** What is a place in the address as a record is, and a screen in the panel: some days of the cash chart, Needs attention, Export and each report of it (core.places, app.js). */
+  const PLACE = /^(cash:\d{4}-\d\d-\d\d:\d{4}-\d\d-\d\d|attention|export(:[a-z]+)?)$/;
+  const keyOf = ({ record = '', form = '' }) => (form ? `form:${form}:${record}` : PLACE.test(record) ? `screen:${record.replace(/^export:.*/, 'export')}` : record ? `record:${record}` : '');
 
   /** Closed by the person: the route says so too, or, without one, the record a form came from is shown again. */
   function left(ctx, reason, entry, { form = '', record = '' }){
@@ -154,6 +154,8 @@
         root.addEventListener('click', (event) => {
           const at = event.target;
           const fold = at.closest('[data-fold]');
+          // A form's fields inside the record fold themselves (fields.js).
+          if (fold && event.fmoFolded) return;
           if (fold) { const next = fold.getAttribute('aria-expanded') !== 'true'; folded[fold.dataset.fold] = !next; fold.setAttribute('aria-expanded', String(next)); fold.nextElementSibling.classList.toggle('open', next); return; }
           const other = at.closest('[data-open-record]');
           if (other) { ctx.openRecord(other.dataset.openRecord); return; }
@@ -239,7 +241,7 @@
         return { destroy:() => handle?.destroy?.() };
       }
     });
-    Object.assign(entry, { project:ctx.projectId, unsaved:() => !done && !!handle?.dirty?.(), busy:() => sending || !!handle?.busy?.(), letGo(){ done = true; } });
+    Object.assign(entry, { project:ctx.projectId, unsaved:() => !done && !!handle?.dirty?.(), busy:() => !done && (sending || !!handle?.busy?.()), letGo(){ done = true; } });
     forms.add(entry);
     return entry.panel;
   }
@@ -252,22 +254,24 @@
     if (now?.key === key) { now.panel.close('close'); return null; }
     if (ctx.routed && now && !record) ctx.go({ record:'', form:'' }, { replace:true, quiet:true });
     let handle = null;
-    return openPanel(ctx, key, {
+    const entry = openPanel(ctx, key, {
       id:`finance-${id}`, label, width, header:`<div class="fmf-head">${ui.mark(icon)}<span><strong>${esc(label)}</strong></span></div>`,
       onClose:(reason, mine) => { if (record && ctx.routed) left(ctx, reason, mine, { record }); },
       mount(body){ body.classList.add('fmf-screen'); handle = ctx.child(id, body, { ...params, panel:true }); return { refresh:() => handle.refresh(), destroy:() => handle.destroy() }; }
-    }).panel;
+    });
+    Object.assign(entry, { named:!!record && ctx.routed, show:(next) => handle?.show?.({ place:next }) });
+    return entry.panel;
   }
 
   /** Makes the panel say what the route says: a form over the record it is about, a record, or nothing. */
   function sync(ctx, { record = '', form = '', params = {} } = {}){
     const now = open.get(ctx.area()), key = keyOf({ record, form });
     if (coming.has(ctx.area()) && coming.get(ctx.area()).key !== key) coming.delete(ctx.area());
-    // Something the route does not name (Needs attention, Export) is closed by whoever opened it, or replaced.
-    if ((now?.key || '') === key || (!key && now.key.startsWith('screen:') && !DAYS.test(now.key.slice(7)))) return;
+    if (now && now.key === key) { now.show?.(record); return; }
+    // Something the route does not name is closed by whoever opened it, or replaced.
+    if ((now?.key || '') === key || (!key && now.key.startsWith('screen:') && !now.named)) return;
     if (!key) { now.quiet = true; now.panel.close('close'); return; }
-    const days = !form && DAYS.exec(record);
-    if (days) void core.load('chart.js').then(() => core.openCash(ctx, { from:days[1], through:days[2] }, { named:true }));
+    if (!form && PLACE.test(record)) void core.places[record.split(':')[0]](ctx, record);
     else if (form) void openForm(ctx, form, { ...params, record_id:record }); else void openRecord(ctx, record, params);
   }
 
