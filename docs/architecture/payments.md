@@ -346,7 +346,7 @@ published actions with the same rules are in `payments/receivables-publication.t
 | `POST /credits/:id/void` (`refund_payments`) | `{ reason? }` | `{ credit, invoices }` |
 | `PATCH /invoices/:id` (`manage_project_billing`) | a draft: what creating one takes; an issued one: `{ due_date?, notes? }` | `{ invoice }` |
 | `PATCH /obligations/:id` (`manage_project_billing`) | `{ label?, due_date? }` (an empty date takes it off) | `{ obligation }` |
-| `POST /payments/:id/reallocate` (`manage_projects`) | `{ allocations: [{ invoice_id or obligation_id, amount_cents }] }`, all it pays | `{ payment, allocations, unapplied_cents }` |
+| `POST /payments/:id/reallocate` (`manage_project_billing`) | `{ allocations: [{ invoice_id or obligation_id, amount_cents }] }`, all it pays | `{ payment, allocations, unapplied_cents }` |
 | `POST /payments/:id/void` (`refund_payments`) | `{ reason? }` | `{ payment, invoices }` |
 | `GET /projects/:projectId/retainage` | | `Retainage` |
 | `PUT /projects/:projectId/retainage` (`manage_project_billing`) | `{ retainage_percent }` (0 is none) | `Retainage` |
