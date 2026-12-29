@@ -142,9 +142,9 @@ ${LAYOUT_OPS}`, { document: documentProp, changes: layoutChanges, theme: { type:
       if (!found && !/default$/i.test(theme)) return toolError(`There is no theme "${theme}". The themes: ${themes.map((entry) => entry.name).join(", ")}, or default.`);
       definition.theme_ref = found ? { theme_id: found.id } : null;
     }
-    const { created } = changes.length ? await applyLayoutChanges(run.orgId, definition, changes) : { created: [] as string[] };
+    const { created, sizes } = changes.length ? await applyLayoutChanges(run.orgId, definition, changes) : { created: [] as string[], sizes: [] as JsonObject[] };
     const saved = await save(run, cleanText(item.id), stored, definition, revision, "Changed a document's layout.");
-    return { ...saved, ...(created.length ? { new_ids: created } : {}), ...await pictures(run, item, definition).catch(() => ({})) };
+    return { ...saved, ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}), ...await pictures(run, item, definition).catch(() => ({})) };
   }),
   tool("folder_document_create", "Start a new, blank document in a folder of Templates (then fill it with folder_document_layout and look at it). For something printed to advertise use marketing_make or marketing_new_design; for documents made for jobs a template (document_template_create).", { name: { type: "string" }, folder: { type: "string", description: "The folder's name or id (folder_documents_list)." } }, ["name", "folder"], true, async (run, args) => {
     const wanted = cleanText(args.folder).toLowerCase(), folder = (await listDocumentFolders(run.orgId)).find((entry) => cleanText(entry.id).toLowerCase() === wanted || cleanText(entry.label).toLowerCase() === wanted);

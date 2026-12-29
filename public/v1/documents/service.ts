@@ -1366,7 +1366,7 @@ export async function issueDocumentFromAutomation(orgId: string, input: {
  * saved, such as the invoice draft) takes the theme's newest. A pinned version that is missing here would be lost
  * data; the newest is drawn rather than no theme at all.
  */
-async function resolveInstanceTheme(orgId: string, documentValue: JsonObject) {
+export async function resolveInstanceTheme(orgId: string, documentValue: JsonObject) {
   const typeDef = typeDefinitionFor(cleanText(documentValue.document_type));
   const themeRef = asObject(documentValue.theme_ref);
   const themeId = cleanText(themeRef.theme_id) || cleanText(typeDef.default_theme_id) || "thm_margin";

@@ -480,7 +480,7 @@ test("The shared assistant builds, edits, publishes and reports on forms with it
 
   const shown: any = await tool("forms_show").execute(run, { form_id: created.form_id, view: "submissions" });
   assert.equal(shown.status, "presentation_requested");
-  assert.equal(run.renders[1].widgets[0].widget.id, "forms.submissions");
+  assert.equal(run.renders.filter((render: any) => render.widgets)[1].widgets[0].widget.id, "forms.submissions");
   const insights: any = await tool("forms_insights").execute(run, { form_id: created.form_id });
   assert.equal(insights.totals.submissions, 0);
 
@@ -494,7 +494,7 @@ test("The shared assistant builds, edits, publishes and reports on forms with it
   await assert.rejects(formConversationContext(ctx, "form:form_missing"));
   const inEditor: any = { ...run, scratch: { threadSubjectId: first.thread.subject_id }, renders: [], changeLog: [] };
   await tool("forms_save").execute(inEditor, { form_id: created.form_id, definition: JSON.stringify(edited) });
-  assert.equal(inEditor.renders.length, 0, "the editor already shows the preview");
+  assert.equal(inEditor.renders.filter((render: any) => render.widgets).length, 0, "the editor already shows the preview");
 
   const { agentDefinition } = await import("../agents/registry.js");
   await import("../assistant/agent/definition.js");

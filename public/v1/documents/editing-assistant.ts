@@ -24,8 +24,9 @@ import { isPhotoRef } from "./widgets/builtins.js";
 import { buildRenderHarnessHtml, renderHarnessPayload } from "./render.js";
 import { FMDocModel } from "./schemas.js";
 import { applyDocumentInput, documentInputKind, touchedParamKeys, tracedBindings } from "./inputs.js";
-import { editDocumentAsSent, patchDocumentInstance, requireDocumentDepartmentAccess, resolveDocumentInstance, templateDefinitionFor } from "./service.js";
+import { editDocumentAsSent, patchDocumentInstance, requireDocumentDepartmentAccess, resolveDocumentInstance, resolveInstanceTheme, templateDefinitionFor } from "./service.js";
 import { agentDocumentWrite, announceDocumentWork, undoAgentTurn } from "./agent-turn.js";
+import { withLook } from "./text-look.js";
 import { find, fullDefinition, paragraphBlocks, replaceInBlocks, type Found } from "./text-edits.js";
 export { applyTextEdits, find, fullDefinition, paragraphBlocks, replaceInBlocks } from "./text-edits.js";
 import { PAGED_PART_OPS_GUIDE, PART_OPS, PART_OPS_GUIDE, partChangeProps, partOps } from "./layout-parts.js";
@@ -267,7 +268,7 @@ export async function drawDocumentPages(input: Parameters<typeof renderHarnessPa
 
 type Placement = { parent_id?: string; page_id?: string; index: number };
 /** What a layout change needs to size photos: each photo's shape (width / height) when it could be read. */
-type LayoutContext = { aspects: Map<string, number>; widgets?: Map<string, JsonObject> };
+type LayoutContext = { aspects: Map<string, number>; theme?: JsonObject; sizes?: Map<string, JsonObject>; widgets?: Map<string, JsonObject> };
 
 /** Where a change puts a node: before or after another one (in its container), or at the end of a container or page. */
 export function placementOf(doc: JsonObject, change: JsonObject): Placement {
@@ -340,6 +341,8 @@ function textNode(text: string, like: JsonObject | null, font: JsonObject, inFlo
   const node: JsonObject = { ...base, id: FMDocModel.generateId("nd"), name: "", bind: null };
   delete node.generated; delete node.as_sent;
   node.props = { ...asObject(base.props), blocks: paragraphBlocks(text, like) };
+  const look = like && Object.keys(font).length ? withLook(node, {}, {}, font) : null;
+  if (look?.blocks) node.props = { ...asObject(node.props), blocks: look.blocks };
   node.style = { ...asObject(base.style), font: { ...asObject(asObject(base.style).font), ...font } };
   if (inFlow) { node.frame = flowFrame(); node.anchor = "flow"; }
   else if (!like) node.frame = { x: 48, y: 80, w: 516, h: "auto", rotation: 0, z: 0 };
@@ -487,18 +490,24 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
     const nodeId = cleanText(change.node_id), found = find(doc, nodeId);
     if (!found) throw new Error(`There is no node ${nodeId}.`);
     const ops: JsonObject[] = [];
-    const font: JsonObject = { ...asObject(asObject(found.node.style).font) };
-    let fontChanged = false;
-    for (const key of ["size_pt", "weight", "color", "family", "italic"]) if (change[key] !== undefined) { font[key] = change[key]; fontChanged = true; }
-    if (fontChanged) ops.push({ op: "node.set", node_id: nodeId, prop: "style.font", value: font });
-    if (cleanText(change.align)) {
-      const blocks = asArray(asObject(found.node.props).blocks).map((block) => ({ ...asObject(block), align: cleanText(change.align) }));
-      if (blocks.length) ops.push({ op: "node.set", node_id: nodeId, prop: "props.blocks", value: blocks });
+    let blocks: JsonObject[] | null = null;
+    if (["scale", "size_pt", "weight", "color", "family", "italic"].some((key) => change[key] !== undefined && change[key] !== null)) {
+      const next = withLook(found.node, doc, context.theme || {}, change);
+      ops.push({ op: "node.set", node_id: nodeId, prop: "style.font", value: next.font });
+      blocks = next.blocks;
+      if (next.was_pt !== next.now_pt && cleanText(found.node.type) === "text") {
+        const box = asObject(found.node.frame), fits = asObject(found.node.props).auto_fit;
+        // A text that shrinks to its box looks the same at any larger size until the box grows (the renderer's fitTexts).
+        const held = next.now_pt > next.was_pt && (fits === "line" || fits === true && typeof box.h === "number");
+        context.sizes?.set(nodeId, { was_pt: next.was_pt, now_pt: next.now_pt, ...(held ? { not_seen_yet: `Its words are drawn smaller until they fit their box (x ${box.x}, y ${box.y}, ${box.w} wide, ${box.h} high), so it may look the same. Make the box bigger too (set frame.w, frame.h; move it or what is next to it to make room) and compare the picture.` } : {}) });
+      }
     }
+    if (cleanText(change.align)) blocks = (blocks || asArray(asObject(found.node.props).blocks).map(asObject)).map((block) => ({ ...block, align: cleanText(change.align) }));
+    if (blocks?.length) ops.push({ op: "node.set", node_id: nodeId, prop: "props.blocks", value: blocks });
     if (change.fill !== undefined) ops.push({ op: "node.set", node_id: nodeId, prop: "style.fill", value: cleanText(change.fill) ? { type: "solid", color: cleanText(change.fill) } : null });
     if (typeof change.visible === "boolean") ops.push({ op: "node.set", node_id: nodeId, prop: "visible", value: change.visible });
     if (Number(change.height) > 0) ops.push({ op: "node.set", node_id: nodeId, prop: "frame.h", value: Number(change.height) });
-    if (!ops.length) throw new Error("style needs at least one of size_pt, weight, color, family, italic, align, fill, visible, height.");
+    if (!ops.length) throw new Error("style needs at least one of scale, size_pt, weight, color, family, italic, align, fill, visible, height.");
     return apply(ops);
   }
   if (op === "set") {
@@ -510,7 +519,7 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
     if (cleanText(change.page_id)) return apply([{ op: "page.set", page_id: cleanText(change.page_id), prop, value: change.value ?? null }]);
     return apply([{ op: "node.set", node_id: cleanText(change.node_id), prop, value: change.value ?? null }]);
   }
-  const parts = partOps(doc, change, { apply, insert, created, placement: (at) => placementOf(doc, at), flows: (placement) => Boolean(flowContainer(doc, placement)), width: (placement) => innerWidth(doc, cleanText(placement.parent_id)), find: (id) => find(doc, id), ...(context.widgets ? { widgets: context.widgets } : {}) });
+  const parts = partOps(doc, change, { apply, insert, created, placement: (at) => placementOf(doc, at), flows: (placement) => Boolean(flowContainer(doc, placement)), width: (placement) => innerWidth(doc, cleanText(placement.parent_id)), find: (id) => find(doc, id), page: (id) => asArray(doc.pages).map(asObject).find((page) => cleanText(page.id) === id) || null, ...(context.widgets ? { widgets: context.widgets } : {}) });
   if (parts) return parts;
   throw new Error(`Unknown change ${op}.`);
 }
@@ -520,17 +529,19 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
  * from their own shape, read once for every photo a change places. Throws, saying which change, when one cannot be
  * made or the result is not a valid document; the caller saves nothing then.
  */
-export async function applyLayoutChanges(orgId: string, doc: JsonObject, changes: JsonObject[], options: { widgets?: Map<string, JsonObject> } = {}) {
+export async function applyLayoutChanges(orgId: string, doc: JsonObject, changes: JsonObject[], options: { widgets?: Map<string, JsonObject>; document?: JsonObject } = {}) {
   const ops: JsonObject[] = [], created: string[] = [];
   const mediaIds = new Set(changes.flatMap((change) => [...asArray(change.media_ids).map(cleanText), ...asArray(change.node_ids).map((nodeId) => mediaOf(find(doc, cleanText(nodeId))?.node))]).filter(Boolean).slice(0, 16));
-  const context: LayoutContext = { aspects: new Map(await Promise.all([...mediaIds].map(async (mediaId) => [mediaId, await photoAspect(orgId, mediaId).catch(() => 0)] as [string, number]))), ...(options.widgets ? { widgets: options.widgets } : {}) };
+  // The theme gives a text the size it has when nothing else does.
+  const theme = changes.some((change) => cleanText(change.op) === "style" || cleanText(change.like)) ? (await resolveInstanceTheme(orgId, { document_type: asObject(doc.metadata).document_type, theme_ref: doc.theme_ref, ...options.document })).theme : {};
+  const context: LayoutContext = { theme, sizes: new Map(), aspects: new Map(await Promise.all([...mediaIds].map(async (mediaId) => [mediaId, await photoAspect(orgId, mediaId).catch(() => 0)] as [string, number]))), ...(options.widgets ? { widgets: options.widgets } : {}) };
   for (const [index, change] of changes.entries()) {
     try { ops.push(...layoutOps(doc, change, created, context)); }
     catch (error) { throw new Error(`Change ${index + 1} (${cleanText(change.op)}): ${errorMessage(error)} Nothing was saved.`); }
   }
   const validation = FMDocModel.validateDocument(doc);
   if (!validation.ok) throw new Error(`That would break the document: ${validation.errors.slice(0, 4).map((entry) => `${entry.path}: ${entry.message}`).join("; ")}. Nothing was saved.`);
-  return { ops, created };
+  return { ops, created, sizes: [...context.sizes!].map(([node_id, size]): JsonObject => ({ node_id, ...size })) };
 }
 
 /** A value typed for a path the page does not show: money in cents for *_cents, numbers for quantities, else text. */
@@ -658,7 +669,7 @@ export const LAYOUT_OPS = `- insert_text {before|after|inside, text, like?: a te
 - add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into
 - move {node_id, before|after|inside}; remove {node_id}; remove_page {page_id}
 - replace_photo {node_id, media_id}
-- style {node_id, size_pt?, weight?, color?, family?, italic?, align?, fill?, visible?, height?}
+- style {node_id, scale? (against what it is now: 1.3 is 30% bigger, 0.8 smaller; use it for "bigger" and "smaller"), size_pt? (only for a size they named), weight?, color?, family?, italic?, align?, fill?, visible?, height?}
 ${PART_OPS_GUIDE}
 ${PAGED_PART_OPS_GUIDE}
 - set {node_id|page_id, prop (props.*, style.*, frame.*, visible, bind, name), value}: any property, for what the others do not cover.
@@ -669,7 +680,7 @@ export const layoutChanges: JsonObject = { type: "array", items: { type: "object
   ...where, node_id: { type: "string" }, page_id: { type: "string" }, after_page: { type: "string" }, copy_from: { type: "string" }, name: { type: "string" },
   node_ids: { type: "array", items: { type: "string" } }, widths: { type: "array", items: { type: "number" } }, gap: { type: "number" },
   text: { type: "string" }, like: { type: "string" }, media_ids: { type: "array", items: { type: "string" } }, media_id: { type: "string" }, columns: { type: "integer" }, height: { type: "number" }, fit: { type: "string" },
-  size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
+  scale: { type: "number" }, size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
   ...partChangeProps,
   prop: { type: "string" }, value: {}
 }, required: ["op"], additionalProperties: false } };
@@ -703,7 +714,7 @@ export const documentEditingTools: AgentTool[] = [
     const wanted = asArray(args.pages).map(Number).filter((page) => page >= 1).slice(0, 4);
     const rendered = await documentPageImages(ctx.orgId, document, wanted.length ? wanted : [1, 2, 3, 4]);
     if (!rendered.images.length) return toolError(rendered.error || "The document has no pages to show.");
-    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), model_images: rendered.images.map((entry) => entry.image) };
+    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...(rendered.layoutProblems.length ? { to_fix: rendered.layoutProblems } : {}), model_images: rendered.images.map((entry) => entry.image) };
   }),
   tool("document_set_values", "Change the document's own data (paths from document_read inputs, or a line's path from lines plus .quantity, .unit_price_cents, .amount_cents, .name, .display_name, .description or .unit): a line's quantity, price or name, a measurement, any other input, shown on the page or not. Text is typed as it reads (\"$1,250.00\", \"12\"). A typed amount is stored as the line's unit price; totals are never typed: they follow the lines.", {
     document_id: documentId,
@@ -773,13 +784,13 @@ ${LAYOUT_OPS}`, {
     const doc = await workingDefinition(ctx.orgId, document);
     const changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
-    const { ops, created } = await applyLayoutChanges(ctx.orgId, doc, changes);
+    const { ops, created, sizes } = await applyLayoutChanges(ctx.orgId, doc, changes, { document });
     // A text node's new blocks replace its earlier text override, as editing it as sent does.
     const setsBlocks = new Set(ops.filter((op) => op.op === "node.set" && op.prop === "props.blocks").map((op) => cleanText(op.node_id)));
     const kept = asArray(document.overrides).map(asObject).filter((op) => !(cleanText(op.op) === "node.set" && setsBlocks.has(cleanText(op.node_id)) && cleanText(op.prop).startsWith("props.blocks")));
     const touched = [...new Set([...created, ...ops.map((op) => cleanText(op.node_id)).filter(Boolean)])];
     const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { overrides: [...kept, ...ops.map((op) => ({ ...op, source: "agent" }))], expected_revision: Number(document.revision || 0) || undefined }, ctx), { nodes: touched });
-    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_view and fix anything that looks off before you reply." };
+    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}), look: "Now look at the pages you changed with document_view and fix anything that looks off before you reply." };
   }),
   tool("document_photos", "The project's photos (media_id, caption, description, date) and the photos the document shows. look: up to 4 media ids to see the photos themselves (to choose which to put where).", {
     document_id: documentId,

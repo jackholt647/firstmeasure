@@ -10,6 +10,7 @@ import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, 
 import { can, type PlatformAuthContext } from "../../platform/auth.js";
 import { forbidden } from "../../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
+import { notBigger } from "../text-look.js";
 import { applyLayoutChanges, drawDocumentPages, find, LAYOUT_OPS, layoutChanges, outline, paragraphBlocks, photoPicture, replaceInBlocks, stylesInUse } from "../editing-assistant.js";
 import { FMDocModel } from "../schemas.js";
 import { saveTemplateEdit } from "../template-assistant.js";
@@ -113,7 +114,7 @@ async function askedFrom(run: AgentRun, args: JsonObject): Promise<Asked> {
 const openAt = (id: string) => `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${MARKETING_FOLDER_ID}&studioDocument=${encodeURIComponent(id)}`;
 const pdfAt = (orgId: string, id: string, format: string) => `/v1/documents/organizations/${encodeURIComponent(orgId)}/marketing/pieces/${encodeURIComponent(id)}/pdf?format=${format}`;
 
-async function showPiece(run: AgentRun, id: string, pages: number[] = []) {
+async function showPiece(run: AgentRun, id: string, pages: number[] = [], sizes: JsonObject[] = []) {
   const { item, piece, definition } = await readPiece(run.orgId, id), subjects = await subjectsOf(run.orgId, piece);
   const { input, paper } = await marketingPagesInput(run.orgId, definition, { subject: subjects[0]! });
   const [drawn, check] = await Promise.all([
@@ -122,8 +123,9 @@ async function showPiece(run: AgentRun, id: string, pages: number[] = []) {
   ]);
   return { piece_id: id, name: cleanText(item.name), product: marketingOf(definition).product, size: check.size, pages: check.pages, people: check.people, open: openAt(id), ...(check.warnings.length ? { warnings: check.warnings.map((warning) => warning.text) } : {}),
     ...(piece.photos && photoSlots(definition).length ? { photos: Object.fromEntries(photoSlots(definition).map((slot) => [slot.key, piece.photos[slot.key]?.media_id || "ours"])) } : {}),
-    ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
+    ...toFix(drawn, sizes), model_images: drawn.images.map((entry) => entry.image) };
 }
+const toFix = (drawn: Awaited<ReturnType<typeof drawDocumentPages>>, sizes: JsonObject[]) => { const found = [...notBigger(sizes, drawn.shrunk), ...(drawn.layoutProblems || [])]; return found.length ? { to_fix: found } : {}; };
 
 const fieldsIn = (text: string) => [...new Set([...text.matchAll(/\{\{\s*([a-z_]+(?:\.[a-z_]+)+)/gi)].map((match) => match[1]!))];
 /** A line shown only when its value is there goes by the value it now has: a phone line given a person's number no longer waits for the company's. */
@@ -155,10 +157,10 @@ export function editText(definition: JsonObject, edits: JsonObject[]): string | 
   return null;
 }
 /** A design as it is being edited, drawn with the company in it and somebody made up. */
-async function drawDesign(run: AgentRun, definition: JsonObject, name: string) {
+async function drawDesign(run: AgentRun, definition: JsonObject, name: string, sizes: JsonObject[] = []) {
   const { input, paper } = await marketingPagesInput(run.orgId, definition, { subject: sampleSubject(definition) });
   const drawn = await drawDocumentPages(input, paper as Parameters<typeof drawDocumentPages>[1], name, { pages: [1, 2] });
-  return { ...(drawn.layoutProblems?.length ? { to_fix: drawn.layoutProblems } : {}), model_images: drawn.images.map((entry) => entry.image) };
+  return { ...toFix(drawn, sizes), model_images: drawn.images.map((entry) => entry.image) };
 }
 
 
@@ -352,18 +354,18 @@ It is printed and handed to strangers: no customer name, street address, price o
       if (cleanText(editing.template.document_type) !== "marketing") return toolError(`${designId} is not a marketing design.`);
       const wrong = editText(draft, asArray(args.text).map(asObject).slice(0, 40));
       if (wrong) return toolError(wrong);
-      const moves = asArray(args.layout).map(asObject).slice(0, 40), added = moves.length ? (await applyLayoutChanges(run.orgId, draft, moves)).created : [];
+      const moves = asArray(args.layout).map(asObject).slice(0, 40), { created: added, sizes } = moves.length ? await applyLayoutChanges(run.orgId, draft, moves) : { created: [], sizes: [] };
       await saveTemplateEdit(run, designId, draft, editing.revision, "Edited a marketing design.");
-      return { ok: true, design: designId, published: false, ...(added.length ? { new_ids: added } : {}), open: `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${MARKETING_FOLDER_ID}`, ...await drawDesign(run, draft, cleanText(editing.template.name)) };
+      return { ok: true, design: designId, published: false, ...(added.length ? { new_ids: added } : {}), open: `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${MARKETING_FOLDER_ID}`, ...await drawDesign(run, draft, cleanText(editing.template.name), sizes) };
     }
     const id = await pieceArg(run, cleanText(args.piece)), open = await readPiece(run.orgId, id), { item, definition: stored } = open, definition = FMDocModel.deepClone(stored) as JsonObject;
     const problem = editText(definition, asArray(args.text).map(asObject).slice(0, 40));
     if (problem) return toolError(problem);
-    const changes = asArray(args.layout).map(asObject).slice(0, 40), created = changes.length ? (await applyLayoutChanges(run.orgId, definition, changes)).created : [];
+    const changes = asArray(args.layout).map(asObject).slice(0, 40), { created, sizes } = changes.length ? await applyLayoutChanges(run.orgId, definition, changes) : { created: [], sizes: [] };
     await savePiece(run, id, pieceState(open), definition, Number(item.revision) || 0);
     noteChange(run, "Edited a marketing piece.");
     const check = await checkPiece(run.orgId, id);
-    return { ok: true, ...(created.length ? { new_ids: created } : {}), ...(check.private_words.length ? { take_out: check.private_words, why: "This is public and these are the customer's. It cannot be printed until they are gone." } : {}), ...await showPiece(run, id) };
+    return { ok: true, ...(created.length ? { new_ids: created } : {}), ...(check.private_words.length ? { take_out: check.private_words, why: "This is public and these are the customer's. It cannot be printed until they are gone." } : {}), ...await showPiece(run, id, [], sizes) };
   }),
   tool("marketing_print", "A piece's PDF to print: format trim (exact size), bleed (what most print shops ask for; the default) or marks (bleed and crop marks). Gives the link, its exact size and any photo that is too small. Refused while a photo is not confirmed or something of the customer's is on it.", { piece: pieceProp, format: { type: "string", enum: [...PRINT_FORMATS] }, photo_permission: choices.photo_permission }, ["piece"], true, async (run, args) => {
     const id = await pieceArg(run, cleanText(args.piece)), format = (PRINT_FORMATS.includes(args.format as PrintFormat) ? args.format : "bleed") as PrintFormat, permission = await permissionFrom(run, args);

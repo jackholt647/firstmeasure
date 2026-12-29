@@ -15,6 +15,7 @@ export type LayoutHost = {
   flows(placement: Placement): boolean;
   width(placement: Placement): number;
   find(id: string): { node: JsonObject; parent: JsonObject | null; page: JsonObject | null; index: number } | null;
+  page?(id: string): JsonObject | null;
   created: string[];
   /** The widgets this surface may hold, by id, with their defaults; none: they are placed another way. */
   widgets?: Map<string, JsonObject>;
@@ -25,11 +26,20 @@ const number = (value: unknown, fallback: number, min: number, max: number) => N
 const solid = (color: unknown) => cleanText(color) && !/^(none|transparent)$/i.test(cleanText(color)) ? { type: "solid", color: cleanText(color) } : null;
 const has = (change: JsonObject, key: string) => change[key] !== undefined && change[key] !== null;
 
+/** The left edge most of a page's items share: where something new lines up when nobody says where. */
+function leftEdge(host: LayoutHost, placement: Placement) {
+  const siblings = placement.page_id ? asArray(host.page?.(placement.page_id)?.children) : [], edges = new Map<number, number>();
+  for (const node of siblings.map(asObject)) {
+    const frame = asObject(node.frame), x = Math.round(Number(frame.x));
+    if (cleanText(frame.layout) !== "flow" && x > 4 && cleanText(node.type) === "text") edges.set(x, (edges.get(x) || 0) + 1);
+  }
+  return [...edges].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 48;
+}
 /** Where a new node goes on the page: laid out by its container, or at x, y on a page that is not. */
 function framed(host: LayoutHost, change: JsonObject, placement: Placement, size: { w: number; h: number | "auto" }) {
   if (host.flows(placement)) return { frame: flowFrame(size.h, has(change, "width") ? size.w : 0), anchor: "flow" };
   // It lies where it is put, and still lays out what is in it.
-  return { frame: { ...flowFrame(size.h, size.w), x: number(change.x, 48, -4000, 8000), y: number(change.y, 80, -4000, 20000), z: number(change.z, 1, -99, 999) }, anchor: undefined };
+  return { frame: { ...flowFrame(size.h, size.w), x: number(change.x, leftEdge(host, placement), -4000, 8000), y: number(change.y, 80, -4000, 20000), z: number(change.z, 1, -99, 999) }, anchor: undefined };
 }
 function put(host: LayoutHost, change: JsonObject, node: JsonObject, size: { w: number; h: number | "auto" }, placement = host.placement(change)) {
   const { frame, anchor } = framed(host, change, placement, size);

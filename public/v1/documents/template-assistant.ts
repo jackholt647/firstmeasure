@@ -187,8 +187,8 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     const definition = FMDocModel.deepClone(stored);
     const changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
-    const { created } = await applyLayoutChanges(run.orgId, definition, changes);
-    return { ...(await saveTemplateEdit(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
+    const { created, sizes } = await applyLayoutChanges(run.orgId, definition, changes);
+    return { ...(await saveTemplateEdit(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
   }),
   tool("document_template_themes", "List the themes (document styles) a template can be drawn in: the company default, which new documents follow when no theme is chosen for the template, and each theme; with the one this template has now.", { template: templateProp }, [], false, async (run, args) => {
     const { definition, default_theme_id: standard } = await readTemplateForEditing(run.orgId, await templateArg(run, args));

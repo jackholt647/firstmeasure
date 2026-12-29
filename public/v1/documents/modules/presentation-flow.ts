@@ -192,8 +192,8 @@ A slide has a fixed size and its elements are placed on it: put new text with in
     if (wrong) return toolError(wrong);
     const touched = [...edits.map((edit) => cleanText(edit.node_id)), ...changes.flatMap((change) => [change.node_id, change.before, change.after, change.inside, ...asArray(change.node_ids)].map(cleanText))].filter(Boolean);
     const slides = [...new Set(touched.map((id) => pagesOf(open.layout).some((page) => cleanText(page.id) === id) ? id : pageOf(open.layout, id)).filter(Boolean))];
-    const created = changes.length ? (await applyLayoutChanges(run.orgId, layout, changes)).created : [];
-    return saved(run, ctx, open, layout, slides, "Edited a presentation.", created.length ? { new_ids: created } : {});
+    const { created, sizes } = changes.length ? await applyLayoutChanges(run.orgId, layout, changes) : { created: [], sizes: [] };
+    return saved(run, ctx, open, layout, slides, "Edited a presentation.", { ...(created.length ? { new_ids: created } : {}), ...(sizes.length ? { text_sizes: sizes } : {}) });
   }),
   tool("presentation_slides", `Add, copy, move, remove or set up slides, all in one call, in order. changes, each with do:
 - copy { slide, after?, name? }: how a new slide is made when the others have a look of their own (a band, a logo, a background): copy the one closest to it and change its words with presentation_edit. Its id is in new_slides.

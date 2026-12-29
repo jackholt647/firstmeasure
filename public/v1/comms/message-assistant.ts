@@ -111,7 +111,9 @@ export const messageTools: AgentTool[] = [
       if (open.max && (given.text?.length || 0) > open.max) return toolError(`That is ${given.text!.length} characters; this message holds ${open.max}.`);
       await put(run, open, given);
       noteChange(run, "Changed the message.");
-      return { ok: true, saved: false, ...(given.text && open.channel === "sms" ? { characters: given.text.length } : {}), note: "It is in the editor now. The person saves or sends it there." };
+      return { ok: true, saved: false, ...(given.text && open.channel === "sms" ? { characters: given.text.length } : {}), note: "It is in the editor now. The person saves or sends it there.",
+        // The new wording is the last thing read before the reply, and the reply follows its language unless this comes after it.
+        ...(cleanText(run.scratch.userMessage) ? { reply_in: `the language of what they wrote to you: "${cleanText(run.scratch.userMessage).slice(0, 80)}". The message's own language does not matter for your reply.` } : {}) };
     }),
     gate: (run: AgentRun) => !inWorkspace(run) && !openMessage(run) ? "message_write is for a message open in the message editor. A saved text or email is message_template_save." : run.settings.allow_actions === false || run.scratch.actionsAllowed === false ? "Assistant actions are disabled." : true
   },

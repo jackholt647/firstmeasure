@@ -108,3 +108,45 @@ test("the assistant reads a long text whole", () => {
   const long = "This agreement covers the roof and the gutters. ".repeat(30).trim(), doc = documentWith([heading, { ...heading, id: "terms", props: { blocks: [{ id: "b9", type: "paragraph", runs: [{ text: long }] }] } }]);
   assert.ok(JSON.stringify(outline(doc, doc)).includes(long));
 });
+
+test("bigger is against the size it has now, wherever that size is written", async () => {
+  const { drawnSizes } = await import("../documents/text-look.js");
+  await (await import("../platform/storage.js")).createOrganization({ id: "org_parts", name: "Parts Roofing" });
+  await (await import("../documents/library-copies.js")).ensureDefaultDocumentAssets("org_parts");
+  const text = (id: string, block: JsonObject, style: JsonObject = {}) => ({ ...heading, id, style, props: { blocks: [{ id: `${id}_b`, type: "paragraph", ...block }] } });
+  const doc = documentWith([
+    text("on_words", { runs: [{ text: "Pardon ", size_pt: 40, weight: 900 }, { text: "our dust", size_pt: 20, color: "#d92d20" }] }),
+    text("on_text", { runs: [{ text: "Plain" }] }, { font: { size_pt: 12 } }),
+    text("in_theme", { style_ref: "h1", runs: [{ text: "Your project proposal" }] })
+  ]);
+  const theme = (await (await import("../documents/service.js")).resolveInstanceTheme("org_parts", { document_type: "generic" })).theme;
+  const node = (id: string) => all(doc).find((entry) => entry.id === id)!, size = (id: string) => drawnSizes(node(id), doc, theme).largest, before = size("in_theme");
+  const { sizes } = await applyLayoutChanges("org_parts", doc, ["on_words", "on_text", "in_theme"].map((node_id) => ({ op: "style", node_id, scale: 1.25 })));
+  assert.deepEqual(sizes.map((entry) => [entry.node_id, entry.was_pt, entry.now_pt]), [["on_words", 40, 50], ["on_text", 12, 15], ["in_theme", before, Math.round(before * 1.25 * 2) / 2]]);
+  assert.ok(before > 12, `the theme's heading size is known (${before})`);
+  const boxes = await draw(doc, "bigger");
+  assert.ok(boxes.get("on_words")!.text.includes("Pardon"));
+  const runs = asArray(asObject(asArray(asObject(node("on_words").props).blocks)[0]).runs).map(asObject);
+  assert.deepEqual(runs.map((run) => [run.size_pt ?? "text", run.weight ?? null, run.color ?? null]), [["text", 900, null], [25, null, "#d92d20"]], "the smaller words keep their proportion and every other look");
+  await applyLayoutChanges("org_parts", doc, [{ op: "style", node_id: "on_words", size_pt: 30, color: "#101828" }]);
+  assert.equal(size("on_words"), 30);
+  assert.deepEqual(asArray(asObject(asArray(asObject(node("on_words").props).blocks)[0]).runs).map((run) => asObject(run).color ?? null), [null, null], "a color for the whole text is on all of it");
+});
+
+test("the pictures say in words when two texts run into each other", async () => {
+  const { drawDocumentPages } = await import("../documents/editing-assistant.js");
+  const at = (id: string, text: string, x: number, y: number) => ({ ...heading, id, anchor: "page", frame: { x, y, w: 200, h: 20, rotation: 0, z: 0 }, props: { blocks: [{ id: `${id}_b`, type: "paragraph", runs: [{ text, size_pt: 14 }] }] } });
+  const drawn = async (second: number) => { const doc = documentWith([]); asObject(asArray(doc.pages)[0]).children = [at("a", "ridgeroofing.example", 40, 40), at("b", "Licensed and insured", second, 44)]; return (await drawDocumentPages({ resolved_definition: doc, theme: {}, themeContext: {}, widgetData: {}, scope: {} } as any, FMDocModel.documentPaper(doc, {}), "x", {})).layoutProblems; };
+  assert.deepEqual(await drawn(120), ['"ridgeroofing.example" and "Licensed and insured" run into each other.']);
+  assert.deepEqual(await drawn(300), []);
+});
+
+test("a text that shrinks to its box says its box must grow too, and something new lines up with the page's own edge", async () => {
+  const doc = documentWith([]), page = asObject(asArray(doc.pages)[0]);
+  const at = (id: string, x: number, y: number, props: JsonObject = {}) => ({ ...heading, id, anchor: "page", frame: { x, y, w: 200, h: 40, rotation: 0, z: 0 }, props: { blocks: [{ id: `${id}_b`, type: "paragraph", runs: [{ text: id }] }], ...props } });
+  page.children = [at("headline", 21, 40, { auto_fit: true }), at("phone", 21, 200), at("site", 90, 260)];
+  const { sizes, created } = await applyLayoutChanges("org_parts", doc, [{ op: "style", node_id: "headline", scale: 1.3 }, { op: "style", node_id: "phone", scale: 1.3 }, { op: "insert_qr", inside: page.id, y: 300, width: 72 }]);
+  assert.match(String(sizes[0].not_seen_yet), /box/);
+  assert.equal(sizes[1].not_seen_yet, undefined);
+  assert.equal(asObject(all(doc).find((node) => node.id === created[0])!.frame).x, 21);
+});
