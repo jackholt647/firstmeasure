@@ -50,14 +50,14 @@
       if (id === 'new') { ui.menu(anchor || button(id), { align:'end', items:newItems(now), onSelect:(item) => now.openNew(item.id) }); return; }
       if (id === 'settings') { openSettings(); return; }
       await core.load('record.js');
-      core.record.openScreen(now, id, { label:BUTTONS[id].label(), icon:BUTTONS[id].icon, params:id === 'export' ? { of:now } : {} });
+      core.record.openScreen(now, id, { label:BUTTONS[id].label(), icon:BUTTONS[id].icon, width:id === 'export' ? 600 : 480, params:id === 'export' ? { of:now } : {} });
     }
     function openSettings(){
       if (settings || !allows('settings', context)) return;
       let screen = null;
       const opened = window.AppChrome?.settingsModal?.({ id:'finance-settings', title:BUTTONS.settings.label(), icon:'fa-gear', animated:true,
         onClose(){ if (settings === opened) settings = null; button('settings')?.focus({ preventScroll:true }); },
-        render(body){ screen = core.mountView('settings', body, context, { scope }); return { destroy:() => screen.destroy() }; } }) || null;
+        render(body, _tab, modal){ screen = core.mountView('settings', body, context, { scope, params:{ close:modal.close } }); return { destroy:() => screen.destroy() }; } }) || null;
       settings = opened;
     }
     const model = () => ({ finance:{ attention, has, press, button } });

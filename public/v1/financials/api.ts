@@ -3,6 +3,7 @@ import { ZodError, z } from "zod";
 
 import { hasPermission, requirePlatformAuth } from "../platform/auth.js";
 import { badRequest, PlatformError } from "../platform/errors.js";
+import { registerCompanySettings } from "./company_settings.js";
 import { cashFlowFinancials, projectFinancials, type FinancialReadOptions } from "./read_model.js";
 
 const querySchema = z.object({
@@ -88,6 +89,8 @@ export const registerFinancialsApi: FastifyPluginAsync = async (app) => {
     reply.code(500);
     return reply.send({ ok: false, error: "internal_error", message: "An unexpected financial reporting error occurred." });
   });
+
+  registerCompanySettings(app);
 
   app.get("/", async () => ({
     ok: true,

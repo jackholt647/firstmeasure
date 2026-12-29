@@ -16,9 +16,9 @@
  *     context(ctx)                         more for every screen's ctx
  *   })
  *
- * A screen: core.defineView(id, { mount(host, ctx) }) returning { destroy(), setActive?, refresh?, show?, serialize?, context? }.
+ * A screen: core.defineView(id, { mount(host, ctx) }) returning { destroy(), setActive?, refresh?, show?, serialize?, context?, question? }.
  * ctx: orgId, scope (what narrows the data: { project_id, branch_id }), params, data, can(action), perform(work, options),
- * area(), panel(options), go(next, how), routed, setScope(next), changed().
+ * area(), panel(options), go(next, how), routed, screen, setScope(next), changed().
  */
 (function(root){
   'use strict';
@@ -133,9 +133,55 @@
 
   // ---- Markup every screen shares --------------------------------------------------------------------------
 
+  /*
+   * Pages over each other in one area: opening something slides it in from the right over what it came from, Back slides
+   * it out again. What it came from stays as it was (scroll, focus). `host` needs a height; each page scrolls itself.
+   *   const pages = ui.slides(host);
+   *   pages.first                         the page at the bottom
+   *   pages.push((el) => {...})           draws the next page; may return a function that runs when it is gone
+   *   pages.back(), pages.depth(), pages.top(), pages.destroy()
+   */
+  function slides(host){
+    host.classList.add('fms-slides');
+    const stack = [];
+    const make = () => { const el = document.createElement('div'); el.className = 'fms-slide'; el.tabIndex = -1; host.appendChild(el); return el; };
+    const under = (el, on) => { el.classList.toggle('under', on); el.inert = on; };
+    stack.push({ el:make() });
+    return {
+      first:stack[0].el, depth:() => stack.length - 1, top:() => stack.at(-1).el,
+      push(draw){
+        const below = stack.at(-1), el = make(), entry = { el, opener:document.activeElement, gone:null };
+        el.classList.add('coming');
+        stack.push(entry);
+        entry.gone = draw(el) || null;
+        void el.offsetWidth;
+        el.classList.remove('coming');
+        under(below.el, true);
+        // Keys (Escape, Tab) go to the page now shown.
+        if (!el.contains(document.activeElement)) el.focus({ preventScroll:true });
+        return el;
+      },
+      back(){
+        if (stack.length < 2) return false;
+        const entry = stack.pop();
+        under(stack.at(-1).el, false);
+        entry.el.inert = true;
+        entry.el.classList.add('going');
+        let done = false;
+        const finish = () => { if (done) return; done = true; try { entry.gone?.(); } finally { entry.el.remove(); } };
+        entry.el.addEventListener('transitionend', (event) => { if (event.target === entry.el) finish(); });
+        setTimeout(finish, 400);
+        // What opened it may have been drawn again meanwhile: then the page itself takes the focus.
+        (entry.opener?.isConnected ? entry.opener : stack.at(-1).el).focus?.({ preventScroll:true });
+        return true;
+      },
+      destroy(){ while (stack.length) stack.pop().gone?.(); host.replaceChildren(); }
+    };
+  }
+
   const icon = (name) => (name ? `<i class="fas ${esc(name)}" aria-hidden="true"></i>` : '');
   const ui = {
-    icon,
+    icon, slides,
     /** tone: '' | primary | quiet | danger | warn. In a tight place the words leave and the icon stays (`collapse`). */
     button({ label, icon:name = '', tone = '', attrs = '', tooltip = '', collapse = false, count = 0, disabled = false }){
       return `<button type="button" class="fms-btn${tone ? ` ${esc(tone)}` : ''}${collapse ? ' collapse' : ''}" aria-label="${esc(label)}" ${attrs}${disabled ? ' disabled' : ''}${tip(tooltip || (collapse ? label : ''))}>${icon(name)}<span>${esc(label)}</span>${count ? `<b class="fms-count">${esc(count)}</b>` : ''}</button>`;
@@ -360,6 +406,8 @@
         area:() => options.area?.() || el,
         go:(next, how) => options.go?.(next, how),
         routed:!!options.go,
+        /** What this screen shows, for another one about it (Export): its name, its question to the server and its words. */
+        screen:{ id, question:() => inner?.question?.() || null, context:() => obj(inner?.context?.()) },
         setScope(next){
           if (scopeKey({ ...scope, ...next }) === scopeKey(scope)) return;
           root.FirstMateSidePanel?.of(el)?.close('host');

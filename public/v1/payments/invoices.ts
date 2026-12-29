@@ -18,6 +18,7 @@ import { voidDocumentInstance } from "../documents/service.js";
 import { readDocumentInstance, saveDocumentInstance } from "../documents/storage.js";
 import { readDefaultDocumentThemeId } from "../documents/settings.js";
 import { emitWorkEvent } from "../work/engine.js";
+import { takeInvoiceNumber } from "./invoice_numbers.js";
 import {
   deriveInvoiceStatus,
   deriveObligationStatus,
@@ -105,6 +106,10 @@ export async function getInvoicePaymentSettings(orgId: string, branchIdValue = "
     surcharge_enabled: paymentSettings.surcharge_enabled === true,
     // Shown next to the Pay button on every online checkout (empty: a default notice).
     refund_policy: cleanText(paymentSettings.refund_policy).slice(0, 2000),
+    // Printed on every new invoice that has no note of its own.
+    note: cleanText(paymentSettings.invoice_note).slice(0, 2000),
+    // What a project without a percent of its own holds back.
+    retainage_percent: Math.min(99, Math.max(0, Number(paymentSettings.retainage_percent) || 0)),
     surcharge_mode: cleanText(paymentSettings.surcharge_mode) === "card_only" || !cleanText(paymentSettings.surcharge_mode)
       ? "card_only"
       : cleanText(paymentSettings.surcharge_mode)
@@ -473,7 +478,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   const data = {
     schema_version: PAYMENT_INVOICE_SCHEMA_VERSION,
     id,
-    invoice_number: invoiceNumber(id, issueDate),
+    invoice_number: await takeInvoiceNumber(orgId, branchId) || invoiceNumber(id, issueDate),
     organization_id: orgId,
     branch_id: branchId,
     project_id: projectId,
@@ -500,7 +505,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
     render_paid_in_full: typeof input.render_paid_in_full === "boolean"
       ? input.render_paid_in_full
       : obligations.length > 0 && supplementalReceivableCents === 0 && obligations.every((obligation) => deriveObligationStatus(obligation) === "paid"),
-    notes: cleanText(input.notes),
+    notes: input.notes === undefined ? paymentSettings.note : cleanText(input.notes),
     email_deliveries: [],
     ...(options.batch ? { batch: options.batch } : {}),
     created_by_user_id: ctx.userId,

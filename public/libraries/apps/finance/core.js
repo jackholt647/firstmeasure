@@ -34,6 +34,7 @@
     'new.expense':{ all:[WRITE], operation:'payments.expense.create' },
     'new.receipt':{ all:[WRITE], operation:'payments.receipt.upload' },
     'new.statement':{ all:[WRITE], operation:'financials.statement.send' },
+    'retainage.release':{ all:[WRITE], operation:'payments.retainage.release' },
     // On a record
     'record.edit':{ all:[WRITE], operation:'financials.record.update' },
     'record.send':{ all:[WRITE], operation:'payments.invoice.send' },
@@ -164,6 +165,10 @@
   const parts = new Map(), forms = new Map();
   const definePart = (type, part) => parts.set(type, part);
   const defineForm = (id, form) => forms.set(id, form);
+  /** A read only some parts and forms need: `read({ orgId, args })`, watched and asked by name like the others. */
+  const defineResource = (name, read) => { RESOURCES[name] = read; };
+  /** A shared library one form needs, loaded when it is first opened: core.library('payment-intake/payment-intake.js'). */
+  const library = (path) => core.loadFile(new URL(`../../${path}`, SRC).href);
   const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', pay_bill:'forms-out.js' };
   async function partOf(type){ if (!parts.has(type)) await core.load(TYPES[type]?.file === 'out' ? 'records-out.js' : 'records-in.js'); return parts.get(type) || null; }
   async function formOf(id){ if (!forms.has(id) && FORM_FILES[id]) await core.load(FORM_FILES[id]); return forms.get(id) || null; }
@@ -203,7 +208,7 @@
   Object.assign(core, S, {
     t:core.t, store:core.store, perform:core.perform, REV,
     ACTIONS, TYPES, STATES, queryName, typeOf, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, partOf, formOf, showRecord, showForm, changed, create:undefined
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, changed, create:undefined
   });
   window.FirstMateFinance = core;
 })();
