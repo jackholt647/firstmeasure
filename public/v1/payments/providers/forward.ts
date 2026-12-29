@@ -490,7 +490,8 @@ function orderDetailsBody(value: unknown): JsonObject | undefined {
   if (cleanText(details.card_not_present_type)) body.card_not_present_type = cleanText(details.card_not_present_type);
   if (cleanText(details.initiated_by)) body.initiated_by = cleanText(details.initiated_by);
   if (typeof details.is_scheduled_payment === "boolean") body.is_scheduled_payment = details.is_scheduled_payment;
-  if (cleanText(details.invoice_id)) body.invoice_id = cleanText(details.invoice_id).slice(0, 100);
+  // Forward refuses a longer one with the whole payment; the end of our ids is the part that differs.
+  if (cleanText(details.invoice_id)) body.invoice_id = cleanText(details.invoice_id).slice(-36);
   if (cleanText(details.description)) body.description = cleanText(details.description).slice(0, 255);
   if (cleanText(details.po_number)) body.po_number = cleanText(details.po_number).slice(0, 100);
   if (details.tax_amount !== undefined && Number.isFinite(Number(details.tax_amount))) body.tax_amount = Math.max(0, cents(details.tax_amount));

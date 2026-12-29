@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "material_order",
+  "revision": 1,
+  "sha256": "247386b450a72ee258e8e3ac8880f3cbba0a23f007a4b40e03a1f6a98f0547e2",
+  "title": "Materials",
+  "updated_at": "2026-12-29T03:59:28.901Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Materials",
+    "resource_type": "material",
+    "order": 10
+  }
+}

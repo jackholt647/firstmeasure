@@ -1,3 +1,5 @@
+import { libraryEntries } from "../config-library/library.js";
+import { EXPENSE_CATEGORY, type ExpenseCategoryDefault } from "../config-library/kinds/expense_category.js";
 import { createHash, randomBytes } from "node:crypto";
 
 import type { PlatformAuthContext } from "../platform/auth.js";
@@ -394,29 +396,28 @@ function scopeResourceListDisplayOrder(lists: JsonObject[]) {
 }
 
 /**
- * Expense categories (GP-108) are the Money tab's payable kinds: the built-in four, renamed or hidden in the
+ * Expense categories (GP-108) are what a cost is filed under: the built-in ones, renamed or hidden in the
  * branch module `money_settings`, and the organization's own. A receipt can be filed under one as
  * `expense_category:<id>`, beside or instead of the project's projected expense lists, so a project with no
  * lists still has somewhere to put its receipts. A category projects nothing; what is filed under it is actual.
  */
 export const EXPENSE_CATEGORY_TARGET_PREFIX = "expense_category:";
-export const BUILT_IN_EXPENSE_CATEGORIES: Record<string, { label: string; resource_type: string }> = {
-  labor: { label: "Labor", resource_type: "labor" },
-  material_order: { label: "Materials", resource_type: "material" },
-  reimbursement: { label: "Reimbursement", resource_type: "other" },
-  other: { label: "Other", resource_type: "other" }
-};
+/** What every company starts with: the config library's `expense_category` entries, by id in their order. */
+export function builtInExpenseCategories(): Record<string, { label: string; resource_type: string }> {
+  return Object.fromEntries(libraryEntries<ExpenseCategoryDefault>(EXPENSE_CATEGORY).sort((a, b) => (a.data.order ?? 100) - (b.data.order ?? 100) || a.id.localeCompare(b.id))
+    .map(({ id, data }) => [id, { label: data.label, resource_type: data.resource_type }]));
+}
 
 /** The organization's expense categories in its own order, then the built-in ones it has not saved. */
 export function moneyExpenseCategories(settings: unknown): ExpenseCategory[] {
-  const saved = asArray(asObject(settings).expense_categories).map(asObject);
+  const saved = asArray(asObject(settings).expense_categories).map(asObject), builtIns = builtInExpenseCategories();
   const list: ExpenseCategory[] = [];
   for (const entry of saved) {
     const id = cleanText(entry.id);
     if (!id || list.some((item) => item.id === id)) continue;
-    list.push({ id, label: cleanText(entry.label) || BUILT_IN_EXPENSE_CATEGORIES[id]?.label || id, hidden: entry.hidden === true, built_in: id in BUILT_IN_EXPENSE_CATEGORIES });
+    list.push({ id, label: cleanText(entry.label) || builtIns[id]?.label || id, hidden: entry.hidden === true, built_in: id in builtIns });
   }
-  for (const [id, builtIn] of Object.entries(BUILT_IN_EXPENSE_CATEGORIES)) {
+  for (const [id, builtIn] of Object.entries(builtIns)) {
     if (!list.some((item) => item.id === id)) list.push({ id, label: builtIn.label, hidden: false, built_in: true });
   }
   return list;
@@ -436,7 +437,7 @@ function expenseCategoryTarget(category: ExpenseCategory, displayOrder: number):
     source_id: category.id,
     category_id: category.id,
     title: category.label,
-    resource_type: BUILT_IN_EXPENSE_CATEGORIES[category.id]?.resource_type || "other",
+    resource_type: builtInExpenseCategories()[category.id]?.resource_type || "other",
     color: "#667085",
     projected_cents: 0,
     actual_override_cents: null,
@@ -459,9 +460,9 @@ function expenseCategoryTargets(categories: ExpenseCategory[], receipts: JsonObj
       known.add(key);
       targets.push(expenseCategoryTarget({
         id,
-        label: cleanText(asObject(snapshots.get(key)).title) || BUILT_IN_EXPENSE_CATEGORIES[id]?.label || id,
+        label: cleanText(asObject(snapshots.get(key)).title) || builtInExpenseCategories()[id]?.label || id,
         hidden: true,
-        built_in: id in BUILT_IN_EXPENSE_CATEGORIES
+        built_in: id in builtInExpenseCategories()
       }, firstDisplayOrder + targets.length));
     }
   }

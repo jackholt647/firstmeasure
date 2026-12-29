@@ -1,10 +1,10 @@
 {
   "kind": "collection_view",
   "id": "finance.jobs.closed",
-  "revision": 1,
-  "sha256": "bb7dd7ffdfc127303ecd769618c2fe3b6b7eafefb43934094f93ddddfad144d5",
+  "revision": 2,
+  "sha256": "19291fce813191effefc3d13dd12fe08d9199545cc9bbf0658be4a4a9b3675cc",
   "title": "Finished",
-  "updated_at": "2026-12-29T01:56:00.889Z",
+  "updated_at": "2026-12-29T05:01:48.023Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "title": "Finished",
@@ -22,23 +22,23 @@
       },
       {
         "id": "state",
-        "priority": 3
+        "priority": 6
       },
       {
         "id": "contract",
-        "priority": 3
-      },
-      {
-        "id": "collected",
         "priority": 2
       },
       {
+        "id": "collected",
+        "priority": 3
+      },
+      {
         "id": "owed",
-        "priority": 1
+        "priority": 4
       },
       {
         "id": "cost",
-        "priority": 4
+        "priority": 1
       },
       {
         "id": "profit",
@@ -46,7 +46,7 @@
       },
       {
         "id": "margin",
-        "priority": 2
+        "priority": 5
       }
     ],
     "sort": {

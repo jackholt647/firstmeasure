@@ -303,9 +303,10 @@ export async function homeownerAutopay(orgId: string, projectId: string, now = n
   const record = await readAutopayRecord(orgId, projectId);
   if (!record || !homeownerMade(record)) return null;
   const { state, starts_at } = await financingStart(orgId, record);
+  const on = await isCapabilityEnabled(orgId, "financing.portal").catch(() => false);
   return {
     record_id: cleanText(asObject(record.waits_for).id),
-    status: cleanText(record.status) === "paused" ? "paused" : state === "check" ? "check" : starts_at && Date.parse(starts_at) <= now.getTime() ? "active" : "waiting",
+    status: cleanText(record.status) === "paused" ? "paused" : !on ? "off" : state === "check" ? "check" : starts_at && Date.parse(starts_at) <= now.getTime() ? "active" : "waiting",
     method_label: cleanText(record.method_label), limit_cents: cents(record.limit_cents), charged_cents: cents(record.charged_cents),
     days: cents(asObject(record.waits_for).days), starts_at, authorized_at: cleanText(asObject(record.authorization).at)
   };

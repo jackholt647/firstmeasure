@@ -7,7 +7,7 @@ import { called, openApp, panel, row, shoot, withBrowser } from './helpers/finan
 const rail = (page) => page.locator('.fms-view-profit');
 const sum = (page) => rail(page).locator('.fmf-profit-sum').innerText();
 const words = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ').trim();
-const last = (page) => page.evaluate(() => routes.at(-1));
+const last = (page) => page.evaluate(() => routes.at(-1) || {});
 const drop = (page, name, type) => page.evaluate(([file, kind]) => {
   const data = new DataTransfer(), on = document.querySelector('.fms-view-profit');
   data.items.add(new File(['x'], file, { type:kind }));
@@ -36,12 +36,23 @@ test('expected profit and profit to date are two figures with two names, one sho
 test('each figure opens the records behind it, and what is due next is one press', () => withBrowser(async (browser) => {
   const { page, errors, close } = await openApp(browser, { app:'project' });
   await row(page, 'bill:bill_1').waitFor();
+  await rail(page).getByRole('button', { name:/^To invoice/ }).click();
+  await panel(page).locator('[data-dg-row="scheduled:sch_maple_2"]').waitFor();
   await rail(page).getByRole('button', { name:/^Owed/ }).click();
-  await row(page, 'bill:bill_1').waitFor({ state:'detached' });
-  assert.equal((await last(page)).financeList, 'in');
+  await panel(page).locator('[data-dg-row="invoice:inv_1042"]').waitFor();
+  assert.equal(await panel(page).locator('[data-dg-row]').count(), 1, 'what is still open, not what was paid');
+  assert.match(await panel(page).innerText(), /Deposit[\s\S]*\$8,420\.00/);
+  await row(page, 'bill:bill_1').waitFor();
+  await shoot(page, 'profit-owed');
+  await panel(page).locator('[data-dg-row="invoice:inv_1042"]').click();
+  assert.equal((await last(page)).financeRecord, 'invoice:inv_1042');
+  await panel(page).locator('[data-sp-close]').click();
+  await panel(page).waitFor({ state:'detached' });
+  // A cost that is one record is that record; one that is several is their list.
   await rail(page).getByRole('button', { name:/^Other/ }).click();
-  await row(page, 'expense:exp_1').waitFor();
-  assert.equal((await last(page)).financeList, 'out');
+  await page.waitForFunction(() => routes.at(-1).financeRecord === 'expense:exp_1');
+  await rail(page).getByRole('button', { name:/^Materials/ }).click();
+  await panel(page).locator('[data-dg-row="bill:bill_1"]').waitFor();
 
   await rail(page).locator('[data-next]').click();
   await panel(page).getByText('Work start').first().waitFor();
@@ -50,7 +61,8 @@ test('each figure opens the records behind it, and what is due next is one press
   await panel(page).waitFor({ state:'detached' });
   assert.equal(await words(rail(page).locator('[data-next-act]')), 'Invoice');
 
-  await rail(page).getByRole('button', { name:/^Materials/ }).click();
+  // Nothing was billed for labor yet: it is planned in Operations.
+  await rail(page).getByRole('button', { name:/^Labor/ }).click();
   assert.equal((await last(page)).projectTab, 'materials');
   assert.deepEqual(errors, []);
   await close();
@@ -70,13 +82,43 @@ test('over a narrow list it is one row that opens downwards', () => withBrowser(
     await shoot(page, `profit-open-${size.width || size}`);
     await page.keyboard.press('Escape');
     await fold.getByText('To invoice').waitFor({ state:'hidden' });
-    // A figure pressed in it makes room for its list.
+    // The records of a figure pressed in it come over it.
     await bar.click();
     await fold.getByRole('button', { name:/^Owed/ }).click();
-    await fold.getByText('To invoice').waitFor({ state:'hidden' });
-    assert.equal((await last(page)).financeList, 'in');
+    await panel(page).locator('[data-dg-row="invoice:inv_1042"]').waitFor();
+    await shoot(page, `profit-owed-${size.width || size}`);
     assert.deepEqual(errors, []);
     await close();
+  }
+}));
+
+test('a finished job says what it made; costs with no price are said; an empty job starts with what comes first', () => withBrowser(async (browser) => {
+  const chosen = (page) => rail(page).locator('[data-side][aria-checked="true"]').getAttribute('data-side');
+  const finished = await openApp(browser, { app:'project', adjust(data){ data.projectFigures.finished = true; } });
+  await rail(finished.page).locator('.fmf-profit-sum').waitFor();
+  assert.equal(await chosen(finished.page), 'to_date');
+  await rail(finished.page).locator('[data-side="expected"]').click();
+  assert.equal(await chosen(finished.page), 'expected', 'what the person chose stays');
+  await finished.close();
+
+  const { page, errors, close } = await openApp(browser, { app:'project', icons:true, adjust(data){ Object.assign(data.projectFigures, { margin:null, unpriced:[{ key:'material', label:'Materials' }], costs:data.projectFigures.costs.slice(1) }); } });
+  await rail(page).locator('.fmf-profit-sum').waitFor();
+  assert.match(await sum(page), /Materials not priced/);
+  assert.doesNotMatch(await sum(page), /%/);
+  assert.match(await words(rail(page).locator('[data-key="costs"]').first()), /Materials Not priced$/);
+  await shoot(page, 'profit-unpriced');
+  assert.deepEqual(errors, []);
+  await close();
+
+  for (const size of ['desktop', 'phone']) {
+    const empty = await openApp(browser, { app:'project', size, icons:true, adjust(data){ data.records = []; data.attention = []; data.projectFigures = { contract_cents:0, collected_cents:0, owed_cents:0, overdue_cents:0, invoiced_cents:0, draft_cents:0, to_invoice_cents:0, to_pay_cents:0, retained_cents:0, credited_cents:0, cost_cents:null, cost_to_date_cents:null, profit_cents:null, profit_to_date_cents:null, margin:null, next_due:null, costs:[], unpriced:[] }; } });
+    const at = size === 'desktop' ? rail(empty.page).locator('.fmf-profit-start') : empty.page.locator('.fmdg-empty');
+    await at.getByText('Send an invoice').waitFor();
+    await shoot(empty.page, `profit-empty-${size}`);
+    assert.equal(await empty.page.getByText('Send an invoice').filter({ visible:true }).count(), 1, 'said once');
+    await at.getByText('Send an invoice').click();
+    await empty.page.waitForFunction(() => routes.at(-1)?.financeNew === 'invoice');
+    await empty.close();
   }
 }));
 
@@ -131,12 +173,13 @@ test('a figure that is not known is said in words, and one that could not be rea
   await close();
 }));
 
-test('as a widget it is the whole of it, and a figure opens the project', () => withBrowser(async (browser) => {
+test('as a widget it is the whole of it, and a figure opens its records', () => withBrowser(async (browser) => {
   const { page, errors, close } = await openApp(browser, { app:{ view:'profit', project_id:'prj_maple' }, size:{ width:380, height:640 } });
   await page.locator('.fmf-profit-sum').waitFor();
   assert.match(await sum(page), /\$10,360\.00/);
   await page.getByRole('button', { name:/^Collected/ }).click();
-  assert.deepEqual([(await last(page)).project, (await last(page)).financeList], ['prj_maple', 'in']);
+  await panel(page).locator('[data-dg-row="payment:pay_2"]').waitFor();
+  assert.equal(await panel(page).locator('[data-dg-row]').count(), 1);
   assert.deepEqual(errors, []);
   await close();
 }));

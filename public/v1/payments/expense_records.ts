@@ -7,7 +7,7 @@ import { withProjectDocumentLock } from "../platform/project_document_mutation.j
 import { listDocuments, readDocument, readMediaFile, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { assertAttached, billAttachmentSchema, billProject, categoryOf, costDay, costTargets, storeCostFile, targetKeys, vendorFields, vendorSchema } from "./bills.js";
-import { BUILT_IN_EXPENSE_CATEGORIES, PAYMENT_EXPENSE_ITEM_COLLECTION, PAYMENT_EXPENSE_OVERRIDE_COLLECTION, PAYMENT_RECEIPT_COLLECTION } from "./expenses.js";
+import { builtInExpenseCategories, PAYMENT_EXPENSE_ITEM_COLLECTION, PAYMENT_EXPENSE_OVERRIDE_COLLECTION, PAYMENT_RECEIPT_COLLECTION } from "./expenses.js";
 import { cents, changeRecord, day, list, object, text, view } from "./project_money.js";
 import { organizationCalendar } from "./receivable_lines.js";
 import { patchProjectFinancialRefs, recordPaymentEvent } from "./storage.js";
@@ -63,7 +63,7 @@ const expenseLock = <T>(orgId: string, expenseId: string, work: () => Promise<T>
 const changeExpense = (orgId: string, expenseId: string, ctx: PlatformAuthContext, change: (expense: JsonObject) => JsonObject) => changeRecord(orgId, PAYMENT_EXPENSE_ITEM_COLLECTION, expenseId,
   (next) => ({ kind: "payment_expense_item", project_id: text(next.project_id), resource_type: text(next.resource_type) }), (expense) => ({ ...change(expense), updated_by_user_id: ctx.userId }));
 
-const resourceOf = (category: string) => BUILT_IN_EXPENSE_CATEGORIES[category]?.resource_type || "other";
+const resourceOf = (category: string) => builtInExpenseCategories()[category]?.resource_type || "other";
 const named = (vendor: ExpenseInput["vendor"]) => !!text(vendor?.id || vendor?.name);
 
 /** Records an expense that was paid. A repeat with the same `request_id` answers with the first one. */

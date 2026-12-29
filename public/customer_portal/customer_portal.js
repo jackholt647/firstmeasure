@@ -803,7 +803,6 @@
       allowSavePaymentMethod: true,
       primaryColor,
       secondaryColor,
-      details: [{ label: (globalThis.PlatformLanguage?.text("customer-portal","m_d7c7704979ef7e","For") ?? "For"), value: cleanText(document.title) || 'Project document' }],
       submitLabel: 'Pay',
       successTitle: 'Payment complete',
       successDescription: `${moneyFormat(amountCents / 100)} was paid. Thank you.`,
@@ -3004,13 +3003,15 @@
     // Done only from what the customer did (GP-242): signed its signature fields, or opened it.
     const needsSignature = requirement.required === true;
     const opened = Boolean(cleanText(doc?.viewed_at)) || ['viewed', 'in_progress'].includes(status);
-    const complete = needsSignature
+    // Paid, however it was paid: there is nothing left to review on it.
+    const paid = !needsSignature && cleanText(doc?.customer_state?.payment) === 'paid';
+    const complete = paid || (needsSignature
       ? cleanText(doc?.customer_state?.signature) === 'signed' || Number(requirement.pending_count || 0) <= 0
-      : opened;
+      : opened);
     return {
       id: `document:${cleanText(doc?.id) || token}`,
       label: needsSignature ? `Review and sign ${title}` : `Review ${title}`,
-      detail: needsSignature ? (complete ? 'Signature received' : 'Awaiting signature') : (complete ? 'Opened' : 'Ready to review'),
+      detail: needsSignature ? (complete ? 'Signature received' : 'Awaiting signature') : paid ? 'Paid' : (complete ? 'Opened' : 'Ready to review'),
       complete,
       tab: documentTabId(doc),
       documentToken: token
@@ -3125,12 +3126,13 @@
   function financingOwed(payload = activeProjectPayload()){
     const rows = new Map();
     documentList(payload).forEach((doc) => {
-      const cents = Math.round(Number(cpwfObject(doc?.payment_due).amount_cents) || 0);
+      // A contract still to sign asks for nothing yet.
+      const cents = cleanText(doc?.customer_state?.signature) === 'pending' ? 0 : Math.round(Number(cpwfObject(doc?.payment_due).amount_cents) || 0);
       if (cleanText(doc?.public_token) && cents > 0) rows.set(cleanText(doc.public_token), cents);
     });
     cpwfArray(resources(payload).payments).forEach((entry) => {
       const token = cleanText(entry?.document_token);
-      const cents = Math.round(Number(entry?.balance_cents ?? entry?.amount_remaining_cents ?? entry?.amount_cents) || 0);
+      const cents = Math.round(Number(entry?.amount_remaining_cents ?? entry?.amount_cents) || 0);
       if (cleanText(entry?.kind) === 'obligation' && token && cents > 0 && !rows.has(token)) rows.set(token, cents);
     });
     return { tokens: [...rows.keys()], cents: [...rows.values()].reduce((sum, cents) => sum + cents, 0) };
@@ -3171,6 +3173,7 @@
     const charged = Number(authorization.charged_cents) || 0;
     const status = cleanText(authorization.status);
     if (status === 'paused') return finText('fin_auto_paused', `${method} could not be charged, so automatic payment stopped.`, { method });
+    if (status === 'off') return finText('fin_auto_idle', 'Nothing is charged automatically right now.');
     if (status === 'check') return finText('fin_auto_check', 'Nothing is charged until your lender confirms your loan.');
     if (charged) { const v = { method, charged: moneyFormat(charged / 100), limit }; return finText('fin_auto_charged', `${v.charged} of up to ${limit} was charged to ${method}.`, v); }
     const date = normalizeDate(authorization.starts_at);
@@ -3369,6 +3372,7 @@
     if (!state.financingWatched) {
       state.financingWatched = true;
       document.addEventListener('visibilitychange', () => { void refreshFinancing(); });
+      window.addEventListener('focus', () => { void refreshFinancing(); });
     }
   }
   function overviewPanel(payload, orgName){

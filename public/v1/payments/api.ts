@@ -59,6 +59,8 @@ import {
 export { canManageOrganizationReceipts };
 import {
   createInvoice,
+  createInvoiceOnce,
+  previewInvoice,
   emailInvoice,
   getInvoicePaymentSettings,
   invoicePaymentSettingsForProject,
@@ -123,6 +125,7 @@ import {
   tokenizePaymentMethod
 } from "./intake.js";
 import { refundPaymentWithProvider } from "./provider_refunds.js";
+import { assertRecordedDetails } from "./recorded_details.js";
 import { mockProviderAllowed, paymentsReadiness, requirePaymentsReady } from "./readiness.js";
 import { registerForwardWebhooks } from "./webhooks_forward.js";
 import {
@@ -185,6 +188,9 @@ async function requireMoneyFeature(orgId: string, flag: string, label: string) {
     throw forbidden("app_flag_disabled", `${label} is not enabled for this organization.`);
   }
 }
+
+/** What a receipt's project costs now; a company cost has no project to say it of. */
+const receiptProjectCosts = async (orgId: string, receipt: JsonObject) => (cleanText(receipt.project_id) ? projectExpenseSummary(orgId, cleanText(receipt.project_id)) : null);
 
 /** Who may do what with money (docs/architecture/financials-app.md, "Permissions"). */
 const READ = "view_financials";
@@ -460,7 +466,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const receipt = await patchReceipt(orgId, getParam(request.params, "receiptId"), patchReceiptSchema.parse(request.body ?? {}), ctx);
     await recordPaymentEvent(orgId, "receipt.review_updated", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), total_cents: Number(receipt.total_cents || 0) }, ctx);
-    return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
+    return { ok: true, receipt, expense_summary: await receiptProjectCosts(orgId, receipt) };
   });
 
   // GP-532: Financials › Receipts assigns a receipt uploaded without a project to one (one at a time; a batch is
@@ -471,7 +477,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const body = assignReceiptProjectSchema.parse(request.body ?? {});
     const receipt = await associateReceiptWithProject(orgId, getParam(request.params, "receiptId"), body.project_id, ctx, { source: "financials_receipts" }, { from: "office" });
     await recordPaymentEvent(orgId, "receipt.project_assigned", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), total_cents: Number(receipt.total_cents || 0) }, ctx);
-    return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
+    return { ok: true, receipt, expense_summary: await receiptProjectCosts(orgId, receipt) };
   });
 
   app.post("/organizations/:orgId/receipts/:receiptId/apply", async (request) => {
@@ -483,7 +489,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       ok: true,
       receipt,
       ...(reimbursement_payable ? { reimbursement_payable } : {}),
-      expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id))
+      expense_summary: await receiptProjectCosts(orgId, receipt)
     };
   });
 
@@ -492,7 +498,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const receipt = await reextractReceipt(orgId, getParam(request.params, "receiptId"), ctx);
     await recordPaymentEvent(orgId, "receipt.extracted", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), extraction_status: cleanText(asObject(receipt.extraction).status) }, ctx);
-    return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
+    return { ok: true, receipt, expense_summary: await receiptProjectCosts(orgId, receipt) };
   });
 
   app.delete("/organizations/:orgId/receipts/:receiptId", async (request) => {
@@ -500,7 +506,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const receipt = await voidReceipt(orgId, getParam(request.params, "receiptId"), ctx);
     await recordPaymentEvent(orgId, "receipt.voided", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id) }, ctx);
-    return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
+    return { ok: true, receipt, expense_summary: await receiptProjectCosts(orgId, receipt) };
   });
 
   app.get("/organizations/:orgId/projects/:projectId/payment-schedules", async (request) => {
@@ -540,9 +546,17 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const projectId = getParam(request.params, "projectId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
-    const invoice = await createInvoice(orgId, projectId, createInvoiceSchema.parse(request.body ?? {}), ctx);
+    const invoice = await createInvoiceOnce(orgId, projectId, createInvoiceSchema.parse(request.body ?? {}), ctx);
     reply.code(201);
     return { ok: true, invoice };
+  });
+
+  // What the invoice form would make, as the customer gets it: nothing is saved.
+  app.post("/organizations/:orgId/projects/:projectId/invoices/preview", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
+    await requireMoneyFeature(orgId, "invoices", "Invoicing");
+    return { ok: true, ...(await previewInvoice(orgId, getParam(request.params, "projectId"), createInvoiceSchema.parse(request.body ?? {}), ctx)) };
   });
 
   // Generate invoice's workflow and live preview (GP-104): the invoice document's one step, over a draft never saved.
@@ -763,6 +777,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       reply.code(201);
       return { ok: true, ...result };
     }
+    if (asObject(body.method).recorded === true) await assertRecordedDetails(orgId, body, cleanText(body.branch_id || ctx.branchId) || "default");
     const result = await createPayment(orgId, body, ctx);
     reply.code(201);
     return { ok: true, ...result };

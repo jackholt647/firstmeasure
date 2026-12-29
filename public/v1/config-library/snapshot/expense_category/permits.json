@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "permits",
+  "revision": 1,
+  "sha256": "c39deb45acc197ad38619ac3da2354bf68c89ab3f86d429f6e4efe516b6a2430",
+  "title": "Permits",
+  "updated_at": "2026-12-29T03:59:28.951Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Permits",
+    "resource_type": "other",
+    "order": 50
+  }
+}

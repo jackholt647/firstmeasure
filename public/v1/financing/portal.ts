@@ -11,7 +11,7 @@ import { projectMoney } from "../financials/facts.js";
 import { owedOnProject } from "../financials/financing.js";
 import { advanceFinancing } from "./progress.js";
 import { listFinancing, type FinancingRecord } from "./records.js";
-import { fillCompany, financingPlacement, financingPlacementCopy } from "./service.js";
+import { fillCompany, financingPlacement, financingPlacementCopy, type FinancingPlacementView } from "./service.js";
 
 /**
  * Financing on the homeowner's portal (docs/architecture/financing.md, "Funding"): the card that leads to the financing
@@ -40,7 +40,7 @@ async function autopayFor(home: PortalHomeowner, records: FinancingRecord[], pre
   const none = { offered: false, days: 0, consent: "", owed_cents: 0, methods: [] as JsonObject[], tokenization: null as JsonObject | null, rails: { card: false, bank: false }, authorization: null as Awaited<ReturnType<typeof homeownerAutopay>> };
   if (preview) return none;
   const authorization = await homeownerAutopay(home.orgId, home.projectId), copy = chargeCopy(home.company);
-  if (!copy || !records.some((record) => GOING.has(record.state)) || !normalizeContactRef(home.contact)
+  if (!copy || !(await isCapabilityEnabled(home.orgId, "financing.portal")) || !records.some((record) => GOING.has(record.state)) || !normalizeContactRef(home.contact)
     || !(await isCapabilityEnabled(home.orgId, "customer_portal.payments")) || await companyAutopayOn(home.orgId, home.projectId)) return { ...none, authorization };
   const [intake, owed] = await Promise.all([paymentIntakeConfig(home.orgId, home.contact, home.branchId), owedCents(home.orgId, home.projectId)]);
   if (!intake.ready) return { ...none, authorization };
@@ -51,12 +51,16 @@ async function autopayFor(home: PortalHomeowner, records: FinancingRecord[], pre
   };
 }
 
+const NO_OFFERS: FinancingPlacementView = { url: "", headline: "", body: "", cta: "", scan_hint: "", email_line: "", disclosures: [], providers: [] };
+
 /** What the portal's payload carries. A staff preview gets the card alone, on a link that names no project. */
 export async function portalFinancing(home: PortalHomeowner, preview: boolean) {
-  const view = await financingPlacement(home.orgId, "portal", { projectId: preview ? "" : home.projectId, company: home.company });
-  if (!view) return null;
-  const records = preview ? [] : await listFinancing(home.orgId, home.projectId);
-  return { ...view, records: records.map(portalRecord), autopay: await autopayFor(home, records, preview) };
+  const [view, records] = await Promise.all([
+    financingPlacement(home.orgId, "portal", { projectId: preview ? "" : home.projectId, company: home.company }), preview ? [] : listFinancing(home.orgId, home.projectId)
+  ]);
+  // Switched off since: no offers, but a loan they shared stays on their portal, with the way to stop being charged.
+  if (!view && !records.length) return null;
+  return { ...(view ?? { ...NO_OFFERS }), records: records.map(portalRecord), autopay: await autopayFor(home, records, preview) };
 }
 
 async function requirePortalFinancing(orgId: string) {
@@ -70,7 +74,6 @@ async function ownRecord(home: PortalHomeowner, recordId: unknown) {
 
 /** "It came through": the homeowner's own word, which the lender's may confirm later. */
 export async function homeownerFinancingStep(home: PortalHomeowner, body: JsonObject) {
-  await requirePortalFinancing(home.orgId);
   if (text(body.step) !== "funded") throw badRequest("financing_step_invalid", "Choose what happened with your loan.");
   const record = await ownRecord(home, body.record_id);
   await advanceFinancing(home.orgId, record.id, { step: "funded", by: "homeowner" });

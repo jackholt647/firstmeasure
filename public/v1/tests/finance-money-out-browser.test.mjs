@@ -133,14 +133,14 @@ test('the same cost twice is said, and the picture zooms, turns and moves', () =
 test('a bill: pay part of it, take that back, add and remove a file, void', () => withBrowser(async (browser) => {
   const { page, data, errors, close } = await openOut(browser, { route:{ financeRecord:'bill:bill_2' } });
   await panel(page).locator('[data-run="pay"]').click();
-  await panel(page).getByRole('button', { name:'Pay $2,120.00' }).waitFor();
+  await panel(page).getByRole('button', { name:'Record $2,120.00' }).waitFor();
   await field(page, 'amount').fill('3000');
   await panel(page).locator('[data-submit]').click();
   await panel(page).getByText('Only $2,120.00 is owed').waitFor();
   await field(page, 'amount').fill('1000');
   await panel(page).getByRole('radio', { name:'Check' }).waitFor();
   await field(page, 'reference').fill('2231');
-  await panel(page).getByRole('button', { name:'Pay $1,000.00' }).click();
+  await panel(page).getByRole('button', { name:'Record $1,000.00' }).click();
   const paid = await called(data, 'POST payments:bills/bill_2/payments');
   assert.deepEqual({ ...paid.body, request_id:'' }, { amount_cents:100000, method:'check', paid_date:day(0), reference:'2231', request_id:'' });
   assert.ok(paid.body.request_id);

@@ -26,7 +26,7 @@
 
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const REV = '20261229-gp750f';
+  const REV = '20261229-gp750i';
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];
@@ -69,7 +69,7 @@
   function dateTimeLabel(value){ const raw = clean(value); return raw ? `${dateLabel(raw)}${raw.length > 10 ? ` ${timeLabel(raw)}` : ''}` : ''; }
   function money(cents, currency = 'USD', options = {}){
     const code = clean(currency || 'USD').toUpperCase();
-    try { return format(Intl.NumberFormat, { style:'currency', currency:code, ...options }).format(num(cents) / 100); }
+    try { return format(Intl.NumberFormat, { style:'currency', currency:code, ...options }).format(num(cents) / 100).replace('-', '\u2212'); }
     catch (_) { return `${(num(cents) / 100).toFixed(2)} ${code}`; }
   }
   /** Whole amounts, for figures at the top of a screen and charts. */

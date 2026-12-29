@@ -3589,7 +3589,8 @@
       "message": "{method} could not be charged, so automatic payment stopped.",
       "format": "icu"
     },
-    "fin_auto_check": "Nothing is charged until your lender confirms your loan."
+    "fin_auto_check": "Nothing is charged until your lender confirms your loan.",
+    "fin_auto_idle": "Nothing is charged automatically right now."
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",
@@ -22656,8 +22657,8 @@
     "receipt_project_association_forbidden": "Field users may upload receipts for themselves or an active work resource; a project manager must attach them to a project.",
     "receipt_idempotency_key_reused": "This Idempotency-Key was already used for a different receipt upload.",
     "receipt_revision_conflict": "Receipt revision does not match.",
-    "receipt_project_required": "Associate this receipt with a project before applying it to project expenses.",
-    "receipt_attribution_required": "Select at least one expense list for this receipt.",
+    "receipt_project_required": "Choose the project.",
+    "receipt_attribution_required": "Choose what this receipt was for.",
     "receipt_total_required": "Enter the receipt total before applying it.",
     "unsupported_receipt_currency": "Project expense tracking currently requires a USD receipt total.",
     "receipt_credit_review_required": "Credit documents require a dedicated credit allocation workflow before they can change project expenses.",
@@ -24796,7 +24797,11 @@
     "autopay_changed": "Automatic payments changed while they were being saved. Try again.",
     "autopay_homeowner_authorized": "The customer set up these automatic payments themselves. Only they can change how they pay.",
     "autopay_already_on": "Automatic payments are already set up for this project.",
-    "mock_account_missing": "Approve the mock application first."
+    "mock_account_missing": "Approve the mock application first.",
+    "payment_not_movable": "Only a received payment that was not refunded can be moved.",
+    "payment_disputed": "The customer disputed this payment, so it stays where it is.",
+    "payment_schedule_closed": "Every payment is invoiced or paid already.",
+    "payment_schedule_changed": "The schedule changed in the meantime. Open it again."
   },
   "notifications": {
     "document_greeting": {
@@ -28716,7 +28721,79 @@
     "bank_missing": "Link your bank account",
     "bank_failed": "Bank account not accepted",
     "bank_information": "Bank needs more information",
-    "open_bank": "Bank account"
+    "open_bank": "Bank account",
+    "attention_invoice_draft": "Drafts to send",
+    "reminded_today": "Reminded today",
+    "reminded_on": {
+      "message": "Reminded {date}",
+      "format": "icu"
+    },
+    "over_owed": {
+      "message": "{amount} more than is owed. It stays to be applied.",
+      "format": "icu"
+    },
+    "paid_by": "Paid by",
+    "need_number": "Enter the check number",
+    "need_payer": "Enter who paid",
+    "need_note": "Enter a note",
+    "need_file": "Add the receipt or invoice",
+    "usual_reminder": "Your usual reminder",
+    "sent_amounts_stay": "Sent already, so its amounts stay",
+    "due_before_date": "Before the invoice’s own date",
+    "sales_tax_on_items": "On the items added here",
+    "amount_due": "Amount due",
+    "preview": "Preview",
+    "invoiced_already": "Invoiced already",
+    "retainage_held": {
+      "message": "Retainage held, {percent}%",
+      "format": "icu"
+    },
+    "after_refund": "After that, the customer",
+    "owes_nothing_more": "Owes no more",
+    "owes_it_again": "Owes it again",
+    "adds_up": {
+      "message": "Adds up to {amount}",
+      "format": "icu"
+    },
+    "left_to_schedule": {
+      "message": "{amount} left",
+      "format": "icu"
+    },
+    "over_agreed": {
+      "message": "{amount} too much",
+      "format": "icu"
+    },
+    "payment_needs_both": "Each payment needs a name and an amount",
+    "must_add_up": {
+      "message": "The payments have to add up to {amount}",
+      "format": "icu"
+    },
+    "not_priced": {
+      "message": "{cost} not priced",
+      "format": "icu"
+    },
+    "jobs_not_priced": {
+      "message": "Jobs not fully priced: {count}",
+      "format": "icu"
+    },
+    "not_priced_short": "Not priced",
+    "no_losing_jobs": "No jobs are losing money",
+    "cash_expected_on": {
+      "message": "Expected on {date}: {amount}",
+      "format": "icu"
+    },
+    "profit_part_tip": "No materials or labor recorded yet",
+    "costs": "Costs",
+    "did_bounced": "Returned by the bank",
+    "did_payment_moved": "Payment moved",
+    "not_applied": "Not applied",
+    "check_bounced": "Check bounced",
+    "transfer_returned": "Transfer returned",
+    "bounced_ask": "Did the bank send it back? What it paid is owed again.",
+    "payment_returned": "Marked as returned",
+    "bill_voided": "Bill voided",
+    "expense_voided": "Expense voided",
+    "receipt_voided": "Receipt voided"
   },
   "app-screens": {
     "search": "Search",

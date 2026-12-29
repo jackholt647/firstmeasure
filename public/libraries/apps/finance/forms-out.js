@@ -8,7 +8,7 @@
   'use strict';
   const core = window.FirstMateFinance;
   if (!core) return;
-  const { t, clean, obj, arr, num, esc, ui, money, dateNear, dayKey, queryName } = core;
+  const { t, clean, obj, arr, num, esc, ui, money, dateNear, queryName } = core;
   const coarse = () => !!window.matchMedia?.('(pointer: coarse)')?.matches;
   /** What the server's refusals are about, by its codes. */
   const PLACES = { vendor:/vendor/, amount:/amount|exceeds/, costs:/category|expense_target/, project:/project/, date:/date/, files:/attachment|file/ };
@@ -48,7 +48,7 @@
         number:F.text({ label:t('col_number', 'Number'), value:clean(obj(saved).bill_number), max:80 }),
         project:F.project(ctx, { value:project, none:bill || !saved || !project.id ? '' : t('no_project', 'No project') }),
         costs:O.costs(ctx, { keys:saved ? keysOf(saved) : [], said:saved ? '' : clean(params.category), project:clean(ctx.projectId) || project.id, cents:saved ? num(saved.amount_cents) : null }),
-        date:F.date({ label:bill ? t('bill_date', 'Bill date') : t('col_date', 'Date'), value:clean(saved ? saved.bill_date || saved.expense_date || record.date : bill ? '' : dayKey()) }),
+        date:F.date({ label:bill ? t('bill_date', 'Bill date') : t('col_date', 'Date'), value:clean(saved ? saved.bill_date || saved.expense_date || record.date : bill ? '' : core.today()) }),
         method:F.method({ value:clean(saved ? saved.method : 'card').toLowerCase() }),
         memo:F.note({ value:clean(obj(saved).memo) }),
         files:F.files({ label:'', add:bill ? t('add_bill_file', 'Add the bill') : t('add_receipt_file', 'Add the receipt'), area:controls.panel.el })
@@ -133,15 +133,15 @@
   // ---- Paying a bill ---------------------------------------------------------------------------------------
 
   core.defineForm('pay_bill', {
-    icon:'fa-money-check-dollar', title:() => t('pay_bill', 'Pay bill'), submitLabel:() => t('pay', 'Pay'),
+    icon:'fa-money-check-dollar', title:() => t('record_payment', 'Record payment'), submitLabel:() => t('record_payment', 'Record payment'),
     mount:(body, ctx, params, controls) => whenRead(body, controls, () => (num(obj(params.record).open_cents) ? Promise.resolve(params.record) : ctx.data.once(queryName('record', { id:params.record_id })).then((detail) => detail.record)), (record) => {
       const F = core.fields, owed = num(record.open_cents), { currency } = record, send = F.requestId();
-      controls.title(`${t('pay', 'Pay')} ${core.recordName(record)}`);
-      const say = () => controls.submit({ label:sheet.get('amount') ? t('pay_amount', 'Pay {amount}', { amount:money(sheet.get('amount'), currency) }) : t('pay', 'Pay') });
+      controls.title(t('record_payment', 'Record payment'));
+      const say = () => controls.submit({ label:sheet.get('amount') ? t('record_amount', 'Record {amount}', { amount:money(sheet.get('amount'), currency) }) : t('record_payment', 'Record payment') });
       const reference = () => { const label = body.querySelector('[data-f="reference"]>span'); label.textContent = sheet.get('method') === 'check' ? t('check_number', 'Check number') : t('reference', 'Reference'); };
       const sheet = F.sheet(body, {
-        html:'<div data-f="amount"></div><div data-f="method"></div><div class="fms-row"><div data-f="date"></div><div data-f="reference"></div></div>',
-        fields:{ amount:F.amount({ cents:owed, currency }), method:F.method({ value:'check' }), date:F.date({ value:dayKey() }), reference:F.text({ label:t('reference', 'Reference'), max:120 }) },
+        html:`<div class="fmi-about">${ui.mark('fa-file-lines')}<span><b>${esc(core.partyName(record) || core.recordTitle(record))}</b><small>${esc([core.recordTitle(record), clean(obj(record.project).title)].filter(Boolean).join(' \u00b7 '))}</small></span><b class="fms-num">${esc(money(owed, currency))}</b></div><div data-f="amount"></div><div data-f="method"></div><div class="fms-row"><div data-f="date"></div><div data-f="reference"></div></div>`,
+        fields:{ amount:F.amount({ cents:owed, currency }), method:F.method({ value:'check' }), date:F.date({ value:core.today() }), reference:F.text({ label:t('reference', 'Reference'), max:120 }) },
         onChange(name){ if (name === 'amount') say(); if (name === 'method') reference(); }
       });
       say(); reference();
@@ -177,15 +177,15 @@
     const drop = body.querySelector('[data-drop]'), list = body.querySelector('[data-list]'), togetherHost = body.querySelector('[data-together]');
     const shared = F.sheet(body.querySelector('[data-shared]'), {
       html:`${ctx.projectId ? '' : '<div data-f="project"></div>'}<div data-f="costs"></div>`,
-      fields:{ project:F.project(ctx, { label:t('missing_project', 'Missing project') }), costs:O.costs(ctx, { label:t('missing_category', 'Missing category'), project:clean(ctx.projectId), many:true }) },
+      fields:{ project:F.project(ctx, { label:t('missing_project', 'Missing project'), none:t('no_project', 'No project') }), costs:O.costs(ctx, { label:t('missing_category', 'Missing category'), project:clean(ctx.projectId), many:true }) },
       onChange(name, value){ if (name === 'project') { if (value.id) projects.set(value.id, value.name); shared.field('costs').about({ project:value.id }); } draw(); }
     });
 
-    const common = () => ({ project:shared.field('project') ? clean(shared.get('project').id) : clean(ctx.projectId), keys:shared.get('costs') });
+    const common = () => ({ project:shared.field('project') ? clean(shared.get('project').id) : clean(ctx.projectId), none:!!shared.field('project') && !!shared.get('project').nothing, keys:shared.get('costs') });
     /** What one would be accepted with. `lacks`: its own gaps, before what is asked once for all. */
     function about(item){
       const said = O.receiptOf(item.receipt), all = common(), own = { ...said, project:said.project || clean(ctx.projectId) };
-      return { own, lacks:O.missing(ctx, own), values:{ ...own, project:own.project || all.project, keys:own.keys.length ? own.keys : all.keys } };
+      return { own, lacks:O.missing(ctx, own), values:{ ...own, project:own.project || all.project, none:all.none, keys:own.keys.length ? own.keys : all.keys } };
     }
     /** Only the person can say these: open it. */
     const alone = (item) => { const { lacks } = about(item); return O.stopped(item.receipt) || lacks.total && t('no_total', 'No total') || lacks.date && t('no_date', 'No date') || lacks.time && t('no_time', 'No time') || ''; };
@@ -300,7 +300,7 @@
         const chosen = ticked();
         if (!chosen.length) return false;
         const gaps = chosen.map((item) => about(item)), given = common();
-        const lack = { ...(gaps.some((one) => one.lacks.project) && !given.project ? { project:t('need_project', 'Choose the project') } : {}), ...(gaps.some((one) => one.lacks.costs) && !given.keys.length ? { costs:t('need_category', 'Choose what it was for') } : {}) };
+        const lack = { ...(gaps.some((one) => one.lacks.project) && !given.project && !given.none ? { project:t('need_project', 'Choose the project') } : {}), ...(gaps.some((one) => one.lacks.costs) && !given.keys.length ? { costs:t('need_category', 'Choose what it was for') } : {}) };
         if (Object.keys(lack).length) { for (const [name, text] of Object.entries(lack)) shared.error(name, text); shared.focus(Object.keys(lack)[0]); return false; }
         const queue = chosen.slice(), done = [];
         const one = async () => {

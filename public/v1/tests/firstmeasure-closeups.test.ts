@@ -11,11 +11,11 @@ const picture = async (even: boolean) => sharp(Buffer.alloc(1280 * 1280 * 3).map
 
 test("a close-up is of the place asked for, or says why there is none", async () => {
   const { closeUp } = await import("../firstmeasure/closeups.js"), original = globalThis.fetch, photo = await picture(false), grey = await picture(true);
-  let asked: URL[] = [], layers = 200, dsm = tiff(210), rgb = tiff(5), shot: Buffer | null = photo;
+  let asked: URL[] = [], layers = 200, dsm = tiff(210), rgb = tiff(5), shot: Buffer | null = photo, shotStatus = 403;
   globalThis.fetch = (async (input: unknown) => {
     const url = new URL(String(input)); asked.push(url);
     if (url.pathname.includes("dataLayers")) return new Response(JSON.stringify(layers === 200 ? { dsmUrl: "https://solar.example/dsm", rgbUrl: "https://solar.example/rgb", maskUrl: "https://solar.example/mask", imageryQuality: "HIGH", imageryDate: { year: 2013, month: 7, day: 8 } } : {}), { status: layers });
-    if (url.pathname.includes("staticmap")) return shot ? new Response(new Uint8Array(shot), { headers: { "content-type": "image/png" } }) : new Response("no", { status: 403 });
+    if (url.pathname.includes("staticmap")) return shot ? new Response(new Uint8Array(shot), { headers: { "content-type": "image/png" } }) : new Response("no", { status: shotStatus });
     if (url.host === "solar.example") return new Response(url.pathname === "/dsm" ? dsm : url.pathname === "/rgb" ? rgb : tiff(1));
     return new Response("no", { status: 403 });
   }) as typeof fetch;
@@ -30,6 +30,11 @@ test("a close-up is of the place asked for, or says why there is none", async ()
     for (const [bytes, status, why] of [[tiff(210, 30), 200, /another place/], [tiff(-9999), 200, /empty/], [tiff(210), 404, /no height map/]] as const) {
       dsm = bytes; layers = status; const only = await closeUp(HERE); assert.ok("info" in only); assert.deepEqual([only.dsm, only.rgb, only.mask], [null, null, null]); assert.match(only.info.heights_missing!, why); assert.equal(only.info.cost_usd, status === 200 ? 0.077 : 0.002);
     }
+    // The photo alone: the height map is not even asked for.
+    asked = []; const alone = await closeUp({ ...HERE, photo_only: true }); assert.ok("info" in alone); assert.deepEqual([alone.dsm, alone.rgb, alone.mask, alone.google?.length], [null, null, null, photo.length]);
+    assert.equal(alone.info.cost_usd, 0.002); assert.ok(!("heights_missing" in alone.info)); assert.ok(asked.every((u) => u.host === "maps.googleapis.com"));
+    shot = null; assert.deepEqual(await closeUp({ ...HERE, photo_only: true }), { missing: "Google has no photo here", cost_usd: 0 });
+    shotStatus = 500; assert.deepEqual(await closeUp({ ...HERE, photo_only: true }), { missing: "Google did not answer", retry: true, cost_usd: 0 }); shotStatus = 403;
     // Nothing at all, also when Google's photo only says that there is none.
     shot = null; assert.deepEqual(await closeUp(HERE), { missing: "Google has no height map here", cost_usd: 0 });
     shot = grey; const none = await closeUp(HERE); assert.ok("missing" in none);

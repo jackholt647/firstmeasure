@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 
 import { env } from "../src/config/env.js";
-import { listDocuments, readDocument, readDocuments, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { deleteDocument, listDocuments, readDocument, readDocuments, upsertDocument, type JsonObject } from "../platform/storage.js";
 import {
   drainWebhookInbox,
   kickWebhookInbox,
@@ -379,6 +379,8 @@ async function handleRefundCreatedEvent(orgId: string, event: JsonObject, eventT
   }, PROVIDER_WEBHOOK_CTX).catch(() => null);
 }
 
+const NOTHING_TAKEN = new Set(["processing", "failed", "rejected", "declined", "voided", "canceled", "cancelled"]);
+
 async function handlePaymentEvent(orgId: string, eventType: string, event: JsonObject) {
   const data = asObject(event.data);
   if (eventType.startsWith("v2.payment_intent.")) return handlePaymentIntentEvent(orgId, eventType, data);
@@ -437,13 +439,19 @@ async function handlePaymentEvent(orgId: string, eventType: string, event: JsonO
     });
     return;
   }
+  // Nothing was taken: the bank said no, or has not answered yet (its answer is an event of its own, and the two can
+  // arrive in either order). Only money the processor took waits to be matched.
+  const shadowId = `payment_provider_${cleanText(data.id).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 120)}`;
+  if (NOTHING_TAKEN.has(providerStatus)) {
+    if (providerStatus !== "processing" && placeholder && matched && cleanText(matched.id) === shadowId && !cleanText(matched.project_id)) await deleteDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, shadowId);
+    return;
+  }
   // Unmatched provider payment: keep a shadow record for later reconciliation
   // (pending status keeps it out of collected/reconciliation totals; direct
   // upsert avoids allocation/ledger side effects of createPayment).
   if (!["created", "captured"].includes(cleanText(eventType.split(".").pop()))) return;
   const providerPaymentId = cleanText(data.id);
   if (!providerPaymentId) return;
-  const shadowId = `payment_provider_${providerPaymentId.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 120)}`;
   const existingShadow = documentView(await readDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, shadowId).catch(() => null));
   const now = new Date().toISOString();
   await upsertDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, {

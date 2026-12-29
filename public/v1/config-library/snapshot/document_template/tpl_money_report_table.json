@@ -1,10 +1,10 @@
 {
   "kind": "document_template",
   "id": "tpl_money_report_table",
-  "revision": 1,
-  "sha256": "d8992e766ceb1910cf0cfa334989933aaba548d9b0f88543e71dc07a4145fb9c",
+  "revision": 2,
+  "sha256": "70576a5fba3ff79ab330f8ce30c5c2aa6fd30dd72dba715cbb28803bfa37623f",
   "title": "Financial Report",
-  "updated_at": "2026-12-07T23:30:09.165Z",
+  "updated_at": "2026-12-29T05:01:49.916Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Financial Report",
@@ -78,6 +78,18 @@
         },
         "notes": {
           "type": "text"
+        },
+        "bar_columns": {
+          "type": "list",
+          "items": {
+            "type": "object"
+          }
+        },
+        "bars": {
+          "type": "list",
+          "items": {
+            "type": "object"
+          }
         }
       },
       "computed": {},
@@ -180,6 +192,57 @@
                     },
                     "crop": null,
                     "alt": "Company logo"
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750company",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-body-font)",
+                      "size_pt": 10,
+                      "weight": 700,
+                      "color": "var(--fm-color-muted)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": {
+                    "if": "not_empty(org.name)"
+                  },
+                  "visible": true,
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_gp750company",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "",
+                            "bind": "org.name"
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.4,
+                    "letter_spacing": 0
                   },
                   "anchor": "flow"
                 },
@@ -425,6 +488,81 @@
                     "config": {
                       "columns": "params.figure_columns",
                       "rows": "params.figures"
+                    }
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750space3",
+                  "type": "frame",
+                  "name": "Spacer",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": 6,
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": {
+                    "if": "not_empty(params.bars)"
+                  },
+                  "visible": true,
+                  "props": {
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "column",
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "stretch",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
+                  },
+                  "children": [],
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750bars",
+                  "type": "widget",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {},
+                  "locks": {},
+                  "bind": {
+                    "if": "not_empty(params.bars)"
+                  },
+                  "visible": true,
+                  "props": {
+                    "widget": "doc.report_table@1",
+                    "config": {
+                      "columns": "params.bar_columns",
+                      "rows": "params.bars"
                     }
                   },
                   "anchor": "flow"

@@ -326,7 +326,7 @@ async function prepare(client: PoolClient, sourceOrgId: string, target: string, 
   for (const [collection, rule] of Object.entries(COLLECTION_RULES)) {
     if (rule.copy !== "copy" || !rule.fresh?.length) continue;
     for (const field of rule.fresh) {
-      const values = await client.query({ text: "SELECT DISTINCT document->'data'->>$3 FROM platform_documents WHERE organization_id = $1 AND collection = $2", values: [sourceOrgId, collection, field], rowMode: "array" });
+      const values = await client.query({ text: "SELECT DISTINCT document->'data'#>>$3::text[] FROM platform_documents WHERE organization_id = $1 AND collection = $2", values: [sourceOrgId, collection, field.split(".")], rowMode: "array" });
       for (const [value] of values.rows as Array<[string | null]>) if (value && value.length >= 10) map.add(value, freshId(value, salt));
     }
   }

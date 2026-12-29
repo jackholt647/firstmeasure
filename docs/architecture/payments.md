@@ -149,6 +149,16 @@ the hosted application, open afterwards without signing in. It worked in the san
 document the address, so ask them to confirm it before production. Without one, the button opens Settings › Money ›
 Accounts, Forward's portal. An organization charging through a shared sandbox account is never asked for a bank.
 
+## What a customer is asked for
+
+What is still owed, from the ledger, never from the figures a document was saved with. `documentPaymentTarget`
+(`documents/account.ts`) reads what is behind a document: an invoice's own balance, or the amount a signed contract
+takes at signing. A check, a card taken in the office or an invoice's payment counts, so the portal stops asking and
+the document's checkout refuses (`document_nothing_due`) or takes only the rest. The portal asks for an amount once:
+on its invoice when it was invoiced, otherwise on the contract (`payment_due`, and the rows of the Payments tab,
+which come from it). An amount that came due with no invoice is listed with nothing to press. The financing card's
+Pay now adds up the same rows. Run `tests/customer-portal-owed.test.ts` for changes here.
+
 ## Forward's merchant portal, in the organization's colour
 
 Settings › Money embeds Forward's merchant portal (cross-origin iframes signed in

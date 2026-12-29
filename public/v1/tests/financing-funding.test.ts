@@ -158,7 +158,7 @@ test("with every switch off there is no page, no agreement and no record; one ke
   assert.equal(response.statusCode, 404);
   assert.deepEqual(await loans(orgId), []);
   assert.equal((await sessionClient().request("GET", portal)).financing, null);
-  assert.equal(await sessionClient().refused("POST", `${portal}/financing`, { record_id: "financing_x", step: "funded" }), "financing_unavailable");
+  assert.equal(await sessionClient().refused("POST", `${portal}/financing`, { record_id: "financing_x", step: "funded" }), "financing_not_found");
 
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   await saveCapabilityValues(orgId, { "financing.offers": true });

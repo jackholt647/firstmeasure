@@ -41,7 +41,8 @@ function stableId(value: string) {
 
 /** The receivable an invoice's own charges (not in the contract) become when it is sent. */
 export function invoiceChargesObligationId(documentId: string) {
-  return `payment_obligation_${stableId(documentId)}`;
+  // A Financials invoice's document is `doc_invoice_<invoice id>` (payments/invoices.ts); its charges carry the invoice's id.
+  return `payment_obligation_${stableId(documentId.replace(/^doc_invoice_/, ""))}`;
 }
 
 type AccountRow = { id: string; label: string; kind: string; amount_cents: number; paid_cents: number; credited_cents: number; balance_cents: number; retained: boolean; due_rule: string; due_at: string; status: string; due_text: string };
@@ -204,7 +205,7 @@ function invoiceFigures(params: JsonObject, account: JsonObject) {
   const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0 && row.retained !== true) : schedule.filter((row) => chosen.has(cleanText(row.id)));
   // source_path: a charge on the page is the document's own line, typed over where it shows (documents/inputs.ts).
   const charges = asArray(params.line_items).map(asObject)
-    .map((line, index) => ({ source_path: `params.line_items.${index}`, label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
+    .map((line, index) => ({ source_path: `params.line_items.${index}`, label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) && cleanText(line.description) !== cleanText(line.display_name || line.name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
     .filter((line) => line.amount_cents > 0);
   const chargesCents = charges.reduce((total, line) => total + line.amount_cents, 0);
   // An invoice rendered for the Money app arrives with its amount already settled there. An amount this derived itself
@@ -278,6 +279,8 @@ export async function deriveAccountParams(orgId: string, document: JsonObject, p
         const days = Number(settings.default_due_days) || 0;
         params.due_date = new Date(Date.parse(`${cleanText(params.issue_date)}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
       }
+      // The words the organization puts on every invoice.
+      if (startsTax && params.notes === undefined && cleanText(settings.note)) params.notes = cleanText(settings.note);
       if (startsTax) {
         // Sales tax turned off for the organization: the invoice has none and does not ask.
         params.sales_tax_available = settings.sales_tax_enabled !== false;
@@ -337,9 +340,39 @@ export async function applyInvoiceOnSend(orgId: string, document: JsonObject, ct
  * the receivables the payment is applied to; `hold` keeps a payment for
  * receivables that signing has not minted yet.
  */
-export async function documentPaymentTarget(orgId: string, documentId: string): Promise<{ amount_cents: number | null; obligation_ids: string[]; hold?: boolean } | null> {
+export type DocumentPaymentTarget = { amount_cents: number | null; obligation_ids: string[]; hold?: boolean; open_cents?: number };
+
+/**
+ * The same for an invoice made in the Financials app, or a document that does not read the project's account: a
+ * signed contract whose payments were made from its schedule. What was paid any other way (a check, a card in the
+ * office, another document) counts, so nobody is asked or charged twice. `open_cents` is the most a contract may still
+ * take; the document prices its payment itself. Null when nothing recorded is behind the document.
+ */
+async function recordedPaymentTarget(orgId: string, document: JsonObject): Promise<DocumentPaymentTarget | null> {
+  const documentId = cleanText(document.id);
+  const invoiceId = cleanText(asObject(document.metadata).source_invoice_id);
+  if (invoiceId) {
+    const invoice = await (await import("../payments/invoices.js")).readInvoice(orgId, invoiceId).catch(() => null);
+    if (!invoice) return { amount_cents: cents(asObject(document.params).amount_due_cents), obligation_ids: [] };
+    const open = asArray(invoice.obligations).map(asObject).filter((item) => !["paid", "void"].includes(cleanText(item.status)));
+    return { amount_cents: invoice.render_paid_in_full === true ? 0 : cents(invoice.balance_due_cents), obligation_ids: open.map((item) => cleanText(item.id)) };
+  }
+  const payments = await import("../payments/storage.js");
+  const own = (await payments.listProjectObligations(orgId, cleanText(document.project_id), { skipFlag: true }).catch(() => [] as JsonObject[]))
+    .filter((item) => cleanText(item.direction || "inbound") !== "outbound" && cleanText(item.status) !== "void" && cents(item.amount_cents) > 0
+      && cleanText(asObject(item.source).type) === "document" && cleanText(asObject(item.source).id) === documentId)
+    .sort((left, right) => Number(left.sequence || 0) - Number(right.sequence || 0));
+  // The amount its Pay button is for: the one due at signing, else the deposit, else the first (documentPaymentDue).
+  const asked = own.find((item) => cleanText(item.due_rule) === "on_signature") || own.find((item) => cleanText(item.kind) === "deposit") || own[0];
+  if (!asked) return null;
+  const allocated = cents(asked.allocated_cents);
+  return { amount_cents: null, obligation_ids: [cleanText(asked.id)], ...(allocated > 0 ? { open_cents: Math.max(0, cents(asked.amount_cents) - allocated) } : {}) };
+}
+
+export async function documentPaymentTarget(orgId: string, documentId: string): Promise<DocumentPaymentTarget | null> {
   const document = await readDocumentInstance(orgId, documentId);
-  if (!usesAccount(document)) return null;
+  // An invoice made in Financials knows its own balance, whatever its document was saved with.
+  if (!usesAccount(document) || cleanText(asObject(document.metadata).source_invoice_id)) return recordedPaymentTarget(orgId, document);
   const type = cleanText(document.document_type);
   const params = asObject(document.params);
   const projectId = cleanText(document.project_id);

@@ -1,7 +1,7 @@
 {
   "files": 516,
   "namespaces": 137,
-  "messages": 22957,
+  "messages": 23004,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -2757,7 +2757,7 @@
     {
       "file": "public/libraries/payment-intake/payment-intake.js",
       "namespace": "payment-intake",
-      "references": 68,
+      "references": 67,
       "candidates": 0,
       "edits": 1
     },
@@ -3604,7 +3604,7 @@
     {
       "file": "public/customer_portal/customer_portal.js",
       "namespace": "customer-portal",
-      "references": 205,
+      "references": 204,
       "candidates": 17,
       "edits": 15
     },

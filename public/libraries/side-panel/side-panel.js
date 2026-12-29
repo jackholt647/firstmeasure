@@ -14,18 +14,18 @@
  *     canClose(reason)           asked for 'close', 'escape' and 'swipe'; false keeps it open (something typed is not saved)
  *     onClose(reason)            'close' | 'escape' | 'swipe' | 'replaced' | 'host'
  *   });
- *   panel.header(html), panel.actions(html), panel.refresh(), panel.close(reason), panel.body, panel.id, panel.isOpen()
+ *   panel.width(px), panel.header(html), panel.actions(html), panel.refresh(), panel.close(reason), panel.body, panel.id, panel.isOpen()
  *   FirstMateSidePanel.of(host)   the open panel of an area
  *
  * One panel per area: opening another in the same area swaps it in place. `host` must not scroll itself (it holds the
  * scrolling list). An element of the area that should make room can use what the host carries while one is open: the
- * class `fmsp-open` and the width, `--fmsp-w`.
+ * class `fmsp-open`, `fmsp-wide` for one too wide to stand beside a list, and the width, `--fmsp-w`.
  */
 (function(root){
   'use strict';
   if (root.FirstMateSidePanel) return;
   const SCRIPT_SRC = String(root.document?.currentScript?.src || '');
-  const STYLE_REV = '20261228-gp743j';
+  const STYLE_REV = '20261229-gp750i';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const L = (key, fallback) => root.PlatformLanguage?.text?.('side-panel', key, fallback) ?? fallback;
   const open = new WeakMap();
@@ -57,7 +57,8 @@
     el.setAttribute('aria-label', options.label || '');
     el.tabIndex = -1;
     if (options.id) el.dataset.panel = options.id;
-    host.style.setProperty('--fmsp-w', `${Number(options.width) || 460}px`);
+    const setWidth = (value) => { const width = Number(value) || 460; host.style.setProperty('--fmsp-w', `${width}px`); host.classList.toggle('fmsp-wide', width > 640); };
+    setWidth(options.width);
     el.innerHTML = `<div class="fmsp-grab" aria-hidden="true"></div><header class="fmsp-head"><div class="fmsp-title" data-sp-header>${options.header || ''}</div><div class="fmsp-actions" data-sp-actions>${options.actions || ''}</div><button type="button" class="fmsp-x" data-sp-close aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header><div class="fmsp-body" data-sp-body></div>`;
     // Known before it is in the page: which side it comes in from.
     const narrow = () => host.clientWidth < NARROW;
@@ -122,6 +123,7 @@
       header(html, label){ const slot = el.querySelector('[data-sp-header]'); if (label) el.setAttribute('aria-label', label); if (root.PlatformUI?.patchChildren) root.PlatformUI.patchChildren(slot, html); else slot.innerHTML = html; },
       actions(html){ const slot = el.querySelector('[data-sp-actions]'); if (root.PlatformUI?.patchChildren) root.PlatformUI.patchChildren(slot, html); else slot.innerHTML = html; },
       refresh:() => handle?.refresh?.(),
+      width:setWidth,
       isOpen:() => !closed
     };
     open.set(host, panel);

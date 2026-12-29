@@ -67,7 +67,7 @@ test("the company's money settings are one read and one save, a report is a figu
 
   const saved = (await client.request("PATCH", `${finance}/company-settings`, { cash: { opening_balance_cents: 50_000 }, retainage: { percent: 5 } })).settings;
   assert.deepEqual([saved.cash.opening_balance_cents, saved.retainage.percent], [50_000, 5]);
-  assert.equal((await client.request("GET", `${finance}/settings`)).settings.opening_balance_cents, 50_000, "the cash chart reads the same");
+  assert.equal((await client.request("GET", `${finance}/summary`)).settings.opening_balance_cents, 50_000, "the cash chart reads the same");
   const changed = (await invoke("financials.settings", { invoices: { default_due_days: 21 } }, "settings-1")).settings;
   assert.deepEqual([changed.invoices.default_due_days, changed.retainage.percent, changed.cash.opening_balance_cents], [21, 5, 50_000], "what is not sent stays");
 

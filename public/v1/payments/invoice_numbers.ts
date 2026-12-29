@@ -43,6 +43,12 @@ export const takeInvoiceNumber = (orgId: string, branchId: string): Promise<stri
   throw badRequest("invoice_number_busy", "Another invoice is being numbered. Try again.");
 });
 
+/** The number the next invoice would get, without taking it (a preview); null while the organization has none of its own. */
+export async function peekInvoiceNumber(orgId: string, branchId: string): Promise<string | null> {
+  const found = await numberingBranch(orgId, branchId), next = nextNumber(found?.module.data);
+  return found && next !== null ? `${numberPrefix(found.module.data)}${next}` : null;
+}
+
 /** Refuses a start that would give an invoice a number another one has. */
 export async function assertNumbersFree(orgId: string, prefix: string, next: number) {
   let last = 0;

@@ -7403,42 +7403,43 @@ async function publicProjectPayments(orgId: string, projectId: string, engineDoc
       listProjectObligations?: (orgId: string, projectId: string) => Promise<JsonObject[]>;
       listProjectPayments?: (orgId: string, projectId: string) => Promise<JsonObject[]>;
     } = await import(("../payments/storage.js") as string);
-    const [obligations, payments] = await Promise.all([
+    const [obligations, payments]: [JsonObject[], JsonObject[]] = await Promise.all([
       typeof paymentsStorage.listProjectObligations === "function" ? paymentsStorage.listProjectObligations(orgId, projectId).catch(() => []) : Promise.resolve([]),
       typeof paymentsStorage.listProjectPayments === "function" ? paymentsStorage.listProjectPayments(orgId, projectId).catch(() => []) : Promise.resolve([])
     ]);
-    const docById = new Map<string, JsonObject>();
-    for (const doc of engineDocuments) {
-      const id = cleanText(doc.id);
-      if (id) docById.set(id, doc);
-    }
     const items: JsonObject[] = [];
-    for (const raw of obligations) {
-      const ob = asObject(raw);
-      const status = cleanText(ob.status).toLowerCase();
-      if (!["open", "due", "partial", "overdue"].includes(status)) continue;
-      const balanceCents = Math.max(0, Math.round(Number(ob.balance_cents ?? ob.amount_due_cents ?? ob.amount_cents) || 0));
-      if (!balanceCents) continue;
-      const source = asObject(ob.source);
-      const invoiceId = cleanText(ob.invoice_id);
-      const linkedDoc = (invoiceId ? docById.get(`doc_invoice_${invoiceId}`) : null)
-        || (cleanText(source.type) === "document" ? docById.get(cleanText(source.id)) : null)
-        || null;
+    const open = new Map(obligations.map(asObject)
+      .filter((item) => cleanText(item.direction || "inbound") !== "outbound" && !["paid", "void"].includes(cleanText(item.status)))
+      .map((item) => [cleanText(item.id), item] as const));
+    const openCents = (item: JsonObject) => Math.max(0, Math.round(Number(item.amount_cents) || 0) - Math.round(Number(item.allocated_cents) || 0));
+    const row = (id: string, owed: JsonObject[], label: string, cents: number, dueAt: string, doc: JsonObject | null) => {
+      const statuses = owed.map((item) => cleanText(item.status));
       items.push({
-        id: cleanText(ob.id),
+        id,
         kind: "obligation",
-        status,
-        title: cleanText(ob.title) || "Payment",
-        description: cleanText(ob.description),
-        amount_cents: Math.max(0, Math.round(Number(ob.amount_cents) || balanceCents)),
-        amount_paid_cents: Math.max(0, Math.round(Number(ob.amount_paid_cents) || 0)),
-        balance_cents: balanceCents,
-        due_at: cleanText(ob.due_at),
-        invoice_id: invoiceId,
-        document_id: cleanText(linkedDoc?.id),
-        document_token: cleanText(linkedDoc?.public_token),
-        document_title: cleanText(linkedDoc?.title)
+        status: statuses.includes("overdue") ? "overdue" : statuses.includes("partially_paid") ? "partial" : statuses.includes("due") ? "due" : "invoiced",
+        label,
+        amount_cents: cents,
+        amount_remaining_cents: cents,
+        due_at: dueAt,
+        document_id: cleanText(doc?.id),
+        document_token: cleanText(doc?.public_token)
       });
+    };
+    // What a document asks for is one amount, and is paid there. An unsigned contract asks for nothing yet.
+    for (const doc of engineDocuments) {
+      const due = asObject(doc.payment_due);
+      const cents = Math.round(Number(due.amount_cents) || 0);
+      const ids = Array.isArray(due.obligation_ids) ? due.obligation_ids.map(cleanText) : [];
+      if (cents <= 0 || (!ids.length && cleanText(doc.document_type) !== "invoice")) continue;
+      const owed: JsonObject[] = ids.map((id) => open.get(id)).filter((item): item is JsonObject => Boolean(item));
+      ids.forEach((id) => open.delete(id));
+      row(ids[0] || cleanText(doc.id), owed, cleanText(doc.title) || "Payment", cents, owed.map((item) => cleanText(item.due_at)).filter(Boolean).sort()[0] || "", doc);
+    }
+    // The rest is listed once it is due. There is nothing to press: no document asks for it yet.
+    for (const [id, item] of open) {
+      if (!["due", "overdue", "partially_paid"].includes(cleanText(item.status)) || !openCents(item)) continue;
+      row(id, [item], cleanText(item.label) || "Payment", openCents(item), cleanText(item.due_at), null);
     }
     for (const raw of payments) {
       const pay = asObject(raw);
@@ -7453,7 +7454,7 @@ async function publicProjectPayments(orgId: string, projectId: string, engineDoc
         status: "paid",
         label: cleanText(pay.description || pay.memo || pay.reference) || "Payment",
         amount_cents: amountCents,
-        method: cleanText(pay.method || pay.payment_method),
+        method: typeof pay.method === "object" ? cleanText(asObject(pay.method).type || asObject(pay.method).brand) : cleanText(pay.method || pay.payment_method),
         settled_at: cleanText(pay.settled_at || pay.received_at || pay.created_at),
         paid_at: cleanText(pay.settled_at || pay.received_at || pay.created_at)
       });
@@ -7484,7 +7485,7 @@ export function portalDocumentShare(documentId: string, data: JsonObject, shared
  * "signed" only when it has a signature field and it is filled, "paid" only when it has a payment
  * field and it is paid. A document with neither (marketing material, a plain report) is neither.
  */
-export function portalDocumentCustomerState(data: JsonObject, payments: JsonObject[] = [], paymentDue: JsonObject | null = null, stored: JsonObject = data) {
+export function portalDocumentCustomerState(data: JsonObject, payments: JsonObject[] = [], paymentDue: JsonObject | null = null, stored: JsonObject = data, settled = false) {
   const listOf = (value: JsonObject) => {
     const listed = documentRequirementsStatus(value).requirements;
     return (Array.isArray(listed) ? listed : []).map((req) => asObject(req));
@@ -7500,7 +7501,7 @@ export function portalDocumentCustomerState(data: JsonObject, payments: JsonObje
       : "pending";
   const payment = !paymentFields.length ? "none"
     : paymentDue ? "due"
-      : (payments.length || paymentFields.some((req) => req.satisfied === true)) ? "paid"
+      : (settled || payments.length || paymentFields.some((req) => req.satisfied === true)) ? "paid"
         : "none";
   return { signature, payment };
 }
@@ -7587,6 +7588,8 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
   if (!projectId) return [] as JsonObject[];
   const documentCapabilities = publicDocumentCapabilityState(await documentCapabilityState(orgId));
   const records = await listDocuments(orgId, "documents").catch(() => []);
+  /** Which documents ask for each amount owed. */
+  const asking = new Map<string, string[]>();
   const out: JsonObject[] = [];
   for (const record of records) {
     const storedData = asObject(record.data);
@@ -7653,12 +7656,18 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
       && !paidKeys.has(outputKey)
       && !cleanText(asObject(asObject(outputs[outputKey]).value).payment_id));
     let paymentDue: JsonObject | null = null;
+    let settled = false;
     if (unpaidKey) {
       const { documentPaymentDue } = await import("../documents/service.js");
-      const due = await documentPaymentDue(orgId, cleanText(record.id), { id: cleanText(record.id), ...data }, asObject(data.params), {}).catch(() => null);
+      const due = await documentPaymentDue(orgId, cleanText(record.id), { id: cleanText(record.id), ...data }, asObject(data.params), {}).catch((error) => {
+        // Paid another way: by check, in the office, or on its invoice.
+        settled = cleanText(asObject(error).code) === "document_nothing_due";
+        return null;
+      });
       if (due && due.amount_cents > 0) {
         const definition = asObject(outputDefs[unpaidKey]);
-        paymentDue = { output_key: unpaidKey, label: cleanText(definition.label || definition.obligation) || "Payment", amount_cents: due.amount_cents };
+        paymentDue = { output_key: unpaidKey, label: cleanText(definition.label || definition.obligation) || "Payment", amount_cents: due.amount_cents, ...(due.target?.obligation_ids.length ? { obligation_ids: due.target.obligation_ids } : {}) };
+        for (const id of due.target?.obligation_ids ?? []) asking.set(id, [...(asking.get(id) ?? []), cleanText(record.id)]);
       }
     }
     out.push({
@@ -7668,7 +7677,7 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
       status,
       presentation: customerPresentationFromDocument(data),
       signature_requirement: documentSignatureRequirement(data),
-      customer_state: portalDocumentCustomerState(data, payments, paymentDue, storedData),
+      customer_state: portalDocumentCustomerState(data, payments, paymentDue, storedData, settled),
       has_workflow: !!cleanText(asObject(data.workflow_ref).workflow_id),
       public_token: publicToken,
       payments,
@@ -7677,6 +7686,14 @@ async function publicProjectEngineDocuments(orgId: string, projectId: string, pr
       viewed_at: cleanText(delivery.first_viewed_at),
       updated_at: cleanText(record.updated_at)
     });
+  }
+  // An amount billed on an invoice is asked for once, on the invoice, not on the contract it comes from as well.
+  for (const ids of asking.values()) {
+    const invoiced = ids.some((id) => out.some((doc) => doc.id === id && doc.document_type === "invoice"));
+    if (invoiced) for (const doc of out) if (ids.includes(cleanText(doc.id)) && doc.document_type !== "invoice") {
+      doc.payment_due = null;
+      doc.customer_state = { ...asObject(doc.customer_state), payment: "none" };
+    }
   }
   out.sort((a, b) => cleanText(b.updated_at).localeCompare(cleanText(a.updated_at)));
   return out;

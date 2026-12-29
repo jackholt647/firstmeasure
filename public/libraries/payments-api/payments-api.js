@@ -108,7 +108,7 @@
       throw error;
     }
     // Every open Financials screen reads again after a write, whoever sent it (docs/architecture/financials-app.md).
-    if (!['GET', 'HEAD'].includes(cleanText(options.method || 'GET').toUpperCase())) root.dispatchEvent(new Event('fm:payments:updated'));
+    if (options.reads !== true && !['GET', 'HEAD'].includes(cleanText(options.method || 'GET').toUpperCase())) root.dispatchEvent(new Event('fm:payments:updated'));
     return data;
   }
 
@@ -124,7 +124,11 @@
     payments(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/payments`)); },
     invoices(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices`)); },
     // An invoice before it is made: { start:true } its first values, { params } what they come to and look like.
-    invoiceDraft(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices/draft`), { method: 'POST', body: payload || {} }); }
+    invoiceDraft(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices/draft`), { method: 'POST', body: payload || {}, reads:true }); },
+    // The invoice a form would make and its document, as the customer gets it: nothing is saved.
+    invoicePreview(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices/preview`), { method:'POST', body:payload || {}, reads:true }); },
+    // The payments not invoiced or paid yet, all of them: { payments:[{ obligation_id, label, amount_cents, due_date }], request_id }.
+    reschedule(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/schedule`), { method:'PUT', body:payload || {} }); }
   };
 
   const expenses = {
@@ -331,6 +335,8 @@
     update(orgId, invoiceId, payload = {}){ return request(orgPath(orgId, `/invoices/${enc(invoiceId)}`), { method:'PATCH', body:payload || {} }); },
     // Many at once, a result for each: { invoice_ids, message, request_id }.
     remind(orgId, payload = {}){ return request(orgPath(orgId, '/invoices/remind'), { method:'POST', body:payload || {} }); },
+    // What its email, or a reminder about it (`kind` remind), says unless someone writes something else: { subject, message }.
+    wording(orgId, invoiceId, kind = 'send'){ return request(orgPath(orgId, `/invoices/${enc(invoiceId)}/wording?kind=${enc(kind)}`)); },
     pdfUrl(orgId, invoiceId){ return url(orgPath(orgId, `/invoices/${enc(invoiceId)}/pdf`)); },
     // The invoice as a document for the document viewer (GP-69): POST, as it may write the invoice's document.
     document(orgId, invoiceId){ return request(orgPath(orgId, `/invoices/${enc(invoiceId)}/document`), { method:'POST', body:{} }); },

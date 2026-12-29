@@ -25,7 +25,7 @@ function invoiceDraft(own, { params = {}, start = false } = {}){
   const tax = now.tax_enabled ? Math.round(charges.reduce((sum, line) => sum + line.amount_cents, 0) * now.tax_percent / 100) : 0;
   const lines = [...billed.map((one) => ({ label:one.label, amount_cents:one.amount_cents - one.allocated_cents })), ...charges, ...(tax ? [{ label:`Sales tax (${now.tax_percent}%)`, amount_cents:tax }] : [])], sum = lines.reduce((all, line) => all + line.amount_cents, 0);
   const text = (id, y, words, size = 12) => ({ id, type:'text', visible:true, frame:{ x:60, y, w:480, h:size * 2, z:1, layout:'absolute' }, props:{ valign:'top', blocks:[{ id:`${id}_b`, type:'paragraph', runs:[{ text:words, size_pt:size }] }] } });
-  return { params:now, resolved:{ resolved_definition:{ schema_version:1, settings:{ paper:{ size:'letter' } }, pages:[{ id:'p1', children:[text('title', 60, 'Invoice', 28), ...lines.map((line, at) => text(`l${at}`, 150 + at * 30, `${line.label}   $${(line.amount_cents / 100).toFixed(2)}`)), text('total', 180 + lines.length * 30, `Total   $${(sum / 100).toFixed(2)}`, 16)] }] }, widget_data:{}, theme:null, theme_vars:{}, scope:{ params:{ ...now, billing:{ lines, total_cents:sum }, account:{ bill_options:[...open.map((one) => ({ value:one.id, label:one.label, description:one.due_at ? `Due ${new Date(`${one.due_at}T12:00:00Z`).toLocaleDateString('en-US', { month:'long', day:'numeric' })}` : 'On completion', price_cents:one.amount_cents - one.allocated_cents })), { value:'balance', label:'Remaining balance', description:'', price_cents:open.reduce((all, one) => all + one.amount_cents - one.allocated_cents, 0) }] } } } } };
+  return { params:now, resolved:{ resolved_definition:{ schema_version:1, settings:{ paper:{ size:'letter' } }, pages:[{ id:'p1', children:[text('title', 60, 'Invoice', 28), ...lines.map((line, at) => text(`l${at}`, 150 + at * 30, `${line.label}   $${(line.amount_cents / 100).toFixed(2)}`)), text('total', 180 + lines.length * 30, `Total   $${(sum / 100).toFixed(2)}`, 16)] }] }, widget_data:{}, theme:null, theme_vars:{}, scope:{ params:{ ...now, billing:{ lines, total_cents:sum }, account:{ schedule:own.map((one) => ({ id:one.id, label:one.label, amount_cents:one.amount_cents, paid_cents:one.allocated_cents, balance_cents:one.amount_cents - one.allocated_cents, retained:false, due_at:one.due_at, due_text:one.due_at ? '' : 'On completion' })), bill_options:[...open.map((one) => ({ value:one.id, label:one.label, description:one.due_at ? `Due ${new Date(`${one.due_at}T12:00:00Z`).toLocaleDateString('en-US', { month:'long', day:'numeric' })}` : 'On completion', price_cents:one.amount_cents - one.allocated_cents })), { value:'balance', label:'Remaining balance', description:'', price_cents:open.reduce((all, one) => all + one.amount_cents - one.allocated_cents, 0) }] } } } } };
 }
 
 /** Gives the stand-in server the payments API's answers. Use as openApp's `adjust`, or inside one. */
@@ -35,7 +35,7 @@ export function moneyIn(data, { ready = true, saved = [savedCard], surcharge = f
   data.obligations = obligations.map((one) => ({ ...one }));
   data.autopay = { prj_maple:null };
   Object.assign(data.answers, {
-    'GET payments:invoices/':({ key }) => ({ ok:true, invoice:invoiceOf(byId('invoice', key)) }),
+    'GET payments:invoices/':({ key }) => key.includes('/wording') ? { ok:true, subject:'Invoice', message:'Your usual words.' } : ({ ok:true, invoice:invoiceOf(byId('invoice', key)) }),
     'GET payments:payouts/':{ ok:true, payout:{ id:'po_1', amount_cents:582600, fee_cents:17400, arrived_at:`${day(-18)}T14:00:00Z`, status:'paid' }, transactions:[] },
     'GET payments:disputes/':({ data:now }) => ({ ok:true, can_respond:true, dispute:{ id:'dsp_1', amount_cents:600000, reason:'not_as_described', reason_code:'13.3', card_last4:'4242', respond_by:day(5), status:'new', response:now.response || {} } }),
     'GET payments:payment-intake-config':ready ? { ok:true, ready:true, provider:'mock', tokenization:{ mode:'mock' }, surcharge:{ enabled:surcharge, mode:'card_only' }, rails:{ card:true, bank:true }, saved_methods:saved, refund_policy:'Refunds follow the terms of your agreement.' } : { ok:true, ready:false, not_ready_reason:'no_merchant_account', message:'Online payments are not set up yet.', provider:null, tokenization:null, surcharge:null, rails:{ card:false, bank:false }, saved_methods:[], refund_policy:'' },
@@ -69,7 +69,11 @@ export function moneyIn(data, { ready = true, saved = [savedCard], surcharge = f
     },
     'POST payments:projects/':({ key, body, data:now }) => {
       const [, project, what, draft] = key.split(' ')[1].split('/'), own = now.obligations.filter((one) => one.project_id === project);
-      if (what === 'invoices' && draft) return { ok:true, ...invoiceDraft(own, body) };
+      if (what === 'invoices' && draft === 'draft') return { ok:true, ...invoiceDraft(own, body) };
+      if (what === 'invoices' && draft === 'preview') {
+        const { resolved } = invoiceDraft(own, { params:{ bill:body.obligation_ids.join(','), line_items:body.line_items.filter((line) => !line.obligation_id).map((line) => ({ name:line.description || 'Item', quantity:1, unit_price:line.amount_cents / 100 })), tax_enabled:body.tax_enabled, tax_percent:body.tax_percent } }), total = resolved.scope.params.billing.total_cents, held = Math.round(total * (now.retainage || 0) / 100);
+        return { ok:true, resolved, wording:{ subject:'Invoice 1051', message:'Your invoice 1051 is attached.' }, invoice:{ invoice_number:'1051', total_cents:total, due_cents:total - held, ...(held ? { retained_cents:held, retainage_percent:now.retainage } : {}) } };
+      }
       if (what === 'invoices') {
         const source = now.records.find((one) => one.project?.id === project), made = { ...source, id:'invoice:inv_new', type:'invoice', direction:'in', title:body.line_items.map((line) => line.description || own.find((one) => one.id === line.obligation_id)?.label).join(', '), number:'1051', method:'', date:body.issue_date || day(0), due_date:body.due_date, days_late:0, state:'draft', amount_cents:invoiceDraft(own, { params:{ bill:body.obligation_ids.join(','), line_items:body.line_items.filter((line) => !line.obligation_id).map((line) => ({ name:line.description, quantity:1, unit_price:line.amount_cents / 100 })), tax_enabled:body.tax_enabled, tax_percent:body.tax_percent } }).resolved.scope.params.billing.total_cents, open_cents:0, quickbooks:null, can:['send', 'edit', 'void', 'download'] };
         now.records = [...now.records.filter((one) => one.id !== made.id), made];
@@ -77,7 +81,7 @@ export function moneyIn(data, { ready = true, saved = [savedCard], surcharge = f
       }
       return { ok:true };
     },
-    'PUT payments:projects/':({ key, body, data:now }) => { const project = key.split('/')[1]; now.autopay[project] = { ...now.autopay[project], status:'active', method_label:savedCard.label, ...body }; return { ok:true, autopay:now.autopay[project] }; },
+    'PUT payments:projects/':({ key, body, data:now }) => { const project = key.split('/')[1]; if (key.endsWith('/schedule')) return { ok:true, payments:[], agreed_cents:0 }; now.autopay[project] = { ...now.autopay[project], status:'active', method_label:savedCard.label, ...body }; return { ok:true, autopay:now.autopay[project] }; },
     'DELETE payments:projects/':({ key, data:now }) => { now.autopay[key.split('/')[1]] = null; return { ok:true, autopay:null }; },
     'PATCH payments:obligations/':({ key, body, data:now }) => { const one = now.obligations.find((row) => row.id === key.split('/')[1]); Object.assign(one, { ...(body.label ? { label:body.label } : {}), ...(body.due_date ? { due_at:body.due_date } : {}) }); return { ok:true, obligation:one }; },
     'POST payments:credits':({ body }) => ({ ok:true, credit:{ id:'cr_new', ...body } }),

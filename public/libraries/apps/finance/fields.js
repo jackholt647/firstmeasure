@@ -165,8 +165,10 @@
    * picker({ label, value:{ id, name, under }, search(words) -> Promise<[{ id, name, under, amount }]>, icon,
    *          free, none, locked }): typing finds, arrows and Enter or a press choose. `free` keeps words nobody was found
    * for as { id:'', name } (a new vendor); otherwise leaving it puts back what was chosen. `none` adds a first row that
-   * chooses nothing.
+   * chooses nothing, on purpose: the value says so with `nothing`.
    */
+  /** Whether a row shows the words typed. */
+  const shows = (one, words) => { const said = `${clean(one.name)} ${clean(one.under)}`.toLowerCase(); return clean(words).toLowerCase().split(/\s+/).every((word) => said.includes(word)); };
   const NOTHING = Object.freeze({ id:'', name:'', under:'' });
   const picker = ({ label, value = null, search, placeholder = '', icon = 'fa-magnifying-glass', free = false, none = '', locked = '' } = {}) => (slot, tell) => {
     const id = `fmo-l${made += 1}`;
@@ -193,19 +195,23 @@
     }
     async function ask(){
       const turn = asked += 1;
-      if (!found.length) paint('wait');
+      // What was found the last time is there at once, and is put right when the answer comes.
+      if (!found.length && !clean(words)) found = arr(search.last?.());
+      paint(found.length ? '' : 'wait');
       show(true);
       let failed = '';
       const answer = await Promise.resolve().then(() => search(clean(words))).catch((error) => { failed = clean(error?.message) || t('search_failed', 'The search did not work'); return []; });
       if (turn !== asked) return;
-      found = arr(answer); at = clean(words) && found.length ? (none && !clean(words) ? 1 : 0) : -1;
+      // Rows that show the words, when there are any: the rest matched something nobody sees here.
+      const seen = clean(words) ? arr(answer).filter((one) => shows(one, words)) : [];
+      found = seen.length ? seen : arr(answer); at = clean(words) && found.length ? (none && !clean(words) ? 1 : 0) : -1;
       paint(failed);
       waiting = false;
       if (entered) { entered = false; if (rows()[at]) choose(rows()[at]); }
     }
     function choose(one){
       clearTimeout(timer); asked += 1; words = null; waiting = entered = false;
-      now = one.nothing ? { ...NOTHING } : { ...one, fresh:undefined };
+      now = one.nothing ? { ...NOTHING, name:one.name, nothing:true } : { ...one, fresh:undefined };
       showValue(); show(false); tell();
     }
     /** Left without choosing: words nobody was found for are kept (`free`) or what was chosen comes back. */
@@ -217,7 +223,7 @@
       else { const same = found.find((one) => clean(one.name).toLowerCase() === said.toLowerCase()); if (same) { if (same.id !== now.id) { now = same; tell(); } } else if (free && said !== now.name) { now = { ...NOTHING, name:said }; tell(); } }
       showValue();
     }
-    input.addEventListener('input', () => { words = input.value; waiting = true; entered = false; clearTimeout(timer); timer = setTimeout(ask, 160); if (free) tell(); });
+    input.addEventListener('input', () => { words = input.value; waiting = true; entered = false; if (open) { found = found.filter((one) => shows(one, words)); at = -1; paint(found.length ? '' : 'wait'); } clearTimeout(timer); timer = setTimeout(ask, 160); if (free) tell(); });
     input.addEventListener('focus', () => { input.select(); });
     input.addEventListener('click', () => { if (!open && !input.disabled) { found = []; void ask(); } });
     input.addEventListener('blur', settle);
@@ -248,10 +254,13 @@
   };
 
   const platform = () => window.PlatformAPI;
+  /** The first rows of a search, kept for the next field that asks. */
+  const firsts = new Map();
+  const kept = (kind, ctx, find) => { const key = `${kind}|${ctx.orgId}`; return Object.assign(async (words) => { const rows = await find(words); if (!words) firsts.set(key, rows); return rows; }, { last:() => firsts.get(key) }); };
   const SEARCHES = {
-    project:(ctx) => async (words) => arr(obj(await platform().search.projectsAndContacts(ctx.orgId, { ...(words ? { query:words } : {}), types:'projects', limit:8 })).results).map((one) => ({ id:clean(one.id), name:clean(one.title), under:clean(one.subtitle) })),
-    contact:(ctx) => async (words) => arr(obj(await platform().search.projectsAndContacts(ctx.orgId, { ...(words ? { query:words } : {}), types:'contacts', limit:8 })).results).map((one) => ({ id:clean(one.id), name:clean(one.title), under:clean(one.subtitle) })),
-    vendor:(ctx) => async (words) => arr(obj(await window.PaymentsAPI.request(`/organizations/${encodeURIComponent(ctx.orgId)}/vendors${words ? `?q=${encodeURIComponent(words)}` : ''}`)).vendors).slice(0, 8).map((one) => ({ id:clean(one.id), name:clean(one.name), under:clean(one.email) })),
+    project:(ctx) => kept('project', ctx, async (words) => arr(obj(await platform().search.projectsAndContacts(ctx.orgId, { ...(words ? { query:words } : {}), types:'projects', limit:8 })).results).map((one) => ({ id:clean(one.id), name:clean(one.title), under:clean(one.subtitle) }))),
+    contact:(ctx) => kept('contact', ctx, async (words) => arr(obj(await platform().search.projectsAndContacts(ctx.orgId, { ...(words ? { query:words } : {}), types:'contacts', limit:8 })).results).map((one) => ({ id:clean(one.id), name:clean(one.title), under:clean(one.subtitle) }))),
+    vendor:(ctx) => kept('vendor', ctx, async (words) => arr(obj(await window.PaymentsAPI.request(`/organizations/${encodeURIComponent(ctx.orgId)}/vendors${words ? `?q=${encodeURIComponent(words)}` : ''}`)).vendors).slice(0, 8).map((one) => ({ id:clean(one.id), name:clean(one.name), under:clean(one.email) }))),
     person:(ctx) => { let people = null; return async (words) => { people = people || arr(obj(await platform().users.list(ctx.orgId)).users).map((one) => ({ id:clean(one.id), name:clean(one.name) || clean(one.email), under:clean(one.name) ? clean(one.email) : '' })).filter((one) => one.id && one.name); return people.filter((one) => `${one.name} ${one.under}`.toLowerCase().includes(words.toLowerCase())).slice(0, 8); }; }
   };
   /** A project from the record or the server, as a picker holds it. */

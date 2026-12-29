@@ -219,7 +219,7 @@ export async function createSavedMethod(orgId: string, contactRefValue: unknown,
     last4,
     exp_month: cents(input.exp_month) || null,
     exp_year: cents(input.exp_year) || null,
-    label: cleanText(input.label) || `${brand} ending in ${last4 || "????"}`,
+    label: cleanText(input.label) || `${brandLabel(brand)} ending in ${last4 || "????"}`,
     contact_ref: contactRef,
     default: input.default === true,
     created_at: cleanText(existing?.created_at) || nowIso(),
@@ -660,7 +660,9 @@ export function providerFailure(error: unknown, fallback: string) {
       return conflict("payment_in_progress", "This payment is already being processed. Refresh before trying again.");
     }
     if (error.status > 0 && error.status < 500) {
-      return badRequest("payment_failed", `${cleanText(error.message) || fallback} No payment was taken.`, { provider_status: error.status, provider_code: cleanText(error.body.code) });
+      // A refusal of the request itself ("body/order_details/… must …") is for us, not for the person paying.
+      const said = cleanText(error.message), technical = /^(body|params|query|headers)\b|\w_\w|\bmust (NOT )?(have|be|match)\b/.test(said);
+      return badRequest("payment_failed", `${said && !technical ? said : fallback} No payment was taken.`, { provider_status: error.status, provider_code: cleanText(error.body.code), ...(technical ? { provider_message: said } : {}) });
     }
     return new PlatformError("processor_unavailable", 503, `${fallback} No payment was taken. Try again in a moment.`);
   }

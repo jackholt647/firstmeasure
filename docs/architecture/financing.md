@@ -113,7 +113,8 @@ most that can be charged, never more than the project owes then. It is a `paymen
 - it starts `days` after **the lender or the homeowner** said the loan is there. The company's own word does not start it,
   and nothing starts on `opened`, `applied`, `check` or `closed`;
 - it charges only what is due, and skips an amount larger than what is left of the limit;
-- the homeowner cancels it at any time, with every switch off too. The company can pause it or take it off, never change
+- the homeowner cancels it at any time, with every switch off too: then nothing is charged, and their portal keeps the
+  loan they shared with **Turn off**, without the offers. The company can pause it or take it off, never change
   the method, the limit or the words.
 
 ### Staff, assistant, simulator

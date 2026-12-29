@@ -10,6 +10,7 @@ import { createForwardAdapter, FORWARD_PROVIDER, forwardIdempotencyKey } from ".
 import { createMockAdapter, MOCK_PROVIDER } from "./providers/mock.js";
 import type { PaymentProviderAdapter } from "./providers/types.js";
 import { mockProviderAllowed } from "./readiness.js";
+import { creditRefund } from "./refund_credits.js";
 import { PAYMENT_TRANSACTION_COLLECTION, patchPaymentProviderFields, readPayment, refundPayment } from "./storage.js";
 
 /**
@@ -63,8 +64,11 @@ async function refundsOf(orgId: string, paymentId: string) {
     .filter((payment) => cleanText(payment.kind) === "customer_refund" && cleanText(asObject(payment.metadata).related_payment_id) === paymentId);
 }
 
-export function refundPaymentWithProvider(orgId: string, paymentId: string, input: JsonObject, ctx: PlatformAuthContext) {
-  return withProjectDocumentLock(orgId, `\u0000refund:${paymentId}`, () => giveBack(orgId, paymentId, input, ctx));
+/** `credit_invoices`: the customer does not owe again what is given back (refund_credits.ts). */
+export async function refundPaymentWithProvider(orgId: string, paymentId: string, input: JsonObject, ctx: PlatformAuthContext) {
+  const { credit_invoices: credit, ...asked } = input;
+  const result = await withProjectDocumentLock(orgId, `\u0000refund:${paymentId}`, () => giveBack(orgId, paymentId, asked, ctx));
+  return credit === true ? { ...result, credits: await creditRefund(orgId, result.refund, cleanText(input.reason), ctx) } : result;
 }
 
 /** The refund already made under this id. An id some other record has is refused, or the refund would be saved over it. */

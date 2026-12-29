@@ -22,6 +22,16 @@ test("a list, its bill and its receipt are one purchase", () => {
   assert.equal(other.cost_to_date_cents, 416_000, "another supplier's receipt is another purchase");
 });
 
+test("work listed without a price is said, and there is no margin while there is", () => {
+  const obligations = [amount(1_000_000)], materials = { ...list("shingles", 0), items: 12 }, labor = { ...list("crew", 200_000), resource_type: "labor", items: 3 };
+  const some = figures({ obligations, lists: [materials, labor] });
+  assert.deepEqual([some.unpriced, some.cost_cents, some.profit_cents, some.margin], [[{ key: "material", label: "Materials" }], 200_000, 800_000, null]);
+  assert.deepEqual(figures({ obligations, lists: [{ ...materials, items: 0 }, labor] }).unpriced, [], "an empty list is nothing to buy");
+  const bought = figures({ obligations, lists: [materials, labor], payables: [bill(300_000, { expense_target_keys: on("shingles") })] });
+  assert.deepEqual([bought.unpriced, bought.margin], [[], 0.5], "a bill says what they came to");
+  assert.deepEqual(figures({ obligations, lists: [materials, labor], payables: [bill(300_000)] }).unpriced, [], "filed on no list, it is still what materials cost");
+});
+
 test("a bill and a receipt filed on no list are one purchase when supplier and amount agree", () => {
   const payables = [bill(50_000)];
   assert.equal(figures({ payables, receipts: [receipt(50_000)] }).cost_to_date_cents, 50_000);
@@ -105,7 +115,7 @@ test("owed is what has been asked for and is still open", () => {
   assert.equal(result.owed_cents, 400_000, "the open invoice and the amount whose agreed day passed; not the draft, not the milestone");
   assert.equal(result.overdue_cents, 400_000);
   assert.equal(result.draft_cents, 300_000);
-  assert.equal(result.to_invoice_cents, 190_000);
+  assert.equal(result.to_invoice_cents, 490_000);
   assert.equal(result.remaining_cents, 790_000);
   const { scheduled } = receivables(job({ obligations, invoices }), TODAY);
   assert.deepEqual(scheduled.map((item) => [item.state, item.days_late]), [["overdue", 14], ["ready", 0]], "a milestone reached is ours to invoice, never late");
@@ -136,6 +146,13 @@ test("cost kinds add up to the whole", () => {
   assert.equal(costs.rows.reduce((total, cost) => total + (cost.actual_cents || 0), 0), costs.to_date_cents);
   assert.equal(costs.movements.reduce((total, movement) => total + movement.cents, 0), costs.to_date_cents);
   assert.equal(costs.to_date_cents, 107_776);
+});
+
+test("a category of its own is a cost of its own, and one a job is planned in is part of that", () => {
+  const categories = ["permits", "subcontractors", "reimbursement", "materials_mine"].map((id) => ({ id, label: id === "permits" ? "Permits" : id, built_in: id !== "materials_mine" }));
+  const rows = projectCosts(job({ categories, payables: ["permits", "subcontractors", "reimbursement", "materials_mine", "unheard_of"].map((category, at) => bill(1_000 + at, { category })) })).rows;
+  assert.deepEqual(rows.map((row) => [row.key, row.actual_cents]), [["labor", 1_001], ["materials_mine", 1_003], ["other", 2_006], ["permits", 1_000]].sort((a, b) => rows.findIndex((row) => row.key === a[0]) - rows.findIndex((row) => row.key === b[0])));
+  assert.equal(rows.find((row) => row.key === "permits")?.label, "Permits");
 });
 
 const kinds = (parts: Partial<Record<keyof ProjectMoney, unknown>>, open = true) => Object.fromEntries(figures(parts, open).costs.map((item) => [item.key, [item.planned_cents, item.actual_cents, item.expected_cents]]));

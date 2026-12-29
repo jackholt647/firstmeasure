@@ -152,7 +152,7 @@ button.fms-figure:focus-visible{outline:2px solid var(--primary-readable,#d93025
 .fms-field{display:grid;gap:6px;align-content:start;min-width:0}
 .fms-field>span:first-child{color:var(--fm-text-3,#667085);font-size:12px;font-weight:600}
 .fms-input{width:100%;min-width:0;height:38px;padding:0 11px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;outline:0;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;transition:border-color .14s ease}
-textarea.fms-input{height:auto;min-height:66px;padding:9px 11px;line-height:1.4;resize:vertical}
+textarea.fms-input{height:auto;min-height:66px;padding:9px 11px;line-height:1.4;resize:vertical;field-sizing:content;max-height:280px}
 .fms-input:focus{border-color:var(--primary-readable,#d93025)}
 .fms-input::placeholder{color:var(--fm-text-4,#98a2b3)}
 .fms-field.bad .fms-input{border-color:var(--fm-danger,#b42318)}

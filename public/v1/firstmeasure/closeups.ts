@@ -7,7 +7,7 @@ import { fromArrayBuffer } from "geotiff";
 import { env } from "../src/config/env.js";
 import { googleSatelliteFromTiles } from "./google_satellite_tiles.js";
 import { fetchRequiredSolarDsm, fetchRequiredSolarLayers } from "./solar_imagery.js";
-import { fetchSolarWithRetry, isTransientProviderFailure } from "./transient_failure.js";
+import { fetchSolarWithRetry, isTransientHttpStatus, isTransientProviderFailure } from "./transient_failure.js";
 
 /** Google gives 0.1 m only up to 100 m around the middle. */
 const FINEST = 0.1, SMALLEST = 20, LARGEST = 100;
@@ -37,16 +37,18 @@ type Heights = { dsm: Uint8Array; rgb: Uint8Array | null; mask: Uint8Array | nul
 type Lack = { why: string; retry: boolean };
 class Unusable extends Error {}
 
-export async function closeUp(place: { latitude: number; longitude: number; radius_meters: number }): Promise<CloseUp | NoCloseUp> {
+/** photo_only: Google's picture alone, for a building whose heights are there already. The height map is then neither asked for nor paid. */
+export async function closeUp(place: { latitude: number; longitude: number; radius_meters: number; photo_only?: boolean }): Promise<CloseUp | NoCloseUp> {
   const latitude = Number(place.latitude), longitude = Number(place.longitude), wanted = Math.ceil(Number(place.radius_meters));
   if (!(Math.abs(latitude) <= 80) || !(Math.abs(longitude) <= 180) || !(wanted > 0)) return { missing: "that is not a place", cost_usd: 0 };
   if (wanted > LARGEST) return { missing: `wider than the ${LARGEST} m around the middle that Google gives close up`, cost_usd: 0 };
-  const center = { latitude, longitude }, radius = Math.max(SMALLEST, wanted), paid = { usd: 0 };
+  const center = { latitude, longitude }, radius = Math.max(SMALLEST, wanted), paid = { usd: 0, busy: false };
   const [heights, google] = await Promise.all([
-    heightsOf(center, radius, paid).catch((error): Lack => ({ why: reason(error), retry: isTransientProviderFailure(error) || Number((error as { statusCode?: number })?.statusCode) === 503 })),
+    place.photo_only ? null : heightsOf(center, radius, paid).catch((error): Lack => ({ why: reason(error), retry: isTransientProviderFailure(error) || Number((error as { statusCode?: number })?.statusCode) === 503 })),
     photoOf(center, paid).catch(() => null)
   ]);
-  const cost_usd = Math.round(paid.usd * 1000) / 1000, got = "dsm" in heights ? heights : null, lack = "dsm" in heights ? null : heights;
+  const cost_usd = Math.round(paid.usd * 1000) / 1000, got = heights && "dsm" in heights ? heights : null, lack = heights && !("dsm" in heights) ? heights : null;
+  if (!heights && !google) return { missing: paid.busy ? "Google did not answer" : "Google has no photo here", ...(paid.busy ? { retry: true as const } : {}), cost_usd };
   if (lack && !google) return { missing: lack.why, ...(lack.retry ? { retry: true as const } : {}), cost_usd };
   return {
     dsm: got?.dsm ?? null, rgb: got?.rgb ?? null, mask: got?.mask ?? null, google,
@@ -93,13 +95,13 @@ function utm(lat: number, lng: number, zone: number) {
 }
 
 /** 1280 px at zoom 20, scale 2: about 77 m across in the middle of the United States. The same picture as a project's google.png, in full colour. */
-async function photoOf(center: CloseUpInfo["center"], paid: { usd: number }) {
+async function photoOf(center: CloseUpInfo["center"], paid: { usd: number; busy: boolean }) {
   const key = String(env.googleMapsStaticApiKey ?? "").trim(), url = new URL("https://maps.googleapis.com/maps/api/staticmap");
   for (const [name, value] of Object.entries({ center: `${center.latitude},${center.longitude}`, zoom: 20, size: "640x640", scale: 2, maptype: "satellite", format: "png32", key })) url.searchParams.set(name, String(value));
   const answer = key ? await fetchSolarWithRetry(url).catch(() => null) : null; let bytes: Uint8Array | null = null;
   if (answer?.ok && /^image\//.test(answer.headers.get("content-type") ?? "")) { bytes = new Uint8Array(await answer.arrayBuffer()); paid.usd += PRICE.photo; } else await answer?.body?.cancel();
   if (!bytes) { bytes = await googleSatelliteFromTiles({ lat: center.latitude, lng: center.longitude }, env.googleMapTilesApiKey, (why) => console.warn("Close-up: the photo from Map Tiles failed", why)); if (bytes) paid.usd += PRICE.tiles; }
-  if (!bytes) return null;
+  if (!bytes) { paid.busy = Boolean(key) && (!answer || isTransientHttpStatus(answer.status)); return null; }
   // Where Google has no picture it sends an even grey one that says so.
   const sharp = (await import("sharp")).default, image = sharp(bytes), [about, stats] = await Promise.all([image.metadata(), image.clone().removeAlpha().stats()]);
   return about.width === 1280 && about.height === 1280 && stats.channels.some((c) => c.stdev > 8) ? bytes : null;
