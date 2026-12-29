@@ -21,6 +21,7 @@ import { DEFAULT_PINNED_TEMPLATE_IDS, readPinnedTemplateIds } from "./settings.j
 import { documentCapabilityState, requireDocumentTypeEnabled } from "./capability_policy.js";
 import { applyCopy, copyIndex } from "./setup.js";
 import { documentType } from "./types/registry.js";
+import { refuseDrawnBlanks } from "./text-edits.js";
 
 /** The library's plain base a template the assistant builds starts from, and its workflow (config library data). */
 export const CUSTOM_DOCUMENT_BASE = "tpl_custom_document_base";
@@ -243,17 +244,23 @@ export const documentTemplateTools: AgentTool[] = [
     description: { type: "string", description: "One sentence: what it is for." },
     title: { type: "string", description: "The title on the page." },
     opening: { type: "string", description: "The opening paragraph under the title." },
-    sections: { type: "array", minItems: 1, maxItems: 15, items: { type: "object", properties: { heading: { type: "string" }, text: { type: "string", description: "Paragraphs separated by a blank line." } }, required: ["heading", "text"], additionalProperties: false } },
+    sections: { type: "array", minItems: 1, maxItems: 15, items: { type: "object", properties: { heading: { type: "string" }, text: { type: "string", description: "Paragraphs separated by a blank line. {{...}} prints a value from the job (document_template_variables_find); never blanks drawn with underscores." } }, required: ["heading", "text"], additionalProperties: false } },
     signed: { type: "boolean", description: "Signed by the customer (default true). false: a letter or notice nobody signs." },
     document_type: { type: "string", enum: [...BUILT_DOCUMENT_TYPES], description: "contract (signed, the default) or generic." }
   }, ["name", "title", "sections"], "manage_company_settings", "write", async (run, args) => {
     const ctx = person(run, "manage_company_settings", "save document templates");
     const sections = asArray(args.sections).map(asObject).map((section) => ({ heading: cleanText(section.heading), text: String(section.text ?? "").trim() })).filter((section) => section.heading || section.text);
+    for (const words of [args.opening, ...sections.map((section) => section.text)]) refuseDrawnBlanks(words);
     const built = await buildOwnTemplate(ctx, {
       name: cleanText(args.name), description: cleanText(args.description), title: cleanText(args.title), opening: String(args.opening ?? "").trim(),
       sections, signed: args.signed !== false, document_type: cleanText(args.document_type)
     });
     run.changeLog.push(`Saved the template ${built.name}.`);
+    // Where templates are made (New in Templates), it opens in its editor like any other; elsewhere it is for a project.
+    const { openMadeInTemplates } = await import("../flows/agentic.js");
+    if (openMadeInTemplates(run, "template", built.template_id, built.name)) {
+      return { ok: true, ...built, next: "It is open for editing. Look at it with document_template_view and put right what is off." };
+    }
     return { ok: true, ...built, next: "Start it on the project with document_start when they want one." };
   })
 ];

@@ -100,6 +100,9 @@ test("no template fits: the assistant builds the organization's own, found and s
   assert.match(found.matches[0].where, /under More/);
   const started = await call(ctx, "document_start", { template_id: built.template_id }, projectId);
   assert.equal(started.ok, true, JSON.stringify(started));
+  // Blanks drawn with underscores are refused: what a job knows prints by itself, a signature is an item (GP-746).
+  const drawn = await call(ctx, "document_template_build", { name: "Warranty", title: "Warranty", sections: [{ heading: "Customer", text: "Name: ______________" }] });
+  assert.ok(drawn.ok !== true && /underscores/.test(JSON.stringify(drawn)), JSON.stringify(drawn));
   // A second one of the same name gets its own id.
   const again = await call(ctx, "document_template_build", { name: "Bill of lading", title: "Bill of lading", sections: [{ heading: "Goods", text: "Boxes." }], signed: false });
   assert.equal(again.template_id, "tpl_own_bill_of_lading_2");

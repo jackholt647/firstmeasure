@@ -1539,7 +1539,7 @@
       .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
       @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
       .cs-heading{min-width:0;padding:8px 4px 8px 0;align-self:start}
-      .cs-title{max-width:100%;overflow-wrap:anywhere;font-size:26px;line-height:1.15;font-weight:1000;letter-spacing:-.55px;margin:0;color:#101828}
+      .cs-title{max-width:100%;overflow-wrap:anywhere;font-size:26px;line-height:1.15;font-weight:1000;letter-spacing:-.55px;margin:0;color:var(--fm-text,#101828)}
       .cs-layout{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'sidebar content';column-gap:28px;row-gap:12px;align-items:stretch;min-width:0}
       .cs-heading{grid-area:title}.cs-sidebar{grid-area:sidebar}.cs-subtabs-slot{grid-area:subtabs}.cs-main{grid-area:content}
       .cs-layout.no-subtabs .cs-main{grid-row:1/3}

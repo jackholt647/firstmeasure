@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261229-gp746b';
+  const FLOWS_VERSION = '20261229-gp746c';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -2463,9 +2463,10 @@
         deliverables: async () => {
           const options = state.presentOptions || await presentationOptions(state.doc?.id);
           // Sending is the step's own Send button; these sit to its left. The
-          // presentation's own editor and its emailed link are under More.
+          // presentation's own editor and its emailed link are under More. The
+          // head has "Edit manually" on every step; a phone's head has no room for it, so the last step does.
           return [
-            { id: 'edit_manually', label: 'Edit manually', icon: 'fa-pen-ruler', quiet: true, title: 'Open this document in the document editor to change it by hand', run: () => openFullEditor() },
+            isPhone() ? { id: 'edit_manually', label: 'Edit manually', icon: 'fa-pen-ruler', quiet: true, title: 'Open this document in the document editor to change it by hand', run: () => openFullEditor() } : null,
             canPresent(options) ? { id: 'present', label: 'Present', icon: 'fa-chalkboard-user', title: 'Present this estimate to the customer', run: () => openPresentation() } : null
           ].filter(Boolean);
         },
@@ -4200,7 +4201,7 @@
         await flushAllWrites(); openPreview(state.doc);
       } };
       // Present and Send are the last step's own buttons while on the steps.
-      if (kind === 'steps') return [preview];
+      if (kind === 'steps') return [{ id: 'edit', label: dw('m_63b0ee6679071d', 'Edit manually'), icon: 'fa-pen-ruler', run: () => openFullEditor() }, preview];
       // Wide, the editor has Preview beside Doc and Visual (document-editor.js).
       return [{ ...preview, hidden: !phoneWorkflow() },
         { id: 'present', label: dw('document_present', 'Present'), tip: dw('document_present_tip', 'Present this to the customer'), icon: 'fa-chalkboard-user', hidden: state.canPresent !== true, run: () => openPresentation() }, send];
@@ -4241,8 +4242,8 @@
       else if (state.returnTo?.docId && state.returnTo.docId !== cleanText(state.doc.id)) state.returnTo = null;
       const record = objectValue(options.workflow);
       state.docWorkflow = arrayValue(objectValue(record.definition).steps).length ? record : null;
-      // A document that has steps always opens on them, at the step it was left on; the editor is "Edit manually" on the
-      // last step. A locked document has nothing left to step through.
+      // A document that has steps always opens on them, at the step it was left on; the editor is "Edit manually" in
+      // the head. A locked document has nothing left to step through.
       const stepsFirst = () => !!state.docWorkflow && options.manual !== true && !docLocked();
       // The record usually says whether it has steps, so the right view shows before they are fetched.
       const expectsSteps = !!firstText(objectValue(state.doc.workflow_ref).workflow_id) && options.manual !== true && !docLocked();

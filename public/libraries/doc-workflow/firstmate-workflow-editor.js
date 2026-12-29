@@ -1321,20 +1321,22 @@
       if (page) Object.assign(page, kept);
       visualHandle.refreshPages?.();
     }
+    /** A value as text whatever order its keys were stored in: the server writes them in its own. */
+    const told = (value) => JSON.stringify(value, (key, part) => part && typeof part === 'object' && !Array.isArray(part) ? Object.fromEntries(Object.keys(part).sort().map((name) => [name, part[name]])) : part);
     function takeAgentDefinition(next) {
       syncCurrent();
-      const before = JSON.stringify(definition), was = new Map(steps().map((step) => [firstText(step.id), JSON.stringify(step)]));
-      if (JSON.stringify(next) === before) return;
+      const before = JSON.stringify(definition), was = new Map(steps().map((step) => [firstText(step.id), told(step)]));
+      if (told(next) === told(definition)) return;
       if (view === 'map') {
         undone.push(before); redone = [];
         adopt(next);
         map?.refresh();
-        const changed = steps().find((step) => was.get(firstText(step.id)) !== JSON.stringify(step));
+        const changed = steps().find((step) => was.get(firstText(step.id)) !== told(step));
         if (changed) map?.select(firstText(changed.id));
         drawViews();
         return;
       }
-      const changed = arrayValue(next.steps).filter((step) => was.get(firstText(step.id)) !== JSON.stringify(step)).map((step) => firstText(step.id));
+      const changed = arrayValue(next.steps).filter((step) => was.get(firstText(step.id)) !== told(step)).map((step) => firstText(step.id));
       const target = changed.includes(activeStepId) || !changed.length ? activeStepId : changed.find((id) => was.has(id)) || changed[0];
       if (target !== activeStepId && was.has(target)) switchStep(target);
       const page = next.steps.find((step) => firstText(step.id) === target);

@@ -2290,6 +2290,14 @@
           await createPage({ title, slug: slugify(title), entry });
         } catch (error) { state.carryThread = ''; throw error; }
       },
+      /** One page of a site in its editor; `thread` goes on there (the assistant made it in Templates' New). */
+      async openPage({ siteId, pageId, thread = '' }){
+        state.siteId = cleanText(siteId);
+        await loadSite(state.siteId, { silent: true });
+        if (state.destroyed) return;
+        state.carryThread = cleanText(thread);
+        gotoEditor(pageId);
+      },
       setActive(active){
         state.active = active !== false;
         if (!state.active) { releaseEditorSidebar(); if (state.ed) void flush(state.ed); return; }

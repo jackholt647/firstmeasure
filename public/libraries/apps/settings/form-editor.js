@@ -1452,7 +1452,7 @@
       drawTray();
       void startCanvas();
       return {
-        refresh: (set) => { if (clean(set?.place)) show(set.place); },
+        refresh: (set) => { const part = clean(set?.show) || clean(set?.place); if (part) show(part); },
         destroy(){
           watch.disconnect();
           root.removeEventListener('keydown', onEscape, true);
