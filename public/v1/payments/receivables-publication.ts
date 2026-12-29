@@ -1,5 +1,5 @@
 // Published actions for what customers owe and what the company owes (docs/architecture/payments.md): credits and
-// write-offs, retainage, statements, reminders, sales tax, vendor bills. Each runs as the person, through the same
+// write-offs, corrections, retainage, statements, reminders, sales tax, vendor bills and expenses. Each runs as the person, through the same
 // functions as its route (receivables_api.ts, bills_api.ts), with the same permission and branch rules.
 
 import { z } from "zod";
@@ -15,13 +15,16 @@ import type { JsonObject } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
 import { branchScope, canManageBranches } from "../workforce/branch-scope.js";
 import { billProject, createBill, createBillSchema, createVendor, createVendorSchema, listBills, listVendors, payBill, payBillSchema, readBill, takeBackBillPayment, updateBill, updateBillSchema, voidBill } from "./bills.js";
+import { applyPayment, applyPaymentSchema, readScheduled, recordPayment, recordPaymentSchema, updateInvoice, updateInvoiceSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
+import { createExpense, createExpenseSchema, readExpense, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
 import { readInvoice } from "./invoices.js";
 import { applyCreditSchema, billsQuery, createCreditSchema, creditsQuery, emailStatementSchema, releaseRetainageSchema, requireBranch, requireInvoicing, requireProject, retainageSchema, salesTaxQuery, seesBranch, statementSchema, voidCreditSchema } from "./receivables_access.js";
 import { readReminderSettings, reminderSettingsSchema, remindInvoices, remindInvoicesSchema, saveReminderSettings } from "./reminders.js";
 import { projectRetainage, releaseRetainage, setProjectRetainage } from "./retainage.js";
 import { salesTaxReport } from "./sales_tax.js";
 import { customerStatement, emailStatement } from "./statements.js";
+import { readPayment } from "./storage.js";
 
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none" }) as JsonSchema;
 const id = z.string().trim().min(1).max(200);
@@ -54,6 +57,29 @@ export function registerReceivablesPublication() {
     requireBranch(auth, found.branch_id, mode);
     return found;
   };
+
+  const onPayment = async (auth: PlatformAuthContext, paymentId: string) => requireBranch(auth, (await readPayment(auth.orgId, paymentId)).branch_id, "manage");
+  const onExpense = async (auth: PlatformAuthContext, expenseId: string, mode: "view" | "manage") => {
+    const found = await readExpense(auth.orgId, expenseId);
+    requireBranch(auth, found.branch_id, mode);
+    return found;
+  };
+
+  publish({ id: "invoice.update", effect: "write", permission: "manage_project_billing", input: updateInvoiceSchema.extend({ invoice_id: id }),
+    description: "Changes an invoice. A draft takes anything payments.invoice.create takes (line_items replaces all of its lines; what is left out stays). One already issued only takes due_date and notes: to change its amounts, void it and make a new one.",
+    run: async (auth, { invoice_id, ...input }) => { requireBranch(auth, (await readInvoice(auth.orgId, invoice_id)).branch_id, "manage"); return { invoice: await updateInvoice(auth.orgId, invoice_id, input, auth) }; } });
+  publish({ id: "scheduled.update", effect: "write", permission: "manage_project_billing", input: updateScheduledSchema.extend({ obligation_id: id }),
+    description: "Renames a scheduled payment or gives it a due date, while no invoice bills it. Its amount comes from the signed agreement and changes only with a change order.",
+    run: async (auth, { obligation_id, ...input }) => { requireBranch(auth, (await readScheduled(auth.orgId, obligation_id)).branch_id, "manage"); return { obligation: await updateScheduled(auth.orgId, obligation_id, input, auth) }; } });
+  publish({ id: "payment.record", effect: "write", permission: "manage_project_billing", input: recordPaymentSchema.omit({ request_id: true }),
+    description: "Records money a customer already paid by cash, check, transfer or another way. invoice_ids or obligation_ids say what it pays; without them it pays what is due next, and what is left over stays unapplied. Never for a card or bank account charge: the person enters those in the payment form. Only after the person confirmed the project, amount and method.",
+    run: async (auth, input, key) => { await requireProject(auth, input.project_id, "manage"); return recordPayment(auth.orgId, { ...input, request_id: key }, auth); } });
+  publish({ id: "payment.reallocate", effect: "write", permission: "manage_project_billing", input: applyPaymentSchema.extend({ payment_id: id }),
+    description: "Changes what a received payment pays. allocations is the whole list, each an invoice_id or obligation_id with amount_cents; anything not listed is owed again.",
+    run: async (auth, { payment_id, ...input }) => { await onPayment(auth, payment_id); return applyPayment(auth.orgId, payment_id, input, auth); } });
+  publish({ id: "payment.void", effect: "write", permission: "refund_payments", input: voidCreditSchema.extend({ payment_id: id }),
+    description: "Takes a payment that was recorded by mistake off the books: what it paid is owed again. One charged to a card or bank account is refunded with payments.payment.refund instead.",
+    run: async (auth, { payment_id, ...input }) => { await onPayment(auth, payment_id); return voidRecordedPayment(auth.orgId, payment_id, input, auth); } });
 
   publish({ id: "credits.list", effect: "read", permission: "view_financials", input: creditsQuery.strict(),
     description: "Credits and write-offs given to customers, newest first, by project, invoice or status (open: not used up; applied; void). They lower what a customer owes and are never money received.",
@@ -127,4 +153,15 @@ export function registerReceivablesPublication() {
     run: async (auth, input) => { await onBill(auth, input.bill_id, "manage"); return { bill: await takeBackBillPayment(auth.orgId, input.bill_id, input.payment_id, input.reason || "", auth) }; } });
   publish({ id: "bill.void", effect: "write", permission: "manage_project_billing", bills: true, input: bill,
     description: "Voids a vendor bill that has no payment on it.", run: async (auth, input) => { await onBill(auth, input.bill_id, "manage"); return { bill: await voidBill(auth.orgId, input.bill_id, auth) }; } });
+
+  publish({ id: "expense.read", effect: "read", permission: "view_financials", bills: true, input: z.object({ expense_id: id }).strict(),
+    description: "One expense: what was paid, to whom, when and how, with its files.", run: async (auth, input) => ({ expense: await onExpense(auth, input.expense_id, "view") }) });
+  publish({ id: "expense.create", effect: "write", permission: "manage_project_billing", bills: true, input: createExpenseSchema.omit({ request_id: true }),
+    description: "Records a cost that is already paid. Something still owed to a vendor is a bill (payments.bill.create). project_id is optional; expense_target_keys names the project's material order or work order it paid for, so the cost counts once.",
+    run: async (auth, input, key) => { if (input.project_id) requireBranch(auth, (await billProject(auth.orgId, input.project_id)).branch_id, "manage"); return createExpense(auth.orgId, { ...input, request_id: key }, auth); } });
+  publish({ id: "expense.update", effect: "write", permission: "manage_project_billing", bills: true, input: updateExpenseSchema.extend({ expense_id: id }),
+    description: "Changes an expense; project_id moves it to another project, or to none when empty.",
+    run: async (auth, { expense_id, ...input }) => { await onExpense(auth, expense_id, "manage"); if (input.project_id) requireBranch(auth, (await billProject(auth.orgId, input.project_id)).branch_id, "manage"); return { expense: await updateExpense(auth.orgId, expense_id, input, auth) }; } });
+  publish({ id: "expense.void", effect: "write", permission: "manage_project_billing", bills: true, input: z.object({ expense_id: id }).strict(),
+    description: "Voids an expense: it no longer counts as a cost.", run: async (auth, input) => { await onExpense(auth, input.expense_id, "manage"); return { expense: await voidExpense(auth.orgId, input.expense_id, auth) }; } });
 }

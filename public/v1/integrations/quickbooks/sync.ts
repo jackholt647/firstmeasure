@@ -1050,17 +1050,21 @@ export function expenseSpent(costs: Costs, expense: Obj) {
   return Math.max(0, Math.round(Number(expense.actual_override_cents || 0)));
 }
 
+/** The day it was paid; expenses entered before they had one count from when they were entered. */
+export const expenseDate = (expense: Obj) => day(expense.spent_at || expense.created_at);
+
 async function syncExpense(pass: Pass, expense: Obj) {
   const ourId = text(expense.id), link = await readLink(pass.org, pass.acct, "expense", ourId);
   const spent = expenseSpent(await loadCosts(pass), expense);
   if (!spent) return link?.qbId ? removeIfSent(pass, "expense", ourId) : link;
   if (!costKindReady(pass, "expenses") && !link?.qbId) return null;
+  const supplier = object(expense.vendor), vendor = text(supplier.name) ? await first(pass, "expense", ourId, () => vendorFor(pass, { supplierId: text(supplier.id), name: text(supplier.name) })) : null;
   const job = await jobFor(pass, text(expense.project_id));
   return step(pass, "expense", ourId, async () => {
     const paidFrom = text(pass.settings.accounts.expensesPaidFrom);
     const payload: Obj = {
-      PaymentType: paidFromCard(pass, paidFrom) ? "CreditCard" : "Cash", AccountRef: { value: paidFrom }, TxnDate: day(expense.created_at),
-      Line: [costLine(spent, [text(expense.title), text(expense.notes)].filter(Boolean).join(" - "), pass.settings.accounts.expenses, job)],
+      PaymentType: paidFromCard(pass, paidFrom) ? "CreditCard" : "Cash", AccountRef: { value: paidFrom }, ...(vendor?.qbId ? { EntityRef: { value: text(vendor.qbId), type: "Vendor" } } : {}), TxnDate: expenseDate(expense),
+      Line: [costLine(spent, [...new Set([text(expense.title), text(expense.notes)])].filter(Boolean).join(" - ") || text(supplier.name) || "Expense", pass.settings.accounts.expenses, job)],
       PrivateNote: `FirstMate expense ${ourId}`.slice(0, 4000), ...placement(pass, text(expense.branch_id)),
     };
     return put(pass, "expense", ourId, payload, link);
@@ -1083,7 +1087,7 @@ async function costWork(pass: Pass): Promise<Array<() => Promise<unknown>>> {
   const payables = costs.payables.filter(p => billDate(p) >= start || was("bill", text(p.id)));
   const receipts = costs.receipts.filter(r => day(receiptFacts(r).date) >= start || was("bill", text(r.id)) || was("receipt", text(r.id)));
   const billPayments = costs.billPayments.filter(b => !b.fromQuickBooks && (b.date >= start || was("bill_payment", b.id)));
-  const expenses = costs.expenses.filter(e => day(e.created_at) >= start || was("expense", text(e.id)));
+  const expenses = costs.expenses.filter(e => expenseDate(e) >= start || was("expense", text(e.id)));
   return [
     ...estimates.map(d => () => syncEstimate(pass, d)),
     ...orders.map(o => () => syncPurchaseOrder(pass, o)),
