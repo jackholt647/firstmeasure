@@ -124,13 +124,14 @@
     function target(route){
       const asked = clean(route.payrollView);
       const tab = standalone || window.AppChrome.resolve('payroll', tabOf(asked), context);
-      return { tab, focus:asked && asked !== tab && tab === 'upcoming' ? asked : '', run:clean(route.payrollRun), person:clean(route.payrollWhy), personTab:clean(route.payrollWhyTab), week:clean(route.payrollWeek), worker:clean(route.payrollPerson) };
+      return { tab, focus:asked && asked !== tab && tab === 'upcoming' ? asked : '', run:clean(route.payrollRun), person:clean(route.payrollWhy), personTab:clean(route.payrollWhyTab), period:clean(route.payrollPeriod), week:clean(route.payrollWeek), worker:clean(route.payrollPerson) };
     }
     function go(next = {}, { replace = false } = {}){
       const route = { tab:'payroll' };
-      if (next.view !== undefined) Object.assign(route, { payrollView:clean(next.view) || null, payrollRun:null, payrollWhy:null, payrollWhyTab:null, payrollWeek:null, payrollPerson:null });
+      if (next.view !== undefined) Object.assign(route, { payrollView:clean(next.view) || null, payrollRun:null, payrollWhy:null, payrollWhyTab:null, payrollPeriod:null, payrollWeek:null, payrollPerson:null });
       if (next.run !== undefined) route.payrollRun = clean(next.run) || null;
       if (next.person !== undefined) Object.assign(route, { payrollWhy:clean(next.person) || null, payrollWhyTab:clean(next.personTab) || null });
+      if (next.period !== undefined) route.payrollPeriod = clean(next.period) || null;
       Object.assign(route, timesheetsPlace(next));
       travel(nav(), route, { source:'payroll', replace });
       apply({ ...readRoute(), ...route });
