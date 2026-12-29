@@ -120,10 +120,14 @@
 .fmf-figures{flex:none;display:flex;gap:12px clamp(28px,4.4cqw,72px);padding:12px var(--fms-pad) 20px;border-bottom:1px solid var(--fm-border,#eef0f3)}
 .fmf-figures .fms-figure>b{font-size:25px;letter-spacing:-.3px;font-variant-numeric:normal;transition:color .2s ease}
 .fmf-figures .fms-figure>span{font-size:12.5px}
+.fmf-figures .fms-figure[data-unset]>b{font-size:15px;line-height:31px;letter-spacing:0;text-decoration:underline;text-decoration-color:var(--fm-border-strong,#d0d5dd);text-underline-offset:4px}
 .fmf-figures .fms-wait{width:104px;height:20px;margin:6px 0}
 .fmf-figures button.fms-figure:hover>b{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
 .fmf-figures-failed,.fmf-att-missing{display:flex;align-items:center;gap:9px;min-height:44px;color:var(--fm-text-2,#344054);font-weight:600}
 .fmf-figures-failed>i,.fmf-att-missing>i{color:var(--fm-warning,#b54708)}
+/* A screen inside a screen or a panel keeps that one's edge, however narrow its own place is. */
+@container fmsapp (min-width:521px){.fmf-over .fms>*{--fms-pad:20px}}
+.fms-in-panel .fms>*{--fms-pad:20px}
 .fmf-over-body{flex:1;display:grid;grid-template:minmax(0,1fr)/minmax(0,5fr) minmax(0,7fr);min-height:0;transition:grid-template-columns .3s var(--fms-ease)}
 .fmf-over-left{min-width:0;min-height:0;overflow:hidden;border-right:1px solid var(--fm-border,#eef0f3);transition:opacity .22s ease,visibility 0s}
 .fmf-over-left>div{height:100%;min-width:320px}

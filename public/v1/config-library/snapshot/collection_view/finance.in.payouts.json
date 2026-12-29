@@ -1,10 +1,10 @@
 {
   "kind": "collection_view",
   "id": "finance.in.payouts",
-  "revision": 1,
-  "sha256": "8617a547a9db27762bef71f29b82a93e03d0064aaa0d5bfd1888893a0eb38b50",
+  "revision": 2,
+  "sha256": "eb88164a98cb8d6085334970a5a884fa1fbd91aca6d89d183f8c30dc013e23c4",
   "title": "Payouts",
-  "updated_at": "2026-12-29T01:55:58.120Z",
+  "updated_at": "2026-12-29T05:01:46.875Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "title": "Payouts",
@@ -21,10 +21,6 @@
       {
         "id": "date",
         "priority": 1
-      },
-      {
-        "id": "due",
-        "priority": 2
       },
       {
         "id": "state",

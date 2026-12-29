@@ -1,0 +1,44 @@
+{
+  "kind": "collection_view",
+  "id": "finance.in.financing",
+  "revision": 1,
+  "sha256": "ae2bef0aba3ddef450fa6a221e899f3c821d7e12a9340c28a48ea1c0179da609",
+  "title": "Financing",
+  "updated_at": "2026-12-29T04:31:14.903Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Financing",
+    "collection": "finance.in",
+    "icon": "fa-hand-holding-dollar",
+    "order": 45,
+    "used": "financing",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "project",
+        "priority": 1
+      },
+      {
+        "id": "date",
+        "priority": 2
+      },
+      {
+        "id": "state",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "date",
+      "dir": "desc"
+    },
+    "filters": {
+      "direction": "in",
+      "types": [
+        "financing"
+      ]
+    }
+  }
+}
