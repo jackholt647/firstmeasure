@@ -7432,7 +7432,7 @@ async function publicProjectPayments(orgId: string, projectId: string, engineDoc
       const cents = Math.round(Number(due.amount_cents) || 0);
       const ids = Array.isArray(due.obligation_ids) ? due.obligation_ids.map(cleanText) : [];
       if (cents <= 0 || (!ids.length && cleanText(doc.document_type) !== "invoice")) continue;
-      const owed = ids.flatMap((id) => open.get(id) ?? []);
+      const owed: JsonObject[] = ids.map((id) => open.get(id)).filter((item): item is JsonObject => Boolean(item));
       ids.forEach((id) => open.delete(id));
       row(ids[0] || cleanText(doc.id), owed, cleanText(doc.title) || "Payment", cents, owed.map((item) => cleanText(item.due_at)).filter(Boolean).sort()[0] || "", doc);
     }
