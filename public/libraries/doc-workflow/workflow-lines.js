@@ -16,7 +16,7 @@
  * one), `fromFlow` reads an edited flow back into pages. Nothing is lost either way.
  *
  * Pure: the definition given is never changed. Loads in a page (window.FMWorkflowLines) and in node (the server's
- * pageLibrary, documents/workflows/page-edits.ts).
+ * documents/workflows/lines.ts).
  */
 (function () {
   'use strict';
@@ -25,7 +25,6 @@
   const arr = (value) => Array.isArray(value) ? value : [];
   const text = (value) => String(value ?? '').trim();
   const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
-  const has = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
   const some = (value) => Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined && entry !== '' && entry !== null && entry !== false));
 
   /** The item kinds that are only shown: they write nothing and never hold anybody up. */
@@ -126,12 +125,14 @@
   /** Whether a player must read the page through here: it was drawn, and its own items leave out what was written on it. */
   const isDrawn = (step) => drawn(obj(step));
   /** The page as a list of lines and nothing else. A copy. */
-  function page(step) {
-    const next = clone(obj(step));
-    next.sections = sections(step);
-    delete next.design; delete next.items; delete next.item;
-    if (text(next.kind) && !has(next, 'keep_kind')) delete next.kind;
-    return next;
+  const page = (step) => settle(clone(obj(step)));
+  /** The page itself made a list of lines, for a change to be made in it. */
+  function settle(step) {
+    const list = sections(step), own = arr(step.items).length || arr(step.sections).length;
+    // `kind` with nothing else on the page stands for its one line; otherwise it is the page's own.
+    for (const key of ['design', 'items', ...(own ? [] : ['item', 'kind'])]) delete step[key];
+    step.sections = list;
+    return step;
   }
   /** The definition with every page as a list of lines. A copy. */
   const pages = (definition) => ({ ...clone(obj(definition)), steps: arr(obj(definition).steps).map(page) });
@@ -182,17 +183,19 @@
 
   /**
    * The `call` flow a call script plays as. `workflow`: { id, name, description, version }. With `editing` nothing is
-   * left out: a question still being written (a list with no answers yet) stays, so the editor can show it.
+   * left out: a question still being written (a list with no answers yet) stays, so the editor can show it. `lines`: a
+   * Map given to be filled with the line each block was made from, by `<step id>/<block id>`.
    */
   function toFlow(workflow, definition, options = {}) {
     const source = obj(definition), used = new Set(), pageIds = new Map(), answers = new Map(), stepIds = new Set(), stored = arr(source.steps).map(obj);
     let finished = false;
     const unique = (base) => { let candidate = base, n = 2; while (used.has(candidate)) candidate = `${base}_${n++}`.slice(0, 80); used.add(candidate); return candidate; };
-    const conditionOf = (item) => {
-      if (item.conditions && Object.keys(obj(item.conditions)).length) return { when: clone(item.conditions) };
-      const rule = text(item.when) ? ruleOf(item.when) : null;
-      return rule ? { rule } : {};
-    };
+    /** What a line (and the section it is in) is shown on: conditions as they are, and rules waiting for the answers' keys. */
+    const gateOf = (...holders) => holders.flatMap((holder) => {
+      if (holder.conditions && Object.keys(obj(holder.conditions)).length) return [{ conditions: clone(holder.conditions) }];
+      const rule = text(holder.when) ? ruleOf(holder.when) : null;
+      return rule ? [{ rule }] : [];
+    });
     const waiting = [];
     const steps = stored.map((step, index) => {
       let id = flowId(step.id, `page_${index + 1}`);
@@ -203,9 +206,9 @@
       // A line keeps the id it is stored with; one stored without gets the same one each time.
       const ownIds = new Set((drawn(step) ? [] : arr(step.sections).flatMap((section) => arr(obj(section).items)).concat(arr(step.items))).map((item) => text(obj(item).id)).filter(Boolean));
       const idOf = (item, fallback) => unique(ownIds.has(text(item.id)) ? flowId(item.id, fallback) : fallback);
-      const blocks = lines(step).flatMap((item) => {
-        const kind = text(item.kind), gate = conditionOf(item);
-        const done = (block) => { if (gate.when) block.when = gate.when; else if (gate.rule) waiting.push({ block, rule: gate.rule }); return [block]; };
+      const blocks = sections(step).flatMap((section) => [...(section.title && section.items.length ? [{ id: `${section.id}_title`, kind: 'heading', text: section.title, section }] : []), ...section.items.map((item) => ({ ...item, section }))]).flatMap(({ section, ...item }) => {
+        const kind = text(item.kind), gate = gateOf(item, section);
+        const done = (block) => { if (gate.length) waiting.push({ block, gate }); options.lines?.set(`${id}/${block.id}`, item); return [block]; };
         if (kind === 'say' || kind === 'heading' || kind === 'image') {
           const words_ = kind === 'say' ? text(item.text) : '', heading = kind === 'heading' ? text(item.text) : text(item.heading), image = kind === 'image' ? text(item.url) : text(item.image);
           if (!words_ && !heading && !image && !options.editing) return [];
@@ -254,7 +257,10 @@
       const value = answer.choice && typeof rule.value === 'string' ? flowId(rule.value, rule.value) : rule.value;
       return { match: 'all', rules: [{ field: `answers.${answer.key}`, operator: rule.operator, ...(value === undefined ? {} : { value }) }] };
     };
-    waiting.forEach(({ block, rule }) => { const when = conditionsOf(rule); if (when) block.when = when; });
+    waiting.forEach(({ block, gate }) => {
+      const all = gate.map((entry) => entry.conditions || conditionsOf(entry.rule)).filter(Boolean);
+      if (all.length) block.when = all.length === 1 ? all[0] : { match: 'all', rules: all };
+    });
     stored.forEach((step, index) => { const rule = !steps[index].when && text(step.when) ? ruleOf(step.when) : null, when = rule && conditionsOf(rule); if (when) steps[index].when = when; });
     const goesTo = (value, index) => value === undefined ? (steps[index + 1] ? steps[index + 1].id : null) : pageIds.get(text(value)) ?? null;
     steps.forEach((step, index) => {
@@ -303,13 +309,29 @@
       ...(['select', 'multi'].includes(input) ? { options: arr(source.options).map(obj).map((option) => ({ value: text(option.value) || text(option.id), label: String(option.label ?? ''), ...some({ icon: option.icon, description: option.description, image: option.image, outcome: option.outcome, to: option.outcome ? '' : option.to }) })) } : {}), ...when
     };
   }
+  /** What a flow's block says of its line; anything else the line had (its width, how its answers look) is kept beside it. */
+  const SAID = new Set(['id', 'kind', 'label', 'text', 'heading', 'image', 'url', 'media_id', 'alt', 'writes', 'required', 'options', 'placeholder', 'description', 'presentation', 'input', 'choice', 'when', 'conditions', 'widget', 'version', 'config', 'block', ...SHARED]);
+  function lineOfBlock(block, was) {
+    const line = itemOf(block), old = obj(was);
+    if (!old.kind) return line;
+    // A heading and a picture play as words: they stay what they were while that is all they say.
+    if (line.kind === 'say' && old.kind === 'heading' && !text(line.text) && !text(line.image)) return { ...withRest(old, { id: line.id, kind: 'heading', text: text(line.heading) }), ...some({ conditions: line.conditions }) };
+    if (line.kind === 'say' && old.kind === 'image' && !text(line.text) && !text(line.heading)) return { ...withRest(old, { id: line.id, kind: 'image', url: text(line.image), ...some({ alt: old.alt, media_id: text(line.image) === text(old.url) ? old.media_id : '' }) }), ...some({ conditions: line.conditions }) };
+    const { multiline: _multiline, ...look } = obj(old.presentation);
+    if (look.style === 'multiline') delete look.style;
+    if (!isShown(line.kind) && Object.keys(look).length) line.presentation = { ...look, ...obj(line.presentation) };
+    return withRest(old, line);
+  }
+  const withRest = (old, line) => ({ ...Object.fromEntries(Object.entries(old).filter(([key]) => !SAID.has(key))), ...line });
   /** An edited `call` flow as the call script it is: `before` keeps what a flow does not hold (its contract, its audiences). */
   function fromFlow(flow, before = {}) {
+    const lineOf = new Map();
+    toFlow({}, before, { editing: true, lines: lineOf });
     const source = obj(flow), kept = clone(obj(before)), was = new Map(arr(kept.steps).map((step) => [flowId(obj(step).id, ''), obj(step)])), steps = arr(source.steps).map(obj), ids = new Set(steps.map((step) => text(step.id)));
     const goes = (value) => { const to = text(value); return to && to !== '$finish' && ids.has(to) ? to : null; };
     delete kept.start; delete kept.layout; delete kept.style;
     const style = obj(source.style), layout = text(obj(style.params).layout);
-    return {
+    return declared({
       ...kept, schema_version: 1, name: text(source.name) || text(kept.name) || 'Call script', icon: text(source.icon) || 'fa-phone-volume', ...(text(source.color) ? { color: source.color } : {}), contract: { params: {}, outputs: {}, ...obj(kept.contract) },
       ...(text(source.start) && steps[0] && text(source.start) !== text(steps[0].id) ? { start: source.start } : {}),
       ...(style.id === 'stage' && LAYOUTS.includes(layout) ? { layout } : style.id ? { style: clone(style) } : {}),
@@ -318,14 +340,23 @@
         const branched = next && typeof next === 'object', on = goes(branched ? next.otherwise : next);
         const said = branched ? arr(next.branches).map(obj).map((branch) => { const when = expressionOf(branch.when); return { when, to: goes(branch.to) || '$finish', ...(when ? {} : { conditions: clone(branch.when) }) }; }) : [];
         const { sections: _sections, items: _items, design: _design, next: _next, when: _when, conditions: _conditions, ...rest } = old;
-        return { audience: ['internal'], ...rest, id: text(step.id), title: text(step.title), sections: [{ id: text(section.id) || `${text(step.id)}_1`, title: '', items: arr(step.blocks).map(itemOf) }],
+        return { audience: ['internal'], ...rest, id: text(step.id), title: text(step.title), sections: [{ id: text(section.id) || `${text(step.id)}_1`, title: '', items: arr(step.blocks).map((block) => lineOfBlock(block, lineOf.get(`${text(step.id)}/${text(obj(block).id)}`))) }],
           ...(step.when && Object.keys(obj(step.when)).length ? { conditions: clone(step.when) } : {}), ...(said.length ? { next: { branches: said, otherwise: on } } : on !== following ? { next: on } : {}) };
       }),
       ...(arr(source.outcomes).length ? { outcomes: clone(source.outcomes) } : { outcomes: [] })
-    };
+    });
+  }
+  /** A script that lists its answers (its contract) lists every question's, or it could not be saved. */
+  function declared(definition) {
+    const params = obj(obj(definition.contract).params);
+    if (Object.keys(params).length) for (const item of definition.steps.flatMap(lines)) {
+      const key = text(item.writes).match(/^params\.(\w+)/)?.[1];
+      if (key && !params[key]) params[key] = { type: ['number', 'currency', 'percent'].includes(item.kind) ? 'number' : item.kind === 'boolean' ? 'boolean' : 'string', label: text(item.label) || key };
+    }
+    return definition;
   }
 
-  const api = { SHOWN, LAYOUTS, INPUTS, isShown, sections, lines, page, pages, playable, isDrawn, words, layoutOf, ruleOf, toFlow, fromFlow, itemOf };
+  const api = { SHOWN, LAYOUTS, INPUTS, isShown, sections, lines, page, pages, playable, isDrawn, settle, words, layoutOf, ruleOf, expressionOf, toFlow, fromFlow, itemOf };
   root.FMWorkflowLines = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

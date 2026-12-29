@@ -29,6 +29,7 @@
   const OUTCOME_COLORS = ['#16a34a', '#2563eb', '#f59e0b', '#667085', '#dc2626', '#7a271a', '#7c3aed'];
   /** What decides where a page goes: one answer picked from choices that are written in it. */
   const CHOICE_KINDS = new Set(['select', 'choice_group']);
+  const CHOICE_BLOCKS = new Set(['choice']);
 
   // ── A rule in words: { key, op, value } ──────────────────────────────────
   const OPS = ['equals', 'not_equals', 'is_present', 'is_missing', 'greater_than', 'less_than'];
@@ -57,71 +58,70 @@
   const conditionsOf = (rule) => ({ match: 'all', rules: [{ field: rule.key, operator: rule.op, ...(needsValue(rule.op) ? { value: plain(rule.value) } : {}) }] });
 
   // ── The two kinds of definition ──────────────────────────────────────────
-  /** A document workflow's fields and words on one page, in reading order, each with every place it is stored. */
+  /** How a page's lines are read (workflow-lines.js, loaded beside this file; in node, required). */
+  const pageLines = () => root.FMWorkflowLines || (typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./workflow-lines.js') : null);
+  const SHOWN_ICONS = { say: 'fa-comment', heading: 'fa-heading', note: 'fa-note-sticky', image: 'fa-image', widget: 'fa-puzzle-piece' };
+  /**
+   * What is on one page, in reading order: its questions `{ kind, label, writes, item, home }`, where `home` is what holds
+   * the options, and what is only shown `{ kind, shown: true, label, item }`. `item` is the stored line itself, so a change
+   * is made in it; a page still held as a drawing gives copies until it is changed (`settled`).
+   */
   function pageParts(step) {
-    const parts = [], design = obj(step.design), stored = arr(step.sections).flatMap((section) => arr(obj(section).items));
-    if (design.kind === 'view' && arr(obj(design.root).children).length) {
-      const top = (a, b) => (Number(obj(a.frame).y) || 0) - (Number(obj(b.frame).y) || 0) || (Number(obj(a.frame).x) || 0) - (Number(obj(b.frame).x) || 0);
-      const nodes = [];
-      // The sections hold the same fields in the order they are stored in the design (syncStepFromDesign).
-      (function visit(node) { if (isField(node)) nodes.push(node); arr(obj(node).children).forEach(visit); })(design.root);
-      (function visit(node) {
-        if (node.type === 'text') {
-          const said = arr(obj(node.props).blocks).map((block) => arr(obj(block).runs).map((run) => text(obj(run).text)).join('')).filter(Boolean).join(' ');
-          if (said) parts.push({ say: said });
-        } else if (isField(node)) {
-          const props = obj(node.props), config = obj(props.config), item = nodes.length === stored.length ? stored[nodes.indexOf(node)] : null;
-          if (!props.config) props.config = config;
-          parts.push({ kind: text(config.kind) || text(obj(config.workflow_item).kind) || 'text', label: text(config.label) || text(node.name), homes: item ? [config, item] : [config], node });
-        } else [...arr(node.children).map(obj)].sort(top).forEach(visit);
-      })(obj(design.root));
-      return parts;
-    }
-    const items = stored.length ? stored : arr(step.items);
-    return items.map(obj).map((item) => ({ kind: text(item.kind) || 'text', label: text(item.label), homes: [item] }));
+    const reader = pageLines(), stored = arr(step.sections).flatMap((section) => arr(obj(section).items));
+    const items = reader?.isDrawn(step) ? reader.lines(step) : stored.length ? stored : arr(step.items);
+    return items.map(obj).map((item) => {
+      const kind = text(item.kind) || 'text', block = kind === 'block' ? obj(item.block) : null;
+      // A call script keeps a question that says more than a line can as the block it is.
+      if (block && CHOICE_BLOCKS.has(block.kind)) return { kind: 'select', label: text(block.label), writes: text(block.key) && `params.${text(block.key)}`, item, home: block, block: true };
+      if (block || reader?.isShown(kind)) return { kind, shown: true, label: inWords(reader?.words(item) || ''), item };
+      return { kind, label: text(item.label), writes: text(item.writes), item, home: item };
+    });
   }
-  const isField = (node) => obj(node).type === 'widget' && text(obj(node.props).widget).split('@')[0] === 'doc.workflow_field';
+  /** A page that is still a drawing becomes its lines, so what is changed on it is stored once. */
+  const settled = (step) => { const reader = pageLines(); return reader?.isDrawn(step) ? reader.settle(step) : step; };
   const optionObject = (option) => typeof option === 'string' || typeof option === 'number' ? { value: String(option), label: String(option) } : obj(option);
 
   function workflowDialect(definition, hooks) {
     const steps = () => arr(definition.steps);
-    const fields = (step) => pageParts(step).filter((part) => part.homes);
-    const first = (part) => part.homes[0];
-    /** Sets one value of a field in the page's design and in the section that repeats it. */
-    const setField = (part, key, value) => part.homes.forEach((home) => { if (value === undefined) delete home[key]; else home[key] = clone(value); });
+    const fields = (step) => pageParts(step).filter((part) => part.home);
+    const choicesOf = (step) => fields(step).filter((part) => CHOICE_KINDS.has(part.kind) && arr(part.home.options).length);
     const declare = (path, label) => {
       const [area, key] = path.split('.'), contract = definition.contract = obj(definition.contract), declared = obj(contract[area]);
       if (Object.keys(declared).length && !declared[key]) contract[area] = { ...declared, [key]: { type: 'string', label } };
     };
     /** A choice only decides something when its answer is kept. */
     const keep = (part) => {
-      if (text(first(part).writes)) return;
-      const taken = new Set(steps().flatMap(fields).map((entry) => text(first(entry).writes)));
+      if (part.writes) return;
+      const taken = new Set(steps().flatMap(fields).map((entry) => entry.writes));
       const path = unique(`params.${slug(part.label, 'choice')}`, taken);
-      setField(part, 'writes', path);
+      part.home.writes = path;
       declare(path, part.label);
     };
     return {
       kind: 'workflow', scope: 'params',
       steps,
       title: (step, index) => text(step.title) || hooks.text('page_n', 'Page {n}', { n: index + 1 }),
-      lines: (step) => pageParts(step).map((part) => part.say ? { icon: 'fa-comment', text: inWords(part.say) } : { icon: hooks.icon(part.kind), text: part.label || part.kind }),
-      choices: (step) => fields(step).filter((part) => CHOICE_KINDS.has(part.kind) && arr(first(part).options).length).map((part, index) => ({
-        id: String(index), label: part.label, options: () => arr(first(part).options).map(optionObject), set: (options) => { setField(part, 'options', options); keep(part); }
+      lines: (step) => pageParts(step).filter((part) => part.kind !== 'divider').map((part) => part.shown
+        ? { icon: part.kind === 'block' ? hooks.icon(text(obj(part.item.block).kind), part.item.block) : SHOWN_ICONS[part.kind], text: part.label || hooks.text(`line_${part.kind}`, { say: 'Words', heading: 'Heading', note: 'Note', image: 'Picture', widget: 'Widget', block: 'Action' }[part.kind] || part.kind), shown: part.kind }
+        : { icon: hooks.icon(part.kind), text: part.label || part.kind }),
+      choices: (step) => choicesOf(step).map((part, index) => ({
+        id: String(index), label: part.label, item: part.item, options: () => arr(part.home.options).map(optionObject),
+        set: (options) => { const own = choicesOf(settled(step))[index]; own.home.options = clone(options).map((option) => { if (!own.block || text(option.id)) return option; const { value, ...rest } = option; return { id: value, ...rest }; }); keep(own); }
       })),
       optionLabel: (option) => text(option.label) || text(option.value) || text(option.id),
       newOption: (options, label) => ({ value: unique(slug(label, 'option'), new Set(options.map((option) => text(option.value)))), label }),
-      answers: () => { const seen = new Map(); steps().flatMap(fields).forEach((part) => { const path = text(first(part).writes); if (path && !seen.has(path)) seen.set(path, { key: path, label: part.label || path, options: arr(first(part).options).map(optionObject).map((option) => ({ value: text(option.value) || text(option.id), label: text(option.label) || text(option.value) })) }); }); return [...seen.values()]; },
+      answers: () => { const seen = new Map(); steps().flatMap(fields).forEach((part) => { const path = part.writes; if (path && !seen.has(path)) seen.set(path, { key: path, label: part.label || path, options: arr(part.home.options).map(optionObject).map((option) => ({ value: text(option.value) || text(option.id), label: text(option.label) || text(option.value) })) }); }); return [...seen.values()]; },
       following: (index) => text(obj(steps()[index + 1]).id),
       setNext: (step, value) => { if (value === undefined) delete step.next; else step.next = value; },
-      ruleOf: ruleOfExpression, whenOf: expressionOf, blankWhen: () => '',
+      // A rule an expression cannot say is a call script's, kept as conditions over its answers.
+      ruleOf: (when, branch) => ruleOfExpression(when) || ((rule) => rule && { ...rule, key: rule.key.replace(/^answers\./, 'params.') })(ruleOfConditions(obj(branch).conditions)), whenOf: expressionOf, blankWhen: () => '',
       newStep: (id, title) => ({ id, title, audience: ['internal'], sections: [] }),
       addChoice(step, label, labels) {
-        const taken = new Set(steps().flatMap(fields).map((entry) => text(first(entry).writes))), writes = unique(`params.${slug(label, 'choice')}`, taken);
+        const taken = new Set(steps().flatMap(fields).map((entry) => entry.writes)), writes = unique(`params.${slug(label, 'choice')}`, taken);
         const item = { kind: 'select', label, writes, required: true, options: labels.map((entry, index) => ({ value: `option_${index + 1}`, label: entry })) };
         declare(writes, label);
         if (hooks.newField) hooks.newField(step, item);
-        else if (arr(step.sections).length) { const section = step.sections[step.sections.length - 1]; section.items = [...arr(section.items), item]; }
+        else if (arr(settled(step).sections).length) { const section = step.sections[step.sections.length - 1]; section.items = [...arr(section.items), item]; }
         else step.items = [...arr(step.items), item];
       },
       outcomeRefs: () => [],
@@ -181,7 +181,7 @@
         if (d.kind === 'workflow' && !options.some(optionTarget)) continue;
         options.forEach((option, at) => list.push({ id: `option:${choice.id}:${at}`, kind: 'option', choice: choice.label, label: d.optionLabel(option), target: optionTarget(option) }));
       }
-      if (branched) arr(next.branches).forEach((branch, at) => list.push({ id: `rule:${at}`, kind: 'rule', rule: d.ruleOf(branch.when), when: branch.when, target: targetOf(branch.to) }));
+      if (branched) arr(next.branches).forEach((branch, at) => list.push({ id: `rule:${at}`, kind: 'rule', rule: d.ruleOf(branch.when, branch), when: branch.when, ...(branch.conditions ? { conditions: branch.conditions } : {}), target: targetOf(branch.to) }));
       const ends = d.outcomeRefs(step);
       ends.filter((block) => block.kind === 'outcome').forEach((block) => list.push({ id: `block:${block.id}`, kind: 'block', target: block.outcome ? { outcome: text(block.outcome) } : null }));
       const routed = list.filter((exit) => exit.kind === 'option'), open = !routed.length || routed.some((exit) => !exit.target);
@@ -194,13 +194,13 @@
     const api = {
       kind: d.kind, definition, FINISH, start,
       step: byId,
-      steps: () => d.steps().map((step, index) => ({ id: text(step.id), n: index + 1, title: d.title(step, index), named: !!text(step.title), lines: d.lines(step), exits: exits(step), when: !!text(step.when) || !!text(step.when_expr) || !!Object.keys(obj(step.when)).length })),
+      steps: () => d.steps().map((step, index) => ({ id: text(step.id), n: index + 1, title: d.title(step, index), named: !!text(step.title), lines: d.lines(step), exits: exits(step), when: !!text(step.when) || !!text(step.when_expr) || !!Object.keys(obj(step.conditions)).length || !!Object.keys(obj(step.when)).length })),
       exits: (id) => exits(byId(id) || {}),
       outcomes: () => arr(definition.outcomes),
       /** Whether outcomes mean something here: a run of a staff workflow or a call ends with one; a document is finished. */
       hasOutcomes: () => d.kind === 'flow' || hooks.outcomes === true,
       answers: d.answers,
-      choices: (id) => d.choices(byId(id) || {}).map((choice) => ({ id: choice.id, label: choice.label, routed: choice.options().some(optionTarget) })),
+      choices: (id) => d.choices(byId(id) || {}).map((choice) => ({ id: choice.id, label: choice.label, routed: choice.options().some(optionTarget), ...(choice.item ? { item: choice.item } : {}) })),
       optionLabel(stepId, exitId) { const [, at, option] = exitId.split(':'), choice = d.choices(byId(stepId) || {}).find((entry) => entry.id === at); return choice ? d.optionLabel(obj(choice.options()[option])) : ''; },
       /** The pages a run can be on, from the start. */
       reached() {
@@ -356,7 +356,7 @@
         step.next.branches = [...arr(step.next.branches), { when: rule ? d.whenOf(rule) : d.blankWhen(), to: text(other?.id) || FINISH }];
         return `rule:${step.next.branches.length - 1}`;
       },
-      setRule(stepId, exitId, rule) { const branch = arr(obj(byId(stepId)?.next).branches)[exitId.split(':')[1]]; if (!branch) return false; branch.when = typeof rule === 'string' || !rule.op ? rule : d.whenOf(rule); return true; },
+      setRule(stepId, exitId, rule) { const branch = arr(obj(byId(stepId)?.next).branches)[exitId.split(':')[1]]; if (!branch) return false; branch.when = typeof rule === 'string' || !rule.op ? rule : d.whenOf(rule); delete branch.conditions; return true; },
       /** Takes a way out away: the answer itself, the rule, or where the page goes on to. */
       removeExit(stepId, exitId) {
         const step = byId(stepId), [type, at, option] = exitId.split(':');

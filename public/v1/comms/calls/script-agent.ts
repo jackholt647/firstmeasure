@@ -8,13 +8,14 @@
 
 import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, parseJsonValue, toolError, type JsonObject } from "../../agents/util.js";
-import { applyPageEdits, PAGE_CHANGE_PROPS, pageRoutes, readPages, type LineSource, type PageLine } from "../../documents/workflows/page-edits.js";
-import { definitionProblems, pageChangesGuide, pagesFacts, routeText, saveWorkflowDraft } from "../../documents/workflows/workflow-flow.js";
+import { workflowLines, type Line } from "../../documents/workflows/lines.js";
+import { answersOf, applyPageEdits, isField, linesOf, lineWords, PAGE_CHANGE_PROPS, pageRoutes, placed, readPages, scriptActions, shownLine, shownWords, type LineSource } from "../../documents/workflows/page-edits.js";
+import { definitionProblems, LAYOUT_WORDS, pageChangesGuide, pagesFacts, routeText, saveWorkflowDraft } from "../../documents/workflows/workflow-flow.js";
 import { noteDone, registerEditorFlow, summarized, takeSummary, type EditorRecord } from "../../flows/editor-assistant.js";
 import { BRACKET_GAP } from "../../documents/text-edits.js";
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { badRequest, forbidden, notFound } from "../../platform/errors.js";
-import { INPUTS, isCallScript, pageLines, requireCallScriptEditor, type Line } from "./script-workflows.js";
+import { callInput, isCallScript, pageLines, requireCallScriptEditor } from "./script-workflows.js";
 
 export const CALL_SCRIPT_EDIT_FLOW_ID = "call_script_edit";
 /** The workspace's conversation: `agentic-flow:call_script_edit:<call script id>`. */
@@ -23,14 +24,17 @@ export const CALL_SCRIPT_EDIT_SUBJECT = `agentic-flow:${CALL_SCRIPT_EDIT_FLOW_ID
 const GAPS = "Nothing was saved. Never leave a [gap in brackets] to fill in: write {{contact.first_name}} (who is called), {{user.first_name}} (whoever is calling), {{organization.name}} (the company) or {{project.title}}, which are read out filled in, or words that need none.";
 
 /** What the agent writes for a question, and the workflow item kind each is (studio.js CALL_SCRIPT_KINDS). */
-const ASKS: Record<string, { kind: string; multiline?: boolean }> = {
+const ASKS: Record<string, { kind: string; multiline?: boolean; input?: string }> = {
   text: { kind: "text" }, paragraph: { kind: "text", multiline: true }, number: { kind: "number" }, money: { kind: "currency" },
-  percent: { kind: "percent" }, date: { kind: "date" }, select: { kind: "select" }, multi: { kind: "multi_select" }, yes_no: { kind: "boolean" }
+  percent: { kind: "percent" }, date: { kind: "date" }, select: { kind: "select" }, multi: { kind: "multi_select" }, yes_no: { kind: "boolean" },
+  phone: { kind: "text", input: "phone" }, email: { kind: "text", input: "email" }, address: { kind: "text", input: "address" }
 };
 const MAX_PAGES = 20, MAX_LINES = 60;
 
-export type ScriptPage = { title: string; lines: Line[] };
-type AgentLine = { say: string } | { ask: string; answer: string; options?: string[]; required?: boolean };
+/** More a question can say, as it is stored: a hint, a line under it, the field its answer is kept in, its limits. */
+const ASK_SETTINGS = ["description", "placeholder", "saves_to", "min", "max", "unit"];
+
+export type ScriptPage = { title: string; lines: JsonObject[] };
 
 const storage = () => import("../../documents/storage.js");
 
@@ -44,7 +48,7 @@ export async function readCallScriptForEditing(orgId: string, id: string) {
   const published = version ? asObject(asObject(await readDocumentWorkflowVersion(orgId, cleanText(workflow.id), version).catch(() => null)).definition) : {};
   const definition = Object.keys(asObject(draft.definition)).length ? asObject(draft.definition) : published;
   const pages: ScriptPage[] = asArray(draft.pages).length
-    ? asArray(draft.pages).map(asObject).map((page) => ({ title: cleanText(page.title), lines: asArray(page.lines).map(asObject) as Line[] }))
+    ? asArray(draft.pages).map(asObject).map((page) => ({ title: cleanText(page.title), lines: asArray(page.lines).map(asObject).map((line) => line.item ? asObject(line.item) : { kind: "say", text: cleanText(line.say) }) }))
     : asArray(definition.steps).map(asObject).map((step) => ({ title: cleanText(step.title), lines: pageLines(step) }));
   const hasDraft = Boolean(asArray(draft.pages).length || Object.keys(asObject(draft.definition)).length);
   // Pages an earlier assistant wrote, which no editor has laid out yet, are laid out here.
@@ -59,30 +63,21 @@ export async function requireCallScriptEditing(ctx: PlatformAuthContext, id: str
 
 const isEmpty = (pages: ScriptPage[]) => !pages.some((page) => page.lines.length);
 
-/** A page as the agent reads it: what the caller says, and each question with the kind of answer it takes. */
-function readable(page: ScriptPage) {
-  const answerOf = (item: JsonObject) => {
-    const input = INPUTS[cleanText(item.kind)] || "text";
-    return input === "text" && asObject(item.presentation).multiline === true ? "paragraph" : input === "multi" ? "multi" : input;
-  };
-  return {
-    title: page.title,
-    lines: page.lines.map((line): AgentLine => "say" in line ? { say: line.say } : {
-      ask: cleanText(line.item.label), answer: answerOf(line.item),
-      ...(asArray(line.item.options).length ? { options: asArray(line.item.options).map((option) => cleanText(asObject(option).label || asObject(option).value)).filter(Boolean) } : {}),
-      ...(line.item.required === true ? { required: true } : {})
-    })
-  };
-}
+/** A question as the agent reads and writes it: its words and the kind of answer it takes. */
+const askedWords = (item: JsonObject): JsonObject => ({
+  ask: cleanText(item.label), answer: callInput(item) || cleanText(item.kind),
+  ...(asArray(item.options).length ? { options: asArray(item.options).map((option) => typeof option === "string" ? option : cleanText(asObject(option).label || asObject(option).value)).filter(Boolean) } : {}),
+  ...(item.required === true ? { required: true } : {}), ...Object.fromEntries(ASK_SETTINGS.filter((key) => item[key] !== undefined && item[key] !== "").map((key) => [key, item[key]]))
+});
 
-/** A script's definition made from its pages, each laid out as the editor lays it out. */
+/** A script's definition with these pages in place of its own; how it looks and how its calls end stay. */
 function scriptDefinition(name: string, pages: ScriptPage[], base: JsonObject): JsonObject {
-  const first = { schema_version: 1, contract: { params: {}, outputs: {} }, ...base, name: name || cleanText(base.name) || "Call script", steps: [{ id: "page_0", title: "", audience: ["internal"], sections: [{ id: "section_1", items: [] }] }] };
-  const { definition } = applyPageEdits(first, pages.map((page) => ({ op: "add_page", title: page.title, lines: page.lines })), (line) => line as ReturnType<LineSource>);
+  const { start: _start, ...kept } = base, first = { schema_version: 1, contract: { params: {}, outputs: {} }, ...kept, name: name || cleanText(base.name) || "Call script", steps: [{ id: "page_0", title: "", audience: ["internal"], sections: [{ id: "section_1", title: "", items: [] }] }] };
+  const { definition } = applyPageEdits(first, pages.map((page) => ({ op: "add_page", title: page.title, lines: page.lines })), (line) => line, { outcomes: true });
   return { ...definition, steps: asArray(definition.steps).slice(1) };
 }
 
-/** The pages the agent wrote, as the editor's lines (`{ say }` a text element, `{ item }` a field). Throws what to fix. */
+/** The pages the agent wrote, as the lines a script is stored in. Throws what to fix. */
 export function scriptPagesFromAgent(value: unknown): ScriptPage[] {
   const pages = asArray(value).map(asObject);
   if (!pages.length) throw badRequest("call_script_pages_invalid", "pages must be a list of at least one page.");
@@ -101,46 +96,48 @@ export function scriptPagesFromAgent(value: unknown): ScriptPage[] {
     if (lines.length > MAX_LINES) throw badRequest("call_script_pages_invalid", `Page ${pageIndex + 1} has more than ${MAX_LINES} lines.`);
     return {
       title: cleanText(page.title).slice(0, 120),
-      lines: lines.map((line, lineIndex): Line => {
+      lines: lines.map((line, lineIndex): JsonObject => {
         const where = `Page ${pageIndex + 1}, line ${lineIndex + 1}`;
-        const say = cleanText(line.say);
-        if (say) return { say: say.slice(0, 4000) };
+        let shown;
+        try { shown = shownLine(line, { script: true }); } catch (error) { throw badRequest("call_script_pages_invalid", `${where}: ${errorMessage(error)}`); }
+        if (shown) return shown;
         const label = cleanText(line.ask).slice(0, 300);
-        if (!label) throw badRequest("call_script_pages_invalid", `${where}: give either say (words to read out) or ask (a question).`);
+        if (!label) throw badRequest("call_script_pages_invalid", `${where}: give say (words to read out), ask (a question), note, heading, picture, widget or do.`);
         const answer = cleanText(line.answer || "text").toLowerCase();
         const kind = ASKS[answer];
         if (!kind) throw badRequest("call_script_pages_invalid", `${where}: answer must be one of ${Object.keys(ASKS).join(", ")}.`);
         const options = asArray(line.options).map((option) => cleanText(option).slice(0, 160)).filter(Boolean).slice(0, 60);
         if ((answer === "select" || answer === "multi") && options.length < 2) throw badRequest("call_script_pages_invalid", `${where}: a ${answer} question needs at least two options.`);
         asked += 1;
-        return { item: {
+        return {
           kind: kind.kind, label, writes: `params.${keyOf(label, asked)}`, required: line.required === true,
-          ...(kind.multiline ? { presentation: { multiline: true } } : {}),
+          ...(kind.multiline ? { presentation: { multiline: true } } : {}), ...(kind.input ? { input: kind.input } : {}),
+          ...Object.fromEntries(ASK_SETTINGS.filter((key) => line[key] !== undefined && line[key] !== null && line[key] !== "").map((key) => [key, line[key]])),
           ...(options.length && (answer === "select" || answer === "multi") ? { options: options.map((option) => ({ value: option.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || option.slice(0, 60), label: option })) } : {})
-        } };
+        };
       })
     };
   });
 }
 
-/** A line as the agent is told about it: the words read out, or the question with the kind of answer it takes. */
-const told = (line: PageLine) => "say" in line ? { id: line.id, say: line.say } : { id: line.id, ...readable({ title: "", lines: [{ item: line.item }] }).lines[0]! };
+/** A line as the agent is told about it: what is read out or shown, or the question with the kind of answer it takes. */
+const told = (line: Line): JsonObject => ({ id: line.id, ...(shownWords(line) || { ...askedWords(line), ...placed(line) }) });
 
 /** What the agent knows about the script on every turn, and how the workspace works. */
 export async function callScriptRecord(ctx: PlatformAuthContext, id: string): Promise<EditorRecord | null> {
   const editing = await requireCallScriptEditing(ctx, id).catch(() => null);
   if (!editing) return null;
   const { workflow, definition, hasDraft, untitled } = editing, pages = readPages(definition), routes = pageRoutes(definition), empty = isEmpty(editing.pages), version = Number(workflow.current_version || 0);
-  const outline = pages.map((page, index) => `${index + 1}. ${page.title || "(no title)"} [page ${page.id}]: ${page.sections.flatMap((section) => section.lines).map((line) => "say" in line ? `${line.id} says "${line.say.replace(/\s+/g, " ").slice(0, 80)}"` : `${line.id} asks "${cleanText(line.item.label)}"${asArray(line.item.options).length ? ` (${asArray(line.item.options).slice(0, 12).map((option) => cleanText(asObject(option).label)).join(" / ")})` : ""}`).join("; ") || "empty"}${routes.has(page.id) ? `. Goes: ${routes.get(page.id)!.map(routeText).join("; ")}` : ""}`).join("\n");
+  const outline = pages.map((page, index) => `${index + 1}. ${page.title || "(no title)"} [page ${page.id}]: ${linesOf(page).map((line) => `${line.id} ${line.kind === "say" ? "says " : ""}${lineWords(line, (field) => `asks "${cleanText(field.label)}"${asArray(field.options).length ? ` (${asArray(field.options).slice(0, 12).map((option) => cleanText(asObject(option).label)).join(" / ")})` : ""}`)}`).join("; ") || "empty"}${routes.has(page.id) ? `. Goes: ${routes.get(page.id)!.map(routeText).join("; ")}` : ""}`).join("\n");
   return {
     name: untitled ? "this script" : cleanText(workflow.name) || "this script",
     facts: { ...pagesFacts(pages), empty, published: version > 0, has_draft: hasDraft },
     isNew: untitled,
     context: `The open call script: ${untitled ? "not named yet" : `"${cleanText(workflow.name)}"`} (call_script_id ${cleanText(workflow.id)}), ${empty ? "empty so far" : `${pages.length} page(s)`}, ${version ? `published as version ${version}` : "never published"}${hasDraft ? ", with changes not published yet" : ""}.
-Its pages, each with its lines (id, then what is said or asked):
+Its pages, played ${LAYOUT_WORDS[workflowLines().layoutOf(definition, true)]}, each with its lines (id, then what is said, asked, shown or done):
 ${outline.slice(0, 14_000) || "(none yet)"}${asArray(definition.outcomes).length ? `\nHow a call can end: ${asArray(definition.outcomes).map((outcome) => cleanText(asObject(outcome).label)).join(", ")}.` : ""}
 
-You are beside this script in its editor. A call script is what the person on a call reads out and asks, page by page, top to bottom: words to say, and questions whose answers are written down. Change it with call_script_change, naming pages and lines by the ids above; write a new or empty one with call_script_write, and name it with call_script_rename. Every change shows in the editor at once and is kept until it is published; calls play it only after that (the Publish button, or call_script_publish when they ask you to). Write the words as the caller would say them, short and natural. What FirstMate knows is written as its value and read out filled in: {{contact.first_name}} and {{contact.last_name}} (who is called), {{user.first_name}} (whoever is calling), {{organization.name}} (the company), {{project.title}}; never a [gap in brackets].`
+You are beside this script in its editor. A call script is what the person on a call reads out and asks, page by page, top to bottom: words to say, questions whose answers are written down, notes and pictures for the caller, widgets, and things it does by itself when its page is left (send a text, make a to-do). Change it with call_script_change, naming pages and lines by the ids above; write a new or empty one with call_script_write, and name it with call_script_rename. Every change shows in the editor at once and is kept until it is published; calls play it only after that (the Publish button, or call_script_publish when they ask you to). Write the words as the caller would say them, short and natural. What FirstMate knows is written as its value and read out filled in: {{contact.first_name}} and {{contact.last_name}} (who is called), {{user.first_name}} (whoever is calling), {{organization.name}} (the company), {{project.title}}; never a [gap in brackets].`
   };
 }
 export const callScriptContext = async (ctx: PlatformAuthContext, id: string) => (await callScriptRecord(ctx, id))?.context || "";
@@ -185,31 +182,28 @@ function tool(name: string, description: string, properties: JsonObject, require
   };
 }
 
-/** A line as the agent writes it, `{ say }` or `{ ask, answer, options?, required? }`, for the page edits. */
+/** A line as the agent writes it: `{ ask, answer, options?, required? }`, or what is shown or done (shownLine). */
 function scriptLine(definition: JsonObject): LineSource {
-  const used = new Set(readPages(definition).flatMap((page) => page.sections.flatMap((section) => section.lines.flatMap((line) => "item" in line ? [cleanText(line.item.writes)] : []))));
-  return (value) => {
+  const used = answersOf(definition);
+  return (value, before) => {
     // Changing a question: its settings as they are, with the ones named.
-    const kept = cleanText(value.writes), base = kept ? readable({ title: "", lines: [{ item: value }] }).lines[0] as JsonObject : {};
-    const { say, ask, answer, options, required } = value;
-    const wanted: JsonObject = cleanText(say) && !kept ? { say } : { ...base, ...(ask !== undefined ? { ask } : {}), ...(answer !== undefined ? { answer } : {}), ...(options !== undefined && !(kept && ask === undefined && answer === undefined && !asArray(options).every((option) => typeof option === "string")) ? { options } : {}), ...(required !== undefined ? { required } : {}) };
-    const [line] = scriptPagesFromAgent([{ title: "", lines: [wanted] }])[0]!.lines;
-    if (!line || "say" in line) return line || { say: "" };
-    const { writes, ...item } = line.item;
-    // An option that goes to a page of its own keeps doing so while its words stay.
-    const to = new Map(asArray(value.options).map(asObject).filter((option) => cleanText(option.to) || cleanText(option.outcome)).map((option) => [cleanText(option.label), option]));
-    if (to.size) item.options = asArray(item.options).map(asObject).map((option) => ({ ...option, ...(to.get(cleanText(option.label)) || {}) }));
-    let key = kept || cleanText(writes), n = 2;
-    if (!kept) while (used.has(key)) key = `${cleanText(writes)}_${n++}`;
+    const now = before && isField(before) ? askedWords(before) : null, given = Object.fromEntries(["ask", "answer", "options", "required", ...ASK_SETTINGS].filter((key) => value[key] !== undefined && !(now && key === "options" && value.options === before!.options)).map((key) => [key, value[key]]));
+    const wanted = now ? { ...now, ...given } : value;
+    // A question that no longer picks from a list has no answers to keep.
+    if (now && !["select", "multi"].includes(cleanText(wanted.answer))) delete wanted.options;
+    const line = scriptPagesFromAgent([{ title: "", lines: [wanted] }])[0]!.lines[0]!;
+    if (!isField(line) || now) return line;
+    let key = cleanText(line.writes), n = 2;
+    while (used.has(key)) key = `${cleanText(line.writes)}_${n++}`;
     used.add(key);
-    return { item: { ...item, writes: key } };
+    return { ...line, writes: key };
   };
 }
 
 export const callScriptTools: AgentTool[] = [
-  tool("call_script_read", "Read a call script as it is being edited: its name and its pages, each a list of lines in reading order with the id a change names it by: { say } is what the caller reads out, { ask, answer, options?, required? } a question and the kind of answer it takes.", {}, [], false, async (_run, _args, ctx, id) => {
+  tool("call_script_read", "Read a call script as it is being edited: its name and its pages, each a list of lines in reading order with the id a change names it by: { say } is what the caller reads out, { ask, answer, options?, required? } a question and the kind of answer it takes, { note }, { heading }, { picture } and { widget } what the caller sees, { do, input } something done when the page is left. actions: true adds everything a script can do, with its input.", { actions: { type: "boolean" } }, [], false, async (_run, args, ctx, id) => {
     const { workflow, definition, hasDraft, untitled } = await readCallScriptForEditing(ctx.orgId, id), routes = pageRoutes(definition);
-    return { name: untitled ? "" : cleanText(workflow.name), named: !untitled, published_version: Number(workflow.current_version || 0), unpublished_changes: hasDraft, outcomes: asArray(definition.outcomes).map((outcome) => cleanText(asObject(outcome).label)), pages: readPages(definition).map((page) => ({ id: page.id, title: page.title, ...(routes.has(page.id) ? { goes: routes.get(page.id) } : {}), lines: page.sections.flatMap((section) => section.lines).map(told) })) };
+    return { name: untitled ? "" : cleanText(workflow.name), named: !untitled, published_version: Number(workflow.current_version || 0), unpublished_changes: hasDraft, layout: workflowLines().layoutOf(definition, true), outcomes: asArray(definition.outcomes).map((outcome) => cleanText(asObject(outcome).label)), pages: readPages(definition).map((page) => ({ id: page.id, title: page.title, ...(routes.has(page.id) ? { goes: routes.get(page.id) } : {}), lines: linesOf(page).map(told) })), ...(args.actions === true ? { actions: scriptActions() } : {}) };
   }),
   tool("call_script_rename", "Name a call script (what the list of scripts and the call screen show).", { name: { type: "string", description: "The script's name, short, such as \"New lead first call\"." } }, ["name"], true, async (run, args, ctx, id) => {
     const name = cleanText(args.name).slice(0, 120);
@@ -218,10 +212,11 @@ export const callScriptTools: AgentTool[] = [
     noteDone(run, `Named the script "${name}".`);
     return { ok: true, name };
   }),
-  tool("call_script_change", `Change a call script: only what is named changes, everything else keeps its words, place and look. Changes apply in order; ids come from call_script_read or what you are told about the open script, and new ones are returned. Ops:
+  tool("call_script_change", `Change a call script: only what is named changes, everything else stays as it is. Changes apply in order; ids come from call_script_read or what you are told about the open script, and new ones are returned. Ops:
 ${pageChangesGuide(`lines: [{ say: "..." } or { ask: "...", answer: "select", options: ["..."], required? }]`)}
 - route {id: a question, option, outcome: "Booked"}: that answer ends the call this way; outcome {outcome, label? or remove: true}: add, rename or remove a way a call can end
-A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options and required.`, { changes: { type: "array", items: { type: "object", properties: PAGE_CHANGE_PROPS, required: ["op"], additionalProperties: true } } }, ["changes"], true, async (run, args, ctx, id) => {
+- {do: "<automation id>", input, label?}: a line that does something by itself when its page is left, such as communications.sendSms.v1, work.createTodo.v1 or crm.callLists.add.v1 (call_script_read with actions: true lists them all with their input). Put it on the page after the answer it depends on, with when. The words of a text or email are the company's own: ask for them.
+A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options, required, description, placeholder and saves_to (the field its answer is kept in: contact.email, project.address, contact.cf.<field>). when compares one answer: params.<its question's key> == 'value'.`, { changes: { type: "array", items: { type: "object", properties: PAGE_CHANGE_PROPS, required: ["op"], additionalProperties: true } } }, ["changes"], true, async (run, args, ctx, id) => {
     const { workflow, definition: before } = await readCallScriptForEditing(ctx.orgId, id), changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
     if (BRACKET_GAP.test(JSON.stringify(changes))) return toolError(GAPS);
@@ -231,7 +226,7 @@ A question's values are ask, answer (${Object.keys(ASKS).join(", ")}), options a
     return { ...await saveWorkflowDraft(run, ctx, workflow, before, definition, "Changed the script."), ...(created.length ? { new_ids: created } : {}) };
   }),
   tool("call_script_write", "Write a new or empty call script, or replace all of one with these pages (to change a part of one use call_script_change). Calls play it after it is published.", {
-    pages: { type: "string", description: `The pages as a JSON array: [{ "title": "Greeting", "lines": [{ "say": "Hi {{contact.first_name}}, this is {{user.first_name}} with {{organization.name}}." }, { "ask": "What can we help you with?", "answer": "paragraph" }, { "ask": "Best time for a visit?", "answer": "select", "options": ["Morning", "Afternoon"], "required": true }] }]. answer is one of ${Object.keys(ASKS).join(", ")}; select and multi need options.` }
+    pages: { type: "string", description: `The pages as a JSON array: [{ "title": "Greeting", "lines": [{ "say": "Hi {{contact.first_name}}, this is {{user.first_name}} with {{organization.name}}." }, { "ask": "What can we help you with?", "answer": "paragraph" }, { "ask": "Best time for a visit?", "answer": "select", "options": ["Morning", "Afternoon"], "required": true }, { "note": "Offer Saturday only when they work weekdays." }] }]. A line is say, ask, note (for the caller only), heading, picture, widget or do, as in call_script_change. answer is one of ${Object.keys(ASKS).join(", ")}; select and multi need options.` }
   }, ["pages"], true, async (run, args, ctx, id) => {
     if (BRACKET_GAP.test(JSON.stringify(args.pages ?? ""))) return toolError(GAPS);
     const pages = scriptPagesFromAgent(parseJsonValue(args.pages, "pages")), { workflow, definition: before } = await readCallScriptForEditing(ctx.orgId, id), definition = scriptDefinition(cleanText(workflow.name), pages, before), errors = definitionProblems(definition);

@@ -21,11 +21,16 @@
  * - `produces` is what the caller says the document is (its module or template, from the document's `workflow_ref`);
  *   without one, `{ module: { id: "document" } }`: the document the run is for.
  *
+ * - What is only shown (GP-746: `say`, `heading`, `image`, `note`, `widget`, `divider`) becomes the `say`, `note` or
+ *   `widget` block that says it. A page whose words were only drawn (a `design`, with no item in its lists) is read as
+ *   lines first (`FMWorkflowLines.page`).
+ *
  * Pure and deterministic: the same stored bytes give the same flow (and `flowHash`); the input is never modified. A
  * change that would decode a stored definition differently is DOCUMENT_WORKFLOW_V1_DECODER + 1.
  */
 export const DOCUMENT_WORKFLOW_V1_DECODER = 1;
 import { DOCUMENT_ASK_INPUT, DOCUMENT_KIND_TO_BLOCK } from "../blocks/documents.js";
+import { workflowLines } from "../../documents/workflows/lines.js";
 
 type Json = Record<string, unknown>;
 const text = (value: unknown) => String(value ?? "").trim();
@@ -77,7 +82,14 @@ function itemBlock(item: Json, at: string, used: Set<string>): Json {
   } else if (kind === "action") {
     // generate_document: done when its step is completed (documents), as the published action documents.generate.
     Object.assign(block, { via: "action", action: "documents.generate", target: "project", input: copy(object(item.config)) });
+  } else if (kind === "say") {
+    // A heading and a picture are words to a player: `doc` says which line it is.
+    const image = text(stored === "image" ? item.url : item.image).slice(0, 2000), heading = text(stored === "heading" ? item.text : item.heading).slice(0, 300);
+    Object.assign(block, { text: stored === "say" ? text(item.text).slice(0, 4000) : "", ...(heading ? { heading } : {}), ...(image ? { image } : {}) });
+  } else if (kind === "note") {
+    block.text = text(item.text).slice(0, 4000);
   } else if (kind !== "review") {
+    if (kind === "widget") Object.assign(block, { widget: text(item.widget), version: text(item.version) || "1", config: copy(object(item.config)) });
     if (key) block.key = key;
     if (item.required === true) block.required = true;
   }
@@ -85,10 +97,16 @@ function itemBlock(item: Json, at: string, used: Set<string>): Json {
   return block;
 }
 
+/** A page that was only drawn, its words kept nowhere else, as its lines; every other page as it is stored. */
+function readStep(step: Json): Json {
+  const items = [...array(step.items), ...array(step.sections).flatMap((section) => array(object(section).items))];
+  return !items.length && !text(step.kind) && step.design && workflowLines().isDrawn(step) ? workflowLines().page(step) : step;
+}
+
 /** A stored document workflow definition as a schema-2 flow. */
 export function decodeDocumentWorkflow(stored: unknown, options: DecodeDocumentWorkflowOptions = {}): Json {
   const definition = object(stored);
-  const steps = array(definition.steps).map(object).filter((step) => text(step.id));
+  const steps = array(definition.steps).map(object).filter((step) => text(step.id)).map(readStep);
   const contract = object(definition.contract);
   const audiences = copy(object(definition.audiences));
   const decodedSteps = steps.map((step, index) => {
