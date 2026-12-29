@@ -44,6 +44,7 @@
   const PROBLEM = '<div class="fmi-problem" data-problem role="alert" hidden></div>';
   function say(host, text = ''){
     const line = host.querySelector('[data-problem]');
+    if (core.sayInForm(host, text)) text = '';
     line.hidden = !text; line.textContent = text;
     if (text) line.scrollIntoView({ block:'nearest' });
   }
@@ -403,6 +404,11 @@
       dirty:() => touched || !!sheet?.dirty(), busy:() => sending, destroy:() => sheet?.destroy()
     };
   }
+  /** Three at a time: an email with its PDF takes the server a few seconds. */
+  async function abreast(list, work, failed){
+    const left = [...list];
+    await Promise.all([1, 2, 3].map(async () => { while (left.length) { const one = left.shift(); try { await work(one); } catch (error) { failed(one, error); } } }));
+  }
   const rowOf = (record, off = '') => ({ id:record.id, record, title:core.recordName(record), under:[core.recordUnder(record), clean(obj(record.project).title), core.stateOf(record).label].filter(Boolean).join(' \u00b7 '), cents:dueOf(record), currency:record.currency, off });
 
   core.defineForm('remind', {
@@ -423,11 +429,11 @@
         rows:records.map((record) => rowOf(record, arr(record.can).includes('remind') ? '' : t('cannot_remind', 'Cannot be reminded'))), empty:t('nothing_overdue', 'Nothing to remind about'), icon:'fa-circle-check', extra:messageField(),
         label:(count, sum) => t('remind_count', 'Remind {count} \u00b7 {sum}', { count, sum }),
         async run(rows, tell, message){
-          // The server takes fifty at a time and never sends the same reminder twice under one id.
-          for (let at = 0; at < rows.length; at += 50) {
-            const part = rows.slice(at, at + 50), results = arr((await pay().invoices.remind(ctx.orgId, { invoice_ids:part.map((row) => stored(row.id)), ...(message ? { message } : {}), request_id:request })).results);
-            for (const row of part) { const result = obj(results.find((one) => one.invoice_id === stored(row.id))), sent = result.sent === true || result.reason === 'already_sent'; tell(row.id, sent, sent ? [t('email_sent', 'Sent'), clean(result.recipient)].filter(Boolean).join(' \u00b7 ') : clean(result.message) || t('not_sent', 'Not sent')); }
-          }
+          // Each by itself, so every line says how it went as it goes; the server never sends one twice under one id.
+          await abreast(rows, async (row) => {
+            const result = obj(arr((await pay().invoices.remind(ctx.orgId, { invoice_ids:[stored(row.id)], ...(message ? { message } : {}), request_id:request })).results)[0]), sent = result.sent === true || result.reason === 'already_sent';
+            tell(row.id, sent, sent ? [t('email_sent', 'Sent'), clean(result.recipient)].filter(Boolean).join(' \u00b7 ') : clean(result.message) || t('not_sent', 'Not sent'));
+          }, (row, error) => tell(row.id, false, clean(error?.message) || t('not_sent', 'Not sent')));
         }
       }));
     }
@@ -448,14 +454,12 @@
           // One invoice for each project, whatever of it is ticked.
           const projects = new Map();
           for (const row of rows) { const id = clean(obj(row.record.project).id); projects.set(id, [...(projects.get(id) || []), row]); }
-          for (const [project, own] of projects) {
-            try {
-              // The batch names what is billed too, so ticking something else later is another invoice, and a retry the same one.
-              const { item } = await pay().invoices.batchItem(ctx.orgId, batchId(batch, own), { project_id:project, obligation_ids:own.map((row) => stored(row.id)), send:true, recipient:own[0].to, include_portal_link:online, message });
-              const failed = obj(obj(item).email_error).message;
-              own.forEach((row) => tell(row.id, !failed, failed ? clean(failed) : [t('invoice_sent', 'Invoice sent'), own[0].to].join(' \u00b7 ')));
-            } catch (error) { own.forEach((row) => tell(row.id, false, clean(error?.message) || t('not_sent', 'Not sent'))); }
-          }
+          await abreast([...projects], async ([project, own]) => {
+            // The batch names what is billed too, so ticking something else later is another invoice, and a retry the same one.
+            const { item } = await pay().invoices.batchItem(ctx.orgId, batchId(batch, own), { project_id:project, obligation_ids:own.map((row) => stored(row.id)), send:true, recipient:own[0].to, include_portal_link:online, message });
+            const failed = obj(obj(item).email_error).message;
+            own.forEach((row) => tell(row.id, !failed, failed ? clean(failed) : [t('invoice_sent', 'Invoice sent'), own[0].to].join(' \u00b7 ')));
+          }, ([, own], error) => own.forEach((row) => tell(row.id, false, clean(error?.message) || t('not_sent', 'Not sent'))));
         }
       }));
     }

@@ -101,7 +101,7 @@
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch(e) {}
     if (!res.ok || data?.ok === false) {
-      const error = new Error(cleanText(data?.message || data?.error) || `Payments API request failed (${res.status})`);
+      const error = new Error(cleanText(data?.message || data?.error) || (window.PlatformLanguage?.text?.('shared', 'server_no_answer', 'FirstMate did not answer. Try again in a moment.') ?? 'FirstMate did not answer. Try again in a moment.'));
       error.status = res.status;
       error.data = data;
       error.responseText = text;
