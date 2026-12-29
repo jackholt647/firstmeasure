@@ -278,6 +278,27 @@ With a real model (6 houses, one attempt each, $2.61, $0.30 of it per house for 
 person's, 62.0% to 63.2% of the wall within a foot, and the partly seen ones took them further off, 59.9%; that is why those are left out. The rule was chosen on
 the same six houses, so it still has to prove itself on others.
 
+**Shapes** (`shapes.mjs.php`). Every opening has a `shape`: a word with a few numbers (`arch 0.8`, `pointed 2.5`, `round_top`, `oval`, `trapezoid 2 4`) or an SVG
+path in feet with y going up, plus `U mx my x y` for a round curve through a point. left, bottom, width and height are always the box around it. It is
+kept in shares of its box, so it can be made smaller, and becomes the editor's own sticker outline with true curves (`feature.outline`, `curves`). Whether it
+fits, and whether two overlap, goes by the outline and not by the box. What cannot be read is drawn as a rectangle and listed in red on the card (`squared`).
+An opening is always on a named wall: the editor's report leaves out one without a wall behind it, so a plane of its own is not offered. Other flat things
+on a wall can use the same module. On 17 finished attempts about 1,500 made-up shapes were placed: none was refused by the editor, all read back the
+same after saving and opening, and areas agreed with the report. The few openings the report missed were missed as plain rectangles too.
+
+**The finish pass** (`finishes.mjs.php`), the last step, on unless switched off. One short question with about a dozen smaller pictures: the drawings with every opening named
+(W1, D1, G1), the views from the air and at most six photos or stills, chosen by code so that every side and every door is on one, by what the look at the house
+said each picture shows. The answer sets the roof covering (`finishDefaults.roof`), the board along eaves and rakes (`roofTrim`, also saved as
+`exteriorsRoofTrim`), trim and colors per kind of opening (`finishDefaults.stickers`, `feature.trim`) and single openings that differ, and corrects wall materials;
+then the openings are placed once more on the corrected walls. Trim is made narrower, or left off on a side, where there is no room, and that is listed.
+When the answer cannot be used, the exterior stays as it was and the card says so. The editor has four roof coverings; tile and flat roofs get the nearest and say so.
+A model with `"fallback": false` in `models.json.php` (Haiku) is asked without the server-side fallback, which it does not have, and `price.long` holds its higher price for questions over 100,000 tokens.
+Models compared on the same five houses, one attempt each, by eye against the photos (the look at the house was Haiku's in all of them): Sonnet 5.6 on low thinking, $0.042 a house, had the
+roof, trims and doors right as far as the photos show; Opus 5.6 low, $0.066, no better. Haiku 5.5 had the roof covering right five times out of five but left out window trim that is
+plainly there: low $0.002, high $0.005. On its highest thinking it cost $0.056, took many minutes and two of five answers were cut off. So Sonnet on low is the default.
+A wall with the main wall's material in nearly the same shade counts as the main wall, since the editor picks its picture of brick by the shade.
+The editor draws window frames only on rectangles, so an arched window without trim is bare glass in the textured view.
+
 **Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
 opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
 own list of allowed people and cannot be used here; do not work around that.
