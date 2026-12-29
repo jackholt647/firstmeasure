@@ -579,7 +579,7 @@
   registerKind('select', (el, ctx) => {
     const options = ctx.options();
     const presentation = obj(ctx.item.presentation);
-    if (['cards', 'tiles', 'buttons'].includes(cleanText(presentation.style))) {
+    if (['cards', 'tiles', 'buttons', ...(ctx.stage ? [] : ['list'])].includes(cleanText(presentation.style))) {
       if (ctx.stage && cleanText(presentation.style) === 'buttons' && plainOptions(options, ctx.services)) return oneWay(el, ctx, options);
       renderChoiceCards(el, ctx, options, false);
       return { validate: () => requiredError(ctx) };
@@ -598,7 +598,7 @@
 
   registerKind('multi_select', (el, ctx) => {
     const options = ctx.options();
-    if (['cards', 'tiles', 'buttons'].includes(cleanText(obj(ctx.item.presentation).style))) {
+    if (['cards', 'tiles', 'buttons', ...(ctx.stage ? [] : ['list'])].includes(cleanText(obj(ctx.item.presentation).style))) {
       renderChoiceCards(el, ctx, options, true);
       return { validate: () => requiredError(ctx) };
     }
@@ -4590,7 +4590,9 @@
     const pinnedPreview = !!preview && preview.pinned === true;
     const collapsiblePreview = pinnedPreview && preview.collapsible === true;
     const hostTitle = typeof opts.onStepTitle === 'function';
-    const extraScope = obj(opts.scope);
+    // What its words name about the customer, the company and the project comes with the workflow; a host's own values win.
+    const extraScope = { ...obj(obj(opts.workflow).said_with) };
+    for (const [key, value] of Object.entries(obj(opts.scope))) extraScope[key] = Object.keys(obj(extraScope[key])).length && value && typeof value === 'object' ? { ...extraScope[key], ...value } : value;
     const theme = firstText(opts.theme, obj(obj(workflow.audiences)[audience]).theme);
     const showWorkflowTitle = opts.showWorkflowTitle !== false;
     const ownFooter = opts.footer === false;
