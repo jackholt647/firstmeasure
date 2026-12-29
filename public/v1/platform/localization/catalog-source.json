@@ -3242,7 +3242,56 @@
     "m_64c76bd9093f16": "Before install day",
     "m_580e32ef6a5915": "A few things that help the crew start on time.",
     "m_eb3b751277fbeb": "Final payment",
-    "m_43506660c54867": "Inspection fee"
+    "m_43506660c54867": "Inspection fee",
+    "fin_opened": "Opened",
+    "fin_applied": "Applied",
+    "fin_funded": "Funded",
+    "fin_progress": "Your loan",
+    "fin_your_loan": {
+      "message": "{count, plural, one {Your loan} other {Your loans}}",
+      "format": "icu"
+    },
+    "fin_came": "My loan came through",
+    "fin_ask": "Is the money in your account?",
+    "fin_yes": "Yes",
+    "fin_no": "Not yet",
+    "fin_pay_now": "Pay now",
+    "fin_company": "The company",
+    "fin_contact_to_pay": {
+      "message": "Contact {company} to pay",
+      "format": "icu"
+    },
+    "fin_invoice_coming": {
+      "message": "Your invoice from {company} will show here.",
+      "format": "icu"
+    },
+    "fin_method": "Your saved card",
+    "fin_failed": "That did not go through. Please try again.",
+    "fin_form_missing": "The payment form is unavailable right now.",
+    "fin_auto_offer": "Pay automatically",
+    "fin_auto_off": "Turn off",
+    "fin_auto_on_button": "Turn on",
+    "fin_auto_nothing_now": "Nothing is charged now.",
+    "fin_auto_most": "The most that can be charged",
+    "fin_auto_done": "Automatic payment is on",
+    "fin_auto_done_note": "You can turn it off here at any time.",
+    "fin_auto_after": {
+      "message": "{method} is charged {days} days after your loan is funded, up to {limit}.",
+      "format": "icu"
+    },
+    "fin_auto_on": {
+      "message": "{method} is charged on {date}, up to {limit}.",
+      "format": "icu"
+    },
+    "fin_auto_charged": {
+      "message": "{charged} of up to {limit} was charged to {method}.",
+      "format": "icu"
+    },
+    "fin_auto_paused": {
+      "message": "{method} could not be charged, so automatic payment stopped.",
+      "format": "icu"
+    },
+    "fin_auto_check": "Nothing is charged until your lender confirms your loan."
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",
@@ -4425,7 +4474,9 @@
     "flow_value_your_name": "Your first name",
     "flow_value_company": "Company name",
     "flow_value_company_phone": "Company phone",
-    "flow_value_answers": "Answers"
+    "flow_value_answers": "Answers",
+    "send_financing": "Financing options",
+    "send_financing_note": "A link at the end of the email."
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -18410,7 +18461,10 @@
     "m_093b6c53759f18": "How was it paid?",
     "m_a80ee2aacfd8a4": "Name on the check or account",
     "m_c9f66a098d22d9": "What was this payment for?",
-    "m_4fe39e5403579c": "Recording…"
+    "m_4fe39e5403579c": "Recording…",
+    "agree_first": "Set the most you agree to and tick the box.",
+    "agree_card": "Card",
+    "agree_bank": "Bank account"
   },
   "communications-templates": {
     "m_ed956bd0cbfa79": "First name",

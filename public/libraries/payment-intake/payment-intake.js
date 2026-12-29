@@ -377,7 +377,7 @@
     try {
       const [sdk, checkout] = await Promise.all([loadForwardSdk(tokenization.sdkUrl), forwardCheckout(ctx, kind, amountCents)]);
       // The form may have re-rendered while the checkout opened.
-      if (!container.isConnected || forwardKind(ctx) !== kind || currentAmount(ctx) !== amountCents) return;
+      if (!container.isConnected || forwardKind(ctx) !== kind || payableAmount(ctx) !== amountCents) return;
       ctx.checkout = checkout;
       const factory = kind === 'bank'
         ? sdk.createBankElement
@@ -385,7 +385,7 @@
       if (typeof factory !== 'function') throw new Error('Secure payment entry could not be initialized.');
       if (kind === 'bank') keepBankLinkOnTop();
       const element = await factory.call(sdk, { apiKey: tokenization.publicKey, clientSecret: checkout.client_secret });
-      if (!container.isConnected) return;
+      if (!container.isConnected || payableAmount(ctx) !== amountCents) return;
       container.innerHTML = '';
       container.id = mountId;
       const unmount = element.mount(`#${mountId}`, {

@@ -15,10 +15,11 @@ the lender directly; FirstMate and the company never lend or arrange a loan.
 | Placement and page copy | config library kind `financing_placement`, entry `default` |
 | Availability, placements, signed project reference, redirect | `financing/service.ts` |
 | The page | `financing/page.ts`, served by `financing/api.ts` at `GET /v1/financing/:orgId` |
-| An offer's button | `GET /v1/financing/:orgId/go/:offerId` (302 to the offer's link) |
+| An offer's button | posts the page's one form to `/v1/financing/:orgId/go/:offerId`; the answer is `renderFinancingHandoff`, which opens the lender's page by itself with no script |
+| Page for one offer | `?offer=<offer id>`: that offer alone, an unknown id is a 404 |
 | Portal card | `financingPlacement(…, "portal")` in `publicCustomerPortalPayload` (`platform/api.ts`), drawn by `financingCardHtml` in `customer_portal/customer_portal.js` |
 | Document block | widget `doc.financing` (`libraries/doc-widgets/firstmate-doc-widgets.js`), resolver in `documents/widgets/builtins.ts`; its `offer` setting links to the page (empty) or straight to the first active offer of a `type` (`personal_loan`, `home_equity_line`), with only that offer's disclosure |
-| Email line | `sendDocumentLocked` (`documents/service.ts`); a send can pass `include_financing: false`; never on a private document |
+| Email line | `documentEmailFinancing` (`documents/service.ts`), the same text in the email and in the send dialog's preview; the dialog's Financing options box sends `include_financing: false` to leave it out; never on a private document |
 
 ## Switches
 
@@ -51,6 +52,8 @@ decided by a configuration id.
   `tracking_params` names: `org` (organization id), `placement`, and `project`
   (only from a reference signed for that organization). A reference opens
   nothing.
+- **The lender's own look.** An offer's button takes its `color`, darkened until white text on it is 4.5:1
+  (`financingButtonColor`). A lender without an approved logo is its name in plain type.
 - **Offers are data.** A new provider, a changed disclosure or a new link is a
   library edit on dev, not code.
 
@@ -73,15 +76,29 @@ A loan is paid to the homeowner, never to the company. What a company learns is 
   attention points at the invoice to send or the amount to invoice.
 - An offer's `notices` name which of the network's events mean `applied` and `funded`; others are ignored.
 
+## What the homeowner sees
+
+- **The page** has one tick box for all its offers, off until ticked, and only from a project's own link (`ref`). Its
+  words are `page.consent` and `page.consent_note` of `financing_placement`; without them nobody is asked. Enter on the
+  box presses no lender's button (the form's first button goes nowhere).
+- **The portal card** (`financingCardHtml`) is the offers until there is a record. Then it is Opened, Applied, Funded;
+  "My loan came through" for a notice that is late; and, once funded, Pay now for what is owed, into the document's own
+  payment. A guest, a preview and the homeowner's other projects see only the offers. Every part is a fold that is
+  always there, so a change is patched in and moves (`syncFinancingCard`); the card is read again once when the
+  homeowner comes back from the lender's tab.
+- **Paying automatically** opens the shared payment form with `agreement: { text(amountCents) }`: nothing is charged,
+  the person sets the most that can be charged and ticks the exact sentence, and the card or bank entry stays shut until
+  they do. Another amount clears the tick.
+
 ## Not built yet
 
 - Funding notifications. Impact can post conversions (Got Rate, Funding Form
   Submit, Funded Loan) to us; with `subId3` set to the project, a "Funded Loan"
   could tell the company and offer to send the invoice or payment link. Needs
   the postback set up in Impact and the homeowner's consent wording on the page.
-- A per-send checkbox in the send dialog (the API's `include_financing`).
 - Contractor terms accepted when a company turns financing on (the HELOC
   contract's "4th Party Integrations" clause asks for notice to Upstart
   Mortgage, diligence and similar terms).
 
-Run `tests/financing.test.ts` for changes here.
+Run `tests/financing.test.ts`, `tests/financing-page.test.ts`, `tests/financing-email.test.ts` and
+`tests/customer-portal-financing-browser.test.mjs` for changes here.

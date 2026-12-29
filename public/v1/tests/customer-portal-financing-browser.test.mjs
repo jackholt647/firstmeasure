@@ -20,6 +20,7 @@ const APPLIED={...LOAN,state:'applied',applied_at:'2026-12-05T15:00:00Z'};
 const FUNDED={...APPLIED,state:'funded',funded_at:'2026-12-12T15:00:00Z'};
 const AUTOPAY={offered:true,days:3,consent:'Acme Roofing may charge what I owe, up to {{limit}} in all, starting 3 days after my loan is funded.',owed_cents:1250000,methods:[{id:'pm1',label:'Visa ending 4242',type:'card'}],authorization:null,tokenization:{mode:'mock'},rails:{card:true,bank:true}};
 const AGREED={record_id:'fin1',status:'waiting',method_label:'Visa ending 4242',limit_cents:1250000,charged_cents:0,days:3,starts_at:'',authorized_at:'2026-12-06T15:00:00Z'};
+const SDK='https://forward.example.test/sdk.js';
 const invoice=(token,cents,extra={})=>({kind:'obligation',id:`ob-${token}`,document_token:token,title:'Final payment',amount_cents:cents,amount_remaining_cents:cents,balance_cents:cents,status:'due',...extra});
 
 function payload(financing,{payments=[],access={mode:'owner',can_pay:true},preview=false,online=true,projects=[]}={}){
@@ -45,13 +46,14 @@ async function open(financing,options={},viewport={width:1280,height:900}){
     window.PlatformAPI={customerPortals:{
       publicGet:async()=>{window.reads=(window.reads||0)+1;return copy(window.server);},publicTrack:async()=>({}),
       publicFinancingStep:(id,body)=>call('step',body,()=>{fin().records=fin().records.map(r=>r.id===body.record_id?{...r,state:'funded',funded_at:'2026-12-12T15:00:00Z'}:r);return {ok:true,records:fin().records};}),
-      publicFinancingMethodIntent:(id,body)=>call('intent',{type:body.type,card:!!body.card},()=>({payment_method:{id:'pm_new',type:body.type,label:'Visa ending 1111',last4:'1111'}})),
+      publicFinancingMethodIntent:(id,body)=>call('intent',{type:body.type,card:!!body.card},()=>({intent:{id:'pmi_1',client_secret:'secret_1'},payment_method:{id:'pm_new',type:body.type,label:'Visa ending 1111',last4:'1111'}})),
       publicFinancingAutopay:(id,body)=>call('autopay',body,()=>{fin().autopay.authorization={...${JSON.stringify(AGREED)},limit_cents:body.limit_cents};return {ok:true,autopay:fin().autopay};}),
       publicFinancingAutopayOff:()=>call('off',null,()=>{fin().autopay.authorization=null;return {ok:true,autopay:fin().autopay};})
     }};
     window.DocumentsAPI={public:{workflow:async()=>({}),pdfUrl:token=>'/pdf/'+token+'.pdf'}};`;
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());
+    if(url.href===SDK)return route.fulfill({contentType:'application/javascript',body:`window.Forward={createCardElement:async()=>{await new Promise(done=>setTimeout(done,window.sdkSlow||0));return{mount(at,o){window.mounts=(window.mounts||0)+1;document.querySelector(at).innerHTML='<b data-secure>secure entry</b>';o.onReady(()=>o.onSuccess({token:'pm_new'}));return()=>{window.unmounts=(window.unmounts||0)+1;};}};}};`});
     if(url.host!=='cp.test')return shots&&url.host==='cdnjs.cloudflare.com'?route.continue():route.abort();
     const file=url.pathname.match(/^\/(customer_portal|libraries)\/[\w./-]+\.(js|css)$/);
     if(file)return route.fulfill({contentType:file[2]==='css'?'text/css':'application/javascript; charset=utf-8',body:await readFile(new URL(url.pathname.slice(1),pub))});
@@ -189,6 +191,31 @@ test('charged by itself after funding: agreed to with a limit, then turned off',
   await card.getByRole('button',{name:'Turn off'}).click();
   await card.getByRole('button',{name:'Pay automatically'}).waitFor();
   assert.equal((await calls()).at(-1)[0],'off');
+  await close();
+});
+
+test('a new card: the secure entry opens only while they agree, and what is sent names it',async()=>{
+  const {page,card,calls,close}=await open({...OFFERS,records:[FUNDED],autopay:{...AUTOPAY,methods:[],tokenization:{mode:'forward',sdk_url:SDK,public_key:'pk_1'}}},{payments:[invoice('tok-1',1250000)]});
+  await card.getByRole('button',{name:'Pay automatically'}).click();
+  const form=page.locator('.fmpi-modal'),agree=form.locator('[data-fmpi-agree]'),secure=form.locator('[data-secure]');
+  await form.locator('[data-fmpi-method="card"]').click();
+  await form.locator('[data-fmpi-awaiting-agreement]').waitFor();
+  await page.waitForTimeout(150);
+  assert.deepEqual(await calls(),[],'no entry is asked for before they agree');
+  await agree.check();await secure.waitFor();
+  assert.equal((await calls())[0][1].type,'card');
+  await agree.uncheck();await secure.waitFor({state:'detached'});
+  assert.equal(await form.locator('[data-fmpi-submit]').isDisabled(),true);
+  // Taken back while the entry was still opening: it stays shut.
+  await page.evaluate(()=>{window.sdkSlow=250;window.mounts=0;});
+  await agree.check();await page.waitForTimeout(80);await agree.uncheck();await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(()=>window.mounts),0);assert.equal(await secure.count(),0);
+  await form.locator('[data-fmpi-awaiting-agreement]').waitFor();
+  await page.evaluate(()=>{window.sdkSlow=0;});
+  await agree.check();await secure.waitFor();
+  await form.locator('[data-fmpi-submit]').click();
+  await page.getByText('Automatic payment is on').waitFor();
+  assert.deepEqual((await calls()).at(-1),['autopay',{record_id:'fin1',payment_method_id:'pm_new',limit_cents:1250000,agreed:true}]);
   await close();
 });
 
