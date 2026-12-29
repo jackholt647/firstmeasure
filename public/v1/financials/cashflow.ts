@@ -1,6 +1,6 @@
 /**
  * Money into and out of the bank by day: what moved, and what is expected to. The chart on Overview, the cash figures and
- * the cash-flow read are this one list (docs/architecture/financials-app.md).
+ * expenses in Stats are this one list (docs/architecture/financials-app.md).
  *
  * - A payment is in the bank the day someone marked it cleared or its payout arrived; until one of them says, the
  *   organization's clearing time after it was received. Refunds and lost disputes go out the day they happened.
@@ -12,18 +12,25 @@
  * - Late money in has no day anyone can promise, so it is listed as late and is in no day, balance or projection until it
  *   comes; the same goes for money a job's dates only led us to expect, once they have passed. Late bills and pay are owed
  *   now, so they count today. What has no date, and retainage until it is released, is listed and never on the chart.
+ * - A balance starts from what someone said the bank had at the end of a day, and is worked forward and back from there.
+ *   It is the company's: for one branch or project, or with pay the person may not see, there is none to give.
  */
 import { createHash } from "node:crypto";
+import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { listAllPayrollLedgerEntries, listPayrollBatches } from "../payroll/storage.js";
 import { upcomingPayroll } from "../payroll/service.js";
 import { remember, type ProjectMoney } from "./facts.js";
 import { billBalance, billVendor, costKind, disputeLost, isPayrollBill, isRetainage, projectCosts, receivables, refundCounts, refundedCents, refundOf, wasReceived } from "./figures.js";
+import type { CASH_GRAINS } from "./query.js";
 import type { JsonObject } from "../platform/storage.js";
+import { readCashSettings } from "./settings.js";
 import { addDays, array, cents, dayIn, object, sum, text } from "./values.js";
 
 export type CashKind = "customer" | "refund" | "dispute" | "bill" | "purchase" | "material" | "payroll" | "planned";
 export type CashMovement = {
-  id: string; kind: CashKind; label: string; amount_cents: number;
+  id: string; kind: CashKind; amount_cents: number;
+  /** Who paid or is paid, and what for; "" when not known. */
+  party: string; label: string;
   /** The day it moved or is expected to. "" when nobody can say, `overdue` money in among it. */
   date: string; actual: boolean; overdue: boolean; due_date: string;
   /** What a cost was for, as in the job's costs (figures.ts costKind); "" for money in and pay runs. */
@@ -42,24 +49,24 @@ function projectCash(money: ProjectMoney, today: string, clearingHours: number):
   return remember(money, `cash:${today}:${clearingHours}`, () => {
     const { project, timeZone } = money, found: Dated[] = [], place = project ? { id: project.id, title: project.title } : null, at = (value: unknown) => dayIn(value, timeZone);
     const start = at(project?.window.start), end = at(project?.window.end);
-    const add = (item: Omit<Dated, "project" | "record_id" | "label" | "due_date" | "category_key" | "late"> & Partial<Dated>) => { if (item.amount_cents) found.push({ label: "", record_id: "", due_date: "", category_key: "", late: false, ...item, project: place }); };
+    const add = (item: Omit<Dated, "project" | "record_id" | "party" | "label" | "due_date" | "category_key" | "late"> & Partial<Dated>) => { if (item.amount_cents) found.push({ party: "", label: "", record_id: "", due_date: "", category_key: "", late: false, ...item, project: place }); };
 
     const arrived = new Map(money.payouts.filter((payout) => text(payout.arrived_at)).map((payout) => [text(payout.id), at(payout.arrived_at)])), back = refundedCents(money);
     for (const payment of money.payments) {
       const id = text(payment.id);
       if (wasReceived(payment)) {
         const cleared = at(payment.cleared_at || payment.available_at), payout = arrived.get(text(payment.payout_id)) || "", received = at(payment.received_at || payment.settled_at || payment.paid_at || payment.created_at);
-        add({ id: `payment:${id}`, kind: "customer", label: text(object(payment.contact_ref).name) || project?.customer || "", amount_cents: cents(payment.amount_cents), date: cleared || payout || later(received, clearingHours), basis: cleared ? "cleared" : payout ? "payout" : "received", record_id: `payment:${id}`, moved: true });
+        add({ id: `payment:${id}`, kind: "customer", party: text(object(payment.contact_ref).name) || project?.customer || "", amount_cents: cents(payment.amount_cents), date: cleared || payout || later(received, clearingHours), basis: cleared ? "cleared" : payout ? "payout" : "received", record_id: `payment:${id}`, moved: true });
         const recorded = sum(money.payments.filter((refund) => refundCounts(refund) && refundOf(refund) === id), (refund) => cents(refund.amount_cents));
         // Given back at the processor without a refund record of its own.
         add({ id: `refund:${id}`, kind: "refund", amount_cents: -Math.max(0, (back.get(id) || 0) - recorded), date: at(payment.updated_at), basis: "paid", record_id: `payment:${id}`, moved: true });
-      } else if (refundCounts(payment)) add({ id: `refund:${id}`, kind: "refund", label: text(object(payment.contact_ref).name) || project?.customer || "", amount_cents: -cents(payment.amount_cents), date: at(payment.received_at || payment.created_at), basis: "paid", record_id: `refund:${id}`, moved: true });
+      } else if (refundCounts(payment)) add({ id: `refund:${id}`, kind: "refund", party: text(object(payment.contact_ref).name) || project?.customer || "", amount_cents: -cents(payment.amount_cents), date: at(payment.received_at || payment.created_at), basis: "paid", record_id: `refund:${id}`, moved: true });
     }
     for (const dispute of money.disputes) if (disputeLost(dispute)) add({ id: `dispute:${text(dispute.id)}`, kind: "dispute", amount_cents: -cents(dispute.amount_cents), date: at(dispute.closed_date || dispute.disposition_date || dispute.updated_at), basis: "paid", record_id: `dispute:${text(dispute.id)}`, moved: true });
 
     const owed = receivables(money, today), undated = (label: string) => /deposit|initial|start/i.test(label) ? { date: start, basis: start ? "project_start" : "none" } : { date: end || start, basis: end || start ? "project_end" : "none" };
-    for (const item of owed.invoices) if (item.open_cents) add({ id: `invoice:${text(item.invoice.id)}`, kind: "customer", label: text(object(item.invoice.customer).name) || project?.customer || "", amount_cents: item.open_cents, ...(item.due_date ? { date: later(item.due_date, clearingHours), basis: "due_date" } : undated("")), due_date: item.due_date, late: item.state === "overdue", record_id: `invoice:${text(item.invoice.id)}`, moved: false });
-    for (const item of owed.scheduled) if (item.open_cents) add({ id: `scheduled:${text(item.obligation.id)}`, kind: "customer", label: text(item.obligation.label || item.obligation.title), amount_cents: item.open_cents, ...(item.due_date ? { date: later(item.due_date, clearingHours), basis: "due_date" } : isRetainage(item.obligation) ? { date: "", basis: "none" } : undated(text(item.obligation.label || item.obligation.title))), due_date: item.due_date, late: item.state === "overdue", record_id: `scheduled:${text(item.obligation.id)}`, moved: false });
+    for (const item of owed.invoices) if (item.open_cents) add({ id: `invoice:${text(item.invoice.id)}`, kind: "customer", party: text(object(item.invoice.customer).name) || project?.customer || "", label: text(item.invoice.title), amount_cents: item.open_cents, ...(item.due_date ? { date: later(item.due_date, clearingHours), basis: "due_date" } : undated("")), due_date: item.due_date, late: item.state === "overdue", record_id: `invoice:${text(item.invoice.id)}`, moved: false });
+    for (const item of owed.scheduled) if (item.open_cents) add({ id: `scheduled:${text(item.obligation.id)}`, kind: "customer", party: project?.customer || "", label: text(item.obligation.label || item.obligation.title), amount_cents: item.open_cents, ...(item.due_date ? { date: later(item.due_date, clearingHours), basis: "due_date" } : isRetainage(item.obligation) ? { date: "", basis: "none" } : undated(text(item.obligation.label || item.obligation.title))), due_date: item.due_date, late: item.state === "overdue", record_id: `scheduled:${text(item.obligation.id)}`, moved: false });
 
     // Pay runs are read from payroll, so a bill made from one, and what was paid on it, is not said twice.
     const payrollBills = new Set(money.payables.filter(isPayrollBill).map((bill) => text(bill.id))), billOf = new Map(money.payables.map((bill) => [text(bill.id), bill]));
@@ -67,11 +74,11 @@ function projectCash(money: ProjectMoney, today: string, clearingHours: number):
       const bills = array(paid.payable_ids).map(text);
       if (["voided", "void", "failed"].includes(text(paid.status)) || /payroll|refund/.test(text(paid.kind)) || text(object(paid.metadata).payroll_batch_id) || bills.some((id) => payrollBills.has(id))) continue;
       const bill = billOf.get(bills[0] || "");
-      add({ id: `paid:${text(paid.id)}`, kind: bills.length ? "bill" : "purchase", label: (bill && billVendor(bill)) || text(paid.notes), amount_cents: -cents(paid.amount_cents), date: at(paid.paid_at || paid.created_at), basis: "paid", category_key: costKind(bill ? bill.category || bill.kind : paid.kind, money), record_id: bills[0] ? `bill:${bills[0]}` : `expense:${text(paid.id)}`, moved: true });
+      add({ id: `paid:${text(paid.id)}`, kind: bills.length ? "bill" : "purchase", party: bill ? billVendor(bill) : "", label: text(bill?.memo || bill?.notes || paid.notes), amount_cents: -cents(paid.amount_cents), date: at(paid.paid_at || paid.created_at), basis: "paid", category_key: costKind(bill ? bill.category || bill.kind : paid.kind, money), record_id: bills[0] ? `bill:${bills[0]}` : `expense:${text(paid.id)}`, moved: true });
     }
     for (const bill of money.payables) if (!isPayrollBill(bill)) {
       const { open_cents, due_date, state } = billBalance(bill, timeZone, today);
-      add({ id: `bill:${text(bill.id)}`, kind: "bill", label: billVendor(bill) || text(bill.memo || bill.notes), amount_cents: -open_cents, date: due_date, basis: due_date ? "due_date" : "none", due_date, late: state === "overdue", category_key: costKind(bill.category || bill.kind, money), record_id: `bill:${text(bill.id)}`, moved: false });
+      add({ id: `bill:${text(bill.id)}`, kind: "bill", party: billVendor(bill), label: text(bill.memo || bill.notes), amount_cents: -open_cents, date: due_date, basis: due_date ? "due_date" : "none", due_date, late: state === "overdue", category_key: costKind(bill.category || bill.kind, money), record_id: `bill:${text(bill.id)}`, moved: false });
     }
     const costs = projectCosts(money);
     costs.spent.forEach((item, index) => add({ id: `spent:${project?.id || "company"}:${index}`, kind: item.kind === "material" ? "material" : "purchase", label: item.label || "", amount_cents: -item.cents, date: item.day, basis: "purchase", category_key: item.kind, record_id: item.record_id || "", moved: true }));
@@ -85,13 +92,13 @@ function projectCash(money: ProjectMoney, today: string, clearingHours: number):
   });
 }
 
-const PAYROLL = { project: null, record_id: "", kind: "payroll" as const, category_key: "", due_date: "", late: false };
+const PAYROLL = { project: null, record_id: "", party: "", kind: "payroll" as const, category_key: "", due_date: "", late: false };
 const payRun = (run: JsonObject, today: string, timeZone: string): Dated => {
   const paid = !!text(run.paid_at) || text(run.status) === "paid", day = dayIn(run.pay_date, timeZone);
   return { ...PAYROLL, id: `pay:${text(run.id)}`, label: "", amount_cents: -cents(run.total_cents), date: (paid && dayIn(run.paid_at, timeZone)) || day, due_date: day, late: !paid && day < today, basis: "pay_date", moved: paid };
 };
 /** Pay runs paid, the next ones as payroll forecasts them, and what is earned with no pay date. */
-export async function payrollCash(orgId: string, from: string, through: string, today: string, timeZone: string): Promise<Dated[]> {
+async function payrollCash(orgId: string, from: string, through: string, today: string, timeZone: string): Promise<Dated[]> {
   const [forecast, history] = await Promise.all([upcomingPayroll(orgId, { from, through, include_projected: true }), listPayrollBatches(orgId, { from, through, limit: 500, headers_only: true })]);
   const found: Dated[] = [], covered = new Set<string>(), known = new Set(history.map((run) => text(run.id)));
   for (const run of history) {
@@ -130,16 +137,6 @@ export async function spending(orgId: string, monies: ProjectMoney[], today: str
   ];
 }
 
-export type CashOptions = { from: string; through: string; today: string; opening_cents: number; opening_on: string };
-export type CashDay = {
-  date: string; phase: "actual" | "today" | "projected";
-  /** In the bank at the end of the day: only what moved, so after today it stays where it is. */
-  available_cents: number;
-  /** The same line carried on with what is expected. */
-  expected_cents: number;
-  actual_in_cents: number; actual_out_cents: number; projected_in_cents: number; projected_out_cents: number;
-};
-
 /** The movements placed against today, in order of day. A payment still clearing is expected on the day it clears. */
 export function cashMovements(monies: ProjectMoney[], payroll: Dated[], today: string, clearingHours: number): CashMovement[] {
   return [...monies.flatMap((money) => projectCash(money, today, clearingHours)), ...payroll].map(({ moved, late, ...item }): CashMovement => {
@@ -149,33 +146,63 @@ export function cashMovements(monies: ProjectMoney[], payroll: Dated[], today: s
     return { ...item, actual: false, overdue: late, date: passed ? today : item.date };
   }).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.id.localeCompare(b.id));
 }
-/** Cash at the end of a day, from the balance someone said the bank had at the end of `opening_on`. */
-export const cashOn = (movements: CashMovement[], day: string, options: Pick<CashOptions, "opening_cents" | "opening_on">, expected = false) =>
-  options.opening_cents + sum(movements.filter((item) => item.date && item.date > options.opening_on && item.date <= day && (expected || item.actual)), (item) => item.amount_cents);
+/** What the bank had at the end of a day. */
+export type Opening = { cents: number; on: string };
+/** Cash at the end of a day. What has not moved yet is in no balance someone read, so with `expected` it counts from today on, the opening day included. */
+export function cashOn(movements: CashMovement[], day: string, opening: Opening, expected = false) {
+  const total = (after: string, to: string, actual: boolean) => sum(movements.filter((item) => item.actual === actual && item.date > after && item.date <= to), (item) => item.amount_cents);
+  return opening.cents + (day < opening.on ? -total(day, opening.on, true) : total(opening.on, day, true)) + (expected ? total("", day, false) : 0);
+}
+
+export type CashOptions = {
+  from: string; through: string; today: string; grain: typeof CASH_GRAINS[number];
+  /** Null when no balance is known: then no point has one. */
+  opening: Opening | null;
+};
+/** Days, 7-day steps from `from`, or calendar months. The balance is at the end of the point, with what is expected by then. */
+export type CashPoint = { from: string; through: string; in_cents: number; in_expected_cents: number; out_cents: number; out_expected_cents: number; balance_cents: number | null };
 
 const inAndOut = (items: CashMovement[]) => ({ in: sum(items.filter((item) => item.amount_cents > 0), (item) => item.amount_cents), out: Math.abs(sum(items.filter((item) => item.amount_cents < 0), (item) => item.amount_cents)) });
+const moves = (items: CashMovement[]) => {
+  const moved = inAndOut(items.filter((item) => item.actual)), coming = inAndOut(items.filter((item) => !item.actual));
+  return { in_cents: moved.in, in_expected_cents: coming.in, out_cents: moved.out, out_expected_cents: coming.out };
+};
 
-export function cashFlow(movements: CashMovement[], options: CashOptions) {
-  const { from, through, today } = options, byDay = new Map<string, CashMovement[]>(), counts = (item: CashMovement) => item.date > options.opening_on;
-  for (const item of movements) if (item.date >= from && item.date <= through) { const list = byDay.get(item.date); if (list) list.push(item); else byDay.set(item.date, [item]); }
-  const series: CashDay[] = [];
-  let available = cashOn(movements, addDays(from, -1), options), expected = cashOn(movements, addDays(from, -1), options, true);
-  for (let day = from; day <= through; day = addDays(day, 1)) {
-    const items = byDay.get(day) || [], moved = inAndOut(items.filter((item) => item.actual)), coming = inAndOut(items.filter((item) => !item.actual));
-    available += sum(items.filter((item) => item.actual && counts(item)), (item) => item.amount_cents); expected += sum(items.filter(counts), (item) => item.amount_cents);
-    series.push({ date: day, phase: day < today ? "actual" : day === today ? "today" : "projected", available_cents: available, expected_cents: expected, actual_in_cents: moved.in, actual_out_cents: moved.out, projected_in_cents: coming.in, projected_out_cents: coming.out });
+/** `movements` as cashMovements orders them. */
+export function cashFlow(movements: CashMovement[], { from, through, today, grain, opening }: CashOptions) {
+  const nextOf = (day: string) => grain === "month" ? `${addDays(`${day.slice(0, 7)}-01`, 32).slice(0, 7)}-01` : addDays(day, grain === "week" ? 7 : 1);
+  const before = opening && cashOn(movements, addDays(from, -1), opening, true), points: CashPoint[] = [], period = movements.filter((item) => item.date >= from && item.date <= through);
+  let balance = before, index = 0;
+  for (let at = from; at <= through; at = nextOf(at)) {
+    const end = addDays(nextOf(at), -1), last = end < through ? end : through, start = index;
+    while (index < period.length && period[index]!.date <= last) index += 1;
+    const own = period.slice(start, index);
+    if (balance != null) balance += sum(own, (item) => item.amount_cents);
+    points.push({ from: at, through: last, ...moves(own), balance_cents: balance });
   }
-  const phase = through < today ? "past" as const : from > today ? "future" as const : "current" as const, asOf = phase === "past" ? through : phase === "future" ? from : today;
-  const inPeriod = movements.filter((item) => item.date >= from && item.date <= through), undated = movements.filter((item) => !item.date);
-  const actual = inAndOut(inPeriod.filter((item) => item.actual)), projected = inAndOut(inPeriod.filter((item) => !item.actual)), late = inAndOut(movements.filter((item) => item.overdue)), none = inAndOut(undated.filter((item) => !item.overdue));
+  const late = inAndOut(movements.filter((item) => item.overdue)), undated = inAndOut(movements.filter((item) => !item.date && !item.overdue));
   return {
-    period: { from, through },
-    totals: {
-      today, period_phase: phase, as_of_date: asOf, opening_balance_cents: options.opening_cents,
-      available_cents: phase === "future" ? cashOn(movements, today, options) : series.find((day) => day.date === asOf)!.available_cents, expected_cents: series.at(-1)!.expected_cents,
-      actual_in_cents: actual.in, actual_out_cents: actual.out, projected_in_cents: projected.in, projected_out_cents: projected.out, overdue_in_cents: late.in, overdue_out_cents: late.out,
-      expected_in_cents: actual.in + projected.in, expected_out_cents: actual.out + projected.out, undated_in_cents: none.in, undated_out_cents: none.out
-    },
-    series, movements: [...inPeriod, ...undated]
+    opening_cents: before, balance_today_cents: opening && cashOn(movements, today, opening), points,
+    /** Of the period, and apart from it what is late (bills in it count today too) and what nobody has a day for. */
+    totals: { ...moves(period), late_in_cents: late.in, late_out_cents: late.out, undated_in_cents: undated.in, undated_out_cents: undated.out }
   };
 }
+
+export type CashUnknown = "" | "opening_balance" | "payroll" | "part";
+/**
+ * Everything a cash question about these days is answered from. `whole`: `monies` is all of the company's. Without that,
+ * without a balance to start from, or with pay runs the person may not see, there is no balance: `unknown` says which.
+ */
+export async function readCash(ctx: PlatformAuthContext, monies: ProjectMoney[], days: { from: string; through: string; today: string; timeZone: string }, whole: boolean) {
+  const { today, timeZone } = days, settings = await readCashSettings(ctx.orgId), seesPay = hasPermission(ctx, "manage_payroll|manage_company_settings");
+  const since = [days.from, today, settings.opening_balance_on || today].sort()[0]!, until = [days.through, today].sort()[1]!;
+  const pay = whole ? await payrollCash(ctx.orgId, since, until, today, timeZone) : [];
+  const unknown: CashUnknown = !whole ? "part" : settings.opening_balance_cents == null ? "opening_balance" : pay.length && !seesPay ? "payroll" : "";
+  const opening: Opening | null = unknown ? null : { cents: settings.opening_balance_cents!, on: settings.opening_balance_on };
+  return { movements: cashMovements(monies, seesPay ? pay : [], today, settings.clearing_hours), opening, unknown };
+}
+
+/** One movement as the list behind a bar shows it. */
+export const cashItem = ({ actual, overdue, amount_cents, record_id, party, label, category_key: _category, ...item }: CashMovement) => ({
+  ...item, direction: amount_cents < 0 ? "out" as const : "in" as const, title: label, party: party ? { name: party } : null, record_id: record_id || null, amount_cents: Math.abs(amount_cents), expected: !actual, late: overdue
+});

@@ -42,8 +42,8 @@ test("expenses by month in Stats are what cash flow says left the bank", async (
     const now = new Date(`${today}T16:00:00.000Z`), refreshed = await refreshOrganizationRecords(org, { now });
     assert.equal(refreshed.kinds.expense?.error, undefined);
     const byMonth = await executeMetricSpec(org, { source: "expenses", agg: "sum", measure: "amount_cents", filters: [{ field: "status", op: "eq", value: "paid" }], time: { from: "2026-06-01", through: "2026-07-31", bucket: "month" } }, now);
-    const { transactions } = await reads.readCashFlow(money.owner, { from: "2026-06-01", through: "2026-07-31", today, limit: 500 } as never);
-    const left = (month: string) => transactions.items.filter((item) => item.actual && item.amount_cents < 0 && !["refund", "dispute"].includes(item.kind) && item.date.startsWith(month)).reduce((total, item) => total - item.amount_cents, 0);
+    const { items } = await reads.readCashFlow(money.owner, { from: "2026-06-01", through: "2026-07-31", today, items: "period" }) as { items: Array<{ expected: boolean; direction: string; kind: string; date: string; amount_cents: number }> };
+    const left = (month: string) => items.filter((item) => !item.expected && item.direction === "out" && !["refund", "dispute"].includes(item.kind) && item.date.startsWith(month)).reduce((total, item) => total + item.amount_cents, 0);
     assert.deepEqual(Object.fromEntries(byMonth.map((row) => [row.bucket, row.value])), { "2026-06": left("2026-06"), "2026-07": left("2026-07") });
     assert.ok(left("2026-07") > 0);
     const [waiting] = await executeMetricSpec(org, { source: "expenses", agg: "sum", measure: "balance_cents", time: { preset: "all_time" } }, now);

@@ -69,7 +69,7 @@ published action, and the assistant shows the receipt instead.
   content_type }`; `links` related records, as list rows.
 - `GET summary?project_id&from&through&today&branch_id` → `{ figures, used, currency, settings }`.
   Company `figures`: `owed_cents overdue_cents to_pay_cents to_pay_overdue_cents cash_cents cash_projected_cents
-  cash_projected_on profit_cents open_jobs_profit_cents open_jobs_without_costs collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
+  cash_projected_on cash_unknown profit_cents open_jobs_profit_cents open_jobs_without_costs collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
   owed_cents overdue_cents invoiced_cents to_invoice_cents retained_cents credited_cents cost_cents cost_to_date_cents
   profit_cents profit_to_date_cents margin costs: [{ key, label, planned_cents, actual_cents }] next_due`.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
@@ -77,16 +77,23 @@ published action, and the assistant shows the receipt instead.
   `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin }], next_cursor, count, totals }`
 - `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_cents, balance_today_cents,
-  points: [{ from, through, in_cents, in_expected_cents, out_cents, out_expected_cents, balance_cents }] }`: 7-day steps from
-  `from`, or calendar months. Balances are null when not known, and the chart draws none. `items=1` adds the movements of
-  those days, `items: [{ id, kind, record_id, direction, title, party, project, date, amount_cents, expected, late }]`: what a bar opens.
+  points: [{ from, through, in_cents, in_expected_cents, out_cents, out_expected_cents, balance_cents }], totals, balance_unknown }`:
+  7-day steps from `from`, or calendar months. Balances are null when not known, and the chart draws none; `balance_unknown`
+  says why: `opening_balance` (nobody said what the bank had), `payroll` (pay runs this person may not see) or `part` (one
+  branch or project: the bank balance is the company's). `items=1` adds the movements of those days, `items: [{ id, kind,
+  record_id, direction, title, party, project, date, due_date, basis, amount_cents, expected, late }]`: what a bar opens.
+  `items=undated` gives those with no day instead.
 
 **One calculation.** `financials/figures.ts` is the only place that works out owed, collected, cost and profit. The
 project summary, Jobs, Overview, `payments.project.summary`, the project overview tile, Stats and the profit chart all
 call it. The browser adds nothing up and never guesses: an unknown figure is said in words, never $0.
 
+- A cost never stands for a plan of another kind: a receipt or bill for materials on a labor list is a material cost, and the labor stays planned.
+- Late money in is listed as late and is in no projected day or balance until it comes; late bills count today.
+- The job cost report has one row for each kind of cost, the same rows as the project's own costs.
+
 **Views are data.** The choices above a list (Open, Overdue, To invoice, Payments, Payouts…) are config library entries
-of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project`: title, icon, `filters` (the query above), columns, sort, order, and `used` (which
+of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project` (records) or `finance.jobs` (jobs, with the filters `state` and `result`): title, icon, `filters` (the query above), columns, sort, order, and `used` (which
 `summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all` or none). A new view needs no release. Columns are declared in `list.js`.
 
 ## Browser files: `public/libraries/apps/finance/`

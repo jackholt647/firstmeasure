@@ -1,15 +1,15 @@
 /** The figures at the top of a screen, and what the organization uses: a view, figure or menu item for what it does not is not drawn. */
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { hasPermission } from "../platform/auth.js";
 import { listDocuments } from "../platform/storage.js";
 import { getInvoicePaymentSettings } from "../payments/invoices.js";
 import { paymentsReadiness } from "../payments/readiness.js";
 import { companyMoney, type ProjectMoney } from "./facts.js";
 import { companyFigures, projectFigures, receivables, type ProjectFigures } from "./figures.js";
-import { cashMovements, cashOn, payrollCash } from "./cashflow.js";
+import { cashOn, readCash, type CashUnknown } from "./cashflow.js";
+import { answerJobs } from "./jobs.js";
 import type { USED } from "./query.js";
 import { quickBooksConnected } from "./quickbooks.js";
-import { visibleMoney } from "./scope.js";
+import { seesCompany, visibleMoney } from "./scope.js";
 import { readCashSettings } from "./settings.js";
 import { addDays, cents, object, text } from "./values.js";
 
@@ -27,24 +27,21 @@ export async function readUsed(orgId: string, monies: ProjectMoney[], today: str
   };
 }
 
-export type CashFigures = { cash_cents: number | null; cash_projected_cents: number | null; cash_projected_on: string; cash_unknown: "" | "opening_balance" | "payroll" };
+export type CashFigures = { cash_cents: number | null; cash_projected_cents: number | null; cash_projected_on: string; cash_unknown: CashUnknown };
 /** Days ahead the balance is carried when the period asked about is over or has no end. */
 const AHEAD = 30;
-/** Not known without a balance to start from, nor for someone who may not see payroll when there are pay runs in it. */
-async function cashFigures(ctx: PlatformAuthContext, monies: ProjectMoney[], today: string, timeZone: string, through: string): Promise<CashFigures> {
-  const settings = await readCashSettings(ctx.orgId), on = through > today && through <= addDays(today, 366) ? through : addDays(today, AHEAD);
-  const unknown = (why: CashFigures["cash_unknown"]): CashFigures => ({ cash_cents: null, cash_projected_cents: null, cash_projected_on: on, cash_unknown: why });
-  if (settings.opening_balance_cents == null) return unknown("opening_balance");
-  const payroll = await payrollCash(ctx.orgId, settings.opening_balance_on < today ? settings.opening_balance_on : today, on, today, timeZone);
-  if (payroll.length && !hasPermission(ctx, "manage_payroll|manage_company_settings")) return unknown("payroll");
-  const movements = cashMovements(monies, payroll, today, settings.clearing_hours), from = { opening_cents: settings.opening_balance_cents, opening_on: settings.opening_balance_on };
-  return { cash_cents: cashOn(movements, today, from), cash_projected_cents: cashOn(movements, on, from, true), cash_projected_on: on, cash_unknown: "" };
+async function cashFigures(ctx: PlatformAuthContext, monies: ProjectMoney[], days: { today: string; timeZone: string; through?: string }, whole: boolean): Promise<CashFigures> {
+  const { today, through = "" } = days, on = through > today && through <= addDays(today, 366) ? through : addDays(today, AHEAD);
+  const { movements, opening, unknown } = await readCash(ctx, monies, { from: today, through: on, today, timeZone: days.timeZone }, whole);
+  return { cash_cents: opening && cashOn(movements, today, opening), cash_projected_cents: opening && cashOn(movements, on, opening, true), cash_projected_on: on, cash_unknown: unknown };
 }
 
 export async function companySummary(ctx: PlatformAuthContext, options: { today: (timeZone: string) => string; from?: string; through?: string; branchId?: string }) {
   const facts = await companyMoney(ctx.orgId), today = options.today(facts.timeZone), monies = visibleMoney(ctx, facts, options.branchId);
-  const [used, cash, settings] = await Promise.all([readUsed(ctx.orgId, monies, today), cashFigures(ctx, monies, today, facts.timeZone, options.through || ""), readCashSettings(ctx.orgId)]);
-  return { today, figures: { ...companyFigures(monies, today, options), ...cash }, used, currency: "USD", settings };
+  const [used, cash, settings] = await Promise.all([readUsed(ctx.orgId, monies, today), cashFigures(ctx, monies, { today, timeZone: facts.timeZone, through: options.through }, seesCompany(ctx, options.branchId)), readCashSettings(ctx.orgId)]);
+  // What the open jobs in Jobs add up to: the figure opens that list, so it is that list's own total.
+  const open = answerJobs(monies, today, { state: "open" }).totals;
+  return { today, figures: { ...companyFigures(monies, today, options), ...cash, open_jobs_profit_cents: open.profit_cents, open_jobs_without_costs: open.cost_unknown }, used, currency: "USD", settings };
 }
 export type PublicProjectFigures = Omit<ProjectFigures, "tax_collected_cents" | "remaining_cents">;
 export const publicFigures = ({ tax_collected_cents: _tax, remaining_cents: _remaining, ...figures }: ProjectFigures): PublicProjectFigures => figures;

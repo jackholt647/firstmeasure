@@ -11,17 +11,16 @@ import { attentionArgs, cashFlowArgs, jobsArgs, recordDetailArgs, recordFiltersS
 import { libraryData, libraryEntries } from "../config-library/library.js";
 import { COLLECTION_VIEW, type CollectionView } from "../config-library/kinds/collection_view.js";
 import { reimbursementsManagedBy } from "../payments/reimbursements.js";
-import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
+import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, notFound } from "../platform/errors.js";
 import { readAttention } from "./attention.js";
-import { cashFlow, cashMovements, payrollCash } from "./cashflow.js";
+import { cashFlow, cashItem, readCash } from "./cashflow.js";
 import { readRecord } from "./detail.js";
 import { companyMoney, projectMoney, type ProjectMoney } from "./facts.js";
 import { answerJobs } from "./jobs.js";
 import { quickBooksMarks } from "./quickbooks.js";
 import { answerRecords, countViews, moneyRows, page, publicRecord } from "./records.js";
-import { seesProject, visibleMoney } from "./scope.js";
-import { readCashSettings } from "./settings.js";
+import { seesCompany, seesProject, visibleMoney } from "./scope.js";
 import { companySummary, projectSummary, readUsed } from "./summary.js";
 import { addDays, dayIn, text } from "./values.js";
 
@@ -83,23 +82,21 @@ export async function readAttentionList(auth: PlatformAuthContext, args: Args<ty
 export async function readJobs(auth: PlatformAuthContext, args: Args<typeof jobsArgs> = {}) {
   checkPeriod(args);
   const { monies, today } = await moneyFor(auth, args);
-  return { today, ...answerJobs(monies, today, args) };
+  return { today, ...answerJobs(monies, today, args), currency: "USD" };
 }
 
 export async function readCashFlow(auth: PlatformAuthContext, args: Args<typeof cashFlowArgs> = {}) {
   checkPeriod(args);
-  const [{ monies: seen, today, timeZone }, settings] = await Promise.all([moneyFor(auth, args), readCashSettings(auth.orgId)]);
+  const { monies, today, timeZone } = await moneyFor(auth, args);
   const month = args.from || today, from = args.from || `${today.slice(0, 7)}-01`, through = args.through || addDays(`${addDays(`${month.slice(0, 7)}-01`, 32).slice(0, 7)}-01`, -1);
   checkPeriod({ from, through });
   if (addDays(from, 366) < through) throw badRequest("financial_period_too_large", "Cash flow covers up to a year at a time.");
-  const words = text(args.q).toLowerCase(), monies = words ? seen.filter(({ project }) => project && `${project.title}\n${project.address}\n${project.customer}`.toLowerCase().includes(words)) : seen;
-  // Pay belongs to the company, not to one project, branch or search, and only to those who may see it.
-  const withPay = !words && !args.project_id && !args.branch_id && args.payroll !== "exclude" && hasPermission(auth, "manage_payroll|manage_company_settings");
-  const before = addDays(from, -1), saved = args.opening_balance_cents == null, opening = saved ? settings.opening_balance_cents : args.opening_balance_cents!, openingOn = saved && opening != null ? settings.opening_balance_on : before;
-  const clearing = args.clearing_hours ?? settings.clearing_hours, payroll = withPay ? await payrollCash(auth.orgId, [from, today, openingOn].sort()[0]!, [through, today].sort()[1]!, today, timeZone) : [];
-  const { movements, ...flow } = cashFlow(cashMovements(monies, payroll, today, clearing), { from, through, today, opening_cents: opening ?? 0, opening_on: openingOn });
-  const limit = args.limit || 100, shown = page(movements, (item) => ({ key: item.date || null, id: item.id }), "asc", limit, args.cursor);
-  return { ...flow, payroll_included: withPay, opening_balance_known: opening != null, clearing_hours: clearing, transactions: { items: shown.items, count: movements.length, limit, has_more: !!shown.next_cursor, next_cursor: shown.next_cursor } };
+  const { movements, opening, unknown } = await readCash(auth, monies, { from, through, today, timeZone }, !args.project_id && seesCompany(auth, args.branch_id));
+  const answer = { today, currency: "USD", balance_unknown: unknown, ...cashFlow(movements, { from, through, today, grain: args.grain || "day", opening }) };
+  if (!args.items) return answer;
+  const asked = movements.filter((item) => args.items === "undated" ? !item.date : item.date >= from && item.date <= through);
+  const shown = page(asked, (item) => ({ key: item.date || null, id: item.id }), "asc", args.limit || 2000, args.cursor);
+  return { ...answer, items: shown.items.map(cashItem), items_count: asked.length, next_cursor: shown.next_cursor };
 }
 
 /** The saved views of a list, in their order, each with how many records it holds. One for something the organization does not use is left out. */

@@ -11,14 +11,26 @@ link the entry from the architecture doc's "Not built" section. Remove an entry 
 
 **Today.** `project-summary.value` (`projectState` in `priority_fields/publication.ts`), which the project window's
 Value pill reads once per opened project (GP-518), lists the organization's whole `proposals` collection and its
-whole payment obligations collection and keeps the rows of one project. The Money tab's `projectMoneySummary` reads
-obligations the same way.
+whole payment obligations collection and keeps the rows of one project.
 
-**Where the change goes.** Query both collections by `project_id` (an indexed column or a per-project list), as
-`listProjectDocuments` does for documents.
+**Where the change goes.** Read obligations with `listProjectDocuments`, which the money of one project already uses
+(`financials/facts.ts`), and add `proposals` to the collections it indexes by project.
 
 **Why it can wait.** It runs once per project opened, not on a timer, and an organization's obligations and legacy
 proposals are a few hundred rows.
+
+## A company's Financials checks every money document for changes on each read
+
+**Today.** `companyMoney` (`financials/facts.ts`) keeps a company's money in the process and, before every company
+read, asks PostgreSQL for the id and time of change of every project and money document, then reads only the changed
+ones. The figures are always current, and the check grows with the number of documents. On top of it, each list, count
+and total is worked out over every record in the process (`financials/records.ts`), not by a query.
+
+**Where the change goes.** One change counter per organization raised by a trigger on `platform_documents` for the
+money collections, as `company-cache.md` does for company data, so an unchanged company needs one row.
+
+**Why it can wait.** With 400 projects and 8,200 documents the check takes tens of milliseconds, and one project's money
+never uses it.
 
 ## QuickBooks sync reads every invoice and payment on each pass
 
@@ -1249,12 +1261,12 @@ was what exhausted the pool. Upload confirmation is rare.
 Paged lists ([paged lists](architecture/paged-lists.md)) moved the portal's project list and the `projects` and
 `users` list routes to pages of cards. Left on purpose, in the order they will hurt:
 
-**Server code that lists every project to find a few** (50 places). Worst first: `workforce/assignment_scope.ts:97`
+**Server code that lists every project to find a few** (49 places). Worst first: `workforce/assignment_scope.ts:97`
 (`assignedProjectIdsForUser`, on requests of people limited to their own projects), `scheduling/occupancy.ts:99` and
 `scheduling/roster.ts:207` (each schedule read; the events table work moves these), `platform/api.ts:4115`
 (`buildPlatformSearchIndex`, the top bar search), `platform/api.ts:3897` (`cachedContactProjectSummaryDocuments`),
 `crm/records.ts:113` (every CRM collection read), `work/service.ts:869` (boards), `channels/feed.ts:263`,
-`routing/service.ts:232`, `comms/lists.ts:78`. All of them: `appointments/availability.ts:310`, `assignees/roster.ts:290`, `assistant/agent/definition.ts:316`, `channels/feed.ts:263`, `collaboration/resources.ts:37`, `comms/call-lists.ts:426`, `comms/calls/migration.ts:13`, `comms/calls/service.ts:55,295`, `comms/calls/worker.ts:51`, `comms/lists.ts:78`, `comms/phone/service.ts:121`, `contacts/migration.ts:14,54`, `crm/api.ts:72`, `crm/publication.ts:77`, `crm/records.ts:113`, `development/demo-reports/index.ts:306`, `development/software-layers.ts:70`, `development/synthetic-data.ts:54`, `documents/api.ts:739`, `equipment/service.ts:206`, `financials/read_model.ts:622`, `firstmeasure/project-events.ts:98`, `internal/api.ts:3705,3823,4775`, `payments/invoices.ts:317`, `payments/payouts.ts:197`, `payments/storage.ts:916`, `payroll/pay-sources.ts:80,132`, `payroll/roster-sources.ts:30`, `platform/api.ts:3897,4115,5287,11428`, `platform/portal_widgets.ts:563`, `platform/publication/firstmeasure-datasets.ts:117`, `projects/location.ts:191`, `routing/service.ts:232`, `scheduling/occupancy.ts:99`, `scheduling/roster.ts:207`, `scopes/agent/definition.ts:466`, `stats/sync.ts:450`, `websites/api.ts:259`, `work/service.ts:869`, `workforce/assignment_scope.ts:97`, `workforce/crew_api.ts:753`, `workforce/sales_api.ts:197`.
+`routing/service.ts:232`, `comms/lists.ts:78`. All of them: `appointments/availability.ts:310`, `assignees/roster.ts:290`, `assistant/agent/definition.ts:316`, `channels/feed.ts:263`, `collaboration/resources.ts:37`, `comms/call-lists.ts:426`, `comms/calls/migration.ts:13`, `comms/calls/service.ts:55,295`, `comms/calls/worker.ts:51`, `comms/lists.ts:78`, `comms/phone/service.ts:121`, `contacts/migration.ts:14,54`, `crm/api.ts:72`, `crm/publication.ts:77`, `crm/records.ts:113`, `development/demo-reports/index.ts:306`, `development/software-layers.ts:70`, `development/synthetic-data.ts:54`, `documents/api.ts:739`, `equipment/service.ts:206`, `firstmeasure/project-events.ts:98`, `internal/api.ts:3705,3823,4775`, `payments/invoices.ts:317`, `payments/payouts.ts:197`, `payments/storage.ts:916`, `payroll/pay-sources.ts:80,132`, `payroll/roster-sources.ts:30`, `platform/api.ts:3897,4115,5287,11428`, `platform/portal_widgets.ts:563`, `platform/publication/firstmeasure-datasets.ts:117`, `projects/location.ts:191`, `routing/service.ts:232`, `scheduling/occupancy.ts:99`, `scheduling/roster.ts:207`, `scopes/agent/definition.ts:466`, `stats/sync.ts:450`, `websites/api.ts:259`, `work/service.ts:869`, `workforce/assignment_scope.ts:97`, `workforce/crew_api.ts:753`, `workforce/sales_api.ts:197`.
 Where the change goes: `queryDocuments` with `ids`, a tag (add the key to the projects deriver and bump its
 version) or a search, instead of `listDocuments`. Why it can wait: each returns the same rows as before; the largest
 dev organization has 3,504 projects.

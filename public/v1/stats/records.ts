@@ -273,7 +273,7 @@ async function expenseRecords(orgId: string, directory: Directory, now: Date): P
     const amount = -item.amount_cents, paid = item.actual ? amount : 0;
     return {
       record_id: item.id, project_id: item.project?.id || "", branch_id: text(bill.branch_id) || money?.project?.branch_id || "", type: item.kind === "payroll" ? "payroll" : item.category_key, status: item.actual ? "paid" : item.overdue ? "overdue" : "open",
-      label: item.label, ...subject(directory, payee.kind || (bill.vendor_ref ? "company" : ""), payee.id, payee.name),
+      label: item.party || item.label, ...subject(directory, payee.kind || (bill.vendor_ref ? "company" : ""), payee.id, payee.name),
       amount_cents: amount, quantity: amount - paid, occurred_at: noon(item.date), second_at: noon(item.due_date), attrs: { paid_cents: paid }
     };
   });

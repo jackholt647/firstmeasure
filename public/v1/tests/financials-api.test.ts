@@ -102,53 +102,35 @@ test("cash flow is actual to the end of today and projected after it", { timeout
     await upsertDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, { id: `financial_obligation_${index}`, data: { id: `financial_obligation_${index}`, project_id: projectId, amount_cents: index * 10_000, allocated_cents: 0, status: "pending", label: "Final payment", due_at: "2026-07-20T12:00:00.000Z" }, metadata: { kind: "payment_obligation", project_id: projectId } }, { replace: true });
     await upsertDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, { id: `financial_payment_${index}`, data: { id: `financial_payment_${index}`, project_id: projectId, amount_cents: index * 1_000, direction: "inbound", status: "settled", paid_at: "2026-07-10T12:00:00.000Z", created_at: "2026-07-10T12:00:00.000Z" }, metadata: { kind: "payment_transaction", project_id: projectId } }, { replace: true });
   }
-  const july = "from=2026-07-01&through=2026-07-31&clearing_hours=48&payroll=exclude";
+  const july = "from=2026-07-01&through=2026-07-31";
 
   // The three payments cleared on July 10 + 48 h; the $600 still to pay is due July 20 (+48 h).
   const midMonth = await get(`cash-flow?${july}&today=2026-07-15`);
-  assert.equal(midMonth.series.length, 31, "both days are in the period");
-  assert.deepEqual([midMonth.totals.today, midMonth.totals.period_phase, midMonth.totals.as_of_date], ["2026-07-15", "current", "2026-07-15"]);
-  assert.equal(midMonth.totals.available_cents, 6_000, "cash today is what cleared");
-  assert.equal(midMonth.totals.actual_in_cents, 6_000);
-  assert.equal(midMonth.totals.projected_in_cents, 60_000);
-  assert.equal(midMonth.totals.overdue_in_cents, 0);
-  assert.equal(midMonth.totals.expected_cents, 66_000, "the projection runs to the period's end");
-  const day = (key: string) => midMonth.series.find((item: any) => item.date === key);
-  assert.deepEqual([day("2026-07-14").phase, day("2026-07-15").phase, day("2026-07-16").phase], ["actual", "today", "projected"]);
-  assert.deepEqual([day("2026-07-11").available_cents, day("2026-07-12").available_cents], [0, 6_000]);
-  assert.equal(day("2026-07-12").expected_cents, day("2026-07-12").available_cents, "before today the projection is the actual line");
-  assert.deepEqual([day("2026-07-21").expected_cents, day("2026-07-22").expected_cents], [6_000, 66_000]);
-  assert.equal(day("2026-07-31").available_cents, 6_000, "cash in the bank does not move after today");
-  const owed = midMonth.transactions.items.find((item: any) => item.record_id === "scheduled:financial_obligation_1");
-  assert.deepEqual([owed.actual, owed.basis, owed.date, owed.kind, owed.project.id], [false, "due_date", "2026-07-22", "customer", "financial_project_1"]);
-  assert.ok(midMonth.transactions.items.some((item: any) => item.record_id === "payment:financial_payment_1" && item.actual));
-  assert.equal(midMonth.payroll_included, false);
+  assert.deepEqual([midMonth.points.length, midMonth.currency, midMonth.today], [31, "USD", "2026-07-15"], "both days are in the period");
+  assert.deepEqual(midMonth.totals, { in_cents: 6_000, in_expected_cents: 60_000, out_cents: 0, out_expected_cents: 0, late_in_cents: 0, late_out_cents: 0, undated_in_cents: 0, undated_out_cents: 0 });
+  const day = (key: string) => midMonth.points.find((point: any) => point.from === key);
+  assert.deepEqual([day("2026-07-12").in_cents, day("2026-07-12").in_expected_cents, day("2026-07-22").in_cents, day("2026-07-22").in_expected_cents], [6_000, 0, 0, 60_000]);
+  assert.deepEqual([midMonth.balance_unknown, midMonth.opening_cents, midMonth.balance_today_cents, day("2026-07-31").balance_cents], ["opening_balance", null, null, null], "nobody said what the bank had");
+  assert.equal(midMonth.items, undefined);
 
   // After the due date the unpaid balance is late. Nobody can promise a day for it, so it is said and never projected.
   const late = await get(`cash-flow?${july}&today=2026-07-25`);
-  assert.equal(late.totals.overdue_in_cents, 60_000);
-  assert.deepEqual([late.totals.projected_in_cents, late.totals.expected_cents, late.totals.undated_in_cents], [0, 6_000, 0]);
-  assert.deepEqual(late.series.map((item: any) => item.expected_cents).slice(-10), Array(10).fill(6_000));
-  const waiting = late.transactions.items.filter((item: any) => item.record_id.startsWith("scheduled:"));
+  assert.deepEqual([late.totals.late_in_cents, late.totals.in_expected_cents, late.totals.undated_in_cents], [60_000, 0, 0]);
+  const waiting = (await get(`cash-flow?${july}&today=2026-07-25&items=undated`)).items;
   assert.equal(waiting.length, 3);
-  assert.ok(waiting.every((item: any) => item.overdue && item.date === "" && item.due_date === "2026-07-20"));
-  // A period that is over is all actual; one not started yet is all projected.
-  const past = await get(`cash-flow?${july}&today=2026-09-01`), future = await get(`cash-flow?${july}&today=2026-06-01`);
-  assert.equal(past.totals.period_phase, "past");
-  assert.ok(past.series.every((item: any) => item.phase === "actual"));
-  assert.deepEqual([future.totals.period_phase, future.totals.available_cents], ["future", 0]);
-  assert.ok(future.series.every((item: any) => item.phase === "projected"));
+  assert.ok(waiting.every((item: any) => item.record_id.startsWith("scheduled:") && item.late && item.date === "" && item.due_date === "2026-07-20"));
 
-  const searched = await get(`cash-flow?${july}&today=2026-07-15&q=${encodeURIComponent("project 3")}`);
-  assert.ok(searched.transactions.items.length && searched.transactions.items.every((item: any) => item.project.id === "financial_project_3"));
-  const first = await get(`cash-flow?${july}&today=2026-07-15&limit=4`), second = await get(`cash-flow?${july}&today=2026-07-15&limit=4&cursor=${encodeURIComponent(first.transactions.next_cursor)}`);
-  assert.deepEqual([first.transactions.count, first.transactions.items.length, second.transactions.items.length, second.transactions.has_more], [6, 4, 2, false]);
-  assert.deepEqual(second.totals, first.totals);
+  // The records behind a bar.
+  const bar = await get("cash-flow?from=2026-07-20&through=2026-07-26&today=2026-07-15&grain=week&items=1");
+  assert.deepEqual([bar.points.length, bar.items_count, bar.next_cursor], [1, 3, null]);
+  assert.deepEqual(bar.items[0], { id: "scheduled:financial_obligation_1", kind: "customer", record_id: "scheduled:financial_obligation_1", direction: "in", title: "Final payment", party: null, project: { id: "financial_project_1", title: "Financial project 1" }, date: "2026-07-22", due_date: "2026-07-20", basis: "due_date", amount_cents: 10_000, expected: true, late: false });
+  const first = await get("cash-flow?from=2026-07-01&through=2026-07-31&today=2026-07-15&items=1&limit=4"), second = await get(`cash-flow?from=2026-07-01&through=2026-07-31&today=2026-07-15&items=1&limit=4&cursor=${encodeURIComponent(first.next_cursor)}`);
+  assert.deepEqual([first.items_count, first.items.length, second.items.length, second.next_cursor], [6, 4, 2, null]);
+  assert.equal(new Set([...first.items, ...second.items].map((item: any) => item.id)).size, 6);
+  const one = await get(`cash-flow?${july}&today=2026-07-15&project_id=financial_project_3&items=1`);
+  assert.deepEqual([one.items.map((item: any) => item.project.id), one.balance_unknown], [["financial_project_3", "financial_project_3"], "part"], "the bank balance is the company's, not a project's");
 
-  // The bank balance someone enters is the organization's, and starts the line.
-  const saved = await get("settings");
-  assert.deepEqual(saved.settings, { opening_balance_cents: null, opening_balance_on: "", clearing_hours: 48 });
-  assert.equal(midMonth.opening_balance_known, false);
+  assert.deepEqual((await get("settings")).settings, { opening_balance_cents: null, opening_balance_on: "", clearing_hours: 48 });
 });
 
 test("the balance and clearing time are the organization's settings, for who manages the company", { timeout: 60_000 }, async () => {
@@ -158,9 +140,11 @@ test("the balance and clearing time are the organization's settings, for who man
   assert.deepEqual((await client.request("PATCH", url, { opening_balance_cents: 250_000, opening_balance_on: "2026-06-30", clearing_hours: 0 })).settings, { opening_balance_cents: 250_000, opening_balance_on: "2026-06-30", clearing_hours: 0 });
   assert.equal(((await readBranchModule(orgId, "default", "money_settings")).data as any).invoice_terms_days, 14, "the other money settings stay");
   const flow = await get("cash-flow?from=2026-07-01&through=2026-07-31&today=2026-07-15");
-  assert.deepEqual([flow.opening_balance_known, flow.totals.available_cents, flow.clearing_hours], [true, 250_000, 0]);
+  assert.deepEqual([flow.balance_unknown, flow.opening_cents, flow.balance_today_cents], ["", 250_000, 250_000]);
   const summary = await get("summary?today=2026-07-15");
   assert.deepEqual([summary.figures.cash_cents, summary.figures.cash_unknown], [250_000, ""]);
+  const branch = await get("summary?today=2026-07-15&branch_id=default");
+  assert.deepEqual([branch.figures.cash_cents, branch.figures.cash_unknown], [null, "part"], "the bank balance is the company's, not a branch's");
   await assert.rejects(client.request("PATCH", url, { opening_balance_on: "2999-01-01" }), /opening_balance_date_future/);
   await assert.rejects(client.request("PATCH", url, { clearing_hours: 9_999 }), /validation_error/);
 });

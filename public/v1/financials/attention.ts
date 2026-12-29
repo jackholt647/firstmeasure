@@ -5,7 +5,7 @@
  *
  *   dispute            a card dispute that needs an answer
  *   payment_failed     a payment that failed or came back, of the last 30 days, while the customer still owes
- *   overdue            an invoice or an agreed payment past its day
+ *   overdue            an invoice or an agreed payment past its day, unless the customer was reminded in the last three days
  *   production_hold    an invoice whose job waits until it is paid
  *   bill_due           a bill past due or due within a week
  *   reimbursement      someone asks to be paid back for a receipt (only for who decides that)
@@ -27,7 +27,7 @@ import { projectFigures } from "./figures.js";
 import { ATTENTION_KINDS } from "./query.js";
 import { quickBooksRefusals } from "./quickbooks.js";
 import { moneyRows, waitsToBePaidBack, type FinanceRecord, type RecordAction, type Row } from "./records.js";
-import { addDays, cents, object, text } from "./values.js";
+import { addDays, cents, dayIn, object, text } from "./values.js";
 
 export type AttentionKind = typeof ATTENTION_KINDS[number];
 /** At most this many of each kind are listed. `counts` and `total` always count all of them. */
@@ -41,7 +41,7 @@ export type AttentionItem = {
   act: RecordAction | "setup" | "view";
 };
 
-const FAILED_DAYS = 30, BILL_DAYS = 7;
+const FAILED_DAYS = 30, BILL_DAYS = 7, REMINDED_DAYS = 3;
 const item = (kind: AttentionKind, { record }: Row, act: AttentionItem["act"], more: Partial<AttentionItem> = {}): AttentionItem => ({
   id: `${kind}:${record.id}`, kind, title: record.title, number: record.number, reason: "", count: 1, amount_cents: record.open_cents || record.amount_cents, currency: record.currency, record_id: record.id, project: record.project, party: record.party, due_date: record.due_date, days_late: record.days_late, act, ...more
 });
@@ -50,6 +50,8 @@ const toReview = async (rows: Row[], ctx: PlatformAuthContext) => {
   const decides = await reimbursementsManagedBy(ctx);
   return rows.filter((row) => row.record.type === "receipt" && row.record.state === "review" && (!decides || !waitsToBePaidBack(row) || text(row.item.status) === "needs_review"));
 };
+/** Reminding the customer is what the item asks for; then it is their turn for a while. The invoice stays in Overdue. */
+const justReminded = ({ item: invoice, money }: Row, today: string) => { const on = dayIn(invoice.reminded_at, money.timeZone); return !!on && on > addDays(today, -REMINDED_DAYS); };
 const allowed = (row: Row, act: RecordAction) => row.record.can.includes(act) ? act : "view" as const;
 
 type Reader = (rows: Row[], monies: ProjectMoney[], ctx: PlatformAuthContext, today: string) => AttentionItem[] | Promise<AttentionItem[]>;
@@ -57,7 +59,7 @@ const READERS: Record<AttentionKind, Reader> = {
   dispute: (rows) => rows.filter(({ record }) => record.type === "dispute" && record.state === "needs_response").map((row) => item("dispute", row, "respond", { reason: row.record.memo })),
   payment_failed: (rows, _monies, _ctx, today) => rows.filter(({ record, money }) => record.type === "payment" && record.state === "failed" && record.date >= addDays(today, -FAILED_DAYS) && (!money.project || projectFigures(money, today).owed_cents > 0))
     .map((row) => item("payment_failed", row, "view", { reason: row.record.memo })),
-  overdue: (rows) => rows.filter(({ record }) => record.direction === "in" && record.state === "overdue").map((row) => item("overdue", row, row.record.type === "invoice" ? "remind" : allowed(row, "invoice"))),
+  overdue: (rows, _monies, _ctx, today) => rows.filter((row) => row.record.direction === "in" && row.record.state === "overdue" && !justReminded(row, today)).map((row) => item("overdue", row, row.record.type === "invoice" ? "remind" : allowed(row, "invoice"))),
   production_hold: (rows) => rows.filter(({ record, item: invoice }) => record.type === "invoice" && record.open_cents > 0 && object(invoice.production_hold).enabled === true).map((row) => item("production_hold", row, allowed(row, "record_payment"), { reason: text(object(row.item.production_hold).note) })),
   bill_due: (rows, _monies, _ctx, today) => rows.filter(({ record }) => record.type === "bill" && record.open_cents > 0 && !!record.due_date && record.due_date <= addDays(today, BILL_DAYS)).map((row) => item("bill_due", row, "pay")),
   ready_to_invoice: (rows) => rows.filter(({ record }) => record.type === "scheduled" && record.state === "ready").map((row) => item("ready_to_invoice", row, allowed(row, "invoice"))),
