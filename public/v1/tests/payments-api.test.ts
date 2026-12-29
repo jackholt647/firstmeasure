@@ -766,7 +766,7 @@ test("a project with no expense lists files a receipt under one of the organizat
   assert.equal(payable.statusCode, 400);
 });
 
-test("a receipt uploaded without a project is assigned to one from Financials, and never moved off it (GP-532)", async () => {
+test("a receipt uploaded without a project is assigned to one from Financials (GP-532); moving it on is payments-receipt-move.test.ts", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
   const projectId = "project_receipt_assign_test";
@@ -790,11 +790,11 @@ test("a receipt uploaded without a project is assigned to one from Financials, a
   assert.equal(projectAssociation.verification.method, "manager_access");
   const projectReceipts = await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/receipts`);
   assert.ok(projectReceipts.receipts.some((receipt: any) => receipt.id === upload.receipt.id));
-  // Assigning it to the same project again changes nothing; another project is refused.
+  // Assigning it to the same project again changes nothing; a project that does not exist is refused.
   const again = await client.request("POST", `/v1/payments/organizations/${orgId}/receipts/${upload.receipt.id}/project`, { project_id: projectId });
   assert.equal(again.receipt.project_id, projectId);
   const moved = await client.raw("POST", `/v1/payments/organizations/${orgId}/receipts/${upload.receipt.id}/project`, { project_id: "another_project" });
-  assert.equal(moved.statusCode, 409);
+  assert.equal(moved.statusCode, 404);
 });
 
 test("expense tracking projects labor from its list lines, preserves receipt evidence, and groups overlapping attributions transitively", async () => {

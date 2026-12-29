@@ -36,6 +36,7 @@ import {
   listProjectReceipts,
   patchSupplementalExpense,
   projectExpenseSummary,
+  readExpenseCategories,
   readReceipt,
   setExpenseActualOverride
 } from "./expenses.js";
@@ -45,6 +46,7 @@ import {
   createReceiptFromUpload,
   patchReceipt,
   readReceiptFile,
+  readReceiptSettings,
   receiptAuditView,
   receiptView,
   reextractReceipt,
@@ -354,6 +356,13 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, ...result, expense_summary: await projectExpenseSummary(orgId, projectId) };
   });
 
+  // The categories a cost can have, and what a receipt needs before it is accepted (GP-761).
+  app.get("/organizations/:orgId/cost-settings", async (request) => {
+    const orgId = getParam(request.params, "orgId"), { branchId } = await requirePlatformAuth(request, { orgId, permission: "view_financials" });
+    const [categories, { require_date, require_time }] = await Promise.all([readExpenseCategories(orgId, branchId), readReceiptSettings(orgId, cleanText(branchId) || "default")]);
+    return { ok: true, categories, receipts: { require_date, require_time } };
+  });
+
   app.get("/organizations/:orgId/receipts", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId });
@@ -452,7 +461,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   });
 
   // GP-532: Financials › Receipts assigns a receipt uploaded without a project to one (one at a time; a batch is
-  // several calls). A receipt already on another project answers 409 receipt_project_conflict.
+  // several calls), or moves one from the wrong project, which then waits to be accepted again.
   app.post("/organizations/:orgId/receipts/:receiptId/project", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });

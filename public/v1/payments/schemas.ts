@@ -328,6 +328,7 @@ export const setExpenseActualSchema = jsonObjectSchema.extend({
 export const patchReceiptSchema = jsonObjectSchema.extend({
   expected_revision: z.number().int().positive().optional(),
   title: z.string().trim().max(300).optional(),
+  vendor_name: z.string().trim().max(300).optional(),
   total_cents: z.number().int().min(0).optional(),
   currency: z.string().trim().min(3).max(8).optional(),
   purchase_date: z.string().trim().max(40).optional(),
