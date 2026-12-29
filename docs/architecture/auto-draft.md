@@ -239,8 +239,11 @@ edges further off, is undone and named on the card. Only what the model calls cl
 **Changing walls** (`wall_edits.mjs.php`), a step that is off unless picked. The model asks for named changes on named walls in feet: `move` a stretch in or
 out, `bump_out`, `angled_bay`, `remove`, `top`, `bottom`. Code treats a move as a volume added to the house or cut from it: the wall goes to its new place,
 returns and corners come or go, the top follows the roof, the ground plan follows. After each change the walls must close, the area must be what the change
-should give and the editor's report must work; otherwise it is undone and the reason shown. Guesses are not carried out. When something changed the model
+should give and the editor's report must work; otherwise it is undone and the reason shown. Only changes the model calls clearly seen are carried out. When something changed the model
 looks once more at the new drawings. On 26 houses 88% of 1,040 made-up changes went through and the others were undone. Porches stay `recesses`.
+With a real model (6 houses, one attempt each, $2.61, $0.30 of it per house for this step) the clearly seen changes brought the walls slightly nearer to a
+person's, 62.0% to 63.2% of the wall within a foot, and the partly seen ones took them further off, 59.9%; that is why those are left out. The rule was chosen on
+the same six houses, so it still has to prove itself on others.
 
 **Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
 opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
