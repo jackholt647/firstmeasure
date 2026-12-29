@@ -4,9 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 // GP-684: on a phone the Templates studio's sections are an icon-only switcher at the top left, on one row with New
-// Folder, New and Settings at the top right, every button the same height; Branding keeps only the Company font and
-// Logo ⓘ, and a tap on one shows its tip.
-test('Template Studio on a phone: icon-only section switcher beside same-size tools; Branding tips open on tap', async () => {
+// Folder, New and Settings at the top right, every button the same height.
+test('Template Studio on a phone: icon-only section switcher beside same-size tools', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 433, height: 870 }, hasTouch: true });
@@ -31,8 +30,6 @@ test('Template Studio on a phone: icon-only section switcher beside same-size to
         orgs: { portalState: async () => ({}) }, branches: { get: async () => ({ data: {} }) }, branchModules: { get: async () => ({ data: {} }) },
         brandingMedia: { list: async () => ({ media: [] }) }, baseUrl: () => '/v1/platform', request: async () => ({ tags: [] })
       };
-      window.shownTips = [];
-      window.PlatformUI = { showTooltip: (element, options) => window.shownTips.push([element.getAttribute('aria-label'), element.getAttribute('data-fm-tooltip'), options?.force === true]) };
     });
     await page.addScriptTag({ url: 'http://studio.test/libraries/app-runtime/app-slots.js' });
     await page.addScriptTag({ url: 'http://studio.test/libraries/brand-kit/brand-kit.js' });
@@ -67,15 +64,10 @@ test('Template Studio on a phone: icon-only section switcher beside same-size to
     assert.ok(Math.abs(boxes.strip.h - 38) < 1, 'the switcher is the tools\' height');
     assert.ok(boxes.scrollWidth <= 433, 'nothing overflows the phone');
 
-    // Branding: no ⓘ on the section title, Color palette or Alternate logos; Company font and Logo keep theirs.
+    // Brand: the company's look is one small band, with no explaining notes (GP-756).
     await page.locator('[data-tab="brand-kit"]').click();
     await page.locator('#dsLogoStage').waitFor();
-    assert.deepEqual(await page.locator('.company-settings-card-help').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))), ['About company fonts', 'About company logos']);
-    await page.locator('.company-font-card .company-settings-card-help').tap();
-    const [shown] = await page.evaluate(() => window.shownTips);
-    assert.equal(shown[0], 'About company fonts');
-    assert.match(shown[1], /default family/);
-    assert.equal(shown[2], true, 'a tap forces the tip open');
+    assert.equal(await page.locator('.company-settings-card-help').count(), 0);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

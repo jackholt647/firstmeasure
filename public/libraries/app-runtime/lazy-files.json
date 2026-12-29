@@ -33,8 +33,7 @@
   "libraries/apps/web-editor/app.js",
   "libraries/apps/canvassing/app.js",
   "libraries/apps/automations/app.js",
-  "libraries/apps/settings/form-editor.js",
-  "libraries/doc-agent/doc-agent.js"
+  "libraries/apps/settings/form-editor.js"
  ],
  "routed": {
   "libraries/platform-widgets/theme-widgets.js": [
@@ -396,7 +395,6 @@
   "libraries/custom-fields/firstmate-custom-fields.js",
   "libraries/date-time-picker/date-time-picker.js",
   "libraries/day-view/day-view.js",
-  "libraries/doc-agent/doc-agent.js",
   "libraries/doc-editor/document-values.js",
   "libraries/doc-editor/firstmate-doc-editor.js",
   "libraries/doc-editor/sample-previews.js",
