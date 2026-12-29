@@ -19,11 +19,11 @@ import { acquireFirstMeasureLock } from "./locks.js";
 
 type Json = Record<string, unknown>;
 /** cost_usd: null when nobody knows. */
-export type Part = { id: string; part: string; format: string; made_at: string; ms: number; cost_usd: number | null; note?: string; count?: number; items?: Json[]; partial?: boolean };
+export type Part = { photoFirst?: boolean; id: string; part: string; format: string; made_at: string; ms: number; cost_usd: number | null; note?: string; count?: number; items?: Json[]; partial?: boolean };
 export type Copy = { id: string; made_at: string; place: string; token?: string; parts: Record<string, Part> };
 type Lack = { why: string; at: string };
 export type Kept = { current?: string | null; copies?: Record<string, Copy>; missing?: Record<string, Lack>; failed?: Lack | null };
-export type Needs = { wants: string[]; format: Record<string, string>; place: string };
+export type Needs = { photoFirst?: boolean; wants: string[]; format: Record<string, string>; place: string };
 /** Makes parts, given the files of those the copy has. `lack`: there is none, and why. */
 export type Gather = (need: string[], files: Record<string, string>, keep: (part: string, bytes: Uint8Array, about: Json) => Promise<void>, lack: (part: string, why: string) => Promise<void>) => Promise<void>;
 export type Start = { copy: Copy; parts: Part[]; fetched: string[]; missing: Record<string, string>; files: Record<string, string>; folder: string; release: () => void };
@@ -64,6 +64,16 @@ export function inTurn<T>(projectId: string, work: () => Promise<T>): Promise<T>
 export const startingData = (projectId: string, needs: Needs, asked: { copy?: string; token?: string; since?: string; reuseCompanion?: boolean }, gather: Gather): Promise<Start> => inTurn(projectId, async () => {
   const kept = await keptFor(projectId), copies = { ...kept.copies }, missing = { ...kept.missing }, readable = (c?: Copy) => c && c.parts.ground?.format === needs.format.ground ? c : undefined, newest = kept.current ? copies[kept.current] : undefined;
   let copy = readable(asked.copy ? copies[asked.copy] : undefined) ?? (asked.token ? readable(Object.values(copies).find((c) => c.token === asked.token)) : newest?.place === needs.place ? readable(newest) : undefined);
+  // A new attempt must not inherit tile-only imagery. Keep the original copy for
+  // resumes, and share untouched part IDs (including paid photos) with its successor.
+  const angled = (name: string) => name === "quad" || name === "near";
+  const upgrade = needs.photoFirst && !asked.copy && copy && needs.wants.some(name =>
+    angled(name) && copy!.parts[name] && !copy!.parts[name]!.photoFirst);
+  if (upgrade && copy) {
+    const parts = { ...copy.parts };
+    for (const name of ["quad", "near"]) if (!parts[name]?.photoFirst) delete parts[name];
+    copy = { id: newId(), made_at: now(), place: copy.place, parts };
+  }
   const files: Record<string, string> = {}, look = async (c: Copy, part: string) => { const p = c.parts[part]; const file = p && p.format === needs.format[part] ? await fileOf(c.id, p) : null; if (file) files[part] = file; return Boolean(file); };
   let release = copy ? await use(copy.id) : () => undefined as void;
   try {
@@ -76,18 +86,18 @@ export const startingData = (projectId: string, needs: Needs, asked: { copy?: st
         if (needs.wants.includes("companion")) await look(copy, "companion");
       }
       need.push(...needs.wants.filter(p=>!files[p])); }
-    else for (const part of needs.wants) if (part !== "ground" && !await look(copy, part) && !(asked.since && missing[part] && missing[part]!.at > asked.since)) need.push(part);
+    else for (const part of needs.wants) if (part !== "ground" && !await look(copy, part) && !(!upgrade && asked.since && missing[part] && missing[part]!.at > asked.since)) need.push(part);
     const mine = copy, fetched: string[] = [], gone: string[] = [];
     if (need.length) {
       const parts = { ...mine.parts };
       await gather(need, files, async (part, bytes, about) => {
         const id = newId(), was = parts[part], ms = Math.round(Number(about.ms) || 0), cost = about.cost_usd == null ? null : Number(about.cost_usd) || 0;
         await saveInternalDocument(PARTS, id, { data: { id, project_id: projectId, copy: mine.id, part, data: (await pack(bytes)).toString("base64") } }); const file = path.join(folderOf(mine.id), id); await write(file, bytes); files[part] = file;
-        parts[part] = { id, part, format: String(needs.format[part] ?? ""), made_at: now(), ms, cost_usd: cost, ...(typeof about.count === "number" ? { count: about.count } : {}), ...(about.note ? { note: String(about.note) } : {}), ...(Array.isArray(about.items) ? { items: about.items as Json[] } : {}), ...(about.partial ? { partial: true } : {}) }; fetched.push(part); delete missing[part]; if (was && !Object.values(copies).some(c=>c.id!==mine.id && c.parts[part]?.id===was.id)) gone.push(was.id);
+        parts[part] = { id, part, ...(needs.photoFirst && angled(part) ? { photoFirst: true } : {}), format: String(needs.format[part] ?? ""), made_at: now(), ms, cost_usd: cost, ...(typeof about.count === "number" ? { count: about.count } : {}), ...(about.note ? { note: String(about.note) } : {}), ...(Array.isArray(about.items) ? { items: about.items as Json[] } : {}), ...(about.partial ? { partial: true } : {}) }; fetched.push(part); delete missing[part]; if (was && !Object.values(copies).some(c=>c.id!==mine.id && c.parts[part]?.id===was.id)) gone.push(was.id);
       }, async (part, why) => { missing[part] = { why: String(why).slice(0, 300), at: now() }; });
       if (!parts.ground) throw new Error("the starting data did not arrive");
       copy = { ...mine, parts }; copies[mine.id] = copy; // one with a photo that could not be read serves whoever fetched it, and nobody after
-      await saveInternalDocument(DATA, projectId, { data: { copies, missing, failed: null, ...(!old && !parts.ground.partial ? { current: mine.id } : {}) } }); for (const id of gone) await deleteInternalDocument(PARTS, id).catch(() => null);
+      await saveInternalDocument(DATA, projectId, { data: { copies, missing, failed: null, ...((!old || upgrade) && !parts.ground.partial ? { current: mine.id } : {}) } }); for (const id of gone) await deleteInternalDocument(PARTS, id).catch(() => null);
     }
     const used = needs.wants.filter((p) => files[p] && copy!.parts[p]);
     return { copy, parts: used.map((p) => copy!.parts[p]!), fetched, missing: Object.fromEntries(needs.wants.filter((p) => !used.includes(p)).map((p) => [p, missing[p]?.why ?? "it was not kept"])), files: Object.fromEntries(used.map((p) => [p, files[p]!])), folder: folderOf(copy.id), release };

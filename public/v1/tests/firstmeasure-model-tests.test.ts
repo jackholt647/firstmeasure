@@ -202,6 +202,50 @@ test("model tests run blind attempts beside the project", async (t) => {
       } finally { globalThis.fetch=real;Object.assign(env,previous); }
       await writeFile(file, before); // what follows runs with an edition from before this
     });
+    await t.test("structure creation prefers photography for every available side and building", async () => {
+      const photo = Buffer.from("photo"), tile = Buffer.from("tile");
+      const all = { north: photo, south: photo, east: photo, west: photo };
+      const calls: string[] = [];
+      const image = async (_id: string, side: string) => { calls.push(side); return tile; };
+      const full = await tests.quadFor("all-photo", { photograph: async () => all, image });
+      assert.deepEqual(full.images, all);
+      assert.deepEqual(calls, []);
+      const mixed = await tests.quadFor("mixed", { photograph: async () => ({ ...all, east: undefined }), image });
+      assert.deepEqual(mixed.images, { ...all, east: tile });
+      assert.deepEqual(calls, ["east"]);
+      const failed = await tests.quadFor("offline", { photograph: async () => { throw Error("offline"); }, image });
+      assert.deepEqual(Object.values(failed.images as Json), [tile,tile,tile,tile]);
+      const partial = await tests.quadFor("no-mesh", { photograph: async () => ({north: photo}), image: async () => { throw { statusCode:404 }; } });
+      assert.deepEqual(partial.images, {north:photo});
+      const buildings = await tests.quadPlaces("many", [{lat:1,lng:2},{lat:3,lng:4},{lat:5,lng:6}], {
+        photograph: async () => [all, {east:photo}, {south:photo}],
+        draw: async (_,at) => {
+          assert.deepEqual(at, [{lat:3,lon:4},{lat:5,lon:6}]);
+          return [{north:tile,south:tile,east:tile,west:tile}, null];
+        }
+      });
+      assert.deepEqual(buildings.map(b => b.images), [all, {north:tile,south:tile,east:photo,west:tile}, {south:photo}]);
+    });
+    await t.test("new drawings refresh legacy quad and near parts once, keeping the original copy", async () => {
+      const data = await import("../firstmeasure/model_test_data.js");
+      const needs = { wants:["ground","quad","near"], format:{ground:"1",quad:"1",near:"1"}, place:"same" };
+      const gather: import("../firstmeasure/model_test_data.js").Gather = async (need, _files, keep) => {
+        for (const name of need) await keep(name, Buffer.from(name), {ms:1,cost_usd:null});
+      };
+      const old = await data.startingData("old-quad",needs,{},gather);
+      const fresh = {...needs,photoFirst:true};
+      const next = await data.startingData("old-quad",fresh,{},gather);
+      assert.deepEqual(next.fetched, ["quad","near"]);
+      assert.notEqual(next.copy.id, old.copy.id);
+      assert.equal(next.copy.parts.ground?.id, old.copy.parts.ground?.id);
+      const resumed = await data.startingData("old-quad",fresh,{copy:old.copy.id},gather);
+      assert.deepEqual(resumed.fetched, []);
+      assert.equal(resumed.copy.parts.quad?.id,old.copy.parts.quad?.id);
+      const again = await data.startingData("old-quad",fresh,{},gather);
+      assert.deepEqual(again.fetched, []);
+      for (const start of [old,next,resumed,again]) start.release();
+      await data.forgetData("old-quad");
+    });
     await t.test("the quad view is drawn once for a batch, waits its turn, and says why there is none", async () => {
       const error = (code: string, statusCode: number) => Object.assign(new Error(code), { code, statusCode }); let calls = 0, busy = 2; const image = async (_id: string, side: string) => { calls++; if (busy-- > 0) throw error("quad_busy", 503); return Buffer.from(side); };
       const [one, two] = await Promise.all([tests.quadFor("batch", { image, waitMs: 1 }), tests.quadFor("batch", { image, waitMs: 1 })]); assert.equal(one, two); assert.deepEqual(Object.entries(one.images as Json).map(([k, v]) => [k, String(v)]), ["north", "south", "east", "west"].map((k) => [k, k])); assert.ok(calls <= 12); const before = calls; await tests.quadFor("batch", { image }); assert.equal(calls, before);
