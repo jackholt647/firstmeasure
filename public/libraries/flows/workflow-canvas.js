@@ -337,7 +337,7 @@
       const moved = stepId !== now; now = stepId; picked = lineId;
       if (!path.includes(stepId)) refresh({ still, hold: false });
       else { mark(); if (moved) refresh({ still, hold: false }); }
-      if (lineId) { const node = cards.get(stepId)?.lines.get(lineId)?.node; if (node && !moved) deck.reveal(node, { still }); }
+      if (lineId) { const node = cards.get(stepId)?.lines.get(lineId)?.node; if (node && !moved) deck.reveal(node, { still }); else if (node) void deck.go(stepId, { still }).then(() => { if (alive && now === stepId && picked === lineId) deck.reveal(node, { still }); }); }
       if (!quiet) adapter.onPick(now, picked, { settings });
     }
 

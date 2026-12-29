@@ -239,8 +239,8 @@
         let player = null, gone = false;
         need('firstmate-doc-workflow.js', 'FMDocWorkflow').then((players) => {
           if (gone) return;
-          const scope = clone(obj(typeof options.resolveScope === 'function' ? options.resolveScope() : options.resolveScope)), who = arr(definition.steps).some((step) => arr(step.audience).includes('internal')) ? 'internal' : 'customer';
-          player = players.mount(el, { workflow: definition, state: { ...scope, params: {}, outputs: {} }, audience: who, services: obj(options.services), theme: options.theme, sample: true, continueLabel: undefined, onComplete: () => { global.FirstMateEditorFrame?.toast?.(word('preview_done', 'That is the end. Nothing was saved.'), true); again(); } });
+          const { params: _params, outputs: _outputs, ...scope } = clone(obj(typeof options.resolveScope === 'function' ? options.resolveScope() : options.resolveScope)), who = arr(definition.steps).some((step) => arr(step.audience).includes('internal')) ? 'internal' : 'customer';
+          player = players.mount(el, { workflow: definition, state: { params: {}, outputs: {} }, scope, audience: who, services: obj(options.services), theme: options.theme, sample: true, continueLabel: undefined, onComplete: () => { global.FirstMateEditorFrame?.toast?.(word('preview_done', 'That is the end. Nothing was saved.'), true); again(); } });
         }).catch((error) => { el.textContent = error.message; });
         return { destroy() { gone = true; try { player?.destroy?.(); } catch { /* it is going anyway */ } } };
       }
