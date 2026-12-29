@@ -176,7 +176,7 @@
 button.fmf-att-open{cursor:pointer}
 button.fmf-att-open:hover .fms-name b{text-decoration:underline}
 button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px;border-radius:6px}
-.fmf-att-row>.fms-btn{width:96px;padding:0 6px;height:32px;transition:opacity .2s ease}
+.fmf-att-row>.fms-btn{min-width:96px;flex:none;padding:0 9px;height:32px;transition:opacity .2s ease}
 .fmf-att .fms-btn[aria-busy="true"]{opacity:.55;pointer-events:none}
 .fmf-att-item{display:grid;grid-template-rows:1fr;transition:grid-template-rows .26s var(--fms-ease),opacity .2s ease,translate .26s var(--fms-ease)}
 .fmf-att-item>div{min-height:0;overflow:hidden}
@@ -186,7 +186,7 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 :is(.fmf-att-group>header,.fmf-chart-head)>.fms-gap{flex:1}
 .fmf-att-clear>i{color:var(--fm-success,#067647);font-size:28px}
 @media (pointer:coarse){.fmf-att-row>.fms-btn{height:38px}}
-@container fms (max-width:420px){.fmf-att-row>.fms-btn{width:92px;padding:0 2px}.fmf-att-row,.fmf-att-open{gap:9px}}
+@container fms (max-width:420px){.fmf-att-row>.fms-btn{min-width:88px;padding:0 6px}.fmf-att-row,.fmf-att-open{gap:9px}}
 @container fms (max-width:330px){.fmf-att-open .fms-mark{display:none}}
 
 /* ---- The cash chart (chart.js) ----

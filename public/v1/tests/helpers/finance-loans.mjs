@@ -15,6 +15,7 @@ function stand(data, id, state, by = 'lender'){
   const record = data.records.find((one) => one.id === id), next = NEXT[id] || '', at = { opened:day(-9), submitted:day(-8), funded:day(-1), paid:day(0) }, order = ['opened', 'submitted', 'funded', 'paid'];
   const reached = state === 'check' ? 2 : state === 'void' ? 1 : order.indexOf(state);
   Object.assign(record, { state, date:at[order[Math.min(reached, 2)]], can:state === 'funded' ? [next.startsWith('invoice') ? 'send' : 'invoice', 'close'] : CAN[state] });
+  record.next = record.can.find((one) => ['send', 'invoice', 'funded'].includes(one)) || '';
   delete record.next_id;
   if (state === 'funded' && next) record.next_id = next;
   const said = { lender:'Upstart', homeowner:record.party.name, company:'Ana Lopez' }[by];
