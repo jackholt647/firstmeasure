@@ -34,30 +34,9 @@
   const shells = new Set();
   const current = () => [...shells].reverse().find((shell) => shell.active) || null;
 
-  // Each part shows to who has it: phone setup with texts or calls, the layout to who may change it for everyone.
-  const settingsTabs = () => [
-      ...(hub() && (Portal.can?.('comms.sms') !== false || Portal.can?.('comms.voice') !== false) ? [{ id:'setup', title:t('calls_phone_setup', 'Phone setup'), icon:'fa-phone' }] : []),
-      ...(hub() ? [{ id:'scripts', title:t('calls_scripts', 'Call scripts'), icon:'fa-file-lines' }] : []),
-      ...(Portal.util?.mayUse?.('manage_company_settings') !== false && VIEWS.filter((view) => !view.available || view.available()).length > 1 ? [{ id:'layout', title:t('calls_app_layout', 'App layout'), icon:'fa-table-columns' }] : [])
-    ];
-  function openSettings(tab){
-    const chrome = window.AppChrome, tabs = settingsTabs();
-    if (!tabs.length) return null;
-    // Escape in an open script goes back to the scripts; the next one closes the window.
-    const canClose = (reason) => {
-      const back = reason === 'escape' && document.querySelector('[data-settings-modal="communications-settings"] .fmcm-scripts-settings.is-editing :is([data-fmaf-leave],[data-fmaf-back],[data-editor-back])');
-      if (!back) return true;
-      back.click(); return false;
-    };
-    return chrome.settingsModal({ canClose, id:'communications-settings', title:t('calls_settings', 'Communications settings'), animated:true, selected:tabs.some((entry) => entry.id === tab) ? tab : tabs[0].id, tabs, render:(body, id) => {
-      if (id === 'layout') { body.innerHTML = `<div class="fmcm-layout-settings">${chrome.settings('communications')}</div>`; return null; }
-      const pane = document.createElement('div');
-      pane.className = id === 'scripts' ? 'fmcm-scripts-settings' : 'fmcm-phone-settings';
-      pane.dataset[id === 'scripts' ? 'callScripts' : 'phoneSettings'] = '';
-      body.append(pane);
-      if (id === 'scripts') return calls()?.mountScripts?.(pane, { onEditing:(open) => pane.classList.toggle('is-editing', !!open) }) || null;
-      return window.FirstMateSmsRegistration?.mountPhoneSettings?.(pane, { orgId:clean(window.__APP?.userOrgId || window.__APP?.orgId) }) || null;
-    } });
+  /** The settings window (comms/settings.js), at a page of it: 'me', 'numbers', 'texts', … Each page shows to who may change it. */
+  function openSettings(section = '', page = ''){
+    return Portal.CommunicationsUI.settings().then((settings) => settings.open(section, { orgId:clean(window.__APP?.userOrgId || window.__APP?.orgId), page })).catch((error) => { console.error(error); Portal.ui?.showToast?.(t('set_not_loaded', 'This could not be loaded.')); return null; });
   }
 
   // ---- the app ------------------------------------------------------------------------------------------------------------
@@ -172,7 +151,7 @@
     const slots = window.AppSlots;
     if (!slots?.handler || registerHandlers.done) return;
     registerHandlers.done = true;
-    slots.handler('comms.app_settings', { state:() => ({ hidden:!settingsTabs().length }), run:() => { openSettings(); } });
+    slots.handler('comms.app_settings', { run:() => { openSettings(); } });
     // Send works from Call lists and Manager view too, before the inbox was ever drawn.
     void load().catch(() => null);
   }

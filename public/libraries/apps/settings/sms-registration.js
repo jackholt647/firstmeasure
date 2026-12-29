@@ -1,5 +1,5 @@
 /* public/libraries/apps/settings/sms-registration.js
- * SMS registration (10DLC): the Phone settings page (Settings › Phone, sub 'sms') and the registration workflow
+ * SMS registration (10DLC): the registration page (Settings › SMS, for an organization without Communications; with it, Communications' settings › Texts) and the registration workflow
  * (business, contact, consent, messages, number, review and submit). Moved out of settings/company.js (FM-510) so the
  * Communications setup runs the same workflow: company.js makes one with `create(env)` for its page, and
  * `open({ orgId })` opens the workflow on its own over any page, resolving with the registration when it closes.
@@ -297,8 +297,7 @@
   /**
    * env: escapeHtml, showToast, appFlag(group, flag), currentOrgId(), canPlatformBilling, readSettingsRoute(),
    * writeSettingsRoute(patch, options), organizationBusinessAddressFromState(), and getters paneSms(), activeTab(),
-   * state() (the company settings record). embedded: Phone Settings is in another app's own pane (GP-79), so the
-   * workflow does not write or follow the Settings route.
+   * state() (the company settings record).
    */
   function create(env){
     installStyle();
@@ -1632,17 +1631,13 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
       return stop;
     }
     let smsHomeStatusStop = null;
-    let phoneSettingsHandle = null, disposed = false;
+    let disposed = false;
     async function renderSmsSettings(){
       const paneSms = env.paneSms();
       if(!paneSms||disposed)return;
-      phoneSettingsHandle?.destroy?.();
-      if(!appFlag('apps','comms'))return renderSmsRegistration(paneSms);
-      if(!window.FirstMatePhoneSettings?.mount){paneSms.textContent='Phone Settings could not load. Refresh the page.';return;}
-      phoneSettingsHandle=await window.FirstMatePhoneSettings.mount(paneSms,{orgId:currentOrgId(),initialTab:readSettingsRoute().workflow==='10dlc'?'registration':'personal',registration:renderSmsRegistration});
-      if(disposed)phoneSettingsHandle?.destroy?.();
+      return renderSmsRegistration(paneSms);
     }
-    function destroy(){disposed=true;phoneSettingsHandle?.destroy?.();phoneSettingsHandle=null;smsHomeStatusStop?.();smsHomeStatusStop=null;}
+    function destroy(){disposed=true;smsHomeStatusStop?.();smsHomeStatusStop=null;}
     async function renderSmsRegistration(host = env.paneSms()){
       if (!host) return;
       smsHomeStatusStop?.();
@@ -2492,7 +2487,7 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
       };
       wizard = window.FirstMateSetupWizard.open({
         id: 'sms-workflow',
-        workflowKey: options.standalone || env.embedded ? '' : '10dlc',
+        workflowKey: options.standalone ? '' : '10dlc',
         // Texts and calls are one business phone, registered once (GP-138).
         title: 'Set up your business phone',
         subtitle: 'Texts and calls · carrier registration',
@@ -2518,8 +2513,8 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
             status: (stepCtx) => stepRailStatus(item, index, stepCtx)
           }));
         },
-        writeRoute: (patch, routeOptions) => { if (!options.standalone && !env.embedded) writeSettingsRoute({ sub: 'sms', ...patch }, routeOptions); },
-        ...(options.standalone || env.embedded ? { closeRoute: () => {} } : { routeMatch: (route) => String(route?.tab || '') === 'company_settings' && String(route?.sub || '') === 'sms' }),
+        writeRoute: (patch, routeOptions) => { if (!options.standalone) writeSettingsRoute({ sub: 'sms', ...patch }, routeOptions); },
+        ...(options.standalone ? { closeRoute: () => {} } : { routeMatch: (route) => String(route?.tab || '') === 'company_settings' && String(route?.sub || '') === 'sms' }),
         onClose: (info) => {
           closeAdvanced();
           stopStatusUpdates?.();
@@ -2564,7 +2559,31 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
       if (inline?.container) return new Promise((resolve) => { const wizard = openSmsWizard(profile, { standalone: true, inline, initialStep, onClose: (latest, info) => resolve({ profile: latest, reason: String(info?.reason || '') }) }); inline.onOpen?.(wizard); });
       return new Promise((resolve) => openSmsWizard(profile, { standalone: true, initialStep, onClose: resolve }));
     }
-    return { formatPhoneUS, renderSmsSettings, renderSmsRegistration, openRegistration, destroy };
+    /**
+     * Register, or see how it is going, from one button (Communications' settings, Texts): with the carriers already it
+     * opens the application; otherwise the assistant takes it (GP-676), or the workflow step by step where the launch
+     * point says so. `planHost` is where a plan is asked for first, by a company without one; `onReady` once it has it.
+     */
+    async function register({ planHost = null, onReady = null } = {}){
+      const orgId = currentOrgId();
+      if (window.PlatformAPI?.appFlags?.has?.('platform','sms_settings')) {
+        const setup = await messagingRequest(`/organizations/${encodeURIComponent(orgId)}/sms/setup`);
+        smsRegistrationLiveMode = setup.telnyx?.registration_live === true;
+        const profile = (Array.isArray(setup.profiles) ? setup.profiles : []).map((item) => smsPrefillProfile(item, setup))[0];
+        if (profile && (smsHasProviderBrand(profile) || smsHasProviderCampaign(profile)) && !smsRegistrationNeedsAttention(profile)) return openRegistration();
+      }
+      const texting = smsRegistrationLiveMode ? null : await import('/libraries/guided-experiences/texting-setup.js?v=20261228-gp747').catch(() => null);
+      if (texting && await texting.textingAgent({ orgId }) !== 'step') return null;
+      if (!smsRegistrationLiveMode && planHost && window.FirstMatePlatformBilling?.setup) {
+        const before = planHost.innerHTML;
+        planHost.classList.add('is-plan');
+        if (await window.FirstMatePlatformBilling.setup(planHost, { orgId, canView: canPlatformBilling, capabilityKeys: ['comms.sms','apps.messaging','platform.sms_settings'], onReady })) return null;
+        planHost.classList.remove('is-plan');
+        if (planHost.innerHTML !== before) planHost.innerHTML = before;
+      }
+      return openRegistration();
+    }
+    return { formatPhoneUS, renderSmsSettings, renderSmsRegistration, openRegistration, register, destroy };
   }
 
   /** What create() needs outside company Settings. */
@@ -2593,15 +2612,10 @@ By opting in, you agree to receive ${purposes}. Message frequency varies. Messag
     return create(outsideSettings(options)).openRegistration(inline);
   }
 
-  /**
-   * Phone Settings in another app's own pane (GP-79: the Call Center's Settings tab), the same page as Settings ›
-   * Phone Settings, without leaving the app. Returns { destroy }.
-   */
-  function mountPhoneSettings(host, options = {}){
-    const kit = create(outsideSettings(options, { embedded: true, paneSms: () => host.isConnected ? host : null }));
-    void kit.renderSmsSettings();
-    return { destroy: kit.destroy };
+  /** One button that registers, or shows the registration (register above). canPlatformBilling: may they take a plan. */
+  function register(options = {}){
+    return create(outsideSettings(options, { canPlatformBilling: window.Portal?.util?.mayUse?.('view_platform_billing|manage_platform_billing') !== false })).register(options);
   }
 
-  window.FirstMateSmsRegistration = { create, open, mountPhoneSettings };
+  window.FirstMateSmsRegistration = { create, open, register };
 })();

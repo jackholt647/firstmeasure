@@ -66,11 +66,46 @@ who asked for reduced motion.
 Communications has no agent, AI button or draft button of its own. The page's assistant sees what is on screen
 (`context()`: the view, the conversation, who it is with), acts through published actions (`comms.*`, `chat.*`), and
 writes into the reply box the person is looking at: it raises `fm:comms:draft`, and the inbox on screen takes it with
-`preventDefault()`. Nothing is sent until the person presses Send. Automatic answers (`comms.auto_response`) leave
-their draft in the conversation's own reply box.
+`preventDefault()`. Nothing is sent until the person presses Send. A draft that an older automatic
+answer (`comms.auto_response`, which no longer runs) left behind is still shown in the reply box.
 
 A new thing a person can do here is also a published action the assistant can use
 ([global assistant](global-assistant.md), "Communications").
+
+## Settings
+
+There is one set of settings, drawn by `Portal.CommunicationsUI.settings()` → `FirstMateCommsSettings`:
+
+| Place | What it is |
+| --- | --- |
+| The gear in Communications | `open(section)`: the shared settings window (`AppChrome.settingsModal`, `frameless`) |
+| Settings › Communications | `mount(host, …)`: the same pages in the company settings, for as long as the company has Communications |
+| The gear in a project's Comms tab | `open('', { only:'project', projectId })`: one page, who is told about this project |
+
+`comms/settings.js` is the frame, saving and the controls; `settings-phone.js` has My phone, Numbers and Calls;
+`settings-messages.js` has Inbox, Texts, Website chat, Templates, Call scripts, Call lists and Layout. A page is
+registered with `S.define({ id, title, icon, allowed, load, draw })`. An older address (`sub=sms`, `calls`, `live_chat`)
+lands on the page that took it over (`OLD` in settings.js, `normalizeSettingsLocation` in company.js).
+
+Rules:
+
+- **A setting is here because something reads it.** What is not finished is off, not shown with an excuse: website
+  tracking, tracking numbers with their report, and number reputation are the feature `comms.number_marketing`
+  (`number_marketing_off` from every route and action), off for everyone. When one of them is finished it gets a page
+  here and its own answer to who pays for it.
+- **Each thing is in one place.** Voicemail is in the inbox, blasts are the blast flow, the bill is company billing.
+- **Everything saves itself**, through a record (`ctx.doc`): what was typed stays on screen, one save goes out at a time,
+  and when somebody else saved first theirs is read and only what changed here is put on top. A record that is not
+  complete says what is missing and waits (`valid`). There is no Save button and one place that says Saved.
+- **Nothing here writes for the business.** An automatic text is empty, and off, until somebody writes it. Nothing
+  answers a customer by itself (`resolveProjectCommsSettings`), and there is no AI button: every page is also an action
+  the assistant has (`comms.settings.*`, `phone-settings.*`, `work.configuration.save`; `comms/settings-publication.ts`).
+- A page fits its own width: small is the list, then the page; Escape and Back go one step at a time.
+- Settings search reads these files (`v1/scripts/settings-search-index.mjs`): titles, groups, switches and rows, plus the
+  words in a page's `find`.
+
+Run `tests/comms-settings-browser.test.mjs`, `tests/phone-settings.test.ts`, `tests/comms-agent-actions.test.ts` and
+`tests/settings-search-ranking.test.mjs` in `public/v1` for changes here.
 
 ## Texting rules
 

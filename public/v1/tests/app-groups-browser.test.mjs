@@ -28,19 +28,15 @@ test('app groups preserve access, defaults, standalone mounting, saved layouts a
     assert.equal(await page.evaluate(()=>window.AppChrome.resolve('communications','invalid')),'inbox');
     assert.deepEqual(await page.evaluate(()=>window.AppChrome.members('communications',{permissions:{manage_company_settings:false}})),[]);
     assert.equal(await page.evaluate(()=>window.AppChrome.resolve('communications','inbox',{entitlements:{'portal.test.inbox':false}})),'center');
-    await page.evaluate(()=>{document.querySelector('main').innerHTML=window.AppChrome.settings('communications');});
-    await page.locator('[name=center]').selectOption('both');
-    await page.locator('[name=default]').selectOption('center');
-    await page.locator('[type=submit]').click();
-    await page.waitForFunction(()=>document.querySelector('[data-layout-status]').textContent.includes('saved'));
+    assert.deepEqual(await page.evaluate(()=>window.AppChrome.layout('communications')),{default:'inbox',members:[{id:'inbox',title:'Inbox',icon:undefined,placement:'group'},{id:'center',title:'Call center',icon:undefined,placement:'group'}]});
+    const save=next=>page.evaluate(next=>window.AppChrome.saveLayout('communications',next),next);
+    await save({default:'center',members:{center:'both'}});
+    assert.deepEqual(await page.evaluate(()=>window.saved.communications),{default:'center',members:{inbox:'group',center:'both'}});
     assert.equal(await page.evaluate(()=>window.AppChrome.resolve('communications')),'center');
     assert.deepEqual(await page.evaluate(()=>window.FirstMateEmbeddableApps.listApps({surface:'portal_tab'}).map(m=>m.id)),['portal.test','portal.test.center']);
     // Saving a standalone-only organization removes the group without disabling the app.
-    await page.locator('[name=center]').selectOption('standalone');
-    await page.locator('[name=inbox]').selectOption('hidden');
-    await page.locator('[name=default]').selectOption('');
-    await page.locator('[type=submit]').click();
-    await page.waitForFunction(()=>window.saved.communications.default==='');
+    await save({default:'inbox',members:{center:'standalone',inbox:'hidden'}});
+    assert.equal(await page.evaluate(()=>window.saved.communications.default),'');
     assert.deepEqual(await page.evaluate(()=>window.FirstMateEmbeddableApps.listApps({surface:'portal_tab'}).map(m=>m.id)),['portal.test.center']);
     await page.evaluate(async()=>{window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),'portal.test.center',{surface:'portal_tab'});});
     assert.equal(await page.locator('h1').textContent(),'Call center');
@@ -118,11 +114,12 @@ test('Communications renders its declared tabs, and its layout is set in its set
     await page.locator('[data-comms-tab=inbox]').click();
     await page.waitForFunction(()=>document.querySelector('.ck').checkVisibility());
     assert.equal(await page.evaluate(()=>window.__route.communicationsView),undefined);
-    // GP-623: the gear opens Communications settings in the shared settings window; App layout is one of its tabs.
+    // The gear opens Communications' settings; Layout is one of their pages.
     await page.getByRole('button',{name:'Communications settings'}).click();
-    await page.locator('.fm-settings-modal [data-settings-modal-tab=layout]').click();
-    assert.equal(await page.locator('.fm-settings-modal [data-app-layout=communications]').count(),1);
-    await page.locator('[data-settings-modal-close]').click();
+    await page.locator('.fm-settings-modal .cks-nav [data-go=layout]').click();
+    await page.locator('.cks-view[data-page=layout] [data-path="at.lists.tab"]').waitFor({state:'attached'});
+    await page.keyboard.press('Escape');
+    await page.locator('.fm-settings-modal').waitFor({state:'detached'});
     // An older link to the Call center lands on Call lists.
     await page.evaluate(()=>window.Portal.navigation.go({tab:'chat.center',centerMode:'call'}));
     assert.deepEqual(await page.evaluate(()=>[window.__route.tab,window.__route.communicationsView,window.__route.centerMode]),['chat','lists',undefined]);

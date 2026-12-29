@@ -42,7 +42,7 @@
     });
   }
   function css(){
-    const waits=[sheet('fm-communications-css','communications.css?v=20261228-gp745'),sheet('fm-call-views-css','call-views.css?v=20261228-gp745')].filter(Boolean);
+    const waits=[sheet('fm-communications-css','communications.css?v=20261229-gp745'),sheet('fm-call-views-css','call-views.css?v=20261229-gp745')].filter(Boolean);
     if(!waits.length)return Promise.resolve(cssLoaded=true);
     return Promise.all(waits).then(()=>cssLoaded=true);
   }
@@ -187,10 +187,19 @@
   function inbox(){
     if(window.CommsKit&&window.CommsComposer)return Promise.resolve(window.CommsKit);
     const runtime=window.FirstMateEmbeddableApps;
-    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745c',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
+    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261229-gp745',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
       // Dictation and audio notes are the reply box's buttons: they are there with it, not a moment later.
       window.FirstMateAudioNotes?null:runtime.ensureFiles(['/libraries/audio-notes/audio-notes.js']).catch(()=>null)]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
     return inboxFiles;
   }
-  Portal.CommunicationsUI={inbox,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
+  // Communications' settings (comms/settings.js): one set of pages for the window behind the gear and for Settings ›
+  // Communications, with their files and what they use, the first time either opens.
+  let settingsFiles=null;
+  function settings(){
+    const runtime=window.FirstMateEmbeddableApps;
+    settingsFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/settings.css?v=20261229-gp745',{id:'comms-settings-css'}),
+      runtime.ensureFiles(['/libraries/apps/comms/settings.js']).then(()=>runtime.ensureFiles(['/libraries/apps/comms/settings-phone.js','/libraries/apps/comms/settings-messages.js']))]).then(()=>window.FirstMateCommsSettings).catch(error=>{settingsFiles=null;throw error;});
+    return settingsFiles;
+  }
+  Portal.CommunicationsUI={inbox,settings,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
 })();

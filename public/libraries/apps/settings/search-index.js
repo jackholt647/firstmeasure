@@ -4,11 +4,15 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "153b1b97d22f0bf72b538c56874b4f643e241f1c6fdb1024697adfdda14bb8b5"
+      "62f152666225a81d48a1170850cb580ff134b14ee71bba961f6577af5c5bcd07"
     ],
     [
       "libraries/appointment-booking/settings.js",
       "6702d695ef082506f796f9e1361c84584c812d06f92c4d46a44182df6a249d2a"
+    ],
+    [
+      "libraries/apps/finance/core.js",
+      "207f554e68bb1a082ce723948cb55ec9933245dfaa3b236c38378e5db24c3a75"
     ],
     [
       "libraries/apps/materials/settings.js",
@@ -119,12 +123,8 @@ window.FirstMateSettingsIndex = {
       "031011f5a3252536e00f4c9b00f38f2471c7168abfd875a396c87b42c72bf682"
     ],
     [
-      "libraries/apps/settings/comms.js",
-      "1d8857c48a91bd24d9e4e5591bcf551e983663af1213309af9785b90113cc8b3"
-    ],
-    [
       "libraries/apps/settings/connections.js",
-      "4c6bad866ed0dbede4248ee770e1bdc56d7dd00fe2c6c064404a3ef304d87348"
+      "b4a39d0434f7ace592dc1a20794ad7b703c93670117c4d6327dec9fc62125561"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -145,10 +145,6 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/settings/feed.js",
       "58d233030d510d71c6a51379e6ecba0aae89d3137b98ae763e088d28d969c8ca"
-    ],
-    [
-      "libraries/apps/settings/live_chat.js",
-      "858bdaafc38892a0445b54b6be74e09e67f5cfaa106862e1e010efcc40f640ec"
     ],
     [
       "libraries/apps/settings/measurement-defaults.js",
@@ -201,6 +197,14 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/platform-terminology/editor.js",
       "ddb853b7713b2005bbffc6897f729e0270397809751485a30498a9e57016bf92"
+    ],
+    [
+      "libraries/apps/comms/settings-messages.js",
+      "a44938aa41c826ac06b38f4f6ab5e1ca72cc0644b9f696562db0b35a16513238"
+    ],
+    [
+      "libraries/apps/comms/settings-phone.js",
+      "7efa1c4addcab9f9793f45ba2e05ccc70ac9cb5f41f33c71e7269b32fc5a91b5"
     ]
   ],
   "entries": [
@@ -439,16 +443,6 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/connections.js",
       "title": "Invoices and payments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "api_access",
-      "tab": "API & agents",
-      "view": "",
-      "source": "libraries/apps/settings/connections.js",
-      "title": "Job costs",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -2149,32 +2143,289 @@ window.FirstMateSettingsIndex = {
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "general",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Agent name",
+      "view": "numbers",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Add a number",
       "description": "",
       "kind": "control",
-      "selector": "[data-co-text=\"agent_name\"]"
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_add_number",
+        "Add a number"
+      ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Category",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Add it to your website",
       "description": "",
-      "kind": "control",
-      "selector": "[data-template-category=\"\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_chat_add",
+        "Add it to your website"
+      ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Channel",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "After a call",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_after_call",
+        "After a call"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "After the last one",
       "description": "",
       "kind": "control",
-      "selector": "[data-template-channel=\"\"]"
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_after_last",
+        "After the last one"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "AI answers",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_chat_ai",
+        "AI answers"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Also on my phone",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"notifications.push\"]",
+      "translation": [
+        "comms",
+        "set_push",
+        "Also on my phone"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "inbox",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Also send it to an address",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"email_forwarding.enabled\"]",
+      "translation": [
+        "comms",
+        "set_forward",
+        "Also send it to an address"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Ask before chatting",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_chat_ask",
+        "Ask before chatting"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "texts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Automatic replies",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_auto_replies",
+        "Automatic replies"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Call and text from",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_from",
+        "Call and text from"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Call back choices after a call",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_call_back",
+        "Call back choices after a call"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Call lists",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "call workflows follow up retry outcomes results",
+      "translation": [
+        "comms",
+        "calls_lists",
+        "Call lists"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "scripts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Call scripts",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "comms",
+        "calls_scripts",
+        "Call scripts"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Calls",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "calling voice business hours recording transcription 911 emergency spending limit",
+      "translation": [
+        "comms",
+        "set_calls",
+        "Calls"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Calls a day",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_per_day",
+        "Calls a day"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Calls at the same time",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_at_once",
+        "Calls at the same time"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Calls in FirstMate",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"enabled\"]",
+      "translation": [
+        "comms",
+        "set_calling",
+        "Calls in FirstMate"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Chat with customers",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"enabled\"]",
+      "translation": [
+        "comms",
+        "set_chat_on",
+        "Chat with customers"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Choose how it went before the next call",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"require_disposition\"]",
+      "translation": [
+        "comms",
+        "set_need_outcome",
+        "Choose how it went before the next call"
+      ]
     },
     {
       "section": "comms",
@@ -2188,152 +2439,774 @@ window.FirstMateSettingsIndex = {
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Crew",
+      "view": "texts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Do not text",
       "description": "",
-      "kind": "control",
+      "kind": "heading",
       "selector": "",
       "translation": [
-        "settings",
-        "m_5b8ee9e9110e54",
-        "Crew"
+        "comms",
+        "set_opted_out",
+        "Do not text"
       ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "general",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Email",
+      "view": "texts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Drop a waiting text once the customer replies",
       "description": "",
       "kind": "control",
-      "selector": "[data-co-text=\"voice_email\"]"
+      "selector": "[data-path=\"cancel_on_reply\"]",
+      "translation": [
+        "comms",
+        "set_cancel_on_reply",
+        "Drop a waiting text once the customer replies"
+      ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "general",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Fallback email",
+      "view": "inbox",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Email address",
       "description": "",
-      "kind": "control",
-      "selector": "[data-co-text=\"forwarding_email\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_email_address",
+        "Email address"
+      ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "general",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "General",
+      "view": "inbox",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Email customers from here",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_email_off",
+        "Email customers from here"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "inbox",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Email from someone new",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_from_new",
+        "Email from someone new"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "How a call went",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_outcomes",
+        "How a call went"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "How it looks",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_chat_look",
+        "How it looks"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "In the customer portal",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"portal.enabled\"]",
+      "translation": [
+        "comms",
+        "set_chat_portal",
+        "In the customer portal"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "inbox",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Inbox",
       "description": "",
       "kind": "view",
-      "selector": "[data-co-view=\"general\"]"
+      "selector": "",
+      "keywords": "email address notifications forwarding",
+      "translation": [
+        "comms",
+        "kit_inbox",
+        "Inbox"
+      ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "general",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Global instructions",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Keep recordings for",
       "description": "",
       "kind": "control",
-      "selector": "[data-co-text=\"custom_instructions\"]"
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_keep",
+        "Keep recordings for"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "layout",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Layout",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "app layout tabs main menu",
+      "translation": [
+        "comms",
+        "set_layout",
+        "Layout"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Leave my recorded message on voicemail",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"voicemail_drop.enabled\"]",
+      "translation": [
+        "comms",
+        "set_drop",
+        "Leave my recorded message on voicemail"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Limits",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_limits",
+        "Limits"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Longest call",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_longest",
+        "Longest call"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Make a lead when they leave their details",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"ai.tools.create_lead\"]",
+      "translation": [
+        "comms",
+        "set_ai_lead",
+        "Make a lead when they leave their details"
+      ]
     },
     {
       "section": "comms",
       "tab": "Communications",
       "view": "templates",
-      "source": "libraries/apps/settings/comms.js",
+      "source": "libraries/apps/comms/settings-messages.js",
       "title": "Message templates",
       "description": "",
       "kind": "view",
-      "selector": "[data-co-view=\"templates\"]"
-    },
-    {
-      "section": "comms",
-      "tab": "Communications",
-      "view": "templates",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Message templates New template",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-template-filter=\"\"]"
-    },
-    {
-      "section": "comms",
-      "tab": "Communications",
-      "view": "general",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Mode",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-co-text=\"auto_mode\"]"
-    },
-    {
-      "section": "comms",
-      "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Office",
-      "description": "",
-      "kind": "control",
       "selector": "",
+      "keywords": "saved canned replies sms email",
       "translation": [
-        "settings",
-        "m_aa20efe27f3230",
-        "Office"
+        "comms",
+        "set_find_templates",
+        "Message templates"
       ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Operations",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Missed calls",
       "description": "",
       "kind": "control",
-      "selector": "",
+      "selector": "[data-path=\"notifications.missed_calls\"]",
       "translation": [
-        "settings",
-        "m_33dfb8f7cb012a",
-        "Operations"
+        "comms",
+        "set_missed",
+        "Missed calls"
       ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Sales",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "My phone",
       "description": "",
-      "kind": "control",
+      "kind": "view",
       "selector": "",
+      "keywords": "voicemail greeting phone setup personal availability notifications",
       "translation": [
-        "settings",
-        "m_2680c31facb03d",
-        "Sales"
+        "comms",
+        "set_me",
+        "My phone"
       ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Template name",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "My voicemail greeting",
       "description": "",
-      "kind": "control",
-      "selector": "[data-template-name=\"\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_my_greeting",
+        "My voicemail greeting"
+      ]
     },
     {
       "section": "comms",
       "tab": "Communications",
-      "view": "general",
-      "source": "libraries/apps/settings/comms.js",
-      "title": "Text messages",
+      "view": "numbers",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "New team",
       "description": "",
       "kind": "control",
-      "selector": "[data-co-text=\"voice_sms\"]"
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_new_team",
+        "New team"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "numbers",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Numbers",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "phone numbers lines routing teams groups ring menu port transfer buy",
+      "translation": [
+        "comms",
+        "set_numbers",
+        "Numbers"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Office hours",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_office_hours",
+        "Office hours"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "On our website",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"website.enabled\"]",
+      "translation": [
+        "comms",
+        "set_chat_site",
+        "On our website"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "texts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Only at certain hours",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"enabled\"]",
+      "translation": [
+        "comms",
+        "set_send_only",
+        "Only at certain hours"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Only while someone has the inbox open",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"presence.require_agent_presence\"]",
+      "translation": [
+        "comms",
+        "set_chat_present",
+        "Only while someone has the inbox open"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "layout",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Opens on",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_opens_on",
+        "Opens on"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Put them back on the list",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"retry_policy.enabled\"]",
+      "translation": [
+        "comms",
+        "set_try_again",
+        "Put them back on the list"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Record calls",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"recording_enabled\"]",
+      "translation": [
+        "comms",
+        "set_record_calls",
+        "Record calls"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Recordings",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_recordings",
+        "Recordings"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "texts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Registration",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_registration",
+        "Registration"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Say that it is an AI",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"ai.disclose\"]",
+      "translation": [
+        "comms",
+        "set_ai_say",
+        "Say that it is an AI"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Spend on calls a day",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_spend",
+        "Spend on calls a day"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Take calls",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"available\"]",
+      "translation": [
+        "comms",
+        "set_available",
+        "Take calls"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Take turns between numbers on call lists",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"power_dial.enabled\"]",
+      "translation": [
+        "comms",
+        "set_pool",
+        "Take turns between numbers on call lists"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "numbers",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Teams",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_teams",
+        "Teams"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Tell me about",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_tell_me",
+        "Tell me about"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "texts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Texts",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "sms texting 10dlc registration carrier opt out stop auto reply quiet hours",
+      "translation": [
+        "comms",
+        "set_texts",
+        "Texts"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Texts",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"notifications.texts\"]",
+      "translation": [
+        "comms",
+        "set_texts",
+        "Texts"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Time before the next one rings",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_breather",
+        "Time before the next one rings"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Turned off",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_lists_off",
+        "Turned off"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Voicemail",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"notifications.voicemail\"]",
+      "translation": [
+        "comms",
+        "set_voicemail",
+        "Voicemail"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Website chat",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "live chat widget embed code",
+      "translation": [
+        "comms",
+        "set_chat",
+        "Website chat"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "inbox",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "When a customer writes, tell",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_who_told",
+        "When a customer writes, tell"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "texts",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "When automatic texts may go out",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_send_hours",
+        "When automatic texts may go out"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "me",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "When I call out",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_calling_out",
+        "When I call out"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "lists",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "When nobody answers",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_nobody_answers",
+        "When nobody answers"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "When someone starts a chat, tell",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_chat_told",
+        "When someone starts a chat, tell"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "chat",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "When we answer",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_chat_hours",
+        "When we answer"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Write out voicemail",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"voicemail_transcription_enabled\"]",
+      "translation": [
+        "comms",
+        "set_write_voicemail",
+        "Write out voicemail"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "calls",
+      "source": "libraries/apps/comms/settings-phone.js",
+      "title": "Write out what was said",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"transcription_enabled\"]",
+      "translation": [
+        "comms",
+        "set_write_calls",
+        "Write out what was said"
+      ]
+    },
+    {
+      "section": "comms",
+      "tab": "Communications",
+      "view": "inbox",
+      "source": "libraries/apps/comms/settings-messages.js",
+      "title": "Your own domain",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "comms",
+        "set_own_domain",
+        "Your own domain"
+      ]
     },
     {
       "section": "company",
@@ -4042,625 +4915,6 @@ window.FirstMateSettingsIndex = {
       "selector": ""
     },
     {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Agent names",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"copy\\.team_display\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "ai",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "AI Agent",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-subtab=\"ai\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Allow sending suggestions without editing",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.suggestions\\.allow_one_click_send\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Allow taking over a claimed conversation",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"claiming\\.allow_takeover\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Always",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ai-availability=\"always\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Answer from business knowledge",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.tools\\.get_business_info\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "hours",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Availability",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-subtab=\"hours\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Business knowledge",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.knowledge\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Capture visitor contact details",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.tools\\.capture_contact\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Claim automatically on first reply",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"claiming\\.auto_claim_on_reply\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Colors",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Corner",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"appearance\\.position\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Create CRM leads from captured contacts",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.tools\\.create_lead\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Custom tone (used when Tone is Custom)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.tone\\.custom\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Disclose that it is an AI in the greeting",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.disclose\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Email",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"pre_chat\\.require_email\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Enable in customer portal",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"portal\\.enabled\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Enable on website",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"website\\.enabled\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Escalate when unanswered (seconds, 0 = never)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"notifications\\.escalate_after_seconds\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Font",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"appearance\\.font_family\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Friday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-day-toggle=\"fri\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Greeting",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"copy\\.greeting\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Instructions",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.instructions\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Launcher label",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"appearance\\.launcher_label\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "title": "Live Chat",
-      "description": "Configure chat availability, behavior, and appearance.",
-      "view": "",
-      "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Live Chat",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Look up verified customers in the CRM",
-      "description": "Locked for anonymous website visitors regardless of this setting.",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.tools\\.lookup_customer\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Maximum recording length (seconds)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"voice\\.max_seconds\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Mode",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"claiming\\.mode\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Monday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-day-toggle=\"mon\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"pre_chat\\.require_name\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Never",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ai-availability=\"never\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Notification debounce (seconds)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"notifications\\.debounce_seconds\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Offline message",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"copy\\.offline_message\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Only when the team is offline",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-ai-availability=\"offline\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Phone",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"pre_chat\\.require_phone\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Primary Background Text",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"appearance\\.primary_color\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Release claims when the owner logs out or disappears",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"claiming\\.release_on_disconnect\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Release idle claims after (minutes)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"claiming\\.idle_release_minutes\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Require before chatting",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Require someone in the Chat inbox",
-      "description": "Only show as online when a teammate actually has the Chat app open.",
-      "kind": "control",
-      "selector": "[data-path=\"presence\\.require_agent_presence\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Role ids (comma-separated, for \"Specific roles\")",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"notifications\\.route\\.role_ids_text\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Route",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"notifications\\.route\\.kind\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "routing",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Routing",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-subtab=\"routing\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Saturday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-day-toggle=\"sat\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Show \"Powered by FirstMate\"",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"appearance\\.show_branding\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Status override",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"presence\\.force_status\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Suggest replies in the team inbox",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.suggestions\\.enabled\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Sunday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-day-toggle=\"sun\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "team",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Team",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-subtab=\"team\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Team name shown to visitors",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"copy\\.team_name\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Thursday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-day-toggle=\"thu\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Timezone",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"live_hours\\.timezone\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Tone",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"ai\\.tone\\.preset\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Tuesday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-day-toggle=\"tue\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "User ids (comma-separated, for \"Specific users\")",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"notifications\\.route\\.user_ids_text\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Visitors can see their previous conversations",
-      "description": "Stored in their browser via a private token — never shared between visitors.",
-      "kind": "control",
-      "selector": "[data-path=\"visitor_history\\.visible_to_visitor\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Voice button",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-path=\"voice\\.mode\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Wednesday",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-day-toggle=\"wed\"]"
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Weekly schedule",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "When should the AI answer",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "live_chat",
-      "tab": "Live Chat",
-      "view": "widget",
-      "source": "libraries/apps/settings/live_chat.js",
-      "title": "Widget",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-subtab=\"widget\"]"
-    },
-    {
       "section": "materials",
       "tab": "Material calculations",
       "view": "",
@@ -4771,16 +5025,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "%",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"paymentTaxEnabled\"]"
     },
     {
       "section": "money",
@@ -5007,40 +5251,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "days",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"paymentDefaultDueDays\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Default sales tax percentage",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"paymentDefaultTaxPercent\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Digital wallets i",
       "description": "Apple Pay and Google Pay, where the processor offers them. Apple Pay and Google Pay, where the processor offers them.",
       "kind": "control",
       "selector": "[data-mp-rail=\"wallets\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "disputes",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Disputes",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-money-view=\"disputes\"]"
     },
     {
       "section": "money",
@@ -5147,16 +5361,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Invoices i",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Legal business name",
       "description": "",
       "kind": "control",
@@ -5216,16 +5420,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Online payments",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Overview",
       "description": "",
       "kind": "view",
@@ -5274,32 +5468,12 @@ window.FirstMateSettingsIndex = {
     {
       "section": "money",
       "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Payment Settings",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
       "view": "payments",
       "source": "libraries/apps/settings/company.js",
       "title": "Payments",
       "description": "",
       "kind": "view",
       "selector": "[data-money-view=\"payments\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "payouts",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Payouts",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-money-view=\"payouts\"]"
     },
     {
       "section": "money",
@@ -5320,16 +5494,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-mp-field=\"address\\.postal_code\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Refund policy i",
-      "description": "Shown next to the Pay button on every online payment. Leave it blank to tell customers refunds follow their agreement and how to reach you. Shown next to the Pay button on every online payment. Leave it blank to tell customers refunds follow their agreement and how to reach you.",
-      "kind": "control",
-      "selector": "[id=\"paymentRefundPolicy\"]"
     },
     {
       "section": "money",
@@ -10399,6 +10563,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
+      "title": "Address",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-key=\"project.address\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
       "title": "Always visible to these permission sets",
       "description": "",
       "kind": "heading",
@@ -10443,6 +10617,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Arrival time",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-key=\"arrival.eta\"]"
     },
     {
       "section": "scheduling",
@@ -10832,6 +11016,16 @@ window.FirstMateSettingsIndex = {
       "description": "How many jobs an assignee can hold at once comes from its units.",
       "kind": "control",
       "selector": "[data-ss-assignee-overlap=\"\"]"
+    },
+    {
+      "section": "scheduling",
+      "tab": "Scheduling",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Who is coming",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-key=\"technician.name\"]"
     },
     {
       "section": "scheduling",

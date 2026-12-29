@@ -66,8 +66,6 @@
   "../libraries/apps/settings/scope-artifacts.js",
   "../libraries/apps/settings/feedback.js",
   "../libraries/apps/settings/equipment.js",
-  "../libraries/apps/settings/live_chat.js",
-  "../libraries/apps/settings/comms.js",
   "../libraries/apps/settings/channels.js",
   "../libraries/apps/settings/payroll.js",
   "../libraries/apps/settings/domains.js"

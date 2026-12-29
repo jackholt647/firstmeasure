@@ -1,10 +1,10 @@
 {
   "summary": {
     "routes": {
-      "total": 2505,
+      "total": 2507,
       "by_kind": {
         "any:login_only": 221,
-        "any:login_only+handler_checks": 491,
+        "any:login_only+handler_checks": 493,
         "any:permission": 867,
         "app(contact.media|portal.crew_receipts|portal.financials|portal.photos_feed|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
@@ -45,10 +45,10 @@
       }
     },
     "actions": {
-      "total": 477,
+      "total": 485,
       "by_kind": {
         "any:membership_only": 34,
-        "any:permission": 434,
+        "any:permission": 442,
         "app(portal.canvassing):membership_only": 3,
         "app(portal.canvassing):permission": 1,
         "app(portal.crm):permission": 5
@@ -93,6 +93,7 @@
     "DELETE /v1/comms/organizations/:orgId/call-list-entries/:entryId": {"file":"comms/calls/api.ts","gates":[{"app":"any","permission":"manage_communications|manage_company_settings","capability":"apps.comms","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(manage_communications|manage_company_settings)","hasPermission(view_comms|view_projects|manage_projects|manage_communications|manage_company_settings)"],"hook_gates":[{"app":"any"}],"kind":"any:permission"},
     "DELETE /v1/comms/organizations/:orgId/calls/:callId/artifacts/:artifactId": {"file":"comms/calls/api.ts","gates":[{"app":"any","permission":"manage_communications|manage_company_settings","capability":"apps.comms","csrf":true}],"checks":["hasPermission(dynamic)"],"hook_gates":[{"app":"any"}],"kind":"any:permission"},
     "DELETE /v1/comms/organizations/:orgId/phone/broadcasts/:id/audience/:recipient": {"file":"comms/phone/marketing-api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(send_comms|send_communications|manage_communications|manage_company_settings)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
+    "DELETE /v1/comms/organizations/:orgId/phone/groups/:id": {"file":"comms/phone/api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":true}],"checks":["hasPermission(dynamic)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
     "DELETE /v1/comms/organizations/:orgId/templates/:templateId": {"file":"comms/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"hook_gates":[{"app":"any"}],"kind":"any:permission"},
     "DELETE /v1/comms/organizations/:orgId/voice/numbers/:number": {"file":"comms/calls/api.ts","gates":[{"app":"any","permission":"manage_communications|manage_company_settings","capability":"comms.voice","csrf":true}],"checks":["hasPermission(dynamic)"],"hook_gates":[{"app":"any"}],"kind":"any:permission"},
     "DELETE /v1/config-library/entries/:kind/:id": {"file":"config-library/api.ts","gates":[{"app":"any","csrf":{"dynamic":"!!options.csrf"}}],"checks":["hasPermission(manage_company_settings)"],"kind":"any:login_only+handler_checks"},
@@ -400,6 +401,7 @@
     "GET /v1/comms/organizations/:orgId/phone/broadcasts/:id/preview": {"file":"comms/phone/marketing-api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":false}],"checks":["hasPermission(dynamic)","hasPermission(send_comms|send_communications|manage_communications|manage_company_settings)","hasPermission(manage_communications|manage_company_settings)","hasPermission(view_contacts)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
     "GET /v1/comms/organizations/:orgId/phone/broadcasts/:id/recipients": {"file":"comms/phone/marketing-api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":false}],"checks":["hasPermission(dynamic)","hasPermission(send_comms|send_communications|manage_communications|manage_company_settings)","hasPermission(manage_communications|manage_company_settings)","hasPermission(view_contacts)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
     "GET /v1/comms/organizations/:orgId/phone/broadcasts/:id/report": {"file":"comms/phone/marketing-api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":false}],"checks":["hasPermission(dynamic)","hasPermission(send_comms|send_communications|manage_communications|manage_company_settings)","hasPermission(manage_communications|manage_company_settings)","hasPermission(view_contacts)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
+    "GET /v1/comms/organizations/:orgId/phone/greetings/:id": {"file":"comms/phone/api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":false}],"checks":["hasPermission(manage_communications|manage_company_settings)","hasPermission(dynamic)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
     "GET /v1/comms/organizations/:orgId/phone/marketing": {"file":"comms/phone/marketing-api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":false}],"checks":["hasPermission(dynamic)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
     "GET /v1/comms/organizations/:orgId/phone/marketing/contacts": {"file":"comms/phone/marketing-api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":false}],"checks":["hasPermission(dynamic)","hasPermission(manage_communications|manage_company_settings)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
     "GET /v1/comms/organizations/:orgId/phone/numbers/search": {"file":"comms/phone/api.ts","gates":[{"app":"any","capability":"apps.comms","csrf":false}],"checks":["hasPermission(dynamic)"],"hook_gates":[{"app":"any"}],"kind":"any:login_only+handler_checks"},
@@ -2922,6 +2924,13 @@
     "comms.project.feed@1": {"app":"any","permissions":["view_comms"],"capabilities":["apps.comms"],"scopes":["project"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
     "comms.project.sendEmail@1": {"app":"any","permissions":["send_communications"],"capabilities":["comms.email"],"scopes":["project"],"kind":"any:permission","effect":"external","execution_kinds":["api","module","agent","work"]},
     "comms.project.sendSms@1": {"app":"any","permissions":["send_communications"],"capabilities":["comms.sms"],"scopes":["project"],"kind":"any:permission","effect":"external","execution_kinds":["api","module","agent","work"]},
+    "comms.settings.calls.save@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["comms.voice"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.settings.chat.save@1": {"app":"any","permissions":["manage_company_settings"],"scoped":true,"capabilities":["apps.live_chat"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.settings.doNotText.add@1": {"app":"any","permissions":["manage_company_settings"],"scoped":true,"capabilities":["comms.sms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.settings.inbox.save@1": {"app":"any","permissions":["manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.settings.layout.save@1": {"app":"any","permissions":["manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.settings.list.save@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "comms.settings.read@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","agent"]},
     "comms.setup.complete@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module"]},
     "comms.setup.start@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module"]},
     "comms.setup.status@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","agent","module"]},
@@ -3194,8 +3203,9 @@
     "phone-marketing.broadcast.control@1": {"app":"any","permissions":["manage_communications"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"external","execution_kinds":["api","agent","module","work"]},
     "phone-marketing.broadcast.preview@1": {"app":"any","permissions":["manage_communications"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","agent","module","work"]},
     "phone-marketing.broadcast.save@1": {"app":"any","permissions":["manage_communications"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
-    "phone-marketing.pool.save@1": {"app":"any","permissions":["manage_communications"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
-    "phone-marketing.source.save@1": {"app":"any","permissions":["manage_communications"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "phone-marketing.pool.save@1": {"app":"any","permissions":["manage_communications"],"scoped":true,"capabilities":["apps.comms","comms.number_marketing"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "phone-marketing.source.save@1": {"app":"any","permissions":["manage_communications"],"scoped":true,"capabilities":["apps.comms","comms.number_marketing"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "phone-settings.group.delete@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "phone-settings.group.save@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "phone-settings.lead.save@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "phone-settings.line.save@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
