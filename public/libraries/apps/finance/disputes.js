@@ -1,14 +1,14 @@
 /* public/libraries/apps/finance/disputes.js
  *
  * What a card dispute is answered with: the questions the bank asks for each reason, and the files that help. Loaded with
- * the form that answers one (forms-in.js, `respond`). Its words are in the financials namespace of the language catalog.
+ * the form that answers one (forms-in.js, `respond`). Its words are in the finance namespace of the language catalog.
  */
 (function(){
   'use strict';
   const core = window.FirstMateFinance;
   if (!core) return;
   const { clean } = core;
-  const t = (key, text) => globalThis.PlatformLanguage?.text?.('financials', key, text) ?? text;
+  const t = (key, text) => globalThis.PlatformLanguage?.text?.('finance', key, text) ?? text;
 
   const COMMON_FIELDS = [
     { key:'service_description', type:'textarea', label:() => t('m_575d93c825e45f', 'What you provided'), tip:() => t('m_7c5c8197fe1bcf', 'The work or product, where and when, as the customer agreed to it.') },

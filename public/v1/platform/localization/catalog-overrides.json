@@ -360,25 +360,6 @@
         "format": "icu"
       }
     },
-    "financials": {
-      "m_d42d32b7e5e874": "Materials payment",
-      "m_75d9cdb5b1b8df": "Materials payment cleared",
-      "m_1d8b2f9b15cbc7": "Project profitability, money owed and schedule-aware cash flow.",
-      "m_7be7089e8807f3": "Revenue collected less paid project costs",
-      "m_44577439ce4ab7": {
-        "message": "Actual customer money cleared in this {v9}",
-        "format": "icu"
-      },
-      "m_abe6a9e399dd32": "Loading payout…",
-      "m_335102d80b2040": "Payout details",
-      "m_43963f1b979b52": "Close payout details",
-      "m_e39427244e8681": {
-        "message": "Available, expected and safe-to-spend cash for {v2}",
-        "format": "icu"
-      },
-      "m_bc494668697e73": "Cleared, expected and reserved movements.",
-      "m_47fe2d7add39b4": "Hover over a line node or transaction to trace its effect. Safe to spend reserves future and undated outgoing commitments."
-    },
     "firstmate-apps-manifest": {
       "m_1a8d3340c06415": "My projects",
       "m_2bf043c3cce511": "My contacts",
@@ -826,22 +807,6 @@
     "help": {
       "m_cbc949dace2ec7": "We’re here to help! Whether you have a question about your account, reports or anything else, don’t hesitate to get in touch."
     },
-    "invoices": {
-      "m_8908f4d6b3d1e0": {
-        "message": "{v5} past due in ageing",
-        "format": "icu"
-      },
-      "m_efef896c588723": "Ageing filter",
-      "m_aa808e0784bc06": "Payments from signed proposal schedules that have not yet been invoiced will appear here.",
-      "m_a8f5c20e1ab081": "That didn’t work",
-      "m_f32fe1266e8de8": "Select at least one payment to invoice.",
-      "m_cc74e4e6c905ec": "Cheque",
-      "m_486e0e4a6f4872": "Cheque no., confirmation, etc.",
-      "m_c054461f0239b3": "Voiding removes this invoice from outstanding balances. Payments from the proposal schedule remain collectible and return to the needs-invoicing list.",
-      "m_4f27abc0733ecb": "e.g. Deposit required before installation",
-      "m_6a61f184648ac2": " Loading invoices…",
-      "m_98f85e256f1ab1": "Outstanding balances, projects to bill and payment status across every project."
-    },
     "materials": {
       "m_2d953436a59003": "Flat roofing",
       "m_dc750affa8acf1": "Could not update labour estimate",
@@ -1263,45 +1228,6 @@
         "message": "{count, plural, one {# pin} other {# pins}}",
         "format": "icu"
       }
-    },
-    "money": {
-      "m_487adb3f2ba511": "Loading finances…",
-      "m_97d47c86b27c23": "Loading schedule…",
-      "m_40aed9764f210b": "Project finances",
-      "m_adb80fcef9bf78": "Automatic payments",
-      "m_3c7a4daf369414": "Charge a saved payment method when payments fall due.",
-      "m_f3b19bf3748e6b": " Set up automatic payments",
-      "m_f3a69b458730ed": " Enrol",
-      "m_142ec283dfa33b": "Maximum charge (optional, $)",
-      "m_2403460d906098": "Maximum automatic payment amount",
-      "m_9f8e92dd90df91": "Receipt browser unavailable. Refresh the portal to load its interface bundle.",
-      "m_77cbacbb9a3d98": "Generated reports will appear here. Reports snapshot this project’s finances — metrics, expense breakdown and payment history — as a downloadable PDF.",
-      "m_18c605540e3202": "Scope material, labour and equipment lists will appear here as projected expense groups.",
-      "m_7b9bdb8255fdf3": {
-        "message": "Add supplemental {v0}",
-        "format": "icu"
-      },
-      "m_7acfa5ed3b7739": "Labour",
-      "m_0c5877b97d1665": " Add expense",
-      "m_c1767dcd832c57": "Reading purchase document…",
-      "m_86fdd8b69b4833": "Retrieving totals and purchase details…",
-      "m_2df085d0598fd3": "Review receipt",
-      "m_f3cb225c1c3e0a": "Purchase date",
-      "m_2d11bf79588d5e": "Purchase time",
-      "m_5875991c412359": "Person to reimburse",
-      "m_cc74e4e6c905ec": "Cheque",
-      "m_3544242881ea69": {
-        "message": "{v0} history",
-        "format": "icu"
-      },
-      "m_11d7fa97b07307": "Labour payments, reimbursements and other project payables will appear here.",
-      "m_b220dbdedc8a70": "Type",
-      "m_13c747357e8f18": " Record refund",
-      "m_fc8467729d6a7e": " Save allocation",
-      "m_67bb4e6a07b913": " Record payment out",
-      "m_feb2fa0bebb7bf": "Item title",
-      "m_14b1c9a789a757": "Email to",
-      "m_ba3d2dc718b8ac": "Receipt email is ready for processor integration."
     },
     "onboarding": {
       "m_a0d673c98d109b": "Order reports",
@@ -2571,11 +2497,6 @@
       "m_af64ff308ca58e": "Delete page",
       "m_bdf76cad510e9f": "Remove option",
       "m_fba496098e9a0f": "No matching shingles found."
-    },
-    "receipts": {
-      "m_2bb59098fa865a": "Preview is unavailable for this file type.",
-      "m_353ae41f38fb1a": "The shared media gallery has not loaded.",
-      "m_1019e518a22db1": "Receipt-backed requests awaiting action from the office or payroll."
     },
     "referrals": {
       "m_8fc47aab33da31": "Refer a friend and get $100 in cash.",
