@@ -18,6 +18,11 @@ Internal automation context is not exported. Bounded
 pages use cursors tied to the caller, source and current result. Frozen reads
 recheck the caller and current record visibility.
 
+`todos.summary` is the same list counted: `open` is what the `todos.list` widget
+shows, split into `ready` and `waiting` (on an earlier step), with overdue, due
+today, completed and the first ten. An agent says these numbers instead of
+counting a page of items.
+
 Actions callable through API, agents, modules and authenticated Work contexts:
 
 - `work.todos.list`, `work.todos.read`, `work.todos.history`

@@ -10,7 +10,7 @@ before(async()=>{
   storage=await import("../platform/storage.js");actions=await import("../platform/publication/actions.js");context=await import("../platform/publication/context.js");providers=await import("../platform/publication/providers.js");
   await storage.createOrganization({id:organizationId});
   await (await import("../platform/capabilities.js")).saveCapabilityValues(organizationId,{"platform.expanded_access":true});
-  for(const id of ["manager","reader","other"])await storage.upsertDocument(organizationId,"users",{id,data:{id,roles:[]}});
+  for(const id of ["manager","reader","other","summer","nobody"])await storage.upsertDocument(organizationId,"users",{id,data:{id,roles:[]}});
   for(const id of ["p1","p2"])await storage.upsertDocument(organizationId,"projects",{id,data:{title:id}});
   (await import("../work/publication.js")).registerTodoPublication();
 });
@@ -53,3 +53,15 @@ test("a call to make takes its result, tries again as a new to-do, and can simpl
 
 
 
+test("the summary counts what the to-do widget lists, for the person asking",async()=>{
+  const day=(offset:number)=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
+  const past=await invoke("work.todos.create",{title:"Late one",assigned_user_ids:["summer"],due_at:day(-3)},undefined,"sum-1",ctx(),"p1");
+  await invoke("work.todos.create",{title:"Later one",assigned_user_ids:["summer"],due_at:day(5)},undefined,"sum-2",ctx(),"p1");
+  const finished=await invoke("work.todos.create",{title:"Done one",assigned_user_ids:["summer"]},undefined,"sum-3",ctx(),"p1");
+  await invoke("work.todos.transition",{status:"completed"},String((finished.value as any).id),"sum-done");
+  const as=(user:string)=>ctx(user,{view_projects:true}),read=async(user:string,name:string,args:Record<string,unknown>={})=>{const result=await providers.readPublishedData(as(user),{provider:"todos",export:name,target:target(),args});assert.equal(result.status,"ready",JSON.stringify(result));return (result as any).value;};
+  const summary=await read("summer","summary"),items=await read("summer","items",{includeCompleted:true,includeFuture:true});
+  assert.equal(summary.open,items.filter((row:any)=>row.status!=="completed").length);assert.deepEqual([summary.open,summary.overdue,summary.completed,summary.ready+summary.waiting],[2,1,1,2]);
+  assert.equal(summary.first[0].id,(past.value as any).id);assert.equal(summary.first[0].title,"Late one");
+  assert.equal((await read("nobody","summary")).open,0);
+});

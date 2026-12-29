@@ -8,6 +8,7 @@ import { contentHash } from "../platform/publication/validation.js";
 import type { PublicationContext, TargetRef, SourceRef, AccessPolicy } from "../platform/publication/contracts.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { canonicalActionItemForUser, listCanonicalActionItems, setUserActionItemState } from "../platform/api.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import { createTodo } from "./todos.js";
 import { patchWorkNode, transitionWorkNode } from "./service.js";
 import { patchWorkNodeSchema, transitionWorkNodeSchema, workConfigurationSchema } from "./schemas.js";
@@ -49,6 +50,18 @@ async function rows(ctx:PublicationContext,ref:SourceRef) {
   const result = await listCanonicalActionItems(ctx.organizationId,principal(ctx) as unknown as Record<string,unknown>,{...options,projectId:ref.target.projectId || ctx.projectId,branchId:ref.target.branchId || ctx.branchId});
   return result.items.filter(value=>hasResourcePermission(principal(ctx),"view_projects",value)&&matchesDepartmentFilter(principal(ctx),value)).map(projectItem);
 }
+/** How many, and the first few, counted the way the to-do widget counts: what waits on an earlier step is open too. */
+const summaryCounts=["open","ready","waiting","overdue","due_today","completed"] as const;
+const summarySchema={type:"object",required:[...summaryCounts,"first"],additionalProperties:false,properties:{...Object.fromEntries(summaryCounts.map(key=>[key,{type:"integer"}])),first:{type:"array",items:{type:"object",required:["id","title"],additionalProperties:false,properties:Object.fromEntries(["id","title","project_title","due_at","status"].map(key=>[key,{type:"string"}]))}}}};
+const finished=(value:Record<string,unknown>)=>["completed","skipped","canceled"].includes(String(value.status));
+async function summary(ctx:PublicationContext,ref:SourceRef) {
+  const [all,now,zone]=await Promise.all([rows(ctx,{...ref,args:{includeCompleted:true,includeFuture:true}}),rows(ctx,{...ref,args:{}}),resolveOrganizationTimezone(ctx.organizationId,ref.target.branchId || ctx.branchId || "default").catch(()=>"UTC")]);
+  const day=(at:string|Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(at));
+  const dueDay=(value:Record<string,unknown>)=>{const at=String(value.due_at||"");return /^\d{4}-\d{2}-\d{2}$/.test(at)?at:Number.isFinite(Date.parse(at))?day(at):"";};
+  const today=day(new Date()),open=all.filter(value=>!finished(value)),readyIds=new Set(now.filter(value=>!finished(value)).map(value=>value.id)),ready=open.filter(value=>readyIds.has(value.id)).length;
+  const first=[...open].sort((a,b)=>Number(readyIds.has(b.id))-Number(readyIds.has(a.id))||(dueDay(a)||"9999").localeCompare(dueDay(b)||"9999")||Number(b.priority)-Number(a.priority)).slice(0,10);
+  return {open:open.length,ready,waiting:open.length-ready,overdue:open.filter(value=>dueDay(value)&&dueDay(value)<today).length,due_today:open.filter(value=>dueDay(value)===today).length,completed:all.length-open.length,first:first.map(value=>Object.fromEntries(["id","title","project_title","due_at","status"].map(key=>[key,String(value[key]??"")])))};
+}
 let registered=false;
 export function registerTodoPublication() {
   if(registered)return;registered=true;
@@ -67,6 +80,10 @@ export function registerTodoPublication() {
         const allowed=new Set((await rows(ctx,ref)).map(value=>value.id));
         if(!Array.isArray(result.value)||result.value.some(value=>!allowed.has(value.id)))throw forbidden("snapshot_subject_denied","A captured to-do is no longer accessible.");
       }
+    },
+    summary:{description:"How many to-dos the caller has: open (what the to-do widget todos.list counts), of those ready to do now and waiting on an earlier step, overdue, due today, and completed, with the first ten to do. For how many and what is next; todos.items has every one.",schema:summarySchema,schemaVersion:"1",access,
+      read:async(ctx,ref)=>({value:await summary(ctx,ref),provenance:{viewerUserId:principal(ctx).userId}}),
+      authorizeSnapshot:async(ctx,_ref,result)=>{if(result.provenance.viewerUserId!==principal(ctx).userId)throw forbidden("snapshot_viewer_denied","This to-do snapshot belongs to another user.");}
     }
   }});
   function publish(id:string,description:string,input:z.ZodTypeAny,permission:string,effect:"read"|"write",execute:(ctx:PublicationContext,target:TargetRef,input:any,receiptId:string)=>Promise<unknown>,resource=false) {
