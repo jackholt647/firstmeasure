@@ -47,9 +47,10 @@
     'record.pay':{ all:[WRITE], operation:'payments.payable.pay' },
     'record.review':{ all:[WRITE], operation:'payments.receipt.apply' },
     'record.move':{ all:[WRITE], operation:'financials.record.move' },
-    'record.reimburse_approve':{ all:[WRITE], operation:'payments.reimbursement.decide' },
-    'record.reimburse_ask':{ all:[WRITE], operation:'payments.reimbursement.decide' },
-    'record.reimburse_decline':{ all:[WRITE], operation:'payments.reimbursement.decide' },
+    // Paying someone back is decided by a person: the assistant shows the receipt and has no action for it.
+    'record.reimburse_approve':{ all:[WRITE] },
+    'record.reimburse_ask':{ all:[WRITE] },
+    'record.reimburse_decline':{ all:[WRITE] },
     'record.refund':{ all:[GIVE_BACK], operation:'payments.payment.refund' },
     'record.credit':{ all:[GIVE_BACK], operation:'payments.credit.create' },
     'record.void':{ all:[WRITE], operation:'financials.record.void' },
@@ -97,6 +98,8 @@
       return { ...answer, items, next_cursor:cursor || null };
     },
     cashflow:({ orgId, args }) => api().cashFlow(orgId, args),
+    /** The branches this person may see (docs/architecture/branches.md); nothing for a company with one. */
+    branches:async ({ orgId }) => { const result = await window.PlatformAPI?.publication?.read?.(orgId, { provider:'organization-branches', export:'structure', target:{ scope:'organization', organizationId:orgId } }); return result?.status === 'ready' ? obj(result.value) : {}; },
     /** How each list is shown (config library kind collection_view), by id. */
     views:() => fetch(new URL('/v1/config-library/read/collection_view', location.href)).then((response) => (response.ok ? response.json() : { entries:[] })).then((body) => Object.fromEntries(arr(body?.entries).filter((entry) => /^finance\./.test(clean(entry.id))).map((entry) => [entry.id, entry.data])))
   };
@@ -181,8 +184,8 @@
 
   core = S.create({
     id:'finance', src:SRC, rev:REV, css:'finance.css',
-    files:{ list:'list.js', one:'one.js', overview:'overview.js', cash:'overview.js', jobs:'jobs.js', profit:'profit.js', attention:'attention.js', export:'export.js', settings:'settings.js' },
-    actions:ACTIONS, holds:flagHolds, resources:RESOURCES, steady:['views'],
+    files:{ list:'list.js', one:'one.js', overview:'overview.js', jobs:'jobs.js', profit:'profit.js', attention:'attention.js', cash:'chart.js', cash_items:'chart.js', export:'export.js', settings:'settings.js' },
+    actions:ACTIONS, holds:flagHolds, resources:RESOURCES, steady:['views', 'branches'],
     updated:'fm:payments:updated', realtime:['published.financials'],
     /*
      * What every screen can open. In the app and in a project's tab it goes through the route, so Back, a link and the

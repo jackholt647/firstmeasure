@@ -19,7 +19,7 @@ export const fileReceiptsFromChat: HowToEntry = {
     },
     {
       title: "Ask to be paid back later",
-      detail: "For a receipt already filed, receipts.reimbursement.request with target.id the receipt id. Find their receipts with receipts.list. The office approves or declines it in Receipts; the assistant never approves a reimbursement, for anyone.",
+      detail: "For a receipt already filed, receipts.reimbursement.request with target.id the receipt id. Find their receipts with receipts.list. The office approves or declines it on the receipt, in Financials › Money out; the assistant never approves a reimbursement, for anyone.",
       refs: { actions: ["receipts.reimbursement.request", "receipts.list"] }
     },
     {
@@ -33,7 +33,7 @@ export const fileReceiptsFromChat: HowToEntry = {
     }
   ],
   notes: [
-    "Every action runs as the person with the same checks as the Receipts tab: filing needs the upload receipts permission (or access to every project), a request needs the request reimbursements permission and their own receipt.",
+    "Every action runs as the person with the same checks as Financials: filing needs the upload receipts permission (or access to every project), a request needs the request reimbursements permission and their own receipt.",
     "Approving or paying a reimbursement is not an action the assistant has."
   ]
 };

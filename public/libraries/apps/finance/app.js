@@ -40,9 +40,9 @@
   });
 
   /** The buttons, wherever the app puts them, and what they open. `ctx()` is the screen on show. */
-  function toolbar({ slotId, ctx, context, scope }){
+  function toolbar({ slotId, ctx, context, scope, hides = () => '' }){
     let host = null, slot = null, attention = 0, settings = null, alive = true;
-    const has = (id) => (id === 'new' ? !!ctx() && newItems(ctx()).length > 0 : (id !== 'attention' || attention > 0) && allows(BUTTONS[id].needs, context));
+    const has = (id) => id !== hides() && (id === 'new' ? !!ctx() && newItems(ctx()).length > 0 : (id !== 'attention' || attention > 0) && allows(BUTTONS[id].needs, context));
     const button = (id) => host?.querySelector(`[data-finance-act="${id}"]`);
     async function press(id, anchor){
       const now = ctx();
@@ -70,15 +70,63 @@
     }
     // Before the slot's data arrived the same buttons are drawn here and answer their own press.
     const onClick = (event) => { const at = event.target.closest('[data-finance-act]'); if (at && !at.closest('app-slot')) void press(at.dataset.financeAct, at); };
-    const data = core.store(orgOf(context), scope), name = core.queryName('attention', { project_id:scope.project_id });
-    const watch = allows('view', context) ? data.watch([name], () => { const next = num(obj(data.get(name)).total); if (next !== attention) { attention = next; draw(); } }) : null;
+    const name = core.queryName('attention', { project_id:scope.project_id });
+    let watch = null;
+    /** Counts what waits in the scope as it is now: again when another branch is chosen. */
+    function count(){
+      watch?.stop();
+      if (!allows('view', context)) return;
+      const data = core.store(orgOf(context), { ...scope }), read = () => { const next = num(obj(data.get(name)).total); if (next !== attention) { attention = next; draw(); } };
+      watch = data.watch([name], read); read();
+    }
+    count();
     window.AppSlots?.ready?.then?.(draw);
     return {
       /** Puts the buttons in `next`; they stay the same elements when the place around them is drawn again. */
       into(next){ if (host && host !== next) { host.removeEventListener('click', onClick); next.replaceChildren(...host.childNodes); } if (host !== next) { host = next; host.classList.add('fms-header-actions'); host.addEventListener('click', onClick); } draw(); },
-      draw, openSettings,
+      draw, openSettings, count,
       pause:(value) => watch?.pause(value),
       destroy(){ alive = false; watch?.stop(); slot?.destroy(); settings?.close?.(); host?.removeEventListener('click', onClick); }
+    };
+  }
+
+  // ---- The branch ------------------------------------------------------------------------------------------
+  /*
+   * The one place to choose whose money every screen shows: a branch, or all this person may see. Nothing is drawn for a
+   * company with one branch. The choice is kept in this browser. Which branches someone sees is the server's
+   * (docs/architecture/branches.md); the words are the organization's (terminology branches.*).
+   */
+  function branchPicker({ context, scope, onChoose }){
+    const orgId = orgOf(context), key = `fm:finance:branch:${orgId}`, data = core.store(orgId, {});
+    let host = null;
+    const word = (id, fallback) => clean(window.Portal?.terminology?.get?.(`branches.${id}`, fallback)) || fallback;
+    const structure = () => obj(data.get('branches'));
+    function choices(){
+      if (structure().multiple !== true) return [];
+      const access = obj(structure().access), names = new Map(arr(structure().branches).map((branch) => [clean(branch.id), clean(branch.name) || word('main_branch', 'Main branch')]));
+      const words = { branches:word('branches', 'Branches').replace(/^./, (letter) => letter.toLowerCase()) }, all = access.restricted ? t('my_branches', 'My {branches}', words) : t('all_branches', 'All {branches}', words);
+      const own = arr(access.visible_branch_ids).map((id) => ({ id:clean(id), label:names.get(clean(id)) || clean(id) }));
+      return own.length > 1 ? [{ id:'', label:all }, ...own] : [];
+    }
+    function choose(id, { quiet = false } = {}){
+      if (id === clean(scope.branch_id)) return;
+      if (id) scope.branch_id = id; else delete scope.branch_id;
+      try { if (id) localStorage.setItem(key, id); else localStorage.removeItem(key); } catch (_) {}
+      if (!quiet) draw();
+      onChoose();
+    }
+    function draw(){
+      if (!host) return;
+      const list = choices(), now = list.find((one) => one.id === clean(scope.branch_id)) || list[0];
+      ui.patch(host, now ? `<button type="button" class="fms-btn collapse fmf-branch" data-branch-menu aria-haspopup="menu" aria-label="${esc(`${word('branch', 'Branch')}: ${now.label}`)}"${now.id ? ' data-chosen' : ''}${core.tip(now.label)}><i class="fas fa-location-dot" aria-hidden="true"></i><span>${esc(now.label)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '');
+    }
+    const onClick = (event) => { const at = event.target.closest('[data-branch-menu]'); if (at) ui.menu(at, { align:'end', label:word('branch', 'Branch'), items:choices().map((one) => ({ label:one.label, chosen:one.id === clean(scope.branch_id), onSelect:() => choose(one.id) })) }); };
+    // The kept choice counts from the first read; one that is gone, or no longer this person's, is all of them again.
+    try { const kept = clean(localStorage.getItem(key)); if (kept) scope.branch_id = kept; } catch (_) {}
+    const watch = allows('view', context) ? data.watch(['branches'], () => { if (scope.branch_id && !choices().some((one) => one.id === scope.branch_id)) choose('', { quiet:true }); draw(); }) : null;
+    return {
+      into(next){ if (host !== next) { host?.removeEventListener('click', onClick); host = next; host.addEventListener('click', onClick); } draw(); },
+      destroy(){ watch?.stop(); host?.removeEventListener('click', onClick); }
     };
   }
 
@@ -112,7 +160,9 @@
     let view = null, screen = null, alive = true, active = true, params = {}; // view: null = nothing drawn yet, '' = nothing to show
     root.innerHTML = '<div class="fms-app fmf-app"><div data-head></div><div class="fms-app-body" data-area></div></div>';
     const head = root.querySelector('[data-head]'), area = root.querySelector('[data-area]');
-    const tools = toolbar({ slotId:'financials.header.end', context, scope, ctx:() => screen?.ctx });
+    // Overview shows what needs attention itself.
+    const branch = branchPicker({ context, scope, onChoose(){ tools?.count(); if (screen) { screen.ctx.setScope({ branch_id:clean(scope.branch_id) }); if (clean(read().financeRecord) || clean(read().financeNew)) go({ record:'' }, { replace:true }); } } });
+    const tools = toolbar({ slotId:'financials.header.end', context, scope, ctx:() => screen?.ctx, hides:() => (view === 'overview' ? 'attention' : '') });
     const read = () => modern(obj(nav()?.read?.()));
 
     /** next: { view, list, record, form, params }. What is given changes; a new place closes what was open. */
@@ -140,8 +190,8 @@
     }
     function drawHead(){
       if (standalone) return;
-      head.innerHTML = window.AppChrome.header({ title:t('financials', 'Financials'), icon:'fa-chart-line', tabs:window.AppChrome.tabs('financials', view, 'data-finance-view', context), actions:'<span data-actions></span>' });
-      tools.into(head.querySelector('[data-actions]'));
+      head.innerHTML = window.AppChrome.header({ title:t('financials', 'Financials'), icon:'fa-chart-line', tabs:window.AppChrome.tabs('financials', view, 'data-finance-view', context), actions:'<span class="fmf-branch-place" data-branch></span><span data-actions></span>' });
+      tools.into(head.querySelector('[data-actions]')); branch.into(head.querySelector('[data-branch]'));
     }
     function drawScreen(route){
       screen?.destroy(); screen = null;
@@ -158,18 +208,18 @@
     const unregister = standalone ? null : nav()?.registerHandler?.(`financials:${context.instanceId || 'main'}`, { priority:400, apply });
     const layout = () => { if (!standalone) { const next = window.AppChrome.resolve('financials', clean(read().financeView), context); if (next !== view) apply(read()); else drawHead(); } };
     window.addEventListener('fm:app-placements:updated', layout); window.addEventListener('fm:app-subviews:updated', layout);
-    const release = standalone ? null : window.Portal?.assistantContext?.set?.('financials', () => ({ subtab:view, ...screen?.context() }));
+    const release = standalone ? null : window.Portal?.assistantContext?.set?.('financials', () => ({ subtab:view, ...(scope.branch_id ? { branch_id:scope.branch_id } : {}), ...screen?.context() }));
     // Mounted while the address still names another tab: the first screen is drawn all the same.
     const at = standalone ? {} : obj(nav()?.read?.()), first = at.tab && at.tab !== 'financials' ? {} : at;
     apply(first);
     if (isOld(first)) core.travel(nav(), { tab:'financials', ...FORGET, ...Object.fromEntries(KEYS.map((key) => [key, clean(modern(first)[key]) || null])) }, { source:'financials', keys:[...KEYS, ...Object.keys(FORGET)], replace:true });
     // The other places' files once this one is up: the first switch to each is not a blank page.
-    (window.requestIdleCallback || setTimeout)(() => { if (alive) for (const id of ['list', 'jobs', 'overview']) core.view(id).catch(() => {}); });
+    (window.requestIdleCallback || setTimeout)(() => { if (alive) for (const id of ['list', 'jobs', 'overview', 'attention', 'cash']) core.view(id).catch(() => {}); });
     return {
       setActive(value){ active = !!value; tools.pause(!active); screen?.setActive(active); },
       refresh:() => screen?.refresh(),
       update(next){ context = { ...context, ...next }; drawHead(); },
-      destroy(){ alive = false; release?.(); unregister?.(); tools.destroy(); screen?.destroy(); root.removeEventListener('click', onClick); window.removeEventListener('fm:app-placements:updated', layout); window.removeEventListener('fm:app-subviews:updated', layout); root.replaceChildren(); }
+      destroy(){ alive = false; release?.(); unregister?.(); branch.destroy(); tools.destroy(); screen?.destroy(); root.removeEventListener('click', onClick); window.removeEventListener('fm:app-placements:updated', layout); window.removeEventListener('fm:app-subviews:updated', layout); root.replaceChildren(); }
     };
   }
 

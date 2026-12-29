@@ -86,6 +86,16 @@ test('one project\'s profit is of all of it: no period to choose', () => withBro
   await close();
 }));
 
+test('a report is of the branch that is chosen', () => withBrowser(async (browser) => {
+  const { page, errors, close } = await openApp(browser, { app:{ view:'export', scope:'' }, adjust:reports });
+  await page.evaluate(() => { handle.destroy(); const core = FirstMateFinance; window.handle = core.mountView('export', document.querySelector('main'), { orgId:'org', permissions:Portal.currentUser.permissions }, { scope:{ branch_id:'north' }, params:{} }); });
+  await page.locator('[data-report="costs"]').click();
+  await page.waitForFunction(() => /branch_id=north/.test(document.querySelector('[data-file="csv"]')?.href));
+  assert.equal(asked.at(-1).branch_id, 'north');
+  assert.deepEqual(errors, []);
+  await close();
+}));
+
 test('dates of one\'s own, and what was chosen is still chosen', () => withBrowser(async (browser) => {
   const { page, errors, close } = await openApp(browser, { app:'project', adjust:reports });
   await open(page);

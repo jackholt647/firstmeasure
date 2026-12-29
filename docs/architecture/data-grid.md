@@ -26,7 +26,8 @@ grid.destroy();
   even figures.
 
 `render` and `total` return HTML, so escape names with `FirstMateDataGrid.esc`.
-A column with `value` can be sorted and hidden while empty (`hideEmpty`). A
+A column with `value` can be sorted and hidden while empty (`hideEmpty`). Rows
+the server sorted are kept in its order with `presorted`. A
 value that is not known is left blank or said in words, never 0.
 
 ## Views are data

@@ -35,7 +35,7 @@
   const chosen = new Map();
 
   function mount(host, ctx){
-    const project = clean(ctx.scope.project_id), of = ctx.params.of, data = ctx.data, summaryName = core.queryName('summary', { project_id:project });
+    const project = clean(ctx.scope.project_id), branch = clean(ctx.scope.branch_id), where = { project_id:project, branch_id:project ? '' : branch }, of = ctx.params.of, data = ctx.data, summaryName = core.queryName('summary', { project_id:project });
     let dead = false, stopPage = null;
     host.innerHTML = '<div class="fmf-export" data-pages></div>';
     const pages = ui.slides(host.querySelector('[data-pages]')), first = pages.first;
@@ -69,7 +69,7 @@
         const question = () => ({ ...days(), ...(place.contact ? { contact_id:place.contact.id } : {}) });
         const ready = () => (!needsWho || !!place.contact) && !(place.period === CUSTOM && place.from && place.through && place.from > place.through);
         function ask(){
-          const next = !ready() ? (needsWho && !place.contact ? core.queryName('customers', { q:place.q }) : '') : core.queryName('report', { kind:report.id, project_id:project, ...question() });
+          const next = !ready() ? (needsWho && !place.contact ? core.queryName('customers', { ...where, q:place.q }) : '') : core.queryName('report', { kind:report.id, ...where, ...question() });
           if (next !== name) { name = next; watch.use(name ? [name] : []); }
         }
         function drawTools(){
@@ -111,7 +111,7 @@
           if (dead) return;
           ask(); drawTools();
           foot.hidden = !ready();
-          if (ready()) ui.patch(foot, `${report.id === 'statement' && ctx.can('new.statement') ? `${ui.button({ label:t('send', 'Send'), icon:'fa-paper-plane', attrs:'data-send data-key="send"' })}` : ''}<span class="fms-gap"></span>${file(api().reportUrl(ctx.orgId, report.id, 'csv', { project_id:project, ...question() }), 'csv', 'CSV', t('download_csv', 'Download as CSV'))}${file(api().reportUrl(ctx.orgId, report.id, 'pdf', { project_id:project, ...question() }), 'pdf', 'PDF', t('download_pdf', 'Download as PDF'))}`);
+          if (ready()) ui.patch(foot, `${report.id === 'statement' && ctx.can('new.statement') ? `${ui.button({ label:t('send', 'Send'), icon:'fa-paper-plane', attrs:'data-send data-key="send"' })}` : ''}<span class="fms-gap"></span>${file(api().reportUrl(ctx.orgId, report.id, 'csv', { ...where, ...question() }), 'csv', 'CSV', t('download_csv', 'Download as CSV'))}${file(api().reportUrl(ctx.orgId, report.id, 'pdf', { ...where, ...question() }), 'pdf', 'PDF', t('download_pdf', 'Download as PDF'))}`);
           if (!name) return;
           if (needsWho && !place.contact) { drawWho(); return; }
           const answer = obj(data.get(name)).report, error = data.error(name);
