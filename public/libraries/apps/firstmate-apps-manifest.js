@@ -48,7 +48,7 @@
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-    versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746j'),
+    versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
     versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -130,7 +130,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700b'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261229-gp746b')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261221-gp700b'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261229-gp770')]
     },
     {
       id: 'portal.contacts',
@@ -636,7 +636,7 @@
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746j'),
+        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -658,7 +658,7 @@
       order: 45,
       placement: 'more',
       fullBleed: true,
-      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746j')]
+      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770')]
     },
     {
       id: 'portal.canvassing',

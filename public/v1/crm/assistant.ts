@@ -332,7 +332,7 @@ function tool(name: string, description: string, properties: JsonObject, require
 }
 
 const string = { type: "string" };
-const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups (to-dos and calls to make), appointments, projects (every project at any stage, done ones too) or outreach (no rows; holds scheduled posts and campaigns)." };
+const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups (to-dos and calls to make), appointments, projects (every project at any stage, done ones too) outreach (no rows; holds scheduled posts and campaigns) or assistant (no rows; the view is this assistant, full size, with what it shows beside it; its only layout is assistant)." };
 const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns, overview, assistant_open }. See crm_fields for the format." };
 
 async function viewSummary(run: AgentRun, collection: CrmCollection, definition: ViewDefinition) {

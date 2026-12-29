@@ -48,6 +48,8 @@ the phone agent bar.
   `libraries/pricebook/pricebook-agent.js`): the button opens and folds the conversation on the
   price book's right, and never opens a second assistant beside it. The form builder does too
   (GP-599, [forms](forms.md)): its agent is the page's assistant while a form is open.
+- A host that is the page itself (the CRM's assistant view, GP-770) also passes `focus()`: `dock.focusPage()` takes the
+  person to it at any width, so a phone's assistant button never opens a second one over it.
 - The top bar button (`portal/scripts/topbar.js`, `placeAssistantButton`): docked left it
   sits just right of the app's title, and the other icons stay on the right.
 

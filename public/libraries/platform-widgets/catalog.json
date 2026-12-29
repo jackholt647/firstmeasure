@@ -671,7 +671,8 @@
       "mode": "fill",
       "minWidth": 240,
       "minHeight": 160,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",
@@ -3526,7 +3527,8 @@
       "mode": "fill",
       "minWidth": 320,
       "minHeight": 420,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",
@@ -3596,7 +3598,8 @@
       "mode": "fill",
       "minWidth": 320,
       "minHeight": 420,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",
@@ -3633,7 +3636,8 @@
       "mode": "fill",
       "minWidth": 360,
       "minHeight": 520,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",
@@ -3825,7 +3829,8 @@
       "mode": "fill",
       "minWidth": 360,
       "minHeight": 520,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",
@@ -3881,7 +3886,8 @@
       "mode": "fill",
       "minWidth": 320,
       "minHeight": 480,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",
@@ -3975,7 +3981,8 @@
       "mode": "fill",
       "minWidth": 260,
       "minHeight": 120,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",
@@ -4151,7 +4158,8 @@
       "mode": "fill",
       "minWidth": 260,
       "minHeight": 320,
-      "aspectRatio": null
+      "aspectRatio": null,
+      "room": "wide"
     },
     "configSchema": {
       "type": "object",

@@ -81,7 +81,7 @@ path (`availability.js` with the form's endpoints) and never read these publicat
 
 ## Adding a widget
 
-1. Declare identity, owner, version, configuration, sizing and supported surfaces; expose typed domain data/actions through publication when needed.
+1. Declare identity, owner, version, configuration, sizing (`room: "wide"` for one that needs most of a page, such as an editor or a week grid) and supported surfaces; expose typed domain data/actions through publication when needed.
 2. Register a renderer with `attachRenderer(id, version, render)`. Keep tab navigation and record ownership outside the renderer.
 3. Add a reference to an app's viewer, or mount it directly. Register supported server metadata before exposing a new widget to agents.
 4. Test authorization, configuration, independent mounts, resizing and cleanup. Update publication coverage for new app ownership and run publication tests plus the TypeScript check when contracts change.
