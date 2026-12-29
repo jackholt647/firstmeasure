@@ -374,6 +374,8 @@ export const sendDocumentSchema = createDocumentSnapshotSchema.extend({
   recipients: z.array(recipientSchema).optional(),
   include_pdf: z.boolean().optional(),
   include_portal: z.boolean().optional(),
+  /** The financing line in the email, while the organization has it on: `false` leaves it out of this send. */
+  include_financing: z.boolean().optional(),
   message: z.string().optional()
 }).passthrough();
 

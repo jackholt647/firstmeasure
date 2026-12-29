@@ -26,7 +26,13 @@ const schema = z.object({
     title: line(80),
     intro: z.string().trim().max(600).default(""),
     /** Under the offers: that FirstMate may be paid, and that neither FirstMate nor the company lends. */
-    footer: z.array(line(600)).max(6).default([])
+    footer: z.array(line(600)).max(6).default([]),
+    /** The tick box: what the homeowner agrees the company may be told. Without it nothing is asked and nothing is kept. */
+    consent: line(160).optional(),
+    /** Under it: what the company sees and what it never does. Part of what is agreed to. */
+    consent_note: line(300).optional(),
+    /** While the lender's page opens. `{{provider}}` is the lender's name. */
+    moving: line(80).optional()
   }).strict()
 }).strict();
 export type FinancingPlacement = z.infer<typeof schema>;

@@ -108,7 +108,9 @@ test("on: the page lists active offers with disclosures; placements follow their
   assert.match(page.body, /Not all applicants approved\. Lender Co is not a lender\./);
   assert.match(page.body, /FirstMate may be compensated\./);
   assert.doesNotMatch(page.body, /Hidden Co/);
-  assert.match(page.body, new RegExp(`/v1/financing/${orgId}/go/lender_personal\\?from=portal&amp;ref=project_abc\\.`));
+  // The offer's button posts the page's one form (financing-page.test.ts has the page itself).
+  assert.match(page.body, new RegExp(`<button class="go" type="submit" formaction="/v1/financing/${orgId}/go/lender_personal">`));
+  assert.ok(page.body.includes(`name="p" value="${ref}"`) && page.body.includes('name="placement" value="portal"'));
 });
 
 test("the offer redirect adds org, placement and a verified project only", async () => {

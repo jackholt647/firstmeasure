@@ -109,6 +109,31 @@ test("send dialog previews the email as it will be sent: from the company's addr
   assert.equal(await mail.locator('.fmdx-send-warn').count(),1);
 });
 
+test("send dialog: the financing lines can be left out of this email, only where the company has them on", async t => {
+  const financing = "Financing options for your project: https://fin.test/v1/financing/org\nLender Co (NMLS #1) is not a lender.";
+  const page = await mountSendDialog(t, { ...PREVIEW, financing }, {id:'estimate',title:'Smith roof',output_defs:{}});
+  const box = page.locator('[data-send-financing]'), mail = page.locator('.fmdx-send-mail-body');
+  await box.waitFor({state:'attached'});
+  assert.equal(await box.isChecked(),true);
+  assert.equal(await page.getByRole('checkbox',{name:/Financing options/}).count(),1);
+  // Last in the email, disclosures and all.
+  assert.ok((await mail.textContent() || '').endsWith(financing));
+  await box.uncheck();
+  assert.doesNotMatch(await mail.textContent() || '', /Financing|NMLS/);
+  await page.locator('[data-send-go]').click();
+  await page.waitForFunction('window.sent === true');
+  assert.equal(await page.evaluate(()=>(window as any).sentValue.include_financing),false);
+});
+
+test("send dialog: no financing choice where the company has it off", async t => {
+  const page = await mountSendDialog(t, { ...PREVIEW, financing:"" }, {id:'estimate',title:'Smith roof',output_defs:{}});
+  await page.waitForSelector('[data-send-go]');
+  assert.equal(await page.locator('[data-send-financing]').count(),0);
+  await page.locator('[data-send-go]').click();
+  await page.waitForFunction('window.sent === true');
+  assert.equal('include_financing' in await page.evaluate(()=>(window as any).sentValue),false);
+});
+
 test("send dialog offers the company email setup once, before the dialog, where email is not set up", async t => {
   const guides = "window.played=[];window.FirstMateGuides={play:async(id,options)=>{window.played.push([id,options]);return{status:'dismissed'};},experience:()=>null};";
   const page = await mountSendDialog(t, { ...PREVIEW, from:{ name:"Acme Roofing", address:"", kind:"" }, email:{ on:false, can_set_up:true } }, {id:'estimate',title:'Smith roof',output_defs:{}}, guides);
