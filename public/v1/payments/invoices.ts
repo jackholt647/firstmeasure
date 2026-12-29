@@ -21,7 +21,7 @@ import { readDefaultDocumentThemeId } from "../documents/settings.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { takeInvoiceNumber } from "./invoice_numbers.js";
 import { releaseInvoiceCredits } from "./credits.js";
-import { assertRetainageNotReleased, holdRetainage, isRetainage, projectRetainagePercent, retainedByLine, undoRetainage } from "./retainage.js";
+import { assertRetainageNotReleased, companyRetainagePercent, holdRetainage, isRetainage, projectRetainagePercent, retainedByLine, undoRetainage } from "./retainage.js";
 import {
   deriveInvoiceStatus,
   deriveObligationStatus,
@@ -416,8 +416,9 @@ export async function quickInvoiceCandidates(orgId: string, projectId: string) {
  * `options.id` fixes the invoice's id (batch invoicing, docs/architecture/batch-invoicing.md): the write is then
  * create-only, so a second create under the same id fails with `document_exists` instead of billing twice.
  * `options.batch` is kept on the invoice so its batch can be found again.
+ * `options.draft` is the draft this replaces (corrections.ts): it keeps its id, number, batch and who made it.
  */
-export async function createInvoice(orgId: string, projectId: string, input: JsonObject, ctx: PlatformAuthContext, options: { id?: string; batch?: JsonObject } = {}): Promise<JsonObject> {
+export async function createInvoice(orgId: string, projectId: string, input: JsonObject, ctx: PlatformAuthContext, options: { id?: string; batch?: JsonObject; draft?: JsonObject } = {}): Promise<JsonObject> {
   const projectDocument = await readDocument(orgId, "projects", projectId).catch(() => null);
   if (!projectDocument) throw notFound("project_not_found", "Project was not found.");
   const project = asObject(asObject(projectDocument).data);
@@ -445,7 +446,8 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   const now = nowIso();
   const issueDate = isoDate(input.issue_date, now.slice(0, 10));
   const requestedDueDate = isoDate(input.due_date, "");
-  const id = cleanText(options.id) || generatedId();
+  const draft = options.draft;
+  const id = cleanText(draft?.id || options.id) || generatedId();
   const customer = customerFromProject(project);
   const obligationById = new Map(obligations.map((obligation) => [cleanText(obligation.id), obligation]));
   const paymentLine = (obligation: JsonObject) => {
@@ -491,7 +493,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   const totalCents = subtotalCents + taxCents;
   // Held back until the job is accepted (retainage.ts); never on the tax, nor on a payment already paid or itself held back.
   const requestedRetainage = Number(input.retainage_percent);
-  const retainagePercent = Number.isFinite(requestedRetainage) && input.retainage_percent !== null ? Math.min(99, Math.max(0, requestedRetainage)) : projectRetainagePercent(project);
+  const retainagePercent = Number.isFinite(requestedRetainage) && input.retainage_percent !== null ? Math.min(99, Math.max(0, requestedRetainage)) : projectRetainagePercent(project, await companyRetainagePercent(orgId, branchId));
   const holdable = lineItems.filter((line) => line.type === "manual" || (() => {
     const obligation = asObject(obligationById.get(cleanText(asObject(line).obligation_id)));
     return !isRetainage(obligation) && obligationOpenCents(obligation) > 0;
@@ -505,7 +507,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   const data = {
     schema_version: PAYMENT_INVOICE_SCHEMA_VERSION,
     id,
-    invoice_number: await takeInvoiceNumber(orgId, branchId) || invoiceNumber(id, issueDate),
+    invoice_number: cleanText(draft?.invoice_number) || await takeInvoiceNumber(orgId, branchId) || invoiceNumber(id, issueDate),
     organization_id: orgId,
     branch_id: branchId,
     project_id: projectId,
@@ -536,17 +538,21 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
     notes: input.notes === undefined ? paymentSettings.note : cleanText(input.notes),
     email_deliveries: [],
     ...(options.batch ? { batch: options.batch } : {}),
-    created_by_user_id: ctx.userId,
+    ...(draft?.batch ? { batch: draft.batch } : {}),
+    ...(draft?.production_hold ? { production_hold: draft.production_hold } : {}),
+    created_by_user_id: cleanText(draft?.created_by_user_id) || ctx.userId,
     updated_by_user_id: ctx.userId,
-    created_at: now,
+    created_at: cleanText(draft?.created_at) || now,
     updated_at: now
   };
   const document = await upsertDocument(orgId, PAYMENT_INVOICE_COLLECTION, {
     id,
+    ...(draft ? { expected_revision: Number(draft.revision) } : {}),
     data,
     metadata: { kind: "payment_invoice", project_id: projectId, status: "draft", invoice_number: data.invoice_number }
   }, { replace: true, ...(options.id ? { createOnly: true } : {}) });
-  await recordPaymentEvent(orgId, "invoice.created", { project_id: projectId, invoice_id: id, amount_cents: totalCents }, ctx);
+  await recordPaymentEvent(orgId, draft ? "invoice.updated" : "invoice.created", { project_id: projectId, invoice_id: id, amount_cents: totalCents }, ctx);
+  if (draft) return liveInvoiceView(orgId, documentView(document));
   await emitWorkEvent({
     organization_id: orgId,
     branch_id: branchId,

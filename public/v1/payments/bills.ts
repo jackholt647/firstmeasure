@@ -3,11 +3,11 @@ import { z } from "zod";
 
 import { createOrganizationConnection, listOrganizationConnections } from "../connections/storage.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { badRequest, conflict, notFound } from "../platform/errors.js";
-import { isRevisionConflict, withProjectDocumentLock } from "../platform/project_document_mutation.js";
+import { badRequest, notFound } from "../platform/errors.js";
+import { withProjectDocumentLock } from "../platform/project_document_mutation.js";
 import { listDocuments, readDocument, readMediaFile, storeMediaUpload, upsertDocument, type JsonObject } from "../platform/storage.js";
-import { readExpenseCategories } from "./expenses.js";
-import { cents, day, list, object, text, view } from "./project_money.js";
+import { assertExpenseTargetKeys, readExpenseCategories } from "./expenses.js";
+import { cents, changeRecord, day, list, object, text, view } from "./project_money.js";
 import { organizationCalendar } from "./receivable_lines.js";
 import {
   createDisbursement, createPayable, listPayables, patchProjectFinancialRefs, PAYMENT_DISBURSEMENT_COLLECTION, PAYMENT_PAYABLE_COLLECTION,
@@ -26,13 +26,14 @@ const ATTACHMENT_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", 
 const id = z.string().trim().min(1).max(200);
 const date = z.string().trim().max(40);
 const amount = z.number().int().min(1).max(1_000_000_000);
-const vendor = z.object({ id: id.optional(), name: z.string().trim().max(200).optional() }).strict();
+export const vendorSchema = z.object({ id: id.optional(), name: z.string().trim().max(200).optional() }).strict();
+export const targetKeys = z.array(z.string().trim().min(1).max(400)).max(20);
 const fields = {
   bill_number: z.string().trim().max(80).optional(), bill_date: date.optional(), due_date: date.optional(), category: z.string().trim().max(120).optional(),
   memo: z.string().trim().max(4000).optional(), project_id: z.string().trim().max(200).optional()
 };
-export const createBillSchema = z.object({ vendor, amount_cents: amount, ...fields, expense_target_keys: z.array(z.string().trim().min(1).max(400)).max(20).optional(), request_id: id.optional() }).strict();
-export const updateBillSchema = z.object({ vendor: vendor.optional(), amount_cents: amount.optional(), ...fields }).strict();
+export const createBillSchema = z.object({ vendor: vendorSchema, amount_cents: amount, ...fields, expense_target_keys: targetKeys.optional(), request_id: id.optional() }).strict();
+export const updateBillSchema = z.object({ vendor: vendorSchema.optional(), amount_cents: amount.optional(), ...fields, expense_target_keys: targetKeys.optional() }).strict();
 export const payBillSchema = z.object({
   amount_cents: amount.optional(), paid_date: date.optional(), method: z.string().trim().max(80).optional(), reference: z.string().trim().max(120).optional(),
   notes: z.string().trim().max(1000).optional(), request_id: id.optional()
@@ -113,27 +114,34 @@ export async function createVendor(orgId: string, input: z.infer<typeof createVe
   return { vendor: { id: text(connection.id), name: text(connection.name), email: input.email || "", phone: input.phone || "", roles: ["material_supplier"] }, created: true };
 }
 
-async function vendorFields(orgId: string, input: z.infer<typeof vendor>) {
+export async function vendorFields(orgId: string, input: z.infer<typeof vendorSchema>) {
   const vendors = await listVendors(orgId), wanted = text(input.id), name = text(input.name);
   const known = wanted ? vendors.find((row) => row.id === wanted) : vendors.find((row) => row.name.toLowerCase() === name.toLowerCase());
   if (wanted && !known) throw badRequest("vendor_unknown", "This vendor is not in your suppliers.");
-  if (!known && !name) throw badRequest("vendor_required", "Choose who this bill is from.");
+  if (!known && !name) throw badRequest("vendor_required", "Choose who this is from.");
   const saved = known ? { id: known.id, name: known.name } : { id: "", name };
   return { vendor: saved, payee_ref: { kind: known ? "organization_connection" : "vendor", id: saved.id, name: saved.name }, vendor_ref: saved };
 }
 
-function billDay(value: unknown, label: string) {
+export function costDay(value: unknown, label: string) {
   const result = day(value);
   if (text(value) && !result) throw badRequest("bill_date_invalid", `Choose a valid ${label}.`);
   return result;
 }
 
-async function categoryOf(orgId: string, branchId: string, value: unknown) {
+export async function categoryOf(orgId: string, branchId: string, value: unknown) {
   const wanted = text(value);
   if (!wanted) return "other";
   const known = (await readExpenseCategories(orgId, branchId)).find((row) => row.id === wanted);
   if (!known || ["reimbursement"].includes(known.id)) throw badRequest("bill_category_unknown", "Choose one of your expense categories.");
   return known.id;
+}
+
+/** The lists on the project a cost pays for (a material order, a work order), so it is not counted beside them. */
+export async function costTargets(orgId: string, projectId: string, keys: string[]) {
+  if (!keys.length) return [];
+  if (!projectId) throw badRequest("expense_targets_need_project", "Choose the project this cost belongs to first.");
+  return assertExpenseTargetKeys(orgId, projectId, keys);
 }
 
 export async function billProject(orgId: string, projectId: string) {
@@ -150,12 +158,12 @@ export async function createBill(orgId: string, input: z.infer<typeof createBill
   return billLock(orgId, stableId || "new", async () => {
     if (stableId && await readDocument(orgId, PAYMENT_PAYABLE_COLLECTION, stableId).catch(() => null)) return { bill: await readBill(orgId, stableId), created: false };
     const projectId = text(input.project_id), project = await billProject(orgId, projectId), branchId = text(project.branch_id || ctx.branchId) || "default";
-    const from = await vendorFields(orgId, input.vendor), dueDate = billDay(input.due_date, "due date"), category = await categoryOf(orgId, branchId, input.category);
+    const from = await vendorFields(orgId, input.vendor), dueDate = costDay(input.due_date, "due date"), category = await categoryOf(orgId, branchId, input.category);
     const payable = await createPayable(orgId, {
       ...(stableId ? { id: stableId } : {}), project_id: projectId, branch_id: branchId, kind: category, amount_cents: input.amount_cents, due_at: midnight(dueDate), notes: text(input.memo),
       payee_ref: from.payee_ref, vendor_ref: from.vendor_ref, source: { type: "bill" }, expense_target_keys: input.expense_target_keys || []
     }, ctx, {
-      vendor: from.vendor, bill_number: text(input.bill_number), bill_date: billDay(input.bill_date, "bill date") || (await organizationCalendar(orgId)).today,
+      vendor: from.vendor, bill_number: text(input.bill_number), bill_date: costDay(input.bill_date, "bill date") || (await organizationCalendar(orgId)).today,
       category, memo: text(input.memo), attachments: []
     });
     await patchProjectFinancialRefs(orgId, projectId);
@@ -163,20 +171,8 @@ export async function createBill(orgId: string, input: z.infer<typeof createBill
   });
 }
 
-/** Saves a change to a bill only over the copy it was made from; `change` checks it again when someone saved first. */
-async function changePayable(orgId: string, billId: string, ctx: PlatformAuthContext, change: (payable: JsonObject) => JsonObject) {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const current = await readPayable(orgId, billId), { revision, ...next } = { ...change(current) };
-    try {
-      await upsertDocument(orgId, PAYMENT_PAYABLE_COLLECTION, {
-        id: billId, data: { ...next, updated_by_user_id: ctx.userId, updated_at: new Date().toISOString() }, expected_revision: Number(current.revision),
-        metadata: { kind: "payment_payable", project_id: text(next.project_id), payable_kind: text(next.kind), status: text(next.status) }
-      }, { replace: true });
-      return { before: current, after: next as JsonObject };
-    } catch (error) { if (!isRevisionConflict(error)) throw error; }
-  }
-  throw conflict("bill_changed", "This bill changed while it was being saved. Try again.");
-}
+const changePayable = (orgId: string, billId: string, ctx: PlatformAuthContext, change: (payable: JsonObject) => JsonObject) => changeRecord(orgId, PAYMENT_PAYABLE_COLLECTION, billId,
+  (next) => ({ kind: "payment_payable", project_id: text(next.project_id), payable_kind: text(next.kind), status: text(next.status) }), (payable) => ({ ...change(payable), updated_by_user_id: ctx.userId }));
 
 /** Edits a bill. Once a payment was made its amount and vendor stay; everything else can still be corrected. */
 export async function updateBill(orgId: string, billId: string, input: z.infer<typeof updateBillSchema>, ctx: PlatformAuthContext) {
@@ -185,7 +181,8 @@ export async function updateBill(orgId: string, billId: string, input: z.infer<t
     const project = input.project_id === undefined ? {} as JsonObject : await billProject(orgId, projectId);
     const from = input.vendor ? await vendorFields(orgId, input.vendor) : null;
     const category = input.category === undefined ? null : await categoryOf(orgId, text(project.branch_id || first.branch_id) || "default", input.category);
-    const billDate = input.bill_date === undefined ? null : billDay(input.bill_date, "bill date"), dueDate = input.due_date === undefined ? null : billDay(input.due_date, "due date");
+    const billDate = input.bill_date === undefined ? null : costDay(input.bill_date, "bill date"), dueDate = input.due_date === undefined ? null : costDay(input.due_date, "due date");
+    const targets = input.expense_target_keys === undefined ? null : await costTargets(orgId, projectId, input.expense_target_keys);
     const { before, after } = await changePayable(orgId, billId, ctx, (payable) => {
       if (text(payable.status) === "void") throw badRequest("bill_void", "This bill is void.");
       if (madeBy(payable)) throw badRequest("bill_made_elsewhere", madeBy(payable) === "payroll" ? "This bill comes from a pay run. Change it in Payroll." : "This bill comes from a reimbursement. Change it on the receipt.");
@@ -198,7 +195,8 @@ export async function updateBill(orgId: string, billId: string, input: z.infer<t
         ...(input.bill_number !== undefined ? { bill_number: text(input.bill_number) } : {}), ...(billDate !== null ? { bill_date: billDate } : {}), ...(dueDate !== null ? { due_at: midnight(dueDate) } : {}),
         ...(category !== null ? { category, kind: category } : {}), ...(input.memo !== undefined ? { memo: text(input.memo), notes: text(input.memo) } : {}),
         // The cost lines it was filed under belong to the project it leaves.
-        ...(moved ? { project_id: projectId, expense_target_keys: [], ...(projectId ? { branch_id: text(project.branch_id) || "default" } : {}) } : {})
+        ...(moved ? { project_id: projectId, expense_target_keys: [], ...(projectId ? { branch_id: text(project.branch_id) || "default" } : {}) } : {}),
+        ...(targets ? { expense_target_keys: targets } : {})
       };
     });
     await recordPaymentEvent(orgId, "payment_payable.updated", { project_id: text(after.project_id), payable_id: billId, fields: Object.keys(input), amount_cents: cents(after.amount_cents) }, ctx);
@@ -217,7 +215,7 @@ export async function payBill(orgId: string, billId: string, input: z.infer<type
     if (open <= 0) throw badRequest("bill_paid", "This bill is already paid.");
     const amountCents = input.amount_cents ?? open;
     if (amountCents > open) throw badRequest("bill_payment_exceeds_open", "This is more than what is still owed on the bill.", { open_cents: open });
-    const paidDate = billDay(input.paid_date, "payment date"), method = text(input.method);
+    const paidDate = costDay(input.paid_date, "payment date"), method = text(input.method);
     const { disbursement } = await createDisbursement(orgId, {
       ...(paymentId ? { id: paymentId } : {}), project_id: text(payable.project_id), branch_id: text(payable.branch_id), kind: "bill_payment", payable_ids: [billId], amount_cents: amountCents,
       ...(paidDate ? { paid_at: midnight(paidDate) } : {}), method: { ...(method ? { type: method, label: method } : {}), ...(text(input.reference) ? { reference: text(input.reference) } : {}) }, notes: text(input.notes)
@@ -247,36 +245,39 @@ export async function voidBill(orgId: string, billId: string, ctx: PlatformAuthC
   });
 }
 
-export async function attachBillFile(orgId: string, billId: string, input: z.infer<typeof billAttachmentSchema>, ctx: PlatformAuthContext) {
-  const contentType = text(input.content_type).toLowerCase().split(";")[0] || "", payable = await readPayable(orgId, billId);
+/** Keeps a file for a bill or an expense; what it returns goes on that record's `attachments`. */
+export async function storeCostFile(orgId: string, record: JsonObject, kind: "bill" | "expense", input: z.infer<typeof billAttachmentSchema>, ctx: PlatformAuthContext) {
+  const contentType = text(input.content_type).toLowerCase().split(";")[0] || "";
   if (!ATTACHMENT_TYPES.has(contentType)) throw badRequest("bill_attachment_type", "Attach a PDF or a photo.");
-  if (list(payable.attachments).length >= MAX_ATTACHMENTS) throw badRequest("bill_attachment_limit", `A bill can have up to ${MAX_ATTACHMENTS} files.`);
+  if (list(record.attachments).length >= MAX_ATTACHMENTS) throw badRequest("bill_attachment_limit", `Up to ${MAX_ATTACHMENTS} files can be attached.`);
   const bytes = Buffer.from(input.data_base64.replace(/^data:[^,]*,/, ""), "base64");
   if (!bytes.length) throw badRequest("bill_attachment_empty", "This file is empty.");
   if (bytes.length > BILL_ATTACHMENT_MAX_BYTES) throw badRequest("bill_attachment_too_large", "A file can be up to 10 MB.");
   const media = object(await storeMediaUpload(orgId, {
     ownerType: "organization", ownerId: orgId, slot: ATTACHMENT_SLOT, scope: "payments", fileName: text(input.file_name).replace(/[\r\n"\\/]+/g, "_"), contentType, bytes,
-    metadata: { document_type: "receipt", source: "bill_attachment", payable_id: billId, ...(text(payable.project_id) ? { project_id: text(payable.project_id) } : {}), uploaded_by_user_id: ctx.userId }
+    metadata: { document_type: "receipt", source: `${kind}_attachment`, [kind === "bill" ? "payable_id" : "expense_id"]: text(record.id), ...(text(record.project_id) ? { project_id: text(record.project_id) } : {}), uploaded_by_user_id: ctx.userId }
   }));
-  const file = { media_id: text(media.id), file_name: text(media.file_name) || text(input.file_name), content_type: text(media.content_type) || contentType, size_bytes: cents(media.size_bytes) || bytes.length, uploaded_at: new Date().toISOString(), uploaded_by_user_id: ctx.userId };
+  return { media_id: text(media.id), file_name: text(media.file_name) || text(input.file_name), content_type: text(media.content_type) || contentType, size_bytes: cents(media.size_bytes) || bytes.length, uploaded_at: new Date().toISOString(), uploaded_by_user_id: ctx.userId };
+}
+
+export function assertAttached(record: JsonObject, mediaId: string) {
+  if (!list(record.attachments).some((file) => text(object(file).media_id) === mediaId)) throw notFound("bill_attachment_not_found", "This file is not attached here.");
+}
+
+export async function attachBillFile(orgId: string, billId: string, input: z.infer<typeof billAttachmentSchema>, ctx: PlatformAuthContext) {
+  const file = await storeCostFile(orgId, await readPayable(orgId, billId), "bill", input, ctx);
   await changePayable(orgId, billId, ctx, (current) => ({ ...current, attachments: [...list(current.attachments), file] }));
   return { file, bill: await readBill(orgId, billId) };
 }
 
-async function attachedFile(orgId: string, billId: string, mediaId: string) {
-  const payable = await readPayable(orgId, billId);
-  if (!list(payable.attachments).some((file) => text(object(file).media_id) === mediaId)) throw notFound("bill_attachment_not_found", "This file is not attached to the bill.");
-  return payable;
-}
-
 export async function readBillAttachment(orgId: string, billId: string, mediaId: string) {
-  await attachedFile(orgId, billId, mediaId);
+  assertAttached(await readPayable(orgId, billId), mediaId);
   return readMediaFile(orgId, mediaId);
 }
 
 /** Takes a file off a bill. The file itself is kept with the organization's media. */
 export async function removeBillAttachment(orgId: string, billId: string, mediaId: string, ctx: PlatformAuthContext) {
-  await attachedFile(orgId, billId, mediaId);
+  assertAttached(await readPayable(orgId, billId), mediaId);
   await changePayable(orgId, billId, ctx, (current) => ({ ...current, attachments: list(current.attachments).filter((file) => text(object(file).media_id) !== mediaId) }));
   return readBill(orgId, billId);
 }

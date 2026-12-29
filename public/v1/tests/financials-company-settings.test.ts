@@ -97,6 +97,9 @@ test("company money settings: read, saved a part at a time, and used by the next
   assert.equal(saved.settings.invoices.default_due_days, 14);
   assert.equal(saved.settings.invoices.note, "Thank you");
   assert.equal(saved.settings.retainage.percent, 10);
+  // Where an invoice reads it.
+  const { companyRetainagePercent } = await import("../payments/retainage.js");
+  assert.equal(await companyRetainagePercent(orgId, "default"), 10);
   assert.deepEqual(saved.settings.receipts, { require_date: true, require_time: false, auto_categorize: true });
   assert.deepEqual(saved.settings.record_payment.required, { check: ["check_number"], cash: ["payer"] });
   assert.equal(saved.settings.categories.find((one: any) => one.id === "labor").label, "Crew");

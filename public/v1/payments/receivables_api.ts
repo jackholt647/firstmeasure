@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { branchScope, canManageBranches } from "../workforce/branch-scope.js";
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
+import { readScheduled, updateInvoice, updateInvoiceSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
 import { readInvoice } from "./invoices.js";
 import { text } from "./project_money.js";
 import {
@@ -11,12 +12,13 @@ import {
 } from "./receivables_access.js";
 import { readReminderSettings, reminderSettingsSchema, remindInvoices, remindInvoicesSchema, saveReminderSettings } from "./reminders.js";
 import { salesTaxReport } from "./sales_tax.js";
+import { readPayment } from "./storage.js";
 import { customerStatement, emailStatement, renderStatementPdf } from "./statements.js";
 import { projectRetainage, releaseRetainage, setProjectRetainage } from "./retainage.js";
 
 /**
  * Routes for what customers owe besides invoices and payments (docs/architecture/payments.md, "Routes"): credits and
- * write-offs, retainage, statements, reminders and sales tax. They share the payments plugin's errors.
+ * write-offs, corrections, retainage, statements, reminders and sales tax. They share the payments plugin's errors.
  */
 export function registerReceivablesApi(app: FastifyInstance, publicBaseUrl: (request: FastifyRequest) => string) {
   const org = "/organizations/:orgId";
@@ -49,6 +51,22 @@ export function registerReceivablesApi(app: FastifyInstance, publicBaseUrl: (req
     const ctx = await person(request, "refund_payments", true), creditId = routeParam(request, "creditId");
     requireBranch(ctx, (await readCredit(ctx.orgId, creditId)).branch_id, "manage");
     return { ok: true, ...(await voidCredit(ctx.orgId, creditId, voidCreditSchema.parse(request.body ?? {}), ctx)) };
+  });
+
+  app.patch(`${org}/invoices/:invoiceId`, async (request) => {
+    const ctx = await person(request, "manage_project_billing", true), invoiceId = routeParam(request, "invoiceId");
+    requireBranch(ctx, (await readInvoice(ctx.orgId, invoiceId)).branch_id, "manage");
+    return { ok: true, invoice: await updateInvoice(ctx.orgId, invoiceId, updateInvoiceSchema.parse(request.body ?? {}), ctx) };
+  });
+  app.patch(`${org}/obligations/:obligationId`, async (request) => {
+    const ctx = await person(request, "manage_project_billing", true), obligationId = routeParam(request, "obligationId");
+    requireBranch(ctx, (await readScheduled(ctx.orgId, obligationId)).branch_id, "manage");
+    return { ok: true, obligation: await updateScheduled(ctx.orgId, obligationId, updateScheduledSchema.parse(request.body ?? {}), ctx) };
+  });
+  app.post(`${org}/payments/:paymentId/void`, async (request) => {
+    const ctx = await person(request, "refund_payments", true), paymentId = routeParam(request, "paymentId");
+    requireBranch(ctx, (await readPayment(ctx.orgId, paymentId)).branch_id, "manage");
+    return { ok: true, ...(await voidRecordedPayment(ctx.orgId, paymentId, voidCreditSchema.parse(request.body ?? {}), ctx)) };
   });
 
   app.get(`${org}/projects/:projectId/retainage`, async (request) => {

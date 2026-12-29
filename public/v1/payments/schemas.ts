@@ -97,15 +97,6 @@ export const clearPaymentSchema = jsonObjectSchema.extend({
   note: z.string().trim().max(1000).optional()
 }).passthrough();
 
-export const reallocatePaymentSchema = jsonObjectSchema.extend({
-  allocations: z.array(jsonObjectSchema.extend({
-    obligation_id: z.string().trim(),
-    amount_cents: z.number().int()
-  }).passthrough()).optional(),
-  allocation_mode: z.string().trim().optional(),
-  metadata: jsonObjectSchema.optional()
-}).passthrough();
-
 export const createPaymentIntentSchema = jsonObjectSchema.extend({
   id: optionalIdSchema,
   direction: paymentDirectionSchema.optional(),

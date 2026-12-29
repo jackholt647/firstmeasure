@@ -25,7 +25,6 @@ import {
   reconciliationSummary,
   recordPaymentEvent,
   readPayment,
-  reallocatePayment,
   refundPayment,
   setPaymentCleared,
   setPaymentUncleared,
@@ -134,6 +133,7 @@ import {
   matchUnmatchedSettlement
 } from "./reconciliation.js";
 import { registerPaymentsAdminApi } from "./admin_api.js";
+import { applyPayment, applyPaymentSchema } from "./corrections.js";
 import { registerReceivablesApi } from "./receivables_api.js";
 import { registerBillsApi } from "./bills_api.js";
 import { registerMoneyOnboardingAttentionSource } from "./onboarding_attention.js";
@@ -162,7 +162,6 @@ import {
   assignReceiptProjectSchema,
   patchSupplementalExpenseSchema,
   refundPaymentSchema,
-  reallocatePaymentSchema,
   clearPaymentSchema,
   setExpenseActualSchema,
   autopayEnrollSchema,
@@ -916,8 +915,8 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/payments/:paymentId/reallocate", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
-    const body = reallocatePaymentSchema.parse(request.body ?? {});
-    const result = await reallocatePayment(orgId, getParam(request.params, "paymentId"), body, ctx);
+    const body = applyPaymentSchema.strip().parse(request.body ?? {});
+    const result = await applyPayment(orgId, getParam(request.params, "paymentId"), body, ctx);
     return { ok: true, ...result };
   });
 

@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import { isAppFlagEnabled } from "../platform/app_flags.js";
@@ -8,10 +8,21 @@ import {
   attachBillFile, BILL_ATTACHMENT_MAX_BYTES, billAttachmentSchema, billProject, createBill, createBillSchema, createVendor, createVendorSchema, listBills, listVendors, payBill,
   payBillSchema, readBill, readBillAttachment, removeBillAttachment, takeBackBillPayment, updateBill, updateBillSchema, voidBill
 } from "./bills.js";
+import { attachExpenseFile, createExpense, createExpenseSchema, readExpense, readExpenseAttachment, removeExpenseAttachment, updateExpense, updateExpenseSchema, voidExpense } from "./expense_records.js";
 import { text } from "./project_money.js";
 import { billsQuery, requireBranch, routeParam, seesBranch } from "./receivables_access.js";
 
-/** Vendor bills and the vendors they come from (docs/architecture/payments.md, "Routes"). */
+const FILE_BODY_LIMIT = Math.ceil(BILL_ATTACHMENT_MAX_BYTES * 4 / 3) + 64 * 1024;
+
+function sendFile(reply: FastifyReply, file: Awaited<ReturnType<typeof readBillAttachment>>) {
+  reply.header("Content-Type", file.contentType || "application/octet-stream");
+  reply.header("Content-Disposition", `inline; filename="${text(file.fileName).replace(/[^A-Za-z0-9._ -]+/g, "_") || "attachment"}"`);
+  reply.header("X-Content-Type-Options", "nosniff");
+  reply.header("Cache-Control", "private, no-store");
+  return reply.send(file.bytes);
+}
+
+/** Vendor bills, the vendors they come from, and expenses (docs/architecture/payments.md, "Routes"). */
 export function registerBillsApi(app: FastifyInstance) {
   const org = "/organizations/:orgId";
   async function person(request: FastifyRequest, permission: "view_financials" | "manage_project_billing") {
@@ -68,21 +79,54 @@ export function registerBillsApi(app: FastifyInstance) {
     const { ctx, billId } = await onBill(request, "manage_project_billing"), { reason } = z.object({ reason: z.string().trim().max(1000).optional() }).strict().parse(request.body ?? {});
     return { ok: true, bill: await takeBackBillPayment(ctx.orgId, billId, routeParam(request, "paymentId"), text(reason), ctx) };
   });
-  app.post(`${org}/bills/:billId/attachments`, { bodyLimit: Math.ceil(BILL_ATTACHMENT_MAX_BYTES * 4 / 3) + 64 * 1024 }, async (request, reply) => {
+  app.post(`${org}/bills/:billId/attachments`, { bodyLimit: FILE_BODY_LIMIT }, async (request, reply) => {
     const { ctx, billId } = await onBill(request, "manage_project_billing"), result = await attachBillFile(ctx.orgId, billId, billAttachmentSchema.parse(request.body ?? {}), ctx);
     reply.code(201);
     return { ok: true, ...result };
   });
   app.get(`${org}/bills/:billId/attachments/:mediaId`, async (request, reply) => {
-    const { ctx, billId } = await onBill(request, "view_financials"), file = await readBillAttachment(ctx.orgId, billId, routeParam(request, "mediaId"));
-    reply.header("Content-Type", file.contentType || "application/octet-stream");
-    reply.header("Content-Disposition", `inline; filename="${text(file.fileName).replace(/[^A-Za-z0-9._ -]+/g, "_") || "attachment"}"`);
-    reply.header("X-Content-Type-Options", "nosniff");
-    reply.header("Cache-Control", "private, no-store");
-    return reply.send(file.bytes);
+    const { ctx, billId } = await onBill(request, "view_financials");
+    return sendFile(reply, await readBillAttachment(ctx.orgId, billId, routeParam(request, "mediaId")));
   });
   app.delete(`${org}/bills/:billId/attachments/:mediaId`, async (request) => {
     const { ctx, billId } = await onBill(request, "manage_project_billing");
     return { ok: true, bill: await removeBillAttachment(ctx.orgId, billId, routeParam(request, "mediaId"), ctx) };
+  });
+
+  /** The person and the expense, when it is in a branch they may see or change. */
+  async function onExpense(request: FastifyRequest, permission: "view_financials" | "manage_project_billing") {
+    const ctx = await person(request, permission), expenseId = routeParam(request, "expenseId"), expense = await readExpense(ctx.orgId, expenseId);
+    requireBranch(ctx, expense.branch_id, permission === "view_financials" ? "view" : "manage");
+    return { ctx, expenseId, expense };
+  }
+  app.post(`${org}/expenses`, async (request, reply) => {
+    const ctx = await person(request, "manage_project_billing"), body = createExpenseSchema.parse(request.body ?? {});
+    if (body.project_id) requireBranch(ctx, (await billProject(ctx.orgId, body.project_id)).branch_id, "manage");
+    const result = await createExpense(ctx.orgId, body, ctx);
+    reply.code(result.created ? 201 : 200);
+    return { ok: true, ...result };
+  });
+  app.get(`${org}/expenses/:expenseId`, async (request) => ({ ok: true, expense: (await onExpense(request, "view_financials")).expense }));
+  app.patch(`${org}/expenses/:expenseId`, async (request) => {
+    const { ctx, expenseId } = await onExpense(request, "manage_project_billing"), body = updateExpenseSchema.parse(request.body ?? {});
+    if (body.project_id) requireBranch(ctx, (await billProject(ctx.orgId, body.project_id)).branch_id, "manage");
+    return { ok: true, expense: await updateExpense(ctx.orgId, expenseId, body, ctx) };
+  });
+  app.post(`${org}/expenses/:expenseId/void`, async (request) => {
+    const { ctx, expenseId } = await onExpense(request, "manage_project_billing");
+    return { ok: true, expense: await voidExpense(ctx.orgId, expenseId, ctx) };
+  });
+  app.post(`${org}/expenses/:expenseId/attachments`, { bodyLimit: FILE_BODY_LIMIT }, async (request, reply) => {
+    const { ctx, expenseId } = await onExpense(request, "manage_project_billing"), result = await attachExpenseFile(ctx.orgId, expenseId, billAttachmentSchema.parse(request.body ?? {}), ctx);
+    reply.code(201);
+    return { ok: true, ...result };
+  });
+  app.get(`${org}/expenses/:expenseId/attachments/:mediaId`, async (request, reply) => {
+    const { ctx, expenseId } = await onExpense(request, "view_financials");
+    return sendFile(reply, await readExpenseAttachment(ctx.orgId, expenseId, routeParam(request, "mediaId")));
+  });
+  app.delete(`${org}/expenses/:expenseId/attachments/:mediaId`, async (request) => {
+    const { ctx, expenseId } = await onExpense(request, "manage_project_billing");
+    return { ok: true, expense: await removeExpenseAttachment(ctx.orgId, expenseId, routeParam(request, "mediaId"), ctx) };
   });
 }
