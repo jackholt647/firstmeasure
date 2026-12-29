@@ -1116,7 +1116,7 @@
     invoice: 'fa-file-invoice-dollar',
     receipt: 'fa-receipt',
     contract: 'fa-file-contract',
-    change_order: 'fa-file-pen',
+    change_order: 'fa-file-signature',
     work_order: 'fa-clipboard-list'
   };
 

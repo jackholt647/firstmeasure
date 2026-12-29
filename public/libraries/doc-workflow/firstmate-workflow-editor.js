@@ -69,7 +69,7 @@
   ];
   const KIND_ICONS = {
     percent: 'fa-percent', measurements: 'fa-ruler-combined', piece_picker: 'fa-puzzle-piece', piece_select: 'fa-layer-group', line_items_review: 'fa-clipboard-list',
-    choice_group: 'fa-table-cells-large', content_blocks: 'fa-newspaper', line_item_editor: 'fa-table-list', payment_schedule: 'fa-calendar-check', review: 'fa-magnifying-glass', generate_document: 'fa-file-circle-plus'
+    choice_group: 'fa-table-cells-large', content_blocks: 'fa-newspaper', line_item_editor: 'fa-table-list', payment_schedule: 'fa-calendar-check', review: 'fa-magnifying-glass', generate_document: 'fa-file-medical'
   };
 
   function ensureStyles() {

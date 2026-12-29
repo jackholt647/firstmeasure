@@ -252,72 +252,72 @@
   function styles(){
     if(document.getElementById('platform-billing-css'))return;
     const style=document.createElement('style');style.id='platform-billing-css';style.textContent=`
-      .pb{color:#182230;font-family:inherit;font-size:13px;line-height:1.5;max-width:1240px;margin:auto}.pb *{box-sizing:border-box;font-family:inherit}.pb h2,.pb h3,.pb h4{margin:0 0 6px}.pb p{margin:4px 0 14px;color:#667085}.pb-head,.pb-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.pb-head{margin-bottom:20px}.pb nav{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0}.pb button{border:1px solid #d0d5dd;border-radius:8px;background:white;color:#344054;padding:9px 13px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.pb button.active,.pb button.primary{background:#182230;color:white;border-color:#182230}.pb button:disabled{opacity:.45;cursor:default}.pb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.pb-card{border:1px solid #e4e7ec;background:#fff;border-radius:12px;padding:20px;margin-bottom:14px}.pb-card strong.total{display:block;font-size:28px;letter-spacing:-.03em}.pb small{color:#667085}.pb-tag{display:inline-block;border-radius:20px;padding:3px 9px;background:#f2f4f7;font-size:11px}.pb-tag.green{background:#ecfdf3;color:#067647}.pb-table{overflow:auto}.pb table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}.pb th{color:#667085;font-weight:600;background:#f9fafb}.pb td,.pb th{padding:12px;border-bottom:1px solid #eaecf0;vertical-align:top}.pb label{display:grid;gap:5px;font-size:12px;color:#475467}.pb input,.pb select,.pb textarea{width:100%;padding:10px;border:1px solid #d0d5dd;border-radius:7px;background:white;color:#182230;font:inherit}.pb input[type=checkbox]{width:auto}.pb-form{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pb-wide{grid-column:1/-1}.pb-rate{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;margin:12px 0;align-items:end}.pb-empty{padding:36px;text-align:center;border:1px dashed #d0d5dd;border-radius:12px;color:#667085}.pb-status{min-height:22px;color:#b42318}.pb-note{padding:12px 16px;border-radius:9px;background:#f8fafc;margin-bottom:14px}.pb dialog{border:1px solid #d0d5dd;border-radius:14px;max-width:600px;width:calc(100% - 24px);padding:24px}.pb dialog::backdrop{background:#10182888}.pb details{margin-top:12px}.pb summary{cursor:pointer;font-weight:600}.pb-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.pb progress{width:100%;accent-color:#344054}@media(max-width:700px){.pb-grid,.pb-form{grid-template-columns:1fr}.pb-rate{grid-template-columns:1fr 1fr}.pb-rate label:first-child{grid-column:1/-1}.pb-card{padding:15px}.pb-head h2{font-size:20px}}
-      .pbx{display:grid;gap:16px;color:#101828;font-size:13px;line-height:1.5}.pbx *{box-sizing:border-box}
-      .pbx-intro h3{margin:0;color:#101828;font-size:20px;font-weight:800;letter-spacing:-.01em}.pbx-intro p{margin:4px 0 0;color:#667085;font-size:13px}
+      .pb{color:var(--fm-text,#182230);font-family:inherit;font-size:13px;line-height:1.5;max-width:1240px;margin:auto}.pb *{box-sizing:border-box;font-family:inherit}.pb h2,.pb h3,.pb h4{margin:0 0 6px}.pb p{margin:4px 0 14px;color:var(--fm-text-3,#667085)}.pb-head,.pb-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.pb-head{margin-bottom:20px}.pb nav{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0}.pb button{border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,white);color:var(--fm-text-2,#344054);padding:9px 13px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}.pb button.active,.pb button.primary{background:#182230;color:white;border-color:#182230}.pb button:disabled{opacity:.45;cursor:default}.pb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.pb-card{border:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff);border-radius:12px;padding:20px;margin-bottom:14px}.pb-card strong.total{display:block;font-size:28px;letter-spacing:-.03em}.pb small{color:var(--fm-text-3,#667085)}.pb-tag{display:inline-block;border-radius:20px;padding:3px 9px;background:var(--fm-surface-3,#f2f4f7);font-size:11px}.pb-tag.green{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}.pb-table{overflow:auto}.pb table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}.pb th{color:var(--fm-text-3,#667085);font-weight:600;background:var(--fm-surface-2,#f9fafb)}.pb td,.pb th{padding:12px;border-bottom:1px solid var(--fm-border,#eaecf0);vertical-align:top}.pb label{display:grid;gap:5px;font-size:12px;color:var(--fm-text-2,#475467)}.pb input,.pb select,.pb textarea{width:100%;padding:10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:7px;background:var(--fm-surface,white);color:var(--fm-text,#182230);font:inherit}.pb input[type=checkbox]{width:auto}.pb-form{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pb-wide{grid-column:1/-1}.pb-rate{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;margin:12px 0;align-items:end}.pb-empty{padding:36px;text-align:center;border:1px dashed var(--fm-border-strong,#d0d5dd);border-radius:12px;color:var(--fm-text-3,#667085)}.pb-status{min-height:22px;color:var(--fm-danger,#b42318)}.pb-note{padding:12px 16px;border-radius:9px;background:var(--fm-surface-2,#f8fafc);margin-bottom:14px}.pb dialog{border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:14px;max-width:600px;width:calc(100% - 24px);padding:24px}.pb dialog::backdrop{background:#10182888}.pb details{margin-top:12px}.pb summary{cursor:pointer;font-weight:600}.pb-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.pb progress{width:100%;accent-color:#344054}@media(max-width:700px){.pb-grid,.pb-form{grid-template-columns:1fr}.pb-rate{grid-template-columns:1fr 1fr}.pb-rate label:first-child{grid-column:1/-1}.pb-card{padding:15px}.pb-head h2{font-size:20px}}
+      .pbx{display:grid;gap:16px;color:var(--fm-text,#101828);font-size:13px;line-height:1.5}.pbx *{box-sizing:border-box}
+      .pbx-intro h3{margin:0;color:var(--fm-text,#101828);font-size:20px;font-weight:800;letter-spacing:-.01em}.pbx-intro p{margin:4px 0 0;color:var(--fm-text-3,#667085);font-size:13px}
       .pbx-plans{display:grid;gap:10px}
-      .pbx-plan{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:14px;border:1.5px solid #e4e7ec;border-radius:14px;background:#fff;padding:16px 18px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
-      .pbx-plan:hover{border-color:#d0d5dd;box-shadow:0 4px 14px rgba(15,23,42,.06)}
+      .pbx-plan{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:start;gap:14px;border:1.5px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);padding:16px 18px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+      .pbx-plan:hover{border-color:var(--fm-border-strong,#d0d5dd);box-shadow:0 4px 14px rgba(15,23,42,.06)}
       .pbx-plan.selected{border-color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.1)}
-      .pbx-plan.current{cursor:default;background:#f8fafc}.pbx-plan:has(>input:disabled):not(.current){cursor:default}
+      .pbx-plan.current{cursor:default;background:var(--fm-surface-2,#f8fafc)}.pbx-plan:has(>input:disabled):not(.current){cursor:default}
       .pbx-plan input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
       .pbx-plan:has(>input:focus-visible){outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:2px}
-      .pbx-radio{display:grid;place-items:center;width:20px;height:20px;margin-top:2px;border:1.5px solid #d0d5dd;border-radius:999px;background:#fff}
+      .pbx-radio{display:grid;place-items:center;width:20px;height:20px;margin-top:2px;border:1.5px solid var(--fm-border-strong,#d0d5dd);border-radius:999px;background:var(--fm-surface,#fff)}
       .pbx-plan.selected .pbx-radio{border-color:var(--primary-readable,var(--primary,#d93025))}
       .pbx-plan.selected .pbx-radio::after{content:"";width:10px;height:10px;border-radius:999px;background:var(--primary-readable,var(--primary,#d93025))}
-      .pbx-plan.current .pbx-radio{border-color:#86efac;background:#dcfce7}
+      .pbx-plan.current .pbx-radio{border-color:var(--fm-success-line,#86efac);background:var(--fm-success-soft,#dcfce7)}
       .pbx-plan-main{display:grid;gap:4px;min-width:0}
-      .pbx-plan-name{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#101828;font-size:15px;font-weight:800}
-      .pbx-plan-desc{color:#667085;font-size:12px;line-height:1.45}
-      .pbx-points{display:grid;gap:3px;margin-top:4px;color:#344054;font-size:12px}
+      .pbx-plan-name{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--fm-text,#101828);font-size:15px;font-weight:800}
+      .pbx-plan-desc{color:var(--fm-text-3,#667085);font-size:12px;line-height:1.45}
+      .pbx-points{display:grid;gap:3px;margin-top:4px;color:var(--fm-text-2,#344054);font-size:12px}
       .pbx-points span,.pbx-included div{display:flex;align-items:baseline;gap:8px}
       .pbx-points i,.pbx-included i{flex:0 0 auto;color:var(--primary-readable,var(--primary,#d93025));font-size:10px}
       .pbx-price{display:grid;justify-items:end;gap:1px;text-align:right;white-space:nowrap}
-      .pbx-price strong{color:#101828;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
-      .pbx-price small{color:#667085;font-size:11px;white-space:normal;max-width:180px}
-      .pbx-badge{display:inline-flex;align-items:center;border-radius:999px;background:#f2f4f7;padding:2px 8px;color:#344054;font-size:10px;font-weight:800;letter-spacing:.02em}
-      .pbx-plan.current .pbx-badge,.pbx-badge.green{background:#ecfdf3;color:#067647}
-      .pbx-included{display:grid;gap:6px;border-radius:12px;background:#f8fafc;border:1px solid #eaecf0;padding:14px 16px;color:#344054;font-size:12px}
-      .pbx-included h4{margin:0 0 2px;color:#101828;font-size:12px;font-weight:800}
-      .pbx-note,.pbx-secure{display:flex;align-items:baseline;gap:9px;color:#667085;font-size:12px}
-      .pbx-note{border-radius:12px;background:#fffaeb;border:1px solid #fedf89;padding:12px 14px;color:#93370d}
-      .pbx-empty{border:1px dashed #d0d5dd;border-radius:14px;padding:32px;text-align:center;color:#667085}
-      .pbx-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:200px;color:#667085;font-size:13px}
-      .pbx-summary{border:1px solid #e4e7ec;border-radius:14px;background:#fff;overflow:hidden}
-      .pbx-summary-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid #eaecf0}
-      .pbx-summary-head>div{display:grid;gap:3px;min-width:0}.pbx-summary-head strong{color:#101828;font-size:15px;font-weight:800}.pbx-summary-head small{color:#667085;font-size:12px;line-height:1.45}
+      .pbx-price strong{color:var(--fm-text,#101828);font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+      .pbx-price small{color:var(--fm-text-3,#667085);font-size:11px;white-space:normal;max-width:180px}
+      .pbx-badge{display:inline-flex;align-items:center;border-radius:999px;background:var(--fm-surface-3,#f2f4f7);padding:2px 8px;color:var(--fm-text-2,#344054);font-size:10px;font-weight:800;letter-spacing:.02em}
+      .pbx-plan.current .pbx-badge,.pbx-badge.green{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}
+      .pbx-included{display:grid;gap:6px;border-radius:12px;background:var(--fm-surface-2,#f8fafc);border:1px solid var(--fm-border,#eaecf0);padding:14px 16px;color:var(--fm-text-2,#344054);font-size:12px}
+      .pbx-included h4{margin:0 0 2px;color:var(--fm-text,#101828);font-size:12px;font-weight:800}
+      .pbx-note,.pbx-secure{display:flex;align-items:baseline;gap:9px;color:var(--fm-text-3,#667085);font-size:12px}
+      .pbx-note{border-radius:12px;background:var(--fm-warning-soft,#fffaeb);border:1px solid var(--fm-warning-line,#fedf89);padding:12px 14px;color:var(--fm-warning,#93370d)}
+      .pbx-empty{border:1px dashed var(--fm-border-strong,#d0d5dd);border-radius:14px;padding:32px;text-align:center;color:var(--fm-text-3,#667085)}
+      .pbx-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:200px;color:var(--fm-text-3,#667085);font-size:13px}
+      .pbx-summary{border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);overflow:hidden}
+      .pbx-summary-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid var(--fm-border,#eaecf0)}
+      .pbx-summary-head>div{display:grid;gap:3px;min-width:0}.pbx-summary-head strong{color:var(--fm-text,#101828);font-size:15px;font-weight:800}.pbx-summary-head small{color:var(--fm-text-3,#667085);font-size:12px;line-height:1.45}
       .pbx-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));font-size:15px}
       .pbx-lines{display:grid;gap:8px;padding:14px 18px}
-      .pbx-line{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#344054;font-size:13px}.pbx-line>span:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.pbx-line>span:last-child{white-space:nowrap}
-      .pbx-line.muted{color:#667085}.pbx-line.total{padding-top:8px;border-top:1px dashed #e4e7ec;color:#101828;font-weight:800}
+      .pbx-line{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--fm-text-2,#344054);font-size:13px}.pbx-line>span:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.pbx-line>span:last-child{white-space:nowrap}
+      .pbx-line.muted{color:var(--fm-text-3,#667085)}.pbx-line.total{padding-top:8px;border-top:1px dashed var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);font-weight:800}
       .pbx-due{display:flex;align-items:center;justify-content:space-between;gap:16px;border-radius:14px;background:rgba(var(--primary-rgb,217,48,37),.06);border:1px solid rgba(var(--primary-rgb,217,48,37),.18);padding:16px 18px}
-      .pbx-due>div{display:grid;gap:3px}.pbx-due h4{margin:0;color:#101828;font-size:14px;font-weight:800}.pbx-due small{color:#667085;font-size:12px;line-height:1.45}
-      .pbx-due strong{color:#101828;font-size:24px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
-      .pbx-fine{margin:0;color:#667085;font-size:12px}
-      .pbx-details{border:1px solid #eaecf0;border-radius:12px;padding:12px 14px;color:#344054;font-size:12px}.pbx-details summary{cursor:pointer;font-weight:800}.pbx-details p{margin:6px 0 0;color:#667085}
-      .pbx-secure i{color:#12b76a}
-      .pbx-status{color:#b42318;font-size:12px;font-weight:700}.pbx-status:empty{display:none}
-      .pbx-pending{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border:1px solid #fedf89;border-radius:14px;background:#fffaeb;padding:14px 16px}
-      .pbx-pending>span:first-child{display:grid;gap:2px;min-width:0}.pbx-pending strong{color:#101828;font-size:14px;font-weight:800}.pbx-pending small{color:#93370d;font-size:12px}
+      .pbx-due>div{display:grid;gap:3px}.pbx-due h4{margin:0;color:var(--fm-text,#101828);font-size:14px;font-weight:800}.pbx-due small{color:var(--fm-text-3,#667085);font-size:12px;line-height:1.45}
+      .pbx-due strong{color:var(--fm-text,#101828);font-size:24px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+      .pbx-fine{margin:0;color:var(--fm-text-3,#667085);font-size:12px}
+      .pbx-details{border:1px solid var(--fm-border,#eaecf0);border-radius:12px;padding:12px 14px;color:var(--fm-text-2,#344054);font-size:12px}.pbx-details summary{cursor:pointer;font-weight:800}.pbx-details p{margin:6px 0 0;color:var(--fm-text-3,#667085)}
+      .pbx-secure i{color:var(--fm-success,#12b76a)}
+      .pbx-status{color:var(--fm-danger,#b42318);font-size:12px;font-weight:700}.pbx-status:empty{display:none}
+      .pbx-pending{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border:1px solid var(--fm-warning-line,#fedf89);border-radius:14px;background:var(--fm-warning-soft,#fffaeb);padding:14px 16px}
+      .pbx-pending>span:first-child{display:grid;gap:2px;min-width:0}.pbx-pending strong{color:var(--fm-text,#101828);font-size:14px;font-weight:800}.pbx-pending small{color:var(--fm-warning,#93370d);font-size:12px}
       .pbx-pending-actions{display:flex;gap:8px;flex-wrap:wrap}.pbx-pending .pbs-btn{flex:0 0 auto;min-height:38px;padding:8px 14px}
       [data-fm-wizard="platform-billing-plans"].fm-wizard-backdrop{align-items:center}
       [data-fm-wizard="platform-billing-plans"] .fm-wizard{box-sizing:border-box;width:min(1000px,100%);height:min(760px,100%)}
       [data-fm-wizard="platform-billing-plans"] .fm-wizard-pane{padding:24px 28px}
       [data-fm-wizard="platform-billing-plans"] .fm-wizard-rail-foot{font-size:11px}
-      .pbs{box-sizing:border-box;width:min(620px,calc(100% - 32px));max-width:none;max-height:min(760px,calc(100% - 32px));margin:auto;padding:0;border:1px solid rgba(15,23,42,.12);border-radius:18px;background:#fff;box-shadow:0 28px 90px rgba(15,23,42,.3);color:#101828;overflow:hidden}
+      .pbs{box-sizing:border-box;width:min(620px,calc(100% - 32px));max-width:none;max-height:min(760px,calc(100% - 32px));margin:auto;padding:0;border:1px solid rgba(15,23,42,.12);border-radius:18px;background:var(--fm-surface,#fff);box-shadow:0 28px 90px rgba(15,23,42,.3);color:var(--fm-text,#101828);overflow:hidden}
       .pbs[open]{display:flex;flex-direction:column}.pbs *{box-sizing:border-box}
       .pbs::backdrop{background:rgba(15,23,42,.46);backdrop-filter:blur(5px)}
       /* The same head as the setup wizard's and a guided setup's: the step as a pill, an X (GP-223). */
       .pbs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;min-height:58px;padding:12px 12px 8px 20px}
       .pbs-badge{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;border-radius:999px;background:rgba(var(--primary-rgb,217,48,37),.08);padding:5px 11px;color:var(--primary,#d93025);font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
       .pbs-badge span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-      .pbs-close{display:inline-grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.9);color:#475467;cursor:pointer;transition:background .15s,color .15s}
-      .pbs-close:hover{background:#f2f4f7;color:#101828}
+      .pbs-close{display:inline-grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:var(--fm-text-2,#475467);cursor:pointer;transition:background .15s,color .15s}
+      .pbs-close:hover{background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text,#101828)}
       .pbs-close:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
       .pbs-close span{font-size:24px;line-height:1;font-weight:400}
       .pbs-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 22px}
-      .pbs-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;padding:12px 18px;border-top:1px solid #eaecf0;background:#fff}
-      .pbs-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 16px;color:#344054;font-size:13px;font-weight:700;cursor:pointer}
+      .pbs-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;padding:12px 18px;border-top:1px solid var(--fm-border,#eaecf0);background:var(--fm-surface,#fff)}
+      .pbs-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);padding:0 16px;color:var(--fm-text-2,#344054);font-size:13px;font-weight:700;cursor:pointer}
       .pbs-btn.primary{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));color:#fff}
       .pbs-btn:disabled{opacity:.5;cursor:default}
       @media(max-width:860px){
@@ -461,47 +461,47 @@
     if(document.getElementById('billing-workspace-css'))return;
     const style=document.createElement('style');style.id='billing-workspace-css';style.textContent=`
       /* Same look as the newer Settings tabs (Notifications): 10px cards, rectangular 34px buttons (GP-224). */
-      .bw{container-type:inline-size;container-name:billing;display:grid;gap:16px;width:100%;min-width:0;color:#182230;font-size:13px;line-height:1.5}.bw *{box-sizing:border-box}.bw h2{font-size:20px;letter-spacing:-.02em;margin:0}.bw h3{font-size:14px;font-weight:700;margin:0}.bw h4{margin:0;font-size:13px;font-weight:600}.bw p{margin:4px 0;color:#667085}.bw small{font-size:12px;color:#667085}
+      .bw{container-type:inline-size;container-name:billing;display:grid;gap:16px;width:100%;min-width:0;color:var(--fm-text,#182230);font-size:13px;line-height:1.5}.bw *{box-sizing:border-box}.bw h2{font-size:20px;letter-spacing:-.02em;margin:0}.bw h3{font-size:14px;font-weight:700;margin:0}.bw h4{margin:0;font-size:13px;font-weight:600}.bw p{margin:4px 0;color:var(--fm-text-3,#667085)}.bw small{font-size:12px;color:var(--fm-text-3,#667085)}
       .bw button,.bw select,.bw input{font:inherit}
-      .bw button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;cursor:pointer;background:#fff;border:1px solid #d0d5dd;border-radius:8px;padding:0 12px;color:#344054;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 1px 2px rgba(16,24,40,.05)}.bw button:hover{background:#f9fafb}.bw button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+      .bw button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;cursor:pointer;background:var(--fm-surface,#fff);border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;padding:0 12px;color:var(--fm-text-2,#344054);font-size:13px;font-weight:600;line-height:1;white-space:nowrap;box-shadow:0 1px 2px rgba(16,24,40,.05)}.bw button:hover{background:var(--fm-surface-2,#f9fafb)}.bw button:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
       .bw button.primary{background:var(--primary-readable,var(--primary,#d93025));color:var(--on-primary,#fff);border-color:transparent}.bw button.primary:hover{filter:brightness(.94)}.bw button:disabled{opacity:.5;cursor:default}
       .bw button.link{height:auto;border:0;padding:2px 0;background:none;box-shadow:none;color:var(--primary-readable,var(--primary,#d93025))}.bw button.link:hover{background:none;text-decoration:underline;text-underline-offset:3px}
       .bw-head,.bw-row{display:flex;justify-content:space-between;align-items:center;gap:16px}.bw-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
       .bw-admin{display:flex;justify-content:flex-end}
       .bw [role=status]:empty{display:none}
-      .bw-summary,.bw-section,.bw-statement{border:1px solid #e4e7ec;border-radius:10px;background:#fff;min-width:0}
+      .bw-summary,.bw-section,.bw-statement{border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);min-width:0}
       .bw-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.bw-summary.bw-platform-only{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .bw-metric{padding:14px 16px;border-left:1px solid #eaecf0;min-width:0}.bw-metric:first-child{border-left:0}
+      .bw-metric{padding:14px 16px;border-left:1px solid var(--fm-border,#eaecf0);min-width:0}.bw-metric:first-child{border-left:0}
       .bw-metric strong{display:block;font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.25;margin:4px 0 2px;font-variant-numeric:tabular-nums}
       .bw-metric .bw-row{align-items:center;flex-wrap:wrap;gap:8px}.bw-metric p{margin:0}
       .bw-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:16px;align-items:start}
       .bw-section{padding:0 16px 14px}
-      .bw-section>.bw-row:first-child,.bw-section>h3:first-child{min-height:52px;margin:0 -16px 12px;padding:8px 16px;border-bottom:1px solid #eaecf0}.bw-section>h3:first-child{display:flex;align-items:center}
+      .bw-section>.bw-row:first-child,.bw-section>h3:first-child{min-height:52px;margin:0 -16px 12px;padding:8px 16px;border-bottom:1px solid var(--fm-border,#eaecf0)}.bw-section>h3:first-child{display:flex;align-items:center}
       .bw-section>p{margin:0 0 8px}
       .bw-aside>div[style]{margin-top:14px!important}.bw-aside h4{margin-top:0}.bw-aside button:not(.link){margin-top:8px}
-      .bw-subscription{padding:12px 0;border-top:1px solid #eaecf0}
+      .bw-subscription{padding:12px 0;border-top:1px solid var(--fm-border,#eaecf0)}
       .bw-subscription .bw-row{align-items:start}.bw-subscription .bw-actions{justify-content:flex-end;margin-top:6px}
       .bw-amount{white-space:nowrap;font-variant-numeric:tabular-nums}
-      .bw-usage{margin-top:8px;padding-top:10px;border-top:1px solid #eaecf0}
-      .bw-usage summary{font-weight:600;cursor:pointer;color:#475467;font-size:12px}
-      .bw-usage .bw-row{padding:8px 0;border-bottom:1px solid #f2f4f7}
+      .bw-usage{margin-top:8px;padding-top:10px;border-top:1px solid var(--fm-border,#eaecf0)}
+      .bw-usage summary{font-weight:600;cursor:pointer;color:var(--fm-text-2,#475467);font-size:12px}
+      .bw-usage .bw-row{padding:8px 0;border-bottom:1px solid var(--fm-border,#f2f4f7)}
       .bw-statement{padding:0 16px 14px}
-      .bw-statement-head{display:flex;justify-content:space-between;gap:12px 18px;align-items:center;flex-wrap:wrap;margin:0 -16px;padding:10px 16px;border-bottom:1px solid #eaecf0}.bw-statement-head p{margin:0}
-      .bw select,.bw input[type=month]{height:34px;border:1px solid #d0d5dd;border-radius:8px;background:white;padding:0 10px;color:#344054;font-size:13px;min-width:0}
+      .bw-statement-head{display:flex;justify-content:space-between;gap:12px 18px;align-items:center;flex-wrap:wrap;margin:0 -16px;padding:10px 16px;border-bottom:1px solid var(--fm-border,#eaecf0)}.bw-statement-head p{margin:0}
+      .bw select,.bw input[type=month]{height:34px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,white);padding:0 10px;color:var(--fm-text-2,#344054);font-size:13px;min-width:0}
       .bw-statement-head [data-prev],.bw-statement-head [data-next]{width:34px;padding:0;font-size:16px}
-      .bw-stats{display:flex;gap:32px;flex-wrap:wrap;margin:14px 0;background:#f9fafb;border:1px solid #f2f4f7;border-radius:8px;padding:10px 14px}
+      .bw-stats{display:flex;gap:32px;flex-wrap:wrap;margin:14px 0;background:var(--fm-surface-2,#f9fafb);border:1px solid var(--fm-border,#f2f4f7);border-radius:8px;padding:10px 14px}
       .bw-stats strong{display:block;font-size:16px;font-variant-numeric:tabular-nums}
       .bw-table{width:100%;overflow:auto}
       .bw table{width:100%;border-collapse:collapse;text-align:left;font-size:12px}
-      .bw th{font-weight:600;color:#667085;background:#f9fafb;white-space:nowrap}
-      .bw td,.bw th{padding:10px;border-bottom:1px solid #eaecf0;vertical-align:top}
+      .bw th{font-weight:600;color:var(--fm-text-3,#667085);background:var(--fm-surface-2,#f9fafb);white-space:nowrap}
+      .bw td,.bw th{padding:10px;border-bottom:1px solid var(--fm-border,#eaecf0);vertical-align:top}
       .bw td:last-child,.bw th:last-child{text-align:right}.bw td[colspan]{text-align:left}
       .bw td small{display:block;max-width:440px;overflow-wrap:anywhere}
-      .bw-tag{font-size:11px;text-transform:capitalize;color:#475467}
-      .bw-empty{padding:16px 0;color:#667085}
-      .bw-error{color:#b42318;margin:0}
-      .bw-notice{padding:10px 0;border-top:1px solid #eaecf0}
-      .bw dialog{border:1px solid #d0d5dd;border-radius:10px;padding:20px;width:min(680px,calc(100% - 24px));max-height:90vh;overflow:auto;color:#182230}
+      .bw-tag{font-size:11px;text-transform:capitalize;color:var(--fm-text-2,#475467)}
+      .bw-empty{padding:16px 0;color:var(--fm-text-3,#667085)}
+      .bw-error{color:var(--fm-danger,#b42318);margin:0}
+      .bw-notice{padding:10px 0;border-top:1px solid var(--fm-border,#eaecf0)}
+      .bw dialog{border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;padding:20px;width:min(680px,calc(100% - 24px));max-height:90vh;overflow:auto;color:var(--fm-text,#182230)}
       .bw dialog::backdrop{background:#10182888}
       .bw dialog .bw-head{margin-bottom:16px}
       .bw dialog .bl-card{border:0;box-shadow:none;border-radius:0;padding:0;margin:0;background:none}
@@ -512,7 +512,7 @@
       .bw dialog .bl-toggleLine{background:none}
       .bw [hidden]{display:none!important}
       @media(max-width:1050px){.bw-main{grid-template-columns:minmax(0,1.5fr) minmax(220px,1fr)}.bw-metric strong{font-size:20px}}
-      @container billing (max-width:650px){.bw-summary,.bw-summary.bw-platform-only{grid-template-columns:1fr}.bw-metric{border-left:0;border-top:1px solid #eaecf0}.bw-metric:first-child{border-top:0}.bw-main{grid-template-columns:1fr}.bw-stats{gap:16px}.bw-actions{gap:6px}.bw td,.bw th{padding:10px 8px}.bw table{min-width:620px}.bw dialog{padding:16px}.bw-statement-head>.bw-actions{width:100%}.bw-statement-head input{flex:1}.bw-subscription .bw-row{flex-wrap:wrap}}
+      @container billing (max-width:650px){.bw-summary,.bw-summary.bw-platform-only{grid-template-columns:1fr}.bw-metric{border-left:0;border-top:1px solid var(--fm-border,#eaecf0)}.bw-metric:first-child{border-top:0}.bw-main{grid-template-columns:1fr}.bw-stats{gap:16px}.bw-actions{gap:6px}.bw td,.bw th{padding:10px 8px}.bw table{min-width:620px}.bw dialog{padding:16px}.bw-statement-head>.bw-actions{width:100%}.bw-statement-head input{flex:1}.bw-subscription .bw-row{flex-wrap:wrap}}
     `;document.head.appendChild(style);
   }
   async function mountWorkspace(host,options={}){
