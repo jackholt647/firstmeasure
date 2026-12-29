@@ -61,7 +61,7 @@ const PAGE = (options) => `<!doctype html><html><head><meta charset="utf-8"><met
     folders: { list: async () => ({ folders: [{ id: 'docfld_marketing', key: 'marketing', label: 'Marketing', system: true }] }) }, tags: { list: async () => ({ tags: [] }) }
   };
   window.FirstMateEmbeddableApps = { registerApp: (app) => { window.studioApp = app; }, need: async (name) => window[name] };
-  window.AssistantAPI = { context: async () => ({ main_thread: null, threads: [], agents: [], dashboard: [] }), thread: async () => ({ thread: ${JSON.stringify(THREAD)}, messages: ${JSON.stringify(MESSAGES)} }), send: async () => ({ assistant_message: ${JSON.stringify(MESSAGES[0])}, thread: ${JSON.stringify(THREAD)} }) };
+  window.AssistantAPI = { context: async () => ({ main_thread: null, threads: [], agents: [], dashboard: [] }), thread: async () => ({ thread: ${JSON.stringify(THREAD)}, messages: ${JSON.stringify(MESSAGES)} }), send: async (...sent) => (window.__sent = JSON.stringify(sent), { assistant_message: ${JSON.stringify(MESSAGES[0])}, thread: ${JSON.stringify(THREAD)} }) };
   window.FirstMateWidgets = { registerDocumentWidget(){}, ready: Promise.resolve(), describe: async () => ({}), attachRenderer(){}, mount(){} };
   window.__agent = ${options.agent !== false};
 </script>${SCRIPTS.map((file) => `<script src="/libraries/${file}"></script>`).join('')}</head><body><div id="studio"></div></body></html>`;
@@ -149,6 +149,26 @@ test('the agent, the floating document, the toolbar, the one menu and the templa
     await page.waitForTimeout(500);
     assert.equal(await page.locator('.fmde-open-panel-btn').isVisible(), false);
     await shot('preview');
+  });
+});
+
+test('what is selected goes with what is said, so "make this bigger" is about it', async () => {
+  await withStudio({}, async (page) => {
+    await page.locator('.fma-ws-chat').waitFor();
+    const text = page.locator('.fmde-stage .fmdoc-text[data-node-id]:not([data-node-id^=fmde_doc_])').first(), id = await text.getAttribute('data-node-id'), words = (await text.innerText()).replace(/\s+/g, ' ').trim();
+    const say = async (message) => {
+      await page.evaluate(() => { window.__sent = null; });
+      const composer = page.locator('.fma-ws-chat textarea, .fma-ws-chat [contenteditable=true]').first();
+      await composer.click(); await composer.fill(message); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => window.__sent);
+      return page.evaluate(() => window.__sent);
+    };
+    assert.doesNotMatch(await say('hello'), /selected_id/, 'nothing is selected yet');
+    await text.click();
+    const sent = await say('make this bigger');
+    assert.match(sent, new RegExp(`"selected_id":"${id}`));
+    assert.match(sent, /"selected_kind":"text"/);
+    assert.ok(sent.includes(`"selected_name":${JSON.stringify(words.slice(0, 80)).slice(0, -1)}`), `${words}: ${sent.slice(0, 900)}`);
   });
 });
 

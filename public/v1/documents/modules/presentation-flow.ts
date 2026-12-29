@@ -196,8 +196,8 @@ A slide has a fixed size and its elements are placed on it: put new text with in
     return saved(run, ctx, open, layout, slides, "Edited a presentation.", created.length ? { new_ids: created } : {});
   }),
   tool("presentation_slides", `Add, copy, move, remove or set up slides, all in one call, in order. changes, each with do:
-- add { after?, name?, background? }: an empty slide (its id is in new_slides; fill it with presentation_edit). To match the others, copy a slide and change its words instead.
-- copy { slide, after?, name? }
+- copy { slide, after?, name? }: how a new slide is made when the others have a look of their own (a band, a logo, a background): copy the one closest to it and change its words with presentation_edit. Its id is in new_slides.
+- add { after?, name?, background? }: an empty slide with none of that; text you put on it takes the size and place it has on the other slides.
 - move { slide, after | first: true }
 - remove { slide }
 - set { slide, name?, notes?, background?, transition? (${TRANSITIONS.join(", ")}), direction? (${DIRECTIONS.join(", ")}), duration_ms?, steps? }: steps replaces them all: [{ name?, auto?, actions: [{ node, effect, direction?, duration_ms?, delay_ms? }] }], one click each, in order. effect: ${EFFECTS.join(", ")}. morph moves elements with the same name from the slide before.`, {

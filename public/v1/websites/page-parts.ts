@@ -48,6 +48,23 @@ function sectionAt(definition: JsonObject, id: string) {
   return at;
 }
 
+/** What was put straight on the page, beside its sections, gets a section of its own, as the editor's own items do: on its
+ * own it would touch the page's edges. */
+export function inSections(definition: JsonObject, ids: string[]) {
+  const added = new Set(ids);
+  definition.root = { ...rootOf(definition), children: sectionsOf(definition).map((node) => {
+    if (!added.has(cleanText(node.id)) || cleanText(node.type) === "frame") return node;
+    const widget = cleanText(node.type) === "widget", section = FMDocModel.createNode("frame", { name: cleanText(node.name) || "Section" }) as JsonObject;
+    section.frame = { x: 0, y: 0, w: 720, h: "auto", rotation: 0, z: 0, layout: "flow", constraints: { h: "left", v: "top" } };
+    section.props = { background: null, clip: false, flow: { direction: "column", gap: 12, padding: [32, 40, 32, 40], align: "stretch", wrap: false }, overflow: "visible" };
+    // As wide as the section: a height given to an item stays.
+    if (widget || cleanText(asObject(node.frame).layout) !== "flow") node.frame = { ...asObject(node.frame), x: 0, y: 0, w: 0, layout: "flow" };
+    node.anchor = "flow";
+    section.children = [node];
+    return section;
+  }) };
+}
+
 /** Puts a section on the page: before or after the section named (or the one that node is in), else at its end. */
 export function placeSection(definition: JsonObject, section: JsonObject, where: { before?: unknown; after?: unknown } = {}) {
   const root = rootOf(definition), sections = sectionsOf(definition), id = cleanText(where.before) || cleanText(where.after);

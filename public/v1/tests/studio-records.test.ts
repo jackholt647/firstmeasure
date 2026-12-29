@@ -183,7 +183,8 @@ test("pages, forms and messages; deleting for good needs the person's own words"
   const open = { ui_context: { open_message: { channel: "sms", place: "Appointment reminder", text: "Hi {{first_name}}, see you {{appointment_time}}.", values: ["first_name", "appointment_time"], max: 1600 } } };
   const editor = agentRun("shorter", { threadSubjectId: "agentic-flow:message_edit:~me" }, open), write = messageTools.find((entry) => entry.name === "message_write")!;
   assert.equal(write.gate!(editor), true);
-  assert.notEqual(write.gate!(agentRun("x", {}, open)), true);
+  assert.equal(write.gate!(agentRun("x", {}, open)), true, "the page's own assistant writes in it too");
+  assert.notEqual(write.gate!(agentRun("x")), true, "nothing to write in when no message is open");
   assert.equal((await use("message_write", { text: "See you {{appointment_time}}!" }, editor)).ok, true);
   assert.deepEqual(editor.renders.find((render: Json) => render.type === "agentic_widget").set, { message_text: "See you {{appointment_time}}!" });
   assert.match(JSON.stringify(await use("message_write", { text: "Your total is {{total}}" }, editor)), /cannot fill \{\{total\}\}/);

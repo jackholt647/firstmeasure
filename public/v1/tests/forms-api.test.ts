@@ -463,7 +463,8 @@ test("The shared assistant builds, edits, publishes and reports on forms with it
   edited.calculation.pricing.adjustments = [{ id: "vinyl", label: "Vinyl upgrade", percent: 25, when: [{ param: "material", op: "eq", value: "vinyl" }] }];
   const saved: any = await tool("forms_save").execute(run, { form_id: created.form_id, definition: JSON.stringify(edited), summary: "Added a material question with a vinyl upgrade" });
   assert.equal(saved.ok, true, JSON.stringify(saved));
-  assert.equal(run.renders.length, 1, "the preview is presented once per turn");
+  assert.equal(run.renders.filter((render: any) => render.widgets).length, 1, "the preview is presented once per turn");
+  assert.deepEqual(run.renders.find((render: any) => render.type === "reply_options").suggested_replies, ["Undo"], "and what it changed can be undone");
   assert.deepEqual(run.changeLog, ['Created the form "Fence estimate".', "Added a material question with a vinyl upgrade"]);
   const stored = (await client.request("GET", `/v1/forms/organizations/${orgId}/forms/${created.form_id}`)).form;
   assert.equal(stored.definition.steps[0].items.at(-1).param, "material", "the assistant edits the same draft the editor shows");

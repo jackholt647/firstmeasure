@@ -15,7 +15,7 @@ import { pushWidgetRender } from "../flows/agentic.js";
 import { noteChange, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { can, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
-import { phoneVersion, placeSection, READY_PAGES, READY_SECTIONS, readySection, sectionsOf } from "./page-parts.js";
+import { phoneVersion, inSections, placeSection, READY_PAGES, READY_SECTIONS, readySection, sectionsOf } from "./page-parts.js";
 import { webPagePictures } from "./page-picture.js";
 import { FMDocModel } from "./schemas.js";
 import { createSitePage, patchSite, patchSitePage, publishSitePage, saveSitePageDraft } from "./service.js";
@@ -218,6 +218,7 @@ ${LAYOUT_GUIDE}`, summarized({ page: pageProp, changes: pageChanges }), ["change
         if (mobile && change.phone !== "off") { created.push(cleanText(mobile.id)); added.push(mobile); }
       } else created.push(...(await applyLayoutChanges(run.orgId, definition, [change], { widgets })).created);
     }
+    inSections(definition, created);
     const saved = await save(run, found, definition, "Changed the page's layout.");
     return { ...saved, ...(created.length ? { new_ids: created } : {}), ...(added.length ? { new_sections: asArray(outline({ pages: [{ id: "new", role: "page", children: added }] }, definition)[0]?.nodes) } : {}), look: "Look at it with website_page_view and put right what is off before you reply." };
   }),

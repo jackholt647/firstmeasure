@@ -54,6 +54,8 @@ test("the assistant reads a website page, changes its draft and publishes it; th
     const added = await run("website_page_layout", { changes: [{ op: "insert_text", inside: read.root_id, text: "Call us today" }] });
     assert.equal(added.ok, true, JSON.stringify(added));
     assert.equal(added.new_ids.length, 1);
+    const drawn = (await run("website_page_read", {})).sections as any[], own = drawn.find((section) => JSON.stringify(section).includes(added.new_ids[0]));
+    assert.ok(own.type === "frame" && own.id !== added.new_ids[0], "what is put straight on the page gets a section with room around it");
     const paged = await run("website_page_layout", { changes: [{ op: "add_page" }] });
     assert.match(JSON.stringify(paged.errors), /sections/, "paged-document changes are refused on a web page");
 

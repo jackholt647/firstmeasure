@@ -1,3 +1,4 @@
+import { editorUndoReply } from "../../flows/editor-assistant.js";
 import { findPeople } from "../../agents/people.js";
 import { terminologyAssistantTools } from './terminology.js';
 import { connectionTools, connectionInstructions, connectionContext } from '../../integrations/assistant.js';
@@ -861,7 +862,7 @@ registerAgent({
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   // Undo / Redo under a reply that changed a document (GP-373) first: they answer for any conversation.
-  presetReply: async (run, message, previous) => (await documentUndoPresetReply(run, message, previous)) ?? (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
+  presetReply: async (run, message, previous) => (await documentUndoPresetReply(run, message, previous)) ?? (await materialCalculationsPresetReply(run, message, previous)) ?? (await agenticFlowPresetReply(run, message, previous)) ?? editorUndoReply(run, message, previous),
   finishReply: (run, text) => { finishDocumentTurn(run); return agenticFlowFinishReply(run, text); },
   // An agentic flow's taps and finished questions are answered before the prompt is prepared (GP-356).
   presetFirst: agenticFlowPresetFirst,
