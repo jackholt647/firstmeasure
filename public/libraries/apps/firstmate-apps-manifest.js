@@ -31,7 +31,8 @@
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
   const quickbooksMarksBundle = versionedBundle('../platform-widgets/quickbooks-marks.js', '20261227-gp744b');
   // Financials, the company's and a project's (GP-750): what it stands on. Its screens load themselves when they are shown (finance/core.js).
-  const financeRev = '20261229-gp750c';
+  const financeForms = ['payment','invoice','statement','bill','expense','receipt','send','remind','refund','apply','credit','schedule','pay_bill','respond','invoice_many','receipt_many'];
+  const financeRev = '20261229-gp750d';
   const financeBundles = [versionedBundle('../payments-api/payments-api.js', financeRev), versionedBundle('../financials-api/financials-api.js', financeRev), versionedBundle('../app-screens/app-screens.js', financeRev), versionedBundle('finance/core.js', financeRev), versionedBundle('finance/app.js', financeRev)];
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
@@ -1121,12 +1122,12 @@
     canvassing: { door:{ history:'push' }, door_list:{ history:'push' } },
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     // Financials in a project (GP-750). moneyView and receipt are links made before it: read once and rewritten (finance/app.js).
-    money: { financeList:{ history:'push', about:'the list: all, in or out' }, financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:['payment','invoice','statement','bill','expense','receipt'], about:'a form to fill in' }, moneyView:{ history:'replace' }, receipt:{ history:'replace' } },
+    money: { financeList:{ history:'push', about:'the list: all, in or out' }, financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:financeForms, about:'a form to fill in. payment, invoice, statement, bill, expense and receipt make a new record; the others are about the record in financeRecord' }, moneyView:{ history:'replace' }, receipt:{ history:'replace' } },
     documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report'], history:'push' } },
     financials: {
       financeView:{ default:'overview', values:['overview','in','out','jobs'], history:'push', about:'the part of Financials: overview, in is Money in, out is Money out, jobs is profit per project' },
       financeList:{ history:'push', about:'the list in it: open, overdue, to_invoice, payments, payouts, disputes or all in Money in; to_pay, receipts, expenses or all in Money out' },
-      financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:['payment','invoice','statement','bill','expense','receipt'], about:'a form to fill in' },
+      financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:financeForms, about:'a form to fill in. payment, invoice, statement, bill, expense and receipt make a new record; the others are about the record in financeRecord' },
       financialView:{ history:'replace' }, invoice:{ history:'replace' }, receipt:{ history:'replace' }
     },
     docs: { document:{ history:'push' }, documentView:{ default:'tiles', values:['tiles','list'], history:'replace' }, documentFolder:{ history:'push' } },

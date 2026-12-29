@@ -237,9 +237,12 @@ export const createInvoiceSchema = jsonObjectSchema.extend({
   line_items: z.array(jsonObjectSchema.extend({
     type: z.enum(["payment", "manual"]).optional(),
     obligation_id: z.string().trim().max(200).optional(),
-    description: z.string().trim().min(1).max(500),
-    amount_cents: z.number().int().min(1).max(1_000_000_000)
-  }).passthrough()).min(1).max(50).optional(),
+    description: z.string().trim().max(500).optional(),
+    amount_cents: z.number().int().min(1).max(1_000_000_000).optional()
+  }).passthrough()
+    // A payment of the schedule brings its own words and amount.
+    .refine((line) => !!line.obligation_id || (!!line.description && !!line.amount_cents), "A custom item needs a description and an amount_cents; a payment of the schedule only its obligation_id.")
+  ).min(1).max(50).optional(),
   tax_enabled: z.boolean().optional(),
   tax_percent: z.number().min(0).max(100).optional(),
   // "charges": tax only the custom items, as an invoice document does (GP-104); "all" (default): the whole subtotal.

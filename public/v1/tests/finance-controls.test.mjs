@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { publishedActionPermission, publishedDataPermission } from '../platform/publication/permission-bundles.ts';
 
 // Everything a person can do in Financials the assistant can do as well: each control names a published operation.
@@ -25,4 +25,13 @@ test('the widgets of Financials offer published actions only', async () => {
   walk(catalog);
   assert.ok(found.length >= 6);
   for (const widget of found) for (const action of widget.actions) assert.ok(published.has(typeof action === 'string' ? action : action.id), `${widget.id}: ${JSON.stringify(action)}`);
+});
+
+test('every form of Financials has an address', async () => {
+  const manifest = await readFile(new URL('apps/firstmate-apps-manifest.js', libraries), 'utf8');
+  const listed = [...manifest.match(/const financeForms = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(([, name]) => name).sort();
+  const sources = await Promise.all((await readdir(new URL('apps/finance/', libraries))).filter((name) => name.endsWith('.js')).map((name) => readFile(new URL(`apps/finance/${name}`, libraries), 'utf8')));
+  const forms = [...sources.join('\n').matchAll(/defineForm\('([^']+)'/g)].map(([, name]) => name).sort();
+  assert.ok(forms.length > 12);
+  assert.deepEqual(listed, forms, 'a form the address does not take does not open');
 });

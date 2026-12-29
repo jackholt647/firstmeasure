@@ -11,6 +11,7 @@ import { actionExposure } from "./exposure.js";
 import { contentHash, jsonClone, validateJson } from "./validation.js";
 import { publishedActionPermission } from "./permission-bundles.js";
 import { fieldRules, redactFields } from "./sensitive.js";
+import { plainRecordIds, takesNamedRecords } from "./record-ids.js";
 
 export type ActionDefinition = {
   id: string; version: string; implementation: string; domain: string; description: string;
@@ -141,6 +142,7 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
   const def = definitions.get(`${ref.action}@${ref.version || latest.get(ref.action)}`);
   if (!def) throw notFound("action_not_found", "The requested action version is unavailable.");
   if (options.expectedImplementation && options.expectedImplementation !== def.implementation) throw conflict("action_implementation_changed", "The pinned action implementation does not match.");
+  if (takesNamedRecords(def.domain)) { ref = { ...ref, target: plainRecordIds(ref.target) }; input = plainRecordIds(input); }
   await authorizeAction(ctx, ref);
   const clean = jsonClone(input);
   validateJson(def.inputSchema, clean, "action input");
