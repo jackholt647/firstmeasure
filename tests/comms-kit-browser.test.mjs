@@ -248,6 +248,26 @@ test('what is typed belongs to its conversation: leaving, a new message and comi
 
 const many = () => Array.from({ length:30 }, (_, index) => conversation(`m${index}`, 'sms', { name:`Person ${String(index).padStart(2, '0')}`, address:`+1206555${1000 + index}`, messages:[inbound(`Message ${index}`, 10 + index)] }));
 
+test('opened on a view, a late answer to the read before the views were known is not taken as that view\'s list (GP-770)', async () => {
+  const { page, server, errors, close } = await openPage(browser, { conversations:[...talk(), conversation('s1', 'sms', { name:'Sent Only', address:'+12065550111', messages:[outbound('Your invoice', 20)] })] });
+  try {
+    let views; const known = new Promise((resolve) => { views = resolve; });
+    await page.route('**/config-library/read/comms_view', async (route) => { await known; await route.fallback(); });
+    const every = server.hold(/^GET inbox\?(?!.*needs_reply)/);
+    await page.evaluate(async () => {
+      const host = document.createElement('div'); host.style.cssText = 'height:700px;display:grid'; document.body.append(host);
+      window.kit = (await Portal.CommunicationsUI.inbox()).mount(host, { view:'needs_reply' }); window.kit.refresh();
+    });
+    await every.arrived;
+    views();
+    await rows(page).filter({ hasText:'Pat' }).waitFor();
+    every.release();
+    await page.waitForTimeout(400);
+    assert.equal(await rows(page).filter({ hasText:'Sent Only' }).count(), 0);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
 test('a background read that finds nothing new touches nothing', inbox({}, async ({ page }) => {
   await openRow(page, 'Pat');
   await poll(page);
