@@ -36,7 +36,7 @@ button:disabled{opacity:.4;cursor:default}
 <rect width="10" height="10" rx="2"/><rect x="12" width="10" height="10" rx="2" opacity=".6"/>
 <rect y="12" width="10" height="10" rx="2" opacity=".6"/><rect x="12" y="12" width="10" height="10" rx="2"/></svg>FirstMeasure</header>
 <h1>Quad view</h1>
-<p>Choose a project to see the house from the north, south, east and west.</p>
+<p>Open a project to check 45° photography. Switch to 3D tiles where a capture is available.</p>
 <form id="search"><input type="search" aria-label="Project address" placeholder="Search by address" maxlength="180"><button>Search</button></form>
 <details><summary>Open by project ID</summary>
 <form id="direct"><input aria-label="Project ID" placeholder="Project ID" pattern="[a-zA-Z0-9_\\-]+" required maxlength="128"><button>Open</button></form></details>
@@ -85,7 +85,7 @@ async function list(page){
       link.append(label,badge);
       results.append(link);
       fetch(link.href+'?availability=1',{signal}).then(r=>{if(!r.ok) throw Error();return r.json()}).then(data=>{
-        badge.textContent=data.available?'View angles →':'No capture';
+        badge.textContent=data.available?'3D tiles available →':'Try photography →';
         if(data.available) badge.className='ready';
       }).catch(()=>{badge.textContent='Open →'});
     }

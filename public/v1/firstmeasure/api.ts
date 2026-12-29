@@ -11,6 +11,8 @@ import { validateExteriorOrder, isCustomerExteriorId, fullExteriorOffered } from
 import { readMediaFile as readExteriorMediaFile } from "../platform/storage.js";
 
 import { installFullHouseAccess, authorizeFullHouseRequest, isFullHouseId, assertFullHouseNotDeliverable } from './full_house.js';
+import { googleProviderKey } from "../src/config/provider_keys.js";
+import { photoPage } from "./quad_photo.js";
 import { quadPicker } from "./quad_picker.js";
 import { quadBuildingImage, quadBuildingsPage, quadPage, quadImage, quadPins } from "./quad.js";
 import { installFirstMeasureAccess, organizationScope } from './access.js';
@@ -3384,13 +3386,22 @@ export const registerFirstMeasureApi: FastifyPluginAsync = async (app) => {
   });
 
   app.get("/projects/:id/quad", async (request, reply) => {
-    const { image, availability, building } = request.query as { image?: unknown; availability?: string; building?: unknown };
+    const { image, availability, building, source, show } = request.query as Record<string, unknown>;
+    if (source !== undefined && source !== "tiles" && source !== "photo") throw badRequest("invalid_quad_source");
     reply.header("Cache-Control", "private, no-store");
     if (availability === "1" && image === undefined) {
       return { available: await projectGoogle3dCaptureExists(getProjectId(request.params)) };
     }
     // With several pins each building has a quad view of its own: the middle of the property may be a field.
-    const pins = image === undefined || building !== undefined ? quadPins(await readManifest(getProjectId(request.params)).catch(() => null)) : [];
+    // Bare image URLs keep their JPEG contract. Photography is an interactive Maps page.
+    const photography = source === "photo" || (source === undefined && image === undefined);
+    const manifest = photography || image === undefined || building !== undefined
+      ? await readManifest(getProjectId(request.params)) : null;
+    const pins = quadPins(manifest);
+    if (photography) {
+      const key = googleProviderKey("browser_internal") || env.googleBrowserApiKey;
+      return reply.type("text/html; charset=utf-8").send(photoPage(key, manifest, pins, show ?? building, image));
+    }
     if (image === undefined) return reply.type("text/html; charset=utf-8").send(pins.length > 1 ? quadBuildingsPage(pins.length) : quadPage);
     const jpeg = building === undefined ? await quadImage(getProjectId(request.params), image) : await quadBuildingImage(getProjectId(request.params), pins, building, image);
     return reply.type("image/jpeg").send(jpeg);

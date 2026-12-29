@@ -1,3 +1,4 @@
+import { sourceSwitch } from "./quad_photo.js";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { chromium } from "playwright-core";
@@ -199,8 +200,10 @@ export const quadPage = `<!doctype html>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b1013;color:#fff;font:16px system-ui}
-main{height:100vh;height:100dvh;display:grid;place-items:center}
-section{grid-area:1/1;width:min(100vw,133.333dvh);aspect-ratio:4/3;position:relative}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh}
+header{display:flex;justify-content:center;padding:8px}
+main{flex:1;min-height:0;display:grid;place-items:center}
+section{grid-area:1/1;width:min(100vw,calc((100dvh - 112px)*4/3));aspect-ratio:4/3;position:relative}
 img,nav{position:absolute;inset:0;width:100%;height:100%}
 nav{display:grid;grid-template:1fr 1fr/1fr 1fr}
 a{color:#adede5}
@@ -212,6 +215,7 @@ nav a:is(:hover,:focus-visible){outline:3px solid #8aefdf;outline-offset:-4px}
 p{grid-area:1/1;text-align:center;padding:1rem}
 [hidden]{display:none}
 </style>
+<header>${sourceSwitch(false)}</header>
 <main>
 <p role="status">Loading four views…</p>
 <section hidden><img alt="North and south views above east and west views">
@@ -253,7 +257,7 @@ section a:is(:hover,:focus-visible){outline:3px solid #8aefdf;outline-offset:-4p
 p{grid-area:1/1;text-align:center;padding:1rem}
 [hidden]{display:none!important}
 </style>
-<nav aria-label="Buildings"><a href="/v1/firstmeasure/quad">← Projects</a>${Array.from({ length: count }, (_, i) => `<button type="button" data-building="${i + 1}">Building ${i + 1}</button>`).join("")}<button type="button" data-building="">Middle of the property</button></nav>
+<nav aria-label="Buildings"><a href="/v1/firstmeasure/quad">← Projects</a>${sourceSwitch(false)}${Array.from({ length: count }, (_, i) => `<button type="button" data-building="${i + 1}">Building ${i + 1}</button>`).join("")}<button type="button" data-building="">Middle of the property</button></nav>
 <main><p role="status"></p><section hidden>${angles.map(a => `<a data-side="${a.name}" target="_blank"><img alt="Seen from the ${a.name}"></a>`).join("")}</section></main>
 <script>
 const words=document.querySelector('p'), grid=document.querySelector('section'), buttons=[...document.querySelectorAll('button')], made=new Map();
@@ -268,6 +272,9 @@ async function fetchSides(building){
 }
 async function show(building){
   const turn=++asked;
+  document.querySelector('.sources a').href='?source=photo&show='+building;
+  document.querySelector('.sources a:last-child').href='?source=tiles&show='+building;
+  history.replaceState(null,'','?source=tiles&show='+building);
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.building===building)));
   words.hidden=false; grid.hidden=true; words.textContent='Loading four views…';
   try{

@@ -131,9 +131,12 @@ test("quad viewer and image requests require project read access", async () => {
   const page = await inject("GET", quad, { cookie: a.cookie });
   assert.equal(page.statusCode, 200);
   assert.match(page.headers["content-type"], /text\/html/);
+  assert.match(page.body, /Photography/);
+  assert.match((await inject("GET", quad + "?source=tiles", { cookie: a.cookie })).body, /Combined JPEG/);
+  assert.equal((await inject("GET", quad + "?source=bad", { cookie: a.cookie })).statusCode, 400);
   assert.equal((await inject("GET", quad + "?image=all", { cookie: a.cookie })).statusCode, 404);
   assert.equal((await inject("GET", quad + "?image=bad", { cookie: a.cookie })).statusCode, 400);
-  for (const suffix of ["", "?availability=1", "?image=all", "?image=north"]) {
+  for (const suffix of ["", "?source=photo", "?source=tiles", "?availability=1", "?image=all", "?image=north"]) {
     assert.equal((await inject("GET", quad + suffix, { cookie: b.cookie })).statusCode, 404);
   }
 });
