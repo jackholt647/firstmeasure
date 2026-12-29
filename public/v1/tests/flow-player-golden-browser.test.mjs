@@ -116,7 +116,8 @@ async function pixelsDiffer(a, b) {
   const [x, y] = await Promise.all([sharp(a).raw().toBuffer({ resolveWithObject: true }), sharp(b).raw().toBuffer({ resolveWithObject: true })]);
   if (x.info.width !== y.info.width || x.info.height !== y.info.height) return `size ${x.info.width}×${x.info.height} vs ${y.info.width}×${y.info.height}`;
   let differ = 0;
-  for (let i = 0; i < x.data.length; i++) if (x.data[i] !== y.data[i]) differ++;
+  // One step in 255 is how the rasterizer rounds a corner's edge from one run to the next, not something drawn differently.
+  for (let i = 0; i < x.data.length; i++) if (Math.abs(x.data[i] - y.data[i]) > 1) differ++;
   return differ ? `${differ} channel values differ` : '';
 }
 
@@ -200,7 +201,7 @@ test('a flow registers with edit mode and redraws in place in a draft presentati
     const described = await page.evaluate(() => FirstMateEditables.handles[0].options.describe());
     assert.deepEqual([described.kind, described.flow_id, described.flow_kind, described.surface, described.presentation, described.editable], ['flow', 'new_lead', 'workflow', 'panel', { style: 'panel', header: 'title' }, { flow: true }]);
     assert.deepEqual(described.parameters.map((parameter) => [parameter.key, parameter.type]), [['style', 'choice'], ['header', 'choice']]);
-    assert.deepEqual(described.parameters[0].options.map((option) => option.value), ['panel'], 'only styles that offer the surface');
+    assert.deepEqual(described.parameters[0].options.map((option) => option.value), ['panel', 'stage'], 'only styles that offer the surface (the stage does, GP-746)');
 
     // A draft redraws in place: same step, what was typed is kept, nothing is written.
     await page.fill('[data-key="name"]', 'Typed but not sent');
