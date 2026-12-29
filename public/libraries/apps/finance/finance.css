@@ -141,7 +141,7 @@
   .fmf-over-right{height:380px;border-top:1px solid var(--fm-border,#eef0f3)}
   .fmf-over-body.clear>.fmf-over-right{border-top-color:transparent}
 }
-@container fms (max-width:560px){.fmf-figures{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container fms (max-width:560px){.fmf-figures{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))} .fmf-figures>span:last-child:nth-child(3n+2){grid-column:span 2}}
 @container fms (max-width:340px){.fmf-figures .fms-figure>b{font-size:17px}}
 
 /* ---- Needs attention (attention.js) ---- */
