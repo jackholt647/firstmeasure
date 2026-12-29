@@ -215,6 +215,7 @@ export const COLLECTION_RULES: Record<string, CollectionRule> = {
   assistant_editor_undo: { copy: "skip", why: "What the assistant's last change to each record can be undone to; the copy starts without one." },
   notification_devices: { copy: "skip", why: "Push subscriptions of the source's devices." },
   public_links: { copy: "skip", why: WHY.tokens },
+  payment_provider_sync: { copy: "skip", why: "When the merchant account was last compared with the processor; the copy starts its own." },
   ...group({ copy: "skip", why: "Card and bank tokens at the processor, and what charges them." } as CollectionRule, ["payment_saved_methods", "payment_autopay", "payment_checkouts"]),
   ...group({ copy: "skip", why: "Domains bought at the registrar belong to the source." } as CollectionRule, ["domain_quotes", "domain_registrations", "domain_events", "domain_checkouts"]),
   communication_payloads: { copy: "copy", note: "Only in file storage." } as CollectionRule

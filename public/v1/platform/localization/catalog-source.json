@@ -10192,6 +10192,13 @@
     "m_324a23dfd3aab8": "This project has no work items yet. Add work items to the project first."
   },
   "settings": {
+    "m_gp768_bank_none": "Not linked",
+    "m_gp768_bank_checking": "Being checked",
+    "m_gp768_bank_information": "Needs more information",
+    "m_gp768_bank_failed": "Not accepted",
+    "m_gp768_bank_linked": "Linked",
+    "m_gp768_bank_finish": "Finish bank account",
+    "m_gp768_bank_link": "Link bank account",
     "m_a54bc20fe42cea": " Loading your board…",
     "m_089ef20b3b1f8f": " Loading your boards…",
     "m_48aa2f183e023c": {
@@ -18337,6 +18344,7 @@
     "visit_start_trip": "Start trip"
   },
   "payment-intake": {
+    "m_gp768_or_card": "or pay with a card",
     "m_176d224f76f11e": "Visa ending in 4242",
     "m_8ac3a593a96e78": "Bank account ending in 6789",
     "m_377f336f0d4d29": "Take payment",

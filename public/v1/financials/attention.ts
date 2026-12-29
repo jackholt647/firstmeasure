@@ -16,7 +16,7 @@
  *   receipt_review     a receipt read and waiting to be filed
  *   receipt_no_project a receipt filed on no project
  *   quickbooks         a record QuickBooks refused (only for who can fix the connection)
- *   payments_setup     taking payments is not set up, not finished or was declined (the same people)
+ *   payments_setup     taking payments is not set up, not finished or was declined, or the money cannot be paid out until a bank account is linked (`bank_…`; the same people)
  *
  * A kind that could not be read is named in `unavailable` and has no count: not known is never shown as none.
  */
@@ -94,9 +94,9 @@ const READERS: Record<AttentionKind, Reader> = {
   payments_setup: async (_rows, monies, ctx) => {
     // The company's to do, not a project's.
     if (!hasPermission(ctx, "manage_company_settings") || !monies.some((money) => !money.project)) return [];
-    const { state, readiness } = await paymentsSetupState(ctx.orgId);
-    if (["ready", "waiting", "unavailable"].includes(state) || ["take_payment_off", "online_processing_off"].includes(readiness.reason)) return [];
-    return [{ id: "payments_setup", kind: "payments_setup", title: "", number: "", reason: state, count: 1, amount_cents: null, currency: "USD", record_id: "", project: null, party: null, due_date: "", days_late: 0, act: "setup" }];
+    const { state, readiness, bank } = await paymentsSetupState(ctx.orgId);
+    if (!bank && ["ready", "waiting", "unavailable"].includes(state) || ["take_payment_off", "online_processing_off"].includes(readiness.reason)) return [];
+    return [{ id: "payments_setup", kind: "payments_setup", title: "", number: "", reason: bank ? `bank_${bank}` : state, count: 1, amount_cents: null, currency: "USD", record_id: "", project: null, party: null, due_date: "", days_late: 0, act: "setup" }];
   }
 };
 

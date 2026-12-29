@@ -371,6 +371,10 @@ export const env = {
   /** Overrides the Forward browser SDK URL (otherwise it follows the API base). */
   forwardSdkUrl: process.env.FORWARD_SDK_URL ?? "",
   forwardPrivateKey: process.env.FORWARD_PRIVATE_KEY ?? "",
+  // Apple Pay and Google Pay: off until each is registered (docs/architecture/payments.md, "Apple Pay and Google Pay").
+  forwardApplePayDomains: readCsv("FORWARD_APPLE_PAY_DOMAINS").map((domain) => domain.toLowerCase()),
+  forwardGooglePayMerchantId: String(process.env.FORWARD_GOOGLE_PAY_MERCHANT_ID ?? "").trim(),
+  forwardGooglePayDomains: readCsv("FORWARD_GOOGLE_PAY_DOMAINS").map((domain) => domain.toLowerCase()),
   forwardWebhookSecret: process.env.FORWARD_WEBHOOK_SECRET ?? "",
   /**
    * Development only: the Forward sandbox merchant account organizations
