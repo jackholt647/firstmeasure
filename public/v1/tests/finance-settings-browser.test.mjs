@@ -186,3 +186,36 @@ test('what a company does not have is not there, and one part that fails leaves 
   assert.equal(await office.page.locator('[data-finance-act="settings"]').count(), 0);
   await office.close();
 }));
+
+test('FirstMate staff file the answers companies sent; nobody else is shown them', () => withBrowser(async (browser) => {
+  const own = await open(browser);
+  await field(own.page, 'cash.opening_balance_cents').waitFor();
+  assert.equal(await section(own.page, 'filing').isVisible(), false);
+  await own.close();
+  const one = { id:'dsp_9', organization_id:'org_b', organization_name:'Hill Country Roofing', amount_cents:600000, currency:'USD', due_date:'2027-01-08', provider_dispute_id:'fd_7781', response:{ status:'submitted', decision:'contest', category:'not_received', summary:'The roof was finished and signed off.', evidence:{ delivery_proof:'Signed on December 2.' }, attachments:[{ media_id:'m_1', file_name:'signoff.pdf', label:'Completion sign-off' }] } };
+  let waiting = [one, { ...one, id:'dsp_10', organization_name:'Oak & Sons' }];
+  const { page, data, errors, close } = await open(browser, { adjust(d){ d.answers['GET payments:disputes'] = { ok:true, disputes:[], staff:true }; } });
+  await page.route('**/v1/payments/staff/**', (route) => {
+    const asked = route.request(), path = new URL(asked.url()).pathname;
+    if (asked.method() === 'GET') return route.fulfill({ json:{ ok:true, disputes:waiting } });
+    data.calls.push({ key:`POST ${path}`, body:asked.postDataJSON() }); waiting = waiting.filter((row) => !path.includes(`/${row.id}/`));
+    return route.fulfill({ json:{ ok:true } });
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('fm:payments:updated')));
+  const row = (id) => page.locator(`[data-filing="org_b/${id}"]`);
+  await row('dsp_9').locator('[data-step-open]').click();
+  await row('dsp_9').getByText('Signed on December 2.').waitFor();
+  await row('dsp_9').scrollIntoViewIfNeeded();
+  await shoot(page, 'settings-filing');
+  await row('dsp_9').locator('[data-file="filed"]').click();
+  await called(data, 'POST /v1/payments/staff/organizations/org_b/disputes/dsp_9/response', { action:'filed' });
+  await row('dsp_9').waitFor({ state:'detached' });
+  await row('dsp_10').locator('[data-step-open]').click();
+  await row('dsp_10').locator('[data-file="return"]').click();
+  await page.locator('textarea:visible, input[name="note"]:visible').last().fill('Add the signed contract.');
+  await page.getByRole('button', { name:'Send back' }).last().click();
+  await called(data, 'POST /v1/payments/staff/organizations/org_b/disputes/dsp_10/response', { action:'return', note:'Add the signed contract.' });
+  await page.getByText('Nothing to file').waitFor();
+  assert.deepEqual(errors, []);
+  await close();
+}));

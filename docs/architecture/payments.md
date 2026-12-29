@@ -407,16 +407,12 @@ then emails it), `.dispute.respond`, `.credits.list`, `.credit.create`,
 deliberately not one. The company's money settings and the reports are `financials.settings` and `financials.export`
 ([Financials](financials-app.md#reports-and-settings)). Apps cannot give credits, refund or void a payment.
 
-## Settings › Money: Payments, Payouts, Disputes (GP-76)
+## Settings › Money: Payments
 
-Money's sub-tabs are Payments, Payouts, Disputes, Accounts and Manage. Payments
-is our own form in grouped rows (Invoices: sales tax with its rate on one row,
-payment terms; Online payments: refund policy; Payment processing), with the
-explanations in (i) tips. Payouts and Disputes appear when merchant processing
-is on and are the shared widgets in `libraries/payments-widgets/` that
-Financials › Payouts and Financials › Disputes mount too: one implementation,
-two places. Each widget loads its own data and keeps its state across the
-host's re-renders.
+Money's sub-tabs are Payments, Accounts and Manage. Payments is payment
+processing with, under it, Financials' own settings screen
+(`apps/finance/settings.js`, the one behind the gear in Financials). Payouts and
+disputes are lists in Financials › Money in ([Financials](financials-app.md)).
 
 ## Disputes
 
@@ -432,7 +428,8 @@ portal come back only as file ids, so they cannot be shown here.
   linked through the payment to our payment record and its project. Webhooks
   (`v2.dispute.*`) and a pull of every page (`POST …/disputes/sync`, at most
   every 30 s per organization; the widget asks on open) both write it.
-- The company answers in the Disputes widget: fight (a short letter, the
+- The company answers from the dispute in Financials (`respond` in
+  `apps/finance/forms-in.js`): fight (a short letter, the
   evidence fields the card networks ask for by kind of reason, and files) or
   accept, saved as a draft and submitted (`PUT …/disputes/:id/response`,
   `manage_company_settings`). Evidence files are uploaded to the dispute
@@ -440,13 +437,13 @@ portal come back only as file ids, so they cannot be shown here.
   in all), stored in the `dispute_evidence` media slot, readable only by people
   who manage company settings, and served only as downloads.
 - FirstMate staff (platform administrators) see every company's submitted
-  responses under **FirstMate filing** in the same widget
-  (`GET /staff/dispute-responses`), file each one in Forward's portal, then
+  responses under **Dispute answers to file** in Financials' settings, which
+  nobody else is shown (`GET /staff/dispute-responses`), file each one in Forward's portal, then
   mark it filed or send it back with a note
   (`POST /staff/organizations/:org/disputes/:id/response`). A filed response
   can no longer change; Forward's own status then follows by the next pull or
   webhook. Run `npm run test:payments` and
-  `tests/payments-widgets-browser.test.mjs` (with `CHROME_PATH`) for changes here.
+  `tests/finance-settings-browser.test.mjs` (with `CHROME_PATH`) for changes here.
 
 ## A shared sandbox account (demo organizations, development only)
 

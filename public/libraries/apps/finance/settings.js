@@ -38,6 +38,13 @@
     return account ? { status:clean(account.status), on:account.enabled === true, company:clean(account.companyName), at:clean(account.lastSyncAt), error:clean(account.lastError), failed:num(obj(waits).total) } : {};
   });
 
+  /* FirstMate's own people only: the answers to card disputes every company sent, to be filed in the processor's portal, where it has no API. */
+  core.defineResource('set_filing', async ({ orgId }) => {
+    const { staff } = await pay().disputes.list(orgId);
+    if (staff !== true) return { staff:false, waiting:[] };
+    return { staff:true, waiting:arr((await pay().request('/staff/dispute-responses?status=submitted')).disputes) };
+  });
+
   // ---- Parts of the page ---------------------------------------------------------------------------------------
 
   const field = (label, input, { wide = false, id = '' } = {}) => `<label class="fms-field${wide ? ' wide' : ''}"${id ? ` data-key="${esc(id)}"` : ''}><span>${esc(label)}</span>${input}</label>`;
@@ -50,7 +57,7 @@
   function mount(host, ctx){
     const data = ctx.data, orgId = ctx.orgId, project = clean(ctx.scope.project_id), branch = clean(ctx.scope.branch_id || window.__APP?.userBranchId);
     const companyName = core.queryName('set_company', { branch_id:branch });
-    const names = { company:companyName, cash:'set_cash', reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', retainage:core.queryName('set_retainage', { project_id:project }) };
+    const names = { company:companyName, cash:'set_cash', reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', filing:'set_filing', retainage:core.queryName('set_retainage', { project_id:project }) };
     let dead = false, removed = null, undoTimer = 0;
     const read = (source) => data.get(names[source]);
 
@@ -185,6 +192,22 @@
           ${connected ? `<dl class="fmf-facts">${fact(t('company', 'Company'), now.company)}${fact(t('last_sync', 'Last sync'), now.at ? core.dateTimeLabel(now.at) : '')}${now.error ? fact(t('problem', 'Problem'), now.error) : ''}${now.failed ? `<div class="fmf-fact" data-key="failed"><dt>${esc(t('qb_not_sent', 'Not sent'))}</dt><dd><button type="button" class="fmf-link" data-act="failed">${esc(num(now.failed))}</button></dd></div>` : ''}</dl>` : ''}`;
       } }
     };
+    SECTIONS.filing = { title:() => t('dispute_filing', 'Dispute answers to file'), tooltip:() => t('dispute_filing_tip', 'Only FirstMate staff see this'), source:'filing', shown:() => feature('money.merchant_processing'), only:(now) => now.staff === true, html({ waiting }){
+      if (!waiting.length) return `<div class="fmf-set-line">${ui.status({ tone:'ok', label:t('nothing_to_file', 'Nothing to file') })}</div>`;
+      return `<ul class="fmf-steps">${waiting.map((one) => {
+        const answer = obj(one.response), id = `${clean(one.organization_id)}/${clean(one.id)}`, on = opened.has(id), said = [[t('customer_says', 'What the customer says'), clean(answer.category || one.reason).replace(/_/g, ' ')], [t('why_yours', 'Why the charge is right'), answer.summary], ...Object.entries(obj(answer.evidence)).map(([key, text]) => [key.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()), text])];
+        return `<li data-key="${esc(id)}" data-filing="${esc(id)}"><div class="fmf-step"><button type="button" class="fmf-step-open" data-step-open aria-expanded="${on}">${ui.icon('fa-chevron-right')}<span><b>${esc(clean(one.organization_name))}</b><small>${esc([answer.decision === 'accept' ? t('accept_it', 'Accept it') : t('contest', 'Contest it'), money(one.amount_cents, one.currency), clean(one.due_date) ? t('answer_by', 'Answer by {date}', { date:dateLabel(clean(one.due_date).slice(0, 10)) }) : ''].filter(Boolean).join(' \u00b7 '))}</small></span></button></div>
+          <div class="fms-folded${on ? ' open' : ''}"><div class="fmf-step-body"><dl class="fmf-facts">${fact(t('processor_id', 'Processor\u2019s number'), clean(one.provider_dispute_id || one.id))}${said.map(([label, text]) => fact(label, clean(text))).join('')}</dl>
+            ${arr(answer.attachments).map((file) => `<a class="fmf-link" target="_blank" rel="noopener" href="${esc(pay().url(`/staff/organizations/${encodeURIComponent(one.organization_id)}/disputes/${encodeURIComponent(one.id)}/evidence/${encodeURIComponent(file.media_id)}`))}">${ui.icon('fa-paperclip')} ${esc(clean(file.label || file.file_name))}</a>`).join('')}
+            <div class="fmf-set-line">${ui.button({ label:t('mark_filed', 'Mark filed'), icon:'fa-check', tone:'primary', attrs:'data-file="filed"' })}${ui.button({ label:t('send_back', 'Send back'), icon:'fa-reply', attrs:'data-file="return"' })}</div></div></div></li>`;
+      }).join('')}</ul>`;
+    } };
+    async function file(id, action, button){
+      const [company, dispute] = id.split('/'), send = (note = '') => pay().request(`/staff/organizations/${encodeURIComponent(company)}/disputes/${encodeURIComponent(dispute)}/response`, { method:'POST', body:{ action, ...(note ? { note } : {}) } });
+      const done = action === 'filed' ? await ctx.perform(() => send(), { root:button.closest('li') })
+        : await ui.form(button, { title:t('send_back_why', 'What do they need to change?'), submitLabel:t('send_back', 'Send back'), fields:[{ id:'note', label:t('memo', 'Note'), required:true }], submit:({ note }) => send(note) });
+      if (done) void data.reload([names.filing]);
+    }
     const intake = () => { const kit = window.FirstMatePaymentIntake; return arr(kit?.recordKinds).length && arr(kit?.recordFields).length ? kit : null; };
     const shown = Object.entries(SECTIONS).filter(([id, section]) => !arr(ctx.params.hide).includes(id) && (!section.shown || section.shown()));
 
@@ -214,13 +237,14 @@
     }
 
     // ---- Drawing ----
-    host.innerHTML = `<div class="fmf-settings">${shown.map(([id, section]) => `<section data-section="${id}"><header><h3${tip(section.tooltip?.())}>${esc(section.title())}</h3><span class="fmf-said" data-said="${id}" role="status"></span></header><div data-body></div></section>`).join('')}</div>`;
+    host.innerHTML = `<div class="fmf-settings">${shown.map(([id, section]) => `<section data-section="${id}"${section.only ? ' hidden' : ''}><header><h3${tip(section.tooltip?.())}>${esc(section.title())}</h3><span class="fmf-said" data-said="${id}" role="status"></span></header><div data-body></div></section>`).join('')}</div>`;
     const bodyOf = (id) => host.querySelector(`[data-section="${id}"]>[data-body]`);
     function draw(id){
       if (dead) return;
       const section = SECTIONS[id], body = bodyOf(id);
       if (!body) return;
       const now = read(section.source), error = data.error(names[section.source]);
+      if (section.only) { body.closest('section').hidden = !now || !section.only(now); if (!now) return; }
       if (!now && error) { body.innerHTML = `<div class="fmf-set-line fmf-set-failed">${ui.icon('fa-triangle-exclamation')}<span>${esc(error)}</span>${ui.button({ label:t('try_again', 'Try again'), icon:'fa-rotate', attrs:`data-reload="${esc(section.source)}"` })}</div>`; return; }
       if (body.querySelector('.fmf-set-failed')) body.replaceChildren();
       told.clear();
@@ -283,7 +307,8 @@
       if (has('reload')) { bodyOf(button.closest('[data-section]').dataset.section).replaceChildren(); void data.reload([names[button.dataset.reload]]); draw(button.closest('[data-section]')?.dataset.section); }
       else if (has('again')) void flush(button.dataset.again);
       else if (has('need')) { const [kind, id] = button.dataset.need.split('|'), now = arr(value('record', kind, obj(obj(obj(read('company')).record_payment).required)[kind])), next = now.includes(id) ? now.filter((one) => one !== id) : [...now, id]; change('record', kind, next, next); draw('record'); }
-      else if (has('step-open')) { if (opened.has(step)) opened.delete(step); else opened.add(step); draw('reminders'); }
+      else if (has('step-open')) { const id = step || button.closest('[data-filing]').dataset.filing; if (opened.has(id)) opened.delete(id); else opened.add(id); draw(step ? 'reminders' : 'filing'); }
+      else if (has('file')) void file(button.closest('[data-filing]').dataset.filing, button.dataset.file, button);
       else if (has('step-remove')) { if (stepsNow().length === 1) { change('reminders', 'enabled', false, false); } setSteps(stepsNow().filter((one) => one.id !== step)); draw('reminders'); }
       else if (has('step-add')) {
         const list = stepsNow(), last = list.at(-1), id = `step_${Date.now().toString(36)}`;
