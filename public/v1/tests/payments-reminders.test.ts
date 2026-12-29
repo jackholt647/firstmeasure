@@ -69,4 +69,6 @@ test("a reminder goes out once per invoice and step, and never for one that owes
   assert.deepEqual(now.results.map((row: any) => [row.sent, row.reason]), [[true, ""], [false, "paid"], [false, "opted_out"], [false, "not_found"]]);
   const again = await client.request("POST", `${base}/invoices/remind`, { invoice_ids: [late.id], request_id: "now-1" });
   assert.equal(again.results[0].reason, "already_sent");
+  const twice = await client.request("POST", `${base}/invoices/remind`, { invoice_ids: [late.id], request_id: "now-2", skip_reminded_today: true });
+  assert.equal(twice.results[0].reason, "reminded_today", "the assistant does not ask the same customer twice in a day by itself");
 });
