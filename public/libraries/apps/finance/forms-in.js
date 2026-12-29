@@ -812,10 +812,10 @@
     title:() => t('answer_dispute', 'Answer the dispute'), icon:'fa-scale-balanced', action:'record.respond', submitLabel:() => t('submit', 'Submit'),
     mount(host, ctx, params, controls){
       return reading(host, controls, async () => {
-        const record = await recordOf(ctx, params), [answer] = await Promise.all([pay().disputes.get(ctx.orgId, stored(record)), window.FirstMatePaymentsWidgets?.evidence ? null : core.library('payments-widgets/payments-widgets.js')]);
-        return { record, dispute:obj(answer.dispute), widgets:window.FirstMatePaymentsWidgets };
-      }, ({ record, dispute, widgets }) => {
-        const F = fields(), { categories, common, docs } = widgets.evidence, before = obj(dispute.response), typed = { ...obj(before.evidence) };
+        const record = await recordOf(ctx, params), [answer] = await Promise.all([pay().disputes.get(ctx.orgId, stored(record)), core.load('disputes.js')]);
+        return { record, dispute:obj(answer.dispute) };
+      }, ({ record, dispute }) => {
+        const F = fields(), { categories, common, docs, categoryFor } = core.evidence, before = obj(dispute.response), typed = { ...obj(before.evidence) };
         let files = arr(before.attachments).map((one) => ({ ...one })), evidence = null, reopened = false;
         host.innerHTML = `<div class="fmi-about">${ui.mark('fa-scale-balanced')}<span><b>${esc(clean(dispute.reason).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()) || core.recordTitle(record))}</b><small>${esc(record.due_date ? t('answer_by', 'Answer by {date}', { date:dateLabel(record.due_date) }) : '')}</small></span><b class="fms-num">${esc(money(record.amount_cents, record.currency))}</b></div>
           ${clean(before.staff_note) ? `<div class="fmf-warn">${ui.icon('fa-reply')}<span>${esc(before.staff_note)}</span></div>` : ''}
@@ -824,7 +824,7 @@
         foot.insertAdjacentHTML('afterbegin', ui.button({ label:t('save_draft', 'Save draft'), attrs:'data-save' }));
         const sheet = F.sheet(host, { fields:{
           decision:F.choice({ value:clean(before.decision) || 'contest', options:[{ value:'contest', label:t('contest', 'Contest it'), icon:'fa-gavel' }, { value:'accept', label:t('accept_it', 'Accept it'), icon:'fa-hand-holding-dollar' }] }),
-          category:F.select({ label:t('customer_says', 'What the customer says'), value:clean(before.category) || widgets.categoryFor(dispute), options:categories.map((one) => ({ value:one.id, label:one.label() })) }),
+          category:F.select({ label:t('customer_says', 'What the customer says'), value:clean(before.category) || categoryFor(dispute), options:categories.map((one) => ({ value:one.id, label:one.label() })) }),
           summary:F.note({ label:t('why_yours', 'Why the charge is right'), value:before.summary, lines:4 }), files:F.files({ area:controls.panel.el })
         }, onChange(name){ if (name === 'category') drawEvidence(); show(); } });
         const chosen = () => categories.find((one) => one.id === sheet.get('category')) || categories.at(-1);

@@ -185,7 +185,7 @@
       } }
     };
     const intake = () => { const kit = window.FirstMatePaymentIntake; return arr(kit?.recordKinds).length && arr(kit?.recordFields).length ? kit : null; };
-    const shown = Object.entries(SECTIONS).filter(([, section]) => !section.shown || section.shown());
+    const shown = Object.entries(SECTIONS).filter(([id, section]) => !arr(ctx.params.hide).includes(id) && (!section.shown || section.shown()));
 
     // ---- Reminder steps ----
     const opened = new Set();

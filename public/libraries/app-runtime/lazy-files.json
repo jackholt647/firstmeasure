@@ -377,7 +377,6 @@
   "libraries/materials-api/materials-api.js",
   "libraries/payment-intake/payment-intake.js",
   "libraries/payments-api/payments-api.js",
-  "libraries/payments-widgets/payments-widgets.js",
   "libraries/payroll-api/payroll-api.js",
   "libraries/phone-input/phone-input.js",
   "libraries/platform-assistant/platform-assistant.js",
