@@ -378,7 +378,8 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const next = normalize(definition), json = JSON.stringify(next);
       if (json === last || said(next) === said(JSON.parse(last))) return;
       const before = JSON.parse(last), was = new Map(before.steps.map((row) => [row.id, row]));
-      const touched = next.steps.find((row) => said(row) !== said(was.get(row.id)));
+      // A step it made is what there is to see, before the one that now leads to it.
+      const touched = next.steps.find((row) => !was.has(row.id)) || next.steps.find((row) => said(row) !== said(was.get(row.id)));
       const block = touched?.blocks.find((entry) => said(entry) !== said(was.get(touched.id)?.blocks?.find((old) => old.id === entry.id)));
       // All the assistant saves for one request is one step to undo.
       const turn = EF.turn?.() || '';

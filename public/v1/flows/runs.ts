@@ -8,7 +8,7 @@ import { blockKind, type AnyBlock } from "./blocks/index.js";
 import { contactRecord, projectRecord } from "./blocks/records.js";
 import { collectingBlocks, runSourceSchema, stepBlocks, type FlowBlock, type FlowDefinition, type FlowStep } from "./contracts.js";
 import { storedFlowVersion } from "./decode/index.js";
-import { blockServer, blockUndo, blockView, effectKey, fill, fillAll, fillOwn, pathValue, sha256, stableJson, type EffectRecord, type LeaveContext, type Loaded } from "./effects.js";
+import { blockServer, blockUndo, blockView, effectKey, fill, fillAll, fillOwn, fillSaid, pathValue, sha256, stableJson, type EffectRecord, type LeaveContext, type Loaded } from "./effects.js";
 import { appendRunEvents, insertRun, listRunEvents, listRuns, readRun, readVersion, updateRun, type FlowRun, type FlowRunEvent, type FlowRunEventType } from "./storage.js";
 
 /**
@@ -119,11 +119,12 @@ async function refreshReads(auth: PlatformAuthContext, loaded: Loaded) {
 
 /** What templates and conditions read: answers, the run's records, the run and the person. */
 function contextOf(auth: PlatformAuthContext, loaded: Loaded): JsonObject {
-  const user = object(auth.user), organization = object(auth.organization);
+  const user = object(auth.user), organization = object(auth.organization), contact = object(loaded.contact);
+  const userName = text(user.name || user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" ")), first = (name: string) => name.split(/\s+/)[0] || "";
   return {
-    answers: loaded.run.answers, contact: loaded.contact, project: loaded.project, reads: loaded.reads || {},
+    answers: loaded.run.answers, contact: Object.keys(contact).length ? { ...contact, first_name: text(contact.first_name) || text(contact.name) } : loaded.contact, project: loaded.project, reads: loaded.reads || {},
     run: { id: loaded.run.id, kind: loaded.definition.kind, call_id: loaded.run.call_id, source: loaded.run.source, started_by: loaded.run.started_by },
-    user: { id: auth.userId, name: text(user.name || user.display_name || [user.first_name, user.last_name].filter(Boolean).join(" ")), first_name: text(user.first_name) },
+    user: { id: auth.userId, name: userName, first_name: text(user.first_name) || first(userName) },
     organization: { id: auth.orgId, name: text(organization.name || organization.company_name) }
   };
 }
@@ -187,7 +188,7 @@ function stepView(step: FlowStep, context: JsonObject, live = false): { id: stri
   const kept = (block: FlowBlock) => waits(block) || shown(block, context);
   const view = (block: FlowBlock): FlowBlockView => waits(block) ? { ...drawn(block), live_when: liveWhen(block.when, keys, context) } as FlowBlockView : drawn(block);
   const drawn = (block: FlowBlock): FlowBlockView => {
-    if (block.kind === "say") return { ...block, text: fill(block.text, context), ...(block.heading ? { heading: fill(block.heading, context) } : {}) };
+    if (block.kind === "say") return { ...block, text: fillSaid(block.text, context), ...(block.heading ? { heading: fill(block.heading, context) } : {}) };
     if (block.kind === "note") return { ...block, text: fill(block.text, context) };
     if (block.kind === "group") return { ...block, blocks: (block.blocks as FlowBlock[]).filter(kept).map(view) };
     return filled(block, context);
