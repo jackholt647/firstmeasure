@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261229-gp746c';
+  const FLOWS_VERSION = '20261229-gp746j';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -4220,7 +4220,7 @@
         { label: dw('m_4944e59816b60a', 'Download PDF'), icon: 'fa-download', run: async () => { await flushAllWrites(); downloadPdf(state.doc, null); } },
         { label: dw('document_duplicate', 'Duplicate'), icon: 'fa-copy', run: async () => { await flushAllWrites(); await duplicateDoc(state.doc, null); } },
         ...(open && cleanText(doc.document_type).toLowerCase() === 'proposal' && isMultiOptionDoc(doc, objectValue(doc.params)) ? [{ label: dw('document_add_option', 'Add an option'), icon: 'fa-layer-group', run: () => void addVariant() }] : []),
-        ...(deck && window.FMPresentationEditorHost ? [{ label: dw('document_edit_presentation', 'Edit presentation'), icon: 'fa-pen-ruler', run: () => editPresentation(objectValue(objectValue(state.presentOptions).presentation).module_id) }] : []),
+        ...(deck && window.FMPresentationEditorHost ? [{ label: dw('document_edit_presentation', 'Edit presentation'), icon: 'fa-pen-ruler', run: () => editPresentation(objectValue(objectValue(state.presentOptions).presentation).moduleId) }] : []),
         ...(deck ? [{ label: dw('document_send_presentation', 'Email the presentation'), icon: 'fa-envelope-open-text', run: () => void sendPresentation() }] : [])
       ];
     }

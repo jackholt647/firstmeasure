@@ -830,7 +830,7 @@
       Promise.resolve(root.FirstMateMessageEditor || root.FirstMateEmbeddableApps?.need('FirstMateMessageEditor')).then((library) => {
         if (written !== mine || destroyed) return;
         mine.editor = library.mount(host, {
-          channels:[channel], fields:inputs, look:brandTheme(), label:t('feedback_request', 'Feedback request'), sample:sampleOf(), onSample:(who) => { sampled = who; renderPreview(); },
+          key:'feedback_request', channels:[channel], fields:inputs, look:brandTheme(), label:t('feedback_request', 'Feedback request'), sample:sampleOf(), onSample:(who) => { sampled = who; renderPreview(); },
           variables:['customer_first_name', 'customer_name', 'company_name', { key:'project_title', sample:SAMPLE_PROJECT }, { key:'link', sample:previewPublicLink }]
         });
         renderPreview();
