@@ -133,11 +133,20 @@
     if (diff < 86400000) return `${Math.round(diff / 3600000)}h ago`;
     return new Date(time).toLocaleDateString((globalThis.PlatformLanguage?.formatLocale?.("en-US") || "en-US"), { month: 'short', day: 'numeric', year: 'numeric' });
   }
+  /** A window goes the way it came: it sinks and fades, and nothing in it can be pressed any more. */
+  function leaveModal(back){
+    const sheet = back.querySelector(':scope>.fmdx-modal');
+    if (!back.isConnected || !sheet?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { back.remove(); return; }
+    back.inert = true; back.style.pointerEvents = 'none';
+    sheet.animate([{}, { opacity: 0, transform: 'translateY(8px) scale(.985)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
+    back.animate([{}, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }).finished.then(() => back.remove(), () => back.remove());
+  }
   function openModal(contentHtml, options = {}){
     const back = document.createElement('div');
     back.className = 'fmdx-modal-back';
     back.innerHTML = `<div class="fmdx-modal ${String(esc(options.className || ''))}" role="dialog" aria-modal="true">${String(contentHtml)}<button type="button" class="fmdx-modal-close" aria-label="${(globalThis.PlatformLanguage?.htmlText("documents","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>`;
-    const close = () => { back.remove(); options.onClose?.(); };
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; leaveModal(back); options.onClose?.(); };
     back.querySelector('.fmdx-modal-close').addEventListener('click', close);
     back.addEventListener('mousedown', (event) => { if (event.target === back) close(); });
     document.body.appendChild(back);
@@ -817,6 +826,7 @@
 .fmte-state strong{display:block;margin:10px 0 4px;color:var(--fm-text,#101828)}
 .fmte-theme{height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:0;border-radius:9px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer}
 .fmte-theme:is(:hover,[aria-expanded=true]){background:var(--fm-hover,#f2f4f7)}.fmte-theme:focus-visible{outline:2px solid var(--primary-readable,#b42318);outline-offset:1px}
+.fmte-theme-list{animation:fmte-theme-in .14s cubic-bezier(.2,.8,.2,1)}@keyframes fmte-theme-in{from{opacity:0;transform:translateY(-6px)}}@media (prefers-reduced-motion:reduce){.fmte-theme-list{animation:none}}
 .fmte-theme-list{position:fixed;z-index:10050;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 36px rgba(16,24,40,.2);font-size:13px}
 .fmte-theme-list [role=listbox]{overflow:auto;padding:6px;min-height:0}
 .fmte-theme-row{box-sizing:border-box;display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:4px 10px;padding:6px 10px 6px 6px;border-radius:10px;cursor:pointer;outline:none}
@@ -943,7 +953,9 @@
     function close(focus){
       if (!list) return;
       show(undefined);
-      list.remove(); list = null;
+      const going = list, still = window.matchMedia('(prefers-reduced-motion: reduce)').matches || !going.animate;
+      list = null; going.inert = true;
+      if (still) going.remove(); else going.animate([{}, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 120, easing: 'ease-out', fill: 'forwards' }).finished.then(() => going.remove(), () => going.remove());
       button.setAttribute('aria-expanded', 'false');
       document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', escape, true);
       if (focus) button.focus({ preventScroll: true });

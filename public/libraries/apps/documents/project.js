@@ -81,7 +81,7 @@
     const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     function styles(doc,rule){
       let style=doc.getElementById('fm-selmenu-css');
-      if(!style){style=doc.createElement('style');style.id='fm-selmenu-css';style.textContent=`.fm-selmenu{position:fixed;z-index:2147483646;display:flex;flex-direction:column;box-sizing:border-box;min-width:200px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 16px 40px rgba(16,24,40,.18),0 2px 6px rgba(16,24,40,.06);overflow:hidden;color:#101828;font-family:inherit;font-size:15px;animation:fm-selmenu-in .14s ease-out}@keyframes fm-selmenu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.fm-selmenu-title{padding:10px 14px 2px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#667085}.fm-selmenu input{flex:none;margin:8px 8px 4px;height:40px;padding:0 12px;border:1px solid #d0d5dd;border-radius:9px;font:inherit;font-size:16px;outline:none}.fm-selmenu input:focus{border-color:var(--primary,#d93025)}.fm-selmenu-list{overflow:auto;overscroll-behavior:contain;padding:4px}.fm-selmenu-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;box-sizing:border-box;padding:8px 12px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:15px;text-align:left;cursor:pointer}.fm-selmenu-opt:hover,.fm-selmenu-opt:focus-visible{background:#f2f4f7;outline:none}.fm-selmenu-opt[aria-selected=true]{font-weight:700;color:var(--primary-readable,var(--primary,#d93025))}.fm-selmenu-opt:disabled{opacity:.45;cursor:default}.fm-selmenu-opt i{margin-left:auto;font-size:12px}.fm-selmenu-empty{padding:12px;color:#98a2b3;font-size:14px}@media(prefers-reduced-motion:reduce){.fm-selmenu{animation:none}}`;doc.head.append(style);}
+      if(!style){style=doc.createElement('style');style.id='fm-selmenu-css';style.textContent=`.fm-selmenu{position:fixed;z-index:2147483646;display:flex;flex-direction:column;box-sizing:border-box;min-width:200px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 16px 40px rgba(16,24,40,.18),0 2px 6px rgba(16,24,40,.06);overflow:hidden;color:var(--fm-text,#101828);font-family:inherit;font-size:15px;animation:fm-selmenu-in .14s ease-out}@keyframes fm-selmenu-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.fm-selmenu-title{padding:10px 14px 2px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--fm-text-3,#667085)}.fm-selmenu input{flex:none;margin:8px 8px 4px;height:40px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;font:inherit;font-size:16px;outline:none}.fm-selmenu input:focus{border-color:var(--primary,#d93025)}.fm-selmenu-list{overflow:auto;overscroll-behavior:contain;padding:4px}.fm-selmenu-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;box-sizing:border-box;padding:8px 12px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:15px;text-align:left;cursor:pointer}.fm-selmenu-opt:hover,.fm-selmenu-opt:focus-visible{background:var(--fm-surface-3,#f2f4f7);outline:none}.fm-selmenu-opt[aria-selected=true]{font-weight:700;color:var(--primary-readable,var(--primary,#d93025))}.fm-selmenu-opt:disabled{opacity:.45;cursor:default}.fm-selmenu-opt i{margin-left:auto;font-size:12px}.fm-selmenu-empty{padding:12px;color:var(--fm-text-4,#98a2b3);font-size:14px}@media(prefers-reduced-motion:reduce){.fm-selmenu{animation:none}}`;doc.head.append(style);}
       if(rule&&!style.textContent.includes(rule))style.textContent+=rule;
     }
     function close(refocus){
@@ -187,7 +187,7 @@
     const style = document.createElement('style');
     style.id = 'fmdx-inline-css';
     style.textContent = `
-      .fmdx-inline-wrap{position:relative;height:100%;min-height:0;overflow:auto;background:#fff;box-sizing:border-box}
+      .fmdx-inline-wrap{position:relative;height:100%;min-height:0;overflow:auto;background:var(--fm-surface,#fff);box-sizing:border-box}
       .fmdx-inline-wrap .fmdx-modal{position:relative;inset:auto;transform:none;width:auto;max-width:860px;max-height:none;margin:0 auto;box-shadow:none;border:0;border-radius:0;padding:26px 30px 40px}
       .fmdx-inline-wrap .fmdx-modal-close{display:none}
     `;
@@ -222,7 +222,7 @@
   // The document scanner (FM-432, flag documents.scanner) and the camera it drives, loaded on first use.
   const SCANNER_VERSION = '20261125-gp273-review';
   // The agentic flow player and the flow launch selector (GP-317).
-  const FLOWS_VERSION = '20261207-gp577';
+  const FLOWS_VERSION = '20261229-gp746b';
   // Click to edit in the proposal preview (GP-330).
   const INLINE_EDIT_VERSION = '20261129-gp330';
   // The assistant's changes drawn live in the proposal preview (GP-373).
@@ -471,7 +471,14 @@
     back.innerHTML = `<div class="fmdx-modal ${String(esc(options.className || ''))}" role="dialog" aria-modal="true">${String(contentHtml)}<button type="button" class="fmdx-modal-close" aria-label="${(globalThis.PlatformLanguage?.htmlText("documents","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>`;
     const entry = { back, dismiss: null };
     const forget = () => { const at = openModals.indexOf(entry); if (at >= 0) openModals.splice(at, 1); };
-    const close = () => { forget(); back.remove(); options.onClose?.(); modalsChanged(); };
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true; forget();
+      // A phone tray has slid away by itself (phoneTray).
+      if (tray) back.remove(); else leaveModal(back);
+      options.onClose?.(); modalsChanged();
+    };
     const sheet = back.querySelector('.fmdx-modal');
     const tray = options.tray && isPhone() ? phoneTray(back, sheet, close) : null;
     const dismiss = tray ? tray.dismiss : close;
@@ -494,6 +501,14 @@
     return { el: back, body: sheet, close, shape, away: tray?.away };
   }
   const stillMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  /** A window goes the way it came: it sinks and fades, and nothing in it can be pressed any more. */
+  function leaveModal(back){
+    const sheet = back.querySelector(':scope>.fmdx-modal');
+    if (!back.isConnected || !sheet?.animate || stillMotion()) { back.remove(); return; }
+    back.inert = true; back.style.pointerEvents = 'none';
+    sheet.animate([{}, { opacity: 0, transform: 'translateY(8px) scale(.985)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
+    back.animate([{}, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }).finished.then(() => back.remove(), () => back.remove());
+  }
   /** Runs change() and animates the dialog's height from what it was to what change() makes it; returns the animation. */
   function morphHeight(sheet, change, running){
     const from = sheet.getBoundingClientRect().height;
@@ -580,10 +595,23 @@
 
   // Anchored dropdown menu (theme picker, snapshot history).
   function openMenu(anchor, contentHtml){
-    document.querySelector('.fmdx-menu')?.remove();
+    document.querySelector('.fmdx-menu:not(.leaving)')?.remove();
     const menu = document.createElement('div');
     menu.className = 'fmdx-menu';
     menu.innerHTML = contentHtml;
+    // However it is taken off the page, it is put back for as long as it takes to leave: up into its button, or down off
+    // a phone. Nothing in it can be pressed meanwhile.
+    const left = new Promise((done) => {
+      const watch = new MutationObserver(() => {
+        if (menu.isConnected) return;
+        watch.disconnect(); done();
+        if (stillMotion() || !menu.animate) return;
+        menu.className += ' leaving'; menu.inert = true;
+        document.body.appendChild(menu);
+        menu.animate([{ opacity: 1, transform: 'none' }, isPhone() ? { opacity: 1, transform: 'translateY(100%)' } : { opacity: 0, transform: 'translateY(-6px) scale(.98)' }], { duration: isPhone() ? 200 : 110, easing: 'ease-in', fill: 'forwards' }).finished.then(() => menu.remove(), () => menu.remove());
+      });
+      watch.observe(document.body, { childList: true });
+    });
     // On a phone a menu is a sheet from the bottom over a scrim; a tap on the
     // scrim only closes it. The scrim leaves with the menu however it goes.
     if (isPhone()) {
@@ -593,13 +621,7 @@
       scrim.addEventListener('mousedown', (event) => { event.preventDefault(); menu.remove(); });
       // It fades out rather than vanishing, so the rest of the tap that closed
       // the menu lands on the scrim, not on whatever is under it.
-      const watch = new MutationObserver(() => {
-        if (menu.isConnected) return;
-        watch.disconnect();
-        scrim.classList.add('leaving');
-        setTimeout(() => scrim.remove(), 260);
-      });
-      watch.observe(document.body, { childList: true });
+      left.then(() => { scrim.classList.add('leaving'); setTimeout(() => scrim.remove(), 260); });
     }
     document.body.appendChild(menu);
     const rect = anchor.getBoundingClientRect();
@@ -1794,7 +1816,7 @@
                 : `<div class="fmdx-state" style="min-height:120px"><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_a455a7684d29a0","The original file preview is unavailable.") ?? "The original file preview is unavailable.")}</span></div>`)}
               ${String(mediaUrl ? `<a class="fmdx-btn" style="margin-top:8px" href="${esc(mediaUrl)}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fec4097d4bf7d9"," Open original") ?? " Open original")}</a>` : '')}
               <p class="fmdx-section-label" style="margin-top:14px">${(globalThis.PlatformLanguage?.htmlText("documents","m_5e3ecdbdf50134","Extraction") ?? "Extraction")}</p>
-              <small style="color:#667085;display:block;line-height:1.5">
+              <small style="color:var(--fm-text-3,#667085);display:block;line-height:1.5">
                 ${String(cleanText(extraction.method) === 'heuristic_filename' ? 'Automatic extraction was unavailable — fill the fields manually.' : `The agent read this document${confidence ? ` (confidence ${(confidence * 100).toFixed(0)}%)` : ''}. Review every field before confirming.`)}
                 ${String(cleanText(extraction.notes) ? `<br>${esc(cleanText(extraction.notes))}` : '')}
               </small>
@@ -1805,7 +1827,7 @@
               <p class="fmdx-section-label">${(globalThis.PlatformLanguage?.htmlText("documents","m_3fb0ccaf330e5c","Fields") ?? "Fields")}</p>
               ${String(simpleDefs.length ? simpleDefs.map(([key, def]) => `
                 <label class="fmdx-field"><span>${esc(firstText(objectValue(def).label, key))}${objectValue(def).required === true ? ' *' : ''}</span>${uploadFieldInputHtml(key, objectValue(def), local.params[key])}</label>`).join('')
-                : `<small style="color:#667085">${(globalThis.PlatformLanguage?.htmlText("documents","m_bca8cdb5e1c6ee","No fields yet — add the ones this contract should capture.") ?? "No fields yet — add the ones this contract should capture.")}</small>`)}
+                : `<small style="color:var(--fm-text-3,#667085)">${(globalThis.PlatformLanguage?.htmlText("documents","m_bca8cdb5e1c6ee","No fields yet — add the ones this contract should capture.") ?? "No fields yet — add the ones this contract should capture.")}</small>`)}
               <button type="button" class="fmdx-btn" data-upload-add-field style="margin-top:6px"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_d20af8e8ec43c2"," Add field") ?? " Add field")}</button>
               <p class="fmdx-section-label" style="margin-top:14px">${(globalThis.PlatformLanguage?.htmlText("documents","m_3f44e36c22a79e","Signatures") ?? "Signatures")}</p>
               ${String(signatureDefs.length ? signatureDefs.map(([key, defValue]) => {
@@ -1824,7 +1846,7 @@
                     <input class="fmdx-input" style="flex:1;min-width:130px" type="date" data-upload-signdate="${esc(key)}" value="${esc(cleanText(stored.signed_at).slice(0, 10))}">
                   </div>
                 </div>`;
-              }).join('') : `<small style="color:#667085">${(globalThis.PlatformLanguage?.htmlText("documents","m_76cc5b3407a65a","This document has no signature fields.") ?? "This document has no signature fields.")}</small>`)}
+              }).join('') : `<small style="color:var(--fm-text-3,#667085)">${(globalThis.PlatformLanguage?.htmlText("documents","m_76cc5b3407a65a","This document has no signature fields.") ?? "This document has no signature fields.")}</small>`)}
             </div>
           </div>
           <div class="fmdx-modal-foot" style="display:flex;gap:8px;flex-wrap:wrap">
@@ -2697,51 +2719,51 @@
       const style = document.createElement('style');
       style.id = 'fmdx-pb-css';
       style.textContent = `
-        .fmdx-pb-host{position:relative;height:100%;min-height:0;display:flex;flex-direction:column;background:#fff}
+        .fmdx-pb-host{position:relative;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--fm-surface,#fff)}
         .fmdx-pb-host>*{flex:1;min-height:0}
         .fmdx-pb-pane{height:100%;box-sizing:border-box;overflow:auto;padding:20px 40px 48px 12px}
         .fmdx-pb-pane.flush{padding:0;overflow:hidden}
         /* The document is an expanded widget (GP-383): its zoom tools sit level with the flow's header buttons over it. */
         .fmdx-pb-docpane .fmdx-viewer-tools{top:20px}
-        .fmdx-pb-note{margin:0 6px 16px;color:#667085;font-size:12.5px;line-height:1.45}
+        .fmdx-pb-note{margin:0 6px 16px;color:var(--fm-text-3,#667085);font-size:12.5px;line-height:1.45}
         /* The line items widget (GP-388): the stepped workflow's line item editor, its variables without its layout. */
         .fmdx-pb-lines.fmdw{display:block;height:auto;overflow:visible;background:transparent}
         .fmdx-pb-lines .fmdw-li-name input{max-width:none}
         .fmdx-pb-cats{columns:300px 2;column-gap:24px}
-        .fmdx-pb-cat{break-inside:avoid;margin:0 0 20px;padding:14px 14px 10px;background:#f9fafb;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
-        .fmdx-pb-cat h3{margin:2px 6px 10px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085}
+        .fmdx-pb-cat{break-inside:avoid;margin:0 0 20px;padding:14px 14px 10px;background:var(--fm-surface-2,#f9fafb);border-radius:14px;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05)}
+        .fmdx-pb-cat h3{margin:2px 6px 10px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--fm-text-3,#667085)}
         .fmdx-pb-row{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:9px}
-        .fmdx-pb-row:hover{background:#fff}
-        .fmdx-pb-row span{flex:1;font-weight:600;color:#101828;font-size:13px}
-        .fmdx-pb-row input{width:96px;height:30px;box-sizing:border-box;padding:0 9px;border:0;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px rgba(16,24,40,.12);font:inherit;font-size:13px;text-align:right;color:#101828}
+        .fmdx-pb-row:hover{background:var(--fm-surface,#fff)}
+        .fmdx-pb-row span{flex:1;font-weight:600;color:var(--fm-text,#101828);font-size:13px}
+        .fmdx-pb-row input{width:96px;height:30px;box-sizing:border-box;padding:0 9px;border:0;border-radius:8px;background:var(--fm-surface,#fff);box-shadow:inset 0 0 0 1px rgba(16,24,40,.12);font:inherit;font-size:13px;text-align:right;color:var(--fm-text,#101828)}
         .fmdx-pb-row input:focus{outline:none;box-shadow:inset 0 0 0 2px var(--primary,#d93025)}
-        .fmdx-pb-row small{width:22px;color:#98a2b3;font-size:11.5px}
+        .fmdx-pb-row small{width:22px;color:var(--fm-text-4,#98a2b3);font-size:11.5px}
         .fmdx-pb-pane:not(.flush){position:relative}
-        .fmdx-pb-saved{position:absolute;top:2px;right:8px;z-index:1;padding:2px 8px;border-radius:999px;background:#ecfdf3;color:#12b76a;font-size:12px;opacity:0;pointer-events:none;transition:opacity .3s ease}
+        .fmdx-pb-saved{position:absolute;top:2px;right:8px;z-index:1;padding:2px 8px;border-radius:999px;background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#12b76a);font-size:12px;opacity:0;pointer-events:none;transition:opacity .3s ease}
         /* The measurements read-only (GP-391): a tap expands them into the form. */
-        .fmdx-pb-summary{display:grid;gap:10px;width:100%;margin:0;padding:12px 14px;border:0;border-radius:14px;background:#f9fafb;box-shadow:inset 0 0 0 1px rgba(16,24,40,.05);font:inherit;text-align:left;color:inherit;cursor:pointer}
+        .fmdx-pb-summary{display:grid;gap:10px;width:100%;margin:0;padding:12px 14px;border:0;border-radius:14px;background:var(--fm-surface-2,#f9fafb);box-shadow:inset 0 0 0 1px rgba(16,24,40,.05);font:inherit;text-align:left;color:inherit;cursor:pointer}
         .fmdx-pb-summary:hover{box-shadow:inset 0 0 0 1px rgba(16,24,40,.14)}
         .fmdx-pb-sgroup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px}
-        .fmdx-pb-shead{grid-column:1/-1;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#667085}
-        .fmdx-pb-srow{display:flex;justify-content:space-between;gap:8px;min-width:0;font-size:13px;color:#475467}
-        .fmdx-pb-srow strong{color:#101828;font-weight:650;white-space:nowrap}
+        .fmdx-pb-shead{grid-column:1/-1;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--fm-text-3,#667085)}
+        .fmdx-pb-srow{display:flex;justify-content:space-between;gap:8px;min-width:0;font-size:13px;color:var(--fm-text-2,#475467)}
+        .fmdx-pb-srow strong{color:var(--fm-text,#101828);font-weight:650;white-space:nowrap}
         .fmdx-pb-sedit{display:inline-flex;align-items:center;gap:7px;justify-self:start;color:var(--primary,#d93025);font-size:12.5px;font-weight:650}
         .fmdx-pb-saved.on{opacity:1}
         .fmdx-pb-present{max-width:560px;margin:0 auto;display:grid;gap:12px}
         .fmdx-pb-way{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:4px 12px;padding:14px 16px;border-radius:14px;box-shadow:inset 0 0 0 1px #e4e7ec}
-        .fmdx-pb-way-icon{grid-row:span 2;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--primary,#d93025) 10%,#fff);color:var(--primary-readable,var(--primary,#d93025));font-size:14px}
+        .fmdx-pb-way-icon{grid-row:span 2;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--primary,#d93025) 10%,var(--fm-surface,#fff));color:var(--primary-readable,var(--primary,#d93025));font-size:14px}
         .fmdx-pb-way-text{display:grid;gap:3px;min-width:0}
-        .fmdx-pb-way-text strong{font-size:14px;color:#101828}
-        .fmdx-pb-way-text small{font-size:12.5px;line-height:1.45;color:#667085}
+        .fmdx-pb-way-text strong{font-size:14px;color:var(--fm-text,#101828)}
+        .fmdx-pb-way-text small{font-size:12.5px;line-height:1.45;color:var(--fm-text-3,#667085)}
         .fmdx-pb-way .fmdx-pb-launch{grid-column:2;margin-top:8px}
-        .fmdx-pb-present h3{margin:0;font-size:17px;color:#101828}
-        .fmdx-pb-facts{display:grid;gap:4px;padding:14px 16px;background:#f9fafb;border-radius:14px}
-        .fmdx-pb-facts div{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#344054}
-        .fmdx-pb-facts strong{color:#101828}
+        .fmdx-pb-present h3{margin:0;font-size:17px;color:var(--fm-text,#101828)}
+        .fmdx-pb-facts{display:grid;gap:4px;padding:14px 16px;background:var(--fm-surface-2,#f9fafb);border-radius:14px}
+        .fmdx-pb-facts div{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--fm-text-2,#344054)}
+        .fmdx-pb-facts strong{color:var(--fm-text,#101828)}
         .fmdx-pb-launch{justify-self:start;height:40px;padding:0 18px;font-size:14px}
         .fmdx-pb-card{display:grid;gap:3px;min-width:220px}
-        .fmdx-pb-card div{display:flex;justify-content:space-between;gap:16px;font-size:12.5px;color:#475467}
-        .fmdx-pb-card strong{color:#101828;font-weight:650}
+        .fmdx-pb-card div{display:flex;justify-content:space-between;gap:16px;font-size:12.5px;color:var(--fm-text-2,#475467)}
+        .fmdx-pb-card strong{color:var(--fm-text,#101828);font-weight:650}
         @media(max-width:900px){.fmdx-pb-pane{padding:12px 16px 32px}}
         /* In the conversation on a phone (GP-366, agentic.js .fmaf-live): the card's own room, no pane padding or scroll. */
         .fmaf-live .fmdx-pb-pane{height:auto;padding:0;overflow:visible}
@@ -2755,7 +2777,7 @@
         .fmaf-live .fmdx-pb-cat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;margin:0 0 10px;padding:10px 10px 8px}
         .fmaf-live .fmdx-pb-cat h3{grid-column:1/-1;margin:0 2px 4px}
         .fmaf-live .fmdx-pb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "box unit";align-items:center;gap:3px 6px;padding:4px 2px}
-        .fmaf-live .fmdx-pb-row span{grid-area:name;font-size:12px;font-weight:600;color:#475467}
+        .fmaf-live .fmdx-pb-row span{grid-area:name;font-size:12px;font-weight:600;color:var(--fm-text-2,#475467)}
         .fmaf-live .fmdx-pb-row input{grid-area:box;width:100%;min-width:0;height:36px;font-size:16px}
         .fmaf-live .fmdx-pb-row small{grid-area:unit;width:auto}
         .fmaf-live .fmdx-pb-present{margin:0}
@@ -3846,7 +3868,13 @@
 
       /** Start the chosen document: paper intake, its workflow, or the inputs form. */
       let proceeding = false;
+      /** Once at a time, from the click on: a second click while the flow is being looked up starts nothing. */
       async function proceed(button){
+        if (proceeding) return;
+        proceeding = true;
+        try { await startChosen(button); } finally { proceeding = false; }
+      }
+      async function startChosen(button){
         const uploadTemplateId = wizard.template === '__upload__'
           ? ''
           : (cleanText(objectValue(wizard.template?.metadata).intake) === 'upload' ? cleanText(wizard.template.id) : '');
@@ -3859,7 +3887,6 @@
         // failure along the way falls back to the classic params form.
         const workflowHint = createWorkflowHint();
         if (workflowHint) {
-          if (proceeding) return;
           // A proposal starts in the flow its launch point picks (GP-317): the agentic Generate Proposal, or its
           // template's own steps. On development a selector asks; closing it stays in the dialog.
           // An invoice is Generate Invoice (GP-390): the agent makes the project's invoice with the person, in this tab.
@@ -3872,7 +3899,6 @@
           const flow = wizard.type === 'proposal' ? await chooseProposalFlow() : documentFlow ? `agentic:${documentFlow}` : 'stepped';
           const agenticFlow = flow && flow.startsWith('agentic:') ? flow.slice('agentic:'.length) : '';
           if (!flow || !modal.el.isConnected) return;
-          proceeding = true;
           const label = button ? button.innerHTML : '';
           body.querySelectorAll('button').forEach((entry) => { entry.disabled = true; });
           if (button) button.classList.add('busy');
@@ -3881,7 +3907,6 @@
           if (opening && modal.away) stepBack = modal.away();
           else if (opening) modal.el.style.display = 'none';
           const started = await tryWorkflowFirstCreate(workflowHint, { agenticFlow });
-          proceeding = false;
           if (started || !modal.el.isConnected) return;
           // Nothing was created: back to the dialog, on its details form.
           if (opening) { opening.cancel(); stepBack?.(); modal.el.style.display = ''; }

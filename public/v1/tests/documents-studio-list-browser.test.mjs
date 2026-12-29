@@ -113,7 +113,7 @@ test('one grid: pinned, then every type in its order, searched and filtered with
   assert.equal((await order(page, 'rest')).at(-1), 'old', 'archived ones come last');
   assert.match(await info('old').innerText(), /Archived/);
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.fm-slot-shown').count(), 0);
+  await page.waitForSelector('.fm-slot-shown', { state: 'detached' });
 
   // A re-read that changed one thing writes that one: every card stays the element it was.
   await page.locator('[data-card]').evaluateAll((cards) => cards.forEach((card) => { card.dataset.mark = '1'; }));

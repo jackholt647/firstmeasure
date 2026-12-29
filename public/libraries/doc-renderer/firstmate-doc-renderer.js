@@ -4020,7 +4020,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         // flowed children establish the height.
         rootNodeEl.style.width = "100%";
         rootNodeEl.style.height = "auto";
-        rootNodeEl.style.minHeight = "48px";
+        // One with nothing on it yet is still a page to put something on.
+        rootNodeEl.style.minHeight = Array.isArray(doc.root.children) && doc.root.children.length ? "48px" : "480px";
         // Website roots are stacks of full-bleed sections. Section spacing is
         // authored inside each section; a root flex gap creates an unintended
         // strip of canvas between otherwise adjoining backgrounds.
