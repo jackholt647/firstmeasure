@@ -64,17 +64,8 @@ framed as it always was, which is what "Edit manually" (document-as-sent-editing
 - `lead(host)` draws the host's header at the left of the toolbar's row.
 - `panelLabel` is the host's word for the panel's button (Details in the workflow editor), shown while the row has room.
 
-The workflow editor (`doc-workflow/firstmate-workflow-editor.js`, a wrapper of `FMVisualEditor`) adds three options to it:
+A workflow is not edited on this canvas: its steps are cards in the workflow editor ([one editor](flows.md#one-editor)).
 
-- `viewSheet: { maxZoom }`: a workflow page is one 600px sheet, not a website, so it is fitted to all the room there is
-  (up to `maxZoom`) and glides like a paper page. The renderer still lays it out 600px wide.
-- `autoOpenPanel: false`: a field is edited in a card at the field (settings, display condition), and the panel opens only
-  from its button or the menu. Keep field settings in that card, never in a second tray.
-- `chrome.paletteOver`: the palette's panel opens over the canvas, and steps aside while something is dragged out of it.
-
-Anything drawn around the page listens to the editor: `moved` (the page has another place or size, on every frame of a
-glide) and `glide` (`{ from, to, duration, easing }`, for bars that share the canvas's room). Never place such a control
-on scroll and resize alone. Run `tests/workflow-editor-field-card-browser.test.mjs` for changes here.
 - What fits follows the editor's own width, never the window's: under 860px the panel comes over the document, under
   560px the header takes its own row, the toolbar scrolls sideways and the panel fills the editor.
 

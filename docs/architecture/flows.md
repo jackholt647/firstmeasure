@@ -1402,15 +1402,47 @@ the real server, and before/after screenshots at 1440, a docked 760 window and 3
 
 ## One editor
 
-Every workflow is made in one editor with three views of the same thing (GP-753): **Edit** (a page or step as people see
-it), **Map** (every page, and where each answer and rule goes) and **Preview** (played, nothing saved). There is no
-second script editor and no second map; add to these views, never beside them.
+Every workflow is made in **one editor** (`flows/flow-editor.js`) with three views of the same thing (GP-753, GP-746):
+**Edit** (every step a card, changed where it stands), **Map** (every step, and where each answer and rule goes) and
+**Preview** (played, nothing saved). There is no second script editor, canvas or map; add to these, never beside them.
 
-| Kind | Kept as | Edit view | Opened with |
+| Kind | Kept as | Comes to the editor through | Opened with |
 |---|---|---|---|
-| Document workflow | a workflow (`documents/storage.ts`) | the visual editor (`doc-workflow/firstmate-workflow-editor.js`) | Templates' `openWorkflow({ id, kind: 'document' })` |
-| Call script | a workflow, `purpose: "call_script"` ([call scripts](call-scripts.md)) | the same | `openWorkflow({ id, kind: 'call_script' })`, Communications, `FirstMateFlowEditor.openCallScript(id)` |
-| Staff workflow | a flow of kind `workflow` | the step in its own style (`flows/flow-editor.js`, "The editor" below) | `openWorkflow({ id, kind: 'staff' })`, `FirstMateFlowEditor.open(id)` |
+| Document workflow | a workflow (`documents/storage.ts`) | `doc-workflow/firstmate-workflow-editor.js` (its own `toFlow` and `fromFlow`) | Templates' `openWorkflow({ id, kind: 'document' })` |
+| Call script | a workflow, `purpose: "call_script"` ([call scripts](call-scripts.md)) | the same file, through `FMWorkflowLines.toFlow` and `fromFlow` | `openWorkflow({ id, kind: 'call_script' })`, Communications, `FirstMateFlowEditor.openCallScript(id)` |
+| Staff workflow | a flow of kind `workflow` | itself | `openWorkflow({ id, kind: 'staff' })`, `FirstMateFlowEditor.open(id)` |
+
+- **What is on a page is a list of lines** (`doc-workflow/workflow-lines.js`, `FMWorkflowLines`): words, a note, a
+  heading, a picture, a question, a fork, a widget, or (`block`) any block of a flow as it is. The editor, every player,
+  the assistant and the server read that one list. A `design` a page was drawn with before GP-746 is read as lines and
+  never written. A definition nobody changed comes back exactly as it was; a line somebody changed keeps what the editor
+  has no word for.
+- **What is a kind's own goes in `options.host`** of the flow editor (its head, values, kinds, settings, preview,
+  panels): never a branch on the kind in `flow-editor.js`, and never another editor.
+- **The cards** (`flows/workflow-canvas.js`) are drawn on the same stage the players use (`flows/stage.js`), so what is
+  edited is what plays. Words are typed in place, an answer has its arrow, a grip drags a line to any card, the row
+  under the lines adds one, the tree on the left is the way through. A document's own question (measurements, line items,
+  payment terms) is drawn by its real renderer.
+- **Real lines while it plays.** A line's `when` may ask about an answer on its own step. The server works out the rest
+  of the rule and sends the line with `live_when`; the player shows it the moment the answer is given, and an answer to a
+  question that went away is dropped (`flows/runs.ts`).
+- **`width`** (`half`, `third`) on a line: lines that follow each other share a row where there is room. **`display`** on
+  a question with answers: `cards`, `list` or `dropdown`; an answer may have an `icon`, a `description` and a picture.
+
+### Layouts
+
+How a workflow is laid out is one choice in the head of its editor, for all three kinds; what it asks does not change.
+A flow keeps it as `style: { id: 'stage', params: { layout } }`, a workflow as `layout`.
+
+| Layout | What it is |
+|---|---|
+| `cards` | Each step a card in one scroll. The one in hand is lit, those before it can be touched to go back, the next can be seen coming. A call script's unless it says otherwise. |
+| `pages` | One step at a time. A document workflow's unless it says otherwise. |
+| `long` | Every step the way goes through on one page, all of it live. |
+| `focus` | One question at a time, large; for a phone or a customer. |
+
+A staff workflow may also be `rail` (`wizard`, `stepper`, `closeout`): a window with its steps beside it. A new layout is
+a layout of the stage, never a player. The v1 styles stay as they were for whatever was saved with one.
 
 `FirstMateFlowEditor.edit(flowId)` is for whoever has only a flow's id (edit mode): a call compiled from a script opens
 the script, every other flow opens as itself; its answer's `which` is `call_script` or `flow`.
@@ -1877,7 +1909,7 @@ relative paths with `/v1/platform`.
 
 ### The editor
 
-`public/libraries/flows/flow-editor.js` edits a staff workflow, in the editors' one frame ([visual editors](visual-editors.md)):
+`public/libraries/flows/flow-editor.js` edits a flow (and, through `options.host`, whatever is read as one), in the editors' one frame ([visual editors](visual-editors.md)):
 
 ```js
 FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, embedded, toolbarHost, autosaveDraft, onSave, onChange })
@@ -1887,9 +1919,8 @@ FirstMateFlowEditor.open(flowId | null, { readOnly, onSave, onClose })   // the 
 FirstMateFlowEditor.blankFlow('call' | 'workflow')
 ```
 
-- **Edit** draws the chosen step with the real player in its real style, on light paper (the player has no dark look),
-  redrawn out of sight and swapped in. A click on a block, on the page or in the panel, opens its settings; the strip
-  under it is the steps, in order. Narrower than 760 px of its own width the panel is a sheet from the bottom.
+- **Edit** is the cards of "One editor" above. A click on a line puts the caret in it; its settings (the sliders, or
+  Settings in its menu) open beside the cards. Narrower than 760 px of its own width the panel is a sheet from the bottom.
 - **Map** and **Preview** are "One editor" above. An outcome's label, color and effects open from its card.
 - **Saving** is by itself: `PUT .../flows/:id` with `expected_version` and `publish: false`, a moment after the last
   change (the first change makes a new flow with `POST`). **Publish** publishes and calls

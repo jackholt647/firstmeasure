@@ -219,8 +219,8 @@
    "libraries/visual-editor/firstmate-visual-editor.js"
   ],
   "libraries/doc-workflow/firstmate-workflow-editor.js": [
-   "libraries/editor-frame/editor-frame.js",
-   "libraries/visual-editor/firstmate-visual-editor.js"
+   "libraries/flows/flow-editor.js",
+   "libraries/editor-frame/editor-frame.js"
   ],
   "libraries/flows/flow-editor.js": [
    "libraries/editor-frame/editor-frame.js"
