@@ -40,7 +40,7 @@ test('Selection dock: the slot draws the same markup and pixels as the template,
 });
 
 test('Selection dock: consumers that do not select have no dock, as before', async () => {
-  for (const consumer of ['contact_docs', 'receipts', 'documents', 'channel_files']) {
+  for (const consumer of ['contact_docs', 'documents', 'channel_files']) {
     const { context, page, errors } = await mountGallery({ consumer, width: 'desktop', slots: true });
     try {
       assert.equal(await page.locator('[data-mount] .pf-thumb .pf-select').count(), 0, `${consumer}: no ticks`);

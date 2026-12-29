@@ -46,7 +46,7 @@
 
   function openPanel(ctx, key, options){
     const area = ctx.area(), entry = { key, quiet:false, panel:null };
-    entry.panel = ctx.panel({ ...options, onClose(reason){ options.onClose?.(reason, entry); if (open.get(area) === entry) open.delete(area); } });
+    entry.panel = ctx.panel({ ...options, onClose(reason){ options.onClose?.(reason, entry); if (open.get(area) === entry) open.delete(area); area.dispatchEvent(new CustomEvent('fmf:panel-closed', { detail:{ reason } })); } });
     open.set(area, entry);
     return entry;
   }

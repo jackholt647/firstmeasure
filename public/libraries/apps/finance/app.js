@@ -109,7 +109,7 @@
     if (!root) return { destroy(){} };
     core.ensureStyles();
     const standalone = clean(context.params?.standalone), scope = {};
-    let view = '', screen = null, alive = true, active = true, params = {};
+    let view = null, screen = null, alive = true, active = true, params = {}; // view: null = nothing drawn yet, '' = nothing to show
     root.innerHTML = '<div class="fms-app fmf-app"><div data-head></div><div class="fms-app-body" data-area></div></div>';
     const head = root.querySelector('[data-head]'), area = root.querySelector('[data-area]');
     const tools = toolbar({ slotId:'financials.header.end', context, scope, ctx:() => screen?.ctx });
@@ -159,7 +159,8 @@
     const layout = () => { if (!standalone) { const next = window.AppChrome.resolve('financials', clean(read().financeView), context); if (next !== view) apply(read()); else drawHead(); } };
     window.addEventListener('fm:app-placements:updated', layout); window.addEventListener('fm:app-subviews:updated', layout);
     const release = standalone ? null : window.Portal?.assistantContext?.set?.('financials', () => ({ subtab:view, ...screen?.context() }));
-    const first = standalone ? {} : obj(nav()?.read?.());
+    // Mounted while the address still names another tab: the first screen is drawn all the same.
+    const at = standalone ? {} : obj(nav()?.read?.()), first = at.tab && at.tab !== 'financials' ? {} : at;
     apply(first);
     if (isOld(first)) core.travel(nav(), { tab:'financials', ...FORGET, ...Object.fromEntries(KEYS.map((key) => [key, clean(modern(first)[key]) || null])) }, { source:'financials', keys:[...KEYS, ...Object.keys(FORGET)], replace:true });
     // The other places' files once this one is up: the first switch to each is not a blank page.
@@ -243,7 +244,7 @@
 
   // ---- Registration ----------------------------------------------------------------------------------------
 
-  /** One screen for a widget, a pin, the assistant or another app: `params.view` is overview, in, out, jobs, profit or attention. */
+  /** One screen for a widget, a pin, the assistant or another app: `params.view` is overview, in, out, jobs, profit, attention, cash or one (one record or form). */
   function mountView(context = {}){
     const root = context.roots?.main || context.root, params = obj(context.params), view = clean(params.view) || 'overview';
     if (!root) return { destroy(){} };

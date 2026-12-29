@@ -20,7 +20,7 @@ const TOURS = [
   { id: "photos.tab_tutorial", tab: "project.photos", capability: "platform.project_photos", sources: ["libraries/apps/photos/project.js", "libraries/apps/photos/feed.js"] },
   { id: "customer_portal.tab_tutorial", tab: "project.customer_portal", capability: "platform.customer_portal", sources: ["libraries/apps/customer-portal/project.js"] },
   { id: "docs.tab_tutorial", tab: "project.docs", capability: "platform.documents", sources: ["libraries/apps/docs/project.js", "libraries/apps/photos/feed.js"] },
-  { id: "money.tab_tutorial", tab: "project.money", capability: "platform.money", sources: ["libraries/apps/money/project.js"] }
+  { id: "money.tab_tutorial", tab: "project.money", capability: "platform.money", sources: ["libraries/apps/finance/app.js", "libraries/apps/finance/list.js", "libraries/apps/finance/profit.js"] }
 ];
 /** A step's selectors: its targets, or its cases' targets. */
 const selectorsOf = (step: any): string[] => [...(step.targets ?? []), ...(step.cases ?? []).flatMap((entry: any) => entry.targets)];

@@ -1354,6 +1354,363 @@
     ]
   },
   {
+    "id": "financials.overview",
+    "version": "1",
+    "title": "Financials overview",
+    "description": "What is owed to the company, what is overdue, what it has to pay, its cash and profit, what needs a person, and the cash ahead.",
+    "app": "financials",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 240,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "branch_id": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "financials",
+        "export": "summary"
+      }
+    ],
+    "actions": [
+      "payments.invoice.send",
+      "payments.invoice.remind",
+      "payments.invoice.create",
+      "payments.payment.record",
+      "payments.payable.pay",
+      "payments.receipt.apply"
+    ],
+    "targets": [
+      "organization"
+    ],
+    "icon": "fa-chart-line",
+    "drawsOwnData": true
+  },
+  {
+    "id": "financials.list",
+    "version": "1",
+    "title": "Money in or out",
+    "description": "A list of money records: invoices, amounts to invoice, payments, payouts, bills, expenses and receipts, each with its next step (remind, pay, review). direction is in or out; list picks the view: in has open, overdue, to_invoice, payments, payouts, credits, disputes, all; out has to_pay, receipts, expenses, all; for a project the views are all, in, out. q searches.",
+    "app": "financials",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out"
+          ]
+        },
+        "list": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "q": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "branch_id": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "financials",
+        "export": "records"
+      }
+    ],
+    "actions": [
+      "payments.invoice.send",
+      "payments.invoice.remind",
+      "payments.invoice.create",
+      "payments.payment.record",
+      "payments.payable.pay",
+      "payments.receipt.apply"
+    ],
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "icon": "fa-list-ul",
+    "drawsOwnData": true
+  },
+  {
+    "id": "financials.jobs",
+    "version": "1",
+    "title": "Profit by job",
+    "description": "Each project with its contract, what was collected and is owed, its cost, profit and margin.",
+    "app": "financials",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "branch_id": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "financials",
+        "export": "jobs"
+      }
+    ],
+    "actions": [],
+    "targets": [
+      "organization"
+    ],
+    "icon": "fa-hammer",
+    "drawsOwnData": true
+  },
+  {
+    "id": "financials.attention",
+    "version": "1",
+    "title": "Financials needs attention",
+    "description": "Everything about money that waits on a person, settled right there: overdue invoices, work ready to invoice, receipts to review, bills due, failed payments, disputes and QuickBooks problems.",
+    "app": "financials",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "branch_id": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "financials",
+        "export": "attention"
+      }
+    ],
+    "actions": [
+      "payments.invoice.send",
+      "payments.invoice.remind",
+      "payments.invoice.create",
+      "payments.payment.record",
+      "payments.payable.pay",
+      "payments.receipt.apply"
+    ],
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "icon": "fa-triangle-exclamation",
+    "drawsOwnData": true
+  },
+  {
+    "id": "financials.project",
+    "version": "1",
+    "title": "One job's profit",
+    "description": "What one project makes: contract, collected, owed, costs planned and spent, and profit.",
+    "app": "financials",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 160,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "financials",
+        "export": "summary"
+      }
+    ],
+    "actions": [],
+    "targets": [
+      "project"
+    ],
+    "icon": "fa-sack-dollar",
+    "drawsOwnData": true
+  },
+  {
+    "id": "financials.record",
+    "version": "1",
+    "title": "One money record",
+    "description": "One invoice, payment, bill, expense, receipt, refund, credit, payout or dispute with its lines, what paid it, its files and history, and what can be done with it. record_id is the id a records read gave, such as invoice:inv_123.",
+    "app": "financials",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 240,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "record_id"
+      ],
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "financials",
+        "export": "record"
+      }
+    ],
+    "actions": [
+      "payments.invoice.send",
+      "payments.invoice.remind",
+      "payments.invoice.create",
+      "payments.payment.record",
+      "payments.payable.pay",
+      "payments.receipt.apply",
+      "payments.payment.refund"
+    ],
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "icon": "fa-file-invoice-dollar",
+    "drawsOwnData": true
+  },
+  {
+    "id": "financials.form",
+    "version": "1",
+    "title": "Money form",
+    "description": "A form for the person to finish themselves, filled in with what is known: take or record a payment (card numbers are only ever typed here), an invoice, a bill, an expense, a receipt photo, a credit, a refund, a statement or a reminder. form names it; record_id is the record it is about; values fills it in.",
+    "app": "financials",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "sizing": {
+      "mode": "fill",
+      "minWidth": 240,
+      "minHeight": 320,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "form": {
+          "type": "string",
+          "enum": [
+            "payment",
+            "invoice",
+            "schedule",
+            "credit",
+            "refund",
+            "statement",
+            "remind",
+            "invoice_many",
+            "bill",
+            "expense",
+            "receipt",
+            "pay_bill"
+          ]
+        },
+        "record_id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "values": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "form"
+      ],
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "financials",
+        "export": "record"
+      }
+    ],
+    "actions": [
+      "payments.invoice.send",
+      "payments.invoice.remind",
+      "payments.invoice.create",
+      "payments.payment.record",
+      "payments.payable.pay",
+      "payments.receipt.apply",
+      "payments.payment.refund"
+    ],
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "icon": "fa-pen-to-square",
+    "drawsOwnData": true
+  },
+  {
     "id": "media.picker",
     "version": "1",
     "title": "Media picker",

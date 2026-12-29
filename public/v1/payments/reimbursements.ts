@@ -57,7 +57,7 @@ async function notifyOffice(orgId: string, receipt: JsonObject, request: JsonObj
     project_ids: cleanText(request.project_id) ? [cleanText(request.project_id)] : [],
     assigned_role_ids: ["owner", "admin", "manager", "super_admin"],
     source: "crew_reimbursement",
-    frontend_action: { tab: "receipts", reimbursement: receiptId },
+    frontend_action: { tab: "financials", financeView: "out", financeRecord: `receipt:${receiptId}` },
     payload: { receipt_id: receiptId, reimbursement_request_id: cleanText(request.id), amount_cents: amount }
   }, ctx);
   await createPlatformNotification(orgId, {

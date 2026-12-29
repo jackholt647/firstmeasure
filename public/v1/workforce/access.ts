@@ -299,7 +299,7 @@ function showApps(ids: string[]): Record<string, AppSetting> {
 }
 
 // Money apps are hidden by default; the roles that handle money show them.
-const MANAGER_MONEY_APPS = ["portal.invoices", "portal.financials"];
+const MANAGER_MONEY_APPS = ["portal.financials"];
 const ADMIN_MONEY_APPS = [...MANAGER_MONEY_APPS, "portal.payroll"];
 
 type PersonaApp = true | { options?: Record<string, boolean>; params?: JsonObject };

@@ -153,17 +153,6 @@
       bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261207-gp583')]
     },
     {
-      id: 'portal.receipts',
-      package: 'receipts',
-      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_fc54001a0cc000","Receipts") ?? "Receipts"),
-      terminologyKey: 'receipts.portal_tab',
-      icon: 'fa-receipt',
-      kind: 'portal_tab',
-      surfaces: ['portal_tab'],
-      portalTabId: 'receipts',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', '20261204-gp481'), versionedBundle('photos/feed.js', '20261207-gp583'), versionedBundle('receipts/app.js', '20261119-gp109')]
-    },
-    {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
       // (visible:false). Kept so historical proposals stay debuggable; the
       // document engine + unified Docs tab replace it.
@@ -1123,7 +1112,6 @@
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     // Financials in a project (GP-750). moneyView and receipt are links made before it: read once and rewritten (finance/app.js).
     money: { financeList:{ history:'push', about:'the list: all, in or out' }, financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:['payment','invoice','statement','bill','expense','receipt'], about:'a form to fill in' }, moneyView:{ history:'replace' }, receipt:{ history:'replace' } },
-    receipts: { receipt:{ history:'push' } },
     documents: { doc:{ history:'push' }, documentsKind:{ values:['proposal','report'], history:'push' } },
     financials: {
       financeView:{ default:'overview', values:['overview','in','out','jobs'], history:'push', about:'the part of Financials: overview, in is Money in, out is Money out, jobs is profit per project' },
@@ -1173,7 +1161,6 @@
     'portal.viewer': 'apps.projects',
     'portal.contacts': 'platform.contacts',
     'portal.photos_feed': 'platform.photos_feed',
-    'portal.receipts': 'crew.receipts',
     'portal.proposals': 'platform.proposals',
     'project.photos': 'platform.project_photos',
     'project.proposal': 'platform.proposals',

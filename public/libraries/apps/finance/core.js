@@ -47,6 +47,9 @@
     'record.pay':{ all:[WRITE], operation:'payments.payable.pay' },
     'record.review':{ all:[WRITE], operation:'payments.receipt.apply' },
     'record.move':{ all:[WRITE], operation:'financials.record.move' },
+    'record.reimburse_approve':{ all:[WRITE], operation:'payments.reimbursement.decide' },
+    'record.reimburse_ask':{ all:[WRITE], operation:'payments.reimbursement.decide' },
+    'record.reimburse_decline':{ all:[WRITE], operation:'payments.reimbursement.decide' },
     'record.refund':{ all:[GIVE_BACK], operation:'payments.payment.refund' },
     'record.credit':{ all:[GIVE_BACK], operation:'payments.credit.create' },
     'record.void':{ all:[WRITE], operation:'financials.record.void' },
@@ -178,7 +181,7 @@
 
   core = S.create({
     id:'finance', src:SRC, rev:REV, css:'finance.css',
-    files:{ list:'list.js', overview:'overview.js', jobs:'jobs.js', profit:'profit.js', attention:'attention.js', export:'export.js', settings:'settings.js' },
+    files:{ list:'list.js', one:'one.js', overview:'overview.js', cash:'overview.js', jobs:'jobs.js', profit:'profit.js', attention:'attention.js', export:'export.js', settings:'settings.js' },
     actions:ACTIONS, holds:flagHolds, resources:RESOURCES, steady:['views'],
     updated:'fm:payments:updated', realtime:['published.financials'],
     /*

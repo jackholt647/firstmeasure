@@ -25,12 +25,12 @@ const tab = (id, order, placement = 'sidebar') => ({ id, appId: `portal.${id}`, 
 
 test('new and setup-pending apps sit below the apps in use', () => {
   const tabs = [
-    tab('projects', 10), tab('channels', 20), tab('invoices', 30), tab('scheduling', 40),
+    tab('projects', 10), tab('channels', 20), tab('financials', 30), tab('scheduling', 40),
     tab('money', 50), tab('crm', 60), tab('company_settings', 5, 'settings'), tab('extra', 1, 'more')
   ];
-  const sort = sorter({ 'portal.channels': 'new', 'portal.invoices': 'new', 'portal.money': 'setup', 'portal.crm': 'coming_soon', 'portal.extra': 'new' });
+  const sort = sorter({ 'portal.channels': 'new', 'portal.financials': 'new', 'portal.money': 'setup', 'portal.crm': 'coming_soon', 'portal.extra': 'new' });
   assert.deepEqual(sort(tabs).map((t) => t.id),
-    ['projects', 'scheduling', 'crm', 'money', 'channels', 'invoices', 'extra', 'company_settings']);
+    ['projects', 'scheduling', 'crm', 'money', 'channels', 'financials', 'extra', 'company_settings']);
 });
 
 test('with no pills the order is placement, then the tab order', () => {
