@@ -496,7 +496,7 @@ test("A form the team fills in: the New menu, its name and roles are in the form
     await team.locator(".ffe-ghead").click();
     assert.equal(await team.getByLabel("In the New menu").isChecked(), true);
     assert.equal(await team.getByLabel("Not on the website").isChecked(), true);
-    const menu = async () => { await page.locator(".efr-btn.is-more").click(); const text = await page.locator(".efr-pop").innerText(); await page.keyboard.press("Escape"); return text; };
+    const menu = async () => { await page.locator(".efr-btn.is-more").click(); const text = await page.locator(".efr-pop.is-open").innerText(); await page.keyboard.press("Escape"); return text; };
     assert.doesNotMatch(await menu(), /Add to website/, "a form for the team only has no code");
     await team.getByRole("button", { name: "Setter" }).click();
     await team.getByLabel("Not on the website").uncheck();

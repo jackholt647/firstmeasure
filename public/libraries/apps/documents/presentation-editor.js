@@ -23,6 +23,7 @@
 .fmpeh{position:fixed;inset:0;z-index:2147483150;display:flex;flex-direction:column;background:var(--fm-bg,#f4f6f8);color:var(--fm-text,#101828);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px));animation:fmpeh-in .28s cubic-bezier(.2,.8,.25,1) both}
 .fmpeh.is-leaving{animation:fmpeh-out .18s ease both;pointer-events:none}
 .fmpeh-body{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.fmpeh .fmaf-pane{overflow:clip}
 .fmpeh-slides{height:100%;min-height:0;display:flex;flex-direction:column}
 .fmpeh-wait{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--fm-text-2,#475467);font-size:13px;font-weight:600}
 @keyframes fmpeh-in{from{opacity:0;transform:translateY(14px)}}

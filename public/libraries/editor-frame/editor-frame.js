@@ -111,6 +111,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 .fmaf.is-canvas .fmde-full>.fmde-full-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s ${EASE}}
 .fmaf.is-phone :is(.fmde-shell-open>.fmde-body,.efr-under,.fmde-full>.fmde-full-body){margin-left:0}
 /* The workspace's own places: the editor fills it, and what opens in it comes in and goes out. */
+.fmaf-pane.efr-fill{overflow:clip}
 .efr-fill{height:100%;min-height:0;min-width:0;display:flex;flex-direction:column}
 .efr-solo{height:100%;box-sizing:border-box;padding:10px 14px 12px;display:flex;flex-direction:column;min-height:0}
 .efr-enter{animation:efr-in .28s ${EASE} both}@keyframes efr-in{from{opacity:0;transform:translateY(8px)}}
@@ -278,7 +279,10 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
     const named = (id) => !!trail.querySelector(`[data-editor-action="${id}"]>span`)?.offsetWidth;
     const menuItems = () => {
       const own = (options.menu?.() || []).map((item) => item === '-' ? '-' : { ...item, onClick: item.onClick || item.run });
-      return [...own, ...actions().filter((action) => !named(action.id)).map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }))];
+      const rest = actions().filter((action) => !named(action.id)).map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }));
+      // What removes the thing stays last, on its own.
+      const last = own.at(-1)?.danger && own.at(-2) === '-' ? own.splice(-2) : [];
+      return [...own, ...rest, ...last];
     };
     function watchHeight(bar) {
       if (!options.onHead || !root.ResizeObserver) return;

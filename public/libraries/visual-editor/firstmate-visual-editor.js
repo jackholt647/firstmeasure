@@ -1572,7 +1572,7 @@
   justify-content: center;
   overflow: auto;
   padding: 14px;
-  background: #eef1f5;
+  background: var(--fm-bg,#eef1f5);
 }
 .fmwe-device-tools {
   position: absolute;
@@ -1587,10 +1587,10 @@
 }
 .fmwe-device-tool,.fmwe-device-preset {
   min-height: 34px;
-  border: 1px solid #d0d5dd;
+  border: 1px solid var(--fm-border,#d0d5dd);
   border-radius: 8px;
-  background: #fff;
-  color: #344054;
+  background: var(--fm-surface,#fff);
+  color: var(--fm-text-2,#344054);
   font: 700 11px/1.2 Montserrat,Inter,ui-sans-serif,sans-serif;
   box-shadow: 0 1px 2px rgba(16,24,40,.05);
 }
@@ -1608,12 +1608,12 @@
 .fmwe-editor-canvas:has(> .fmde-shell-open.fmde-open-small:not(.fmde-insp-collapsed)) > :is([data-ch-sec-actions], [data-ch-sec-mobile-actions], [data-ch-sec-pill]) { display:none; }
 .fmwe-device-pick { position:relative;display:block; }
 .fmwe-device-pick > i { display:none; }
-.fmwe-device-tools.is-tight .fmwe-device-pick > i { display:grid;place-items:center;position:absolute;inset:0;color:var(--fm-text-2,#344054);font-size:11px;pointer-events:none; }
+.fmwe-device-tools.is-tight .fmwe-device-pick > i { display:grid;place-items:center;position:absolute;z-index:1;inset:0;color:var(--fm-text-2,#344054);font-size:11px;pointer-events:none; }
 .fmwe-device-tools.is-tight .fmwe-device-preset { appearance:none; padding:0;color:transparent;text-indent:36px; }
 .fmwe-device-tools.is-tight .fmwe-device-preset option { color:var(--fm-text-2,#344054); }
 .fmwe-device-zoomrow { display:grid;grid-template-columns:1fr 1fr;gap:6px; }
 .fmwe-device-zoomrow .fmwe-device-tool { justify-content:center;padding:0; }
-.fmwe-device-readout { text-align:center;color:#667085;font:700 10px Montserrat,Inter,sans-serif; }
+.fmwe-device-readout { text-align:center;color:var(--fm-text-3,#667085);font:700 10px Montserrat,Inter,sans-serif; }
 .fmwe-device-frame {
   position: relative;
   flex: 0 0 auto;
@@ -1911,7 +1911,7 @@
 .fmwe-ch-notes.hidden { display: none; opacity: 0; translate: 0 16px; }
 @starting-style { .fmwe-ch-notes:not(.hidden) { opacity: 0; translate: 0 16px; } }
 @media (prefers-reduced-motion: reduce) { .fmwe-ch-notes { transition: none; } }
-.fmve-chrome :fullscreen, .fmve-chrome:fullscreen, :fullscreen:has(> .fmve-chrome) { background: var(--fm-bg,#f2f4f7); }
+.fmve-full:fullscreen { background: var(--fm-bg,#f2f4f7); }
 .fmwe-ch-notes .head { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
 .fmwe-ch-notes .head strong {
   display: inline-flex;
@@ -2940,7 +2940,7 @@
         { id: 'el_lead_form', name: 'Lead form', icon: 'fa-address-card', preview: EL_PREVIEWS.leadForm, build: () => boundTplWidget('web.lead_form', { w: 420, h: 200 }, { name: 'Lead form' }) },
         { id: 'el_nav_menu', name: 'Nav menu', icon: 'fa-bars', preview: EL_PREVIEWS.navMenu, build: () => boundTplWidget('web.nav_menu', { w: 420, h: 32 }, { name: 'Nav menu' }) },
         { id: 'el_qr_widget', name: 'QR code', icon: 'fa-qrcode', build: () => boundTplWidget('doc.qr', { w: 96, h: 96 }, { name: 'QR code' }) }
-      ]).concat(extraWidgets).filter((item, index, items) => items.findIndex((entry) => cleanText(entry.id) === cleanText(item.id)) === index);
+      ].filter((item) => contentKind !== 'workflow' || item.id === 'el_qr_widget')).concat(extraWidgets).filter((item, index, items) => items.findIndex((entry) => cleanText(entry.id) === cleanText(item.id)) === index);
       if (!widgetItems.some((item) => cleanText(item.id) === 'el_table')) widgetItems.push({
         id: 'el_table', name: 'Basic table', icon: 'fa-table', preview: EL_PREVIEWS.table,
         build: () => {
@@ -3035,6 +3035,7 @@
       if (state.chromeTab === 'markup' && next !== 'markup') endMarkupSession();
       state.chromeTab = next;
       state.sectionPlace = place;
+      if (next && notesShareRoom()) setNotes(false);
       const swap = trayOpen() && !!editorHandle?.sidePanelOpen?.() && sharesPanelRoom();
       const apply = () => { renderChromePanel(); if (swap) editorHandle.closeSidePanel(); };
       if (swap) swapTrays(apply); else apply();
@@ -3043,6 +3044,15 @@
     /* One tray at a time (GP-739): the palette's panel and the editor's settings panel take the same room when they are
        on the same side, when the palette opens over the canvas, and wherever the editor is too narrow for both. Opening
        one closes the other, so the page always keeps its room. A left palette on a wide editor leaves room for both. */
+    /** The notes stand at the bottom of the canvas, where a phone's panels stand: there, one at a time too. */
+    function notesShareRoom(){ return state.notesOpen && !!stage?.querySelector('.fmde-root.fmde-open-small'); }
+    function setNotes(open){
+      state.notesOpen = open;
+      root.querySelector('[data-ch-notes-drawer]')?.classList.toggle('hidden', !open);
+      if (!open || !notesShareRoom()) return;
+      if (trayOpen()) setChromeTab('');
+      editorHandle?.closeSidePanel?.();
+    }
     function trayOpen(){ return !!state.chromeTab && state.chromeTab !== 'markup'; }
     function sharesPanelRoom(){
       return chromeOpts.paletteOver === true || state.palette === 'right' || !!stage?.querySelector('.fmde-root.fmde-open-mid');
@@ -5190,18 +5200,13 @@
       });
       // Bottom bar.
       root.querySelector('[data-ch-notes]')?.addEventListener('click', () => {
-        state.notesOpen = !state.notesOpen;
-        const drawer = root.querySelector('[data-ch-notes-drawer]');
-        drawer?.classList.toggle('hidden', !state.notesOpen);
+        setNotes(!state.notesOpen);
         if (state.notesOpen) {
           const input = root.querySelector('[data-ch-notes-input]');
           if (input) { input.value = firstText(notesOpts && typeof notesOpts.get === 'function' ? notesOpts.get() : ''); input.focus(); }
         }
       });
-      root.querySelector('[data-ch-notes-close]')?.addEventListener('click', () => {
-        state.notesOpen = false;
-        root.querySelector('[data-ch-notes-drawer]')?.classList.add('hidden');
-      });
+      root.querySelector('[data-ch-notes-close]')?.addEventListener('click', () => setNotes(false));
       const notesInput = root.querySelector('[data-ch-notes-input]');
       notesInput?.addEventListener('input', () => {
         setNotesState('');
@@ -5269,10 +5274,11 @@
         if (typeof target === 'function') { try { target = target(); } catch (e) { target = null; } }
         return target && target.nodeType === 1 ? target : rootEl;
       };
+      const wholeScreen = (el) => { el?.classList.add('fmve-full'); return el?.requestFullscreen?.(); };
       const toggleFullscreen = (previewOnly) => {
         const operation = doc.fullscreenElement
           ? doc.exitFullscreen?.()
-          : (previewOnly ? rootEl : visualFullscreenTarget())?.requestFullscreen?.();
+          : wholeScreen(previewOnly ? rootEl : visualFullscreenTarget());
         // Some embedded browser shells settle their fullscreen state one task
         // after the native event. Reconcile both immediately and once settled
         // so the button can never remain stuck showing the wrong action.
@@ -5354,6 +5360,7 @@
     }
     rootEl.classList.toggle('fmve-palette-over', chromeOpts.paletteOver === true);
     placePalette(chromeOpts.palette);
+    editorHandle.on?.('inspector', (open) => { if (!destroyed && open && notesShareRoom()) setNotes(false); });
     editorHandle.on?.('inspector', (open) => { if (!destroyed && open && trayOpen() && sharesPanelRoom()) swapTrays(() => setChromeTab('')); });
     if (trayOpen() && sharesPanelRoom()) editorHandle.closeSidePanel?.();
     // Over the canvas, the panel goes when the page under it is taken up again.

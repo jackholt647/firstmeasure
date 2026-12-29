@@ -1332,10 +1332,10 @@
     /* FM-550: the shared app tab strip, a full-width row of icon + label tabs like the project view's. When the full
        labels do not fit it uses each tab's short label, then icons only; a narrow strip gives every tab an equal
        column with its label under the icon. */
-    app-tab-strip.app-tabstrip{box-sizing:border-box;display:flex;align-items:stretch;flex:none;width:100%;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--panel,#fff);border-top:1px solid #e4e7ec;border-bottom:1px solid #e4e7ec}
+    app-tab-strip.app-tabstrip{box-sizing:border-box;display:flex;align-items:stretch;flex:none;width:100%;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;background:var(--panel,#fff);border-top:1px solid var(--fm-border,#e4e7ec);border-bottom:1px solid var(--fm-border,#e4e7ec)}
     app-tab-strip.app-tabstrip::-webkit-scrollbar{display:none}
-    app-tab-strip.app-tabstrip>button{box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;margin:0;padding:10px 16px;border:0;border-right:1px solid rgba(15,23,42,.10);border-radius:0;background:transparent;box-shadow:none;color:#475467;font-family:inherit;font-size:12px;font-weight:650;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background .16s ease,color .16s ease}
-    app-tab-strip.app-tabstrip>button:hover{background:#f8fafc;color:#101828;border-color:rgba(15,23,42,.10)}
+    app-tab-strip.app-tabstrip>button{box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:46px;margin:0;padding:10px 16px;border:0;border-right:1px solid rgba(15,23,42,.10);border-radius:0;background:transparent;box-shadow:none;color:var(--fm-text-2,#475467);font-family:inherit;font-size:12px;font-weight:650;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background .16s ease,color .16s ease}
+    app-tab-strip.app-tabstrip>button:hover{background:var(--fm-surface-2,#f8fafc);color:var(--fm-text,#101828);border-color:rgba(15,23,42,.10)}
     app-tab-strip.app-tabstrip>button[aria-current=page]{background:transparent;color:var(--primary-readable,var(--primary,#d93025));box-shadow:inset 0 -3px 0 var(--primary,#d93025)}
     app-tab-strip.app-tabstrip>button:focus-visible{outline:2px solid var(--primary,#245cc5);outline-offset:-2px}
     app-tab-strip.app-tabstrip>button>i{flex:none;font-size:13px;margin:0}

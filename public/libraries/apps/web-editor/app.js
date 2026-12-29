@@ -1351,6 +1351,31 @@
     const isSummary = (ed) => isPortalSite() && !ed.tab && (cleanText(ed.pageId) === cleanText(objectValue(state.site).home_page_id) || cleanText(objectValue(ed.page).system_key) === 'summary');
 
     /** Every write of a page goes one after the other, each with the revision the one before it left. */
+    /** The page's widgets that show something of the company's (a form, its menu) and what each is set to. */
+    function widgetsOf(definition){
+      const found = [];
+      (function walk(value){
+        if (!value || typeof value !== 'object') return;
+        if (Array.isArray(value)) { value.forEach(walk); return; }
+        if (value.type === 'widget' && value.id) found.push([value.id, value.props]);
+        Object.values(value).forEach(walk);
+      })(objectValue(definition));
+      return JSON.stringify(found);
+    }
+    /** One was added or set differently: it shows its form at once, not the next time the page is opened. */
+    async function readWidgets(ed){
+      const now = widgetsOf(ed.definition);
+      if (now === ed.widgets) return;
+      ed.widgets = now;
+      const res = await api().pages.resolve(orgId(), ed.siteId, ed.pageId, { source: 'draft' }).catch(() => null);
+      if (!res || !openIs(ed) || !ed.handle || !ed.widgetData) return;
+      const data = objectValue(objectValue(res).widget_data);
+      if (JSON.stringify(data) === JSON.stringify(ed.widgetData)) return;
+      Object.keys(ed.widgetData).forEach((id) => { delete ed.widgetData[id]; });
+      Object.assign(ed.widgetData, data);
+      state.resolveInfo = ed.resolveInfo = { ...objectValue(ed.resolveInfo), widget_data: data };
+      ed.handle.editor?.setResolveScope?.(editorResolveScope());
+    }
     const inTurn = (ed, run) => (ed.turn = (ed.turn || Promise.resolve()).catch(() => {}).then(run));
     /** What the server answered about the page: its new revision and what it says of itself. */
     function absorb(ed, res){
@@ -1370,6 +1395,7 @@
         absorb(ed, await api().pages.saveDraft(orgId(), siteId, pageId, withRevision({ definition: clone(ed.definition) }, ed.revision)));
         if (ed.page) { ed.page.has_unpublished_changes = true; ed.page.draft = { ...objectValue(ed.page.draft), definition: clone(ed.definition) }; mergePage(ed.page); }
         ed.versions = null;
+        void readWidgets(ed);
       }) });
       ed.settings = EF().saver({ after: 500, onState, save: () => inTurn(ed, () => saveSettings(ed)) });
       ed.source = {
@@ -1511,6 +1537,7 @@
         absorb(ed, pageRes);
         ed.definition = ready(objectValue(objectValue(ed.page.draft).definition));
         state.resolveInfo = ed.resolveInfo = resolved ? objectValue(resolved) : null;
+        ed.widgets = widgetsOf(ed.definition);
       } catch (error) { ed.error = error; }
       ed.loading = false;
       if (!openIs(ed)) return;
@@ -1735,7 +1762,7 @@
           agentEnabled: false,
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
-          widgetData: objectValue(objectValue(ed.resolveInfo).widget_data),
+          widgetData: ed.widgetData = { ...objectValue(objectValue(ed.resolveInfo).widget_data) },
           themeContext: { branding: orgBranding(), overrides: themeVarOverrides() },
           viewportWidth: deviceViewportWidth(),
           resolveScope: editorResolveScope(),

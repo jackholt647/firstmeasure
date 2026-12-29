@@ -60,7 +60,7 @@
 .fmpe{position:relative;display:flex;flex-direction:column;width:100%;height:100%;min-height:0;background:transparent}
 .fmpe .fmde-insp-panel{padding:0}
 /* one slide, whole and in the middle */
-.fmpe .fmde-shell-open.fmde-single-page .fmde-stage{padding:12px}.fmpe .fmde-shell-open .fmde-canvas{scrollbar-gutter:auto}
+.fmpe .fmde-shell-open.fmde-single-page .fmde-stage{padding:12px}.fmpe .fmde-shell-open.fmde-single-page.fmde-open-small .fmde-stage{padding:4px}.fmpe .fmde-shell-open .fmde-canvas{scrollbar-gutter:auto}
 .fmpe .fmde-stage [data-part-empty]{visibility:visible!important;opacity:.35}
 .fmpe .fmde-stage [data-fmpe-ghost]{opacity:.14!important;filter:grayscale(.5)}
 .fmpe .fmde-stage [data-fmpe-dim]{opacity:.22!important}
