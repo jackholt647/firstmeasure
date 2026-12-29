@@ -355,6 +355,13 @@ export const env = {
   openaiCommsAgentEffort: process.env.OPENAI_COMMS_AGENT_EFFORT ?? "medium",
   openaiCommsAgentTimeoutMs: readNumber("OPENAI_COMMS_AGENT_TIMEOUT_MS", 120_000),
   commsAutoReplyOrganizationDailyLimit: readNumber("COMMS_AUTO_REPLY_ORGANIZATION_DAILY_LIMIT", 200),
+  // Impact, the affiliate network behind the financing offers (docs/architecture/financing.md, "Funding"). Its notices are
+  // not signed: they carry IMPACT_NOTICE_SECRET in the x-impact-notice-secret header, and without one set the route
+  // answers 404. With the account SID and token, a notice is confirmed with Impact's API and missed ones are fetched.
+  impactNoticeSecret: process.env.IMPACT_NOTICE_SECRET ?? "",
+  impactAccountSid: process.env.IMPACT_ACCOUNT_SID ?? "",
+  impactAuthToken: process.env.IMPACT_AUTH_TOKEN ?? "",
+  impactApiBase: trimTrailingSlashes(process.env.IMPACT_API_BASE ?? "https://api.impact.com"),
   // Forward (managed PayFac) merchant processing for org customer payments.
   // Distinct from Stripe, which is FirstMate's own SaaS billing.
   // TODO: confirm the real sandbox API host with the Forward rep — their docs

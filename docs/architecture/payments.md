@@ -207,6 +207,16 @@ and (for documents) document output; paying another with it is refused.
 `providers/forward.ts` retries 429/5xx and network errors with the same
 idempotency key (backoff), and never retries a write without a key.
 
+## Autopay
+
+One `payment_autopay` record a project (`payments/autopay.ts`), charged by the worker's hourly pass as obligations fall due.
+It is normally set up by staff with the customer's authorization. A homeowner may make their own while waiting for a
+[financing](financing.md) loan: `waits_for` names the loan and the days to wait after it is funded, and `limit_cents` is the
+most it may take in all (`charged_cents` so far). Staff can pause or remove that one, never change its method, limit or
+wording. The pass claims an obligation on the record (checked by revision) before it charges, so a cancellation or a second
+pass running at the same time wins or loses cleanly, and it never charges an obligation whose bank payment is still clearing.
+Run `tests/payments-autopay.test.ts` and `tests/financing-autopay.test.ts` for changes here.
+
 ## Refunds and voids
 
 `payments/provider_refunds.ts`, behind `POST /payments/:id/refunds`:

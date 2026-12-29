@@ -43,7 +43,7 @@ const recordId = (projectId: string, offerId: string, turn: number) => `financin
 
 /**
  * The id a click carries: the organization and the record, as letters and digits (Impact documents its subIds as
- * alphanumeric). It opens nothing; a notice that names one is believed for other reasons (financing/impact.ts).
+ * alphanumeric). It opens nothing; a notice that names one is believed for other reasons (financing/notices.ts).
  */
 export function financingClickId(orgId: string, id: string) {
   return `f${Buffer.from(orgId, "utf8").toString("hex")}z${id.replace(/^financing_/, "")}`;
@@ -80,6 +80,17 @@ export async function listFinancing(orgId: string, projectId = ""): Promise<Fina
 }
 
 const OPEN = new Set<FinancingState>(["opened", "applied"]);
+const WEIGHT: Record<FinancingSource, number> = { company: 1, homeowner: 2, lender: 3 };
+
+/**
+ * Since when the lender or the homeowner themself says the money is there; "" while neither does, or the lender took it
+ * back. The company's own word is not enough to charge somebody.
+ */
+export function financingConfirmedAt(record: FinancingRecord): string {
+  if (record.state !== "funded") return "";
+  const last = record.history.map((row) => row.step).lastIndexOf("reversed");
+  return record.history.slice(last + 1).find((row) => row.step === "funded" && row.by !== "company")?.at || "";
+}
 
 /**
  * A homeowner chose an offer and agreed the company may be told. Choosing it again while it is under way is the same
@@ -121,8 +132,12 @@ export function applyFinancingStep(record: FinancingRecord, change: FinancingCha
     next.applied_at = at;
     if (record.state === "opened") next.state = "applied";
   } else if (change.step === "funded") {
-    if (record.state === "funded") return null;
-    next.funded_at = at; next.funded_by = change.by;
+    if (record.state === "funded") {
+      // Known already. Said by someone nearer to the money, it is worth more: the lender's word can be taken back, and only
+      // the lender's or the homeowner's own lets an automatic charge start. When it was funded stays.
+      if (WEIGHT[change.by] <= (WEIGHT[record.funded_by as FinancingSource] ?? 0)) return null;
+      next.funded_by = change.by;
+    } else { next.funded_at = at; next.funded_by = change.by; }
     // Put away by the company: what the lender says later is kept, and it stays away.
     if (record.state !== "closed") next.state = "funded";
   } else if (change.step === "reversed") {
@@ -148,7 +163,8 @@ export async function changeFinancing(orgId: string, id: string, change: Financi
   if (!applyFinancingStep(before, change)) return { record: before, before, changed: false };
   let changed = false;
   const saved = await changeRecord(orgId, FINANCING_COLLECTION, id, metadata, (current) => {
-    const next = applyFinancingStep(financingView(current), change);
+    // `current` is the record itself, not the stored document financingView reads.
+    const next = applyFinancingStep(financingView({ id, revision: current.revision, data: current }), change);
     changed = !!next;
     return next ? { ...current, ...next } as unknown as JsonObject : current;
   });

@@ -1,4 +1,4 @@
-import { financingOfferPath, financingOffers, financingPlacementCopy, fillCompany, isFinancingPlacement, verifyFinancingProjectRef } from "./service.js";
+import { financingConsentText, financingOfferPath, financingOffers, financingPlacementCopy, fillCompany, isFinancingPlacement, verifyFinancingProjectRef } from "./service.js";
 
 /**
  * The FirstMate financing page (docs/architecture/financing.md): the company's name and logo, the active offers with
@@ -15,7 +15,7 @@ const logoSrc = (value: unknown) => {
 const initials = (name: string) => name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("") || "?";
 const assetUrl = (asset: string | undefined) => asset ? `/v1/config-library/assets/${asset.replace(/^asset:/, "")}` : "";
 
-export const FINANCING_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const FINANCING_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 const STYLE = `:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#1d2433;--muted:#5d6676;--line:#e3e6eb;--accent:#1f5f99}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -32,20 +32,25 @@ const STYLE = `:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#1d2433;-
 .provider .name{font-weight:800;font-size:18px;color:var(--pc)}.product{margin:0 0 4px;color:var(--muted);font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .offer h2{margin:0 0 8px;font-size:21px;line-height:1.25}.offer .body{margin:0 0 12px;color:var(--muted)}
 .facts{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:6px}.facts li{display:flex;gap:8px;font-size:15px}.facts li::before{content:"";flex:0 0 7px;height:7px;margin-top:9px;border-radius:50%;background:var(--pc)}
-.go{margin-top:auto;display:block;text-align:center;text-decoration:none;background:var(--pc);color:#fff;font-weight:700;padding:13px 18px;border-radius:10px}.go:hover{filter:brightness(.95)}
+.choose{margin-top:auto}.tell{display:flex;gap:8px;margin:0 0 12px;font-size:14px}.go{width:100%;border:0;font:inherit;cursor:pointer;display:block;text-align:center;text-decoration:none;background:var(--pc);color:#fff;font-weight:700;padding:13px 18px;border-radius:10px}.go:hover{filter:brightness(.95)}
 .disclosure{margin:14px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5}
 .notes{padding:18px 0 40px;color:var(--muted);font-size:13px}.notes p{margin:0 0 8px;max-width:760px}
 .foot{border-top:1px solid var(--line);color:var(--muted);font-size:12px}.foot .wrap{padding-top:14px;padding-bottom:24px}
 .empty{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px;margin:20px 0 40px}`;
 
-/** The page as HTML. `from` and `ref` are carried to each offer's button so the click keeps its placement and project. */
-export function renderFinancingPage(orgId: string, company: FinancingPageCompany, query: { from?: unknown; ref?: unknown }) {
+/**
+ * The page as HTML. `from` and `ref` are carried in each offer's form so the choice keeps its placement and project; `offer`
+ * shows only that one. The question about telling the company is asked only from a project's own link, and starts unticked.
+ */
+export function renderFinancingPage(orgId: string, company: FinancingPageCompany, query: { from?: unknown; ref?: unknown; offer?: unknown }) {
   const copy = financingPlacementCopy();
-  const offers = financingOffers();
+  const active = financingOffers(), one = active.filter((offer) => offer.id === String(query.offer ?? "").trim());
+  const offers = String(query.offer ?? "").trim() ? one : active;
   if (!copy || !offers.length) return null;
   const name = String(company.name || "").trim();
   const from = isFinancingPlacement(query.from) ? String(query.from) : "";
   const ref = verifyFinancingProjectRef(orgId, query.ref) ? String(query.ref) : "";
+  const consent = ref ? financingConsentText(name) : "";
   const accent = color(company.accent, "#1f5f99");
   const logo = logoSrc(company.logoUrl);
   const providers = [...new Set(offers.map((offer) => offer.provider.split(" ")[0]!))];
@@ -59,7 +64,8 @@ export function renderFinancingPage(orgId: string, company: FinancingPageCompany
 <h2>${esc(offer.headline)}</h2>
 ${offer.body ? `<p class="body">${esc(offer.body)}</p>` : ""}
 ${offer.facts.length ? `<ul class="facts">${offer.facts.map((fact) => `<li>${esc(fact)}</li>`).join("")}</ul>` : ""}
-<a class="go" href="${esc(financingOfferPath(orgId, offer.id, from, ref))}" rel="noopener">${esc(offer.cta)}</a>
+<form class="choose" method="post" action="${esc(financingOfferPath(orgId, offer.id))}"><input type="hidden" name="placement" value="${esc(from)}"><input type="hidden" name="p" value="${esc(ref)}">
+${consent ? `<label class="tell"><input type="checkbox" name="tell" value="1"> ${consent.split("\n").map(esc).join("<br>")}</label>` : ""}<button class="go" type="submit">${esc(offer.cta)}</button></form>
 <p class="disclosure">${esc(offer.disclosure)}</p>
 </section>`;
   }).join("");
@@ -77,4 +83,11 @@ ${offer.facts.length ? `<ul class="facts">${offer.facts.map((fact) => `<li>${esc
 </main>
 <footer class="foot"><div class="wrap">Financing page provided by FirstMate.</div></footer>
 </body></html>`;
+}
+
+/** The moment between our page and the lender's: moves on by itself, with a link for a browser that does not. */
+export function renderFinancingHandoff(input: { offer: { provider: string }; company: FinancingPageCompany; url: string }) {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="1;url=${esc(input.url)}"><title>${esc(input.offer.provider)}</title>
+<style>${STYLE}</style></head><body><main class="wrap"><div class="empty"><h1>Taking you to ${esc(input.offer.provider)}</h1><p><a href="${esc(input.url)}" rel="noopener noreferrer">Continue to ${esc(input.offer.provider)}</a></p></div></main></body></html>`;
 }

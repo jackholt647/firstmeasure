@@ -2768,6 +2768,29 @@ app.get("/auth/google/config", async () => ({
     return { ok: true, ...result };
   });
 
+  // The homeowner's financing (docs/architecture/financing.md, "Funding"): their loan came through, and being charged once it has.
+  app.post("/customer-portals/:portalUuid/financing", async (request) => {
+    const { homeownerFinancingStep } = await import("../financing/portal.js");
+    return { ok: true, ...(await homeownerFinancingStep(await customerFinancingContext(getParam(request.params, "portalUuid")), objectBodySchema.parse(request.body ?? {}))) };
+  });
+
+  app.post("/customer-portals/:portalUuid/financing/payment-method-intent", async (request, reply) => {
+    const { homeownerMethodIntent } = await import("../financing/portal.js");
+    const result = await homeownerMethodIntent(await customerFinancingContext(getParam(request.params, "portalUuid")), objectBodySchema.parse(request.body ?? {}));
+    reply.code(201);
+    return { ok: true, ...result };
+  });
+
+  app.put("/customer-portals/:portalUuid/financing/autopay", async (request) => {
+    const { authorizeHomeownerAutopay } = await import("../financing/portal.js");
+    return { ok: true, ...(await authorizeHomeownerAutopay(await customerFinancingContext(getParam(request.params, "portalUuid")), objectBodySchema.parse(request.body ?? {}))) };
+  });
+
+  app.delete("/customer-portals/:portalUuid/financing/autopay", async (request) => {
+    const { stopHomeownerAutopay } = await import("../financing/portal.js");
+    return { ok: true, ...(await stopHomeownerAutopay(await customerFinancingContext(getParam(request.params, "portalUuid")))) };
+  });
+
   app.get("/customer-portals/preview/:portalUuid/media/:mediaId/file", async (request, reply) => {
     const ctx = await authContextFromRequest(request);
     await sendCustomerPortalMedia(reply, getParam(request.params, "portalUuid"), getParam(request.params, "mediaId"), true, request, ctx?.orgId || "");
@@ -8256,8 +8279,9 @@ async function publicCustomerPortalPayload(uuid: string, preview: boolean, baseU
     notifications: found.access_mode === "guest" || preview ? [] : await portalNotifications(found.orgId,String(found.document.id)),
     feedback: found.access_mode === "guest" ? null : activeBundle.feedback,
     // Customer financing (docs/architecture/financing.md): a card linking to the FirstMate financing page, with its disclosures.
-    financing: found.access_mode === "guest" ? null : await import("../financing/service.js")
-      .then(({ financingPlacement }) => financingPlacement(found.orgId, "portal", { projectId: cleanText(project.id), company: cleanText(org.name) }))
+    // and the loans the homeowner agreed to share. A preview's link names no project: what staff press is not the homeowner's word.
+    financing: found.access_mode === "guest" ? null : await import("../financing/portal.js")
+      .then(({ portalFinancing }) => portalFinancing({ orgId: found.orgId, projectId: cleanText(project.id), branchId: cleanText(projectData.branch_id) || "default", company: cleanText(org.name), contact: customer }, preview))
       .catch(() => null),
     portal_pages: found.access_mode === "guest" ? null : activeBundle.portal_pages,
     tabs,
@@ -8327,6 +8351,14 @@ async function customerWriteContext(portalUuid: string) {
   const orgDefaults = await portalOrgDefaults(found.orgId);
   const settings = portalSettingsFor(orgDefaults, portalData);
   return { orgId: found.orgId, document: found.document, portalData, projectId, settings };
+}
+
+/** The homeowner and project a financing write is about (financing/portal.ts), after the shared write guard. */
+async function customerFinancingContext(portalUuid: string) {
+  const { orgId, portalData, projectId } = await customerWriteContext(portalUuid);
+  const [document, org] = await Promise.all([readDocument(orgId, "projects", projectId), portalOrgView(orgId)]);
+  const project: JsonObject = { id: document.id, ...asObject(document.data) };
+  return { orgId, projectId, branchId: cleanText(project.branch_id) || "default", company: cleanText(org.name), contact: mergeCustomerContact(asObject(portalData.customer), projectPrimaryContact(project)) };
 }
 
 async function customerSchedulingContext(portalUuid: string, spendWriteToken = false) {

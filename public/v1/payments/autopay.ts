@@ -1,7 +1,10 @@
 import { platformTimersRunOnWorker } from "../platform/runtime.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
-import { badRequest, forbidden, notFound } from "../platform/errors.js";
+import { isCapabilityEnabled } from "../platform/capabilities.js";
+import { badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
+import { isRevisionConflict } from "../platform/project_document_mutation.js";
+import { FINANCING_COLLECTION, financingConfirmedAt, financingView } from "../financing/records.js";
 import {
   deleteDocument,
   listDocuments,
@@ -23,6 +26,7 @@ import { paymentsReadiness, requirePaymentsReady } from "./readiness.js";
 import {
   deriveObligationStatus,
   listProjectObligations,
+  listProjectPayments,
   recordPaymentEvent
 } from "./storage.js";
 
@@ -38,6 +42,14 @@ import {
  * per 24h and at most 3 attempts per obligation; the third failure pauses the
  * enrollment. Success and failure both notify the customer through the
  * organization's existing transactional email engine.
+ *
+ * A homeowner can also choose it themselves on their portal, to pay from a
+ * loan once it is funded (authorizeAfterFinancing). That record names the
+ * financing record it waits for (`waits_for`), the days it waits after the
+ * lender or the homeowner said the loan is there, and the most it may charge
+ * in all (`limit_cents`, against `charged_cents`). It stops by itself while
+ * the loan is not funded any more, and only the homeowner changes what it
+ * charges; the company can pause it or take it off.
  */
 
 export const PAYMENT_AUTOPAY_COLLECTION = "payment_autopay";
@@ -112,6 +124,9 @@ export function autopayView(record: JsonObject) {
     status,
     paused_reason: cleanText(record.paused_reason),
     authorization: asObject(record.authorization),
+    waits_for: asObject(record.waits_for),
+    limit_cents: cents(record.limit_cents) || null,
+    charged_cents: cents(record.charged_cents),
     max_amount_cents: Number.isFinite(Number(record.max_amount_cents)) && record.max_amount_cents !== null
       ? Math.max(0, cents(record.max_amount_cents)) || null
       : null,
@@ -125,21 +140,39 @@ export function autopayView(record: JsonObject) {
 
 async function readAutopayRecord(orgId: string, projectId: string) {
   const doc = await readDocument(orgId, PAYMENT_AUTOPAY_COLLECTION, autopayDocId(projectId)).catch(() => null);
-  return doc ? documentView(doc) : null;
+  return doc ? { ...documentView(doc), revision: cents(asObject(doc).revision) } as JsonObject : null;
 }
 
-async function saveAutopayRecord(orgId: string, record: JsonObject) {
+/** Saves over the copy it was read from: never over a cancellation or another change made meanwhile. */
+async function saveAutopayRecord(orgId: string, { revision, ...record }: JsonObject) {
   const doc = await upsertDocument(orgId, PAYMENT_AUTOPAY_COLLECTION, {
     id: cleanText(record.id),
     data: { ...record, updated_at: nowIso() },
+    ...(cents(revision) ? { expected_revision: cents(revision) } : {}),
     metadata: {
       kind: "payment_autopay",
       project_id: cleanText(record.project_id),
       status: cleanText(record.status),
       saved_method_id: cleanText(record.saved_method_id)
     }
-  }, { replace: true });
-  return documentView(doc);
+  }, { replace: true, createOnly: !cents(revision) });
+  return { ...documentView(doc), revision: cents(asObject(doc).revision) } as JsonObject;
+}
+
+/**
+ * Changes a stored enrollment as it is now. `change` gives null to leave it. Null when the enrollment is gone: it was
+ * cancelled, and nothing brings it back.
+ */
+async function changeAutopayRecord(orgId: string, projectId: string, change: (current: JsonObject) => JsonObject | null): Promise<{ record: JsonObject; changed: boolean } | null> {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const current = await readAutopayRecord(orgId, projectId);
+    if (!current) return null;
+    const next = change(current);
+    if (!next) return { record: current, changed: false };
+    try { return { record: await saveAutopayRecord(orgId, { ...next, revision: current.revision }), changed: true }; }
+    catch (error) { if (!isRevisionConflict(error)) throw error; }
+  }
+  throw conflict("autopay_changed", "Automatic payments changed while they were being saved. Try again.");
 }
 
 export async function getProjectAutopay(orgId: string, projectId: string) {
@@ -171,6 +204,12 @@ export async function upsertProjectAutopay(orgId: string, projectId: string, inp
   await requireMoneyFlag(orgId);
   const existing = await readAutopayRecord(orgId, projectId);
   await requirePaymentsReady(orgId);
+  // What a homeowner agreed to themselves is theirs: the company may pause it, resume it or take it off, not redirect it.
+  const own = !!existing && homeownerMade(existing);
+  if (own && ((cleanText(input.saved_method_id) && cleanText(input.saved_method_id) !== cleanText(existing.saved_method_id))
+    || (normalizeContactRef(input.contact_ref) && normalizeContactRef(input.contact_ref) !== normalizeContactRef(existing.contact_ref)))) {
+    throw conflict("autopay_homeowner_authorized", "The customer set up these automatic payments themselves. Only they can change how they pay.");
+  }
   const savedMethodId = cleanText(input.saved_method_id) || cleanText(existing?.saved_method_id);
   if (!savedMethodId) throw badRequest("autopay_saved_method_required", "Choose a saved payment method to enroll in autopay.");
   const savedMethod = await findSavedMethod(orgId, savedMethodId);
@@ -186,7 +225,7 @@ export async function upsertProjectAutopay(orgId: string, projectId: string, inp
   if (!cleanText(priorAuthorization.at) && input.customer_authorized !== true) {
     throw badRequest("autopay_authorization_required", "Confirm the customer agreed to automatic payments before turning autopay on.");
   }
-  const authorization = cleanText(priorAuthorization.at) && input.customer_authorized !== true
+  const authorization = cleanText(priorAuthorization.at) && (own || input.customer_authorized !== true)
     ? priorAuthorization
     : { at: nowIso(), recorded_by_user_id: ctx.userId, note: cleanText(input.authorization_note).slice(0, 500) };
   const requestedStatus = cleanText(input.status);
@@ -197,6 +236,8 @@ export async function upsertProjectAutopay(orgId: string, projectId: string, inp
     ? (existing ? existing.max_amount_cents ?? null : null)
     : (input.max_amount_cents === null ? null : Math.max(0, cents(input.max_amount_cents)) || null);
   const record = await saveAutopayRecord(orgId, {
+    ...(existing ? { revision: existing.revision } : {}),
+    ...(own ? { waits_for: asObject(existing.waits_for), limit_cents: cents(existing.limit_cents), charged_cents: cents(existing.charged_cents) } : {}),
     id: autopayDocId(projectId),
     project_id: projectId,
     contact_ref: contactRef,
@@ -211,7 +252,7 @@ export async function upsertProjectAutopay(orgId: string, projectId: string, inp
     last_run_at: cleanText(existing?.last_run_at),
     failures: status === "active" && resuming ? [] : asArray(existing?.failures).map(asObject),
     // Resume (or a method change) resets attempt counters so retries restart.
-    attempts: resuming || (existing && savedMethodId !== cleanText(existing.saved_method_id)) ? {} : asObject(existing?.attempts),
+    attempts: own && resuming ? unsettledAttempts(existing) : resuming || (existing && savedMethodId !== cleanText(existing.saved_method_id)) ? {} : asObject(existing?.attempts),
     created_at: cleanText(existing?.created_at) || now
   });
   await recordPaymentEvent(orgId, existing ? "autopay.updated" : "autopay.enrolled", {
@@ -232,6 +273,83 @@ export async function removeProjectAutopay(orgId: string, projectId: string, ctx
   return autopayView(existing);
 }
 
+// --- A homeowner's own: pay from a loan once it is funded ----------------------
+
+const homeownerMade = (record: JsonObject) => cleanText(asObject(record.waits_for).kind) === "financing";
+
+/** Charges whose outcome is not known yet, without the count of earlier refusals. */
+function unsettledAttempts(record: JsonObject): JsonObject {
+  return Object.fromEntries(Object.entries(asObject(record.attempts)).map(([id, value]) => [id, asObject(value)] as const)
+    .filter(([, entry]) => cleanText(entry.in_flight_at) || cleanText(entry.unknown_checkout_id))) as JsonObject;
+}
+
+/** What may still be charged for one amount owed: the limit, less what was charged and what may be being charged. */
+function leftToCharge(record: JsonObject, obligationId: string) {
+  const reserved = Object.entries(unsettledAttempts(record)).filter(([id]) => id !== obligationId).reduce((sum, [, entry]) => sum + cents(asObject(entry).amount_cents), 0);
+  return Math.max(0, cents(record.limit_cents) - cents(record.charged_cents) - reserved);
+}
+
+/** When a homeowner's own automatic payments may start; "" while their loan is not funded (or not any more). */
+async function financingStart(orgId: string, record: JsonObject) {
+  const wait = asObject(record.waits_for), document = await readDocument(orgId, FINANCING_COLLECTION, cleanText(wait.id)).catch(() => null);
+  const financing = document ? financingView(document) : null;
+  if (!financing || financing.project_id !== cleanText(record.project_id)) return { state: "", starts_at: "" };
+  const confirmed = Date.parse(financingConfirmedAt(financing));
+  return { state: financing.state as string, starts_at: Number.isFinite(confirmed) ? new Date(confirmed + Math.max(1, cents(wait.days)) * 86_400_000).toISOString() : "" };
+}
+
+/** What a homeowner sees of the automatic payments they chose; null when they have none of their own. */
+export async function homeownerAutopay(orgId: string, projectId: string, now = new Date()) {
+  const record = await readAutopayRecord(orgId, projectId);
+  if (!record || !homeownerMade(record)) return null;
+  const { state, starts_at } = await financingStart(orgId, record);
+  return {
+    record_id: cleanText(asObject(record.waits_for).id),
+    status: cleanText(record.status) === "paused" ? "paused" : state === "check" ? "check" : starts_at && Date.parse(starts_at) <= now.getTime() ? "active" : "waiting",
+    method_label: cleanText(record.method_label), limit_cents: cents(record.limit_cents), charged_cents: cents(record.charged_cents),
+    days: cents(asObject(record.waits_for).days), starts_at, authorized_at: cleanText(asObject(record.authorization).at)
+  };
+}
+
+/** Whether automatic payments the company enrolled are already on, which a homeowner's own would replace. */
+export async function companyAutopayOn(orgId: string, projectId: string) {
+  const record = await readAutopayRecord(orgId, projectId);
+  return !!record && !homeownerMade(record);
+}
+
+/**
+ * The homeowner agrees, on their own portal, to be charged once their loan is funded. The caller has checked who they are,
+ * that the method is theirs and that the limit is no more than the project owes; `text` is the sentence they agreed to.
+ */
+export async function authorizeAfterFinancing(orgId: string, projectId: string, input: { financing_id: string; days: number; limit_cents: number; text: string; saved_method_id: string; contact_ref: JsonObject }) {
+  const method = await findSavedMethod(orgId, input.saved_method_id);
+  if (!method || cleanText(method.contact_ref) !== normalizeContactRef(input.contact_ref)) throw badRequest("saved_method_not_found", "That saved payment method is no longer available.");
+  await requirePaymentsReady(orgId, { rail: method.type === "bank" ? "bank" : "card" });
+  const limit = cents(input.limit_cents), days = cents(input.days), text = cleanText(input.text);
+  if (limit <= 0 || days < 1 || !text) throw badRequest("autopay_authorization_required", "The homeowner has to agree to an amount and a wait.");
+  const existing = await readAutopayRecord(orgId, projectId);
+  if (existing && !homeownerMade(existing)) throw conflict("autopay_already_on", "Automatic payments are already set up for this project.");
+  const now = nowIso();
+  await saveAutopayRecord(orgId, {
+    ...(existing ? { revision: existing.revision } : {}),
+    id: autopayDocId(projectId), project_id: projectId, contact_ref: input.contact_ref, saved_method_id: method.id, method_label: method.label,
+    enrolled_by: "homeowner", enrolled_at: now, status: "active", paused_reason: "", max_amount_cents: null,
+    waits_for: { kind: "financing", id: input.financing_id, days }, limit_cents: limit, charged_cents: 0,
+    authorization: { at: now, by: "homeowner", text, limit_cents: limit, days, financing_id: input.financing_id },
+    last_run_at: "", failures: [], attempts: existing ? unsettledAttempts(existing) : {}, created_at: cleanText(existing?.created_at) || now
+  });
+  await recordPaymentEvent(orgId, "autopay.enrolled", { project_id: projectId, saved_method_id: method.id, by: "homeowner", financing_id: input.financing_id, limit_cents: limit, days }, null);
+}
+
+/** The homeowner takes their agreement back: always possible, and nothing is charged from then on. */
+export async function cancelHomeownerAutopay(orgId: string, projectId: string) {
+  const record = await readAutopayRecord(orgId, projectId);
+  if (!record || !homeownerMade(record)) return false;
+  await deleteDocument(orgId, PAYMENT_AUTOPAY_COLLECTION, autopayDocId(projectId));
+  await recordPaymentEvent(orgId, "autopay.unenrolled", { project_id: projectId, by: "homeowner", financing_id: cleanText(asObject(record.waits_for).id), charged_cents: cents(record.charged_cents) }, null);
+  return true;
+}
+
 // --- Runner ------------------------------------------------------------------
 
 function attemptState(record: JsonObject, obligationId: string) {
@@ -246,12 +364,17 @@ function attemptState(record: JsonObject, obligationId: string) {
   };
 }
 
-async function patchAttempt(orgId: string, record: JsonObject, obligationId: string, patch: JsonObject | null) {
+function withAttempt(record: JsonObject, obligationId: string, patch: JsonObject | null): JsonObject {
   const attempts = asObject(record.attempts);
   if (patch === null) delete attempts[obligationId];
   else attempts[obligationId] = { ...asObject(attempts[obligationId]), ...patch };
-  record.attempts = attempts;
-  return saveAutopayRecord(orgId, record);
+  return { ...record, attempts };
+}
+
+/** What came of a charge, kept with the enrollment; once it was cancelled there is nothing to keep it with. */
+async function keepOutcome(orgId: string, projectId: string, record: JsonObject, change: (current: JsonObject) => JsonObject) {
+  const kept = await changeAutopayRecord(orgId, projectId, change);
+  return kept ? { record: kept.record, gone: false } : { record: change(record), gone: true };
 }
 
 async function autopayContactEmail(orgId: string, record: JsonObject, projectId: string) {
@@ -317,6 +440,17 @@ export async function runAutopayForOrganization(orgId: string, options: { now?: 
       result.skipped.push({ project_id: projectId, reason: "saved_method_missing" });
       continue;
     }
+    const own = homeownerMade(record);
+    if (own) {
+      const start = Date.parse((await financingStart(orgId, record)).starts_at);
+      const reason = !(await isCapabilityEnabled(orgId, "financing.portal").catch(() => false)) ? "financing_off"
+        : !Number.isFinite(start) ? "financing_not_funded" : now.getTime() < start ? "financing_wait" : "";
+      if (reason) { result.skipped.push({ project_id: projectId, reason }); continue; }
+    }
+    // A bank payment on its way is not on the amount owed until it clears; charging that again would take it twice.
+    const clearing = new Set((await listProjectPayments(orgId, projectId, { skipFlag: true }))
+      .filter((payment) => cleanText(payment.status) === "pending" && asObject(payment.metadata).awaiting_clearance === true)
+      .map((payment) => cleanText(asObject(payment.metadata).intended_obligation_id)).filter(Boolean));
     const obligations = (await listProjectObligations(orgId, projectId, { skipFlag: true }).catch(() => []))
       .filter((obligation) => cleanText(obligation.direction) === "inbound")
       .filter((obligation) => ["due", "overdue"].includes(deriveObligationStatus(obligation, now)))
@@ -329,6 +463,14 @@ export async function runAutopayForOrganization(orgId: string, options: { now?: 
       const obligationId = cleanText(obligation.id);
       const open = Math.max(0, cents(obligation.amount_cents) - cents(obligation.allocated_cents));
       if (open <= 0) continue;
+      if (clearing.has(obligationId)) {
+        result.skipped.push({ project_id: projectId, obligation_id: obligationId, reason: "payment_clearing" });
+        continue;
+      }
+      if (own && open > leftToCharge(record, obligationId)) {
+        result.skipped.push({ project_id: projectId, obligation_id: obligationId, reason: "over_authorized_limit" });
+        continue;
+      }
       const maxAmount = record.max_amount_cents === null || record.max_amount_cents === undefined
         ? 0
         : Math.max(0, cents(record.max_amount_cents));
@@ -358,7 +500,21 @@ export async function runAutopayForOrganization(orgId: string, options: { now?: 
       // is the same request to the processor and never a second charge.
       const checkoutId = cleanText(attempt.unknown_checkout_id)
         || `checkout_autopay_${createHash("sha256").update(`${projectId}:${obligationId}`).digest("hex").slice(0, 20)}_${attempt.count + 1}`;
-      record = await patchAttempt(orgId, record, obligationId, { in_flight_at: now.toISOString(), checkout_id: checkoutId });
+      // The enrollment is read again for it: cancelled, paused, changed or taken up elsewhere since, nothing is charged.
+      const methodId = cleanText(record.saved_method_id), agreedAt = cleanText(asObject(record.authorization).at);
+      const claim = await changeAutopayRecord(orgId, projectId, (current) => {
+        const inFlight = Date.parse(attemptState(current, obligationId).in_flight_at);
+        if (cleanText(current.status) === "paused" || cleanText(current.saved_method_id) !== methodId || cleanText(asObject(current.authorization).at) !== agreedAt
+          || (Number.isFinite(inFlight) && now.getTime() - inFlight < AUTOPAY_INFLIGHT_STALE_MS)
+          || (own && open > leftToCharge(current, obligationId))) return null;
+        return withAttempt(current, obligationId, { in_flight_at: now.toISOString(), checkout_id: checkoutId, amount_cents: open });
+      });
+      if (!claim?.changed) {
+        result.skipped.push({ project_id: projectId, obligation_id: obligationId, reason: claim ? "enrollment_changed" : "cancelled" });
+        break;
+      }
+      record = claim.record;
+      let gone = false;
       try {
         await prepareCheckout(orgId, {
           checkout_id: checkoutId,
@@ -393,8 +549,13 @@ export async function runAutopayForOrganization(orgId: string, options: { now?: 
           }
         }, AUTOPAY_CTX);
         const payment = asObject(charged.payment);
-        record = await patchAttempt(orgId, record, obligationId, null);
-        record = await saveAutopayRecord(orgId, { ...record, last_run_at: now.toISOString() });
+        const unapplied = (charged as JsonObject).needs_review === true;
+        ({ record, gone } = await keepOutcome(orgId, projectId, record, (current) => ({
+          ...withAttempt(current, obligationId, null), last_run_at: now.toISOString(),
+          ...(homeownerMade(current) ? { charged_cents: cents(current.charged_cents) + open } : {}),
+          // Charged, and somebody has to put it on the amount owed: until then the same amount would be charged again.
+          ...(unapplied ? { status: "paused", paused_reason: "needs_review" } : {})
+        })));
         result.charged.push({
           project_id: projectId,
           obligation_id: obligationId,
@@ -419,8 +580,9 @@ export async function runAutopayForOrganization(orgId: string, options: { now?: 
         if (cleanText(platformError.code) === "payment_outcome_unknown") {
           // The processor may have charged: the next pass looks this same
           // checkout up instead of starting another charge.
-          record = await patchAttempt(orgId, record, obligationId, { in_flight_at: "", unknown_checkout_id: checkoutId });
+          ({ record, gone } = await keepOutcome(orgId, projectId, record, (current) => withAttempt(current, obligationId, { in_flight_at: "", unknown_checkout_id: checkoutId })));
           result.skipped.push({ project_id: projectId, obligation_id: obligationId, reason: "outcome_unknown" });
+          if (gone) break;
           continue;
         }
         const declineCategory = cleanText(asObject(platformError.details).decline_category)
@@ -428,22 +590,21 @@ export async function runAutopayForOrganization(orgId: string, options: { now?: 
         const message = cleanText(platformError.message) || declineMessage(declineCategory);
         const nextCount = attempt.count + 1;
         const paused = nextCount >= AUTOPAY_MAX_ATTEMPTS;
-        record = await patchAttempt(orgId, record, obligationId, {
-          count: nextCount,
-          last_attempt_at: now.toISOString(),
-          in_flight_at: "",
-          unknown_checkout_id: "",
-          timestamps: [...attempt.timestamps, now.toISOString()]
-        });
-        record = await saveAutopayRecord(orgId, {
-          ...record,
+        ({ record, gone } = await keepOutcome(orgId, projectId, record, (current) => ({
+          ...withAttempt(current, obligationId, {
+            count: nextCount,
+            last_attempt_at: now.toISOString(),
+            in_flight_at: "",
+            unknown_checkout_id: "",
+            timestamps: [...attempt.timestamps, now.toISOString()]
+          }),
           last_run_at: now.toISOString(),
           failures: [
-            ...asArray(record.failures).map(asObject),
+            ...asArray(current.failures).map(asObject),
             { at: now.toISOString(), obligation_id: obligationId, decline_category: declineCategory, message }
           ].slice(-20),
           ...(paused ? { status: "paused", paused_reason: "max_attempts" } : {})
-        });
+        })));
         result.failed.push({ project_id: projectId, obligation_id: obligationId, decline_category: declineCategory, paused });
         await recordPaymentEvent(orgId, "autopay.charge_failed", {
           project_id: projectId,
@@ -466,6 +627,7 @@ export async function runAutopayForOrganization(orgId: string, options: { now?: 
           tag: "autopay-failure"
         });
       }
+      if (gone) break;
     }
   }
   return result;

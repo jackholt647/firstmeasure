@@ -11,12 +11,11 @@ import type { LibraryKind } from "../contracts.js";
  *   `disclosure`              the provider's required disclosure, shown on the page under the offer.
  *   `placement_disclosure`    the short line printed next to every placement (QR code, button, email).
  * `tracking_url` is the affiliate link. `tracking_params` adds query parameters filled from the click: `click` (an id of
- * letters and digits that the lender's notices name, financing/records.ts; the one to use), `org` (the company's
- * organization id), `placement` (portal, document_print, document_digital, email) or `project` (the project
- * id, only when the link carried a valid signed reference). Nothing about the homeowner is ever sent.
+ * letters and digits that the lender's notices name, financing/records.ts) or `placement` (portal, documentprint,
+ * documentdigital, email, page). Our organization and project ids are never sent, nor anything about the homeowner.
  */
 export const FINANCING_OFFER = "financing_offer";
-export const FINANCING_TRACKING_VALUES = ["click", "org", "placement", "project"] as const;
+export const FINANCING_TRACKING_VALUES = ["click", "placement"] as const;
 /** What a lender tells us about someone who agreed to it, in order. Anything else it reports (a rate, a refusal) is not kept. */
 export const FINANCING_STEPS = ["applied", "funded"] as const;
 export type FinancingStep = typeof FINANCING_STEPS[number];
@@ -47,7 +46,7 @@ const schema = z.object({
   tracking_params: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.enum(FINANCING_TRACKING_VALUES)).default({}),
   /**
    * Which of the lender's notices mean what: the event's name at the network to a step ("Funded Loan": "funded"). An
-   * event not named here is ignored.
+   * event not named here is ignored. Capitals and spacing do not matter.
    */
   notices: z.record(line(80), z.enum(FINANCING_STEPS)).default({}),
   disclosure: line(1200),
