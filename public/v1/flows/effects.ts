@@ -86,6 +86,10 @@ export { pathValue };
 export function fill(value: string, context: JsonObject) {
   return value.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, (_match, path: string) => { const found = pathValue(context, path); return found === undefined || found === null || typeof found === "object" ? "" : String(found); });
 }
+/** Words read out loud: who or what is not known is a line to say by hand ("Hi, is this ___?"), never a hole. */
+export function fillSaid(value: string, context: JsonObject) {
+  return fill(value.replace(/\{\{\s*((?:contact|user|organization|project)\.[A-Za-z0-9_.-]+)\s*\}\}/g, (gap, path: string) => { const found = pathValue(context, path); return found === undefined || found === null || String(found).trim() === "" ? "___" : gap; }), context);
+}
 /** Fills only the flow's own heads (answers, run, user); project, contact and organization stay for the work engine. */
 export function fillOwn(value: unknown, context: JsonObject): unknown {
   if (typeof value === "string") return value.replace(/\{\{\s*((answers|run|user)\.[A-Za-z0-9_.-]+)\s*\}\}/g, (_match, path: string) => { const found = pathValue(context, path); return found === undefined || found === null ? "" : typeof found === "object" ? JSON.stringify(found) : String(found); });
