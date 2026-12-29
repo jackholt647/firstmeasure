@@ -2686,18 +2686,25 @@
       return appendSections([tplSection('Section', numberValue(options.h) || 160, [])], options);
     }
 
+    /** Screen pixels per pt of something drawn on the canvas: its zoom. Never its height over the height it was saved with:
+     *  a section that grew around a form, or stacked on a phone, is taller without being zoomed. */
+    function shownPxPerPt(el){
+      const tall = el?.offsetHeight, wide = el?.offsetWidth, box = tall > 0 || wide > 0 ? el.getBoundingClientRect() : null;
+      return box ? (tall > 0 ? box.height / tall : box.width / wide) * PT_TO_PX : PT_TO_PX;
+    }
+    const sectionEl = (section) => root.querySelector(`[data-node-id="${cleanText(objectValue(section).id)}"]`);
+
     /** Effective on-screen box for a section. Fluid ("fill") pages render the
      *  section ELEMENT at 0 CSS width even though its content paints — the
      *  horizontal extent falls back to the section's own origin + the design
      *  width at the section's px/pt scale (correct at any zoom). */
     function sectionScreenRect(section, el){
-      const target = el || root.querySelector(`[data-node-id="${cleanText(objectValue(section).id)}"]`);
+      const target = el || sectionEl(section);
       if (!target) return null;
       const rect = target.getBoundingClientRect();
       if (!rect.height) return null;
       if (rect.width > 2) return rect;
-      const hPt = numberValue(objectValue(objectValue(section).frame).h);
-      const pxPerPt = hPt ? rect.height / hPt : PT_TO_PX;
+      const pxPerPt = shownPxPerPt(target);
       const width = designWidthPt() * pxPerPt;
       return {
         left: rect.left, x: rect.left, right: rect.left + width,
@@ -2842,12 +2849,15 @@
       if (at) { target.cx = at.x; target.cy = at.y; }
       const { section, rect } = target;
       const hPt = numberValue(objectValue(section.frame).h) || 160;
-      const pxPerPt = rect.height && hPt ? rect.height / hPt : PT_TO_PX;
-      const sectionWPt = rect.width / pxPerPt;
+      const pxPerPt = shownPxPerPt(sectionEl(section));
+      // Sizes and places are kept at the width the page is designed at, also when it is being looked at on a phone.
+      const sectionWPt = numberValue(objectValue(section.frame).w) || designWidthPt();
       const frame = { ...objectValue(node.frame) };
       const w = Math.min(numberValue(frame.w) || 120, Math.max(24, sectionWPt));
       const h = Math.min(numberValue(frame.h) || 80, Math.max(16, hPt));
-      const free = at ? null : freePoint(rect, w * pxPerPt, h * pxPerPt, target.cx, target.cy);
+      // Room counts only where the section is as it was designed: not where it grew, or stacked in a narrower page.
+      const tall = Math.min(rect.height, hPt * pxPerPt), stacked = rect.width / pxPerPt < sectionWPt - 2;
+      const free = at || stacked ? null : freePoint({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.top + tall, width: rect.width, height: tall }, w * pxPerPt, h * pxPerPt, target.cx, target.cy);
       if (!at && !free && arrayValue(section.children).length) {
         // A full section keeps its look: the new item gets a section of its own under it.
         node.frame = { ...frame, x: round2(Math.max(0, (sectionWPt - (numberValue(frame.w) || 120)) / 2)), y: 40, z: 1 };
@@ -2860,7 +2870,7 @@
       if (free) { target.cx = free.x; target.cy = free.y; }
       const cx = Math.min(Math.max(target.cx, rect.left), rect.right);
       const cy = Math.min(Math.max(target.cy, rect.top), rect.bottom);
-      let x = (cx - rect.left) / pxPerPt - w / 2;
+      let x = (rect.width > 2 ? (cx - rect.left) / rect.width : .5) * sectionWPt - w / 2;
       let y = (cy - rect.top) / pxPerPt - h / 2;
       x = Math.max(0, Math.min(x, Math.max(0, sectionWPt - w)));
       y = Math.max(0, Math.min(y, Math.max(0, hPt - h)));
@@ -4147,7 +4157,7 @@
     }
 
     function pagePxPerPt(){
-      // Derive from a rendered section (rect height / frame.h) — correct at
+      // Derive from a rendered section — correct at
       // any zoom and for fluid ("fill") pages.
       if (editorReady()) {
         const d = editorHandle.getDocument();
@@ -4157,12 +4167,8 @@
           if (target && target.rect.width > 2 && paper.w_pt) return target.rect.width / paper.w_pt;
         }
         for (const section of arrayValue(objectValue(d.root).children)) {
-          if (!section || section.type !== 'frame') continue;
-          const h = numberValue(objectValue(section.frame).h);
-          if (!h) continue;
-          const el = root.querySelector(`[data-node-id="${section.id}"]`);
-          const rect = el ? el.getBoundingClientRect() : null;
-          if (rect && rect.height > 2) return rect.height / h;
+          const el = section && section.type === 'frame' ? sectionEl(section) : null;
+          if (el && el.offsetHeight > 2) return shownPxPerPt(el);
         }
       }
       return PT_TO_PX;
@@ -4858,9 +4864,7 @@
       const selection = editor.selection().filter((id) => nodeWithinSection(id, section.id) && cleanText(id) !== cleanText(section.id));
       if (!selection.length) { toast((globalThis.PlatformLanguage?.text("visual-editor","m_19ef11912f8923","Pick an element in the list first, then align it.") ?? "Pick an element in the list first, then align it."), false); return; }
       const rect = sectionScreenRect(section);
-      const hPt = numberValue(objectValue(section.frame).h) || 160;
-      const pxPerPt = rect && rect.height && hPt ? rect.height / hPt : PT_TO_PX;
-      const sectionWPt = rect ? rect.width / pxPerPt : designWidthPt();
+      const sectionWPt = numberValue(objectValue(section.frame).w) || (rect ? rect.width / shownPxPerPt(sectionEl(section)) : designWidthPt());
       selection.forEach((id) => {
         const found = M().findNode(editor.getDocument(), id);
         if (!found) return;
@@ -5114,9 +5118,36 @@
               mediaUrl,
               scale
             }));
+            // Its widgets fill themselves in after the page is drawn.
+            if (contentKind !== 'document') requestAnimationFrame(() => requestAnimationFrame(() => { if (!destroyed) fillThumbnail(thumbStage); }));
           } catch (e) { /* neutral card */ }
         });
       });
+    }
+
+    /** A few words on a wide page would be a speck in its picture: the picture closes in on what is there. A page whose
+     *  colour or photo reaches its edges is shown whole, as is an empty one. */
+    function fillThumbnail(stage){
+      const page = stage.firstElementChild, box = stage.getBoundingClientRect();
+      if (!page || !box.width || !box.height) return;
+      const all = page.getBoundingClientRect(), range = doc.createRange(), parts = [];
+      const add = (rect) => { if (rect.width > .2 && rect.height > .2) parts.push(rect); };
+      const words = doc.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      while (words.nextNode()) if (words.currentNode.data.trim()) { range.selectNodeContents(words.currentNode); add(range.getBoundingClientRect()); }
+      page.querySelectorAll('*').forEach((el) => {
+        if (/^(img|svg|canvas|video|input|select|textarea)$/i.test(el.tagName)) return add(el.getBoundingClientRect());
+        const look = global.getComputedStyle(el), color = (look.backgroundColor.match(/[\d.]+/g) || []).map((part, at) => Number(part) * (at < 3 && look.backgroundColor.startsWith('color(') ? 255 : 1));
+        if (look.backgroundImage !== 'none' || (color[3] !== 0 && color.slice(0, 3).some((part) => part < 250))) add(el.getBoundingClientRect());
+      });
+      if (!parts.length) return;
+      const left = Math.min(...parts.map((r) => r.left)), right = Math.max(...parts.map((r) => r.right)), top = Math.min(...parts.map((r) => r.top)), bottom = Math.max(...parts.map((r) => r.bottom));
+      const zoom = Math.min(3, (box.width - 8) / (right - left), Math.max((box.height - 8) / (bottom - top), 1));
+      if (zoom < 1.15) return;
+      // Placed from the corner: its own height is still settling, and centred it would move with it.
+      Object.assign(page.style, { position: 'absolute', left: '0', top: '0', transformOrigin: '0 0' });
+      const middle = (room, size, from) => round2(4 + Math.max(0, (room - 8 - size * zoom) / 2) - from * zoom);
+      page.style.translate = `${middle(box.width, right - left, left - all.left)}px ${middle(box.height, bottom - top, top - all.top)}px`;
+      page.style.scale = String(round2(zoom));
     }
 
     /** Drag a card onto another to move it before or after (adapters with move()). */

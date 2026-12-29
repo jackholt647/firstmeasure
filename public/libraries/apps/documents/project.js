@@ -339,18 +339,19 @@
     const lines = [62, 88, 80, 52].map((w, i) => `<b style="left:${textLeft.toFixed(1)}%;top:${(textTop + i * 9).toFixed(1)}%;width:${Math.max(12, Math.min(w, 90 - textLeft)).toFixed(1)}%"></b>`).join('');
     return `<span class="fmdx-theme-thumb">${chrome}${lines}</span>`;
   }
-  /** options: { definition, branding, attr, value, name, sub, current } */
+  /** options: { definition, branding, attr, value, name, sub, current }. The theme's own colours reach only its picture
+   *  and its dots: the card's words are the app's, so they are readable in the dark. */
   function themeCardHtml(options = {}){
     const vars = themeVarsInline(options.definition, options.branding);
     const varStyle = Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(';');
     const fonts = firstText(options.sub, themeFontLabel(vars));
     return `
-      <button type="button" class="fmdx-theme-card ${String(options.current ? 'current' : '')}" ${String(esc(options.attr || 'data-menu-theme'))}="${String(esc(options.value ?? ''))}" style="${String(esc(varStyle))}">
-        ${String(themeThumbHtml(options.definition))}
+      <button type="button" class="fmdx-theme-card ${String(options.current ? 'current' : '')}" ${String(esc(options.attr || 'data-menu-theme'))}="${String(esc(options.value ?? ''))}">
+        ${String(themeThumbHtml(options.definition).replace('<span class="fmdx-theme-thumb"', `<span class="fmdx-theme-thumb" style="${esc(varStyle)}"`))}
         <span class="fmdx-theme-card-info">
           <strong>${String(esc(firstText(options.name, 'Theme')))}${String(options.current ? ' <i class="fas fa-circle-check"></i>' : '')}</strong>
           ${String(fonts ? `<small>${esc(fonts)}</small>` : '')}
-          <span class="fmdx-theme-dots">
+          <span class="fmdx-theme-dots" style="${String(esc(varStyle))}">
             <i style="background:var(--fm-primary,#2563EB)" title="${(globalThis.PlatformLanguage?.htmlText("documents","m_2436076ece8629","Primary") ?? "Primary")}"></i>
             <i style="background:var(--fm-accent,#0EA5E9)" title="${(globalThis.PlatformLanguage?.htmlText("documents","m_12ab6737efe605","Accent") ?? "Accent")}"></i>
             <i style="background:var(--fm-text,#111827)" title="${(globalThis.PlatformLanguage?.htmlText("documents","m_124287f184b88b","Text") ?? "Text")}"></i>
