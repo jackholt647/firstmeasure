@@ -99,7 +99,7 @@ export function registerFinancingPublication() {
   }).passthrough();
   registerDataProvider({
     id: "financing", version: "1", apps: ["financials"], exports: { records: {
-      description: "Customers' loans they agreed to share, newest first: `state` opened (they went to the lender), applied, funded (they have the money), check (the lender took that back: ask the customer) or closed (put away). There is no rate, amount or refusal, and no record at all for a customer who did not agree; say that it is not known. A funded loan is not a payment. For the company, or one project with a project target.",
+      description: "Customers' loans they agreed to share, newest first: `state` opened (they went to the lender), applied, funded (they have the money), check (the lender took that back: ask the customer) or closed (put away). Say it in those words, never the state's name. There is no rate, amount or refusal, and no record at all for a customer who did not agree; say that it is not known. A funded loan is not a payment. For the company, or one project with a project target.",
       schema: json(z.object({ records: z.array(recordSchema) })), schemaVersion: "1", argsSchema: json(recordsArgs),
       access: {
         scopes: ["organization", "project"], permissions: ["view_financials"], scopedPermissions: true, capabilities: ["platform.money"],
