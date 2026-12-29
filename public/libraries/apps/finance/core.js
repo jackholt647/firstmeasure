@@ -17,7 +17,8 @@
 
   // ---- What each control needs -----------------------------------------------------------------------------
   /*
-   * Every control is here with what it needs and the published operation that does the same for the assistant. The
+   * Every control is here with what it needs and the published operation (or one per kind of record) that does the same for
+   * the assistant; one without is a person's alone. The
    * server asks for the same permission. A record's own `can` says what its state allows; both must hold.
    */
   const READ = 'view_financials', WRITE = 'manage_project_billing', GIVE_BACK = 'refund_payments', COMPANY = 'manage_company_settings';
@@ -30,44 +31,40 @@
     // New
     'new.invoice':{ all:[WRITE], operation:'payments.invoice.create' },
     'new.payment':{ all:[WRITE], operation:'payments.payment.record' },
-    'new.bill':{ all:[WRITE], operation:'payments.payable.create' },
+    'new.bill':{ all:[WRITE], operation:'payments.bill.create' },
     'new.expense':{ all:[WRITE], operation:'payments.expense.create' },
-    'new.receipt':{ all:[WRITE], operation:'payments.receipt.upload' },
-    'new.statement':{ all:[WRITE], operation:'financials.statement.send' },
+    'new.receipt':{ all:[WRITE], operation:'receipts.file' },
+    'new.statement':{ all:[WRITE], operation:'payments.statement.email' },
     'retainage.release':{ all:[WRITE], operation:'payments.retainage.release' },
     // On a record
-    'record.edit':{ all:[WRITE], operation:'financials.record.update' },
+    'record.edit':{ all:[WRITE], operation:['payments.invoice.update', 'payments.bill.update', 'payments.expense.update', 'payments.scheduled.update'] },
     'record.send':{ all:[WRITE], operation:'payments.invoice.send' },
-    'record.remind':{ all:[WRITE], operation:'payments.invoice.remind' },
+    'record.remind':{ all:[WRITE], operation:'payments.invoices.remind' },
     'record.invoice':{ all:[WRITE], operation:'payments.invoice.create' },
     'record.record_payment':{ all:[WRITE], operation:'payments.payment.record' },
-    'record.charge':{ all:[WRITE, PROCESSING], operation:'payments.payment.charge' },
+    'record.charge':{ all:[WRITE, PROCESSING] },
     'record.clear':{ all:[WRITE], operation:'payments.payment.clear' },
     'record.apply':{ all:[WRITE], operation:'payments.payment.reallocate' },
-    'record.pay':{ all:[WRITE], operation:'payments.payable.pay' },
-    'record.review':{ all:[WRITE], operation:'payments.receipt.apply' },
-    'record.take_back':{ all:[WRITE], operation:'payments.payable.payment.void' },
-    'record.reimburse_approve':{ all:[WRITE], operation:'payments.reimbursement.act' },
-    'record.reimburse_ask':{ all:[WRITE], operation:'payments.reimbursement.act' },
-    'record.reimburse_decline':{ all:[WRITE], operation:'payments.reimbursement.act' },
-    'record.reimburse_paid':{ all:[WRITE], operation:'payments.reimbursement.act' },
-    'record.move':{ all:[WRITE], operation:'financials.record.move' },
+    'record.pay':{ all:[WRITE], operation:'payments.bill.pay' },
+    'record.review':{ all:[WRITE], operation:['receipts.receipt.update', 'receipts.receipt.categorize'] },
+    'record.take_back':{ all:[WRITE], operation:'payments.bill.payment.undo' },
+    'record.move':{ all:[WRITE], operation:['receipts.receipt.assignProject', 'payments.expense.update', 'payments.bill.update'] },
     // Paying someone back is decided by a person: the assistant shows the receipt and has no action for it.
     'record.reimburse_approve':{ all:[WRITE] },
     'record.reimburse_ask':{ all:[WRITE] },
     'record.reimburse_decline':{ all:[WRITE] },
     'record.refund':{ all:[GIVE_BACK], operation:'payments.payment.refund' },
     'record.credit':{ all:[GIVE_BACK], operation:'payments.credit.create' },
-    'record.void':{ all:[WRITE], operation:'financials.record.void' },
+    'record.void':{ all:[WRITE], operation:['payments.invoice.void', 'payments.bill.void', 'payments.expense.void', 'payments.payment.void', 'payments.credit.void'] },
     'record.respond':{ all:[COMPANY, PROCESSING], operation:'payments.dispute.respond' },
     'record.hold':{ all:[WRITE], operation:'payments.invoice.hold' },
     'record.unhold':{ all:[WRITE], operation:'payments.invoice.hold' },
     'record.unclear':{ all:[WRITE], operation:'payments.payment.clear' },
-    'record.quickbooks_retry':{ all:[COMPANY, QUICKBOOKS], operation:'quickbooks.sync.retry' },
-    'record.download':{ all:[READ], operation:'financials.record.document' },
-    'remind.all':{ all:[WRITE], operation:'payments.invoice.remind' },
-    'invoice.all':{ all:[WRITE], operation:'payments.invoice.create' },
-    'accept.all':{ all:[WRITE], operation:'payments.receipt.apply' }
+    'record.quickbooks_retry':{ all:[COMPANY, QUICKBOOKS], operation:'quickbooks.records.retry' },
+    'record.download':{ all:[READ] },
+    'remind.all':{ all:[WRITE], operation:'payments.invoices.remind' },
+    'invoice.all':{ all:[WRITE], operation:'payments.invoices.batch.send' },
+    'accept.all':{ all:[WRITE], operation:'receipts.receipt.categorize' }
   };
   const flagHolds = Object.fromEntries([PROCESSING, QUICKBOOKS].map((key) => [key, () => feature(key.slice(5))]));
 

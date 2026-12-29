@@ -1388,11 +1388,11 @@
     ],
     "actions": [
       "payments.invoice.send",
-      "payments.invoice.remind",
+      "payments.invoices.remind",
       "payments.invoice.create",
       "payments.payment.record",
-      "payments.payable.pay",
-      "payments.receipt.apply"
+      "payments.bill.pay",
+      "receipts.receipt.categorize"
     ],
     "targets": [
       "organization"
@@ -1450,11 +1450,11 @@
     ],
     "actions": [
       "payments.invoice.send",
-      "payments.invoice.remind",
+      "payments.invoices.remind",
       "payments.invoice.create",
       "payments.payment.record",
-      "payments.payable.pay",
-      "payments.receipt.apply"
+      "payments.bill.pay",
+      "receipts.receipt.categorize"
     ],
     "targets": [
       "organization",
@@ -1538,11 +1538,11 @@
     ],
     "actions": [
       "payments.invoice.send",
-      "payments.invoice.remind",
+      "payments.invoices.remind",
       "payments.invoice.create",
       "payments.payment.record",
-      "payments.payable.pay",
-      "payments.receipt.apply"
+      "payments.bill.pay",
+      "receipts.receipt.categorize"
     ],
     "targets": [
       "organization",
@@ -1624,11 +1624,11 @@
     ],
     "actions": [
       "payments.invoice.send",
-      "payments.invoice.remind",
+      "payments.invoices.remind",
       "payments.invoice.create",
       "payments.payment.record",
-      "payments.payable.pay",
-      "payments.receipt.apply",
+      "payments.bill.pay",
+      "receipts.receipt.categorize",
       "payments.payment.refund"
     ],
     "targets": [
@@ -1696,11 +1696,11 @@
     ],
     "actions": [
       "payments.invoice.send",
-      "payments.invoice.remind",
+      "payments.invoices.remind",
       "payments.invoice.create",
       "payments.payment.record",
-      "payments.payable.pay",
-      "payments.receipt.apply",
+      "payments.bill.pay",
+      "receipts.receipt.categorize",
       "payments.payment.refund"
     ],
     "targets": [
