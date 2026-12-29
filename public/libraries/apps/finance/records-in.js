@@ -20,7 +20,7 @@
   /** Keeps a part's own read fresh while its panel is open. */
   const follow = (_root, detail, ctx, redraw) => { const watch = ctx.data.watch([sourceName(detail.record)], redraw); return { destroy:() => watch.stop() }; };
 
-  const need = (ctx, record, list) => list.filter((action) => action && ctx.canDo(action.id, record));
+  const need = (ctx, record, list) => list.filter((action) => action && ctx.canDo(action.needs || action.id, record));
   /** One write at the button it was pressed on. */
   const write = (ctx, work, done) => ctx.perform(async () => { await work(); return true; }, { ...core.record?.pressed(ctx), done });
   async function ask(ctx, anchor, title, confirmLabel, work, done){
@@ -114,29 +114,45 @@
 
   // ---- Payment, refund, credit -----------------------------------------------------------------------------
 
+  /** What tells it from others paid the same way: the check's number, which card. */
+  const paidWith = ({ record }, markup) => markup.fact(record.method === 'check' ? t('check_number', 'Check number') : record.method === 'card' ? t('method_card', 'Card') : t('reference', 'Reference'), clean(record.method_detail).replace(/^#/, ''));
+  /** What it is called when the bank sent it back. */
+  const bounced = (record) => (record.method === 'check' ? t('check_bounced', 'Check bounced') : t('transfer_returned', 'Transfer returned'));
+  /** The project a payment was for, chosen at the button. */
+  async function move(ctx, anchor, record){
+    await core.load('fields.js');
+    const project = await core.fields.pick(anchor, { label:t('col_project', 'Project'), search:core.fields.SEARCHES.project(ctx) });
+    if (!project || project.id === clean(obj(record.project).id)) return;
+    await write(ctx, () => window.FinancialsAPI.movePayment(ctx.orgId, stored(record), project.id), t('moved_to', 'Moved to {project}', { project:project.name }));
+  }
+
   // Undoing a payment or a credit is for whoever may give money back.
   core.definePart('payment', {
     icon:'fa-arrow-down',
     allocationsTitle:() => t('applied_to', 'Applied to'),
     actions:(record, ctx) => need(ctx, record, [
-      { id:'clear', label:t('mark_cleared', 'Mark cleared'), icon:'fa-check', primary:true },
+      { id:'clear', label:t('mark_cleared', 'Mark cleared'), icon:'fa-check' },
       { id:'refund', label:t('refund', 'Refund'), icon:'fa-rotate-left' },
       { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left' },
+      { id:'move', label:t('move', 'Move'), icon:'fa-arrow-right-arrow-left' },
       { id:'unclear', label:t('mark_not_cleared', 'Mark not cleared'), icon:'fa-xmark' },
+      ctx.can('record.refund') && arr(record.can).includes('bounce') && { id:'bounce', needs:'void', label:bounced(record), icon:'fa-building-columns', tone:'danger' },
       ctx.can('record.refund') && { id:'void', label:t('void', 'Void'), icon:'fa-ban', tone:'danger' }
     ]),
-    facts:({ record }, _ctx, markup) => [markup.fact(t('check_number', 'Check number'), record.method === 'check' ? clean(record.number) : '')],
+    facts:(detail, _ctx, markup) => [paidWith(detail, markup)],
     body:({ record }, ctx) => (['failed', 'void'].includes(record.state) ? '' : documentRow(t('type_receipt', 'Receipt'), { icon:'fa-receipt', href:api().payments.receiptPdfUrl(ctx.orgId, stored(record)) })),
     async run(action, { record }, ctx, anchor){
       const id = stored(record);
       if (action === 'clear') return write(ctx, () => api().payments.clear(ctx.orgId, id, {}), t('payment_cleared', 'Marked cleared'));
       if (action === 'unclear') return write(ctx, () => api().payments.unclear(ctx.orgId, id), t('payment_uncleared', 'Marked not cleared'));
+      if (action === 'move') return move(ctx, anchor, record);
+      if (action === 'bounce') return ask(ctx, anchor, t('bounced_ask', 'Did the bank send it back? What it paid is owed again.'), bounced(record), () => api().payments.voidPayment(ctx.orgId, id, { reason:'returned' }), t('payment_returned', 'Marked as returned'));
       if (action === 'void') return ask(ctx, anchor, t('void_payment_ask', 'Void this payment? What it paid is owed again.'), t('void', 'Void'), () => api().payments.voidPayment(ctx.orgId, id), t('payment_voided', 'Payment voided'));
       ctx.openNew(action, { record_id:record.id, record });
     }
   });
 
-  core.definePart('refund', { icon:'fa-rotate-left', allocationsTitle:() => t('refund_of', 'Refund of'), actions:() => [], run(){} });
+  core.definePart('refund', { icon:'fa-rotate-left', allocationsTitle:() => t('refund_of', 'Refund of'), facts:(detail, _ctx, markup) => [paidWith(detail, markup)], actions:() => [], run(){} });
 
   core.definePart('credit', {
     icon:'fa-tag',

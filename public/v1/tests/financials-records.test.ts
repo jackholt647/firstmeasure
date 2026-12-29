@@ -58,6 +58,26 @@ test("a record offers only what its state allows", () => {
   assert.ok(!found("payment:pay_back").can.includes("refund"), "all of it went back already");
   assert.deepEqual(found("dispute:dispute_sent").can, []);
   assert.deepEqual(found("payment:pay_void").can, []);
+  const can = (id: string) => found(`payment:${id}`).can;
+  assert.ok(["clear", "bounce", "move", "void"].every((act) => can("pay_received").includes(act as never)), "a check recorded by hand");
+  assert.ok(!can("pay_cleared").some((act) => ["clear", "bounce"].includes(act)), "a card is not cleared by hand and does not bounce");
+  assert.ok(can("pay_cleared").includes("unclear") && !can("pay_received").includes("unclear"));
+  assert.ok(!can("pay_disputed").includes("move"), "a disputed payment stays where it is");
+});
+
+test("what a record waits for is one thing, and nothing when it waits for nothing", () => {
+  const next = (id: string) => found(id).next;
+  assert.deepEqual(["invoice:inv_1003", "invoice:inv_1004", "scheduled:ob_ready", "bill:bill_2201", "receipt:rec_ready", "dispute:dispute_needs", "payment:pay_unmatched"].map(next), ["send", "remind", "invoice", "pay", "review", "respond", "apply"]);
+  assert.deepEqual(["invoice:inv_1001", "invoice:inv_1006", "receipt:rec_applied", "bill:bill_2203", "payment:pay_cleared"].map(next), ["", "", "", "", ""], "paid, not due yet, accepted, paid, cleared");
+  assert.equal(next("payment:pay_received"), "quickbooks_retry");
+  assert.ok(everything.every((record) => !record.next || record.can.includes(record.next)), "it is always something the record offers");
+});
+
+test("a record says how it was paid, by what name, and does not say its vendor twice", () => {
+  assert.deepEqual([found("payment:pay_received").method_detail, found("payment:pay_cleared").method_detail], ["#4471", "Visa 4242"]);
+  assert.deepEqual([found("refund:ref_done").method, found("refund:ref_pending").memo], ["card", "Paid twice"]);
+  assert.deepEqual([found("credit:writeoff_1").title, found("credit:writeoff_1").memo], ["Write-off", "Rounding"]);
+  assert.equal(found("payout:payout_arrived").due_date, "");
 });
 
 test("QuickBooks says where each record stands, and a refused one can be tried again", () => {

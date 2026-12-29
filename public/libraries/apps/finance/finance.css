@@ -713,3 +713,19 @@ div.fmf-profit-row{padding:0}
   .fmf-settings>section>header{min-height:0}
 }
 @container fms (max-width:420px){.fmf-needs>li{grid-template-columns:minmax(0,1fr);gap:4px}}
+
+/* ---- Reports, profit and the cash chart: what is not certain, and names in full ---- */
+/* Expected is the pale half of both colours, as in the bars. */
+.fmf-legend .next i{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,var(--in) 50%,var(--out) 50%);opacity:.42}
+.fmf-figures .fms-figure>span{line-height:1.35;padding-bottom:1px}
+.fmf-bars{grid-template-columns:minmax(76px,max-content) minmax(0,1fr) max-content;column-gap:12px}
+.fmf-bars>li{grid-column:1/-1;grid-template-columns:subgrid}
+.fmf-bars span{overflow:visible;text-overflow:clip}
+.fmf-cost:disabled{cursor:default}
+.fmf-cost:disabled:hover{background:none}
+.fmf-profit-start{display:grid}
+/* What comes first is said once: in the column where there is one, else in the list. */
+@container fmsapp (min-width:861px){.fmf-rail.starting~.fmf-list [data-start-with]{display:none}}
+@container fmsapp (max-width:860px){.fmf-rail.starting{border-bottom:0}}
+/* The card fields are Forward's page in a frame, drawn for a light one. In the dark its light and dark change places, hues stay. */
+html[data-fm-theme=dark] .fmi-intake .fmpi-provider-element iframe{color-scheme:light;filter:invert(.92) hue-rotate(180deg);mix-blend-mode:screen}

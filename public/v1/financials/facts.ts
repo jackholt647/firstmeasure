@@ -82,7 +82,7 @@ const REDUCE: Partial<Record<Part, (item: JsonObject) => JsonObject>> = {
   }),
   lists: (list) => ({
     id: list.id, project_id: list.project_id, status: list.status, title: list.title, resource_type: list.resource_type, created_at: list.created_at, updated_at: list.updated_at,
-    planned_cents: listPlannedCents(list), quoted_cents: sum(objects(list.current_items), (item) => dollars(item.quoted_total)), paid_cents: sum(objects(list.current_items), (item) => dollars(item.paid_total))
+    items: objects(list.current_items).length, planned_cents: listPlannedCents(list), quoted_cents: sum(objects(list.current_items), (item) => dollars(item.quoted_total)), paid_cents: sum(objects(list.current_items), (item) => dollars(item.paid_total))
   }),
   orders: (order) => ({
     id: order.id, project_id: order.project_id, material_list_id: order.material_list_id, status: order.status, title: order.title, ordered_at: order.ordered_at, created_at: order.created_at, updated_at: order.updated_at,

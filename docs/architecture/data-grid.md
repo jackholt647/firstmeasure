@@ -25,7 +25,7 @@ grid.destroy();
 - **Money is aligned.** `type: 'money'` and `'number'` are right-aligned with
   even figures.
 
-`render` and `total` return HTML, so escape names with `FirstMateDataGrid.esc`.
+`render` and `total` return HTML (`totalLabel` names the totals row in the lead column; a figure or a total is never cut: its column is as wide as the longest, measured in the page's font), so escape names with `FirstMateDataGrid.esc`.
 A column with `value` can be sorted and hidden while empty (`hideEmpty`). Rows
 the server sorted are kept in its order with `presorted`. A
 value that is not known is left blank or said in words, never 0.

@@ -23,6 +23,7 @@
  *     }],
  *     rows, rowId(row), rowClass(row), rowLabel(row),
  *     groups: [{ id, label, tooltip }], groupOf(row)   sections, in this order; an empty one is not drawn
+ *     totalLabel                         what the totals row is called ("Total"), in the lead column unless that has a total
  *     detail(row)                        plain text of the second line in card form
  *     onOpen(row, element, event)        a row opens something (click, Enter)
  *     selected                           id of the open row
@@ -42,7 +43,7 @@
   if (root.FirstMateDataGrid) return;
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const STYLE_REV = '20261228-gp743j';
+  const STYLE_REV = '20261229-gp750a';
   const clean = (value) => String(value ?? '').trim();
   const arr = (value) => Array.isArray(value) ? value : [];
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -67,17 +68,25 @@
     el.className = 'fmdg';
     host.appendChild(el);
 
-    /* A figure is never cut: a column of figures is at least as wide as its longest one, or its total. */
-    const figures = new Map();
-    const textLength = (html) => clean(html).replace(/<[^>]*>/g, '').replace(/&[^;\s]+;/g, ' ').length;
+    /* A figure is never cut: a column of figures is at least as wide as its longest one, or its total, in the page's own font. */
+    const figures = new Map(), widths = new Map(), ruler = host.ownerDocument.createElement('canvas').getContext?.('2d') || null;
+    let font = '';
+    function textWidth(html){
+      const words = clean(html).replace(/<[^>]*>/g, '').replace(/&[^;\s]+;/g, ' ').replace(/\d/g, '0'), icons = (String(html ?? '').match(/<i\b/g) || []).length * 18;
+      if (!ruler) return words.length * 7.8 + icons;
+      if (!widths.has(words)) { ruler.font = font; widths.set(words, ruler.measureText(words).width); }
+      return widths.get(words) + icons;
+    }
     function measure(){
       figures.clear();
       const rows = arr(options.rows);
       if (!rows.length || options.loading) return;
+      const own = ruler ? `700 13px ${getComputedStyle(el).fontFamily || 'sans-serif'}` : '';
+      if (own !== font) { font = own; widths.clear(); }
       for (const column of arr(options.columns)) {
         if (!column || !numeric(column) || !column.value) continue;
         const largest = rows.reduce((most, row) => (Math.abs(Number(column.value(row)) || 0) > Math.abs(Number(column.value(most)) || 0) ? row : most), rows[0]);
-        figures.set(column.id, Math.ceil(Math.max(textLength(column.render ? column.render(largest, { card:false }) : column.value(largest)), column.total ? textLength(column.total(rows)) : 0) * 7.8) + 30);
+        figures.set(column.id, Math.ceil(Math.max(textWidth(column.render ? column.render(largest, { card:false }) : column.value(largest)), column.total ? textWidth(column.total(rows)) : 0)) + 30);
       }
     }
     const minOf = (column) => Math.max(Number(column.min) || (column.lead ? 150 : 96), figures.get(column.id) || 0);
@@ -145,11 +154,12 @@
     }
     function totalsHtml(rows){
       if (!rows.length || !shown.some((column) => column.total)) return '';
+      const named = options.totalLabel ? `<span class="fmdg-total-name">${esc(options.totalLabel)}</span>` : '';
       if (card) {
         const lead = usable().find((column) => column.lead), main = usable().find((column) => column.main);
-        return `<div class="fmdg-item fmdg-total" role="row"><div class="fmdg-item-lead" role="cell">${lead?.total ? lead.total(rows) : ''}</div>${main?.total ? `<div class="fmdg-item-main num" role="cell">${main.total(rows)}</div>` : ''}</div>`;
+        return `<div class="fmdg-item fmdg-total" role="row"><div class="fmdg-item-lead" role="cell">${lead?.total ? lead.total(rows) : named}</div>${main?.total ? `<div class="fmdg-item-main num" role="cell">${main.total(rows)}</div>` : ''}</div>`;
       }
-      return `<div class="fmdg-r fmdg-total" role="row">${shown.map((column) => `<div class="${cellClass(column)}" role="cell">${column.total ? column.total(rows) : ''}</div>`).join('')}</div>`;
+      return `<div class="fmdg-r fmdg-total" role="row">${shown.map((column) => `<div class="${cellClass(column)}" role="cell">${column.total ? column.total(rows) : column.lead ? named : ''}</div>`).join('')}</div>`;
     }
     function bodyHtml(){
       if (options.loading) return Array.from({ length:Number(options.skeleton) || 6 }, (_, i) => `<div class="${card ? 'fmdg-item' : 'fmdg-r fmdg-row'} fmdg-skel" data-key="skel-${i}" aria-hidden="true">${(card ? [{}, {}] : shown).map((column) => `<div class="${cellClass(column)}"><i></i></div>`).join('')}</div>`).join('');
@@ -231,6 +241,9 @@
     width = Math.floor(host.clientWidth);
     measure(); draw(); last = signature();
     observer?.observe(el);
+    // Measured before the page's font was there, the figures were measured in another one.
+    const fonts = host.ownerDocument.fonts;
+    if (fonts && fonts.status !== 'loaded') fonts.ready.then(() => { if (destroyed) return; widths.clear(); measure(); draw(); last = signature(); });
 
     return {
       el,

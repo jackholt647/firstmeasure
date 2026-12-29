@@ -6,9 +6,10 @@ import { paymentsReadiness } from "../payments/readiness.js";
 import { companyMoney, type ProjectMoney } from "./facts.js";
 import { companyFigures, projectFigures, receivables, type ProjectFigures } from "./figures.js";
 import { cashOn, readCash, type CashUnknown } from "./cashflow.js";
-import { answerJobs } from "./jobs.js";
+import { answerJobs, jobRow } from "./jobs.js";
 import type { USED } from "./query.js";
 import { quickBooksConnected } from "./quickbooks.js";
+import { moneyRows } from "./records.js";
 import { seesCompany, visibleMoney } from "./scope.js";
 import { readCashSettings } from "./settings.js";
 import { addDays, cents, object, text } from "./values.js";
@@ -41,12 +42,19 @@ export async function companySummary(ctx: PlatformAuthContext, options: { today:
   const [used, cash, settings] = await Promise.all([readUsed(ctx.orgId, monies, today), cashFigures(ctx, monies, { today, timeZone: facts.timeZone, through: options.through }, seesCompany(ctx, options.branchId)), readCashSettings(ctx.orgId)]);
   // What the open jobs in Jobs add up to: the figure opens that list, so it is that list's own total.
   const open = answerJobs(monies, today, { state: "open" }).totals;
-  return { today, figures: { ...companyFigures(monies, today, options), ...cash, open_jobs_profit_cents: open.profit_cents, open_jobs_without_costs: open.cost_unknown }, used, currency: "USD", settings };
+  return { today, figures: { ...companyFigures(monies, today, options), ...cash, open_jobs_profit_cents: open.profit_cents, open_jobs_without_costs: open.cost_unknown, open_jobs_unpriced: open.unpriced }, used, currency: "USD", settings };
 }
 export type PublicProjectFigures = Omit<ProjectFigures, "tax_collected_cents" | "remaining_cents">;
 export const publicFigures = ({ tax_collected_cents: _tax, remaining_cents: _remaining, ...figures }: ProjectFigures): PublicProjectFigures => figures;
 
 export async function projectSummary(orgId: string, money: ProjectMoney, today: string) {
   const [used, settings] = await Promise.all([readUsed(orgId, [money], today, money.project!.id), readCashSettings(orgId)]);
-  return { today, figures: publicFigures(projectFigures(money, today)), used, currency: "USD", settings };
+  const figures = publicFigures(projectFigures(money, today)), records = new Map<string, string[]>();
+  for (const { record } of moneyRows(money, today)) if (record.direction === "out" && record.state !== "void") records.set(record.category_key, [...(records.get(record.category_key) || []), record.id]);
+  return {
+    today, used,
+    /** `records`: how many bills, receipts and expenses are behind a cost, and `record_id` which one when there is one. `finished`: as the Jobs list has it. */
+    figures: { ...figures, finished: jobRow(money, today).state === "closed", costs: figures.costs.map((cost) => { const behind = records.get(cost.key) || []; return { ...cost, records: behind.length, record_id: behind.length === 1 ? behind[0]! : "" }; }) },
+    currency: "USD", settings
+  };
 }

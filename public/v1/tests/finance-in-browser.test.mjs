@@ -35,7 +35,7 @@ test('each record offers what its state allows, the likely next thing first', as
   const { page, errors, close } = await openMoneyIn(browser, { route:{ financeView:'in' } });
   const expected = {
     'invoice:inv_1042':['remind', 'charge', 'edit'], 'invoice:inv_1050':['send', 'edit', 'void'], 'invoice:inv_1031':[], 'scheduled:sch_maple_2':['invoice', 'charge', 'edit'],
-    'payment:pay_1':['refund', 'apply'], 'payment:pay_3':['clear', 'void'], 'refund:ref_1':[], 'credit:cr_1':['void'], 'payout:po_1':[], 'dispute:dsp_1':['respond']
+    'payment:pay_1':['refund', 'apply', 'move'], 'payment:pay_3':['clear', 'void'], 'refund:ref_1':[], 'credit:cr_1':['void'], 'payout:po_1':[], 'dispute:dsp_1':['respond']
   };
   for (const [id, want] of Object.entries(expected)) {
     await page.evaluate((next) => window.Portal.navigation.open({ tab:'financials', financeView:'in', financeRecord:next }), id);
@@ -70,6 +70,24 @@ run('voiding asks at its button; clearing is one press', { route:{ financeRecord
   await panel(page).locator('[data-run="void"]').click();
   await page.getByRole('button', { name:'Void', exact:true }).last().click();
   await called(data, 'POST payments:payments/pay_3/void');
+});
+
+run('a check that was cleared: not cleared after all, moved to its own project, sent back by the bank', { route:{ financeRecord:'payment:pay_2' }, adjust:(data) => { for (const what of ['unclear', 'move', 'void']) data.answers[`POST ${what === 'move' ? 'financials' : 'payments'}:payments/pay_2/${what}`] = { ok:true }; } }, async (page, data) => {
+  await panel(page).getByText('Check number').waitFor();
+  assert.match(await panel(page).innerText(), /Check number\s*2218/);
+  await panel(page).locator('[data-more]').click();
+  await page.getByRole('menuitem', { name:'Mark not cleared' }).click();
+  await called(data, 'POST payments:payments/pay_2/unclear');
+  await panel(page).locator('[data-run="move"]').click();
+  await page.getByText('9 Elm Ave').last().click();
+  await called(data, 'POST financials:payments/pay_2/move', { project_id:'prj_elm' });
+  await panel(page).locator('[data-more]').click();
+  await page.getByRole('menuitem', { name:'Check bounced' }).click();
+  await page.getByText('Did the bank send it back? What it paid is owed again.').waitFor();
+  assert.equal(writes(data, 'POST payments:payments/pay_2/void').length, 0);
+  await shoot(page, 'in-check-bounced');
+  await page.getByRole('button', { name:'Check bounced', exact:true }).last().click();
+  await called(data, 'POST payments:payments/pay_2/void', { reason:'returned' });
 });
 
 run('production is held with a note and released again', { route:{ financeRecord:'invoice:inv_1046' }, adjust:(data) => { const one = data.records.find((record) => record.id === 'invoice:inv_1046'); one.on_hold = true; one.can.push('unhold'); } }, async (page, data) => {

@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2505,
+      "total": 2506,
       "by_kind": {
         "any:login_only": 221,
         "any:login_only+handler_checks": 491,
-        "any:permission": 867,
+        "any:permission": 868,
         "app(contact.media|portal.crew_receipts|portal.financials|portal.photos_feed|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 2,
@@ -45,10 +45,10 @@
       }
     },
     "actions": {
-      "total": 477,
+      "total": 479,
       "by_kind": {
         "any:membership_only": 34,
-        "any:permission": 434,
+        "any:permission": 436,
         "app(portal.canvassing):membership_only": 3,
         "app(portal.canvassing):permission": 1,
         "app(portal.crm):permission": 5
@@ -939,7 +939,7 @@
     "GET /v1/payments/organizations/:orgId/statements/pdf": {"file":"payments/receivables_api.ts","gates":[{"app":"any","permission":"view_financials"}],"checks":["hasPermission(dynamic)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(manage_projects|manage_company_settings)"],"publication":true,"kind":"any:permission"},
     "GET /v1/payments/organizations/:orgId/surcharge-quote": {"file":"payments/api.ts","gates":[{"app":"any","permission":"view_financials|crew.payments.take"}],"kind":"any:permission"},
     "GET /v1/payments/organizations/:orgId/uninvoiced": {"file":"payments/api.ts","gates":[{"app":"any","permission":"view_financials"}],"kind":"any:permission"},
-    "GET /v1/payments/organizations/:orgId/vendors": {"file":"payments/bills_api.ts","gates":[{"app":"any","permission":"view_financials","also":"(write ? { csrf: true } : {})"}],"kind":"any:permission"},
+    "GET /v1/payments/organizations/:orgId/vendors": {"file":"payments/bills_api.ts","gates":[{"app":"any","permission":"view_financials","also":"(write ? { csrf: true } : {})"}],"checks":["hasPermission(dynamic)"],"kind":"any:permission"},
     "GET /v1/payments/ping": {"file":"payments/api.ts","kind":"no_platform_session"},
     "GET /v1/payments/staff/dispute-responses": {"file":"payments/api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "GET /v1/payments/staff/organizations/:orgId/disputes/:disputeId": {"file":"payments/api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
@@ -1784,6 +1784,7 @@
     "POST /v1/feedback/public/:token/click": {"file":"feedback/api.ts","checks":["hasPermission(dynamic)"],"kind":"no_platform_session"},
     "POST /v1/feedback/public/:token/rating": {"file":"feedback/api.ts","checks":["hasPermission(dynamic)"],"kind":"no_platform_session"},
     "POST /v1/feedback/public/:token/view": {"file":"feedback/api.ts","checks":["hasPermission(dynamic)"],"kind":"no_platform_session"},
+    "POST /v1/financials/organizations/:orgId/payments/:paymentId/move": {"file":"financials/api.ts","gates":[{"app":"any","permission":"manage_project_billing","csrf":true}],"checks":["hasPermission(dynamic)"],"kind":"any:permission"},
     "POST /v1/firstmeasure-remote/query": {"file":"firstmeasure-remote/api.ts","kind":"no_platform_session"},
     "POST /v1/firstmeasure/admin/auto-drafts/:id/send-again": {"file":"firstmeasure/auto_draft.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/index-status": {"file":"firstmeasure/api.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
@@ -2126,7 +2127,7 @@
     "POST /v1/payments/organizations/:orgId/invoices/:invoiceId/mark-due": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_project_billing","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(manage_projects|manage_company_settings)"],"publication":true,"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/invoices/:invoiceId/production-hold": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_project_billing","csrf":true}],"checks":["hasPermission(dynamic)"],"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/invoices/:invoiceId/void": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_project_billing","csrf":true}],"checks":["hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)","hasPermission(dynamic)"],"kind":"any:permission"},
-    "POST /v1/payments/organizations/:orgId/invoices/remind": {"file":"payments/receivables_api.ts","gates":[{"app":"any","permission":"manage_project_billing","csrf":true}],"checks":["hasPermission(dynamic)","hasPermission(send_communications|send_comms|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
+    "POST /v1/payments/organizations/:orgId/invoices/remind": {"file":"payments/receivables_api.ts","gates":[{"app":"any","permission":"manage_project_billing","csrf":true}],"checks":["hasPermission(send_communications|send_comms|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(dynamic)"],"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/merchant-boarding/applications": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/merchant-boarding/applications/:applicationId/link": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},
     "POST /v1/payments/organizations/:orgId/merchant-boarding/applications/:applicationId/submit": {"file":"payments/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":true}],"kind":"any:permission"},
@@ -3099,9 +3100,11 @@
     "payments.invoices.remind@1": {"app":"any","permissions":["manage_project_billing"],"capabilities":["money.invoices"],"scopes":["organization"],"kind":"any:permission","effect":"external","execution_kinds":["api","agent"]},
     "payments.ledger.list@1": {"app":"any","permissions":["view_financials"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
     "payments.payment.clear@1": {"app":"any","permissions":["manage_project_billing"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
+    "payments.payment.move@1": {"app":"any","permissions":["manage_project_billing"],"capabilities":["platform.money"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "payments.payment.reallocate@1": {"app":"any","permissions":["manage_project_billing"],"capabilities":["money.invoices"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "payments.payment.record@1": {"app":"any","permissions":["manage_project_billing"],"capabilities":["money.invoices"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "payments.payment.refund@1": {"app":"any","permissions":["refund_payments"],"scopes":["organization"],"kind":"any:permission","effect":"external","execution_kinds":["api","module","agent","work"]},
+    "payments.payment.unclear@1": {"app":"any","permissions":["manage_project_billing"],"capabilities":["platform.money"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "payments.payment.void@1": {"app":"any","permissions":["refund_payments"],"capabilities":["money.invoices"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "payments.project.summary@1": {"app":"any","permissions":["view_financials"],"scopes":["project"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
     "payments.reconcileRecognition.v1@1": {"app":"any","permissions":["manage_company_settings"],"scopes":["organization","project"],"system_kinds":["work"],"kind":"any:permission","effect":"write","execution_kinds":["work"]},

@@ -22,6 +22,16 @@ test("a list, its bill and its receipt are one purchase", () => {
   assert.equal(other.cost_to_date_cents, 416_000, "another supplier's receipt is another purchase");
 });
 
+test("work listed without a price is said, and there is no margin while there is", () => {
+  const obligations = [amount(1_000_000)], materials = { ...list("shingles", 0), items: 12 }, labor = { ...list("crew", 200_000), resource_type: "labor", items: 3 };
+  const some = figures({ obligations, lists: [materials, labor] });
+  assert.deepEqual([some.unpriced, some.cost_cents, some.profit_cents, some.margin], [[{ key: "material", label: "Materials" }], 200_000, 800_000, null]);
+  assert.deepEqual(figures({ obligations, lists: [{ ...materials, items: 0 }, labor] }).unpriced, [], "an empty list is nothing to buy");
+  const bought = figures({ obligations, lists: [materials, labor], payables: [bill(300_000, { expense_target_keys: on("shingles") })] });
+  assert.deepEqual([bought.unpriced, bought.margin], [[], 0.5], "a bill says what they came to");
+  assert.deepEqual(figures({ obligations, lists: [materials, labor], payables: [bill(300_000)] }).unpriced, [], "filed on no list, it is still what materials cost");
+});
+
 test("a bill and a receipt filed on no list are one purchase when supplier and amount agree", () => {
   const payables = [bill(50_000)];
   assert.equal(figures({ payables, receipts: [receipt(50_000)] }).cost_to_date_cents, 50_000);
