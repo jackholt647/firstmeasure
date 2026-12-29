@@ -818,7 +818,7 @@ registerAgent({
   }),
   // An agentic flow's turn is a conversation of short questions: a plain reply without report_result is the answer (GP-352).
   // So is a turn in the agentic flow editor's conversation (GP-363).
-  loop: { maxRounds: 16, replyWithReport: true, textAnswers: (run) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId)) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId)) },
+  loop: { maxRounds: 16, replyWithReport: true, repliesRequired: inAssistantView, textAnswers: (run) => !!parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId)) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId)) },
   // What the agent is doing, told to the agentic flow editor while it works (GP-363; other conversations say nothing).
   onProgress: agenticEditorProgress,
   settings: {
