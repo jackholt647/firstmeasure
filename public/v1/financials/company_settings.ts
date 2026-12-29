@@ -69,7 +69,7 @@ export async function saveCompanySettings(orgId: string, branchId: string, chang
     const { note, number_prefix, next_number, ...same } = invoices ?? {};
     return {
       ...same, ...(note === undefined ? {} : { invoice_note: note }), ...(number_prefix === undefined ? {} : { invoice_number_prefix: number_prefix }),
-      ...(next_number === undefined ? {} : { invoice_next_number: next_number }), ...(retainage ? { retainage_percent: retainage.percent } : {})
+      ...(next_number === undefined ? {} : { invoice_next_number: next_number }), ...(retainage ? { default_retainage_percent: retainage.percent } : {})
     };
   });
   if (categories || receipts || record) await save(orgId, branchId, "money_settings", (saved) => ({

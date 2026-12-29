@@ -114,7 +114,7 @@ export async function getInvoicePaymentSettings(orgId: string, branchIdValue = "
     // Printed on every new invoice that has no note of its own.
     note: cleanText(paymentSettings.invoice_note).slice(0, 2000),
     // What a project without a percent of its own holds back.
-    retainage_percent: Math.min(99, Math.max(0, Number(paymentSettings.retainage_percent) || 0)),
+    retainage_percent: Math.min(99, Math.max(0, Number(paymentSettings.default_retainage_percent) || 0)),
     surcharge_mode: cleanText(paymentSettings.surcharge_mode) === "card_only" || !cleanText(paymentSettings.surcharge_mode)
       ? "card_only"
       : cleanText(paymentSettings.surcharge_mode)
