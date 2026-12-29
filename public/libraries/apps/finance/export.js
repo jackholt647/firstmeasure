@@ -19,9 +19,10 @@
     return [...found.values()].slice(0, 30);
   });
 
-  /* `used` is the summary's word for something not every company has; `project` false is a report of the company only. */
+  /* `used` is the summary's word for something not every company has; `project` false is a report of the company only, and
+     `whole` one that is of all of a project whenever it was: no period to choose there. */
   const REPORTS = [
-    { id:'profit', icon:'fa-chart-line', title:() => t('report_profit', 'Profit'), period:'year' },
+    { id:'profit', icon:'fa-chart-line', title:() => t('report_profit', 'Profit'), period:'year', whole:true },
     { id:'invoices', icon:'fa-file-invoice-dollar', title:() => t('report_invoices', 'Invoices and aging'), period:'' },
     { id:'payments', icon:'fa-arrow-down', title:() => t('report_payments', 'Payments'), period:'month' },
     { id:'costs', icon:'fa-arrow-up', title:() => t('report_costs', 'Costs'), period:'month' },
@@ -58,13 +59,13 @@
     function openReport(report){
       const placeName = [ctx.orgId, project, report.id].join('|'), place = chosen.get(placeName) || { period:report.period, from:'', through:'', contact:null, q:'' };
       chosen.set(placeName, place);
-      const needsWho = report.id === 'statement' && !project;
+      const needsWho = report.id === 'statement' && !project, dated = !(project && report.whole);
       pages.push((el) => {
         let grid = null, name = '', kept = null, typing = 0;
         el.innerHTML = '<div class="fmf-report"><div class="fmf-report-tools" data-tools></div><div class="fmf-report-body" data-body></div><div class="fms-panel-foot" data-foot hidden></div></div>';
         const tools = el.querySelector('[data-tools]'), body = el.querySelector('[data-body]'), foot = el.querySelector('[data-foot]');
         const watch = data.watch([], draw);
-        const days = () => (place.period === CUSTOM ? { from:place.from, through:place.through } : core.periodDays(place.period));
+        const days = () => (!dated ? {} : place.period === CUSTOM ? { from:place.from, through:place.through } : core.periodDays(place.period));
         const question = () => ({ ...days(), ...(place.contact ? { contact_id:place.contact.id } : {}) });
         const ready = () => (!needsWho || !!place.contact) && !(place.period === CUSTOM && place.from && place.through && place.from > place.through);
         function ask(){
@@ -74,7 +75,7 @@
         function drawTools(){
           const period = core.periods.find(([id]) => id === place.period), custom = place.period === CUSTOM;
           const left = `<div class="fmf-head fmf-report-head fms-enter" data-key="${report.id}">${ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-back' })}<span><strong>${esc(report.title())}</strong></span></div>`;
-          const right = `${place.contact ? ui.button({ label:place.contact.name, icon:'fa-user', attrs:'data-who data-key="who"', tooltip:t('change_customer', 'Another customer') }) : ''}${needsWho && !place.contact ? '' : `<button type="button" class="fms-btn" data-period data-key="period" aria-haspopup="menu"><span>${esc(custom ? t('period_custom', 'Dates') : period[1]())}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`}`;
+          const right = `${place.contact ? ui.button({ label:place.contact.name, icon:'fa-user', attrs:'data-who data-key="who"', tooltip:t('change_customer', 'Another customer') }) : ''}${!dated || (needsWho && !place.contact) ? '' : `<button type="button" class="fms-btn" data-period data-key="period" aria-haspopup="menu"><span>${esc(custom ? t('period_custom', 'Dates') : period[1]())}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`}`;
           if (frame) { frame.header(left, report.title()); frame.actions(right); }
           ui.patch(tools, `${frame ? '' : `${left}${right}`}<div class="fms-folded fmf-dates${custom ? ' open' : ''}" data-key="dates"><div><div class="fms-row"><label class="fms-field"><span>${esc(t('from', 'From'))}</span><input class="fms-input" type="date" data-from></label><label class="fms-field${place.from && place.through && place.from > place.through ? ' bad' : ''}"><span>${esc(t('through', 'To'))}</span><input class="fms-input" type="date" data-through></label></div></div></div>`);
         }

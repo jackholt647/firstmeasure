@@ -22,7 +22,8 @@
     ['record_payment', 'fa-arrow-down', () => t('record_payment', 'Record payment')]
   ];
   const COSTS = {
-    materials:{ icon:'fa-boxes-stacked', to:'operations' }, labor:{ icon:'fa-helmet-safety', to:'operations' }, commission:{ icon:'fa-user-tag', to:'out' }, other:{ icon:'fa-receipt', to:'out' }
+    material:{ icon:'fa-boxes-stacked', to:'operations' }, materials:{ icon:'fa-boxes-stacked', to:'operations' }, equipment:{ icon:'fa-truck-pickup', to:'operations' }, labor:{ icon:'fa-helmet-safety', to:'operations' },
+    commission:{ icon:'fa-user-tag', to:'out' }, other:{ icon:'fa-receipt', to:'out' }
   };
 
   function mount(host, ctx){

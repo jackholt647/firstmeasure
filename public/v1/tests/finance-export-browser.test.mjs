@@ -9,7 +9,7 @@ const REPORTS = {
   profit:{ figures:[{ id:'c', label:'Contracts', type:'money', value:6800000 }, { id:'p', label:'Profit', type:'money', value:1945000 }, { id:'m', label:'Margin', type:'percent', value:.29 }], bars:[],
     columns:columns(['project', 'Project', 'text'], ['cost', 'Costs', 'money'], ['margin', 'Margin', 'percent'], ['profit', 'Profit', 'money']),
     rows:[{ id:'a', project_id:'prj_maple', project:'14 Maple St', cost:1648000, profit:1036000, margin:.386 }, { id:'c', project_id:'prj_elm', project:'9 Elm Ave', cost:null, profit:null, margin:null }], total:{ cost:4219000, profit:1945000 } },
-  invoices:{ figures:[{ id:'o', label:'Owed', type:'money', value:1820000 }], bars:[{ id:'0', label:'Not due', amount_cents:318000 }, { id:'1', label:'1 to 30 days', amount_cents:842000, tone:'warn' }, { id:'4', label:'Over 90 days', amount_cents:0 }],
+  invoices:{ figures:[{ id:'o', label:'Open', type:'money', value:1820000 }], bars:[{ id:'0', label:'Not due', amount_cents:318000 }, { id:'1', label:'1 to 30 days', amount_cents:842000, tone:'warn' }, { id:'4', label:'Over 90 days', amount_cents:0 }],
     columns:columns(['customer', 'Customer', 'text'], ['number', 'Invoice', 'text'], ['state', 'Status', 'state'], ['open', 'Open', 'money']), rows:[{ id:'a', record_id:'invoice:inv_1042', customer:'Teresa Nguyen', number:'1042', state:'overdue', open:842000 }], total:{ open:1820000 } },
   statement:{ figures:[{ id:'c', label:'Closing balance', type:'money', value:842000 }], bars:[], columns:columns(['date', 'Date', 'date'], ['what', 'What', 'text'], ['balance', 'Balance', 'money']), rows:[{ id:'a', date:'2026-11-05', what:'Invoice 1042', balance:842000 }], total:null }
 };
@@ -72,6 +72,18 @@ test('a report: its period, its figures, its files, a row, and back', () => with
     assert.deepEqual(errors, []);
     await close();
   }
+}));
+
+test('one project\'s profit is of all of it: no period to choose', () => withBrowser(async (browser) => {
+  const { page, errors, close } = await openApp(browser, { app:'project', adjust:reports });
+  await open(page);
+  await choose(page, 'profit');
+  await panel(page).getByText('9 Elm Ave').waitFor();
+  assert.equal(await panel(page).locator('[data-period]').count(), 0);
+  assert.deepEqual(await link(page, 'pdf'), { path:'/v1/financials/organizations/org/reports/profit', project_id:'prj_maple', format:'pdf' });
+  assert.equal('from' in asked.at(-1), false);
+  assert.deepEqual(errors, []);
+  await close();
 }));
 
 test('dates of one\'s own, and what was chosen is still chosen', () => withBrowser(async (browser) => {

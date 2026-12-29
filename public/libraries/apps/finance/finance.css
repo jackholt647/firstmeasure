@@ -255,7 +255,8 @@ div.fmf-profit-row{padding:0}
 .fmf-step-body{display:grid;gap:14px}
 .fmf-step-body>:last-child{margin-bottom:16px}
 .fmf-step-body .pp-select,.fmf-step-body .pp-select>select{width:100%}
-.fmf-step-body .pp-select>select.fms-input{border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff)}
+.fmf-step-body .pp-select>select.pp-input{height:38px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font-size:14px}
+@media (pointer:coarse){.fmf-step-body .pp-select>select.pp-input{height:44px;font-size:16px}}
 .fmf-inserts{display:flex;flex-wrap:wrap;gap:6px}
 .fmf-inserts>.fms-chip{height:26px;padding:0 10px;font-size:12px}
 .fmf-categories{display:grid;gap:8px}
