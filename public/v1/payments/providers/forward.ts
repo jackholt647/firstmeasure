@@ -781,17 +781,7 @@ export function createForwardBoardingAdapter(options: ForwardClientOptions = {})
     ...(input.owners ? { owners: input.owners.map(forwardOwner) } : {}),
     ...(input.volumes ? { ...forwardVolumes(input.volumes) } : {}),
     ...(input.partner_data ? { partner_data: asObject(input.partner_data) } : {}),
-    // Forward's application wire format has no documented bank-account slot
-    // (bank accounts are a separate post-approval resource), so the wizard's
-    // payout account rides along under user_fields.bank_account.
-    ...(input.user_fields || input.bank_account
-      ? {
-          user_fields: {
-            ...asObject(input.user_fields),
-            ...(input.bank_account ? { bank_account: asObject(input.bank_account) } : {})
-          }
-        }
-      : {})
+    ...(input.user_fields ? { user_fields: asObject(input.user_fields) } : {})
   });
   return {
     provider: FORWARD_PROVIDER,
@@ -815,6 +805,8 @@ export function createForwardBoardingAdapter(options: ForwardClientOptions = {})
       // semantics. DRAFT-only per Forward's docs.
       const current = unwrap(await call("GET", `/applications/${encodeURIComponent(applicationId)}`), "application");
       delete current.processing_plan_data;
+      // Drafts saved before 2026-12-29 carried the payout account's numbers here; the bank is linked on Forward's page.
+      if (current.user_fields) { const { bank_account: _bank, ...userFields } = asObject(current.user_fields); current.user_fields = userFields; }
       const patch = applicationBody(input);
       const body: JsonObject = {
         ...current,

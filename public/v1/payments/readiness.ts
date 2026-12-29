@@ -38,7 +38,7 @@ export type PaymentsReadiness = {
   account_id: string;
   boarding_status: string;
   processing_enabled: boolean;
-  /** Payouts can lag approval (no bank linked yet); charges still work. */
+  /** Forward's payout switch; charges work without it. It does not say a bank is linked: see payout_bank.ts. */
   payouts_enabled: boolean;
   rails: Record<PaymentRail, boolean>;
   /** Browser element settings for Forward; empty for the mock. */

@@ -345,14 +345,6 @@ export type ApplicationInput = {
   address?: JsonObject;
   owners?: JsonObject[];
   volumes?: JsonObject;
-  /**
-   * Payout bank account collected by the onboarding wizard
-   * ({routing_number, account_number, account_type, holder_name}). The mock
-   * adapter stores it on the application; Forward has no documented
-   * application-level slot for it, so the Forward adapter carries it under
-   * user_fields.bank_account.
-   */
-  bank_account?: JsonObject;
   user_fields?: JsonObject;
   /** Forward hosted application return destination and other partner metadata. */
   partner_data?: JsonObject;

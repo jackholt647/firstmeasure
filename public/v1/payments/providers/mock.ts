@@ -876,7 +876,6 @@ export function createMockBoardingAdapter(orgId: string): MerchantBoardingAdapte
           address: asObject(input.address),
           owners: asArray(input.owners).map(asObject),
           volumes: asObject(input.volumes),
-          bank_account: asObject(input.bank_account),
           user_fields: asObject(input.user_fields),
           documents_requested: [],
           created_at: nowIso()
@@ -906,7 +905,6 @@ export function createMockBoardingAdapter(orgId: string): MerchantBoardingAdapte
         if (input.address) application.address = { ...asObject(application.address), ...input.address };
         if (input.owners) application.owners = asArray(input.owners).map(asObject);
         if (input.volumes) application.volumes = { ...asObject(application.volumes), ...input.volumes };
-        if (input.bank_account) application.bank_account = { ...asObject(application.bank_account), ...input.bank_account };
         if (input.user_fields) application.user_fields = { ...asObject(application.user_fields), ...input.user_fields };
         application.updated_at = nowIso();
         return application;
@@ -1062,6 +1060,8 @@ const ADVANCE_UNDERWRITING_TARGETS = ["APPROVED", "NEED_INFORMATION", "DECLINED"
  * - underwriting (default): {application_id, to, documents_requested?} —
  *   transitions the application; approval creates the mock account
  *   (processing then payouts enabled) and a verified bank account.
+ * - link_bank: {validation_status?} — links a payout bank account (VALIDATED by
+ *   default); `underwriting` with `bank_linked: false` approves without one.
  * - hosted_submit: {application_id?} — simulates the merchant COMPLETING
  *   Forward's hosted application workflow (signatures included): transitions
  *   DRAFT/NEED_INFORMATION -> UNDER_REVIEW and synthesizes
@@ -1084,11 +1084,12 @@ export async function advanceMockMerchant(orgId: string, input: JsonObject) {
   const op = cleanText(input.op) || "underwriting";
   if (op === "underwriting") return advanceUnderwriting(orgId, input);
   if (op === "hosted_submit") return hostedSubmitMockApplication(orgId, input);
+  if (op === "link_bank") return linkMockBank(orgId, input);
   if (op === "settle") return settleMockPayments(orgId);
   if (op === "dispute") return openMockDispute(orgId, input);
   if (op === "orphan_payment") return createOrphanMockPayment(orgId, input);
   if (op === "bank_clear" || op === "bank_fail") return finishMockBankPayments(orgId, op === "bank_clear", input);
-  throw badRequest("mock_advance_op_invalid", "Supported mock advance ops: underwriting, hosted_submit, settle, dispute, orphan_payment, bank_clear, bank_fail.");
+  throw badRequest("mock_advance_op_invalid", "Supported mock advance ops: underwriting, hosted_submit, link_bank, settle, dispute, orphan_payment, bank_clear, bank_fail.");
 }
 
 /**
@@ -1184,6 +1185,8 @@ async function advanceUnderwriting(orgId: string, input: JsonObject) {
     // `payouts_enabled: false` approves with payouts still off at the
     // processor (the gap the onboarding attention entry reports).
     const payoutsOn = input.payouts_enabled !== false;
+    // `bank_linked: false` approves with no bank account, as when the company skips Forward's bank step.
+    const bankLinked = input.bank_linked !== false;
     if (to === "APPROVED") {
       account = Object.values(state.accounts).find((entry) => cleanText(entry.application_id) === cleanText(application.id)) || null;
       if (!account) {
@@ -1197,11 +1200,11 @@ async function advanceUnderwriting(orgId: string, input: JsonObject) {
           processing_plan_id: cleanText(application.processing_plan_id),
           processing_enabled: true,
           payouts_enabled: payoutsOn,
-          bank_account_id: bankAccountId,
+          bank_account_id: bankLinked ? bankAccountId : null,
           created_at: nowIso()
         };
         state.accounts[accountId] = account;
-        bankAccount = {
+        if (bankLinked) bankAccount = {
           bank_account_id: bankAccountId,
           business_id: cleanText(application.business_id),
           account_id: accountId,
@@ -1215,7 +1218,7 @@ async function advanceUnderwriting(orgId: string, input: JsonObject) {
           created_at: nowIso(),
           updated_at: nowIso()
         };
-        state.bank_accounts[bankAccountId] = bankAccount;
+        if (bankAccount) state.bank_accounts[bankAccountId] = bankAccount;
       }
     }
     return { application, account, bankAccount, payoutsOn };
@@ -1252,6 +1255,23 @@ async function advanceUnderwriting(orgId: string, input: JsonObject) {
     application: mapMockApplication(application),
     ...(account ? { account: mapMockAccount(account) } : {})
   };
+}
+
+/** The company links a bank account on the processor's page. `validation_status` other than VALIDATED leaves it waiting, asked about or refused. */
+async function linkMockBank(orgId: string, input: JsonObject) {
+  const validation = cleanText(input.validation_status).toUpperCase() || "VALIDATED";
+  const bank = await withMockState(orgId, (state) => {
+    const account = Object.values(state.accounts).at(-1);
+    if (!account) throw badRequest("mock_account_missing", "Approve the mock application first.");
+    const id = mockId("ba"), now = nowIso(), done = validation === "VALIDATED";
+    const bank: JsonObject = { bank_account_id: id, business_id: cleanText(account.business_id), account_id: cleanText(account.id), bank_account_name: "Mock Checking", bank_account_mask: "4321",
+      validation_status: validation, verification_status: done ? "AUTOMATICALLY_VERIFIED" : "PENDING", bank_account_status: done ? "ACTIVE" : "PENDING", bank_account_active: done, country: "US", created_at: now, updated_at: now };
+    state.bank_accounts[id] = bank;
+    if (done) account.bank_account_id = id;
+    return bank;
+  });
+  await emitMockEvent(orgId, "v2.bank_account.updated", { id: cleanText(bank.bank_account_id), business_id: cleanText(bank.business_id), validation_status: validation });
+  return { bank_account: bank };
 }
 
 async function settleMockPayments(orgId: string) {

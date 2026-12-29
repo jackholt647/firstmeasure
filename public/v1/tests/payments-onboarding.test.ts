@@ -164,28 +164,20 @@ test("an explicitly stored provider is never overwritten by the default", async 
   assert.equal(read.merchant_config.provider, "forward");
 });
 
-test("bank_account rides the boarding application payload into the mock application raw", async () => {
+test("bank account numbers an older screen still sends are dropped, never stored or passed on", async () => {
   const client = createSessionClient();
   const { orgId } = await register(client);
+  const numbers = { routing_number: "021000021", account_number: "000123456789", account_type: "checking", holder_name: "Bank Slot Test Co" };
   const created = await client.request("POST", `/v1/payments/organizations/${orgId}/merchant-boarding/applications`, {
     business: { name: "Bank Slot Test Co" },
     company: { legal_name: "Bank Slot Test Co", ein: "12-3456789" },
-    address: { address1: "1 Test Way", city: "Austin" },
-    bank_account: { routing_number: "021000021", account_number: "000123456789", account_type: "checking", holder_name: "Bank Slot Test Co" }
+    bank_account: numbers
   });
-  const applicationId = created.application.id as string;
-  assert.deepEqual(created.application.raw.bank_account, {
-    routing_number: "021000021",
-    account_number: "000123456789",
-    account_type: "checking",
-    holder_name: "Bank Slot Test Co"
+  const patched = await client.request("PATCH", `/v1/payments/organizations/${orgId}/merchant-boarding/applications/${created.application.id}`, {
+    bank_account: numbers, user_fields: { bank_account: numbers, kept: "yes" }
   });
-
-  const patched = await client.request("PATCH", `/v1/payments/organizations/${orgId}/merchant-boarding/applications/${applicationId}`, {
-    bank_account: { account_type: "savings" }
-  });
-  assert.equal(patched.application.raw.bank_account.account_type, "savings");
-  assert.equal(patched.application.raw.bank_account.routing_number, "021000021", "partial patch merges, does not replace");
+  for (const answer of [created, patched]) assert.doesNotMatch(JSON.stringify(answer), /021000021|000123456789/);
+  assert.equal(patched.application.raw.user_fields.kept, "yes");
 });
 
 test("money_onboarding attention source walks all five states", async (t) => {
@@ -233,15 +225,9 @@ test("money_onboarding attention source walks all five states", async (t) => {
       volumes: { annual_volume: 250000, avg_ticket: 8000 }
     });
     const afterVolumes = moneyEntry(await client.request("GET", attentionUrl));
-    assert.equal(afterVolumes.frontend_action.route.workflow_step, "bank", "owners+volumes complete -> resume at bank");
-
-    // Bank complete WITHOUT a plan: still a wizard resume, at review.
-    await client.request("PATCH", `${boardingBase}/applications/${applicationId}`, {
-      bank_account: { routing_number: "021000021", account_number: "000123456789", account_type: "checking", holder_name: "Attention Walk Co" }
-    });
-    const afterBank = moneyEntry(await client.request("GET", attentionUrl));
-    assert.equal(afterBank.frontend_action.route.workflow_step, "review", "bank complete -> resume at review");
-    assert.equal(afterBank.state, "active");
+    // No plan yet: still a wizard resume, at review. The bank account is linked on Forward's page after submitting.
+    assert.equal(afterVolumes.frontend_action.route.workflow_step, "review", "owners+volumes complete -> resume at review");
+    assert.equal(afterVolumes.state, "active");
 
     // Plan chosen -> every wizard step is complete; what remains (signatures,
     // verification, submission) happens on Forward's HOSTED application, so
@@ -296,6 +282,66 @@ test("money_onboarding attention source walks all five states", async (t) => {
     const feed = await client.request("GET", attentionUrl);
     assert.equal(moneyEntry(feed), null);
   });
+});
+
+test("an approved company with no payout bank is told so and sent to Forward's bank page until one is linked", async () => {
+  const client = createSessionClient();
+  const { orgId } = await register(client);
+  const base = `/v1/payments/organizations/${orgId}`, attention = async () => moneyEntry(await client.request("GET", `/v1/platform/organizations/${orgId}/attention`));
+  const advance = (body: Record<string, unknown>) => client.request("POST", `${base}/merchant-mock/advance`, body);
+  const { paymentsSetupState } = await import("../payments/setup.js");
+  const { getMerchantConfigForOps } = await import("../payments/merchant_config.js");
+  await client.request("POST", `${base}/merchant-boarding/hosted-signup`, {});
+  // Forward says payouts are on even though nothing is linked.
+  await advance({ op: "underwriting", to: "APPROVED", bank_linked: false });
+  const config = (await getMerchantConfigForOps(orgId))!;
+  assert.deepEqual([config.forward.payouts_enabled, config.forward.payout_bank.state], [true, "none"]);
+
+  const missing = await attention();
+  assert.equal(missing.state, "active");
+  assert.equal(missing.title, "Link your bank account");
+  assert.deepEqual(missing.surfaces, ["topbar", "sidebar", "notification"]);
+  assert.equal(missing.frontend_action.kind, "open_payment_setup");
+  assert.deepEqual([(await paymentsSetupState(orgId)).state, (await paymentsSetupState(orgId)).bank], ["ready", "missing"], "charges keep working");
+
+  // The one button: the same setup window, now on the processor's own bank page.
+  const opened = await client.request("POST", `${base}/merchant-boarding/hosted-signup`, {});
+  assert.equal(opened.already_submitted, true);
+  assert.equal(opened.bank_link.state, "none");
+  assert.match(opened.bank_link.url, new RegExp(`^https://application\\.mock\\.local/${opened.application.id}/submit-success/setup$`));
+
+  await advance({ op: "link_bank", validation_status: "VALIDATION_FAILED" });
+  assert.match((await attention()).title, /wasn't accepted/);
+  assert.equal((await paymentsSetupState(orgId)).bank, "failed");
+  await advance({ op: "link_bank", validation_status: "PENDING_VALIDATION" });
+  const checking = await attention();
+  assert.deepEqual([checking.state, checking.title, checking.surfaces], ["waiting", "Forward is checking your bank account", ["notification"]]);
+  assert.equal((await paymentsSetupState(orgId)).bank, "", "nothing left for the company to do");
+  assert.equal((await client.request("POST", `${base}/merchant-boarding/hosted-signup`, {})).bank_link, null);
+  await advance({ op: "link_bank" });
+  assert.equal(await attention(), null);
+  const banks = await client.request("GET", `${base}/merchant-boarding/bank-accounts`);
+  assert.deepEqual([banks.payout_bank.state, banks.payout_bank.last4], ["linked", "4321"]);
+});
+
+test("a payout bank is read from the account and its business's banks, never from the payout switch", async () => {
+  const { readPayoutBank, payoutBankNeedsCompany } = await import("../payments/payout_bank.js");
+  const account = (raw: Record<string, unknown> = {}) => ({ id: "acct_1", business_id: "bus_1", payouts_enabled: true, raw }) as any;
+  const bank = (over: Record<string, unknown> = {}) => ({ id: "ba_1", business_id: "bus_1", name: "Checking", last4: "6789", status: "PENDING", validation_status: "PENDING_VALIDATION", removed_at: "", needs_info_comments: "", needs_info_documents: [], ...over }) as any;
+  const state = (raw: Record<string, unknown>, banks: any[]) => readPayoutBank(account(raw), banks).state;
+  assert.equal(state({ bank_account_id: null }, []), "none");
+  assert.equal(state({}, [bank()]), "checking");
+  assert.equal(state({}, [bank({ removed_at: "2026-12-01T00:00:00Z" })]), "none");
+  assert.equal(state({}, [bank({ status: "DISABLED" })]), "none");
+  assert.equal(state({}, [bank({ needs_info_comments: "Send a voided check" })]), "information");
+  assert.equal(state({}, [bank({ validation_status: "VALIDATION_FAILED" })]), "failed");
+  assert.equal(state({}, [bank({ validation_status: "VALIDATION_FAILED" }), bank({ id: "ba_2" })]), "checking", "a second try is being looked at");
+  assert.equal(state({ bank_account_id: "ba_1" }, [bank({ validation_status: "VALIDATED" })]), "linked");
+  assert.equal(state({ bank_account_id: "ba_1", bank_account_validation_status: "VALIDATION_INFO_REQUESTED" }, []), "information");
+  const config = (forward: Record<string, unknown>) => ({ forward: { account_id: "acct_1", shared_account: false, payout_bank: { state: "none" }, ...forward } }) as any;
+  assert.equal(payoutBankNeedsCompany(config({})), true);
+  assert.equal(payoutBankNeedsCompany(config({ shared_account: true })), false, "another organization's bank is not theirs to link");
+  assert.equal(payoutBankNeedsCompany(config({ payout_bank: { state: "" } })), false, "not read yet: nothing is claimed");
 });
 
 test("hosted application link: generated, persisted, reused until expiry, regenerated after", async () => {

@@ -13,6 +13,7 @@ import {
 } from "../platform/webhook_inbox.js";
 import { requeueWebhookInboxEvent } from "../messaging/communications_storage.js";
 import { findOrganizationByForwardIds, getMerchantConfigForOps, maybeNotifyMerchantApproved, upsertMerchantConfig } from "./merchant_config.js";
+import { syncPayoutBank } from "./payout_bank.js";
 import { findCheckoutByPaymentId, finishCheckoutFromProvider, PAYMENT_CHECKOUT_COLLECTION } from "./intake.js";
 import { refundInFlight } from "./provider_refunds.js";
 import { createForwardBoardingAdapter, forwardConfigured } from "./providers/forward.js";
@@ -244,7 +245,10 @@ async function handleAccountEvent(orgId: string, eventType: string, event: JsonO
       }, { skipFlag: true });
     }
   }
-  if (accountId) await maybeNotifyMerchantApproved(orgId).catch(() => null);
+  if (accountId) {
+    await syncPayoutBank(orgId).catch(() => false);
+    await maybeNotifyMerchantApproved(orgId).catch(() => null);
+  }
 }
 
 function documentData(doc: unknown) {
@@ -485,7 +489,9 @@ export async function dispatchForwardEvent(orgId: string, eventType: string, eve
   }
   if (eventType.startsWith("v2.payout.")) return handlePayoutEvent(orgId, eventType, event);
   if (eventType.startsWith("v2.dispute.")) return handleDisputeEvent(orgId, eventType, event);
-  // Unknown v2.* families (bank_account, payee, ...) are persisted only.
+  // The event says something changed; what the account pays out to is read from Forward.
+  if (eventType.startsWith("v2.bank_account.")) { await syncPayoutBank(orgId); return; }
+  // Unknown v2.* families (payee, ...) are persisted only.
 }
 
 /**

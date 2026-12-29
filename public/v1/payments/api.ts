@@ -83,6 +83,8 @@ import {
   submitReimbursementRequest
 } from "./reimbursements.js";
 import { getMerchantConfig, maybeNotifyMerchantApproved, upsertMerchantConfig } from "./merchant_config.js";
+import { payoutBankLink, payoutBankNeedsCompany, readPayoutBank, recordPayoutBank } from "./payout_bank.js";
+import { syncBoardingFromProvider } from "./boarding_sync.js";
 import {
   financeSummary,
   getPayoutDetail,
@@ -1177,6 +1179,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, mccs, count: mccs.length };
   });
 
+  /** Bank account numbers are typed only on Forward's page: what an older screen still sends is dropped, never stored or passed on. */
+  function withoutBankNumbers(body: JsonObject): JsonObject {
+    const { business: _business, bank_account: _bank, ...input } = body;
+    if (input.user_fields === undefined) return input;
+    const { bank_account: _tucked, ...userFields } = asObject(input.user_fields);
+    return { ...input, user_fields: userFields };
+  }
+
   app.post("/organizations/:orgId/merchant-boarding/applications", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
@@ -1192,7 +1202,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       }));
       businessId = business.id;
     }
-    const { business: _business, ...applicationInput } = body;
+    const applicationInput = withoutBankNumbers(body);
     const partnerData = boarding.provider === "forward" ? await forwardPartnerData(orgId, request, body.partner_data) : null;
     const application = await boardingCall(() => boarding.createApplication({
       ...applicationInput,
@@ -1221,7 +1231,6 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     await requireBoardingProvider(orgId);
     // Submissions and approvals happen on Forward's side; reading the
     // application here records them even when no webhook has arrived.
-    const { syncBoardingFromProvider } = await import("./boarding_sync.js");
     const { application, changed } = await boardingCall(() => syncBoardingFromProvider(orgId, getParam(request.params, "applicationId")));
     return changed ? { ok: true, application, merchant_config: await getMerchantConfig(orgId) } : { ok: true, application };
   });
@@ -1231,7 +1240,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const body = boardingApplicationSchema.parse(request.body ?? {});
     const boarding = await requireBoardingProvider(orgId);
-    const { business: _business, ...applicationInput } = body;
+    const applicationInput = withoutBankNumbers(body);
     const partnerData = boarding.provider === "forward" ? await forwardPartnerData(orgId, request, body.partner_data) : null;
     const application = await boardingCall(() => boarding.updateApplication(getParam(request.params, "applicationId"), {
       ...applicationInput,
@@ -1342,11 +1351,12 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       if (body.redirect_mode && config.provider !== "forward") {
         throw badRequest("redirect_test_forward_required", "Redirect comparisons require the Forward sandbox provider.");
       }
-      if (config.provider !== MOCK_PROVIDER && environment !== "sandbox") {
+      const existingApplicationId = cleanText(config.forward.application_id);
+      // Opening an application that already exists (to finish it, or to link the bank account) works everywhere.
+      if (!existingApplicationId && config.provider !== MOCK_PROVIDER && environment !== "sandbox") {
         throw badRequest("hosted_signup_sandbox_only", "Hosted-first signup is a test harness: it is only available on the mock provider or the Forward sandbox.");
       }
       const boarding = await requireBoardingProvider(orgId);
-      const existingApplicationId = cleanText(config.forward.application_id);
       if (body.redirect_mode && (existingApplicationId || cleanText(config.forward.business_id) || cleanText(config.forward.account_id))) {
         throw badRequest("redirect_test_fresh_org_required", "Launch a fresh Instant full org for each redirect comparison.");
       }
@@ -1402,19 +1412,24 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       // Read the provider's persisted value, rather than reporting only what we sent.
       if (body.redirect_mode) application = await boardingCall(() => boarding.getApplication(application.id));
       if (application.status !== "DRAFT") {
-        const merchantConfig = await upsertMerchantConfig(orgId, { forward: {
+        await upsertMerchantConfig(orgId, { forward: {
           ...(businessId ? { business_id: businessId } : {}),
           application_id: application.id,
           boarding_status: application.status,
           application_link_url: "",
           application_link_expires_at: ""
         } });
+        // Submitted: what may be left is the bank account, on Forward's own page (payout_bank.ts).
+        await syncBoardingFromProvider(orgId).catch(() => null);
         if (application.status === "APPROVED") await maybeNotifyMerchantApproved(orgId).catch(() => null);
+        const now = await getMerchantConfig(orgId);
+        const bankUrl = payoutBankNeedsCompany(now) ? await payoutBankLink(orgId).catch(() => "") : "";
         return { result: {
           ok: true,
           application,
           link: null,
-          merchant_config: merchantConfig,
+          bank_link: payoutBankNeedsCompany(now) ? { url: bankUrl, state: now.forward.payout_bank.state } : null,
+          merchant_config: now,
           forward_environment: environment,
           already_submitted: true
         } as JsonObject, created: false };
@@ -1465,8 +1480,8 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   registerReceivablesApi(app, requestPublicBaseUrl);
   registerBillsApi(app);
 
-  // Bank-account status passthrough — bank accounts are managed inside
-  // Forward's merchant portal (portal-only per the rep); we only display.
+  // Bank accounts are linked and changed only on Forward's own pages (payout_bank.ts); we display them, and
+  // reading them records where the payout bank stands.
   app.get("/organizations/:orgId/merchant-boarding/bank-accounts", async (request) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: COMPANY });
@@ -1479,7 +1494,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       const type = display.bank_account_type || "checking";
       const bankAccount = { id: "display", bank_name: display.bank_name || type.charAt(0).toUpperCase() + type.slice(1),
         account_type: type, last4: display.bank_last4, status: "VERIFIED" };
-      return { ok: true, bank_accounts: [bankAccount], count: 1, payout_bank_account_id: "display" };
+      return { ok: true, bank_accounts: [bankAccount], count: 1, payout_bank_account_id: "display", payout_bank: { state: "linked", last4: display.bank_last4, name: bankAccount.bank_name, comments: "" } };
     }
     const boarding = await requireBoardingProvider(orgId);
     const accountId = cleanText(config.forward.account_id);
@@ -1497,7 +1512,9 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const bankAccounts = listed.filter((bankAccount) => cleanText(bankAccount.business_id) === businessId);
     let payoutBankAccountId = "";
     if (account && cleanText(account.business_id) === businessId) payoutBankAccountId = cleanText(account.raw.bank_account_id);
-    return { ok: true, bank_accounts: bankAccounts, count: bankAccounts.length, payout_bank_account_id:payoutBankAccountId };
+    const payoutBank = account ? readPayoutBank(account, bankAccounts) : null;
+    if (payoutBank) await recordPayoutBank(orgId, config, payoutBank).catch(() => false);
+    return { ok: true, bank_accounts: bankAccounts, count: bankAccounts.length, payout_bank_account_id:payoutBankAccountId, payout_bank: payoutBank };
   });
 
   // Single-use magic-link SSO into Forward's merchant portal (bank-account
