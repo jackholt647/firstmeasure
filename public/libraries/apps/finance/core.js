@@ -11,7 +11,7 @@
   const S = window.FirstMateScreens;
   if (!S) return;
   const { clean, obj, arr, num, esc, ui, perm, feature } = S;
-  const REV = '20261229-gp750l';
+  const REV = '20261229-gp750m';
   const SRC = String(document.currentScript?.src || '');
   const api = () => window.FinancialsAPI;
 
@@ -162,6 +162,13 @@
     return { tone, label:word() };
   }
   /** The state, and a bell on what the customer was reminded of: its words say when. */
+  /** Whether it is in QuickBooks. `open` makes the mark lead to it there. */
+  function quickbooksMark(record, { open = false } = {}){
+    const sync = record.quickbooks;
+    if (!sync) return '';
+    const word = sync.state === 'failed' ? clean(sync.message) || t('qb_failed', 'QuickBooks did not take it') : sync.state === 'waiting' ? t('qb_waiting', 'Waiting for QuickBooks') : t('qb_sent', 'In QuickBooks'), url = open && /^https:\/\//.test(clean(sync.url)) ? clean(sync.url) : '';
+    return `<${url ? `a href="${esc(url)}" target="_blank" rel="noopener"` : 'span role="img"'} class="fmf-qb ${esc(sync.state)}"${S.tip(word)} aria-label="${esc(word)}">qb</${url ? 'a' : 'span'}>`;
+  }
   const stateMark = (record) => { const on = clean(record.reminded_on), state = ui.status(stateOf(record)); return !on ? state : `<span class="fmf-state">${state}<i class="fas fa-bell fmf-reminded${on === today() ? ' now' : ''}"${S.tip(on === today() ? t('reminded_today', 'Reminded today') : t('reminded_on', 'Reminded {date}', { date:S.dateNear(on) }))}></i></span>`; };
   const METHODS = {
     card:() => t('method_card', 'Card'), ach:() => t('method_ach', 'Bank transfer'), bank:() => t('method_ach', 'Bank transfer'), check:() => t('method_check', 'Check'), cash:() => t('method_cash', 'Cash'),
@@ -287,7 +294,7 @@
 
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
-    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, leads, canDo,
+    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, quickbooksMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, leads, canDo,
     definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, goList, today, create:undefined
   });
   window.FirstMateFinance = core;

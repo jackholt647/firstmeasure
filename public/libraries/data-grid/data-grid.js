@@ -43,7 +43,7 @@
   if (root.FirstMateDataGrid) return;
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const STYLE_REV = '20261229-gp750l';
+  const STYLE_REV = '20261229-gp750m';
   const clean = (value) => String(value ?? '').trim();
   const arr = (value) => Array.isArray(value) ? value : [];
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
