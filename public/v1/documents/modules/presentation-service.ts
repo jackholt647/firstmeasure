@@ -267,9 +267,13 @@ async function save(organizationId: string, instance: ModuleInstance, patch: Jso
 // Definitions and the workflow hook
 // ---------------------------------------------------------------------------
 
-export async function listPresentationModules(ctx: PublicationContext) {
+export async function listPresentationModules(ctx: PublicationContext, options: { archived?: boolean } = {}) {
+  return (await presentationModuleRecords(ctx, options)).map(moduleRow);
+}
+/** The records themselves, their drafts included, for what works the list out further (presentation-library.ts). */
+export async function presentationModuleRecords(ctx: PublicationContext, options: { archived?: boolean } = {}) {
   await allowed(ctx, undefined, "read");
-  return (await records(ctx.organizationId, MODULES)).filter(module => module.kind === "presentation").map(moduleRow);
+  return (await records(ctx.organizationId, MODULES)).filter(module => module.kind === "presentation" && (module.status === "archived") === (options.archived === true));
 }
 /** The standard contract for presenting a priced scope: document param names in, priced rows and offers out. */
 export function scopePresentationDefinition(input: { name: string; layout: JsonObject; tags?: string[]; source?: string; customerContract?: "review" | "direct"; contract?: JsonObject; inputs?: Record<string, { schema: JsonObject; audience?: PresentationAudience[]; label?: string; contract_param?: string }> }) {
@@ -301,6 +305,8 @@ export async function publishPresentation(ctx: PublicationContext, definition: u
 }
 /** A library deck as the preset hook takes it: a `presentation_deck` entry (config-library/kinds/presentation-deck.ts). */
 export type PresentationDeckPreset = { id: string; revision: number; sha256: string; data: { name: string; layout: JsonObject; tags?: string[]; customer_contract?: "review" | "direct"; contract?: JsonObject } };
+/** A library deck as a presentation, under its own name or another. */
+export const deckDefinition = (deck: PresentationDeckPreset["data"], name = deck.name) => scopePresentationDefinition({ name, layout: jsonClone(deck.layout), tags: deck.tags, customerContract: deck.customer_contract, contract: deck.contract ? jsonClone(deck.contract) : undefined });
 /** How an organization's copy of a library deck stands: none, untouched (current or older), or its own version. */
 export function presentationPresetState(current: JsonObject | null, deck: Pick<PresentationDeckPreset, "sha256">): "missing" | "library" | "behind" | "changed" {
   if (!current) return "missing";
@@ -334,19 +340,24 @@ export async function ensurePresentationPreset(organizationId: string, deck: Pre
     }
     return { moduleId, version: text(current.version), published: false };
   }
-  const stored = await storeModuleVersion(organizationId, scopePresentationDefinition({ name: deck.data.name, layout: jsonClone(deck.data.layout), tags: deck.data.tags, customerContract: deck.data.customer_contract, contract: deck.data.contract ? jsonClone(deck.data.contract) : undefined }), moduleId);
-  await saveRecord(organizationId, MODULES, moduleId, { name: stored.name, kind: stored.kind, tags: stored.tags, version: stored.version, preset_version: stored.version, library: stamp });
+  const stored = await storeModuleVersion(organizationId, deckDefinition(deck.data), moduleId);
+  await saveRecord(organizationId, MODULES, moduleId, { ...(text(current?.status) ? { status: current!.status } : {}), name: stored.name, kind: stored.kind, tags: stored.tags, version: stored.version, preset_version: stored.version, library: stamp });
   return { moduleId, version: text(stored.version), published: true };
+}
+/** The presentation a proposal shows: the one its workflow names, else its template's. */
+export function namedPresentation(workflowDefinition: JsonObject, templateMetadata: JsonObject): JsonObject {
+  const declared = workflowCompletionSchema.safeParse(workflowDefinition.completion);
+  return declared.success && declared.data.presentation ? declared.data.presentation : object(templateMetadata.presentation);
 }
 /** What a draft's final step offers. Skipping the presentation is always possible. */
 export async function documentCompletion(organizationId: string, document: JsonObject) {
   const store = await documentStore();
   const workflowRef = object(document.workflow_ref), templateRef = object(document.template_ref);
   const workflow = text(workflowRef.workflow_id) ? await store.readDocumentWorkflowVersion(organizationId, text(workflowRef.workflow_id), text(document.status) === "draft" ? undefined : Number(workflowRef.version) || undefined).catch(() => null) : null;
-  const declared = workflowCompletionSchema.safeParse(object(object(workflow).definition).completion);
+  const definition = object(object(workflow).definition), declared = workflowCompletionSchema.safeParse(definition.completion);
   const template = text(templateRef.template_id) ? await store.readDocumentTemplate(organizationId, text(templateRef.template_id)).catch(() => null) : null;
   const named = object(object(document.metadata).presentation).module_id ? object(object(document.metadata).presentation)
-    : declared.success && declared.data.presentation ? declared.data.presentation : object(object(object(template).metadata).presentation);
+    : namedPresentation(definition, object(object(template).metadata));
   const presentation = text(named.module_id) ? { moduleId: text(named.module_id), ...(text(named.version) ? { version: text(named.version) } : {}) } : null;
   const offers = declared.success ? declared.data.offers : presentation ? ["present", "send_estimate", "send_presentation"] : ["send_estimate"];
   return { offers, default: declared.success && declared.data.default || offers[0], presentation, sharePresentationWithEstimate: declared.success ? declared.data.share_presentation_with_estimate : "ask" };

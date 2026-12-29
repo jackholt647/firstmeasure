@@ -33,7 +33,8 @@ export async function requirePresentationEditor(ctx: PlatformAuthContext) {
   await requireCapability(ctx, DOCUMENT_CAPABILITIES.studio);
 }
 
-async function load(orgId: string, moduleId: string) {
+/** The module, its published definition and its draft. Archived ones too: they are opened to be taken back. */
+export async function loadPresentation(orgId: string, moduleId: string) {
   const module = moduleId ? await getRecord(orgId, MODULES, moduleId).catch((error) => { if (Number(asObject(error).statusCode) === 404) return null; throw error; }) : null;
   if (!module || module.kind !== "presentation") throw notFound("presentation_not_found", "That presentation was not found.");
   const published = asObject((await getRecord(orgId, VERSIONS, `${moduleId}_${cleanText(module.version)}`)).definition);
@@ -43,7 +44,7 @@ async function load(orgId: string, moduleId: string) {
 }
 
 export async function readPresentationForEditing(orgId: string, moduleId: string): Promise<PresentationForEditing> {
-  const { module, published, draft } = await load(orgId, cleanText(moduleId)), drafted = asObject(draft.layout), has_draft = asArray(drafted.pages).length > 0;
+  const { module, published, draft } = await loadPresentation(orgId, cleanText(moduleId)), drafted = asObject(draft.layout), has_draft = asArray(drafted.pages).length > 0;
   return {
     id: cleanText(module.id), name: (has_draft && cleanText(draft.name)) || cleanText(published.name), layout: has_draft ? drafted : asObject(published.renderer),
     has_draft, draft_behind: has_draft && cleanText(draft.base_version) !== cleanText(module.version), version: cleanText(module.version), revision: Number(module.revision || 0)
@@ -56,7 +57,9 @@ export async function requirePresentationEditing(ctx: PlatformAuthContext, modul
   return readPresentationForEditing(ctx.orgId, moduleId);
 }
 
-function announce(ctx: PlatformAuthContext, moduleId: string, change: "draft" | "published" | "discarded", revision: number) {
+/** Tells the open editors, and has the pictures in Templates' list catch up (documents/thumbnails.ts). */
+export function announcePresentation(ctx: PlatformAuthContext, moduleId: string, change: "draft" | "published" | "discarded", revision: number) {
+  void import("../thumbnails.js").then(({ scheduleThumbnail }) => scheduleThumbnail(ctx.orgId, "presentation", moduleId)).catch(() => null);
   void publishRealtimeEvent({ organization_id: ctx.orgId, topic: presentationTopic(moduleId), payload: { presentation_id: moduleId, change, revision, by_user_id: ctx.userId } }).catch(() => null);
 }
 
@@ -72,13 +75,16 @@ export function tidySlides(layout: JsonObject) {
   return layout;
 }
 
+/** What a new version leaves on the record: whether it is archived. */
+export const keptOf = (module: JsonObject): JsonObject => cleanText(module.status) ? { status: cleanText(module.status) } : {};
+
 /** The whole definition with these slides and this name, checked as publishing checks it. */
-const definitionWith = (published: JsonObject, layout: JsonObject, name: string) => validateModuleDefinition({ ...published, name: name || cleanText(published.name), renderer: layout });
+export const definitionWith = (published: JsonObject, layout: JsonObject, name: string) => validateModuleDefinition({ ...published, name: name || cleanText(published.name), renderer: layout });
 
 /** Saves the draft. Refused when it could not be published, or with a stale expected_revision. */
 export async function savePresentationDraft(ctx: PlatformAuthContext, moduleId: string, change: { layout?: JsonObject; name?: string; expected_revision?: number }) {
   await requirePresentationEditor(ctx);
-  const { module, published, draft } = await load(ctx.orgId, moduleId), revision = Number(module.revision || 0);
+  const { module, published, draft } = await loadPresentation(ctx.orgId, moduleId), revision = Number(module.revision || 0);
   if (change.expected_revision && change.expected_revision !== revision) throw conflict("presentation_changed", "This presentation was changed somewhere else.", { revision });
   const started = asArray(asObject(draft.layout).pages).length > 0;
   const layout = change.layout ? jsonClone(change.layout) : started ? asObject(draft.layout) : asObject(published.renderer);
@@ -87,30 +93,30 @@ export async function savePresentationDraft(ctx: PlatformAuthContext, moduleId: 
   definitionWith(published, layout, name);
   const { id: _id, revision: _revision, ...record } = module;
   const saved = await saveRecord(ctx.orgId, MODULES, moduleId, { ...record, draft: { layout, name, base_version: started ? cleanText(draft.base_version) : cleanText(module.version), saved_at: new Date().toISOString(), saved_by_user_id: ctx.userId } }, revision || undefined);
-  announce(ctx, moduleId, "draft", Number(saved.revision || 0));
+  announcePresentation(ctx, moduleId, "draft", Number(saved.revision || 0));
   return readPresentationForEditing(ctx.orgId, moduleId);
 }
 
 export async function discardPresentationDraft(ctx: PlatformAuthContext, moduleId: string) {
   await requirePresentationEditor(ctx);
-  const { module } = await load(ctx.orgId, moduleId);
+  const { module } = await loadPresentation(ctx.orgId, moduleId);
   if (!module.draft) return readPresentationForEditing(ctx.orgId, moduleId);
   const { id: _id, revision, draft: _draft, ...record } = module;
   const saved = await saveRecord(ctx.orgId, MODULES, moduleId, record, Number(revision) || undefined);
-  announce(ctx, moduleId, "discarded", Number(saved.revision || 0));
+  announcePresentation(ctx, moduleId, "discarded", Number(saved.revision || 0));
   return readPresentationForEditing(ctx.orgId, moduleId);
 }
 
 /** Publishes the draft: proposals presented from now on use it. The new version's record holds no draft. */
 export async function publishPresentationDraft(ctx: PlatformAuthContext, moduleId: string, options: { expected_revision?: number } = {}) {
   await requirePresentationEditor(ctx);
-  const { module, published } = await load(ctx.orgId, moduleId), editing = await readPresentationForEditing(ctx.orgId, moduleId);
+  const { module, published } = await loadPresentation(ctx.orgId, moduleId), editing = await readPresentationForEditing(ctx.orgId, moduleId);
   if (options.expected_revision && options.expected_revision !== Number(module.revision || 0)) throw conflict("presentation_changed", "This presentation was changed somewhere else.", { revision: Number(module.revision || 0) });
   if (!editing.has_draft) return editing;
   const definition = definitionWith(published, tidySlides(jsonClone(editing.layout)), editing.name);
   // Edited back to what is published: there is nothing new to publish.
   if (contentHash(definition) === cleanText(module.version)) return discardPresentationDraft(ctx, moduleId);
-  const stored = await storeModuleVersion(ctx.orgId, definition, moduleId);
-  announce(ctx, moduleId, "published", Number(stored.revision || 0));
+  const stored = await storeModuleVersion(ctx.orgId, definition, moduleId, { keep: keptOf(module) });
+  announcePresentation(ctx, moduleId, "published", Number(stored.revision || 0));
   return readPresentationForEditing(ctx.orgId, moduleId);
 }

@@ -4583,7 +4583,7 @@
     "m_8230fa0691bfc5": "The icon list is not loaded.",
     "m_b3ecc234f63212": "Details",
     "slot_templates_list": "Templates list tools",
-    "slot_ctx_studio_section": "The list shown (templates or workflows)",
+    "slot_ctx_studio_section": "The list shown (templates, presentations or workflows)",
     "theme_editor_default_page": "Default page",
     "theme_editor_variant_cover": "Cover",
     "theme_editor_variant_pricing": "Pricing",
@@ -4712,6 +4712,33 @@
     "present_not_saved": "Your last change is not saved yet.",
     "present_not_slides": "This presentation is not made of slides.",
     "present_widget": "Presentation",
+    "studio_tab_presentations": "Presentations",
+    "studio_tab_presentations_short": "Slides",
+    "studio_new_presentation": "Presentation",
+    "studio_make_presentation": "New presentation",
+    "pres_none": "No presentations yet",
+    "pres_blank": "Blank presentation",
+    "pres_rename": "Rename presentation",
+    "pres_slide_one": "1 slide",
+    "pres_slides": {
+      "message": "{n} slides",
+      "format": "icu"
+    },
+    "pres_proposal_one": "1 proposal",
+    "pres_proposals": {
+      "message": "{n} proposals",
+      "format": "icu"
+    },
+    "pres_archive": {
+      "message": "Archive “{name}”?",
+      "format": "icu"
+    },
+    "pres_archive_used": {
+      "message": "Archive “{name}”? Proposals that show it keep showing it.",
+      "format": "icu"
+    },
+    "pres_archive_failed": "The presentation could not be archived.",
+    "pres_duplicate_failed": "The presentation could not be duplicated.",
     "workflow_kind_call": "Call script",
     "workflow_kind_staff": "Staff workflow",
     "workflow_archive_staff": {
@@ -24806,7 +24833,9 @@
     "payment_not_movable": "Only a received payment that was not refunded can be moved.",
     "payment_disputed": "The customer disputed this payment, so it stays where it is.",
     "payment_schedule_closed": "Every payment is invoiced or paid already.",
-    "payment_schedule_changed": "The schedule changed in the meantime. Open it again."
+    "payment_schedule_changed": "The schedule changed in the meantime. Open it again.",
+    "presentation_deck_not_found": "That presentation was not found.",
+    "presentation_name": "A presentation needs a name."
   },
   "notifications": {
     "document_greeting": {

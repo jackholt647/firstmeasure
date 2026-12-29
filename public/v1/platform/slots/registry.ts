@@ -229,7 +229,7 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     label: { key: "documents.slot_templates_list", fallback: "Templates list tools" },
     context: ["app"],
     context_fields: {
-      "studio.section": { type: "string", label: { key: "documents.slot_ctx_studio_section", fallback: "The list shown (templates or workflows)" } }
+      "studio.section": { type: "string", label: { key: "documents.slot_ctx_studio_section", fallback: "The list shown (templates, presentations or workflows)" } }
     },
     accepts: ["button", "menu", "search", "popover"],
     overlay: "organization",

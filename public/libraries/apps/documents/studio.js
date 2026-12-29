@@ -29,10 +29,11 @@
   }
   /** Marketing's own file has no version of its own in the address: studio.js's would name an older copy of it. */
   // The sections the studio's route names (folders are 'folder' plus studioFolder).
-  const STUDIO_SECTIONS = ['templates', 'workflows', 'themes', 'websites', 'forms', 'portal', 'brand-kit', 'settings'];
+  const STUDIO_SECTIONS = ['templates', 'presentations', 'workflows', 'themes', 'websites', 'forms', 'portal', 'brand-kit', 'settings'];
   // The web editor's own route keys (apps/web-editor/app.js ROUTE_KEYS), cleared on a change of section.
   const WEB_ROUTE_CLEAR = { webSite: null, webPage: null, webView: null, webDomains: null };
-  const marketingModule = () => import(new URL('./marketing.js', new URL(SCRIPT_URL || '/libraries/apps/documents/studio.js', window.location.href)).href);
+  const ownModule = (file) => import(new URL(file, new URL(SCRIPT_URL || '/libraries/apps/documents/studio.js', window.location.href)).href);
+  const marketingModule = () => ownModule('./marketing.js');
 
   // ------------------------------------------------------------- utilities
   // The template being edited, and what the studio's other editors share with it (template-editor.js).
@@ -290,12 +291,12 @@
       destroyed: false,
       active: true,
       sidebarCompactRelease: null,
-      tab: scriptsOnly ? 'workflows' : 'templates', // 'templates' | 'workflows' | 'themes' | 'websites' | 'forms' | 'portal' | 'brand-kit' | 'folder:<id>'
+      tab: scriptsOnly ? 'workflows' : 'templates', // 'templates' | 'presentations' | 'workflows' | 'themes' | 'websites' | 'forms' | 'portal' | 'brand-kit' | 'folder:<id>'
       brandKit: null,
       web: null,                     // the web editor shown in Websites or Portal: { section, body, host, handle }
       forms: null,                   // the Forms library shown in Forms (GP-728): { body, host, handle }
       formsOpen: '',                 // a form the route asked for (studioDocument form:<id>), opened when Forms mounts
-      view: 'list',                  // 'list' | 'make' | 'template' | 'workflow' | 'theme' | 'folder_item' | 'form'
+      view: 'list',                  // 'list' | 'make' | 'template' | 'workflow' | 'theme' | 'folder_item' | 'form' | 'presentation'
       workflows: null,
       // folders (Marketing + custom tabs) and their items
       folders: null,
@@ -316,6 +317,10 @@
       catalog: null,
       templates: null,
       themes: null,
+      presentations: null,           // the Presentations tab's rows, read when it is first opened (readPresentations)
+      presentationKit: null,         // what its cards say and do (presentations.js)
+      presentationsError: null,
+      presentation: null,            // the one open in its editor: { id, host }
       loading: false,
       loadError: null,
       listLoadToken: 0,
@@ -435,6 +440,14 @@
         && ['contact_form', 'appointment_form', 'instant_estimate'].some((key) => capabilityEnabled(`lead_forms.${key}`));
     };
 
+    // Presentations: the proposals' slides (presentations.js). Null while the switches or the session are not read yet,
+    // as for Forms; the server checks every read and write.
+    const presentationsOn = () => {
+      const caps = context.capabilities?.current?.() || window.Portal?.capabilities?.current?.() || null, mayUse = window.Portal?.util?.mayUse;
+      const allowed = typeof mayUse === 'function' ? mayUse('manage_company_settings') : true;
+      return !caps?.effective_by_key || allowed === null ? null : allowed === true && capabilityEnabled('documents.templates_studio');
+    };
+
     function destroyFormsSection(){
       const forms = state.forms;
       state.forms = null;
@@ -442,22 +455,22 @@
       try { forms.handle?.destroy?.(); } catch (error) { console.warn('Could not close forms', error); }
     }
 
-    /** Templates' editor space for a form's builder: over the lists, the portal's sidebar compact, as a template's. */
-    function formWorkspace(){
+    /** Templates' editor space for a form's builder or a presentation: over the lists, the portal's sidebar compact, as a template's. */
+    function editorSpace(view){
       const lists = root.querySelector(':scope > [data-studio-lists]');
       lists?.style.setProperty('display', 'none');
       const host = document.createElement('div');
       host.className = 'fmdx-shell';
-      host.dataset.studioForm = '';
+      host.dataset.studioSpace = view;
       host.innerHTML = '<div class="fmdx-studio-editor fmdx-form-workspace"><div class="fmdx-form-workspace-body"></div></div>';
       root.append(host);
-      state.view = 'form';
+      state.view = view;
       requestEditorSidebar();
       return {
         body: host.querySelector('.fmdx-form-workspace-body'),
         close(){
           host.remove();
-          if (state.view !== 'form') return;
+          if (state.view !== view) return;
           state.view = 'list';
           lists?.style.removeProperty('display');
           releaseEditorSidebar();
@@ -503,7 +516,7 @@
           showToast: (title, message, ok = true) => showToast(title, message, ok),
           confirm: (message, options) => window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : Promise.resolve(window.confirm(message)),
           menu: (trigger, items) => openFloatingMenu(trigger, items),
-          workspace: () => formWorkspace(),
+          workspace: () => editorSpace('form'),
           openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null,
           onFilter: () => bar(),
           onNavigate: (formId) => { if (state.tab === 'forms') writeStudioRoute('forms', formId ? { studioDocument: `form:${formId}` } : {}, { source: 'documents-studio-forms' }); }
@@ -615,6 +628,7 @@
           loadCompleteFolderList(),
           Promise.resolve(api().documents?.types?.(orgId())).catch(() => null),
           Promise.resolve(api().documents?.settings?.(orgId())).catch(() => null),
+          state.presentations && readPresentations(),
           // An archived list that is on screen is read again with the rest.
           ...Object.keys(FILTERED).filter((kind) => filterOf(kind).archived).map(loadArchived)
         ]);
@@ -720,7 +734,7 @@
       if (state.destroyed) return;
       if (state.view === 'workflow' && !canWorkflows()) { state.view = 'list'; state.tab = 'templates'; }
       if (state.view === 'theme' && !capabilityEnabled('documents.theme_authoring')) { state.view = 'list'; state.tab = 'templates'; }
-      if (state.view === 'make' || state.view === 'form') return;
+      if (state.view === 'make' || state.view === 'form' || state.view === 'presentation') return;
       if (state.view === 'template') { renderTemplateEditor(); return; }
       if (state.view === 'workflow') { renderWorkflowEditor(); return; }
       if (state.view === 'flow') return;
@@ -791,13 +805,14 @@
     function openStudioNew(trigger){
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       if (isFolderTab()) { const folder = currentFolder(); if (folder) void openMaker(`folder:${folder.id}`); return; }
-      if (state.tab === 'websites' || state.tab === 'forms') { void openMaker(state.tab); return; }
+      if (['websites', 'forms', 'presentations'].includes(state.tab)) { void openMaker(state.tab); return; }
       if (state.tab === 'workflows' && canWorkflows()) { if (scriptsOnly) openNewWorkflowModal(); else void openMaker('workflows'); return; }
       if (stripTab(state.tab) === 'brand-kit' && capabilityEnabled('documents.theme_authoring')) { void openMaker('themes'); return; }
       if (state.tab !== 'brand-kit' && state.tab !== 'settings') { void openMaker('templates'); return; }
       const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
       openFloatingMenu(trigger, [
         { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => void openMaker('templates') },
+        ...(presentationsOn() ? [{ icon:'fa-desktop', label:lt('studio_new_presentation', 'Presentation'), onSelect:() => void openMaker('presentations') }] : []),
         ...(canWorkflows() ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => void openMaker('workflows') }] : []),
         ...(capabilityEnabled('documents.theme_authoring') ? [{ icon:'fa-palette', label:lt('studio_new_theme', 'Theme'), onSelect:() => void openMaker('themes') }] : []),
         ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => void openMaker(`folder:${folder.id}`) })),
@@ -818,6 +833,7 @@
     function openNewDialog(section){
       if (section === 'websites' || section === 'portal') state.web?.handle?.create?.();
       else if (section === 'forms') state.forms?.handle?.create?.();
+      else if (section === 'presentations') void presentationKit().then((kit) => kit.newDialog(), (error) => showToast(toastTitle(), errorMessage(error, 'Could not load.'), false));
       else if (section === 'workflows') openNewWorkflowModal();
       else if (section === 'themes') openNewThemeModal();
       else if (folderOf(section)) openNewFolderItemModal(folderOf(section));
@@ -870,6 +886,7 @@
           return opener;
         } }));
       }
+      if (section === 'presentations') return (await presentationKit()).makeOptions();
       if (section === 'themes') {
         const branding = objectValue(window.__APP?.orgBranding || window.Portal?.cfg?.branding);
         const sources = arrayValue(state.themes).filter((theme) => cleanText(theme.status).toLowerCase() !== 'archived');
@@ -989,7 +1006,7 @@
       const [player, options] = await Promise.all([agenticPlayer(MAKE_FLOW), makeOptions(section, { kind }).catch((error) => { console.warn('[documents] what New makes', error); return []; })]);
       if (state.maker !== token || state.destroyed) return;
       if (!player || !options.length) { fallback(); return; }
-      const titles = { templates: makeText('studio_make_document', 'New document'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), forms: makeText('studio_make_form', 'New form'), portal: makeText('studio_make_portal_page', 'New portal page') };
+      const titles = { templates: makeText('studio_make_document', 'New document'), presentations: makeText('studio_make_presentation', 'New presentation'), workflows: makeText('m_71fab9f4454614', 'New workflow').trim(), themes: makeText('m_015bb33b569839', 'New theme').trim(), websites: makeText('studio_make_website', 'New website'), forms: makeText('studio_make_form', 'New form'), portal: makeText('studio_make_portal_page', 'New portal page') };
       const title = kind === 'page' && section === 'websites' ? makeText('studio_make_page', 'New page') : titles[section] || (folderOf(section) ? makeText('studio_make_in', 'New in {folder}', { folder: firstText(folderOf(section).label, 'Folder') }) : titles.templates);
       // Over the section: its list stays as it is under the workspace, so the way back finds it unchanged.
       const lists = root.querySelector(':scope > [data-studio-lists]');
@@ -1044,11 +1061,14 @@
             mount(el, ctx){
               token.ctx = ctx;
               el.classList.add('fmdx-make');
-              el.innerHTML = `<div class="fmdx-pick-grid fmdx-make-grid${section === 'themes' ? ' is-themes' : ''}">${options.map((option) => option.html || `<button type="button" class="fmdx-pick-card" data-make-option="${esc(option.id)}">
+              el.innerHTML = `<div class="fmdx-pick-grid fmdx-make-grid${{ themes: ' is-themes', presentations: ' is-slides' }[section] || ''}">${options.map((option) => option.html || `<button type="button" class="fmdx-pick-card" data-make-option="${esc(option.id)}">
                   ${option.picture ? '<span class="fmdx-thumb" data-make-picture></span>' : `<span class="fmdx-pick-icon"><i class="fas ${esc(firstText(option.icon, 'fa-file'))}" aria-hidden="true"></i></span>`}
                   <strong>${esc(option.label)}</strong>${option.note ? `<small>${esc(option.note)}</small>` : ''}
                 </button>`).join('')}</div>${section === 'templates' ? `<div class="fmdx-make-also">${canCreateFolders() ? `<button type="button" class="fmdx-make-more" data-make-folder><i class="fas fa-folder-plus" aria-hidden="true"></i>${esc(makeText('studio_new_folder', 'New Folder'))}</button>` : ''}<button type="button" class="fmdx-make-more" data-make-more><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(makeText('studio_make_more', 'Upload examples or more options'))}</button></div>` : ''}`;
-              for (const card of el.querySelectorAll('[data-make-option]:has([data-make-picture])')) api().thumbnails.paint(card.querySelector('[data-make-picture]'), orgId(), 'template', options.find((option) => option.id === card.dataset.makeOption).picture);
+              const paint = () => { for (const card of el.querySelectorAll('[data-make-option]:has([data-make-picture])')) { const option = options.find((entry) => entry.id === card.dataset.makeOption); api().thumbnails.paint(card.querySelector('[data-make-picture]'), orgId(), option.pictureKind || 'template', option.picture); } };
+              paint();
+              // A picture drawn while New is open is put on its card.
+              token.drawn = ({ kind: drawnKind, id, draft, thumbnail }) => { const option = !draft && options.find((entry) => entry.picture && (entry.pictureKind || 'template') === drawnKind && cleanText(entry.picture.id) === id); if (option) { option.picture = { ...option.picture, thumbnail }; paint(); } };
               el.addEventListener('click', (event) => {
                 const card = event.target.closest('[data-make-option]');
                 if (card && el.contains(card)) { void make(options.find((option) => option.id === card.dataset.makeOption), ''); return; }
@@ -1089,6 +1109,8 @@
       const canWebsites = webSectionOn('websites');
       const canPortal = webSectionOn('portal');
       const formsOn = formsSectionOn();
+      const presentationsShown = presentationsOn() ?? state.tab === 'presentations';
+      if (state.tab === 'presentations' && !presentationsShown) state.tab = 'templates';
       const canForms = formsOn === true || (formsOn === null && state.tab === 'forms');
       if ((state.tab === 'websites' && !canWebsites && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
       let folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
@@ -1100,6 +1122,7 @@
       const lt = (key, fallback) => globalThis.PlatformLanguage?.text("documents", key, fallback) ?? fallback;
       const sections = [
         { id:'templates', title:lt('studio_tab_documents', 'Documents'), short:lt('studio_tab_documents_short', 'Docs'), icon:'fa-file-invoice' },
+        ...(presentationsShown ? [{ id:'presentations', title:lt('studio_tab_presentations', 'Presentations'), short:lt('studio_tab_presentations_short', 'Slides'), icon:'fa-desktop' }] : []),
         ...folders.map((folder) => ({ id:`folder:${cleanText(folder.id)}`, title:firstText(folder.label, 'Folder'), icon:firstText(folder.icon, 'fa-folder') })),
         ...(canWebsites || canPortal ? [{ id:'websites', title:lt('studio_tab_websites', 'Websites'), short:lt('studio_tab_websites_short', 'Web'), icon:'fa-globe' }] : []),
         ...(canForms ? [{ id:'forms', title:lt('studio_tab_forms', 'Forms'), icon:'fa-clipboard-list' }] : []),
@@ -1191,6 +1214,7 @@
       }
       if (isFolderTab()) renderFolderItemList(body);
       else if (state.tab === 'templates') renderTemplateList(body);
+      else if (state.tab === 'presentations') renderPresentationList(body);
       else if (state.tab === 'workflows') renderWorkflowList(body);
       else renderBrand(body);
     }
@@ -1247,17 +1271,85 @@
       drawCardList(body, 'template');
     }
 
+    // ------------------------------------------------------------------ presentations (presentations.js)
+    /** What the tab's cards say and do, and what New makes. */
+    async function presentationKit(){
+      if (state.presentationKit) return state.presentationKit;
+      const module = await ownModule('./presentations.js');
+      return state.presentationKit ||= { cardDetails: module.cardDetails, ...module.presentationActions({
+        orgId: orgId(), api: api(), menu: openFloatingMenu, modal: openModal, rename: openNameModal, open: openPresentation,
+        restore: (row) => restoreItem('presentation', row),
+        confirm: (words) => window.Portal?.ui?.confirm ? window.Portal.ui.confirm(words) : Promise.resolve(window.confirm(words)),
+        failed: (error, words) => showToast(toastTitle(), errorMessage(error, words), false),
+        reload: async () => { await Promise.all([readPresentations(), filterOf('presentation').archived && loadArchived('presentation')]); if (!state.destroyed) render(); }
+      }) };
+    }
+    async function readPresentations(){
+      try {
+        const [result] = await Promise.all([api().presentations.list(orgId()), presentationKit()]);
+        state.presentations = arrayValue(result.presentations).map(objectValue);
+        state.presentationsError = null;
+      } catch (error) { state.presentationsError = error; }
+    }
+    function renderPresentationList(body){
+      const again = () => { state.presentationsError = null; state.presentationsReading ||= readPresentations().finally(() => { state.presentationsReading = null; if (!state.destroyed) render(); }); };
+      const page = (html) => { body.innerHTML = `<div class="fmdx-state">${html}</div>`; };
+      if (!state.presentations && !state.presentationsError) { page('<div class="fmdx-spinner"></div>'); again(); return; }
+      if (!state.presentations) {
+        page(`<i class="fas fa-triangle-exclamation"></i><strong>${esc(errorMessage(state.presentationsError, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-retry><i class="fas fa-rotate-right"></i>${esc(themeText('m_cbfbb44ff35f0f', ' Try again'))}</button>`);
+        body.querySelector('[data-retry]').addEventListener('click', () => { again(); render(); });
+        return;
+      }
+      if (!state.presentations.length && !filterOf('presentation').archived) {
+        page(`<i class="fas fa-desktop"></i><strong>${esc(themeText('pres_none', 'No presentations yet'))}</strong><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i> ${esc(themeText('studio_make_presentation', 'New presentation'))}</button>`);
+        body.querySelector('[data-empty-new]').addEventListener('click', () => void openMaker('presentations'));
+        return;
+      }
+      drawCardList(body, 'presentation');
+    }
+    /** Opens one in the presentation editor, in Templates' editor space, at its own address. */
+    async function openPresentation(id, thread = '', { fromRoute = false } = {}){
+      if (!id || state.presentation) return;
+      let over;
+      const token = state.presentation = { id, host: null, left: false, over: new Promise((resolve) => { over = resolve; }) }, space = editorSpace('presentation');
+      state.tab = 'presentations';
+      if (!fromRoute) writeStudioRoute(state.tab, { studioDocument: id }, { source: 'documents-studio-presentation-open' });
+      try {
+        token.host = window.FMPresentationEditorHost || await runtime.need('FMPresentationEditorHost');
+        if (!token.host) throw new Error(themeText('present_open_failed', 'The presentation could not be opened.'));
+        if (!token.left && !state.destroyed) await token.host.open({ orgId: orgId(), moduleId: id, container: space.body, thread, tab: 'documents_studio', agent: capabilityEnabled('documents.agent'), backLabel: themeText('studio_tab_presentations', 'Presentations') });
+      } catch (error) { showToast(toastTitle(), errorMessage(error, 'The presentation could not be opened.'), false); }
+      state.presentation = null;
+      space.close();
+      over();
+      if (state.destroyed) return;
+      if (!token.left) window.Portal?.navigation?.backOrClose?.(['studioDocument'], { studioSection: 'presentations', studioDocument: null }, { source: 'documents-studio-presentation-close' });
+      render();
+      if (state.presentations) void readPresentations().then(() => { if (!state.destroyed) render(); });
+    }
+    /** The address left it (Back, a link): closed as its own way back does. False while a change could not be saved: it stays open. */
+    async function leavePresentation(){
+      const token = state.presentation;
+      if (!token) return true;
+      token.left = true;
+      await token.host?.close?.();
+      if (!token.host?.isOpen?.()) { await token.over; return true; }
+      token.left = false;
+      writeStudioRoute('presentations', { studioDocument: token.id }, { source: 'documents-studio-presentation-stay' });
+      return false;
+    }
+
     // ------------------------------------------------------------------ the list
     // Templates, workflows and themes are one continuous grid (docs/architecture/document-templates.md, "The list"):
     // the pinned ones first, then everything else in the order the organization's document types have (the one New
     // document and Document types use), by name within a type. One card is one document, at its latest version. A
     // redraw changes only the cards that differ, so a menu, the search and the scroll stay where they are.
-    const FILTERED = { template: 'templates', workflow: 'workflows' };
+    const FILTERED = { template: 'templates', presentation: 'presentations', workflow: 'workflows' };
     const newFilter = () => ({ query: '', hiddenTypes: new Set(), hiddenTags: new Set(), archived: false, archivedRows: null });
     const filterOf = (kind) => state.filters[kind] ||= newFilter();
     const NO_TAG = '-';
     const isArchived = (row) => cleanText(row.status).toLowerCase() === 'archived';
-    const listKind = () => ({ templates: 'template', workflows: 'workflow', themes: 'theme', 'brand-kit': 'theme' })[state.tab] || '';
+    const listKind = () => ({ templates: 'template', presentations: 'presentation', workflows: 'workflow', themes: 'theme', 'brand-kit': 'theme' })[state.tab] || '';
 
     /** A row's type in the organization's own types: { id, label, icon, at (its place in their order) }. A workflow has the type of the templates that start with it. */
     function typeOfRow(kind, row){
@@ -1406,7 +1498,7 @@
         sections: () => {
           const filter = filterOf(kind), tags = [...new Set(listRows(kind).flatMap((row) => arrayValue(row.tags).map(cleanText)).filter(Boolean))];
           return [
-            ...(scriptsOnly ? [] : [{ id: 'types', label: themeText('list_types', 'Types'), icon: 'fa-layer-group', options: listTypes(kind).map((type) => ({ id: type.id, label: type.label || otherType(), icon: type.icon, count: type.count, on: !filter.hiddenTypes.has(type.id) })) }]),
+            ...(scriptsOnly || kind === 'presentation' ? [] : [{ id: 'types', label: themeText('list_types', 'Types'), icon: 'fa-layer-group', options: listTypes(kind).map((type) => ({ id: type.id, label: type.label || otherType(), icon: type.icon, count: type.count, on: !filter.hiddenTypes.has(type.id) })) }]),
             ...(tags.length ? [{ id: 'tags', label: themeText('list_tags', 'Tags'), icon: 'fa-tag', options: [...tags.map((id) => ({ id, label: tagLabel(id), icon: 'fa-tag' })), { id: NO_TAG, label: themeText('list_no_tag', 'No tag'), icon: 'fa-minus' }].map((tag) => ({ ...tag, on: !filter.hiddenTags.has(tag.id) })) }] : []),
             { id: 'archived', options: [{ id: 'archived', label: themeText('list_archived', 'Archived'), icon: 'fa-box-archive', on: filter.archived }] }
           ];
@@ -1546,6 +1638,7 @@
     const CARDS = {
       theme: { rows: () => state.themes, open: (row) => openThemeEditor(row), menu: (trigger, row) => openThemeActionsMenu(trigger, row) },
       template: { rows: () => state.templates, open: (row) => openTemplateEditor(row), menu: (trigger, row) => openTemplateActionsMenu(trigger, row) },
+      presentation: { rows: () => state.presentations, open: (row) => openPresentation(cleanText(row.id)), menu: (trigger, row) => state.presentationKit?.menu(trigger, row) },
       workflow: { rows: () => state.workflows, open: (row) => openWorkflow(row), menu: (trigger, row) => openWorkflowActionsMenu(trigger, row) },
       item: { rows: () => state.folderItems[cleanText(currentFolder()?.id)], open: (row) => openFolderItem(row, currentFolder()), menu: (trigger, row) => openFolderItemActionsMenu(trigger, row, currentFolder()) }
     };
@@ -1554,7 +1647,7 @@
 
     // A list whose things have no picture of their own (workflows: an icon) uses the short icon tile, 3-4 to a desktop row.
     const ICON_ONLY = new Set(['workflow']);
-    const gridClass = (kind) => ICON_ONLY.has(kind) ? 'fmdx-tile-grid fmdx-tile-grid-compact' : 'fmdx-tile-grid';
+    const gridClass = (kind) => `fmdx-tile-grid${ICON_ONLY.has(kind) ? ' fmdx-tile-grid-compact' : kind === 'presentation' ? ' is-slides' : ''}`;
     function cardHtml(kind, row){
       const button = (name, icon, label) => `<button type="button" class="fmdx-icon-btn" data-card-${name} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
       return `<div class="fmdx-tile${ICON_ONLY.has(kind) ? ' fmdx-tile-compact' : ''}" data-card="${kind}" data-card-id="${esc(row.id)}">
@@ -1564,7 +1657,7 @@
           </button>
           ${kind === 'template' ? button('pin', 'fa-thumbtack', themeText('card_pin', 'Pin for everyone')) : ''}
           <button type="button" class="fmdx-icon-btn" data-card-menu title="${esc(themeText('card_actions', 'Actions'))}" aria-label="${((v1) => globalThis.PlatformLanguage?.htmlText("documents","m_4ced6981451d49",`Actions for ${v1}`,{v1}) ?? `Actions for ${v1}`)(esc(firstText(row.name, 'item')))}"><i class="fas fa-ellipsis"></i></button>
-          ${kind === 'item' || (kind === 'workflow' && isFlow(row)) ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
+          ${['item', 'presentation'].includes(kind) || (kind === 'workflow' && isFlow(row)) ? '' : button('versions', 'fa-clock-rotate-left', themeText('card_versions', 'Earlier versions'))}
         </div>`;
     }
     const cardGridHtml = (kind, rows) => `<div class="${gridClass(kind)}">${rows.map((row) => cardHtml(kind, row)).join('')}</div>`;
@@ -1612,8 +1705,9 @@
     function cardInfoHtml(kind, row){
       const when = row.updated_at ? timeAgo(row.updated_at) : '';
       const updated = when ? themeText('theme_card_updated', 'updated {when}', { when }) : '';
-      const details = (parts, extra = '') => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${extra}<span>${esc(parts.filter(Boolean).join(' · '))}</span></small>`;
+      const details = (parts, extra = '', more = '') => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${extra}<span${more ? ` title="${esc(more)}"` : ''}>${esc(parts.filter(Boolean).join(' · '))}</span></small>`;
       if (kind === 'item') return details([objectValue(row.piece).product || (ITEM_TYPE_META[cleanText(row.item_type)] || ITEM_TYPE_META.file).label, updated]);
+      if (kind === 'presentation') { const { parts, title } = state.presentationKit.cardDetails(row); return details(parts, '', title); }
       const draft = objectValue(objectValue(row.draft).definition);
       const edited = row.has_draft === true || Object.keys(draft).length > 0;
       // One short line: what it is, and what is out of the ordinary about it. An active, published one says only its type.
@@ -1654,7 +1748,8 @@
     function onThumbnail(drawn){
       if (state.destroyed) return;
       if (!drawn) { rereadCards(300); return; }
-      const lists = { theme: [state.themes], template: [state.templates], item: Object.values(state.folderItems) }[drawn.kind] || [];
+      state.maker?.drawn?.(drawn);
+      const lists = { theme: [state.themes], template: [state.templates], presentation: [state.presentations], item: Object.values(state.folderItems) }[drawn.kind] || [];
       for (const row of lists.flatMap(arrayValue).filter((entry) => cleanText(entry.id) === drawn.id)) {
         const part = drawn.draft ? 'draft_thumbnail' : 'thumbnail';
         // A picture that replaces another belongs to a change: the details under it are read again.
@@ -1671,7 +1766,7 @@
         const showing = () => !state.destroyed && state.active !== false && state.view === 'list' && !document.hidden;
         if (!showing() || !api()) return;
         const open = state.tab, tab = open === 'brand-kit' ? 'themes' : open, folderId = isFolderTab() ? cleanText(currentFolder()?.id) : '';
-        const res = await (folderId ? api().folders.items.list(orgId(), folderId) : tab === 'workflows' ? readWorkflows() : ['themes', 'templates'].includes(tab) ? api()[tab].list(orgId()) : Promise.resolve(null)).catch(() => null);
+        const res = await (folderId ? api().folders.items.list(orgId(), folderId) : tab === 'workflows' ? readWorkflows() : ['themes', 'templates', 'presentations'].includes(tab) ? api()[tab].list(orgId()) : Promise.resolve(null)).catch(() => null);
         if (!res || !showing() || state.tab !== open) return;
         const rows = arrayValue(folderId ? res.items : res[tab]).map(objectValue);
         if (folderId) state.folderItems[folderId] = rows; else state[tab] = rows;
@@ -3486,6 +3581,11 @@
       const documentId = cleanText(route?.studioDocument);
       const nextTab = section === 'folder' && folderId ? `folder:${folderId}` : section;
 
+      if (state.presentation) {
+        if (section === 'presentations' && documentId === state.presentation.id) return;
+        if (!await leavePresentation()) return;
+      }
+
       if (documentId && folderId) {
         if (state.view === 'folder_item'
           && cleanText(state.folderItem?.id) === documentId
@@ -3499,6 +3599,7 @@
       }
 
       if (state.view === 'folder_item') await closeFolderItemEditor({ fromRoute:true });
+      if (section === 'presentations' && documentId && state.view === 'list') { void openPresentation(documentId, '', { fromRoute: true }); return; }
       // Forms › a form (GP-728): opened when Forms mounts; its builder writes the route itself after that.
       if (section === 'forms' && documentId.startsWith('form:') && !state.forms?.handle) state.formsOpen = documentId.slice('form:'.length);
       if (state.tab === nextTab && (state.web || state.forms)) return;
@@ -3549,13 +3650,14 @@
     });
     // The company's colors or logo changed: the pictures drawn with them are out of date, and reading the list says so.
     const onCompanyThemeUpdated = () => { if (!state.destroyed) { syncOnPrimaryVar(root); rereadCards(1500); } };
-    // The switches or the session were read (or changed): a section they decide (Forms) comes, goes or stops waiting.
-    let formsKnown = formsSectionOn();
+    // The switches or the session were read (or changed): a section they decide (Forms, Presentations) comes, goes or stops waiting.
+    const sectionsRead = () => JSON.stringify([formsSectionOn(), presentationsOn()]);
+    let sectionsKnown = sectionsRead();
     const onAccessRead = () => {
       if (state.destroyed || state.view !== 'list') return;
-      const now = formsSectionOn();
-      if (now === formsKnown) return;
-      formsKnown = now;
+      const now = sectionsRead();
+      if (now === sectionsKnown) return;
+      sectionsKnown = now;
       render();
     };
     window.addEventListener('fm:capabilities:updated', onAccessRead);
@@ -3598,6 +3700,7 @@
         destroyFolderItemEditor();
         destroyWebSection();
         destroyFormsSection();
+        void state.presentation?.host?.close?.();
         releaseEditorSidebar();
         root.innerHTML = '';
       }

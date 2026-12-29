@@ -64,7 +64,9 @@ canvas. The slides are the page strip, Present is the main button.
 - **Changes are a draft.** They are kept on the module record a moment after they are made
   (`modules/presentation-editing.ts`), and nobody presenting sees them. Publish writes them as the next version and
   clears the draft; the button is there only when there is something to publish. Saving never publishes.
-- `/presentation-modules/:id/editing` (GET), `/draft` (PUT, DELETE) and `/publish` (POST) answer `{ presentation }`. A save
+- `/presentation-modules/:id/editing` (GET), `/draft` (PUT, DELETE) and `/publish` (POST) answer `{ presentation }`.
+  `/editing` also answers `company`: the company's name, logo, colors and fonts and "your customer", which fill the slides
+  while no proposal is open. The pictures of a slide are drawn from the same (`modules/presentation-picture.ts`). A save
   names the revision it started from; one made over somebody else's change is refused (`presentation_changed`) and the
   frame offers both.
 - A newer library deck does not replace changes somebody has started.
@@ -72,7 +74,36 @@ canvas. The slides are the page strip, Present is the main button.
   (`modules/presentation-flow.ts`) work on the draft of the presentation that is open, in that conversation only. Adding,
   moving and removing slides is separate from changing what is on a slide. It publishes only when the person asks for it.
 
+It opens in two places, the same editor on the same record: a proposal's menu (Edit presentation, over the project) and
+Templates › Presentations (in the tab's own place: the host's `container`).
+
 Run `tests/presentation-edit-flow.test.ts` and `tests/presentation-editor-browser.test.mjs` for changes here.
+
+## The Presentations tab
+
+Templates › Presentations lists the organization's presentations (`apps/documents/presentations.js`, beside
+`marketing.js`; the list, search, Shown menu, New and the address are the studio's own). A card is the first slide
+([thumbnails](document-thumbnails.md), kind `presentation`), the name, how many slides, and how many proposals show it,
+named on hover. Its address is `studioSection=presentations`, with `studioDocument=<module id>` while one is open. The tab
+is there for whoever may change the company's settings, with `documents.templates_studio`; the server checks every
+request the same way.
+
+- **New** starts from one of FirstMate's decks (`GET /presentation-decks`) or one blank slide, and opens the editor.
+  `POST /presentation-modules` takes `{ deck_id?, name? }`; a name already taken gets a number. Such a copy is the
+  organization's own: a newer library deck does not change it.
+- **Duplicate** copies what the editor shows, unpublished changes included.
+- **Rename** is there at once, in the published version and in the changes somebody has started. Those stay unpublished.
+- **Archive** sets `status: "archived"` on the module record. It leaves the list (Shown › Archived brings it back into
+  view, and Restore back for good); a proposal that shows it goes on showing it, and it can still be opened and published.
+- Only decks are listed: a fluid view has no slides and the editor does not open it.
+
+Everything goes through `modules/presentation-library.ts`, which the published `studio.records.*` actions use too, so the
+assistant does the same to a presentation as the menu does. "Which proposals show it" is read as a new draft finds it
+(`namedPresentation`: the workflow's `completion.presentation`, else the template's `metadata.presentation`). There is no
+screen yet for choosing which presentation a proposal shows: that name is set in the workflow's definition only.
+
+Run `tests/presentation-library.test.ts`, `tests/presentations-tab-browser.test.ts`, `tests/studio-records.test.ts` and
+`tests/document-thumbnails.test.ts` for changes here.
 
 ## Evaluation
 
