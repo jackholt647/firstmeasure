@@ -43,7 +43,7 @@ export async function withWorkflowEditor({ document: doc, call, flow, viewport =
     page.setDefaultTimeout(8000);
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('http://editor.test/');
-    for (const file of ['editor-frame/editor-frame.js', 'flows/flow-player.js', 'flows/flow-editor.js', 'doc-workflow/firstmate-workflow-editor.js']) await page.addScriptTag({ url: `/libraries/${file}` });
+    for (const file of ['doc-model/firstmate-doc-model.js', 'editor-frame/editor-frame.js', 'flows/flow-player.js', 'flows/flow-editor.js', 'doc-workflow/firstmate-workflow-editor.js']) await page.addScriptTag({ url: `/libraries/${file}` });
     await page.evaluate(({ doc, call, flow, VALUES }) => {
       const host = document.getElementById('host');
       window.changes = 0;
