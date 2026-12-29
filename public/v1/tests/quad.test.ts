@@ -121,7 +121,7 @@ test("quad picker searches by address and opens a project by ID", async t => {
       return route.fulfill({ contentType: "text/html", body: quadPicker });
     });
     await page.goto("https://quad.invalid/v1/firstmeasure/quad");
-    await page.getByText("View angles →").waitFor({ timeout: 4000 });
+    await page.getByText("3D tiles available →").waitFor({ timeout: 4000 });
     await page.getByLabel("Project address").fill("10 Main Street");
     await page.getByRole("button", { name: "Search" }).click();
     await page.getByText("10 Main Street").waitFor({ timeout: 4000 });
@@ -130,5 +130,49 @@ test("quad picker searches by address and opens a project by ID", async t => {
     await page.getByLabel("Project ID").fill("sample-123");
     await page.getByRole("button", { name: "Open" }).click();
     assert.equal(new URL(page.url()).pathname, "/v1/firstmeasure/projects/sample-123/quad");
+  } finally { await browser.close(); }
+});
+
+test("photography pins Maps 3.64, keeps the building and hides overhead fallback", async t => {
+  const { photoPage } = await import("../firstmeasure/quad_photo.js");
+  const pins = [{lat:1,lon:2},{lat:3,lon:4}];
+  const html = photoPage("test", {lat:5,lng:6}, pins, "2", undefined);
+  assert.match(html, /v=3\.64&amp;/);
+  assert.match(html, /source=tiles&amp;show=2/);
+  assert.match(html, /center:{"lat":3,"lng":4}/);
+  assert.doesNotMatch(html, /fetch\(/);
+  assert.equal(photoPage("test", null, pins, "1", "north").match(/<article /g)?.length, 1);
+  const executablePath = await resolveBrowserExecutablePath().catch(() => null);
+  if (!executablePath) return t.skip("Requires Chromium");
+  const browser = await chromium.launch({executablePath});
+  try {
+    const page = await browser.newPage();
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.hostname === "maps.googleapis.com") {
+        return route.fulfill({contentType:"application/javascript",body:`
+          window.google={maps:{version:"3.64.14a", RenderingType:{RASTER:"RASTER"},
+            Map: class {
+              constructor(el,o){
+                el.textContent=[o.heading,o.tilt,o.zoom,o.mapTypeId,o.renderingType].join("/");
+                this.o=o;
+              }
+              getTilt(){return this.o.heading===270?0:45}
+              getHeading(){return this.o.heading===90?180:this.o.heading}
+              addListener(name,fn){if(name==="tilesloaded")fn()}
+            }}};
+          initQuadPhotos();
+        `});
+      }
+      return route.fulfill({contentType:"text/html",body:url.searchParams.get("source")==="tiles" ? quadBuildingsPage(2) : html});
+    });
+    await page.goto("https://quad.invalid/quad?source=photo&show=2");
+    assert.deepEqual(await page.locator(".map").allTextContents(),[180,0,270,90].map(h=>h+"/45/22/satellite/RASTER"));
+    assert.equal(await page.locator(".ready").count(),2);
+    assert.equal(await page.getByText("No 45° photo here.", {exact:false}).count(),2);
+    await page.getByText("3D tiles",{exact:true}).click();
+    assert.equal(await page.getByText("Building 2").getAttribute("aria-pressed"),"true");
+    await page.getByText("Middle of the property").click();
+    assert.equal(await page.getByText("Photography").getAttribute("href"),"?source=photo&show=");
   } finally { await browser.close(); }
 });
