@@ -239,7 +239,7 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 @container fms (max-width:620px){
   .fmf-chart{--gutter:40px}
   .fmf-chart-head>.fms-seg{order:1}
-  .fmf-legend{order:2;flex:1}
+  .fmf-legend{order:2;flex:1 1 calc(100% - 96px);column-gap:10px}
   .fmf-chart-move{order:3}
   .fmf-chart-move>[data-move="0"]:disabled{display:none}
 }

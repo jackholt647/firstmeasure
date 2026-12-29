@@ -14,7 +14,7 @@
   /* What each `act` is called, and where a kind's items all are when they can be settled together. */
   const ACTS = {
     remind:() => t('remind', 'Remind'), pay:() => t('pay', 'Pay'), invoice:() => t('invoice', 'Invoice'), review:() => t('review', 'Review'), move:() => t('assign', 'Assign'),
-    respond:() => t('respond', 'Respond'), apply:() => t('match', 'Match'), record_payment:() => t('add_payment', 'Add payment'), quickbooks_retry:() => t('send_again', 'Send again')
+    respond:() => t('respond', 'Respond'), apply:() => t('match', 'Match'), record_payment:() => t('add_payment', 'Add payment'), reimburse_approve:() => t('approve', 'Approve'), quickbooks_retry:() => t('send_again', 'Send again')
   };
   const KINDS = {
     dispute:{ icon:'fa-scale-balanced', tone:'danger', title:() => t('attention_dispute', 'Disputes') },
@@ -24,6 +24,7 @@
     ready_to_invoice:{ icon:'fa-calendar-day', tone:'warn', title:() => t('state_ready', 'Ready to invoice'), all:{ needs:'invoice.all', label:() => t('invoice_all', 'Invoice all'), form:'invoice_many', filters:{ direction:'in', types:'scheduled', states:'ready,overdue' } } },
     receipt_review:{ icon:'fa-receipt', tone:'warn', title:() => t('attention_receipt_review', 'Receipts to review') },
     receipt_no_project:{ icon:'fa-receipt', tone:'warn', title:() => t('attention_receipt_no_project', 'Receipts with no project') },
+    reimbursement:{ icon:'fa-hand-holding-dollar', tone:'warn', title:() => t('attention_reimbursement', 'To pay back') },
     payment_unmatched:{ icon:'fa-link-slash', tone:'warn', title:() => t('attention_payment_unmatched', 'Payments with no project') },
     production_hold:{ icon:'fa-circle-pause', tone:'warn', title:() => t('attention_production_hold', 'Work held for payment') },
     quickbooks:{ icon:'fa-rotate', tone:'danger', title:() => t('attention_quickbooks', 'Not in QuickBooks'), all:{ needs:'record.quickbooks_retry', label:() => t('send_all_again', 'Send all again'), each:'quickbooks_retry' } },
