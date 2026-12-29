@@ -10,10 +10,11 @@ import {
   upsertDocument,
   type JsonObject
 } from "../platform/storage.js";
+import { env } from "../src/config/env.js";
 import { getInvoicePaymentSettings } from "./invoices.js";
 import { getMerchantConfig } from "./merchant_config.js";
 import { PROVIDER_WEBHOOK_CTX } from "./payouts.js";
-import { createForwardAdapter, ForwardApiError, forwardIdempotencyKey } from "./providers/forward.js";
+import { createForwardAdapter, FORWARD_PROVIDER, ForwardApiError, forwardIdempotencyKey } from "./providers/forward.js";
 import { createMockAdapter } from "./providers/mock.js";
 import type { PaymentProviderAdapter } from "./providers/index.js";
 import type { ProviderOrderDetails, ProviderPayment } from "./providers/types.js";
@@ -386,7 +387,23 @@ export type PrepareCheckoutInput = {
   checkout_id?: string;
 };
 
-function checkoutView(checkout: JsonObject, readiness?: PaymentsReadiness) {
+/**
+ * Apple Pay and Google Pay on a card checkout. Each is offered only once it is set up for the server (a registered
+ * domain; for Google also its merchant id), and only when the customer is the one holding the device: on a staff screen
+ * the wallet would be the employee's own.
+ */
+export async function checkoutWallets(checkout: JsonObject) {
+  if (cleanText(checkout.provider) !== FORWARD_PROVIDER || cleanText(checkout.method) !== "card" || !["portal", "partner"].includes(cleanText(checkout.channel))) return null;
+  const apple = env.forwardApplePayDomains.length ? { domains: env.forwardApplePayDomains } : null;
+  const google = env.forwardGooglePayMerchantId && env.forwardGooglePayDomains.length
+    ? { merchant_id: env.forwardGooglePayMerchantId, domains: env.forwardGooglePayDomains } : null;
+  if (!apple && !google) return null;
+  const organization = asObject(await readOrganization(cleanText(checkout.organization_id)).catch(() => ({})));
+  return { label: cleanText(organization.name) || "Payment", ...(apple ? { apple_pay: apple } : {}), ...(google ? { google_pay: google } : {}) };
+}
+
+async function checkoutView(checkout: JsonObject, readiness?: PaymentsReadiness) {
+  const wallets = await checkoutWallets(checkout);
   return {
     id: cleanText(checkout.id),
     status: cleanText(checkout.status),
@@ -398,6 +415,7 @@ function checkoutView(checkout: JsonObject, readiness?: PaymentsReadiness) {
     currency: cleanText(checkout.currency || "USD"),
     provider: cleanText(checkout.provider),
     client_secret: cleanText(checkout.client_secret),
+    ...(wallets ? { wallets } : {}),
     ...(readiness && readiness.provider !== "mock" ? { sdk_url: readiness.sdk_url, public_key: readiness.public_key } : {})
   };
 }
@@ -487,7 +505,7 @@ export async function prepareCheckout(orgId: string, input: PrepareCheckoutInput
   const baseAmount = Math.max(0, cents(input.amount_cents));
   if (baseAmount <= 0) throw badRequest("invalid_payment_amount", "Payment amount must be greater than zero.");
   const existing = cleanText(input.checkout_id) ? await readCheckout(orgId, cleanText(input.checkout_id)) : null;
-  if (existing && cleanText(existing.provider_intent_id)) return { checkout: existing, view: checkoutView(existing, readiness), provider };
+  if (existing && cleanText(existing.provider_intent_id)) return { checkout: existing, view: await checkoutView(existing, readiness), provider };
   let surchargeCents = 0;
   if (input.apply_surcharge !== false) {
     const quote = await surchargeQuote(orgId, provider, { amount_cents: baseAmount, method, branch_id: cleanText(input.branch_id) || "default" });
@@ -545,7 +563,7 @@ export async function prepareCheckout(orgId: string, input: PrepareCheckoutInput
     provider_intent_id: intent.id,
     client_secret: intent.client_secret
   });
-  return { checkout, view: checkoutView(checkout, readiness), provider };
+  return { checkout, view: await checkoutView(checkout, readiness), provider };
 }
 
 /** What staff (and support) see of a checkout, including declined attempts. */
