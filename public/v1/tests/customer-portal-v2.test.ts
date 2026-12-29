@@ -1025,6 +1025,10 @@ test("portal next steps ask for a payment due and never call the documents compl
   assert.equal(settled.some((step) => step.id === "documents_complete"), true);
   assert.equal(settled[0]?.id, "appointment", "a portal with a Schedule tab asks for the appointment");
 
+  const invoice = { id: "doc_2", public_token: "tok_2", status: "sent", title: "INV-1", signature_requirement: { required: false }, payment_due: null, customer_state: { signature: "none", payment: "paid" } };
+  const paid = run([invoice], { online_payments: true }).find((step) => step.id === "document:doc_2");
+  assert.deepEqual([paid?.complete, paid?.detail], [true, "Paid"], "an invoice paid any way is done");
+
   // GP-470: an organization without Scheduling has no Schedule tab, and its customers are not asked for an appointment.
   const unscheduled = run([owing], { online_payments: true }, ["summary", "documents"]);
   assert.equal(unscheduled.some((step) => step.id === "appointment"), false);

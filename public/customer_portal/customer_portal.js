@@ -3003,13 +3003,15 @@
     // Done only from what the customer did (GP-242): signed its signature fields, or opened it.
     const needsSignature = requirement.required === true;
     const opened = Boolean(cleanText(doc?.viewed_at)) || ['viewed', 'in_progress'].includes(status);
-    const complete = needsSignature
+    // Paid, however it was paid: there is nothing left to review on it.
+    const paid = !needsSignature && cleanText(doc?.customer_state?.payment) === 'paid';
+    const complete = paid || (needsSignature
       ? cleanText(doc?.customer_state?.signature) === 'signed' || Number(requirement.pending_count || 0) <= 0
-      : opened;
+      : opened);
     return {
       id: `document:${cleanText(doc?.id) || token}`,
       label: needsSignature ? `Review and sign ${title}` : `Review ${title}`,
-      detail: needsSignature ? (complete ? 'Signature received' : 'Awaiting signature') : (complete ? 'Opened' : 'Ready to review'),
+      detail: needsSignature ? (complete ? 'Signature received' : 'Awaiting signature') : paid ? 'Paid' : (complete ? 'Opened' : 'Ready to review'),
       complete,
       tab: documentTabId(doc),
       documentToken: token

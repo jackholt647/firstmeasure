@@ -498,8 +498,10 @@ document block, the email line). Every placement links to the FirstMate
 financing page, never to a lender, and prints each active offer's disclosure
 beside it, always visible. Offers and their copy are config library data
 (`financing_offer`, `financing_placement`), using only the provider's approved
-copy. Nothing about the homeowner is sent to a provider. Run
-`tests/financing.test.ts` for changes here.
+copy. Nothing about the homeowner is sent to a provider. A loan is followed only when
+the homeowner asked for it, and a funded loan is never money received: the homeowner
+is billed and pays through the ordinary payments. Run `npm run test:financing` in
+`public/v1` for changes here.
 
 ## Contacts, leads and opportunities
 
