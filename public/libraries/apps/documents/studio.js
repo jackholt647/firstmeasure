@@ -468,8 +468,23 @@
       const open = state.forms;
       if (open && open.body === body && body.contains(open.host)) return;
       destroyFormsSection();
-      body.innerHTML = `<div class="fmdx-forms-host"><div class="fmdx-state"><div class="fmdx-spinner"></div></div></div>`;
-      const forms = state.forms = { body, host: body.firstElementChild, handle: null };
+      state.listTools?.destroy(); state.listTools = null;
+      body.innerHTML = `<div class="fmdx-list"><div class="fmdx-list-tools" data-list-tools></div><div class="fmdx-forms-host"><div class="fmdx-state"><div class="fmdx-spinner"></div></div></div></div>`;
+      const forms = state.forms = { body, host: body.querySelector('.fmdx-forms-host'), handle: null, tools: false };
+      // The bar every list has, over the forms' own list (settings/forms.js rows, query, shown).
+      const bar = () => {
+        const host = body.querySelector('[data-list-tools]'), slots = window.AppSlots, handle = forms.handle;
+        if (state.forms !== forms || !handle?.shown) return;
+        if (forms.tools) { state.listTools?.refresh(); return; }
+        if (!host || !slots?.ready || !handle.rows().length) return;
+        forms.tools = true;
+        listController = {
+          state(){ const now = handle.shown(); return { label: themeText('list_shown', 'Shown: {what}', { what: now.label }), pressed: now.pressed }; },
+          query: () => handle.query(), search: (value) => handle.query(value),
+          shown: (panel) => { const now = handle.shown(); return slots.shown(panel, { title: now.title, sections: () => handle.shown().sections(), set(section, ids, on){ handle.shown().set(section, ids, on); state.listTools?.refresh(); } }); }
+        };
+        slots.ready.then(() => { if (state.forms === forms && host.isConnected && slots.has('documents.studio.list')) state.listTools = slots.mount(host, 'documents.studio.list', { context: { studio: { section: 'forms' } } }); });
+      };
       Promise.resolve(window.FirstMateFormsSettings?.mount ? window.FirstMateFormsSettings : window.FirstMateEmbeddableApps?.need?.('FirstMateFormsSettings')).then((library) => {
         if (state.forms !== forms || state.destroyed) return;
         if (typeof library?.mount !== 'function') throw new Error('Forms could not be loaded.');
@@ -489,8 +504,10 @@
           menu: (trigger, items) => openFloatingMenu(trigger, items),
           workspace: () => formWorkspace(),
           openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null,
+          onFilter: () => bar(),
           onNavigate: (formId) => { if (state.tab === 'forms') writeStudioRoute('forms', formId ? { studioDocument: `form:${formId}` } : {}, { source: 'documents-studio-forms' }); }
         });
+        bar();
       }).catch((error) => {
         if (state.forms !== forms) return;
         forms.host.innerHTML = `<div class="fmdx-state"><strong>${esc(errorMessage(error, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-forms-retry><i class="fas fa-rotate-right"></i></button></div>`;
@@ -593,7 +610,7 @@
         const [tplRes, themeRes, workflowRes, folders, filed, docSettings] = await Promise.all([
           api().templates.list(orgId()),
           api().themes.list(orgId()).catch((error) => { themeLoadError = error; return null; }),
-          Promise.all([api().workflows.list(orgId()).catch(() => ({ workflows: [] })), otherWorkflows()]).then(([mine, others]) => ({ ...objectValue(mine), workflows: [...arrayValue(mine.workflows || mine.items), ...others] })),
+          readWorkflows(),
           loadCompleteFolderList(),
           Promise.resolve(api().documents?.types?.(orgId())).catch(() => null),
           Promise.resolve(api().documents?.settings?.(orgId())).catch(() => null),
@@ -634,9 +651,15 @@
     }
 
     /** The call scripts and staff workflows Workflows lists beside the documents' (GP-753, DocumentsAPI.workflows.library). */
+    /** Everything the Workflows list holds: the document workflows, then the call scripts and staff workflows. */
+    async function readWorkflows(){
+      const [mine, others] = await Promise.all([api().workflows.list(orgId()).catch(() => ({ workflows: [] })), otherWorkflows()]);
+      return { ...objectValue(mine), workflows: [...arrayValue(mine.workflows || mine.items), ...others] };
+    }
     async function otherWorkflows(archived = false){
       if (typeof api().workflows.library !== 'function') return [];
-      const rows = arrayValue(await api().workflows.library(orgId(), { archived }).catch(() => []));
+      const kept = () => archived ? [] : arrayValue(state.workflows).filter((row) => cleanText(row.kind) && cleanText(row.kind) !== 'document');
+      const rows = arrayValue(await api().workflows.library(orgId(), { archived }).catch(kept));
       return rows.map(objectValue).filter((row) => cleanText(row.kind) !== 'document' && (!archived || isArchived(row)));
     }
 
@@ -759,8 +782,7 @@
         } else if (target.hasAttribute('data-folder-menu')) {
           const folder = currentFolder();
           if (folder && folder.system !== true) { event.preventDefault(); event.stopPropagation(); openFolderActionsMenu(target, folder); }
-        } else if (target.hasAttribute('data-new-folder')) openNewFolderModal();
-        else if (target.hasAttribute('data-studio-new')) openStudioNew(target);
+        } else if (target.hasAttribute('data-studio-new')) openStudioNew(target);
       });
     }
 
@@ -777,7 +799,8 @@
         { icon:'fa-file-invoice', label:lt('studio_new_document', 'Document'), onSelect:() => void openMaker('templates') },
         ...(canWorkflows() ? [{ icon:'fa-list-check', label:lt('studio_new_workflow', 'Workflow'), onSelect:() => void openMaker('workflows') }] : []),
         ...(capabilityEnabled('documents.theme_authoring') ? [{ icon:'fa-palette', label:lt('studio_new_theme', 'Theme'), onSelect:() => void openMaker('themes') }] : []),
-        ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => openNewFolderItemModal(folder) }))
+        ...folders.map((folder) => ({ icon:firstText(folder.icon, 'fa-folder'), label:firstText(folder.label, 'Folder'), onSelect:() => openNewFolderItemModal(folder) })),
+        ...(canCreateFolders() ? [{ icon:'fa-folder-plus', label:lt('studio_new_folder', 'New Folder'), onSelect:() => openNewFolderModal() }] : [])
       ]);
     }
 
@@ -983,10 +1006,11 @@
               el.innerHTML = `<div class="fmdx-pick-grid fmdx-make-grid${section === 'themes' ? ' is-themes' : ''}">${options.map((option) => option.html || `<button type="button" class="fmdx-pick-card" data-make-option="${esc(option.id)}">
                   <span class="fmdx-pick-icon"><i class="fas ${esc(firstText(option.icon, 'fa-file'))}" aria-hidden="true"></i></span>
                   <strong>${esc(option.label)}</strong>${option.note ? `<small>${esc(option.note)}</small>` : ''}
-                </button>`).join('')}</div>${section === 'templates' ? `<button type="button" class="fmdx-make-more" data-make-more><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(makeText('studio_make_more', 'Upload examples or more options'))}</button>` : ''}`;
+                </button>`).join('')}</div>${section === 'templates' ? `<div class="fmdx-make-also">${canCreateFolders() ? `<button type="button" class="fmdx-make-more" data-make-folder><i class="fas fa-folder-plus" aria-hidden="true"></i>${esc(makeText('studio_new_folder', 'New Folder'))}</button>` : ''}<button type="button" class="fmdx-make-more" data-make-more><i class="fas fa-file-arrow-up" aria-hidden="true"></i>${esc(makeText('studio_make_more', 'Upload examples or more options'))}</button></div>` : ''}`;
               el.addEventListener('click', (event) => {
                 const card = event.target.closest('[data-make-option]');
                 if (card && el.contains(card)) { void make(options.find((option) => option.id === card.dataset.makeOption), ''); return; }
+                if (event.target.closest('[data-make-folder]')) { closeMaker(); openNewFolderModal(); }
                 if (event.target.closest('[data-make-more]')) { closeMaker(); openNewDialog(section); }
               });
               widget = {
@@ -1040,14 +1064,13 @@
       ];
       const openFolder = currentFolder();
       // The tools are the same on every section, so the header never changes width when the section does: one "New"
-      // (it creates what the open section holds; on Branding and Settings it asks what to make), "New Folder" and the
+      // (it creates what the open section holds; on Settings it asks what to make; a folder is one of its choices) and the
       // Settings gear, always last (top right). The only
       // section-specific tool, a custom folder's actions, is always drawn and slides open or shut (CSS, data-collapsed).
       const tool = (attribute, icon, label, { primary = false, collapsed = false, iconOnly = false } = {}) => `<button type="button" class="fmdx-studio-tool${primary ? ' primary' : ''}${iconOnly ? ' icon-only' : ''}" ${attribute} aria-label="${esc(label)}" data-fm-tooltip="${esc(label)}"${collapsed ? ' data-collapsed aria-hidden="true" tabindex="-1"' : ''}><i class="fas ${icon}" aria-hidden="true"></i><span class="fmdx-studio-tool-label">${esc(label)}</span></button>`;
       const customFolderOpen = !!(openFolder && openFolder.system !== true);
       const tools = [
         tool(`data-folder-menu="${esc(customFolderOpen ? openFolder.id : '')}"`, 'fa-ellipsis', lt('m_a93919b739869a', 'Folder actions'), { collapsed:!customFolderOpen }),
-        canCreateFolders() ? tool('data-new-folder', 'fa-folder-plus', lt('studio_new_folder', 'New Folder')) : '',
         tool('data-studio-new', 'fa-plus', lt('studio_new', 'New'), { primary:true }),
         tool(`data-studio-settings aria-pressed="${state.tab === 'settings'}"`, 'fa-gear', lt('studio_settings', 'Settings'), { iconOnly:true })
       ].join('');
@@ -1603,9 +1626,9 @@
       cardsTimer = setTimeout(async () => {
         const showing = () => !state.destroyed && state.active !== false && state.view === 'list' && !document.hidden;
         if (!showing() || !api()) return;
-        const tab = state.tab, folderId = isFolderTab() ? cleanText(currentFolder()?.id) : '';
-        const res = await (folderId ? api().folders.items.list(orgId(), folderId) : ['themes', 'templates', 'workflows'].includes(tab) ? api()[tab].list(orgId()) : Promise.resolve(null)).catch(() => null);
-        if (!res || !showing() || state.tab !== tab) return;
+        const open = state.tab, tab = open === 'brand-kit' ? 'themes' : open, folderId = isFolderTab() ? cleanText(currentFolder()?.id) : '';
+        const res = await (folderId ? api().folders.items.list(orgId(), folderId) : tab === 'workflows' ? readWorkflows() : ['themes', 'templates'].includes(tab) ? api()[tab].list(orgId()) : Promise.resolve(null)).catch(() => null);
+        if (!res || !showing() || state.tab !== open) return;
         const rows = arrayValue(folderId ? res.items : res[tab]).map(objectValue);
         if (folderId) state.folderItems[folderId] = rows; else state[tab] = rows;
         if (folderId) root.querySelectorAll('[data-card]').forEach(fillCard); else redrawList();

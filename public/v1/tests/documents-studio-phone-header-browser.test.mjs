@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 // GP-684: on a phone the Templates studio's sections are an icon-only switcher at the top left, on one row with New
-// Folder, New and Settings at the top right, every button the same height.
+// and Settings at the top right, every button the same height.
 test('Template Studio on a phone: icon-only section switcher beside same-size tools', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
@@ -52,7 +52,7 @@ test('Template Studio on a phone: icon-only section switcher beside same-size to
     });
     assert.ok(boxes.tabs.length >= 4, 'every section is in the switcher');
     assert.ok(boxes.tabs.every((tab) => tab.label === 'none'), 'the switcher shows icons only');
-    assert.deepEqual(boxes.tools.map((tool) => tool.name), ['New Folder', 'New', 'Settings']);
+    assert.deepEqual(boxes.tools.map((tool) => tool.name), ['New', 'Settings']);
     assert.ok(boxes.strip.x < 40, 'the switcher is at the top left');
     assert.ok(boxes.tools.every((tool) => tool.x > boxes.strip.right), 'the tools are to the right of the switcher');
     const middle = (b) => b.y + b.h / 2;
