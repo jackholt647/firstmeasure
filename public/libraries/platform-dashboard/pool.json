@@ -463,6 +463,18 @@
       "own": {},
       "about": "Vendor bills to pay, with what is late and Pay on each. For people who see financials."
     },
+    "finance_financing": {
+      "family": "finance",
+      "group": "money",
+      "title": "Financing",
+      "takes": [
+        "organization",
+        "branch"
+      ],
+      "needs": [],
+      "own": {},
+      "about": "Customers' loans and how far each got: opened, applied, funded, paid. Only for a company that offers financing, and for people who see financials."
+    },
     "finance_attention": {
       "family": "finance",
       "group": "money",

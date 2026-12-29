@@ -24,6 +24,8 @@
     return { status:clean(forward.boarding_status).toUpperCase(), started:!!clean(forward.application_id || forward.account_id), portal:forward.merchant_portal_hidden !== true, shown:obj(forward.display), ready:obj(obj(readiness).readiness).ready === true, payouts:obj(obj(readiness).readiness).payouts_enabled !== false,
       fees:obj(obj(arr(obj(plans).processing_plans).find((plan) => clean(plan.id) === clean(forward.processing_plan_id))?.raw).fees) };
   });
+  const PLACES = ['portal', 'documents', 'email'];
+  core.defineResource('set_financing', async ({ orgId }) => { const { effective_by_key:on } = obj(await window.PlatformAPI.capabilities.load(orgId)); return Object.fromEntries(PLACES.map((place) => [place, obj(on)[`financing.${place}`] === true])); });
   async function quickbooks(orgId, path = '', method = 'GET'){
     const token = document.cookie.match(/(?:^|;\s*)[A-Za-z0-9_-]+_csrf=([^;]*)/)?.[1] || '';
     const response = await fetch(`/v1/integrations/organizations/${encodeURIComponent(orgId)}/quickbooks${path}`, { method, credentials:'same-origin', headers:{ Accept:'application/json', ...(method === 'GET' ? {} : { 'X-CSRF-Token':decodeURIComponent(token) }) } });
@@ -56,7 +58,7 @@
   function mount(host, ctx){
     const data = ctx.data, orgId = ctx.orgId, project = clean(ctx.scope.project_id), branch = clean(ctx.scope.branch_id || window.__APP?.userBranchId);
     const companyName = core.queryName('set_company', { branch_id:branch });
-    const names = { company:companyName, reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', filing:'set_filing', retainage:core.queryName('set_retainage', { project_id:project }) };
+    const names = { company:companyName, reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', financing:'set_financing', filing:'set_filing', retainage:core.queryName('set_retainage', { project_id:project }) };
     let dead = false, removed = null, undoTimer = 0;
     const read = (source) => data.get(names[source]);
 
@@ -86,7 +88,14 @@
         if ('project' in changes) await pay().request(orgPath(orgId, `/projects/${encodeURIComponent(project)}/retainage`), { method:'PUT', body:{ retainage_percent:changes.project } }).then((answer) => data.put(names.retainage, () => answer));
         if ('percent' in changes) await company({ retainage:{ percent:changes.percent } });
       },
-      categories:(changes) => company({ categories:changes.list }), invoices:(changes) => company({ invoices:changes }), receipts:(changes) => company({ receipts:changes }), record:(changes) => company({ record_payment:{ required:changes } })
+      categories:(changes) => company({ categories:changes.list }), invoices:(changes) => company({ invoices:changes }), receipts:(changes) => company({ receipts:changes }),
+      // The same switches as the Apps page: what else reads them is told.
+      financing:async (changes) => {
+        const { value:answer } = await core.operate('financing.settings.save', orgId, changes);
+        data.put(names.financing, () => obj(answer.settings));
+        await (window.Portal?.capabilities || window.PlatformAPI.capabilities).load(...(window.Portal?.capabilities ? [] : [orgId]), { refresh:true });
+      },
+      record:(changes) => company({ record_payment:{ required:changes } })
     };
     const company = (changes) => api().saveSettings(orgId, changes, { branch_id:branch }).then((answer) => data.put(names.company, () => answer.settings));
     function flush(section){
@@ -184,6 +193,10 @@
         return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toFixed(2) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
           ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_as_of', 'On'), type:'date', kind:'date' })}
           ${control('cash', 'clearing_hours', num(now.clearing_hours) / 24, { label:t('clears_after', 'Payments clear after'), after:t('days', 'days'), kind:'clearing', attrs:decimal })}</div>`;
+      } },
+      financing:{ title:() => t('customer_financing', 'Customer financing'), tooltip:() => t('customer_financing_tip', 'Where customers see how to pay over time'), source:'financing', shown:() => core.turnedOn('financing.offers') && ctx.can('settings.financing'), html(now){
+        const one = (key, label) => toggle(label, value('financing', key, now[key]), `data-set="financing.${key}" data-kind="switch"`);
+        return `${one('portal', t('financing_portal', 'Customer portal'))}${one('documents', t('financing_documents', 'Documents'))}${one('email', t('financing_email', 'Emails with a document'))}`;
       } },
       quickbooks:{ title:() => t('quickbooks', 'QuickBooks'), source:'quickbooks', shown:() => feature('integrations.quickbooks'), html(now){
         const connected = !!now.status && now.status !== 'authorizing', state = !connected ? ['muted', t('qb_off', 'Not connected')] : now.error || now.status === 'error' ? ['danger', t('qb_problem', 'Not syncing')] : now.on ? ['ok', t('qb_on', 'Syncing')] : ['warn', t('qb_unfinished', 'Not started')];

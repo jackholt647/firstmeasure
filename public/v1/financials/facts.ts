@@ -72,7 +72,10 @@ const paidPersonally = (receipt: JsonObject) => {
 };
 const REDUCE: Partial<Record<Part, (item: JsonObject) => JsonObject>> = {
   // A live copy of what it bills is saved into an invoice; the amounts themselves are read instead.
-  invoices: ({ obligations: _copies, email_deliveries, ...invoice }) => ({ ...invoice, reminded_at: objects(email_deliveries).filter((email) => email.sent === true && email.reminder).map((email) => text(email.attempted_at)).sort().at(-1) || "" }),
+  invoices: ({ obligations: _copies, email_deliveries, ...invoice }) => {
+    const sent = objects(email_deliveries).filter((email) => email.sent === true), last = (emails: JsonObject[]) => emails.map((email) => text(email.attempted_at)).sort().at(-1) || "";
+    return { ...invoice, sent_at: last(sent), reminded_at: last(sent.filter((email) => email.reminder)) };
+  },
   receipts: (receipt) => ({
     id: receipt.id, revision: receipt.revision, project_id: receipt.project_id, branch_id: receipt.branch_id, status: receipt.status, created_at: receipt.created_at, updated_at: receipt.updated_at,
     title: text(receiptValue(receipt, "title") || object(receipt.file).file_name) || "Receipt", total_cents: cents(receiptValue(receipt, "total_cents")),

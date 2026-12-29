@@ -18,7 +18,7 @@ export const JOB_COLUMNS = ["name", "start", "state", "contract", "collected", "
 export const jobFilterFields = { state: z.enum(["open", "closed", ""]).optional(), result: z.enum(["profit", "loss", "unknown", ""]).optional() };
 export const CASH_GRAINS = ["day", "week", "month"] as const;
 /** What can wait on a person, worst first: money about to be lost, money late, then what is only waiting (attention.ts). */
-export const ATTENTION_KINDS = ["dispute", "payment_failed", "overdue", "financing_check", "financing_funded", "production_hold", "bill_due", "reimbursement", "ready_to_invoice", "payment_unmatched", "receipt_review", "receipt_no_project", "quickbooks", "payments_setup"] as const;
+export const ATTENTION_KINDS = ["dispute", "payment_failed", "overdue", "financing_funded", "financing_check", "production_hold", "bill_due", "reimbursement", "ready_to_invoice", "payment_unmatched", "receipt_review", "receipt_no_project", "quickbooks", "payments_setup"] as const;
 
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date as YYYY-MM-DD.");
 /** One word, several with commas between them, or a list. */

@@ -32,10 +32,10 @@
 
   /** What an outgoing amount looks like where both directions are listed: with a minus, never in red. */
   const signed = (record, cents) => (record.direction === 'out' && cents ? core.minus(cents, record.currency) : money(cents, record.currency));
-  const QUICK = ['remind', 'invoice', 'review', 'pay', 'respond', 'quickbooks_retry', 'send'];
+  const QUICK = ['remind', 'invoice', 'review', 'pay', 'respond', 'quickbooks_retry', 'send', 'funded'];
   const QUICK_WORDS = {
     remind:['fa-bell', () => t('remind', 'Remind')], invoice:['fa-file-invoice-dollar', () => t('invoice', 'Invoice')], review:['fa-check', () => t('review', 'Review')], pay:['fa-money-check-dollar', () => t('pay', 'Pay')],
-    respond:['fa-reply', () => t('respond', 'Respond')], quickbooks_retry:['fa-rotate', () => t('send_again', 'Send again')], send:['fa-paper-plane', () => t('send', 'Send')]
+    respond:['fa-reply', () => t('respond', 'Respond')], quickbooks_retry:['fa-rotate', () => t('send_again', 'Send again')], send:['fa-paper-plane', (record) => (core.typeOf(record) === 'invoice' ? t('send', 'Send') : t('send_invoice', 'Send invoice'))], funded:['fa-check', () => t('mark_funded', 'Mark funded')]
   };
 
   function mount(host, ctx){
@@ -52,7 +52,9 @@
     const summaryName = core.queryName('summary', { project_id:project });
     const used = () => obj(obj(data.get(summaryName)).used);
     const choices = () => core.choicesOf(data.get('views'), collection, used());
-    const choice = () => { const all = choices(); return all.find((view) => view.id === place.list) || all[0] || null; };
+    const choice = () => { const all = choices(); return all.find((view) => view.id === place.list) || only() || all[0] || null; };
+    /** A tile is one list: before there is anything in it, it is that list, empty. */
+    const only = () => { const key = `${collection}.${place.list}`, view = ctx.params.tile && obj(data.get('views'))[key]; return view ? { id:place.list, key, ...view } : null; };
     const sortNow = () => place.sort || obj(choice()).sort || { id:'date', dir:'desc' };
     function question(){
       const view = choice();
@@ -67,10 +69,11 @@
     /** The columns, in the words of the collection. Which ones show, and in what order, is the view's. */
     function columns(){
       const company = !project, both = collection === 'finance.project';
-      const shown = (record, cents) => (both ? signed(record, cents) : money(cents, record.currency));
+      const shown = (record, cents) => (core.TYPES[core.typeOf(record)]?.unpriced ? '' : both ? signed(record, cents) : money(cents, record.currency));
       const totals = obj(obj(kept).totals), currency = clean(obj(data.get(summaryName)).currency) || 'USD', one = arr(kept?.records).length > 1;
       // In a list of what is owed the figure an item keeps is what is still open; everywhere else it is the amount.
       const owing = arr(obj(choice()).columns).some((column) => column.id === 'open') && !arr(obj(choice()).columns).some((column) => column.id === 'amount');
+      const priced = arr(obj(choice()).columns).some((column) => ['open', 'amount'].includes(column.id));
       // On one project the customer is the same person in every row, so what came in is named by what it is.
       const typed = (record) => [core.typeWord(core.typeOf(record)), clean(record.number)].filter(Boolean).join(' ');
       const mine = (record) => both && record.direction !== 'out';
@@ -85,12 +88,12 @@
         { id:'due', label:t('col_due', 'Due'), sortable:true, hideEmpty:true, min:84, width:'92px', value:(record) => clean(record.due_date), render:(record) => (record.due_date ? `<span class="${record.state === 'overdue' ? 'fms-neg' : ''}">${esc(dateNear(record.due_date))}</span>` : '') },
         { id:'method', label:t('col_method', 'Method'), hideEmpty:true, min:104, value:(record) => clean(record.method), render:(record) => esc(record.method ? core.methodWord(record.method) : '') },
         { id:'category', label:t('col_category', 'Category'), hideEmpty:true, value:(record) => clean(record.category) },
-        { id:'state', label:t('col_state', 'Status'), min:120, width:'132px', inCard:false, value:(record) => clean(record.state), render:(record) => core.stateMark(record) },
+        { id:'state', label:t('col_state', 'Status'), min:120, width:'132px', inCard:!priced && !!arr(obj(choice()).columns).length, value:(record) => clean(record.state), render:(record) => core.stateMark(record) },
         { id:'files', label:'', hideEmpty:true, min:40, width:'40px', cls:'fmf-c-mark', value:(record) => num(record.files), render:(record) => (num(record.files) ? `<i class="fas fa-paperclip fmf-dim" aria-hidden="true"${core.tip(t('files_count', 'Files: {count}', { count:record.files }))}></i>` : '') },
         { id:'quickbooks', label:'', hideEmpty:true, min:44, width:'44px', cls:'fmf-c-mark', value:(record) => clean(obj(record.quickbooks).state), render:(record) => quickbooksMark(record) },
         { id:'open', label:t('col_open', 'Open'), type:'money', sortable:true, hideEmpty:true, main:owing, value:(record) => num(record.open_cents), render:(record, { card }) => `${num(record.open_cents) ? esc(money(record.open_cents, record.currency)) : ''}${card ? cardState(record) : ''}`, ...(one && totals.open_cents ? { total:() => esc(money(totals.open_cents, currency)) } : {}) },
         { id:'amount', label:t('col_amount', 'Amount'), type:'money', sortable:true, main:!owing, value:(record) => num(record.amount_cents), render:(record, { card }) => `${esc(shown(record, record.amount_cents))}${card ? cardState(record) : ''}`, ...(one && !both && totals.amount_cents ? { total:() => esc(money(totals.amount_cents, currency)) } : {}) },
-        { id:'act', label:'', min:116, width:'116px', cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
+        { id:'act', label:'', min:128, width:'128px', cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](record), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
       ];
     }
     const quickOf = (record) => QUICK.find((id) => ctx.canDo(id, record)) || '';
@@ -129,7 +132,7 @@
       if (rowsHost.querySelector(':scope > .fms-state')) rowsHost.replaceChildren();
       const rows = loading ? [] : arr(kept?.records), byMonth = obj(view).group === 'month' && sortNow().id === 'date';
       const next = {
-        label:clean(obj(view).title) || t('records', 'Records'), rows, loading, rowId:(record) => record.id, rowLabel:(record) => `${core.recordName(record)}, ${core.amount(record)}, ${core.stateOf(record).label}`,
+        label:clean(obj(view).title) || t('records', 'Records'), rows, loading, rowId:(record) => record.id, rowLabel:(record) => `${[core.recordName(record), core.amount(record), core.stateOf(record).label].filter(Boolean).join(', ')}`,
         columns:[...core.columnsFor(columns(), view), ...(arr(obj(view).columns).length ? columns().filter((column) => column.id === 'act') : [])],
         sort:sortNow(), onSort(sort){ place.sort = sort; place.pages = 1; draw(); }, selected, onOpen:(record) => ctx.openRecord(record.id, { record }),
         rowClass:(record) => (['void', 'refunded', 'lost'].includes(record.state) ? 'fmf-gone' : ''), cardWidth:560,
