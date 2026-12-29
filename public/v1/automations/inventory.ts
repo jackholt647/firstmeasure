@@ -31,6 +31,8 @@ export type Origin = "platform_default" | "crm" | "automations_hub" | "setup" | 
 export type EditWhere = "crm_automation" | "project_scopes" | "contact_automations" | "lead_routing" | "flows" | "connections" | "rules" | "crm_schedule";
 
 export type AutomationWords = { when: string; then: string[]; only_if: string; summary: string };
+/** A text or an email an action sends, its values said in words. Only in a read that asks for messages (`messages`), and in one automation's detail. */
+export type AutomationMessage = { channel: "sms" | "email"; subject: string; text: string };
 export type AutomationEntry = {
   ref: string;
   source: AutomationSource;
@@ -43,7 +45,7 @@ export type AutomationEntry = {
   missing: Array<"title" | "description">;
   words: AutomationWords;
   trigger: { kind: "hook" | "event" | "schedule" | "timer" | "sequence" | "outcome" | "routing" | "rule"; event: string; label: string };
-  actions: Array<{ automation: string; title: string }>;
+  actions: Array<{ automation: string; title: string; message?: AutomationMessage }>;
   group: { id: string; kind: GroupKind; label: string; stage_id?: string; stage_title?: string };
   topic: Topic;
   origin: Origin;
@@ -395,8 +397,15 @@ function topicOf(automation: string): Topic {
   const entry = actionCatalogEntry(automation);
   return entry ? CATEGORY_TOPIC[entry.category] : "other";
 }
-const actionsOf = (list: JsonObject[]) => list.filter((action) => text(action.automation))
-  .map((action) => ({ automation: text(action.automation), title: actionCatalogEntry(text(action.automation))?.title || eventLabel(text(action.automation)) }));
+const actionsOf = (list: JsonObject[]) => list.filter((action) => text(action.automation)).map((action) => {
+  const message = messageOf(action);
+  return { automation: text(action.automation), title: actionCatalogEntry(text(action.automation))?.title || eventLabel(text(action.automation)), ...(message ? { message } : {}) };
+});
+function messageOf(action: JsonObject): AutomationMessage | null {
+  const channel = ({ "communications.sendSms.v1": "sms", "communications.sendEmail.v1": "email" } as const)[text(action.automation)], input = object(action.input);
+  // Something that only names the action (a scheduled one's row) says nothing about its words.
+  return channel && action.input ? { channel, subject: channel === "email" ? fillWords(text(input.subject)) : "", text: fillWords(text(input.text) || text(input.html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()) } : null;
+}
 
 /** Where an action's handler is registered, for the assistant to read. */
 export function handlerFile(automation: string) {
@@ -1319,7 +1328,7 @@ async function collectNamed(orgId: string, branchId: string, names: Names) {
 
 const entryOf = (item: Found & { ref: string }): AutomationEntry => ({ ref: item.ref, ...item.entry });
 
-export type InventoryFilter = { group?: string; stage?: string; topic?: string; missing?: string; text?: string; source?: string; template_id?: string; include_inactive?: boolean };
+export type InventoryFilter = { group?: string; stage?: string; topic?: string; missing?: string; text?: string; source?: string; template_id?: string; include_inactive?: boolean; messages?: boolean };
 
 /** Entries the filter keeps. Inactive entries only with `include_inactive`. */
 export function filterEntries(entries: AutomationEntry[], filter: InventoryFilter = {}) {
@@ -1328,6 +1337,7 @@ export function filterEntries(entries: AutomationEntry[], filter: InventoryFilte
     && (!filter.group || entry.group.id === filter.group || entry.group.kind === filter.group)
     && (!filter.stage || entry.group.stage_id === filter.stage)
     && (!filter.topic || entry.topic === filter.topic)
+    && (!filter.messages || entry.actions.some((action) => action.message))
     && (!filter.source || entry.source === filter.source)
     && (!filter.template_id || entry.edit.template_id === filter.template_id)
     && (!filter.missing || (filter.missing === "any" ? entry.missing.length > 0 : entry.missing.includes(filter.missing as "title" | "description")))
@@ -1358,7 +1368,8 @@ function groupFacets(entries: AutomationEntry[]): GroupFacet[] {
 export async function readAutomationInventory(orgId: string, branchId = "default", filter: InventoryFilter = {}) {
   const { found, errors } = await collect(orgId, branchId || "default");
   const all = found.map(entryOf);
-  const entries = filterEntries(all, filter);
+  // The messages themselves go only to a read that asks for them (Templates › Messages).
+  const entries = filterEntries(all, filter).map((entry) => filter.messages ? entry : { ...entry, actions: entry.actions.map(({ message: _message, ...action }) => action) });
   const shown = filterEntries(all, { include_inactive: filter.include_inactive });
   const tally = (list: AutomationEntry[], key: (entry: AutomationEntry) => string) => list.reduce<Record<string, number>>((out, entry) => { const k = key(entry); out[k] = (out[k] || 0) + 1; return out; }, {});
   return {

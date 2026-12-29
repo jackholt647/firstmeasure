@@ -290,8 +290,7 @@
         ${fresh ? '' : `${group('', toggle('active', t('set_template_on', 'Your team can use it')))}<div class="cks-foot">${button(t('set_delete', 'Delete'), `data-act="delete-template" data-id="${esc(page)}"`, { tone:'quiet danger', icon:'fa-trash' })}</div>`}</div>`,
       ready(view){
         let made = [], gone = false;
-        const catalog = array(root.FirstMateMessageTemplates?.variableCatalog), own = ['project_name', 'sender_name', 'appointment_time'];
-        void editors(ctx, view, { channels:[channel], options:() => ({ key:fresh ? '' : page, label:which.get('name') || t('set_new_template', 'New template'), value:channel === 'email' ? { subject:which.get('subject') || '', body:which.get('body') || '' } : { body:which.get('body') || '' }, variables:catalog.map((item) => own.includes(item.key) ? { key:item.key, sample:item.example } : item.key),
+        void editors(ctx, view, { channels:[channel], options:() => ({ key:fresh ? '' : page, label:which.get('name') || t('set_new_template', 'New template'), value:channel === 'email' ? { subject:which.get('subject') || '', body:which.get('body') || '' } : { body:which.get('body') || '' }, ...root.FirstMateMessageEditor.places.template(),
           onChange:(value) => { if (channel === 'email' && value.subject !== which.get('subject')) which.set('subject', value.subject || '', { soon:true }); if (value.body !== which.get('body')) which.set('body', value.body, { soon:true }); } }) }).then((all) => { made = all; if (gone) made.forEach((one) => one.destroy()); });
         if (fresh) requestAnimationFrame(() => view.querySelector('[data-path=name]')?.focus({ preventScroll:true }));
         return () => { gone = true; made.forEach((one) => one.destroy()); };
