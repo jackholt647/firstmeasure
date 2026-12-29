@@ -15,6 +15,8 @@ import { workflowItemKind } from "./kinds.js";
 type EditorPages = {
   stepFromLines: (source: JsonObject) => JsonObject;
   createFieldNode: (item: JsonObject) => JsonObject;
+  fieldHeight: (config: JsonObject, width: number) => number;
+  refit: (section: JsonObject, node: JsonObject, before: JsonObject, after: JsonObject) => { node_id: string; prop: string; value: number }[];
   blankPageDesign: (step: JsonObject) => JsonObject;
   syncStepFromDesign: (step: JsonObject, design: JsonObject) => JsonObject;
 };
@@ -173,7 +175,7 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
     if ("say" in line) return childrenOf(sectionsOf(asObject(api.stepFromLines({ id: "p", lines: [line] }).design))[0]!)[0]!;
     declare(definition, line.item);
     const node = api.createFieldNode(line.item);
-    node.frame = { ...frameOf(node), x: MARGIN, w: 450 - MARGIN * 2 };
+    node.frame = { ...frameOf(node), x: MARGIN, w: 450 - MARGIN * 2, h: api.fieldHeight(asObject(asObject(node.props).config), 450 - MARGIN * 2) };
     return node;
   };
   /** Puts a node after or before a line (or last on the page's last section), taking that line's column. */
@@ -187,6 +189,7 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
       section = at.section;
       y = change.after ? num(frameOf(at.node).y) + num(frameOf(at.node).h) + GUTTER : num(frameOf(at.node).y);
       node.frame = { ...frameOf(node), x: num(frameOf(at.node).x), w: num(frameOf(at.node).w) || num(frameOf(node).w) };
+      if (isField(node) && cleanText(change.op) === "add") node.frame = { ...frameOf(node), h: api.fieldHeight(asObject(asObject(node.props).config), num(frameOf(node).w)) };
     } else {
       const design = open(page || steps()[steps().length - 1]!), all = sectionsOf(design);
       section = all[all.length - 1]!;
@@ -289,7 +292,13 @@ export function applyPageEdits(source: JsonObject, changes: JsonObject[], lineFr
         declare(definition, next);
         const drawn = api.createFieldNode(next);
         at.node.name = cleanText(next.label) || at.node.name;
-        at.node.props = { ...props, config: { ...config, ...asObject(asObject(drawn.props).config) } };
+        const now = { ...config, ...asObject(asObject(drawn.props).config) };
+        // More or fewer answers make it taller or shorter, and what is under it moves.
+        if (at.holder === at.section) for (const fit of api.refit(at.section, at.node, config, now)) {
+          const moved = fit.node_id === at.section.id ? at.section : childrenOf(at.section).find((entry) => entry.id === fit.node_id);
+          if (moved) moved.frame = { ...frameOf(moved), [fit.prop.slice(6)]: fit.value };
+        }
+        at.node.props = { ...props, config: now };
       } else {
         const text = change.say !== undefined ? change.say : values.say ?? values.text;
         applyTextEdits(asObject(at.step.design), [{ node_id: cleanText(change.id), ...(change.find ? { find: change.find, replace: change.replace } : { text }) }]);

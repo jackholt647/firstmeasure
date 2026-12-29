@@ -28,7 +28,7 @@ test("every preview control is followed as it moves: the same frame, no request,
         range.value = String(count); range.dispatchEvent(new Event("input", { bubbles: true }));
         const t0 = performance.now(); let frames = 0, last = stage.textContent;
         while (frames < 3 && stage.textContent === last) { await frame(); await settled(); frames++; }
-        const item = [...stage.querySelectorAll(".fmde-doc-object-chrome,.fmde-tray-mark")].filter((el) => (el as HTMLElement).offsetParent).length;
+        const item = [...canvas.querySelectorAll(".fmde-doc-object-chrome")].filter((el) => (el as HTMLElement).offsetParent).length;
         const total = /Project total\s*(\$[\d,.]+)/i.exec(stage.innerText)?.[1] || ""; sums.add(total);
         seen.push({ count, frames, ms: Math.round(performance.now() - t0), outlined: item, tray: document.querySelector(".fmde-tray-body") === body && range.isConnected, scroll: Math.abs(canvas.scrollTop - top), total });
       }

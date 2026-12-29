@@ -3155,6 +3155,11 @@
           allowedModes: ['visual', 'preview'],
           agentEnabled: capabilityEnabled('documents.agent'),
           resolveScope: TE.sampleScope(),
+          samplePreviews: TE.flowSamples(),
+          // What "{" in the words offers. An answer that is one of a list is kept as its code, so only typed ones are.
+          variables: () => ({ groups: TE.flowValues(scriptOpen(), arrayValue(state.workflowDef?.steps).flatMap((step) => arrayValue(step?.sections)).flatMap((section) => arrayValue(section?.items))
+            .filter((item) => cleanText(item?.writes) && ['text', 'number', 'currency', 'date'].includes(firstText(item.kind, 'text')))
+            .map((item) => { const path = cleanText(item.writes); return { label: firstText(item.label, path), expr: scriptOpen() ? `answers.${path.replace(/^(params|outputs)\./, '').replace(/[.[\]]+/g, '__')}` : path }; })) }),
           collaboration: { actor: editorActor() },
           sidePanels: [
             { id: 'setup', label: (globalThis.PlatformLanguage?.text("documents","m_b06faf127e1505","Setup") ?? "Setup"), render: (host) => {

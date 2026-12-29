@@ -31,6 +31,9 @@
     const last = path.split('.').pop();
     if (space === 'customer') return `Customer ${last.replace(/_/g, ' ')}`;
     if (space === 'project') return `Project ${last.replace(/_/g, ' ')}`;
+    if (space === 'user') return `Your ${last.replace(/_/g, ' ')}`;
+    if (space === 'organization') return `Company ${last.replace(/_/g, ' ')}`;
+    if (space === 'contact' && last === 'name') return 'Customer name';
     return last ? sentence(last) : 'Filled in';
   }
 
@@ -89,7 +92,8 @@
    *   org { name, logo_url, color }, remember (a session key),
    *   financing() -> the company's financing for the Financing block ({ on, by_offer } or { on: false, url }),
    *   exact() -> { org, params }: the real values, in place of a sample job. Then what is empty is left out, as printed
-   *   (a marketing piece, docs/architecture/marketing-suite.md) }
+   *   (a marketing piece, docs/architecture/marketing-suite.md),
+   *   spaces() -> what else its words name: a call's contact, caller, company and answers (a workflow, a call script) }
    */
   function createController(options) {
     const M = options.M, previews = options.previews, exact = options.exact || null;
@@ -106,6 +110,20 @@
     let worked = {};                  // what the template works out from the job it is shown with
     const remember = options.remember ? `fm.template.samples.${options.remember}` : '';
     try { if (remember && root.sessionStorage) choices = obj(JSON.parse(root.sessionStorage.getItem(remember) || '{}')); } catch (error) { choices = {}; }
+
+    const spaces = () => (options.spaces ? obj(options.spaces()) : undefined);
+    /** Every string in a value with what only the spaces know put in: resolving a document knows a job's own names only. */
+    function named(value) {
+      const given = spaces();
+      if (!given) return value;
+      const known = M.buildScope({}, given), names = new RegExp(`^\\s*(?:${Object.keys(given).join('|')})\\.`);
+      const visit = (entry) => (typeof entry === 'string' ? entry.replace(TOKEN, (all, expr) => {
+        if (!names.test(expr)) return all;
+        const found = M.interpolate(all, known);
+        return found === null || found === undefined || found === '' || typeof found === 'object' ? tokenLabel(expr) : String(found);
+      }) : Array.isArray(entry) ? entry.map(visit) : entry && typeof entry === 'object' ? Object.fromEntries(Object.entries(entry).map(([key, child]) => [key, visit(child)])) : entry);
+      return visit(value);
+    }
 
     const emit = (reason) => { for (const fn of [...listeners]) fn(reason); };
     const choice = (nodeId) => obj(choices[nodeId]);
@@ -336,7 +354,7 @@
       const values = scope(doc);
       const resolved = M.resolveBindings(doc, values);
       worked = values.computed = obj(resolved.computed_values);
-      const full = M.buildScope(Object.assign({}, values, { computed: values.computed }));
+      const full = M.buildScope(Object.assign({}, values, { computed: values.computed }), spaces());
       const byId = new Map(), byRef = new Map(), data = {}, hidden = [];
       M.walkNodes(resolved, (node) => {
         byId.set(node.id, node);
@@ -350,7 +368,7 @@
       const widget = (node, from) => {
         if (exact) { node.props = Object.assign({}, node.props, { config: copy(obj(obj((from || node).props).config)) }); data[node.id] = { url: node.props.config.url }; return; }
         const picked = isCustom(refOf(node).id) ? null : builtinSample(node);
-        const config = Object.assign({}, obj(obj((from || node).props).config), picked ? picked.config : {});
+        const config = named(Object.assign({}, obj(obj((from || node).props).config), picked ? picked.config : {}));
         node.props = Object.assign({}, node.props, { config });
         data[node.id] = widgetData(node, config);
       };
@@ -405,9 +423,9 @@
 
     /** The template as a customer would read it, with the sample job in it and nothing left to fill in. */
     function finished(doc) {
-      const values = scope(doc), resolved = M.resolveBindings(doc, values), data = {};
+      const values = scope(doc), resolved = M.resolveBindings(named(doc), values), data = {};
       worked = obj(resolved.computed_values);
-      const full = M.buildScope(values);
+      const full = M.buildScope(values, spaces());
       M.walkNodes(resolved, (node) => {
         if (node.type === 'image') showImage(node, full);
         if (node.type !== 'widget') return;
@@ -483,7 +501,7 @@
     /** One value the document fills in: what it is called, and what the sample job has for it. */
     function tokens(doc) {
       let full = null;
-      const values = () => { if (!full) { const base = scope(doc); base.computed = obj(M.resolveBindings(doc, base).computed_values); full = M.buildScope(base); } return full; };
+      const values = () => { if (!full) { const base = scope(doc); base.computed = obj(M.resolveBindings(doc, base).computed_values); full = M.buildScope(base, spaces()); } return full; };
       return {
         label: (expr) => tokenLabel(expr, doc),
         value(expr) { const value = M.interpolate(`{{${expr}}}`, values()); return value === null || value === undefined || value === '' || typeof value === 'object' ? tokenLabel(expr, doc) : String(value); }

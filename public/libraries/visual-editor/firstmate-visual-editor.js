@@ -2069,6 +2069,9 @@
 .fmve-palette-bottom .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel { transform-origin: 50% 100%; }
 .fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel.hidden { position: absolute; left: 0; right: auto; top: calc(100% + 8px); bottom: auto; width: var(--fmwe-tray); max-width: 100%; height: min(560px, 62vh); margin: 0; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 14px; background: var(--fm-surface,#fff); transform: translateY(var(--fmwe-strip-from, -10px)) scale(.98); opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, .24s; }
 .fmve-palette-bottom .fmde-body .fmwe-ch-hstrip > .fmwe-ch-panel.hidden { top: auto; bottom: calc(100% + 8px); --fmwe-strip-from: 14px; }
+/* On a phone it is a sheet over the page, as wide as the strip it comes from; the page's own buttons wait under it. */
+.fmve-palette-bottom .fmde-shell-open.fmde-open-small .fmwe-ch-hstrip > .fmwe-ch-panel:is(.hidden, :not(.hidden)) { width: 100%; height: min(440px, 54vh); }
+.fmwe-editor-canvas:has(> .fmde-shell-open.fmde-open-small .fmwe-ch-hstrip > .fmwe-ch-panel:not(.hidden)) > :is([data-ch-sec-actions], [data-ch-sec-mobile-actions], [data-ch-sec-pill]) { display: none; }
 /* The page's own layers stay under the palette's panel, which opens over it. */
 :is(.fmve-palette-top, .fmve-palette-bottom) .fmwe-ch-canvas-column > .fmde-canvas { isolation: isolate; }
 .fmve-chrome .fmwe-ch-hstrip .fmwe-ch-panel-body { width: 100%; flex: 1 1 auto; }
@@ -5029,6 +5032,8 @@
           const definition = objectValue(objectValue(page).definition);
           if (!isViewDefinition(definition)) return;
           const shown = filled && arrayValue(filled.document?.pages).find((entry) => cleanText(entry?.id) === thumbStage.dataset.chPageThumb);
+          let own = null;
+          if (contentKind !== 'document' && opts.samplePreviews) try { own = opts.samplePreviews.finished(clone(definition)); } catch (e) { /* as it is written */ }
           // Two strip renders in one frame both land here; the stage is drawn once.
           if (thumbStage.childElementCount) return;
           const width = thumbStage.clientWidth || 100;
@@ -5041,10 +5046,10 @@
           const scale = Math.min(1, fitW, fitH);
           try {
             state.chromePageThumbHandles.push(global.FMDocRenderer.render(thumbStage, {
-              document: shown ? { ...clone(filled.document), pages: [clone(shown)] } : clone(definition),
+              document: shown ? { ...clone(filled.document), pages: [clone(shown)] } : own ? own.document : clone(definition),
               theme: themeForDefinition(definition),
               mode: 'static',
-              widgetData: shown ? objectValue(filled.widgetData) : {},
+              widgetData: shown ? objectValue(filled.widgetData) : own ? objectValue(own.widgetData) : {},
               widgetContext: { preview: true },
               themeContext: thumbTheme(),
               mediaUrl,
@@ -5586,7 +5591,14 @@
 
     function setDevicePreview(config){
       const next = objectValue(config);
-      if (next.device !== 'mobile' && next.device !== 'tablet') { teardownDevicePreview(); return; }
+      if (next.device !== 'mobile' && next.device !== 'tablet') { teardownDevicePreview(); try { editorHandle.setZoomLock?.(null); editorHandle.setViewportWidth?.(null); } catch (e) { /* noop */ } return; }
+      // On a phone the phone is the device: the page at this width, with no drawn phone around it.
+      if (next.device === 'mobile' && global.innerWidth <= 600) {
+        teardownDevicePreview();
+        try { editorHandle.setZoomLock?.(1); editorHandle.setViewportWidth?.(root.querySelector('.fmwe-ch-canvas-column')?.clientWidth - 8 || global.innerWidth - 8); } catch (e) { /* noop */ }
+        syncSelectionToVariant('mobile');
+        return;
+      }
       const preview = devicePreviewState();
       // Phone and tablet share the device frame; switching between them starts on the other's usual device (GP-726).
       if ((preview.device || 'mobile') !== next.device) {
