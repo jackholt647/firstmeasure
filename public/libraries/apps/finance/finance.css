@@ -36,7 +36,8 @@
 .fmf-card-state{display:block;margin-top:3px;font-weight:400}
 .fmf-card-state>.fms-status{font-size:11.5px}
 /* The strip gives way to one menu of the same choices. */
-@container fms (max-width:900px){.fmf-choices{display:none}.fms-btn.fmf-choice-menu{display:inline-flex;flex:0 1 auto}}
+@container fms (max-width:900px){.fmf-choices:not(.few){display:none}.fms-btn.fmf-choice-menu:not(.few){display:inline-flex;flex:0 1 auto}}
+@container fms (max-width:480px){.fmf-choices.few{display:none}.fms-btn.fmf-choice-menu.few{display:inline-flex;flex:0 1 auto}}
 @container fms (max-width:520px){.fmf-find.open{flex:1}.fmf-find.open>.fms-search{flex:1;width:auto}}
 
 /* ---- The panel (record.js) ---- */
@@ -252,4 +253,4 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 .fmf-track>i{display:block;height:100%;border-radius:2px;background:var(--fm-success,#067647);transition:width .3s var(--fms-ease)}
 .fmdg-item-lead>.fmf-track{max-width:170px;margin-top:7px}
 .fmf-unknown{color:var(--fm-text-3,#667085);font-weight:500}
-@container fms (max-width:520px){.fmf-jobs-tools.searching>.fms-seg{display:none}}
+@container fms (max-width:640px){.fmf-jobs-tools.searching>:is(.fmf-choices,.fmf-choice-menu){display:none}}

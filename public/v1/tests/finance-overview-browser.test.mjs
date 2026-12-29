@@ -235,12 +235,14 @@ test('jobs: sorted, searched and added up by the server; an unknown cost is said
   await page.getByRole('radio', { name:'Finished' }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-dg-row]').length === 30);
   assert.equal((await route(page)).financeList, 'closed');
+  await page.getByRole('radio', { name:'Losing money' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-dg-row]').dataset.dgRow === 'prj_199');
   await page.getByRole('radio', { name:'All' }).click();
   await page.locator('[data-period]').click(); await page.getByRole('menuitemradio', { name:'Last year' }).click();
   await page.getByText('Nothing found').waitFor();
   await page.locator('[data-period]').click(); await page.getByRole('menuitemradio', { name:'Any time' }).click();
-  await row(page, 'prj_150').focus(); await page.keyboard.press('Enter');
-  await page.waitForFunction(() => Portal.navigation.read().project === 'prj_150' && Portal.navigation.read().projectTab === 'money');
+  await row(page, 'prj_20').focus(); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => Portal.navigation.read().project === 'prj_20' && Portal.navigation.read().projectTab === 'money');
   assert.deepEqual(errors, []);
   await close();
 }));

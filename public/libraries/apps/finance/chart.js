@@ -206,7 +206,7 @@
   /** The panel of what moved in some days; pressing the same ones again closes it. */
   async function openItems(ctx, { from, through, label }){
     await core.load('record.js');
-    return core.record.openScreen(ctx, 'cash_items', { key:`cash:${from}:${through}`, label:label || t('cash', 'Cash'), icon:'fa-money-bill-transfer', params:{ from, through } });
+    return core.record.openScreen(ctx, 'cash_items', { key:`cash:${from}:${through}`, label:label || t('cash', 'Cash'), icon:'fa-right-left', params:{ from, through } });
   }
 
   function mountItems(host, ctx){

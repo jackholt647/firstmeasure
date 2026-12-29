@@ -174,6 +174,19 @@
   async function partOf(type){ if (!parts.has(type)) await core.load(TYPES[type]?.file === 'out' ? 'records-out.js' : 'records-in.js'); return parts.get(type) || null; }
   async function formOf(id){ if (!forms.has(id) && FORM_FILES[id]) await core.load(FORM_FILES[id]); return forms.get(id) || null; }
 
+  /** The choices a collection has, in order, without those the company does not use. */
+  function choicesOf(views, collection, used){
+    return Object.entries(obj(views)).filter(([id, view]) => id.startsWith(`${collection}.`) && view && (!view.used || obj(used)[view.used] !== false))
+      .map(([id, view]) => ({ id:id.slice(collection.length + 1), key:id, ...view })).sort((a, b) => num(a.order) - num(b.order));
+  }
+
+  /** The choices as one strip, and as one button with a menu where they do not fit (finance.css). `few`: short enough for a phone's width and a half. */
+  function choiceStrip(all, now, count = () => 0, { few = false } = {}){
+    if (all.length < 2) return '';
+    return `<div class="fmf-choices${few ? ' few' : ''}">${ui.segments(all.map((view) => ({ id:view.id, label:clean(view.title), count:count(view) })), now.id, { attr:'data-choice', label:t('views', 'Views') })}</div>
+        <button type="button" class="fms-btn fmf-choice-menu${few ? ' few' : ''}" data-choice-menu aria-haspopup="menu"><span>${esc(clean(now.title))}</span>${count(now) ? `<b class="fms-count">${esc(count(now))}</b>` : ''}<i class="fas fa-chevron-down" aria-hidden="true"></i></button>`;
+  }
+
   /** Whether this person may do it, and the record's state allows it. */
   const canDo = (ctx, id, record) => !!ACTIONS[`record.${id}`] && ctx.can(`record.${id}`) && arr(record?.can).includes(id);
 
@@ -206,7 +219,7 @@
   /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
   const changed = () => window.dispatchEvent(new Event('fm:payments:updated'));
 
-  Object.assign(core, S, {
+  Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
     ACTIONS, TYPES, STATES, queryName, typeOf, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
     definePart, defineForm, partOf, formOf, showRecord, showForm, changed, create:undefined

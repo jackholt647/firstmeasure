@@ -29,7 +29,7 @@
     finance_attention:[{ view:'attention' }, 'view', () => t('tile_attention', 'Financials needs attention'), 'fa-triangle-exclamation', 'attention', 4, 3, { grow:1, min:176 }],
     finance_cash:[{ view:'cash' }, 'view', () => t('tile_cash', 'Cash ahead'), 'fa-chart-column', 'cash', 8, 4, { grow:2, min:240 }],
     finance_jobs:[{ view:'jobs' }, 'view.jobs', () => t('tile_jobs', 'Profit by job'), 'fa-hammer', 'jobs', 8, 3, { grow:2, min:220 }],
-    finance_project:[{ view:'profit' }, 'view', () => t('tile_project', "This job's profit"), 'fa-sack-dollar', 'profit', 4, 3, { grow:1, min:200 }]
+    finance_project:[{ view:'profit' }, 'view', () => t('tile_project', "This job's profit"), 'fa-coins', 'profit', 4, 3, { grow:1, min:200 }]
   };
   for (const [kind, [params, needs, title, icon, thumb, span, minSpan, height]] of Object.entries(KINDS)) pool.register(kind, {
     title, icon, span, minSpan, height, thumbnail:THUMBS[thumb],

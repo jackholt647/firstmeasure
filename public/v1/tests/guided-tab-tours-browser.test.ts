@@ -58,15 +58,13 @@ const TABS = {
   money: {
     id: "money.tab_tutorial", route: "money", app: "project.money",
     html: MONEY_HTML(false, false),
-    titles: ["Welcome to Finance", "The totals", "The ledger", "Add to it", "You're all set"]
+    titles: ["Welcome to Financials", "What you make", "Every payment and cost", "Add to it", "You're all set"]
   }
 };
-/** The Finance tab's hooks, on a computer or a phone (the + menu), with payments set up or not (GP-40). */
+/** The Financials tab's hooks, with payments set up or not (GP-750). */
 function MONEY_HTML(pending: boolean, phone: boolean) {
-  return `<div class="mn-shell" data-money-shell><div class="mn-toolbar"><div class="mn-tools">
-    <button type="button" class="mn-btn primary${pending ? " mn-has-setup" : ""}" data-money-take-payment${phone ? ' style="display:none"' : ""}>Take a payment${pending ? '<span class="mn-setup-pill" data-money-payments-setup>Setup</span>' : ""}</button>
-    <button type="button" class="mn-btn primary icon mn-add-menu${pending ? " mn-has-setup" : ""}" data-money-open-modal="add_menu"${phone ? "" : ' style="display:none"'}>+${pending ? '<span class="mn-setup-alert" data-money-setup-alert>!</span>' : ""}</button>
-    </div></div><div class="mn-metrics"><span>Revenue</span><span>Collected</span><span>Remaining</span></div><section class="mn-ledger">Ledger</section></div>`;
+  return `<div class="fmf-app"><header><button type="button" data-finance-act="new"${pending ? ' data-payments="off"' : ""}>${phone ? "+" : "New"}</button></header>
+    <div class="fmf-project"><div class="fmf-rail"><b>Profit</b><p>Collected</p></div><div class="fmf-list">Invoice</div></div></div>`;
 }
 
 let browser: Browser;
@@ -141,7 +139,7 @@ async function walk(page: Page, experienceId: string) {
           const ring = document.querySelector(".gx-ov-ring");
           if (!ring || ring.hasAttribute("hidden")) return false;
           const box = ring.getBoundingClientRect();
-          // The first one on the page, as the tour picks it (the Finance tab's + is drawn but hidden on a computer).
+          // The first one on the page, as the tour picks it (the New button is drawn but hidden on a computer).
           const target = selectors.map((selector) => document.querySelector(selector)).find((el) => !!el && el.getClientRects().length > 0);
           if (!target) return false;
           const r = target.getBoundingClientRect();
@@ -574,13 +572,13 @@ for (const phone of [false, true]) {
           await page.waitForFunction((previous) => (document.querySelector(".gx-pop h3")?.textContent?.trim() || "") !== previous, title);
         }
         assert.equal(await heading(page), "Set up payments");
-        const target = phone ? "[data-money-open-modal=add_menu]" : "[data-money-take-payment]";
+        const target = "[data-finance-act=new]";
         assert.ok(await page.waitForFunction((selector) => {
           const ring = document.querySelector(".gx-ov-ring"), el = document.querySelector(selector);
           if (!ring || ring.hasAttribute("hidden") || !el) return false;
           return Math.abs(ring.getBoundingClientRect().left + 6 - el.getBoundingClientRect().left) < 2;
-        }, target, { timeout: 3000 }).then(() => true, () => false), "it rings the control that carries the warning");
-        assert.match(await page.locator(".gx-pop p").innerText(), phone ? /warning stays on \+/ : /Setup stays on Take a payment/);
+        }, target, { timeout: 3000 }).then(() => true, () => false), "it rings New");
+        assert.match(await page.locator(".gx-pop p").innerText(), /waits for you under New, Payment/);
         assert.deepEqual(await page.locator(".gx-pop footer .gx-b").allInnerTexts(), ["Back", "Skip step", "Set up payments"], "no Next: set up now or skip");
         const { listEvents } = await import("../guided-experiences/store.js");
         if (choice === "action") {
@@ -608,7 +606,7 @@ test("money: where the page cannot run the setup, the payment step offers Next",
   const { page, errors } = await open(TABS.money, userId, MONEY_HTML(true, false));
   try {
     await opened(page, TABS.money.app);
-    assert.deepEqual(await walk(page, TABS.money.id), ["Welcome to Finance", "The totals", "The ledger", "Add to it", "Set up payments", "You're all set"]);
+    assert.deepEqual(await walk(page, TABS.money.id), ["Welcome to Financials", "What you make", "Every payment and cost", "Add to it", "Set up payments", "You're all set"]);
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
 });

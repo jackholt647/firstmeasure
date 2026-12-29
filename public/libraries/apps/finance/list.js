@@ -10,12 +10,6 @@
   if (!core) return;
   const { t, clean, obj, arr, num, esc, ui, money, dateNear, monthLabel, dayKey, addDays } = core;
 
-  /** The choices a collection has, in order, without those the company does not use. */
-  function choicesOf(views, collection, used){
-    return Object.entries(obj(views)).filter(([id, view]) => id.startsWith(`${collection}.`) && view && (!view.used || obj(used)[view.used] !== false))
-      .map(([id, view]) => ({ id:id.slice(collection.length + 1), key:id, ...view })).sort((a, b) => num(a.order) - num(b.order));
-  }
-
   /** The days a period means, today's words for them. */
   const PERIODS = [
     ['', () => t('period_any', 'Any time')],
@@ -57,7 +51,7 @@
     const data = ctx.data;
     const summaryName = core.queryName('summary', { project_id:project });
     const used = () => obj(obj(data.get(summaryName)).used);
-    const choices = () => choicesOf(data.get('views'), collection, used());
+    const choices = () => core.choicesOf(data.get('views'), collection, used());
     const choice = () => { const all = choices(); return all.find((view) => view.id === place.list) || all[0] || null; };
     const sortNow = () => place.sort || obj(choice()).sort || { id:'date', dir:'desc' };
     function question(){
@@ -104,8 +98,7 @@
 
     function drawTools(){
       const all = choices(), now = choice(), counts = obj(obj(kept).view_counts), bulk = obj(BULK[obj(now).action]);
-      const strip = all.length > 1 ? `<div class="fmf-choices">${ui.segments(all.map((view) => ({ id:view.id, label:clean(view.title), count:view.id === 'all' ? 0 : num(counts[view.key]) })), now.id, { attr:'data-choice', label:t('views', 'Views') })}</div>
-        <button type="button" class="fms-btn fmf-choice-menu" data-choice-menu aria-haspopup="menu"><span>${esc(clean(now.title))}</span>${num(counts[now.key]) && now.id !== 'all' ? `<b class="fms-count">${esc(counts[now.key])}</b>` : ''}<i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '';
+      const strip = core.choiceStrip(all, now, (view) => (view.id === 'all' ? 0 : num(counts[view.key])));
       const period = PERIODS.find(([id]) => id === place.period) || PERIODS[0];
       ui.patch(tools, `${strip}<span class="fms-gap"></span>
         ${bulk.action && ctx.can(bulk.action) && num(kept?.count) ? ui.button({ label:bulk.label(), icon:bulk.icon, attrs:'data-bulk', collapse:true }) : ''}

@@ -69,7 +69,7 @@ published action, and the assistant shows the receipt instead.
   content_type }`; `links` related records, as list rows.
 - `GET summary?project_id&from&through&today&branch_id` → `{ figures, used, currency, settings }`.
   Company `figures`: `owed_cents overdue_cents to_pay_cents to_pay_overdue_cents cash_cents cash_projected_cents
-  cash_projected_on profit_cents collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
+  cash_projected_on profit_cents open_jobs_profit_cents open_jobs_without_costs collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
   owed_cents overdue_cents invoiced_cents to_invoice_cents retained_cents credited_cents cost_cents cost_to_date_cents
   profit_cents profit_to_date_cents margin costs: [{ key, label, planned_cents, actual_cents }] next_due`.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`

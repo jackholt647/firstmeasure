@@ -9,18 +9,20 @@
   const core = window.FirstMateFinance;
   if (!core) return;
   const { t, clean, obj, arr, num, esc, ui, money, minus, dateNear } = core;
-  const STATUS = [['open', () => t('jobs_open', 'Open')], ['closed', () => t('jobs_finished', 'Finished')], ['all', () => t('jobs_all', 'All')]];
-  const statusOf = (id) => (STATUS.some(([known]) => known === id) ? id : 'open');
+  /** Without entries the screen still has its two lists. */
+  const PLAIN = [{ id:'open', get title(){ return t('jobs_open', 'Open'); }, filters:{ state:'open' } }, { id:'all', get title(){ return t('jobs_all', 'All'); }, filters:{} }];
 
   function mount(host, ctx){
-    const place = { status:statusOf(clean(ctx.params.list)), q:clean(ctx.params.q), period:clean(ctx.params.period), sort:null, pages:1 };
+    const place = { list:clean(ctx.params.list), q:clean(ctx.params.q), period:clean(ctx.params.period), sort:null, pages:1 };
     host.innerHTML = '<div class="fms-tools fmf-jobs-tools" data-tools></div><div class="fms-scroll" data-rows></div>';
     const tools = host.querySelector('[data-tools]'), rowsHost = host.querySelector('[data-rows]'), data = ctx.data;
     let grid = null, kept = null, keptFor = '', searching = !!place.q, typing = 0, asked = '', dead = false;
     const watch = data.watch(['views'], draw);
-    const view = () => obj(obj(data.get('views'))['finance.jobs']);
+    /** The lists are config library entries, `finance.jobs.<id>`: which jobs, in what order. */
+    const choices = () => { const found = core.choicesOf(data.get('views'), 'finance.jobs', {}); return found.length ? found : PLAIN; };
+    const view = () => { const all = choices(); return all.find((one) => one.id === place.list) || all[0]; };
     const sortNow = () => place.sort || (obj(view().sort).id ? view().sort : { id:'profit', dir:'desc' });
-    const filters = () => { const sort = sortNow(); return { state:place.status === 'all' ? '' : place.status, q:place.q, ...core.periodDays?.(place.period), sort:sort.id, dir:sort.dir }; };
+    const filters = () => { const sort = sortNow(); return { ...obj(view().filters), q:place.q, ...core.periodDays?.(place.period), sort:sort.id, dir:sort.dir }; };
     function ask(){
       const next = core.queryName('jobs', { ...filters(), pages:place.pages > 1 ? place.pages : '' });
       if (next !== asked) { asked = next; watch.use(['views', asked]); }
@@ -39,7 +41,7 @@
         { id:'name', lead:true, sortable:true, min:180, label:t('col_project', 'Project'), value:(job) => clean(obj(job.project).title),
           render(job, { card }){ const { title, address } = obj(job.project), under = card ? [t('of_contract', '{collected} of {contract}', { collected:core.moneyShort(job.collected_cents, code(job)), contract:core.moneyShort(job.contract_cents, code(job)) })] : [clean(address).startsWith(clean(title)) ? clean(address).slice(clean(title).length).replace(/^[\s,]+/, '') : clean(address)]; return `${ui.name(title, esc(under.filter(Boolean).join(' \u00b7 ')))}${card ? track(job) : ''}`; } },
         { id:'start', label:t('col_schedule', 'Schedule'), sortable:true, min:132, value:(job) => clean(obj(job.window).start), render:(job) => { const { start, end } = obj(job.window); return start ? esc([dateNear(start), end && end !== start ? dateNear(end) : ''].filter(Boolean).join(' \u2013 ')) : `<span class="fms-muted">${esc(t('not_scheduled', 'Not scheduled'))}</span>`; } },
-        ...(place.status === 'all' ? [{ id:'state', label:t('col_state', 'Status'), min:100, value:(job) => clean(job.state), render:(job) => ui.status(job.state === 'open' ? { tone:'info', label:t('jobs_open', 'Open') } : { tone:'ok', label:t('jobs_finished', 'Finished') }) }] : []),
+        ...(!obj(view().filters).state ? [{ id:'state', label:t('col_state', 'Status'), min:100, value:(job) => clean(job.state), render:(job) => ui.status(job.state === 'open' ? { tone:'info', label:t('jobs_open', 'Open') } : { tone:'ok', label:t('jobs_finished', 'Finished') }) }] : []),
         figure('contract', 'contract_cents', t('col_contract', 'Contract')),
         figure('collected', 'collected_cents', t('col_collected', 'Collected'), { min:124, render:(job) => `<span class="fmf-collected">${esc(num(job.collected_cents) ? said(job.collected_cents, code(job)) : '\u2013')}${track(job)}</span>` }),
         figure('owed', 'owed_cents', t('col_owed', 'Owed')),
@@ -59,7 +61,7 @@
     function drawTools(){
       const period = arr(core.periods).find(([id]) => id === place.period);
       tools.classList.toggle('searching', searching);
-      ui.patch(tools, `${ui.segments(STATUS.map(([id, word]) => ({ id, label:word() })), place.status, { attr:'data-status', label:t('col_state', 'Status') })}<span class="fms-gap"></span>
+      ui.patch(tools, `${data.loading('views') ? '' : core.choiceStrip(choices(), view(), () => 0, { few:true })}<span class="fms-gap"></span>
         <div class="fmf-find${searching ? ' open' : ''}">${ui.search({ value:place.q, label:t('search', 'Search') })}${ui.iconButton({ label:t('search', 'Search'), icon:'fa-magnifying-glass', attrs:'data-find' })}</div>
         ${ui.iconButton({ label:place.period && period ? period[1]() : t('period', 'Period'), icon:'fa-calendar', attrs:'data-period aria-haspopup="menu"', pressed:!!place.period })}`);
     }
@@ -71,8 +73,8 @@
       ask();
       const answer = data.get(asked), error = data.error(asked);
       if (error && !answer) { grid?.destroy(); grid = null; rowsHost.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true }); return; }
-      const same = keptFor === `${place.status}|${place.period}`;
-      if (answer) { kept = answer; keptFor = `${place.status}|${place.period}`; }
+      const same = keptFor === `${view().id}|${place.period}`;
+      if (answer) { kept = answer; keptFor = `${view().id}|${place.period}`; }
       show(answer || same ? arr(kept?.items) : [], !answer && !(kept && same));
       ctx.changed();
     }
@@ -82,16 +84,18 @@
       const next = {
         label:t('jobs', 'Jobs'), rows, loading, presorted:true, cardWidth:560, columns:core.columnsFor(columns(), view()), rowId:(job) => clean(obj(job.project).id), rowLabel:(job) => clean(obj(job.project).title),
         sort:sortNow(), onSort(sort){ place.sort = sort; place.pages = 1; draw(); }, onOpen:(job) => void core.load('record.js').then(() => core.openProject(job.project.id)),
-        empty:{ icon:narrowed ? 'fa-magnifying-glass' : 'fa-house-chimney', title:narrowed ? t('nothing_found', 'Nothing found') : place.status === 'closed' ? t('no_finished_jobs', 'No finished jobs') : t('no_jobs', 'No jobs yet') }
+        empty:{ icon:narrowed ? 'fa-magnifying-glass' : 'fa-house-chimney', title:narrowed ? t('nothing_found', 'Nothing found') : view().id !== choices()[0].id ? t('no_finished_jobs', 'No finished jobs') : t('no_jobs', 'No jobs yet') }
       };
       if (grid) grid.update(next); else grid = window.FirstMateDataGrid.create(rowsHost, next);
     }
 
-    function choose(id){ if (id === place.status) return; place.status = id; place.pages = 1; if (ctx.routed) ctx.go({ list:id === 'open' ? '' : id }); draw(); rowsHost.scrollTop = 0; }
+    function choose(id){ if (id === view().id) return; place.list = id === choices()[0].id ? '' : id; place.sort = null; place.pages = 1; if (ctx.routed) ctx.go({ list:place.list }); draw(); rowsHost.scrollTop = 0; }
     const periods = () => core.load('list.js');
     function onClick(event){
-      const at = event.target, status = at.closest('[data-status]'), period = at.closest('[data-period]');
-      if (status) { choose(status.dataset.status); return; }
+      const at = event.target, status = at.closest('[data-choice]'), period = at.closest('[data-period]');
+      const menu = at.closest('[data-choice-menu]');
+      if (menu) { ui.menu(menu, { items:choices().map((one) => ({ label:clean(one.title), icon:clean(one.icon), chosen:one.id === view().id, onSelect:() => choose(one.id) })) }); return; }
+      if (status) { choose(status.dataset.choice); return; }
       if (period) { void periods().then(() => { if (!dead) ui.menu(period, { align:'end', items:core.periods.map(([id, word]) => ({ label:word(), chosen:id === place.period, onSelect(){ place.period = id; place.pages = 1; draw(); } })) }); }); return; }
       if (at.closest('[data-find]')) { searching = true; drawTools(); tools.querySelector('[data-search]').focus(); return; }
       if (at.closest('[data-act="retry"]')) { rowsHost.replaceChildren(); void data.reload(['views', asked]); }
@@ -103,8 +107,8 @@
     }
     function onFocusOut(event){ if (event.target.matches?.('[data-search]') && !clean(event.target.value)) { searching = false; drawTools(); } }
     function onKey(event){
-      const next = event.target.closest?.('[data-status]') && { ArrowRight:1, ArrowLeft:-1 }[event.key];
-      if (next) { event.preventDefault(); const at = STATUS.findIndex(([id]) => id === place.status); choose(STATUS[(at + next + STATUS.length) % STATUS.length][0]); tools.querySelector(`[data-status="${place.status}"]`)?.focus(); return; }
+      const next = event.target.closest?.('[data-choice]') && { ArrowRight:1, ArrowLeft:-1 }[event.key];
+      if (next) { event.preventDefault(); const all = choices(), at = all.findIndex((one) => one.id === view().id); choose(all[(at + next + all.length) % all.length].id); tools.querySelector(`[data-choice="${view().id}"]`)?.focus(); return; }
       if (event.key === 'Escape' && event.target.matches?.('[data-search]')) { event.preventDefault(); event.stopPropagation(); event.target.value = ''; clearTimeout(typing); place.q = ''; event.target.blur(); draw(); }
     }
     // Near the end the next page is read, one at a time.
@@ -114,11 +118,11 @@
     if (place.period && !core.periodDays) void periods().then(draw);
     draw();
     return {
-      show(target){ if (target && 'list' in target && statusOf(clean(target.list)) !== place.status) { place.status = statusOf(clean(target.list)); place.pages = 1; draw(); } },
+      show(target){ if (target && 'list' in target && clean(target.list) !== place.list) { place.list = clean(target.list); place.sort = null; place.pages = 1; draw(); } },
       setActive:(value) => watch.pause(!value),
       refresh:() => data.reload(),
-      serialize:() => ({ list:place.status, q:place.q, period:place.period }),
-      context:() => ({ view:'jobs', list:place.status, count:num(kept?.count), totals:obj(kept?.totals), search:place.q, period:place.period, sort:sortNow(), suggest:kept && !num(kept.count) && !place.q ? 'empty' : 'jobs' }),
+      serialize:() => ({ list:place.list, q:place.q, period:place.period }),
+      context:() => ({ view:'jobs', list:view().id, count:num(kept?.count), totals:obj(kept?.totals), search:place.q, period:place.period, sort:sortNow(), suggest:kept && !num(kept.count) && !place.q ? 'empty' : 'jobs' }),
       /** The question on screen, for Export. */
       question:filters,
       destroy(){ dead = true; clearTimeout(typing); watch.stop(); grid?.destroy(); host.removeEventListener('click', onClick); host.removeEventListener('input', onInput); host.removeEventListener('focusout', onFocusOut); host.removeEventListener('keydown', onKey); }

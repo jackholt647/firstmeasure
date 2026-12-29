@@ -46,6 +46,7 @@ export function fixtures(){
   const column = (id, priority) => ({ id, priority }), all = (more = []) => [column('name', 0), column('project', 2), ...more, column('state', 1), column('files', 8), column('quickbooks', 7), column('amount', 0)];
   const view = (collection, id, title, order, filters, columns, more = {}) => ({ id:`${collection}.${id}`, data:{ title, collection, filters, columns, sort:{ id:'date', dir:'desc' }, order, used:'', group:'', action:'', ...more } });
   const open = { columns:[column('name', 0), column('project', 2), column('due', 1), column('state', 1), column('quickbooks', 7), column('open', 0)] };
+  const jobColumns = [column('name', 0), column('start', 7), column('state', 3), column('contract', 3), column('collected', 2), column('owed', 1), column('cost', 4), column('profit', 0), column('margin', 2)];
   const views = [
     view('finance.in', 'open', 'Open', 10, { direction:'in', types:'invoice', states:'due,partial,overdue' }, open.columns, { sort:{ id:'due', dir:'asc' } }),
     view('finance.in', 'overdue', 'Overdue', 20, { direction:'in', types:'invoice', states:'overdue' }, open.columns, { sort:{ id:'due', dir:'asc' }, action:'remind_all' }),
@@ -58,11 +59,15 @@ export function fixtures(){
     view('finance.out', 'receipts', 'Receipts', 20, { types:'receipt', states:'reading,review' }, all([column('date', 3)]), { used:'receipts' }),
     view('finance.out', 'expenses', 'Expenses', 30, { types:'expense' }, all([column('date', 3), column('category', 5)]), { group:'month' }),
     view('finance.out', 'all', 'All', 90, { direction:'out' }, all([column('date', 3), column('category', 5)]), { group:'month' }),
+    view('finance.jobs', 'open', 'Open', 10, { state:'open' }, jobColumns, { sort:{ id:'profit', dir:'desc' } }),
+    view('finance.jobs', 'closed', 'Finished', 20, { state:'closed' }, jobColumns, { sort:{ id:'profit', dir:'desc' } }),
+    view('finance.jobs', 'loss', 'Losing money', 30, { result:'loss' }, jobColumns, { sort:{ id:'profit', dir:'asc' } }),
+    view('finance.jobs', 'all', 'All', 90, {}, jobColumns, { sort:{ id:'start', dir:'desc' } }),
     view('finance.project', 'all', 'All', 10, {}, all([column('date', 3)])),
     view('finance.project', 'in', 'In', 20, { direction:'in' }, all([column('date', 3), column('due', 4)])),
     view('finance.project', 'out', 'Out', 30, { direction:'out' }, all([column('date', 3), column('category', 4)]))
   ];
-  const company = { owed_cents:1820000, overdue_cents:1502000, to_pay_cents:698200, to_pay_overdue_cents:486200, cash_cents:2451900, cash_projected_cents:3870000, cash_projected_on:day(30), profit_cents:1945000, collected_cents:970000, spent_cents:722890 };
+  const company = { owed_cents:1820000, overdue_cents:1502000, to_pay_cents:698200, to_pay_overdue_cents:486200, cash_cents:2451900, cash_projected_cents:3870000, cash_projected_on:day(30), open_jobs_profit_cents:1945000, open_jobs_without_costs:1, collected_cents:970000, spent_cents:722890 };
   const projectFigures = { contract_cents:2684000, collected_cents:250000, owed_cents:842000, overdue_cents:842000, invoiced_cents:1092000, to_invoice_cents:1592000, retained_cents:0, credited_cents:0, cost_cents:1648000, cost_to_date_cents:504650, profit_cents:1036000, profit_to_date_cents:-254650, margin:0.386, next_due:{ record_id:'scheduled:sch_maple_2', title:'Work start', due_date:day(4), amount_cents:842000 },
     costs:[{ key:'materials', label:'Materials', planned_cents:912000, actual_cents:486200 }, { key:'labor', label:'Labor', planned_cents:640000, actual_cents:0 }, { key:'commission', label:'Commission', planned_cents:78000, actual_cents:0 }, { key:'other', label:'Other', planned_cents:18000, actual_cents:18450 }] };
   const used = { payouts:true, disputes:true, bills:true, receipts:true, recurring:false, retainage:false, credits:true, quickbooks:true, autopay:true, tax:false, payments_ready:true };
@@ -118,7 +123,7 @@ export function answerRead(data, path, query){
   if (path === 'attention') { const items = data.attention.filter((item) => !query.project_id || item.project?.id === query.project_id), counts = {}; for (const item of items) counts[item.kind] = (counts[item.kind] || 0) + 1; return { ok:true, total:items.length, counts, items, unavailable:[] }; }
   if (path === 'jobs') {
     const words = String(query.q || '').toLowerCase(), of = (job) => (query.sort === 'name' ? job.project.title : query.sort === 'margin' ? job.margin : query.sort === 'start' ? job.window.start : job[`${query.sort || 'profit'}_cents`]);
-    const found = data.jobs.filter((job) => (!query.state || job.state === query.state) && (!words || JSON.stringify(job.project).toLowerCase().includes(words)) && (!query.from || job.window.end >= query.from) && (!query.through || job.window.start <= query.through));
+    const found = data.jobs.filter((job) => (!query.state || job.state === query.state) && (query.result !== 'loss' || (job.profit_cents !== null && job.profit_cents < 0)) && (!words || JSON.stringify(job.project).toLowerCase().includes(words)) && (!query.from || job.window.end >= query.from) && (!query.through || job.window.start <= query.through));
     // What is not known is last, whichever way it is sorted.
     found.sort((a, b) => { const left = of(a), right = of(b); if (left === null || right === null) return (left === null) - (right === null); return (left < right ? -1 : left > right ? 1 : 0) * (query.dir === 'asc' ? 1 : -1); });
     const at = Number(query.cursor || 0), limit = Number(query.limit || 100), sum = (key) => found.reduce((total, job) => total + (job[key] || 0), 0);
