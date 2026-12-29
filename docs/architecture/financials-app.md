@@ -57,7 +57,8 @@ Everything money does is a **record**, one shape, from one read (`financials/rec
 A type's `can` words are the actions of the same name (`record.<action>` below). The words `open`, `money in`, `owed`
 mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
 
-`next` is what a row and "Due next" offer as their button: a draft is sent, an invoice due today or late reminded, a
+`next` is what a row and "Due next" offer as their button: a draft is sent, an invoice due today or late reminded (not again
+on the day of a reminder: `reminded_on`, a bell beside the state), a
 receipt read and not accepted reviewed. A paid invoice still has `send` in `can` and no `next`. Only a check or bank
 transfer recorded by hand is marked cleared, and undone (`unclear`), or sent back by its bank (`bounce`: `payments/:id/void`
 with the reason `returned`, so what it paid is owed again and its history says so). What the processor charged it also clears and refunds.
@@ -70,7 +71,8 @@ published action, and the assistant shows the receipt instead.
 
 **Reads** (all `/v1/financials/organizations/:orgId/…`, access `view_financials`; branch scope applied on the server):
 
-- `GET records?project_id&direction&types&states&party&category&from&through&date_field=date|due&q&sort=date|due|amount|open|name&dir&limit&cursor&branch_id&format=csv`
+- `GET records?project_id&direction&types&states&stage&party&category&from&through&date_field=date|due&q&sort=date|due|amount|open|name&dir&limit&cursor&branch_id&format=csv`
+  (`stage=to_invoice`: scheduled amounts that can be billed now and invoices not sent yet, one list of what to invoice)
   → `{ records, next_cursor, count, totals: { amount_cents, open_cents }, counts: { <state or type>: n } }`
 - `GET records/:id` → `{ record, lines, allocations, history, files, links }`. What it is made of is
   `lines` `{ id, label, note, quantity, unit_cents, amount_cents, kind }`; `allocations` what paid it or what it paid,
@@ -85,7 +87,7 @@ published action, and the assistant shows the receipt instead.
   expenses are behind a cost, `record_id` which when it is one.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
   kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
-  `invoice_draft` `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+  `invoice_draft` (a draft from an earlier day that no loan already asks for) `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin, unpriced }], next_cursor, count, totals }`
 - `POST payments/:paymentId/move` `{ project_id }` (`manage_project_billing` on both projects; published as `payments.payment.move`).
 - `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_on, opening_cents, balance_today_cents,

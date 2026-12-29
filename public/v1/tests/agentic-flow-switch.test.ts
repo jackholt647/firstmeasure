@@ -115,7 +115,7 @@ test("Generate Invoice opening (GP-531): the project's account, and the payments
     ]
   };
   const resolved = { scope: { project: { title: "12 Oak St" }, customer: { name: "Jane Doe" }, params: { account } } };
-  assert.equal(projectLine(resolved), "Let's generate an invoice for 12 Oak St (Jane Doe). The agreement is $12,000.00: $3,000.00 paid so far and $9,000.00 still owed. Next up is the progress payment, $4,000.00 (due on completion).");
+  assert.equal(projectLine(resolved), "Let's generate an invoice for 12 Oak St (Jane Doe). The agreement is $12,000.00: $3,000.00 paid so far and $9,000.00 still owed. Next up: Progress payment, $4,000.00 (due on completion).");
   // A paid payment is not offered; the replies say what each would bill.
   assert.deepEqual(billChoices({ account }).map((choice) => choice.reply), ["Progress payment ($4,000.00)", "Final payment ($5,000.00)", "Remaining balance ($9,000.00)"]);
   assert.equal(accountSummary(resolved).owed, "$9,000.00");
