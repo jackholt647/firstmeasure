@@ -82,3 +82,18 @@ test("nothing waits in an organization with no money", async () => {
   const { total, items, counts } = await reads.readAttentionList({ ...money.reader, orgId: "org_fin_empty" } as never, { today });
   assert.deepEqual([total, items, counts], [0, [], {}]);
 });
+
+test("a loan that came through asks for the money, a notice taken back asks somebody to check, and it is never money received", async () => {
+  const say = (data: Record<string, unknown>) => storage.upsertDocument(org, "financing_applications", { id: "financing_maple", data });
+  const loans = async () => (await waiting({ project_id: "fin_maple" })).items.filter((item) => item.kind.startsWith("financing")).map((item) => [item.kind, item.record_id, item.act]);
+  const before = (await reads.readSummary(money.owner, { today, project_id: "fin_maple" })).figures;
+  assert.deepEqual(await loans(), [], "applied is nobody's to do");
+  await say({ state: "funded", funded_at: "2026-07-14T15:00:00.000Z", funded_by: "lender" });
+  assert.deepEqual(await loans(), [["financing_funded", "invoice:inv_1002", "send"]]);
+  assert.deepEqual((await reads.readSummary(money.owner, { today, project_id: "fin_maple" })).figures, before, "no figure moves");
+  await say({ state: "check" });
+  assert.deepEqual(await loans(), [["financing_check", "financing:financing_maple", "view"]]);
+  await say({ state: "closed" });
+  assert.deepEqual(await loans(), []);
+  await say({ state: "applied", funded_at: "", funded_by: "" });
+});

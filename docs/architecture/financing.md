@@ -54,6 +54,25 @@ decided by a configuration id.
 - **Offers are data.** A new provider, a changed disclosure or a new link is a
   library edit on dev, not code.
 
+## Funding
+
+A loan is paid to the homeowner, never to the company. What a company learns is a **financing record**
+(`financing/records.ts`, collection `financing_applications`): one per project and offer, opened to applied to funded.
+
+- **No record without a yes.** The homeowner ticks "Tell {company} when my loan is funded" on the financing page. Without
+  it the click carries only the organization (`anonymousClickId`), and nothing about them is kept.
+- **What is kept:** how far it got, when, and who said so (`lender`, `homeowner`, `company`). Never a rate, a refusal or
+  what the lender approved.
+- **The click id** is the only thing of ours a lender gets: letters and digits naming the organization and the record. It
+  opens nothing; a notice that names one is believed because of how it arrived, not because of the id.
+- **Every change goes through `changeFinancing`**, which says whether it changed anything. The same notice twice changes
+  nothing, a late "applied" never moves a funded record back, and only the lender's own funded notice can be reversed;
+  the record is then `check` and somebody asks the homeowner. Whoever tells people does it only when `changed`.
+- **Funded is not paid.** No figure, invoice or payment reads the record. Financials shows it as a row with no amount
+  (`financials/financing.ts` works out its state; `paid` is funded, paid for since and nothing left to pay), and Needs
+  attention points at the invoice to send or the amount to invoice.
+- An offer's `notices` name which of the network's events mean `applied` and `funded`; others are ignored.
+
 ## Not built yet
 
 - Funding notifications. Impact can post conversions (Got Rate, Funding Form

@@ -6,6 +6,8 @@
  *   dispute            a card dispute that needs an answer
  *   payment_failed     a payment that failed or came back, of the last 30 days, while the customer still owes
  *   overdue            an invoice or an agreed payment past its day, unless the customer was reminded in the last three days
+ *   financing_check    the lender took back that a customer's loan was funded
+ *   financing_funded   a customer's loan was funded and the project is not paid: the invoice to send, or the amount to invoice
  *   production_hold    an invoice whose job waits until it is paid
  *   bill_due           a bill past due or due within a week
  *   reimbursement      someone asks to be paid back for a receipt (only for who decides that)
@@ -52,6 +54,11 @@ const toReview = async (rows: Row[], ctx: PlatformAuthContext) => {
 };
 /** Reminding the customer is what the item asks for; then it is their turn for a while. The invoice stays in Overdue. */
 const justReminded = ({ item: invoice, money }: Row, today: string) => { const on = dayIn(invoice.reminded_at, money.timeZone); return !!on && on > addDays(today, -REMINDED_DAYS); };
+/** What to ask a customer for whose loan came through: the oldest open invoice, or the next amount nobody has invoiced. */
+const toCollect = (rows: Row[], projectId: string) => {
+  const owed = rows.filter(({ record }) => record.project?.id === projectId && record.open_cents > 0), first = (type: string) => owed.filter(({ record }) => record.type === type).sort((a, b) => (a.record.due_date || "9999").localeCompare(b.record.due_date || "9999"))[0];
+  return first("invoice") || first("scheduled");
+};
 const allowed = (row: Row, act: RecordAction) => row.record.can.includes(act) ? act : "view" as const;
 
 type Reader = (rows: Row[], monies: ProjectMoney[], ctx: PlatformAuthContext, today: string) => AttentionItem[] | Promise<AttentionItem[]>;
@@ -60,6 +67,11 @@ const READERS: Record<AttentionKind, Reader> = {
   payment_failed: (rows, _monies, _ctx, today) => rows.filter(({ record, money }) => record.type === "payment" && record.state === "failed" && record.date >= addDays(today, -FAILED_DAYS) && (!money.project || projectFigures(money, today).owed_cents > 0))
     .map((row) => item("payment_failed", row, "view", { reason: row.record.memo })),
   overdue: (rows, _monies, _ctx, today) => rows.filter((row) => row.record.direction === "in" && row.record.state === "overdue" && !justReminded(row, today)).map((row) => item("overdue", row, row.record.type === "invoice" ? "remind" : allowed(row, "invoice"))),
+  financing_check: (rows) => rows.filter(({ record }) => record.type === "financing" && record.state === "check").map((row) => item("financing_check", row, "view")),
+  financing_funded: (rows) => rows.filter(({ record }) => record.type === "financing" && record.state === "funded").map((row) => {
+    const owed = toCollect(rows, row.record.project?.id || "");
+    return item("financing_funded", row, owed ? allowed(owed, owed.record.type === "invoice" ? "send" : "invoice") : "view", owed ? { record_id: owed.record.id, amount_cents: owed.record.open_cents, number: owed.record.number } : {});
+  }),
   production_hold: (rows) => rows.filter(({ record, item: invoice }) => record.type === "invoice" && record.open_cents > 0 && object(invoice.production_hold).enabled === true).map((row) => item("production_hold", row, allowed(row, "record_payment"), { reason: text(object(row.item.production_hold).note) })),
   bill_due: (rows, _monies, _ctx, today) => rows.filter(({ record }) => record.type === "bill" && record.open_cents > 0 && !!record.due_date && record.due_date <= addDays(today, BILL_DAYS)).map((row) => item("bill_due", row, "pay")),
   ready_to_invoice: (rows) => rows.filter(({ record }) => record.type === "scheduled" && record.state === "ready").map((row) => item("ready_to_invoice", row, allowed(row, "invoice"))),

@@ -35,6 +35,8 @@ export type ProjectMoney = {
   schedules: JsonObject[]; obligations: JsonObject[]; payments: JsonObject[]; allocations: JsonObject[]; payables: JsonObject[]; disbursements: JsonObject[];
   invoices: JsonObject[]; credits: JsonObject[]; disputes: JsonObject[]; expenses: JsonObject[]; overrides: JsonObject[]; receipts: JsonObject[];
   lists: JsonObject[]; orders: JsonObject[]; payouts: JsonObject[];
+  /** What homeowners said the company may know of their loans (financing/records.ts). Never money received. */
+  financing: JsonObject[];
   payroll: PayrollCost[];
   categories: ExpenseCategory[];
   timeZone: string;
@@ -45,7 +47,7 @@ type Part = Exclude<keyof ProjectMoney, "project" | "payroll" | "categories" | "
 const PROJECT_PARTS = {
   payment_schedules: "schedules", payment_obligations: "obligations", payment_transactions: "payments", payment_allocations: "allocations", payment_payables: "payables",
   payment_disbursements: "disbursements", payment_invoices: "invoices", payment_credits: "credits", payment_disputes: "disputes", payment_expense_items: "expenses",
-  payment_expense_overrides: "overrides", payment_receipts: "receipts", material_lists: "lists", material_orders: "orders"
+  payment_expense_overrides: "overrides", payment_receipts: "receipts", material_lists: "lists", material_orders: "orders", financing_applications: "financing"
 } as const satisfies Partial<Record<PlatformCollection, Part>>;
 const PARTS: Record<string, Part> = { ...PROJECT_PARTS, payment_payouts: "payouts" };
 const PROJECT_COLLECTIONS = Object.keys(PROJECT_PARTS) as PlatformCollection[];

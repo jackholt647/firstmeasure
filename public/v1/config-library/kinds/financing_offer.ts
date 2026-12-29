@@ -10,12 +10,16 @@ import type { LibraryKind } from "../contracts.js";
  *   `headline`, `body`        copy from the provider's copy bank, never our own claims.
  *   `disclosure`              the provider's required disclosure, shown on the page under the offer.
  *   `placement_disclosure`    the short line printed next to every placement (QR code, button, email).
- * `tracking_url` is the affiliate link. `tracking_params` adds query parameters filled from the click: `org` (the
- * company's organization id), `placement` (portal, document_print, document_digital, email) or `project` (the project
+ * `tracking_url` is the affiliate link. `tracking_params` adds query parameters filled from the click: `click` (an id of
+ * letters and digits that the lender's notices name, financing/records.ts; the one to use), `org` (the company's
+ * organization id), `placement` (portal, document_print, document_digital, email) or `project` (the project
  * id, only when the link carried a valid signed reference). Nothing about the homeowner is ever sent.
  */
 export const FINANCING_OFFER = "financing_offer";
-export const FINANCING_TRACKING_VALUES = ["org", "placement", "project"] as const;
+export const FINANCING_TRACKING_VALUES = ["click", "org", "placement", "project"] as const;
+/** What a lender tells us about someone who agreed to it, in order. Anything else it reports (a rate, a refusal) is not kept. */
+export const FINANCING_STEPS = ["applied", "funded"] as const;
+export type FinancingStep = typeof FINANCING_STEPS[number];
 /** The kinds of financing a Financing block can link straight to (its `offer` setting). */
 export const FINANCING_OFFER_TYPES = ["personal_loan", "home_equity_line"] as const;
 
@@ -41,6 +45,11 @@ const schema = z.object({
   cta: line(60),
   tracking_url: z.string().trim().url().max(500).refine((value) => /^https:\/\//i.test(value), "The link must be https."),
   tracking_params: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.enum(FINANCING_TRACKING_VALUES)).default({}),
+  /**
+   * Which of the lender's notices mean what: the event's name at the network to a step ("Funded Loan": "funded"). An
+   * event not named here is ignored.
+   */
+  notices: z.record(line(80), z.enum(FINANCING_STEPS)).default({}),
   disclosure: line(1200),
   placement_disclosure: line(400),
   /** The provider's mark colour on the page. */

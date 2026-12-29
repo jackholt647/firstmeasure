@@ -26,7 +26,7 @@ test("every type and state is there, and its state is worked out", () => {
   const states = new Set(everything.map((record) => `${record.type}.${record.state}`));
   const expected = {
     invoice: ["draft", "due", "partial", "overdue", "paid", "void"], scheduled: ["upcoming", "ready", "overdue"], payment: ["pending", "received", "cleared", "refunded", "part_refunded", "failed", "void"], refund: ["pending", "done", "failed"],
-    credit: ["open", "applied", "void"], payout: ["on_the_way", "arrived", "failed"], dispute: ["needs_response", "open", "won", "lost"], bill: ["open", "partial", "overdue", "paid", "void"], expense: ["planned", "paid", "void"], receipt: ["reading", "review", "applied", "void"]
+    credit: ["open", "applied", "void"], payout: ["on_the_way", "arrived", "failed"], dispute: ["needs_response", "open", "won", "lost"], bill: ["open", "partial", "overdue", "paid", "void"], expense: ["planned", "paid", "void"], receipt: ["reading", "review", "applied", "void"], financing: ["submitted"]
   };
   assert.deepEqual([...states].sort(), Object.entries(expected).flatMap(([type, words]) => words.map((word) => `${type}.${word}`)).sort());
   assert.ok(!everything.some((record) => record.id === "scheduled:ob_replaced"), "an amount of a schedule that was replaced");

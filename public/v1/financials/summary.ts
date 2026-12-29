@@ -23,7 +23,8 @@ export async function readUsed(orgId: string, monies: ProjectMoney[], today: str
     receipts: some((money) => money.receipts.some((receipt) => text(receipt.status) !== "void")), scheduled: some((money) => receivables(money, today).scheduled.length > 0),
     recurring: some((money) => money.obligations.some((amount) => text(amount.due_rule) === "recurring")), retainage: some((money) => money.invoices.some((invoice) => cents(invoice.retained_cents) > 0) || (money.project?.retainage_percent || 0) > 0),
     credits: some((money) => money.credits.some((credit) => text(credit.status) !== "void")), quickbooks, autopay: autopay.some((record) => { const data = object(record.data); return text(data.status) !== "paused" && (!projectId || text(data.project_id) === projectId); }),
-    tax: (tax.sales_tax_enabled && tax.default_sales_tax_percent > 0) || some((money) => money.invoices.some((invoice) => cents(invoice.tax_cents) > 0)), payments_ready: readiness?.ready === true
+    tax: (tax.sales_tax_enabled && tax.default_sales_tax_percent > 0) || some((money) => money.invoices.some((invoice) => cents(invoice.tax_cents) > 0)), payments_ready: readiness?.ready === true,
+    financing: some((money) => money.financing.length > 0)
   };
 }
 

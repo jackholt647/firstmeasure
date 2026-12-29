@@ -21,7 +21,8 @@ export type RecordDetail = { record: FinanceRecord; lines: RecordLine[]; allocat
 
 const COLLECTIONS: Record<RecordType, PlatformCollection[]> = {
   invoice: ["payment_invoices"], scheduled: ["payment_obligations"], payment: ["payment_transactions"], refund: ["payment_transactions"], credit: ["payment_credits"], payout: ["payment_payouts"],
-  dispute: ["payment_disputes"], bill: ["payment_payables"], expense: ["payment_expense_items", "payment_disbursements"], receipt: ["payment_receipts"]
+  dispute: ["payment_disputes"], bill: ["payment_payables"], expense: ["payment_expense_items", "payment_disbursements"], receipt: ["payment_receipts"],
+  financing: ["financing_applications"]
 };
 const missing = () => notFound("record_not_found", "This record was not found.");
 
