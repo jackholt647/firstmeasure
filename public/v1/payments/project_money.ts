@@ -1,6 +1,7 @@
-import { conflict } from "../platform/errors.js";
+import { badRequest, conflict } from "../platform/errors.js";
 import { isRevisionConflict, withProjectDocumentLock } from "../platform/project_document_mutation.js";
 import { readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { organizationToday } from "../platform/timezone.js";
 import { PAYMENT_OBLIGATION_COLLECTION, saveObligation } from "./storage.js";
 
 /** What credits.ts, retainage.ts and bills.ts share: small readers, one change at a time per project, and safe edits of an amount owed. */
@@ -57,4 +58,9 @@ export async function changeObligation(orgId: string, obligationId: string, chan
     catch (error) { if (!isRevisionConflict(error)) throw error; }
   }
   throw conflict("payment_obligation_changed", "This payment changed while it was being saved. Try again.");
+}
+
+/** Money already received has a day that has come. */
+export async function assertDayCame(orgId: string, value: unknown, what = "payment") {
+  if (day(value) > await organizationToday(orgId)) throw badRequest("date_in_future", `The ${what} date has not come yet.`);
 }

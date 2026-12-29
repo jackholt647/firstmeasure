@@ -46,7 +46,8 @@ export async function salesTaxReport(orgId: string, period: { from?: string; thr
       invoice_id: charge.id, invoice_number: charge.label, project_id: charge.project_id, customer_name: text(object(invoice.customer).name), date: charge.date, tax_percent: percent,
       sales_cents: inPeriod && !release ? cents(invoice.subtotal_cents) : 0, taxable_cents: inPeriod ? taxableCents(invoice) : 0, tax_cents: inPeriod ? cents(invoice.tax_cents) : 0, ...settled
     };
-    invoices.push(row);
+    // An earlier invoice without tax that was paid in these days counts as received, and has no line of its own to show.
+    if (inPeriod || row.received_tax_cents || row.credited_tax_cents) invoices.push(row);
     const rate = rates.get(percent) || { tax_percent: percent, invoice_count: 0, sales_cents: 0, taxable_cents: 0, tax_cents: 0, credited_tax_cents: 0, net_tax_cents: 0, received_cents: 0, received_tax_cents: 0 };
     rate.invoice_count += inPeriod ? 1 : 0;
     for (const key of ["sales_cents", "taxable_cents", "tax_cents", "credited_tax_cents", "received_cents", "received_tax_cents"] as const) rate[key] += row[key];

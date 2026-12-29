@@ -142,6 +142,7 @@ import {
 } from "./reconciliation.js";
 import { registerPaymentsAdminApi } from "./admin_api.js";
 import { applyPayment, applyPaymentSchema } from "./corrections.js";
+import { assertDayCame } from "./project_money.js";
 import { registerReceivablesApi } from "./receivables_api.js";
 import { registerBillsApi } from "./bills_api.js";
 import { registerMoneyOnboardingAttentionSource } from "./onboarding_attention.js";
@@ -777,6 +778,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
       reply.code(201);
       return { ok: true, ...result };
     }
+    await assertDayCame(orgId, body.received_at);
     if (asObject(body.method).recorded === true) await assertRecordedDetails(orgId, body, cleanText(body.branch_id || ctx.branchId) || "default");
     const result = await createPayment(orgId, body, ctx);
     reply.code(201);

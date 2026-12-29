@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { requirePlatformAuth } from "../platform/auth.js";
 import { branchScope, canManageBranches } from "../workforce/branch-scope.js";
 import { applyCredit, createCredit, listCredits, readCredit, voidCredit } from "./credits.js";
-import { readScheduled, updateInvoice, updateInvoiceSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
+import { readScheduled, updateInvoice, updateInvoiceSchema, updatePayment, updatePaymentSchema, updateScheduled, updateScheduledSchema, voidRecordedPayment } from "./corrections.js";
 import { reschedule, rescheduleSchema } from "./reschedule.js";
 import { readInvoice } from "./invoices.js";
 import { text } from "./project_money.js";
@@ -69,6 +69,11 @@ export function registerReceivablesApi(app: FastifyInstance, publicBaseUrl: (req
     const ctx = await person(request, "manage_project_billing", true), projectId = routeParam(request, "projectId");
     await requireProject(ctx, projectId, "manage");
     return { ok: true, ...(await reschedule(ctx.orgId, projectId, rescheduleSchema.parse(request.body ?? {}), ctx)) };
+  });
+  app.patch(`${org}/payments/:paymentId`, async (request) => {
+    const ctx = await person(request, "manage_project_billing", true), paymentId = routeParam(request, "paymentId");
+    requireBranch(ctx, (await readPayment(ctx.orgId, paymentId)).branch_id, "manage");
+    return { ok: true, ...(await updatePayment(ctx.orgId, paymentId, updatePaymentSchema.parse(request.body ?? {}), ctx)) };
   });
   app.post(`${org}/payments/:paymentId/void`, async (request) => {
     const ctx = await person(request, "refund_payments", true), paymentId = routeParam(request, "paymentId");

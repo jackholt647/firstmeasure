@@ -23,4 +23,5 @@ Rules:
 - CSS uses page tokens only. App classes have the app's own prefix; `fms-` is changed here, never overridden in an app.
 - A screen fits its container, not the window: container queries `fms` (a screen), `fmsapp` (the app), `fmspanel` (a panel).
 - A background read never redraws: `ui.patch` and `grid.update` change what differs.
+- A row of buttons at the foot of a panel carries `data-fm-toast-above`: a toast (`platform-ui`) shows above it, never on it.
 - The app's `updated` event tells every open screen that something changed; the client that writes sends it.

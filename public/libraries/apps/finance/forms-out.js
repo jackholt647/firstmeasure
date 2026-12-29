@@ -48,7 +48,7 @@
         number:F.text({ label:t('col_number', 'Number'), value:clean(obj(saved).bill_number), max:80 }),
         project:F.project(ctx, { value:project, none:bill || !saved || !project.id ? '' : t('no_project', 'No project') }),
         costs:O.costs(ctx, { keys:saved ? keysOf(saved) : [], said:saved ? '' : clean(params.category), project:clean(ctx.projectId) || project.id, cents:saved ? num(saved.amount_cents) : null }),
-        date:F.date({ label:bill ? t('bill_date', 'Bill date') : t('col_date', 'Date'), value:clean(saved ? saved.bill_date || saved.expense_date || record.date : bill ? '' : core.today()) }),
+        date:F.date({ label:bill ? t('bill_date', 'Bill date') : t('col_date', 'Date'), value:clean(saved ? saved.bill_date || saved.expense_date || record.date : bill ? '' : core.today()), past:!bill }),
         method:F.method({ value:clean(saved ? saved.method : 'card').toLowerCase() }),
         memo:F.note({ value:clean(obj(saved).memo) }),
         files:F.files({ label:'', add:bill ? t('add_bill_file', 'Add the bill') : t('add_receipt_file', 'Add the receipt'), area:controls.panel.el })
@@ -97,7 +97,8 @@
     const forget = () => { while (read.length) void O.calls.discardReceipt(ctx, read.pop()).catch(() => {}); };
 
     if (!saved && arr(params.files).length) sheet.field('files').add(params.files);
-    if (!saved && !coarse()) sheet.focus('amount');
+    // The panel takes the focus once this has been put in it.
+    if (!saved && !coarse()) setTimeout(() => { if (!gone && !body.contains(document.activeElement)) sheet.focus('amount'); });
     return {
       async submit(){
         if (!sheet.check({ amount:t('need_amount', 'Enter the amount'), vendor:t('need_vendor', 'Enter who it is from'), ...(bill ? {} : { date:t('need_date', 'Enter the date') }) })) return false;
@@ -141,7 +142,7 @@
       const reference = () => { const label = body.querySelector('[data-f="reference"]>span'); label.textContent = sheet.get('method') === 'check' ? t('check_number', 'Check number') : t('reference', 'Reference'); };
       const sheet = F.sheet(body, {
         html:`<div class="fmi-about">${ui.mark('fa-file-lines')}<span><b>${esc(core.partyName(record) || core.recordTitle(record))}</b><small>${esc([core.recordTitle(record), clean(obj(record.project).title)].filter(Boolean).join(' \u00b7 '))}</small></span><b class="fms-num">${esc(money(owed, currency))}</b></div><div data-f="amount"></div><div data-f="method"></div><div class="fms-row"><div data-f="date"></div><div data-f="reference"></div></div>`,
-        fields:{ amount:F.amount({ cents:owed, currency }), method:F.method({ value:'check' }), date:F.date({ value:core.today() }), reference:F.text({ label:t('reference', 'Reference'), max:120 }) },
+        fields:{ amount:F.amount({ cents:owed, currency }), method:F.method({ value:'check' }), date:F.date({ value:core.today(), past:true }), reference:F.text({ label:t('reference', 'Reference'), max:120 }) },
         onChange(name){ if (name === 'amount') say(); if (name === 'method') reference(); }
       });
       say(); reference();
@@ -194,9 +195,9 @@
     function underOf(item){
       if (item.state === 'sending') return `<small>${esc(t('state_reading', 'Reading'))}</small>`;
       if (item.state === 'failed' || item.trouble) return `<small class="fms-neg">${esc(item.trouble)}</small>`;
-      const { own, lacks } = about(item), why = alone(item), twin = clean(item.receipt.duplicate_of_receipt_id);
+      const { own, lacks } = about(item), why = alone(item), twin = clean(item.receipt.duplicate_of_receipt_id), there = item.there;
       const names = own.keys.map((key) => O.costOptions(ctx, own.project).find((one) => one.key === key)?.label).filter(Boolean);
-      const flags = [why, twin ? t('twin', 'Same picture twice') : '', lacks.project ? t('no_project', 'No project') : ''].filter(Boolean);
+      const flags = [why, twin ? t('twin', 'Same picture twice') : there ? O.twinWords(there) : '', lacks.project ? t('no_project', 'No project') : ''].filter(Boolean);
       return `<small>${flags.map((text) => `<em>${esc(text)}</em>`).join('')}${esc([own.date ? dateNear(own.date) : '', ctx.projectId ? '' : projects.get(own.project) || '', ...names].filter(Boolean).join(' \u00b7 '))}</small>`;
     }
     function draw(){
@@ -224,7 +225,12 @@
         const item = items.find((one) => one.state === 'sending' && !one.going);
         if (!item) return;
         item.going = true; sending += 1;
-        O.calls.upload(ctx, item.file, item.id, clean(ctx.projectId)).then((receipt) => { item.receipt = receipt; item.state = 'ready'; item.on = !clean(receipt.duplicate_of_receipt_id) && !O.stopped(receipt); }, (error) => { item.state = 'failed'; item.trouble = clean(error?.message); })
+        O.calls.upload(ctx, item.file, item.id, clean(ctx.projectId)).then(async (receipt) => {
+          // Another picture of a cost that is entered already is said, and not ticked.
+          const said = O.receiptOf(receipt);
+          item.there = said.vendor && said.cents && !clean(receipt.duplicate_of_receipt_id) ? await O.twinOf(ctx, said.vendor, said.cents, (id) => id === `receipt:${receipt.id}`) : null;
+          item.receipt = receipt; item.state = 'ready'; item.on = !clean(receipt.duplicate_of_receipt_id) && !item.there && !O.stopped(receipt);
+        }, (error) => { item.state = 'failed'; item.trouble = clean(error?.message); })
           .finally(() => { item.going = false; sending -= 1; draw(); pump(); alright(); });
       }
     }
@@ -300,7 +306,7 @@
         const chosen = ticked();
         if (!chosen.length) return false;
         const gaps = chosen.map((item) => about(item)), given = common();
-        const lack = { ...(gaps.some((one) => one.lacks.project) && !given.project && !given.none ? { project:t('need_project', 'Choose the project') } : {}), ...(gaps.some((one) => one.lacks.costs) && !given.keys.length ? { costs:t('need_category', 'Choose what it was for') } : {}) };
+        const lack = { ...(gaps.some((one) => one.lacks.project) && !given.project && !given.none ? { project:t('need_project_or_none', 'Choose the project, or No project') } : {}), ...(gaps.some((one) => one.lacks.costs) && !given.keys.length ? { costs:t('need_category', 'Choose what it was for') } : {}) };
         if (Object.keys(lack).length) { for (const [name, text] of Object.entries(lack)) shared.error(name, text); shared.focus(Object.keys(lack)[0]); return false; }
         const queue = chosen.slice(), done = [];
         const one = async () => {

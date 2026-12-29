@@ -1,11 +1,11 @@
 {
   "kind": "document_template",
   "id": "tpl_payment_receipt_default",
-  "revision": 1,
-  "sha256": "df3341210d7532f7b94d55b171648d172393a612385b843d03dbabc343d2988d",
+  "revision": 3,
+  "sha256": "5d5976d9461d3200fedd8c6b0ee04105de221ea4a95c37b6e51390816dc1c087",
   "title": "Standard Payment Receipt",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-29T06:27:17.381Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Standard Payment Receipt",
     "document_type": "payment_receipt",
@@ -148,11 +148,119 @@
                     "media": null,
                     "fit": "contain",
                     "focal": {
-                      "x": 0.5,
+                      "x": 0,
                       "y": 0.5
                     },
                     "crop": null,
                     "alt": "Company logo"
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750r10",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-body-font)",
+                      "size_pt": 10.5,
+                      "color": "var(--fm-text)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": {
+                    "if": "!not_empty(org.logo_url) && not_empty(coalesce(org.name, ''))"
+                  },
+                  "visible": true,
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_gp750r11",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "",
+                            "bind": "coalesce(org.name, '')",
+                            "font": {
+                              "size_pt": 13,
+                              "weight": 800
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.4,
+                    "letter_spacing": 0
+                  },
+                  "anchor": "flow"
+                },
+                {
+                  "id": "nd_gp750r12",
+                  "type": "text",
+                  "name": "",
+                  "frame": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 0,
+                    "h": "auto",
+                    "rotation": 0,
+                    "z": 0,
+                    "layout": "flow",
+                    "constraints": {
+                      "h": "left",
+                      "v": "top"
+                    }
+                  },
+                  "style": {
+                    "font": {
+                      "family": "var(--fm-body-font)",
+                      "size_pt": 10.5,
+                      "color": "var(--fm-text)"
+                    }
+                  },
+                  "locks": {},
+                  "bind": {
+                    "if": "not_empty(coalesce(org.phone, '')) || not_empty(coalesce(org.email, ''))"
+                  },
+                  "visible": true,
+                  "props": {
+                    "blocks": [
+                      {
+                        "id": "blk_gp750r13",
+                        "type": "paragraph",
+                        "align": "left",
+                        "runs": [
+                          {
+                            "text": "",
+                            "bind": "concat(coalesce(org.phone, ''), not_empty(coalesce(org.phone, '')) && not_empty(coalesce(org.email, '')) ? ' · ' : '', coalesce(org.email, ''))",
+                            "font": {
+                              "size_pt": 8.5,
+                              "color": "var(--fm-color-muted)"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "valign": "top",
+                    "auto_fit": false,
+                    "line_height": 1.4,
+                    "letter_spacing": 0
                   },
                   "anchor": "flow"
                 },
@@ -344,8 +452,8 @@
                   "anchor": "flow"
                 },
                 {
-                  "id": "nd_e0ueqdkhku2bh",
-                  "type": "text",
+                  "id": "nd_gp750r14",
+                  "type": "frame",
                   "name": "",
                   "frame": {
                     "x": 0,
@@ -360,100 +468,318 @@
                       "v": "top"
                     }
                   },
-                  "style": {
-                    "font": {
-                      "family": "var(--fm-body-font)",
-                      "size_pt": 11,
-                      "weight": 700
-                    }
-                  },
+                  "style": {},
                   "locks": {},
                   "bind": null,
                   "visible": true,
                   "props": {
-                    "blocks": [
-                      {
-                        "id": "blk_e0ueq9714kobc",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
-                          {
-                            "text": "Received from\n",
-                            "font": {
-                              "size_pt": 8,
-                              "weight": 800,
-                              "color": "var(--fm-color-muted)"
-                            }
-                          },
-                          {
-                            "text": "",
-                            "bind": "coalesce(params.customer.name, customer.name, 'Customer')"
-                          }
-                        ]
-                      },
-                      {
-                        "id": "blk_e0ueq3rixhqbd",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
-                          {
-                            "text": "Project\n",
-                            "font": {
-                              "size_pt": 8,
-                              "weight": 800,
-                              "color": "var(--fm-color-muted)"
-                            }
-                          },
-                          {
-                            "text": "",
-                            "bind": "coalesce(params.project.title, project.title, params.project.address, project.address, '')"
-                          }
-                        ]
-                      },
-                      {
-                        "id": "blk_e0ueq9hbbbtbe",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
-                          {
-                            "text": "Payment date\n",
-                            "font": {
-                              "size_pt": 8,
-                              "weight": 800,
-                              "color": "var(--fm-color-muted)"
-                            }
-                          },
-                          {
-                            "text": "",
-                            "bind": "params.payment_date | date"
-                          }
-                        ]
-                      },
-                      {
-                        "id": "blk_e0ueqc5f4lobf",
-                        "type": "paragraph",
-                        "align": "left",
-                        "runs": [
-                          {
-                            "text": "Payment method\n",
-                            "font": {
-                              "size_pt": 8,
-                              "weight": 800,
-                              "color": "var(--fm-color-muted)"
-                            }
-                          },
-                          {
-                            "text": "",
-                            "bind": "coalesce(params.payment_method, 'Payment')"
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "row",
+                      "gap": 20,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        0
+                      ],
+                      "align": "start",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
                   },
+                  "children": [
+                    {
+                      "id": "nd_gp750r24",
+                      "type": "text",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 0,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        },
+                        "grow": 1
+                      },
+                      "style": {
+                        "font": {
+                          "family": "var(--fm-body-font)",
+                          "size_pt": 11,
+                          "weight": 700
+                        }
+                      },
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "blocks": [
+                          {
+                            "id": "blk_gp750r25",
+                            "type": "paragraph",
+                            "align": "left",
+                            "runs": [
+                              {
+                                "text": "Received from\n",
+                                "font": {
+                                  "size_pt": 8.5,
+                                  "weight": 800,
+                                  "color": "var(--fm-color-muted)",
+                                  "transform": "uppercase"
+                                }
+                              },
+                              {
+                                "text": "",
+                                "bind": "coalesce(params.customer.name, customer.name, 'Customer')"
+                              }
+                            ]
+                          }
+                        ],
+                        "valign": "top",
+                        "auto_fit": false,
+                        "line_height": 1.4,
+                        "letter_spacing": 0
+                      },
+                      "anchor": "flow"
+                    },
+                    {
+                      "id": "nd_gp750r26",
+                      "type": "text",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 0,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        },
+                        "grow": 1
+                      },
+                      "style": {
+                        "font": {
+                          "family": "var(--fm-body-font)",
+                          "size_pt": 11,
+                          "weight": 700
+                        }
+                      },
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "blocks": [
+                          {
+                            "id": "blk_gp750r27",
+                            "type": "paragraph",
+                            "align": "left",
+                            "runs": [
+                              {
+                                "text": "Project\n",
+                                "font": {
+                                  "size_pt": 8.5,
+                                  "weight": 800,
+                                  "color": "var(--fm-color-muted)",
+                                  "transform": "uppercase"
+                                }
+                              },
+                              {
+                                "text": "",
+                                "bind": "coalesce(params.project.title, project.title, params.project.address, project.address, '')"
+                              }
+                            ]
+                          }
+                        ],
+                        "valign": "top",
+                        "auto_fit": false,
+                        "line_height": 1.4,
+                        "letter_spacing": 0
+                      },
+                      "anchor": "flow"
+                    },
+                    {
+                      "id": "nd_gp750r28",
+                      "type": "text",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 86,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        }
+                      },
+                      "style": {
+                        "font": {
+                          "family": "var(--fm-body-font)",
+                          "size_pt": 11,
+                          "weight": 700
+                        }
+                      },
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "blocks": [
+                          {
+                            "id": "blk_gp750r29",
+                            "type": "paragraph",
+                            "align": "left",
+                            "runs": [
+                              {
+                                "text": "Date\n",
+                                "font": {
+                                  "size_pt": 8.5,
+                                  "weight": 800,
+                                  "color": "var(--fm-color-muted)",
+                                  "transform": "uppercase"
+                                }
+                              },
+                              {
+                                "text": "",
+                                "bind": "params.payment_date | date"
+                              }
+                            ]
+                          }
+                        ],
+                        "valign": "top",
+                        "auto_fit": false,
+                        "line_height": 1.4,
+                        "letter_spacing": 0
+                      },
+                      "anchor": "flow"
+                    },
+                    {
+                      "id": "nd_gp750r30",
+                      "type": "text",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 96,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        }
+                      },
+                      "style": {
+                        "font": {
+                          "family": "var(--fm-body-font)",
+                          "size_pt": 11,
+                          "weight": 700
+                        }
+                      },
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "blocks": [
+                          {
+                            "id": "blk_gp750r31",
+                            "type": "paragraph",
+                            "align": "left",
+                            "runs": [
+                              {
+                                "text": "Method\n",
+                                "font": {
+                                  "size_pt": 8.5,
+                                  "weight": 800,
+                                  "color": "var(--fm-color-muted)",
+                                  "transform": "uppercase"
+                                }
+                              },
+                              {
+                                "text": "",
+                                "bind": "coalesce(params.payment_method, 'Payment')"
+                              }
+                            ]
+                          }
+                        ],
+                        "valign": "top",
+                        "auto_fit": false,
+                        "line_height": 1.4,
+                        "letter_spacing": 0
+                      },
+                      "anchor": "flow"
+                    },
+                    {
+                      "id": "nd_gp750r32",
+                      "type": "text",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 96,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        }
+                      },
+                      "style": {
+                        "font": {
+                          "family": "var(--fm-body-font)",
+                          "size_pt": 11,
+                          "weight": 700
+                        }
+                      },
+                      "locks": {},
+                      "bind": {
+                        "if": "not_empty(coalesce(params.paid_for, ''))"
+                      },
+                      "visible": true,
+                      "props": {
+                        "blocks": [
+                          {
+                            "id": "blk_gp750r33",
+                            "type": "paragraph",
+                            "align": "left",
+                            "runs": [
+                              {
+                                "text": "Invoice\n",
+                                "font": {
+                                  "size_pt": 8.5,
+                                  "weight": 800,
+                                  "color": "var(--fm-color-muted)",
+                                  "transform": "uppercase"
+                                }
+                              },
+                              {
+                                "text": "",
+                                "bind": "coalesce(params.paid_for, '')"
+                              }
+                            ]
+                          }
+                        ],
+                        "valign": "top",
+                        "auto_fit": false,
+                        "line_height": 1.4,
+                        "letter_spacing": 0
+                      },
+                      "anchor": "flow"
+                    }
+                  ],
                   "anchor": "flow"
                 },
                 {
@@ -498,8 +824,8 @@
                   "anchor": "flow"
                 },
                 {
-                  "id": "nd_e0ueqz84i7fbl",
-                  "type": "text",
+                  "id": "nd_gp750r34",
+                  "type": "frame",
                   "name": "",
                   "frame": {
                     "x": 0,
@@ -515,59 +841,139 @@
                     }
                   },
                   "style": {
-                    "font": {
-                      "family": "var(--fm-display-font)"
+                    "fill": {
+                      "type": "solid",
+                      "color": "color-mix(in srgb, var(--fm-primary) 6%, var(--fm-color-paper))"
                     }
                   },
                   "locks": {},
                   "bind": null,
                   "visible": true,
                   "props": {
-                    "blocks": [
-                      {
-                        "id": "blk_e0ueqnm4qtxbj",
-                        "type": "paragraph",
-                        "align": "right",
-                        "runs": [
-                          {
-                            "text": "Amount received\n",
-                            "font": {
-                              "size_pt": 9,
-                              "weight": 800,
-                              "color": "var(--fm-color-muted)"
-                            }
-                          },
-                          {
-                            "text": "",
-                            "bind": "params.amount_cents | money",
-                            "font": {
-                              "size_pt": 28,
-                              "weight": 800,
-                              "color": "var(--fm-color-primary)"
-                            }
-                          },
-                          {
-                            "text": "\n",
-                            "font": {
-                              "size_pt": 5
-                            }
-                          },
-                          {
-                            "text": "",
-                            "bind": "coalesce(params.status, 'Paid')",
-                            "font": {
-                              "size_pt": 10,
-                              "weight": 800
-                            }
-                          }
-                        ]
-                      }
-                    ],
-                    "valign": "top",
-                    "auto_fit": false,
-                    "line_height": 1.4,
-                    "letter_spacing": 0
+                    "background": null,
+                    "clip": false,
+                    "flow": {
+                      "direction": "row",
+                      "gap": 8,
+                      "padding": [
+                        8,
+                        8,
+                        8,
+                        8
+                      ],
+                      "align": "start",
+                      "wrap": false
+                    },
+                    "overflow": "visible"
                   },
+                  "children": [
+                    {
+                      "id": "nd_gp750r35",
+                      "type": "text",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 0,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        },
+                        "grow": 1
+                      },
+                      "style": {
+                        "font": {
+                          "family": "var(--fm-display-font)",
+                          "size_pt": 12.5,
+                          "weight": 800,
+                          "color": "var(--fm-text)"
+                        }
+                      },
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "blocks": [
+                          {
+                            "id": "blk_gp750r36",
+                            "type": "paragraph",
+                            "align": "left",
+                            "runs": [
+                              {
+                                "text": "Amount received"
+                              },
+                              {
+                                "text": "",
+                                "bind": "not_empty(coalesce(params.status, '')) ? concat('  ', params.status) : ''",
+                                "font": {
+                                  "size_pt": 8.5,
+                                  "color": "var(--fm-color-muted)"
+                                }
+                              }
+                            ]
+                          }
+                        ],
+                        "valign": "top",
+                        "auto_fit": false,
+                        "line_height": 1.4,
+                        "letter_spacing": 0
+                      },
+                      "anchor": "flow"
+                    },
+                    {
+                      "id": "nd_gp750r37",
+                      "type": "text",
+                      "name": "",
+                      "frame": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 110,
+                        "h": "auto",
+                        "rotation": 0,
+                        "z": 0,
+                        "layout": "flow",
+                        "constraints": {
+                          "h": "left",
+                          "v": "top"
+                        }
+                      },
+                      "style": {
+                        "font": {
+                          "family": "var(--fm-display-font)",
+                          "size_pt": 12.5,
+                          "weight": 800,
+                          "color": "var(--fm-text)"
+                        }
+                      },
+                      "locks": {},
+                      "bind": null,
+                      "visible": true,
+                      "props": {
+                        "blocks": [
+                          {
+                            "id": "blk_gp750r38",
+                            "type": "paragraph",
+                            "align": "right",
+                            "runs": [
+                              {
+                                "text": "",
+                                "bind": "params.amount_cents | money"
+                              }
+                            ]
+                          }
+                        ],
+                        "valign": "top",
+                        "auto_fit": false,
+                        "line_height": 1.4,
+                        "letter_spacing": 0
+                      },
+                      "anchor": "flow"
+                    }
+                  ],
                   "anchor": "flow"
                 }
               ]
@@ -583,6 +989,7 @@
       "default": true
     },
     "requires_pricebook_items": [],
+    "requires_company_services": [],
     "pricebook_defaults": []
   }
 }

@@ -52,12 +52,21 @@
         one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', tooltip:[missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '', unpriced ? t('jobs_not_priced', 'Jobs not fully priced: {count}', { count:unpriced }) : ''].filter(Boolean).join(' \u00b7 ') })
       ].join('');
     }
-    // On a dashboard or beside the assistant the list is in the app.
-    const go = (view, list = '') => (ctx.routed ? ctx.go({ view, list }) : window.Portal?.navigation?.navigate?.({ tab:'financials', financeView:view, financeList:list || null }, { source:'financials' }));
+    const go = (view, list) => core.goList(ctx, view, list);
+    /** What the bank has, typed where it is missing: the figures and the chart go on from it. */
+    async function setBalance(button){
+      await ui.form(button, { title:t('bank_balance', 'Bank balance'), align:'end', submitLabel:t('save', 'Save'), fields:[{ id:'balance', label:t('col_amount', 'Amount'), required:true }, { id:'on', type:'date', label:t('balance_as_of', 'On'), value:core.today(), required:true }],
+        async submit({ balance, on }){
+          const read = core.centsOf(balance), cents = read !== null && /^\s*[(\-\u2212]/.test(balance) ? -Math.abs(read) : read;
+          if (cents === null) throw new Error(t('number_wrong', 'Enter a number'));
+          await window.FinancialsAPI.saveSettings(ctx.orgId, { cash:{ opening_balance_cents:cents, opening_balance_on:on } });
+          core.changed();
+        } });
+    }
     const OPENS = {
       owed:() => go('in', 'open'), overdue:() => go('in', 'overdue'), to_pay:() => go('out', 'to_pay'), profit:() => go('jobs'),
       // Cash is on no one list: what moved it is, in both directions.
-      cash:() => { if (figures.querySelector('[data-unset]')) { core.openSettings(ctx.context, ctx.scope, { section:'cash' }); return; } const today = dayKey(); void core.load('chart.js').then(() => core.openCash(ctx, { from:addDays(today, -30), through:today })); }
+      cash:(button) => { if (figures.querySelector('[data-unset]')) { void setBalance(button); return; } const today = dayKey(); void core.load('chart.js').then(() => core.openCash(ctx, { from:addDays(today, -30), through:today })); }
     };
 
     /** The one or two things that start it: an invoice, and taking payments online or a first receipt. */
@@ -99,7 +108,7 @@
     }
     function onClick(event){
       const figure = event.target.closest('[data-figure]'), first = event.target.closest('[data-start-with]');
-      if (figure && !event.target.closest('.fms-view-cash')) OPENS[figure.dataset.figure]();
+      if (figure && !event.target.closest('.fms-view-cash')) OPENS[figure.dataset.figure](figure);
       else if (event.target.closest('[data-again]')) void data.reload(['summary']);
       else if (first) { if (first.dataset.startWith !== 'payments_setup') ctx.openNew(first.dataset.startWith); else void core.view('attention').then(() => core.openPaymentsSetup(ctx.orgId)); }
     }

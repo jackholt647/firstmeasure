@@ -263,7 +263,7 @@ export function projectLine(resolved: JsonObject) {
   const who = names.project ? ` for ${names.project}${names.customer && names.customer !== names.project ? ` (${names.customer})` : ""}` : "";
   if (!account.has_agreement) return `Let's generate an invoice${who}. There's no signed agreement or payment schedule on it yet, so the invoice bills the charges you add.`;
   if (!account.payments.length) return `Let's generate an invoice${who}. The signed agreement${account.agreement ? `, ${account.agreement},` : ""} is ${account.total}, with no payment schedule yet.`;
-  const next = open[0] ? ` Next up is the ${open[0].label.toLowerCase()}, ${money(open[0].price_cents)}${open[0].description ? ` (${open[0].description.toLowerCase()})` : ""}.` : " Everything on it is paid.";
+  const next = open[0] ? ` Next up: ${open[0].label}, ${money(open[0].price_cents)}${open[0].description ? ` (${open[0].description.toLowerCase()})` : ""}.` : " Everything on it is paid.";
   return `Let's generate an invoice${who}. The agreement is ${account.total}: ${account.paid} paid so far and ${account.owed} still owed.${next}`;
 }
 /** The question: what to charge for, with the invoice on the other side and the payments it could bill as replies. */

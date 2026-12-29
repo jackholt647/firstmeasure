@@ -24,7 +24,7 @@ test('the company list: its choices, search, sort, a record and back', () => wit
 
     await row(page, 'invoice:inv_1046').click();
     await panel(page).getByText('$12,600.00').first().waitFor();
-    assert.match(await panel(page).innerText(), /Oak Ridge HOA[\s\S]*3 days late[\s\S]*\$6,600\.00/);
+    assert.match(await panel(page).innerText(), /Oak Ridge HOA[\s\S]*\$6,600\.00[\s\S]*3 days late[\s\S]*\$12,600\.00/);
     assert.equal(await page.evaluate(() => routes.at(-1).financeRecord), 'invoice:inv_1046');
     await shoot(page, `frame-record-${size}`);
     await panel(page).locator('[data-sp-close]').click();

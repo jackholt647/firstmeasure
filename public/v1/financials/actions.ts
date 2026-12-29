@@ -42,7 +42,7 @@ export function registerFinancialsActions() {
     }
   });
   publish("financials.export", {
-    description: "A financial report over from..through, with links to it as a CSV or a PDF to give the person: profit (per job, or one project's costs), invoices (with aging), payments, costs, tax (sales tax), or statement (one customer's, with contact_id or project_id). A value of null is not known, never zero.",
+    description: "A financial report over from..through, with links to it as a CSV or a PDF to give the person: profit (per job, or one project's costs), invoices (with aging; open \"1\" for only the unpaid ones), payments, costs, tax (sales tax), or statement (one customer's, with contact_id or project_id). A value of null is not known, never zero. When asked for a file or a spreadsheet the answer always has the link from files: a report nobody can open was not exported.",
     input: exportInput, permission: "view_financials", effect: "read",
     run: async (auth, { kind, ...args }) => {
       const query = new URLSearchParams(Object.entries(args).filter((entry): entry is [string, string] => !!entry[1]));

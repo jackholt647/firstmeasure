@@ -449,6 +449,9 @@
       ],
       "needs": [],
       "own": {},
+      "hosts": [
+        "stats"
+      ],
       "about": "Invoices customers still owe on, latest first, with a reminder on each. For people who see financials."
     },
     "finance_to_pay": {
@@ -461,6 +464,9 @@
       ],
       "needs": [],
       "own": {},
+      "hosts": [
+        "stats"
+      ],
       "about": "Vendor bills to pay, with what is late and Pay on each. For people who see financials."
     },
     "finance_financing": {
@@ -473,6 +479,9 @@
       ],
       "needs": [],
       "own": {},
+      "hosts": [
+        "stats"
+      ],
       "about": "Customers' loans and how far each got: opened, applied, funded, paid. Only for a company that offers financing, and for people who see financials."
     },
     "finance_attention": {
@@ -485,6 +494,9 @@
       ],
       "needs": [],
       "own": {},
+      "hosts": [
+        "stats"
+      ],
       "about": "What has to be settled about money: overdue invoices, work ready to invoice, receipts to review, bills due, failed payments, disputes, QuickBooks problems. For people who see financials."
     },
     "finance_cash": {
@@ -497,6 +509,9 @@
       ],
       "needs": [],
       "own": {},
+      "hosts": [
+        "stats"
+      ],
       "about": "Money in, money out and the bank balance by week, past and expected. For people who see financials."
     },
     "finance_jobs": {
@@ -509,6 +524,9 @@
       ],
       "needs": [],
       "own": {},
+      "hosts": [
+        "stats"
+      ],
       "about": "Each job with its contract, what was collected, its cost and its profit. For people who see financials."
     },
     "finance_project": {

@@ -188,8 +188,15 @@
     record.layer.style.background = ['modal','fullscreen'].includes(mode) ? '' : 'transparent';
     record.modal?.unregister?.(); record.modal = null;
     if (record.controller.state.visible && ['modal','fullscreen'].includes(mode)) {
-      record.modal = root.Portal?.modals?.register?.(record.layer, {id:`project-${record.token}`,closeOnEscape:true,closeOnBackdrop:false,onClose:()=>close(record.token)}) || null;
+      record.modal = root.Portal?.modals?.register?.(record.layer, {id:`project-${record.token}`,closeOnEscape:true,closeOnBackdrop:false,closePredicate:reason=>reason!=='escape' || !escapeInside(record),onClose:()=>close(record.token)}) || null;
     }
+  }
+  /** Escape pressed outside the window's document is heard by what is in it first: an open menu or panel takes it. */
+  function escapeInside(record){
+    const child=record.api && record.frame?.contentWindow;if(!child?.KeyboardEvent)return false;
+    const press=new child.KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true});
+    (child.document.activeElement || child.document.body).dispatchEvent(press);
+    return press.defaultPrevented;
   }
   function closed(token){
     const record = records.get(token); if (!record) return;

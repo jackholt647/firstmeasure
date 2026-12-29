@@ -399,7 +399,7 @@ run('the schedule: what is invoiced stays, the rest is split, renamed and dated,
   await problem(page).getByText('The payments have to add up to $24,340.00').waitFor();
   await panel(page).locator('[data-add-term]').click();
   await page.keyboard.type('Dry-in');
-  assert.equal(await panel(page).locator('[data-term=""] [data-cents]').inputValue(), '3420.00', 'the new one starts with what is left');
+  assert.equal(await panel(page).locator('[data-term=""] [data-cents]').inputValue(), '3,420.00', 'the new one starts with what is left');
   await panel(page).locator('[data-auto]').check();
   await submit(page).click();
   await problem(page).getByText('The customer has to agree first').waitFor();

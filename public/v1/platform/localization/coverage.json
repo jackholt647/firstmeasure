@@ -1,7 +1,7 @@
 {
   "files": 516,
   "namespaces": 137,
-  "messages": 23005,
+  "messages": 23016,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -524,7 +524,7 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 156,
+      "references": 157,
       "candidates": 1,
       "edits": 3
     },
@@ -539,8 +539,8 @@
       "file": "public/libraries/apps/documents/tag-manager.js",
       "namespace": "documents",
       "references": 0,
-      "candidates": 11,
-      "edits": 4
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/documents/template-editor.js",
@@ -1288,8 +1288,8 @@
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
       "references": 1229,
-      "candidates": 57,
-      "edits": 82
+      "candidates": 56,
+      "edits": 81
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -3513,7 +3513,7 @@
     {
       "file": "public/libraries/visual-editor/firstmate-visual-editor.js",
       "namespace": "visual-editor",
-      "references": 154,
+      "references": 153,
       "candidates": 3,
       "edits": 3
     },

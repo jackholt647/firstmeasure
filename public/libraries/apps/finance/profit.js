@@ -24,7 +24,7 @@
     commission:{ icon:'fa-user-tag', to:'payroll' }, other:{ icon:'fa-receipt', to:'' }
   };
   /*
-   * The records a figure is made of, as the question that finds them. `open`: it adds up what is still open of each, not
+   * The records a figure is made of, as the question that finds them. `open`: it adds up what is still open of each (`left`: what is on nothing yet), not
    * its amount; `holds` leaves out what the figure does not count.
    */
   const BEHIND = {
@@ -32,6 +32,7 @@
     owed:{ label:() => t('owed', 'Owed'), icon:'fa-file-invoice-dollar', open:true, ask:{ direction:'in', types:'invoice,scheduled', states:'due,partial,overdue', sort:'due', dir:'asc' } },
     to_invoice:{ label:() => t('to_invoice', 'To invoice'), icon:'fa-calendar-day', open:true, ask:{ direction:'in', types:'scheduled', sort:'due', dir:'asc' }, holds:(one) => one.kind !== 'retainage' && num(one.open_cents) > 0 },
     retained:{ label:() => t('retained', 'Retained'), icon:'fa-hand-holding-dollar', open:true, ask:{ direction:'in', types:'scheduled' }, holds:(one) => one.kind === 'retainage' },
+    unapplied:{ label:() => t('not_applied', 'Not applied'), icon:'fa-arrow-right-arrow-left', left:true, ask:{ direction:'in', types:'payment,credit' }, holds:(one) => num(one.unapplied_cents) > 0 },
     credited:{ label:() => t('credited', 'Credited'), icon:'fa-tag', ask:{ direction:'in', types:'credit', states:'open,applied' } }
   };
   const SPENT = { direction:'out', states:'due,partial,overdue,paid,planned,applied,review,reading' };
@@ -71,6 +72,7 @@
           ${row(late ? 'danger' : 'info', 'owed', now.owed_cents, late ? `<em class="fms-neg">${esc(late === owed ? t('state_overdue', 'Overdue') : t('overdue_amount', '{amount} overdue', { amount:moneyShort(late, currency) }))}</em>` : '')}
           ${loanRows()}
           ${row('rest', 'to_invoice', now.to_invoice_cents)}
+          ${num(now.unapplied_cents) ? row('loose', 'unapplied', now.unapplied_cents) : ''}
           ${num(now.credited_cents) ? row('none', 'credited', now.credited_cents) : ''}
           ${num(now.retained_cents) ? `<li data-key="held" class="fmf-with-act"><button type="button" class="fmf-profit-row" data-behind="retained"><i class="fmf-key held" aria-hidden="true"></i><span>${esc(t('retained', 'Retained'))}</span><b class="fms-num">${esc(word(now.retained_cents, currency))}</b></button>${ctx.can('retainage.release') ? ui.button({ label:t('release', 'Release'), attrs:'data-release', tooltip:t('release_tip', 'Make an invoice for it') }) : ''}</li>` : ''}</ul>`;
     }
@@ -91,7 +93,7 @@
           const planned = num(cost.planned_cents), actual = num(cost.actual_cents), over = known(cost.actual_cents) && planned > 0 && actual > planned, spent = known(cost.actual_cents) ? money(actual, currency) : t('none_yet', 'None yet');
           const says = planned ? t('cost_of_planned', '{actual} of {planned} planned', { actual:spent, planned:money(planned, currency) }) : t('cost_not_planned', '{actual}, not planned', { actual:spent });
           const place = COSTS[cost.key] || COSTS.other, opens = num(cost.records) || canGo(place.to);
-          return `<li data-key="${esc(cost.key)}"><button type="button" class="fmf-cost" ${opens ? `data-cost="${esc(cost.key)}"` : 'disabled'} aria-label="${esc(`${clean(cost.label)}: ${says}`)}"${tip(over ? t('cost_over', 'More than planned') : '')}>${ui.icon(place.icon)}<span>${esc(clean(cost.label))}</span><b class="fms-num">${esc(known(cost.actual_cents) ? moneyShort(actual, currency) : spent)}${planned ? `<small> / ${esc(moneyShort(planned, currency))}</small>` : ''}</b>
+          return `<li data-key="${esc(cost.key)}"><button type="button" class="fmf-cost" ${opens ? `data-cost="${esc(cost.key)}"` : 'disabled'} aria-label="${esc(`${clean(cost.label)}: ${says}`)}"${tip(over ? t('cost_over', 'More than planned') : '')}>${ui.icon(place.icon)}<span>${esc(clean(cost.label))}</span><b class="fms-num">${esc(spent)}${planned ? `<small> / ${esc(money(planned, currency))}</small>` : ''}</b>
             <i class="fmf-meter${over ? ' over' : ''}"><i style="inline-size:${planned ? Math.min(100, Math.round(actual / planned * 100)) : actual ? 100 : 0}%"></i></i></button></li>`;
         }).join('')}${unpriced.map((cost) => `<li data-key="unpriced-${esc(cost.key)}"><button type="button" class="fmf-cost" ${canGo((COSTS[cost.key] || COSTS.other).to) ? `data-cost="${esc(cost.key)}"` : 'disabled'}>${ui.icon((COSTS[cost.key] || COSTS.other).icon)}<span>${esc(clean(cost.label))}</span><b class="fms-muted">${esc(t('not_priced_short', 'Not priced'))}</b></button></li>`).join('')}</ul>` : ''}`;
     }
@@ -161,6 +163,8 @@
       if (letGo) { void release(letGo); return; }
       const cost = at.closest('[data-cost]'), behind = at.closest('[data-behind]'), first = at.closest('[data-start-with]');
       if (cost) { openCost(cost.dataset.cost); return; }
+      // One payment that is on nothing yet is where it can be applied.
+      if (behind?.dataset.behind === 'unapplied' && clean(figures().unapplied_id)) { ctx.openRecord(figures().unapplied_id); return; }
       if (behind) { const { label, icon } = BEHIND[behind.dataset.behind]; void openBehind(behind.dataset.behind, { label:label(), icon, params:{ figure:behind.dataset.behind } }); return; }
       if (first) { ctx.openNew(first.dataset.startWith); return; }
       if (at.closest('[data-act="retry"]')) { main.replaceChildren(); void data.reload([summaryName]); draw(); }
@@ -205,7 +209,7 @@
     let grid = null;
     const watch = data.watch([name], draw);
     /** What it adds to the figure: a refund, a lost dispute and a credit take away from it. */
-    const adds = (record) => (of?.open ? num(record.open_cents) : core.typeOf(record) === 'dispute' ? -num(record.amount_cents) : num(record.amount_cents));
+    const adds = (record) => (of?.open ? num(record.open_cents) : of?.left ? num(record.unapplied_cents) : core.typeOf(record) === 'dispute' ? -num(record.amount_cents) : num(record.amount_cents));
     const said = (cents, currency) => (cents < 0 ? core.minus(-cents, currency) : money(cents, currency));
     function draw(){
       const answer = data.get(name), error = data.error(name);

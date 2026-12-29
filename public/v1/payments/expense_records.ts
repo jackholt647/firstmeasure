@@ -8,7 +8,7 @@ import { listDocuments, readDocument, readMediaFile, upsertDocument, type JsonOb
 import { emitWorkEvent } from "../work/engine.js";
 import { assertAttached, billAttachmentSchema, billProject, categoryOf, costDay, costTargets, storeCostFile, targetKeys, vendorFields, vendorSchema } from "./bills.js";
 import { builtInExpenseCategories, PAYMENT_EXPENSE_ITEM_COLLECTION, PAYMENT_EXPENSE_OVERRIDE_COLLECTION, PAYMENT_RECEIPT_COLLECTION } from "./expenses.js";
-import { cents, changeRecord, day, list, object, text, view } from "./project_money.js";
+import { assertDayCame, cents, changeRecord, day, list, object, text, view } from "./project_money.js";
 import { organizationCalendar } from "./receivable_lines.js";
 import { patchProjectFinancialRefs, recordPaymentEvent } from "./storage.js";
 
@@ -74,6 +74,7 @@ export async function createExpense(orgId: string, input: ExpenseInput, ctx: Pla
     if (requestId && await readDocument(orgId, PAYMENT_EXPENSE_ITEM_COLLECTION, expenseId).catch(() => null)) return { expense: await readExpense(orgId, expenseId), created: false };
     const projectId = text(input.project_id), project = await billProject(orgId, projectId), branchId = text(project.branch_id || ctx.branchId) || "default";
     const vendor = named(input.vendor) ? (await vendorFields(orgId, input.vendor!)).vendor : { id: "", name: "" }, category = await categoryOf(orgId, branchId, input.category);
+    await assertDayCame(orgId, input.expense_date, "expense");
     const spentOn = costDay(input.expense_date, "date") || (await organizationCalendar(orgId)).today, targets = await costTargets(orgId, projectId, input.expense_target_keys || []);
     const now = new Date().toISOString();
     await upsertDocument(orgId, PAYMENT_EXPENSE_ITEM_COLLECTION, {
@@ -114,6 +115,7 @@ export async function updateExpense(orgId: string, expenseId: string, input: z.i
     const project = input.project_id === undefined ? {} as JsonObject : await billProject(orgId, projectId);
     const vendor = input.vendor === undefined ? null : named(input.vendor) ? (await vendorFields(orgId, input.vendor)).vendor : { id: "", name: "" };
     const category = input.category === undefined ? null : await categoryOf(orgId, text(project.branch_id || first.branch_id) || "default", input.category);
+    await assertDayCame(orgId, input.expense_date, "expense");
     const spentOn = input.expense_date === undefined ? "" : costDay(input.expense_date, "date");
     // The lists it was filed under belong to the project it leaves.
     const targets = input.expense_target_keys !== undefined ? await costTargets(orgId, projectId, input.expense_target_keys) : moved ? [] : null;

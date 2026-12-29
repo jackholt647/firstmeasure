@@ -106,9 +106,10 @@ async function refreshedInvoice(orgId: string, invoiceId: string) {
 
 /**
  * Gives a credit on an invoice, or on a project to apply later; or writes an invoice's balance off (all of it when no
- * amount is named). A repeat with the same `request_id` answers with what the first one made.
+ * amount is named). A repeat with the same `request_id` answers with what the first one made. `refundId` names the refund
+ * this credit settles: the money given back is already sent to the books as that refund, so the credit is not sent too.
  */
-export async function createCredit(orgId: string, input: CreditInput, ctx: PlatformAuthContext) {
+export async function createCredit(orgId: string, input: CreditInput, ctx: PlatformAuthContext, refundId = "") {
   const kind = input.kind === "writeoff" ? "writeoff" : "credit", invoiceId = text(input.invoice_id);
   if (kind === "writeoff" && !invoiceId) throw badRequest("writeoff_invoice_required", "Choose the invoice to write off.");
   const invoice = invoiceId ? await readInvoice(orgId, invoiceId) : null;
@@ -140,7 +141,7 @@ export async function createCredit(orgId: string, input: CreditInput, ctx: Platf
       schema_version: 1, id, organization_id: orgId, branch_id: text(invoice?.branch_id || project.branch_id) || "default", kind,
       project_id: projectId, invoice_id: invoiceId, on_invoice: !!invoiceId, pending_invoice_id: invoiceId,
       contact_ref: { ...(contactId ? { id: contactId, contact_id: contactId } : {}), name: text(customer.name || contact.name) },
-      amount_cents: amount, applied_cents: 0, currency: "USD", reason: text(input.reason), status: "open", applications: [],
+      ...(refundId ? { refund_id: refundId } : {}), amount_cents: amount, applied_cents: 0, currency: "USD", reason: text(input.reason), status: "open", applications: [],
       created_at: now, created_by_user_id: ctx.userId, updated_at: now, updated_by_user_id: ctx.userId
     }, true);
     await recordPaymentEvent(orgId, "payment_credit.created", { project_id: projectId, credit_id: id, invoice_id: invoiceId, amount_cents: amount, kind, reason: text(input.reason) }, ctx);

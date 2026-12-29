@@ -6,7 +6,7 @@ import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
 import { readDocumentInstance } from "../documents/storage.js";
 import { createInvoice, prepareInvoiceDocument, readInvoice } from "./invoices.js";
-import { cents, changeObligation, changeRecord, day, list, object, openCents, text, view, withProjectMoneyLock } from "./project_money.js";
+import { assertDayCame, cents, changeObligation, changeRecord, day, list, object, openCents, text, view, withProjectMoneyLock } from "./project_money.js";
 import { isRetainage } from "./retainage.js";
 import { createInvoiceSchema } from "./schemas.js";
 import { createPayment, deriveObligationStatus, dueMoment, failRecordedPayment, listProjectObligations, patchProjectFinancialRefs, PAYMENT_ALLOCATION_COLLECTION, PAYMENT_INVOICE_COLLECTION, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_TRANSACTION_COLLECTION, readPayment, reallocatePayment, recordLedger, recordPaymentEvent } from "./storage.js";
@@ -21,6 +21,9 @@ export const updateScheduledSchema = z.object({ label: z.string().trim().min(1).
 export const recordPaymentSchema = z.object({
   project_id: id, amount_cents: z.number().int().min(1).max(1_000_000_000), method: z.enum(["cash", "check", "transfer", "other"]), reference: z.string().trim().max(120).optional(),
   received_date: z.string().trim().max(40).optional(), notes: z.string().trim().max(1000).optional(), invoice_ids: z.array(id).max(20).optional(), obligation_ids: z.array(id).max(20).optional(), request_id: id.optional()
+}).strict();
+export const updatePaymentSchema = z.object({
+  received_date: z.string().trim().max(40).optional(), check_number: z.string().trim().max(60).optional(), payer: z.string().trim().max(200).optional(), notes: z.string().trim().max(1000).optional()
 }).strict();
 export const applyPaymentSchema = z.object({ allocations: z.array(z.object({ obligation_id: id.optional(), invoice_id: id.optional(), amount_cents: z.number().int().min(1).max(1_000_000_000) }).strict()).max(20) }).strict();
 
@@ -93,12 +96,35 @@ export async function updateScheduled(orgId: string, obligationId: string, input
   });
 }
 
+/** Puts right what was typed about a payment recorded by hand: its day, its check's number, who paid, the note. Never its amount. */
+export async function updatePayment(orgId: string, paymentId: string, input: z.infer<typeof updatePaymentSchema>, ctx: PlatformAuthContext) {
+  const projectId = text((await readPayment(orgId, paymentId)).project_id), received = day(input.received_date);
+  if (input.received_date !== undefined && !received) throw badRequest("payment_date_invalid", "Choose a valid date.");
+  await assertDayCame(orgId, received);
+  return withProjectMoneyLock(orgId, projectId, async () => {
+    const payment = await readPayment(orgId, paymentId);
+    if (text(payment.direction) !== "inbound" || text(payment.kind) === "customer_refund" || wasCharged(payment) || text(object(payment.metadata).source) === "quickbooks") throw badRequest("payment_not_editable", "Only a payment recorded by hand can be changed.");
+    if (["voided", "returned"].includes(text(payment.status))) throw badRequest("payment_not_editable", "This payment is void.");
+    await changeRecord(orgId, PAYMENT_TRANSACTION_COLLECTION, paymentId, (next) => ({ kind: "payment_transaction", project_id: projectId, direction: "inbound", payment_kind: text(next.kind), status: text(next.status) }), (current) => {
+      const method = object(current.method), number = text(input.check_number).replace(/^#/, "");
+      return {
+        ...current, ...(received && received !== day(current.received_at) ? { received_at: `${received}T12:00:00.000Z` } : {}), ...(input.notes !== undefined ? { notes: text(input.notes) } : {}),
+        ...(input.check_number !== undefined && text(method.type) === "check" ? { method: { ...method, check_number: number, label: number ? `Check #${number}` : "Check" } } : {}),
+        ...(input.payer !== undefined ? { metadata: { ...object(current.metadata), payer: text(input.payer) } } : {}), updated_by_user_id: ctx.userId
+      };
+    });
+    await recordPaymentEvent(orgId, "payment.updated", { project_id: projectId, payment_id: paymentId, fields: Object.keys(input) }, ctx);
+    return paidBy(orgId, paymentId);
+  });
+}
+
 /** Records money that already arrived outside FirstMate. It pays what is named, else what is due next; the rest stays unapplied. */
 export async function recordPayment(orgId: string, input: z.infer<typeof recordPaymentSchema>, ctx: PlatformAuthContext) {
   const project = await readDocument(orgId, "projects", input.project_id).catch(() => null), data = object(object(project).data);
   if (!project) throw notFound("project_not_found", "Project was not found.");
   const received = day(input.received_date), requestId = text(input.request_id);
   if (text(input.received_date) && !received) throw badRequest("payment_date_invalid", "Choose a valid date.");
+  await assertDayCame(orgId, received);
   const paymentId = requestId ? `payment_${createHash("sha256").update(`${input.project_id}\u0000${requestId}`).digest("hex").slice(0, 24)}` : "";
   return withProjectMoneyLock(orgId, input.project_id, async () => {
     if (paymentId && await readDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, paymentId).catch(() => null)) return { ...(await paidBy(orgId, paymentId)), created: false };

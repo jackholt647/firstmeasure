@@ -98,7 +98,7 @@ The sync is `syncAccount` in `sync.ts`, run by the platform worker (`quickbooks`
 | Invoice voided | The invoice is **voided** there. |
 | Customer payment (settled) | **Payment**. |
 | Payment failed, returned or voided | The payment is **voided** there. |
-| Refund | **RefundReceipt**: from the refunds account, on the sales item, with its reason. FirstMate counts a refunded amount as owed again; QuickBooks leaves the invoice paid and counts the refund as less income. Paid again, it is a payment not applied to anything there (a credit). |
+| Refund | **RefundReceipt**: from the refunds account, on the sales item, with its reason. FirstMate counts a refunded amount as owed again; QuickBooks leaves the invoice paid and counts the refund as less income. Paid again, it is a payment not applied to anything there (a credit). A refund the customer no longer owes also makes a credit here (`refund_id`); that one is never sent, or the income would come off twice. |
 | Credit or write-off | **CreditMemo**. Once applied, one **Payment** of 0.00 joins it to the invoices it was used on, so their balance there drops by it. |
 | Credit or write-off voided | That payment is **voided**, then the credit memo is **deleted** (QuickBooks cannot void one). |
 | Processor payout (arrived) | **Deposit**. |

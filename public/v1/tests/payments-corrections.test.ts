@@ -108,6 +108,32 @@ test("a recorded payment pays what is named, can be moved, and is voided only wh
   assert.equal(await client.refused("POST", `${base(orgId)}/payments/${charged.payment.id}/void`, {}), "payment_processor_charge");
 });
 
+test("what was typed about a recorded payment is put right, on a day that has come", async () => {
+  const client = sessionClient(), { orgId } = await registerOwner(client);
+  await signedProject(client, orgId, "p_edit", { deposit: 1000, final: 4000 });
+  const check = { project_id: "p_edit", amount_cents: 100_000, method: { type: "check", label: "Check #14", check_number: "14" } };
+  assert.equal(await client.refused("POST", `${base(orgId)}/payments`, { ...check, received_at: "2999-01-01" }), "date_in_future");
+  const { payment } = await client.request("POST", `${base(orgId)}/payments`, { ...check, received_at: "2026-03-04" }), at = `${base(orgId)}/payments/${payment.id}`;
+  const changed = (await client.request("PATCH", at, { received_date: "2026-03-02", check_number: "#41", payer: "Pat Customer", notes: "Mailed" })).payment;
+  assert.deepEqual([changed.received_at.slice(0, 10), changed.method.check_number, changed.method.label, changed.metadata.payer, changed.notes, changed.amount_cents], ["2026-03-02", "41", "Check #41", "Pat Customer", "Mailed", 100_000]);
+  assert.equal(await client.refused("PATCH", at, { received_date: "2999-01-01" }), "date_in_future");
+  assert.equal(await client.refused("PATCH", at, { amount_cents: 1 }), "validation_error");
+  const { record, history } = await client.request("GET", `/v1/financials/organizations/${orgId}/records/${encodeURIComponent(`payment:${payment.id}`)}`);
+  assert.deepEqual([record.date, record.payer, record.can.includes("edit"), history.some((entry: any) => entry.kind === "edited")], ["2026-03-02", "Pat Customer", true, true]);
+  await client.request("POST", `${at}/void`, {});
+  assert.equal(await client.refused("PATCH", at, { notes: "x" }), "payment_not_editable");
+});
+
+test("voiding an invoice gives its scheduled payment back the day it had", async () => {
+  const client = sessionClient(), { orgId } = await registerOwner(client);
+  await signedProject(client, orgId, "p_day", { deposit: 1000, final: 4000 });
+  const before = await owed(client, orgId, "p_day", "Final Payment"), { invoice } = await client.request("POST", `${base(orgId)}/projects/p_day/invoices`, { obligation_ids: [before.id] });
+  await client.request("POST", `${base(orgId)}/invoices/${invoice.id}/mark-due`, { due_at: "2027-02-01" });
+  assert.equal(String((await owed(client, orgId, "p_day", "Final Payment")).due_at).slice(0, 10), "2027-02-01");
+  await client.request("POST", `${base(orgId)}/invoices/${invoice.id}/void`, {});
+  assert.equal(String((await owed(client, orgId, "p_day", "Final Payment")).due_at || ""), String(before.due_at || ""));
+});
+
 test("a payment moves to the project it was for, and a returned check is owed again and says so", async () => {
   const client = sessionClient(), { orgId } = await registerOwner(client) as any;
   await signedProject(client, orgId, "p_wrong", { deposit: 1000, final: 4000 });

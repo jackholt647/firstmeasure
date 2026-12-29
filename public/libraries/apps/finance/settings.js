@@ -178,10 +178,10 @@
         return `<div class="fms-row">${control('retainage', 'percent', now.percent, { label:t('retainage_new', 'New projects'), after:'%', kind:'held', attrs:decimal })}${own && 'retainage_percent' in own ? control('retainage', 'project', own.retainage_percent, { label:t('retainage_project', 'This project'), after:'%', kind:'held', attrs:decimal }) : ''}</div>`;
       } },
       categories:{ title:() => t('expense_categories', 'Expense categories'), source:'company', html(){
-        const bad = wrong('categories', 'list');
+        const bad = wrong('categories', 'list'), at_ = bad ? new Map(categoriesNow().map((one) => [one.id, categoryWrong(one)]).filter(([, why]) => why)) : new Map();
         return `<ul class="fmf-categories">${categoriesNow().map((one) => `<li data-key="${esc(one.id)}" data-category="${esc(one.id)}" class="${one.hidden ? 'hidden' : ''}"><input class="fms-input" value="${esc(one.label)}" maxlength="60" aria-label="${esc(t('category_name', 'Category name'))}" data-category-name>
-            ${one.built_in ? ui.iconButton({ label:one.hidden ? t('show', 'Show') : t('hide', 'Hide'), icon:one.hidden ? 'fa-eye-slash' : 'fa-eye', attrs:'data-category-hide', pressed:!!one.hidden }) : ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-trash', attrs:'data-category-remove' })}</li>`).join('')}</ul>
-          ${bad ? `<em class="fmf-set-error" role="alert">${esc(bad)}</em>` : ''}<div class="fmf-set-line">${ui.button({ label:t('add_category', 'Add category'), icon:'fa-plus', tone:'quiet', attrs:'data-category-add' })}${removed ? `<span class="fmf-undo fms-enter" data-key="undo">${esc(t('removed_name', '{name} removed', { name:removed.one.label }))} <button type="button" class="fmf-link" data-undo>${esc(t('undo', 'Undo'))}</button></span>` : ''}</div>`;
+            ${one.built_in ? ui.iconButton({ label:one.hidden ? t('show', 'Show') : t('hide', 'Hide'), icon:one.hidden ? 'fa-eye-slash' : 'fa-eye', attrs:'data-category-hide', pressed:!!one.hidden }) : ui.iconButton({ label:t('remove', 'Remove'), icon:'fa-trash', attrs:'data-category-remove' })}${at_.has(one.id) ? `<em class="fmf-set-error" data-key="wrong" role="alert">${esc(at_.get(one.id))}</em>` : ''}</li>`).join('')}</ul>
+          ${bad && !at_.size ? `<em class="fmf-set-error" role="alert">${esc(bad)}</em>` : ''}<div class="fmf-set-line">${ui.button({ label:t('add_category', 'Add category'), icon:'fa-plus', tone:'quiet', attrs:'data-category-add' })}${removed ? `<span class="fmf-undo fms-enter" data-key="undo">${esc(t('removed_name', '{name} removed', { name:removed.one.label }))} <button type="button" class="fmf-link" data-undo>${esc(t('undo', 'Undo'))}</button></span>` : ''}</div>`;
       } },
       receipts:{ title:() => t('receipts', 'Receipts'), source:'company', html({ receipts:now }){
         const one = (key, label, tooltip = '') => toggle(label, value('receipts', key, now[key]), `data-set="receipts.${key}" data-kind="switch"`, tooltip);
@@ -193,7 +193,7 @@
       } },
       cash:{ title:() => t('cash_ahead', 'Cash ahead'), source:'company', html({ cash:now }){
         const known = now.opening_balance_cents !== null && now.opening_balance_cents !== undefined;
-        return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toFixed(2) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
+        return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
           ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_as_of', 'On'), type:'date', kind:'date' })}
           ${control('cash', 'clearing_hours', num(now.clearing_hours) / 24, { label:t('clears_after', 'Payments clear after'), after:t('days', 'days'), kind:'clearing', attrs:decimal })}</div>`;
       } },
@@ -228,8 +228,8 @@
 
     // ---- Reminder steps ----
     const opened = new Set();
-    // What a reminder can say, and what it says for the example in the editor.
-    const INSERTS = [['customer', () => t('insert_customer', 'Customer'), () => 'Alex Rivera'], ['invoice', () => t('insert_invoice', 'Invoice number'), () => 'INV-1042'], ['amount', () => t('insert_amount', 'Amount'), () => core.money(125000)], ['due_date', () => t('insert_due', 'Due date'), () => core.dateLabel(core.today())], ['days_past_due', () => t('insert_late', 'Days late'), () => '3'], ['company', () => t('insert_company', 'Your company'), () => clean(obj(window.Portal?.org).name) || clean(window.__APP?.orgName) || t('insert_company', 'Your company')]];
+    // What a reminder can say, and what it says for the example in the editor; the editor knows the company's name itself.
+    const INSERTS = [['customer', () => t('insert_customer', 'Customer'), () => 'Alex Rivera'], ['invoice', () => t('insert_invoice', 'Invoice number'), () => 'INV-1042'], ['amount', () => t('insert_amount', 'Amount'), () => core.money(125000)], ['due_date', () => t('insert_due', 'Due date'), () => core.dateLabel(core.today())], ['days_past_due', () => t('insert_late', 'Days late'), () => '3'], ['company', () => t('insert_company', 'Your company'), null]];
     /** A subject as it is read: what is filled in by its name, not its code. */
     const inWords = (text) => esc(text).replace(/\{(\w+)\}/g, (code, word) => { const known = INSERTS.find(([id]) => id === word); return known ? `<i>${esc(known[1]())}</i>` : code; });
     /** The words are written in the one message editor (docs/architecture/message-editor.md), as the email arrives; it writes {{x}}, a reminder keeps {x}. */
@@ -246,7 +246,7 @@
         const id = place.dataset.mail, step = stepsNow().find((one) => one.id === id);
         if (!step || mails.has(id) || !place.isConnected) continue;
         const handle = kit.mount(place, { channels:['email'], rich:false, compact:false, label:whenWord(step.offset_days), max:{ subject:300, body:4000 }, value:{ subject:toMail(step.subject), body:toMail(step.message) },
-          variables:INSERTS.map(([key, label]) => ({ key, label:label() })), samples:[{ id:'example', name:'Alex Rivera', values:Object.fromEntries(INSERTS.map(([key, , says]) => [key, says()])) }],
+          variables:INSERTS.map(([key, label, says]) => ({ key, label:label(), ...(says ? {} : { as:'company_name' }) })), samples:[{ id:'example', name:'Alex Rivera', values:Object.fromEntries(INSERTS.filter(([, , says]) => says).map(([key, , says]) => [key, says()])) }],
           onChange(next){ const now = obj(next); editStep(id, { subject:fromMail(now.subject), message:fromMail(now.body) }, { soon:true }); } });
         mails.set(id, { place, handle });
       }
@@ -261,9 +261,17 @@
 
     // ---- Categories ----
     const categoriesNow = () => arr(value('categories', 'list', obj(read('company')).categories));
+    /** A name can be said once: what was changed is what is wrong, not the one that had it. */
+    function categoryWrong(one, list = categoriesNow()){
+      const same = (label, other) => clean(label).toLowerCase() === clean(other).toLowerCase(), before = arr(obj(read('company')).categories).find((saved) => saved.id === one.id);
+      if (!clean(one.label)) return t('category_empty', 'Give it a name');
+      return !(before && same(before.label, one.label)) && list.some((other) => other.id !== one.id && same(other.label, one.label)) ? t('category_there', 'There is one with that name') : '';
+    }
     function setCategories(list, how){
-      const blank = list.find((one) => !clean(one.label));
-      change('categories', 'list', list, blank ? undefined : list.map(({ id, label, hidden }) => ({ id, label:clean(label), ...(hidden ? { hidden:true } : {}) })), { ...how, why:t('category_empty', 'Give it a name') });
+      const why = list.map((one) => categoryWrong(one, list)).find(Boolean);
+      // Half a name is not a mistake yet.
+      if (why && how?.soon) { clearTimeout(waiting.get('categories.list')?.timer); waiting.set('categories.list', { section:'categories', key:'list', shown:list, next:undefined }); return; }
+      change('categories', 'list', list, why ? undefined : list.map(({ id, label, hidden }) => ({ id, label:clean(label), ...(hidden ? { hidden:true } : {}) })), { ...how, why });
     }
     function categoryId(label, list){
       const base = `custom_${clean(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'category'}`, taken = new Set(list.map((one) => one.id));
@@ -333,7 +341,7 @@
         const text = step.querySelector('[data-step-days]').value, days = between(text, 60, true), side = step.querySelector('[data-step-side]').value === 'before' ? -1 : 1;
         editStep(step.dataset.step, days === undefined ? { typed:text } : { offset_days:days === 0 ? 0 : days * side, typed:undefined }, {});
         draw('reminders');
-      } else if (input.matches('[data-category-name]')) void flush('categories');
+      } else if (input.matches('[data-category-name]')) { setCategories(categoriesNow()); void flush('categories'); }
     }
     async function onClick(event){
       const at_ = event.target, button = at_.closest('button');

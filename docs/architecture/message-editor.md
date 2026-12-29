@@ -12,6 +12,7 @@ buttons, a character meter or a separate preview.
 | Appointment confirmation | `apps/settings/company.js` | text, email | `messages.*` |
 | Blast | `libraries/blast/blast.js` | text or email | nothing until it is sent |
 | Scheduled text, email or post | `apps/crm/overview-schedule.js` | the action's | the action's `input` |
+| Automatic payment reminders | `apps/finance/settings.js` | email | the `steps` of `PUT /reminders` |
 
 ## What is stored
 
