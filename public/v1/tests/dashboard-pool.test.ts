@@ -131,6 +131,13 @@ test("the assistant's dashboard tools list the whole pool and write any kind on 
   const tool = (name: string) => tools.find((entry) => entry.name === name)!;
   const newRun = (): any => ({ agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "main", input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
 
+  // The widgets named in the prompt of the assistant's own view (GP-770): what this person may see, ready to show, no pickers.
+  const { widgetMenu } = await import("../agents/platform_tools.js");
+  const menu = await widgetMenu(newRun());
+  assert.match(menu, /^- todos\.list v1, organization or project, config \{filter\?: open\|completed\|all\}: To-do list\./m);
+  assert.doesNotMatch(menu, /picker|field\.input|schedule\.day_timeline|dashboard\.widget/);
+  if (process.env.PRINT_MENU) console.log(menu);
+
   // The whole pool, with each host's picker offer beside it.
   const kinds = await tool("dashboard_kinds").execute(newRun(), {}) as any;
   assert.ok(kinds.kinds.some((kind: any) => kind.kind === "pipeline" && kind.own.crm_view === "options.view_id"));

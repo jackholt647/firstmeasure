@@ -618,6 +618,9 @@ details[data-rt-custom][open]>summary{margin-bottom:10px}
 .crm-morph-face .crm-card{transition:none}
 
 /* The assistant as a view (GP-770): no card around it, and its header is its name, what it showed, and three buttons. */
+.crm.crm-agent-on{--crm-bg:var(--fm-bg,#f9fafb);--crm-text:var(--fm-text,#101828);--crm-soft:var(--fm-text-2,#344054);--crm-muted:var(--fm-text-3,#667085);--crm-faint:var(--fm-text-4,#98a2b3);--crm-line:var(--fm-border,#eaecf0);--crm-line-strong:var(--fm-border-strong,#d0d5dd);--crm-hover:var(--fm-surface-3,#f2f4f7);background:var(--fm-bg,#f0f2f5)}
+.crm-agent-on :is(.crm-head .crm-btn,.crm-pop){background:var(--fm-surface,#fff)}
+.crm-agent-on .crm-head .crm-btn:is(:hover,[aria-expanded="true"]){background:var(--fm-surface-3,#f2f4f7)}
 .crm-agent-on .crm-content{display:flex;margin:0;border:0;border-radius:0;background:none;overflow:hidden}
 .crm-agent{flex:1;display:flex;min-width:0;min-height:0}
 .crm .crm-agent textarea:focus-visible{outline:0;box-shadow:none}

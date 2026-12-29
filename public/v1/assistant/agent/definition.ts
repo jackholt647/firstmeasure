@@ -55,7 +55,8 @@ import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
 import { commsInstructions, commsTools } from '../../comms/assistant.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
-import { assistantViewContext } from '../page-view.js';
+import { assistantViewContext, inAssistantView } from '../page-view.js';
+import { widgetMenu } from '../../agents/platform_tools.js';
 import { channelConversationContext } from '../channel-context.js';
 import { notificationAssistantInstructions, notificationAssistantTools } from './notifications.js';
 import { notificationCheckInstructions, notificationCheckTools } from './notification-checks.js';
@@ -850,6 +851,8 @@ registerAgent({
     run.scratch.channelContext = await channelConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     // A guided setup open beside this conversation (docs/architecture/guided-experiences.md).
     run.scratch.guidedContext = await (await import("../../guided-experiences/service.js")).guidedConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId)).catch(() => "");
+    // In its own view (GP-770) the person's widgets are in the prompt, so it can show the right one without a search.
+    if (inAssistantView(run)) run.scratch.widgetMenu = await widgetMenu(run).catch(() => "");
     const capabilities = await effectiveCapabilities(run.orgId).catch(() => null);
     const effective = asObject(asObject(capabilities).effectiveByKey);
     run.scratch.actionsAllowed = effective["assistant.actions"] === true;
