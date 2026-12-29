@@ -28808,7 +28808,13 @@
     "open_only": "Open only",
     "edit_payment": "Edit payment",
     "need_project_or_none": "Choose the project, or No project",
-    "download_failed": "The file could not be made"
+    "download_failed": "The file could not be made",
+    "costs_so_far": "Only costs so far",
+    "jobs_so_far": {
+      "message": "Jobs with only costs so far: {count}",
+      "format": "icu"
+    },
+    "so_far_short": "So far"
   },
   "app-screens": {
     "search": "Search",

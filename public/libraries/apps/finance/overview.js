@@ -43,13 +43,13 @@
       const short = (cents) => (cents >= 100000000 ? money(cents, currency, { notation:'compact', maximumFractionDigits:2, minimumFractionDigits:0 }) : moneyShort(cents, currency));
       const say = (key) => (known(of[key]) ? `${num(of[key]) < 0 ? '\u2212' : ''}${short(Math.abs(num(of[key])))}` : t('not_known', 'Not known'));
       const one = (id, label, key, more = {}) => `<span data-key="${id}">${ui.figure({ label, value:say(key), wait, attrs:`data-figure="${id}"`, ...more })}</span>`;
-      const late = num(of.to_pay_overdue_cents), missing = num(of.open_jobs_without_costs), unpriced = num(of.open_jobs_unpriced);
+      const late = num(of.to_pay_overdue_cents), missing = num(of.open_jobs_without_costs), unpriced = num(of.open_jobs_unpriced), soFar = num(of.open_jobs_so_far);
       return [
         one('owed', t('owed_to_us', 'Owed to us'), 'owed_cents'),
         one('overdue', t('state_overdue', 'Overdue'), 'overdue_cents', { tone:num(of.overdue_cents) ? 'danger' : '' }),
         used.bills === false ? '' : one('to_pay', t('to_pay', 'To pay'), 'to_pay_cents', { tooltip:late ? t('to_pay_late', 'Overdue: {amount}', { amount:money(late, currency) }) : '' }),
         cashHtml(one, of, currency),
-        one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', tooltip:[missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '', unpriced ? t('jobs_not_priced', 'Jobs not fully priced: {count}', { count:unpriced }) : ''].filter(Boolean).join(' \u00b7 ') })
+        one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', mark:known(of.open_jobs_profit_cents) && (missing || unpriced || soFar) > 0, tooltip:[missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '', unpriced ? t('jobs_not_priced', 'Jobs not fully priced: {count}', { count:unpriced }) : '', soFar ? t('jobs_so_far', 'Jobs with only costs so far: {count}', { count:soFar }) : ''].filter(Boolean).join(' \u00b7 ') })
       ].join('');
     }
     const go = (view, list) => core.goList(ctx, view, list);

@@ -13,6 +13,8 @@ export type JobRow = {
   cost_cents: number | null; cost_to_date_cents: number | null; cost_known: boolean; profit_cents: number | null; margin: number | null;
   /** Kinds of cost with work listed and no price yet ("Materials"): the profit is high by them. */
   unpriced: string[];
+  /** Under way with nothing planned: the cost is only what was spent until now. */
+  so_far: boolean;
 };
 export type JobsQuery = { state?: "open" | "closed" | ""; result?: "profit" | "loss" | "unknown" | ""; scheduled?: boolean | null; from?: string; through?: string; q?: string; sort?: typeof JOB_SORTS[number]; dir?: "asc" | "desc"; limit?: number; cursor?: string };
 
@@ -28,7 +30,7 @@ export function jobRow(money: ProjectMoney, today: string): JobRow {
     id: project.id, project: { id: project.id, title: project.title, address: project.address }, party: project.customer || project.contact_id ? { name: project.customer, ...(project.contact_id ? { contact_id: project.contact_id } : {}) } : null, branch_id: project.branch_id,
     state: project.open && !over ? "open" : "closed", window: { start: at(project.window.start), end: at(project.window.end), scheduled: project.window.scheduled },
     contract_cents: figures.contract_cents, collected_cents: figures.collected_cents, owed_cents: figures.owed_cents, overdue_cents: figures.overdue_cents, to_invoice_cents: figures.to_invoice_cents,
-    cost_cents: figures.cost_cents, cost_to_date_cents: figures.cost_to_date_cents, cost_known: figures.cost_known, profit_cents: figures.profit_cents, margin: figures.margin, unpriced: figures.unpriced.map((cost) => cost.label)
+    cost_cents: figures.cost_cents, cost_to_date_cents: figures.cost_to_date_cents, cost_known: figures.cost_known, profit_cents: figures.profit_cents, margin: figures.margin, unpriced: figures.unpriced.map((cost) => cost.label), so_far: figures.so_far
   };
 }
 const KEYS: Record<typeof JOB_SORTS[number], (row: JobRow) => string | number | null> = {
@@ -53,7 +55,9 @@ export function answerJobs(monies: ProjectMoney[], today: string, query: JobsQue
       // Of the jobs whose costs are known; `cost_unknown` says how many are not in it.
       cost_cents: known.length ? sum(known, (row) => row.cost_cents || 0) : null, profit_cents: known.length ? sum(known, (row) => row.profit_cents || 0) : null, cost_unknown: rows.length - known.length,
       /** Of the known ones, how many have something not priced. */
-      unpriced: known.filter((row) => row.unpriced.length).length
+      unpriced: known.filter((row) => row.unpriced.length).length,
+      /** And how many have only what was spent so far. */
+      so_far: known.filter((row) => row.so_far).length
     },
     counts: { open: wide.filter((row) => row.state === "open").length, closed: wide.filter((row) => row.state === "closed").length }
   };
