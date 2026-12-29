@@ -158,6 +158,12 @@ test("an organization copies exactly into a new one, with new logins, and shares
   assert.equal(await flags(target), await flags(source));
 
   // Document revisions rebuild and verify in the copy.
+  // A customer's link is looked up across organizations: the copy's own links never open the source's documents.
+  const links = async (orgId: string) => new Set((await queryPostgres("SELECT DISTINCT coalesce(document->'data'->'delivery'->>'public_token', document->'data'->>'public_token') AS link FROM platform_documents WHERE organization_id = $1 AND collection IN ('documents', 'document_snapshots', 'proposals', 'proposal_snapshots')", [orgId])).rows.map((row: any) => row.link).filter(Boolean));
+  const sourceLinks = await links(source), copyLinks = await links(target);
+  assert.equal(copyLinks.size, sourceLinks.size);
+  assert.ok(sourceLinks.size && ![...copyLinks].some((link) => sourceLinks.has(link)), "every document link is new");
+
   const { reconstructRevision } = await import("../documents/versions/history.js");
   const heads = (await queryPostgres("SELECT subject_type, subject_id, seq FROM document_revision_heads WHERE organization_id = $1", [target])).rows;
   for (const head of heads) assert.ok(await reconstructRevision(target, head.subject_type, head.subject_id, Number(head.seq)), `${head.subject_type} ${head.subject_id} rebuilds`);
