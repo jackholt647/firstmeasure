@@ -445,7 +445,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       if (!root.FirstMateAgenticFlow?.open) {
         flowScript ||= new Promise((resolve, reject) => {
           const tag = doc.createElement('script');
-          tag.src = `${FLOW_SCRIPT}?v=20261229-gp746b`;
+          tag.src = `${FLOW_SCRIPT}?v=20261229-gp746c`;
           tag.onload = resolve;
           tag.onerror = () => { flowScript = null; reject(new Error('agentic.js')); };
           doc.head.append(tag);
@@ -469,8 +469,16 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
    * frame, what mount gets: title (a phone's title element), start (the way back, when alone), onHead(height),
    *   agent (null, or { ask(task) }).
    */
+  /**
+   * What the person already said they want, for the editor about to open (Templates' New): said there as `brief` is, so
+   * nobody is asked twice. Taken by the next workspace, or gone after a minute.
+   */
+  let carried = null;
+  const carry = (words) => { carried = text(words) ? { words: text(words), until: Date.now() + 60000 } : null; };
   async function workspace(host, options = {}) {
     styles();
+    const brief = text(options.brief) || (options.kind && carried && Date.now() < carried.until ? carried.words : '');
+    if (options.kind) carried = null;
     let closed = false, flow = null, widget = null, releaseDock = null, releaseWidth = null;
     const releaseSearch = options.tab ? root.Portal?.topbar?.hidePhoneSearch?.(options.tab) || null : null;
     const back = () => { if (!closed) options.back?.run?.(); };
@@ -529,7 +537,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
         // A narrow place in a wide window (a widget, a split view): the page first, the agent one press away.
         if (!isPhone() && host.clientWidth && host.clientWidth < 760) flow.setChatHidden(true);
         releaseDock = root.PlatformAssistant?.dock?.host?.(flow.element, { tray: true, isOpen: () => !flow.chatHidden, toggle: () => flow.setChatHidden(!flow.chatHidden) }) || null;
-        if (text(options.brief)) Promise.resolve(options.ready).then(() => { if (!closed) flow.say(text(options.brief)); }, () => {});
+        if (brief) Promise.resolve(options.ready).then(() => { if (!closed) flow.say(brief); }, () => {});
         return handle;
       } catch (error) {
         console.warn('[editor-frame] the assistant could not open; the editor without it', error);
@@ -544,9 +552,9 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
     start.innerHTML = '<i class="fas fa-arrow-left" aria-hidden="true"></i>';
     start.addEventListener('click', back);
     widget = options.widget.mount(host.firstElementChild, { start: options.back ? start : undefined, onHead: () => {}, agent: null }) || {};
-    if (text(options.brief)) toast(lt('no_assistant', 'The assistant is not available, so your description was not used.'), false);
+    if (brief) toast(lt('no_assistant', 'The assistant is not available, so your description was not used.'), false);
     return handle;
   }
 
-  root.FirstMateEditorFrame = { version: 1, head, workspace, player, retrier, saver, menu, words, kind, kinds, palette, isPhone, toast };
+  root.FirstMateEditorFrame = { version: 1, head, workspace, carry, player, retrier, saver, menu, words, kind, kinds, palette, isPhone, toast };
 })(window);

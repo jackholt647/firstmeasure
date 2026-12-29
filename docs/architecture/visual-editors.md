@@ -55,7 +55,8 @@ the source of every single document: a project's document or change order
 - `headOf(store)` is the same head over a view that is not the editor.
 
 A project's document (`documents/project.js`) is one `EF.workspace` around
-three views: its steps, the editor ("Edit manually"; back returns to the step)
+three views: its steps, the editor ("Edit manually" in the head of every step;
+back returns to the step)
 and the locked view of one that was signed. The steps stay mounted behind the
 editor. Never add a second head, save or assistant to one of them.
 
@@ -137,11 +138,27 @@ conversation is an agentic flow about one record, and what they share is `v1/flo
   A tool that changes text sizes returns `...resized(run, sizes)`, one that draws returns `...drawnProblems(run, drawn)`.
 - Publishing, sending and charging stay the person's own words or button.
 
+- **One widget**: an editor is one widget beside the conversation. A part of it is a place the widget is asked for
+  (`refresh(set)`: a form's `show`, a template's `node`), never another widget or tab.
+- **Blanks are never drawn**: `refuseDrawnBlanks` (`documents/text-edits.ts`) refuses underscores in new words. A value
+  prints by itself, what only the document needs is asked when one is made, and a signature is an item.
+
 A new kind of editor needs: an entry with `agent.editor`, `registerEditorFlow`, tools that save through its service with
 `rememberEdit`, and `context` with its selection. Run `tests/editor-assistant.test.ts`, `tests/document-layout-parts.test.ts`,
 `tests/studio-records.test.ts`,
 `tests/workflow-page-edits.test.ts`, `tests/document-viewer-flow.test.ts`, `tests/presentation-edit-flow.test.ts`,
 `tests/workflow-edit-flow.test.ts`, `tests/website-page-assistant.test.ts` and `tests/message-editor-browser.test.mjs`.
+
+## New
+
+Templates' New (`studio.js` `openMaker`, flow `studio_new`) is one page for every tab and folder: the assistant on the
+left, what can be made on the right (`makeOptions(section)`). A tap makes it; so do words. Nobody says it twice:
+
+- One of the options: the assistant names it with `set { make, name, build }`; `build` is what they said it should be, and
+  `EF.carry(build)` says it in the editor that opens next.
+- Something a tool made itself (a document from the library or built from words, a page, a marketing piece, a form):
+  `openMadeInTemplates(run, kind, id, name)` (`flows/agentic.ts`) opens it in its editor in the same conversation.
+- `agent.starts_over` in the flow: each New is a new conversation, and the last one is kept.
 
 ## Look
 
@@ -151,6 +168,10 @@ screen float over its corner (`.fmwe-ch-bottom`).
 Chrome uses the `--fm-*` tokens ([colour scheme](color-scheme.md)). Inside a
 document `--fm-text` is the document's ink, so an editor's own words use
 `--fm-app-text`. A page stays light in dark mode: it is paper.
+
+Whatever opens (a menu, a tray, a window) leaves by the same movement backwards,
+so a test waits for it to be `detached`. On a phone the head is one row and trays
+are sheets. A new page is a white sheet at once, never an empty grey canvas.
 
 No subtitles, hints or paragraphs on screen: an icon, a word, and a tooltip.
 No box in a box. The canvas gets the room.

@@ -14,6 +14,7 @@ import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, ty
 import { hasPermission, requireCapability, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { env } from "../src/config/env.js";
+import { openMadeInTemplates } from "../flows/agentic.js";
 import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { compileFormModule } from "./compile.js";
 import { formDefinitionSchema, type FormDefinition } from "./contracts.js";
@@ -78,6 +79,7 @@ const inBuilder = (run: AgentRun) => cleanText(run.scratch.threadSubjectId || ru
 /** Puts a form widget beside the conversation. The editor already shows the preview, so it is skipped there. */
 async function present(run: AgentRun, formId: string, title: string, view: "preview" | "submissions") {
   if ((inEditor(run) && view === "preview") || inBuilder(run)) return false;
+  if (view === "preview" && openMadeInTemplates(run, "form", formId, title)) return true;
   const key = `form-${view}-${formId}`;
   if (run.renders.some((render) => asObject(render).key === key)) return true;
   const widget = await authorizePanelWidget(run, { id: view === "preview" ? "forms.preview" : "forms.submissions", version: "1", target: { scope: "organization", organizationId: run.orgId }, config: { form_id: formId } });
@@ -197,7 +199,7 @@ ${FORM_CHANGES_GUIDE}`, summarized({ form_id: string, changes: formChangesProp }
   tool("forms_show", "Show a form beside the conversation: its live, clickable preview, or its submissions and performance view.", { form_id: string, view: { type: "string", enum: ["preview", "submissions"] } }, ["form_id"], false, async (run, args) => {
     const form = await getForm(auth(run), cleanText(args.form_id));
     const shown = await present(run, form.id, form.name, cleanText(args.view) === "submissions" ? "submissions" : "preview");
-    if (!shown && inBuilder(run)) return { ok: true, status: "already_visible", note: `The form's widgets are beside this conversation: show it with agentic_flow_show "${cleanText(args.view) === "submissions" ? "submissions" : "preview"}".` };
+    if (!shown && inBuilder(run)) return { ok: true, status: "already_visible", note: `The form is open beside this conversation${cleanText(args.view) === "submissions" ? ": show what people sent with agentic_flow_show \"preview\" and set { show: \"submissions\" }" : ""}.` };
     return shown ? { ok: true, status: "presentation_requested" } : { ok: true, status: "already_visible", note: "The preview is already on screen beside this conversation." };
   })
 ];

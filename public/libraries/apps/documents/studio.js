@@ -964,6 +964,14 @@
       releaseEditorSidebar();
       render();
     }
+    /** What opens a thing the assistant made (`{ kind, open: its id, name }`) in its editor, as its card in the list does. */
+    function openerOfMade(set){
+      const id = cleanText(set.open), name = cleanText(set.name);
+      if (set.kind === 'page') return state.web?.handle ? (thread) => { void state.web.handle.openPage({ siteId: cleanText(set.site), pageId: id, thread }); } : null;
+      if (set.kind === 'form') return state.forms?.handle ? () => { void state.forms.handle.open(id); } : null;
+      if (set.kind === 'piece') return (thread) => { state.carryThread = thread; invalidateFolderItems(cleanText(set.folder)); void openFolderItemEditor({ id, name, item_type: 'document' }, { id: cleanText(set.folder) }); };
+      return (thread) => { state.carryThread = thread; void openTemplateEditor({ id, name }); };
+    }
     async function openMaker(section, { kind = '' } = {}){
       if (state.maker) return;
       const token = { section };
@@ -990,12 +998,13 @@
       titleBar.textContent = title;
       let widget = null;
       /** Makes the option and opens its editor here, the conversation going on there; the picker says while it works. */
-      async function make(option, name){
+      async function make(option, name, build = ''){
         if (!option || token.making || token.closed) return;
         token.making = true;
         widget?.busy(option.id, true);
         try {
           const thread = cleanText(token.ctx?.conversation?.thread?.id);
+          window.FirstMateEditorFrame?.carry?.(build);
           const opened = await option.make(cleanText(name), thread);
           if (state.maker !== token) return;
           closeMaker({ toList: typeof opened !== 'function' });
@@ -1003,19 +1012,17 @@
           void loadLists();
         } catch (error) {
           token.making = false;
+          window.FirstMateEditorFrame?.carry?.('');
           widget?.busy(option.id, false);
           showToast(toastTitle(), errorMessage(error, makeText('studio_make_failed', 'That could not be made.')), false);
         }
       }
       const fromAgent = (render) => {
         const set = objectValue(render?.set);
-        // A template it made itself (from paperwork that was attached, document_template_create): opened here, going on in the same conversation.
-        if (section === 'templates' && cleanText(set.open)) {
-          void make({ id: cleanText(set.open), make: async () => (thread) => { state.carryThread = thread; void openTemplateEditor({ id: cleanText(set.open), name: cleanText(set.name) }); } }, set.name);
-          return;
-        }
+        // Something it made itself with a tool (flows/agentic.ts openMadeInTemplates): opened here, going on in the same conversation.
+        if (cleanText(set.open)) { void make({ id: cleanText(set.open), make: async () => openerOfMade(set) }, set.name); return; }
         const option = makeOptionNamed(options, set.make);
-        if (option) void make(option, set.name);
+        if (option) void make(option, set.name, set.build);
       };
       try {
         token.flow = player.open(token.host.firstElementChild, {

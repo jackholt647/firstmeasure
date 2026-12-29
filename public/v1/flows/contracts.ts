@@ -239,6 +239,8 @@ export const agentSchema = z.object({
     /** Things to do to this one, best first: the first few that fit are offered, again after every change. */
     suggestions: z.array(z.object({ say: z.string().trim().min(1).max(60), when: editorWhen }).strict()).max(80).default([])
   }).strict().optional(),
+  /** Opened again it is a new conversation, once someone wrote in the last one (Templates' New: each time is about something new). */
+  starts_over: z.boolean().optional(),
   /**
    * The conversation is one per person per subject (`document`: one per document, `project`, `form`: one per website
    * form, GP-584's form builder, `automation`: the person's own about one automation, the automation editor, `blast`:

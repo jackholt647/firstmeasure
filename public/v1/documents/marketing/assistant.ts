@@ -4,6 +4,7 @@
  * A design itself is a document template, so the document_template_* tools change it. Photos of a real home need the
  * person's own word in this conversation, checked here against what they wrote; the model cannot give it for them.
  */
+import { openMadeInTemplates } from "../../flows/agentic.js";
 import type { AgentRun, AgentTool } from "../../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../../agents/util.js";
 import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../../flows/editor-assistant.js";
@@ -338,6 +339,7 @@ export const marketingTools: AgentTool[] = [
     if (design.made_from === "user" && !asked.user_ids?.length) return toolError("This design is for people. Pass people: names, or [\"everyone\"].");
     const item = await createPiece(auth(run), design.id, asked, await permissionFrom(run, args));
     noteDone(run, `Made ${cleanText(item.name)} in Marketing.`);
+    openMadeInTemplates(run, "piece", cleanText(item.id), cleanText(item.name), { folder: MARKETING_FOLDER_ID });
     return { ok: true, ...await showPiece(run, cleanText(item.id)) };
   }),
   tool("marketing_view", "Look at a piece (pictures of its sides, exactly as printed), with what to know before printing, its photos, and the text and parts on it by id for marketing_edit.", { piece: pieceProp, pages: { type: "array", items: { type: "integer" } } }, ["piece"], false, async (run, args) => {
