@@ -594,6 +594,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const query = asObject(request.query);
     const { workflowLibrary, callScriptStarts } = await import("./workflows/library.js");
     if (cleanText(query.starts) === "1") return { ok: true, starts: callScriptStarts() };
+    if (await (await callScripts()).canEditCallScripts(ctx)) await (await import("./library-copies.js")).followLibraryCallScripts(ctx).catch((error) => request.log.warn({ error: String(error) }, "call scripts were not brought up to the library"));
     return { ok: true, workflows: await workflowLibrary(ctx, { archived: cleanText(query.archived) === "1", departmentId: cleanText(query.department_id) }) };
   });
 

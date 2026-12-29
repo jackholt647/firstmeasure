@@ -125,7 +125,16 @@ test("the library's call scripts are copied into an organization as call scripts
   await assert.rejects(copies.ensureLibraryCallScripts(ctx, ["wfl_nope"]), /no call script wfl_nope/);
   const { SANDBOX_SETUP_ACTION_IDS } = await import("../signup-sandbox/setup-actions.js");
   assert.ok(SANDBOX_SETUP_ACTION_IDS.includes("sandbox.communications.seedCallScripts"), "a sandbox configuration can ask for them");
-  library.applyLibraryChange({ kind: "document_workflow", id: "wfl_test_library_call", revision: 1, deleted: true });
+  // A newer revision reaches the copy nobody touched, and leaves one with changes waiting alone (GP-746).
+  const entry = library.libraryEntry<Json>("document_workflow", "wfl_test_library_call")!;
+  const revised = (revision: number, title: string) => { const data = structuredClone(entry.data) as Json; data.definition.steps[0].title = title; library.applyLibraryChange({ ...entry, revision, data, sha256: contentHash(data) } as Json as never); };
+  const first = async () => { const flow = await flows.readFlow(orgId, "wfl_test_library_call") as Json; return flow.definition.steps[0].title; };
+  revised(2, "Say hello again"); await copies.followLibraryCallScripts(ctx, { refresh: true });
+  assert.equal(await first(), "Say hello again");
+  await store.patchDocumentWorkflow(orgId, "wfl_test_library_call", { draft: { definition: entry.data.definition } }, ctx);
+  revised(3, "Another hello"); await copies.followLibraryCallScripts(ctx, { refresh: true });
+  assert.equal(await first(), "Say hello again");
+  library.applyLibraryChange({ kind: "document_workflow", id: "wfl_test_library_call", revision: 4, deleted: true });
 });
 
 // GP-706: New script opens a blank, untitled script beside its agent (the agentic flow call_script_edit), which asks
