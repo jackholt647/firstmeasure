@@ -32,6 +32,7 @@ export const automationRuleDefaultSchema = z.object({
   sort_order: z.number().int().min(0).max(10_000),
   enabled: z.boolean(),
   title: text(300).min(1),
+  description: text(1000).optional(),
   explainer: text(2000).optional(),
   customer_visible: z.boolean().optional(),
   event: id.optional(),

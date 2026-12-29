@@ -8,7 +8,7 @@ import { currentAccount, requireAccount } from "./connection.js";
 import type { SendKind } from "./defaults.js";
 import { waitingChoices } from "./setup.js";
 import {
-  PAYMENT_DONE, PAYMENT_UNDONE, estimateDate, estimateStatus, expenseSpent, listLinks, loadCosts, loadPass, payableSupplier, purchaseOrderKey, purchaseOrderLines,
+  PAYMENT_DONE, PAYMENT_UNDONE, billDate, creditUses, estimateDate, estimateStatus, expenseSpent, listLinks, loadCosts, loadPass, payableSupplier, purchaseOrderKey, purchaseOrderLines,
   receiptCounts, receiptFacts, receiptKind, view, type Kind, type Pass,
 } from "./sync.js";
 
@@ -17,7 +17,7 @@ import {
 // widget, the assistant and the publication `quickbooks.records` all read this one list. It reads our own records and the
 // links only, never QuickBooks, and writes nothing. The reasons follow the same rules a pass uses (sync.ts).
 
-export const RECORD_KINDS = ["invoice", "payment", "payment_in", "refund", "deposit", "estimate", "purchase_order", "bill", "bill_payment", "bill_payment_in", "receipt", "expense", "customer", "project", "vendor"] as const satisfies readonly Kind[];
+export const RECORD_KINDS = ["invoice", "payment", "payment_in", "credit", "refund", "deposit", "estimate", "purchase_order", "bill", "bill_payment", "bill_payment_in", "receipt", "expense", "customer", "project", "vendor"] as const satisfies readonly Kind[];
 export const RECORD_STATES = ["synced", "failed", "waiting", "not_sent", "removed"] as const;
 export type RecordState = typeof RECORD_STATES[number];
 export type QuickBooksRecord = {
@@ -36,15 +36,15 @@ const round = (value: unknown) => Math.round(Number(value || 0));
 
 // Where each record opens in QuickBooks Online, for the company the person is signed in to there.
 const PAGES: Record<Kind, string> = { customer: "customerdetail?nameId=", project: "customerdetail?nameId=", vendor: "vendordetail?nameId=", invoice: "invoice?txnId=", payment: "recvpayment?txnId=", payment_in: "recvpayment?txnId=",
-  refund: "refundreceipt?txnId=", deposit: "deposit?txnId=", estimate: "estimate?txnId=", purchase_order: "purchaseorder?txnId=", bill: "bill?txnId=", receipt: "expense?txnId=", bill_payment: "billpayment?txnId=", bill_payment_in: "billpayment?txnId=", expense: "expense?txnId=" };
+  credit: "creditmemo?txnId=", credit_use: "recvpayment?txnId=", refund: "refundreceipt?txnId=", deposit: "deposit?txnId=", estimate: "estimate?txnId=", purchase_order: "purchaseorder?txnId=", bill: "bill?txnId=", receipt: "expense?txnId=", bill_payment: "billpayment?txnId=", bill_payment_in: "billpayment?txnId=", expense: "expense?txnId=" };
 export function quickbooksUrl(account: Obj, kind: Kind, qbId: unknown) {
   const id = text(qbId);
   if (!id || account.mode !== "quickbooks") return "";
   return `https://${account.environment === "sandbox" ? "sandbox" : "app"}.qbo.intuit.com/app/${PAGES[kind]}${encodeURIComponent(id)}`;
 }
 
-const SENT_BY: Partial<Record<Kind, SendKind>> = { invoice: "invoices", payment: "payments", refund: "refunds", deposit: "deposits", estimate: "estimates", purchase_order: "purchaseOrders", bill: "bills", receipt: "bills", bill_payment: "billPayments", expense: "expenses" };
-const PLURAL: Partial<Record<Kind, string>> = { invoice: "Invoices", payment: "Payments", refund: "Refunds", deposit: "Deposits", estimate: "Estimates", purchase_order: "Purchase orders", bill: "Bills and receipts", receipt: "Bills and receipts", bill_payment: "Bill payments", expense: "Expenses" };
+const SENT_BY: Partial<Record<Kind, SendKind>> = { invoice: "invoices", payment: "payments", credit: "invoices", refund: "refunds", deposit: "deposits", estimate: "estimates", purchase_order: "purchaseOrders", bill: "bills", receipt: "bills", bill_payment: "billPayments", expense: "expenses" };
+const PLURAL: Partial<Record<Kind, string>> = { invoice: "Invoices", payment: "Payments", credit: "Invoices, and the credits on them,", refund: "Refunds", deposit: "Deposits", estimate: "Estimates", purchase_order: "Purchase orders", bill: "Bills and receipts", receipt: "Bills and receipts", bill_payment: "Bill payments", expense: "Expenses" };
 
 type Draft = Partial<QuickBooksRecord> & { kind: Kind; id: string; title: string; hold?: string };
 
@@ -103,6 +103,12 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
       add({ ...base, kind: "payment", title: "Payment", hold: PAYMENT_UNDONE.has(status) ? `The payment ${status === "voided" ? "was voided" : status === "returned" ? "was returned" : "failed"}.` : PAYMENT_DONE.has(status) ? "" : "Not settled yet. It goes once the money is received." });
     } else if (kind === "customer_refund") add({ ...base, kind: "refund", title: "Refund", detail: text(t.notes) || base.detail, hold: PAYMENT_UNDONE.has(status) ? "The refund did not go through." : "" });
   }
+  for (const c of pass.credits) {
+    const invoices = [...creditUses(c).keys()].map(id => pass.invoices.find(i => text(i.id) === id)).filter((i): i is Obj => !!i), person = object(invoices[0]?.customer || c.contact_ref);
+    add({ kind: "credit", id: text(c.id), title: text(c.kind) === "writeoff" ? "Write-off" : "Credit", detail: text(c.reason), number: text(invoices[0]?.invoice_number), date: day(c.created_at), amountCents: round(c.amount_cents), status: text(c.status),
+      projectId: text(c.project_id), contactId: text(person.contact_id || person.id), contactName: text(person.name),
+      hold: text(c.status) === "void" ? "Voided before it was sent." : invoices.length && invoices.every(i => day(i.issue_date || i.created_at) < started) ? "Its invoice isn't in QuickBooks." : "" });
+  }
   for (const p of pass.payouts)
     add({ kind: "deposit", id: text(p.id), title: "Card payout", date: day(p.arrived_at || p.expected_arrival_at || p.created_at), amountCents: round(p.amount_cents), status: text(p.status), detail: round(p.fee_cents) ? `Fees ${(round(p.fee_cents) / 100).toFixed(2)}` : "",
       hold: ["paid", "completed", "arrived"].includes(text(p.status).toLowerCase()) ? "" : "Not in the bank yet." });
@@ -123,7 +129,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
   for (const p of costs.payables) {
     const supplier = payableSupplier(costs, p);
     if (!supplier && !linkOf.has(`bill:${p.id}`)) continue; // pay, or a subcontractor's: never goes to QuickBooks
-    add({ kind: "bill", id: text(p.id), title: text(p.notes) || `Bill from ${supplier?.name || "a supplier"}`, number: text(object(p.metadata).document_number), detail: supplier?.name || "", date: day(p.created_at), amountCents: round(p.amount_cents), status: text(p.status), projectId: text(p.project_id),
+    add({ kind: "bill", id: text(p.id), title: text(p.memo ?? p.notes) || `Bill from ${supplier?.name || "a supplier"}`, number: text(p.bill_number || object(p.metadata).document_number), detail: supplier?.name || "", date: billDate(p), amountCents: round(p.amount_cents), status: text(p.status), projectId: text(p.project_id),
       hold: text(p.status) === "void" ? "Voided before it was sent." : "" });
   }
   for (const r of costs.receipts) {
@@ -137,7 +143,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
     const facts = { detail: supplier?.name || "", date: b.date, amountCents: b.cents, status: text(b.disbursement.status), projectId: text(b.payable.project_id) };
     if (b.fromQuickBooks) { if (linkOf.has(`bill_payment_in:${outside}`)) add({ ...facts, kind: "bill_payment_in", id: outside, title: "Bill paid in QuickBooks" }); continue; }
     const bill = linkOf.get(`bill:${b.payable.id}`);
-    add({ ...facts, kind: "bill_payment", id: b.id, title: "Bill payment", hold: b.undone ? "The payment was taken back before it was sent." : !bill?.qbId && day(b.payable.created_at) < started ? "Its bill isn't in QuickBooks." : "" });
+    add({ ...facts, kind: "bill_payment", id: b.id, title: "Bill payment", hold: b.undone ? "The payment was taken back before it was sent." : !bill?.qbId && billDate(b.payable) < started ? "Its bill isn't in QuickBooks." : "" });
   }
   for (const e of costs.expenses) {
     if (text(e.status || "active") !== "active" && !linkOf.has(`expense:${e.id}`)) continue;
@@ -155,7 +161,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
   const NAMES: Record<string, string> = { customer: "Customer", project: "Project", vendor: "Supplier", payment_in: "Payment entered in QuickBooks", bill_payment_in: "Bill paid in QuickBooks" };
   for (const l of links) {
     const kind = text(l.kind) as Kind, id = text(l.ourId), contact = kind === "customer" ? contacts.get(id) : undefined;
-    if (l.state === "unmatched") continue;
+    if (l.state === "unmatched" || kind === "credit_use") continue;
     const supplier = kind === "vendor" && id.startsWith("sup_") ? text(costs.suppliers.get(id.slice(4))?.name) : "";
     add({ kind, id, title: text(contact?.name) || supplier || (kind === "project" ? projects.get(id) : "") || text(l.label) || NAMES[kind] || PLURAL[kind] || kind, detail: text(contact?.email) || text(contact?.phone), contactId: contact ? id : "", contactName: text(contact?.name), projectId: kind === "project" ? id : "" });
   }
@@ -168,7 +174,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
  */
 export async function quickbooksMarks(org: string, raw: unknown) {
   const { ids } = z.object({ ids: z.string().max(12_000).default("") }).parse(raw ?? {});
-  const wanted = [...new Set(ids.split(",").map(text))].filter(k => /^(invoice|payment|payment_in|bill|receipt|expense):[\w.-]{1,160}$/.test(k)).slice(0, 200);
+  const wanted = [...new Set(ids.split(",").map(text))].filter(k => /^(invoice|payment|payment_in|credit|bill|receipt|expense):[\w.-]{1,160}$/.test(k)).slice(0, 200);
   const account = await currentAccount(org);
   if (!account || account.enabled !== true || !wanted.length) return { connected: account?.enabled === true, marks: {} };
   const marks: Record<string, { state: "synced" | "failed"; url: string }> = {}, acct = text(account.id);

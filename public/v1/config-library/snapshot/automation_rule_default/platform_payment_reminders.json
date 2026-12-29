@@ -1,0 +1,51 @@
+{
+  "kind": "automation_rule_default",
+  "id": "platform_payment_reminders",
+  "revision": 1,
+  "sha256": "08c948f36780e97f13ad2eecd6b167137752e21f4da124b4489635614f4ef720",
+  "title": "Remind customers about unpaid invoices",
+  "updated_at": "2026-12-28T00:00:00.000Z",
+  "updated_by": "generator",
+  "data": {
+    "id": "platform_payment_reminders",
+    "sort_order": 420,
+    "enabled": false,
+    "title": "Remind customers about unpaid invoices",
+    "description": "Emails the customer about an invoice before and after its due date, until it is paid. Each reminder goes out once.",
+    "explainer": "You get an email before an invoice is due and again if it is late.",
+    "customer_visible": true,
+    "schedule": {
+      "cron": "0 * * * *"
+    },
+    "automation": "payments.sendInvoiceReminders.v1",
+    "input": {
+      "send_hour": 9,
+      "steps": [
+        {
+          "id": "before_due",
+          "offset_days": -3,
+          "subject": "Invoice {invoice} is due {due_date}",
+          "message": "Hi {customer},\n\nInvoice {invoice} from {company} is due {due_date}. The balance is {amount}.\n\nThank you."
+        },
+        {
+          "id": "due",
+          "offset_days": 0,
+          "subject": "Invoice {invoice} is due",
+          "message": "Hi {customer},\n\nInvoice {invoice} from {company} is due {due_date}. The balance is {amount}.\n\nThank you."
+        },
+        {
+          "id": "week_late",
+          "offset_days": 7,
+          "subject": "Invoice {invoice} is past due",
+          "message": "Hi {customer},\n\nInvoice {invoice} from {company} was due {due_date} and still has a balance of {amount}.\n\nIf you already paid, thank you, and please ignore this email."
+        },
+        {
+          "id": "month_late",
+          "offset_days": 30,
+          "subject": "Invoice {invoice} is {days_past_due} days past due",
+          "message": "Hi {customer},\n\nInvoice {invoice} from {company} was due {due_date} and still has a balance of {amount}. Please pay it, or reply if something is wrong with it."
+        }
+      ]
+    }
+  }
+}

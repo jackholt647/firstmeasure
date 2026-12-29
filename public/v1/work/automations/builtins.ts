@@ -1085,6 +1085,13 @@ async function requestFinishedFeedback(context: WorkAutomationContext, input: Js
   return await requestFeedbackForFinishedWork(orgId, resolved, { trigger_event_id: cleanText(context.event.id) });
 }
 
+async function sendInvoiceReminders(context: WorkAutomationContext, input: JsonObject) {
+  const orgId = cleanText(context.event.organization_id);
+  if (!orgId) return { skipped: true, reason: "missing_organization" };
+  const { runInvoiceReminders } = await import("../../payments/reminders.js");
+  return await runInvoiceReminders(orgId, input);
+}
+
 export function registerBuiltinWorkAutomations() {
   if (registered) return;
   registered = true;
@@ -1227,6 +1234,10 @@ export function registerBuiltinWorkAutomations() {
   registerWorkAutomation("completion.request.v1", requestCompletionSignoff, {
     description: "Issues the optional customer completion sign-off as a document, workflow, or hybrid portal experience.",
     input: { mode: "document | workflow | hybrid", deliver: "portal | email | none", params: "Completion date, work summary, warranty summary, and final payment.", tab: "Optional data-driven customer portal tab descriptor." }
+  });
+  registerWorkAutomation("payments.sendInvoiceReminders.v1", sendInvoiceReminders, {
+    inputSchema: actionCatalogEntry("payments.sendInvoiceReminders.v1")?.input_schema,
+    description: "Emails customers about invoices around their due date: each step once per invoice, none once it is paid."
   });
   registerWorkAutomation("feedback.requestFinished.v1", requestFinishedFeedback, {
     inputSchema: actionCatalogEntry("feedback.requestFinished.v1")?.input_schema,

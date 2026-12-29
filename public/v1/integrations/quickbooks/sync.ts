@@ -5,7 +5,7 @@ import { isCapabilityEnabled } from "../../platform/capabilities.js";
 import { listDocuments, readDocument } from "../../platform/storage.js";
 import { runPlatformTask } from "../../platform/worker_tasks.js";
 import { conflict } from "../../platform/errors.js";
-import { deriveInvoiceStatus } from "../../payments/storage.js";
+import { deriveInvoiceStatus, invoiceDueCents } from "../../payments/storage.js";
 import { db, list, read, save, now } from "../storage.js";
 import type { Obj } from "../contracts.js";
 import { QuickBooksError, requestIdFor, type QboClient, type QboEntity } from "./client.js";
@@ -15,7 +15,7 @@ import { refreshReference, setupProblems, waitingChoices } from "./setup.js";
 // Keeping one organization's records and its QuickBooks company in step (docs/architecture/quickbooks.md).
 //
 // Out (ours → QuickBooks): customers (contacts), projects (as sub-customers), invoices, payments applied to them,
-// refunds, and processor payouts as bank deposits with the fees split out; and the cost side: estimates (proposals and
+// credits and write-offs as credit memos, refunds, and processor payouts as bank deposits with the fees split out; and the cost side: estimates (proposals and
 // other estimate documents), purchase orders (material orders, suppliers as vendors), supplier bills and the payments made
 // on them, and receipts and project expenses as expenses, each cost line on the project's sub-customer so QuickBooks can
 // cost the job. In (QuickBooks → ours): balances, payments entered in QuickBooks against an invoice or a bill we sent,
@@ -34,8 +34,8 @@ const WRITE_BUDGET = 60;
 const REFERENCE_HOURS = 12;
 const CDC_MAX_DAYS = 29;
 
-export type Kind = "customer" | "project" | "invoice" | "payment" | "refund" | "deposit" | "payment_in" | "vendor" | "estimate" | "purchase_order" | "bill" | "receipt" | "bill_payment" | "bill_payment_in" | "expense";
-export const ENTITY: Record<Kind, string> = { customer: "Customer", project: "Customer", invoice: "Invoice", payment: "Payment", refund: "RefundReceipt", deposit: "Deposit", payment_in: "Payment",
+export type Kind = "customer" | "project" | "invoice" | "payment" | "refund" | "deposit" | "credit" | "credit_use" | "payment_in" | "vendor" | "estimate" | "purchase_order" | "bill" | "receipt" | "bill_payment" | "bill_payment_in" | "expense";
+export const ENTITY: Record<Kind, string> = { customer: "Customer", project: "Customer", invoice: "Invoice", payment: "Payment", refund: "RefundReceipt", deposit: "Deposit", credit: "CreditMemo", credit_use: "Payment", payment_in: "Payment",
   vendor: "Vendor", estimate: "Estimate", purchase_order: "PurchaseOrder", bill: "Bill", receipt: "Purchase", bill_payment: "BillPayment", bill_payment_in: "BillPayment", expense: "Purchase" };
 
 const text = (value: unknown) => String(value ?? "").trim();
@@ -84,7 +84,7 @@ class Waiting extends Error { constructor(public reason: string) { super(reason)
 export type Pass = {
   org: string; acct: string; account: Obj; settings: QuickBooksSettings; client: QboClient; budget: Budget;
   ctx: () => Promise<PlatformAuthContext>;
-  invoices: Obj[]; obligationInvoice: Map<string, Obj>; allocations: Map<string, Obj[]>; transactions: Obj[]; payouts: Obj[];
+  invoices: Obj[]; obligationInvoice: Map<string, Obj>; allocations: Map<string, Obj[]>; transactions: Obj[]; payouts: Obj[]; credits: Obj[];
   projects: Map<string, Obj | null>; contacts: Map<string, Obj | null>; qbCustomers: QboEntity[] | null;
   done: Set<string>;
   /** The cost side's records, read once a pass needs them (loadCosts). */
@@ -93,22 +93,26 @@ export type Pass = {
 
 export async function loadPass(org: string, account: Obj, client: QboClient, options: { records?: boolean } = {}): Promise<Pass> {
   // `records: false`: a customer alone needs none of the money records.
-  const [invoiceDocs, allocationDocs, transactionDocs, payoutDocs, obligationDocs] = await Promise.all(["payment_invoices", "payment_allocations", "payment_transactions", "payment_payouts", "payment_obligations"].map(c => options.records === false ? [] : listDocuments(org, c).catch(() => [])));
+  const [invoiceDocs, allocationDocs, transactionDocs, payoutDocs, obligationDocs, creditDocs] = await Promise.all(["payment_invoices", "payment_allocations", "payment_transactions", "payment_payouts", "payment_obligations", "payment_credits"].map(c => options.records === false ? [] : listDocuments(org, c).catch(() => [])));
   // The status people see in Finance (an invoice for an amount that is due is due), not the stored word.
   const obligations = new Map(obligationDocs!.map(view).map(o => [text(o.id), o]));
   const invoices = invoiceDocs!.map(view).map((i): Obj => ({ ...i, status: deriveInvoiceStatus(i, array(i.obligation_ids).map(id => obligations.get(text(id))).filter((o): o is Obj => !!o)) }));
   const obligationInvoice = new Map<string, Obj>();
   for (const invoice of invoices) for (const id of array(invoice.obligation_ids)) obligationInvoice.set(text(id), invoice);
   const allocations = new Map<string, Obj[]>();
-  for (const a of allocationDocs!.map(view)) {
+  // What was paid on an amount before it was invoiced is not in the invoice's total, so it is not applied to it there.
+  const early = new Map(invoices.filter(i => text(i.status) !== "void").flatMap(i => array(i.line_items).map(object)).filter(l => Number(l.paid_before_cents) > 0).map(l => [text(l.obligation_id), Math.round(Number(l.paid_before_cents))]));
+  for (const a of allocationDocs!.map(view).sort((x, y) => text(x.created_at).localeCompare(text(y.created_at)))) {
     if (["void", "reversed"].includes(text(a.status).toLowerCase())) continue;
+    const before = Math.min(early.get(text(a.obligation_id)) || 0, Math.max(0, Math.round(Number(a.amount_cents || 0))));
+    if (before) { early.set(text(a.obligation_id), early.get(text(a.obligation_id))! - before); a.amount_cents = Number(a.amount_cents) - before; }
     allocations.set(text(a.payment_id), [...(allocations.get(text(a.payment_id)) || []), a]);
   }
   let author: PlatformAuthContext | null = null;
   return {
     org, acct: text(account.id), account, settings: effectiveSettings(account), client, budget: new Budget(),
     ctx: async () => author ||= await backgroundAuthContext(org, text(account.connectedBy)),
-    invoices, obligationInvoice, allocations, transactions: transactionDocs!.map(view), payouts: payoutDocs!.map(view),
+    invoices, obligationInvoice, allocations, transactions: transactionDocs!.map(view), payouts: payoutDocs!.map(view), credits: creditDocs!.map(view),
     projects: new Map(), contacts: new Map(), qbCustomers: null, done: new Set(), costs: null, qbVendors: null,
   };
 }
@@ -368,6 +372,10 @@ async function syncInvoice(pass: Pass, invoice: Obj) {
       lines.push({ DetailType: "SalesItemLineDetail", Amount: dollars(invoice.tax_cents), Description: `Sales tax${Number(invoice.tax_percent) ? ` (${Number(invoice.tax_percent)}%)` : ""}`,
         SalesItemLineDetail: { ItemRef: { value: pass.settings.items.tax }, Qty: 1, UnitPrice: dollars(invoice.tax_cents), ...(us ? { TaxCodeRef: { value: "NON" } } : {}) } });
     if (!lines.length) throw new Error("The invoice has no lines with an amount.");
+    // Held back until the job is accepted, and billed by the invoice that releases it: QuickBooks' balance is what is due now.
+    if (Number(invoice.retained_cents) > 0)
+      lines.push({ DetailType: "SalesItemLineDetail", Amount: -dollars(invoice.retained_cents), Description: `Retainage held${Number(invoice.retainage_percent) ? ` (${Number(invoice.retainage_percent)}%)` : ""}, due when released`,
+        SalesItemLineDetail: { ItemRef: { value: pass.settings.items.retainage || pass.settings.items.sales }, Qty: 1, UnitPrice: -dollars(invoice.retained_cents), ...(us ? { TaxCodeRef: { value: "NON" } } : {}) } });
     const payload: Obj = {
       CustomerRef: { value: text(target.qbId) }, DocNumber: text(invoice.invoice_number).slice(0, 21), TxnDate: day(invoice.issue_date || invoice.created_at),
       ...(day(invoice.due_date) ? { DueDate: day(invoice.due_date) } : {}), Line: lines,
@@ -379,8 +387,8 @@ async function syncInvoice(pass: Pass, invoice: Obj) {
     };
     const saved = await put(pass, "invoice", ourId, payload, link);
     // With our tax as a line, QuickBooks' total must be ours; say so on the record when it is not.
-    const mismatch = pass.settings.tax === "line" && saved.qbTotal != null && cents(saved.qbTotal) !== Math.round(Number(invoice.total_cents || 0));
-    const warning = saved.qbDeleted ? text(saved.warning) : mismatch && !Number(saved.qbTotal) ? "Voided in QuickBooks. Void it here too." : mismatch ? `QuickBooks totals this invoice ${Number(saved.qbTotal).toFixed(2)}; FirstMate totals ${dollars(invoice.total_cents).toFixed(2)}.` : "";
+    const mismatch = pass.settings.tax === "line" && saved.qbTotal != null && cents(saved.qbTotal) !== invoiceDueCents(invoice);
+    const warning = saved.qbDeleted ? text(saved.warning) : mismatch && !Number(saved.qbTotal) ? "Voided in QuickBooks. Void it here too." : mismatch ? `QuickBooks totals this invoice ${Number(saved.qbTotal).toFixed(2)}; FirstMate totals ${dollars(invoiceDueCents(invoice)).toFixed(2)}.` : "";
     return warning === text(saved.warning) ? saved : writeLink(pass.org, pass.acct, "invoice", ourId, { warning });
   });
 }
@@ -442,6 +450,68 @@ async function syncPayment(pass: Pass, payment: Obj) {
       PrivateNote: `${[text(payerName(payment, customerSource)), text(object(payment.method).label)].filter(Boolean).join(", ") || "Payment"} (FirstMate ${ourId})`.slice(0, 4000),
     };
     return put(pass, "payment", ourId, payload, link);
+  });
+}
+
+/** What a credit took off each invoice, in cents. */
+export function creditUses(credit: Obj) {
+  const uses = new Map<string, number>();
+  if (text(credit.status) !== "void") for (const a of array(credit.applications).map(object)) uses.set(text(a.invoice_id), (uses.get(text(a.invoice_id)) || 0) + Math.round(Number(a.amount_cents || 0)));
+  return uses;
+}
+
+/**
+ * A credit or write-off: a credit memo, applied to its invoice by a payment of nothing that joins the two, which is how
+ * QuickBooks applies one. Its part of the invoice's sales tax goes back to the tax item. A void one is taken out again.
+ */
+async function syncCredit(pass: Pass, credit: Obj) {
+  const ourId = text(credit.id), link = await readLink(pass.org, pass.acct, "credit", ourId), used = await readLink(pass.org, pass.acct, "credit_use", ourId);
+  const inUse = !!used?.qbId && used.state !== "deleted";
+  if (text(credit.status) === "void") {
+    if (!link?.qbId || link.state === "deleted") return link;
+    return step(pass, "credit", ourId, async () => {
+      if (inUse) await removeRecord(pass, "credit_use", ourId, used);
+      return removeRecord(pass, "credit", ourId, link);
+    });
+  }
+  if (!pass.settings.send.invoices && !link?.qbId) return null;
+  const applied: Array<{ qbId: string; cents: number; invoice: Obj }> = [], uses = creditUses(credit);
+  for (const [invoiceId, amount] of uses) {
+    const invoice = pass.invoices.find(i => text(i.id) === invoiceId);
+    if (!invoice || amount <= 0 || !invoiceEligible(pass, invoice)) continue;
+    const invoiceLink = await syncInvoice(pass, invoice);
+    if (!invoiceLink?.qbId || invoiceLink.state === "failed") throw new Waiting("invoice");
+    applied.push({ qbId: text(invoiceLink.qbId), cents: amount, invoice });
+  }
+  // Every invoice it was used on is older than the records that are sent: there is nothing there to take it off.
+  if (uses.size && !applied.length && !link?.qbId) return null;
+  const customer = object(applied[0]?.invoice.customer || credit.contact_ref);
+  const target = await first(pass, "credit", ourId, () => billTo(pass, text(customer.contact_id || customer.id), customer, text(credit.project_id)));
+  return step(pass, "credit", ourId, async () => {
+    const us = text(pass.account.country || "US").toUpperCase() === "US", total = Math.round(Number(credit.amount_cents || 0)), writeoff = text(credit.kind) === "writeoff";
+    const tax = pass.settings.tax === "line" ? applied.reduce((sum, a) => sum + (invoiceDueCents(a.invoice) > 0 ? Math.round(a.cents * Math.round(Number(a.invoice.tax_cents || 0)) / invoiceDueCents(a.invoice)) : 0), 0) : 0;
+    const label = `${writeoff ? "Write-off" : "Credit"}${text(credit.reason) ? `: ${text(credit.reason)}` : ""}`.slice(0, 4000);
+    const line = (amount: number, item: unknown, Description: string): Obj => ({ DetailType: "SalesItemLineDetail", Amount: dollars(amount), Description, SalesItemLineDetail: { ItemRef: { value: text(item) }, Qty: 1, UnitPrice: dollars(amount), ...(us ? { TaxCodeRef: { value: "NON" } } : {}) } });
+    const TxnDate = day(credit.created_at);
+    const memo = await put(pass, "credit", ourId, {
+      CustomerRef: { value: text(target.qbId) }, TxnDate,
+      Line: [...(total > tax ? [line(total - tax, writeoff && pass.settings.items.writeOffs ? pass.settings.items.writeOffs : pass.settings.items.sales, label)] : []), ...(tax > 0 ? [line(tax, pass.settings.items.tax, "Sales tax credited")] : [])],
+      PrivateNote: `FirstMate ${writeoff ? "write-off" : "credit"} ${ourId}`.slice(0, 4000), ...placement(pass, text(credit.branch_id)),
+    }, link);
+    if (memo.qbDeleted) return memo;
+    const taken = applied.reduce((sum, a) => sum + a.cents, 0);
+    if (!taken) { if (inUse) await removeRecord(pass, "credit_use", ourId, used); return memo; }
+    // A company set to apply credits by itself has already used this one, on whichever invoice it chose.
+    if (!inUse && memo.qbBalance != null && cents(memo.qbBalance) < taken) {
+      const warning = "QuickBooks applied this credit by itself. Turn off automatic credits there to keep credits on their own invoice.";
+      return memo.warning === warning ? memo : writeLink(pass.org, pass.acct, "credit", ourId, { warning });
+    }
+    await put(pass, "credit_use", ourId, {
+      CustomerRef: { value: text(target.qbId) }, TotalAmt: 0, TxnDate,
+      Line: [...applied.map(a => ({ Amount: dollars(a.cents), LinkedTxn: [{ TxnId: a.qbId, TxnType: "Invoice" }] })), { Amount: dollars(taken), LinkedTxn: [{ TxnId: text(memo.qbId), TxnType: "CreditMemo" }] }],
+      PrivateNote: `Applies FirstMate ${writeoff ? "write-off" : "credit"} ${ourId}`.slice(0, 4000),
+    }, used);
+    return memo;
   });
 }
 
@@ -826,8 +896,14 @@ async function putBill(pass: Pass, ourId: string, build: (po: Obj | null) => Obj
 const NOT_SUPPLIER_BILLS = new Set(["contractor_payroll", "payroll", "labor", "reimbursement"]);
 const PEOPLE = new Set(["organization_user", "user", "resource_group", "crew", "group", "assignee"]);
 
+/** The day a bill counts from: the date on it, or the day it was entered when it has none. */
+export const billDate = (payable: Obj) => day(payable.bill_date) || day(payable.created_at);
+
 /** The supplier a payable is owed to, or null when it is not a supplier bill. */
 export function payableSupplier(costs: Costs, payable: Obj): Supplier | null {
+  // Entered as a vendor bill (payments/bills.ts): always the vendor's, whatever it is filed under.
+  const vendor = object(payable.vendor);
+  if (text(vendor.name)) return { supplierId: costs.suppliers.has(text(vendor.id)) ? text(vendor.id) : "", name: text(vendor.name) };
   if (NOT_SUPPLIER_BILLS.has(text(payable.kind)) || text(object(payable.source).type) === "receipt") return null;
   const payee = object(payable.payee_ref), vendorRef = object(payable.vendor_ref), kind = text(payee.kind);
   if (PEOPLE.has(kind)) return null;
@@ -850,11 +926,11 @@ async function syncPayableBill(pass: Pass, payable: Obj) {
   const targets = array(payable.expense_target_keys).map(text);
   const po = await purchaseOrderFor(pass, targets);
   return step(pass, "bill", ourId, async () => {
-    const description = text(payable.notes) || `Bill from ${supplier.name}`;
+    const description = text(payable.memo ?? payable.notes) || `Bill from ${supplier.name}`, number = text(payable.bill_number || object(payable.metadata).document_number);
     const build = (order: Obj | null): Obj => ({
-      VendorRef: { value: text(vendor.qbId) }, TxnDate: day(payable.created_at), ...(day(payable.due_at) ? { DueDate: day(payable.due_at) } : {}),
+      VendorRef: { value: text(vendor.qbId) }, TxnDate: billDate(payable), ...(day(payable.due_at) ? { DueDate: day(payable.due_at) } : {}),
       ...billLines(order, Math.round(Number(payable.amount_cents || 0)), description, pass.settings.accounts.bills, job),
-      ...(text(object(payable.metadata).document_number) ? { DocNumber: text(object(payable.metadata).document_number).slice(0, 21) } : {}),
+      ...(number ? { DocNumber: number.slice(0, 21) } : {}),
       PrivateNote: `FirstMate bill ${ourId}`.slice(0, 4000), ...placement(pass, text(payable.branch_id)),
     });
     return putBill(pass, ourId, build, po, link);
@@ -872,7 +948,7 @@ async function syncBillPayment(pass: Pass, made: BillPaymentMade) {
   if (!costKindReady(pass, "billPayments") && !link?.qbId) return null;
   // Only a bill that is in QuickBooks can be paid there: one that never goes (pay, before the start date) takes its payments with it.
   const payableId = text(made.payable.id);
-  if (!(await readLink(pass.org, pass.acct, "bill", payableId)) && day(made.payable.created_at) < pass.settings.startDate) return null;
+  if (!(await readLink(pass.org, pass.acct, "bill", payableId)) && billDate(made.payable) < pass.settings.startDate) return null;
   const bill = await syncPayableBill(pass, made.payable);
   if (!bill) return null;
   if (!bill.qbId || bill.qbDeleted || ["failed", "deleted"].includes(text(bill.state))) throw new Waiting("bill");
@@ -1004,7 +1080,7 @@ async function costWork(pass: Pass): Promise<Array<() => Promise<unknown>>> {
   const estimates = costs.documents.filter(d => (types.has(text(d.document_type)) && text(d.project_id) && estimateDate(d) >= start) || was("estimate", text(d.id)));
   const orderKeys = new Set<string>();
   const orders = costs.orders.filter(o => (o.projectId && day(o.orderedAt) >= start) || was("purchase_order", purchaseOrderKey(o))).filter(o => !orderKeys.has(purchaseOrderKey(o)) && orderKeys.add(purchaseOrderKey(o)));
-  const payables = costs.payables.filter(p => day(p.created_at) >= start || was("bill", text(p.id)));
+  const payables = costs.payables.filter(p => billDate(p) >= start || was("bill", text(p.id)));
   const receipts = costs.receipts.filter(r => day(receiptFacts(r).date) >= start || was("bill", text(r.id)) || was("receipt", text(r.id)));
   const billPayments = costs.billPayments.filter(b => !b.fromQuickBooks && (b.date >= start || was("bill_payment", b.id)));
   const expenses = costs.expenses.filter(e => day(e.created_at) >= start || was("expense", text(e.id)));
@@ -1021,7 +1097,7 @@ async function costWork(pass: Pass): Promise<Array<() => Promise<unknown>>> {
 // ── In: what changed in QuickBooks ────────────────────────────────────────────
 
 /** Kinds of ours a person may void or delete in QuickBooks; what they did is said on the record here. */
-const WATCHED = ["Invoice", "Payment", "Bill", "BillPayment", "RefundReceipt", "Estimate", "PurchaseOrder", "Purchase", "Deposit"];
+const WATCHED = ["Invoice", "Payment", "CreditMemo", "Bill", "BillPayment", "RefundReceipt", "Estimate", "PurchaseOrder", "Purchase", "Deposit"];
 
 async function pullChanges(pass: Pass) {
   const since = new Date(Math.max(Date.parse(text(pass.account.changesSince)) || 0, Date.now() - CDC_MAX_DAYS * 86_400_000)).toISOString();
@@ -1161,9 +1237,11 @@ async function runPass(org: string, account: Obj) {
     }
   };
   const transactions = pass.transactions.filter(t => day(t.received_at || t.created_at) >= pass.settings.startDate);
+  const sentCredits = new Set((await listLinks(org, acct)).filter(l => l.kind === "credit" && l.qbId).map(l => text(l.ourId)));
   const work: Array<() => Promise<unknown>> = [
     ...pass.invoices.filter(i => invoiceEligible(pass, i)).sort((a, b) => text(a.issue_date).localeCompare(text(b.issue_date))).map(i => () => syncInvoice(pass, i)),
     ...transactions.filter(t => text(t.kind) === "customer_payment" && text(t.direction) === "inbound" && text(object(t.metadata).source) !== "quickbooks" && (PAYMENT_DONE.has(text(t.status)) || PAYMENT_UNDONE.has(text(t.status)))).map(t => () => syncPayment(pass, t)),
+    ...pass.credits.filter(c => day(c.created_at) >= pass.settings.startDate || sentCredits.has(text(c.id))).map(c => () => syncCredit(pass, c)),
     ...transactions.filter(t => text(t.kind) === "customer_refund").map(t => () => syncRefund(pass, t)),
     ...pass.payouts.filter(p => ["paid", "completed", "arrived"].includes(text(p.status).toLowerCase()) && day(p.arrived_at || p.created_at) >= pass.settings.startDate).map(p => () => syncDeposit(pass, p)),
     ...await costWork(pass),
@@ -1179,7 +1257,7 @@ async function runPass(org: string, account: Obj) {
 async function countLinks(org: string, acct: string) {
   const counts: Record<string, Record<string, number>> = {};
   for (const link of await listLinks(org, acct)) {
-    if (link.state === "unmatched") continue;
+    if (link.state === "unmatched" || link.kind === "credit_use") continue;
     const kind = text(link.kind), state = text(link.state) || "synced";
     (counts[kind] ||= {})[state] = (counts[kind]![state] || 0) + 1;
   }
@@ -1261,9 +1339,14 @@ export async function sendCustomers(ctx: PlatformAuthContext, contactIds: string
   return ran.value;
 }
 
-/** Tries a failed record again on the next pass, now. */
+/** Tries a failed record again on the next pass, now. Without its kind it is found by its id, the refused one first. */
 export async function retryRecord(ctx: PlatformAuthContext, kind: string, ourId: string) {
   const account = await requireAccount(ctx.orgId), acct = text(account.id);
+  if (!kind) {
+    const found = (await listLinks(ctx.orgId, acct)).filter(l => l.ourId === ourId && l.kind !== "credit_use" && l.state !== "unmatched");
+    kind = text((found.find(l => l.state === "failed") || found[0])?.kind);
+    if (!kind) throw conflict("quickbooks_record", "That record has not been sent to QuickBooks.");
+  }
   if (!Object.hasOwn(ENTITY, kind)) throw conflict("quickbooks_kind", "Unknown kind of record.");
   const link = await readLink(ctx.orgId, acct, kind as Kind, ourId);
   if (!link || link.state === "unmatched") throw conflict("quickbooks_record", "That record has not been sent to QuickBooks.");
