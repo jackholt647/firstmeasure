@@ -30,6 +30,8 @@
 
   const CSS = `
 .fmde-tray-on .fmde-insp-tabs,.fmde-tray-on .fmde-insp-panels,.fmde-tray-on .fmde-insp-inspect{display:none!important}
+/* A phone's settings lie over the page: what is drawn on the page stays under them. */
+@media(max-width:900px){.fmde-shell-open:not(.fmde-insp-collapsed) .fmde-canvas{isolation:isolate}}
 .fmde-tray{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;color:var(--fmde-text,#1d2939);font-size:13px}
 .fmde-tray-head{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:12px 10px 12px 16px;border-bottom:1px solid var(--fmde-border-soft,#eaecf0)}
 .fmde-tray-icon{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:var(--fmde-accent-soft);color:var(--fmde-accent);font-size:13px}
