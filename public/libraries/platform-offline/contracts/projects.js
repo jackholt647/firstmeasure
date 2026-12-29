@@ -41,6 +41,9 @@
       `/v1/materials/organizations/${o}/projects/${p}/calculus`,
       `${publication}/projects/${p}/measurements`,
       `/v1/comms/organizations/${o}/projects/${p}/overview`,
+      // The Comms tab's first page (comms/kit.js asks for exactly this).
+      `/v1/comms/organizations/${o}/inbox?limit=50&project_id=${p}&status=open`,
+      '/v1/config-library/read/comms_view',
       `/v1/comms/organizations/${o}/projects/${p}/settings`,
       `/v1/workforce/organizations/${o}/crew/projects/${p}/checklists`,
       ...PROJECT_TABS.map((tab) => `/v1/guided-experiences/organizations/${o}/experiences?tab=${enc(tab)}&project_id=${p}`),

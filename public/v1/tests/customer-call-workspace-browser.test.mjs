@@ -58,7 +58,7 @@ test('required outcomes remain open and browser calling does not require an audi
     assert.equal(await page.locator('[name=notes]').inputValue(),'Keep these call notes');
     assert.equal(await page.locator('[name=disposition]').inputValue(),'callback');
     assert.equal(await page.evaluate(()=>document.activeElement.name),'disposition');
-    assert.match(await page.locator('.fmcp-body').textContent(),/Choose the call outcome/);
+    assert.match(await page.locator('.fmcp-body').textContent(),/Choose an outcome/);
     assert.equal(await page.evaluate(()=>window.closeCount),0);
     await page.locator('[data-phone=wrap]').click();
     await page.waitForFunction(()=>Portal.CustomerPhone.currentCall.wrap_up_state==='saved');

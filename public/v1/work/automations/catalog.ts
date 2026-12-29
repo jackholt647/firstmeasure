@@ -49,7 +49,7 @@ const deliver = choice("Delivery", "How the customer receives it.", ["portal", "
 export const ACTION_CATALOG: Record<string, ActionCatalogEntry> = {
   "communications.sendSms.v1": { title: "Send a text message", category: "communication", input_schema: schema({
     to: template("To", "Destination phone number, usually {{project.contacts.0.phone}}."),
-    text: longText("Message", "The text to send."),
+    text: longText("Message", "The text to send, in the business's own words: ask for them, and write a draft only when asked to. Left empty, nothing is sent. The first text to a customer gets the opt-out line by itself."),
     recipients
   }, ["text"]) },
   "communications.sendEmail.v1": { title: "Send an email", category: "communication", input_schema: schema({

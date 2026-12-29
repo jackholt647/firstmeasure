@@ -1,6 +1,6 @@
 // GP-151: the registration's Review step. Its missing-field list is a failure message: it shows only after Submit
 // Registration was pressed with something missing, never on arrival. The phone number is a narrow column (one heading,
-// the number, "Add another number") beside Texting program. Runs the real workflow (setup-wizard.js +
+// the number, "Add another number") beside the business and contact. Runs the real workflow (setup-wizard.js +
 // sms-registration.js) in Chromium against stubbed messaging endpoints; nothing is submitted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,12 +10,15 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const lib = (path) => readFileSync(new URL(`../public/libraries/${path}`, import.meta.url), 'utf8');
+// What the server says goes to the carriers (GP-747), above the one checkbox that agrees to it.
+const AGREEMENT = JSON.parse(readFileSync(new URL('../public/v1/tests/fixtures/sms-agreement.json', import.meta.url), 'utf8'));
 const ORIGIN = 'https://fm.test';
 const PROFILE = {
   id: 'sms_profile_test',
   brand: { companyName: 'GP151 Roofing LLC', displayName: 'GP151 Roofing', website: 'https://example.com', firstName: 'Sandbox', lastName: 'Tester' },
   campaign: { selectedNumber: '+12062041000' },
-  provider_refs: { mock_phone_number: '+12062041000' }
+  provider_refs: { mock_phone_number: '+12062041000' },
+  agreement: AGREEMENT
 };
 
 const review = (page) => page.evaluate(() => {
@@ -29,11 +32,12 @@ const review = (page) => page.evaluate(() => {
     addInside: !!number?.querySelector('[data-sms-fix-step="number"]'),
     addElsewhere: document.querySelectorAll('.sms-workspace [data-sms-fix-step="number"]').length - (number?.querySelectorAll('[data-sms-fix-step="number"]').length || 0),
     number: box('.sms-review-number'),
+    contact: box('.sms-review-facts > :nth-child(2)'),
     program: box('.sms-program')
   };
 });
 
-test('the Review step lists missing fields only after a failed submit, with the number beside the program', async () => {
+test('the Review step lists missing fields only after a failed submit, with the number beside the contact', async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -50,6 +54,7 @@ test('the Review step lists missing fields only after a failed submit, with the 
     });
     await page.goto(`${ORIGIN}/`);
     await page.addScriptTag({ content: lib('setup-wizard/setup-wizard.js') });
+    await page.addScriptTag({ content: lib('flows/sms-agreement.js') });
     await page.addScriptTag({ content: lib('apps/settings/sms-registration.js') });
     await page.evaluate(() => { window.FirstMateSmsRegistration.open({ orgId: 'org_test' }); });
     const wizard = page.locator('[data-fm-wizard="sms-workflow"]');
@@ -63,8 +68,8 @@ test('the Review step lists missing fields only after a failed submit, with the 
     assert.deepEqual(now.headings, ['Phone number'], 'the number column has one heading, not a second "Phone number" label');
     assert.equal(now.addInside, true, '"Add another number" sits inside the number column');
     assert.equal(now.addElsewhere, 0);
-    assert.ok(now.number.right <= now.program.left && Math.abs(now.number.top - now.program.top) < 1, 'number and Texting program share a row');
-    assert.ok(now.number.width <= 260 && now.number.width < now.program.width / 2, `the number column is narrow (${now.number.width}px)`);
+    assert.ok(now.contact.right <= now.number.left && Math.abs(now.number.top - now.contact.top) < 1, 'number and contact share a row');
+    assert.ok(now.number.width <= 260 && now.number.width < now.contact.width, `the number column is narrow (${now.number.width}px)`);
 
     // GP-187: Submit looks unavailable while something is missing, but stays clickable so the click can say what.
     const gate = await wizard.locator('#smsSubmitMock').evaluate((el) => ({ disabled: el.disabled, aria: el.getAttribute('aria-disabled'), opacity: getComputedStyle(el).opacity }));
@@ -75,13 +80,13 @@ test('the Review step lists missing fields only after a failed submit, with the 
     await wizard.locator('[data-sms-summary-checklist]').waitFor();
     now = await review(page);
     assert.match(now.checklist, /missing field/, 'a failed submit lists what is missing');
-    assert.match(now.checklist, /permission to text customers/);
+    assert.match(now.checklist, /tick the box to agree/);
     assert.equal(now.stepErrors, '', 'the list shows once, not again as step errors');
     assert.deepEqual(submits, [], 'nothing was submitted');
 
     await page.setViewportSize({ width: 600, height: 900 });
     now = await review(page);
-    assert.ok(now.program.top > now.number.top, 'on a narrow screen Texting program goes under the number');
+    assert.ok(now.program.top > now.number.top, 'what goes to the carriers is under the number');
   } finally {
     await browser.close();
   }
@@ -109,6 +114,7 @@ test('State is a list of codes, formats are checked on Contact, and Submit ungra
     });
     await page.goto(`${ORIGIN}/`);
     await page.addScriptTag({ content: lib('setup-wizard/setup-wizard.js') });
+    await page.addScriptTag({ content: lib('flows/sms-agreement.js') });
     await page.addScriptTag({ content: lib('apps/settings/sms-registration.js') });
     await page.evaluate(() => { window.FirstMateSmsRegistration.open({ orgId: 'org_test' }); });
     const wizard = page.locator('[data-fm-wizard="sms-workflow"]');

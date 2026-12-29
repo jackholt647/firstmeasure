@@ -192,7 +192,7 @@
       const browser=browserReady(),text=start.textContent.trim()==='Calling…'?'Calling…':browser?'Start call':'Call from my phone';
       const html=`${icon(browser?'phone':'mobile-screen-button')} ${esc(text)}`;if(start.fmLabel!==html||!start.innerHTML.includes(text)){start.fmLabel=html;start.innerHTML=html;}
       let extra=start.nextElementSibling;if(!extra?.matches?.('[data-call-extra]')){extra=document.createElement('div');extra.className='fm-call-extra';extra.dataset.callExtra='';start.after(extra);}
-      paint(extra,browser?`<button type="button" data-call-device>${icon('mobile-screen-button')} Call from my phone</button>`:`<p>${esc(touch()?'Your phone dials the number. Keep your notes and the outcome here.':'Dial from your own phone. Keep your notes and the outcome here.')}</p>`);
+      paint(extra,browser?`<button type="button" data-call-device>${icon('mobile-screen-button')} Call from my phone</button>`:'');
     }
     // Minimized: who is on the call, and its controls while it is live (as the phone's minimized bar has them).
     const compactHtml=active&&c.mode==='browser'&&(!c.owner_user_id||c.owner_user_id===ui.user())?`<button data-phone="mute" aria-label="${state.muted?'Unmute':'Mute'}" title="${state.muted?'Unmute':'Mute'}" aria-pressed="${!!state.muted}" ${!state.sdkCall||state.busy?'disabled':''}>${icon(state.muted?'microphone-slash':'microphone')}</button><button data-phone="hangup" aria-label="End call" title="End call" ${state.busy?'disabled':''}>${icon('phone-slash')}</button>`:'';
@@ -298,8 +298,8 @@
     /** The call list has nothing more ready after Next contact or Skip on this entry (comms/workspace.js). */
     listDone(entryId=''){
       if(!advancing||!shell||shell.hidden||link?.hosting)return;
-      clearTimeout(hideTimer);advancing=0;const listTitle=lists.get(entryId)||'';
-      showNotice('check','That’s everyone for now',listTitle?`Nothing else on ${listTitle} is ready to call.`:'Nothing else on this list is ready to call.',`<button type="button" class="fmcm-primary" data-call-close>Close</button>`);
+      clearTimeout(hideTimer);advancing=0;
+      showNotice('check','List finished','',`<button type="button" class="fmcm-primary" data-call-close>Close</button>`);
     }
   };
 })();

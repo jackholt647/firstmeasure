@@ -32,6 +32,7 @@ import { normalizeScheduleRows, resolveScheduleItems } from "../payments/schedul
 import { moneyCents, scopeItemPriceResult, scopeItemSelected } from "../proposals/scope.js";
 import { sendOrganizationTransactionalEmail } from "../email/organization_outbound.js";
 import { sendProjectSms } from "../comms/service.js";
+import { hasTextedBefore } from "../messaging/own_words.js";
 import { DOCUMENT_SCHEMA_VERSION, DOCUMENT_SNAPSHOT_SCHEMA_VERSION, FMDocModel, type DocumentStatus } from "./schemas.js";
 import {
   documentInstanceId,
@@ -2449,6 +2450,10 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
     for (const recipient of recipients) {
       const phone = cleanText(recipient.phone);
       if (!phone) continue;
+      // The person's own message, or nothing: FirstMate writes no text for a business (messaging/own_words.ts). The email
+      // still goes. A business already texting the earlier words keeps them.
+      const words = cleanText(input.message) || (await hasTextedBefore(orgId, "document") ? `Your ${typeDef.label.toLowerCase()} "${cleanText(updated.title) || typeDef.label}" is ready to review.` : "");
+      if (!words) { texted.push({ phone, ok: false, error: "no_message" }); continue; }
       noteExternalWork("document_sms");
       const result = await sendProjectSms(
         orgId,
@@ -2456,7 +2461,7 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
         cleanText(updated.project_id),
         {
           to: phone,
-          text: `${cleanText(input.message) || `Your ${typeDef.label.toLowerCase()} "${cleanText(updated.title) || typeDef.label}" is ready to review.`} ${recipientUrl(recipient)}`,
+          text: `${words} ${recipientUrl(recipient)}`,
           source: { type: "user", id: "document_delivery", user_id: ctx.userId },
           idempotency_key: `document_sms:${cleanText(snapshot.id)}:${phone}`
         },

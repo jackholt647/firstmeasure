@@ -23,23 +23,28 @@
   const icon = name => `<i class="fa-solid fa-${name}" aria-hidden="true"></i>`;
   const date = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'No due date';
   const label = value => String(value || '').replaceAll('_',' ').replace(/^./, c => c.toUpperCase());
-  // GP-8: communications.css arrives as a <link>; anything drawn with its classes before it loads paints unstyled.
-  // cssReady settles once it has loaded or failed (after 20 s at the most, should neither event come); whenStyled(el)
-  // keeps el hidden behind an inline-styled "Loading…" until then.
+  // GP-8: communications.css and call-views.css (the views in workspace.js) arrive as <link>s; anything drawn with their
+  // classes before they load paints unstyled. cssReady settles once both have loaded or failed (after 20 s at the most,
+  // should neither event come); whenStyled(el) keeps el hidden behind an inline-styled "Loading…" until then.
   let cssLoaded=false;
-  function css(){
-    let link=document.getElementById('fm-communications-css');
+  const cssSource=new URL(document.currentScript?.src || `${location.origin}/libraries/apps/comms/communications-ui.js`);
+  function sheet(id,file){
+    let link=document.getElementById(id);
     if (!link) {
-      link = document.createElement('link'); link.id='fm-communications-css'; link.rel='stylesheet';
-      const source=new URL(document.currentScript?.src || `${location.origin}/libraries/apps/comms/communications-ui.js`);
-      link.href=new URL('communications.css?v=20261225-upcoming',source).href;
+      link = document.createElement('link'); link.id=id; link.rel='stylesheet';
+      link.href=new URL(file,cssSource).href;
       document.head.append(link);
-    } else if (link.sheet) return Promise.resolve(cssLoaded=true);
+    } else if (link.sheet) return null;
     return new Promise(resolve=>{
-      const done=()=>{cssLoaded=true;clearTimeout(timer);resolve(true);};
+      const done=()=>{clearTimeout(timer);resolve(true);};
       const timer=setTimeout(done,20000);
       link.addEventListener('load',done,{once:true});link.addEventListener('error',done,{once:true});
     });
+  }
+  function css(){
+    const waits=[sheet('fm-communications-css','communications.css?v=20261228-gp745'),sheet('fm-call-views-css','call-views.css?v=20261228-gp745')].filter(Boolean);
+    if(!waits.length)return Promise.resolve(cssLoaded=true);
+    return Promise.all(waits).then(()=>cssLoaded=true);
   }
   const cssReady=css();
   const loadingHtml=()=>`<div data-fmcm-css-wait role="status" style="display:flex;align-items:center;justify-content:center;gap:12px;min-height:160px;padding:24px;color:#475467;font:inherit;font-size:14px;font-weight:500"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("comms","m_d2da77452877dd","Loading…") ?? "Loading…")}</span></div>`;
@@ -54,25 +59,25 @@
     const el=document.createElement('dialog');el.className='fmcm-dialog';
     el.innerHTML=`<form><header><h2>${String(esc(title))}</h2><button type="button" data-close aria-label="${(globalThis.PlatformLanguage?.htmlText("comms","m_3742924668fb10","Close") ?? "Close")}">${String(icon('xmark'))}</button></header><div class="fmcm-form-body">${String(content)}<p class="fmcm-error" role="alert" hidden></p></div><footer><button type="button" data-close>${(globalThis.PlatformLanguage?.htmlText("comms","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>${String(onSubmit?`<button class="fmcm-primary" type="submit">${esc(options.submit||'Save')}</button>`:'')}</footer></form>`;
     const before=document.activeElement;document.body.append(el);el.showModal();
-    const close=()=>{el.close();el.remove();before?.focus?.();};
+    // It leaves the way it came in, whoever closes it: el.close() (and the el.remove() callers pair with it) plays the exit.
+    const shut=HTMLDialogElement.prototype.close.bind(el),drop=Element.prototype.remove.bind(el);let leaving=false;
+    const close=()=>{if(leaving)return;leaving=true;const done=()=>{shut();drop();before?.focus?.({preventScroll:true});};
+      if(!cssLoaded||matchMedia('(prefers-reduced-motion: reduce)').matches)return done();
+      el.classList.add('is-closing');el.inert=true;setTimeout(done,150);};
+    el.close=close;el.remove=close;
     el.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
     el.addEventListener('cancel',event=>{event.preventDefault();close();});
     el.querySelector('form').onsubmit=async event=>{
       event.preventDefault();if(!onSubmit)return;
-      const button=el.querySelector('[type=submit]'), error=el.querySelector('[role=alert]');button.disabled=true;error.hidden=true;
+      const button=el.querySelector('[type=submit]'), error=el.querySelector('[role=alert]');button.disabled=true;button.setAttribute('aria-busy','true');error.hidden=true;
       try { await onSubmit(Object.fromEntries(new FormData(event.target)),el);close(); }
-      catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;}
+      catch(err){error.textContent=err.message;error.hidden=false;button.disabled=false;button.removeAttribute('aria-busy');}
     };
     return el;
   }
   const field=(title,name,value='',type='text',extra='')=>`<label class="fmcm-field">${esc(title)}<input aria-label="${esc(title)}" name="${esc(name)}" type="${type}" value="${esc(value)}" ${extra}></label>`;
   const area=(title,name,value='',extra='')=>`<label class="fmcm-field">${esc(title)}<textarea aria-label="${esc(title)}" name="${esc(name)}" ${extra}>${esc(value)}</textarea></label>`;
   const select=(title,name,values,selected='')=>`<label class="fmcm-field">${esc(title)}<select aria-label="${esc(title)}" name="${esc(name)}">${values.map(v=>{const [key,text]=Array.isArray(v)?v:[v,label(v)];return `<option value="${esc(key)}" ${key===selected?'selected':''}>${esc(text)}</option>`;}).join('')}</select></label>`;
-  const empty=(title,body,action='')=>`<div class="fmcm-empty">${icon('comments')}<h3>${esc(title)}</h3><p>${esc(body)}</p>${action}</div>`;
-  // FM-594: a channel that is not set up yet (a project's Texts and Calls) says so in this one panel, so both look the
-  // same. title and body are HTML; `button` is {label (HTML), attrs, note} where note is the attribute of the line that
-  // says why setup could not open. The panel's own classes style it inside and outside .fmcm (communications.css).
-  const setupPanel=({status,icon:name,title,body,attrs='',button=null})=>`<div class="fmcm-setup" data-setup-status="${esc(status)}" role="status" ${attrs}><strong>${icon(name)}<span>${title}</span></strong><p>${body}</p>${button?`<button type="button" class="fmcm-setup-btn" ${button.attrs}>${button.label}</button><div class="fmcm-setup-note" ${button.note}></div>`:''}</div>`;
   const projectField=(selected='')=>`<div data-project-picker>${field('Find a project','project_search','','search','placeholder="Search by project or customer name" autocomplete="off"')}${select('Project','project_id',[['','No project'],...(selected?[[selected,selected]]:[])],selected)}<p class="fmcm-help" data-project-status></p></div>`;
   function bindProjectPicker(el,selected=''){
     const host=el.querySelector('[data-project-picker]');if(!host)return;
@@ -177,5 +182,15 @@
   // (the phone status reads settings.enabled false while comms.voice is off). Not known yet reads as off, so nothing that
   // needs our phone (Auto dial, power dialing, taking incoming calls) shows until the status says it works.
   const callingReady=()=>voiceOn()&&Portal.CustomerPhone?.status?.settings?.enabled===true;
-  Portal.CommunicationsUI={voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,empty,setupPanel,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
+  // The inbox every place shares (comms/kit.js, GP-745): its files come with the first look at it, styles before anything is drawn.
+  let inboxFiles=null;
+  function inbox(){
+    if(window.CommsKit&&window.CommsComposer)return Promise.resolve(window.CommsKit);
+    const runtime=window.FirstMateEmbeddableApps;
+    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261228-gp745c',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
+      // Dictation and audio notes are the reply box's buttons: they are there with it, not a moment later.
+      window.FirstMateAudioNotes?null:runtime.ensureFiles(['/libraries/audio-notes/audio-notes.js']).catch(()=>null)]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
+    return inboxFiles;
+  }
+  Portal.CommunicationsUI={inbox,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};
 })();

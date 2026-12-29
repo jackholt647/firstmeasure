@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { sendCommunication } from "../../messaging/communications_service.js";
+import { normalizeAddress, sendCommunication } from "../../messaging/communications_service.js";
+import { optedOutNumbers, SMS_OPTED_OUT } from "../../messaging/opt_out.js";
 import { sendCommunicationSchema, type CommunicationChannel } from "../../messaging/schemas.js";
 import { LIST_KINDS, removeCallListEntry, upsertCallListEntry } from "../../comms/call-lists.js";
 import { readDocument, upsertDocument, type JsonObject } from "../../platform/storage.js";
@@ -172,11 +173,21 @@ async function sendWorkCommunication(channel: CommunicationChannel, automation: 
   const recipients = asArray(resolved.recipients).map(asObject);
   const content = asObject(resolved.content);
   const projectId = cleanText(context.project.id || context.plan.project_id);
+  let sendTo: JsonObject[] = recipients.length ? recipients : (to ? [{ address: to }] : []);
+  let optedOut: string[] = [];
+  if (channel === "sms") {
+    // The business has not written this text yet: nothing goes out (messaging/own_words.ts).
+    if (!cleanText(content.text || (Object.keys(content).length ? "" : resolved.text || resolved.body)) && !asArray(content.attachments).length) return { skipped: true, reason: "no_message" };
+    const organizationId = cleanText(context.event.organization_id), numbers = sendTo.map((recipient) => normalizeAddress("sms", recipient.address));
+    optedOut = await optedOutNumbers(organizationId, numbers);
+    sendTo = sendTo.filter((_, index) => !optedOut.includes(numbers[index] || ""));
+    if (optedOut.length && !sendTo.length) return { skipped: true, reason: SMS_OPTED_OUT, opted_out: optedOut };
+  }
   const parsed = sendCommunicationSchema.parse({
     ...resolved,
     channel,
     branch_id: cleanText(resolved.branch_id || context.plan.branch_id || context.event.branch_id || "default") || "default",
-    recipients: recipients.length ? recipients : (to ? [{ address: to }] : []),
+    recipients: sendTo,
     content: Object.keys(content).length ? content : {
       subject: cleanText(resolved.subject),
       text: cleanText(resolved.text || resolved.body),
@@ -197,9 +208,10 @@ async function sendWorkCommunication(channel: CommunicationChannel, automation: 
     },
     idempotency_key: cleanText(resolved.idempotency_key || `${context.idempotencyKey}:${automation}`)
   });
-  return await sendCommunication(cleanText(context.event.organization_id), parsed, {
+  const sent = await sendCommunication(cleanText(context.event.organization_id), parsed, {
     branchId: cleanText(context.plan.branch_id || context.event.branch_id || "default") || "default"
   });
+  return optedOut.length ? { ...asObject(sent), opted_out: optedOut } : sent;
 }
 
 /**

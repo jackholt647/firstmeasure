@@ -78,6 +78,18 @@ export function registerGuidedSource(id: string, source: GuidedSource) {
   if (sources.has(id)) throw new Error(`Guided source ${id} is registered twice.`);
   sources.set(id, source);
 }
+/**
+ * Facts an app keeps about the organization for the person, under one name (GP-748): a suggested question's
+ * `eligibility.when` reads them as `<name>.<fact>`. Read only when a question on the tab being listed names them, so a
+ * fact may cost a read or two; flat short values. A condition naming facts nobody registered is refused when saved.
+ */
+export type GuidedFacts = (ctx: PlatformAuthContext) => Promise<Record<string, string | number | boolean>>;
+const factSources = new Map<string, GuidedFacts>();
+export function registerGuidedFacts(name: string, read: GuidedFacts) {
+  if (factSources.has(name)) throw new Error(`Guided facts ${name} are registered twice.`);
+  factSources.set(name, read);
+}
+export function guidedFacts(name: string) { return factSources.get(name) || null; }
 export function experience(id: string) { return current().experiences.get(id) || null; }
 export function listExperiences() { return [...current().experiences.values()]; }
 export function tabFaqs(tab: string) { return current().faqs.get(tab) || null; }

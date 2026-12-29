@@ -24,7 +24,6 @@ import {
   readMessageRecord,
   readDeliveryRecord,
   suspendOrganizationSmsDeliveries,
-  suppressPendingSmsDeliveries,
   touchConversationForMessage,
   updateDeliveryRecord,
   withCommunicationsTransaction,
@@ -43,6 +42,7 @@ import {
   type SmsComplianceProfile
 } from "./storage.js";
 import { smsAutoresponsesReady } from "./autoresponses.js";
+import { applyInboundKeyword, inboundSmsKeyword } from "./opt_out.js";
 import { ensureInboundGroupMmsConversation, smsGroup } from "./group_mms.js";
 import {
   drainWebhookInbox,
@@ -52,9 +52,6 @@ import {
   type WebhookInboxConfig
 } from "../platform/webhook_inbox.js";
 
-const STOP_KEYWORDS = new Set(["STOP", "STOPALL", "STOP ALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"]);
-const START_KEYWORDS = new Set(["START", "UNSTOP"]);
-const HELP_KEYWORDS = new Set(["HELP", "INFO"]);
 const webhookProcessorId = `telnyx_webhook_${process.pid}_${randomUUID().slice(0, 8)}`;
 
 function cleanText(value: unknown) {
@@ -128,14 +125,6 @@ function webhookEnvelope(body: unknown) {
     payload: asObject(data.payload),
     correlatedDeliveryId: cleanText(root._firstmate_delivery_id)
   };
-}
-
-function inboundKeyword(payload: CommunicationsJson) {
-  const autoresponse = cleanText(payload.autoresponse_type).toUpperCase().replace(/_/g, " ");
-  if (autoresponse.includes("STOP")) return "STOP";
-  if (autoresponse.includes("START")) return "START";
-  if (autoresponse.includes("HELP") || autoresponse.includes("INFO")) return "HELP";
-  return cleanText(payload.text).toUpperCase().replace(/\s+/g, " ");
 }
 
 async function recordUsage(
@@ -215,20 +204,8 @@ async function processInbound(eventId: string, occurredAt: string, payload: Comm
     }));
   }
 
-  const keyword = inboundKeyword(payload);
-  if (STOP_KEYWORDS.has(keyword)) {
-    (await upsertSmsConsent({ organization_id: organizationId, phone_number: fromAddress, status: "opted_out", source: "inbound_stop", occurred_at: occurredAt, evidence: { provider_event_id: eventId, keyword } }));
-    for (const delivery of (await suppressPendingSmsDeliveries(organizationId, fromAddress, occurredAt))) {
-      (await createCommunicationEvent({
-        organization_id: organizationId, message_id: delivery.message_id, delivery_id: delivery.id,
-        type: "delivery.suppressed", provider: "telnyx", occurred_at: occurredAt,
-        payload: { reason: "recipient_opted_out", provider_event_id: eventId }
-      }));
-      (await refreshParentMessageStatus(organizationId, cleanText(delivery.message_id)));
-    }
-  } else if (START_KEYWORDS.has(keyword)) {
-    (await upsertSmsConsent({ organization_id: organizationId, phone_number: fromAddress, status: "opted_in", source: "inbound_start", consent_id: `telnyx_${eventId}`, occurred_at: occurredAt, evidence: { provider_event_id: eventId, keyword, purposes: ["customer_care"] } }));
-  }
+  const keyword = inboundSmsKeyword(payload.text, payload.autoresponse_type);
+  await applyInboundKeyword({ organization_id: organizationId, phone_number: fromAddress, keyword, text: payload.text, event_id: eventId, occurred_at: occurredAt, provider: "telnyx" });
 
   const created = (await createMessageRecord({
     id: `telnyx_${eventId}`,
@@ -249,7 +226,7 @@ async function processInbound(eventId: string, occurredAt: string, payload: Comm
     source: { type: "webhook", id: eventId },
     metadata: { provider: "telnyx", provider_message_id: cleanText(payload.id), media: payload.media,
       ...(groupInbound ? { sms_group: smsGroup(conversation.metadata) } : {}),
-      keyword: HELP_KEYWORDS.has(keyword) ? "HELP" : STOP_KEYWORDS.has(keyword) ? "STOP" : START_KEYWORDS.has(keyword) ? "START" : "" }
+      keyword }
   }));
   const messageId = cleanText(created.message.id);
   if (created.created) {

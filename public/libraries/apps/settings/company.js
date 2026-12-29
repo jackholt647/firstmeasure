@@ -7175,7 +7175,8 @@
           ${ssItem((globalThis.PlatformLanguage?.htmlText("settings","m_95c03a22892876","If there is no confirmation") ?? "If there is no confirmation"), `<select class="ss-input" id="csApptConfirmNoResponse">${ssOptions([['keep_reserved', (globalThis.PlatformLanguage?.text("settings","m_e6aa85b40079af","Keep the appointment reserved") ?? "Keep the appointment reserved")], ['notify_staff', (globalThis.PlatformLanguage?.text("settings","m_82495552a30dff","Keep it and notify staff") ?? "Keep it and notify staff")], ['release_to_unscheduled', (globalThis.PlatformLanguage?.text("settings","m_557ff8764fd4e6","Release it back to unscheduled") ?? "Release it back to unscheduled")], ['cancel', (globalThis.PlatformLanguage?.text("settings","m_764f551d513ae6","Cancel the appointment") ?? "Cancel the appointment")]], settings.no_response_action || 'keep_reserved')}</select>`)}
         `)}
         ${ssGroup((globalThis.PlatformLanguage?.htmlText("settings","m_820b9cb136d6ed","Messages") ?? "Messages"), `
-          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message"), `<textarea class="ss-input" id="csApptConfirmSmsText" rows="3">${escapeHtml(String(messages.sms_text || ''))}</textarea>`)}
+          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_def279b4381c15","Text message") ?? "Text message"), `<textarea class="ss-input" id="csApptConfirmSmsText" rows="3" placeholder="${escapeHtml((globalThis.PlatformLanguage?.text("settings","text_unwritten","Write your text. Nothing is sent until you do.") ?? "Write your text. Nothing is sent until you do."))}">${escapeHtml(String(messages.sms_text || ''))}</textarea>`)}
+          ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","on_my_way_text","“I’m on my way” text") ?? "“I’m on my way” text"), `<textarea class="ss-input" id="csApptOnMyWayText" rows="2" placeholder="${escapeHtml((globalThis.PlatformLanguage?.text("settings","text_unwritten","Write your text. Nothing is sent until you do.") ?? "Write your text. Nothing is sent until you do."))}">${escapeHtml(String(messages.on_my_way_text || ''))}</textarea>`, { tip:`${(globalThis.PlatformLanguage?.text("settings","on_my_way_tip","Sent when whoever goes taps “I’m on my way”. Placeholders:") ?? "Sent when whoever goes taps “I’m on my way”. Placeholders:")} {{customer.name}}, {{technician.name}}, {{project.address}}, {{arrival.eta}}` })}
           ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_eb218e4bd1f2dd","Email subject") ?? "Email subject"), `<input class="ss-input" id="csApptConfirmEmailSubject" value="${escapeHtml(String(messages.email_subject || ''))}">`)}
           ${ssStack((globalThis.PlatformLanguage?.htmlText("settings","m_63ea7578d93f41","Email body") ?? "Email body"), `<textarea class="ss-input" id="csApptConfirmEmailBody" rows="7">${escapeHtml(String(messages.email_body || ''))}</textarea>`)}
         `, { tip:`${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{customer_first_name}}, {{company_name}}, {{appointment_summary}}, {{confirm_link}}, {{portal_link}}` })}
@@ -7219,6 +7220,7 @@
           },
           messages: {
             sms_text: host.querySelector('#csApptConfirmSmsText')?.value || '',
+            on_my_way_text: host.querySelector('#csApptOnMyWayText')?.value || '',
             email_subject: host.querySelector('#csApptConfirmEmailSubject')?.value || '',
             email_body: host.querySelector('#csApptConfirmEmailBody')?.value || ''
           },
@@ -7552,7 +7554,7 @@
         const minutes = (globalThis.PlatformLanguage?.htmlText("settings","m_75670ff67d20f0","min") ?? "min");
         const saveButton = (view) => `<div class="ss-actions"><button class="cs-btn primary" data-sched-save="${view}" type="button">${(globalThis.PlatformLanguage?.htmlText("settings","m_08de00f61b9fe1","Save Settings") ?? "Save Settings")}</button></div>`;
         const initialView = viewState.schedulingView || readSettingsRoute().settingsView || 'types';
-        const copy = (key, label, fallback) => ssStack(label, `<textarea class="ss-input" data-ss-copy="${key}" rows="2">${escapeHtml(selfMessages[key] || fallback)}</textarea>`);
+        const copy = (key, label, fallback) => ssStack(label, `<textarea class="ss-input" data-ss-copy="${key}" rows="2" placeholder="${escapeHtml(fallback)}">${escapeHtml(selfMessages[key] || '')}</textarea>`);
         paneScheduling.innerHTML = `
           <nav class="fm-settings-subtabs" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_4ce4f23ee4a39d","Scheduling settings") ?? "Scheduling settings")}" data-settings-subtabs="scheduling">${schedulingViews.map(([id, label]) => `<button type="button" class="fm-settings-subtab" role="tab" aria-selected="false" data-settings-subtab="scheduling:${id}" data-settings-subtab-value="${id}"><span>${escapeHtml(label)}</span></button>`).join('')}</nav>
           <div class="ss-view" data-sched-pane="types" hidden><div data-sched-presets data-settings-autosave="off"></div></div>
@@ -7618,7 +7620,7 @@
               ${copy('approved', (globalThis.PlatformLanguage?.htmlText("settings","m_d1705775bd4abd","Request approved") ?? "Request approved"), 'Your appointment change has been confirmed for {{appointment_time}}.')}
               ${copy('declined', (globalThis.PlatformLanguage?.htmlText("settings","m_e8fb402621c180","Request declined") ?? "Request declined"), "We couldn't approve the requested appointment change. Your original appointment is still reserved.")}
               ${copy('no_slots', (globalThis.PlatformLanguage?.htmlText("settings","m_432be520abf01c","No openings message") ?? "No openings message"), "We couldn't find an open time in that range. Our team will follow up.")}
-            `, { tip:`${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{appointment_time}}` })}
+            `, { tip:`${(globalThis.PlatformLanguage?.text("settings","reschedule_words_tip","The portal and email use the grey words until you write your own. Texts are sent only in words you write.") ?? "The portal and email use the grey words until you write your own. Texts are sent only in words you write.")} ${(globalThis.PlatformLanguage?.text("settings","m_adf4f0e063e6d2","Placeholders:") ?? "Placeholders:")} {{appointment_time}}` })}
             ${saveButton('rescheduling')}
           </div>
           <div class="ss-view" data-sched-pane="assignment" hidden>
@@ -7674,7 +7676,8 @@
             reschedule_staff_notification:checkedOr('[data-ss-staff-notification]', false),
             reschedule_review_todo:checkedOr('[data-ss-review-todo]', true),
             reschedule_customer_notification:paneScheduling.querySelector('[data-ss-customer-notification]')?.value || 'none',
-            messages:{ ...selfMessages, ...Object.fromEntries(Array.from(paneScheduling.querySelectorAll('[data-ss-copy]')).map((input) => [input.dataset.ssCopy, input.value])) }
+            // A field nobody wrote in is not saved: the portal and email use the grey words, and texts stay as they were.
+            messages:{ ...selfMessages, ...Object.fromEntries(Array.from(paneScheduling.querySelectorAll('[data-ss-copy]')).filter((input) => input.value.trim() || typeof selfMessages[input.dataset.ssCopy] === 'string').map((input) => [input.dataset.ssCopy, input.value])) }
           }
         });
         const collectTravel = () => {

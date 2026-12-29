@@ -757,7 +757,7 @@
       if (busy || closed || frame.asking()) return;
       const skipNote = ctx.options?.trigger?.skip_note || experience.skip_note || null;
       frame.ask({ titleHtml: H('gx_ui_skip_dialog_title', 'Skip setup for now?'),
-        textHtml: skipNote ? H(skipNote) : H('gx_ui_skip_dialog_text', 'Materials will use typical products. You can set up your price book any time in Materials settings.'),
+        textHtml: skipNote ? H(skipNote) : !String(experience.id || '').startsWith('materials.') ? H('gx_ui_skip_dialog_later', 'You can come back to this any time.') : H('gx_ui_skip_dialog_text', 'Materials will use typical products. You can set up your price book any time in Materials settings.'),
         keepHtml: H('gx_ui_keep_going', 'Keep going'), dismissHtml: H('gx_ui_skip_setup', 'Skip setup') });
     }
     const keepGoing = () => frame.keepGoing();

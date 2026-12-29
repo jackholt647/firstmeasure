@@ -104,9 +104,18 @@ export function writtenCampaign(before: { brand: Json; campaign: Json }, after: 
   };
 }
 
-/** What the business agrees to before it submits: the same sentences the wizard's Review shows beside its checkbox. */
-export function consentAttestation(campaignValue: unknown) {
-  const campaign = object(campaignValue), policies = " We have read, understand and accept the Privacy policy and Texting terms above, and we follow them.";
-  if (campaign.standardWording !== false) return `Everyone we text has given us the consent the law requires to receive our texts, and we keep a record of it.${purposesOf(campaign).includes("customer_growth") ? " Marketing texts go only to customers who also agreed in writing." : ""}${policies}`;
-  return `The consent process described here is how my business gets permission to text customers, and we keep a record of each agreement.${policies}`;
+/** Added by the server to the first text each customer gets (messaging/opt_out.ts). */
+export const FIRST_TEXT_NOTICE = "Reply STOP to opt out.";
+
+/** The words beside the one checkbox: they cover everything listed above it (messaging/registration_agreement.ts). */
+export function consentAttestation(campaignValue: unknown, business: string) {
+  const campaign = object(campaignValue), name = business || "our business";
+  return [
+    `I’ve read everything above, and it is right for ${name}.`,
+    campaign.standardWording !== false
+      ? "Everyone we text has given us the consent the law requires to receive our texts, and we keep a record of it."
+      : "This is how we get permission to text customers, and we keep a record of each agreement.",
+    ...(purposesOf(campaign).includes("customer_growth") ? ["Marketing texts go only to customers who also agreed in writing."] : []),
+    "We accept the privacy policy and texting terms above, and we follow them."
+  ].join(" ");
 }

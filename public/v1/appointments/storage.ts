@@ -14,6 +14,7 @@ import { openSqlStore, ensureSqlColumn, type SqlStore } from "../platform/sql_st
 
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { env } from "../src/config/env.js";
+import { wordsFor } from "../messaging/own_words.js";
 
 export const CONFIRMATION_MODULE_ID = "appointment_confirmations";
 
@@ -281,7 +282,6 @@ export async function patchRescheduleSession(id: string, patch: JsonObject) {
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
-export const DEFAULT_SMS_TEMPLATE = "Hi {{customer_first_name}}, this is {{company_name}} confirming your {{appointment_summary}}. Reply YES to confirm or NO if you need to reschedule.";
 export const DEFAULT_EMAIL_SUBJECT = "Please confirm your appointment with {{company_name}}";
 export const DEFAULT_EMAIL_BODY = "Hi {{customer_first_name}},\n\nWe're looking forward to seeing you for your {{appointment_summary}}.\n\nPlease confirm this appointment works for you:\n{{confirm_link}}\n\nYou can also just reply YES to this email to confirm, or NO if you need to reschedule.\n\nThank you,\n{{company_name}}";
 
@@ -396,7 +396,9 @@ export function normalizeConfirmationSettings(value: unknown): JsonObject {
     response_window_hours: clampInt(raw.response_window_hours, 1, 168, 24),
     auto_rules: autoRules,
     messages: {
-      sms_text: cleanText(messages.sms_text) || DEFAULT_SMS_TEMPLATE,
+      // The business writes its own texts; empty means none is sent (messaging/own_words.ts).
+      sms_text: cleanText(messages.sms_text),
+      on_my_way_text: cleanText(messages.on_my_way_text),
       email_subject: cleanText(messages.email_subject) || DEFAULT_EMAIL_SUBJECT,
       email_body: cleanText(messages.email_body) || DEFAULT_EMAIL_BODY
     },
@@ -418,10 +420,9 @@ export async function readConfirmationSettings(orgId: string, branchId: string) 
   const module = await readBranchModule(orgId, normalizedBranch, CONFIRMATION_MODULE_ID).catch(() => (
     normalizedBranch === "default" ? null : readBranchModule(orgId, "default", CONFIRMATION_MODULE_ID).catch(() => null)
   ));
-  return {
-    settings: normalizeConfirmationSettings(asObject(module?.data)),
-    revision: Number(module?.revision ?? 0)
-  };
+  const settings = normalizeConfirmationSettings(asObject(module?.data)), stored = asObject(asObject(module?.data).messages);
+  const [sms_text, on_my_way_text] = await Promise.all([wordsFor(orgId, "appointment_confirmation", stored.sms_text), wordsFor(orgId, "on_my_way", stored.on_my_way_text)]);
+  return { settings: { ...settings, messages: { ...asObject(settings.messages), sms_text, on_my_way_text } } as JsonObject, revision: Number(module?.revision ?? 0) };
 }
 
 export async function writeConfirmationSettings(orgId: string, branchId: string, input: JsonObject) {

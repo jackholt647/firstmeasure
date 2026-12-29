@@ -228,6 +228,20 @@ the walls miss the lower roof, and indoor walls count twice. The drawn roofs run
 inches, whatever the house has; without such a place it is 18. Behind an open porch the house's own wall is used when it is there. Doors stand on the
 ground where they are, which may slope.
 
+**Soffits, edge by edge** (`soffits.mjs.php`). Eaves and rakes get names (E1, E2, the two halves of a gable are one), shown on the plan and the side drawings.
+The model gives one soffit for the house and exceptions by name, with how sure it is and the picture that shows it; answers go to usual sizes. Two steps,
+both off unless picked: "Set the soffits first" builds all walls again with a setback per edge (`edgeSoffits` in the exterior's own options, read by
+`WallGeometry.buildSources`), "Look at the walls and resoffit" uses the editor's Resoffit on standing walls. An edge that fails, or a Resoffit that puts other
+edges further off, is undone and named on the card. Only what the model calls clearly seen goes against a measured depth, because its "partly" was right for
+6% of the edge length (8 houses, 14 attempts). Told the right depths, the first way reaches 91.5% of the edge length within 3 inches and the second 89.8%
+(26 houses); with what the model really reads neither beats the automatic soffit (45% on 6 houses it was not tuned on). Reading them is what is missing.
+
+**Changing walls** (`wall_edits.mjs.php`), a step that is off unless picked. The model asks for named changes on named walls in feet: `move` a stretch in or
+out, `bump_out`, `angled_bay`, `remove`, `top`, `bottom`. Code treats a move as a volume added to the house or cut from it: the wall goes to its new place,
+returns and corners come or go, the top follows the roof, the ground plan follows. After each change the walls must close, the area must be what the change
+should give and the editor's report must work; otherwise it is undone and the reason shown. Guesses are not carried out. When something changed the model
+looks once more at the new drawings. On 26 houses 88% of 1,040 made-up changes went through and the others were undone. Porches stay `recesses`.
+
 **Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
 opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
 own list of allowed people and cannot be used here; do not work around that.

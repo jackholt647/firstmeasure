@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { conversation, inbound, names, openProjectTab, withBrowser } from '../../../tests/helpers/comms-kit-page.mjs';
 
 const lib = new URL('../../libraries/', import.meta.url);
 const read = (path) => readFile(new URL(path, lib), 'utf8');
@@ -64,20 +65,35 @@ test('the filter: counts per type, a type shows unless turned off, the button na
   assert.match(window.FirstMateContactTypes.buttonHtml({ list:'x', types:catalog, counts, hidden:new Set(['customer']) }), /class="fm-ctf-button on"/, 'the button says when something is off');
 });
 
-test('My Contacts, the project Comms tab (Email, Texts, Calls) and the portal use the one filter', async () => {
+test('a project\'s Comms tab has the one filter: a type turned off hides its conversations, and stays off', () => withBrowser(async (browser) => {
+  const project = { project_id:'project_1' };
+  const { page, errors, close } = await openProjectTab(browser, {
+    project:{ id:'project_1', lifecycle:{} }, contacts:[{ id:'c1', name:'Pat Customer', email:'pat@example.com', phone:'+12065550100', primary:true }],
+    conversations:[
+      conversation('c1', 'sms', { ...project, name:'Pat Customer', address:'+12065550100', messages:[inbound('Hello', 20)] }),
+      conversation('e1', 'email', { ...project, name:'ABC Supply', address:'orders@abc.example', messages:[inbound('Your order', 10)] })
+    ],
+    before:() => { window.PlatformAPI = { contacts:{ get:async (_org, id) => ({ contact:{ id, name:'Pat Customer', tags:[] } }) } }; window.MaterialsAPI = { suppliers:{ list:async () => ({ suppliers:[{ id:'s1', name:'ABC Supply', order_email:'orders@abc.example' }] }) } }; }
+  });
+  try {
+    await page.getByRole('button', { name:'Filter' }).click();
+    const type = (name) => page.getByRole('menuitemcheckbox', { name:new RegExp(name) });
+    await type('Supplier').click();
+    await page.waitForFunction(() => document.querySelectorAll('.ck-rows .ck-row').length === 1);
+    assert.deepEqual(await names(page), ['Pat Customer']);
+    assert.equal(await page.getByRole('button', { name:'Filter' }).getAttribute('aria-pressed'), 'true', 'the button says when something is off');
+    assert.deepEqual(await page.evaluate(() => [...FirstMateContactTypes.readHidden('comms-project')]), ['supplier'], 'remembered for the next project');
+    await type('Supplier').click();
+    await page.waitForFunction(() => document.querySelectorAll('.ck-rows .ck-row').length === 2);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+}));
+
+test('My Contacts and the portal use the one filter', async () => {
   const contacts = await read('apps/contacts/app.js');
   assert.equal(/id="ctFilter"|CONTACT_FILTERS|contacts_filter_new_leads/.test(contacts), false, 'Manage view has no Show select');
   assert.match(contacts, /ContactTypes\(\)\.buttonHtml\(\{ list:TYPE_LIST/);
   assert.match(contacts, /_supplier:supplier/, 'suppliers no contact stands for are listed');
-
-  const comms = await read('apps/comms/project.js');
-  assert.equal(/EMAIL_WHO|data-co-email-who|fmco-mail-who-filter/.test(comms), false, 'no All/Customer/Supplier/Other select');
-  assert.match(comms, /typeFilterHtml\('email', state\.emailThreads\)/, 'beside New email');
-  assert.match(comms, /typeFilterHtml\('sms', smsConversations\(\)\)/, 'beside New text');
-  assert.match(comms, /contactTypes:callTypes\(\)/, 'handed to the Calls list');
-  const workspace = await read('apps/comms/workspace.js');
-  assert.match(workspace, /types\.buttonHtml\(state\.calls\)/);
-  assert.match(workspace, /state\.calls\.filter\(c=>types\.shown\(c\)\)/);
 
   const manifest = await read('apps/firstmate-apps-manifest.js');
   for (const before of ['contacts/app.js', 'comms/workspace.js']) {

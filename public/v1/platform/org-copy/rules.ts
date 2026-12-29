@@ -134,7 +134,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   channels_meta: { copy: "global", why: "The store's own settings." },
 
   // Communications: conversations and calls are copied; the provider accounts behind them are not.
-  ...group(copy(), ["communication_conversations", "communication_messages", "communication_events", "communication_sms_consents", "communication_sms_consent_events", "communication_sender_identities", "customer_calls", "customer_call_legs", "customer_call_events", "customer_call_departments", "customer_call_claims", "customer_call_artifacts", "customer_communication_workflow", "customer_communication_read_markers", "comms_agent_threads", "comms_agent_messages", "comms_auto_replies", "comms_templates", "chat_visitors", "chat_conversation_state", "chat_read_state"]),
+  ...group(copy(), ["communication_conversations", "communication_messages", "communication_events", "communication_sms_consents", "communication_sms_first_notices", "communication_sms_consent_events", "communication_sender_identities", "customer_calls", "customer_call_legs", "customer_call_events", "customer_call_departments", "customer_call_claims", "customer_call_artifacts", "customer_communication_workflow", "customer_communication_read_markers", "comms_agent_threads", "comms_agent_messages", "comms_auto_replies", "comms_templates", "chat_visitors", "chat_conversation_state", "chat_read_state"]),
   // A delivery is found by the provider's message id across every organization (a unique index on provider and that
   // id, on databases that still hold the older index), so the copy's deliveries get new ones.
   communication_deliveries: { copy: "copy", fresh: ["provider_message_id"],

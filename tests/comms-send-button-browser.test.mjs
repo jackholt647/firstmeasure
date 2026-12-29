@@ -1,105 +1,58 @@
-// GP-234: the project Comms tab has one Send button. Its menu lists the channels the person has (Email, Text, Call)
-// and each opens that channel's own new-message flow at once: the New email draft, the New text composer, or the
-// project's call tray. On a phone it is an icon beside the search, so the header stays one row. Runs the real files
-// in Chromium with the comms API stubbed.
-import { test } from 'node:test';
+// GP-234: a project's Comms tab has one Send button. Its menu lists the channels the person has (Email, Text, Call) and
+// each opens that channel's own new message at once, to the project's primary contact: a new email, a new text, or the
+// project's call tray. On a phone the header stays one row and nothing overflows.
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { did, launch, openProjectTab, pane, start } from './helpers/comms-kit-page.mjs';
 
-const { chromium } = createRequire(new URL('../public/v1/package.json', import.meta.url))('playwright-core');
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const file = (name) => readFileSync(new URL(`../public/libraries/apps/comms/${name}`, import.meta.url), 'utf8');
-const ORIGIN = 'http://fm.test';
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><script>window.FirstMateEmbeddableApps={registerApp(app){window.__commsApp=app;}};</script>
-  <script src="/libraries/apps/comms/communications-ui.js"></script><script src="/libraries/apps/comms/workspace.js"></script><script src="/libraries/apps/comms/project.js"></script></head>
-  <body style="margin:0;font-family:Arial"><div id="panel" style="height:700px"></div></body></html>`;
+const CONTACTS = [{ id:'c1', name:'Pat Example', email:'pat@example.com', phone:'+12065550123', primary:true }];
+let browser;
+before(async () => { browser = await launch(); });
+after(() => browser?.close());
 
-async function open(browser, viewport, off = []) {
-  const page = await browser.newPage({ viewport });
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.route(`${ORIGIN}/**`, (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
-    const name = url.pathname.split('/').pop();
-    if (!/\.(js|css)$/.test(name)) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: file(name) });
-  });
-  await page.addInitScript((off) => {
-    window.__APP = { userOrgId: 'org_1', userId: 'user_1' };
-    window.trays = [];
-    const overview = { channels: {}, contacts: [{ id: 'c1', name: 'Pat Example', email: 'pat@example.com', phone: '+15555550123', primary: true }] };
-    window.CommsAPI = {
-      overview: async () => ({ overview }),
-      email: { threads: async () => ({ threads: [] }) },
-      sms: { conversation: async () => ({ conversations: [] }) },
-      chat: { conversations: async () => ({ conversations: [] }) },
-      customerUrl: (org, path) => `/v1/comms/organizations/${org}/${path}`,
-      customer: async (_org, path) => path.startsWith('calls?') ? { calls: [], next_cursor: '' } : {},
-    };
-    const status = { channels: { texts: 'ready', calls: 'ready' }, permissions: {} };
-    window.Portal = {
-      can: (key) => !off.includes(key),
-      CustomerPhone: { status, refreshStatus: async () => status, open: async () => true },
-      ProjectCallTray: { open: async (input) => { window.trays.push(input); return true; } },
-    };
-  }, off);
-  await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => Portal.CommunicationsUI.cssLoaded());
-  await page.evaluate(() => { window.__commsApp.mount({ panelRoot: document.getElementById('panel'), project: { id: 'project_1' }, active: true }); });
-  await page.waitForSelector('[data-co-content] .fmco-cards');
-  return { page, errors };
-}
+const sendButton = (page) => page.getByRole('button', { name:'Send', exact:true }).first();
+const channels = (page) => page.getByRole('menuitem').allInnerTexts().then((all) => all.map((name) => name.trim()));
+/** The address each person in the To line would be written to. */
+const to = (page) => pane(page).locator('.ck-chip').evaluateAll((chips) => chips.map((chip) => `${chip.innerText.trim()} ${chip.title || chip.dataset.fmTooltip}`));
 
-const menu = (page) => page.locator('[data-co-send-channel]').allInnerTexts();
-async function pick(page, channel) {
-  await page.locator('[data-co-send-toggle]').click();
-  await page.locator(`[data-co-send-channel="${channel}"]`).click();
-  assert.equal(await page.locator('[data-co-send-menu]').isHidden(), true, 'a pick closes the menu');
-}
-
-test('Send opens a new email, a new text or the call tray from any view', async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+test('Send opens a new email, a new text or the call tray, to the project\'s contact', async () => {
+  const { page, errors, close } = await openProjectTab(browser, { contacts:CONTACTS });
   try {
-    const { page, errors } = await open(browser, { width: 1200, height: 800 });
-    assert.equal(await page.locator('[data-co-send-menu]').isHidden(), true);
-    await page.locator('[data-co-send-toggle]').click();
-    assert.deepEqual(await menu(page), ['Email', 'Text', 'Call']);
+    await page.waitForFunction(() => Portal.CommsTab.context().mounted);
+    await sendButton(page).click();
+    assert.deepEqual(await channels(page), ['Email', 'Text', 'Call']);
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('[data-co-send-menu]').isHidden(), true, 'Escape closes the menu');
+    await page.getByRole('menuitem').first().waitFor({ state:'detached' });
 
-    await pick(page, 'email');
-    await page.waitForSelector('[data-co-composer="compose"]');
-    assert.equal(await page.locator('.fmco-tab.active').getAttribute('data-co-tab'), 'email');
-    assert.equal(await page.locator('[data-co-email-to]').inputValue(), 'pat@example.com', 'to the primary contact');
+    await start(page, 'Email');
+    await pane(page).getByRole('textbox', { name:'Subject' }).waitFor();
+    await page.getByRole('menuitem').first().waitFor({ state:'detached' }); // a pick closes the menu
+    assert.deepEqual(await to(page), ['Pat Example pat@example.com']);
 
-    await pick(page, 'sms');
-    await page.waitForSelector('[data-co-composer="sms-compose"]');
-    assert.equal(await page.locator('.fmco-tab.active').getAttribute('data-co-tab'), 'sms');
-    assert.equal(await page.locator('[data-co-sms-to]').inputValue(), '+15555550123');
+    await start(page, 'Text');
+    await page.waitForFunction(() => Portal.CommsTab.context().comms_new_message === 'sms');
+    assert.equal((await to(page)).length, 1);
+    assert.match((await to(page))[0].replace(/\D/g, ''), /2065550123$/);
 
-    await pick(page, 'calls');
-    await page.waitForFunction(() => window.trays.length === 1);
-    assert.equal(await page.locator('.fmco-tab.active').getAttribute('data-co-tab'), 'calls');
-    assert.deepEqual(await page.evaluate(() => window.trays), [{ project_id: 'project_1' }]);
+    await start(page, 'Call');
+    await page.waitForFunction(() => window.did.some(([kind]) => kind === 'call'));
+    assert.deepEqual(await did(page, 'call'), [[{ project_id:'project_1' }]]);
     assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-  }
+  } finally { await close(); }
 });
 
 test('Send lists only the channels the person has, and fits a phone header', async () => {
-  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  const { page, errors, close } = await openProjectTab(browser, { viewport:{ width:390, height:844 }, touch:true, off:['apps.live_chat', 'comms.sms'], contacts:CONTACTS });
   try {
-    const { page, errors } = await open(browser, { width: 390, height: 844 }, ['comms.sms']);
-    await page.locator('[data-co-send-toggle]').click();
-    assert.deepEqual(await menu(page), ['Email', 'Call']);
-    const middles = await page.evaluate(() => ['.fmco-search', '[data-co-send-toggle]', '[data-co-settings]'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top + r.height / 2; }));
-    assert.ok(Math.max(...middles) - Math.min(...middles) < 2, `search, Send and settings share one row (${middles})`);
+    await sendButton(page).click();
+    assert.deepEqual(await channels(page), ['Email', 'Call']);
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem').first().waitFor({ state:'detached' });
+    const header = page.locator('header').filter({ has:page.getByRole('heading', { name:'Comms' }) });
+    const middles = await header.locator('h2, button').filter({ visible:true }).evaluateAll((parts) => parts.map((part) => { const box = part.getBoundingClientRect(); return box.top + box.height / 2; }));
+    assert.ok(middles.length >= 3, `its title, Send and settings (${await header.innerHTML()})`);
+    assert.ok(Math.max(...middles) - Math.min(...middles) < 2, `one row (${middles})`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing overflows sideways');
     assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-  }
+  } finally { await close(); }
 });

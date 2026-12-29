@@ -4,7 +4,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 
 const source = await readFile(process.env.SMS_SETTINGS_SOURCE || new URL('../../libraries/apps/settings/sms-registration.js', import.meta.url), 'utf8');
-const workflow = source.slice(source.indexOf('    function formatPhoneUS(raw){'), source.indexOf('    /** The workflow on its own'));
+const workflow = source.slice(source.indexOf('    function formatPhoneUS(raw){'), source.indexOf('     * The workflow on its own')-8);
 const css = source.slice(source.indexOf('      .sms-card{'), source.indexOf('\n  `;'));
 // The registration reads Settings' pane, tab and company record through env (sms-registration.js, FM-510).
 const envShim = "const env={paneSms:()=>typeof paneSms==='undefined'?null:paneSms,activeTab:()=>typeof activeTab==='undefined'?'':activeTab,state:()=>state};";
@@ -27,6 +27,7 @@ test('carrier registration remains a real wizard after simulated phone onboardin
       window.PlatformAPI={appFlags:{has:()=>true}};
       window.FirstMatePlatformBilling={setup:async()=>{window.billingChecks++;return true;}};
       window.Portal={currentUser:{name:'Synthetic Owner',email:'synthetic@example.test'},PhoneTray:{developmentSetup:async(el,callback)=>{window.simulationChecks++;callback?.({onboarded:true,destination:'+14259700671'});}}};
+      const appFlag=()=>false;
       const paneSms=document.querySelector('#sms');
       const state={};
       const canPlatformBilling=true;
@@ -50,8 +51,7 @@ test('carrier registration remains a real wizard after simulated phone onboardin
     await page.evaluate(() => window.renderSmsFixture());
     assert.equal(await page.evaluate(() => window.billingChecks), 0);
     assert.equal(await page.evaluate(() => window.simulationChecks), 0);
-    assert.match(await page.locator('#sms').innerText(), /Carrier registration.*Low Volume Mixed/);
-    await page.getByRole('button', { name: 'Set Up SMS Registration', exact: true }).click();
+    await page.getByRole('button', { name: 'Start registration', exact: true }).click();
     await page.locator('[data-fm-wizard="sms-workflow"]').waitFor();
     assert.equal(await page.locator('[data-sms-field="brand.companyName"]').inputValue(), '');
     assert.equal(await page.locator('[data-sms-field="brand.displayName"]').inputValue(), '');
@@ -64,7 +64,7 @@ test('carrier registration remains a real wizard after simulated phone onboardin
     const box = await pane.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 390);
     assert.equal(await page.locator('.fm-wizard-main').evaluate(el => el.scrollWidth <= el.clientWidth), true);
-    const nextButton = await page.getByRole('button', { name: 'Next', exact: true }).boundingBox();
+    const nextButton = await page.locator('#smsNext').boundingBox();
     assert.ok(nextButton.x >= 0 && nextButton.x + nextButton.width <= 390);
     await page.screenshot({ path: '../../output/sms-registration/mobile.png' });
     await page.locator('[data-fm-step="contact"]').click();

@@ -2,38 +2,6 @@
   "slot": "comms.conversation.header.end",
   "items": [
     {
-      "id": "call",
-      "kind": "button",
-      "label": {
-        "key": "comms.slot_call",
-        "fallback": "Call"
-      },
-      "icon": "fa-phone",
-      "group": "actions",
-      "priority": 100,
-      "when": {
-        "match": "all",
-        "rules": [
-          {
-            "field": "comms.phone",
-            "operator": "equals",
-            "value": true
-          }
-        ]
-      },
-      "action": {
-        "type": "handler",
-        "id": "comms.call_back"
-      },
-      "presentation": [
-        {
-          "below": 420,
-          "show": "icon"
-        }
-      ],
-      "overflow_priority": 900
-    },
-    {
       "id": "resolve",
       "kind": "button",
       "label": {
@@ -42,7 +10,7 @@
       },
       "icon": "fa-check",
       "group": "actions",
-      "priority": 110,
+      "priority": 100,
       "when": {
         "match": "all",
         "rules": [
@@ -69,31 +37,28 @@
       "overflow_priority": 910
     },
     {
-      "id": "reopen",
+      "id": "call",
       "kind": "button",
       "label": {
-        "key": "comms.slot_reopen",
-        "fallback": "Reopen"
+        "key": "comms.slot_call",
+        "fallback": "Call"
       },
-      "icon": "fa-rotate-left",
+      "icon": "fa-phone",
       "group": "actions",
-      "priority": 120,
+      "priority": 110,
       "when": {
         "match": "all",
         "rules": [
           {
-            "field": "comms.status",
+            "field": "comms.phone",
             "operator": "equals",
-            "value": "closed"
+            "value": true
           }
         ]
       },
       "action": {
         "type": "handler",
-        "id": "comms.workflow",
-        "input": {
-          "action": "reopen"
-        }
+        "id": "comms.call_back"
       },
       "presentation": [
         {
@@ -101,7 +66,7 @@
           "show": "icon"
         }
       ],
-      "overflow_priority": 910
+      "overflow_priority": 900
     },
     {
       "id": "assign",

@@ -135,8 +135,13 @@ test('redraw by item id keeps the focused element; a menu works by keyboard', as
     assert.equal(await tab.evaluate(() => document.activeElement.dataset.slotMenuitem), 'xlsx');
     await tab.keyboard.press('c');
     assert.equal(await tab.evaluate(() => document.activeElement.dataset.slotMenuitem), 'csv', 'type-ahead');
+    // The portal's modal stack listens like this: Escape with a menu open must not reach the window the slot is in.
+    await tab.evaluate(() => { window.windowCloses = 0; document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !event.defaultPrevented) window.windowCloses += 1; }, true); });
     await tab.keyboard.press('Escape');
+    assert.equal(await tab.evaluate(() => window.windowCloses), 0, 'Escape closes the menu, not what is behind it');
     assert.equal(await tab.evaluate(() => document.activeElement.dataset.slotItem), 'export', 'Escape returns focus to the button');
+    await tab.keyboard.press('Escape');
+    assert.equal(await tab.evaluate(() => window.windowCloses), 1, 'with nothing open, Escape is the window\'s again');
     await tab.click('[data-slot-item=export]');
     await tab.click('[data-slot-menuitem=csv]');
     assert.deepEqual(await tab.evaluate(() => window.clicks), ['export:csv']);
