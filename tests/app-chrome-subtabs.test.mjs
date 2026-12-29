@@ -54,7 +54,7 @@ test('an app with its own view strip declares its sub-tabs with registerSubtabs'
 });
 
 test('Financials, Communications and Payroll declare their sub-tabs', () => {
-  assert.match(read('apps/financials/app.js'), /registerGroup\(\{id:'financials',parent:'portal\.financials',routeParam:'financialView',/);
+  assert.match(read('apps/finance/app.js'), /registerGroup\?\.\(\{ id:'financials', parent:'portal\.financials', routeParam:'financeView',/);
   assert.match(read('apps/chat/app.js'), /registerGroup\(\{ ?id:'communications', ?parent:'portal\.chat', ?routeParam:'communicationsView',/);
   assert.match(read('apps/payroll/app.js'), /registerGroup\(\{ id:'payroll', parent:'portal\.payroll', routeParam:'payrollView',/);
 });

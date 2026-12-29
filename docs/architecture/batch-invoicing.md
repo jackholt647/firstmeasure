@@ -3,7 +3,8 @@
 "Send an invoice to these, these, these": from the Invoices tab, see every project
 with something to bill, check the ones to invoice, review, send, and know which
 ones went. Built 2026-12-04, on when `money.invoices` is on (the MVP configuration
-has it).
+has it). Since GP-750 it is the form `invoice_many` of the [Financials app](financials-app.md), opened from the money-in
+list; the server side and the rules below are the same, the sheet's layout below is history.
 
 ## What we learned from others
 

@@ -99,6 +99,11 @@ export async function resolveOrganizationTimezone(orgId: string, branchId: strin
   return (await configuredOrganizationTimezone(orgId, branchId)) || safeTimezone(deviceTimezone, "") || systemTimezone();
 }
 
+/** Today's date where the organization is; in the evening the UTC date is already tomorrow's. */
+export async function organizationToday(orgId: string, branchId = "default") {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: await resolveOrganizationTimezone(orgId, branchId), year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
 /** resolveOrganizationTimezone for a write: an organization without a zone keeps the device zone it was given from now on. */
 export async function adoptOrganizationTimezone(orgId: string, branchId: string, deviceTimezone: unknown) {
   const configured = await configuredOrganizationTimezone(orgId, branchId);

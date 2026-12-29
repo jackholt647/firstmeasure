@@ -73,20 +73,39 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     legacy: { container_class: "mt-workspace-actions" }
   },
   {
-    // The project window's Money header tools (P37): Take a payment, Upload receipts (with its hidden file input),
-    // Generate invoice, a separator, Reports, the phone "+" menu and the gear. The template's container queries keep
-    // giving way as before (labels at 1100 px, the "+" menu at 640 px), so `overflow: "none"`.
-    id: "project.money.header.end",
+    // Financials (docs/architecture/financials-app.md), the company's app: Needs attention with its count, New, Export
+    // and the gear. The app draws the same buttons until this data arrives (`legacy`); app-screens.css drops the words
+    // when the app is narrow, and `presentation` sends what a phone has no room for into More.
+    id: "financials.header.end",
     style: "app_header",
-    variant: "money",
     side: "end",
-    app: "project.money",
-    label: { key: "money.slot_header_end", fallback: "Financials actions" },
-    context: ["project"],
-    context_fields: { "project.id": { type: "string", label: { key: "money.slot_ctx_project", fallback: "The project" } } },
+    app: "portal.financials",
+    label: { key: "finance.slot_header_end", fallback: "Financials actions" },
+    context: ["app"],
+    context_fields: { "finance.attention": { type: "number", label: { key: "finance.slot_ctx_attention", fallback: "How many things need attention" } } },
     overlay: "organization",
     overflow: "none",
-    legacy: { container_class: "mn-tools" }
+    legacy: {
+      item_classes: { attention: "fms-btn warn collapse", new: "fms-btn primary collapse", export: "fms-icon-btn", settings: "fms-icon-btn" }
+    }
+  },
+  {
+    // The same buttons in a project's Financials tab, at the end of its list's tools.
+    id: "project.financials.header.end",
+    style: "app_header",
+    side: "end",
+    app: "project.money",
+    label: { key: "finance.slot_project_header_end", fallback: "Project financials actions" },
+    context: ["project"],
+    context_fields: {
+      "project.id": { type: "string", label: { key: "money.slot_ctx_project", fallback: "The project" } },
+      "finance.attention": { type: "number", label: { key: "finance.slot_ctx_attention", fallback: "How many things need attention" } }
+    },
+    overlay: "organization",
+    overflow: "none",
+    legacy: {
+      item_classes: { attention: "fms-btn warn collapse", new: "fms-btn primary collapse", export: "fms-icon-btn", settings: "fms-icon-btn" }
+    }
   },
   {
     // The project window's Comms head row (P42), the whole row because its styles address its children directly: the

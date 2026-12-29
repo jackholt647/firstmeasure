@@ -64,7 +64,7 @@ const SUPERVISOR_APPS = ['portal.crew_overview', 'portal.crew_schedule', 'portal
 const SALES_FIELD = ['sales.dashboard.view', 'sales.schedule.view', 'sales.followups.manage', 'sales.earnings.view', 'sales.documents.view_status', 'sales.money.view_status', 'sales.stats.view_own', 'crew.projects.view', 'crew.signatures.present', 'crew.workflows.add', 'crew.checklists.view', 'crew.checklists.complete'];
 const SALES_APPS = ['portal.sales_overview', 'portal.sales_schedule', 'portal.sales_earnings', 'project.sales_overview', 'project.field_customer', 'project.crew_signatures', 'project.crew_checklists', 'project.crew_payouts'];
 const OFFICE_READ = ['view_projects', 'view_contacts', 'view_schedule', 'view_documents', 'view_proposals', 'view_media', 'view_comms', 'view_customer_portals', 'view_project_data'];
-const MONEY_TABS = ['portal.payroll', 'portal.financials', 'portal.invoices'];
+const MONEY_TABS = ['portal.payroll', 'portal.financials'];
 
 /** Custom roles a roofing company adds beside the seeded ones. Managers' powers start from the seeded Manager role. */
 export const ROOFING_ROLES: RoleSpec[] = [
@@ -86,7 +86,7 @@ export const ROOFING_ROLES: RoleSpec[] = [
     hide: [...MONEY_TABS, 'portal.canvassing'], field: SUPERVISOR_APPS, params: { 'portal.crew_overview': { variant: 'supervisor' }, 'project.crew_checklists': { mode: 'manage' }, 'project.crew_signatures': { mode: 'present' } } },
   { id: 'production_manager', clock: true, name: 'Production Manager', description: 'Owns production: crews, subcontractors, schedule, quality and equipment.', level: 28,
     permissions: [...OFFICE_READ, 'view_materials', 'view_pricebook', 'view_reports', 'view_stats', 'view_financials', 'manage_projects', 'manage_schedule', 'manage_media', 'send_communications', 'equipment.view', 'equipment.manage', ...SUPERVISOR_FIELD],
-    show: ['portal.financials'], hide: ['portal.payroll', 'portal.invoices', 'portal.canvassing'], field: SUPERVISOR_APPS, params: { 'portal.crew_overview': { variant: 'supervisor' }, 'project.crew_checklists': { mode: 'manage' }, 'project.crew_signatures': { mode: 'present' } } },
+    show: ['portal.financials'], hide: ['portal.payroll', 'portal.canvassing'], field: SUPERVISOR_APPS, params: { 'portal.crew_overview': { variant: 'supervisor' }, 'project.crew_checklists': { mode: 'manage' }, 'project.crew_signatures': { mode: 'present' } } },
   { id: 'sales_manager', name: 'Sales Manager', description: 'Leads the sales team: assigns leads, reviews proposals and team numbers.', level: 26,
     permissions: [...OFFICE_READ, 'view_stats', 'view_reports', 'view_pricebook', ...SALES_FIELD, 'sales.stats.view_team', 'crew.payments.view', 'crew.payments.take'],
     hide: MONEY_TABS, field: [...SALES_APPS, 'project.crew_payments'], params: { 'project.crew_signatures': { mode: 'present' }, 'project.crew_checklists': { mode: 'complete' } } },

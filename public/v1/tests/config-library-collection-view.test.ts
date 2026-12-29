@@ -37,3 +37,19 @@ test("it holds a view and nothing else: no labels, formulas or access", () => {
   assert.notEqual(errors("payroll.people", { ...people, columns: [{ id: "name", label: "Who" }] }), "");
   assert.notEqual(errors("people", people), "", "the id names the app and the view");
 });
+
+const jobs = { title: "Losing money", icon: "fa-arrow-trend-down", order: 30, collection: "finance.jobs", filters: { result: "loss" }, columns: [{ id: "name" }, { id: "profit" }], sort: { id: "profit", dir: "asc" } };
+const overdue = { title: "Overdue", collection: "finance.in", used: "scheduled", action: "remind_all", group: "party", filters: { direction: "in", types: ["invoice"], states: ["overdue"] }, columns: [{ id: "name" }, { id: "due" }, { id: "open" }], sort: { id: "due", dir: "asc" } };
+
+test("the views of Financials are in the words of its own questions", () => {
+  assert.equal(errors("finance.jobs.loss", jobs), "");
+  assert.equal(errors("finance.in.overdue", overdue), "");
+  assert.match(errors("finance.jobs.loss", { ...jobs, filters: { result: "sad" } }), /filters\.result/);
+  assert.match(errors("finance.jobs.loss", { ...jobs, filters: { states: ["overdue"] } }), /filters/, "a records filter is not one of jobs");
+  assert.match(errors("finance.jobs.loss", { ...jobs, columns: [{ id: "due" }] }), /not a column of jobs/);
+  assert.match(errors("finance.jobs.loss", { ...jobs, sort: { id: "open", dir: "asc" } }), /cannot be sorted by open/);
+  assert.match(errors("finance.jobs.loss", { ...jobs, action: "remind_all" }), /not for a list of jobs/);
+  assert.match(errors("finance.in.overdue", { ...overdue, columns: [{ id: "margin" }] }), /not a column of money records/);
+  assert.match(errors("finance.in.overdue", { ...overdue, filters: { state: "open" } }), /filters/);
+  assert.match(errors("finance.out.overdue", overdue), /starts with finance\.in/);
+});

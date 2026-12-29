@@ -69,21 +69,20 @@ test('Financials and Payroll render declared tabs and scope their actions',async
       const handlers=[];
       window.Portal={currentUser:{permissions:{'*':true}},tabs:{},appFlags:{has:()=>true},capabilities:{current:()=>({effective_by_key:{'money.merchant_processing':true}})},navigation:{read:()=>window.route,registerSchema(){},registerHandler:(_id,handler)=>{handlers.push(handler);return ()=>{};},push:patch=>{window.route={...window.route,...patch};},navigate:patch=>{window.route={...window.route,...patch};handlers.forEach(h=>h.apply(window.route));}}};
       window.PlatformAPI={request:async()=>({groups:{}})};
-      window.FinancialsAPI={projects:async()=>({projects:[],totals:{}}),cashFlow:async()=>({totals:{},series:[],transactions:{items:[]}})};
+      window.FinancialsAPI={records:async()=>({records:[],totals:{},count:0}),summary:async()=>({figures:{},used:{}}),attention:async()=>({total:0,items:[]}),jobs:async()=>({items:[]}),cashFlow:async()=>({points:[]})};
       window.FirstMatePayrollSettings={open:root=>{root.innerHTML='<p>Payroll settings content</p>';return {destroy(){}};}};window.FirstMatePayrollSettings.mount=window.FirstMatePayrollSettings.open;
     });
     const script=async file=>page.addScriptTag({content:await readFile(new URL('../../libraries/'+file,import.meta.url),'utf8')});
     await script('app-runtime/firstmate-embeddable-apps.js');await script('app-runtime/app-chrome.js');await script('app-runtime/app-slots.js');
     await page.evaluate(()=>{window.Portal.apps={registerPortalApp:def=>window.FirstMateEmbeddableApps.registerApp({...def,surfaces:['portal_tab'],mount:context=>def.mount(context.root,context)})};});
-    for(const file of ['apps/financials/app.js','data-grid/data-grid.js','side-panel/side-panel.js','apps/payroll/core.js','apps/payroll/app.js'])await script(file);
+    for(const file of ['app-screens/app-screens.js','apps/finance/core.js','apps/finance/app.js','data-grid/data-grid.js','side-panel/side-panel.js','apps/payroll/core.js','apps/payroll/app.js'])await script(file);
     await page.waitForFunction(()=>window.FirstMateEmbeddableApps.getApp('portal.financials')&&window.FirstMateEmbeddableApps.getApp('portal.payroll'));
     const mount=async(id,params={})=>page.evaluate(async({id,params})=>{window.handle?.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),id,{surface:'portal_tab',orgId:'test',permissions:{'*':true},params});}, {id,params});
     // The declared tabs, whichever of AppChrome's two rows draws them.
-    const strip=()=>page.locator('[data-app-header] :is(.app-tabs,.app-tabstrip) button').evaluateAll(list=>list.map(b=>b.dataset.fnView));
+    const strip=()=>page.locator('[data-app-header] :is(.app-tabs,.app-tabstrip) button').evaluateAll(list=>list.map(b=>b.dataset.view||b.dataset.financeView));
     await mount('portal.financials');
-    await page.waitForSelector('[data-fn-view=payouts]');
-    assert.deepEqual(await strip(),['projects','cashflow','payouts','receipts','disputes']);
-    assert.equal(await page.locator('[data-app-header] [data-fn-action=refresh]').count(),0);
+    await page.waitForSelector('[data-finance-view=in]');
+    assert.deepEqual(await strip(),['overview','in','out','jobs']);
     await mount('portal.payroll');
     // Payroll's tabs this person may open, in one header, with what the whole app offers at its end. Attention, approvals, history and
     // Export open inside Pay runs; Settings opens over the tab from the gear.
@@ -94,8 +93,8 @@ test('Financials and Payroll render declared tabs and scope their actions',async
     assert.equal(await page.locator('.fm-settings-modal-body').textContent(),'Payroll settings content');
     await page.locator('[data-settings-modal-close]').click();
     assert.equal(await page.locator('[data-app-header] .app-tabs button').count(),4);
-    await page.evaluate(async()=>{window.handle.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),'portal.financials',{surface:'portal_tab',orgId:'test',permissions:{'*':true},entitlements:Object.fromEntries(['projects','cashflow','payouts','invoices','receipts','disputes'].map(id=>['portal.financials.'+id,false]))});});
-    assert.match(await page.locator('main').textContent(),/No accessible apps/);
+    await page.evaluate(async()=>{window.handle.destroy();window.handle=await window.FirstMateEmbeddableApps.mount(document.querySelector('main'),'portal.financials',{surface:'portal_tab',orgId:'test',permissions:{'*':true},entitlements:Object.fromEntries(['overview','in','out','jobs'].map(id=>['portal.financials.'+id,false]))});});
+    assert.match(await page.locator('main').textContent(),/not available to you/);
     await mount('portal.payroll');
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -137,5 +136,5 @@ test('portal eager boot loads shared chrome before grouped apps',async()=>{
   const source=await readFile(new URL('../../portal/index.php',import.meta.url),'utf8');
   const chrome=source.indexOf('app-runtime/app-chrome.js');
   assert.ok(chrome>source.indexOf('app-runtime/firstmate-embeddable-apps.js'));
-  for(const app of ['apps/chat/app.js','apps/financials/app.js','apps/payroll/app.js'])assert.ok(chrome<source.indexOf(app),app);
+  for(const app of ['apps/chat/app.js','apps/finance/app.js','apps/payroll/app.js'])assert.ok(chrome<source.indexOf(app),app);
 });

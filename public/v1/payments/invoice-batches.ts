@@ -18,6 +18,8 @@ import { isAppFlagEnabled } from "../platform/app_flags.js";
 import { badRequest, forbidden, notFound, PlatformError } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { listDocuments, readDocument } from "../platform/storage.js";
+import { resolveOrganizationTimezone } from "../platform/timezone.js";
+import { dayIn } from "../financials/values.js";
 import { branchScope, canManageBranches } from "../workforce/branch-scope.js";
 import { env } from "../src/config/env.js";
 import {
@@ -58,7 +60,7 @@ export function batchInvoiceId(orgId: string, batchId: string, projectId: string
 }
 
 export function requireBatchInvoicer(ctx: PlatformAuthContext) {
-  if (!hasPermission(ctx, "manage_projects")) throw forbidden("permission_denied", "Invoicing several projects needs permission to manage projects.");
+  if (!hasPermission(ctx, "manage_project_billing")) throw forbidden("permission_denied", "Invoicing several projects needs permission to manage project billing.");
 }
 
 async function requireInvoicing(orgId: string) {
@@ -69,8 +71,6 @@ function branchNames(ctx: PlatformAuthContext) {
   const structure = obj(ctx.organizationStructure) as { branches?: Array<{ id?: string; name?: string; status?: string }> };
   return new Map((structure.branches || []).map((branch) => [text(branch.id), text(branch.name) || text(branch.id)] as const));
 }
-
-function today() { return new Date().toISOString().slice(0, 10); }
 
 /**
  * Every project with something not yet invoiced that this person may bill (branch scope: only projects in branches
@@ -87,12 +87,12 @@ export async function invoiceBatchCandidates(orgId: string, ctx: PlatformAuthCon
     getInvoicePaymentSettings(orgId).catch(() => ({} as JsonObject))
   ]);
   // The newest invoice made today, by project and by customer, so a row can say "already invoiced today".
-  const date = today();
+  const timeZone = await resolveOrganizationTimezone(orgId, "default"), date = dayIn(new Date().toISOString(), timeZone);
   const todayByProject = new Map<string, JsonObject>();
   const todayByCustomer = new Map<string, JsonObject>();
   for (const document of invoiceDocuments) {
     const invoice = obj(obj(document).data);
-    if (text(invoice.status) === "void" || !text(invoice.created_at).startsWith(date)) continue;
+    if (text(invoice.status) === "void" || dayIn(invoice.created_at, timeZone) !== date) continue;
     const brief = { id: text(invoice.id), invoice_number: text(invoice.invoice_number), created_at: text(invoice.created_at), total_cents: cents(invoice.total_cents), batch_id: text(obj(invoice.batch).id) };
     const keep = (map: Map<string, JsonObject>, key: string) => {
       if (key && text(map.get(key)?.created_at) < brief.created_at) map.set(key, brief);

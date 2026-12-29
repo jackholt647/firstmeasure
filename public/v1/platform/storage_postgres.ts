@@ -16,9 +16,14 @@ import { SCHEDULE_INDEX_SCHEMA_SQL, deleteOrganizationScheduleIndex, syncSchedul
 export type JsonObject = Record<string, unknown>;
 
 const SCHEMA_VERSION = 1;
-const COLLECTIONS = ["forms","form_submissions","form_activity","organization_feed_settings","organization_departments","materials_calculus_ledgers","document_tags","resource_custom_fields","organization_custom_fields","notification_devices","publication_executions","project_datasets","project_dataset_revisions","document_modules","document_module_versions","document_module_instances","document_module_executions","publication_bindings","publication_snapshots","users", "projects", "customers", "branch", "notifications", "attention_banners", "action_items", "activity", "customer_portals", "public_links", "calendar_events", "onboarding_events", "proposals", "proposal_snapshots", "proposal_events", "material_resource_types", "material_suppliers", "labor_pay_sheets", "labor_commitments","labor_completions","project_closeouts", "labor_delivery_settings", "assignee_units","assignee_scheduling_settings", "assignee_capabilities", "material_supplier_locations", "material_lists", "material_list_versions", "material_orders", "material_deliveries", "material_events", "material_purchase_order_sequences", "appointment_bookings", "recurrence_series", "recurrence_occurrences", "payment_schedules", "payment_obligations", "payment_transactions", "payment_allocations", "payment_intents", "payment_payables", "payment_disbursements", "payment_ledger_events", "payment_events", "payment_expense_items", "payment_expense_overrides", "payment_receipts", "payment_invoices", "payment_merchant_config", "payment_provider_events", "payment_provider_mock", "payment_payouts", "payment_disputes", "payment_saved_methods", "payment_autopay", "payment_checkouts", "feedback_requests", "document_templates", "document_template_versions", "documents", "document_snapshots", "document_events", "document_themes", "document_theme_versions","document_widgets","document_widget_versions", "document_branding_versions","document_thumbnails", "document_workflows", "document_workflow_versions", "document_folders", "document_folder_items", "document_folder_item_versions", "contact_imports", "websites", "website_pages", "website_page_versions", "website_events", "domain_quotes", "domain_registrations", "domain_events", "domain_checkouts", "project_document_markup", "project_document_folders", "invoice_flow_drafts", "assistant_editor_undo"] as const;
+const COLLECTIONS = ["forms","assistant_editor_undo","form_submissions","form_activity","organization_feed_settings","organization_departments","materials_calculus_ledgers","document_tags","resource_custom_fields","organization_custom_fields","notification_devices","publication_executions","project_datasets","project_dataset_revisions","document_modules","document_module_versions","document_module_instances","document_module_executions","publication_bindings","publication_snapshots","users", "projects", "customers", "branch", "notifications", "attention_banners", "action_items", "activity", "customer_portals", "public_links", "calendar_events", "onboarding_events", "proposals", "proposal_snapshots", "proposal_events", "material_resource_types", "material_suppliers", "labor_pay_sheets", "labor_commitments","labor_completions","project_closeouts", "labor_delivery_settings", "assignee_units","assignee_scheduling_settings", "assignee_capabilities", "material_supplier_locations", "material_lists", "material_list_versions", "material_orders", "material_deliveries", "material_events", "material_purchase_order_sequences", "appointment_bookings", "recurrence_series", "recurrence_occurrences", "payment_schedules", "payment_obligations", "payment_transactions", "payment_allocations", "payment_intents", "payment_payables", "payment_disbursements", "payment_ledger_events", "payment_events", "payment_expense_items", "payment_expense_overrides", "payment_receipts", "payment_invoices", "payment_credits", "payment_merchant_config", "payment_provider_events", "payment_provider_mock", "payment_payouts", "payment_disputes", "payment_saved_methods", "payment_autopay", "payment_checkouts", "feedback_requests", "document_templates", "document_template_versions", "documents", "document_snapshots", "document_events", "document_themes", "document_theme_versions","document_widgets","document_widget_versions", "document_branding_versions","document_thumbnails", "document_workflows", "document_workflow_versions", "document_folders", "document_folder_items", "document_folder_item_versions", "contact_imports", "websites", "website_pages", "website_page_versions", "website_events", "domain_quotes", "domain_registrations", "domain_events", "domain_checkouts", "project_document_markup", "project_document_folders", "invoice_flow_drafts"] as const;
 
 type PlatformCollection = typeof COLLECTIONS[number];
+/** Collections read one project at a time (listProjectDocuments), through an index on the project their data names. */
+const PROJECT_INDEXED_COLLECTIONS = ["payment_schedules", "payment_obligations", "payment_transactions", "payment_allocations", "payment_payables", "payment_disbursements", "payment_invoices",
+  "payment_credits", "payment_disputes", "payment_expense_items", "payment_expense_overrides", "payment_receipts", "payment_events", "material_lists", "material_orders"] as const satisfies readonly PlatformCollection[];
+/** The project a document names. A payment event says it in its metadata, everything else in its data. */
+const DOCUMENT_PROJECT_SQL = "COALESCE(document->'data'->>'project_id', document->'metadata'->>'project_id', '')";
 type DbExecutor = Pick<PoolClient, "query">;
 type DocumentRow = QueryResultRow & { document: JsonObject };
 type MediaVariant = JsonObject & {
@@ -76,7 +81,7 @@ function generatedDocumentPrefix(collection: PlatformCollection) {
     material_list_versions: "material_version", material_orders: "material_order", material_deliveries: "material_delivery",
     material_events: "material_event", payment_schedules: "payment_schedule", payment_obligations: "payment_obligation",
     payment_transactions: "payment", payment_allocations: "payment_allocation", payment_intents: "payment_intent",
-    payment_payables: "payment_payable", payment_disbursements: "payment_disbursement", payment_ledger_events: "payment_ledger",
+    payment_payables: "payment_payable", payment_credits: "payment_credit", payment_disbursements: "payment_disbursement", payment_ledger_events: "payment_ledger",
     payment_events: "payment_event"
   };
   return singular[collection] ?? "doc";
@@ -136,6 +141,8 @@ export async function ensurePostgresPlatformStorage() {
         );
         CREATE INDEX IF NOT EXISTS platform_documents_list_idx
           ON platform_documents(organization_id, collection, updated_at DESC);
+        CREATE INDEX IF NOT EXISTS platform_documents_project_idx
+          ON platform_documents(organization_id, (${DOCUMENT_PROJECT_SQL}), collection) WHERE collection IN (${PROJECT_INDEXED_COLLECTIONS.map((name) => `'${name}'`).join(", ")});
         CREATE TABLE IF NOT EXISTS platform_branch_modules (
           organization_id TEXT NOT NULL,
           branch_id TEXT NOT NULL,
@@ -687,6 +694,37 @@ export async function readDocumentFieldsStamped(orgId: string, collectionValue: 
     FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2 AND d.id = ANY($3::text[])`,
   [sanitizeId(orgId, "organization_id"), collection, documentIds, fields]);
   return result.rows.map((row) => ({ key: String(row.key), stamp: String(row.stamp), document: asObject(row.document) as { id: string; data: JsonObject } }));
+}
+/** Ids and write stamps of several collections in one read, for a reader that keeps documents between requests (financials/facts.ts). */
+export async function listCollectionStamps(orgId: string, collectionValues: string[]) {
+  await ensurePostgresPlatformStorage();
+  const result = await queryPostgres<{ collection: string; id: string; stamp: string }>(`SELECT d.collection, d.id, (extract(epoch FROM d.updated_at) * 1000000)::bigint::text AS stamp
+    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = ANY($2::text[])`, [sanitizeId(orgId, "organization_id"), collectionValues.map(assertCollection)]);
+  return result.rows.map((row) => ({ collection: String(row.collection), id: String(row.id), stamp: String(row.stamp) }));
+}
+/** Named documents of one collection, whole, each with the stamp it was read at. */
+export async function readDocumentsStamped(orgId: string, collectionValue: string, documentIds: string[]) {
+  await ensurePostgresPlatformStorage();
+  const collection = assertCollection(collectionValue);
+  if (!documentIds.length) return [];
+  const result = await queryPostgres<{ key: string; stamp: string; document: JsonObject }>(`SELECT d.id AS key, (extract(epoch FROM d.updated_at) * 1000000)::bigint::text AS stamp, d.document
+    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2 AND d.id = ANY($3::text[])`, [sanitizeId(orgId, "organization_id"), collection, documentIds]);
+  return result.rows.map((row) => ({ key: String(row.key), stamp: String(row.stamp), document: asObject(row.document) }));
+}
+/**
+ * One project's documents of several PROJECT_INDEXED_COLLECTIONS, by platform_documents_project_idx: what a project's
+ * money screen reads without opening the organization's other documents. "" reads those that name no project.
+ */
+export async function listProjectDocuments(orgId: string, projectId: string, collectionValues: PlatformCollection[]) {
+  await ensurePostgresPlatformStorage();
+  // Written out, not bound: the planner takes the partial index only when it can see the collections are its own.
+  const names = collectionValues.map((value) => {
+    if (!(PROJECT_INDEXED_COLLECTIONS as readonly string[]).includes(value)) throw badRequest("collection_not_indexed", "This collection has no project index.");
+    return `'${value}'`;
+  }).join(", ");
+  const result = await queryPostgres<{ collection: string; document: JsonObject }>(`SELECT collection, document FROM platform_documents
+    WHERE organization_id = $1 AND collection IN (${names}) AND (${DOCUMENT_PROJECT_SQL}) = $2`, [sanitizeId(orgId, "organization_id"), projectId ? sanitizeId(projectId, "project_id") : ""]);
+  return result.rows.map((row) => ({ collection: String(row.collection), document: asObject(row.document) }));
 }
 /** listDocuments with only `id` and the named top-level `data` fields; absent fields are left out. */
 export async function listDocumentFields(orgId: string, collectionValue: string, fields: string[]) {

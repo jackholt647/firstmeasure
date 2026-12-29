@@ -81,6 +81,8 @@ function suggestedSettings(account: Obj, reference: Obj) {
       sales: text(items.sales) || sales,
       tax: text(items.tax) || find(its, i => /sales tax/i.test(text(i.name))),
       estimates: text(items.estimates) || sales,
+      writeOffs: text(items.writeOffs) || find(its, i => /write.?off|bad debt/i.test(text(i.name))),
+      retainage: text(items.retainage) || find(its, i => /retain(age|er held)/i.test(text(i.name))),
     },
   };
 }

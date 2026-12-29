@@ -122,23 +122,27 @@ test("the unassigned-earnings check finds entries behind 5,000 older open ones",
   assert.equal(next.accrued_total_cents, (OLD + RECENT_HOURLY) * 100 + 15_000);
 });
 
-test("financial cash-flow pages continue on a worker that has no snapshot", async () => {
-  const { cashFlowFinancials, clearFinancialSnapshotsForTests } = await import("../financials/read_model.js");
-  const options = { from: "2026-11-01", through: "2026-12-01", limit: 12 };
-  const first = await cashFlowFinancials(org, options);
-  assert.equal(first.transactions.items.length, 12);
-  assert.equal(first.transactions.count, UNASSIGNED + 1, "the unassigned earnings of the period as undated payroll, and the schedule's forecast");
-  const sameWorker = await cashFlowFinancials(org, { ...options, cursor: first.transactions.next_cursor });
-  clearFinancialSnapshotsForTests();
-  const otherWorker = await cashFlowFinancials(org, { ...options, cursor: first.transactions.next_cursor });
-  const ids = (page: typeof first) => page.transactions.items.map((item) => item.id);
-  assert.deepEqual(ids(otherWorker), ids(sameWorker), "before the fix a worker without the snapshot answered with page one again");
-  assert.notDeepEqual(ids(otherWorker), ids(first));
-  assert.deepEqual(otherWorker.totals, first.totals);
-  clearFinancialSnapshotsForTests();
-  const last = await cashFlowFinancials(org, { ...options, cursor: otherWorker.transactions.next_cursor });
-  assert.equal(last.transactions.has_more, false);
-  assert.equal(new Set([...ids(first), ...ids(otherWorker), ...ids(last)]).size, UNASSIGNED + 1, "three pages, every transaction once");
+test("cash-flow pages hold every payroll line once, whichever worker answers", async () => {
+  const { readCashFlow } = await import("../financials/reads.js");
+  const auth = { orgId: org, userId: "owner", role: "owner", branchId: "default", permissions: { "*": true }, organization: {}, user: {} } as never;
+  const period = { from: "2026-11-01", through: "2026-11-30", today: "2026-11-15" };
+  const ask = (cursor?: string) => readCashFlow(auth, { ...period, items: "undated", limit: 12, ...(cursor ? { cursor } : {}) });
+  const first = await ask() as any;
+  assert.equal(first.items.length, 12);
+  assert.equal(first.items_count, UNASSIGNED, "the unassigned earnings of the period have no pay date");
+  const seen: string[] = [];
+  let pages = 0;
+  for (let answer = first; ; answer = await ask(answer.next_cursor)) {
+    pages += 1;
+    assert.deepEqual(answer.totals, first.totals);
+    seen.push(...answer.items.map((item: any) => item.id));
+    if (!answer.next_cursor) break;
+  }
+  assert.equal(pages, Math.ceil(UNASSIGNED / 12));
+  assert.equal(new Set(seen).size, UNASSIGNED, "every line once");
+  const dated = await readCashFlow(auth, { ...period, items: "period" }) as any;
+  assert.deepEqual(dated.items.map((item: any) => [item.kind, item.late, item.date]), [["payroll", true, "2026-11-15"], ["payroll", true, "2026-11-15"]], "the schedule's two pay dates gone by unpaid are owed today");
+  assert.equal(first.totals.late_out_cents, OLD * 100 + RECENT_HOURLY * 100 + 15_000 + 100, "each open entry in one pay date, however old");
 });
 
 test("pay run lists read their items and entries in three queries", async () => {

@@ -1622,7 +1622,7 @@
     const pill=(tone,label)=>`<span class="ls-badge" data-tone="${esc(tone)}">${esc(label)}</span>`;
     const act=async(button,label,work)=>{const done=busyButton(button,label);status("");try{await work();}catch(error){status(error.message,true);}finally{done();}};
     const openIntuit=url=>{const w=window.open(url,"fm-quickbooks","width=560,height=720");if(!w)location.assign(url);};
-    const KINDS={customer:"Customers",project:"Projects",invoice:"Invoices",payment:"Payments",refund:"Refunds",deposit:"Deposits",payment_in:"Payments from QuickBooks",estimate:"Estimates",vendor:"Vendors",purchase_order:"Purchase orders",bill:"Bills",bill_payment:"Bill payments",bill_payment_in:"Bills paid in QuickBooks",receipt:"Receipts",expense:"Expenses"};
+    const KINDS={customer:"Customers",project:"Projects",invoice:"Invoices",credit:"Credits and write-offs",payment:"Payments",refund:"Refunds",deposit:"Deposits",payment_in:"Payments from QuickBooks",estimate:"Estimates",vendor:"Vendors",purchase_order:"Purchase orders",bill:"Bills",bill_payment:"Bill payments",bill_payment_in:"Bills paid in QuickBooks",receipt:"Receipts",expense:"Expenses"};
     const SENDS={customers:"Customer changes",invoices:"Invoices",payments:"Payments",refunds:"Refunds",deposits:"Processor deposits and fees",estimates:"Estimates",purchaseOrders:"Purchase orders (suppliers as vendors)",bills:"Supplier bills and receipts",billPayments:"Payments on supplier bills",expenses:"Project expenses"};
     const option=(list,value,label="Choose…")=>`<option value="">${esc(label)}</option>${list.map(x=>`<option value="${esc(x.id)}"${String(x.id)===String(value||"")?" selected":""}>${esc(x.name)}</option>`).join("")}`;
     const counted=c=>Object.keys(KINDS).filter(k=>c?.[k]).map(k=>[k,c[k]]).map(([k,v])=>`${esc(KINDS[k])}: ${esc((v.synced||0)+(v.matched||0))}${v.failed?` (${esc(v.failed)} not sent)`:""}`).join(" · ");
@@ -1647,6 +1647,8 @@
           pick("items.sales","Invoice lines",option(items,s.items.sales)),
           cxItem({title:"Sales tax lines",text:s.items.tax||s.tax!=="line"?"":"Nothing for sales tax in QuickBooks yet? Create it adds a Sales Tax item and the liability account it's kept in.",wide:true,
             side:`<select name="items.tax" aria-label="Sales tax lines">${option(items,s.items.tax,"None")}</select>${s.items.tax||s.tax!=="line"?"":`<button type="button" class="ls-btn" data-qb-tax-item>Create it</button>`}`}),
+          pick("items.writeOffs","Write-offs",option(items,s.items.writeOffs,"Same as invoice lines")),
+          pick("items.retainage","Retainage held back",option(items,s.items.retainage,"Same as invoice lines")),
           pick("accounts.deposit","Payments are deposited to",option(of("Other Current Asset","Bank"),s.accounts.deposit)),
           pick("accounts.bank","Card payouts arrive in",option(of("Bank"),s.accounts.bank)),
           pick("accounts.fees","Processing fees",option(of("Expense","Other Expense","Cost of Goods Sold"),s.accounts.fees)),

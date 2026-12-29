@@ -226,7 +226,7 @@ test("a batch bills each project once, emails once, and can be found again", asy
   assert.equal(badId.statusCode, 400);
 });
 
-test("batch routes follow the invoicing switch, manage_projects and branch scope", async () => {
+test("batch routes follow the invoicing switch, manage_project_billing and branch scope", async () => {
   const client = createSessionClient();
   const { orgId, userId } = await register(client, false);
   await signedProject(client, orgId, "p_south", { name: "Sam South", email: "sam@example.test" }, { branch_id: "south" });
@@ -240,10 +240,10 @@ test("batch routes follow the invoicing switch, manage_projects and branch scope
   const person = (permissions: Record<string, boolean>, extra: Record<string, unknown> = {}) => ({
     orgId, userId, role: "member", permissions, accessProfile: { roles: [] }, branchId: "north", user: { id: userId, branch_id: "north" }, ...extra
   }) as any;
-  // Without manage_projects nothing is made.
+  // Without manage_project_billing nothing is made.
   await assert.rejects(sendBatchItem(orgId, person({ view_projects: true }), "b_perm_check", { project_id: "p_south" }), (error: any) => error.code === "permission_denied");
   // In an organization with several branches, a person of the north branch neither sees nor bills the south one.
-  const branched = person({ manage_projects: true }, {
+  const branched = person({ view_financials: true, manage_project_billing: true }, {
     capabilities: { effectiveByKey: { "platform.multiple_branches": true } },
     organizationStructure: { branches: [{ id: "default", name: "Main" }, { id: "north", name: "North" }, { id: "south", name: "South" }] }
   });
@@ -252,7 +252,7 @@ test("batch routes follow the invoicing switch, manage_projects and branch scope
   await assert.rejects(sendBatchItem(orgId, branched, "b_branch_check", { project_id: "p_south", send: false }), (error: any) => error.code === "project_not_found");
   assert.equal((await client.request("GET", `/v1/payments/organizations/${orgId}/invoices?project_id=p_south`)).count, 0);
   // Someone who manages every branch can.
-  const everywhere = person({ manage_projects: true, manage_all_branches: true }, { capabilities: branched.capabilities, organizationStructure: branched.organizationStructure });
+  const everywhere = person({ view_financials: true, manage_project_billing: true, manage_all_branches: true }, { capabilities: branched.capabilities, organizationStructure: branched.organizationStructure });
   const all = await invoiceBatchCandidates(orgId, everywhere);
   assert.equal(all.projects.find((row: any) => row.project_id === "p_south")?.branch_name, "South");
 });

@@ -30,6 +30,11 @@ function number(value: unknown, fallback = 0) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+/** Money received on an amount owed: its allocations without the credits among them (payments/credits.ts). */
+function paidCents(obligation: JsonObject) {
+  return Math.max(0, Math.round(number(obligation.allocated_cents)) - Math.max(0, Math.round(number(obligation.credited_cents))));
+}
+
 function has(value: JsonObject, key: string) {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
@@ -940,7 +945,7 @@ export async function recurringMoneySummary(orgId: string, projectId: string) {
   const relatedObligations = obligations.map(dataView).filter((item) => cleanText(item.project_id) === projectId && !!cleanText(item.recurrence_series_id));
   const relatedPayables = payables.map(dataView).filter((item) => cleanText(item.project_id) === projectId && !!cleanText(item.recurrence_series_id));
   const next = relatedOccurrences.filter((item) => cleanText(item.status) === "scheduled" && cleanText(item.starts_at) >= nowIso()).sort((a, b) => cleanText(a.starts_at).localeCompare(cleanText(b.starts_at)))[0] || null;
-  const revenueToDate = relatedObligations.reduce((sum, item) => sum + Math.max(0, Math.round(number(item.allocated_cents))), 0);
+  const revenueToDate = relatedObligations.reduce((sum, item) => sum + paidCents(item), 0);
   const billedToDate = relatedObligations.reduce((sum, item) => sum + Math.max(0, Math.round(number(item.amount_cents))), 0);
   const expenseToDate = relatedPayables.reduce((sum, item) => sum + Math.max(0, Math.round(number(item.paid_cents))), 0);
   const seriesSummary = series.map((item, seriesIndex) => {
@@ -953,7 +958,7 @@ export async function recurringMoneySummary(orgId: string, projectId: string) {
     const finite = !!finiteEnd;
     const obligationTotal = seriesObligations.reduce((sum, entry) => sum + Math.max(0, Math.round(number(entry.amount_cents))), 0);
     const expenseTotal = seriesPayables.reduce((sum, entry) => sum + Math.max(0, Math.round(number(entry.amount_cents))), 0);
-    const collected = seriesObligations.reduce((sum, entry) => sum + Math.max(0, Math.round(number(entry.allocated_cents))), 0);
+    const collected = seriesObligations.reduce((sum, entry) => sum + paidCents(entry), 0);
     const paidExpenses = seriesPayables.reduce((sum, entry) => sum + Math.max(0, Math.round(number(entry.paid_cents))), 0);
     const nextItem = seriesOccurrences.filter((entry) => cleanText(entry.status) === "scheduled" && cleanText(entry.starts_at) >= nowIso()).sort((a, b) => cleanText(a.starts_at).localeCompare(cleanText(b.starts_at)))[0] || null;
     const eventRule = recurrenceRule(item);
@@ -973,9 +978,10 @@ export async function recurringMoneySummary(orgId: string, projectId: string) {
       revenue_to_date_cents: collected,
       expenses_to_date_cents: paidExpenses,
       projected_expenses_cents: expenseTotal,
-      profit_to_date_cents: collected - paidExpenses,
+      // Without a cost there is no profit to tell.
+      profit_to_date_cents: seriesPayables.length ? collected - paidExpenses : null,
       total_contract_value_cents: finite ? plannedRevenue : null,
-      forecast_profit_cents: finite ? plannedRevenue - plannedExpense : null
+      forecast_profit_cents: finite && expenses.enabled === true ? plannedRevenue - plannedExpense : null
     };
   });
   return { series: seriesSummary, past_instances: relatedOccurrences.filter((item) => cleanText(item.starts_at) < nowIso()).length, total_instances: relatedOccurrences.length, next_occurrence: next, billed_to_date_cents: billedToDate, revenue_to_date_cents: revenueToDate, expenses_to_date_cents: expenseToDate, profit_to_date_cents: revenueToDate - expenseToDate };

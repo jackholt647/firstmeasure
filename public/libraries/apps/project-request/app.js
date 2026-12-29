@@ -3152,7 +3152,7 @@ window.PlatformCommerce.onReady(async function(){
     });
   }
   function clearProjectRoute(options = {}){
-    const patch = { project: null, projectTab: null, projectNote: null, projectNotes: null, photo: null, photoScope: null, projectFullscreen: null, proposal: null, proposalMode: null, moneyView: null, receipt: null, reportView: null, document: null, documentView: null, documentFolder: null, materialList: null, materialSection: null, checklistView: null, customerPortalView: null, projectScheduleView: null, projectScheduleTarget: null };
+    const patch = { project: null, projectTab: null, projectNote: null, projectNotes: null, photo: null, photoScope: null, projectFullscreen: null, proposal: null, proposalMode: null, financeList: null, financeRecord: null, financeNew: null, moneyView: null, receipt: null, reportView: null, document: null, documentView: null, documentFolder: null, materialList: null, materialSection: null, checklistView: null, customerPortalView: null, projectScheduleView: null, projectScheduleTarget: null };
     if (options.back !== false && window.Portal?.navigation?.backOrClose) {
       return window.Portal.navigation.backOrClose(['project'], patch, { source:'project-close' });
     }
@@ -7911,7 +7911,7 @@ window.PlatformCommerce.onReady(async function(){
       syncActiveProjectRoute({
         projectNote:null, projectNotes:null,
         proposal:null, proposalMode:null,
-        moneyView:null, receipt:null,
+        financeList:null, financeRecord:null, financeNew:null, moneyView:null, receipt:null,
         document:null, documentView:null, documentFolder:null,
         materialList:null, materialSection:null,
         reportView:null,

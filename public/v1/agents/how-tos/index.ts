@@ -24,6 +24,10 @@ import { marketingDesignLooks } from "./entries/marketing_design_looks.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
 import { setAvailability } from "./entries/set_availability.js";
 import { payrollRun } from "./entries/payroll_run.js";
+import { getPaid } from "./entries/get_paid.js";
+import { payBills } from "./entries/pay_bills.js";
+import { giveMoneyBack } from "./entries/give_money_back.js";
+import { moneyQuestions } from "./entries/money_questions.js";
 import { approveTimeSheets } from "./entries/approve_time_sheets.js";
 import { recordPaymentAlreadyMade } from "./entries/record_payment_already_made.js";
 import { chartOrTableOnAPage } from "./entries/chart_or_table_on_a_page.js";
@@ -60,6 +64,10 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   approveTimeSheets,
   changeSomeonesPay,
   recordPaymentAlreadyMade,
+  getPaid,
+  payBills,
+  giveMoneyBack,
+  moneyQuestions,
   chartOrTableOnAPage,
   themeFromAPhoto,
   formThatBranches,

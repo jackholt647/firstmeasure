@@ -1,5 +1,5 @@
 /* public/libraries/financials-api/financials-api.js
- * Browser client for the FirstMate Financials v1 read API.
+ * Browser client for the FirstMate Financials v1 API (docs/architecture/financials-app.md).
  */
 (function(){
   'use strict';
@@ -40,6 +40,12 @@
     return query ? `?${query}` : '';
   }
 
+  /** The session's token a write is sent with. */
+  function csrfHeaders(){
+    const name = `${clean(APP.platformSessionCookieName || 'fm_platform_session')}_csrf=`, found = document.cookie.split(/;\s*/).find((entry) => entry.startsWith(name));
+    try { return found ? { 'X-Platform-CSRF':decodeURIComponent(found.slice(name.length)) } : {}; } catch (_) { return {}; }
+  }
+
   async function request(path, options = {}){
     const response = await fetch(`${baseUrl()}/${clean(path).replace(/^\/+/, '')}`, {
       ...options,
@@ -60,15 +66,31 @@
     return data;
   }
 
+  const write = (path, changes) => request(path, { method:'PATCH', body:JSON.stringify(changes), headers:{ 'Content-Type':'application/json', ...csrfHeaders() } });
   function orgPath(orgId, suffix){ return `organizations/${enc(orgId)}${suffix}`; }
 
   const api = {
-    version:1,
+    version:2,
     configure,
     baseUrl,
     overview(orgId, options = {}){ return request(`${orgPath(orgId, '/overview')}${queryString(options)}`); },
     projects(orgId, options = {}){ return request(`${orgPath(orgId, '/projects')}${queryString(options)}`); },
-    cashFlow(orgId, options = {}){ return request(`${orgPath(orgId, '/cash-flow')}${queryString(options)}`); }
+    cashFlow(orgId, options = {}){ return request(`${orgPath(orgId, '/cash-flow')}${queryString(options)}`); },
+    /** One page of records: { records, next_cursor, count, totals, counts }. */
+    records(orgId, options = {}){ return request(`${orgPath(orgId, '/records')}${queryString(options)}`); },
+    record(orgId, id){ return request(orgPath(orgId, `/records/${enc(id)}`)); },
+    summary(orgId, options = {}){ return request(`${orgPath(orgId, '/summary')}${queryString(options)}`); },
+    attention(orgId, options = {}){ return request(`${orgPath(orgId, '/attention')}${queryString(options)}`); },
+    jobs(orgId, options = {}){ return request(`${orgPath(orgId, '/jobs')}${queryString(options)}`); },
+    /** The address of the same question as a CSV file: name is 'records' or 'jobs'. */
+    csvUrl(orgId, name, options = {}){ return `${baseUrl()}/${orgPath(orgId, `/${name}`)}${queryString({ ...options, format:'csv' })}`; },
+    /** One report over a period: kind is profit, invoices, payments, costs, tax or statement. */
+    report(orgId, kind, options = {}){ return request(`${orgPath(orgId, `/reports/${enc(kind)}`)}${queryString(options)}`); },
+    /** The same report as a file: format is 'csv' or 'pdf'. */
+    reportUrl(orgId, kind, format, options = {}){ return `${baseUrl()}/${orgPath(orgId, `/reports/${enc(kind)}`)}${queryString({ ...options, format })}`; },
+    /** The company's money settings ({ invoices, retainage, categories, receipts, record_payment }); a save sends only what changed and answers with all of them. */
+    settings(orgId, options = {}){ return request(`${orgPath(orgId, '/company-settings')}${queryString(options)}`); },
+    saveSettings(orgId, changes, options = {}){ return write(`${orgPath(orgId, '/company-settings')}${queryString(options)}`, changes); }
   };
 
   configure({ baseUrl:APP.financialsApiBase || '' });

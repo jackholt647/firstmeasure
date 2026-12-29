@@ -6770,7 +6770,7 @@
 
   /*
    * GP-231: the Purchase order tab is the purchase order's document workflow (wfl_purchase_order, the one the Purchase Order
-   * template names), embedded as Finances embeds the invoice's (money/project.js): its fields beside its live preview, with
+   * template names), embedded: its fields beside its live preview, with
    * no buttons of its own; the window's buttons download it and send it to the supplier. A redraw of the window keeps the
    * running workflow (one per supplier's order). With no workflow, or no runtime, the tab keeps its own fields.
    */

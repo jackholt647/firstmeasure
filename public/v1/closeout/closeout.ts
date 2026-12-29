@@ -139,14 +139,17 @@ async function receiptStep(ctx: PublicationContext, projectId: string, lists: Js
 }
 
 async function expenseStep(ctx: PublicationContext, projectId: string, lists: JsonObject[], finalized: Map<string, number>): Promise<CloseoutStep> {
-  const base = { id: "expenses" as const, title: "Final expenses", sources: ["financials.records", "labor-completion.project"], missing: ["Receipt-backed actuals and the materials, labor and equipment breakdown of the project's financials are not published; the list rows below are read from the lists."] };
+  const base = { id: "expenses" as const, title: "Final expenses", sources: ["financials.summary", "labor-completion.project"], missing: ["Receipt-backed actuals and the materials, labor and equipment breakdown of the project's financials are not published; the list rows below are read from the lists."] };
   const rows: CheckRow[] = [];
-  const result = await read(ctx, projectId, "financials", "records");
-  const summary = result.status === "ready" ? obj(arr(result.value)[0]) : null;
-  if (summary) rows.push(
-    { id: "expenses", label: "Expenses: actual vs planned", detail: `${money(Number(summary.expenses_to_date_cents || 0))} of ${money(Number(summary.projected_expenses_cents || 0))} planned`, status: "info" },
-    { id: "revenue", label: "Revenue: collected vs contract", detail: `${money(Number(summary.total_collected_cents || 0))} of ${money(Number(summary.project_total_cents || 0))}`, status: "info" },
-    { id: "profit", label: "Profit to date vs projected", detail: `${money(Number(summary.profit_to_date_cents || 0))} of ${money(Number(summary.projected_profit_cents || 0))}`, status: "info" }
+  const result = await read(ctx, projectId, "financials", "summary");
+  const figures = result.status === "ready" ? obj(obj(result.value).figures) : null;
+  // What nobody entered is said, never shown as nothing spent.
+  const known = (value: unknown): value is number => typeof value === "number";
+  const pair = (now: unknown, whole: unknown, after = "", none = "No costs entered") => (known(now) && known(whole) ? `${money(now)} of ${money(whole)}${after}` : known(now) ? money(now) : known(whole) ? `${money(whole)}${after}` : none);
+  if (figures) rows.push(
+    { id: "expenses", label: "Expenses: actual vs planned", detail: pair(figures.cost_to_date_cents, figures.cost_cents, " planned"), status: "info" },
+    { id: "revenue", label: "Revenue: collected vs contract", detail: pair(figures.collected_cents, figures.contract_cents, "", "No contract amount"), status: "info" },
+    { id: "profit", label: "Profit to date vs projected", detail: pair(figures.profit_to_date_cents, figures.profit_cents, " projected"), status: "info" }
   );
   const cents = (dollars: unknown) => Math.round((Number(dollars) || 0) * 100);
   let pending = 0;
@@ -163,7 +166,7 @@ async function expenseStep(ctx: PublicationContext, projectId: string, lists: Js
     }
   }
   const over = rows.filter((row) => row.status === "warning" && !row.detail.includes("not finalized")).length;
-  return { ...base, status: pending || over ? "warning" : "ok", summary: [summary ? "" : `Project financials are not available${result.status !== "ready" && text((result as { message?: string }).message) ? ` (${text((result as { message?: string }).message).replace(/\.+$/, "")})` : ""}`, pending ? `${plural(pending, "work order")} not finalized, so ${pending === 1 ? "its cost is" : "their costs are"} not actual yet` : "", over ? `${plural(over, "list")} paid more than planned` : ""].filter(Boolean).join(". ") || "Every cost is final.", rows };
+  return { ...base, status: pending || over ? "warning" : "ok", summary: [figures ? "" : `Project financials are not available${result.status !== "ready" && text((result as { message?: string }).message) ? ` (${text((result as { message?: string }).message).replace(/\.+$/, "")})` : ""}`, pending ? `${plural(pending, "work order")} not finalized, so ${pending === 1 ? "its cost is" : "their costs are"} not actual yet` : "", over ? `${plural(over, "list")} paid more than planned` : ""].filter(Boolean).join(". ") || "Every cost is final.", rows };
 }
 
 /** Every closeout check for one project, read with the caller's own access. Reads only; nothing here blocks. */

@@ -196,6 +196,7 @@ function sampleAmounts(entity: string, body: Obj, prior: Obj | null) {
   if (["Invoice", "Estimate", "SalesReceipt", "RefundReceipt", "CreditMemo", "Bill", "Purchase", "PurchaseOrder", "Deposit"].includes(entity) && Array.isArray(body.Line)) {
     const out: Obj = { TotalAmt: total };
     if (entity === "Invoice") out.Balance = Math.round((total - Number(prior?.paid || 0)) * 100) / 100;
+    if (entity === "CreditMemo") out.Balance = Math.round((total - Number(prior?.paid || 0)) * 100) / 100;
     if (entity === "Bill") out.Balance = Math.round((total - Number(prior?.paid || 0)) * 100) / 100;
     return out;
   }
@@ -252,15 +253,19 @@ export function sampleClient(org: string, account: string): QboClient {
     if (entity === "Bill" && onLines.some(id => !named.includes(id))) throw new QuickBooksError(400, "6000", "A business validation error has occurred while processing your request: Business Validation Error: Add a line item to continue.");
   };
   const deposited = async (id: string) => (await all("Deposit")).some(d => (Array.isArray(d.Line) ? d.Line.map(object) : []).some(l => (Array.isArray(l.LinkedTxn) ? l.LinkedTxn.map(object) : []).some(t => t.TxnType === "Payment" && text(t.TxnId) === id)));
-  /** Payments reduce the invoices, and bill payments the bills, they are applied to. */
-  const PAYS: Record<string, string> = { Payment: "Invoice", BillPayment: "Bill" };
-  const applyPayment = async (payment: Obj, sign: 1 | -1, pays: string) => {
+  /** Payments reduce the invoices they are applied to and use up the credit memos they carry; bill payments reduce bills. */
+  const PAYS: Record<string, string[]> = { Payment: ["Invoice", "CreditMemo"], BillPayment: ["Bill"] };
+  const applyPayment = async (payment: Obj, sign: 1 | -1, pays: string[]) => {
+    const on = (type: string) => (Array.isArray(payment.Line) ? payment.Line.map(object) : []).filter(l => (Array.isArray(l.LinkedTxn) ? l.LinkedTxn.map(object) : []).some(t => t.TxnType === type)).reduce((sum, l) => sum + Number(l.Amount || 0), 0);
+    if (sign === 1 && on("CreditMemo") > 0 && on("Invoice") - on("CreditMemo") > Number(payment.TotalAmt || 0) + 0.001) throw new QuickBooksError(400, "6000", "A business validation error has occurred while processing your request: Business Validation Error: The amount applied is more than the payment and its credits.");
     for (const line of Array.isArray(payment.Line) ? payment.Line.map(object) : [])
       for (const linked of Array.isArray(line.LinkedTxn) ? line.LinkedTxn.map(object) : []) {
-        if (linked.TxnType !== pays) continue;
-        const key = sampleKey(account, pays, text(linked.TxnId)), invoice = await read(org, SAMPLE_KIND, key);
+        const type = text(linked.TxnType);
+        if (!pays.includes(type)) continue;
+        const key = sampleKey(account, type, text(linked.TxnId)), invoice = await read(org, SAMPLE_KIND, key);
         if (!invoice) throw new QuickBooksError(400, "610", "Object Not Found: what the payment is applied to does not exist.");
         const paid = Math.round((Number(invoice.paid || 0) + sign * Number(line.Amount || 0)) * 100) / 100;
+        if (type === "CreditMemo" && sign === 1 && paid > Number(invoice.TotalAmt || 0) + 0.001) throw new QuickBooksError(400, "6000", "A business validation error has occurred while processing your request: Business Validation Error: The credit memo has less left than is applied.");
         const { id: _i, revision, ...rest } = invoice;
         await save(org, SAMPLE_KIND, key, touch({ ...rest, paid, Balance: Math.round((Number(invoice.TotalAmt || 0) - paid) * 100) / 100, SyncToken: String(Number(invoice.SyncToken || 0) + 1) }, invoice), Number(revision));
       }
@@ -311,6 +316,7 @@ export function sampleClient(org: string, account: string): QboClient {
       return db().transaction(async () => {
         const again = await replay(requestId);
         if (again) return again;
+        if (entity === "CreditMemo") throw new QuickBooksError(400, "4000", "Unsupported Operation: Operation void is not supported.");
         const key = sampleKey(account, entity, id), prior = await read(org, SAMPLE_KIND, key);
         if (!prior) throw new QuickBooksError(400, "610", "Object Not Found");
         if (text(prior.SyncToken) !== text(syncToken)) throw new QuickBooksError(400, "5010", "Stale Object Error: You and someone else are editing the same thing.");

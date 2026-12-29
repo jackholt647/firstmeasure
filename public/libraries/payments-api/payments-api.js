@@ -107,6 +107,8 @@
       error.responseText = text;
       throw error;
     }
+    // Every open Financials screen reads again after a write, whoever sent it (docs/architecture/financials-app.md).
+    if (!['GET', 'HEAD'].includes(cleanText(options.method || 'GET').toUpperCase())) root.dispatchEvent(new Event('fm:payments:updated'));
     return data;
   }
 
@@ -120,7 +122,9 @@
     schedules(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/payment-schedules`)); },
     obligations(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/obligations`)); },
     payments(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/payments`)); },
-    invoices(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices`)); }
+    invoices(orgId, projectId){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices`)); },
+    // An invoice before it is made: { start:true } its first values, { params } what they come to and look like.
+    invoiceDraft(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices/draft`), { method: 'POST', body: payload || {} }); }
   };
 
   const expenses = {
@@ -272,25 +276,30 @@
     }
   };
 
+  /** A picked file as the upload routes take it. */
+  async function fileBody(file){
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+      reader.onerror = () => reject(reader.error || new Error('That file could not be read.'));
+      reader.readAsDataURL(file);
+    });
+    return { file_name: file.name || 'receipt', content_type: file.type || 'application/octet-stream', data_base64: data };
+  }
+
   const payments = {
     create(orgId, payload = {}){ return request(orgPath(orgId, '/payments'), { method: 'POST', body: payload || {} }); },
     get(orgId, paymentId){ return request(orgPath(orgId, `/payments/${enc(paymentId)}`)); },
     refund(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/refunds`), { method: 'POST', body: payload || {} }); },
     reallocate(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/reallocate`), { method: 'POST', body: payload || {} }); },
     clear(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/clear`), { method: 'POST', body: payload || {} }); },
+    // A payment recorded by hand by mistake: off the books, and what it paid is owed again. One that was charged is refunded.
+    voidPayment(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/void`), { method: 'POST', body: payload || {} }); },
     unclear(orgId, paymentId){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/unclear`), { method: 'POST', body: {} }); },
     receiptPdfUrl(orgId, paymentId){ return url(orgPath(orgId, `/payments/${enc(paymentId)}/receipt.pdf`)); },
     // A receipt or invoice for a payment (GP-481): { file_name, content_type, data_base64 }, or attachFile with a File.
     attach(orgId, paymentId, payload = {}){ return request(orgPath(orgId, `/payments/${enc(paymentId)}/attachments`), { method: 'POST', body: payload || {} }); },
-    async attachFile(orgId, paymentId, file){
-      const data = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
-        reader.onerror = () => reject(reader.error || new Error('That file could not be read.'));
-        reader.readAsDataURL(file);
-      });
-      return payments.attach(orgId, paymentId, { file_name: file.name || 'receipt', content_type: file.type || 'application/octet-stream', data_base64: data });
-    },
+    async attachFile(orgId, paymentId, file){ return payments.attach(orgId, paymentId, await fileBody(file)); },
     attachmentUrl(orgId, paymentId, mediaId){ return url(orgPath(orgId, `/payments/${enc(paymentId)}/attachments/${enc(mediaId)}`)); },
     reconciliation(orgId, options = {}){
       const params = new URLSearchParams();
@@ -319,6 +328,9 @@
     create(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices`), { method:'POST', body:payload || {} }); },
     quick(orgId, projectId, payload = {}){ return request(orgPath(orgId, `/projects/${enc(projectId)}/invoices/quick`), { method:'POST', body:payload || {} }); },
     get(orgId, invoiceId){ return request(orgPath(orgId, `/invoices/${enc(invoiceId)}`)); },
+    update(orgId, invoiceId, payload = {}){ return request(orgPath(orgId, `/invoices/${enc(invoiceId)}`), { method:'PATCH', body:payload || {} }); },
+    // Many at once, a result for each: { invoice_ids, message, request_id }.
+    remind(orgId, payload = {}){ return request(orgPath(orgId, '/invoices/remind'), { method:'POST', body:payload || {} }); },
     pdfUrl(orgId, invoiceId){ return url(orgPath(orgId, `/invoices/${enc(invoiceId)}/pdf`)); },
     // The invoice as a document for the document viewer (GP-69): POST, as it may write the invoice's document.
     document(orgId, invoiceId){ return request(orgPath(orgId, `/invoices/${enc(invoiceId)}/document`), { method:'POST', body:{} }); },
@@ -434,7 +446,29 @@
       if (options.status) params.set('status', cleanText(options.status));
       const qs = params.toString();
       return request(orgPath(orgId, `/disputes${qs ? `?${qs}` : ''}`));
-    }
+    },
+    get(orgId, disputeId){ return request(orgPath(orgId, `/disputes/${enc(disputeId)}`)); },
+    respond(orgId, disputeId, payload = {}){ return request(orgPath(orgId, `/disputes/${enc(disputeId)}/response`), { method: 'PUT', body: payload || {} }); },
+    async attachFile(orgId, disputeId, file){ return request(orgPath(orgId, `/disputes/${enc(disputeId)}/evidence`), { method: 'POST', body: await fileBody(file) }); },
+    evidenceUrl(orgId, disputeId, mediaId){ return url(orgPath(orgId, `/disputes/${enc(disputeId)}/evidence/${enc(mediaId)}`)); }
+  };
+
+  const credits = {
+    create(orgId, payload = {}){ return request(orgPath(orgId, '/credits'), { method: 'POST', body: payload || {} }); },
+    apply(orgId, creditId, payload = {}){ return request(orgPath(orgId, `/credits/${enc(creditId)}/apply`), { method: 'POST', body: payload || {} }); },
+    voidCredit(orgId, creditId, payload = {}){ return request(orgPath(orgId, `/credits/${enc(creditId)}/void`), { method: 'POST', body: payload || {} }); }
+  };
+
+  // What a customer was charged and paid over a period: `query` is { project_id | contact_id, from, through }.
+  const statementQuery = (query = {}) => { const params = new URLSearchParams(); for (const key of ['project_id', 'contact_id', 'from', 'through']) if (cleanText(query[key])) params.set(key, cleanText(query[key])); return params; };
+  const statements = {
+    get(orgId, query = {}){ return request(orgPath(orgId, `/statements?${statementQuery(query)}`)); },
+    pdfUrl(orgId, query = {}){ return url(orgPath(orgId, `/statements/pdf?${statementQuery(query)}`)); },
+    email(orgId, payload = {}){ return request(orgPath(orgId, '/statements/email'), { method: 'POST', body: payload || {} }); }
+  };
+
+  const obligations = {
+    update(orgId, obligationId, payload = {}){ return request(orgPath(orgId, `/obligations/${enc(obligationId)}`), { method: 'PATCH', body: payload || {} }); }
   };
 
   const merchantConfig = {
@@ -524,7 +558,7 @@
     };
   }
 
-  const api = { configure, baseUrl, url, request, projects, expenses, receipts, reimbursements, payments, invoices, intents, intake, savedMethods, payables, disbursements, ledger, events, proposals, autopay, unmatched, payouts, finance, disputes, merchantConfig, merchantMock, merchantBoarding, merchantPortal };
+  const api = { configure, baseUrl, url, request, projects, expenses, receipts, reimbursements, payments, invoices, intents, intake, savedMethods, payables, disbursements, ledger, events, proposals, autopay, unmatched, payouts, finance, disputes, credits, statements, obligations, merchantConfig, merchantMock, merchantBoarding, merchantPortal };
   // Absent for org users: only the staff console shell defines PORTAL_CFG.
   if (staffActor()) api.admin = buildAdminNamespace();
   configure({ baseUrl: APP.paymentsApiBase || '' });

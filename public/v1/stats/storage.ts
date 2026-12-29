@@ -228,7 +228,8 @@ async function initializeSchema(db: SqlStore) {
     ["city", "TEXT NOT NULL DEFAULT ''"], ["state", "TEXT NOT NULL DEFAULT ''"], ["postal_code", "TEXT NOT NULL DEFAULT ''"],
     ["contact_id", "TEXT NOT NULL DEFAULT ''"], ["contact_name", "TEXT NOT NULL DEFAULT ''"],
     ["event_count", "INTEGER NOT NULL DEFAULT 0"], ["schedule_count", "INTEGER NOT NULL DEFAULT 0"],
-    ["lead_source_id", "TEXT NOT NULL DEFAULT ''"], ["lead_source_label", "TEXT NOT NULL DEFAULT ''"]
+    ["lead_source_id", "TEXT NOT NULL DEFAULT ''"], ["lead_source_label", "TEXT NOT NULL DEFAULT ''"],
+    ["costs_known", "INTEGER NOT NULL DEFAULT 2"]
   ];
   if (db.isPostgres) {
     for (const [column, type] of added) (await db.exec(`ALTER TABLE stats_projects ADD COLUMN IF NOT EXISTS ${column} ${type}`));
@@ -297,8 +298,8 @@ export async function upsertProjectFact(fact: JsonObject) {
       stage_key, stage_title, primary_user_id, assigned_user_ids_json, created_at, sold_at, completed_at,
       canceled_at, updated_at, contract_cents, collected_cents, outstanding_cents, projected_expenses_cents,
       expenses_cents, projected_profit_cents, profit_cents, attrs_json, computed_at,
-      city, state, postal_code, contact_id, contact_name, event_count, schedule_count, lead_source_id, lead_source_label
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      city, state, postal_code, contact_id, contact_name, event_count, schedule_count, lead_source_id, lead_source_label, costs_known
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(organization_id, project_id) DO UPDATE SET
       branch_id=excluded.branch_id, title=excluded.title, status=excluded.status, source=excluded.source,
       template_id=excluded.template_id, template_title=excluded.template_title, stage_key=excluded.stage_key,
@@ -311,7 +312,7 @@ export async function upsertProjectFact(fact: JsonObject) {
       profit_cents=excluded.profit_cents, attrs_json=excluded.attrs_json, computed_at=excluded.computed_at,
       city=excluded.city, state=excluded.state, postal_code=excluded.postal_code, contact_id=excluded.contact_id,
       contact_name=excluded.contact_name, event_count=excluded.event_count, schedule_count=excluded.schedule_count,
-      lead_source_id=excluded.lead_source_id, lead_source_label=excluded.lead_source_label`)
+      lead_source_id=excluded.lead_source_id, lead_source_label=excluded.lead_source_label, costs_known=excluded.costs_known`)
     .run(
       cleanText(fact.organization_id), cleanText(fact.project_id), cleanText(fact.branch_id || "default") || "default",
       cleanText(fact.title), cleanText(fact.status || "open") || "open", cleanText(fact.source),
@@ -325,7 +326,7 @@ export async function upsertProjectFact(fact: JsonObject) {
       Math.round(Number(fact.profit_cents) || 0), json(fact.attrs ?? {}), nowIso(),
       cleanText(fact.city), cleanText(fact.state), cleanText(fact.postal_code), cleanText(fact.contact_id),
       cleanText(fact.contact_name), Math.max(0, Math.round(Number(fact.event_count) || 0)), Math.max(0, Math.round(Number(fact.schedule_count) || 0)),
-      cleanText(fact.lead_source_id), cleanText(fact.lead_source_label)
+      cleanText(fact.lead_source_id), cleanText(fact.lead_source_label), Math.round(Number(fact.costs_known) || 0)
     ));
 }
 
