@@ -32,7 +32,6 @@
 .fms-card{position:relative;width:min(var(--fms-card),100%);flex:none;background:var(--fm-surface,#fff);border:1px solid var(--fm-border,#e4e7ec);border-radius:18px;box-shadow:0 1px 3px rgba(16,24,40,.05);padding:22px var(--fms-in) 20px;transition:opacity .35s ease,box-shadow .3s ease,border-color .3s ease;scroll-margin:96px}
 .fms-card[data-state=now]{border-color:var(--fm-border-strong,#d0d5dd);box-shadow:0 14px 38px rgba(16,24,40,.11),0 2px 6px rgba(16,24,40,.05)}
 .fms-card:is([data-state=done],[data-state=next]){opacity:.62}
-.fms .fms-card[data-maybe]{opacity:.42}
 .fms-card[data-pick]{cursor:pointer}
 .fms-card[data-pick]:hover,.fms-card[data-pick]:focus-visible{opacity:.95;border-color:var(--fm-border-strong,#d0d5dd);outline:none}
 .fms-card[data-pick]>.fms-body{pointer-events:none}
@@ -106,6 +105,8 @@
 .fms[data-layout=long] .fms-gap{display:none}
 .fms[data-layout=long] .fms-num{display:none}
 .fms[data-layout=long] .fms-card{border-radius:0;border-width:0 1px;border-color:var(--fm-border,#e4e7ec);box-shadow:none;opacity:1;padding-block:24px 20px}
+/* A step that is only likely is fainter in every layout: it is there to look at. */
+.fms .fms-card.fms-card[data-maybe]{opacity:.42}
 .fms[data-layout=long] .fms-card+.fms-gap+.fms-card::before{content:"";position:absolute;left:var(--fms-in);right:var(--fms-in);top:0;height:1px;background:var(--fm-border,#e4e7ec)}
 .fms[data-layout=long] .fms-card[data-first]{border-top-width:1px;border-radius:18px 18px 0 0}
 .fms[data-layout=long] .fms-card[data-last]{border-bottom-width:1px;border-bottom-left-radius:18px;border-bottom-right-radius:18px}
