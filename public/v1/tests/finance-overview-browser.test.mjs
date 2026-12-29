@@ -210,10 +210,38 @@ test('a balance nobody knows is not drawn, one under zero is marked, and every k
   await part.page.locator('[data-point]').first().waitFor();
   assert.equal(await part.page.locator('[data-figure="cash"]').count(), 0);
   await part.close();
-  const under = await overview(browser, { icons:true, adjust(data){ data.cashStart -= 3000000; data.company.cash_cents -= 3000000; } });
-  await under.page.locator('.fmf-chart-low, .fmf-chart-end.fms-neg').first().waitFor();
+  // Under zero for weeks and up again today: nothing is to be done about that. A low still to come is marked.
+  const past = await overview(browser, { adjust(data){ data.cashStart -= 3000000; data.company.cash_cents -= 3000000; } });
+  await past.page.locator('.fmf-chart-end').first().waitFor();
+  assert.equal(await past.page.locator('.fmf-chart-low').count(), 0);
+  await past.close();
+  const under = await overview(browser, { icons:true, adjust(data){ data.cash.push({ ...data.cash.at(-1), id:'supplies', record_id:'', title:'Supplies', project:null, party:null, direction:'out', amount_cents:9000000, date:day(10), expected:true }, { ...data.cash.at(-1), id:'draw', record_id:'', title:'Draw', project:null, party:null, direction:'in', amount_cents:9000000, date:day(24), expected:true }); } });
+  await under.page.locator('.fmf-chart-low').first().waitFor();
   await shoot(under.page, 'overview-under-zero');
   await under.close();
+}));
+
+test('the balance starts on the day it was given; pay opens Payroll, for who has it', () => withBrowser(async (browser) => {
+  const given = (data) => {
+    data.cashOn = day(-14); data.cashStart = 2000000;
+    data.cash.push({ ...data.cash.find((one) => one.title === 'Payroll'), id:'pay:run_7', record_id:'', kind:'payroll', amount_cents:100000, date:day(0) });
+  };
+  const { page, errors, close } = await overview(browser, { adjust:given });
+  await page.locator('[data-point]').first().waitFor();
+  assert.doesNotMatch(await page.locator('[data-point="1"]').getAttribute('aria-label'), /Balance/, 'nobody said what was in the bank then');
+  assert.match(await page.locator('[data-point="7"]').getAttribute('aria-label'), /Balance \$/);
+  const starts = await page.locator('.fmf-chart-svg path').evaluateAll((all) => all.map((one) => Number(/^M([\d.]+) /.exec(one.getAttribute('d'))?.[1])).filter((x) => x >= 0));
+  assert.ok(starts.length && starts.every((x) => x > 20), `the line starts part of the way: ${starts}`);
+  await shoot(page, 'chart-given');
+  await page.locator('[data-point="6"]').click();
+  await row(page, 'pay:run_7').click();
+  assert.equal((await route(page)).payrollRun, undefined, 'no Payroll here');
+  await page.evaluate(() => { Portal.tabs = { list:() => [{ id:'payroll' }] }; });
+  await row(page, 'pay:run_7').click();
+  const now = await route(page);
+  assert.deepEqual([now.tab, now.payrollRun], ['payroll', 'run_7']);
+  assert.deepEqual(errors, []);
+  await close();
 }));
 
 test('on a phone: a tap on a bar opens its records, a tap settles, a list still loading has its shape', () => withBrowser(async (browser) => {
@@ -248,7 +276,7 @@ test('jobs: sorted, searched and added up by the server; an unknown cost is said
   assert.match(await row(page, 'prj_elm').innerText(), /Not known/);
   assert.equal((await ids(page)).at(-1), 'prj_elm', 'what is not known is last');
   await page.locator('[data-dg-sort="profit"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-dg-row]').dataset.dgRow === 'prj_169');
+  await page.waitForFunction(() => document.querySelector('[data-dg-row]')?.dataset.dgRow === 'prj_169');
   await page.locator('[data-find]').click(); await page.locator('[data-search]').fill('oak');
   await page.waitForFunction(() => document.querySelectorAll('[data-dg-row]').length === 1);
   await page.locator('[data-search]').press('Escape');
@@ -256,7 +284,7 @@ test('jobs: sorted, searched and added up by the server; an unknown cost is said
   await page.waitForFunction(() => document.querySelectorAll('[data-dg-row]').length === 30);
   assert.equal((await route(page)).financeList, 'closed');
   await page.getByRole('radio', { name:'Losing money' }).click();
-  await page.waitForFunction(() => document.querySelector('[data-dg-row]').dataset.dgRow === 'prj_199');
+  await page.waitForFunction(() => document.querySelector('[data-dg-row]')?.dataset.dgRow === 'prj_199');
   await page.getByRole('radio', { name:'All' }).click();
   await page.locator('[data-period]').click(); await page.getByRole('menuitemradio', { name:'Last year' }).click();
   await page.getByText('Nothing found').waitFor();
@@ -265,6 +293,28 @@ test('jobs: sorted, searched and added up by the server; an unknown cost is said
   await page.waitForFunction(() => Portal.navigation.read().project === 'prj_20' && Portal.navigation.read().projectTab === 'money');
   assert.deepEqual(errors, []);
   await close();
+}));
+
+test('jobs: a cost with no price yet is said beside the profit, the total has its name, and an empty list says of what', () => withBrowser(async (browser) => {
+  for (const size of ['desktop', 'phone']) {
+    const { page, errors, close } = await openApp(browser, { size, icons:true, route:{ financeView:'jobs' }, adjust(data){ Object.assign(data.jobs[1], { unpriced:['Materials'], margin:null }); } });
+    const oak = row(page, 'prj_oak');
+    await oak.waitFor();
+    assert.match(await oak.evaluate((node) => `${node.innerText} ${[...node.querySelectorAll('[aria-label]')].map((one) => one.getAttribute('aria-label')).join(' ')}`), /Materials not priced/);
+    assert.doesNotMatch(await oak.innerText(), /\d%/, 'no margin that is only a guess');
+    assert.match(await page.locator('.fmdg-total').innerText(), /^Total/);
+    // No figure is cut off.
+    assert.deepEqual(await page.locator('.fmdg-total *, .fmdg-row [data-col="contract"], .fmdg-row [data-col="profit"]').evaluateAll((all) => all.filter((one) => one.clientWidth && one.scrollWidth > one.clientWidth + 1).map((one) => one.innerText)), []);
+    await shoot(page, `jobs-unpriced-${size}`);
+    if (size === 'desktop') {
+      await page.getByRole('radio', { name:'Losing money' }).click();
+      await page.getByText('No jobs are losing money').waitFor();
+      await page.getByRole('radio', { name:'Finished' }).click();
+      await page.getByText('No finished', { exact:false }).waitFor();
+    }
+    assert.deepEqual(errors, []);
+    await close();
+  }
 }));
 
 test('one place chooses the branch for every screen; a company with one branch has none', () => withBrowser(async (browser) => {

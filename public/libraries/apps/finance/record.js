@@ -35,15 +35,17 @@
       return arr(list).length ? `<ul class="fmf-links">${arr(list).map((one) => { const id = clean(one.record_id || one.id), known = core.TYPES[core.typeOf(id)]; const inner = `${ui.mark(known?.icon || 'fa-link')}<span><b>${esc(clean(one.title) || core.recordTitle({ ...one, id }))}</b><small>${esc([one.date ? dateNear(one.date) : '', one.state ? core.stateOf(one).label : ''].filter(Boolean).join(' \u00b7 '))}</small></span><b class="fms-num">${esc(core.amount({ currency, ...one, id }))}</b>`; return `<li data-key="${esc(id)}">${id ? `<button type="button" data-open-record="${esc(id)}">${inner}</button>` : `<div>${inner}</div>`}</li>`; }).join('')}</ul>` : '';
     },
     files:(list) => (arr(list).length ? `<div class="fmf-files">${arr(list).map((file) => `<a href="${esc(file.url)}" target="_blank" rel="noopener" data-key="${esc(file.id)}" data-file="${esc(file.id)}"${core.tip(file.name)}>${/^image\//.test(clean(file.content_type)) ? `<img src="${esc(file.url)}" alt="${esc(file.name)}" loading="lazy">` : ui.icon('fa-file-pdf')}</a>`).join('')}</div>` : ''),
-    history:(list) => (arr(list).length ? `<ol class="fmf-history">${arr(list).map((entry, at) => `<li data-key="${esc(`${entry.at}|${entry.kind}|${at}`)}"><i aria-hidden="true"></i><span><b>${esc(historyWord(entry))}</b>${entry.note ? `<small>${esc(entry.note)}</small>` : ''}</span><time datetime="${esc(entry.at)}"${core.tip(dateTimeLabel(entry.at))}>${esc(dateNear(entry.at))}</time></li>`).join('')}</ol>` : '')
+    history:(list, currency) => (arr(list).length ? `<ol class="fmf-history">${arr(list).map((entry, at) => `<li data-key="${esc(`${entry.at}|${entry.kind}|${at}`)}"><i aria-hidden="true"></i><span><b>${esc(historyWord(entry, currency))}</b>${entry.note ? `<small>${esc(entry.note)}</small>` : ''}</span><time datetime="${esc(entry.at)}"${core.tip(dateTimeLabel(entry.at))}>${esc(dateNear(entry.at))}</time></li>`).join('')}</ol>` : '')
   };
   const HISTORY = {
     created:() => t('did_created', 'Created'), sent:() => t('did_sent', 'Sent'), viewed:() => t('did_viewed', 'Opened by the customer'), reminded:() => t('did_reminded', 'Reminder sent'),
     payment:() => t('did_payment', 'Payment'), cleared:() => t('did_cleared', 'Cleared'), refunded:() => t('did_refunded', 'Refunded'), voided:() => t('did_voided', 'Voided'), edited:() => t('did_edited', 'Changed'),
-    quickbooks:() => t('did_quickbooks', 'QuickBooks'), credited:() => t('did_credited', 'Credited'), applied:() => t('did_applied', 'Applied'), paid:() => t('did_paid', 'Paid'), failed:() => t('did_failed', 'Failed'),
+    quickbooks:() => t('did_quickbooks', 'QuickBooks'), credited:() => t('did_credited', 'Credited'), applied:() => t('did_applied', 'Applied'), uncleared:() => t('payment_uncleared', 'Marked not cleared'), bounced:() => t('did_bounced', 'Returned by the bank'), moved:() => t('moved', 'Moved'), payment_moved:() => t('did_payment_moved', 'Payment moved'), payment_voided:() => t('payment_voided', 'Payment voided'), paid:() => t('did_paid', 'Paid'), failed:() => t('did_failed', 'Failed'),
     loan_opened:() => t('state_opened', 'Opened'), loan_applied:() => t('state_submitted', 'Applied'), loan_funded:() => t('state_funded', 'Funded'), loan_reversed:() => t('did_loan_reversed', 'Taken back'), loan_closed:() => t('state_put_away', 'Put away'), reopened:() => t('did_reopened', 'Reopened')
   };
-  const historyWord = (entry) => [HISTORY[entry.kind]?.() || clean(entry.kind).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()), clean(entry.by)].filter(Boolean).join(' \u00b7 ');
+  /* An event about money says how much; the record's own is said over it. */
+  const WITH_AMOUNT = new Set(['payment', 'paid', 'refunded', 'credited', 'payment_voided', 'bounced', 'payment_moved']);
+  const historyWord = (entry, currency) => [HISTORY[entry.kind]?.() || clean(entry.kind).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()), WITH_AMOUNT.has(entry.kind) && num(entry.amount_cents) ? money(entry.amount_cents, currency) : '', clean(entry.by)].filter(Boolean).join(' \u00b7 ');
 
   // ---- The frame ---------------------------------------------------------------------------------------------
 
@@ -53,6 +55,24 @@
     open.set(area, entry);
     return entry;
   }
+  /*
+   * Something typed and not saved is asked about before anything takes its place: another row, tab or form, Back, or the
+   * page itself. `guard(area, goOn, stay)` is true while it asks; nothing else is done then until the answer is `goOn`
+   * (or `stay`, for a route that has moved already).
+   */
+  const forms = new Set();
+  window.addEventListener('beforeunload', (event) => { if ([...forms].some((entry) => entry.panel?.isOpen?.() && entry.unsaved())) event.preventDefault(); });
+  function guard(area, goOn, stay = null){
+    const now = open.get(area);
+    if (!now?.unsaved || !now.panel?.isOpen()) return false;
+    if (now.asking || now.busy()) { stay?.(); return true; }
+    if (!now.unsaved()) return false;
+    now.asking = true;
+    void ui.discard(now.panel.el.querySelector('[data-sp-close]')).then((yes) => { now.asking = false; if (yes) { now.letGo(); goOn(); } else stay?.(); });
+    return true;
+  }
+  const keyOf = ({ record = '', form = '' }) => (form ? `form:${form}:${record}` : record ? `record:${record}` : '');
+
   /** Closed by the person: the route says so too, or, without one, the record a form came from is shown again. */
   function left(ctx, reason, entry, { form = '', record = '' }){
     if (entry.quiet || reason === 'replaced' || reason === 'host') return;
@@ -69,6 +89,7 @@
     const key = `record:${id}`, area = ctx.area(), now = open.get(area);
     coming.delete(area);
     if (now?.key === key && now.panel?.isOpen()) return now.panel;
+    if (guard(area, () => void openRecord(ctx, id, params))) return null;
     const name = core.queryName('record', { id }), type = core.typeOf(id);
     let record = obj(params.record).id === id ? params.record : null, part = null, extra = null, watch = null, folded = { history:true }, gone = false;
     // A part that draws all of its panel (a receipt's picture beside its fields) has a wider one where the list keeps room.
@@ -77,7 +98,7 @@
       id:'finance-record', label:record ? core.recordTitle(record) : core.typeWord(type), width, header:record ? headHtml(record) : `<div class="fmf-head">${ui.mark(core.TYPES[type]?.icon)}<span><strong>${esc(core.typeWord(type))}</strong></span></div>`,
       onClose:(reason, mine) => left(ctx, reason, mine, { record:id }),
       mount(body, panel){
-        body.innerHTML = '<div class="fms fms-finance fms-in-panel fmf-record"><div data-body></div><div class="fms-panel-foot" data-foot hidden></div></div>';
+        body.innerHTML = '<div class="fms fms-finance fms-in-panel fmf-record"><div data-body></div><div class="fms-panel-foot" data-foot data-fm-toast-above hidden></div></div>';
         const root = body.firstElementChild, main = root.querySelector('[data-body]'), foot = root.querySelector('[data-foot]');
         const detail = () => ctx.data.get(name);
         const actions = () => (record && part ? arr(part.actions?.(record, ctx)).filter((action) => action && ctx.canDo(action.needs || action.id, record)) : []);
@@ -99,7 +120,7 @@
               record.project && !ctx.projectId ? fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : '', ...(full && part?.facts ? arr(part.facts(full, ctx, markup)) : [])])}
             ${record.quickbooks?.state === 'failed' ? `<div class="fmf-warn">${ui.icon('fa-triangle-exclamation')}<span>${esc(clean(record.quickbooks.message) || t('qb_failed', 'QuickBooks did not take it'))}</span></div>` : ''}</div>`;
           const own = full && part?.body ? part.body(full, ctx, markup) : '';
-          const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${!shows('allocations') ? '' : section('allocations', part?.allocationsTitle?.(record) || t('allocations', 'Payments'), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${shows('files') ? section('files', t('files', 'Files'), markup.files(full.files)) : ''}${section('history', t('history', 'History'), markup.history(full.history), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
+          const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${!shows('allocations') ? '' : section('allocations', part?.allocationsTitle?.(record) || t('allocations', 'Payments'), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${shows('files') ? section('files', t('files', 'Files'), markup.files(full.files)) : ''}${section('history', t('history', 'History'), markup.history(full.history, currency), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
           ui.patch(main, `${top}${own ? `<div data-key="own" class="fmf-own">${own}</div>` : ''}${rest}`);
           drawFoot();
           if (full && part?.mount && !extra) extra = part.mount(root, full, ctx, draw) || {};
@@ -138,6 +159,7 @@
     const record = clean(params.record_id || obj(params.record).id), key = `form:${id}:${record}`, area = ctx.area(), now = open.get(area);
     if (now?.key === key && now.panel?.isOpen()) return Promise.resolve(now.panel);
     if (coming.get(area)?.key === key) return coming.get(area).made;
+    if (guard(area, () => void openForm(ctx, id, params))) return Promise.resolve(null);
     const wait = { key, made:null };
     coming.set(area, wait);
     wait.made = makeForm(ctx, id, params, { record, key, area, wanted:() => coming.get(area) === wait }).finally(() => { if (coming.get(area) === wait) coming.delete(area); });
@@ -152,10 +174,10 @@
     const entry = openPanel(ctx, key, {
       id:`finance-${id}`, label:clean(form.title(given)), width:num(typeof form.width === 'function' ? form.width(given, area) : form.width) || 480, header:`<div class="fmf-head">${ui.mark(form.icon)}<span><strong>${esc(form.title(given))}</strong></span></div>`,
       canClose(_reason, panel){ if (done) return true; if (sending || handle?.busy?.()) return false; if (!handle?.dirty?.()) return true; void ui.discard(panel.el.querySelector('[data-sp-close]')).then((yes) => { if (yes) { done = true; panel.close('close'); } }); return false; },
-      onClose:(reason, mine) => left(ctx, reason, mine, { form:id, record }),
+      onClose:(reason, mine) => { forms.delete(mine); left(ctx, reason, mine, { form:id, record }); },
       mount(body, panel){
         // Not a <form>: Forward's own payment form sits inside one of these, and a form cannot be in a form.
-        body.innerHTML = `<div role="form" aria-label="${esc(form.title(given))}" class="fms fms-finance fms-in-panel fmf-form"><div class="fms-form" data-form></div><div class="fms-panel-foot" data-foot>${ui.button({ label:clean(form.submitLabel?.(given)) || t('save', 'Save'), tone:'primary', attrs:'data-submit' })}</div></div>`;
+        body.innerHTML = `<div role="form" aria-label="${esc(form.title(given))}" class="fms fms-finance fms-in-panel fmf-form"><div class="fms-form" data-form></div><div class="fms-panel-foot" data-fm-toast-above data-foot>${ui.button({ label:clean(form.submitLabel?.(given)) || t('save', 'Save'), tone:'primary', attrs:'data-submit' })}</div></div>`;
         const root = body.firstElementChild, submit = root.querySelector('[data-submit]');
         const { amount_cents:cents, record:_record, record_id:_id, project_id:_project, ...rest } = given;
         root.fmfGiven = { ...rest, ...(cents === undefined ? {} : { amount:cents }) }; // read by fields.js, `sheet`
@@ -189,12 +211,15 @@
         return { destroy:() => handle?.destroy?.() };
       }
     });
+    Object.assign(entry, { unsaved:() => !done && !!handle?.dirty?.(), busy:() => sending || !!handle?.busy?.(), letGo(){ done = true; } });
+    forms.add(entry);
     return entry.panel;
   }
 
   /** A whole screen in the panel: Needs attention, Export. Pressing its button again closes it. `key` tells two of one screen apart. */
   function openScreen(ctx, id, { key:own = id, label, icon = '', width = 480, params = {} } = {}){
-    const key = `screen:${own}`, now = open.get(ctx.area());
+    const key = `screen:${own}`, now = open.get(ctx.area()), more = { key:own, label, icon, width, params };
+    if (guard(ctx.area(), () => openScreen(ctx, id, more))) return null;
     coming.delete(ctx.area());
     if (now?.key === key) { now.panel.close('close'); return null; }
     if (ctx.routed && now) ctx.go({ record:'', form:'' }, { replace:true, quiet:true });
@@ -207,7 +232,7 @@
 
   /** Makes the panel say what the route says: a form over the record it is about, a record, or nothing. */
   function sync(ctx, { record = '', form = '', params = {} } = {}){
-    const now = open.get(ctx.area()), key = form ? `form:${form}:${record}` : record ? `record:${record}` : '';
+    const now = open.get(ctx.area()), key = keyOf({ record, form });
     if (coming.has(ctx.area()) && coming.get(ctx.area()).key !== key) coming.delete(ctx.area());
     // Something the route does not name (Needs attention, Export) is closed by whoever opened it, or replaced.
     if ((now?.key || '') === key || (!key && now.key.startsWith('screen:'))) return;
@@ -219,5 +244,7 @@
   core.openProject = (id) => window.Portal?.navigation?.navigate?.({ project:id, projectTab:'money' }, { source:'financials' });
   /** What a record's write says is busy: its panel, and the button that was pressed there. Nothing for one done from a list. */
   const pressed = (ctx) => { const now = open.get(ctx.area()), root = now?.key.startsWith('record:') ? now.panel?.el?.querySelector('.fmf-record') : null; return { root:root || null, button:root ? now.button : null }; };
-  core.record = { pressed, open:openRecord, openForm, openScreen, sync, markup, shown:(ctx) => open.get(ctx.area())?.key || '' };
+  /** What stands in the way of going to `target` ({ record, form }): true while the person is asked. `moved`: more changes than the panel. */
+  const holds = (area, target, goOn, { moved = false, stay = null } = {}) => { const now = open.get(area); return !!now && (moved || now.key !== keyOf(target)) && guard(area, goOn, stay); };
+  core.record = { holds, pressed, open:openRecord, openForm, openScreen, sync, markup, shown:(ctx) => open.get(ctx.area())?.key || '' };
 })();

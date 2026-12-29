@@ -33,7 +33,7 @@
       const why = clean(of.cash_unknown), unset = !!summary() && !known(of.cash_cents) && why === 'opening_balance', label = t('cash_now', 'Cash now');
       if (why === 'part' || (unset && !canSet())) return '';
       if (unset) return `<span data-key="cash">${ui.figure({ label, value:t('set_balance', 'Set balance'), attrs:'data-figure="cash" data-unset' })}</span>`;
-      const ahead = known(of.cash_projected_cents) && of.cash_projected_on ? t('cash_by', '{date}: {amount}', { date:dateNear(of.cash_projected_on), amount:money(of.cash_projected_cents, currency) }) : '';
+      const ahead = known(of.cash_projected_cents) && of.cash_projected_on ? t('cash_expected_on', 'Expected on {date}: {amount}', { date:dateNear(of.cash_projected_on), amount:money(of.cash_projected_cents, currency) }) : '';
       return one('cash', label, 'cash_cents', { tone:num(of.cash_cents) < 0 ? 'danger' : '', tooltip:ahead || (why === 'payroll' ? t('cash_needs_payroll', 'Includes payroll you can\u2019t see') : '') });
     }
     const canSet = () => !!core.openSettings && ctx.can('settings');
@@ -43,13 +43,13 @@
       const short = (cents) => (cents >= 100000000 ? money(cents, currency, { notation:'compact', maximumFractionDigits:2, minimumFractionDigits:0 }) : moneyShort(cents, currency));
       const say = (key) => (known(of[key]) ? `${num(of[key]) < 0 ? '\u2212' : ''}${short(Math.abs(num(of[key])))}` : t('not_known', 'Not known'));
       const one = (id, label, key, more = {}) => `<span data-key="${id}">${ui.figure({ label, value:say(key), wait, attrs:`data-figure="${id}"`, ...more })}</span>`;
-      const late = num(of.to_pay_overdue_cents), missing = num(of.open_jobs_without_costs);
+      const late = num(of.to_pay_overdue_cents), missing = num(of.open_jobs_without_costs), unpriced = num(of.open_jobs_unpriced);
       return [
         one('owed', t('owed_to_us', 'Owed to us'), 'owed_cents'),
         one('overdue', t('state_overdue', 'Overdue'), 'overdue_cents', { tone:num(of.overdue_cents) ? 'danger' : '' }),
         used.bills === false ? '' : one('to_pay', t('to_pay', 'To pay'), 'to_pay_cents', { tooltip:late ? t('to_pay_late', 'Overdue: {amount}', { amount:money(late, currency) }) : '' }),
         cashHtml(one, of, currency),
-        one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', tooltip:missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '' })
+        one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', tooltip:[missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '', unpriced ? t('jobs_not_priced', 'Jobs not fully priced: {count}', { count:unpriced }) : ''].filter(Boolean).join(' \u00b7 ') })
       ].join('');
     }
     // On a dashboard or beside the assistant the list is in the app.

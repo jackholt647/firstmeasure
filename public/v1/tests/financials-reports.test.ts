@@ -34,7 +34,8 @@ test("each report adds up to the lists it is made from", async () => {
   assert.equal(add(costs.bars, "amount_cents"), figure(costs, "costs"));
 
   const jobs = await reads.readJobs(auth, { limit: 500 });
-  assert.equal(profit.count, jobs.count);
+  assert.equal(profit.count, jobs.items.filter((job) => job.contract_cents || job.collected_cents || job.cost_cents).length, "a project that never sold, cost or took anything is no job");
+  assert.equal(["contract", "no_costs", "less", "more"].reduce((total, id) => total + (figure(profit, id) || 0), 0) - figure(profit, "cost"), figure(profit, "profit"), "the figures lead to the profit");
   assert.equal(figure(profit, "profit"), jobs.totals.profit_cents);
   const unknown = profit.rows.filter((row) => row.cost === null);
   assert.ok(unknown.every((row) => row.profit === null && row.margin === null), "not known is never 0");
@@ -42,6 +43,24 @@ test("each report adds up to the lists it is made from", async () => {
   const one = String(profit.rows.find((row) => row.cost !== null)!.project_id), project = await read("profit", { project_id: one }), summary: any = await reads.readSummary(auth, { project_id: one });
   assert.equal(figure(project, "cost"), summary.figures.cost_cents);
   assert.equal(add(project.rows, "planned"), add(summary.figures.costs, "planned_cents"));
+});
+
+test("costs and payments say who, how and on which paper", async () => {
+  const costs = await reports.readReport(place.owner, "costs", {}), payments = await reports.readReport(place.owner, "payments", {});
+  const paid = costs.rows.find((row) => row.record_id === "bill:bill_2202")!;
+  assert.deepEqual([paid.vendor, paid.number, paid.method], ["Ortiz Siding Crew", "S-2202", "Check"]);
+  const check = payments.rows.find((row) => row.record_id === "payment:pay_received")!, back = payments.rows.find((row) => row.record_id === "refund:ref_done")!;
+  assert.deepEqual([check.method, check.check, check.invoice], ["Check", "4471", "INV-1002"]);
+  assert.deepEqual([back.method, back.check, back.invoice], ["Refund · Card · Visa 4242", "", "INV-1006"]);
+});
+
+test("the PDF has the aging, the organization's day, and no column nobody has anything in", async () => {
+  const report = await reports.readReport(place.owner, "invoices", {}), params = reports.reportParams(report, {}, "2026-12-28");
+  assert.equal(params.generated_at, "2026-12-28");
+  assert.deepEqual([params.bar_columns[0]!.label, params.bars.map((bar) => bar.label)], ["Aging", ["Not due", "1 to 30 days late", "31 to 60 days late", "61 to 90 days late", "Over 90 days late"]]);
+  assert.equal(params.rows.at(-1)!.customer, "Total");
+  const cards = reports.reportParams({ ...report, columns: [{ id: "a", label: "A", type: "text" }, { id: "check", label: "Check number", type: "text" }], rows: [{ id: "1", a: "x", check: "" }], total: null }, {}, "2026-12-28");
+  assert.deepEqual(cards.columns, [{ key: "a", label: "A" }]);
 });
 
 test("a statement and the sales tax are the payments' own", async () => {

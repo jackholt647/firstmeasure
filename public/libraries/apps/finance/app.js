@@ -152,7 +152,11 @@
     out:{ screen:'list', params:{ direction:'out' }, title:() => t('money_out', 'Money out'), about:() => t('about_out', 'Bills, expenses and receipts.') },
     jobs:{ screen:'jobs', title:() => t('jobs', 'Jobs'), about:() => t('about_jobs', 'What each project makes.') }
   };
-  const KEYS = ['financeView', 'financeList', 'financeRecord', 'financeNew'];
+  /** What is looked for in a list: words, days, order. Its part of the address. */
+  const FIND = { q:'financeFind', period:'financePeriod', sort:'financeSort' };
+  const KEYS = ['financeView', 'financeList', 'financeRecord', 'financeNew', ...Object.values(FIND)];
+  const findOf = (route) => Object.fromEntries(Object.entries(FIND).map(([id, key]) => [id, clean(route[key])]));
+  const NO_FIND = Object.fromEntries(Object.values(FIND).map((key) => [key, null]));
   /* Links made before GP-750, by other apps, notifications and pins: read once, and the address says the new words. */
   const OLD_VIEWS = { projects:['jobs'], cashflow:['overview'], payouts:['in', 'payouts'], invoices:['in'], receipts:['out', 'receipts'], disputes:['in', 'disputes'] };
   function modern(route){
@@ -171,7 +175,7 @@
     if (!root) return { destroy(){} };
     core.ensureStyles();
     const standalone = clean(context.params?.standalone), scope = {};
-    let view = null, screen = null, alive = true, active = true, params = {}; // view: null = nothing drawn yet, '' = nothing to show
+    let view = null, screen = null, alive = true, active = true, params = {}, standing = null; // standing: the address as it was last shown; view: null = nothing drawn yet, '' = nothing to show
     root.innerHTML = '<div class="fms-app fmf-app"><div data-head></div><div class="fms-app-body" data-area></div></div>';
     const head = root.querySelector('[data-head]'), area = root.querySelector('[data-area]');
     // Overview shows what needs attention itself.
@@ -179,25 +183,30 @@
     const tools = toolbar({ slotId:'financials.header.end', context, scope, ctx:() => screen?.ctx, hides:() => (view === 'overview' ? 'attention' : '') });
     const read = () => modern(obj(nav()?.read?.()));
 
-    /** next: { view, list, record, form, params }. What is given changes; a new place closes what was open. */
+    /** next: { view, list, find, record, form, params }. What is given changes; a new place closes what was open. */
     function go(next = {}, { replace = false, quiet = false } = {}){
       const route = { tab:'financials', ...FORGET };
-      if (next.view !== undefined) Object.assign(route, { financeView:clean(next.view) || null, financeList:null, financeRecord:null, financeNew:null });
-      if (next.list !== undefined) route.financeList = clean(next.list) || null;
+      if (next.view !== undefined) Object.assign(route, { financeView:clean(next.view) || null, financeList:null, financeRecord:null, financeNew:null, ...NO_FIND });
+      if (next.list !== undefined) Object.assign(route, { financeList:clean(next.list) || null, ...NO_FIND });
+      if (next.find) for (const [id, key] of Object.entries(FIND)) route[key] = clean(next.find[id]) || null;
       if (next.record !== undefined) Object.assign(route, { financeRecord:clean(next.record) || null, financeNew:null });
       if (next.form !== undefined) { route.financeNew = clean(next.form) || null; if (clean(next.form)) route.financeRecord = clean(obj(next.params).record_id || obj(obj(next.params).record).id) || null; }
+      const wanted = { ...read(), ...route }, target = { record:clean(wanted.financeRecord), form:clean(wanted.financeNew) };
+      if (!quiet && core.record?.holds(area, target, () => go(next, { replace }), { moved:next.view !== undefined && next.view !== view })) return;
       params = obj(next.params);
-      const wanted = { ...read(), ...route };
       core.travel(nav(), route, { source:'financials', keys:[...KEYS, ...Object.keys(FORGET)], replace });
       if (!quiet) apply(wanted);
     }
     function apply(route){
       if (!alive || (!standalone && route.tab && route.tab !== 'financials')) return;
       const now = modern(route), wanted = standalone || window.AppChrome.resolve('financials', clean(now.financeView), context);
+      const target = { record:clean(now.financeRecord), form:clean(now.financeNew), params };
+      // Back, with something typed: the address goes back to it until the person has answered.
+      if (core.record?.holds(area, target, () => apply(route), { moved:wanted !== view, stay:() => { if (standing) core.travel(nav(), { tab:'financials', ...standing }, { source:'financials', keys:KEYS }); } })) return;
+      standing = Object.fromEntries(KEYS.map((key) => [key, clean(now[key]) || null]));
       if (wanted !== view) { view = wanted; drawHead(); drawScreen(now); }
       if (!screen) return;
-      screen.show({ list:clean(now.financeList), record:clean(now.financeRecord) });
-      const target = { record:clean(now.financeRecord), form:clean(now.financeNew), params };
+      screen.show({ list:clean(now.financeList), find:findOf(now), record:clean(now.financeRecord) });
       params = {};
       // The panel's file is read when something is first opened, or when what is open has to close.
       if (target.record || target.form || core.record) void core.load('record.js').then(() => { if (alive && screen) core.record.sync(screen.ctx, target); });
@@ -213,7 +222,7 @@
       if (!allows('view', context) || !view) { area.innerHTML = LOCKED(); return; }
       area.replaceChildren();
       const place = VIEWS[view];
-      screen = core.mountView(place.screen, area, context, { params:{ ...place.params, list:clean(route.financeList) }, scope, go, area:() => area });
+      screen = core.mountView(place.screen, area, context, { params:{ ...place.params, list:clean(route.financeList), ...findOf(route) }, scope, go, area:() => area });
       if (!active) screen.setActive(false);
       tools.draw();
     }
@@ -254,7 +263,8 @@
       root.innerHTML = '<div class="fms-app fmf-app"><div class="fmf-project" data-area><div class="fmf-rail" data-rail></div><div class="fmf-list" data-list></div></div></div>';
       const area = root.querySelector('[data-area]');
       if (!allows('view', context)) { area.innerHTML = LOCKED(); made = { projectId, destroy(){ root.replaceChildren(); } }; return; }
-      let params = {}, alive = true;
+      const OWN = ['financeList', 'financeRecord', 'financeNew'];
+      let params = {}, alive = true, standing = null;
       const read = () => modern(obj(nav()?.read?.()));
       const mine = (route) => !clean(route.project) || clean(route.project) === projectId;
       function go(next = {}, { replace = false, quiet = false } = {}){
@@ -262,9 +272,10 @@
         if (next.list !== undefined) route.financeList = clean(next.list) || null;
         if (next.record !== undefined) Object.assign(route, { financeRecord:clean(next.record) || null, financeNew:null });
         if (next.form !== undefined) { route.financeNew = clean(next.form) || null; if (clean(next.form)) route.financeRecord = clean(obj(next.params).record_id || obj(obj(next.params).record).id) || null; }
-        params = obj(next.params);
         const wanted = { ...read(), ...route };
-        core.travel(nav(), route, { source:'project-money', keys:[...KEYS.slice(1), ...Object.keys(FORGET)], replace });
+        if (!quiet && core.record?.holds(area, { record:clean(wanted.financeRecord), form:clean(wanted.financeNew) }, () => go(next, { replace }))) return;
+        params = obj(next.params);
+        core.travel(nav(), route, { source:'project-money', keys:[...OWN, ...Object.keys(FORGET)], replace });
         if (!quiet) apply(wanted);
       }
       let list = null;
@@ -275,6 +286,8 @@
       function apply(route){
         if (!alive || !active || !mine(route) || (route.projectTab && route.projectTab !== 'money')) return;
         const now = modern(route), target = { record:clean(now.financeRecord), form:clean(now.financeNew), params };
+        if (core.record?.holds(area, target, () => apply(route), { stay:() => { if (standing) core.travel(nav(), { ...standing }, { source:'project-money', keys:OWN }); } })) return;
+        standing = Object.fromEntries(OWN.map((key) => [key, clean(now[key]) || null]));
         params = {};
         list.show({ list:clean(now.financeList), record:target.record });
         if (target.record || target.form || core.record) void core.load('record.js').then(() => { if (alive) core.record.sync(list.ctx, target); });

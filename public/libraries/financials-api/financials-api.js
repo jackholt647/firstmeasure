@@ -63,16 +63,23 @@
       error.data = data;
       throw error;
     }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(data?.today)) state.ahead = days(data.today) - days(localDay());
     return data;
   }
 
-  const write = (path, changes) => request(path, { method:'PATCH', body:JSON.stringify(changes), headers:{ 'Content-Type':'application/json', ...csrfHeaders() } });
+  const days = (day) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86400000);
+  const localDay = () => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-'); };
+  /** The company's day, YYYY-MM-DD: this device's, moved by what the server last said the day is where the company works. */
+  const today = () => new Date((days(localDay()) + (state.ahead || 0)) * 86400000).toISOString().slice(0, 10);
+
+  const write = (path, changes, method = 'PATCH') => request(path, { method, body:JSON.stringify(changes), headers:{ 'Content-Type':'application/json', ...csrfHeaders() } });
   function orgPath(orgId, suffix){ return `organizations/${enc(orgId)}${suffix}`; }
 
   const api = {
     version:2,
     configure,
     baseUrl,
+    today,
     overview(orgId, options = {}){ return request(`${orgPath(orgId, '/overview')}${queryString(options)}`); },
     projects(orgId, options = {}){ return request(`${orgPath(orgId, '/projects')}${queryString(options)}`); },
     cashFlow(orgId, options = {}){ return request(`${orgPath(orgId, '/cash-flow')}${queryString(options)}`); },
@@ -90,7 +97,9 @@
     reportUrl(orgId, kind, format, options = {}){ return `${baseUrl()}/${orgPath(orgId, `/reports/${enc(kind)}`)}${queryString({ ...options, format })}`; },
     /** The company's money settings ({ invoices, retainage, categories, receipts, record_payment }); a save sends only what changed and answers with all of them. */
     settings(orgId, options = {}){ return request(`${orgPath(orgId, '/company-settings')}${queryString(options)}`); },
-    saveSettings(orgId, changes, options = {}){ return write(`${orgPath(orgId, '/company-settings')}${queryString(options)}`, changes); }
+    saveSettings(orgId, changes, options = {}){ return write(`${orgPath(orgId, '/company-settings')}${queryString(options)}`, changes); },
+    /** Puts a received payment on the project it was for; it pays what is due next there. */
+    movePayment(orgId, paymentId, projectId){ return write(orgPath(orgId, `/payments/${enc(paymentId)}/move`), { project_id:clean(projectId) }, 'POST'); }
   };
 
   configure({ baseUrl:APP.financialsApiBase || '' });

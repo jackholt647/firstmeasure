@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "other",
+  "revision": 1,
+  "sha256": "297d9840a1707ed32aa5c031ffd5b755a675da8d64da6b10cf4ed27efe53abeb",
+  "title": "Other",
+  "updated_at": "2026-12-29T03:59:28.978Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Other",
+    "resource_type": "other",
+    "order": 90
+  }
+}

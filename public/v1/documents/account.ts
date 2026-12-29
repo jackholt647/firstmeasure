@@ -41,7 +41,8 @@ function stableId(value: string) {
 
 /** The receivable an invoice's own charges (not in the contract) become when it is sent. */
 export function invoiceChargesObligationId(documentId: string) {
-  return `payment_obligation_${stableId(documentId)}`;
+  // A Financials invoice's document is `doc_invoice_<invoice id>` (payments/invoices.ts); its charges carry the invoice's id.
+  return `payment_obligation_${stableId(documentId.replace(/^doc_invoice_/, ""))}`;
 }
 
 type AccountRow = { id: string; label: string; kind: string; amount_cents: number; paid_cents: number; credited_cents: number; balance_cents: number; retained: boolean; due_rule: string; due_at: string; status: string; due_text: string };
@@ -204,7 +205,7 @@ function invoiceFigures(params: JsonObject, account: JsonObject) {
   const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0 && row.retained !== true) : schedule.filter((row) => chosen.has(cleanText(row.id)));
   // source_path: a charge on the page is the document's own line, typed over where it shows (documents/inputs.ts).
   const charges = asArray(params.line_items).map(asObject)
-    .map((line, index) => ({ source_path: `params.line_items.${index}`, label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
+    .map((line, index) => ({ source_path: `params.line_items.${index}`, label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) && cleanText(line.description) !== cleanText(line.display_name || line.name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
     .filter((line) => line.amount_cents > 0);
   const chargesCents = charges.reduce((total, line) => total + line.amount_cents, 0);
   // An invoice rendered for the Money app arrives with its amount already settled there. An amount this derived itself
@@ -278,6 +279,8 @@ export async function deriveAccountParams(orgId: string, document: JsonObject, p
         const days = Number(settings.default_due_days) || 0;
         params.due_date = new Date(Date.parse(`${cleanText(params.issue_date)}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
       }
+      // The words the organization puts on every invoice.
+      if (startsTax && params.notes === undefined && cleanText(settings.note)) params.notes = cleanText(settings.note);
       if (startsTax) {
         // Sales tax turned off for the organization: the invoice has none and does not ask.
         params.sales_tax_available = settings.sales_tax_enabled !== false;

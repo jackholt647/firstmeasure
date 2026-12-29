@@ -125,16 +125,20 @@ test('payment reminders are off to start with; each has its day and its words', 
   await late.locator('[data-step-days]').fill('10');
   await late.locator('[data-step-days]').blur();
   await late.getByText('10 days after').waitFor();
-  await late.locator('[data-step-text="subject"]').fill('Please pay ');
-  await late.locator('[data-insert="invoice"]').click();
-  await page.waitForTimeout(900);
-  assert.deepEqual([data.state.reminders.steps[1].offset_days, data.state.reminders.steps[1].subject], [10, 'Please pay {invoice}']);
-  await late.locator('[data-step-text="message"]').fill('');
-  await late.locator('[data-step-text="message"]').blur();
+  // The words are written in the platform's message editor, as the email arrives; what is stored keeps {invoice}.
+  const words = (name) => late.locator(`[data-mail] [data-field="${name}"]`);
+  await words('subject').waitFor();
+  assert.match(await words('subject').innerText(), /Invoice INV-1042 is overdue/, 'no codes in the editor');
+  await words('subject').click(); await page.keyboard.press('Home'); await page.keyboard.type('Please pay: ');
+  await page.waitForTimeout(1100);
+  assert.deepEqual([data.state.reminders.steps[1].offset_days, data.state.reminders.steps[1].subject], [10, 'Please pay: Invoice {invoice} is overdue']);
+  await words('body').click(); await page.keyboard.press('Control+A'); await page.keyboard.press('Backspace');
   await list.getByText('Fill in the subject and the message').waitFor();
   assert.notEqual(data.state.reminders.steps[1].message, '', 'nothing empty is ever sent to a customer');
-  await late.locator('[data-step-text="message"]').fill('It is late.');
+  await words('body').click(); await page.keyboard.type('It is late.');
+  await page.waitForTimeout(1100);
   await said(page, 'reminders', 'Saved');
+  assert.equal(data.state.reminders.steps[1].message, 'It is late.');
   await list.locator('[data-step-add]').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-step]').length === 3);
   await shoot(page, 'settings-reminders');

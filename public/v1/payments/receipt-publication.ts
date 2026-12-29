@@ -19,6 +19,7 @@ import {
   associateReceiptWithProject,
   canManageOrganizationReceipts,
   canManageProjectReceipts,
+  companyCategoryTargets,
   createReceiptFromUpload,
   patchReceipt,
   receiptView,
@@ -183,18 +184,18 @@ const patchInput = z.object({
   purchase_time: z.string().trim().max(40).optional()
 }).strict();
 
-const assignInput = z.object({ project_id: z.string().trim().min(1).max(200) }).strict();
+const assignInput = z.object({ project_id: z.string().trim().max(200).describe("Empty for a cost of the company itself, on no project.") }).strict();
 
 const categorizeInput = z.object({
   target_keys: z.array(z.string().trim().min(1).max(400)).min(1).max(20).describe("Expense lists from receipts.expenseLists for the receipt's project (or its suggested_expense_lists)."),
   accepted_suggestion: z.boolean().optional().describe("true when these are the receipt's own suggested lists.")
 }).strict();
 
-const expenseListsInput = z.object({ project_id: z.string().trim().min(1).max(200) }).strict();
+const expenseListsInput = z.object({ project_id: z.string().trim().max(200).describe("Empty for the categories of a cost on no project.") }).strict();
 
 export async function expenseListsForAgent(ctx: PublicationContext, input: z.infer<typeof expenseListsInput>) {
   if (ctx.projectId && input.project_id !== ctx.projectId) throw forbidden("publication_project_denied", "The requested project is outside this execution context.");
-  const summary = await projectExpenseSummary(ctx.organizationId, input.project_id);
+  const summary: JsonObject = input.project_id ? await projectExpenseSummary(ctx.organizationId, input.project_id) : { targets: await companyCategoryTargets(ctx.organizationId, "") };
   const lists = [...list(summary.targets), ...list(summary.category_targets)].map(obj).map((target) => ({
     target_key: text(target.target_key), title: text(target.title), resource_type: text(target.resource_type), projected_cents: Number(target.projected_cents || 0), actual_cents: Number(target.actual_cents || 0)
   })).filter((target) => target.target_key);
@@ -239,7 +240,7 @@ export function registerReceiptPublication() {
   });
   action({
     id: "receipts.receipt.assignProject", effect: "write", policy: receiptTarget("manage_project_billing"), input: assignInput,
-    description: "Attaches a receipt that has no project to one (target.id is the receipt id); a receipt already on another project is not moved. Needs manage_project_billing.",
+    description: "Puts a receipt on a project, moves it to another one, or takes it off its project (target.id is the receipt id). An accepted receipt stays accepted and its cost moves with it. Needs manage_project_billing.",
     run: async (ctx, target, input: z.infer<typeof assignInput>) => {
       const receipt = await associateReceiptWithProject(ctx.organizationId, text(target.id), input.project_id, person(ctx), { source: "assistant" }, { from: "office" });
       await recordPaymentEvent(ctx.organizationId, "receipt.project_assigned", { project_id: text(receipt.project_id), receipt_id: text(receipt.id), total_cents: Number(receipt.total_cents || 0) }, person(ctx));
@@ -253,7 +254,7 @@ export function registerReceiptPublication() {
   });
   action({
     id: "receipts.receipt.categorize", effect: "write", policy: receiptTarget("manage_project_billing"), input: categorizeInput,
-    description: "Puts a receipt on its project's expense lists so it counts as that project's cost (target.id is the receipt id; the receipt needs a project and a total). Needs manage_project_billing. Does not pay anyone back.",
+    description: "Accepts a receipt: files it under expense lists or categories so it counts as a cost of its project, or of the company when it is on none (target.id is the receipt id; it needs a total). Needs manage_project_billing. Does not pay anyone back.",
     run: async (ctx, target, input: z.infer<typeof categorizeInput>) => {
       const receipt = await applyReceiptAttribution(ctx.organizationId, text(target.id), { ...input }, person(ctx));
       await recordPaymentEvent(ctx.organizationId, "receipt.applied", { project_id: text(receipt.project_id), receipt_id: text(receipt.id), total_cents: Number(receipt.total_cents || 0), target_keys: receipt.attributed_target_keys }, person(ctx));

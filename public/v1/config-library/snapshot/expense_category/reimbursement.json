@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "reimbursement",
+  "revision": 1,
+  "sha256": "96d2357ecb1d5ca651b12f3110a5c470ef71bba120e5a04aed4d55cb02b6d2bf",
+  "title": "Reimbursement",
+  "updated_at": "2026-12-29T03:59:28.976Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Reimbursement",
+    "resource_type": "other",
+    "order": 80
+  }
+}

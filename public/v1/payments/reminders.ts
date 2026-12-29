@@ -7,7 +7,7 @@ import { badRequest, PlatformError } from "../platform/errors.js";
 import { listDocuments, readOrganization, type JsonObject } from "../platform/storage.js";
 import { zonedParts } from "../platform/timezone.js";
 import { automationRulesAuthor, LIBRARY_DEFAULT_MARKER, readAutomationRules, saveAutomationRules } from "../work/rules.js";
-import { emailInvoice, listOrganizationInvoices, readInvoice } from "./invoices.js";
+import { emailInvoice, invoiceEmailWords, listOrganizationInvoices, readInvoice } from "./invoices.js";
 import { disputeIsOpen, PAYMENT_DISPUTE_COLLECTION } from "./payouts.js";
 import { cents, day, list, object, text, view } from "./project_money.js";
 import { organizationCalendar } from "./receivable_lines.js";
@@ -154,6 +154,20 @@ export async function runInvoiceReminders(orgId: string, value: unknown, now = n
   return { sent: results.filter((row) => row.sent).length, results };
 }
 
+/** The words of the reminder nearest to where an invoice is. */
+function usualWords(steps: Step[], invoice: JsonObject, today: string) {
+  const late = daysBetween(day(invoice.due_date) || today, today), nearest = [...steps].sort((a, b) => Math.abs(a.offset_days - late) - Math.abs(b.offset_days - late))[0];
+  return { subject: nearest?.subject || "Invoice {invoice} from {company}", message: nearest?.message || "Invoice {invoice} for {amount} is due." };
+}
+
+/** What the customer would be told, to read and change before it goes: the invoice's own email, or a reminder about it. */
+export async function invoiceWording(orgId: string, invoice: JsonObject, kind: "send" | "remind") {
+  const [{ steps }, { today }, organization] = await Promise.all([readReminderSettings(orgId), organizationCalendar(orgId), readOrganization(orgId).catch(() => ({}))]), company = text(object(organization).name) || "Company";
+  if (kind === "send") return invoiceEmailWords(invoice, company);
+  const words = usualWords(steps, invoice, today);
+  return { subject: fill(words.subject, invoice, company, today), message: fill(words.message, invoice, company, today) };
+}
+
 /** Reminds about the chosen invoices now, with the wording of the step nearest to where each one is. One result per invoice. */
 export async function remindInvoices(orgId: string, input: z.infer<typeof remindInvoicesSchema>, ctx: PlatformAuthContext, manages: (branchId: unknown) => boolean, baseUrl: string) {
   const [{ steps }, { today }, organization, disputed] = await Promise.all([readReminderSettings(orgId), organizationCalendar(orgId), readOrganization(orgId).catch(() => ({})), disputedInvoices(orgId)]);
@@ -165,9 +179,7 @@ export async function remindInvoices(orgId: string, input: z.infer<typeof remind
     if (requestId && list(invoice.email_deliveries).map(object).some((row) => row.sent === true && text(object(row.reminder).request_id) === requestId)) return outcome(invoice, "already_sent", { recipient: recipientOf(invoice) });
     const reason = await blocked(orgId, invoice, disputed);
     if (reason) return outcome(invoice, reason);
-    const late = daysBetween(day(invoice.due_date) || today, today);
-    const nearest = [...steps].sort((a, b) => Math.abs(a.offset_days - late) - Math.abs(b.offset_days - late))[0];
-    const subject = text(input.subject) || nearest?.subject || "Invoice {invoice} from {company}", message = text(input.message) || nearest?.message || "Invoice {invoice} for {amount} is due.";
+    const usual = usualWords(steps, invoice, today), subject = text(input.subject) || usual.subject, message = text(input.message) || usual.message;
     return send(orgId, invoice, { subject: fill(subject, invoice, company, today), message: fill(message, invoice, company, today) }, { reminder: { step_id: "now", request_id: requestId } }, ctx, baseUrl);
   };
   // Three at a time: each has a PDF made for it. Answered in the order they were asked for.

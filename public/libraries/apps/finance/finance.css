@@ -7,8 +7,8 @@
 .fmf-project>.fmf-list{min-width:0;min-height:0}
 /* With room for both, the list moves over for the panel. */
 .fms-app-body>.fms,.fmf-project>.fmf-list{transition:margin-inline-end .3s var(--fms-ease,ease)}
-@container fmsapp (min-width:1080px){.fms-app-body.fmsp-open>.fms{margin-inline-end:var(--fmsp-w,480px)}}
-@container fmsapp (min-width:1240px){.fmf-project.fmsp-open>.fmf-list{margin-inline-end:var(--fmsp-w,480px)}}
+@container fmsapp (min-width:1080px){.fms-app-body.fmsp-open:not(.fmsp-wide)>.fms{margin-inline-end:var(--fmsp-w,480px)}}
+@container fmsapp (min-width:1240px){.fmf-project.fmsp-open:not(.fmsp-wide)>.fmf-list{margin-inline-end:var(--fmsp-w,480px)}}
 .fmf-project>.fmsp{grid-area:1/1/2/3}
 @container fmsapp (max-width:860px){.fms-app>.fmf-project{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}.fmf-project>.fmf-rail{border-right:0;border-bottom:1px solid var(--fm-border,#eef0f3)}.fmf-project>.fmsp{grid-area:1/1/3/2}}
 
@@ -176,7 +176,7 @@
 button.fmf-att-open{cursor:pointer}
 button.fmf-att-open:hover .fms-name b{text-decoration:underline}
 button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px;border-radius:6px}
-.fmf-att-row>.fms-btn{width:96px;padding:0 6px;height:32px;transition:opacity .2s ease}
+.fmf-att-row>.fms-btn{min-width:96px;flex:none;padding:0 9px;height:32px;transition:opacity .2s ease}
 .fmf-att .fms-btn[aria-busy="true"]{opacity:.55;pointer-events:none}
 .fmf-att-item{display:grid;grid-template-rows:1fr;transition:grid-template-rows .26s var(--fms-ease),opacity .2s ease,translate .26s var(--fms-ease)}
 .fmf-att-item>div{min-height:0;overflow:hidden}
@@ -186,7 +186,7 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 :is(.fmf-att-group>header,.fmf-chart-head)>.fms-gap{flex:1}
 .fmf-att-clear>i{color:var(--fm-success,#067647);font-size:28px}
 @media (pointer:coarse){.fmf-att-row>.fms-btn{height:38px}}
-@container fms (max-width:420px){.fmf-att-row>.fms-btn{width:92px;padding:0 2px}.fmf-att-row,.fmf-att-open{gap:9px}}
+@container fms (max-width:420px){.fmf-att-row>.fms-btn{min-width:88px;padding:0 6px}.fmf-att-row,.fmf-att-open{gap:9px}}
 @container fms (max-width:330px){.fmf-att-open .fms-mark{display:none}}
 
 /* ---- The cash chart (chart.js) ----
@@ -268,15 +268,14 @@ button.fmf-att-open:focus-visible{outline:2px solid var(--primary-readable,#d930
 .fmf-track{display:block;overflow:hidden;width:100%;height:4px;border-radius:2px;background:color-mix(in srgb,var(--fm-success,#067647) 18%,var(--fm-surface,#fff))}
 .fmf-track>i{display:block;height:100%;border-radius:2px;background:var(--fm-success,#067647);transition:width .3s var(--fms-ease)}
 .fmdg-item-lead>.fmf-track{max-width:170px;margin-top:7px}
+.fmf-reminded{margin-inline-start:7px;font-size:11px;color:var(--fm-text-4,#98a2b3)}
+.fmf-reminded.now{color:var(--fm-text-2,#475467)}
 .fmf-unknown{color:var(--fm-text-3,#667085);font-weight:500}
 @container fms (max-width:640px){.fmf-jobs-tools.searching>:is(.fmf-choices,.fmf-choice-menu){display:none}}
 
 /* ---- fields.js: the fields of every money form ---- */
-.fmo-more{display:grid;gap:16px;padding:6px 1px 2px}
-
-/* ---- fields.js: the fields of every money form ---- */
 .fms-in-panel :is(.fms-form,.fms-field){grid-template-columns:minmax(0,1fr)}
-.fmo-more{display:grid;gap:16px;padding:6px 1px 2px}
+.fmo-more{display:grid;gap:16px;padding:6px 0 2px}
 .fms-amount>input::placeholder{color:var(--fm-text-4,#98a2b3)}
 .fmo-locked{cursor:default}
 .fmo-locked :is(input,.fms-amount){opacity:.7}
@@ -369,6 +368,8 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmi-intake .fmpi-primary:disabled{border-color:transparent;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-4,#98a2b3);opacity:1}
 .fmi-intake .fmpi-error{padding:0;border:0;background:none;color:var(--fm-danger,#b42318);font-weight:600}
 .fmi-intake .fmpi-wait{background:var(--fm-surface,#fff)}
+/* The processor's fields are light in either theme; a frame of the other scheme would be drawn on a white sheet. */
+.fmi-intake .fmpi-provider-element iframe{color-scheme:light}
 /* Many at once */
 .fmi-all{position:sticky;z-index:1;top:0;background:var(--fm-surface,#fff);border-bottom:1px solid var(--fm-border-strong,#d0d5dd)}
 .fms-form:not(.fmi-finished)>.fmi-all+.fmi-many{margin-top:-16px}
@@ -378,7 +379,28 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmi-many .fms-status{margin-top:3px;font-size:12px;white-space:normal}
 /* An invoice, and what its customer sees where there is room */
 .fmi-invoice,.fmi-invoice-form{display:grid;gap:16px;align-content:start;min-width:0}
-.fmi-paper{display:none}
+.fmi-side{min-width:0}
+.fmi-side .fmo-more{padding-top:8px}
+.fmi-paper{overflow:auto;padding:12px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7)}
+.fmi-sheet{box-shadow:0 2px 14px rgba(16,24,40,.12);color:#101828;--fm-text:#101828;color-scheme:light}
+.fmi-sum{border-block:1px solid var(--fm-border,#eef0f3)}
+.fmi-sum .fmi-total{border:0}
+.fmi-held{display:flex;justify-content:space-between;gap:10px;min-height:30px;align-items:center;color:var(--fm-text-3,#667085)}
+.fmi-held.due{min-height:38px;border-top:1px solid var(--fm-border,#eef0f3);color:inherit;font-weight:600}
+.fmi-goes{display:flex;align-items:center;gap:8px;color:var(--fm-text-3,#667085)}
+.fmi-terms{display:grid}
+.fmi-term{display:grid;grid-template-columns:minmax(0,1fr) 108px 34px;gap:8px;padding:12px 0;border-top:1px solid var(--fm-border,#eef0f3)}
+.fmi-schedule>.fmi-terms:first-child>.fmi-term:first-child{border-top:0}
+.fmi-term.in{animation:fms-enter .2s var(--fms-ease,ease) both}
+.fmi-term>.fms-num{text-align:end}
+.fmi-term>[data-off-term]{grid-column:3;grid-row:1}
+.fmi-term>span{display:flex;align-items:center;gap:10px;grid-column:1/-1;grid-row:2}
+.fmi-term>span>input{width:min(160px,100%)}
+.fmi-term small{color:var(--fm-text-3,#667085);font-size:12px}
+.fmi-term.bad :is([data-label]:placeholder-shown,[data-cents]:placeholder-shown){border-color:var(--fm-danger,#b42318)}
+.fmi-terms-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fmi-terms-foot>span{color:var(--fm-text-3,#667085);font-weight:600}
+.fmi-terms-foot>span.bad{color:var(--fm-danger,#b42318)}
 .fmi-lines{display:grid;gap:8px}
 .fmi-lines:empty{display:none}
 .fmi-line{display:grid;grid-template-columns:minmax(0,1fr) 108px 34px;gap:8px;align-items:center;animation:fms-enter .2s ease both}
@@ -401,8 +423,11 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
   .fms-form:has(>.fmi-rest>.fmi-invoice){padding-bottom:0}
   .fmi-invoice{grid-template-columns:minmax(340px,5fr) minmax(0,6fr);gap:28px}
   .fmi-invoice-form{padding-bottom:24px}
-  .fmi-paper{position:sticky;top:0;display:block;align-self:start;overflow:auto;min-height:320px;max-height:min(76vh,860px);padding:20px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7)}
-  .fmi-sheet{box-shadow:0 2px 14px rgba(16,24,40,.12);color:#101828;--fm-text:#101828;color-scheme:light}
+  .fmi-side{position:sticky;top:0;align-self:start}
+  .fmi-side .fms-fold{display:none}
+  .fmi-side .fms-folded{grid-template-rows:1fr;opacity:1;visibility:inherit}
+  .fmi-side .fmo-more{padding:0}
+  .fmi-paper{min-height:320px;max-height:min(76vh,860px);padding:20px}
 }
 /* Three buttons under a record on a phone: the words of the least likely ones leave, their icons stay. */
 @container fmspanel (max-width:440px){
@@ -421,7 +446,9 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmi-share small{color:var(--fm-text-3,#667085);font-size:12px}
 .fmi-share .fms-input{flex:none;width:118px;text-align:end}
 /* A statement */
-.fmi-pad{padding:1px}
+.fmi-pad{padding:3px 0}
+/* What unfolds lines up with the fields above it, with room for the ring around a field. */
+.fms-folded>div:has(>.fmo-more,>.fmi-pad){margin-inline:-3px;padding-inline:3px}
 .fmi-statement .fmi-total{border-top:0;border-bottom:1px solid var(--fm-border-strong,#d0d5dd)}
 .fmi-row{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:46px;padding:6px 0}
 .fmi-row+.fmi-row{border-top:1px solid var(--fm-border,#eef0f3)}
@@ -714,8 +741,6 @@ div.fmf-profit-row{padding:0}
 .fmf-step-body .pp-select,.fmf-step-body .pp-select>select{width:100%}
 .fmf-step-body .pp-select>select.pp-input{height:38px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font-size:14px}
 @media (pointer:coarse){.fmf-step-body .pp-select>select.pp-input{height:44px;font-size:16px}}
-.fmf-inserts{display:flex;flex-wrap:wrap;gap:6px}
-.fmf-inserts>.fms-chip{height:26px;padding:0 10px;font-size:12px}
 .fmf-categories{display:grid;gap:8px}
 .fmf-categories>li{display:flex;align-items:center;gap:6px;max-width:380px}
 .fmf-categories>li.hidden>.fms-input{color:var(--fm-text-4,#98a2b3)}
@@ -731,3 +756,19 @@ div.fmf-profit-row{padding:0}
   .fmf-settings>section>header{min-height:0}
 }
 @container fms (max-width:420px){.fmf-needs>li{grid-template-columns:minmax(0,1fr);gap:4px}}
+
+/* ---- Reports, profit and the cash chart: what is not certain, and names in full ---- */
+/* Expected is the pale half of both colours, as in the bars. */
+.fmf-legend .next i{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,var(--in) 50%,var(--out) 50%);opacity:.42}
+.fmf-figures .fms-figure>span{line-height:1.35;padding-bottom:1px}
+.fmf-bars{grid-template-columns:minmax(76px,max-content) minmax(0,1fr) max-content;column-gap:12px}
+.fmf-bars>li{grid-column:1/-1;grid-template-columns:subgrid}
+.fmf-bars span{overflow:visible;text-overflow:clip}
+.fmf-cost:disabled{cursor:default}
+.fmf-cost:disabled:hover{background:none}
+.fmf-profit-start{display:grid}
+/* What comes first is said once: in the column where there is one, else in the list. */
+@container fmsapp (min-width:861px){.fmf-rail.starting~.fmf-list [data-start-with]{display:none}}
+@container fmsapp (max-width:860px){.fmf-rail.starting{border-bottom:0}}
+/* The card fields are Forward's page in a frame, drawn for a light one. In the dark its light and dark change places, hues stay. */
+html[data-fm-theme=dark] .fmi-intake .fmpi-provider-element iframe{color-scheme:light;filter:invert(.92) hue-rotate(180deg);mix-blend-mode:screen}

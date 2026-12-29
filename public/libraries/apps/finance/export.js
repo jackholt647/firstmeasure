@@ -88,7 +88,7 @@
           const { currency } = answer, list = arr(answer.columns), lead = list[0]?.id, main = [...list].reverse().find((column) => column.type === 'money')?.id;
           return list.map((column, at) => {
             const figure = ['money', 'percent', 'number'].includes(column.type), total = answer.total && column.id in answer.total ? answer.total[column.id] : undefined;
-            return { id:column.id, label:clean(column.label), type:column.type === 'money' ? 'money' : figure ? 'number' : 'text', lead:column.id === lead, main:column.id === main, priority:column.id === main ? 0 : at,
+            return { id:column.id, label:clean(column.label), type:column.type === 'money' ? 'money' : figure ? 'number' : 'text', lead:column.id === lead, main:column.id === main, priority:column.id === main ? 0 : at, hideEmpty:column.type === 'text' && column.id !== lead,
               value:(row) => (figure ? (row[column.id] ?? 'x') : clean(row[column.id])),
               render:(row) => (column.id === lead ? ui.name(say(column.type, row[column.id], currency)) : column.type === 'state' ? (row[column.id] ? core.stateMark({ ...row, state:row[column.id] }) : '') : `<span class="${row[column.id] === null || row[column.id] === undefined ? 'fms-muted' : ''}">${esc(say(column.type, row[column.id], currency))}</span>`),
               ...(total !== undefined && column.id !== lead ? { total:() => esc(say(column.type, total, currency)) } : {}) };
@@ -124,7 +124,7 @@
           ui.patch(body.querySelector('[data-top]'), kept ? `${arr(now.figures).length ? `<div class="fmf-report-figures" data-key="figures">${now.figures.map((figure) => ui.figure({ label:clean(figure.label), value:say(figure.type, figure.value, now.currency, true), tone:clean(figure.tone) })).join('')}</div>` : ''}${bars(now)}` : `<div class="fmf-report-figures" data-key="figures">${[1, 2, 3].map(() => ui.figure({ label:' ', value:'', wait:true })).join('')}</div>`);
           const next = {
             label:report.title(), rows, loading:!kept, columns:kept ? columns(now) : [{ id:'name', lead:true, label:'' }, { id:'amount', type:'money', main:true, label:'' }],
-            rowId:(row) => row.id, rowLabel:(row) => shown.map((column) => say(column.type, row[column.id], now.currency)).filter(Boolean).join(', '), cardWidth:420,
+            rowId:(row) => row.id, rowLabel:(row) => shown.map((column) => say(column.type, row[column.id], now.currency)).filter(Boolean).join(', '), cardWidth:420, totalLabel:t('total', 'Total'),
             detail:(row) => shown.filter((column, at) => at && column.type !== 'money' && column.type !== 'state').map((column) => say(column.type, row[column.id], now.currency)).filter(Boolean).join(' \u00b7 '),
             onOpen(row){ if (row.record_id) ctx.openRecord(row.record_id); else if (row.project_id && row.project_id !== project) void core.load('record.js').then(() => core.openProject(row.project_id)); },
             rowClass:(row) => (row.record_id || (row.project_id && row.project_id !== project) ? '' : 'fmf-still'), empty:{ icon:'fa-check', title:t('nothing_in_period', 'Nothing in this period') }

@@ -12,8 +12,8 @@
  * - Late money in has no day anyone can promise, so it is listed as late and is in no day, balance or projection until it
  *   comes; the same goes for money a job's dates only led us to expect, once they have passed. Late bills and pay are owed
  *   now, so they count today. What has no date, and retainage until it is released, is listed and never on the chart.
- * - A balance starts from what someone said the bank had at the end of a day, and is worked forward and back from there.
- *   It is the company's: for one branch or project, or with pay the person may not see, there is none to give.
+ * - A balance starts from what someone said the bank had at the end of a day, and is worked forward from there. Before that
+ *   day there is none: what is on record here is not all that went through the bank. It is the company's: for one branch or project, or with pay the person may not see, there is none to give.
  */
 import { createHash } from "node:crypto";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
@@ -148,10 +148,10 @@ export function cashMovements(monies: ProjectMoney[], payroll: Dated[], today: s
 }
 /** What the bank had at the end of a day. */
 export type Opening = { cents: number; on: string };
-/** Cash at the end of a day. What has not moved yet is in no balance someone read, so with `expected` it counts from today on, the opening day included. */
+/** Cash at the end of a day, the opening one or later. What has not moved yet is in no balance someone read, so with `expected` it counts from today on, the opening day included. */
 export function cashOn(movements: CashMovement[], day: string, opening: Opening, expected = false) {
   const total = (after: string, to: string, actual: boolean) => sum(movements.filter((item) => item.actual === actual && item.date > after && item.date <= to), (item) => item.amount_cents);
-  return opening.cents + (day < opening.on ? -total(day, opening.on, true) : total(opening.on, day, true)) + (expected ? total("", day, false) : 0);
+  return opening.cents + total(opening.on, day, true) + (expected ? total("", day, false) : 0);
 }
 
 export type CashOptions = {
@@ -159,7 +159,7 @@ export type CashOptions = {
   /** Null when no balance is known: then no point has one. */
   opening: Opening | null;
 };
-/** Days, 7-day steps from `from`, or calendar months. The balance is at the end of the point, with what is expected by then. */
+/** Days, 7-day steps from `from`, or calendar months. The balance is at the end of the point, with what is expected by then; null before the opening day. */
 export type CashPoint = { from: string; through: string; in_cents: number; in_expected_cents: number; out_cents: number; out_expected_cents: number; balance_cents: number | null };
 
 const inAndOut = (items: CashMovement[]) => ({ in: sum(items.filter((item) => item.amount_cents > 0), (item) => item.amount_cents), out: Math.abs(sum(items.filter((item) => item.amount_cents < 0), (item) => item.amount_cents)) });
@@ -171,18 +171,22 @@ const moves = (items: CashMovement[]) => {
 /** `movements` as cashMovements orders them. */
 export function cashFlow(movements: CashMovement[], { from, through, today, grain, opening }: CashOptions) {
   const nextOf = (day: string) => grain === "month" ? `${addDays(`${day.slice(0, 7)}-01`, 32).slice(0, 7)}-01` : addDays(day, grain === "week" ? 7 : 1);
-  const before = opening && cashOn(movements, addDays(from, -1), opening, true), points: CashPoint[] = [], period = movements.filter((item) => item.date >= from && item.date <= through);
-  let balance = before, index = 0;
+  // Where the balance starts within the period: the end of the day before it, or of the day the balance was given.
+  const eve = addDays(from, -1), on = !opening ? "" : opening.on > eve ? opening.on : eve, starts = !!on && on <= through;
+  const first = starts ? cashOn(movements, on, opening!, true) : null, points: CashPoint[] = [], period = movements.filter((item) => item.date >= from && item.date <= through);
+  let balance = first, index = 0;
   for (let at = from; at <= through; at = nextOf(at)) {
     const end = addDays(nextOf(at), -1), last = end < through ? end : through, start = index;
     while (index < period.length && period[index]!.date <= last) index += 1;
     const own = period.slice(start, index);
-    if (balance != null) balance += sum(own, (item) => item.amount_cents);
-    points.push({ from: at, through: last, ...moves(own), balance_cents: balance });
+    const known = balance != null && last >= on;
+    if (known) balance! += sum(own.filter((item) => item.date > on), (item) => item.amount_cents);
+    points.push({ from: at, through: last, ...moves(own), balance_cents: known ? balance : null });
   }
   const late = inAndOut(movements.filter((item) => item.overdue)), undated = inAndOut(movements.filter((item) => !item.date && !item.overdue));
   return {
-    opening_cents: before, balance_today_cents: opening && cashOn(movements, today, opening), points,
+    /** The balance at the end of `opening_on`, which the points go on from; null and "" when none is known in the period. */
+    opening_cents: first, opening_on: starts ? on : "", balance_today_cents: opening && cashOn(movements, today, opening), points,
     /** Of the period, and apart from it what is late (bills in it count today too) and what nobody has a day for. */
     totals: { ...moves(period), late_in_cents: late.in, late_out_cents: late.out, undated_in_cents: undated.in, undated_out_cents: undated.out }
   };

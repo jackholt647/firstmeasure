@@ -231,7 +231,7 @@
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close('escape'); }
       else options.onKey?.(event);
     };
-    const onMove = (event) => { if (anchor.isConnected && (!event?.target || !panel.contains(event.target))) place(panel, anchor, options.align); };
+    const onMove = (event) => { if (anchor.isConnected && (!(event?.target instanceof Node) || !panel.contains(event.target))) place(panel, anchor, options.align); };
     document.addEventListener('pointerdown', onDown, true);
     window.addEventListener('click', onClick, true);
     // On the window: the portal listens on the document and would close the window under this one first.

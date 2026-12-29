@@ -59,7 +59,8 @@
   const costsName = (project) => (project ? queryName('costs', { id:project }) : '');
   function costOptions(ctx, project){
     const summary = obj(project && ctx.data.get(costsName(project)));
-    const lists = arr(summary.targets).map((one) => ({ key:clean(one.target_key), label:clean(one.title), cents:num(one.projected_cents), type:clean(one.resource_type), list:true }));
+    // What the project works out by itself (pay, commissions) takes no paper; an expense is only for the receipt that is its own.
+    const lists = arr(summary.targets).filter((one) => one.receipt_attribution_enabled !== false && one.actual_override_enabled !== false).map((one) => { const expense = clean(one.source_type) === 'supplemental_expense'; return { key:clean(one.target_key), label:clean(one.title), cents:expense ? num(one.actual_override_cents) || num(one.projected_cents) : num(one.projected_cents), type:clean(one.resource_type), list:true, expense }; });
     const own = arr(summary.category_targets).filter((one) => !obj(one.metadata).hidden && !one.hidden && clean(one.target_key) !== `${CATEGORY}reimbursement`).map((one) => ({ key:clean(one.target_key), label:clean(one.title), cents:0, type:clean(one.resource_type) }));
     return [...lists, ...(own.length ? own : categoriesOf(ctx))].filter((one) => one.key && one.label);
   }
@@ -79,7 +80,7 @@
     slot.innerHTML = `<span id="${id}">${esc(label)}</span><div class="fmo-chips" role="group" aria-labelledby="${id}"></div>`;
     const host = slot.querySelector('.fmo-chips');
     const names = () => [settingsName, ...(about.project ? [costsName(about.project)] : [])];
-    const options = () => costOptions(ctx, about.project);
+    const options = () => costOptions(ctx, about.project).filter((one) => !one.expense || chosen.includes(one.key) || (many && one.cents > 0 && one.cents === about.cents));
     const same = (one) => one.list && one.cents > 0 && one.cents === about.cents;
     const waiting = () => !!about.project && ctx.data.loading(costsName(about.project));
     /** The likely answer, until someone gives theirs. */
@@ -99,7 +100,7 @@
       const first = [...all.filter(same), ...all.filter((one) => !same(one) && arr(about.suggested).includes(one.key))];
       const front = [...new Set([...first, ...all])].slice(0, all.length === SHOWN + 1 ? SHOWN + 1 : SHOWN), rest = all.filter((one) => !front.includes(one));
       const shown = [...front, ...rest.filter((one) => chosen.includes(one.key) || extra.includes(one.key))];
-      const html = !all.length ? (waiting() ? '<i class="fms-wait" aria-hidden="true"></i>' : '') : `${shown.map((one) => `<button type="button" class="fms-chip" data-key="${esc(one.key)}" data-cost="${esc(one.key)}" aria-pressed="${chosen.includes(one.key)}"${same(one) ? core.tip(t('same_amount', 'Costs exactly this')) : ''}>${same(one) ? ui.icon('fa-link') : ''}<span>${esc(one.label)}</span>${one.list && one.cents ? `<small class="fms-num">${esc(money(one.cents))}</small>` : ''}</button>`).join('')}${shown.length < all.length ? `<button type="button" class="fms-chip fmo-more-chip" data-key="more" data-more-costs aria-haspopup="menu" aria-label="${esc(t('more', 'More'))}">${ui.icon('fa-ellipsis')}</button>` : ''}`;
+      const html = !all.length ? (waiting() ? '<i class="fms-wait" aria-hidden="true"></i>' : '') : `${shown.map((one) => `<button type="button" class="fms-chip" data-key="${esc(one.key)}" data-cost="${esc(one.key)}" aria-pressed="${chosen.includes(one.key)}"${same(one) ? core.tip(t('same_amount', 'Costs exactly this')) : ''}>${same(one) ? ui.icon('fa-link') : one.list ? ui.icon('fa-list-ul') : ''}<span>${esc(one.label)}</span>${one.list && one.cents ? `<small class="fms-num">${esc(money(one.cents))}</small>` : ''}</button>`).join('')}${shown.length < all.length ? `<button type="button" class="fms-chip fmo-more-chip" data-key="more" data-more-costs aria-haspopup="menu" aria-label="${esc(t('more', 'More'))}">${ui.icon('fa-ellipsis')}</button>` : ''}`;
       slot.hidden = !html;
       if (html !== painted) { painted = html; ui.patch(host, html); }
     }
@@ -117,7 +118,7 @@
       const more = event.target.closest('[data-more-costs]');
       if (!more) return;
       const all = options(), lists = all.filter((one) => one.list), rest = all.filter((one) => !one.list);
-      const item = (one) => ({ id:one.key, label:one.label, hint:one.list && one.cents ? money(one.cents) : '', checked:chosen.includes(one.key) });
+      const item = (one) => ({ id:one.key, label:one.label, ...(one.list ? { icon:'fa-list-ul' } : {}), hint:one.list && one.cents ? money(one.cents) : '', checked:chosen.includes(one.key) });
       ui.menu(more, { align:'start', label, ...(all.length > 9 ? { search:t('search', 'Search') } : {}), items:[...lists.map(item), ...(lists.length && rest.length ? [{ separator:true }] : []), ...rest.map(item)],
         onSelect(one, { setChecked }){ extra = [...extra, one.id]; toggle(one.id); all.forEach((entry) => setChecked(entry.key, chosen.includes(entry.key))); } });
     });
@@ -139,14 +140,14 @@
     return { vendor:clean(said.vendor_name ?? read.vendor_name), cents:num(receipt.total_cents) || null, currency:clean(receipt.currency) || 'USD', date:clean(receipt.purchase_date).slice(0, 10), time:clean(receipt.purchase_time).slice(0, 5), project:clean(receipt.project_id), keys:arr(receipt.attributed_target_keys).length ? arr(receipt.attributed_target_keys) : arr(receipt.suggested_target_keys) };
   };
   const receiptName = (receipt) => receiptOf(receipt).vendor || clean(receipt.title) || clean(obj(receipt.file).file_name);
-  /** What stops it being accepted, by field: empty when nothing does. */
+  /** What stops it being accepted, by field: empty when nothing does. `none`: it is for no project, on purpose. */
   function missing(ctx, values){
     const rules = obj(settingsOf(ctx).receipts);
     return {
       ...(values.cents ? {} : { total:t('need_total', 'Enter the total') }),
       ...(values.date || !rules.require_date ? {} : { date:t('need_date', 'Enter the date') }),
       ...(values.time || !rules.require_time ? {} : { time:t('need_time', 'Enter the time') }),
-      ...(values.project ? {} : { project:t('need_project', 'Choose the project') }),
+      ...(values.project || values.none ? {} : { project:t('need_project', 'Choose the project') }),
       ...(arr(values.keys).length ? {} : { costs:t('need_category', 'Choose what it was for') })
     };
   }
@@ -185,7 +186,7 @@
   /** The project a cost belongs to, chosen at the button. */
   async function move(ctx, anchor, record, none = ''){
     const project = await core.fields.pick(anchor, { label:t('col_project', 'Project'), search:core.fields.SEARCHES.project(ctx), none });
-    if (!project || project.id === clean(obj(record.project).id)) return null;
+    if (!project || (!project.id && !project.nothing) || project.id === clean(obj(record.project).id)) return null;
     const type = core.typeOf(record), id = stored(record);
     return write(ctx, () => (type === 'receipt' ? calls.place(ctx, id, project.id) : calls.update(ctx, type, id, { project_id:project.id })), project.id ? t('moved_to', 'Moved to {project}', { project:project.name }) : t('moved', 'Moved'));
   }
@@ -221,7 +222,7 @@
   core.definePart('bill', {
     icon:'fa-file-lines', hides:['files', 'allocations'], mount:follow,
     actions:() => [
-      { id:'pay', label:t('pay', 'Pay'), icon:'fa-money-check-dollar', primary:true },
+      { id:'pay', label:t('record_payment', 'Record payment'), icon:'fa-money-check-dollar', primary:true },
       { id:'edit', label:t('edit', 'Edit'), icon:'fa-pen' },
       { id:'quickbooks_retry', label:t('send_again', 'Send again'), icon:'fa-rotate' },
       voidAction
@@ -235,7 +236,7 @@
       const { record } = detail;
       if (id === 'pay') return ctx.openNew('pay_bill', { record_id:record.id, record });
       if (id === 'edit') return ctx.openNew('bill', { record_id:record.id, record });
-      if (id === 'void') return ask(ctx, anchor, t('void_bill', 'Void this bill?'), t('void_it', 'Void'), () => calls.discard(ctx, 'bill', stored(record)), t('state_void', 'Void'));
+      if (id === 'void') return ask(ctx, anchor, t('void_bill', 'Void this bill?'), t('void_it', 'Void'), () => calls.discard(ctx, 'bill', stored(record)), t('bill_voided', 'Bill voided'));
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
       return null;
     }
@@ -256,7 +257,7 @@
       const { record } = detail;
       if (id === 'edit') return ctx.openNew('expense', { record_id:record.id, record });
       if (id === 'move') return move(ctx, anchor, record, record.project ? t('no_project', 'No project') : '');
-      if (id === 'void') return ask(ctx, anchor, t('void_expense', 'Void this expense?'), t('void_it', 'Void'), () => calls.discard(ctx, 'expense', stored(record)), t('state_void', 'Void'));
+      if (id === 'void') return ask(ctx, anchor, t('void_expense', 'Void this expense?'), t('void_it', 'Void'), () => calls.discard(ctx, 'expense', stored(record)), t('expense_voided', 'Expense voided'));
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
       return null;
     }
@@ -310,16 +311,19 @@
       return saving;
     }
     async function place(project){
-      if (!project.id) { sheet.set('project', projectNow()); return; }
+      kept_().none = !!project.nothing;
+      if (!project.id && !project.nothing) { sheet.set('project', projectNow()); return; }
       saving = saving.then(async () => {
-        try { const next = await calls.place(ctx, id, project.id); unsaved.delete('project'); ctx.data.put(name, () => next); costField().about({ project:project.id, suggested:arr(next.suggested_target_keys) }); core.changed(); return true; }
+        try { const next = await calls.place(ctx, id, project.id); unsaved.delete('project'); ctx.data.put(name, () => next); costField().about({ project:clean(project.id), suggested:arr(next.suggested_target_keys) }); core.changed(); return true; }
         catch (error) { sheet?.error('project', clean(error?.message)); return false; }
       });
     }
     const costField = () => sheet.field('costs');
-    const projectNow = () => (now.record.project ? core.fields.projectValue(now.record.project) : { id:clean(obj(receipt()).project_id), name:'' });
+    const none = t('no_project', 'No project');
+    const projectNow = () => { const own = clean(obj(receipt()).project_id); return now.record.project && clean(now.record.project.id) === own ? core.fields.projectValue(now.record.project) : own ? { id:own, name:'' } : kept_().none || now.record.state === 'applied' ? { id:'', name:none, nothing:true } : { id:'', name:'' }; };
     function changed(field, value){
       trouble = '';
+      if (field === 'vendor') value = clean(value.name);
       if (field === 'costs') { kept_().keys = value; return; }
       if (field === 'payee') { kept_().payee = value; return; }
       unsaved.set(field, value);
@@ -334,11 +338,11 @@
       if (sheet) {
         // What someone is typing, and what did not save, stays theirs.
         const next = { total:said.cents, vendor:said.vendor, date:said.date, time:said.time };
-        for (const [field, value] of Object.entries(next)) if (!unsaved.has(field) && !host.querySelector(`[data-f="${field}"]`)?.contains(document.activeElement) && clean(sheet.get(field)) !== clean(value)) sheet.set(field, value);
+        for (const [field, value] of Object.entries(next)) if (!unsaved.has(field) && !host.querySelector(`[data-f="${field}"]`)?.contains(document.activeElement) && clean(field === 'vendor' ? sheet.get(field).name : sheet.get(field)) !== clean(value)) sheet.set(field, value);
         const project = projectNow();
         if (!unsaved.has('project') && project.name && (sheet.get('project').id !== project.id || !sheet.get('project').name)) sheet.set('project', project);
         costField().about({ project:clean(sheet.get('project').id), cents:sheet.get('total'), suggested:arr(one.suggested_target_keys) });
-        twin.look(sheet.get('vendor'), sheet.get('total'));
+        twin.look(clean(sheet.get('vendor').name), sheet.get('total'));
         return;
       }
       const payBack = !clean(obj(one.reimbursement_request).id);
@@ -346,9 +350,9 @@
         html:`<div><div data-f="total"></div>${TWINS}</div><div data-f="vendor"></div><div class="fms-row"><div data-f="date"></div><div data-f="time"></div></div><div data-f="project"></div><div data-f="costs"></div>${payBack ? F.folded(t('pay_back', 'Pay back'), '<div data-f="payee"></div>', !!kept_().payee?.name) : ''}`,
         fields:{
           total:F.amount({ label:t('total', 'Total'), cents:said.cents, currency:said.currency }),
-          vendor:F.text({ label:t('col_who_out', 'Vendor'), value:said.vendor }),
+          vendor:F.vendor(ctx, { value:{ name:said.vendor } }),
           date:F.date({ value:said.date }), time:F.text({ label:t('time', 'Time'), type:'time', value:said.time }),
-          project:F.project(ctx, { value:projectNow() }),
+          project:F.project(ctx, { value:projectNow(), none }),
           costs:costs(ctx, { keys:arr(kept_().keys || one.attributed_target_keys), project:said.project, cents:said.cents, suggested:arr(one.suggested_target_keys), many:true }),
           payee:F.person(ctx, { label:t('person', 'Person'), value:kept_().payee, free:true })
         },
@@ -429,7 +433,7 @@
     async function accept(anchor){
       const one = receipt();
       if (!sheet || !one) return;
-      const values = { cents:sheet.get('total'), date:sheet.get('date'), time:sheet.get('time'), project:clean(sheet.get('project').id), keys:sheet.get('costs') };
+      const values = { cents:sheet.get('total'), date:sheet.get('date'), time:sheet.get('time'), project:clean(sheet.get('project').id), none:!!sheet.get('project').nothing, keys:sheet.get('costs') };
       const needed = missing(ctx, values);
       for (const field of ['total', 'date', 'time', 'project', 'costs']) sheet.error(field, needed[field] || '');
       if (Object.keys(needed).length) { sheet.focus(Object.keys(needed)[0]); return; }
@@ -480,8 +484,8 @@
       if (id === 'review') return panel ? panel.accept(anchor) : ctx.openRecord(record.id, { record });
       if (id === 'download') { const link = document.createElement('a'); link.href = api().receipts.fileUrl(ctx.orgId, key); link.download = clean(obj(detail.files?.[0]).name); link.click(); return true; }
       if (id === 'read_again') return ctx.perform(async () => { await calls.readAgain(ctx, key); return true; }, { root:anchor.closest('.fms-in-panel'), done:t('read_done', 'Read again') });
-      if (id === 'void') { const done = await ask(ctx, anchor, t('void_receipt', 'Void this receipt?'), t('void_it', 'Void'), () => calls.discardReceipt(ctx, key), t('state_void', 'Void')); if (done && record.state === 'review') panel?.onward(); return done; }
-      if (id === 'move') return move(ctx, anchor, record);
+      if (id === 'void') { const done = await ask(ctx, anchor, t('void_receipt', 'Void this receipt?'), t('void_it', 'Void'), () => calls.discardReceipt(ctx, key), t('receipt_voided', 'Receipt voided')); if (done && record.state === 'review') panel?.onward(); return done; }
+      if (id === 'move') return move(ctx, anchor, record, t('no_project', 'No project'));
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
       const act = (body, done) => write(ctx, () => calls.reimburse(ctx, key, body), done);
       if (id === 'reimburse_approve') return ui.menu(anchor, { align:'start', items:[

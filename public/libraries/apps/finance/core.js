@@ -11,7 +11,7 @@
   const S = window.FirstMateScreens;
   if (!S) return;
   const { clean, obj, arr, num, esc, ui, perm, feature } = S;
-  const REV = '20261229-gp764c';
+  const REV = '20261229-gp750h';
   const SRC = String(document.currentScript?.src || '');
   const api = () => window.FinancialsAPI;
 
@@ -48,7 +48,7 @@
     'record.pay':{ all:[WRITE], operation:'payments.bill.pay' },
     'record.review':{ all:[WRITE], operation:['receipts.receipt.update', 'receipts.receipt.categorize'] },
     'record.take_back':{ all:[WRITE], operation:'payments.bill.payment.undo' },
-    'record.move':{ all:[WRITE], operation:['receipts.receipt.assignProject', 'payments.expense.update', 'payments.bill.update'] },
+    'record.move':{ all:[WRITE], operation:['receipts.receipt.assignProject', 'payments.expense.update', 'payments.bill.update', 'payments.payment.move'] },
     // Paying someone back is decided by a person: the assistant shows the receipt and has no action for it.
     'record.reimburse_approve':{ all:[WRITE] },
     'record.reimburse_ask':{ all:[WRITE] },
@@ -60,7 +60,7 @@
     'record.respond':{ all:[COMPANY, PROCESSING], operation:'payments.dispute.respond' },
     'record.hold':{ all:[WRITE], operation:'payments.invoice.hold' },
     'record.unhold':{ all:[WRITE], operation:'payments.invoice.hold' },
-    'record.unclear':{ all:[WRITE], operation:'payments.payment.clear' },
+    'record.unclear':{ all:[WRITE], operation:'payments.payment.unclear' },
     // What the customer says about their loan (docs/architecture/financing.md). It is never money received.
     'record.funded':{ all:[WRITE], operation:'financing.record.funded' },
     'record.close':{ all:[WRITE], operation:'financing.record.close' },
@@ -161,7 +161,8 @@
     if (obj(record).state === 'overdue' && late) return { tone, label:late === 1 ? t('late_one', '1 day late') : t('late_days', '{count} days late', { count:late }) };
     return { tone, label:word() };
   }
-  const stateMark = (record) => ui.status(stateOf(record));
+  /** The state, and a bell on what the customer was reminded of: its words say when. */
+  const stateMark = (record) => { const on = clean(record.reminded_on); return ui.status(stateOf(record)) + (on ? `<i class="fas fa-bell fmf-reminded${on === today() ? ' now' : ''}"${S.tip(on === today() ? t('reminded_today', 'Reminded today') : t('reminded_on', 'Reminded {date}', { date:S.dateNear(on) }))}></i>` : ''); };
   const METHODS = {
     card:() => t('method_card', 'Card'), ach:() => t('method_ach', 'Bank transfer'), bank:() => t('method_ach', 'Bank transfer'), check:() => t('method_check', 'Check'), cash:() => t('method_cash', 'Cash'),
     financing:() => t('method_financing', 'Financing'), wire:() => t('method_wire', 'Wire'), other:() => t('method_other', 'Other')
@@ -269,10 +270,13 @@
   /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
   const changed = () => window.dispatchEvent(new Event('fm:payments:updated'));
 
+  /** Today where the company works, YYYY-MM-DD (the server's last word on it). */
+  const today = () => window.FinancialsAPI?.today?.() || S.dayKey();
+
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
     ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, create:undefined
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, today, create:undefined
   });
   window.FirstMateFinance = core;
 })();
