@@ -359,7 +359,7 @@ test("a schedule signed again keeps what was invoiced, frees what was paid and i
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   await saveCapabilityValues(orgId, { "money.invoices": true });
   const item = (label: string, amount_cents: number, more = {}) => ({ label, amount_cents, payment_kind: "progress", due_rule: "date", due_at: "2026-07-01T00:00:00.000Z", grace_days: 1, recognition: { node_id: "", hook: "onCompleted" }, amount_expression: "", metadata: {}, ...more });
-  const sign = (projectId: string, snapshot: string, items: ReturnType<typeof item>[]) => ensureReceivablesFromSchedule(orgId, { project_id: projectId, title: "Contract", source: { type: "document", id: `doc_${projectId}`, snapshot_id: snapshot }, items });
+  const sign = (projectId: string, snapshot: string, items: ReturnType<typeof item>[]) => ensureReceivablesFromSchedule(orgId, { project_id: projectId, title: "Contract", source: { type: "document", id: `doc_${projectId}`, snapshot_id: snapshot }, items: items as any });
   const owed = async (projectId: string) => { const summary = await projectMoneySummary(orgId, projectId); return [summary.project_total_cents, summary.total_collected_cents]; };
   const open = async (projectId: string) => (await listProjectObligations(orgId, projectId)).filter((row) => row.status !== "void").reduce((sum, row) => sum + Number(row.amount_cents) - Number(row.allocated_cents), 0);
 

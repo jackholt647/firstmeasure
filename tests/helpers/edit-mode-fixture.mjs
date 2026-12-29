@@ -133,7 +133,7 @@ const MAIN = PAGE(`<h1>Fixture project</h1>
 window.__otherClicks = 0; document.getElementById('other').addEventListener('click', () => window.__otherClicks++);
 window.__realtime = [];
 window.PlatformRealtime = { subscribe(org, prefix, fn){ window.__realtime.push(fn); return () => {}; } };
-window.FirstMateFlowScriptEditor = { open(id){ window.__openedFlow = id; } };
+window.FirstMateFlowEditor = { open(id){ window.__openedFlow = id; }, edit(id){ window.__openedFlow = id; } };
 window.FirstMateFlows = { preview(el, definition){ window.__previewedFlow = definition.id; el.textContent = 'Preview of ' + definition.id; return { destroy(){} }; } };
 fetch('/__test/published').then((r) => r.json()).then((published) => {
   window.__published = published;

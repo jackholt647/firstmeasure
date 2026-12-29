@@ -2456,7 +2456,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-markdown/firstmate-markdown.js?v=<?= portalAssetVersion('../libraries/doc-markdown/firstmate-markdown.js') ?>"></script>
   <script src="../libraries/agent-chat/agent-chat.js?v=<?= portalAssetVersion('../libraries/agent-chat/agent-chat.js') ?>"></script>
   <script src="../libraries/insights/firstmate-insights.js?v=<?= portalAssetVersion('../libraries/insights/firstmate-insights.js') ?>"></script>
-  <script src="../libraries/doc-agent/doc-agent.js?v=<?= portalAssetVersion('../libraries/doc-agent/doc-agent.js') ?>"></script>
   <script src="../libraries/crew-api/crew-api.js?v=<?= portalAssetVersion('../libraries/crew-api/crew-api.js') ?>"></script>
   <!-- The New button as the person's time clock (GP-565); initNewMenu below hands it the button. -->
   <script src="../libraries/time-clock-button/time-clock-button.js?v=<?= portalAssetVersion('../libraries/time-clock-button/time-clock-button.js') ?>"></script>
@@ -2487,7 +2486,6 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/forms-staff/forms-staff.js?v=<?= portalAssetVersion('../libraries/forms-staff/forms-staff.js') ?>"></script>
   <script src="../libraries/flows/flow-player.js?v=<?= portalAssetVersion('../libraries/flows/flow-player.js') ?>"></script>
   <script src="../libraries/flows/flow-editor.js?v=<?= portalAssetVersion('../libraries/flows/flow-editor.js') ?>"></script>
-  <script src="../libraries/flows/flow-script-editor.js?v=<?= portalAssetVersion('../libraries/flows/flow-script-editor.js') ?>"></script>
   <script src="../libraries/canvassing-api/canvassing-api.js?v=<?= portalAssetVersion('../libraries/canvassing-api/canvassing-api.js') ?>"></script>
   <script src="../libraries/platform-celebrations/platform-celebrations.js?v=<?= portalAssetVersion('../libraries/platform-celebrations/platform-celebrations.js') ?>"></script>
   <script src="../libraries/platform-notifications/platform-notifications.js?v=<?= portalAssetVersion('../libraries/platform-notifications/platform-notifications.js') ?>"></script>
@@ -2551,12 +2549,16 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/doc-workflow/firstmate-doc-workflow.js?v=<?= portalAssetVersion('../libraries/doc-workflow/firstmate-doc-workflow.js') ?>"></script>
   <script src="../libraries/doc-language/firstmate-doc-language.js?v=<?= portalAssetVersion('../libraries/doc-language/firstmate-doc-language.js') ?>"></script>
   <script src="../libraries/editor-frame/editor-frame.js?v=<?= portalAssetVersion('../libraries/editor-frame/editor-frame.js') ?>"></script>
+  <script src="../libraries/message-editor/message-format.js?v=<?= portalAssetVersion('../libraries/message-editor/message-format.js') ?>"></script>
+  <script src="../libraries/message-editor/message-editor.js?v=<?= portalAssetVersion('../libraries/message-editor/message-editor.js') ?>"></script>
   <script src="../libraries/doc-editor/firstmate-doc-editor.js?v=<?= portalAssetVersion('../libraries/doc-editor/firstmate-doc-editor.js') ?>"></script>
   <script src="../libraries/doc-widgets/widget-previews.js?v=<?= portalAssetVersion('../libraries/doc-widgets/widget-previews.js') ?>"></script>
   <script src="../libraries/doc-editor/sample-previews.js?v=<?= portalAssetVersion('../libraries/doc-editor/sample-previews.js') ?>"></script>
+  <script src="../libraries/doc-editor/document-values.js?v=<?= portalAssetVersion('../libraries/doc-editor/document-values.js') ?>"></script>
   <script src="../libraries/doc-editor/widget-tray.js?v=<?= portalAssetVersion('../libraries/doc-editor/widget-tray.js') ?>"></script>
   <script src="../libraries/doc-fields/variable-blocks.js?v=<?= portalAssetVersion('../libraries/doc-fields/variable-blocks.js') ?>"></script>
   <script src="../libraries/doc-fields/doc-fields.js?v=<?= portalAssetVersion('../libraries/doc-fields/doc-fields.js') ?>"></script>
+  <script src="../libraries/doc-inline-edit/doc-inline-edit.js?v=<?= portalAssetVersion('../libraries/doc-inline-edit/doc-inline-edit.js') ?>"></script>
   <script src="../libraries/visual-editor/firstmate-visual-editor.js?v=<?= portalAssetVersion('../libraries/visual-editor/firstmate-visual-editor.js') ?>"></script>
   <script src="../libraries/doc-present/firstmate-presentation-editor.js?v=<?= portalAssetVersion('../libraries/doc-present/firstmate-presentation-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/presentation-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/presentation-editor.js') ?>"></script>
@@ -2644,6 +2646,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/materials/project.js?v=<?= portalAssetVersion('../libraries/apps/materials/project.js') ?>"></script>
   <script src="../libraries/apps/proposals/project.js?v=<?= portalAssetVersion('../libraries/apps/proposals/project.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
+  <script src="../libraries/apps/documents/document-editor.js?v=<?= portalAssetVersion('../libraries/apps/documents/document-editor.js') ?>"></script>
   <script src="../libraries/apps/documents/project.js?v=<?= portalAssetVersion('../libraries/apps/documents/project.js') ?>"></script>
   <?php endif; ?>
   <script src="../libraries/app-screens/app-screens.js?v=<?= portalAssetVersion('../libraries/app-screens/app-screens.js') ?>"></script>
@@ -2706,6 +2709,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-widgets/automations-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/automations-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/lead-source-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/lead-source-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/connection-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/connection-widgets.js') ?>"></script>
+  <script src="../libraries/apps/settings/form-editor.js?v=<?= portalAssetVersion('../libraries/apps/settings/form-editor.js') ?>"></script>
   <script src="../libraries/apps/settings/forms.js?v=<?= portalAssetVersion('../libraries/apps/settings/forms.js') ?>"></script>
   <script src="../libraries/apps/settings/comms.js?v=<?= portalAssetVersion('../libraries/apps/settings/comms.js') ?>"></script>
   <script src="../libraries/apps/settings/channels.js?v=<?= portalAssetVersion('../libraries/apps/settings/channels.js') ?>"></script>

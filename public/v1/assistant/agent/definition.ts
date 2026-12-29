@@ -1,3 +1,4 @@
+import { editorUndoReply } from "../../flows/editor-assistant.js";
 import { findPeople } from "../../agents/people.js";
 import { terminologyAssistantTools } from './terminology.js';
 import { connectionTools, connectionInstructions, connectionContext } from '../../integrations/assistant.js';
@@ -5,10 +6,17 @@ import { quickbooksTools } from '../../integrations/quickbooks/flow.js';
 import { leadTools } from '../../leads/assistant.js';
 import { formsTools, formsInstructions, formConversationContext } from '../../forms/assistant.js';
 import { themeTools, themeInstructions } from '../../documents/theme-assistant.js';
+import { brandTools } from '../../documents/brand-assistant.js';
 import { documentTemplateEditingInstructions, documentTemplateEditingTools } from '../../documents/template-assistant.js';
 import { websitePageInstructions, websitePageTools } from '../../websites/page-assistant.js';
+import { portalLookInstructions, portalLookTools } from '../../websites/portal-assistant.js';
 import { callScriptInstructions, callScriptTools } from '../../comms/calls/script-agent.js';
 import { workflowEditInstructions, workflowEditTools } from '../../documents/workflows/workflow-flow.js';
+import { messageInstructions, messageTools } from '../../comms/message-assistant.js';
+import { studioRecordInstructions, studioRecordTools } from '../../documents/studio-records-assistant.js';
+import { folderDocumentInstructions, folderDocumentTools } from '../../documents/folder-assistant.js';
+import { presentationEditInstructions, presentationEditTools } from '../../documents/modules/presentation-flow.js';
+import '../../documents/marketing/piece-flow.js';
 import { marketingInstructions, marketingTools } from '../../documents/marketing/assistant.js';
 import { documentThumbnailTools } from '../../documents/thumbnail-assistant.js';
 import { workflowIconTools } from '../../documents/workflows/icon.js';
@@ -16,7 +24,7 @@ import { flowsTools, flowsInstructions, flowConversationContext } from '../../fl
 import { materialsSettingsConversationContext } from '../../materials/settings-assistant.js';
 import { materialCalculationsTools, materialCalculationsInstructions, materialCalculationsConversationContext, materialCalculationsPresetReply } from '../../materials/calculations-assistant.js';
 import { scopeVariantsTools, scopeVariantsInstructions } from '../../materials/scope-variants-assistant.js';
-import { agenticFlowConversationContext, agenticFlowFinishReply, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, parseAgenticSubject } from '../../flows/agentic.js';
+import { agenticFlowConversationContext, agenticFlowFinishReply, agenticFlowPresetFirst, agenticFlowPresetReply, agenticFlowTools, editorStandsOpen, parseAgenticSubject } from '../../flows/agentic.js';
 import { AGENTIC_EDITOR_TOOL_NAMES, agenticEditorContext, agenticEditorProgress, agenticEditorTools, editorFlowOf } from '../../flows/agentic-editor.js';
 import { proposalBuilderInstructions, proposalBuilderTools } from '../../documents/proposal-assistant.js';
 import { invoiceFlowInstructions, invoiceFlowTools } from '../../documents/invoice-assistant.js';
@@ -59,7 +67,7 @@ import { notificationCheckInstructions, notificationCheckTools } from './notific
 
 import { env } from "../../src/config/env.js";
 import { can, hasPermission } from "../../platform/auth.js";
-import { readOrganization, readDocument, listDocuments } from "../../platform/storage.js";
+import { readGlobal, readOrganization, readDocument, listDocuments } from "../../platform/storage.js";
 import {
   createCanonicalActionItem,
   listCanonicalActionItems,
@@ -213,14 +221,23 @@ const TOOLS: AgentTool[] = [
   ...formsTools,
   // Document themes: change any setting directly, show the theme widgets (documents/theme-assistant.ts).
   ...themeTools,
+  // The company's colors, fonts and logo shape (documents/brand-assistant.ts).
+  ...brandTools,
   // Document templates: open one in its editor, change its wording, layout and data (documents/template-assistant.ts).
   ...documentTemplateEditingTools,
   // Website and portal pages: read one, change its wording, sections and settings, publish it (websites/page-assistant.ts).
   ...websitePageTools,
+  // How the customer portal looks and what customers can do on its built-in pages (websites/portal-assistant.ts).
+  ...portalLookTools,
   // Call scripts: named and written in their workspace, the agentic flow call_script_edit (comms/calls/script-agent.ts).
   ...callScriptTools,
   // Document workflows: changed in their workspace, the agentic flow workflow_edit (documents/workflows/workflow-flow.ts, GP-709).
   ...workflowEditTools,
+  // Presentations: changed in their workspace, the agentic flow presentation_edit (documents/modules/presentation-flow.ts, GP-755).
+  ...folderDocumentTools,
+  ...studioRecordTools,
+  ...messageTools,
+  ...presentationEditTools,
   ...documentThumbnailTools,
   ...workflowIconTools,
   // Marketing: postcards, flyers, door hangers, business cards and more, for the company, a job or people.
@@ -330,7 +347,7 @@ const TOOLS: AgentTool[] = [
   },
   {
     name: "get_workspace_context",
-    description: "Read the current organization, user and date. Use platform_search for authorized records and operations.",
+    description: "Read the current organization (its name, and the phone, email, address and website it gives out, as entered in its settings; one that is missing has not been entered), user and date. Use platform_search for authorized records and operations.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
     async execute(run) {
       let orgName = "";
@@ -338,8 +355,10 @@ const TOOLS: AgentTool[] = [
         const record = asObject(await readOrganization(run.orgId));
         orgName = cleanText(asObject(record.data).name || record.name);
       } catch {}
+      // The same contact details its documents print (documents/service.ts, documentScopeEntities).
+      const contact = asObject(asObject(asObject(await readGlobal(run.orgId).catch(() => null)).data).contact);
       return {
-        organization: { id: run.orgId, name: orgName },
+        organization: { id: run.orgId, name: orgName, ...Object.fromEntries(["phone", "email", "address", "website"].map((key) => [key, cleanText(contact[key])]).filter(([, value]) => value)) },
         branch_id: run.branchId,
         current_user: { id: run.userId, name: run.userName },
         today: new Date().toISOString().slice(0, 10),
@@ -823,6 +842,7 @@ registerAgent({
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.agenticFlowContext = await agenticFlowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.editorStands = await editorStandsOpen(run);
     run.scratch.agenticEditorContext = await agenticEditorContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     // Its home project, or the project or contact window it is open in now (GP-559), checked on every turn.
     run.scratch.projectContext = await conversationPlaceContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId), run.input.ui_context);
@@ -841,11 +861,11 @@ registerAgent({
     if (run.scratch.statsOnly) run.scratch.usePermission = "view_stats";
   },
   // The agentic flow editor's tools exist only in its conversation (GP-363).
-  allowTool: (run, name) => (run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name)) && (!AGENTIC_EDITOR_TOOL_NAMES.has(name) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId))),
+  allowTool: (run, name) => !(name === "agentic_flow_show" && run.scratch.editorStands === true) && (run.scratch.statsOnly !== true || STATS_ONLY_TOOLS.has(name)) && (!AGENTIC_EDITOR_TOOL_NAMES.has(name) || !!editorFlowOf(cleanText(run.scratch.threadSubjectId || run.subjectId))),
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   // Undo / Redo under a reply that changed a document (GP-373) first: they answer for any conversation.
-  presetReply: async (run, message, previous) => (await documentUndoPresetReply(run, message, previous)) ?? (await materialCalculationsPresetReply(run, message, previous)) ?? agenticFlowPresetReply(run, message, previous),
+  presetReply: async (run, message, previous) => (await documentUndoPresetReply(run, message, previous)) ?? (await materialCalculationsPresetReply(run, message, previous)) ?? (await agenticFlowPresetReply(run, message, previous)) ?? editorUndoReply(run, message, previous),
   finishReply: (run, text) => { finishDocumentTurn(run); return agenticFlowFinishReply(run, text); },
   // An agentic flow's taps and finished questions are answered before the prompt is prepared (GP-356).
   presetFirst: agenticFlowPresetFirst,
@@ -887,8 +907,16 @@ ${run.scratch.formContext || ''}
 ${themeInstructions}
 ${documentTemplateEditingInstructions}
 ${websitePageInstructions}
+${portalLookInstructions}
 ${callScriptInstructions}
 ${workflowEditInstructions}
+${folderDocumentInstructions}
+
+${studioRecordInstructions}
+
+${messageInstructions}
+
+${presentationEditInstructions}
 ${flowsInstructions}
 ${run.scratch.flowContext || ''}
 ${run.scratch.materialsSettingsContext || ''}

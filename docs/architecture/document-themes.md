@@ -6,8 +6,12 @@ document asset (`documents/storage.ts`, kind `document_theme`); library themes a
 
 ## What a theme holds
 
-- `tokens`: `colors` (primary, accent, text, muted, ...), `fonts` (display = headings, body), `spacing` (`gap_pt`).
-- `type_styles`: h1, h2, body, caption, legal.
+- `tokens`: `colors` (primary, accent, text, muted, ...), `fonts` (display = headings, body), `spacing` (`gap_pt`). A color
+  is a CSS color or `{ from: "org.branding.colors.primary", fallback }`, which follows the company's brand.
+- `colors.table_header` fills the header row of every table that follows the theme, `colors.table_header_text` colors its
+  words (left out: `FMDocModel.readableOn` the fill). `type_styles.total` is the total under a table. A theme that sets
+  neither leaves both as each template drew them, so older themes draw exactly as before.
+- `type_styles`: h1, h2, body, caption, legal, total.
 - `page_masters`: page designs. Exactly one default design (`match.role: "*"`), used by every page that has no design of
   its own, and optional variants for `cover`, `pricing` and `signature` pages, switched off with `enabled: false`. Each
   design has its margins (`content_inset`, points), `orientation` (portrait or landscape), artwork (`chrome`, framed on a
@@ -61,18 +65,42 @@ Tests: `tests/document-style-pins.test.ts`, and the signed document in `tests/do
   `POST .../themes/:id/draft/publish`. Each save is announced on the realtime topic `documents.theme.<id>`.
 - The theme widgets (`libraries/platform-widgets/theme-widgets.js`; catalog `documents.theme_editor`,
   `documents.theme_preview`, `documents.theme_settings`, sourced from the `document-themes.catalog` export) share one
-  store per theme on a page: the preview (one page at a time, a page design switcher, orientation, zoom) and the settings
-  in data-driven groups (`GROUPS`: designs, layout, colors, fonts, text) that open and close. A refresh patches a group
-  only when what it shows changed and nobody is using it.
+  store per theme on a page.
+- **Click to change.** The editor shows one sample page (`PAGES`: a proposal's cover, page, pricing and signature, an
+  invoice, a website; `libraries/doc-model/theme-sample.js`), switched in the strip under it. After each draw `collect()`
+  finds what can be clicked (blocks by `data-style-ref`, tables, artwork, the header, footer and side margins) and lays a
+  button over each; a click opens that one entry of `TARGETS` in the tray. A new setting is a `TARGETS` entry, its
+  controls (`data-set="name:arg"`) and its `SETTERS` line, never a panel of its own. Margins are dragged on the page.
+- **What changed glows**, by comparing each spot's computed look before and after a draw. A change made elsewhere (the
+  assistant, another page, undo) goes to the page that shows it first (`changesBetween`, `pageFor`).
+- **Undo** is the store's: one step per control, drag or change from elsewhere. Nothing is saved by a button; a save that
+  does not get through is tried again (`EF.retrier`).
+- **Publish** says what it changes in its tooltip, from the difference with the published definition.
+- The website page is drawn in the company's brand, not the theme: websites follow branding only. A click there opens the
+  brand's two colors, saved to the brand at once.
+- The settings patch in place and never touch a field in use.
 - The global assistant has `document_themes_list`, `document_theme_get`, `document_theme_show` (puts the widgets beside
   the conversation: the pair, the preview, or chosen groups), `document_theme_change` and `document_theme_replace` (save
   the draft; no widget needs to be open), `document_theme_view_pages` and `document_theme_publish` (only when asked)
   (`documents/theme-assistant.ts`).
+- `brand_get` and `brand_change` (`documents/brand-assistant.ts`) read and change the company's brand: colors, fonts, logo
+  shape. They write what the band writes and announce it on the realtime topic `branding`.
 - The preview has no panel: the page floats on what is behind it, fitted to all the room there is; the settings are the
   only card. The same in the studio, the assistant and the stacked narrow pair.
 - Template Studio › Themes opens a theme as the agentic flow `theme_edit` (config library `flow_template/theme_edit`,
   server `documents/theme-flow.ts`, subject `theme`): the agent beside the same widgets, with the name, save state and
   Publish in one row over them (the player's open layout, flows.md). There is no other theme editor.
+
+## Brand: the band above the themes
+
+Templates › Brand is one page: `PlatformBrandKit.mount(host, { orgId, branchId, prefix })` (`libraries/brand-kit`) draws the
+band (logo, colors, two fonts), the theme cards are below it. The band and the theme editor share one
+`PlatformBrandKit.model(orgId, branchId)` per page, which saves by itself to the branch's `branding` and its
+`presentation_style` module. Brand changes apply at once (there is no draft); documents already made keep the branding they
+were pinned to. Settings › Company uses the same markup.
+
+A font is drawn on screen from Google Fonts (`documents.css`); the PDF harness embeds Montserrat only (`render.ts`
+`embeddedFontFaces`), so other fonts fall back in a PDF.
 
 ## Thumbnails
 
@@ -81,3 +109,6 @@ Every theme has a picture in the Themes list: one page of the sample proposal in
 `document_theme_change`'s `thumbnail` option; that never touches the theme itself.
 
 Who may edit: `manage_company_settings` and the `documents.theme_authoring` capability.
+
+Tests: `tests/theme-editor-browser.test.ts`, `tests/brand-kit-browser.test.mjs`, `tests/brand-assistant.test.ts` and
+`tests/document-theme-layout.test.ts`.

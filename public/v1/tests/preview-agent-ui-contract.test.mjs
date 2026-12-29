@@ -25,12 +25,12 @@ test("document and workflow hosts continue to supply the shared Agent panel", ()
   assert.match(workflowEditor, /sidePanels:\s*\[flowPanel, \.\.\.suppliedPanels\]/);
 });
 
-test("website editor supplies an Agent that applies live DocModel updates", () => {
-  assert.match(webEditor, /function mountWebAgent\(hostEl\)/);
-  assert.match(webEditor, /mode:\s*'website'/);
-  assert.match(webEditor, /type\) !== 'document\.set_definition'/);
-  assert.match(webEditor, /setDocument\?\.\(document_, \{ source: 'agent' \}\)/);
-  assert.match(webEditor, /sidePanels:\s*webAgentEnabled\(\)/);
+// GP-752: no agent of its own: the shared assistant is beside the page, and what it saved arrives as one change to undo.
+test("website editor has the shared assistant beside it and takes its changes as one step", () => {
+  assert.match(webEditor, /EF\(\)\.workspace\(/);
+  assert.match(webEditor, /setDocument\?\.\(clone\(next\), \{ source: 'agent' \}\)/);
+  assert.match(webEditor, /agentEnabled: false/);
+  assert.doesNotMatch(webEditor, /mountWebAgent|agenticShell/);
 });
 
 test("document Agent accepts website view definitions", () => {

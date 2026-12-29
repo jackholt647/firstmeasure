@@ -3,13 +3,15 @@
 // conversation per page): the conversation on the left, and beside it the page in the shared visual editor
 // (libraries/apps/web-editor/app.js, the same canvas and floating panels as before). The agent changes the page with the
 // shared assistant's website_page_* tools (websites/page-assistant.ts); every change is saved as the page's draft and
-// the open editor follows it. Here: what the agent is told about the page on every turn, its opening line and the
-// answers offered to tap.
+// the open editor follows it. Here: what the agent is told about the page on every turn and what is on it now; its
+// opening line and the replies offered to tap are the entry's (flows/editor-assistant.ts).
 
 import { asObject, cleanText } from "../agents/util.js";
 import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden, notFound } from "../platform/errors.js";
-import { registerAgenticContext, registerAgenticDone, registerAgenticOpening, registerAgenticReopen } from "../flows/agentic.js";
+import { pageFacts } from "../documents/document-facts.js";
+import { registerEditorFlow, type EditorRecord } from "../flows/editor-assistant.js";
+import { pageHasUnpublishedChanges } from "./service.js";
 import { readPage, readSite } from "./storage.js";
 
 export const WEB_PAGE_EDIT_FLOW_ID = "web_page_edit";
@@ -39,13 +41,10 @@ export async function requireWebPageEditing(ctx: PlatformAuthContext, pageId: st
 
 const portalOf = (site: Record<string, unknown>) => cleanText(site.site_kind) === "customer_portal";
 const nameOf = (page: Record<string, unknown>) => cleanText(page.title) || "this page";
-const REPLIES = ["Make the headline stronger", "Add a reviews section", "Tighten the wording"];
-const PORTAL_REPLIES = ["Add a welcome note", "Add a section about our warranty", "Tighten the wording"];
-const PLACEHOLDER = "Say what to change...";
 
-export async function webPageContext(ctx: PlatformAuthContext, pageId: string) {
+export async function webPageRecord(ctx: PlatformAuthContext, pageId: string): Promise<EditorRecord | null> {
   const found = await readWebPageForEditing(ctx.orgId, pageId);
-  if (!found) return "";
+  if (!found) return null;
   const { page, site } = found;
   const portal = portalOf(site), role = cleanText(page.role) || "page";
   const summary = portal && cleanText(site.home_page_id) === cleanText(page.id);
@@ -57,19 +56,14 @@ export async function webPageContext(ctx: PlatformAuthContext, pageId: string) {
     : role === "header" ? `the header every page of the website "${cleanText(site.name)}" shows`
     : role === "footer" ? `the footer every page of the website "${cleanText(site.name)}" shows`
     : `a page of the website "${cleanText(site.name)}"${cleanText(page.slug) ? ` at /${cleanText(page.slug)}` : ""}${cleanText(site.home_page_id) === cleanText(page.id) ? " (its home page)" : ""}`;
-  return `The open page: "${nameOf(page)}" (page_id ${cleanText(page.id)}), ${where}. ${published ? `Published as version ${published}` : "Never published"}${page.enabled === false && role === "page" && published ? ", hidden" : ""}.
+  const seo = asObject(page.seo), changed = published > 0 && await pageHasUnpublishedChanges(ctx.orgId, page).catch(() => false);
+  return {
+    name: nameOf(page),
+    facts: { ...pageFacts(asObject(asObject(page.draft).definition)), portal, role: summary ? "summary" : role, home: cleanText(site.home_page_id) === cleanText(page.id), published: published > 0, has_draft: changed, hidden_page: page.enabled === false, in_menu: asObject(page.nav).header === true, seo: Boolean(cleanText(seo.description)) },
+    context: `The open page: "${nameOf(page)}" (page_id ${cleanText(page.id)}), ${where}. ${published ? `Published as version ${published}` : "Never published"}${page.enabled === false && role === "page" && published ? ", hidden" : ""}.
 
-You are beside this page in the page editor: the page is drawn on the right as visitors see it, and the person can click anything on it to change it. Read it with website_page_read, then change it with website_page_edit_text (wording) and website_page_layout (sections, text, pictures, styles); website_page_replace only for what they cannot express. Every change is saved as the page's draft and shows in the editor at once; ${portal ? "customers" : "visitors"} see it only after it is published, which the person does with Publish or by asking you to (website_page_publish). Colors and fonts come from the company's branding (var(--fm-primary), var(--fm-text), var(--fm-display-font), var(--fm-body-font)); keep {{bindings}} in text, they are filled in for each ${portal ? "customer's project" : "visitor"}. Keep replies to one to three short sentences in plain words: never ids, field names or JSON, and never say AI.`;
+You are beside this page in the page editor: it is drawn as ${portal ? "customers" : "visitors"} see it. Read it with website_page_read, then change it with website_page_edit_text (wording) and website_page_layout (sections, text, pictures, buttons, tables, forms, styles); website_page_replace only for what they cannot express. Look at it with website_page_view after a visual change. Every change is saved as the page's draft and shows in the editor at once; ${portal ? "customers" : "visitors"} see it only after it is published (the Publish button, or website_page_publish when they ask you to). ui_context.device is the width the editor shows it at: a wish about phones is a "phone" one. Colors and fonts come from the company's branding (var(--fm-primary), var(--fm-text), var(--fm-display-font), var(--fm-body-font)); keep {{bindings}} in text, they are filled in for each ${portal ? "customer's project" : "visitor"}.${portal ? " The portal's look and its built-in pages (schedule, photos, documents, payments: ui_context.portal_tab says when one is open) are changed with portal_look_read and portal_look_save, not with website_page_*." : ""}`
+  };
 }
-
-registerAgenticOpening(WEB_PAGE_EDIT_FLOW_ID, async (ctx, subject, lines) => {
-  const found = await readWebPageForEditing(ctx.orgId, cleanText(asObject(subject).page_id));
-  if (!found) return lines;
-  return [{ content: `This is ${nameOf(found.page)}. Tell me what to change and I'll do it here, or change anything yourself on the page.`, suggested_replies: portalOf(found.site) ? PORTAL_REPLIES : REPLIES, composer_placeholder: PLACEHOLDER }];
-});
-registerAgenticContext(WEB_PAGE_EDIT_FLOW_ID, (ctx, about) => webPageContext(ctx, cleanText(about.page_id)));
-registerAgenticReopen(WEB_PAGE_EDIT_FLOW_ID, async (ctx, { record }) => {
-  const found = await readWebPageForEditing(ctx.orgId, record);
-  return found ? { content: `What would you like to change on ${nameOf(found.page)}?`, suggested_replies: portalOf(found.site) ? PORTAL_REPLIES : REPLIES, composer_placeholder: PLACEHOLDER } : null;
-});
-registerAgenticDone(WEB_PAGE_EDIT_FLOW_ID, () => true);
+export const webPageContext = async (ctx: PlatformAuthContext, pageId: string) => (await webPageRecord(ctx, pageId))?.context || "";
+registerEditorFlow(WEB_PAGE_EDIT_FLOW_ID, "page_id", webPageRecord);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requirePlatformAuth } from "../../platform/auth.js";
 import { userPublicationContext } from "../../platform/publication/context.js";
 import * as presentations from "./presentation-service.js";
+import * as editing from "./presentation-editing.js";
 
 const object = z.record(z.unknown());
 const revision = z.number().int().positive();
@@ -27,6 +28,18 @@ export function registerPresentationRoutes(app: FastifyInstance) {
   app.post("/organizations/:orgId/presentation-modules", async (request, reply) => {
     const body = z.object({ moduleId: z.string().max(200).optional(), definition: object }).strict().parse(request.body);
     return reply.code(201).send({ module: await presentations.publishPresentation(await context(request, true), body.definition, body.moduleId) });
+  });
+  // The presentation editor (presentation-editing.ts): the draft it saves as you type, and publishing it.
+  const editor = async (request: FastifyRequest) => await requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: request.method !== "GET", capability: "documents.templates_studio" });
+  app.get("/organizations/:orgId/presentation-modules/:moduleId/editing", async request => ({ presentation: await editing.requirePresentationEditing(await editor(request), params(request).moduleId!) }));
+  app.put("/organizations/:orgId/presentation-modules/:moduleId/draft", async request => {
+    const body = z.object({ layout: object.optional(), name: z.string().trim().min(1).max(200).optional(), expected_revision: revision.optional() }).strict().parse(request.body);
+    return { presentation: await editing.savePresentationDraft(await editor(request), params(request).moduleId!, body) };
+  });
+  app.delete("/organizations/:orgId/presentation-modules/:moduleId/draft", async request => ({ presentation: await editing.discardPresentationDraft(await editor(request), params(request).moduleId!) }));
+  app.post("/organizations/:orgId/presentation-modules/:moduleId/publish", async request => {
+    const body = z.object({ expected_revision: revision.optional() }).strict().parse(request.body || {});
+    return { presentation: await editing.publishPresentationDraft(await editor(request), params(request).moduleId!, body) };
   });
   app.get("/organizations/:orgId/documents/:documentId/presentation", async request => presentations.documentPresentationOptions(await context(request), params(request).documentId!));
   app.get("/organizations/:orgId/presentations", async request => {

@@ -1,6 +1,7 @@
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { forbidden } from "../../platform/errors.js";
+import { hasRoutes, routedOptions, workflowRule } from "../../documents/workflows/routes.js";
 
 /**
  * Call scripts are workflows (docs/architecture/call-scripts.md): the same versioned records as Templates › Workflows,
@@ -86,12 +87,16 @@ export function pageLines(step: JsonObject): Line[] {
 /** The call flow a call script's published definition plays as (schema 2, kind `call`). Pure. */
 export function compileCallScript(workflow: { id: string; name?: unknown; description?: unknown; version?: number }, definition: JsonObject): JsonObject {
   const used = new Set<string>();
+  // Every page's flow id, and the answer key each `writes` path became, for the routes at the end.
+  const pages = new Map<string, string>(), answers = new Map<string, { key: string; choice: boolean }>();
+  let finished = false;
   const unique = (base: string) => { let candidate = base, n = 2; while (used.has(candidate)) candidate = `${base}_${n++}`.slice(0, 80); used.add(candidate); return candidate; };
   const stepIds = new Set<string>();
   const steps = array(definition.steps).map(object).map((step, index) => {
     let id = flowId(text(step.id), `page_${index + 1}`);
     while (stepIds.has(id)) id = `${id}_${index + 1}`.slice(0, 80);
     stepIds.add(id);
+    pages.set(text(step.id), id);
     let said = 0, asked = 0;
     const blocks = pageLines(step).flatMap((line): JsonObject[] => {
       if ("say" in line) return [{ id: unique(`${id}_say_${++said}`.slice(0, 80)), kind: "say", label: "", text: line.say.slice(0, 4000) }];
@@ -106,16 +111,44 @@ export function compileCallScript(workflow: { id: string; name?: unknown; descri
           ...(text(option.value) ? { value: text(option.value).slice(0, 80) } : {}) })).filter((option) => option.label).slice(0, 60)
         : [];
       if (["select", "multi"].includes(input) && !options.length) return [];
+      // An answer that says where the call goes makes this a choice, the block that routes. Its answer is the option's id.
+      const choice = input === "select" && routedOptions(item).length > 0;
+      if (text(item.writes)) answers.set(text(item.writes), { key, choice });
+      if (choice) return [{ id: key, kind: "choice", key, label: text(item.label).slice(0, 300), required: item.required === true,
+        ...(text(item.description) ? { description: text(item.description).slice(0, 1200) } : {}),
+        options: array(item.options).map(object).filter((option) => text(option.label || option.value)).slice(0, 20).map((option, at) => ({ id: flowId(text(option.value) || text(option.label), `option_${at + 1}`), label: text(option.label || option.value).slice(0, 160),
+          ...(text(option.outcome) ? { outcome: flowId(text(option.outcome), "outcome") } : text(option.to) ? { to: text(option.to) } : {}) })) }];
       return [{ id: key, kind: "ask", key, label: text(item.label).slice(0, 300), input: multiline ? "paragraph" : input, options, required: item.required === true,
         placeholder: text(item.placeholder).slice(0, 200), ...(text(item.description) ? { description: text(item.description).slice(0, 1200) } : {}) }];
     });
-    return { id, title: text(step.title).slice(0, 300), blocks, next: null as string | null };
+    return { id, title: text(step.title).slice(0, 300), blocks, next: null as string | null | JsonObject };
   });
   if (!steps.length) steps.push({ id: "page_1", title: "", blocks: [], next: null });
-  steps.forEach((step, index) => { step.next = steps[index + 1]?.id ?? null; });
+  const stored = array(definition.steps).map(object);
+  const goesTo = (value: unknown, index: number): string | null => value === undefined ? steps[index + 1]?.id ?? null : pages.get(text(value)) ?? null;
+  steps.forEach((step, index) => {
+    const next = stored[index]?.next, branched = object(next);
+    // A rule the condition contract cannot say is left out: the call goes on as it would without it.
+    const branches = array(branched.branches).map(object).flatMap((branch) => {
+      const rule = workflowRule(branch.when), answer = rule && answers.get(rule.path);
+      if (!rule || !answer) return [];
+      const value = answer.choice && typeof rule.value === "string" ? flowId(rule.value, rule.value) : rule.value;
+      return [{ when: { match: "all", rules: [{ field: `answers.${answer.key}`, operator: rule.operator, ...(value === undefined ? {} : { value }) }] }, to: goesTo(branch.to, index) ?? "$finish" }];
+    });
+    step.next = branches.length ? { branches, otherwise: goesTo(branched.otherwise, index) } : goesTo(Array.isArray(branched.branches) ? branched.otherwise : next, index);
+    for (const block of step.blocks) if (block.kind === "choice") for (const option of block.options as JsonObject[]) {
+      if (!option.to) continue;
+      const to = pages.get(text(option.to));
+      // An answer that ends the call without saying how ends it as done.
+      if (to) option.to = to; else { delete option.to; option.outcome = "done"; finished = true; }
+    }
+  });
+  const outcomes = array(definition.outcomes).map(object).filter((outcome) => text(outcome.id)).map((outcome) => ({ ...outcome, id: flowId(text(outcome.id), "outcome"), label: text(outcome.label).slice(0, 120) }) as JsonObject);
+  if (finished && !outcomes.some((outcome) => outcome.id === "done")) outcomes.push({ id: "done", label: "Done", color: "#667085", effects: [] });
+  const start = hasRoutes(definition) ? pages.get(text(definition.start)) : "";
   return {
     schema_version: 2, name: text(workflow.name || definition.name).slice(0, 120) || "Call script", description: text(workflow.description).slice(0, 1000),
-    icon: "fa-phone-volume", color: "#2563eb", kind: "call", audience: "staff", start: steps[0]!.id, steps, outcomes: [], entry: {},
+    icon: "fa-phone-volume", color: "#2563eb", kind: "call", audience: "staff", start: start || steps[0]!.id, steps, outcomes, entry: {},
     metadata: { call_script_workflow: { id: workflow.id, ...(workflow.version ? { version: workflow.version } : {}) } }
   };
 }

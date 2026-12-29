@@ -678,10 +678,9 @@ The tab:
 - **Funnel**: period and grouping, bars and the table, each cell a link to its leads.
 - **Duplicates**: suggested contacts and projects side by side; keep one or dismiss.
 - **Sources**: the tree with rules, and spend.
-- **CRM settings**: three tabs, Forms and Workflows (where it opens), General and
-  Automations. Forms and Workflows is the same surface as Settings › Forms and Workflows
-  (`settings/forms.js`, `FirstMateFormsSettings.mount`); its builder fills the tab
-  (`data-fms-space`). A link to the old Flows tab lands on it. General: setup, lead
+- **CRM settings**: three tabs, Forms (where it opens), General and Automations. Forms is
+  the list Templates › Forms has (`settings/forms.js`, `FirstMateFormsSettings.mount`); its editor
+  fills the window under its tabs (`data-fms-space`). A link to the old Flows tab lands on it. General: setup, lead
   routing and scoring with their custom code, contact
   automations, the funnel steps, cancellation rules. What a section or field does is an
   (i) beside its heading (`infoTip`), not a paragraph under it: hover shows it on a

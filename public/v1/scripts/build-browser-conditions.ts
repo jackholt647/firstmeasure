@@ -1,8 +1,9 @@
 /**
- * Generates the browser copies of two server modules, so pages and the server decide the same way:
+ * Generates the browser copies of three server modules, so pages and the server decide the same way:
  *
  *   work/conditions.ts         -> public/libraries/conditions/conditions.js       (window.FirstMateConditions)
  *   platform/slots/resolve.ts  -> public/libraries/app-runtime/slot-resolve.js   (window.FirstMateSlotResolve)
+ *   flows/decode/form-v1.ts    -> public/libraries/flows/form-as-flow.js         (window.FirstMateFormAsFlow)
  *
  * Run `npx tsx scripts/build-browser-conditions.ts` in public/v1 after changing either source; `--check` exits 1
  * when a generated file is out of date (tests/slots-resolve.test.ts runs the same check).
@@ -30,7 +31,18 @@ export function generatedBrowserFiles(): Record<string, string> {
     .replace(/^import \{ evaluateConditions \} from "\.\.\/\.\.\/work\/conditions\.js";\s*$/m,
       "const evaluateConditions = (conditions, context, options) => root.FirstMateConditions.evaluate(conditions, context, options);");
   if (/^import /m.test(resolve)) throw new Error("platform/slots/resolve.ts may import only the condition contract.");
+  const formAsFlow = transpile("flows/decode/form-v1.ts");
+  if (/^import /m.test(formAsFlow)) throw new Error("flows/decode/form-v1.ts may import nothing: the form editor plays drafts with it.");
   return {
+    "libraries/flows/form-as-flow.js": `${header("flows/decode/form-v1.ts")}
+(function(root){
+  'use strict';
+  if (root.FirstMateFormAsFlow) return;
+${indent(formAsFlow)}
+  /** A form definition as the flow a visitor's browser plays. */
+  root.FirstMateFormAsFlow = Object.freeze({ decode: decodeForm, view: (definition, name) => publicFlowView(decodeForm(definition, { name })) });
+})(typeof window !== 'undefined' ? window : globalThis);
+`,
     "libraries/conditions/conditions.js": `${header("work/conditions.ts")}
 (function(root){
   'use strict';

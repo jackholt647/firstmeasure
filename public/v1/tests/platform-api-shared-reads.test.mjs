@@ -30,7 +30,7 @@ function load({ respond } = {}){
       await new Promise((resolve) => { if (window.hold) gates.push(resolve); else setTimeout(resolve, 2); });
       const made = answer(url, options);
       if (made.fail) throw new TypeError('Failed to fetch');
-      return new Response(made.text ?? JSON.stringify(made.body), { status: made.status, headers: { 'content-type': 'application/json' } });
+      return new Response(made.bytes ?? made.text ?? JSON.stringify(made.body), { status: made.status, headers: { 'content-type': made.type || 'application/json' } });
     }
   });
   return {
@@ -160,6 +160,18 @@ const partsFor = (parts) => (path, options) => {
   const asked = JSON.parse(new URL(path, ORIGIN).searchParams.get('paths'));
   return { status: 200, body: { ok: true, parts: asked.filter((item) => item in parts).map((item) => ({ path: item, type: 'application/json', ...parts[item] })), skipped: [] } };
 };
+
+test('a file read with PlatformAPI.fetch arrives byte for byte, for every caller', async () => {
+  const pdf = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x0a, 0x25, 0x81, 0xff, 0x00, 0xfe, 0xc3]);
+  const { api, sent } = load({ respond: () => ({ status: 200, bytes: pdf, type: 'application/pdf' }) });
+  const path = `${ORIGIN}/v1/documents/organizations/org_1/marketing/pieces/p/pdf?format=trim`;
+  const answers = await Promise.all([api.fetch(path, { credentials: 'include' }), api.fetch(path, { credentials: 'include' })]);
+  for (const answer of answers) {
+    assert.equal(answer.headers.get('content-type'), 'application/pdf');
+    assert.deepEqual([...new Uint8Array(await answer.arrayBuffer())], [...pdf]);
+  }
+  assert.equal(sent('/v1/documents/organizations/org_1/marketing/pieces/p/pdf?format=trim'), 1);
+});
 
 test('a combined read answers the ordinary reads of its paths', async () => {
   const me = '/v1/platform/me', slots = '/v1/platform/organizations/o1/slots', voice = '/v1/comms/organizations/o1/voice/status', flags = '/v1/platform/organizations/o1/app-flags';

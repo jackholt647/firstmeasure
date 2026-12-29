@@ -38,6 +38,20 @@ export const workflowSectionSchema = z.object({
   transition: jsonObject.optional()
 }).passthrough();
 
+/**
+ * Where a page goes (docs/architecture/flows.md, "One editor"). Absent: the page after it, as always; null: the workflow
+ * ends; a page's id; or branches, the first whose `when` (an expression, as everywhere in a workflow) passes. An option
+ * of a choice may say it too: `to` (a page id or "$finish") and, on a call script, `outcome` (how the call ends).
+ */
+export const WORKFLOW_FINISH = "$finish";
+const pageId = z.string().trim().min(1).max(120);
+export const workflowNextSchema = z.union([z.null(), pageId, z.object({
+  branches: z.array(z.object({ when: z.string().trim().max(2000), to: pageId }).strict()).max(20),
+  otherwise: z.union([z.null(), pageId]).optional()
+}).strict()]);
+/** How a call script's call ends (flows/contracts.ts outcomeSchema, which its compiled flow is checked against). */
+const workflowOutcomeSchema = z.object({ id: pageId, label: z.string().trim().max(160).optional(), color: z.string().trim().max(40).optional() }).passthrough();
+
 export const workflowStepSchema = z.object({
   id: z.string().trim().min(1).max(120),
   title: z.string().trim().max(300).optional(),
@@ -46,7 +60,8 @@ export const workflowStepSchema = z.object({
   audience: z.array(workflowAudienceSchema).optional(),
   items: z.array(workflowItemEnvelopeSchema).optional(),
   sections: z.array(workflowSectionSchema).optional(),
-  preview: jsonObject.optional()
+  preview: jsonObject.optional(),
+  next: workflowNextSchema.optional()
 }).passthrough();
 
 export const workflowContractSchema = z.object({
@@ -59,6 +74,28 @@ function contractRootKey(path: string) {
   return rest.split(/[.[]/)[0] || "";
 }
 
+/** Every place a page, an answer or the start may go is a page (or outcome) of this workflow. */
+function checkRoutes(definition: { start?: string | undefined; outcomes?: Array<{ id: string }> | undefined; steps: Array<z.infer<typeof workflowStepSchema>> }, ctx: z.RefinementCtx) {
+  const pages = new Set(definition.steps.map((step) => step.id)), outcomes = new Set((definition.outcomes || []).map((outcome) => outcome.id));
+  const page = (to: unknown, path: Array<string | number>) => {
+    if (typeof to === "string" && to && to !== WORKFLOW_FINISH && !pages.has(to)) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `This goes to "${to}", which is not a page of this workflow.` });
+  };
+  if (definition.start !== undefined && !pages.has(definition.start)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["start"], message: `It starts on "${definition.start}", which is not a page of this workflow.` });
+  definition.steps.forEach((step, s) => {
+    if (step.next && typeof step.next === "object") { step.next.branches.forEach((branch, b) => page(branch.to, ["steps", s, "next", "branches", b, "to"])); page(step.next.otherwise, ["steps", s, "next", "otherwise"]); }
+    else page(step.next, ["steps", s, "next"]);
+    const lists: Array<[unknown[], Array<string | number>]> = [[step.items || [], ["steps", s, "items"]], ...(step.sections || []).map((section, n) => [section.items || [], ["steps", s, "sections", n, "items"]] as [unknown[], Array<string | number>])];
+    for (const [items, path] of lists) items.forEach((item, i) => {
+      const options = (item as { options?: unknown }).options;
+      (Array.isArray(options) ? options : []).forEach((entry, o) => {
+        const option = entry && typeof entry === "object" ? entry as { to?: unknown; outcome?: unknown } : {};
+        page(option.to, [...path, i, "options", o, "to"]);
+        if (typeof option.outcome === "string" && option.outcome && !outcomes.has(option.outcome)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [...path, i, "options", o, "outcome"], message: `This ends with "${option.outcome}", which is not an outcome of this script.` });
+      });
+    });
+  });
+}
+
 export const workflowDefinitionSchema = z.object({
   schema_version: z.number().int().positive().optional(),
   name: z.string().trim().min(1).max(200),
@@ -66,8 +103,12 @@ export const workflowDefinitionSchema = z.object({
   icon: z.string().regex(/^fa-[a-z0-9-]{1,60}$/, "An icon is a Font Awesome name such as fa-file-signature.").optional(),
   contract: workflowContractSchema.optional(),
   steps: z.array(workflowStepSchema).min(1),
+  /** The page it starts on; without one, the first. */
+  start: pageId.optional(),
+  outcomes: z.array(workflowOutcomeSchema).max(40).optional(),
   audiences: jsonObject.optional()
 }).passthrough().superRefine((definition, ctx) => {
+  checkRoutes(definition, ctx);
   const contract = definition.contract || {};
   const declaredParams = Object.keys((contract.params as Record<string, unknown>) || {});
   const declaredOutputs = Object.keys((contract.outputs as Record<string, unknown>) || {});

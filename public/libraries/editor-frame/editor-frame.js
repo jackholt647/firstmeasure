@@ -33,8 +33,8 @@
     retrying: () => [lt('retrying', 'Not saved yet'), lt('retrying_tip', 'No connection. Trying again by itself; your changes are kept here.')],
     error: (s) => [lt('not_saved', 'Not saved'), text(s.text) || lt('not_saved', 'Not saved')],
     conflict: () => [lt('conflict', 'Changed elsewhere'), lt('conflict_tip', 'Someone else changed this at the same time')],
-    draft: (s) => [lt('draft', 'Draft'), s.version ? lt('draft_tip', 'Saved, not published. Version {v} is in use.', { v: s.version }) : lt('draft_new_tip', 'Saved, never published')],
-    published: (s) => [lt('published', 'Published'), s.version ? lt('published_tip', 'Version {v} is in use', { v: s.version }) : lt('published', 'Published')]
+    draft: (s) => [lt('draft', 'Draft'), text(s.text) ? s.text : s.version ? lt('draft_tip', 'Saved, not published. Version {v} is in use.', { v: s.version }) : lt('draft_new_tip', 'Saved, never published')],
+    published: (s) => [lt('published', 'Published'), text(s.text) ? s.text : s.version ? lt('published_tip', 'Version {v} is in use', { v: s.version }) : lt('published', 'Published')]
   };
   function words(state) {
     const s = obj(state), [short, long] = (WORDS[s.id] || WORDS.saved)(s);
@@ -56,7 +56,7 @@
 .efr-name{flex:0 1 auto;width:auto;field-sizing:content;min-width:60px;max-width:100%;box-sizing:border-box;font:inherit;font-size:15px;font-weight:750;line-height:1.25;color:inherit;border:1px solid transparent;border-radius:9px;padding:6px 8px;background:transparent;text-overflow:ellipsis;transition:background .15s,border-color .15s}
 .efr-name:not([readonly]):is(:hover,:focus){border-color:var(--fm-border,#d0d5dd);background:var(--fm-surface,#fff);outline:none}.efr-name[readonly]{cursor:default;outline:none}
 html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data-fm-theme="dark"] .efr-head input.efr-name[readonly]{background-color:transparent!important;border-color:transparent!important}
-.efr-note{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;background:color-mix(in srgb,var(--primary,#1570ef) 12%,transparent);color:var(--primary-readable,#1570ef)}
+.efr-note[hidden]{display:none}.efr-note{flex:none;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;background:color-mix(in srgb,var(--primary,#1570ef) 12%,transparent);color:var(--primary-readable,#1570ef)}
 .efr-state{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;font-weight:650;color:var(--fm-text-3,#667085);white-space:nowrap}
 .efr-chip{appearance:none;border:0;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font:inherit;color:inherit;background:transparent;cursor:default;transition:background .2s,color .2s}
 .efr-chip[hidden]{display:none}.efr-chip:focus-visible,.efr-state button:focus-visible{outline:2px solid var(--primary-readable,#1570ef);outline-offset:1px}
@@ -91,8 +91,12 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 .efr-head.is-compact{min-height:0;gap:2px;flex:1}.efr-head.is-compact .efr-name{min-width:40px;font-size:16px;font-weight:700;padding:4px 6px}
 .efr-head.is-compact :is(.efr-icon,.efr-word){display:none}.efr-head.is-compact .efr-chip{cursor:pointer;font-size:12px;font-weight:750;background:var(--fm-surface-3,#f2f4f7)}
 .efr-head.is-compact [data-state=draft] .efr-chip{background:color-mix(in srgb,#f79009 18%,transparent);color:color-mix(in srgb,#b54708 80%,var(--fm-text,#101828))}.efr-head.is-compact [data-state=published] .efr-chip{background:color-mix(in srgb,#12b76a 18%,transparent);color:color-mix(in srgb,#067647 80%,var(--fm-text,#101828))}.efr-head.is-compact .efr-dot{display:none}.efr-head.is-compact .efr-v{display:inline}.efr-v{display:none}
+.efr-head.is-compact .efr-note i{display:none}
+.efr-head.is-compact [data-efr-settle]{display:none}
+/* A narrow phone: a save that is well is its dot, so the name has the room. */
+@media (max-width:480px){.efr-head.is-compact .efr-state:is([data-state=saved],[data-state=saving],[data-state=unsaved]) .efr-chip{background:transparent;font-size:0;padding:0 7px;gap:0}.efr-head.is-compact .efr-state:is([data-state=saved],[data-state=saving],[data-state=unsaved]) .efr-dot{display:block}}
 .efr-title{flex:1;min-width:0;display:flex}.efr-titled>:not(.efr-title){display:none!important}
-.efr-pop{position:fixed;z-index:2147483000;box-sizing:border-box;min-width:180px;max-width:min(300px,calc(100vw - 24px));padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(16,24,40,.18);font-size:13px;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:var(--efr-origin,top right);transition:opacity .16s ease,transform .2s ${EASE};pointer-events:none}
+.efr-pop{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;position:fixed;z-index:2147483320;box-sizing:border-box;min-width:180px;max-width:min(300px,calc(100vw - 24px));padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:14px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 12px 32px rgba(16,24,40,.18);font-size:13px;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:var(--efr-origin,top right);transition:opacity .16s ease,transform .2s ${EASE};pointer-events:none}
 .efr-pop.is-open{opacity:1;transform:none;pointer-events:auto}
 .efr-pop button{appearance:none;width:100%;box-sizing:border-box;min-height:36px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left;display:flex;align-items:center;gap:10px;cursor:pointer}
 .efr-pop button:hover:not([disabled]){background:var(--fm-hover,#f2f4f7)}.efr-pop button[disabled]{opacity:.45;cursor:default}.efr-pop button.is-danger{color:var(--fm-danger,#d92d20)}
@@ -144,7 +148,8 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       const at = anchor.getBoundingClientRect(), up = at.bottom + pop.offsetHeight + 12 > root.innerHeight && at.top > pop.offsetHeight + 12;
       const left = Math.max(12, Math.min(isText ? at.left : at.right - pop.offsetWidth, root.innerWidth - pop.offsetWidth - 12));
       pop.style.left = `${Math.round(left)}px`;
-      pop.style.top = `${Math.round(up ? at.top - pop.offsetHeight - 6 : at.bottom + 6)}px`;
+      // A long list stays on the screen and scrolls in itself.
+      pop.style.top = `${Math.round(Math.max(12, Math.min(up ? at.top - pop.offsetHeight - 6 : at.bottom + 6, root.innerHeight - pop.offsetHeight - 12)))}px`;
       pop.style.setProperty('--efr-origin', `${up ? 'bottom' : 'top'} ${isText ? 'left' : 'right'}`);
     };
     place();
@@ -188,17 +193,17 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
   function head(options = {}) {
     styles();
     const source = options.source || {}, actions = () => (options.actions?.() || []).filter((action) => action && !action.hidden);
-    const icon = known.get(options.kind)?.icon || options.icon;
+    const icon = known.get(options.kind)?.icon || options.icon, note = () => obj(typeof options.note === 'function' ? options.note() : options.note);
     const wrap = doc.createElement('div'), trail = doc.createElement('div');
     let compact = false, off = () => {}, watch = null, wasConflict = false, destroyed = false, drawnActions = '';
     wrap.className = 'efr-wrap';
     trail.className = 'efr-actions';
     wrap.innerHTML = `<div class="efr-head"><span class="efr-start"></span>${icon ? `<i class="fas ${esc(icon)} efr-icon" aria-hidden="true"></i>` : ''}
       <input class="efr-name" spellcheck="false" maxlength="160" data-editor-name aria-label="${esc(options.nameLabel || lt('name', 'Name'))}">
-      ${options.note ? `<span class="efr-note" title="${esc(options.note.tip || options.note.label)}"><i class="fas ${esc(options.note.icon || 'fa-file')}" aria-hidden="true"></i><span>${esc(options.note.label)}</span></span>` : ''}
+      ${options.note ? '<span class="efr-note"><i aria-hidden="true"></i><span></span></span>' : ''}
       <span class="efr-state" data-editor-state role="status"><button type="button" class="efr-chip" hidden><i class="efr-dot"></i><span class="efr-word"></span><span class="efr-v"></span></button><span data-efr-settle></span></span></div>`;
     const line = wrap.firstElementChild, name = wrap.querySelector('.efr-name'), stateEl = wrap.querySelector('.efr-state');
-    const chip = wrap.querySelector('.efr-chip'), settle = wrap.querySelector('[data-efr-settle]');
+    const chip = wrap.querySelector('.efr-chip'), settle = wrap.querySelector('[data-efr-settle]'), noteEl = wrap.querySelector('.efr-note');
     if (options.start) wrap.querySelector('.efr-start').append(options.start);
     name.readOnly = typeof source.rename !== 'function';
 
@@ -208,6 +213,13 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       if (doc.activeElement !== name) name.value = text(source.name) || (now.id === 'loading' ? '' : options.untitled || lt('untitled', 'Untitled'));
       name.title = name.value;
       if (stateEl.dataset.state !== now.id) stateEl.dataset.state = now.id;
+      if (noteEl) {
+        const { label, tip, icon: mark } = note();
+        noteEl.hidden = !text(label);
+        noteEl.title = tip || label || '';
+        noteEl.firstElementChild.className = `fas ${mark || 'fa-file'}`;
+        noteEl.lastElementChild.textContent = label || '';
+      }
       chip.hidden = !now.short;
       chip.title = now.long;
       chip.setAttribute('aria-label', now.long);
@@ -243,7 +255,12 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
         button.lastElementChild.textContent = action.label;
       });
     }
-    chip.addEventListener('click', () => { if (compact || chip.offsetWidth < 40) menu(chip, words(source.state?.()).long); });
+    chip.addEventListener('click', () => {
+      // A phone's row has no room for the two answers beside the name: they are the word's own menu.
+      const asks = [...settle.querySelectorAll('[data-efr]')];
+      if (compact && asks.length) menu(chip, asks.map((button) => ({ label: button.textContent, run: () => button.click() })));
+      else if (compact || chip.offsetWidth < 40) menu(chip, words(source.state?.()).long);
+    });
     settle.addEventListener('click', (event) => {
       const what = event.target.closest('[data-efr]')?.dataset.efr;
       if (what === 'retry') void source.retry(); else if (what) void source.settle(what === 'mine');
@@ -256,10 +273,11 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       catch (error) { name.value = text(source.name); toast(text(error?.message) || lt('rename_failed', 'Could not rename it.'), false); }
       draw();
     });
-    /** The menu every editor has: the same buttons by name, then the host's own. */
+    /** The menu every editor has: the host's own, then the buttons that show no name at this width. */
+    const named = (id) => !!trail.querySelector(`[data-editor-action="${id}"]>span`)?.offsetWidth;
     const menuItems = () => {
       const own = (options.menu?.() || []).map((item) => item === '-' ? '-' : { ...item, onClick: item.onClick || item.run });
-      return [...own, ...actions().map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }))];
+      return [...own, ...actions().filter((action) => !named(action.id)).map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }))];
     };
     function watchHeight(bar) {
       if (!options.onHead || !root.ResizeObserver) return;
@@ -492,7 +510,8 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
           ...(options.thread ? { thread: options.thread } : {}), ...(options.title ? { title: options.title } : {}),
           style: { chat_side: 'left', chat_width: Number(about.chat_width || options.chatWidth) || 26 },
           back: { label: options.back?.label || lt('back', 'Back'), run: back },
-          widgets: { [view.id]: {
+          // `widgets`: others the flow may show, each a widget of its own ({ mount }).
+          widgets: { ...obj(options.widgets), [view.id]: {
             label: () => typeof view.label === 'function' ? view.label() : view.label || '',
             layout: view.layout || 'padded', phone: 'pane',
             mount(el) {
@@ -506,6 +525,8 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
           onReply: () => options.onReply?.(),
           onClose: () => { if (!closed) back(); }
         });
+        // A narrow place in a wide window (a widget, a split view): the page first, the agent one press away.
+        if (!isPhone() && host.clientWidth && host.clientWidth < 760) flow.setChatHidden(true);
         releaseDock = root.PlatformAssistant?.dock?.host?.(flow.element, { tray: true, isOpen: () => !flow.chatHidden, toggle: () => flow.setChatHidden(!flow.chatHidden) }) || null;
         if (text(options.brief)) Promise.resolve(options.ready).then(() => { if (!closed) flow.say(text(options.brief)); }, () => {});
         return handle;

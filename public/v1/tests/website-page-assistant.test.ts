@@ -54,11 +54,41 @@ test("the assistant reads a website page, changes its draft and publishes it; th
     const added = await run("website_page_layout", { changes: [{ op: "insert_text", inside: read.root_id, text: "Call us today" }] });
     assert.equal(added.ok, true, JSON.stringify(added));
     assert.equal(added.new_ids.length, 1);
+    const drawn = (await run("website_page_read", {})).sections as any[], own = drawn.find((section) => JSON.stringify(section).includes(added.new_ids[0]));
+    assert.ok(own.type === "frame" && own.id !== added.new_ids[0], "what is put straight on the page gets a section with room around it");
     const paged = await run("website_page_layout", { changes: [{ op: "add_page" }] });
     assert.match(JSON.stringify(paged.errors), /sections/, "paged-document changes are refused on a web page");
 
     const published = await run("website_page_publish", {});
     assert.equal(published.version, startVersion + 1);
+
+    // The portal's look: the same record the editor's tray saves, live at once, one setting never clearing another.
+    const { portalLookTools } = await import("../websites/portal-assistant.js");
+    await websites.ensureDefaultWebsites(ctx.orgId, ctx);
+    const portalId = String((await storage.listSites(ctx.orgId)).find((entry: any) => entry.site_kind === "customer_portal")!.id);
+    const portalRun = async (name: string, input: Record<string, unknown>): Promise<any> => {
+      const agentRun: any = { ctx, orgId: ctx.orgId, renders: [], pending_renders: [], changeLog: [], settings: {}, scratch: { threadSubjectId: subject } };
+      const result = await (portalLookTools.find((tool) => tool.name === name) as any).execute(agentRun, input);
+      return { ...result, renders: agentRun.renders };
+    };
+    assert.deepEqual((await portalRun("portal_look_read", {})).style, { corners: "soft", background: "grey", bar: "line", tabs: "underline" });
+    const styled = await portalRun("portal_look_save", { style: { corners: "round" }, customers_can: { reschedule_visits: true } });
+    assert.equal(styled.ok, true, JSON.stringify(styled));
+    assert.ok(styled.renders.some((render: any) => render.widget === "page"), "the open editor draws the portal again");
+    const again = await portalRun("portal_look_save", { style: { bar: "brand" }, customers_can: { add_photos: true } });
+    assert.deepEqual(again.style, { corners: "round", background: "grey", bar: "brand", tabs: "underline" });
+    assert.equal(again.customers_can.reschedule_visits, true, "what was set before stays");
+    assert.equal(again.customers_can.add_photos, true);
+    assert.equal((await storage.readSite(ctx.orgId, portalId) as any).settings.portal_defaults.scheduling.enabled, true, "rescheduling turns scheduling on with it");
+    assert.match(JSON.stringify(await portalRun("portal_look_save", { style: { corners: "pointy" } })), /soft, square, round/);
+
+    // The website's own settings, as in Site settings: what is not named stays.
+    const named = await portalRun("website_site_settings", { search_title: "Roofs that last", live_chat: true });
+    assert.equal(named.ok, true, JSON.stringify(named));
+    const described = await portalRun("website_site_settings", { search_description: "Family roofers since 1998." });
+    assert.deepEqual([described.search_title, described.search_description, described.live_chat, described.name], ["Roofs that last", "Family roofers since 1998.", true, named.name]);
+    assert.match(JSON.stringify(await portalRun("website_site_settings", { name: "" })), /needs a name/);
+    assert.equal((await portalRun("website_site_settings", { site: "nowhere" })).ok === true, false);
 
     // The workspace's conversation: one per page, for those who may change websites.
     const { agenticSubject, agenticAbout } = await import("../flows/agentic.js");

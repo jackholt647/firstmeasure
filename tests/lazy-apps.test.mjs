@@ -31,10 +31,11 @@ test('every registered app declares its files, and each declared file exists', (
   }
   // A waiting file is on nobody's page until an app asks: each one is reached from an app's declared files.
   const document = plan(survey()).document;
-  const reached = new Set(closure(apps.flatMap((app) => app.files), document));
+  // ... or from a file code asks for by what it provides (FirstMateEmbeddableApps.need), with the files that one requires.
+  const reached = new Set(closure([...apps.flatMap((app) => app.files), ...Object.values(document.provides)], document));
   for (const file of stored.lazy) {
     assert.ok(tagged.has(file), `${file} keeps its tag in index.php, which says where it runs`);
-    assert.ok(reached.has(file) || Object.values(document.provides).includes(file), `${file} is loaded by some app`);
+    assert.ok(reached.has(file), `${file} is loaded by some app`);
   }
 });
 

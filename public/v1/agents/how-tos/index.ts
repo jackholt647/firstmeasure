@@ -30,6 +30,9 @@ import { giveMoneyBack } from "./entries/give_money_back.js";
 import { moneyQuestions } from "./entries/money_questions.js";
 import { approveTimeSheets } from "./entries/approve_time_sheets.js";
 import { recordPaymentAlreadyMade } from "./entries/record_payment_already_made.js";
+import { chartOrTableOnAPage } from "./entries/chart_or_table_on_a_page.js";
+import { themeFromAPhoto } from "./entries/theme_from_a_photo.js";
+import { formThatBranches } from "./entries/form_that_branches.js";
 import { changeSomeonesPay } from "./entries/change_someones_pay.js";
 import { workUnansweredMessages } from "./entries/work_unanswered_messages.js";
 import { workCallList } from "./entries/work_call_list.js";
@@ -65,6 +68,9 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   payBills,
   giveMoneyBack,
   moneyQuestions,
+  chartOrTableOnAPage,
+  themeFromAPhoto,
+  formThatBranches,
   workUnansweredMessages,
   workCallList
 ];

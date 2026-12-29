@@ -202,8 +202,9 @@ function invoiceFigures(params: JsonObject, account: JsonObject) {
   // One payment, several (their ids with commas between, from Financials' invoice form) or everything open but what is held back.
   const chosen = new Set(bill.split(",").map(cleanText));
   const billed = bill === "balance" ? schedule.filter((row) => cents(row.balance_cents) > 0 && row.retained !== true) : schedule.filter((row) => chosen.has(cleanText(row.id)));
+  // source_path: a charge on the page is the document's own line, typed over where it shows (documents/inputs.ts).
   const charges = asArray(params.line_items).map(asObject)
-    .map((line) => ({ label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
+    .map((line, index) => ({ source_path: `params.line_items.${index}`, label: cleanText(line.display_name || line.name || line.description) || "Charge", detail: cleanText(line.name || line.display_name) ? cleanText(line.description) : "", amount_cents: lineAmountCents(line) }))
     .filter((line) => line.amount_cents > 0);
   const chargesCents = charges.reduce((total, line) => total + line.amount_cents, 0);
   // An invoice rendered for the Money app arrives with its amount already settled there. An amount this derived itself

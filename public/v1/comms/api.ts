@@ -15,6 +15,7 @@ import { assertCanReadConversation, assertCanReply, readableChannels } from "./c
 import { readMediaFile } from "../platform/storage.js";
 import { PlatformError, forbidden } from "../platform/errors.js";
 import { validSmsImageToken, validateSmsImage } from "./sms-images.js";
+import { emailImageUrl, readEmailImage } from "./email-images.js";
 import {
   dispatchAutoReplyDraft,
   dismissAutoReplyDraft,
@@ -198,6 +199,21 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     reply.header("Content-Type", file.contentType);
     reply.header("Content-Length", String(file.bytes.length));
     reply.header("Cache-Control", "private, max-age=3600");
+    return reply.send(file.bytes);
+  });
+
+  // A picture in an email the company writes (email-images.ts): its address for the writer, and the picture for the reader.
+  app.post("/organizations/:orgId/email-images", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const auth = await requirePlatformAuth(request, { orgId, permission: SEND_PERMISSION });
+    return { ok: true, url: await emailImageUrl(orgId, cleanText(asObject(request.body).media_id), auth.userId) };
+  });
+  app.get("/public/email-images/:orgId/:mediaId/:token", async (request, reply) => {
+    const file = await readEmailImage(getParam(request.params, "orgId"), getParam(request.params, "mediaId"), getParam(request.params, "token"));
+    reply.header("Content-Type", file.contentType);
+    reply.header("Content-Length", String(file.bytes.length));
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Cache-Control", "public, max-age=31536000, immutable");
     return reply.send(file.bytes);
   });
 

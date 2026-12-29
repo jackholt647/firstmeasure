@@ -38,13 +38,20 @@ export function parseFlow(value: unknown): FlowDefinition {
 function summary(head: { id: string; latest_version: number; published_version: number; archived: boolean; updated_at: string }, version: FlowVersion | null) {
   const definition = object(version?.definition);
   return { id: head.id, name: text(version?.name), kind: text(version?.kind) || "workflow", icon: text(definition.icon), color: text(definition.color), description: text(definition.description),
-    latest_version: head.latest_version, published_version: head.published_version, archived: head.archived, updated_at: head.updated_at, entry: object(definition.entry) };
+    latest_version: head.latest_version, published_version: head.published_version, archived: head.archived, updated_at: head.updated_at, entry: object(definition.entry),
+    // A published call script is a workflow; its flow is only what calls play (comms/calls/script-workflows.ts).
+    compiled_from: text(object(object(definition.metadata).call_script_workflow).id) ? "call_script" : "" };
 }
 
-export async function listFlows(auth: PlatformAuthContext, options: { includeArchived?: boolean } = {}) {
+/**
+ * The organization's flows. `kinds` lists some kinds alone; `compiled: false` leaves out the flows a published call
+ * script made (they are changed by changing the script, so a list of things to edit must not show both).
+ */
+export async function listFlows(auth: PlatformAuthContext, options: { includeArchived?: boolean | undefined; kinds?: string[] | undefined; compiled?: boolean | undefined } = {}) {
   const heads = (await listHeads(auth.orgId)).filter((head) => options.includeArchived || !head.archived);
   const versions = await Promise.all(heads.map((head) => readVersion(auth.orgId, head.id, head.latest_version)));
-  return heads.map((head, index) => summary(head, versions[index] || null));
+  return heads.map((head, index) => summary(head, versions[index] || null))
+    .filter((flow) => (!options.kinds?.length || options.kinds.includes(flow.kind)) && (options.compiled !== false || !flow.compiled_from));
 }
 
 /**

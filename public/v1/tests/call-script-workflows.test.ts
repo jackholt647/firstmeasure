@@ -156,32 +156,42 @@ test("the call script agent names a new script and writes its pages as a draft, 
   const run = (subject: string) => ({ ctx, orgId, subjectId: subject, scratch: { threadSubjectId: subject }, settings: {}, changeLog: [], renders: [], actions: [] }) as any;
   const inWorkspace = run(`${agent.CALL_SCRIPT_EDIT_SUBJECT}${id}`), elsewhere = run("thread_dock");
   const tool = (name: string) => agent.callScriptTools.find((entry) => entry.name === name)!;
-  assert.notEqual(tool("call_script_write").gate!(elsewhere), true, "only in the script's workspace");
+  assert.match(JSON.stringify(await tool("call_script_read").execute(elsewhere, {})), /Say which call script/, "anywhere else it is told which script");
+  assert.notEqual(tool("call_script_write").gate!({ ...elsewhere, settings: { allow_actions: false } }), true);
   assert.equal(tool("call_script_write").gate!(inWorkspace), true);
 
   assert.deepEqual(await tool("call_script_rename").execute(inWorkspace, { name: "New lead first call" }), { ok: true, name: "New lead first call" });
   const named = await store.readDocumentWorkflow(orgId, id) as Json;
   assert.deepEqual([named.name, named.metadata.untitled], ["New lead first call", false]);
   const opening = await agenticOpeningLines(ctx, "call_script_edit", { call_script_id: id } as any, asked) as Json[];
-  assert.match(String(opening[0]!.content), /What should New lead first call do on the call\?/, "named and empty: it asks what the script should do");
+  assert.match(String(opening[0]!.content), /New lead first call/, "a named one says which it is");
 
   const refused = await tool("call_script_write").execute(inWorkspace, { pages: JSON.stringify([{ title: "Hi", lines: [{ ask: "When?", answer: "select", options: ["Now"] }] }]) }) as Json;
   assert.equal(refused.ok, false, "a choice needs two options");
   const written = await tool("call_script_write").execute(inWorkspace, { pages: JSON.stringify([{ title: "Greeting", lines: [
     { say: "Hi, this is Sam from Acme Roofing." }, { ask: "What can we help you with?", answer: "paragraph", required: true },
-    { ask: "Best time for a visit?", answer: "select", options: ["Morning", "Afternoon"] }] }]), change_note: "Wrote the first call." }) as Json;
+    { ask: "Best time for a visit?", answer: "select", options: ["Morning", "Afternoon"] }] }]), summary: "Wrote the first call" }) as Json;
   assert.deepEqual([written.ok, written.pages, written.lines], [true, 1, 3]);
 
   const draft = (await store.readDocumentWorkflow(orgId, id) as Json).draft;
-  const lines = draft.pages[0].lines;
-  assert.deepEqual(lines[0], { say: "Hi, this is Sam from Acme Roofing." });
-  assert.deepEqual([lines[1].item.kind, lines[1].item.presentation, lines[1].item.writes, lines[1].item.required], ["text", { multiline: true }, "params.what_can_we_help_you_with", true]);
-  assert.deepEqual(lines[2].item.options, [{ value: "morning", label: "Morning" }, { value: "afternoon", label: "Afternoon" }]);
+  // Kept as the pages the editor draws: the words and the questions on each page's design.
+  const items = draft.definition.steps[0].sections[0].items;
+  assert.deepEqual([items[0].kind, items[0].presentation?.multiline, items[0].writes, items[0].required], ["text", true, "params.what_can_we_help_you_with", true]);
+  assert.deepEqual(items[1].options.map(({ value, label }: Json) => ({ value, label })), [{ value: "morning", label: "Morning" }, { value: "afternoon", label: "Afternoon" }]);
   assert.equal(Number((await store.readDocumentWorkflow(orgId, id) as Json).current_version), 1, "nothing is published by the agent");
 
   const read = await tool("call_script_read").execute(inWorkspace, {}) as Json;
-  assert.deepEqual([read.name, read.unpublished_changes, read.pages[0].lines[1]], ["New lead first call", true, { ask: "What can we help you with?", answer: "paragraph", required: true }]);
+  const { id: lineId, ...second } = read.pages[0].lines[1];
+  assert.equal(read.pages[0].lines[0].say, "Hi, this is Sam from Acme Roofing.");
+  assert.deepEqual([read.name, read.unpublished_changes, second], ["New lead first call", true, { ask: "What can we help you with?", answer: "paragraph", required: true }]);
   assert.match(await agent.callScriptContext(ctx, id), /"New lead first call".*with changes not published yet/s);
+
+  // One answer changes and ends the call its own way; nothing else is touched (GP-758).
+  const changed = await tool("call_script_change").execute(inWorkspace, { changes: [{ op: "set", id: lineId, values: { ask: "What happened to the roof?" } }, { op: "route", id: read.pages[0].lines[2].id, option: "Afternoon", outcome: "Booked" }], summary: "Asks what happened to the roof" }) as Json;
+  assert.equal(changed.ok, true, JSON.stringify(changed));
+  const after = await tool("call_script_read").execute(inWorkspace, {}) as Json;
+  assert.deepEqual(after.pages[0].lines.map((line: Json) => line.say || line.ask), ["Hi, this is Sam from Acme Roofing.", "What happened to the roof?", "Best time for a visit?"]);
+  assert.deepEqual([after.outcomes, after.pages[0].goes[1].to], [["Booked"], 'ends as "Booked"']);
 });
 
 test("the documents gate knows a call script list or catalog request by its full route url (GP-705)", async () => {

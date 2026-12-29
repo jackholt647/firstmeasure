@@ -18,6 +18,7 @@ import { registerFeedbackSetupPublication } from '../../feedback/setup.js';
 import { registerDocumentSetupPublication } from '../../documents/setup.js';
 import { registerDocumentThemesPublication } from '../../documents/theme-publication.js';
 import { registerDocumentTemplatesPublication } from '../../documents/template-publication.js';
+import { registerStudioRecordsPublication } from '../../documents/studio-records-publication.js';
 import { registerSetupStepPublication } from '../../guided-experiences/publication.js';
 import { registerSandboxSetupActions } from '../../signup-sandbox/setup-actions.js';
 import { registerSocialPosts } from '../../social/publication.js';
@@ -158,6 +159,7 @@ export function initializePublication() {
   registerDocumentSetupPublication();
   registerDocumentThemesPublication();
   registerDocumentTemplatesPublication();
+  registerStudioRecordsPublication();
   registerSetupStepPublication();
   registerSandboxSetupActions();
   // Every action that sends, charges or publishes outside FirstMate is classified for connected agents

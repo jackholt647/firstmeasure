@@ -81,12 +81,9 @@ import {
   readDocumentTemplateVersion,
   readDocumentTheme,
   readDocumentThemeVersion,
-  archiveDocumentWorkflow,
   createDocumentWorkflow,
   listDocumentWorkflowVersions,
   listDocumentWorkflows,
-  patchDocumentWorkflow,
-  publishDocumentWorkflow,
   readDocumentWorkflow,
   readDocumentWorkflowVersion,
   ensureDefaultDocumentFolders,
@@ -125,6 +122,7 @@ import {
   recordPublicDocumentView,
   resolveDocumentInstance,
   editDocumentAsSent,
+  templateDefinitionFor,
   sendDocument,
   documentSendPreview,
   updateDocumentWorkflowState,
@@ -587,6 +585,16 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
       ...(purpose === "call_script" ? { can_edit: await (await callScripts()).canEditCallScripts(departmentCtx) } : {}) };
   });
 
+  // Templates › Workflows: document workflows, call scripts and staff workflows together, each with its kind.
+  app.get("/organizations/:orgId/workflows/library", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects", allowScopedPermission: true });
+    await ensureDefaultDocumentAssets(orgId);
+    const query = asObject(request.query);
+    const { workflowLibrary } = await import("./workflows/library.js");
+    return { ok: true, workflows: await workflowLibrary(ctx, { archived: cleanText(query.archived) === "1", departmentId: cleanText(query.department_id) }) };
+  });
+
   app.post("/organizations/:orgId/workflows", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const body = createWorkflowSchema.parse(request.body ?? {});
@@ -610,21 +618,17 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
 
   app.patch("/organizations/:orgId/workflows/:workflowId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const { current, ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
+    const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const body = patchWorkflowSchema.parse(request.body ?? {});
-    const workflow = await patchDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
-    // A call script restored from the archive is offered in calls again; one archived here is no longer.
-    const was = cleanText(current.status) === "archived", is = cleanText(workflow.status) === "archived";
-    if (was !== is) await (await callScripts()).archiveCallScriptFlow(ctx, workflow, is);
-    if (Object.prototype.hasOwnProperty.call(body, "name") && cleanText(current.name) !== cleanText(workflow.name)) await (await callScripts()).publishCallScriptFlow(ctx, workflow);
+    // A call script renamed, archived or restored: its call flow follows.
+    const workflow = await (await import("./workflows/publish.js")).patchWorkflow(ctx, getParam(request.params, "workflowId"), body);
     return { ok: true, workflow };
   });
 
   app.delete("/organizations/:orgId/workflows/:workflowId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
-    const workflow = await archiveDocumentWorkflow(orgId, getParam(request.params, "workflowId"), ctx);
-    await (await callScripts()).archiveCallScriptFlow(ctx, workflow, true);
+    const workflow = await (await import("./workflows/publish.js")).patchWorkflow(ctx, getParam(request.params, "workflowId"), { status: "archived" });
     return { ok: true, workflow };
   });
 
@@ -652,10 +656,7 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     const { ctx } = await existingWorkflowAuthor(request, orgId, getParam(request.params, "workflowId"));
     const body = publishWorkflowSchema.parse(request.body ?? {});
-    let workflow = await publishDocumentWorkflow(orgId, getParam(request.params, "workflowId"), body, ctx);
-    // What was being edited is now the published version (GP-706: a call script's draft).
-    if (asObject(workflow).draft) workflow = await patchDocumentWorkflow(orgId, getParam(request.params, "workflowId"), { draft: null }, ctx);
-    await (await callScripts()).publishCallScriptFlow(ctx, workflow);
+    const workflow = await (await import("./workflows/publish.js")).publishWorkflow(ctx, getParam(request.params, "workflowId"), body);
     reply.code(201);
     return { ok: true, workflow };
   });
@@ -984,6 +985,8 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
     });
     return {
       ok: true,
+      // An editor lays the document's own changes over it: a draft follows its template's newest version (templateDefinitionFor).
+      ...(body.trace === true ? { template_definition: await templateDefinitionFor(orgId, document) } : {}),
       resolved_definition: resolved.resolved_definition,
       widget_data: resolved.widget_data,
       widget_problems: asObject((resolved as JsonObject).widget_problems),
@@ -1008,8 +1011,12 @@ export const registerDocumentsApi: FastifyPluginAsync = async (app) => {
       document,
       resolved_definition: resolved.resolved_definition,
       widget_data: resolved.widget_data,
+      widget_problems: asObject((resolved as JsonObject).widget_problems),
+      sources: resolved.sources,
       theme: resolved.theme,
-      theme_vars: resolved.theme_vars
+      theme_vars: resolved.theme_vars,
+      // As /resolve gives it: an editor shows the values it was worked out with.
+      scope: resolved.scope
     };
   });
 

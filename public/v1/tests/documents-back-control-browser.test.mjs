@@ -151,10 +151,9 @@ test('every surface the back control counts says when it opens and closes',()=>{
   const preview=between('    async function openPreview(','    async function openFullEditor(');
   assert.equal((preview.match(/syncBack\(\)/g)||[]).length,2,'Preview: open and close');
   // "Edit manually" is the full editor (GP-169), counted by docBackDepth.
-  assert.match(between('    async function openFullEditor(','\n    }'),/setDocView\('editor'\)/);
   assert.match(source,/id: 'edit_manually'[^\n]*run: \(\) => openFullEditor\(\)/);
   assert.doesNotMatch(source,/FMDocSentEditor|sentEditor/,'the separate as-sent editor is retired');
-  assert.match(between('    function updateModeToggle(){','    }'),/syncBack\(\)/,'view and workflow changes');
+  assert.match(between('    function drawDocView(){','\n    }'),/syncBack\(\)/,'view and workflow changes');
   assert.match(source,/onStepState: \(stepState\) => \{[^\n]*syncBack\(\);/,'step changes');
   assert.match(between('    function closeDocScreen(){','\n    }'),/syncBack\(\)/);
   assert.match(source,/modalWatchers\.delete\(syncBack\);\s*backHistory\?\.release\(\);/,'destroy takes the entries off');

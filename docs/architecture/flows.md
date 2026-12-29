@@ -975,26 +975,20 @@ opens) an agentic flow is one chat, never two sides to switch between:
 - The agent is told the layout (`layout: phone` in the navigation metadata) and never says where a widget is on the
   screen; fixed copy says "from the list", "in the measurements", never "on the right".
 
-**The agentic document viewer** (GP-577, Jack 2026-12-07). A document opened from the Docs tab to look at (not onto its
-steps, and not Generate Proposal's Edit manually) is the agentic flow `flow_template/document_view` on a desktop: the
-conversation about it on the left, on when it opens, and the whole document screen (its top bar, the viewer or the
-editor, History, Send) on the right as the host widget `preview` (`documents/project.js` `attachAgenticViewer`). The
-screen draws at once and moves into the widget when the player is ready (opener options `open: 'preview'`, shown at once
-whatever the opening asks, and `header: false`, the screen's top bar is the header; `setChatHidden` turns the
-conversation off and on). The screen's Agent button and the project window's (registered with
-`PlatformAssistant.dock.host`, found by `project-trays.js` with `dock.hostIn`) turn it off and on, so the window's agent
-never docks over the document. `documents/viewer-flow.ts` gives the agent the document every turn and its opening line
-and answers by kind and status; the shared document tools edit it. A viewer is registered with
-`registerAgenticDocumentViewer`: it is never remembered on a draft as its flow. Viewing a document holds the project
-window's details tray like a document flow (`syncDetailsTrayHold`). Run `tests/document-viewer-flow.test.ts`.
+**A project's document** (GP-577, GP-751). A document of a project is the agentic flow
+`flow_template/document_view`: the conversation about it on the left, and the document (its steps, its editor or its
+locked view) on the right as the host widget `preview`, opened with `EF.workspace` like every visual editor
+([one document](visual-editors.md#one-document)). The conversation is closed on the steps, which need the width, and
+the top bar's Agent button opens it. A phone's steps, and a document inside another host's frame, have none.
+`documents/viewer-flow.ts` gives the agent the document every turn and its opening line and answers by kind and
+status; the shared document tools edit it, and the page reads the document again when it answers. The flow is never
+remembered on a draft as its own. Run `tests/document-viewer-flow.test.ts`.
 
-**The form builder** (GP-584, Jack 2026-12-07). A website form opened from Settings › Forms is the agentic flow
-`flow_template/form_build` about it (`subject: "form"`, opener subject `{ form_id }`; the route checks
-`manage_company_settings` and that the form is the organization's), full screen over the Settings app
-(`FirstMateSettingsFullScreen`) with `header: false` and the builder's own bar (back, name, widget tabs, Agent, Publish).
-Its widgets are host widgets drawn by `apps/settings/forms.js` (preview; build, style, pricing and settings beside the
-preview; submissions); `forms/form-flow.ts` registers its context, opening and reopen line. See
-[forms](forms.md), "Authoring".
+**The form editor** (GP-584, GP-754). A website form is opened beside the agentic flow `flow_template/form_build`
+(`subject: "form"`, opener subject `{ form_id }`; the route checks `manage_company_settings` and that the form is the
+organization's), in the visual editors' frame. Its one widget, `preview`, is the form, edited where it stands
+(`apps/settings/form-editor.js`); `set.place` on `agentic_flow_show` goes to a part of it. `forms/form-flow.ts`
+registers its context. See [forms](forms.md), "The form editor".
 
 **Dev mode** (GP-319). The dev console's **Agentic flows** section ([dev console](dev-console.md),
 `dev-console/sections/agentic-flows.js`) lists the flow open on the page first, then the organization's agentic flows
@@ -1320,8 +1314,8 @@ boundary stays true, word for word:
 - Keys, routes, rate limits, the honeypot, the retry identity, booking, measurement signing and
   the confirmation email are unchanged. Staff entry plays the same flow in the `modal` style over
   the staff routes (`settings.staff`).
-- The forms builder (Templates › Forms since GP-728; it was Settings → Forms and Workflows) stays the authoring home for public flows; in phase 3 its Build
-  tab is still the forms block editor (see "What phase 3 built").
+- The form editor (Templates › Forms) stays the authoring home for public flows: it edits the form's own blocks on
+  the page the player draws (GP-754).
 
 ## Setups are flows
 
@@ -1405,68 +1399,69 @@ keeps them and lists them. Pay out (one work order) stays the Project tab's More
 widget; it may be a one-step flow later. Proof: `tests/closeout-flow-browser.test.mjs` (end to end on
 the real server, and before/after screenshots at 1440, a docked 760 window and 375).
 
+## One editor
+
+Every workflow is made in one editor with three views of the same thing (GP-753): **Edit** (a page or step as people see
+it), **Map** (every page, and where each answer and rule goes) and **Preview** (played, nothing saved). There is no
+second script editor and no second map; add to these views, never beside them.
+
+| Kind | Kept as | Edit view | Opened with |
+|---|---|---|---|
+| Document workflow | a workflow (`documents/storage.ts`) | the visual editor (`doc-workflow/firstmate-workflow-editor.js`) | Templates' `openWorkflow({ id, kind: 'document' })` |
+| Call script | a workflow, `purpose: "call_script"` ([call scripts](call-scripts.md)) | the same | `openWorkflow({ id, kind: 'call_script' })`, Communications, `FirstMateFlowEditor.openCallScript(id)` |
+| Staff workflow | a flow of kind `workflow` | the step in its own style (`flows/flow-editor.js`, "The editor" below) | `openWorkflow({ id, kind: 'staff' })`, `FirstMateFlowEditor.open(id)` |
+
+`FirstMateFlowEditor.edit(flowId)` is for whoever has only a flow's id (edit mode): a call compiled from a script opens
+the script, every other flow opens as itself; its answer's `which` is `call_script` or `flow`.
+
+- **The graph** (`doc-workflow/workflow-graph.js`, `FMWorkflowGraph.of(definition, hooks)`) reads and changes where
+  things go, for both stored shapes, chosen by `schema_version`: a workflow (`step.next`, an option's `to` or `outcome`,
+  `start`, `outcomes`) and a flow (schema 2). It changes the definition it was given and nothing else, so the page and
+  the map are always the same record. `metadata.map` keeps where cards were put by hand.
+- **The map** (`doc-workflow/workflow-map.js`, `FMWorkflowMap.mount(el, { graph, change, open, ... })`) draws it: drag
+  from a dot to a card to connect, into the open for a new page, a dot's menu for the rest; + Page, + Outcome, tidy, zoom
+  and fit; Delete removes the selected card. Without `change` it is only to look at, and a tap opens a card. On a phone
+  it is a list from top to bottom. `noun: 'step'` says step instead of page.
+- **Where a workflow's page goes.** `next` absent: the page after it, as every workflow before this; `null`: it ends;
+  a page's id; or `{ branches: [{ when, to }], otherwise }`, the first whose expression passes. An option of a choice may
+  say it too (`to`, a page or `$finish`; `outcome` on a call script). `documents/workflows/schemas.ts` checks that every
+  target exists; `documents/workflows/routes.ts` and `libraries/flows/document-plan.js` (`pathOf`) read it the same way
+  on the server and in the player. Old definitions say none of it and play as they did: nothing stored is converted.
+- **One read.** `GET /v1/documents/organizations/:orgId/workflows/library` (`DocumentsAPI.workflows.library`,
+  `documents/workflows/library.ts`) is everything Templates › Workflows lists, each with its `kind`; `archived=1` adds
+  the archived ones. `GET .../flows` takes `kind=call|workflow|form` and `compiled=0`, which leaves out the calls
+  compiled from call scripts: those are output, never listed beside what they came from.
+
 ## Editing
 
-One editor for every flow: the map editor and the script editor (below, "The editor" and "Editing
-as a script") gain the block palette from the registry, a **style picker with live preview** in
-every style the flow's surfaces may use, and the style-fit warnings. A block kind's editor fields
-come from its schema plus an optional `editor` module beside its renderer. Forms keep their own
-tabs over the same editor (above). Document flows are edited in Doc Studio's workflow tab over the
-same editor; setups and closeout are platform data edited through the config library and
-hot-edit.
+### What the staff workflow editor draws from the registries
 
-### What both editors share (2026-11-27)
-
-`public/libraries/flows/flow-editor-kit.js` (`FirstMateFlowEditorKit`), loaded on demand beside the
-editors, holds everything the map and the script editor have in common. None of it is a fixed list
-of kinds or styles: it draws whatever the registries hold.
+`public/libraries/flows/flow-editor-kit.js` (`FirstMateFlowEditorKit`), loaded on demand beside the editor. None of it
+is a fixed list of kinds or styles: it draws whatever the registries hold.
 
 - **The registry as data.** `GET .../flows` (for editors) and `GET .../flows/library` return
   `block_kinds`, each with `fields`: the kind's own fields as JSON Schema
   (`blocks/registry.ts` `kindFields`, from its zod schema; the envelope's `id`, `kind`, `when`,
   `each` and `fills` are left to the editor, and a `group`'s `blocks` is a plain list). A kind added
-  in another session appears in both palettes with a generated form and no editor change.
-- **Palette.** Grouped by family, filtered by the step's audience (its own, else the flow's): a
-  public flow is offered no data or action blocks. The map editor shows it under each open step;
-  the script editor keeps its own + Line, + Note, + Input, + Action and lists every other kind
-  under **+ More**.
+  in another session appears under **Add** with a generated form and no editor change.
+- **Add** lists the kinds by family, filtered by the step's audience (its own, else the flow's): a
+  public flow is offered no data or action blocks.
 - **Settings forms** are generated from `fields`: an enum is a select, a long string a textarea
   (templates typed as words), booleans, numbers, and objects or arrays as a JSON box. A kind with no
-  fields gets the whole block as JSON (id and kind kept). Every generated block has
-  **Only when** (`when`) and **For each row of** (`each`: read, row key, rows at, arguments); an
-  `each` left empty is removed rather than saved half-typed. The kinds the editors always had keep
-  their own hand-made fields.
+  fields gets the whole block as JSON (id and kind kept). Under **More**, every block has
+  **Only when** (`when`, one rule picked from the questions before it; anything the picker cannot say is shown in words
+  and kept) and generated blocks **For each row of** (`each`); an `each` left empty is removed rather than saved
+  half-typed. An action's required and filled-in inputs are shown, the rest folded.
 - **`widget`** picks from the platform widget catalog (`libraries/platform-widgets/catalog.json`),
-  and the widget's own settings form comes from its `configSchema`; another widget starts from
-  empty settings and its own version. **`check`** names a published checks read (default
+  and the widget's own settings form comes from its `configSchema`. **`check`** names a published checks read (default
   `project-closeout.checks`) and the check in it.
-- **Templates** are one vocabulary in both editors: `{{contact.first_name}}` is read and typed as
+- **Templates** are one vocabulary: `{{contact.first_name}}` is read and typed as
   `[first name]` (also `[name]`, `[phone]`, `[your name]`, `[company name]`...), an answer as
-  `[<key>]`, any other path as `[a.b]`; saved as the template. The map's text boxes show the words
-  and its chips insert them; closed cards and the script's lines show them as pills.
-- **Style picker.** The flow's default style (`flow.style`, `{ id, params }`) and the style's
-  parameters, from the styles the server returns (frames with their `flow_style` entries); a new
-  style starts from its own defaults. Beside it, the step being edited plays in the chosen style
-  (`FirstMateFlows.preview` with `stepId` and `editable: false`, in a sheet as wide as the style
-  draws), redrawn as the style or the flow changes. Map: **Style** in the header opens a row under
-  it (stacked under 760px of editor width). Script: **Style** in the top bar opens a panel over the
-  right of the path (a sheet at the bottom when narrow).
-- **Fit warnings** (`fit` mirrors `fit.ts`: the flow's own style and the default style of every
-  surface it may play on, the call's only for a call script) are drawn under the block they name,
-  as a mark on a closed step card, as a count on the Style button, and under the picker for the
-  chosen style. After a save the map uses the server's `fit` until the next change. They never stop
-  a save.
-- **Edit mode.** `FirstMateFlowEditor.edit(flowId, { readOnly, onSave })` opens the right editor:
-  the script editor when every block is one it writes as lines (say, note, ask, choice, action,
-  contact, project, outcome, buttons) and no step branches by condition, otherwise the map. Edit
-  mode's **Edit flow ↗** calls it. Saving there calls `FirstMateFlows.reloadFlow(flowId)`: a run on
-  the page is pushed to the saved version (`POST flows/:id/push`, for people who may edit flows;
-  never a run on a step the new version lacks) and redrawn at its step with what was typed.
-
-Tests: `tests/flows.test.ts` (each kind's `fields`), `tests/flow-editor-browser.test.mjs` (the
-palette by family and by audience, the widget and check forms and `each` as saved, the JSON
-fallback, the style picker and its preview in both editors, fit warnings beside the block, the map
-in a 760px panel, "Edit flow" choosing the editor and the run redrawn after a save).
+  `[<key>]`, any other path as `[a.b]`; saved as the template. **Insert** beside a text box lists them.
+- **Style** (the ⋯ menu): the flow's style (`flow.style`, `{ id, params }`) and its parameters, from the styles the
+  server returns. The step on the canvas is drawn in it, so there is no second preview.
+- **Fit warnings** (`fit` mirrors `fit.ts`) are drawn under the block they name and under the style picker. After a save
+  the editor uses the server's `fit` until the next change. They never stop a save.
 
 ## The phases
 
@@ -1535,26 +1530,16 @@ the record, not in the definition, so it applies at once without publishing. Whe
 route refuses a request whose `Origin` is another site (403 `form_domain_not_allowed`); our own host (the hosted link)
 and requests with no `Origin` (a direct link) are always allowed. Staff routes are not affected.
 
-**Not in this phase.** The forms builder's Build tab is still the forms block editor beside the agentic builder
-(GP-599), and its preview still the embed's own renderer; the embed's old renderer stays as the fallback until phase
-5 removes it.
+The embed's old renderer stays as the fallback until phase 5 removes it.
 
-**One library, two places: Forms and Workflows.** Every flow an organization has is listed by one component,
-`libraries/apps/settings/forms.js` (`FirstMateFormsAndWorkflows`, also `FirstMateFormsSettings`): website forms
-(kind, steps, submissions, status; marked Embeddable, with embed code, link and allowed websites a click away) and
-call scripts and staff workflows (kind, version, New menu; marked Staff only; Edit opens the flow editor, Archive and
-Restore, Show archived). Create new offers the form templates and the blank call script, blank staff workflow and
-flow templates. It is mounted in Templates' Forms section (`documents/studio.js`, GP-728: Templates' tiles, New workspace and editor
-space; it was Global Settings' Forms and Workflows category, whose old links open it) and in CRM settings' Forms and Workflows tab (`crm/app.js`, behind
-`can_share_views`), which replaced the Flows tab: CRM settings has exactly General, Automations and Forms and
-Workflows (`crmSettings=flows` links open the new tab). The server still decides each part: website forms need
-`manage_company_settings` (a 403 leaves them out of the list), call scripts and workflows are editable where the flows
-API answers `can_edit`.
+**Website forms have their own list** (GP-754): `libraries/apps/settings/forms.js` (`FirstMateFormsSettings`), in
+Templates › Forms and in CRM settings' Forms tab (`crm/app.js`, behind `can_share_views`; `crmSettings=flows` links open
+it). Call scripts and staff workflows are listed in Templates › Workflows. Website forms need `manage_company_settings`.
 
 **Tests.** `npm run test:forms:flows` (`tests/forms-flows.test.ts`: every form template decoded, the condition
 equivalence matrix, replay equals `collectAnswers` and the embed's path over random answers; and the whole forms API
 suite again with the switch on, `tests/forms-api-flows.test.ts`); `tests/forms-api.test.ts` covers the served flow,
-the recorded run and allowed websites; `tests/flow-editor-browser.test.mjs` drives the CRM tab.
+the recorded run and allowed websites; `tests/forms-browser.test.ts` drives the editor.
 
 ## What phase 4 built (2026-11-28, document workflows)
 
@@ -1857,7 +1842,7 @@ kept as `tests/fixtures/flow-player-v1.js`, and the new one on the call, panel a
 1280×800 and 390×844: same steps, text, writes and pixels; edit-mode registration and drafts; the
 `check` and `widget` renderers).
 
-**Not yet:** `each` is checked and edited (see "What both editors share") but not played (phase 1
+**Not yet:** `each` is checked and edited (see "What the staff workflow editor draws from the registries") but not played (phase 1
 plays it for closeout's work orders).
 
 ## What is built (v1, live on dev since 2026-11-23)
@@ -1891,37 +1876,31 @@ relative paths with `/v1/platform`.
 
 ### The editor
 
-`public/libraries/flows/flow-editor.js` is the one editor, for call scripts and workflows alike:
+`public/libraries/flows/flow-editor.js` edits a staff workflow, in the editors' one frame ([visual editors](visual-editors.md)):
 
 ```js
-FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, onSave, onChange, onClose })  // → { save, destroy, definition, dirty() }
-FirstMateFlowEditor.open(flowId | null, { readOnly, definition, onSave, onClose })            // its own window; asks before closing unsaved
+FirstMateFlowEditor.mount(el, { flowId | definition, readOnly, embedded, toolbarHost, autosaveDraft, onSave, onChange })
+  // → { save, publish, flush, undo, redo, setView, selected(), refresh(), definition, state, dirty(), destroy }
+FirstMateFlowEditor.workspace(el, { flowId, back })   // the same with its head and the shared assistant (Templates)
+FirstMateFlowEditor.open(flowId | null, { readOnly, onSave, onClose })   // the workspace in a window of its own
 FirstMateFlowEditor.blankFlow('call' | 'workflow')
 ```
 
-- **A map, not a list.** Steps are cards in columns by their shortest distance from the start
-  ("Start", "Then 1", ...); steps nothing reaches are in a "Not reached yet" column; outcomes
-  are the last column. Every way out of a step (a choice's options, an `outcome` block, branches,
-  "then") is a row on its card with a line to the step or outcome it leads to. When the editor is
-  narrower than 760px (a container query on its own width) the columns stack and the lines are
-  left out; each row still names where it goes, and a step name jumps there.
-- **Edits in place.** Clicking a card opens it where it is: its title, every block (`say`/`note`
-  text with template chips for `{{answers.<key>}}`, `{{contact.first_name}}`...; `ask` question,
-  input kind, options, required, `saves_to` including custom fields; `choice` options with where
-  each goes, including "+ A new step" / "+ A new outcome"; `contact` and `project` modes and what
-  they take; `action` with an automation picker and that automation's input fields, the copy of a
-  text or an email kept as the block's `preview` until it is written separately; `outcome`;
-  end `buttons`), add/remove/reorder blocks and steps, "after this step" or branches. Outcome cards
-  edit the label, color and effects. The header has the name, the call script / workflow switch,
-  Settings (description, icon, color, the New menu entry: enabled, label, icon, order; where it
-  starts), Play and Save.
-- **Play** opens `FirstMateFlows.preview` on the unsaved definition: nothing is saved.
-- **Save** is `PUT .../flows/:id` with `expected_version` (or `POST .../flows` for a new flow) and
-  publishes. A conflict (someone saved meanwhile) offers Reload. Validation issues carry a `path`
-  (`steps.2.blocks.1.options.0.to`, below); each is drawn next to the field it names, the step or
-  outcome it is in opens, and anything that names nothing drawn goes in the banner.
-- **Read-only** (`readOnly: true`, how the automations hub opens a flow) is the same map with every
-  field read-only and no add, remove or save; it reads the published version.
+- **Edit** draws the chosen step with the real player in its real style, on light paper (the player has no dark look),
+  redrawn out of sight and swapped in. A click on a block, on the page or in the panel, opens its settings; the strip
+  under it is the steps, in order. Narrower than 760 px of its own width the panel is a sheet from the bottom.
+- **Map** and **Preview** are "One editor" above. An outcome's label, color and effects open from its card.
+- **Saving** is by itself: `PUT .../flows/:id` with `expected_version` and `publish: false`, a moment after the last
+  change (the first change makes a new flow with `POST`). **Publish** publishes and calls
+  `FirstMateFlows.reloadFlow(flowId)`: a run on the page is pushed to that version (`POST flows/:id/push`) and redrawn at
+  its step. A save somebody else got ahead of is refused and the head's state offers their version or yours. In test mode
+  (`testDraft`) it saves the person's test draft and has no Publish.
+- **Undo** is the whole definition, a hundred steps back, with typing taken together. What the assistant saves comes in
+  through `refresh()`: one undo, and the step it changed comes into view.
+- **Validation issues** carry a `path` (`steps.2.blocks.1.options.0.to`, below); each is drawn beside the field it names, a
+  step holding one is marked in the strip, and Publish opens the first. What names nothing drawn goes in the banner.
+- **Read-only** (`readOnly: true`, how the automations hub opens a flow) is Map and Preview of the published version; a
+  tap on a card shows what is on it.
 
 The list route (`GET .../flows`) also returns, for editors, `templates` (library `flow_template`
 entries) and `actions`: the automation catalog's non-internal actions with their input schemas
@@ -1934,15 +1913,11 @@ Every cross-reference issue from the contract names where it is: `start`, `steps
 
 Where it is embedded:
 
-- **CRM settings › Flows** (`apps/crm/app.js`; CRM settings has subtabs General and Flows, route
-  key `crmSettings`): the organization's flows with their kind, New menu entry and version; New
-  flow (blank call script, blank workflow, or a library template, copied with
-  `metadata.created_from`), Edit (read-only for people who cannot edit flows), Archive / Restore,
-  Show archived.
-- **Communications › Call scripts** (`apps/comms/workspace.js`): the flows of kind `call`, opened in
-  the same editor; New script starts a blank call flow. The old `customer_call_scripts` are not
-  shown or migrated here (the call surface's migration does that).
-- The setup's script step and the hub's flow box (their own sessions) mount it the same way.
+- **Templates › Workflows** (`apps/documents/studio.js`): all three kinds, New (a call script, a staff workflow or a
+  library template, copied with `metadata.created_from`), duplicate, archive and restore.
+- **Communications › Call scripts**: call scripts only, the same list and editor ([call scripts](call-scripts.md)).
+- **The leads setup's script step** (`setup-steps/leads-setup.js`) mounts it with `embedded` and `autosaveDraft`: Continue
+  publishes. **The automations hub**, the phone's script list and **edit mode** open it in its window.
 
 ### The call surface
 
@@ -2024,30 +1999,6 @@ Saving the setup: new leads from outside sources arrive as new leads (intake rou
 default `unscoped`), the new-lead flow is started for each one, and New › Project still
 goes straight to the default board.
 
-### Editing as a script (prototype, 2026-11-23)
-
-`public/libraries/flows/flow-script-editor.js` (`FirstMateFlowScriptEditor.mount/open`) edits a flow the way it is
-read, beside the map editor (`flow-editor.js`) until Jack picks one; each has a switch to the other. CRM settings ›
-Flows and the leads setup's script step open it first.
-
-- **Left:** the steps as a thin tree. Branches indent; a step reached twice is listed once and linked. Hovering a
-  step lights every step that can come before it (all branches into it, merged ones too). ⚠ marks a button with no
-  label; a purple ? marks a choice on the current path not made yet.
-- **Middle:** the path, one step at a time: the step you are on, the bottom of the one before fading in above, the top
-  of the next below, once the next is known (one way on, or a button already chosen; choices are remembered when you
-  go back). Wheel, arrow keys or a click on a peeking step move along it, animated; a step taller than the screen
-  scrolls through first. Edit mode (the default) edits in place: titles and lines as plain text with [first name]
-  style words for templates, + Line / Note / Input / Send a text, + beside the buttons adds a parallel step and a
-  button for it (a one-way step becomes a choice), + between two steps inserts one. View mode plays it.
-- **Floating box:** to the right of what is selected, centered on it: an input's label, variable, type, range (`min`,
-  `max` on number and money inputs) or choices and where it is saved; a button's label and where it goes (a step, a
-  new step, an outcome, the end); a line's said / not said and words to insert; a step's title and what comes next.
-- **Right:** the shared assistant in a private `flow:<id>` conversation (`flows/assistant.ts`, `flows_*` tools,
-  `POST /flows/:id/conversation`); the editor reloads the flow after the assistant saves.
-
-Not yet: rich formatting in lines (plain text with line breaks), branches by condition (`next.branches`) are shown but
-edited in the map editor, and undo.
-
 ### Built so far (2026-11-23, on dev)
 
 - Server: `public/v1/flows/` (contract, versions and runs in `flows.sqlite`/Postgres, routes at `/v1/flows`,
@@ -2069,9 +2020,9 @@ edited in the map editor, and undo.
 ### Tests
 
 `tests/flows.test.ts` (contract and its issue paths, runs, branches, saves_to, actions, outcomes,
-access, the editor's action list), `tests/flow-editor-browser.test.mjs` (CRM settings › Flows, the
-map and its lines, in-place edits, preview, save with `expected_version`, server issues beside
-their field, a conflict, a new flow in the New menu, archive, read-only and narrow),
+access, the editor's action list), `tests/flow-editor-browser.test.mjs` (the staff workflow editor: a step on its own
+screen, saving by itself and Publish, issues and conflicts, map and steps as one record, the registries, read-only, what
+edit mode opens), `tests/workflow-branches.test.ts` (branches in workflows and call scripts, the graph, the one read),
 `tests/lead-setup.test.ts` (the leads setup's effects), `tests/customer-calls.test.ts`
 (flows on calls, outcome to wrap-up, the script migration), `tests/call-flow-script-browser.test.mjs` (the call panel),
 `tests/automations-hub-model.test.mjs` (flow boxes and their wires).

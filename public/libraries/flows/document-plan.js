@@ -48,11 +48,47 @@
   const listedFor = (value, audience) => { const list = arr(obj(value).audience).map(cleanText).filter(Boolean); return !list.length || list.includes(audience); };
   const audiencesOf = (flow) => obj(obj(obj(flow).style).params).audiences;
 
+  /**
+   * The pages in the order they are met (docs/architecture/flows.md, "One editor"): from the start, each page goes where
+   * its answers, its rules or its `next` say, and otherwise on to the page after it. A workflow that says none of this
+   * plays its pages in their order. `entries`: [{ id, next, start, shown, passes, routes: [{ writes, options }] }].
+   */
+  function pathOf(entries, start, scope){
+    const routed = (entry) => entry.next !== undefined || entry.routes.length > 0;
+    const at = new Map(entries.map((entry, index) => [entry.id, index]));
+    if (!at.has(cleanText(start)) && !entries.some(routed)) return entries.filter((entry) => entry.shown);
+    const read = (path) => cleanText(path).split('.').filter(Boolean).reduce((value, key) => value === null || value === undefined ? undefined : value[key], scope);
+    const told = (entry) => {
+      // A page skipped by its condition answered nothing; one another person fills in still decides.
+      for (const route of entry.passes ? entry.routes : []) {
+        const raw = read(route.writes), answer = cleanText(raw && typeof raw === 'object' ? (raw.value ?? raw.id) : raw);
+        const picked = answer && route.options.map(obj).find((option) => [option.value, option.id, option.label].some((value) => cleanText(value) === answer));
+        if (picked && (cleanText(picked.to) || cleanText(picked.outcome))) return cleanText(picked.to) || null;
+      }
+      if (!entry.next || typeof entry.next !== 'object') return entry.next;
+      const branch = arr(entry.next.branches).map(obj).find((rule) => cleanText(rule.when) && whenPasses(rule.when, scope));
+      return branch ? branch.to : entry.next.otherwise;
+    };
+    const path = [], met = new Set();
+    let index = at.has(cleanText(start)) ? at.get(cleanText(start)) : 0;
+    while (index >= 0 && index < entries.length && !met.has(index)) {
+      met.add(index);
+      const entry = entries[index], to = told(entry);
+      if (entry.shown) path.push(entry);
+      index = to === undefined ? index + 1 : !to || to === '$finish' ? -1 : at.has(to) ? at.get(to) : index + 1;
+    }
+    return path;
+  }
+  /** The questions of a page whose answer decides where it goes. */
+  const routesOf = (items) => items.map(obj).filter((item) => arr(item.options).some((option) => cleanText(obj(option).to) || cleanText(obj(option).outcome))).map((item) => ({ writes: item.writes, options: arr(item.options) }));
+
   function steps(flow, { audience = 'internal', scope = {} } = {}){
     const hidden = arr(obj(obj(audiencesOf(flow))[audience]).hide_steps).map(cleanText);
-    return arr(obj(flow).steps).map(obj).filter((step) => cleanText(step.id))
-      .filter((step) => stepAudiences(step).includes(audience) && !hidden.includes(storedId(step)))
-      .filter((step) => whenPasses(step.when_expr, scope));
+    const entries = arr(obj(flow).steps).map(obj).filter((step) => cleanText(step.id)).map((step) => {
+      const passes = whenPasses(step.when_expr, scope), shown = passes && stepAudiences(step).includes(audience) && !hidden.includes(storedId(step));
+      return { step, id: storedId(step), next: storedStep(step).next, passes, shown, routes: routesOf(arr(step.blocks).map(obj).flatMap((block) => block.kind === 'group' ? arr(block.blocks).map(obj).map(storedItem) : [storedItem(block)])) };
+    });
+    return pathOf(entries, obj(obj(obj(flow).metadata).stored).start, scope).map((entry) => entry.step);
   }
   const groups = (step) => arr(step.blocks).map(obj).filter((block) => block.kind === 'group');
   const own = (step) => arr(step.blocks).map(obj).filter((block) => block.kind !== 'group');

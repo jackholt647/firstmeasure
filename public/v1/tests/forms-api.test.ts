@@ -461,10 +461,11 @@ test("The shared assistant builds, edits, publishes and reports on forms with it
   const edited = structuredClone(created.definition);
   edited.steps[0].items.push({ id: "material", kind: "select", param: "material", label: "Material", options: [{ value: "wood", label: "Wood" }, { value: "vinyl", label: "Vinyl" }] });
   edited.calculation.pricing.adjustments = [{ id: "vinyl", label: "Vinyl upgrade", percent: 25, when: [{ param: "material", op: "eq", value: "vinyl" }] }];
-  const saved: any = await tool("forms_save").execute(run, { form_id: created.form_id, definition: JSON.stringify(edited), change_note: "Added a material question with a vinyl upgrade." });
+  const saved: any = await tool("forms_save").execute(run, { form_id: created.form_id, definition: JSON.stringify(edited), summary: "Added a material question with a vinyl upgrade" });
   assert.equal(saved.ok, true, JSON.stringify(saved));
-  assert.equal(run.renders.length, 1, "the preview is presented once per turn");
-  assert.deepEqual(run.changeLog, ['Created the form "Fence estimate".', "Added a material question with a vinyl upgrade."]);
+  assert.equal(run.renders.filter((render: any) => render.widgets).length, 1, "the preview is presented once per turn");
+  assert.deepEqual(run.renders.find((render: any) => render.type === "reply_options").suggested_replies, ["Undo"], "and what it changed can be undone");
+  assert.deepEqual(run.changeLog, ['Created the form "Fence estimate".', "Added a material question with a vinyl upgrade"]);
   const stored = (await client.request("GET", `/v1/forms/organizations/${orgId}/forms/${created.form_id}`)).form;
   assert.equal(stored.definition.steps[0].items.at(-1).param, "material", "the assistant edits the same draft the editor shows");
   assert.equal(stored.status, "draft");
@@ -479,7 +480,7 @@ test("The shared assistant builds, edits, publishes and reports on forms with it
 
   const shown: any = await tool("forms_show").execute(run, { form_id: created.form_id, view: "submissions" });
   assert.equal(shown.status, "presentation_requested");
-  assert.equal(run.renders[1].widgets[0].widget.id, "forms.submissions");
+  assert.equal(run.renders.filter((render: any) => render.widgets)[1].widgets[0].widget.id, "forms.submissions");
   const insights: any = await tool("forms_insights").execute(run, { form_id: created.form_id });
   assert.equal(insights.totals.submissions, 0);
 
@@ -493,7 +494,7 @@ test("The shared assistant builds, edits, publishes and reports on forms with it
   await assert.rejects(formConversationContext(ctx, "form:form_missing"));
   const inEditor: any = { ...run, scratch: { threadSubjectId: first.thread.subject_id }, renders: [], changeLog: [] };
   await tool("forms_save").execute(inEditor, { form_id: created.form_id, definition: JSON.stringify(edited) });
-  assert.equal(inEditor.renders.length, 0, "the editor already shows the preview");
+  assert.equal(inEditor.renders.filter((render: any) => render.widgets).length, 0, "the editor already shows the preview");
 
   const { agentDefinition } = await import("../agents/registry.js");
   await import("../assistant/agent/definition.js");
@@ -704,9 +705,10 @@ test("The form builder (GP-584): an agentic conversation per form, opening on wh
   assert.equal(second.thread.subject_id, `agentic-flow:form_build:${contact.id}`);
   const flow = await import("../forms/form-flow.js");
   const owner = { orgId, userId: "owner", role: "owner", permissions: { "*": true }, branchId: "default" } as any;
-  const forms = await import("../forms/service.js");
-  assert.match(flow.formOpening(await forms.getForm(owner, own.id)).content, /What should this form do\?/);
-  assert.match(flow.formOpening(await forms.getForm(owner, contact.id)).content, /This is your Homepage contact: it captures a lead/);
+  // What its opening line and suggestions are chosen by (the entry's, flows/editor-assistant.ts).
+  const [empty, started] = [await flow.formRecord(owner, own.id), await flow.formRecord(owner, contact.id)];
+  assert.equal(empty!.facts.empty, true);
+  assert.deepEqual([started!.name, started!.facts.does, started!.facts.published], ["Homepage contact", "captures a lead", false]);
   const prompt = await flow.formContext(owner, contact.id);
   assert.match(prompt, new RegExp(`The open form: "Homepage contact" \\(form_id ${contact.id}\\), a draft`));
   assert.match(prompt, /never call forms_show here/);

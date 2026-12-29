@@ -1,14 +1,11 @@
 # Editing a document as sent
 
-> **GP-169 (2026-11-24):** "Edit manually" now opens the full document editor
-> (FMDocEditor / FMVisualEditor, the editor Template Studio uses) for every
-> organization, and the separate as-sent editor (`FMDocSentEditor`) was removed
-> from the browser at Jack's direction. The Template Studio flag
-> (`documents.templates_studio`) only hides the global Template Studio tab. The
-> server side below (traced resolution, input rules, `POST .../as-sent`) is
-> unchanged and is what the full editor is to build on to show the finished
-> document with click-to-edit data and live totals; until then, the sections
-> about "the editor" describe the retired `FMDocSentEditor` (see git history).
+> **The editor (GP-751, 2026-12-28):** the full document editor shows the
+> document with its own values and edits it this way
+> ([one document](visual-editors.md#one-document)): a value is typed over where
+> it shows, through `POST .../as-sent`, and everything worked out from it
+> follows. The separate as-sent editor (`FMDocSentEditor`) went in GP-169; what
+> is said below about its conflict buttons describes it, not today's editor.
 
 "Edit manually" on a document opens it **exactly as the customer will get
 it**: the same static render the PDF is made from, with line items expanded,
@@ -24,9 +21,9 @@ any template whose text binds data gets it. Entry points:
 | Provenance (`trace`) and the helpers below | `public/libraries/doc-model/firstmate-doc-model.js`, section "Bound inputs" |
 | Traced resolution, input kinds, the write route | `public/v1/documents/service.ts` (`resolveDocumentInstance({ trace })`, `editDocumentAsSent`), `public/v1/documents/inputs.ts` |
 | Routes | `POST /organizations/:orgId/documents/:id/resolve { trace: true }`, `POST /organizations/:orgId/documents/:id/as-sent` |
-| The editor | Retired (GP-169); "Edit manually" is `openFullEditor()` in `public/libraries/apps/documents/project.js`, the full editor |
+| The editor | `public/libraries/apps/documents/document-editor.js`, opened by `public/libraries/apps/documents/project.js` |
 | Click to edit on a preview | `public/libraries/doc-inline-edit/doc-inline-edit.js` (`FMDocInlineEdit`, GP-330), on Generate Proposal's preview (`mountEmbeddedViewer(..., { edit: true })`) |
-| Tests | `public/v1/tests/document-as-sent-editing.test.ts` |
+| Tests | `public/v1/tests/document-as-sent-editing.test.ts`, `document-editor-one-document-browser.test.ts`, `doc-model-diff.test.mjs` |
 
 ## What every value on the page is
 
@@ -234,12 +231,6 @@ HTML, so the next resolution (preview, PDF, snapshot at send) includes it.
 
 ## Limits
 
-- Values drawn by widgets (`doc.line_items`, `doc.payment_schedule`, ...) are
-  rendered by the widget from server data, not text runs; they are not typed
-  into in place. Change them where their data is edited. The seeded estimates
-  draw their lines with repeaters, which are fully editable.
-- Pages and layout (adding, moving or removing blocks) are the template
-  editor's job: "Edit layout" opens it from the as-sent editor.
 - Module-owned documents (`module_ref`) refuse params and overrides, as they
   do for every other editor.
 - Not built: each typed value resolves the document twice (validate, then

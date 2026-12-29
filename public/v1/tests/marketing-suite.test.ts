@@ -187,6 +187,15 @@ test("the assistant starts a new kind of piece and changes it in one call, with 
   assert.deepEqual(node.props.blocks.map((block: any) => block.align), ["center", "center"]);
   assert.ok(node.props.blocks[0].runs[0].size_pt > node.props.blocks[1].runs[0].size_pt, "each line keeps its own look");
   assert.match(JSON.stringify(await call("marketing_edit", { design: made.template_id, text: [{ node_id: "nope", text: "x" }] })), /nope is not text/);
+  // A text that shrinks to its box: larger is saved when it shows, and refused in words when it cannot.
+  const stored = async () => ((await readTemplateForEditing(orgId, made.template_id)).definition as any).pages[0].children.find((entry: any) => entry.id === "nd_words");
+  await call("marketing_edit", { design: made.template_id, text: [{ node_id: "nd_words", text: "Extraordinarily" }], layout: [{ op: "set", node_id: "nd_words", prop: "props.auto_fit", value: true }, { op: "set", node_id: "nd_words", prop: "frame.x", value: 24 }, { op: "set", node_id: "nd_words", prop: "frame.w", value: 60 }, { op: "set", node_id: "nd_words", prop: "frame.h", value: 20 }] });
+  const before = JSON.stringify(await stored()), held = await call("marketing_edit", { design: made.template_id, layout: [{ op: "style", node_id: "nd_words", scale: 1.6 }] });
+  assert.equal(held.saved, false, JSON.stringify(held.to_fix));
+  assert.match(JSON.stringify(held.to_fix), /no bigger than before/);
+  assert.equal(JSON.stringify(await stored()), before, "nothing is saved");
+  const grown = await call("marketing_edit", { design: made.template_id, layout: [{ op: "style", node_id: "nd_words", scale: 1.6 }, { op: "set", node_id: "nd_words", prop: "frame.w", value: 240 }, { op: "set", node_id: "nd_words", prop: "frame.h", value: 60 }] });
+  assert.equal(grown.ok, true, JSON.stringify(grown.to_fix));
 });
 
 test("print files: exact sizes, bleed, marks, two sides for each person, and no location left in a photo", { skip: !process.env.CHROME_PATH && "CHROME_PATH is not set" }, async () => {

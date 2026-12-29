@@ -4025,7 +4025,7 @@
     const apps = view.FirstMateEmbeddableApps;
     const needed = typeof apps?.need === 'function' ? Promise.resolve(apps.need('FirstMateFlowEditor')).catch(() => null) : Promise.resolve();
     return needed.then(() => load('flow-player.js?v=20261207-large', () => !!view.FirstMateFlows))
-      .then(() => load('flow-editor.js?v=20261207-large', () => !!view.FirstMateFlowEditor))
+      .then(() => load('flow-editor.js?v=gp753', () => !!view.FirstMateFlowEditor))
       .then(() => view.FirstMateFlowEditor);
   }
   async function showLarge(target){
@@ -4077,7 +4077,8 @@
     if (!target) return;
     if (target.key === large.key) {
       if (large.editor?.dirty?.()) { renderLargeTabs(); return; }
-      // The same workflow, changed by the assistant: draw its new version.
+      // The same workflow, changed by the assistant: what it changed comes into view, one step to undo.
+      if (large.editor?.refresh) { void large.editor.refresh(); renderLargeTabs(); return; }
       disposeLargeContent();
     }
     void showLarge(target);

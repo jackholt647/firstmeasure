@@ -9,11 +9,12 @@
 // spelling (documents/proposal-assistant.ts runs it before its canned send and present).
 
 import type { AgentRun, AgentTool } from "../agents/types.js";
-import { asArray, asObject, cleanText, errorMessage, toolError, truncateJson, type JsonObject } from "../agents/util.js";
+import { asArray, asObject, cleanText, errorMessage, toolError, type JsonObject } from "../agents/util.js";
 import { hasPermission, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
 import { readDocument, readMediaFile } from "../platform/storage.js";
 import { parseAgenticSubject, replyOptions } from "../flows/agentic.js";
+import { openEditorRecord } from "../flows/editor-assistant.js";
 import { moneyDisplay, proposalScopeTotalCents, scopeItemPriceResult, scopeItemSelected } from "../proposals/scope.js";
 import { env } from "../src/config/env.js";
 import { openAIResponseText, requestOpenAIResponse } from "../src/openai/responses.js";
@@ -23,8 +24,12 @@ import { isPhotoRef } from "./widgets/builtins.js";
 import { buildRenderHarnessHtml, renderHarnessPayload } from "./render.js";
 import { FMDocModel } from "./schemas.js";
 import { applyDocumentInput, documentInputKind, touchedParamKeys, tracedBindings } from "./inputs.js";
-import { editDocumentAsSent, patchDocumentInstance, requireDocumentDepartmentAccess, resolveDocumentInstance, templateDefinitionFor } from "./service.js";
+import { editDocumentAsSent, patchDocumentInstance, requireDocumentDepartmentAccess, resolveDocumentInstance, resolveInstanceTheme, templateDefinitionFor } from "./service.js";
 import { agentDocumentWrite, announceDocumentWork, undoAgentTurn } from "./agent-turn.js";
+import { drawnProblems, resized, withLook } from "./text-look.js";
+import { find, fullDefinition, paragraphBlocks, replaceInBlocks, type Found } from "./text-edits.js";
+export { applyTextEdits, find, fullDefinition, paragraphBlocks, replaceInBlocks } from "./text-edits.js";
+import { PAGED_PART_OPS_GUIDE, PART_OPS, PART_OPS_GUIDE, partChangeProps, partOps } from "./layout-parts.js";
 import { listDocumentTemplates, readDocumentInstance } from "./storage.js";
 
 const PERMISSION = "view_projects";
@@ -69,7 +74,7 @@ const fontOf = (node: JsonObject) => {
 const short = (text: string, length = 240) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
 /** One node as the model reads it: what it is, what it says, what can be done with it. */
-function describeNode(node: JsonObject, working: JsonObject | null) {
+function describeNode(node: JsonObject, working: JsonObject | null, room: { left: number } = { left: 0 }) {
   const props = asObject(node.props), type = cleanText(node.type);
   const out: JsonObject = { id: cleanText(node.id), type };
   if (cleanText(node.name)) out.name = cleanText(node.name);
@@ -78,7 +83,10 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
   if (cleanText(frame.layout) !== "flow") out.frame = { x: frame.x, y: frame.y, w: frame.w, h: frame.h };
   else if (typeof frame.h === "number" && frame.h > 0) out.height = frame.h;
   if (type === "text") {
-    out.text = short(asArray(props.blocks).map(asObject).map((block) => asArray(block.runs).map(asObject).map((run) => cleanText(run.text)).join("")).join("\n"));
+    // Whole, while the document's words are few enough to read them all: a text cut off cannot be worked on.
+    const whole = asArray(props.blocks).map(asObject).map((block) => asArray(block.runs).map(asObject).map((run) => String(run.text ?? "")).join("")).join("\n").trim();
+    out.text = short(whole, Math.max(240, Math.min(4000, room.left)));
+    room.left -= Math.max(0, whole.length - 240);
     const font = fontOf(node);
     if (Object.keys(font).length) out.font = font;
     const align = cleanText(asObject(asArray(props.blocks)[0]).align);
@@ -92,7 +100,7 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
       if (asSent.edited) out.edited = true;
       const written = working ? FMDocModel.findNode(working, cleanText(node.id)) : null;
       const source = written ? textOfBlocks(asObject(written.node.props).blocks) : "";
-      if (source && source !== out.text) out.written_as = short(source);
+      if (source && source !== out.text) out.written_as = short(source, Math.max(240, Math.min(4000, room.left)));
     }
   } else if (type === "image") {
     const media = asObject(props.media);
@@ -101,6 +109,10 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
     if (cleanText(props.alt)) out.alt = cleanText(props.alt);
   } else if (type === "widget") {
     out.widget = cleanText(props.widget);
+  } else if (type === "table") {
+    const rows = asArray(props.rows).map(asObject).map((row) => asArray(row.cells).map(asObject).map((cell) => cell.total === "sum" ? "(adds up its column)" : short(cleanText(cell.text) || textOfBlocks(cell.blocks), 60)));
+    out.rows = rows.slice(0, 30);
+    if (rows.length > 30) out.more_rows = rows.length - 30;
   } else if (type === "repeater") {
     out.repeats = cleanText(props.source);
   } else if (type === "frame") {
@@ -117,10 +129,11 @@ function describeNode(node: JsonObject, working: JsonObject | null) {
 /** The pages and their nodes, nested; rows made from data are summarized, not listed. */
 export function outline(resolved: JsonObject, working: JsonObject | null, limit = 400) {
   let count = 0;
+  const room = { left: 24_000 };
   const visit = (node: JsonObject): JsonObject | null => {
     if (count >= limit) return null;
     count += 1;
-    const out = describeNode(node, working);
+    const out = describeNode(node, working, room);
     const children = asArray(node.children).map(asObject);
     if (cleanText(node.type) === "repeater" || children.length && children.every((child) => child.generated === true)) {
       if (children.length) out.rows = children.length;
@@ -255,9 +268,7 @@ export async function drawDocumentPages(input: Parameters<typeof renderHarnessPa
 
 type Placement = { parent_id?: string; page_id?: string; index: number };
 /** What a layout change needs to size photos: each photo's shape (width / height) when it could be read. */
-type LayoutContext = { aspects: Map<string, number> };
-type Found = { node: JsonObject; parent: JsonObject | null; page: JsonObject | null; index: number };
-export const find = (doc: JsonObject, id: string) => (id ? FMDocModel.findNode(doc, id) as Found | null : null);
+type LayoutContext = { aspects: Map<string, number>; theme?: JsonObject; sizes?: Map<string, JsonObject>; widgets?: Map<string, JsonObject> };
 
 /** Where a change puts a node: before or after another one (in its container), or at the end of a container or page. */
 export function placementOf(doc: JsonObject, change: JsonObject): Placement {
@@ -325,19 +336,13 @@ const mediaOf = (node: JsonObject | null | undefined) => cleanText(asObject(asOb
 // The frame keys the renderer reads; anything else set on a frame is ignored where it is drawn.
 const FRAME_KEYS = ["x", "y", "w", "h", "rotation", "z", "layout", "grow", "constraints", "position"];
 const flowFrame = (h: number | "auto" = "auto") => ({ x: 0, y: 0, w: 0, h, rotation: 0, z: 0, layout: "flow", constraints: { h: "left", v: "top" } });
-export const paragraphBlocks = (text: string, like: JsonObject | null) => {
-  const first = asObject(asArray(asObject(like?.props).blocks)[0]);
-  return cleanText(text).split(/\n{2,}|\n/).map((line) => ({
-    id: FMDocModel.generateId("blk"), type: cleanText(first.type) || "paragraph", align: cleanText(first.align) || "left",
-    ...(first.level !== undefined ? { level: first.level } : {}), ...(cleanText(first.style_ref) ? { style_ref: cleanText(first.style_ref) } : {}),
-    runs: [{ text: line }]
-  }));
-};
 function textNode(text: string, like: JsonObject | null, font: JsonObject, inFlow: boolean) {
   const base = like ? FMDocModel.deepClone(like) : FMDocModel.createNode("text");
   const node: JsonObject = { ...base, id: FMDocModel.generateId("nd"), name: "", bind: null };
   delete node.generated; delete node.as_sent;
   node.props = { ...asObject(base.props), blocks: paragraphBlocks(text, like) };
+  const look = like && Object.keys(font).length ? withLook(node, {}, {}, font) : null;
+  if (look?.blocks) node.props = { ...asObject(node.props), blocks: look.blocks };
   node.style = { ...asObject(base.style), font: { ...asObject(asObject(base.style).font), ...font } };
   if (inFlow) { node.frame = flowFrame(); node.anchor = "flow"; }
   else if (!like) node.frame = { x: 48, y: 80, w: 516, h: "auto", rotation: 0, z: 0 };
@@ -485,18 +490,24 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
     const nodeId = cleanText(change.node_id), found = find(doc, nodeId);
     if (!found) throw new Error(`There is no node ${nodeId}.`);
     const ops: JsonObject[] = [];
-    const font: JsonObject = { ...asObject(asObject(found.node.style).font) };
-    let fontChanged = false;
-    for (const key of ["size_pt", "weight", "color", "family", "italic"]) if (change[key] !== undefined) { font[key] = change[key]; fontChanged = true; }
-    if (fontChanged) ops.push({ op: "node.set", node_id: nodeId, prop: "style.font", value: font });
-    if (cleanText(change.align)) {
-      const blocks = asArray(asObject(found.node.props).blocks).map((block) => ({ ...asObject(block), align: cleanText(change.align) }));
-      if (blocks.length) ops.push({ op: "node.set", node_id: nodeId, prop: "props.blocks", value: blocks });
+    let blocks: JsonObject[] | null = null;
+    if (["scale", "size_pt", "weight", "color", "family", "italic"].some((key) => change[key] !== undefined && change[key] !== null)) {
+      const next = withLook(found.node, doc, context.theme || {}, change);
+      ops.push({ op: "node.set", node_id: nodeId, prop: "style.font", value: next.font });
+      blocks = next.blocks;
+      if (next.was_pt !== next.now_pt && cleanText(found.node.type) === "text") {
+        const box = asObject(found.node.frame), fits = asObject(found.node.props).auto_fit;
+        // A text that shrinks to its box looks the same at any larger size until the box grows (the renderer's fitTexts).
+        const held = next.now_pt > next.was_pt && (fits === "line" || fits === true && typeof box.h === "number");
+        context.sizes?.set(nodeId, { was_pt: next.was_pt, now_pt: next.now_pt, ...(held ? { not_seen_yet: `Its words are drawn smaller until they fit their box (x ${box.x}, y ${box.y}, ${box.w} wide, ${box.h} high), so it may look the same. Make the box bigger too (set frame.w, frame.h; move it or what is next to it to make room) and compare the picture.` } : {}) });
+      }
     }
+    if (cleanText(change.align)) blocks = (blocks || asArray(asObject(found.node.props).blocks).map(asObject)).map((block) => ({ ...block, align: cleanText(change.align) }));
+    if (blocks?.length) ops.push({ op: "node.set", node_id: nodeId, prop: "props.blocks", value: blocks });
     if (change.fill !== undefined) ops.push({ op: "node.set", node_id: nodeId, prop: "style.fill", value: cleanText(change.fill) ? { type: "solid", color: cleanText(change.fill) } : null });
     if (typeof change.visible === "boolean") ops.push({ op: "node.set", node_id: nodeId, prop: "visible", value: change.visible });
     if (Number(change.height) > 0) ops.push({ op: "node.set", node_id: nodeId, prop: "frame.h", value: Number(change.height) });
-    if (!ops.length) throw new Error("style needs at least one of size_pt, weight, color, family, italic, align, fill, visible, height.");
+    if (!ops.length) throw new Error("style needs at least one of scale, size_pt, weight, color, family, italic, align, fill, visible, height.");
     return apply(ops);
   }
   if (op === "set") {
@@ -508,6 +519,8 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
     if (cleanText(change.page_id)) return apply([{ op: "page.set", page_id: cleanText(change.page_id), prop, value: change.value ?? null }]);
     return apply([{ op: "node.set", node_id: cleanText(change.node_id), prop, value: change.value ?? null }]);
   }
+  const parts = partOps(doc, change, { apply, insert, created, placement: (at) => placementOf(doc, at), flows: (placement) => Boolean(flowContainer(doc, placement)), width: (placement) => innerWidth(doc, cleanText(placement.parent_id)), find: (id) => find(doc, id), page: (id) => asArray(doc.pages).map(asObject).find((page) => cleanText(page.id) === id) || null, ...(context.widgets ? { widgets: context.widgets } : {}) });
+  if (parts) return parts;
   throw new Error(`Unknown change ${op}.`);
 }
 
@@ -516,17 +529,19 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
  * from their own shape, read once for every photo a change places. Throws, saying which change, when one cannot be
  * made or the result is not a valid document; the caller saves nothing then.
  */
-export async function applyLayoutChanges(orgId: string, doc: JsonObject, changes: JsonObject[]) {
+export async function applyLayoutChanges(orgId: string, doc: JsonObject, changes: JsonObject[], options: { widgets?: Map<string, JsonObject>; document?: JsonObject } = {}) {
   const ops: JsonObject[] = [], created: string[] = [];
   const mediaIds = new Set(changes.flatMap((change) => [...asArray(change.media_ids).map(cleanText), ...asArray(change.node_ids).map((nodeId) => mediaOf(find(doc, cleanText(nodeId))?.node))]).filter(Boolean).slice(0, 16));
-  const context: LayoutContext = { aspects: new Map(await Promise.all([...mediaIds].map(async (mediaId) => [mediaId, await photoAspect(orgId, mediaId).catch(() => 0)] as [string, number]))) };
+  // The theme gives a text the size it has when nothing else does.
+  const theme = changes.some((change) => cleanText(change.op) === "style" || cleanText(change.like)) ? (await resolveInstanceTheme(orgId, { document_type: asObject(doc.metadata).document_type, theme_ref: doc.theme_ref, ...options.document })).theme : {};
+  const context: LayoutContext = { theme, sizes: new Map(), aspects: new Map(await Promise.all([...mediaIds].map(async (mediaId) => [mediaId, await photoAspect(orgId, mediaId).catch(() => 0)] as [string, number]))), ...(options.widgets ? { widgets: options.widgets } : {}) };
   for (const [index, change] of changes.entries()) {
     try { ops.push(...layoutOps(doc, change, created, context)); }
     catch (error) { throw new Error(`Change ${index + 1} (${cleanText(change.op)}): ${errorMessage(error)} Nothing was saved.`); }
   }
   const validation = FMDocModel.validateDocument(doc);
   if (!validation.ok) throw new Error(`That would break the document: ${validation.errors.slice(0, 4).map((entry) => `${entry.path}: ${entry.message}`).join("; ")}. Nothing was saved.`);
-  return { ops, created };
+  return { ops, created, sizes: [...context.sizes!].map(([node_id, size]): JsonObject => ({ node_id, ...size })) };
 }
 
 /** A value typed for a path the page does not show: money in cents for *_cents, numbers for quantities, else text. */
@@ -542,18 +557,7 @@ function parseUnshown(path: string, text: string): { ok: true; value: unknown } 
 
 // ---- Text ----------------------------------------------------------------------------------------------------------
 
-/** Replace literal text in template blocks, never inside a {{binding}} or a bound run. */
-export function replaceInBlocks(blocks: JsonObject[], findText: string, replace: string) {
-  let count = 0;
-  const out = blocks.map((block) => ({ ...block, runs: asArray(block.runs).map(asObject).map((run) => {
-    if (cleanText(run.bind) || typeof run.text !== "string" || !run.text.includes(findText)) return run;
-    const parts = run.literal === true ? [run.text] : run.text.split(/(\{\{[\s\S]*?\}\})/);
-    const text = parts.map((part) => (part.startsWith("{{") && run.literal !== true ? part : part.split(findText).join(replace))).join("");
-    if (text !== run.text) count += 1;
-    return { ...run, text, ...(text.includes("{{") && !String(run.text).includes("{{") ? { literal: true } : {}) };
-  }) }));
-  return { blocks: out, count };
-}
+
 
 // ---- The pre-send check --------------------------------------------------------------------------------------------
 
@@ -650,7 +654,9 @@ const where = {
   inside: { type: "string", description: "Put it at the end of this container node or page (id)." }
 };
 function saved(run: AgentRun, document: JsonObject, note: string) {
-  run.changeLog.push(note);
+  if (!run.changeLog.includes(note)) run.changeLog.push(note);
+  // Beside the open document its Undo is one tap away; the answer to it is document_undo.
+  if (openEditorRecord(run)?.record === cleanText(document.id)) run.scratch.extraReplies = [...new Set([...asArray(run.scratch.extraReplies).map(cleanText), "Undo"])];
   const params = asObject(document.params);
   return { ok: true, revision: Number(document.revision || 0), ...(asArray(params.scope_items).length ? { total: moneyDisplay(proposalScopeTotalCents({ root_items: asArray(params.scope_items) })) } : {}), look: "Call document_view to see the pages if the change was visual." };
 }
@@ -660,19 +666,22 @@ export const LAYOUT_OPS = `- insert_text {before|after|inside, text, like?: a te
 - insert_photos {before|after|inside, media_ids (document_photos), columns? (1-4), height? (points; default: the photo's own shape at its width), fit?}: one photo, or rows of photos side by side
 - side_by_side {node_ids (2-3, in order left to right), widths? (parts, e.g. [1,1] or [2,3]), gap? (points, default 24), height?}: puts them next to each other in one row where the first one was (a photo beside its text). Photos fill their column.
 - page_break {before}: what starts at that node goes to the next page (in a body that flows onto next pages)
-- add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into
+- add_page {after_page?, copy_from?, name?}: a new page with the document's header/footer and an empty body; returns the body's id to insert into. A page before it may print over several sheets, so the new one can come out as sheet 3: that is still the page they asked for, leave it there
 - move {node_id, before|after|inside}; remove {node_id}; remove_page {page_id}
 - replace_photo {node_id, media_id}
-- style {node_id, size_pt?, weight?, color?, family?, italic?, align?, fill?, visible?, height?}
+- style {node_id, scale? (against what it is now: 1.3 is 30% bigger, 0.8 smaller; use it for "bigger" and "smaller"), size_pt? (only for a size they named), weight?, color?, family?, italic?, align?, fill?, visible?, height?}
+${PART_OPS_GUIDE}
+${PAGED_PART_OPS_GUIDE}
 - set {node_id|page_id, prop (props.*, style.*, frame.*, visible, bind, name), value}: any property, for what the others do not cover.
 fit: cover (the default) fills the frame and crops the edges; contain shows the whole picture with empty bands beside it, only for logos and drawings that must not be cropped.
 Colors and fonts: prefer the theme's tokens (var(--fm-primary), var(--fm-text), var(--fm-display-font), var(--fm-body-font)).`;
 export const layoutChanges: JsonObject = { type: "array", items: { type: "object", properties: {
-  op: { type: "string", enum: ["insert_text", "insert_photos", "side_by_side", "page_break", "add_page", "move", "remove", "remove_page", "replace_photo", "style", "set"] },
+  op: { type: "string", enum: ["insert_text", "insert_photos", "side_by_side", "page_break", "add_page", "move", "remove", "remove_page", "replace_photo", "style", "set", ...PART_OPS] },
   ...where, node_id: { type: "string" }, page_id: { type: "string" }, after_page: { type: "string" }, copy_from: { type: "string" }, name: { type: "string" },
   node_ids: { type: "array", items: { type: "string" } }, widths: { type: "array", items: { type: "number" } }, gap: { type: "number" },
   text: { type: "string" }, like: { type: "string" }, media_ids: { type: "array", items: { type: "string" } }, media_id: { type: "string" }, columns: { type: "integer" }, height: { type: "number" }, fit: { type: "string" },
-  size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
+  scale: { type: "number" }, size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
+  ...partChangeProps,
   prop: { type: "string" }, value: {}
 }, required: ["op"], additionalProperties: false } };
 
@@ -694,7 +703,7 @@ export const documentEditingTools: AgentTool[] = [
       inputs: inputsOf(definition),
       lines: documentLines(asObject(document.params)).slice(0, 150),
       ...(asArray(document.overrides).length ? { edits_on_template: asArray(document.overrides).length } : {}),
-      ...(cleanText(args.detail) === "full" ? { definition: JSON.parse(truncateJson(working, 70_000)) } : {})
+      ...(cleanText(args.detail) === "full" ? fullDefinition(working) : {})
     };
   }),
   tool("document_view", "Look at the document's pages as pictures, exactly as the PDF and the customer see them (up to 4 pages per call). Use it to check layout, photos and style after a visual change, and to understand a document before redesigning it.", {
@@ -705,7 +714,7 @@ export const documentEditingTools: AgentTool[] = [
     const wanted = asArray(args.pages).map(Number).filter((page) => page >= 1).slice(0, 4);
     const rendered = await documentPageImages(ctx.orgId, document, wanted.length ? wanted : [1, 2, 3, 4]);
     if (!rendered.images.length) return toolError(rendered.error || "The document has no pages to show.");
-    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), model_images: rendered.images.map((entry) => entry.image) };
+    return { pages: rendered.pageCount, shown: rendered.images.map((entry) => entry.page), ...(rendered.error ? { render_note: rendered.error } : {}), ...drawnProblems(run, rendered), model_images: rendered.images.map((entry) => entry.image) };
   }),
   tool("document_set_values", "Change the document's own data (paths from document_read inputs, or a line's path from lines plus .quantity, .unit_price_cents, .amount_cents, .name, .display_name, .description or .unit): a line's quantity, price or name, a measurement, any other input, shown on the page or not. Text is typed as it reads (\"$1,250.00\", \"12\"). A typed amount is stored as the line's unit price; totals are never typed: they follow the lines.", {
     document_id: documentId,
@@ -775,13 +784,13 @@ ${LAYOUT_OPS}`, {
     const doc = await workingDefinition(ctx.orgId, document);
     const changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
-    const { ops, created } = await applyLayoutChanges(ctx.orgId, doc, changes);
+    const { ops, created, sizes } = await applyLayoutChanges(ctx.orgId, doc, changes, { document });
     // A text node's new blocks replace its earlier text override, as editing it as sent does.
     const setsBlocks = new Set(ops.filter((op) => op.op === "node.set" && op.prop === "props.blocks").map((op) => cleanText(op.node_id)));
     const kept = asArray(document.overrides).map(asObject).filter((op) => !(cleanText(op.op) === "node.set" && setsBlocks.has(cleanText(op.node_id)) && cleanText(op.prop).startsWith("props.blocks")));
     const touched = [...new Set([...created, ...ops.map((op) => cleanText(op.node_id)).filter(Boolean)])];
     const written = await agentDocumentWrite(run, id, () => patchDocumentInstance(ctx.orgId, id, { overrides: [...kept, ...ops.map((op) => ({ ...op, source: "agent" }))], expected_revision: Number(document.revision || 0) || undefined }, ctx), { nodes: touched });
-    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_view and fix anything that looks off before you reply." };
+    return { ...saved(run, written, "Changed the document's layout."), ...(created.length ? { new_ids: created } : {}), ...resized(run, sizes), look: "Now look at the pages you changed with document_view and fix anything that looks off before you reply." };
   }),
   tool("document_photos", "The project's photos (media_id, caption, description, date) and the photos the document shows. look: up to 4 media ids to see the photos themselves (to choose which to put where).", {
     document_id: documentId,

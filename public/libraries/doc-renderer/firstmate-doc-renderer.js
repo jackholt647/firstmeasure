@@ -319,6 +319,9 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   border: var(--fmdoc-table-border-width, .75pt) solid var(--fmdoc-table-border-color, var(--fmdoc-border));
   background: var(--fmdoc-table-header-fill, transparent);
 }
+/* A theme that sets its table header (tokens.colors.table_header) paints every table's first row. */
+.fmdoc-table-head, .fmdoc-table-head > th { background: var(--fm-color-table-header) !important; }
+.fmdoc-table-head > th, .fmdoc-table-head .fmdoc-block, .fmdoc-table-head .fmdoc-run { color: var(--fm-color-table-header-text) !important; }
 .fmdoc-table td {
   padding: var(--fmdoc-table-cell-padding, 5pt);
   border: var(--fmdoc-table-border-width, .75pt) solid var(--fmdoc-table-border-color, var(--fmdoc-border));
@@ -451,8 +454,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
 .fmdoc-li-total-row { display: flex; gap: 14pt; font-size: 9.5pt; }
 .fmdoc-li-total-label { color: var(--fmdoc-muted); }
 .fmdoc-li-total-value { min-width: 60pt; text-align: right; }
-.fmdoc-li-total-row--grand { font-weight: 700; font-size: 11pt; border-top: 1.2pt solid var(--fmdoc-text); padding-top: 3pt; }
-.fmdoc-li-total-row--grand .fmdoc-li-total-label { color: var(--fmdoc-text); }
+.fmdoc-li-total-row--grand { font-family: var(--fm-total-font, inherit); font-weight: var(--fm-total-weight, 700); font-size: var(--fm-total-size, 11pt); color: var(--fm-total-color, inherit); border-top: 1.2pt solid var(--fmdoc-text); padding-top: 3pt; }
+.fmdoc-li-total-row--grand .fmdoc-li-total-label { color: var(--fm-total-color, var(--fmdoc-text)); }
 .fmdoc-li-flow { display: flex; flex-direction: column; gap: 3pt; }
 .fmdoc-li-flow-row { margin: 0; font-size: 9.5pt; }
 .fmdoc-li-flow-amount { font-weight: 600; }
@@ -1145,6 +1148,32 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     return styles[key] || styles.body || null;
   }
 
+  /**
+   * The look a theme gives a document's total (type_styles.total), for text that is one: a block in a "…total" style,
+   * or an amount standing on its own in the heading font (how widgets draw what is owed). It wins over the template's
+   * own style, or setting it in the theme would do nothing. Null when the theme leaves totals alone.
+   */
+  function themeTotalFont(theme, node, block) {
+    const total = theme && theme.type_styles && theme.type_styles.total;
+    const font = total && (total.font || total);
+    if (!font || !Object.keys(font).length) return null;
+    if (/(^|_)total$/.test(String(block.style_ref || ""))) return font;
+    const own = (node.style && node.style.font) || {};
+    if (String(own.family || "").indexOf("--fm-display-font") === -1 || Number(own.weight) < 800) return null;
+    return /^\s*[-(]?\s*\p{Sc}\s?\d[\d.,]*\)?\s*$/u.test((block.runs || []).map((run) => String(run.text || "")).join("")) ? font : null;
+  }
+
+  /** A color that follows the theme (or none at all), not one a person picked for this item. */
+  function followsTheme(color) {
+    return !color || String(color).indexOf("var(--fm-") !== -1;
+  }
+
+  /** Whether the theme sets its table header, so header rows that follow the theme take it. */
+  function themeTableHead(rctx) {
+    const colors = rctx.theme && rctx.theme.tokens && rctx.theme.tokens.colors;
+    return !!(colors && colors.table_header);
+  }
+
   function renderRun(run, rctx) {
     const m = model();
     const link = cleanText(run.link);
@@ -1236,6 +1265,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         if (typeStyle.indent_pt) blockEl.style.marginLeft = pt(typeStyle.indent_pt);
       }
       if (nodeStyle.font) applyCssMap(blockEl, m.fontToCss(nodeStyle.font, null));
+      const totalFont = themeTotalFont(rctx.theme, node, block);
+      if (totalFont) applyCssMap(blockEl, m.fontToCss(totalFont, null));
       if (block.align) blockEl.style.textAlign = block.align;
       const isList = block.type === "list_item";
       // List indent moves the marker with the text (CSS var); plain paragraph
@@ -1290,6 +1321,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         // A traced resolution (FMDocModel resolveBindings trace) says where a
         // bound value comes from; only editors read this.
         if (isObject(run.binding) && run.binding.kind) runEl.setAttribute("data-binding-kind", String(run.binding.kind));
+        // One of a document's own values that is empty, shown by its name while it is being edited (doc-editor/document-values.js).
+        if (isObject(run.binding) && run.binding.blank) runEl.setAttribute("data-blank", "");
         markOffline(runEl, run.offline);
         blockEl.appendChild(runEl);
       });
@@ -1674,6 +1707,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     rows.forEach((row, rowIndex) => {
       const isHeader = props.header !== false && rowIndex === 0;
       const tr = h("tr");
+      const themedHead = isHeader && themeTableHead(rctx) && (row.cells || []).every((cell) => followsTheme(cell && cell.fill));
+      if (themedHead) tr.classList.add("fmdoc-table-head");
       (row.cells || []).forEach((cell, cellIndex) => {
         const td = h(isHeader ? "th" : "td");
         // Stable coordinates for the doc-mode cell editor.
@@ -1683,7 +1718,12 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         td.style.verticalAlign = props.cell_valign || "top";
         if (cell && Number(cell.colspan) > 1) td.colSpan = Number(cell.colspan);
         if (cell && cell.fill) td.style.backgroundColor = String(cell.fill);
-        if (Array.isArray(cell.blocks)) {
+        if (cell && cell.total === "sum") {
+          // Adds up its column whenever it is drawn (FMDocModel.tableColumnTotal).
+          td.setAttribute("data-cell-total", "sum");
+          td.style.fontWeight = "700";
+          td.textContent = model().tableColumnTotal(props, rowIndex, cellIndex);
+        } else if (Array.isArray(cell.blocks)) {
           renderTextBlocks(td, { props: { blocks: cell.blocks }, style: node.style || {} }, rctx);
         } else {
           td.textContent = cleanText(cell.text !== undefined ? cell.text : cell);
@@ -2130,6 +2170,10 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
     }
     applyFrame(elm, node.frame, inFlow, rctx, node);
     applyNodeStyle(elm, node, rctx);
+    // The column titles of a list of rows are a component named "…_header" (the rule repeated headers use too).
+    if (node.type === "frame" && /_header$/.test(String(node.component || "")) && themeTableHead(rctx) && followsTheme(node.style && node.style.fill && (node.style.fill.color || node.style.fill.type))) {
+      elm.classList.add("fmdoc-table-head");
+    }
 
     switch (node.type) {
       case "component_ref": {

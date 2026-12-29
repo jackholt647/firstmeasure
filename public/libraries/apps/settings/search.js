@@ -191,7 +191,13 @@
     let target=item.selector?pane.querySelector(item.selector):null;
     if(!target)target=extract(pane).find(entry=>normalize(entry.title)===normalize(item.title))?.element;
     if(!target)return;
-    for(let parent=target.parentElement;parent&&parent!==pane;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+    // A message's words are in hidden inputs beside its editor (libraries/message-editor).
+    if(target.type==='hidden')target=target.parentElement;
+    for(let parent=target.parentElement;parent&&parent!==pane;parent=parent.parentElement){
+      if(parent.tagName==='DETAILS')parent.open=true;
+      // A closed row (the brand's logo row) is opened by the button that controls it.
+      else if(parent.inert&&parent.id)pane.querySelector(`[aria-expanded="false"][aria-controls="${CSS.escape(parent.id)}"]`)?.click();
+    }
     if(!target.getClientRects().length)return;
     target.scrollIntoView({block:'center',behavior:'smooth'});
     if(target.matches('input,select,textarea,button,[tabindex]'))target.focus({preventScroll:true});

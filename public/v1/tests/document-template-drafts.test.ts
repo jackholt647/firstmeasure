@@ -18,7 +18,7 @@ test("a template's draft is saved apart from what is published, refuses a stale 
     const drafts = await import("../documents/template-drafts.js");
     const storage = await import("../documents/storage.js");
     const { documentTemplateEditingTools: tools } = await import("../documents/template-assistant.js");
-    const run = async (name: string, input: Record<string, unknown>): Promise<any> => await (tools.find((tool) => tool.name === name) as any).execute({ ctx, orgId: ctx.orgId, renders: [], pending_renders: [] }, input);
+    const run = async (name: string, input: Record<string, unknown>): Promise<any> => await (tools.find((tool) => tool.name === name) as any).execute({ ctx, orgId: ctx.orgId, scratch: {}, renders: [], pending_renders: [] }, input);
 
     const [first] = (await drafts.findTemplates(ctx.orgId, "invoice"));
     assert.ok(first, "a template is found by name");

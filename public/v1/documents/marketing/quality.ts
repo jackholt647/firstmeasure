@@ -120,17 +120,23 @@ function logoIds(definition: JsonObject): string[] {
   return out;
 }
 
+/** What a drawn design or piece is looked over for before it is printed: words too close to an edge or to the color behind them, a photo short of the edge. */
+export function printInspection(definition: JsonObject) {
+  const print = obj(obj(definition.settings).print);
+  return { script: INSPECT, arg: { safe: Number(print.safe_pt) || 9, bleed: Number(print.bleed_pt) || 9, contrast: 3, logos: logoIds(definition) } };
+}
+
 export type LookCheck = { variant: string; name: string; problems: string[]; images?: string[] };
 /** Every look drawn with the company as it is and its options' defaults. `pictures`: also a picture of each side. */
 export async function checkLooks(orgId: string, definition: JsonObject, { pictures = false, only, values }: { pictures?: boolean; only?: string[]; values?: Record<string, string> } = {}): Promise<LookCheck[]> {
   const structure = declarationProblems(definition);
   if (structure.length) return [{ variant: "", name: "The design", problems: structure }];
-  const print = obj(obj(definition.settings).print), out: LookCheck[] = [];
+  const out: LookCheck[] = [];
   for (const variant of variantsOf(definition).filter((entry) => !only?.length || only.includes(entry.id))) {
     const look = applyVariant(definition, variant.id), { input, paper } = await marketingPagesInput(orgId, look, { subject: { ...sampleSubject(look), values: values ?? longestValues(definition) } });
     const drawn = await drawDocumentPages(input, paper as Parameters<typeof drawDocumentPages>[1], variant.name, {
       pages: pictures ? list(look.pages).map((_, index) => index + 1).slice(0, 4) : [Number.MAX_SAFE_INTEGER], scale: pictures ? 1 : 0.5,
-      inspect: { script: INSPECT, arg: { safe: Number(print.safe_pt) || 9, bleed: Number(print.bleed_pt) || 9, contrast: 3, logos: logoIds(look) } }
+      inspect: printInspection(look)
     }) as Awaited<ReturnType<typeof drawDocumentPages>> & { inspected?: string[] };
     out.push({ variant: variant.id, name: variant.name, problems: [...(drawn.error ? [`It could not be drawn: ${drawn.error}`] : []), ...(drawn.inspected || [])], ...(pictures ? { images: drawn.images.map((entry) => entry.image) } : {}) });
   }

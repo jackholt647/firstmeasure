@@ -67,12 +67,20 @@ async function context(run: AgentRun, mode: "evaluate" | "command" = "evaluate")
   return userPublicationContext(auth, { executionKind: "agent", mode });
 }
 
+/** A tool that is one published action: the same authority, receipt and refusals as platform_invoke. */
+export async function invokePublishedAction(run: AgentRun, id: string, input: JsonObject, key?: string) {
+  initializePublication();
+  const action = describeAction(id);
+  if (!action || !action.executionKinds.includes("agent") || !allowedByAgent(run, id, action.effect)) throw forbidden("agent_action_denied", "This action is unavailable to this agent.");
+  return invokeAction(await context(run, "command"), { action: id, target: { scope: "organization", organizationId: run.orgId } }, input, action.effect === "read" ? {} : { idempotencyKey: key });
+}
+
 function allowedByAgent(run: AgentRun, id: string, effect: string = "read") {
   if (run.agentId !== "assistant") return true;
   const scope = asObject(run.settings.data_scope);
   const area = id.startsWith("customers.") || id.startsWith("contacts.") || id==='widget-objects.contact' ? "contacts"
     : id.startsWith("stats.") ? "stats"
-    : id.startsWith("widget-objects.document") || id.startsWith("documents.") || id.startsWith("document-modules.") ? "documents"
+    : id.startsWith("widget-objects.document") || id.startsWith("studio.records.") || id.startsWith("documents.") || id.startsWith("document-modules.") ? "documents"
     : id.startsWith("calendar.") || id.startsWith("scheduling.") ? "schedule"
     : id.startsWith("widget-objects.") || id.startsWith("project-widgets.") || id.startsWith("projects.") || id.startsWith("work.") || id.startsWith("todos.") || id.startsWith("datasets.") || id.startsWith("payroll.") || id.startsWith("customer-calls.") || id.startsWith("customer-call-analysis.") ? "projects"
     : "";

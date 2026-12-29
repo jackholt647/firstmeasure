@@ -892,7 +892,8 @@
   /**
    * The theme button and its list. Pointing at a theme (or the arrow keys) draws the open document in it and nothing
    * else: no edit, no save, no undo step. Leaving draws the document's own again; choosing is one edit. On a touch
-   * screen the first tap shows it and "Use this theme" chooses. options: editor(), button, editTheme(theme).
+   * screen the first tap shows it and "Use this theme" chooses. options: editor(), button, editTheme(theme), and for a
+   * single document (document-editor.js) defaultLabel (what no theme of its own means there) and onList(list, close).
    */
   function themeMenu(s, options){
     const button = options.button;
@@ -906,7 +907,7 @@
     const chosen = () => cleanText(objectValue(options.editor()?.getDocument().theme_ref).theme_id);
     const nameOf = (id) => firstText((id ? byId(id) : fallback())?.name, id);
     let list = null, timer = 0, shown, asked = 0;
-    const draw = () => { const id = chosen(), name = nameOf(id); button.title = id ? lt('template_theme_tip', 'Theme: {name}', { name }) : lt('template_theme_tip_default', 'Theme: company default ({name})', { name }); };
+    const draw = () => { const id = chosen(), name = nameOf(id); button.title = id || options.defaultLabel ? lt('template_theme_tip', 'Theme: {name}', { name }) : lt('template_theme_tip_default', 'Theme: company default ({name})', { name }); };
     const show = (id) => {
       clearTimeout(timer);
       if (shown === id) return;
@@ -921,9 +922,11 @@
       show(undefined);
       list.remove(); list = null;
       button.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', close);
+      document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', escape, true);
       if (focus) button.focus({ preventScroll: true });
     }
+    /** From the window's capture: a window the editor is in closes on Escape from the document's (Portal.modals). */
+    const escape = (event) => { if (event.key !== 'Escape') return; event.preventDefault(); event.stopImmediatePropagation(); close(true); };
     const outside = (event) => { if (!list.contains(event.target) && !button.contains(event.target)) close(); };
     function choose(id){
       clearTimeout(timer);
@@ -944,7 +947,7 @@
         if (theme?.thumbnail) api().thumbnails?.paint(item.firstElementChild, s.orgId, 'theme', theme);
         return item;
       };
-      list.querySelector('[role=listbox]').replaceChildren(...(first ? [row('', first, lt('template_theme_default', 'Company default'), firstText(first.name))] : []), ...themes().map((theme) => row(idOf(theme), theme, firstText(theme.name, idOf(theme)))));
+      list.querySelector('[role=listbox]').replaceChildren(...(first ? [row('', first, options.defaultLabel || lt('template_theme_default', 'Company default'), firstText(first.name))] : []), ...themes().map((theme) => row(idOf(theme), theme, firstText(theme.name, idOf(theme)))));
       if (held !== undefined) item(held)?.focus({ preventScroll: true });
     }
     const item = (id) => list && [...list.querySelectorAll('[data-theme]')].find((row) => row.dataset.theme === id);
@@ -960,7 +963,7 @@
         list.innerHTML = `<div role="listbox" aria-label="${esc(lt('template_theme', 'Theme'))}"></div>${options.editTheme && s.can('documents.theme_authoring') ? `<button type="button" class="fmte-theme-edit">${esc(lt('template_theme_edit', 'Edit theme'))}</button>` : ''}`;
         document.body.append(list);
         button.setAttribute('aria-expanded', 'true');
-        document.addEventListener('pointerdown', outside, true); window.addEventListener('resize', close);
+        document.addEventListener('pointerdown', outside, true); window.addEventListener('resize', close); window.addEventListener('keydown', escape, true);
         shown = undefined;
         rows(); place();
         const box = list.querySelector('[role=listbox]'), rowAt = (event) => event.target.closest?.('[data-theme]');
@@ -977,8 +980,7 @@
         list.addEventListener('keydown', (event) => {
           const all = [...box.querySelectorAll('[data-theme]')], index = all.indexOf(document.activeElement);
           const next = { ArrowDown: index + 1, ArrowUp: index < 0 ? all.length - 1 : index - 1, Home: 0, End: all.length - 1 }[event.key];
-          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
-          else if (event.key === 'Tab') close();
+          if (event.key === 'Tab') close();
           else if ((event.key === 'Enter' || event.key === ' ') && index !== -1) { event.preventDefault(); choose(all[index].dataset.theme); }
           else if (next !== undefined) { event.preventDefault(); const row = all[Math.max(0, Math.min(all.length - 1, next))]; row?.focus(); if (row) later(row.dataset.theme); }
         });
@@ -992,6 +994,7 @@
           rows(); draw();
         }, (error) => console.warn('[template-editor] themes', error));
       }
+      if (!list.dataset.told) { list.dataset.told = '1'; options.onList?.(list, close); }
       const row = item(id === undefined ? chosen() : id) || item('');
       row?.focus({ preventScroll: true }); row?.scrollIntoView({ block: 'nearest' });
       if (id !== undefined && row) { list.classList.add('touch'); show(row.dataset.theme); }
@@ -1020,7 +1023,7 @@
     const owns = !options.store;
     let destroyed = false, editor = null, removeEditor = null, header = null, theme = null, baseline = '', wanted = null, awaited = null, samples = null, widgets = null;
     root.innerHTML = `<div class="fmte${options.padded ? ' is-padded' : ''}"><div class="fmte-editor" data-fmte-editor data-tpl-canvas>${loadingHtml()}</div></div>`;
-    const host = root.querySelector('[data-fmte-editor]');
+    const host = root.querySelector('[data-fmte-editor]'), picks = selectionOf(host, () => editor);
     // Reported by the editor a moment after typing stops; asked for before a save, so nothing typed is left behind.
     function settle(doc = editor.getDocument()){
       const text = JSON.stringify(doc);
@@ -1226,18 +1229,18 @@
       const stop = editor.on('render', () => { go(); if (!canvas || Math.abs(canvas.scrollTop - at.top) < 2) stop?.(); });
       setTimeout(() => stop?.(), 3000);
     }
-    /** What is on screen beside the document, for the assistant that is asked about it. */
+    /** What is on screen beside the document, and what is selected on it, for the assistant that is asked about it. */
     function showing(){
       const tray = editor?.tray?.(), subject = tray?.isOpen() ? tray.subject() : null;
       const full = tray?.fullView() || '', item = full || (subject?.kind === 'node' ? subject.id : '');
       const themed = theme?.showing();
-      return { ...(item ? { template_item: item } : {}), ...(themed ? { theme_shown: themed.name } : {}), template_view: full ? 'full' : subject?.kind === 'template' ? 'template_settings' : subject ? 'settings' : 'document' };
+      return { ...picks.now(item), ...(item ? { template_item: item } : {}), ...(themed ? { theme_shown: themed.name } : {}), template_view: full ? 'full' : subject?.kind === 'template' ? 'template_settings' : subject ? 'settings' : 'document' };
     }
     return {
       store: s, ready: s.ready, focus, showing, place,
       get editor(){ return editor; },
       destroy(){
-        destroyed = true; off(); theme?.destroy();
+        destroyed = true; off(); theme?.destroy(); picks.destroy();
         // The document as it was being typed stays with the store, which saves it.
         try { editor?.destroy?.(); if (editor) settle(); } catch (e) {}
         try { removeEditor?.(); } catch (e) {}
@@ -1245,6 +1248,38 @@
         root.innerHTML = '';
         if (owns) s.release();
       }
+    };
+  }
+
+  /**
+   * What is selected in a document editor, as the assistant is told it ("make this bigger"): the items chosen on the page
+   * (else `item`, whose settings are open), or the words marked in a text. The words are kept while the person is typing
+   * to the assistant, where the browser forgets them. now(item) -> { selected_id, selected_kind, selected_name,
+   * selected_words?, selected_cell? }.
+   */
+  function selectionOf(host, editorNow){
+    let marked = null;
+    const said = (el) => cleanText(el?.innerText).replace(/\s+/g, ' ');
+    const watch = () => {
+      const sel = window.getSelection(), from = sel?.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+      if (!from || !host.contains(from)) return;
+      const el = from.closest('[data-node-id]'), cell = from.closest('td,th');
+      marked = el ? { id: el.dataset.nodeId, words: cleanText(sel.toString()).replace(/\s+/g, ' ').slice(0, 160), cell: cell && el.contains(cell) ? `row ${cell.parentElement.rowIndex + 1}, column ${cell.cellIndex + 1}` : '' } : null;
+    };
+    document.addEventListener('selectionchange', watch);
+    return {
+      now(item){
+        const editor = editorNow();
+        if (!editor) return {};
+        const M = window.FMDocModel, doc = editor.getDocument(), chosen = arrayValue(editor.selection?.()).map(cleanText).filter(Boolean);
+        const mark = marked && (!chosen.length || chosen.includes(marked.id)) ? marked : null, ids = chosen.length ? chosen : [mark?.id || cleanText(item)].filter(Boolean);
+        const node = ids.length ? M.findNode(doc, ids[0])?.node : null;
+        if (!node) return {};
+        const words = said(host.querySelector(`.fmde-stage [data-node-id="${window.CSS.escape(ids[0])}"]`));
+        const kind = node.type === 'widget' ? cleanText(objectValue(node.props).widget).split('@')[0] : cleanText(node.type);
+        return { selected_id: ids.join(',').slice(0, 400), selected_kind: kind, selected_name: (words || cleanText(node.name) || kind).slice(0, 80), ...(mark?.words ? { selected_words: mark.words } : {}), ...(mark?.cell ? { selected_cell: mark.cell } : {}) };
+      },
+      destroy(){ document.removeEventListener('selectionchange', watch); }
     };
   }
 
@@ -1291,7 +1326,7 @@
   }
 
   window.FirstMateTemplateEditor = {
-    store, mountEditor, mountPanel, sourceOf, headOf, styles, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
+    store, mountEditor, mountPanel, selectionOf, sourceOf, headOf, styles, themeMenu, widgetsFor, samplesFor, forgetCatalog: (orgId) => { CATALOGS.delete(orgId); },
     // Shared with the rest of the Template Studio (studio.js).
     blankDefinition, openModal, pickDocumentMedia, transcribeDocumentDictation, editorActor, sampleScope, mountAssetTagField
   };

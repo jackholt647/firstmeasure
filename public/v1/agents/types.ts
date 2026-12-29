@@ -143,7 +143,7 @@ export type AgentDefinition = {
    */
   presetFirst?: (run: AgentRun) => Promise<boolean>;
   /** Rewrite the model's final reply before it is stored (GP-371: an agentic flow's reply carries no em or en dashes). */
-  finishReply?: (run: AgentRun, text: string) => string;
+  finishReply?: (run: AgentRun, text: string) => string | Promise<string>;
   /**
    * Build the system prompt for a turn. Receives the run so it can embed
    * settings (custom instructions), focus summaries, and dynamic catalogs.

@@ -6,10 +6,11 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
-// The flow editor (docs/architecture/flows.md, "The editor") in a real browser against the real server: CRM settings ›
-// Flows lists the organization's flows, the editor draws a whole flow as a map, edits it in place, plays it in the
-// preview, saves it with expected_version, shows the server's validation issues next to the field they name, makes a
-// new flow and archives one. Read-only is the same map with nothing to edit. FLOW_SCREENSHOTS=<dir> keeps screenshots.
+// The editor of staff workflows (docs/architecture/flows.md, "The editor") in a real browser against the real server:
+// the same three views as every workflow (Edit, Map, Preview), a step edited on its own screen, saved by itself as a
+// draft with expected_version and published on purpose, the server's issues beside the field they name, somebody else's
+// version taken, a branch made on the map that is a step in Edit and the reverse, the registry's palette, forms, styles
+// and fit warnings, only looking, and what edit mode opens. FLOW_SCREENSHOTS=<dir> keeps screenshots.
 // node --experimental-sqlite --import tsx --test tests/flow-editor-browser.test.mjs
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -57,28 +58,11 @@ async function inject(method, url, payload) {
   return JSON.parse(response.body || 'null');
 }
 
-const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-<style>:root{--primary:#2563eb;--primary-rgb:37,99,235}html,body{margin:0;height:100%;font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#fff}#main{height:100vh}</style>
-<script>window.__APP={orgId:'__ORG__'};window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};window.PlatformAssistant={mountSurface(c){return {ready:Promise.resolve(),refresh(){},destroy(){},endVoice(){}};}};</script>
-<script src="/libraries/platform-language/platform-language.js"></script>
-<script src="/libraries/platform-terminology/platform-terminology.js"></script>
-<script src="/libraries/platform-api/platform-api.js"></script>
-<script src="/libraries/flows/flow-player.js"></script>
-<script src="/libraries/flows/flow-editor.js"></script>
-<script src="/libraries/app-runtime/app-chrome.js"></script>
-<script src="/libraries/forms-api/forms-api.js"></script>
-<script src="/libraries/apps/settings/forms.js"></script>
-<script src="/libraries/apps/crm/app.js?v=test"></script>
-</head><body><div id="main"><div data-portal-loading>Loading CRM...</div></div><div id="side" style="position:fixed;left:0;top:0;width:520px;height:700px;display:none;background:#fff"></div>
-<script>window.__mounted=window.__crm.mount({roots:{main:document.getElementById('main')},orgId:'__ORG__'});</script></body></html>`;
-
-// The editors on their own (no CRM): the map, the script editor and the player, as edit mode and setups load them.
-const EDITORS = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-<style>:root{--primary:#2563eb;--primary-rgb:37,99,235}html,body{margin:0;height:100%;font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#fff}#host{height:100vh}#side{position:fixed;right:0;top:0;width:760px;height:100vh;background:#fff;display:none}</style>
+const EDITOR = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><link rel="stylesheet" href="/portal/theme.css">
+<style>:root{--primary:#2563eb;--primary-rgb:37,99,235}html,body{margin:0;height:100%;font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--fm-bg,#fff)}#host{height:100vh}#side{position:fixed;right:0;top:0;width:520px;height:100vh;display:none;background:#fff;z-index:5}</style>
 <script>window.__APP={orgId:'__ORG__'};</script>
 <script src="/libraries/platform-language/platform-language.js"></script><script src="/libraries/platform-api/platform-api.js"></script>
-<script src="/libraries/flows/flow-player.js"></script><script src="/libraries/flows/flow-editor.js"></script><script src="/libraries/flows/flow-script-editor.js"></script>
+<script src="/libraries/flows/flow-player.js"></script><script src="/libraries/editor-frame/editor-frame.js"></script><script src="/libraries/flows/flow-editor.js"></script>
 </head><body><div id="host"></div><div id="side"></div></body></html>`;
 
 async function openPage(browser, viewport, options = {}) {
@@ -88,7 +72,7 @@ async function openPage(browser, viewport, options = {}) {
   await context.route('**/*', async (route) => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
-    if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: (options.html || HARNESS).replaceAll('__ORG__', orgId) });
+    if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: EDITOR.replaceAll('__ORG__', orgId) });
     if (url.pathname.startsWith('/v1/')) {
       const response = await app.inject({ method: request.method(), url: url.pathname + url.search, payload: request.postData() || undefined, headers: { ...request.headers(), host: 'flows.test' } });
       if (options.alter && request.method() === 'GET' && response.statusCode < 400) { const body = options.alter(url.pathname, JSON.parse(response.body)); if (body) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }); }
@@ -103,7 +87,6 @@ async function openPage(browser, viewport, options = {}) {
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('dialog', (dialog) => dialog.accept());
   await page.goto(`${ORIGIN}/harness.html`);
-  if (!options.html) await page.waitForSelector('.crm-rail', { state: 'attached', timeout: 20000 });
   return { context, page, errors, requests };
 }
 async function shot(page, name) {
@@ -113,315 +96,256 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 
-test('CRM settings › Forms and Workflows: the map, in-place edits, preview, save, server issues, new flow, archive, read-only', async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
-  let page = null, errors = [], requests = [];
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const PANEL = '.fme-panel ';
+const flowUrl = (id) => `/v1/flows/organizations/${orgId}/flows/${id}`;
+const latest = async (id) => (await inject('GET', `${flowUrl(id)}?latest=1`)).flow;
+/** One page with the editor on `flowId`; what it showed is printed when the test fails. */
+async function withEditor(options, run) {
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  let opened = null;
   try {
-    ({ page, errors, requests } = await openPage(browser, { width: 1440, height: 900 }));
-
-    // CRM settings has exactly Forms and Workflows (where it opens), General and Automations; the first is the shared library
-    // (libraries/apps/settings/forms.js) listing website forms, call scripts and staff workflows with their kind.
-    // At this width the rail's settings item is the phone one (hidden); the header's gear is a slot this harness lacks.
-    await page.evaluate(() => document.querySelector('[data-open-panel="settings"]').click());
-    await page.waitForSelector('[data-settings-modal-tab="forms"]');
-    assert.deepEqual(await page.locator('[data-settings-modal-tab]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-settings-modal-tab'))), ['forms', 'general', 'automations']);
-    await page.locator('[data-settings-modal-tab="forms"]').click();
-    const flowRow = (id) => page.locator(`.fms-row[data-act="flow-open"][data-id="${id}"]`);
-    await flowRow('new_lead_call').waitFor();
-    assert.match(await flowRow('new_lead_call').innerText(), /New lead call[\s\S]*Call script[\s\S]*Staff only/);
-    await shot(page, '01-flows-list');
-
-    // The editor draws the whole flow: every step, the outcomes, and a line from each way out to where it leads.
-    // Edit opens the script editor first (the prototype beside the map); its Map view opens this editor.
-    await flowRow('new_lead_call').click();
-    await page.waitForSelector('.fse-modal .fse-tree .fse-node');
-    await page.locator('.fse-modal [data-map]').click();
-    await page.waitForSelector('.fm-flow-editor-modal .fme-map');
-    const flow = (await inject('GET', `/v1/flows/organizations/${orgId}/flows/new_lead_call?latest=1`)).flow;
-    assert.equal(await page.locator('.fme-card[data-step]').count(), flow.definition.steps.length, 'one card per step');
-    assert.equal(await page.locator('.fme-outcome-card').count(), flow.definition.outcomes.length, 'one card per outcome');
-    await page.waitForFunction(() => document.querySelectorAll('.fme-wires path').length >= 5);
-    const dial = page.locator('.fme-card[data-step="dial"]');
-    assert.match(await dial.innerText(), /They answered[\s\S]*No answer[\s\S]*Wrong number[\s\S]*Not a lead/, 'the first step shows its choice options and where each goes');
-    assert.ok(await page.locator('.fme-wires path[data-wire="dial>outcome:not_a_lead"]').count(), 'a wire from Wrong number to the Not a lead outcome');
-    assert.equal(await page.locator('.fme-seg [data-kind-set="call"]').getAttribute('aria-pressed'), 'true', 'it is a call script');
-    await shot(page, '02-editor-map');
-
-    // In place: open "They answered", edit the greeting with a template, add a question, send an option to an outcome.
-    await page.locator('.fme-card[data-step="greet"]').click();
-    const greet = page.locator('.fme-card[data-step="greet"][aria-current="true"]');
-    await greet.waitFor();
-    const say = greet.locator('[data-block-kind="say"] textarea').first();
-    await say.fill('Hi, this is Dana with Summit Roofing. ');
-    // Templates read and insert as words, as in the script editor: [first name] is saved as {{contact.first_name}}.
-    assert.match(await say.inputValue(), /^Hi, this is Dana/);
-    await greet.locator('[data-block-kind="say"] .fme-chip', { hasText: '[first name]' }).click();
-    assert.match(await say.inputValue(), /Summit Roofing\. \[first name\]$/, 'a template chip inserts its word at the cursor');
-    await greet.locator('[data-add-block="ask"]').click();
-    const ask = greet.locator('[data-block-kind="ask"]').last();
-    await ask.locator('input[data-path$=".label"]').fill('How old is the roof?');
-    await ask.locator('select[data-path$=".input"]').selectOption('number');
-    await ask.locator('select[data-saves-to]').selectOption('custom');
-    await ask.locator('input[data-path$=".saves_to"]').fill('project.cf.roof_age');
-    await page.locator('.fme-card[data-step="next"]').click();
-    const next = page.locator('.fme-card[data-step="next"][aria-current="true"]');
-    await next.locator('[data-block-kind="choice"] select[data-option-target$=".options.1"]').selectOption('outcome:call_back');
-    assert.match(await next.locator('.fme-exits').innerText(), /Call them back later[\s\S]*Call back later/, 'the exit now ends at the outcome');
-    assert.equal(await page.locator('.fme-status').innerText(), 'Unsaved changes');
-    await shot(page, '03-editing');
-
-    // Play runs the unsaved definition in the flow player's preview.
-    await page.locator('[data-play]').click();
-    await page.waitForSelector('.fme-play .fmf-preview-tag');
-    assert.match(await page.locator('.fme-play .fmf').innerText(), /Did they answer\?/);
-    await page.locator('.fme-play .fmf-option', { hasText: 'They answered' }).click();
-    await page.waitForSelector('.fme-play .fmf[data-step="greet"]');
-    assert.match(await page.locator('.fme-play .fmf-say').first().innerText(), /Summit Roofing/, 'the preview plays the edited greeting');
-    assert.ok(await page.locator('.fme-play [data-key^="answer_"]').count(), 'the new question is in the preview');
-    await shot(page, '04-preview');
-    await page.locator('[data-play-close]').click();
-
-    // A server issue is drawn next to the field it names: the new question reuses an answer key.
-    await page.locator('.fme-card[data-step="greet"]').click();
-    await page.locator('.fme-card[data-step="greet"] [data-block-kind="ask"]').last().locator('input[data-path$=".key"]').fill('need');
-    await page.locator('[data-save]').click();
-    // One question per step: the key it clashes with is asked on its own step after this one, where the issue shows.
-    const issue = page.locator('.fme-card[data-step="ask_need"] [data-block-kind="ask"] .fme-issue');
-    await issue.first().waitFor();
-    assert.match(await issue.first().innerText(), /asked twice/);
-    assert.match(await page.locator('.fme-banner').innerText(), /Not saved/);
-    await shot(page, '05-server-issue');
-
-    // Fixed and saved: PUT with expected_version, a new version with every edit.
-    await page.locator('.fme-card[data-step="greet"]').click();
-    await page.locator('.fme-card[data-step="greet"] [data-block-kind="ask"]').last().locator('input[data-path$=".key"]').fill('roof_age');
-    assert.equal(await page.locator('.fme-card[data-step="greet"] .fme-issue').count(), 0, 'editing the field clears its issue');
-    await page.locator('[data-save]').click();
-    await page.waitForFunction(() => /version 2/.test(document.querySelector('.fme-status')?.textContent || ''));
-    const put = requests.filter((r) => r.method === 'PUT' && r.path.endsWith('/flows/new_lead_call'));
-    assert.deepEqual(put.map((r) => [r.status, r.body.expected_version]), [[400, 1], [200, 1]]);
-    const saved = (await inject('GET', `/v1/flows/organizations/${orgId}/flows/new_lead_call?latest=1`)).flow;
-    const greetStep = saved.definition.steps.find((s) => s.id === 'greet');
-    assert.equal(greetStep.blocks[0].text, 'Hi, this is Dana with Summit Roofing. {{contact.first_name}}');
-    assert.deepEqual(greetStep.blocks.at(-1), { id: 'ask_1', kind: 'ask', label: 'How old is the roof?', key: 'roof_age', input: 'number', options: [], required: false, placeholder: '', saves_to: 'project.cf.roof_age' });
-    assert.equal(saved.definition.steps.find((s) => s.id === 'next').blocks[1].options[1].outcome, 'call_back');
-
-    // Someone else saves meanwhile: the next save is refused as a conflict and offers Reload.
-    await inject('PUT', `/v1/flows/organizations/${orgId}/flows/new_lead_call`, { definition: { ...saved.definition, description: 'Changed elsewhere' }, expected_version: 2 });
-    await page.locator('.fme-name').fill('New lead call (mine)');
-    await page.locator('[data-save]').click();
-    await page.waitForSelector('.fme-banner [data-reload]');
-    await page.locator('.fme-banner [data-reload]').click();
-    await page.waitForFunction(() => /version 3/.test(document.querySelector('.fme-status')?.textContent || ''));
-    assert.equal(await page.locator('.fme-name').inputValue(), 'New lead call');
-    await page.locator('.fme-top [data-close]').click();
-    await page.waitForSelector('.fm-flow-editor-modal', { state: 'detached' });
-
-    // New flow: a blank workflow, named, given a second step and a New menu entry, saved with POST.
-    if (await page.locator('[data-act="start-tab"][data-start="flow"]').count()) await page.locator('[data-act="start-tab"][data-start="flow"]').click();
-    await page.locator('[data-act="flow-blank"][data-kind="workflow"]').click();
-    await page.waitForSelector('.fse-modal .fse-card');
-    await page.locator('.fse-modal [data-map]').click();
-    await page.waitForSelector('.fm-flow-editor-modal .fme-card[data-step="step_1"]');
-    assert.equal(await page.locator('.fme-status').innerText(), 'Not saved yet');
-    await page.locator('.fme-name').fill('T-shirt order');
-    await page.locator('.fme-card[data-step="step_1"] [data-block-kind="say"] textarea').fill('Take the order.');
-    await page.locator('.fme-card[data-step="step_1"] select[data-target="steps.0.next"]').selectOption('new-step');
-    assert.equal(await page.locator('.fme-card[data-step]').count(), 2, 'picking "+ A new step" makes one and links it');
-    await page.locator('[data-settings]').click();
-    await page.locator('input[data-path="entry.new_menu.enabled"]').check();
-    await page.locator('input[data-path="entry.new_menu.label"]').fill('T-shirt');
-    await shot(page, '06-new-flow');
-    await page.locator('[data-save]').click();
-    await page.waitForFunction(() => /version 1/.test(document.querySelector('.fme-status')?.textContent || ''));
-    const created = requests.find((r) => r.method === 'POST' && /\/flows$/.test(r.path));
-    assert.equal(created.status, 201);
-    await page.locator('.fme-top [data-close]').click();
-    await page.waitForSelector('.fms-row:has-text("T-shirt order")');
-    const menu = await inject('GET', `/v1/flows/organizations/${orgId}/flows/new-menu`);
-    assert.deepEqual(menu.flows.map((entry) => entry.label), ['T-shirt'], 'the new flow is a New menu item');
-
-    // Archive takes it out of the list and the New menu; Show archived brings it back with Restore.
-    const row = page.locator('.fms-row', { hasText: 'T-shirt order' });
-    await row.locator('[data-act="flow-archive"]').click();
-    await page.waitForSelector('.fms-row:has-text("T-shirt order")', { state: 'detached' });
-    assert.deepEqual((await inject('GET', `/v1/flows/organizations/${orgId}/flows/new-menu`)).flows, []);
-    await page.locator('[data-flows-archived]').check();
-    await page.waitForSelector('.fms-row.archived:has-text("T-shirt order") [data-archived="1"]');
-
-    await page.locator('[data-settings-modal-close]').first().click();
-    await page.waitForSelector('[data-settings-modal="crm-settings"]', { state: 'detached' });
-    // Read-only (how the automations hub opens a flow): the same map, nothing to edit.
-    await page.evaluate(() => { const side = document.getElementById('side'); side.style.display = 'block'; window.__ro = window.FirstMateFlowEditor.mount(side, { flowId: 'new_lead_call', readOnly: true }); });
-    await page.waitForSelector('#side .fme[data-readonly] .fme-card[data-step="dial"]');
-    assert.equal(await page.locator('#side [data-save]').count(), 0, 'no save button');
-    await page.locator('#side .fme-card[data-step="greet"]').click();
-    await page.waitForSelector('#side .fme-card[data-step="greet"][aria-current="true"]');
-    assert.equal(await page.locator('#side .fme-card[data-step="greet"] textarea:not([disabled]), #side .fme-card[data-step="greet"] input:not([disabled])').count(), 0, 'every field is read-only');
-    assert.equal(await page.locator('#side [data-add-block]').first().isVisible(), false, 'no add buttons');
-    // The side panel is narrow, so the map stacks its columns and leaves out the lines.
-    assert.equal(await page.locator('#side .fme-wires').evaluate((node) => getComputedStyle(node).display), 'none');
-    await shot(page, '07-read-only-narrow');
-
-    assert.deepEqual(errors, [], 'no page errors');
+    opened = await openPage(browser, options.viewport || { width: 1280, height: 800 }, options);
+    const { page } = opened;
+    page.setDefaultTimeout(8000);
+    if (options.mount) {
+      await page.evaluate((mount) => { window.ed = window.FirstMateFlowEditor.mount(document.getElementById('host'), mount); }, options.mount);
+      await page.waitForSelector(options.mount.readOnly ? '.fmwm-card' : '.fme-screen[data-step]');
+    }
+    await run(opened);
+    assert.deepEqual(opened.errors, [], 'no page errors');
   } catch (error) {
-    // What the page showed when it failed, so a failure says more than a timeout.
-    if (page) console.log('PAGE', errors, requests.slice(-4), (await page.locator('body').innerText().catch(() => '')).slice(0, 1500));
+    if (opened) console.log('PAGE', opened.errors, JSON.stringify(opened.requests.slice(-4)).slice(0, 1500), (await opened.page.locator('body').innerText().catch(() => '')).slice(0, 1200));
     throw error;
-  } finally {
-    await browser.close();
-  }
+  } finally { await browser.close(); }
+}
+const step = (page, name) => page.locator('.fme-tab', { hasText: name }).first().click();
+const block = (page, name) => page.locator(`${PANEL}[data-pick]`, { hasText: name }).first().click();
+const add = async (page, name) => { await page.locator('[data-block-add]').click(); await page.locator('.efr-pop button', { hasText: name }).first().click(); };
+const state = (page, wanted) => page.waitForFunction((id) => window.ed.state === id, wanted);
+const view = (page, name) => page.locator(`[data-editor-mode=${name}]`).first().click();
+const newLead = async (id) => { const { newLeadFlow, SUGGESTED_QUESTIONS } = await import('../flows/new-lead.js'); await inject('POST', `/v1/flows/organizations/${orgId}/flows`, { id, definition: newLeadFlow({ contact: 'call', no_answer: ['text', 'retry'], questions: SUGGESTED_QUESTIONS.slice(0, 3) }) }); };
+
+test('a step is edited on its own screen, saved by itself as a draft and published on purpose', () => withEditor({ mount: { flowId: 'new_lead_call' } }, async ({ page, requests }) => {
+  const flow = await latest('new_lead_call');
+  assert.equal(await page.locator('.fme-tab[data-go]').count(), flow.definition.steps.length, 'one page per step along the bottom');
+  assert.equal(await page.locator('.fme-screen .fmf-b').count() > 0, true, 'the step is drawn as people see it');
+  await shot(page, '01-edit');
+
+  // Words are typed and inserted as words: [first name] is saved as {{contact.first_name}}.
+  await step(page, 'They answered');
+  await page.locator(`${PANEL}[data-pick]`).first().click();
+  const say = page.locator(`${PANEL}textarea`).first();
+  await say.fill('Hi, this is Dana with Summit Roofing. ');
+  await page.locator('[data-insert-into]').first().click();
+  await page.locator('.efr-pop button', { hasText: /first name/i }).click();
+  assert.match(await say.inputValue(), /Summit Roofing\. \[first name\]/i);
+  await page.waitForFunction(() => /Summit Roofing/.test(document.querySelector('.fme-screen:not([data-drawing])')?.textContent || ''));
+
+  await add(page, /^Question/);
+  await page.locator(`${PANEL}input[data-path$=".label"]`).fill('How old is the roof?');
+  await page.locator(`${PANEL}select[data-path$=".input"]`).selectOption('number');
+  await state(page, 'draft');
+  let saved = await latest('new_lead_call');
+  assert.equal(saved.published_version, 1, 'saving by itself never publishes');
+  assert.ok(saved.latest_version > 1);
+  const greet = () => saved.definition.steps.find((entry) => entry.id === 'greet');
+  assert.match(greet().blocks[0].text, /^Hi, this is Dana with Summit Roofing\. \{\{contact\.first_name\}\}/);
+  assert.equal(greet().blocks.filter((entry) => entry.label === 'How old is the roof?' && entry.input === 'number').length, 1);
+  assert.ok(requests.filter((entry) => entry.method === 'PUT').every((entry) => entry.body.publish === false && entry.body.expected_version > 0));
+
+  // Undo and redo take back what was done, one thing at a time.
+  const blocks = () => page.evaluate(() => window.ed.definition.steps.find((entry) => entry.id === 'greet').blocks.length);
+  const now = await blocks();
+  for (let i = 0; i < 6 && await blocks() === now; i++) await page.locator('[data-fme-undo]').click();
+  assert.equal(await blocks(), now - 1, 'undo takes the question out');
+  while (await page.locator('[data-fme-redo]').isEnabled()) await page.locator('[data-fme-redo]').click();
+  assert.equal(await blocks(), now);
+
+  // The preview plays what is on the screen, whole.
+  await view(page, 'preview');
+  await page.locator('.fme-screen .fmf-option', { hasText: 'They answered' }).click();
+  await page.waitForFunction(() => /Summit Roofing/.test(document.querySelector('.fme-screen')?.textContent || ''));
+  await shot(page, '02-preview');
+  await view(page, 'edit');
+
+  await page.locator('[data-editor-action=publish]').click();
+  await state(page, 'published');
+  saved = await latest('new_lead_call');
+  assert.equal(saved.published_version, saved.latest_version, 'published');
+}));
+
+test("the server's issue is beside its field; somebody else's version is not written over", async () => {
+  await newLead('issue_call');
+  await withEditor({ mount: { flowId: 'issue_call' } }, async ({ page, requests }) => {
+    await step(page, 'Who it is');
+    await block(page, 'speaking');
+    await page.locator(`${PANEL}.fme-more summary`).click();
+    const key = page.locator(`${PANEL}input[data-path$=".key"]`), was = await key.inputValue();
+    await key.fill('need');
+    await state(page, 'error');
+    // The key it clashes with is asked on a later step, which the strip marks; the issue is beside the field there.
+    await page.locator('.fme-tab', { hasText: 'The job' }).locator('i.bad').waitFor();
+    await step(page, 'The job');
+    await block(page, 'What do you need done');
+    await page.locator('.fme-issue').first().waitFor();
+    assert.match(await page.locator('.fme-issue').first().innerText(), /asked twice/);
+    await shot(page, '03-issue');
+    await step(page, 'Who it is');
+    await block(page, 'speaking');
+    if (!await key.isVisible()) await page.locator(`${PANEL}.fme-more summary`).click();
+    await key.fill(was === 'name' ? 'full_name' : 'name');
+    await state(page, 'draft');
+    assert.equal(await page.locator('.fme-issue').count(), 0, 'fixed, and nothing says otherwise');
+
+    // Somebody else saves meanwhile: the next save is refused and the person chooses.
+    const theirs = await latest('issue_call');
+    await inject('PUT', flowUrl('issue_call'), { definition: { ...theirs.definition, name: 'Theirs' }, expected_version: theirs.latest_version });
+    await page.locator('.efr-name').fill('Mine');
+    await page.keyboard.press('Enter');
+    await state(page, 'conflict');
+    assert.ok(requests.some((entry) => entry.method === 'PUT' && entry.status === 409));
+    assert.equal((await latest('issue_call')).definition.name, 'Theirs', 'nothing written over');
+    await shot(page, '04-conflict');
+  });
 });
 
-// The unified library in both editors (docs/architecture/flows.md, "Editing"): the block palette is the registry
-// (grouped by family, filtered by audience), every kind's settings form is generated from its registry fields (a JSON
-// box for a kind with none), `widget`, `check` and `each` are editable, the style picker previews the step in the
-// chosen style, and style-fit warnings sit beside the block they name. The registry and styles are altered on the way
-// to the page (a narrower call-script style, a kind with no fields) so a warning and the fallback can be seen.
-test('Both editors: registry palette, generated forms, widget/check/each, style picker with preview, fit warnings, edit mode', async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
-  let page = null, errors = [], requests = [];
-  await inject('POST', `/v1/flows/organizations/${orgId}/flows`, { id: 'closeout_like', definition: { schema_version: 2, name: 'Close the job', kind: 'workflow', audience: 'staff', start: 's1',
-    steps: [{ id: 's1', title: 'Look it over', blocks: [{ id: 'say_1', kind: 'say', text: 'Check the job.' }, { id: 'c1', kind: 'check', check: 'photos' }], next: null }], outcomes: [] } });
+test('a branch made on the map is a step in Edit, and a step made in Edit is on the map', async () => {
+  await newLead('map_call');
+  await withEditor({ mount: { flowId: 'map_call' } }, async ({ page }) => {
+    const definition = () => page.evaluate(() => window.ed.definition);
+    const before = await definition();
+    await view(page, 'map');
+    await page.waitForSelector('.fmwm-card');
+    assert.equal(await page.locator('.fmwm-card:not([data-node^="outcome:"])').count(), before.steps.length, 'a card for every step');
+    assert.equal(await page.locator('.fmwm [data-node^="outcome:"]').count(), before.outcomes.length, 'and one for every outcome');
+    await shot(page, '05-map');
+
+    // From "The job": a new question whose first answer goes to a new step.
+    await page.locator('[data-map=fit]').click();
+    await page.waitForTimeout(400);
+    await page.locator('.fmwm [data-node="ask_need"] .fmwm-n').click();
+    await page.locator('[data-tool=branch]').click();
+    await page.locator('.efr-pop button', { hasText: /new question/i }).click();
+    // It asks at once where the first answer goes.
+    await page.locator('.efr-pop button', { hasText: /^New step$/ }).click();
+    await page.waitForFunction((count) => document.querySelectorAll('.fmwm-card:not([data-node^="outcome:"])').length > count, before.steps.length);
+    await page.keyboard.type('Check the address');
+    await page.keyboard.press('Enter');
+    let after = await definition();
+    const made = after.steps.find((entry) => entry.title === 'Check the address');
+    assert.ok(made, 'the new step is named where it was made');
+    const asked = after.steps.find((entry) => entry.id === 'ask_need').blocks.find((entry) => entry.kind === 'choice' && entry.options.some((option) => option.to === made.id));
+    assert.ok(asked, 'its answer goes there');
+
+    await view(page, 'edit');
+    await step(page, 'Check the address');
+    assert.equal(await page.locator(`${PANEL}.fme-title`).inputValue(), 'Check the address');
+    // The other way round: a step added here is a card there.
+    await page.locator('.fme-strip [data-step-add],.fme-strip .is-add').first().click();
+    await page.locator(`${PANEL}.fme-title`).fill('Say goodbye');
+    await page.keyboard.press('Tab');
+    await view(page, 'map');
+    await page.waitForFunction(() => [...document.querySelectorAll('.fmwm-title')].some((title) => title.value === 'Say goodbye'));
+    await state(page, 'draft');
+    after = (await latest('map_call')).definition;
+    assert.ok(after.steps.some((entry) => entry.title === 'Say goodbye') && after.steps.some((entry) => entry.id === made.id), 'both are saved');
+
+    // Removing the card takes every way to it with it.
+    await page.locator('[data-map=fit]').click();
+    await page.waitForTimeout(400);
+    await page.locator(`.fmwm [data-node="${made.id}"] .fmwm-n`).click();
+    await page.keyboard.press('Delete');
+    await page.waitForFunction((id) => !window.ed.definition.steps.some((entry) => entry.id === id), made.id);
+    assert.equal(JSON.stringify(await definition()).includes(`"to":"${made.id}"`), false);
+  });
+});
+
+test('blocks, their settings, styles and what does not fit come from the registries', async () => {
   const alter = (pathname, body) => {
     if (!/\/flows(\/library)?$/.test(pathname) || !Array.isArray(body.styles)) return null;
     body.styles = body.styles.map((style) => style.id === 'call_script' ? { ...style, offers: { ...style.offers, width: [280, 300] } } : style);
     body.block_kinds = [...body.block_kinds, { kind: 'mystery', family: 'later', title: 'Mystery', description: 'A kind with no form here.', audiences: ['staff'], effects: 'none', needs: {}, collects: false, fields: {} }];
     return body;
   };
-  try {
-    ({ page, errors, requests } = await openPage(browser, { width: 1440, height: 900 }, { html: EDITORS, alter }));
+  await newLead('registry_call');
+  await withEditor({ mount: { flowId: 'registry_call' }, alter }, async ({ page }) => {
+    await step(page, 'They answered');
+    await page.locator('[data-block-add]').click();
+    const offered = await page.locator('.efr-pop button').allInnerTexts();
+    assert.ok(offered.some((label) => /Mystery/.test(label)), 'the menu is the registry');
+    await page.keyboard.press('Escape');
+    await add(page, /^Widget/);
+    await page.locator(`${PANEL}select[data-widget-pick] option[value="work.completion"]`).waitFor({ state: 'attached' });
+    await page.locator(`${PANEL}select[data-widget-pick]`).selectOption('work.completion');
+    await page.locator(`${PANEL}select[data-path$=".config.method"]`).selectOption('select_all');
+    assert.match(await page.locator(`${PANEL}.fmk-fit`).first().innerText(), /needs 320px/);
+    await add(page, /^Mystery/);
+    assert.equal(await page.locator(`${PANEL}textarea[data-type="json-block"]`).count(), 1, 'a kind with no form is still editable');
+    await page.locator(`${PANEL}[data-block-remove]`).click();
 
-    // ── The map editor ──
-    await page.evaluate(() => { window.__map = window.FirstMateFlowEditor.mount(document.getElementById('host'), { flowId: 'new_lead_call' }); });
-    await page.locator('.fme-card[data-step="greet"]').click();
-    const greet = page.locator('.fme-card[data-step="greet"][aria-current="true"]');
-    await greet.locator('[data-palette] [data-family="check"] [data-add-block="check"]').waitFor();
-    assert.deepEqual(await greet.locator('[data-palette] .fmk-family').evaluateAll((nodes) => nodes.map((node) => node.dataset.family)), ['core', 'records', 'actions', 'widget', 'check', 'module', 'public', 'later'], 'the palette is the registry, by family');
-    assert.equal(await greet.locator('[data-add-block="say"]').innerText(), 'Say', 'a call script still says Say');
-    // A widget: picked from the catalog, its own settings from its config schema; it needs 320px, so the (narrowed)
-    // call-script style warns beside it, and the Style button counts it.
-    await greet.locator('[data-add-block="widget"]').click();
-    const widget = greet.locator('[data-block-kind="widget"]');
-    await widget.locator('select[data-widget-pick] option[value="work.completion"]').waitFor({ state: 'attached' });
-    await widget.locator('select[data-widget-pick]').selectOption('work.completion');
-    await greet.locator('[data-block-kind="widget"] select[data-path$=".config.method"]').selectOption('select_all');
-    assert.match(await greet.locator('[data-block-kind="widget"] .fmk-fit').innerText(), /"Widget" needs 320px; Call script is 300px wide\./);
-    assert.equal(await page.locator('[data-style-open] .fme-badge').innerText(), '1');
-    // A check: its settings generated from the registry (the read defaults to closeout's checks), shown once per row.
-    await greet.locator('[data-add-block="check"]').click();
-    const check = greet.locator('[data-block-kind="check"]');
-    assert.equal(await check.locator('input[data-path$=".read"]:not([data-each])').inputValue(), 'project-closeout.checks');
-    await check.locator('input[data-path$=".check"]').fill('photos');
-    await check.locator('.fmk-more summary').click();
-    await check.locator('input[data-path$=".each.read"]').fill('work-orders.open');
-    await check.locator('input[data-path$=".each.row_key"]').fill('id');
-    // A kind with no fields gets the JSON box (and is taken out again: the server does not know it).
-    await greet.locator('[data-add-block="mystery"]').click();
-    assert.equal(await greet.locator('[data-block-kind="mystery"] textarea[data-type="json-block"]').count(), 1);
-    await greet.locator('[data-block-kind="mystery"] [data-block-remove]').click();
-    // Closed, the step shows the warning as a mark.
-    await page.locator('.fme-card[data-step="dial"]').click();
-    assert.equal(await page.locator('.fme-card[data-step="greet"] [data-fit-dot]').count(), 1);
-    await shot(page, '08-map-palette-widget-check');
-
-    // The style picker: the call script's style with its warning, the step being edited played in it; Panel fits.
-    await page.locator('.fme-card[data-step="greet"]').click();
-    await page.locator('[data-style-open]').click();
-    await page.waitForSelector('[data-style-preview] .fmk-sheet[data-style="call_script"] .fmf');
-    assert.equal(await page.locator('[data-style-form] select[data-style-id]').inputValue(), 'call_script');
+    await page.locator('.is-more').first().click();
+    await page.locator('.efr-pop button', { hasText: 'Style' }).click();
     assert.match(await page.locator('[data-style-form] [data-style-fit]').innerText(), /needs 320px/);
-    await page.waitForFunction(() => /Summit Roofing/.test(document.querySelector('[data-style-preview] .fmf')?.textContent || ''));
-    await shot(page, '09-map-style-call-script');
     await page.locator('[data-style-form] select[data-style-id]').selectOption('panel');
-    await page.locator('[data-style-form] select[data-style-param="header"]').selectOption('none');
-    await page.waitForSelector('[data-style-preview] .fmk-sheet[data-style="panel"] .fmf');
-    assert.match(await page.locator('[data-style-form] [data-style-fit]').innerText(), /Every block fits/);
-    assert.equal(await page.locator('[data-style-open] .fme-badge').count(), 1, 'the call surface still plays its own style, so the warning stays counted');
-    await shot(page, '10-map-style-panel');
-    const before = (await inject('GET', `/v1/flows/organizations/${orgId}/flows/new_lead_call?latest=1`)).flow.latest_version;
-    await page.locator('[data-save]').click();
-    await page.waitForFunction((n) => new RegExp(`version ${n}`).test(document.querySelector('.fme-status')?.textContent || ''), before + 1);
-    const saved = (await inject('GET', `/v1/flows/organizations/${orgId}/flows/new_lead_call?latest=1`)).flow.definition;
-    assert.deepEqual(saved.style, { id: 'panel', params: { header: 'none' } });
-    const blocks = saved.steps.find((step) => step.id === 'greet').blocks;
-    assert.deepEqual(blocks.find((block) => block.kind === 'widget'), { id: 'widget_1', kind: 'widget', label: '', widget: 'work.completion', version: '1', config: { method: 'select_all' }, required: false });
-    assert.deepEqual(blocks.find((block) => block.kind === 'check'), { id: 'check_1', kind: 'check', label: '', read: 'project-closeout.checks', args: {}, check: 'photos', display: 'card', each: { read: 'work-orders.open', args: {}, row_key: 'id' } });
-    await page.evaluate(() => window.__map.destroy());
+    await page.waitForFunction(() => window.ed.definition.style?.id === 'panel');
+    await state(page, 'draft');
+    const saved = (await latest('registry_call')).definition;
+    assert.equal(saved.style.id, 'panel');
+    assert.deepEqual(saved.steps.find((entry) => entry.id === 'greet').blocks.find((entry) => entry.kind === 'widget').config, { method: 'select_all' });
+    await page.evaluate(() => window.ed.destroy());
 
-    // A public flow is offered no data or action blocks: the public kinds (effects declared, phase 3) and the core ones.
-    await page.evaluate(() => { window.__pub = window.FirstMateFlowEditor.mount(document.getElementById('host'), { definition: { ...window.FirstMateFlowEditor.blankFlow('workflow'), audience: 'public' } }); });
-    await page.waitForSelector('#host [data-palette]');
-    assert.deepEqual((await page.locator('#host [data-palette] [data-add-block]').evaluateAll((nodes) => nodes.map((node) => node.dataset.addBlock))).sort(), ['appointment', 'ask', 'choice', 'consent', 'contact_details', 'group', 'property_measurement', 'say']);
-    await page.evaluate(() => { window.__pub.destroy(); document.getElementById('host').innerHTML = ''; });
+    // A public workflow is offered no data or action blocks.
+    await page.evaluate(() => { window.ed = window.FirstMateFlowEditor.mount(document.getElementById('host'), { definition: { ...window.FirstMateFlowEditor.blankFlow('workflow'), audience: 'public' } }); });
+    await page.locator('[data-block-add]').click();
+    const open = (await page.locator('.efr-pop button').allInnerTexts()).join('\n');
+    assert.match(open, /Question/);
+    assert.doesNotMatch(open, /Widget|Action|Project|Check/);
+  });
+});
 
-    // The map in a 760px panel: the columns stack, the style picker stacks above its preview.
-    await page.evaluate(() => { const side = document.getElementById('side'); side.style.display = 'block'; window.__narrow = window.FirstMateFlowEditor.mount(side, { flowId: 'new_lead_call' }); });
-    await page.locator('#side .fme-card[data-step="greet"]').click();
-    await page.locator('#side [data-style-open]').click();
-    await page.waitForSelector('#side [data-style-preview] .fmf');
-    assert.equal(await page.locator('#side .fme-style').evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
-    await shot(page, '11-map-style-760');
-    await page.evaluate(() => { window.__narrow.destroy(); const side = document.getElementById('side'); side.innerHTML = ''; side.style.display = 'none'; document.getElementById('host').innerHTML = ''; });
+test('a new workflow is made on its first change; only looking has nothing to edit', () => withEditor({ mount: {} }, async ({ page, requests }) => {
+  assert.equal(requests.some((entry) => entry.method === 'POST' && /\/flows$/.test(entry.path)), false, 'opening makes nothing');
+  await page.locator('.efr-name').fill('T-shirt order');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.ed.flowId);
+  const id = await page.evaluate(() => window.ed.flowId), made = await latest(id);
+  assert.deepEqual([made.definition.name, made.definition.kind, made.published_version], ['T-shirt order', 'workflow', 0]);
+  await page.evaluate(() => window.ed.destroy());
 
-    // ── The script editor ──
-    await page.evaluate(() => { window.__script = window.FirstMateFlowScriptEditor.mount(document.getElementById('host'), { flowId: 'closeout_like', tutorial: false, chat: false }); });
-    const generic = page.locator('.fse-card[data-dist="0"] .fse-generic[data-generic-kind="check"]');
-    await generic.waitFor();
-    await generic.click();
-    assert.equal(await page.locator('.fse-box input[data-path="b.check"]').inputValue(), 'photos', 'a check is set in the box, from its registry fields');
-    await page.locator('.fse-box input[data-path="b.check"]').fill('warranty');
-    await page.locator('.fse-card[data-dist="0"] [data-add="more"]').click();
-    assert.deepEqual(await page.locator('.fse-box [data-palette] [data-add-kind]').evaluateAll((nodes) => nodes.map((node) => node.dataset.addKind)), ['group', 'contact', 'project', 'widget', 'check', 'module', 'mystery'], '+ More: every other kind the registry holds');
-    await page.locator('.fse-box [data-add-kind="widget"]').click();
-    await page.locator('.fse-box select[data-widget-pick] option[value="project.photos.review"]').waitFor({ state: 'attached' });
-    await page.locator('.fse-box select[data-widget-pick]').selectOption('project.photos.review');
-    await page.locator('.fse-box input[data-path="b.config.limit"]').fill('12');
-    // As a call script the narrowed call style warns under the widget.
-    await page.locator('.fse-top [data-kind="call"]').click();
-    await page.waitForSelector('.fse-card[data-dist="0"] .fse-fits .fmk-fit');
-    assert.match(await page.locator('.fse-card[data-dist="0"] .fse-fits').innerText(), /"Widget" needs 320px/);
-    await shot(page, '12-script-more-widget');
-    await page.locator('.fse-top [data-style-open]').click();
-    await page.waitForSelector('.fse-stylebox [data-style-preview] .fmk-sheet[data-style="call_script"] .fmf');
-    await page.waitForFunction(() => /Check the job/.test(document.querySelector('.fse-stylebox [data-style-preview] .fmf')?.textContent || ''));
-    const overlap = await page.evaluate(() => document.querySelector('.fse-card[data-dist="0"]').getBoundingClientRect().right - document.querySelector('.fse-stylebox').getBoundingClientRect().left);
-    assert.ok(overlap <= 0, `the style panel sits beside the step, not over it (${overlap}px)`);
-    await page.locator('.fse-stylebox select[data-style-id]').selectOption('modal');
-    await page.waitForSelector('.fse-stylebox [data-style-preview] .fmk-sheet[data-style="modal"] .fmf');
-    await shot(page, '13-script-style');
-    await page.locator('.fse-top [data-kind="workflow"]').click();
-    await page.locator('.fse-top [data-save]').click();
-    await page.waitForFunction(() => /v2/.test(document.querySelector('.fse-state')?.textContent || ''));
-    const script = (await inject('GET', `/v1/flows/organizations/${orgId}/flows/closeout_like?latest=1`)).flow.definition;
-    assert.equal(script.style.id, 'modal');
-    assert.deepEqual(script.steps[0].blocks.map((block) => [block.kind, block.check || block.widget || block.text]), [['say', 'Check the job.'], ['check', 'warranty'], ['widget', 'project.photos.review']]);
-    assert.deepEqual(script.steps[0].blocks[2].config, { limit: 12 });
-    await page.evaluate(() => { window.__script.destroy(); });
+  // Narrow, and only to look at: the map, and a tap on a card shows what is on it.
+  await page.evaluate(() => { const side = document.getElementById('side'); side.style.display = 'block'; window.ed = window.FirstMateFlowEditor.mount(side, { flowId: 'new_lead_call', readOnly: true }); });
+  await page.waitForSelector('#side .fmwm-card');
+  assert.equal(await page.locator('#side [data-editor-action=publish], #side [data-editor-mode=edit], #side [data-map=add]').count(), 0);
+  await page.locator('#side [data-node="greet"]').click();
+  await page.waitForSelector('#side .fme-panel [data-pick], #side .fme-panel textarea');
+  assert.equal(await page.locator('#side .fme-panel :is(textarea,input,select):not([disabled])').count(), 0, 'nothing in it can be typed in');
+  await shot(page, '06-read-only');
+}));
 
-    // ── Edit mode's "Edit flow": the right editor, and saving redraws the flow on the page ──
-    const opened = await page.evaluate(async () => { const handle = await window.FirstMateFlowEditor.edit('new_lead_call'); const kind = handle.which; handle.close(); return kind; });
-    assert.equal(opened, 'map', 'new_lead_call now holds a widget and a check, so it opens in the map');
-    await inject('POST', `/v1/flows/organizations/${orgId}/flows`, { id: 'simple_call', definition: { schema_version: 2, name: 'Simple call', kind: 'call', audience: 'staff', start: 'a',
-      steps: [{ id: 'a', title: 'Hello', blocks: [{ id: 's', kind: 'say', text: 'Hi [first name]' }, { id: 'q', kind: 'ask', key: 'need', label: 'Need?' }], next: null }], outcomes: [] } });
-    const scripted = await page.evaluate(async () => { const handle = await window.FirstMateFlowEditor.edit('simple_call'); const kind = handle.which; handle.close(); return kind; });
-    assert.equal(scripted, 'script', 'a call script of lines and inputs opens as a script');
-    await page.evaluate(() => { document.querySelectorAll('.fse-modal,.fm-flow-editor-modal').forEach((node) => node.remove()); const side = document.getElementById('side'); side.style.display = 'block'; window.__player = window.FirstMateFlows.mount(side, { flowId: 'closeout_like', surface: 'panel' }); });
+test('Edit flow opens the editor the flow has, and publishing redraws the flow on the page', async () => {
+  await inject('POST', `/v1/flows/organizations/${orgId}/flows`, { id: 'closeout_like', definition: { schema_version: 2, name: 'Close the job', kind: 'workflow', audience: 'staff', start: 's1',
+    steps: [{ id: 's1', title: 'Look it over', blocks: [{ id: 'say_1', kind: 'say', text: 'Check the job.' }, { id: 'c1', kind: 'check', check: 'photos' }], next: null }], outcomes: [] } });
+  await inject('POST', `/v1/flows/organizations/${orgId}/flows`, { id: 'compiled_call', definition: { schema_version: 2, name: 'Compiled', kind: 'call', audience: 'staff', start: 'a',
+    steps: [{ id: 'a', title: 'Hello', blocks: [{ id: 's', kind: 'say', text: 'Hi' }], next: null }], outcomes: [], metadata: { call_script_workflow: { id: 'script_1', version: 1 } } } });
+  await withEditor({}, async ({ page, requests }) => {
+    // A compiled call opens the script it was compiled from, in the workflow editor.
+    const script = await page.evaluate(async () => {
+      window.FirstMateEmbeddableApps = { prepare: async (id) => ({ mount: ({ params }) => { window.__embed = { id, ...params.embed }; return { destroy() {} }; } }) };
+      const handle = await window.FirstMateFlowEditor.edit('compiled_call'); await handle.ready; handle.close();
+      return [handle.which, window.__embed.id, window.__embed.collection, window.__embed.scriptId];
+    });
+    assert.deepEqual(script, ['call_script', 'documents.studio', 'call_script', 'script_1']);
+
+    await page.evaluate(() => { const side = document.getElementById('side'); side.style.display = 'block'; window.__player = window.FirstMateFlows.mount(side, { flowId: 'closeout_like', surface: 'panel' }); });
     await page.waitForFunction(() => /Check the job\./.test(document.querySelector('#side .fmf')?.textContent || ''));
-    assert.equal(await page.evaluate(async () => (window.__edit = await window.FirstMateFlowEditor.edit('closeout_like')).which), 'map', 'a flow with a widget and a check opens in the map');
-    await page.locator('.fm-flow-editor-modal .fme-card[data-step="s1"][aria-current="true"] [data-block-kind="say"] textarea').fill('Check the whole job, [first name].');
-    await page.locator('.fm-flow-editor-modal [data-save]').click();
+    assert.equal(await page.evaluate(async () => (window.__edit = await window.FirstMateFlowEditor.edit('closeout_like')).which), 'flow');
+    const dialog = page.locator('.fm-flow-editor-modal');
+    await dialog.locator('.fme-panel [data-pick]').first().click();
+    await dialog.locator('.fme-panel textarea').first().fill('Check the whole job, [first name].');
+    await dialog.locator('[data-editor-action=publish]').click();
     await page.waitForFunction(() => /Check the whole job/.test(document.querySelector('#side .fmf')?.textContent || ''), null, { timeout: 15000 });
-    assert.ok(requests.some((r) => r.method === 'POST' && r.path.endsWith('/flows/closeout_like/push') && r.status === 200), 'the open run was pushed to the saved version');
-    const pushed = (await inject('GET', `/v1/flows/organizations/${orgId}/flows/closeout_like?latest=1`)).flow.definition;
-    assert.equal(pushed.steps[0].blocks[0].text, 'Check the whole job, {{contact.first_name}}.', 'typed words are saved as templates');
-    await shot(page, '14-edit-mode-reload');
-
-    assert.deepEqual(errors, [], 'no page errors');
-  } catch (error) {
-    if (page) console.log('PAGE', errors, requests.slice(-4), (await page.locator('body').innerText().catch(() => '')).slice(0, 1500));
-    throw error;
-  } finally {
-    await browser.close();
-  }
+    assert.ok(requests.some((entry) => entry.method === 'POST' && entry.path.endsWith('/flows/closeout_like/push') && entry.status === 200), 'the open run was moved to the published version');
+    assert.equal((await latest('closeout_like')).definition.steps[0].blocks[0].text, 'Check the whole job, {{contact.first_name}}.');
+  });
 });

@@ -133,6 +133,9 @@ const openBlast = (page, channel, extra = {}) => page.evaluate(({ channel, subje
 }, { channel, subjects: SUBJECTS, extra });
 const F = '.fmbl';
 
+// What a message field says on the page, without the marks that let a caret stand beside a value.
+const words = async (page, field) => (await page.locator(`.fmbl [data-field=${field}]`).innerText()).replace(/\ufeff/g, '');
+
 test('merge fields, segments and recipients merged across chunks (the pure model)', async () => {
   await withPage({ width: 800, height: 600 }, async (page) => {
     const out = await page.evaluate(() => {
@@ -142,9 +145,7 @@ test('merge fields, segments and recipients merged across chunks (the pure model
         merged: rows.map((r) => r.excluded),
         chosen: m.chosen(rows, new Set(['a'])).length,
         out: m.exclusions(rows),
-        render: m.renderMerge('Hi {{first_name}} {{last_name}}, {{company_name}} {{phone}}', { first_name: 'Ann', last_name: 'Lee', company_name: '' }),
         unknown: m.unknownMergeFields('{{first_name}} {{contact.name}}'),
-        seg160: m.smsCount('x'.repeat(160)).segments, seg161: m.smsCount('x'.repeat(161)).segments, emoji: m.smsCount('Hi 🌩️').unicode,
         subjects: m.subjectsOf({ subjects: [{ type: 'project', project_id: 'p1' }, { type: 'project', project_id: 'p1' }], contact_ids: ['c1'] }).length,
         progress: m.progressOf({ status: 'running', counts: { total: 42, sent: 30, delivered: 8, failed: 1 } })
       };
@@ -152,9 +153,7 @@ test('merge fields, segments and recipients merged across chunks (the pure model
     assert.deepEqual(out.merged, ['', 'no_phone', 'duplicate', 'duplicate'], 'a second chunk\'s repeat of an address or a person is a duplicate');
     assert.equal(out.chosen, 0, 'unticked people are not sent to');
     assert.deepEqual(out.out, [{ reason: 'no_phone', n: 1 }, { reason: 'duplicate', n: 2 }]);
-    assert.equal(out.render, 'Hi Ann Lee,  {{phone}}');
     assert.deepEqual(out.unknown, ['contact.name']);
-    assert.deepEqual([out.seg160, out.seg161, out.emoji], [1, 2, true]);
     assert.equal(out.subjects, 2);
     assert.equal(out.progress.sent, 38);
     assert.equal(out.progress.waiting, 3);
@@ -182,20 +181,17 @@ test('a text blast: who is left out and why, unticking, the phone bubble, and th
     await page.click(`${F} [data-bl-out-toggle]`);
     assert.match(await page.locator(`${F} [data-bl-row="p2:c_cy"]`).innerText(), /Cy Fox[\s\S]*Opted out of texts/);
     // The message: a merge field from the chips; the bubble shows it for a real recipient.
-    await page.fill(`${F} [data-bl-body]`, 'Hi , storm crews are nearby this week.');
-    await page.focus(`${F} [data-bl-body]`);
-    await page.evaluate(() => { const t = document.querySelector('.fmbl [data-bl-body]'); t.selectionStart = t.selectionEnd = 3; });
-    await page.click(`${F} [data-bl-field="first_name"]`);
-    assert.equal(await page.inputValue(`${F} [data-bl-body]`), 'Hi {{first_name}}, storm crews are nearby this week.');
-    assert.equal(await page.locator(`${F} [data-bl-bubble]`).innerText(), 'Hi Ann, storm crews are nearby this week.');
-    assert.match(await page.locator(`${F} [data-bl-meter]`).innerText(), /41 characters[\s\S]*1 segment/);
-    await page.click(`${F} [data-bl-next]`);
-    assert.equal(await page.locator(`${F} [data-bl-bubble]`).innerText(), 'Hi Fay, storm crews are nearby this week.', 'the preview steps through the people who get it');
+    await page.fill(`${F} [data-field=body]`, 'Hi ');
+    await page.keyboard.type('{first'); await page.keyboard.press('Enter'); await page.keyboard.type(', storm crews are nearby this week.');
+    assert.equal(await words(page, 'body'), 'Hi Ann, storm crews are nearby this week.');
+    assert.match(await page.locator(`${F} [data-me-count]`).innerText(), /^41$/);
+    await page.click(`${F} [data-me-tool=sample]`); await page.locator('.fmme-pop.is-open .fmme-opt', { hasText: 'Fay' }).click();
+    assert.equal(await words(page, 'body'), 'Hi Fay, storm crews are nearby this week.', 'it is read as any of the people who get it');
     // A field that does not exist stops the send.
-    await page.fill(`${F} [data-bl-body]`, 'Hi {{contact.first_name}}');
+    await page.fill(`${F} [data-field=body]`, 'Hi {{contact.first_name}}');
     await page.click(`${F} [data-bl-send]`);
-    assert.match(await page.locator(`${F} [data-bl-error]`).innerText(), /contact\.first_name/);
-    await page.fill(`${F} [data-bl-body]`, 'Hi {{first_name}}, storm crews are nearby this week.');
+    assert.match(await page.locator(`${F} [data-bl-error]`).innerText(), /“contact first name”/);
+    await page.fill(`${F} [data-field=body]`, 'Hi {{first_name}}, storm crews are nearby this week.');
     // Until scheduled blasts live on schedule events, it sends now only.
     assert.equal(await page.locator(`${F} [data-bl-mode]`).count(), 0);
     assert.equal(await page.locator(`${F} [data-bl-now]`).count(), 1);
@@ -229,11 +225,11 @@ test('an email blast: subject, body and the unsubscribe footer in the preview, s
     assert.match(await page.locator(`${F} [data-bl-count]`).innerText(), /^3 people$/);
     assert.equal(await page.locator(`${F} [data-bl-reason="unsubscribed"] b`).innerText(), '1');
     assert.equal(await page.locator(`${F} [data-bl-reason="no_email"] b`).innerText(), '1');
-    await page.fill(`${F} [data-bl-subject]`, 'After the storm, {{first_name}}');
-    await page.fill(`${F} [data-bl-body]`, 'Hi {{first_name}},\n\nWe can check your roof this week.');
-    assert.equal(await page.locator(`${F} [data-bl-mail-subject]`).innerText(), 'After the storm, Ann');
-    assert.match(await page.locator(`${F} [data-bl-mail-body]`).innerText(), /^Hi Ann,/);
-    assert.match(await page.locator(`${F} [data-bl-footer]`).innerText(), /stop getting marketing email[\s\S]*unsubscribe link/);
+    await page.fill(`${F} [data-field=subject]`, 'After the storm, {{first_name}}');
+    await page.fill(`${F} [data-field=body]`, 'Hi {{first_name}},\n\nWe can check your roof this week.');
+    assert.equal(await words(page, 'subject'), 'After the storm, Ann');
+    assert.match(await words(page, 'body'), /^Hi Ann,/);
+    assert.match(await page.locator(`${F} [data-me-footer]`).innerText(), /stop getting marketing email[\s\S]*unsubscribe link/);
     // Schedule: a time is required, then it goes to the run's scheduled_for.
     await page.click(`${F} [data-bl-mode="later"]`);
     await page.click(`${F} [data-bl-send]`);
@@ -284,14 +280,14 @@ test('with the agent at 1440: the conversation beside the form; the agent\'s dra
       { type: 'agentic_widget', widget: 'blast', inline: true }] } }));
     const box = page.locator('.fma-ws-compose textarea, .fma-ws-compose input').first();
     await box.click(); await box.fill('write a friendly text that mentions the storm'); await page.keyboard.press('Enter');
-    await page.waitForFunction(() => /after the storm/.test(document.querySelector('.fmaf .fmbl [data-bl-body]')?.value || ''));
+    await page.waitForFunction(() => /after the storm/.test(document.querySelector('.fmaf .fmbl [data-field=body]')?.innerText || ''));
     const sent = await page.evaluate(() => window.__sent[0]);
     assert.equal(sent.ui_context.bl_channel, 'sms');
     assert.equal(sent.ui_context.bl_count, '3');
     assert.match(sent.ui_context.bl_excluded, /1 no mobile number/);
     assert.equal(sent.ui_context.bl_state, 'compose');
     assert.match(await page.locator(`.fmaf ${F} [data-bl-note]`).innerText(), /one segment/);
-    assert.equal(await page.locator(`.fmaf ${F} [data-bl-bubble]`).innerText(), 'Hi Ann, after the storm we are checking roofs nearby. Want us to stop by?');
+    assert.equal(await words(page, 'body'), 'Hi Ann, after the storm we are checking roofs nearby. Want us to stop by?');
     assert.equal(await page.evaluate(() => window.__invokes.length), 0, 'the agent never sends');
     await page.click(`.fmaf ${F} [data-bl-list]`);
     await shot(page, 'blast-1440');

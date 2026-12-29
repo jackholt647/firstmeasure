@@ -8,7 +8,7 @@ import { badRequest, conflict, forbidden, PlatformError } from "../../platform/e
 import { readDocument, type JsonObject } from "../../platform/storage.js";
 import { FMDocModel } from "../schemas.js";
 import { moduleBindingSchema, validateModuleDefinition, validateModuleView, type ModuleDefinition } from "./schemas.js";
-import { getRecord, saveRecord, records, MODULES, VERSIONS, INSTANCES, EXECUTIONS } from "./storage.js";
+import { getRecord, saveRecord, records, moduleRow, MODULES, VERSIONS, INSTANCES, EXECUTIONS } from "./storage.js";
 import { runModuleCode, type ModuleBroker } from "./runtime.js";
 import { authorizeModuleEvidence, refreshModuleDependencies } from "./dependencies.js";
 import { instantiateBindings } from "../../platform/publication/instantiate.js";
@@ -33,7 +33,7 @@ async function allowed(ctx: PublicationContext, projectId?: string, edit: boolea
 /** Presentation instances change through validated choices with their own evidence
  * and freeze rules (presentation-service.ts); the generic lifecycle would bypass both. */
 function presentationOwned(kind: string) { if (kind === "presentation") throw badRequest("module_presentation_route", "Use the presentation routes for presentation instances."); }
-export async function listModules(ctx: PublicationContext) { await allowed(ctx); return records(ctx.organizationId, MODULES); }
+export async function listModules(ctx: PublicationContext) { await allowed(ctx); return (await records(ctx.organizationId, MODULES)).map(moduleRow); }
 export async function publishModule(ctx: PublicationContext, raw: unknown, moduleId = "") {
   await allowed(ctx, undefined, true);
   return storeModuleVersion(ctx.organizationId, raw, moduleId);
