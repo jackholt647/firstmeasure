@@ -368,6 +368,7 @@ Use only pins listed there as `ready`: an order can hold files that show a neigh
 **New close-ups.** `closeUp({ latitude, longitude, radius_meters })` in `closeups.ts` gets the height map, photo, building map (one 0.1 m grid) and Google picture of one
 place, up to 100 m around it. It saves nothing and never throws: `{ missing }` says why there is none, with `retry` when Google was only busy. Heights that turn out to be
 of another place are refused. About $0.077 a call at list price ($0.097 when the picture has to come from Map Tiles).
+`photo_only: true` gets Google's picture alone, for a building whose heights are there already: about $0.002 ($0.022 from Map Tiles).
 
 Make: `POST /admin/model-tests/exteriors`, upload the files, then `.../:id/finish`. Remove both, with the attempts: `.../:id/delete`.
 
