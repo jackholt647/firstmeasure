@@ -1,0 +1,60 @@
+{
+  "kind": "collection_view",
+  "id": "finance.jobs.open",
+  "revision": 1,
+  "sha256": "0936b6e9646b8acd25d458ee45ba3b14174ba56dd8584f3e1a7c8f79be5cb59c",
+  "title": "Open",
+  "updated_at": "2026-12-29T01:56:03.033Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Open",
+    "collection": "finance.jobs",
+    "icon": "fa-hammer",
+    "order": 10,
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "start",
+        "priority": 7
+      },
+      {
+        "id": "state",
+        "priority": 3
+      },
+      {
+        "id": "contract",
+        "priority": 3
+      },
+      {
+        "id": "collected",
+        "priority": 2
+      },
+      {
+        "id": "owed",
+        "priority": 1
+      },
+      {
+        "id": "cost",
+        "priority": 4
+      },
+      {
+        "id": "profit",
+        "priority": 0
+      },
+      {
+        "id": "margin",
+        "priority": 2
+      }
+    ],
+    "sort": {
+      "id": "profit",
+      "dir": "desc"
+    },
+    "filters": {
+      "state": "open"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.jobs",
+  "revision": 1,
+  "sha256": "8dd7b5d36e1c1bf6906781d1a09eacff8e2ca05fd82e35936618d2b1d195f689",
+  "title": "Questions on portal.financials.jobs",
+  "updated_at": "2026-12-29T01:56:12.255Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.jobs",
+    "questions": [
+      {
+        "id": "finance.jobs_loss",
+        "text": {
+          "key": "gx_faq_fin_jobs_loss",
+          "text": "Which jobs are losing money?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.jobs_over",
+        "text": {
+          "key": "gx_faq_fin_jobs_over",
+          "text": "Which jobs cost more than planned?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.jobs_best",
+        "text": {
+          "key": "gx_faq_fin_jobs_best",
+          "text": "What kind of job makes us the most?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

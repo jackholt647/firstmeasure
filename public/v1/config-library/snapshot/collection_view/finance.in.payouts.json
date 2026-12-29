@@ -1,0 +1,53 @@
+{
+  "kind": "collection_view",
+  "id": "finance.in.payouts",
+  "revision": 1,
+  "sha256": "8617a547a9db27762bef71f29b82a93e03d0064aaa0d5bfd1888893a0eb38b50",
+  "title": "Payouts",
+  "updated_at": "2026-12-29T01:55:58.120Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "Payouts",
+    "collection": "finance.in",
+    "icon": "fa-building-columns",
+    "order": 50,
+    "used": "payouts",
+    "group": "month",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "date",
+        "priority": 1
+      },
+      {
+        "id": "due",
+        "priority": 2
+      },
+      {
+        "id": "state",
+        "priority": 1
+      },
+      {
+        "id": "quickbooks",
+        "priority": 4
+      },
+      {
+        "id": "amount",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "date",
+      "dir": "desc"
+    },
+    "filters": {
+      "direction": "in",
+      "types": [
+        "payout"
+      ]
+    }
+  }
+}

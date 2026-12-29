@@ -1,0 +1,61 @@
+{
+  "kind": "collection_view",
+  "id": "finance.project.in",
+  "revision": 1,
+  "sha256": "a2c5587a1cac76db0c4a9098b0463ec93f456c40dd8d6a52c26fdf02fdd96fb3",
+  "title": "In",
+  "updated_at": "2026-12-29T01:56:07.962Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "title": "In",
+    "collection": "finance.project",
+    "icon": "fa-arrow-down",
+    "order": 20,
+    "group": "month",
+    "columns": [
+      {
+        "id": "name",
+        "priority": 0
+      },
+      {
+        "id": "date",
+        "priority": 1
+      },
+      {
+        "id": "due",
+        "priority": 1
+      },
+      {
+        "id": "method",
+        "priority": 3
+      },
+      {
+        "id": "state",
+        "priority": 1
+      },
+      {
+        "id": "files",
+        "priority": 3
+      },
+      {
+        "id": "quickbooks",
+        "priority": 4
+      },
+      {
+        "id": "open",
+        "priority": 2
+      },
+      {
+        "id": "amount",
+        "priority": 0
+      }
+    ],
+    "sort": {
+      "id": "date",
+      "dir": "desc"
+    },
+    "filters": {
+      "direction": "in"
+    }
+  }
+}

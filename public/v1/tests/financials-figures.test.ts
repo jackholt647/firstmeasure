@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { companyFigures, projectCosts, projectFigures, receivables } from "../financials/figures.js";
 import type { ProjectMoney } from "../financials/facts.js";
+import { jobRow } from "../financials/jobs.js";
 import { TODAY, amount, bill, invoice, job, list, on, paid, pay, receipt, refund, row } from "./helpers/financials-facts.js";
 
 const figures = (parts: Partial<Record<keyof ProjectMoney, unknown>>, open = true) => projectFigures(job(parts, open), TODAY);
@@ -64,6 +65,18 @@ test("a paid job with no costs recorded says its costs are unknown", () => {
   assert.deepEqual([result.cost_known, result.cost_cents, result.cost_to_date_cents, result.profit_cents, result.profit_to_date_cents, result.margin], [false, null, null, null, null, null]);
   const onlyCommission = figures({ payments: [paid(300_000)], payroll: [pay("commission", 30_000)] });
   assert.deepEqual([onlyCommission.cost_known, onlyCommission.profit_cents], [false, null], "commission alone is not knowing the cost");
+});
+
+test("a job is finished when it is closed, or when the work is over and all of its money came and went", () => {
+  const parts = { obligations: [amount(300_000, { allocated_cents: 300_000, status: "paid" })], payments: [paid(300_000)] };
+  const state = (more: object = {}, end = "2026-07-10", open = true) => { const money = job({ ...parts, ...more }, open); money.project!.window = { start: end, end, deliveries: [], scheduled: !!end }; return jobRow(money, TODAY).state; };
+  assert.equal(state(), "closed");
+  assert.equal(state({}, ""), "closed", "never scheduled, and paid in full");
+  assert.equal(state({}, "2026-07-20"), "open", "paid ahead, the work is still to come");
+  assert.equal(state({ payables: [bill(50_000)] }), "open", "a bill is still to pay");
+  assert.equal(state({ obligations: [...parts.obligations, amount(10_000)] }), "open", "the customer still owes");
+  assert.equal(state({ obligations: [], payments: [] }), "open", "no money yet");
+  assert.equal(state({ obligations: [], payments: [] }, "2026-07-10", false), "closed");
 });
 
 test("a refund lowers what was collected and is not a cost", () => {

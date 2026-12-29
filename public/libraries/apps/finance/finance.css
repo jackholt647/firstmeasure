@@ -28,6 +28,7 @@
 .fmf-find.open>.fms-icon-btn{display:none}
 .fms-finance .fmdg{--fmdg-pad:var(--fms-pad)}
 .fmdg-c.fmf-c-mark{padding-inline:0;overflow:visible}
+.fmdg-c.fmf-c-act{text-overflow:clip}
 .fmf-dim{color:var(--fm-text-4,#98a2b3)}
 .fmf-gone{opacity:.6}
 .fmf-qb{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,#2ca01c 14%,transparent);color:#2ca01c;font-size:10px;font-weight:800;letter-spacing:-.4px}
@@ -141,7 +142,7 @@
   .fmf-over-right{height:380px;border-top:1px solid var(--fm-border,#eef0f3)}
   .fmf-over-body.clear>.fmf-over-right{border-top-color:transparent}
 }
-@container fms (max-width:560px){.fmf-figures{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))} .fmf-figures>span:last-child:nth-child(3n+2){grid-column:span 2}}
+@container fms (max-width:560px){.fmf-figures{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))} .fmf-figures>span:last-child:nth-child(3n+2){grid-column:span 2} .fmf-figures>span:last-child:nth-child(3n+1){grid-column:1/-1}}
 @container fms (max-width:340px){.fmf-figures .fms-figure>b{font-size:17px}}
 
 /* ---- Needs attention (attention.js) ---- */

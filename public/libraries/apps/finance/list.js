@@ -71,10 +71,15 @@
       const totals = obj(obj(kept).totals), currency = clean(obj(data.get(summaryName)).currency) || 'USD', one = arr(kept?.records).length > 1;
       // In a list of what is owed the figure an item keeps is what is still open; everywhere else it is the amount.
       const owing = arr(obj(choice()).columns).some((column) => column.id === 'open') && !arr(obj(choice()).columns).some((column) => column.id === 'amount');
+      // On one project the customer is the same person in every row, so what came in is named by what it is.
+      const typed = (record) => [core.typeWord(core.typeOf(record)), clean(record.number)].filter(Boolean).join(' ');
+      const mine = (record) => both && record.direction !== 'out';
+      const named = (record) => (mine(record) ? core.recordTitle(record) : core.recordName(record));
+      const under = (record) => (!mine(record) ? core.recordUnder(record) : core.recordTitle(record) !== typed(record) ? typed(record) : record.method ? core.methodWord(record.method) : '');
       const cardState = (record) => `<small class="fmf-card-state">${core.stateMark(record)}</small>`;
       return [
-        { id:'name', lead:true, sortable:true, min:190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both ? t('col_what', 'What') : t('col_who', 'Customer'), value:core.recordName,
-          render:(record, { card }) => ui.name(core.recordName(record), esc([core.recordUnder(record), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
+        { id:'name', lead:true, sortable:true, min:190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both ? t('col_what', 'What') : t('col_who', 'Customer'), value:named,
+          render:(record, { card }) => ui.name(named(record), esc([under(record), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
         ...(company ? [{ id:'project', label:t('col_project', 'Project'), hideEmpty:true, value:(record) => clean(obj(record.project).title) }] : []),
         { id:'date', label:t('col_date', 'Date'), sortable:true, min:84, width:'92px', value:(record) => clean(record.date), render:(record) => esc(record.date ? dateNear(record.date) : '') },
         { id:'due', label:t('col_due', 'Due'), sortable:true, hideEmpty:true, min:84, width:'92px', value:(record) => clean(record.due_date), render:(record) => (record.due_date ? `<span class="${record.state === 'overdue' ? 'fms-neg' : ''}">${esc(dateNear(record.due_date))}</span>` : '') },
@@ -85,7 +90,7 @@
         { id:'quickbooks', label:'', hideEmpty:true, min:44, width:'44px', cls:'fmf-c-mark', value:(record) => clean(obj(record.quickbooks).state), render:(record) => quickbooksMark(record) },
         { id:'open', label:t('col_open', 'Open'), type:'money', sortable:true, hideEmpty:true, main:owing, value:(record) => num(record.open_cents), render:(record, { card }) => `${num(record.open_cents) ? esc(money(record.open_cents, record.currency)) : ''}${card ? cardState(record) : ''}`, ...(one && totals.open_cents ? { total:() => esc(money(totals.open_cents, currency)) } : {}) },
         { id:'amount', label:t('col_amount', 'Amount'), type:'money', sortable:true, main:!owing, value:(record) => num(record.amount_cents), render:(record, { card }) => `${esc(shown(record, record.amount_cents))}${card ? cardState(record) : ''}`, ...(one && !both && totals.amount_cents ? { total:() => esc(money(totals.amount_cents, currency)) } : {}) },
-        { id:'act', label:'', min:96, width:'104px', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
+        { id:'act', label:'', min:116, width:'116px', cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
       ];
     }
     const quickOf = (record) => QUICK.find((id) => ctx.canDo(id, record)) || '';

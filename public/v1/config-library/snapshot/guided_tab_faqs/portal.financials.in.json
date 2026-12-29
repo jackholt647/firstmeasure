@@ -1,0 +1,38 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.financials.in",
+  "revision": 1,
+  "sha256": "3089d11f0f66e7a471bcd26c219fc82f1c36dc09772911e45696adc6cf5061d1",
+  "title": "Questions on portal.financials.in",
+  "updated_at": "2026-12-29T01:56:10.407Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
+  "data": {
+    "tab": "portal.financials.in",
+    "questions": [
+      {
+        "id": "finance.make",
+        "text": {
+          "key": "gx_faq_fin_make",
+          "text": "Make a new invoice"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.owed",
+        "text": {
+          "key": "gx_faq_fin_owed",
+          "text": "Who owes us money?"
+        },
+        "action": "ask"
+      },
+      {
+        "id": "finance.to_bill",
+        "text": {
+          "key": "gx_faq_fin_to_bill",
+          "text": "Which jobs can we invoice now?"
+        },
+        "action": "ask"
+      }
+    ]
+  }
+}

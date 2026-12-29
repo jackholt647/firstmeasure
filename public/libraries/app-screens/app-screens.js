@@ -26,7 +26,7 @@
 
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const REV = '20261229-gp750b';
+  const REV = '20261229-gp750c';
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];
@@ -417,9 +417,12 @@
       };
       Object.defineProperties(ctx, Object.getOwnPropertyDescriptors(app.context?.(ctx, options) || {}));
       async function start(){
+        // A file that takes its time leaves no blank screen.
+        const slow = setTimeout(() => { if (!dead && !inner && !el.firstChild) el.innerHTML = `<div class="fms-opening">${ui.skeleton(6, { lead:false })}</div>`; }, 120);
         try {
-          const loaded = await view(id);
+          const loaded = await view(id).finally(() => clearTimeout(slow));
           if (dead || inner) return;
+          el.querySelector(':scope>.fms-opening')?.remove();
           inner = loaded.mount(el, ctx) || {};
           if (!active) inner.setActive?.(false);
           if (pending) { const target = pending; pending = null; inner.show?.(target); }
