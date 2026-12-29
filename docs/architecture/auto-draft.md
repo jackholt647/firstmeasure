@@ -299,6 +299,14 @@ plainly there: low $0.002, high $0.005. On its highest thinking it cost $0.056, 
 A wall with the main wall's material in nearly the same shade counts as the main wall, since the editor picks its picture of brick by the shade.
 The editor draws window frames only on rectangles, so an arched window without trim is bare glass in the textured view.
 
+**Slight arches, trim and frames** follow how a person here draws them. `height` is to the highest point and `side_height` is where the straight sides end, so an arch goes down at
+the sides and never makes an opening taller; the side height decides over the number in `shape`, and a "rectangle" that is higher in the middle becomes an arch. A window has two colors:
+its own frame (`window_frame`, the editor's sticker color) and the boards around it, which carry a color of their own when it is another one. Sizes are without those boards, and a door
+has none along the ground. The roof trim's color is that of the board, never of the gutter in front of it. It is left off above the walls named in `none_above`, and wherever it would
+run into another part of the roof: small upper edges 3 to 6 inches above a lower roof, on 5 of 15 houses. `corner_boards` are the editor's own trim up the outer corners of siding,
+all at once or else corner by corner; a corner after which the report counts more or less wall is taken back and listed. On 27 finished attempts of 15 houses wall and openings
+kept their area and all read back the same after saving; one attempt could have no corner boards and one house misses 2 or 3 of 9.
+
 **Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
 opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
 own list of allowed people and cannot be used here; do not work around that.
