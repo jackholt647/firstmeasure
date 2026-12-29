@@ -7,7 +7,7 @@
  */
 import { env } from "../src/config/env.js";
 import { withAiUsage } from "../ai-usage/context.js";
-import { companionPart, registerPhotos } from "./photo_tests.js";
+import { registerPhotos, searchPhotos } from "./photo_tests.js";
 import { isAnswerFile, isAnswerProject, registerExteriorTests } from "./exterior_tests.js";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
@@ -332,7 +332,7 @@ function withCompanion(projectId:string,manifest:unknown,gather:Gather,token:str
     const m=record(manifest);
     try {
       const {bytes,about}=await withAiUsage({organization_id:text(record(m.organization_ref).id)||text(m.organization_id),
-        app:"firstmeasure",purpose:"model_test.companion"},()=>companionPart(projectId,text(m.address),token));
+        app:"firstmeasure",purpose:"model_test.companion"},()=>searchPhotos(projectId,text(m.address),token,text(record(m.organization_ref).id)||text(m.organization_id)));
       await keep("companion",bytes,about);
     } catch(error) {
       await lack("companion",error instanceof FirstMeasureError?error.message:"Photo search failed. No photos passed to the model.");

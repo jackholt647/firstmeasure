@@ -190,6 +190,15 @@ test("model tests run blind attempts beside the project", async (t) => {
         assert.equal(searches,1);assert.ok(paid.every(r=>!r.listing&&r.data.parts.at(-1).part==="companion"&&r.data.parts.at(-1).count===0));
         assert.equal(new Set(paid.map(r=>r.data.parts.at(-1).id)).size,1);
         await attempt({fetch_companion:true,use_companion:true});await attempt({});assert.equal(searches,1);
+        // A worker without the key leaves the search to a web server that has one.
+        const photos=await import("../firstmeasure/photo_tests.js");
+        Object.assign(env,{openaiApiKey:""});
+        const waiting=photos.searchPhotos(propertyId,"2 Test Way","web-token","org",{waitMs:400});
+        while(!(await internal.listInternalDocuments("model_test_photo_asks")).length) await new Promise(go=>setTimeout(go,5));
+        Object.assign(env,{openaiApiKey:"fixture"});
+        await Promise.all([photos.answerPhotoAsks(),photos.answerPhotoAsks()]);
+        const found=await waiting;assert.equal(searches,2);assert.equal(found.about.count,0);assert.match(found.about.note,/Terra/);
+        assert.equal((await internal.listInternalDocuments("model_test_photo_asks")).length,0);
       } finally { globalThis.fetch=real;Object.assign(env,previous); }
       await writeFile(file, before); // what follows runs with an edition from before this
     });
