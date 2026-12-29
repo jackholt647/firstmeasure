@@ -399,6 +399,23 @@ export async function ensureLibraryCallScripts(person: PlatformAuthContext, ids:
   return installed;
 }
 
+const scriptsFollowed = new Map<string, number>();
+/**
+ * Brings the call scripts an organization already has up to the library when they are listed for somebody who may edit
+ * them (publishing one compiles its call flow as that person): only an untouched copy with no changes waiting. None is
+ * added here, and one that is archived stays so.
+ */
+export async function followLibraryCallScripts(person: PlatformAuthContext, options: { refresh?: boolean } = {}) {
+  if (!options.refresh && Date.now() - (scriptsFollowed.get(person.orgId) || 0) < ENSURE_TTL_MS) return;
+  scriptsFollowed.set(person.orgId, Date.now());
+  for (const entry of libraryEntries<DocumentWorkflowEntry>(DOCUMENT_WORKFLOW_KIND)) {
+    if (entry.data.purpose !== "call_script" || entry.data.status === "archived") continue;
+    const copy = await readCopy("workflow", person.orgId, entry.id);
+    if (!copy || text(copy.status) === "archived" || Object.keys(obj(copy.draft)).length || copyState(entry, copy) !== "behind") continue;
+    await ensureCopy("workflow", person.orgId, entry, person);
+  }
+}
+
 /** Repair user themes created at v1 by preset revision 23, which used the third palette swatch as Accent. */
 async function repairCompanyAccents(orgId: string, ctx: PlatformAuthContext | null) {
   for (const theme of await listDocumentThemes(orgId)) {
