@@ -43,7 +43,7 @@
   if (root.FirstMateDataGrid) return;
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const STYLE_REV = '20261229-gp750m';
+  const STYLE_REV = '20261229-gp750n';
   const clean = (value) => String(value ?? '').trim();
   const arr = (value) => Array.isArray(value) ? value : [];
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -68,8 +68,10 @@
     el.className = 'fmdg';
     host.appendChild(el);
 
-    /* A figure is never cut: a column of figures is at least as wide as its longest one, or its total, in the page's own font. */
+    /* A figure is never cut: a column of figures is at least as wide as its longest one, its total or its heading, in the page's own font. */
     const figures = new Map(), widths = new Map(), ruler = host.ownerDocument.createElement('canvas').getContext?.('2d') || null;
+    /* The heading's letters beside a figure's: 11.5px 600 (data-grid.css) to 700 13px. */
+    const HEADING = 0.88;
     let font = '';
     function textWidth(html){
       const words = clean(html).replace(/<[^>]*>/g, '').replace(/&[^;\s]+;/g, ' ').replace(/\d/g, '0'), icons = (String(html ?? '').match(/<i\b/g) || []).length * 18;
@@ -88,7 +90,7 @@
       for (const column of arr(options.columns)) {
         if (!column || !numeric(column) || !column.value) continue;
         const largest = rows.reduce((most, row) => (Math.abs(Number(column.value(row)) || 0) > Math.abs(Number(column.value(most)) || 0) ? row : most), rows[0]);
-        figures.set(column.id, Math.ceil(Math.max(textWidth(column.render ? column.render(largest, { card:false }) : column.value(largest)), column.total ? textWidth(column.total(rows)) : 0) * 1.06) + 14 + edge);
+        figures.set(column.id, Math.ceil(Math.max(textWidth(column.render ? column.render(largest, { card:false }) : column.value(largest)), column.total ? textWidth(column.total(rows)) : 0, textWidth(column.label) * HEADING) * 1.06) + 14 + edge);
       }
     }
     const minOf = (column) => Math.max(Number(column.min) || (column.lead ? 150 : 96), figures.get(column.id) || 0);

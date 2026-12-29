@@ -68,8 +68,8 @@ export const refundOf = (payment: JsonObject) => text(object(payment.metadata).r
 export const paymentDay = (payment: JsonObject, timeZone: string) => dayIn(payment.received_at || payment.settled_at || payment.created_at, timeZone);
 export const disputeLost = (dispute: JsonObject) => ["lost", "accepted"].includes(text(dispute.status).toLowerCase());
 
-/** What happened on a day: money in (or taken back, negative), or a cost. `record_id` names the bill, receipt or expense a cost came from, `label` who was paid. */
-export type Movement = { day: string; cents: number; kind: string; record_id?: string; label?: string };
+/** What happened on a day: money in (or taken back, negative), or a cost. `record_id` names the bill, receipt or expense a cost came from, `label` who was paid, `entered_at` when it was put in. */
+export type Movement = { day: string; cents: number; kind: string; record_id?: string; label?: string; entered_at?: string };
 
 /** What was given back of each payment. The payment and its refund records both say; a refund recorded on only one still counts. */
 export function refundedCents(money: ProjectMoney): Map<string, number> {
@@ -238,9 +238,9 @@ const words = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, " ").t
 const differs = (a: string, b: string) => !!text(a) && !!text(b) && words(a)[0] !== words(b)[0];
 
 /** `record_id`: the bill, receipt or expense in the record list (records.ts); "" for a list, which is none. */
-type Paper = { record_id: string; type: "bill" | "receipt"; vendor: string; label: string; cents: number; day: string; kind: string; lists: string[]; own_money?: boolean };
+type Paper = { record_id: string; type: "bill" | "receipt"; vendor: string; label: string; cents: number; day: string; entered_at: string; kind: string; lists: string[]; own_money?: boolean };
 /** `items`: how many things are on the list, priced or not. */
-type Line = { key: string; record_id: string; label: string; kind: string; items: number; planned: number; typed: number | null; paid: number; day: string };
+type Line = { key: string; record_id: string; label: string; kind: string; items: number; planned: number; typed: number | null; paid: number; day: string; entered_at: string };
 
 const CLEAR_KINDS = new Set(["material", "labor", "equipment"]);
 /** Where a bill or receipt counts: the lists it was filed on that are of its own kind, and what kind that is. `own` is "" when it does not say. */
@@ -265,15 +265,15 @@ function costPapers(money: ProjectMoney): Paper[] {
   return [
     // Paid already, like a receipt; its own receipts say what it came to when it has them.
     ...[...listExpenses(money)].filter(([key, expense]) => !filed.has(key) && cents(expense.actual_override_cents) > 0).map(([, expense]): Paper => ({
-      record_id: `expense:${text(expense.id)}`, type: "receipt", vendor: billVendor(expense), label: billVendor(expense) || text(expense.title), cents: cents(expense.actual_override_cents), day: expenseDay(expense, money.timeZone),
+      record_id: `expense:${text(expense.id)}`, type: "receipt", vendor: billVendor(expense), label: billVendor(expense) || text(expense.title), cents: cents(expense.actual_override_cents), day: expenseDay(expense, money.timeZone), entered_at: text(expense.created_at),
       ...costPlace(money, expense, texts(expense.expense_target_keys), costKind(expense.category || expense.resource_type, money))
     })),
     ...money.payables.filter((bill) => text(bill.status) !== "void" && cents(bill.amount_cents) > 0 && !isPayrollBill(bill) && !counted.has(text(object(bill.metadata).receipt_id))).map((bill): Paper => ({
-      record_id: `bill:${text(bill.id)}`, type: "bill", vendor: billVendor(bill), label: billVendor(bill), cents: cents(bill.amount_cents), day: billDay(bill, money.timeZone), ...costPlace(money, bill, texts(bill.expense_target_keys), costKind(bill.category || bill.kind, money))
+      record_id: `bill:${text(bill.id)}`, type: "bill", vendor: billVendor(bill), label: billVendor(bill), cents: cents(bill.amount_cents), day: billDay(bill, money.timeZone), entered_at: text(bill.created_at), ...costPlace(money, bill, texts(bill.expense_target_keys), costKind(bill.category || bill.kind, money))
     })),
-    ...money.disbursements.filter(isDirectSpend).map((paid): Paper => ({ record_id: `expense:${text(paid.id)}`, type: "bill", vendor: "", label: text(paid.notes), cents: cents(paid.amount_cents), day: dayIn(paid.paid_at || paid.created_at, money.timeZone), kind: costKind(paid.kind, money), lists: [] })),
+    ...money.disbursements.filter(isDirectSpend).map((paid): Paper => ({ record_id: `expense:${text(paid.id)}`, type: "bill", vendor: "", label: text(paid.notes), cents: cents(paid.amount_cents), day: dayIn(paid.paid_at || paid.created_at, money.timeZone), entered_at: text(paid.created_at), kind: costKind(paid.kind, money), lists: [] })),
     ...receipts.map((receipt): Paper => ({
-      record_id: `receipt:${text(receipt.id)}`, type: "receipt", vendor: text(receipt.vendor_name), label: text(receipt.vendor_name) || text(receipt.title), cents: cents(receipt.total_cents), day: receiptDay(receipt, money.timeZone), own_money: receipt.own_money === true, ...receiptPlace(receipt, money)
+      record_id: `receipt:${text(receipt.id)}`, type: "receipt", vendor: text(receipt.vendor_name), label: text(receipt.vendor_name) || text(receipt.title), cents: cents(receipt.total_cents), day: receiptDay(receipt, money.timeZone), entered_at: text(receipt.uploaded_at || receipt.created_at), own_money: receipt.own_money === true, ...receiptPlace(receipt, money)
     }))
   ];
 }
@@ -285,11 +285,11 @@ function costLines(money: ProjectMoney): Line[] {
     ...money.lists.filter((list) => text(list.status) !== "archived").map((list): Line => {
       const key = `scope_resource_list:${text(list.id)}`, kind = ["labor", "equipment"].includes(text(list.resource_type).toLowerCase()) ? text(list.resource_type).toLowerCase() : "material";
       const ordered = sum(money.orders.filter((order) => text(order.material_list_id) === text(list.id) && !/cancel|void/.test(text(order.status))), (order) => cents(order.paid_cents));
-      return { key, record_id: "", label: text(list.title), kind, items: Number(list.items) || 0, planned: cents(list.planned_cents), typed: typed.get(key) ?? null, paid: kind === "labor" ? 0 : Math.max(cents(list.paid_cents), ordered), day: day(list) };
+      return { key, record_id: "", label: text(list.title), kind, items: Number(list.items) || 0, planned: cents(list.planned_cents), typed: typed.get(key) ?? null, paid: kind === "labor" ? 0 : Math.max(cents(list.paid_cents), ordered), day: day(list), entered_at: text(list.updated_at || list.created_at) };
     }),
     ...money.expenses.filter((expense) => !["archived", "void"].includes(text(expense.status)) && !listExpenses(money).has(expenseKey(expense))).map((expense): Line => {
       const key = expenseKey(expense);
-      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), items: 0, planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: expenseDay(expense, money.timeZone) };
+      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), items: 0, planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: expenseDay(expense, money.timeZone), entered_at: text(expense.created_at) };
     })
   ];
 }
@@ -324,14 +324,14 @@ export function projectCosts(money: ProjectMoney): ProjectCosts {
 
     for (const { lines: listed, papers: filed } of groups.values()) {
       const planned = sum(listed, (line) => line.planned), typed = listed.filter((line) => line.typed != null), found = purchased(filed);
-      let counted: Array<{ cents: number; day: string; record_id: string; label: string }> = found.counted, gone = found.paid as typeof counted;
+      let counted: Array<{ cents: number; day: string; entered_at: string; record_id: string; label: string }> = found.counted, gone = found.paid as typeof counted;
       const paid = sum(listed, (line) => line.paid), said = sum(typed, (line) => line.typed!);
       const stands = typed.length > 0 && !found.receipts && said >= found.bills;
-      if (stands) counted = typed.map((line) => ({ cents: line.typed!, day: line.day, record_id: line.record_id, label: line.label }));
-      else if (paid > sum(counted, (item) => item.cents)) counted = listed.filter((line) => line.paid).map((line) => ({ cents: line.paid, day: line.day, record_id: line.record_id, label: line.label }));
+      if (stands) counted = typed.map((line) => ({ cents: line.typed!, day: line.day, entered_at: line.entered_at, record_id: line.record_id, label: line.label }));
+      else if (paid > sum(counted, (item) => item.cents)) counted = listed.filter((line) => line.paid).map((line) => ({ cents: line.paid, day: line.day, entered_at: line.entered_at, record_id: line.record_id, label: line.label }));
       const recorded = sum(counted, (item) => item.cents), known = counted.length > 0;
       if (counted !== found.counted && recorded > found.bills) gone = counted.map((item) => ({ ...item, cents: Math.round(item.cents * (recorded - found.bills) / recorded) }));
-      for (const item of gone) spent.push({ day: item.day, cents: item.cents, kind: (listed[0] || filed[0])!.kind, record_id: item.record_id, label: item.label });
+      for (const item of gone) spent.push({ day: item.day, entered_at: item.entered_at, cents: item.cents, kind: (listed[0] || filed[0])!.kind, record_id: item.record_id, label: item.label });
       if (!planned && !known) for (const line of listed) if (line.items) priceless.add(line.kind);
       const still = typed.length || (closed && known) ? 0 : Math.max(0, planned - recorded);
       // A purchase across kinds of list is split as they were planned, so the kinds add up to the whole.
@@ -352,7 +352,7 @@ export function projectCosts(money: ProjectMoney): ProjectCosts {
     }
     for (const paper of loose) if (!matched.has(paper)) {
       record(paper.kind, paper.cents, paper.day, paper.record_id); row(paper.kind).loose += paper.cents;
-      if (paper.type === "receipt" && !paper.own_money && !proof.has(paper)) spent.push({ day: paper.day, cents: paper.cents, kind: paper.kind, record_id: paper.record_id, label: paper.label });
+      if (paper.type === "receipt" && !paper.own_money && !proof.has(paper)) spent.push({ day: paper.day, entered_at: paper.entered_at, cents: paper.cents, kind: paper.kind, record_id: paper.record_id, label: paper.label });
     }
 
     const labor = money.payroll.filter((entry) => entry.type === "labor" && entry.state === "accrued"), earned = sum(labor, (entry) => entry.cents);
@@ -395,6 +395,8 @@ export type ProjectFigures = {
   cost_cents: number | null; cost_to_date_cents: number | null; cost_known: boolean; profit_cents: number | null; profit_to_date_cents: number | null;
   /** The sales tax in what was collected. */
   tax_collected_cents: number;
+  /** What was collected above what was agreed: the customer's money still, so no part of what the job made. */
+  overpaid_cents: number;
   /** Everything the customer has still to pay, asked for or not: owed, drafts, amounts to invoice and retainage. */
   remaining_cents: number;
   /** Kinds of cost with work listed and no price: cost is too low and profit too high by them. */
@@ -416,7 +418,9 @@ export function projectFigures(money: ProjectMoney, today: string): ProjectFigur
     const collected = sum(remember(money, "collected", () => collectedMovements(money)), (movement) => movement.cents);
     const credited = sum(money.credits.filter((credit) => text(credit.status) !== "void"), (credit) => cents(credit.amount_cents));
     const tax = sum(given, (item) => cents(item.invoice.tax_cents)), taxCollected = sum(given, (item) => item.amount_cents ? Math.round(cents(item.invoice.tax_cents) * item.paid_cents / item.amount_cents) : 0);
-    const revenue = Math.max(contract_cents - credited, collected) - tax, nothingYet = !contract_cents && !collected && !costs.to_date_cents;
+    // Money above the contract goes back or pays for something else. With nothing agreed, what came in is what was earned.
+    const agreed = contract_cents ? Math.max(0, contract_cents - credited) : collected, overpaid = Math.max(0, collected - agreed);
+    const revenue = agreed - tax, nothingYet = !contract_cents && !collected && !costs.to_date_cents;
     const profit = costs.expected_cents == null || nothingYet ? null : revenue - costs.expected_cents;
     const remaining = sum([...invoices, ...scheduled], (item) => item.open_cents), toPay = sum(bills, (item) => item.open_cents), done = money.project?.open === false || (contract_cents > 0 && collected > 0 && !remaining && !toPay);
     const so_far = costs.known && !done && !costs.rows.some((row) => row.planned_cents);
@@ -428,11 +432,11 @@ export function projectFigures(money: ProjectMoney, today: string): ProjectFigur
       contract_cents, collected_cents: collected,
       owed_cents: sum(owed, (item) => item.open_cents), overdue_cents: sum(owed.filter((item) => item.state === "overdue"), (item) => item.open_cents),
       invoiced_cents: sum(given, (item) => item.amount_cents), draft_cents: sum(invoices.filter((item) => item.state === "draft"), (item) => item.open_cents), to_invoice_cents: sum(scheduled.filter((item) => !isRetainage(item.obligation)), (item) => item.open_cents) + sum(invoices.filter((item) => item.state === "draft"), (item) => Math.max(0, item.open_cents - item.extra_cents)),
-      retained_cents: sum(scheduled.filter((item) => isRetainage(item.obligation)), (item) => item.open_cents), credited_cents: credited, tax_cents: tax, tax_collected_cents: taxCollected,
+      retained_cents: sum(scheduled.filter((item) => isRetainage(item.obligation)), (item) => item.open_cents), credited_cents: credited, tax_cents: tax, tax_collected_cents: taxCollected, overpaid_cents: overpaid,
       remaining_cents: remaining,
       to_pay_cents: toPay, to_pay_overdue_cents: sum(bills.filter((item) => item.state === "overdue"), (item) => item.open_cents),
       cost_cents: costs.expected_cents, cost_to_date_cents: costs.to_date_cents, cost_known: costs.known,
-      profit_cents: profit, profit_to_date_cents: costs.to_date_cents == null ? null : collected - taxCollected - costs.to_date_cents,
+      profit_cents: profit, profit_to_date_cents: costs.to_date_cents == null ? null : collected - overpaid - taxCollected - costs.to_date_cents,
       unpriced: costs.unpriced, so_far, margin: profit == null || revenue <= 0 || so_far || costs.unpriced.length ? null : Math.round(profit / revenue * 1000) / 1000,
       costs: costs.rows, next_due: coming[0] || null
     };
@@ -454,12 +458,12 @@ export function companyFigures(monies: ProjectMoney[], today: string, period: { 
   const figures = monies.map((money) => projectFigures(money, today));
   const within = (movements: Movement[]) => sum(movements.filter((item) => (!period.from || item.day >= period.from) && (!period.through || item.day <= period.through)), (item) => item.cents);
   const received = monies.map((money) => within(remember(money, "collected", () => collectedMovements(money)))), collected = sum(received, (amount) => amount);
-  // A period's part of the sales tax in what a project collected.
-  const tax = received.reduce((total, amount, index) => { const whole = figures[index]!; return total + (whole.collected_cents ? Math.round(whole.tax_collected_cents * amount / whole.collected_cents) : 0); }, 0);
+  // A period's part of what a project collected that is not its own: sales tax, and what was paid above the contract.
+  const others = received.reduce((total, amount, index) => { const whole = figures[index]!; return total + (whole.collected_cents ? Math.round((whole.tax_collected_cents + whole.overpaid_cents) * amount / whole.collected_cents) : 0); }, 0);
   const spent = figures.some((item) => item.cost_to_date_cents != null) ? sum(monies, (money) => within(projectCosts(money).movements)) : null;
   return {
     owed_cents: sum(figures, (item) => item.owed_cents), overdue_cents: sum(figures, (item) => item.overdue_cents), to_pay_cents: sum(figures, (item) => item.to_pay_cents), to_pay_overdue_cents: sum(figures, (item) => item.to_pay_overdue_cents),
-    collected_cents: collected, spent_cents: spent, profit_cents: spent == null ? null : collected - tax - spent,
+    collected_cents: collected, spent_cents: spent, profit_cents: spent == null ? null : collected - others - spent,
     jobs_without_costs: figures.filter((item, index) => monies[index]!.project && item.collected_cents > 0 && item.cost_to_date_cents == null).length
   };
 }

@@ -143,7 +143,7 @@
       else if (to === 'payroll') navigate({ tab:'payroll' });
     }
     async function release(button){
-      if (!await ui.confirm(button, { title:t('release_question', 'Invoice the retained {amount}?', { amount:money(figures().retained_cents, clean(summary().currency)) }), confirmLabel:t('release', 'Release') })) return;
+      if (!await ui.confirm(button, { title:t('release_send_question', 'Send the customer an invoice for the retained {amount}?', { amount:money(figures().retained_cents, clean(summary().currency)) }), confirmLabel:t('release', 'Release') })) return;
       const made = await ctx.perform(() => window.PaymentsAPI.request(`organizations/${encodeURIComponent(ctx.orgId)}/projects/${encodeURIComponent(project)}/retainage/release`, { method:'POST', body:{} }), { done:t('released', 'Retainage released') });
       const invoice = clean(obj(obj(made).invoice).id);
       if (made) core.changed();

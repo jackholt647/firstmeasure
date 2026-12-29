@@ -164,7 +164,7 @@ test("a payment moves to the project it was for, and a returned check is owed ag
   assert.equal((await detail()).record.state, "received");
   await client.request("POST", `${at}/void`, { reason: "returned" });
   const after = await detail();
-  assert.deepEqual([after.record.state, after.record.can, await left("p_right", "Deposit")], ["failed", [], 100_000]);
+  assert.deepEqual([after.record.state, after.record.can, await left("p_right", "Deposit")], ["failed", ["record_payment", "charge"], 100_000]);
   assert.deepEqual(after.history.map((entry: any) => entry.kind).filter((kind: string) => ["bounced", "voided", "failed"].includes(kind)), ["bounced"], "said once");
   assert.equal(await client.refused("POST", move, { project_id: "p_wrong" }), "payment_not_movable");
 });

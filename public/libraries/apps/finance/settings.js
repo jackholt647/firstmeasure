@@ -254,8 +254,8 @@
     const stepsNow = () => arr(value('reminders', 'steps', obj(read('reminders')).steps));
     const whenWord = (days) => (days === 0 ? t('on_due_day', 'On the due date') : days < 0 ? (days === -1 ? t('day_before', '1 day before') : t('days_before', '{count} days before', { count:-days })) : days === 1 ? t('day_after', '1 day after') : t('days_after', '{count} days after', { count:days }));
     function setSteps(steps, how){
-      const empty = steps.find((step) => !clean(step.subject) || !clean(step.message)), odd = steps.find((step) => step.typed !== undefined);
-      change('reminders', 'steps', steps, empty || odd ? undefined : steps.map(({ id, offset_days, subject, message }) => ({ id, offset_days, subject:clean(subject), message:clean(message) })), { ...how, why:odd ? t('days_wrong', 'Days: a whole number up to 60') : t('step_empty', 'Fill in the subject and the message') });
+      const empty = steps.find((step) => !clean(step.subject) || !clean(step.message)), odd = steps.find((step) => step.typed !== undefined), twice = new Set(steps.map((step) => step.offset_days)).size < steps.length;
+      change('reminders', 'steps', steps, empty || odd || twice ? undefined : steps.map(({ id, offset_days, subject, message }) => ({ id, offset_days, subject:clean(subject), message:clean(message) })), { ...how, why:odd ? t('days_wrong', 'Days: a whole number up to 60') : twice ? t('step_twice', 'Two reminders on the same day') : t('step_empty', 'Fill in the subject and the message') });
     }
     const editStep = (id, next, how) => setSteps(stepsNow().map((step) => { if (step.id !== id) return step; const made = { ...step, ...next }; if (made.typed === undefined) delete made.typed; return made; }), how);
 
@@ -354,7 +354,7 @@
       else if (has('file')) void file(button.closest('[data-filing]').dataset.filing, button.dataset.file, button);
       else if (has('step-remove')) { if (stepsNow().length === 1) { change('reminders', 'enabled', false, false); } setSteps(stepsNow().filter((one) => one.id !== step)); draw('reminders'); }
       else if (has('step-add')) {
-        const list = stepsNow(), last = list.at(-1), id = `step_${Date.now().toString(36)}`;
+        const list = stepsNow(), last = [...list].sort((a, b) => a.offset_days - b.offset_days).at(-1), id = `step_${Date.now().toString(36)}`;
         opened.add(id); setSteps([...list, { id, offset_days:last ? Math.min(60, Math.max(0, last.offset_days) + 7) : 3, subject:last?.subject || t('reminder_subject', 'Invoice {invoice} is due', { invoice:'{invoice}' }), message:last?.message || t('reminder_message', 'Hi {customer}, {amount} is due on {due_date}.', { customer:'{customer}', amount:'{amount}', due_date:'{due_date}' }) }]);
         draw('reminders'); host.querySelector(`[data-step="${id}"] [data-step-days]`)?.focus();
       }

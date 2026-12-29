@@ -49,7 +49,8 @@
         one('overdue', t('state_overdue', 'Overdue'), 'overdue_cents', { tone:num(of.overdue_cents) ? 'danger' : '' }),
         used.bills === false ? '' : one('to_pay', t('to_pay', 'To pay'), 'to_pay_cents', { tooltip:late ? t('to_pay_late', 'Overdue: {amount}', { amount:money(late, currency) }) : '' }),
         cashHtml(one, of, currency),
-        one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', mark:known(of.open_jobs_profit_cents) && (missing || unpriced || soFar) > 0, tooltip:[missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '', unpriced ? t('jobs_not_priced', 'Jobs not fully priced: {count}', { count:unpriced }) : '', soFar ? t('jobs_so_far', 'Jobs with only costs so far: {count}', { count:soFar }) : ''].filter(Boolean).join(' \u00b7 ') })
+        // A company that keeps no costs has no figure to miss here.
+        summary() && !known(of.open_jobs_profit_cents) ? '' : one('profit', t('open_jobs_profit', 'Profit on open jobs'), 'open_jobs_profit_cents', { tone:num(of.open_jobs_profit_cents) < 0 ? 'danger' : '', mark:known(of.open_jobs_profit_cents) && (missing || unpriced || soFar) > 0, tooltip:[missing ? t('jobs_without_costs', 'Jobs with no costs yet: {count}', { count:missing }) : '', unpriced ? t('jobs_not_priced', 'Jobs not fully priced: {count}', { count:unpriced }) : '', soFar ? t('jobs_so_far', 'Jobs with only costs so far: {count}', { count:soFar }) : ''].filter(Boolean).join(' \u00b7 ') })
       ].join('');
     }
     const go = (view, list) => core.goList(ctx, view, list);

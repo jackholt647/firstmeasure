@@ -28814,7 +28814,12 @@
       "message": "Jobs with only costs so far: {count}",
       "format": "icu"
     },
-    "so_far_short": "So far"
+    "so_far_short": "So far",
+    "release_send_question": {
+      "message": "Send the customer an invoice for the retained {amount}?",
+      "format": "icu"
+    },
+    "step_twice": "Two reminders on the same day"
   },
   "app-screens": {
     "search": "Search",
