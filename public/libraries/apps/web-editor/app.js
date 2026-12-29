@@ -1720,7 +1720,7 @@
 
     function mountPage(ed, body){
       // On a phone a page is what a visitor's phone shows, until another size is chosen.
-      if (EF().isPhone() && !ed.phoneShown) { ed.phoneShown = true; state.device = 'mobile'; }
+      if (EF().isPhone() && !ed.phoneShown) { ed.phoneShown = true; state.device = window.innerWidth >= 600 ? 'tablet' : 'mobile'; }
       if (!VE()?.mount) { body.innerHTML = stateHtml({ icon: 'fa-pen-ruler', title: wt('m_d08399aef41777', 'Editor unavailable') }); return; }
       const head = makeHead(ed), chromePage = isSiteChromePage(ed.page);
       const upload = { ownerType: 'website_page', ownerId: ed.pageId, collection: 'websites' };
@@ -2289,6 +2289,14 @@
           const title = firstText(name, entry?.defaultTitle, entry?.name, wt('site_new_page', 'New page'));
           await createPage({ title, slug: slugify(title), entry });
         } catch (error) { state.carryThread = ''; throw error; }
+      },
+      /** One page of a site in its editor; `thread` goes on there (the assistant made it in Templates' New). */
+      async openPage({ siteId, pageId, thread = '' }){
+        state.siteId = cleanText(siteId);
+        await loadSite(state.siteId, { silent: true });
+        if (state.destroyed) return;
+        state.carryThread = cleanText(thread);
+        gotoEditor(pageId);
       },
       setActive(active){
         state.active = active !== false;

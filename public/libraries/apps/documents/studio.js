@@ -839,7 +839,13 @@
       return [
         ...designs.map((design) => ({ id: cleanText(design.id), label: firstText(design.name, 'Design'), picture: design,
           // What a design asks is its own window (marketing.js), over the list.
-          make: async () => { void module.openMaker({ orgId: orgId(), design, onDone: (item) => { invalidateFolderItems(folder.id); openFolderItemEditor(item, folder); } }); return null; } })),
+          // What was wanted is already said: it is made as the design is, and changed in its editor.
+          make: async (_name, _thread, build) => {
+            const made = build ? await api().marketing.create(orgId(), { template_id: cleanText(design.id) }).catch(() => null) : null;
+            if (made?.item) { invalidateFolderItems(folder.id); return (thread) => { state.carryThread = thread; openFolderItemEditor(made.item, folder); }; }
+            void module.openMaker({ orgId: orgId(), design, onDone: (item) => { invalidateFolderItems(folder.id); openFolderItemEditor(item, folder); } });
+            return null;
+          } })),
         blank('document', makeText('studio_make_blank_document', 'Blank document'), 'fa-file-lines'),
         blank('visual_document', makeText('studio_make_blank_canvas', 'Blank canvas'), 'fa-object-group'),
         upload('media', makeText('studio_make_upload_media', 'Upload photos or videos'), 'fa-image', 'image/*,video/*'),
@@ -964,6 +970,15 @@
       releaseEditorSidebar();
       render();
     }
+    /** What opens a thing the assistant made (`{ kind, open: its id, name }`) in its editor, as its card in the list does. */
+    function openerOfMade(set){
+      const id = cleanText(set.open), name = cleanText(set.name);
+      // A page's and a form's editor open inside their section, so the section comes back from under New first.
+      if (set.kind === 'page') return state.web?.handle ? Object.assign((thread) => { void state.web.handle.openPage({ siteId: cleanText(set.site), pageId: id, thread }); }, { inSection: true }) : null;
+      if (set.kind === 'form') return state.forms?.handle ? Object.assign(() => { void state.forms.handle.open(id); }, { inSection: true }) : null;
+      if (set.kind === 'piece') return (thread) => { state.carryThread = thread; invalidateFolderItems(cleanText(set.folder)); void openFolderItemEditor({ id, name, item_type: 'document' }, { id: cleanText(set.folder) }); };
+      return (thread) => { state.carryThread = thread; void openTemplateEditor({ id, name }); };
+    }
     async function openMaker(section, { kind = '' } = {}){
       if (state.maker) return;
       const token = { section };
@@ -990,32 +1005,31 @@
       titleBar.textContent = title;
       let widget = null;
       /** Makes the option and opens its editor here, the conversation going on there; the picker says while it works. */
-      async function make(option, name){
+      async function make(option, name, build = ''){
         if (!option || token.making || token.closed) return;
         token.making = true;
         widget?.busy(option.id, true);
         try {
           const thread = cleanText(token.ctx?.conversation?.thread?.id);
-          const opened = await option.make(cleanText(name), thread);
+          window.FirstMateEditorFrame?.carry?.(build);
+          const opened = await option.make(cleanText(name), thread, cleanText(build));
           if (state.maker !== token) return;
-          closeMaker({ toList: typeof opened !== 'function' });
+          closeMaker({ toList: typeof opened !== 'function' || opened.inSection === true });
           if (typeof opened === 'function') opened(thread);
           void loadLists();
         } catch (error) {
           token.making = false;
+          window.FirstMateEditorFrame?.carry?.('');
           widget?.busy(option.id, false);
           showToast(toastTitle(), errorMessage(error, makeText('studio_make_failed', 'That could not be made.')), false);
         }
       }
       const fromAgent = (render) => {
         const set = objectValue(render?.set);
-        // A template it made itself (from paperwork that was attached, document_template_create): opened here, going on in the same conversation.
-        if (section === 'templates' && cleanText(set.open)) {
-          void make({ id: cleanText(set.open), make: async () => (thread) => { state.carryThread = thread; void openTemplateEditor({ id: cleanText(set.open), name: cleanText(set.name) }); } }, set.name);
-          return;
-        }
+        // Something it made itself with a tool (flows/agentic.ts openMadeInTemplates): opened here, going on in the same conversation.
+        if (cleanText(set.open)) { void make({ id: cleanText(set.open), make: async () => openerOfMade(set) }, set.name); return; }
         const option = makeOptionNamed(options, set.make);
-        if (option) void make(option, set.name);
+        if (option) void make(option, set.name, set.build);
       };
       try {
         token.flow = player.open(token.host.firstElementChild, {
@@ -2222,6 +2236,8 @@
       const folderId = firstText(folder?.id, item?.folder_id);
       const itemId = firstText(item?.id);
       const openToken = ++state.folderItemOpenToken;
+      // Until it is read nothing says whether it is a piece or a document: a redraw of the list waits.
+      state.folderItemReading = openToken;
       state.view = 'folder_item';
       requestEditorSidebar();
       state.folderItem = { ...objectValue(item), folder_id:folderId, id:itemId };
@@ -2242,10 +2258,14 @@
         return;
       }
       if (state.destroyed || state.view !== 'folder_item' || openToken !== state.folderItemOpenToken) return;
+      state.folderItemReading = 0;
       if (state.folderItem.piece) {
         const { openPiece } = await marketingModule();
         if (state.destroyed || openToken !== state.folderItemOpenToken) return;
-        state.pieceView = openPiece(root, { orgId:orgId(), itemId:state.folderItem.id, agent:capabilityEnabled('documents.agent'), back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
+        // Made in New's workspace: its conversation goes on here.
+        const thread = cleanText(state.carryThread);
+        state.carryThread = '';
+        state.pieceView = openPiece(root, { orgId:orgId(), thread, itemId:state.folderItem.id, agent:capabilityEnabled('documents.agent'), back:() => closeFolderItemEditor(), changed:() => invalidateFolderItems(folderId) });
         return;
       }
       void renderFolderItemEditor();
@@ -2296,7 +2316,7 @@
 
     async function renderFolderItemEditor(){
       const host = root.querySelector('[data-studio-item-screen]'), DE = window.FirstMateDocumentEditor;
-      if (state.view !== 'folder_item' || !host || state.folderEditor) return;
+      if (state.view !== 'folder_item' || !host || state.folderEditor || state.folderItemReading === state.folderItemOpenToken || state.folderItem?.piece) return;
       if (!DE) { host.innerHTML = `<div class="fmdx-state" style="margin:auto"><i class="fas fa-triangle-exclamation"></i><strong>${esc(globalThis.PlatformLanguage?.text('documents', 'template_editor_library_missing', 'The document editor could not be loaded. Reload the page to try again.') ?? 'The document editor could not be loaded. Reload the page to try again.')}</strong></div>`; return; }
       const id = cleanText(state.folderItem.id), visual = cleanText(state.folderItem.item_type) === 'visual_document';
       const token = state.folderEditor = { store:DE.store(folderItemIo()), editor:null, workspace:null };

@@ -1,7 +1,7 @@
 {
   "files": 516,
   "namespaces": 137,
-  "messages": 22540,
+  "messages": 23003,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -49,8 +49,8 @@
       "file": "public/libraries/app-runtime/app-chrome.js",
       "namespace": "app-runtime",
       "references": 0,
-      "candidates": 9,
-      "edits": 4
+      "candidates": 2,
+      "edits": 1
     },
     {
       "file": "public/libraries/app-runtime/app-slots.js",
@@ -326,6 +326,27 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/comms/settings-messages.js",
+      "namespace": "comms",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/comms/settings-phone.js",
+      "namespace": "comms",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/comms/settings.js",
+      "namespace": "comms",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/comms/workspace.js",
       "namespace": "comms",
       "references": 0,
@@ -496,9 +517,9 @@
     {
       "file": "public/libraries/apps/documents/project.js",
       "namespace": "documents",
-      "references": 261,
+      "references": 263,
       "candidates": 88,
-      "edits": 54
+      "edits": 56
     },
     {
       "file": "public/libraries/apps/documents/studio.js",
@@ -1264,16 +1285,9 @@
       "edits": 1
     },
     {
-      "file": "public/libraries/apps/settings/comms.js",
-      "namespace": "settings",
-      "references": 74,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1255,
+      "references": 1229,
       "candidates": 57,
       "edits": 82
     },
@@ -1341,13 +1355,6 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/apps/settings/live_chat.js",
-      "namespace": "settings",
-      "references": 49,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
       "file": "public/libraries/apps/settings/measurement-defaults.js",
       "namespace": "settings",
       "references": 0,
@@ -1374,20 +1381,6 @@
       "references": 0,
       "candidates": 0,
       "edits": 0
-    },
-    {
-      "file": "public/libraries/apps/settings/phone-marketing.js",
-      "namespace": "settings",
-      "references": 0,
-      "candidates": 32,
-      "edits": 13
-    },
-    {
-      "file": "public/libraries/apps/settings/phone.js",
-      "namespace": "settings",
-      "references": 0,
-      "candidates": 118,
-      "edits": 52
     },
     {
       "file": "public/libraries/apps/settings/platform-billing.js",
@@ -1421,8 +1414,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1177,
-      "edits": 1177
+      "candidates": 1158,
+      "edits": 1158
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -1435,8 +1428,8 @@
       "file": "public/libraries/apps/settings/sms-registration.js",
       "namespace": "settings",
       "references": 82,
-      "candidates": 76,
-      "edits": 53
+      "candidates": 75,
+      "edits": 52
     },
     {
       "file": "public/libraries/apps/settings/suppliers.js",
@@ -1811,6 +1804,13 @@
     },
     {
       "file": "public/libraries/dev-console/sections/config-library.js",
+      "namespace": "dev-console",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/dev-console/sections/financing.js",
       "namespace": "dev-console",
       "references": 0,
       "candidates": 0,
@@ -2757,7 +2757,7 @@
     {
       "file": "public/libraries/payment-intake/payment-intake.js",
       "namespace": "payment-intake",
-      "references": 64,
+      "references": 67,
       "candidates": 0,
       "edits": 1
     },
@@ -2772,8 +2772,8 @@
       "file": "public/libraries/payments-setup/payments-setup.js",
       "namespace": "payments-setup",
       "references": 0,
-      "candidates": 21,
-      "edits": 4
+      "candidates": 23,
+      "edits": 6
     },
     {
       "file": "public/libraries/payroll-api/payroll-api.js",

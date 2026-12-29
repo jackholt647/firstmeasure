@@ -190,6 +190,15 @@ test("model tests run blind attempts beside the project", async (t) => {
         assert.equal(searches,1);assert.ok(paid.every(r=>!r.listing&&r.data.parts.at(-1).part==="companion"&&r.data.parts.at(-1).count===0));
         assert.equal(new Set(paid.map(r=>r.data.parts.at(-1).id)).size,1);
         await attempt({fetch_companion:true,use_companion:true});await attempt({});assert.equal(searches,1);
+        // A worker without the key leaves the search to a web server that has one.
+        const photos=await import("../firstmeasure/photo_tests.js");
+        Object.assign(env,{openaiApiKey:""});
+        const waiting=photos.searchPhotos(propertyId,"2 Test Way","web-token","org",{waitMs:400});
+        while(!(await internal.listInternalDocuments("model_test_photo_asks")).length) await new Promise(go=>setTimeout(go,5));
+        Object.assign(env,{openaiApiKey:"fixture"});
+        await Promise.all([photos.answerPhotoAsks(),photos.answerPhotoAsks()]);
+        const found=await waiting;assert.equal(searches,2);assert.equal(found.about.count,0);assert.match(found.about.note,/Terra/);
+        assert.equal((await internal.listInternalDocuments("model_test_photo_asks")).length,0);
       } finally { globalThis.fetch=real;Object.assign(env,previous); }
       await writeFile(file, before); // what follows runs with an edition from before this
     });
@@ -199,6 +208,7 @@ test("model tests run blind attempts beside the project", async (t) => {
       const none = (code: string, status: number, why = "x") => tests.quadFor("none", { image: async () => { throw error(code, status); }, capture: async () => { throw error(why, 502); }, waitMs: 1 }); assert.match(String((await none("google_3d_manifest_not_found", 404, "google_3d_tiles_not_found")).missing), /no 3D pictures of this place/); assert.match(String((await none("google_3d_manifest_not_found", 404)).missing), /try again/); assert.match(String((await none("quad_render_failed", 502)).missing), /could not draw/); // a failure is not remembered
       let made = 0; const late = await tests.quadFor("late", { image: async (_id, side) => { if (!made) throw error("google_3d_manifest_not_found", 404); return Buffer.from(side); }, capture: async () => { made++; }, waitMs: 1 }); assert.equal(made, 1); assert.equal(Object.keys(late.images as Json).length, 4); // a property without a capture gets one
       const stuck = await tests.quadFor("stuck", { image: async () => { throw error("google_3d_manifest_not_found", 404); }, capture: async () => {}, waitMs: 1 }); assert.match(String(stuck.missing), /shows nothing/);
+      let drawn = 0; const spots = await tests.quadPlaces("far", [{ lat: 1, lng: 2 }, { lat: 3, lng: 4 }], { draw: async (_id, at) => { if (!drawn++) throw error("google_3d_manifest_not_found", 404); assert.deepEqual(at[1], { lat: 3, lon: 4 }); return [{ north: Buffer.from("n") }, null]; }, capture: async () => {}, waitMs: 1 }); assert.equal(drawn, 2); assert.ok(spots[0]!.images); assert.match(String(spots[1]!.missing), /does not reach/); // each building its own four pictures
       const farm = String((await storage.createProject({ address: "3 Test Way", lat: 35, lng: -80, pins: [{ lat: 35, lng: -80 }, { lat: 35.001, lng: -80 }] })).manifest.id); let asked: Json = {}; await tests.captureFor(farm, async (input) => { asked = input; }); assert.equal(asked.lat, 35); assert.ok(Number(asked.radiusMeters) >= 150); // reaches the far pin
     });
     await t.test("a sketch keeps the holes a lower roof shows through, and old sketches are redrawn", async () => {

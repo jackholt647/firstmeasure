@@ -33,6 +33,8 @@ const fake = {
   once: new Map<string, string>(),
   /** Idempotency keys whose requests never get an answer (Forward unreachable). */
   dropKeys: new Set<string>(),
+  /** Accounts Forward's gateway does not charge for yet, whatever the account itself says. */
+  gatewayOff: new Set<string>(),
   seq: 0
 };
 const realFetch = globalThis.fetch;
@@ -68,6 +70,7 @@ async function fakeForward(url: string, init: RequestInit = {}) {
   const remember = (status: number, response: any) => { fake.byKey.set(key, { status, body: response }); return json(status, response); };
   let match: RegExpMatchArray | null;
   if (method === "POST" && pathName === "/payment_intents") {
+    if (fake.gatewayOff.has(headers["x-account-id"] || "")) return json(400, { type: "API_ERROR", code: "400", message: "Account Payment Processing is Disabled" });
     const id = `pi_fake_${++fake.seq}`;
     const intent = { id, entity: "payment_intent", status: "created", amount: body.amount, currency: body.currency || "USD", reference_id: body.reference_id, order_details: body.order_details, payment_method_types: body.payment_method_types, user_fields: body.user_fields, client_secret: `${id}_secret_fake`, amount_captured: 0, amount_refunded: 0, amount_voided: 0 };
     fake.intents.set(id, intent);
@@ -549,6 +552,40 @@ test("an organization approved at Forward is ready as soon as anyone asks, even 
   } finally {
     Date.now = realNow;
   }
+});
+
+test("an account that says it can charge, while Forward still refuses to open a payment, is not ready and nobody is told payments are on", async () => {
+  const client = createSessionClient();
+  const { orgId, accountId, projectId } = await register(client);
+  const suffix = accountId.replace("acct_fake_", "");
+  fake.applications.set(`aapp_${suffix}`, { id: `aapp_${suffix}`, status: "APPROVED", business_id: `bus_${suffix}` });
+  fake.accounts.set(accountId, { id: accountId, business_id: `bus_${suffix}`, external_account_id: orgId, processing_enabled: true, payouts_enabled: true });
+  fake.gatewayOff.add(accountId);
+  const { getMerchantConfigForOps } = await import("../payments/merchant_config.js"), { syncBoardingFromProvider } = await import("../payments/boarding_sync.js"), { ingestForwardEvent } = await import("../payments/webhooks_forward.js");
+  const on = async () => (await getMerchantConfigForOps(orgId))!.forward;
+
+  // Recorded as on (approved before this was asked): the first checkout finds out.
+  const refused = await client.raw("POST", `/v1/payments/organizations/${orgId}/payment-checkouts`, { amount_cents: 1_000, method: "card", project_id: projectId });
+  assert.equal(refused.statusCode, 409);
+  assert.equal(JSON.parse(refused.body).error, "payments_not_ready");
+  assert.doesNotMatch(refused.body, /Processing is Disabled/, "Forward's own words are not for a homeowner");
+  assert.equal((await on()).processing_enabled, false);
+  assert.equal((await client.request("GET", `/v1/payments/organizations/${orgId}/payment-intake-config`)).ready, false);
+
+  // Reading the account again, or Forward's notice, does not turn it on while it still refuses.
+  await syncBoardingFromProvider(orgId);
+  await ingestForwardEvent(orgId, `msg_on_${suffix}`, "v2.account.processing_enabled", { type: "v2.account.processing_enabled", data: { id: accountId, processing_enabled: true } });
+  assert.equal((await on()).processing_enabled, false);
+  assert.equal((await on()).approval_notified_at, "");
+
+  fake.gatewayOff.delete(accountId);
+  calls.length = 0;
+  await syncBoardingFromProvider(orgId);
+  assert.equal((await on()).processing_enabled, true);
+  assert.ok((await on()).approval_notified_at);
+  assert.equal(calls.filter((call) => call.path === "/payment_intents").length, 1);
+  await syncBoardingFromProvider(orgId);
+  assert.equal(calls.filter((call) => call.path === "/payment_intents").length, 1, "asked once, when it comes on");
 });
 
 test("a live-shaped Forward delivery (Standard Webhooks headers, CloudEvents body) is verified and applied", async () => {

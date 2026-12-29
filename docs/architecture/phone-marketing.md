@@ -1,6 +1,10 @@
 # Phone infrastructure for marketing
 
-Phone Settings provides setup screens for lead-source links, website tracking pools
+> **Off (GP-745).** Lead sources, website pools, tracking reports and number reputation answer `number_marketing_off`
+> unless an organization has the feature `comms.number_marketing`, which none has, and they have no screens. Broadcasts
+> are sent with the blast flow. What follows is the server contract, kept for when this is finished.
+
+The server has contracts for lead-source links, website tracking pools
 and SMS broadcast campaigns. A separate marketing app can own audience selection,
 lead-source records, campaign creation and dashboards through the same published
 contracts. No checkout, subscription, new billing entitlement or price catalog is

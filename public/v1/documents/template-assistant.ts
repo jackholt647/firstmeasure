@@ -14,7 +14,7 @@ import { listAgentMessages } from "../agents/storage.js";
 import { readMediaFile, readMediaMetadata } from "../platform/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
-import { pushWidgetRender } from "../flows/agentic.js";
+import { openMadeInTemplates, pushWidgetRender } from "../flows/agentic.js";
 import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { can, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
@@ -22,7 +22,7 @@ import { DOCUMENT_CAPABILITIES, documentCapabilityEnabled, documentCapabilitySta
 import { generateTemplateFromExamples } from "./agent/template_from_examples.js";
 import { drawnProblems, resized } from "./text-look.js";
 import { applyLayoutChanges, applyTextEdits, documentPageImages, fullDefinition, LAYOUT_OPS, layoutChanges, outline, stylesInUse } from "./editing-assistant.js";
-import { ensureDefaultDocumentAssets } from "./library-copies.js";
+import { ensureDefaultDocumentAssets, libraryAssetDefinition } from "./library-copies.js";
 import { FMDocModel } from "./schemas.js";
 import { createDocumentTemplate, listDocumentTemplates } from "./storage.js";
 import { listDocumentTypes } from "./types/registry.js";
@@ -90,6 +90,12 @@ async function present(run: AgentRun, templateId: string, title: string, view: s
   const widget = await authorizePanelWidget(run, { id, version: "1", target: { scope: "organization", organizationId: run.orgId }, config });
   run.renders.push(panelEnvelope({ title, key }, [widget]));
   return "Shown beside the conversation.";
+}
+
+/** A template just made: in New the picker beside the conversation gives way to its editor; anywhere else it opens beside it. */
+export async function openMadeTemplate(run: AgentRun, templateId: string, name: string) {
+  noteDone(run, `Made the template ${name}.`);
+  if (!openMadeInTemplates(run, "template", templateId, name)) await present(run, templateId, name, "editor");
 }
 
 const themeProp = { type: "string", description: "A theme's id or name (document_template_themes), or \"default\" for the company default." };
@@ -226,9 +232,9 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     }
     return await saveTemplateEdit(run, templateId, definition, revision, "Changed the data a document template asks for.");
   }),
-  tool("document_template_create", "Make a new document template, as New in Templates does, and open it for editing. from: \"examples\" recreates the paperwork the person attached to this conversation (PDFs or photos of their own proposal, contract, invoice) as a template, with each job's names, dates and prices as fields; a template's id or name starts from a copy of it; \"blank\" is one empty page to build on with document_template_layout. For a letter or agreement that is only words, document_template_build is quicker. Prefer a copy of the closest template over blank.", {
+  tool("document_template_create", "Make a new document template, as New in Templates does, and open it for editing. from: \"examples\" recreates the paperwork the person attached to this conversation (PDFs or photos of their own proposal, contract, invoice) as a template, with each job's names, dates and prices as fields; a template's id or name starts from a copy of it; \"blank\" is one empty page to build on with document_template_layout. A letter, certificate, notice or agreement made of words: document_template_build instead, which comes out designed. Prefer a copy of the closest template over blank.", {
     name: { type: "string", description: "What the template is called." },
-    from: { type: "string", description: "examples, blank, or the id or name of the template to start from." },
+    from: { type: "string", description: "examples, blank, or the id or name of the template to start from (a library one from document_templates_find too)." },
     document_type: { type: "string", enum: listDocumentTypes().map((type) => type.id), description: "What kind of document. Left out, a copy keeps its own." },
     notes: { type: "string", description: "With examples: what the person asked to be different or careful with." }
   }, ["name", "from"], true, async (run, args) => {
@@ -244,7 +250,9 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
       const result = await generateTemplateFromExamples(run.orgId, { name, files, ...(kind ? { document_type: kind } : {}), ...(cleanText(args.notes) ? { notes: cleanText(args.notes).slice(0, 4000) } : {}) } as never, ctx);
       made = asObject(result.template); notes = cleanText(result.notes);
     } else {
-      const source = /^blank$/i.test(from) ? null : await readTemplateForEditing(run.orgId, await templateArg(run, { template: from }));
+      // A library template this company never took (document_templates_find lists it) is a start like any other.
+      const library = /^blank$/i.test(from) || (await findTemplates(run.orgId, from)).length ? null : await libraryAssetDefinition("template", run.orgId, from);
+      const source = library ? { definition: library.definition, template: library.data } : /^blank$/i.test(from) ? null : await readTemplateForEditing(run.orgId, await templateArg(run, { template: from }));
       const type = kind || cleanText(source?.template.document_type) || "generic";
       requireDocumentTypeEnabled(state, type);
       const definition = source ? FMDocModel.deepClone(source.definition) : FMDocModel.createBlankDocument({ first_page_role: "body" }) as JsonObject;
@@ -252,10 +260,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
       made = await createDocumentTemplate(run.orgId, { name, document_type: type, definition }, ctx);
     }
     const templateId = cleanText(made.id);
-    noteDone(run, `Made the template ${name}.`);
-    // In New the picker beside the conversation gives way to the template's editor; anywhere else it opens beside it.
-    if (subjectOf(run).startsWith("agentic-flow:studio_new")) pushWidgetRender(run, { widget: "make", open: true, set: { open: templateId, name } });
-    else await present(run, templateId, name, "editor");
+    await openMadeTemplate(run, templateId, name);
     return { ok: true, template_id: templateId, name, ...(notes ? { notes } : {}), next: "It is open for editing. Look at it with document_template_view and put right what is off." };
   }),
   tool("document_template_replace", "Replace a document template's whole definition, for changes the other document_template_* tools cannot express. Start from document_template_read with detail full and keep everything you were not asked to change. Returns {ok:false, errors} to fix and retry.", { template: templateProp, definition: { type: "string", description: "The full definition as a JSON string." } }, ["definition"], true, async (run, args) => {

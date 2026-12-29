@@ -1,7 +1,7 @@
 /* public/libraries/apps/finance/records-in.js
  *
  * The parts of money coming in (docs/architecture/financials-app.md): invoice, scheduled, payment, refund, credit,
- * payout and dispute. A part says what can be done with its record, the likely next thing first, and only what the
+ * payout, dispute and a customer's loan. A part says what can be done with its record, the likely next thing first, and only what the
  * panel (record.js) does not already say. Something to fill in is a form (forms-in.js); something small is settled at
  * its button.
  */
@@ -201,8 +201,8 @@
   // ---- Dispute ---------------------------------------------------------------------------------------------
 
   const ANSWER = {
-    draft:() => ({ label:t('answer_draft', 'Not sent'), tone:'warn' }), submitted:() => ({ label:t('answer_submitted', 'Being filed'), tone:'info', tooltip:t('answer_submitted_tip', 'FirstMate files your answer with the bank. You can change it until then.') }),
-    returned:() => ({ label:t('answer_returned', 'Sent back'), tone:'danger' }), filed:() => ({ label:t('answer_filed', 'Filed with the bank'), tone:'ok' })
+    draft:() => ({ label:t('answer_draft', 'Not sent'), tone:'warn' }), submitted:() => ({ label:t('answer_with_firstmate', 'With FirstMate'), tone:'info', tooltip:t('answer_with_firstmate_tip', "FirstMate files it with the bank by hand. You can change it until then, and you'll be told when it's filed.") }),
+    returned:() => ({ label:t('answer_returned', 'Sent back'), tone:'danger', tooltip:t('answer_returned_tip', 'Nothing has gone to the bank. Change your answer and submit it again.') }), filed:() => ({ label:t('answer_filed', 'Filed with the bank'), tone:'ok' })
   };
   const disputeOf = (detail, ctx) => ({ ...obj(obj(ctx.data.get(sourceName(detail.record))).dispute), ...obj(detail.dispute) });
   core.definePart('dispute', {
@@ -228,5 +228,45 @@
     },
     mount:follow,
     run(action, { record }, ctx){ ctx.openNew('respond', { record_id:record.id, record }); }
+  });
+
+  // ---- A customer's loan -----------------------------------------------------------------------------------
+
+  const LOAN_STEPS = [['opened', () => t('state_opened', 'Opened')], ['submitted', () => t('state_submitted', 'Applied')], ['funded', () => t('state_funded', 'Funded')], ['paid', () => t('state_paid', 'Paid')]];
+  /** How far it got, with the day of each step. A step the lender never mentioned is behind it all the same. */
+  function loanTrack(record, loan){
+    const at = obj(loan.at), reached = record.state === 'void' ? LOAN_STEPS.findLastIndex(([id]) => at[id]) : LOAN_STEPS.findIndex(([id]) => id === (record.state === 'check' ? 'funded' : record.state));
+    return `<ol class="fmf-loan${record.state === 'void' ? ' away' : ''}" data-key="track">${LOAN_STEPS.map(([id, word], index) => `<li class="${index > reached ? '' : index === reached && record.state === 'check' ? 'on check' : 'on'}" data-key="${id}"${index === reached ? ' aria-current="step"' : ''}><i aria-hidden="true"></i><b>${esc(word())}</b><small>${esc(at[id] && index <= reached ? core.dateNear(at[id]) : '')}</small></li>`).join('')}</ol>`;
+  }
+  core.definePart('financing', {
+    icon:'fa-hand-holding-dollar',
+    lines:false, hides:['date', 'files'],
+    allocationsTitle:() => t('payments_since', 'Payments since'),
+    actions:(record, ctx) => need(ctx, record, [
+      { id:'send', label:t('send_invoice', 'Send invoice'), icon:'fa-paper-plane', primary:true },
+      { id:'invoice', label:t('invoice_it', 'Invoice'), icon:'fa-file-invoice-dollar', primary:true },
+      { id:'funded', label:t('mark_funded', 'Mark funded'), icon:'fa-check', primary:true },
+      { id:'reopen', label:t('reopen', 'Reopen'), icon:'fa-rotate-left', primary:true },
+      { id:'close', label:t('put_away', 'Put away'), icon:'fa-box-archive' }
+    ]),
+    facts({ record, financing }, _ctx, markup){
+      const loan = obj(financing), who = { lender:clean(loan.provider), homeowner:t('the_customer', 'The customer') }[loan.funded_by] || clean(loan.name);
+      return [
+        markup.fact(t('lender', 'Lender'), clean(loan.provider)),
+        markup.fact(t('funded_said_by', 'Reported by'), ['funded', 'check', 'paid'].includes(record.state) ? who : ''),
+        markup.fact(t('still_owed', 'Still owed'), num(loan.owed_cents) && record.state !== 'void' ? money(loan.owed_cents, record.currency) : '')
+      ];
+    },
+    body:({ record, financing }) => `${loanTrack(record, obj(financing))}${record.state === 'check' ? notice('fa-circle-question', t('loan_check', 'The lender took it back'), t('loan_check_note', 'Ask the customer if the money came.')) : ''}`,
+    async run(action, { record }, ctx, anchor){
+      const id = stored(record), change = (name, done) => write(ctx, () => core.operate(`financing.record.${name}`, ctx.orgId, { financing_id:id }), done);
+      // Asked for on the invoice or the scheduled payment the server names; without one it is a new invoice for the project.
+      if (action === 'send' || action === 'invoice') return ctx.openNew(action, clean(record.next_id) ? { record_id:record.next_id } : { project_id:clean(obj(record.project).id) });
+      if (action === 'close') return change('close', t('loan_put_away', 'Put away'));
+      if (action === 'reopen') return change('reopen', t('loan_reopened', 'Reopened'));
+      // Somebody asked the customer already when it is to be checked; anywhere else this is their word alone.
+      if (record.state !== 'check' && !await ui.confirm(anchor, { title:t('funded_ask', 'Did the customer say the money came?'), confirmLabel:t('mark_funded', 'Mark funded') })) return null;
+      return change('funded', t('loan_funded', 'Marked funded'));
+    }
   });
 })();

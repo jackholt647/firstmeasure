@@ -9,7 +9,7 @@
     main{width:min(100%,520px);padding:40px 32px;border:1px solid #e4e7ec;border-radius:18px;background:#fff;text-align:center;box-shadow:0 16px 48px rgba(16,24,40,.08)}
     .mark{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 20px;border-radius:50%;background:#ecfdf3;color:#039855;font-size:34px}.mark[data-tone=wait]{background:#fffaeb;color:#dc6803;font-size:28px}
     h1{margin:0 0 10px;font-size:27px;line-height:1.2}p{margin:0 0 12px;color:#475467}#detail{margin-bottom:26px}#detail:empty{display:none}#message{margin-bottom:26px}#message:has(+ #detail:not(:empty)){margin-bottom:12px}
-    button{display:inline-block;padding:12px 20px;border:0;border-radius:9px;background:#101828;color:white;font:inherit;font-weight:600;cursor:pointer}button:hover{background:#344054}
+    button{display:inline-block;padding:12px 20px;border:0;border-radius:9px;background:#101828;color:white;font:inherit;font-weight:600;cursor:pointer}button:hover{background:#344054}button[hidden]{display:none}.actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}button.quiet{background:#fff;color:#344054;box-shadow:inset 0 0 0 1px #d0d5dd}button.quiet:hover{background:#f9fafb}
     @keyframes spin{to{transform:rotate(360deg)}}.spinner{width:28px;height:28px;border:3px solid #fedf89;border-top-color:#dc6803;border-radius:50%;animation:spin .9s linear infinite}@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
   </style>
 </head>
@@ -19,28 +19,39 @@
     <h1 id="title">Payment application submitted</h1>
     <p id="message">Checking your application with Forward…</p>
     <p id="detail"></p>
-    <button id="close" type="button">Close window</button>
+    <div class="actions"><button id="bank" type="button" hidden>Link bank account</button><button id="close" type="button">Close window</button></div>
   </main>
   <script>
     // Shown inside FirstMate's payment setup window after Forward's hosted
-    // application is submitted. The parent window's FirstMatePaymentsSetup
+    // application is submitted, and again after a bank account is linked there. The parent window's FirstMatePaymentsSetup
     // reads Forward's answer (instant underwriting may approve at once) and
     // records it; standalone, the page can only say the application is in.
     const view = {
       mark: document.getElementById('mark'), title: document.getElementById('title'),
-      message: document.getElementById('message'), detail: document.getElementById('detail')
+      message: document.getElementById('message'), detail: document.getElementById('detail'),
+      bank: document.getElementById('bank'), close: document.getElementById('close')
     };
+    // The bank account the money is paid out to. Forward's payout switch does not say one is linked, so nothing here
+    // promises payouts from it (GP-768).
+    function bankText(outcome){
+      const bank = outcome.bank || {}, which = bank.last4 ? ` ending in ${bank.last4}` : '';
+      if (bank.state === 'none') return ['One thing left: link the bank account your money is paid out to.', 'Link bank account'];
+      if (bank.state === 'information') return [`Forward needs more about your bank account${which} before it can pay you out.` + (bank.comments ? ` “${bank.comments}”` : ''), 'Finish bank account'];
+      if (bank.state === 'failed') return [`Forward couldn’t confirm your bank account${which}. Link one it can pay out to.`, 'Link bank account'];
+      if (bank.state === 'checking') return [`Forward is checking your bank account${which}. Payouts start once it’s accepted.`, ''];
+      if (bank.state === 'linked') return [outcome.payouts_enabled ? `Your money is paid out to your bank account${which}.` : 'Your bank account is linked, but Forward has payouts switched off. Contact support if this stays.', ''];
+      return ['', ''];
+    }
     function show(state, outcome = {}){
       const approved = state === 'approved';
+      let action = '';
       view.mark.dataset.tone = approved || state === 'review' ? '' : 'wait';
       view.mark.innerHTML = approved ? '&#10003;' : state === 'review' ? '&#10003;' : state === 'declined' ? '!' : '<span class="spinner"></span>';
       if (approved) {
         view.title.textContent = 'You’re approved — you can take payments now';
         const rails = outcome.rails || { card: true, bank: true };
         view.message.textContent = 'Your merchant account is active. ' + (rails.card && rails.bank ? 'Customers can pay by card or bank transfer.' : rails.bank ? 'Customers can pay by bank transfer.' : 'Customers can pay by card.');
-        view.detail.textContent = outcome.payouts_enabled
-          ? 'Payouts to your bank account are on.'
-          : 'Payouts to your bank account aren’t on yet. Forward turns them on separately; we’ll let you know when they are.';
+        [view.detail.textContent, action] = bankText(outcome);
       } else if (state === 'information') {
         view.title.textContent = 'Forward needs more information';
         view.message.textContent = 'The underwriter asked for documents. Settings › Money › Payments shows what to send.';
@@ -58,6 +69,10 @@
         view.message.textContent = 'Your application is under review. We will notify you once it has been processed.';
         view.detail.textContent = '';
       }
+      view.bank.hidden = !action;
+      view.bank.textContent = action;
+      view.close.textContent = action ? 'Later' : 'Close window';
+      view.close.className = action ? 'quiet' : '';
     }
     function stateOf(outcome){
       if (outcome.status === 'APPROVED') return outcome.processing_enabled || outcome.ready ? 'approved' : 'pending';
@@ -75,12 +90,17 @@
       const check = async () => {
         checks += 1;
         let state = 'review';
-        try { const outcome = await setup.outcome(); state = stateOf(outcome); show(state, outcome); }
+        let bank = '';
+        try { const outcome = await setup.outcome(); state = stateOf(outcome); bank = outcome.bank?.state || ''; show(state, outcome); }
         catch (error) { show('review'); }
+        // A bank linked a moment ago can take a second to appear at Forward.
+        if (state === 'approved' && bank === 'none' && checks < 3) setTimeout(check, 2500);
         if ((state === 'review' || state === 'pending') && checks < 12) setTimeout(check, checks < 4 ? 2500 : 6000);
       };
       check();
     }
+    // The window around this page opens Forward's bank page in our place.
+    view.bank.addEventListener('click', () => window.parent.postMessage({ type:'firstmate:payments-setup-bank' }, window.location.origin));
     document.getElementById('close').addEventListener('click', () => {
       if (window.parent !== window) {
         window.parent.postMessage({ type:'firstmate:payments-setup-return' }, window.location.origin);

@@ -21,7 +21,7 @@ here ([quickbooks.md](quickbooks.md)). Payments rules are [payments.md](payments
 
 Simple first: a view, a figure, a menu item or a mark for something the company does not use is not drawn
 (`used` in the summary: `payouts`, `disputes`, `bills`, `receipts`, `recurring`, `retainage`, `credits`, `quickbooks`,
-`autopay`, `tax`, `payments_ready`).
+`autopay`, `tax`, `payments_ready`, `financing`).
 
 ## One record
 
@@ -52,6 +52,7 @@ Everything money does is a **record**, one shape, from one read (`financials/rec
 | `bill` | owed to a vendor (payable) | `open` `partial` `overdue` `paid` `void` |
 | `expense` | a cost paid | `planned` `paid` `void` |
 | `receipt` | an uploaded receipt | `reading` `review` `applied` `void` |
+| `financing` | a customer's loan with a lender; never an amount ([below](#a-customers-loan)) | `opened` `submitted` `funded` `check` `paid` `void` |
 
 A type's `can` words are the actions of the same name (`record.<action>` below). The words `open`, `money in`, `owed`
 mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
@@ -84,7 +85,7 @@ published action, and the assistant shows the receipt instead.
   expenses are behind a cost, `record_id` which when it is one.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
   kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
-  `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+  `invoice_draft` `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin, unpriced }], next_cursor, count, totals }`
 - `POST payments/:paymentId/move` `{ project_id }` (`manage_project_billing` on both projects; published as `payments.payment.move`).
 - `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_on, opening_cents, balance_today_cents,
@@ -110,6 +111,34 @@ of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.proj
 `summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all`, `accept_all` or none). Expenses lists what was spent, expenses and accepted
 receipts, never voided ones; To review the receipts nobody accepted yet. Pay runs are Payroll's: no list here has them, and in the cash chart they open there. A new view needs no release. Columns are declared in `list.js`.
 
+## A customer's loan
+
+A `financing` record ([financing.md](financing.md), "Funding") is a row like any other, in `in`, with one difference: it
+is a notice, not money. It has no amount, and no figure, total or report reads it. The lender pays the homeowner, so a
+funded loan means "ask for the money now". A company with no loan sees nothing about financing anywhere (`used.financing`).
+
+- **What to ask for** is worked out once, by `financingSteps` in `financials/financing.ts`: the project's open invoice due
+  first (a draft counts), or the next schedule amount that can be invoiced, never retainage. The record names it in
+  `next_id`, and its `can` follows: funded gives `send` or `invoice`, with `close`; opened, applied and to check give
+  `funded` and `close`; put away gives `reopen`; paid gives nothing. A row, the panel, the project and Needs attention
+  all read that `can`. `send` and `invoice` run on `next_id`; the others are `financing.record.funded|close|reopen`.
+- **Needs attention.** `financing_funded` names the loan and carries what to ask for (amount, number, due date); it goes
+  once that invoice was emailed or shared after the loan came through (`askedSince`), or was paid. While it is there,
+  `overdue` and `ready_to_invoice` leave that same invoice or amount out, so one thing to do is one row.
+  `financing_check` is a loan the lender took back after reporting it.
+- **The panel** shows the lender, who reported it, what the project still owes, the steps with their dates and the invoice.
+  A payment since the loan came through is listed as that, never as the lender's.
+- **The project's rail** has a line after Owed for each loan not put away.
+- **The list** is a `collection_view` entry with `used: financing` (`finance.in`), and the dashboard kind
+  `finance_financing` is the same list, offered while `financing.offers` is on.
+- **Settings › Customer financing** has the three placements' switches, saved with `financing.settings.save`, drawn only
+  while `financing.offers` is on. A placement whose app is off (the customer portal, documents) has no switch.
+- To try it on development: the dev console's Financing section ([dev console](dev-console.md)).
+
+Run `tests/financials-attention.test.ts`, `tests/financials-records.test.ts`, `tests/financials-financing-flow.test.ts` (the
+whole way from opened to paid, on the real routes) and `tests/finance-financing-browser.test.mjs` in `public/v1` for changes
+here. `node public/v1/tests/helpers/finance-loans.mjs <screen> <width>` draws one screen.
+
 ## Browser files: `public/libraries/apps/finance/`
 
 | File | What | Built from |
@@ -118,7 +147,7 @@ receipts, never voided ones; To review the receipts nobody accepted yet. Pay run
 | `app.js` | registers `portal.financials` and `project.money`; headers, tabs, routes | loaded at start |
 | `list.js` | the record list and its views | data-grid |
 | `record.js` | the panel: header, figures, lines, history; asks the type's **part** | side-panel |
-| `records-in.js` | parts for invoice, scheduled, payment, refund, credit, payout, dispute | `core.definePart` |
+| `records-in.js` | parts for invoice, scheduled, payment, refund, credit, payout, dispute, financing | `core.definePart` |
 | `records-out.js` | parts for bill, expense, receipt | `core.definePart` |
 | `forms-in.js`, `forms-out.js` | the forms, as panels | `core.defineForm` |
 | `overview.js`, `jobs.js`, `attention.js`, `export.js`, `settings.js` | the other screens | `core.defineView` |

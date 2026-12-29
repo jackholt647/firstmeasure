@@ -21,7 +21,7 @@
   if (!window.Portal || window.PlatformAssistant) return;
 
   // An agentic flow the assistant starts (GP-342, agentic_flow_start: "order a report"), opened over the page.
-  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261229-gp746b', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
+  const agenticScriptUrl = new URL('../flows/agentic.js?v=20261229-gp746c', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;
   let agenticScriptLoading;
   // The flow editor the large view shows a workflow in (global-assistant.md "Large view"), loaded on first use.
   const flowsScriptBase = new URL('../flows/', document.currentScript?.src || new URL('/libraries/platform-assistant/platform-assistant.js', location.href)).href;

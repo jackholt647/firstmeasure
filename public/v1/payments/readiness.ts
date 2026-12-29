@@ -38,7 +38,7 @@ export type PaymentsReadiness = {
   account_id: string;
   boarding_status: string;
   processing_enabled: boolean;
-  /** Payouts can lag approval (no bank linked yet); charges still work. */
+  /** Forward's payout switch; charges work without it. It does not say a bank is linked: see payout_bank.ts. */
   payouts_enabled: boolean;
   rails: Record<PaymentRail, boolean>;
   /** Browser element settings for Forward; empty for the mock. */
@@ -53,7 +53,7 @@ const MESSAGES: Record<PaymentsNotReadyReason, string> = {
   no_merchant_account: "Online payments are not set up yet. Finish payment setup in Settings, Money, Payments.",
   provider_unavailable: "Online payments are not available right now. Contact support if this continues.",
   not_approved: "Online payments start once the merchant account is approved. Check the application in Settings, Money, Payments.",
-  processing_disabled: "Payment processing is paused for this merchant account. Check Settings, Money, Payments."
+  processing_disabled: "This merchant account can't take charges yet. Its status is in Settings, Money, Payments."
 };
 
 /** The mock simulator never stands in for real processing on production data. */

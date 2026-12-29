@@ -122,6 +122,11 @@ export const registerSignupSandboxApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request);
     return (await import("../development/console.js")).devConsoleLive(ctx);
   });
+  // The Financing section: its offers, projects and loans. The steps are POST /v1/financing/simulate.
+  app.get("/development/console/financing", async (request) => {
+    const ctx = await requirePlatformAuth(request);
+    return (await import("../development/financing.js")).devFinancing(ctx, String((request.query as { project_id?: string } | undefined)?.project_id || ""));
+  });
   app.get("/development/console/setup", async (request) => {
     const ctx = await requirePlatformAuth(request);
     return (await import("../development/console.js")).devConsoleSetup(ctx);

@@ -40,6 +40,16 @@ registerCapabilities([
     description: "Call customers from the browser on the company's FirstMate phone numbers, with incoming call routing, voicemail and the Call center. Without it, call lists and call notes use each person's own phone."
   },
   {
+    // GP-745: numbers for ads on a website, their call report and caller reputation were never finished and cost money
+    // per number, so nothing shows them and nobody can start one until this is turned on (comms/phone/api.ts,
+    // marketing-api.ts and marketing-publication.ts check it). Numbers and pools that exist already keep working.
+    key: "comms.number_marketing",
+    kind: "feature",
+    parent: "comms.voice",
+    label: "Numbers for Ads and Caller Reputation",
+    description: "Not finished: phone numbers that change with the ad a website visitor came from, their call report, and caller reputation. Off until it is built."
+  },
+  {
     key: "comms.portal_chat",
     kind: "feature",
     parent: "apps.comms",

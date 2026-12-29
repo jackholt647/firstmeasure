@@ -3098,24 +3098,280 @@
     }
     return steps;
   }
-  // Customer financing (docs/architecture/financing.md): the company's financing card, with every lending partner's
-  // disclosure beside it. It links to the FirstMate financing page, never to a lender directly.
-  function financingCardHtml(){
-    const financing = state.payload?.financing && typeof state.payload.financing === 'object' ? state.payload.financing : null;
-    const url = cleanText(financing?.url);
-    if (!financing || !/^https?:\/\//i.test(url)) return '';
-    const disclosures = (Array.isArray(financing.disclosures) ? financing.disclosures : []).map(cleanText).filter(Boolean);
+  // ── Customer financing (docs/architecture/financing.md) ─────────────────
+  // The company's financing card, with every lending partner's disclosure beside it. It links to the FirstMate
+  // financing page, never to a lender directly. Once the homeowner agreed the company may be told (a record), the
+  // same card says how far the loan got, lets them say it came through, and pays what is owed.
+  //
+  // The card always has the same parts; what does not apply is a closed fold. So a change (theirs, or the lender's
+  // notice while they were away) is patched in and every part opens, closes or fills where it is.
+  function finText(key, text, values){
+    return root.PlatformLanguage?.text?.('customer-portal', key, text, values) ?? text;
+  }
+  function financingPayload(){
+    const financing = cpwfObject(state.payload?.financing);
+    return Object.keys(financing).length ? financing : null;
+  }
+  /** The portal is this project's: a loan, and what it can pay, belong to no other project the homeowner switches to. */
+  function financingOwnProject(){
+    const own = cleanText(state.payload?.portal?.active_project_id || state.payload?.project?.id);
+    return !own || cleanText(state.activeProjectId || own) === own;
+  }
+  function financingRecords(){
+    if (cleanText(state.payload?.access?.mode) === 'guest' || !financingOwnProject()) return [];
+    return cpwfArray(financingPayload()?.records).filter((record) => cleanText(record?.id) && ['opened', 'applied', 'funded', 'check'].includes(cleanText(record.state)));
+  }
+  /** What the homeowner owes and can pay from here: a document's own payment first, then an invoice's balance. */
+  function financingOwed(payload = activeProjectPayload()){
+    const rows = new Map();
+    documentList(payload).forEach((doc) => {
+      // A contract still to sign asks for nothing yet.
+      const cents = cleanText(doc?.customer_state?.signature) === 'pending' ? 0 : Math.round(Number(cpwfObject(doc?.payment_due).amount_cents) || 0);
+      if (cleanText(doc?.public_token) && cents > 0) rows.set(cleanText(doc.public_token), cents);
+    });
+    cpwfArray(resources(payload).payments).forEach((entry) => {
+      const token = cleanText(entry?.document_token);
+      const cents = Math.round(Number(entry?.amount_remaining_cents ?? entry?.amount_cents) || 0);
+      if (cleanText(entry?.kind) === 'obligation' && token && cents > 0 && !rows.has(token)) rows.set(token, cents);
+    });
+    return { tokens: [...rows.keys()], cents: [...rows.values()].reduce((sum, cents) => sum + cents, 0) };
+  }
+  function financingPaidSince(record, payload = activeProjectPayload()){
+    const from = Date.parse(record.opened_at) || 0;
+    const paid = [...cpwfArray(resources(payload).payments).filter((entry) => cleanText(entry?.kind) !== 'obligation'), ...documentList(payload).flatMap((doc) => cpwfArray(doc?.payments))];
+    return paid.some((entry) => Date.parse(entry?.settled_at || entry?.paid_at || entry?.received_at || '') >= from);
+  }
+  function financingFold(key, open, html, attributes = ''){
+    return `<div class="cp-fold${open ? ' open' : ''}" data-fin="${escapeHtml(key)}" ${open ? '' : 'inert'} ${attributes}><div data-fin-content>${html}</div></div>`;
+  }
+  function financingLoanHtml(record){
+    const reached = record.state === 'funded' ? 2 : cleanText(record.applied_at) ? 1 : 0;
+    const steps = [
+      [finText('fin_opened', 'Opened'), record.opened_at],
+      [finText('fin_applied', 'Applied'), record.applied_at],
+      [finText('fin_funded', 'Funded'), record.state === 'funded' ? record.funded_at : '']
+    ];
+    const id = cleanText(record.id);
+    const asking = state.financingAsking === id;
+    const waiting = record.state !== 'funded';
+    const provider = cleanText(record.provider);
     return `
-      <section class="cp-financing" aria-label="${escapeHtml(financing.headline)}">
+      <div class="cp-fin-loan" data-fin="loan:${escapeHtml(id)}">
+        <p class="cp-fin-name">${escapeHtml([record.product, provider].map(cleanText).filter(Boolean).join(' · '))}</p>
+        <ol class="cp-fin-steps" aria-label="${escapeHtml(finText('fin_progress', 'Your loan'))}">
+          ${steps.map(([label, at], index) => `<li class="${index <= reached ? 'done' : ''}" data-fin="step:${escapeHtml(id)}:${index}" ${index === reached ? 'aria-current="step"' : ''}><i aria-hidden="true"></i><strong>${escapeHtml(label)}</strong><small data-fin-content>${index <= reached && cleanText(at) ? escapeHtml(normalizeDate(at)) : ''}</small></li>`).join('')}
+        </ol>
+        ${financingFold(`came:${id}`, waiting && !asking, `<button type="button" class="cp-fin-quiet" data-fin-came="${escapeHtml(id)}">${escapeHtml(finText('fin_came', 'My loan came through'))}</button>`)}
+        ${financingFold(`ask:${id}`, waiting && asking, `<div class="cp-fin-ask" role="group" aria-label="${escapeHtml(finText('fin_ask', 'Is the money in your account?'))}"><span>${escapeHtml(finText('fin_ask', 'Is the money in your account?'))}</span><button type="button" class="cp-financing-button" data-fin-yes="${escapeHtml(id)}">${escapeHtml(finText('fin_yes', 'Yes'))}</button><button type="button" class="cp-fin-quiet" data-fin-no>${escapeHtml(finText('fin_no', 'Not yet'))}</button></div>`)}
+      </div>`;
+  }
+  /** Being charged once the loan is there: what was agreed to, in one line. */
+  function financingAutopayLine(authorization){
+    const method = cleanText(authorization.method_label) || finText('fin_method', 'Your saved card');
+    const limit = moneyFormat((Number(authorization.limit_cents) || 0) / 100);
+    const charged = Number(authorization.charged_cents) || 0;
+    const status = cleanText(authorization.status);
+    if (status === 'paused') return finText('fin_auto_paused', `${method} could not be charged, so automatic payment stopped.`, { method });
+    if (status === 'check') return finText('fin_auto_check', 'Nothing is charged until your lender confirms your loan.');
+    if (charged) { const v = { method, charged: moneyFormat(charged / 100), limit }; return finText('fin_auto_charged', `${v.charged} of up to ${limit} was charged to ${method}.`, v); }
+    const date = normalizeDate(authorization.starts_at);
+    if (date) return finText('fin_auto_on', `${method} is charged on ${date}, up to ${limit}.`, { method, date, limit });
+    const days = Number(authorization.days) || 0;
+    return finText('fin_auto_after', `${method} is charged ${days} days after your loan is funded, up to ${limit}.`, { method, days, limit });
+  }
+  function financingCardHtml(){
+    const financing = financingPayload();
+    if (!financing) return '';
+    const records = financingRecords();
+    let url = /^https?:\/\//i.test(cleanText(financing.url)) ? cleanText(financing.url) : '';
+    // The link's project reference is this portal's project; opened from another one it names none.
+    if (url && !financingOwnProject()) { try { const link = new URL(url); link.searchParams.delete('ref'); url = link.toString(); } catch (_) {} }
+    if (!url && !records.length) return '';
+    const disclosures = (url ? cpwfArray(financing.disclosures) : []).map(cleanText).filter(Boolean);
+    const has = records.length > 0;
+    const title = has ? finText('fin_your_loan', records.length > 1 ? 'Your loans' : 'Your loan', { count: records.length }) : cleanText(financing.headline);
+    let folds = '';
+    if (has) {
+      const payload = activeProjectPayload();
+      const orgName = cleanText(payload.organization?.name) || finText('fin_company', 'The company');
+      const funded = records.find((record) => record.state === 'funded');
+      const owed = financingOwed(payload);
+      const online = onlinePaymentsAvailable() && state.payload?.access?.can_pay !== false;
+      const autopay = cpwfObject(financing.autopay);
+      const authorization = cleanText(autopay.authorization?.record_id) ? autopay.authorization : null;
+      const settled = !!funded && !owed.cents && financingPaidSince(funded, payload);
+      const offered = autopay.offered === true && online && !settled && cpwfObject(autopay.tokenization).mode && cleanText(autopay.consent);
+      folds = `
+        ${financingFold('loans', true, records.map(financingLoanHtml).join(''))}
+        ${financingFold('pay', !!funded && owed.cents > 0, `<div class="cp-fin-pay"><strong>${escapeHtml(moneyFormat(owed.cents / 100))}</strong>${online
+          ? `<button type="button" class="cp-financing-button" data-fin-pay>${escapeHtml(finText('fin_pay_now', 'Pay now'))}</button>`
+          : `<span>${escapeHtml(finText('fin_contact_to_pay', `Contact ${orgName} to pay`, { company: orgName }))}</span>`}</div>`)}
+        ${financingFold('invoice', !!funded && !owed.cents && !settled, `<p class="cp-fin-note">${escapeHtml(finText('fin_invoice_coming', `Your invoice from ${orgName} will show here.`, { company: orgName }))}</p>`)}
+        ${financingFold('auto-offer', !!offered && !authorization, `<button type="button" class="cp-fin-quiet" data-fin-auto>${escapeHtml(finText('fin_auto_offer', 'Pay automatically'))}</button>`)}
+        ${financingFold('auto', !!authorization, authorization ? `<div class="cp-fin-auto"><p class="cp-fin-note">${escapeHtml(financingAutopayLine(authorization))}</p><button type="button" class="cp-fin-quiet" data-fin-auto-off>${escapeHtml(finText('fin_auto_off', 'Turn off'))}</button></div>` : '')}`;
+    }
+    const cta = url ? `<a class="${has ? 'cp-fin-link' : 'cp-financing-button'}" href="${escapeHtml(url)}" target="_blank" rel="noopener" data-fin="offers" data-fin-link>${escapeHtml(financing.cta)}</a>` : '';
+    return `
+      <section class="cp-financing${has ? ' has-loan' : ''}" data-cp-financing data-fin="card" aria-label="${escapeHtml(title)}">
         <span class="cp-financing-icon" aria-hidden="true"><i class="fa-solid fa-hand-holding-dollar"></i></span>
-        <div class="cp-financing-copy">
-          <strong>${escapeHtml(financing.headline)}</strong>
-          ${cleanText(financing.body) ? `<p>${escapeHtml(financing.body)}</p>` : ''}
-          <a class="cp-financing-button" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(financing.cta)}</a>
-          ${disclosures.length ? `<div class="cp-financing-disclosures">${disclosures.map((text) => `<p>${escapeHtml(text)}</p>`).join('')}</div>` : ''}
+        <div class="cp-financing-copy" data-fin-list>
+          <strong data-fin="title"><span data-fin-content>${escapeHtml(title)}</span></strong>
+          ${financingFold('body', !has && !!cleanText(financing.body), `<p>${escapeHtml(financing.body)}</p>`)}
+          ${folds}
+          ${cta}
+          ${disclosures.length ? `<div class="cp-financing-disclosures" data-fin="disclosures">${disclosures.map((text) => `<p>${escapeHtml(text)}</p>`).join('')}</div>` : ''}
         </div>
       </section>
     `;
+  }
+  /** Draws the card as it is now over the card on screen: parts keep their element, so what changed moves. */
+  function patchFinancingPart(now, next){
+    ['class', 'inert', 'aria-current', 'aria-label', 'href'].forEach((name) => {
+      const value = next.getAttribute(name);
+      if (value === null) now.removeAttribute(name); else if (now.getAttribute(name) !== value) now.setAttribute(name, value);
+    });
+    const part = (parent, key) => [...parent.querySelectorAll('[data-fin]')].find((el) => el.dataset.fin === key);
+    const inner = [...next.querySelectorAll('[data-fin]')].filter((el) => el.parentElement.closest('[data-fin]') === next);
+    if (!inner.length) {
+      const from = now.querySelector('[data-fin-content]'), to = next.querySelector('[data-fin-content]');
+      // A closing part keeps what it said until it is shut.
+      if (from && to && from.innerHTML !== to.innerHTML && !next.hasAttribute('inert')) from.innerHTML = to.innerHTML;
+      return;
+    }
+    let after = null;
+    inner.forEach((el) => {
+      const found = part(now, el.dataset.fin);
+      if (found) { patchFinancingPart(found, el); after = found; return; }
+      const opening = el.classList.contains('open');
+      if (after) after.after(el); else (now.querySelector('[data-fin-list]') || now.querySelector('[data-fin-content]') || now).prepend(el);
+      if (opening) { el.classList.remove('open'); void el.offsetHeight; el.classList.add('open'); }
+      after = el;
+    });
+    [...now.querySelectorAll('[data-fin]')].filter((el) => el.parentElement.closest('[data-fin]') === now && !inner.includes(el) && !part(next, el.dataset.fin)).forEach((el) => {
+      el.classList.remove('open');
+      el.setAttribute('inert', '');
+      root.setTimeout(() => { if (el.hasAttribute('inert')) el.remove(); }, 300);
+    });
+  }
+  function syncFinancingCard(){
+    const card = mount.querySelector('[data-cp-financing]');
+    const template = document.createElement('template');
+    template.innerHTML = financingCardHtml();
+    const next = template.content.querySelector('[data-cp-financing]');
+    if (!card || !next) { render(); return; }
+    const focused = card.contains(document.activeElement);
+    patchFinancingPart(card, next);
+    // The button that was pressed may have closed: carry on at the first one that is open.
+    if (focused && (document.activeElement === document.body || document.activeElement?.closest?.('[inert]'))) {
+      [...card.querySelectorAll('button, a[href]')].find((el) => !el.closest('[inert]'))?.focus();
+    }
+  }
+  function setFinancing(change){
+    state.payload.financing = { ...cpwfObject(state.payload.financing), ...change };
+    syncFinancingCard();
+  }
+  async function financingWrite(button, write){
+    if (blockPreviewAction('payment')) return;
+    if (button) button.disabled = true;
+    try { await write(); }
+    catch (error) { showPortalToast(friendlyError(error) || finText('fin_failed', 'That did not go through. Please try again.')); }
+    finally { if (button) button.disabled = false; }
+  }
+  /** Who agreed can come back from the lender's tab to a card that is behind: read it again, once, when they do. */
+  async function refreshFinancing(){
+    if (!state.financingLeft || document.hidden || isPreviewMode()) return;
+    state.financingLeft = false;
+    try {
+      const payload = await api.customerPortals.publicGet(cfg.id, { preview: false });
+      if (JSON.stringify(payload?.financing) === JSON.stringify(state.payload?.financing)) return;
+      setFinancing(cpwfObject(payload?.financing));
+    } catch (_) {}
+  }
+  /** The payment form, for later: which card or bank account, and the most it may be charged. Nothing is charged now. */
+  function openFinancingAutopay(){
+    if (blockPreviewAction('payment')) return;
+    if (!root.FirstMatePaymentIntake?.open) { showPortalToast(finText('fin_form_missing', 'The payment form is unavailable right now.')); return; }
+    const autopay = cpwfObject(financingPayload()?.autopay);
+    const records = financingRecords();
+    const record = records.find((entry) => entry.state === 'funded') || records.find((entry) => entry.state === 'applied') || records[0];
+    if (!record) return;
+    const tokenization = cpwfObject(autopay.tokenization);
+    const rails = cpwfObject(autopay.rails);
+    const branding = cpwfObject(activeProjectPayload()?.organization?.branding), colors = cpwfObject(branding.colors);
+    const owed = Math.round(Number(autopay.owed_cents) || 0) || financingOwed().cents;
+    root.FirstMatePaymentIntake.open({
+      title: finText('fin_auto_offer', 'Pay automatically'),
+      description: finText('fin_auto_nothing_now', 'Nothing is charged now.'),
+      amountLabel: finText('fin_auto_most', 'The most that can be charged'),
+      amountCents: owed || null,
+      allowCustomAmount: true,
+      agreement: { text: (cents) => cleanText(autopay.consent).replace(/\{\{\s*limit\s*\}\}/g, moneyFormat(cents / 100)) },
+      methods: [rails.card !== false ? 'card' : '', rails.bank !== false ? 'ach' : ''].filter(Boolean),
+      savedMethods: cpwfArray(autopay.methods).map((method) => ({ ...method, type: cleanText(method.type) === 'bank' ? 'ach' : cleanText(method.type) })),
+      contact: projectCustomer(activeProjectPayload()) || null,
+      allowSavePaymentMethod: false,
+      requireAchAuthorization: false,
+      primaryColor: brandColor(colors.primary, branding.primary, colors.brand, branding.brand, colors.accent, branding.accent),
+      secondaryColor: brandColor(colors.secondary, branding.secondary, '#111111'),
+      submitLabel: finText('fin_auto_on_button', 'Turn on'),
+      successTitle: finText('fin_auto_done', 'Automatic payment is on'),
+      successDescription: finText('fin_auto_done_note', 'You can turn it off here at any time.'),
+      tokenization: {
+        mode: cleanText(tokenization.mode),
+        sdkUrl: cleanText(tokenization.sdk_url),
+        publicKey: cleanText(tokenization.public_key),
+        prepare: async ({ method }) => ({ client_secret: cleanText((await api.customerPortals.publicFinancingMethodIntent(cfg.id, { type: method === 'bank' || method === 'ach' ? 'bank' : 'card' }))?.intent?.client_secret) }),
+        createPaymentMethod: (request) => api.customerPortals.publicFinancingMethodIntent(cfg.id, request)
+      },
+      onSubmit: async (submitted) => {
+        const saved = cleanText(submitted?.saved_method_id || submitted?.savedPaymentMethodId), token = cleanText(submitted?.payment_method_id);
+        const result = await api.customerPortals.publicFinancingAutopay(cfg.id, {
+          record_id: cleanText(record.id), ...(token ? { payment_method_id: token } : { saved_method_id: saved }), limit_cents: Number(submitted?.amountCents) || 0, agreed: true
+        });
+        setFinancing({ autopay: result?.autopay });
+        return { ok: true };
+      }
+    });
+  }
+  function openPayDocument(token, source){
+    const doc = documentList(activeProjectPayload()).find((entry) => cleanText(entry.public_token) === token) || {};
+    state.activeDocumentToken = token;
+    state.pendingDocumentTaskFocus = 'fa-credit-card';
+    setActiveTab(documentTabId(doc) || 'documents');
+    track('document_opened', { document_token: token, source });
+  }
+  function bindFinancingCard(){
+    const card = mount.querySelector('[data-cp-financing]');
+    if (!card) return;
+    card.addEventListener('click', (event) => {
+      const target = event.target.closest('a,button');
+      if (!target || target.closest('[inert]')) return;
+      const data = target.dataset;
+      if (data.finLink !== undefined) { state.financingLeft = true; return; }
+      if (data.finCame !== undefined) { state.financingAsking = data.finCame; syncFinancingCard(); return; }
+      if (data.finNo !== undefined) { state.financingAsking = ''; syncFinancingCard(); return; }
+      if (data.finYes !== undefined) {
+        void financingWrite(target, async () => {
+          const result = await api.customerPortals.publicFinancingStep(cfg.id, { record_id: data.finYes, step: 'funded' });
+          state.financingAsking = '';
+          setFinancing({ records: cpwfArray(result?.records), ...(result?.autopay !== undefined ? { autopay: result.autopay } : {}) });
+        });
+        return;
+      }
+      if (data.finPay !== undefined) {
+        const { tokens } = financingOwed();
+        if (tokens.length > 1 && hasTab('payments')) setActiveTab('payments');
+        else if (tokens.length) openPayDocument(tokens[0], 'financing');
+        return;
+      }
+      if (data.finAuto !== undefined) { openFinancingAutopay(); return; }
+      if (data.finAutoOff !== undefined) void financingWrite(target, async () => setFinancing({ autopay: (await api.customerPortals.publicFinancingAutopayOff(cfg.id))?.autopay }));
+    });
+    if (!state.financingWatched) {
+      state.financingWatched = true;
+      document.addEventListener('visibilitychange', () => { void refreshFinancing(); });
+      window.addEventListener('focus', () => { void refreshFinancing(); });
+    }
   }
   function overviewPanel(payload, orgName){
     const steps = overviewSteps(payload, orgName);
@@ -3672,6 +3928,7 @@
       btn.addEventListener('click', () => setActiveTab(btn.dataset.tabTarget || 'summary'));
     });
     bindChecklistPanel(payload);
+    bindFinancingCard();
     mount.querySelectorAll('[data-step-target]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const documentToken = cleanText(btn.dataset.stepDocument);
@@ -3685,13 +3942,7 @@
     mount.querySelectorAll('[data-pay-document-token]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const token = cleanText(btn.dataset.payDocumentToken);
-        if (!token) return;
-        const doc = documentList(payload).find((entry) => cleanText(entry.public_token) === token) || {};
-        const targetTab = documentTabId(doc) || 'documents';
-        state.activeDocumentToken = token;
-        state.pendingDocumentTaskFocus = 'fa-credit-card';
-        setActiveTab(targetTab);
-        track('document_opened', { document_token: token, source: 'payments' });
+        if (token) openPayDocument(token, 'payments');
       });
     });
     mount.querySelectorAll('[data-media-index]').forEach((btn) => {

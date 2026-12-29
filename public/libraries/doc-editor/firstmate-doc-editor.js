@@ -17988,21 +17988,24 @@
       };
     }
 
-    /** What differs between two versions, in reading order: words by their paragraph, anything else by the item. null: nothing does. */
+    /** What differs between two versions, in reading order: words by their paragraph, anything else by the item; what only
+     *  moved to make room counts when nothing else does. null: nothing differs. */
     function changedItems(before, after) {
-      if (JSON.stringify(before) === JSON.stringify(after)) return null;
-      const known = new Map(), found = [];
-      const own = function (node) { const copy = Object.assign({}, node); delete copy.children; return JSON.stringify(copy); };
+      // As text whatever order the keys are in: a stored copy comes back with its own.
+      const told = function (value) { return JSON.stringify(value, function (key, part) { if (!part || typeof part !== "object" || Array.isArray(part)) return part; const sorted = {}; Object.keys(part).sort().forEach(function (name) { sorted[name] = part[name]; }); return sorted; }); };
+      if (told(before) === told(after)) return null;
+      const known = new Map(), found = [], moved = [];
+      const own = function (node, still) { const copy = Object.assign({}, node); delete copy.children; if (still) delete copy.frame; return told(copy); };
       const inside = function (node) { return (node.children || []).map(function (child) { return child.id; }); };
       M.walkNodes(before, function (node) { if (node && node.id) known.set(node.id, node); });
       const visit = function (node) {
         const was = known.get(node.id);
         if (!was) { found.push(node.id); return; }
         if (own(was) !== own(node)) {
-          const blocks = node.type === "text" && node.props && node.props.blocks, old = new Map(((was.props && was.props.blocks) || []).map(function (block) { return [block.id, JSON.stringify(block)]; }));
-          const words = (blocks || []).filter(function (block) { return block.id && old.get(block.id) !== JSON.stringify(block); });
+          const blocks = node.type === "text" && node.props && node.props.blocks, old = new Map(((was.props && was.props.blocks) || []).map(function (block) { return [block.id, told(block)]; }));
+          const words = (blocks || []).filter(function (block) { return block.id && old.get(block.id) !== told(block); });
           if (words.length) words.forEach(function (block) { found.push(block.id); });
-          else if (node.type !== "frame" || !(node.children || []).length) { found.push(node.id); return; }
+          else if (node.type !== "frame" || !(node.children || []).length) { (own(was, true) === own(node, true) ? moved : found).push(node.id); return; }
         } else if (inside(was).some(function (id) { return inside(node).indexOf(id) === -1; }) && node.children.length) {
           // Something was taken out: where it was is what to look at.
           const at = inside(was).findIndex(function (id) { return inside(node).indexOf(id) === -1; });
@@ -18011,7 +18014,7 @@
         (node.children || []).forEach(visit);
       };
       (after.kind === "view" ? [after.root] : after.pages || []).filter(Boolean).forEach(function (page) { if (after.kind === "view") visit(page); else (page.children || []).forEach(visit); });
-      return found;
+      return found.length ? found : moved;
     }
 
     /** Brings a change made from outside into view and lets it glow once; the words stay where they are if it is on screen. */
@@ -18022,9 +18025,9 @@
         if (state.destroyed || state.gesture) return;
         const shown = ids.map(readingElement).filter(function (element) { return element && element.getClientRects().length; });
         if (!shown.length) return;
-        const view = dom.canvas.getBoundingClientRect(), seen = function (element) { const box = element.getBoundingClientRect(); return box.bottom > view.top + 24 && box.top < view.bottom - 24; };
-        if (!shown.some(seen)) {
-          const box = shown[0].getBoundingClientRect();
+        const view = dom.canvas.getBoundingClientRect(), box = shown[0].getBoundingClientRect();
+        // The first of them is there to read: all of it, or as much as fits.
+        if (box.top < view.top + 8 || Math.min(box.bottom, box.top + view.height / 2) > view.bottom - 8) {
           allowExplicitCanvasScroll();
           dom.canvas.scrollTo({ top: dom.canvas.scrollTop + box.top - view.top - Math.max(16, (view.height - box.height) / 2), behavior: calm ? "auto" : "smooth" });
         }

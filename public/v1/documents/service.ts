@@ -2270,6 +2270,20 @@ async function sendDocumentEmail(orgId: string, document: JsonObject, mail: { to
 }
 
 /**
+ * Customer financing (docs/architecture/financing.md): the lines a document's email ends with while the organization has
+ * Financing in Document Emails on, "" otherwise. Never on a private document (a purchase order).
+ */
+async function documentEmailFinancing(orgId: string, document: JsonObject) {
+  if (documentTypeIsPrivate(document.document_type)) return "";
+  try {
+    const { financingPlacement, financingEmailText } = await import("../financing/service.js");
+    const company = cleanText(asObject(await readOrganization(orgId).catch(() => ({}))).name);
+    const view = await financingPlacement(orgId, "email", { projectId: cleanText(document.project_id), company });
+    return view ? financingEmailText(view) : "";
+  } catch { return ""; }
+}
+
+/**
  * GP-27: what the send dialog shows before anything is sent: who the email comes from, its subject and its text with
  * `{name}`, `{message}` and `{link}` left for the dialog to fill as the person types, and whether the company's email is
  * set up. Reads only: the FirstMate Mail inbox a first send creates is not created here.
@@ -2306,6 +2320,7 @@ export async function documentSendPreview(orgId: string, documentId: string, ctx
     attachment: `${cleanText(document.title) || typeDef.label}.pdf`,
     include_pdf: defaults.send_include_pdf !== false,
     include_portal: defaults.send_include_portal !== false,
+    financing: await documentEmailFinancing(orgId, document),
     email: { on: emailOn === true, can_set_up: hasPermission(ctx, "manage_company_settings") }
   };
 }
@@ -2416,15 +2431,7 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
     const typeDef = typeDefinitionFor(cleanText(updated.document_type));
     const language = await serverLanguage(resolveContext(), ["notifications"], snapshot.language_snapshot as LanguageSnapshot | undefined);
     const copy = documentEmailCopy(language, typeDef, updated);
-    // Customer financing (docs/architecture/financing.md): with Financing in Document Emails on, the email ends with
-    // the financing line and its disclosures, unless this send turned it off. Never on a private document (a purchase order).
-    const financing = input.include_financing === false || privateType ? null : await import("../financing/service.js")
-      .then(async ({ financingPlacement, financingEmailText }) => {
-        const company = cleanText(asObject(await readOrganization(orgId).catch(() => ({}))).name);
-        const view = await financingPlacement(orgId, "email", { projectId: cleanText(updated.project_id), company });
-        return view ? financingEmailText(view) : null;
-      })
-      .catch(() => null);
+    const financing = input.include_financing === false ? "" : await documentEmailFinancing(orgId, updated);
     for (const recipient of recipients) {
       const email = cleanText(recipient.email);
       if (!email) continue;
@@ -2752,6 +2759,39 @@ function documentPaymentTransactionId(documentId: string, outputKey: string) {
   return `payment_doc_${`${documentId}_${outputKey}`.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 140)}`;
 }
 
+/** The payment already recorded for a document's payment output: by an earlier try, or by the checkout the browser just paid. */
+async function recordedDocumentPayment(orgId: string, document: JsonObject, outputKey: string, submitted: JsonObject, surface: "public" | "internal" | "field"): Promise<JsonObject | null> {
+  const documentId = cleanText(document.id);
+  const projectId = cleanText(document.project_id);
+  const outputRef = `${documentId}:${outputKey}`;
+  const paymentId = documentPaymentTransactionId(documentId, outputKey);
+  const paymentsStorage = await import("../payments/storage.js");
+  const existing = await readDocument(orgId, paymentsStorage.PAYMENT_TRANSACTION_COLLECTION, paymentId).catch(() => null);
+  if (existing) return asObject(asObject(existing).data);
+  const priorProviderCharge = projectId
+    ? (await paymentsStorage.listProjectPayments(orgId, projectId, { skipFlag: true }).catch(() => []))
+      .find((payment) => cleanText(asObject(payment.metadata).document_output_id) === outputRef)
+    : null;
+  if (priorProviderCharge) return priorProviderCharge;
+  const checkoutId = cleanText(submitted.checkout_id);
+  if (checkoutId) {
+    const { checkoutStatusView } = await import("../payments/intake.js");
+    const checkout = await checkoutStatusView(orgId, checkoutId).catch(() => null);
+    const recorded = checkout?.status === "succeeded" && checkout.recorded_payment_id
+      ? asObject(asObject(await readDocument(orgId, paymentsStorage.PAYMENT_TRANSACTION_COLLECTION, checkout.recorded_payment_id).catch(() => null)).data)
+      : null;
+    if (recorded && cleanText(asObject(recorded.metadata).document_output_id) === outputRef) return recorded;
+  }
+  // Staff and field surfaces may attach a payment already recorded for this
+  // job (cash or check taken in person, or a charge they just ran).
+  const attachedPaymentId = cleanText(submitted.payment_id);
+  if (attachedPaymentId && surface !== "public") {
+    const attached = asObject(asObject(await readDocument(orgId, paymentsStorage.PAYMENT_TRANSACTION_COLLECTION, attachedPaymentId).catch(() => null)).data);
+    if (cleanText(attached.id) && cleanText(attached.project_id) === projectId && cleanText(attached.direction) === "inbound") return attached;
+  }
+  return null;
+}
+
 /**
  * Phase 0 gap fix: the public document-payment path used to emit
  * document.payment.received without ever writing a payment_transactions row.
@@ -2783,29 +2823,8 @@ async function recordDocumentPaymentTransaction(
   const outputRef = `${documentId}:${outputKey}`;
   const paymentId = documentPaymentTransactionId(documentId, outputKey);
   const paymentsStorage = await import("../payments/storage.js");
-  const existing = await readDocument(orgId, paymentsStorage.PAYMENT_TRANSACTION_COLLECTION, paymentId).catch(() => null);
-  if (existing) return asObject(asObject(existing).data);
-  const priorProviderCharge = projectId
-    ? (await paymentsStorage.listProjectPayments(orgId, projectId, { skipFlag: true }).catch(() => []))
-      .find((payment) => cleanText(asObject(payment.metadata).document_output_id) === outputRef)
-    : null;
-  if (priorProviderCharge) return priorProviderCharge;
-  const checkoutId = cleanText(submitted.checkout_id);
-  if (checkoutId) {
-    const { checkoutStatusView } = await import("../payments/intake.js");
-    const checkout = await checkoutStatusView(orgId, checkoutId).catch(() => null);
-    const recorded = checkout?.status === "succeeded" && checkout.recorded_payment_id
-      ? asObject(asObject(await readDocument(orgId, paymentsStorage.PAYMENT_TRANSACTION_COLLECTION, checkout.recorded_payment_id).catch(() => null)).data)
-      : null;
-    if (recorded && cleanText(asObject(recorded.metadata).document_output_id) === outputRef) return recorded;
-  }
-  // Staff and field surfaces may attach a payment already recorded for this
-  // job (cash or check taken in person, or a charge they just ran).
-  const attachedPaymentId = cleanText(submitted.payment_id);
-  if (attachedPaymentId && surface !== "public") {
-    const attached = asObject(asObject(await readDocument(orgId, paymentsStorage.PAYMENT_TRANSACTION_COLLECTION, attachedPaymentId).catch(() => null)).data);
-    if (cleanText(attached.id) && cleanText(attached.project_id) === projectId && cleanText(attached.direction) === "inbound") return attached;
-  }
+  const prior = await recordedDocumentPayment(orgId, document, outputKey, submitted, surface);
+  if (prior) return prior;
   const entities = await documentScopeEntities(orgId, document, params)
     .catch(() => ({ project: {} as JsonObject, customer: {} as JsonObject, org: {} as JsonObject }));
   const customer = asObject(entities.customer);
@@ -2871,12 +2890,12 @@ async function recordDocumentPaymentTransaction(
  * deposit or first scheduled amount under the document's own pricing.
  * Client-sent totals are never trusted. A fixed deposit param wins.
  */
-export async function documentPaymentDue(orgId: string, documentId: string, document: JsonObject, params: JsonObject, submitted: JsonObject) {
+export async function documentPaymentDue(orgId: string, documentId: string, document: JsonObject, params: JsonObject, submitted: JsonObject, paid = false) {
   // deposit_cents is ALREADY cents (currency param) — no dollar conversion.
   const depositCents = Math.max(0, Math.round(Number(params.deposit_cents) || 0));
   const hasPaymentSchedule = normalizeScheduleRows(params.payment_schedule).length > 0;
   const hasPricingBasis = asArray(params.scope_items).length > 0 || depositCents > 0 || hasPaymentSchedule;
-  const target = await documentPaymentTarget(orgId, documentId);
+  const target = paid ? null : await documentPaymentTarget(orgId, documentId);
   let value: JsonObject = {};
   let taxCents: number | undefined;
   if (target && target.amount_cents !== null) {
@@ -2918,6 +2937,12 @@ export async function documentPaymentDue(orgId: string, documentId: string, docu
         checkout: pricing.checkout
       };
     }
+  }
+  // Partly or fully paid another way since it was signed: only what is left can be asked for.
+  if (target?.open_cents !== undefined) {
+    if (target.open_cents <= 0) throw conflict("document_nothing_due", "Nothing is due on this document.");
+    const priced = Math.round(Number(value.amount_cents) || 0);
+    if (priced > target.open_cents) { value = { ...value, amount_cents: target.open_cents }; taxCents = undefined; }
   }
   return { value, target, amount_cents: Math.max(0, Math.round(Number(value.amount_cents) || 0)), tax_cents: taxCents };
 }
@@ -3037,6 +3062,7 @@ async function chargeDocumentPaymentBeforeLock(orgId: string, document: JsonObje
   const capability = documentOutputCapability(def);
   if (capability && !documentCapabilityEnabled(capabilities, capability)) return;
   if (surface === "public" && capability === DOCUMENT_CAPABILITIES.payments && !documentCapabilityEnabled(capabilities, DOCUMENT_CAPABILITIES.portalPayments)) return;
+  if (await recordedDocumentPayment(orgId, document, outputKey, submitted, surface)) return;
   const now = nowIso();
   const params = asObject(document.params);
   const due = await documentPaymentDue(orgId, cleanText(document.id), document, params, submitted);
@@ -3097,14 +3123,15 @@ async function recordDocumentOutputLocked(orgId: string, documentId: string, key
     if (!submittedMethod) {
       throw badRequest("payment_not_completed", "Choose a payment method and complete checkout before recording this payment.");
     }
-    const due = await documentPaymentDue(orgId, documentId, document, params, submitted);
-    const target = due.target;
+    // Paid just now, outside this lock: the ledger already counts it, so what is left is not what was paid.
+    const paid = await recordedDocumentPayment(orgId, document, outputKey, submitted, surface);
+    const due = await documentPaymentDue(orgId, documentId, document, params, submitted, !!paid);
     value = { ...asObject(value), ...due.value };
     // Record the real money movement (the processor charge) BEFORE the
     // output persists, so a declined charge fails the output and a recorded
     // payment always has a payment_transactions row behind it.
     const paymentAmountCents = Math.max(0, Math.round(Number(asObject(value).amount_cents ?? submitted.amount_cents) || 0));
-    const paymentTransaction = await recordDocumentPaymentTransaction(orgId, document, params, outputKey, submitted, paymentAmountCents, ctx, target, surface);
+    const paymentTransaction = paid ?? await recordDocumentPaymentTransaction(orgId, document, params, outputKey, submitted, paymentAmountCents, ctx, due.target, surface);
     if (paymentTransaction) {
       value = {
         ...asObject(value),

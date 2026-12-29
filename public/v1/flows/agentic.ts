@@ -28,7 +28,7 @@
 // in it, renamed for the new flow. The flow a conversation was started from only sets the first premises.
 
 import { createHash } from "node:crypto";
-import { appendAgentMessage, getAgentsDatabase } from "../agents/storage.js";
+import { appendAgentMessage, listAgentMessages, getAgentsDatabase } from "../agents/storage.js";
 import type { AgentRun, AgentTool } from "../agents/types.js";
 import { replyOptions } from "../agents/reply-options.js";
 import { asObject, cleanText, toolError, type JsonObject } from "../agents/util.js";
@@ -339,7 +339,7 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     ...(line.widgets?.length ? { renders: line.widgets.map((widget) => ({ type: "agentic_widget", widget, inline: true })) } : {})
   } }));
   const signature = JSON.stringify(opening.map((line) => [line.content, line.data.suggested_replies || [], line.data.composer_placeholder || "", line.data.renders || []]));
-  let fresh = false, reopened = false, question: JsonObject | null = null, conversationId = subjectId;
+  let fresh = false, reopened = false, question: JsonObject | null = null, conversationId = subjectId, carriedFrom = "";
   const thread = asObject(await getAgentsDatabase().transaction(async (database) => {
     // The conversation the person is in (`continue_thread`): an agentic flow conversation they may open (theirs, or one
     // kept with what its flow set). Someone's own before it has a project (GP-342) is carried only by that person.
@@ -360,6 +360,14 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
         await database.prepare("DELETE FROM agent_threads WHERE id=?").run(cleanText(existing.id));
       } else conversationId = `${subjectId}${CHAINED}${cleanText(own.id)}`;
       existing = null;
+    }
+    // Something new is a new conversation (`starts_over`): one already written in is kept under a subject of its own.
+    if (existing && !own && agent.starts_over && subject.reopen && cleanText(existing.status) !== "working") {
+      const id = cleanText(existing.id);
+      if (await database.prepare("SELECT id FROM agent_messages WHERE thread_id=? AND role='user' LIMIT 1").get(id)) {
+        await database.prepare("UPDATE agent_threads SET subject_id=? WHERE id=?").run(`${subjectId}${CHAINED}${id}`, id);
+        existing = null;
+      }
     }
     if (existing) {
       const id = cleanText(existing.id);
@@ -390,6 +398,7 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
     // report is still the proposal; the workspace's header is the conversation's title).
     // Switched to another document flow (GP-390): it is that flow's work now, so it takes that flow's title too.
     if (own) {
+      carriedFrom = from!.flowId;
       const named = subject.switch === true ? title : cleanText(own.title);
       await database.prepare("UPDATE agent_threads SET subject_id=?, created_by_user_id=NULL, title=? WHERE id=?").run(conversationId, named, cleanText(own.id));
       return { ...own, subject_id: conversationId, created_by_user_id: null, title: named };
@@ -398,6 +407,9 @@ export async function ensureAgenticFlowConversation(ctx: PlatformAuthContext, fl
   }, sharedThreadLock(ctx.orgId, subjectId)));
   // The conversation's own subject (GP-377: a carried one may have its own); its run is kept with it.
   conversationId = cleanText(thread.subject_id) || subjectId;
+  // Carried from New, where the person said what to make (`starts_over`): that goes on here, so nobody asks again.
+  if (fresh && carriedFrom && (await agenticFlow(ctx.orgId, carriedFrom).catch(() => null))?.definition.agent?.starts_over
+    && (await listAgentMessages("assistant", ctx.orgId, cleanText(thread.id))).some((message) => cleanText(asObject(message).role) === "user")) fresh = false;
   if (fresh) {
     // One millisecond apart, so the lines keep their order.
     const at = Date.now();
@@ -677,8 +689,8 @@ export const agenticFlowTools: AgentTool[] = [
       inline: { type: "boolean", description: "Also show a small card of it in your reply. Default false." },
       title: { type: "string", description: "Optional: the card's title." },
       rows: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"], additionalProperties: false }, description: "Optional: up to 6 label/value rows for the card." },
-      set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), addons (the add-ons wanted, comma separated, or none), notes (the note for the technician), confirm_location (true), place (true: place the order that waited for credit). Templates' New (flow studio_new): make (what to make, an option of the picker by its name), name (its name, when the person gave one).",
-        properties: { make: { type: "string" }, name: { type: "string" }, social_caption: {type:"string",maxLength:5000}, social_title: {type:"string",maxLength:100}, property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, addons: { type: "string" }, notes: { type: "string" }, confirm_location: { type: "boolean" }, place: { type: "boolean" } }, additionalProperties: false }
+      set: { type: "object", description: "Optional: values the widget takes, when the person answered in words what it asks. The report order: property_type (residential, commercial, multifamily), scope (roof, exterior), expedite (an option key), addons (the add-ons wanted, comma separated, or none), notes (the note for the technician), confirm_location (true), place (true: place the order that waited for credit). Templates' New (flow studio_new): make (what to make, an option of the picker by its name), name (its name, when the person gave one), build (what they said it should be or have, as something to do to the one that is then open: \"Make the colors dark blue and gold\", never \"create a theme\"; its editor opens with it and it is built there). A form's editor (flow form_build): show (the part to go to).",
+        properties: { make: { type: "string" }, name: { type: "string" }, build: { type: "string", maxLength: 2000 }, show: { type: "string" }, social_caption: {type:"string",maxLength:5000}, social_title: {type:"string",maxLength:100}, property_type: { type: "string", enum: ["residential", "commercial", "multifamily"] }, scope: { type: "string", enum: ["roof", "exterior"] }, expedite: { type: "string" }, addons: { type: "string" }, notes: { type: "string" }, confirm_location: { type: "boolean" }, place: { type: "boolean" } }, additionalProperties: false }
     }, required: ["widget"], additionalProperties: false },
     publication: { effect: "read" },
     gate: (run) => isAgentic(run) ? true : "This is only for an agentic flow's workspace.",
@@ -706,7 +718,7 @@ export const agenticFlowTools: AgentTool[] = [
       }
       // A part of the report order's left column (GP-364) lives in the conversation: always its card, never the right side.
       const part = ref.source === "report_order" && !["", "map", "location"].includes(cleanText(asObject(ref.config).section));
-      pushWidgetRender(run, { widget, open: part ? false : args.open !== false, inline: part || args.inline === true, title: cleanText(args.title), rows: Array.isArray(args.rows) ? args.rows as JsonObject[] : [], set: asObject(args.set) });
+      pushWidgetRender(run, { widget, open: part ? false : args.open !== false, inline: part || (args.inline === true && !editorStands(flow.definition)), title: cleanText(args.title), rows: Array.isArray(args.rows) ? args.rows as JsonObject[] : [], set: asObject(args.set) });
       return { ok: true, shown: widget, ...said };
     }
   },
@@ -857,7 +869,7 @@ export function closeWidgetRender(run: AgentRun, widget: string) {
 }
 /** `set` (GP-342): the values a widget takes (the report order's property type, scope, expedite), short strings and booleans only. */
 /** The values that are wording, not a choice: a social post's, and a message's in the message editor (comms/message-assistant.ts). */
-const WIDGET_TEXT: Record<string, number> = { social_caption: 5000, social_title: 100, message_text: 20000, message_subject: 998, message_title: 200, message_button: 80 };
+const WIDGET_TEXT: Record<string, number> = { build: 2000, social_caption: 5000, social_title: 100, message_text: 20000, message_subject: 998, message_title: 200, message_button: 80 };
 const widgetValues = (set: JsonObject | undefined) => Object.fromEntries(Object.entries(set || {}).filter(([key, value]) => /^[a-z_]{1,40}$/.test(key) && (typeof value === "boolean" || (typeof value === "string" && value.trim()))).slice(0, 8)
   .map(([key, value]) => [key, typeof value === "string" ? value.trim().slice(0, WIDGET_TEXT[key] || 80) : value]));
 export function pushWidgetRender(run: AgentRun, render: { widget: string; open?: boolean; inline?: boolean; title?: string; rows?: JsonObject[]; note?: string; set?: JsonObject }) {
@@ -866,6 +878,15 @@ export function pushWidgetRender(run: AgentRun, render: { widget: string; open?:
   const rows = (render.rows || []).map((row) => ({ label: cleanText(row.label).slice(0, 60), value: cleanText(row.value).slice(0, 80) })).filter((row) => row.label).slice(0, 6);
   const set = widgetValues(render.set);
   run.renders.push({ type: "agentic_widget", widget: render.widget, ...(render.open ? { open: true } : {}), ...(render.inline ? { inline: true } : {}), ...(render.title ? { title: render.title.slice(0, 80) } : {}), ...(rows.length ? { rows } : {}), ...(render.note ? { note: render.note.slice(0, 200) } : {}), ...(Object.keys(set).length ? { set } : {}) });
+}
+/**
+ * Templates' New (`flow_template/studio_new`): something a tool just made takes the picker's place, in its own editor,
+ * and the conversation goes on there (studio.js openMaker). Answers false in any other conversation.
+ */
+export function openMadeInTemplates(run: AgentRun, kind: "template" | "page" | "piece" | "form", id: string, name: string, more: JsonObject = {}) {
+  if (parseAgenticSubject(cleanText(run.scratch.threadSubjectId || run.subjectId))?.flowId !== "studio_new") return false;
+  pushWidgetRender(run, { widget: "make", open: true, set: { open: id, kind, name, ...more } });
+  return true;
 }
 /**
  * The handoff to the flow this conversation's flow chains into (`agent.next`): the render `{ type: "agentic_flow_next",

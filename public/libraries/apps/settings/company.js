@@ -1278,7 +1278,10 @@
     // Equipment uses a fixed Simple feature set for now; no org controls are exposed.
     const canEquipment = false;
     const canLiveChat = canCompany && appFlag('apps', 'live_chat');
-    const canComms = canCompany && appFlag('apps', 'comms');
+    // Communications is one set of pages (comms/settings.js), each shown to who may change it: everyone has their own
+    // phone there. Without the Communications app it is the website chat, and call lists and texting keep their own pages.
+    const hasCommsApp = appFlag('apps', 'comms');
+    const canComms = hasCommsApp || canLiveChat;
     const canChannels = (canCompany || hasPerm('manage_channels')) && appFlag('apps', 'channels') && appBelongsInSettings('portal.channels');
     const canCustomFields = canCompany && appFlag('platform', 'custom_fields');
     const canUsers   = canCompany || hasPerm('manage_company_users') || hasPerm('manage_company_user_permissions');
@@ -1303,9 +1306,9 @@
     const canTerminology = canCompany && appFlag('platform', 'terminology_settings');
     const canScopeFlags = canCompany && appFlag('platform', 'expanded_access') && appFlag('apps', 'projects');
     const canScopeTemplates = canCompany && appFlag('platform', 'expanded_access') && appFlag('apps', 'projects');
-    const canCallWorkflows = canCompany && appFlag('calls', 'app');
+    const canCallWorkflows = !hasCommsApp && canCompany && appFlag('calls', 'app');
     const canStorage = canCompany && storageLimitsEnabled();
-    const canSmsSettings = appFlag('apps','comms') || canCompany && (appFlag('platform', 'sms_settings') || window.FirstMatePlatformBilling?.configured('platform', 'sms_settings'));
+    const canSmsSettings = !hasCommsApp && canCompany && (appFlag('platform', 'sms_settings') || window.FirstMatePlatformBilling?.configured('platform', 'sms_settings'));
     const canDomains = canCompany && appFlag('apps', 'web_editor') && appFlag('web_editor', 'custom_domains');
     const canAssistant = appFlag('apps', 'assistant') && (canCompany || hasPerm('use_assistant') || hasPerm('view_projects') || hasPerm('manage_projects'));
     // GP-121: My Settings is offered only when it has a personal preference to show. The assistant's personal
@@ -1328,7 +1331,6 @@
       { id:'contacts', allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
       { id:'connections', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Manage API & agents, MCP, social posts, lead imports and calendar sync.', tabId:'csTabConnections', paneId:'csPaneConnections' },
       { id:'equipment', allowed:canEquipment, icon:'fas fa-truck-pickup', term:'equipment.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_2813f320a63b94","Equipment") ?? "Equipment"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d081ea6e554702","Configure equipment types and operating defaults.") ?? "Configure equipment types and operating defaults."), tabId:'csTabEquipment', paneId:'csPaneEquipment' },
-      { id:'live_chat', allowed:canLiveChat, icon:'fas fa-comments', term:'settings.live_chat_tab', title:(globalThis.PlatformLanguage?.text("settings","m_1405ecd3fe696b","Live Chat") ?? "Live Chat"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_24e86bac9b5986","Configure chat availability, behavior, and appearance.") ?? "Configure chat availability, behavior, and appearance."), tabId:'csTabLiveChat', paneId:'csPaneLiveChat' },
       { id:'comms', allowed:canComms, icon:'fas fa-tower-broadcast', term:'settings.comms_tab', title:(globalThis.PlatformLanguage?.text("settings","m_643fa01aa77d59","Communications") ?? "Communications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a57e07cfe360a2","Communication preferences and reusable message templates.") ?? "Communication preferences and reusable message templates."), tabId:'csTabComms', paneId:'csPaneComms' },
       { id:'assistant', allowed:canAssistant, icon:'fas fa-wand-magic-sparkles', term:'settings.assistant_tab', title:(globalThis.PlatformLanguage?.text("settings","m_b9c1b384e304f3","AI Agents") ?? "AI Agents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_f6b2be6bd071ce","Manage AI assistant capabilities and access.") ?? "Manage AI assistant capabilities and access."), tabId:'csTabAssistant', paneId:'csPaneAssistant' },
       // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
@@ -1369,6 +1371,7 @@
     if (viewState.activeTab === 'crm' || viewState.activeTab === 'custom_fields' || viewState.activeTab === 'terminology') viewState.activeTab = 'configuration';
     if (['scope_templates', 'scope_flags'].includes(viewState.activeTab)) viewState.activeTab = 'project_scopes';
     if (viewState.activeTab === 'call_workflows') viewState.activeTab = 'calls';
+    if (viewState.activeTab === 'live_chat' || hasCommsApp && ['calls', 'sms'].includes(viewState.activeTab)) viewState.activeTab = 'comms';
     if (viewState.activeTab === 'users' || viewState.activeTab === 'crews') viewState.activeTab = 'people';
     const tabAllowed = (tab) => !!sectionFor(tab);
     const normalizeSettingsLocation = (location = {}) => {
@@ -1386,6 +1389,10 @@
         normalized.settingsView = normalized.sub;
         normalized.sub = 'configuration';
       }
+      // Communications has its pages in one place (comms/settings.js): the chat, call lists and phone categories were these.
+      if (normalized.sub === 'live_chat') { normalized.sub = 'comms'; normalized.settingsView = 'chat'; normalized.settingsEntity = ''; }
+      if (hasCommsApp && normalized.sub === 'calls') { normalized.sub = 'comms'; normalized.settingsView = 'lists'; }
+      if (hasCommsApp && normalized.sub === 'sms') { normalized.sub = 'comms'; normalized.settingsView = normalized.workflow === '10dlc' ? 'texts' : 'me'; normalized.settingsEntity = ''; }
       // Settings › Automations is its own section; an older link to one scope's automations opens that scope's own section.
       if (normalized.sub === 'automations' && String(normalized.settingsEntity || '').startsWith('scope:')) {
         normalized.sub = 'project_scopes';
@@ -1517,6 +1524,15 @@
       .cs-wrap.automations-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
       @media(max-width:1440px){.cs-wrap.automations-wide .cs-layout{grid-template-columns:196px minmax(0,1fr);column-gap:16px}}
       .cs-wrap.automations-wide #csPaneAutomationsApp.active{height:100%;min-height:560px;display:flex;flex-direction:column}
+      /* Communications' own pages fill the card: their list on the left, the page beside it. */
+      .cs-wrap.comms-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
+      .cs-wrap.comms-wide .cs-layout,.cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
+      .cs-wrap.comms-wide .cs-main>.cs-card{padding:0}
+      .cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{display:flex;flex-direction:column}
+      .cs-wrap.comms-wide #csPaneComms.active{flex:1;display:flex;flex-direction:column;min-height:0}
+      #csPaneComms>div{flex:1;min-height:0}
+      .cs-wrap.comms-wide .cs-layout>.fm-settings-autosave-status{display:none}
+      @media(max-width:1100px){.cs-wrap.comms-wide .cs-layout{display:flex;flex-direction:column;gap:0;padding-bottom:0}}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       .cs-wrap.materials-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
       .cs-wrap.pricebook-wide .cs-main>.cs-card{padding:0;overflow:hidden;display:flex;flex-direction:column}
@@ -1539,7 +1555,7 @@
       .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
       @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
       .cs-heading{min-width:0;padding:8px 4px 8px 0;align-self:start}
-      .cs-title{max-width:100%;overflow-wrap:anywhere;font-size:26px;line-height:1.15;font-weight:1000;letter-spacing:-.55px;margin:0;color:#101828}
+      .cs-title{max-width:100%;overflow-wrap:anywhere;font-size:26px;line-height:1.15;font-weight:1000;letter-spacing:-.55px;margin:0;color:var(--fm-text,#101828)}
       .cs-layout{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'sidebar content';column-gap:28px;row-gap:12px;align-items:stretch;min-width:0}
       .cs-heading{grid-area:title}.cs-sidebar{grid-area:sidebar}.cs-subtabs-slot{grid-area:subtabs}.cs-main{grid-area:content}
       .cs-layout.no-subtabs .cs-main{grid-row:1/3}
@@ -3630,7 +3646,7 @@
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
     const headerHtml = `
-      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')}">
+      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')} ${String(activeTab === 'comms' ? 'comms-wide' : '')}">
         <div class="cs-layout no-subtabs">
           <header class="cs-heading">
             <h2 class="cs-title" data-settings-title ${String(activeSection?.term ? `data-settings-terminology-key="${escapeHtml(activeSection.term)}"` : '')}>${String(escapeHtml(sectionTitle(activeSection)))}</h2>
@@ -3638,8 +3654,8 @@
           <aside class="cs-sidebar" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_e22e1a31e49113","Settings categories") ?? "Settings categories")}">
             <div class="cs-settings-search">
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-              <input type="text" inputmode="search" role="combobox" aria-autocomplete="list" aria-expanded="false" data-settings-search placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" autocomplete="off">
-              <button class="cs-settings-search-clear" type="button" data-settings-search-clear aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_9917fb251885da","Clear settings search") ?? "Clear settings search")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+              <input type="text" inputmode="search" role="combobox" aria-autocomplete="list" aria-expanded="false" data-settings-search data-settings-autosave="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" autocomplete="off">
+              <button class="cs-settings-search-clear" type="button" data-settings-search-clear data-settings-autosave="off" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_9917fb251885da","Clear settings search") ?? "Clear settings search")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>
             <div class="cs-settings-search-results" popover="manual" role="listbox" aria-label="Settings search results" data-settings-search-results data-settings-autosave="off" hidden></div>
             <nav class="cs-tabs" role="tablist" aria-orientation="vertical">${String(availableSettingsSections.filter((section) => !section.parent).map(sectionTabHtml).join(''))}</nav>
@@ -3673,7 +3689,6 @@
     const paneContacts = $('#csPaneContacts', panel);
     const paneAutomations = $('#csPaneAutomations', panel);
     const paneEquipment = $('#csPaneEquipment', panel);
-    const paneLiveChat = $('#csPaneLiveChat', panel);
     const paneComms = $('#csPaneComms', panel);
     const paneAssistant = $('#csPaneAssistant', panel);
     const paneChannels = $('#csPaneChannels', panel);
@@ -4042,7 +4057,7 @@
       })().finally(() => { workforceUi.promise = null; });
       return workforceUi.promise;
     }
-    // SMS registration (10DLC): the Phone settings page and its workflow live in sms-registration.js, which the
+    // SMS registration (10DLC): the registration page and its workflow live in sms-registration.js, which the
     // Communications setup opens too (FM-510). Made on first use, as these functions were declared in place.
     let smsKit = null;
     const smsRegistration = () => smsKit ||= window.FirstMateSmsRegistration.create({
@@ -4484,13 +4499,9 @@
       const continueButton = workflowControls?.querySelector?.('[data-money-bank-continue]');
       const instantContinueSensor = workflowControls?.querySelector?.('[data-money-instant-continue-sensor]');
       const workflowCover = workflowControls?.querySelector?.('[data-money-bank-workflow-cover]');
-      const manualPage = frameHost?.querySelector?.('[data-money-bank-manual-page]');
-      const manualPageClose = manualPage?.querySelector?.('[data-money-bank-manual-page-close]');
-      const manualPageBack = manualPage?.querySelector?.('[data-money-bank-manual-back]');
-      const manualForm = manualPage?.querySelector?.('[data-money-bank-manual-form]');
       const transitionLoading = frameHost?.querySelector?.('[data-money-bank-transition-loading]');
       const plaidLoading = frameHost?.querySelector?.('[data-money-plaid-loading]');
-      if (!frameHost || !controls || !clickCover || !accountsOverview || !accountsBankView || !accountsBankList || !accountsBankStatus || !accountsBankReload || !accountsOverviewTab || !accountsBankTab || !workflowControls || !workflowClose || !workflowCancel || !instantSelector || !manualSelector || !continueButton || !instantContinueSensor || !workflowCover || !manualPage || !manualPageClose || !manualPageBack || !manualForm || !transitionLoading || !plaidLoading) return;
+      if (!frameHost || !controls || !clickCover || !accountsOverview || !accountsBankView || !accountsBankList || !accountsBankStatus || !accountsBankReload || !accountsOverviewTab || !accountsBankTab || !workflowControls || !workflowClose || !workflowCancel || !instantSelector || !manualSelector || !continueButton || !instantContinueSensor || !workflowCover || !transitionLoading || !plaidLoading) return;
       let accountsView = 'overview';
       let hostedBankAccountsOpened = false;
       let portalReady = false;
@@ -4500,7 +4511,6 @@
       let workflowReady = false;
       let workflowComplete = false;
       let workflowMode = 'choice';
-      let manualPageOpen = false;
       let transitionTimer = null;
       let plaidLoadingTimer = null;
       let plaidLoadingActive = false;
@@ -4721,7 +4731,6 @@
         frameHost.classList.toggle('money-bank-workflow-ready', workflowReady && !workflowComplete);
         frameHost.classList.toggle('money-bank-mode-manual', workflowMode === 'manual');
         frameHost.classList.toggle('money-bank-mode-instant', workflowMode === 'instant');
-        frameHost.classList.toggle('money-bank-manual-page-open', manualPageOpen);
         frameHost.classList.toggle('money-bank-workflow-complete', workflowComplete);
         frameHost.classList.toggle('money-bank-plaid-active', workflowComplete && workflowMode === 'instant');
         frameHost.classList.toggle('money-bank-add-complete', moneyBankAddedSincePageLoad);
@@ -4734,9 +4743,8 @@
         accountsBankTab.setAttribute('aria-selected', String(showingBankAccounts));
         accountsBankTab.tabIndex = hostedBankAccountsOpened ? 0 : -1;
         clickCover.hidden = !showingBankAccounts;
-        workflowControls.hidden = !workflowReady || workflowComplete || manualPageOpen;
-        workflowCover.hidden = !workflowReady || workflowComplete || manualPageOpen;
-        manualPage.hidden = !manualPageOpen;
+        workflowControls.hidden = !workflowReady || workflowComplete;
+        workflowCover.hidden = !workflowReady || workflowComplete;
         plaidLoading.hidden = !plaidLoadingActive;
         manualSelector.setAttribute('aria-checked', String(workflowMode === 'manual'));
         instantSelector.setAttribute('aria-checked', String(workflowMode === 'instant'));
@@ -4922,35 +4930,8 @@
         event.preventDefault();
         event.stopPropagation();
         if (!workflowReady || workflowComplete || workflowMode !== 'manual') return;
-        manualPageOpen = true;
-        renderState();
-        manualPage.querySelector('input')?.focus({ preventScroll:true });
-      };
-      const closeManualPage = (event) => {
-        event?.preventDefault?.();
-        event?.stopPropagation?.();
-        manualPageOpen = false;
-        renderState();
-        manualSelector.focus({ preventScroll:true });
-      };
-      const submitManualPage = (event) => {
-        event.preventDefault();
-        const formData = new FormData(manualForm);
-        const accountNumber = String(formData.get('account_number') || '');
-        const accountNumberConfirmation = String(formData.get('account_number_confirmation') || '');
-        if (accountNumber !== accountNumberConfirmation) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_ede20e0d8b3d3e","Account numbers do not match") ?? "Account numbers do not match"), (globalThis.PlatformLanguage?.text("settings","m_2456eb4b9665db","Re-enter the confirmation and try again.") ?? "Re-enter the confirmation and try again."), false);
-          manualForm.elements.account_number_confirmation?.focus?.();
-          return;
-        }
-        window.dispatchEvent(new CustomEvent('fm:money:manual-bank-account-requested', { detail:{
-          orgId:currentOrgId(),
-          accountHolderName:String(formData.get('account_holder_name') || '').trim(),
-          routingNumber:String(formData.get('routing_number') || '').trim(),
-          accountNumber,
-          accountType:String(formData.get('account_type') || 'checking')
-        } }));
-        console.info('[Money iframe:settings-tab:accounts] manual bank account workflow submitted');
+        // Bank numbers are typed only on Forward's page: its own portal, uncovered, asks for them (GP-768).
+        setMoneySettingsView('manage');
       };
       const cancelBankWorkflow = (event) => {
         event?.preventDefault?.();
@@ -4960,7 +4941,6 @@
       };
       const onKeydown = (event) => {
         if (event.key !== 'Escape') return;
-        if (manualPageOpen) closeManualPage(event);
       };
       accountsOverviewTab.addEventListener('click', onOverviewTabClick);
       accountsBankTab.addEventListener('click', onBankTabClick);
@@ -4970,9 +4950,6 @@
       workflowCancel.addEventListener('click', cancelBankWorkflow);
       manualSelector.addEventListener('click', onManualSelect);
       continueButton.addEventListener('click', onContinue);
-      manualPageClose.addEventListener('click', closeManualPage);
-      manualPageBack.addEventListener('click', closeManualPage);
-      manualForm.addEventListener('submit', submitManualPage);
       frame.addEventListener('focus', inferIframeActivation);
       frame.addEventListener('load', checkBankConnectionAfterFrameLoad);
       document.addEventListener('pointerdown', noteParentPointerDown, true);
@@ -4997,9 +4974,6 @@
         workflowCancel.removeEventListener('click', cancelBankWorkflow);
         manualSelector.removeEventListener('click', onManualSelect);
         continueButton.removeEventListener('click', onContinue);
-        manualPageClose.removeEventListener('click', closeManualPage);
-        manualPageBack.removeEventListener('click', closeManualPage);
-        manualForm.removeEventListener('submit', submitManualPage);
         frame.removeEventListener('focus', inferIframeActivation);
         frame.removeEventListener('load', checkBankConnectionAfterFrameLoad);
         document.removeEventListener('pointerdown', noteParentPointerDown, true);
@@ -5196,23 +5170,7 @@
                 <div class="money-bank-workflow-cover-right"></div>
                 <div class="money-bank-workflow-cover-bottom"></div>
               </div>
-            </div>
-            <section class="money-bank-manual-page" data-money-bank-manual-page hidden>
-              <button class="money-bank-manual-page-close" type="button" data-money-bank-manual-page-close aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_df459cc3f5df67","Close manual bank account form") ?? "Close manual bank account form")}">${(globalThis.PlatformLanguage?.htmlText("settings","m_dd0c616953d455","&times;") ?? "&times;")}</button>
-              <div class="money-bank-manual-page-inner">
-                <span class="money-bank-manual-kicker">${(globalThis.PlatformLanguage?.htmlText("settings","m_d24f0ffcec4ccc","Bank accounts") ?? "Bank accounts")}</span>
-                <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_4604b51ce80c6d","Link an account manually") ?? "Link an account manually")}</h3>
-                <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_dd7e267be68be4","Enter the bank details below. We’ll use them to prepare the manual verification flow.") ?? "Enter the bank details below. We’ll use them to prepare the manual verification flow.")}</p>
-                <form data-money-bank-manual-form>
-                  <label><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_8506755b32ab8f","Account holder name") ?? "Account holder name")}</span><input name="account_holder_name" autocomplete="name" required></label>
-                  <label><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_308a9ca41691ca","Routing number") ?? "Routing number")}</span><input name="routing_number" inputmode="numeric" autocomplete="off" pattern="[0-9]{9}" maxlength="9" required></label>
-                  <label><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_b028fb8bb8ac0a","Account number") ?? "Account number")}</span><input type="password" name="account_number" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,17}" required></label>
-                  <label><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_7be99c908b4d86","Confirm account number") ?? "Confirm account number")}</span><input type="password" name="account_number_confirmation" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,17}" required></label>
-                  <label><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_a2ee1cfe84c2c3","Account type") ?? "Account type")}</span><select name="account_type" required><option value="checking">${(globalThis.PlatformLanguage?.htmlText("settings","m_8f2aa52d7e253b","Checking") ?? "Checking")}</option><option value="savings">${(globalThis.PlatformLanguage?.htmlText("settings","m_5b503699d80ad2","Savings") ?? "Savings")}</option></select></label>
-                  <div class="money-bank-manual-actions"><button type="button" data-money-bank-manual-back>${(globalThis.PlatformLanguage?.htmlText("settings","m_121372231b5699","Back") ?? "Back")}</button><button type="submit">${(globalThis.PlatformLanguage?.htmlText("settings","m_55ff00ed9ff361","Continue") ?? "Continue")}</button></div>
-                </form>
-              </div>
-            </section>`
+            </div>`
           : `<div class="money-iframe-blocker money-iframe-blocker-${view}" data-money-iframe-blocker="${view}" aria-hidden="true"></div>`;
         targetPane.innerHTML = `
           <div class="money-settings-frame" data-money-portal="${view}">
@@ -5375,7 +5333,7 @@
         .money-bank-transition-loading{z-index:6}.money-plaid-loading{z-index:9}
         .money-bank-transition-loading[hidden],.money-plaid-loading[hidden]{display:none!important}
         .money-bank-workflow-controls{position:absolute;inset:0;z-index:5;background:#fff;pointer-events:none}
-        .money-bank-workflow-controls[hidden],.money-bank-workflow-cover[hidden],.money-bank-manual-page[hidden]{display:none!important}
+        .money-bank-workflow-controls[hidden],.money-bank-workflow-cover[hidden]{display:none!important}
         .money-bank-workflow-copy{position:absolute;top:92px;left:53px;right:51px;z-index:3}.money-bank-workflow-copy>span{color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.money-bank-workflow-copy h3{margin:9px 0 7px;color:#101828;font-size:25px;line-height:1.2}.money-bank-workflow-copy p{margin:0;color:#667085;font-size:13px;line-height:1.5}
         .money-bank-workflow-close,.money-bank-workflow-cancel,.money-bank-manual-selector,.money-bank-continue{position:absolute;z-index:3;box-sizing:border-box;pointer-events:auto;cursor:pointer;font:850 12px/1 inherit}
         .money-bank-workflow-close{top:var(--money-bank-close-top);left:var(--money-bank-close-left);width:var(--money-bank-close-width);height:var(--money-bank-close-height);border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#344054;font-size:22px;line-height:1}
@@ -5397,8 +5355,6 @@
         .money-bank-workflow-cover-bottom{top:calc(var(--money-workflow-hole-top) + var(--money-workflow-hole-height));left:0;right:0;bottom:0}
         .money-bank-workflow-cover-left{top:var(--money-workflow-hole-top);left:0;width:var(--money-workflow-hole-left);height:var(--money-workflow-hole-height)}
         .money-bank-workflow-cover-right{top:var(--money-workflow-hole-top);left:calc(var(--money-workflow-hole-left) + var(--money-workflow-hole-width));right:0;height:var(--money-workflow-hole-height)}
-        .money-bank-manual-page{position:absolute;inset:0;z-index:6;box-sizing:border-box;background:#fff;color:#344054;pointer-events:auto}
-        .money-bank-manual-page-close{position:absolute;top:30px;right:30px;width:38px;height:38px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#344054;font-size:24px;line-height:1;cursor:pointer}.money-bank-manual-page-inner{width:100%;max-width:450px;margin:0 auto;padding:64px 38px;box-sizing:border-box}.money-bank-manual-kicker{color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.money-bank-manual-page h3{margin:10px 0 8px;color:#101828;font-size:25px}.money-bank-manual-page p{margin:0 0 24px;color:#667085;font-size:13px;line-height:1.5}.money-bank-manual-page form{display:grid;grid-template-columns:1fr 1fr;gap:15px}.money-bank-manual-page label{display:grid;gap:6px;color:#475467;font-size:11px;font-weight:850}.money-bank-manual-page label:first-child,.money-bank-manual-page label:nth-child(4),.money-bank-manual-actions{grid-column:1/-1}.money-bank-manual-page input,.money-bank-manual-page select{width:100%;height:40px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:9px;background:#fff;padding:0 11px;color:#101828;font:700 13px/1 inherit}.money-bank-manual-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:9px}.money-bank-manual-actions button{height:38px;padding:0 16px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font-weight:850;cursor:pointer}.money-bank-manual-actions button[type="submit"]{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--primary-readable,var(--primary,#d93025));color:#fff}
         .money-settings-status{min-height:220px;display:grid;place-content:center;grid-auto-flow:column;gap:9px;align-items:center;color:#667085;font-size:13px;font-weight:850}
         .money-settings-error{min-height:220px;display:grid;place-content:center;justify-items:center;gap:12px;color:#667085;text-align:center;font-size:13px;font-weight:850}
         .cs-main>.cs-card:has(>#csPaneMoney.active){width:550px;min-width:550px;max-width:550px;padding:0;overflow:hidden}
@@ -5466,6 +5422,7 @@
         .mpay-title>i{color:#667085;font-size:12px;width:14px;text-align:center}
         .mpay-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:7px 0;border-bottom:1px solid #f0f2f5}
         .mpay-row:last-child{border-bottom:0}
+        .mpay-row[data-mp-bank-section]{flex-wrap:wrap}.mpay-row[data-mp-bank-section] .mpay-control{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
         .mpay-row-stack{display:grid;justify-content:stretch;gap:7px;padding:10px 0 12px}
         .mpay-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:850;color:#344054;margin:0}
         .mpay-control{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
@@ -5632,7 +5589,6 @@
           },
           owners: [emptyOwner()],
           volumes: { annual_volume: '', avg_ticket: '', high_ticket: '', card_present_percent: '70' },
-          bank_account: { routing_number: '', account_number: '', account_type: 'checking', holder_name: mcText(window.__APP?.userCompany) || mcText(state?.name) },
           processing_plan_id: ''
         };
       };
@@ -5877,6 +5833,8 @@
             <div class="mp-step ${String(decisionClass)}"><span class="mp-step-dot">${String(decisionIcon)}</span><span>${String(decisionLabel)}</span></div>
           </div>`;
       };
+      // Forward's payout switch can be on with no bank account linked, and then nothing is paid out.
+      const paidOut = (forward) => forward.payouts_enabled === true && (forward.shared_account === true || ['', 'linked'].includes(mcText(forward.payout_bank?.state)));
       const statusViewHtml = () => {
         const status = boardingStatus();
         const forward = mp.config?.forward || {};
@@ -5898,7 +5856,7 @@
                 <span class="mpay-label"><i class="fas fa-circle-check" style="color:#16a34a" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_5313b48c3889a0","Payment processing is active") ?? "Payment processing is active")}</span>
                 <span class="mpay-head-badges">
                   <span class="mp-badge ${String(forward.processing_enabled ? 'ok' : 'warn')}" data-mp-processing-badge><i class="fas fa-bolt"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_f41e95e100281f",` Processing ${v1}`,{v1}) ?? ` Processing ${v1}`)(forward.processing_enabled ? 'enabled' : 'paused')}</span>
-                  <span class="mp-badge ${String(forward.payouts_enabled ? 'ok' : 'warn')}" data-mp-payouts-badge><i class="fas fa-building-columns"></i>${((v3) => globalThis.PlatformLanguage?.htmlText("settings","m_64c2879dfad056",` Payouts ${v3}`,{v3}) ?? ` Payouts ${v3}`)(forward.payouts_enabled ? 'enabled' : 'paused')}</span>
+                  <span class="mp-badge ${String(paidOut(forward) ? 'ok' : 'warn')}" data-mp-payouts-badge><i class="fas fa-building-columns"></i>${((v3) => globalThis.PlatformLanguage?.htmlText("settings","m_64c2879dfad056",` Payouts ${v3}`,{v3}) ?? ` Payouts ${v3}`)(paidOut(forward) ? 'enabled' : 'waiting')}</span>
                   ${String(mcText(mp.config?.provider) === 'mock' ? `<span class="mp-badge mock"><i class="fas fa-flask"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_21540e72978cf2"," Sandbox") ?? " Sandbox")}</span>` : '')}
                 </span>
               </div>
@@ -5911,6 +5869,7 @@
                 <span class="mpay-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_40b6f06484042c","Bank account") ?? "Bank account")}${mpTip(ML("m_a6563da5c45d2a", "Payouts go to this account. Change it under Accounts."))}</span>
                 <span class="mpay-control">
                   <span class="mp-badge" data-mp-bank-status><i class="fas fa-building-columns"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_b0f32b15b02e72"," Loading...") ?? " Loading...")}</span>
+                  <button type="button" class="cs-btn primary" data-mp-bank-link data-settings-autosave="off" hidden></button>
                 </span>
               </div>
               <div>
@@ -5969,7 +5928,6 @@
         ['business', 'Business'],
         ['owners', 'Owners'],
         ['volumes', 'Volumes'],
-        ['bank', 'Bank account'],
         ['review', 'Review & plan']
       ];
       const stepBodyHtml = (stepId) => {
@@ -6035,18 +5993,6 @@
               ${String(input('In-person share (%)', 'volumes.card_present_percent', wiz.volumes.card_present_percent, { type: 'number', attrs: 'min="0" max="100"' }))}
             </div>
             <div class="cs-note">${((v4) => globalThis.PlatformLanguage?.htmlText("settings","m_66a962cd33a2d3",`The remaining ${v4}% is treated as online / card-not-present volume.`,{v4}) ?? `The remaining ${v4}% is treated as online / card-not-present volume.`)(escapeHtml(String(Math.max(0, 100 - Number(wiz.volumes.card_present_percent || 0)))))}</div>`;
-        } else if (stepId === 'bank') {
-          body = `
-            <div class="cs-note" style="margin:0 0 2px">${(globalThis.PlatformLanguage?.htmlText("settings","m_b246664432f87d","Customer payments settle into this business bank account. The account number stays in memory until you submit and is never shown back on screen.") ?? "Customer payments settle into this business bank account. The account number stays in memory until you submit and is never shown back on screen.")}</div>
-            <div class="mp-grid">
-              ${String(input('Routing number', 'bank_account.routing_number', wiz.bank_account.routing_number, { placeholder: (globalThis.PlatformLanguage?.htmlText("settings","m_9cf1c8728b353c","9 digits") ?? "9 digits"), attrs: 'inputmode="numeric" autocomplete="off"' }))}
-              <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_b028fb8bb8ac0a","Account number") ?? "Account number")}</span><input class="cs-in" type="password" autocomplete="off" data-mp-bank-account-number placeholder="••••••••••"></label>
-              <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_a2ee1cfe84c2c3","Account type") ?? "Account type")}</span><select class="cs-in" data-mp-field="bank_account.account_type">
-                <option value="checking" ${String(wiz.bank_account.account_type !== 'savings' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_8f2aa52d7e253b","Checking") ?? "Checking")}</option>
-                <option value="savings" ${String(wiz.bank_account.account_type === 'savings' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_5b503699d80ad2","Savings") ?? "Savings")}</option>
-              </select></label>
-              ${String(input('Account holder name', 'bank_account.holder_name', wiz.bank_account.holder_name))}
-            </div>`;
         } else {
           const signer = wiz.owners.find((owner) => owner.signer);
           body = `
@@ -6059,7 +6005,6 @@
                 <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_1d55065e3460ce","Control signer") ?? "Control signer")}</dt><dd>${String(escapeHtml(signer?.name || '—'))}</dd>
                 <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_f2cc5482d3b059","Annual volume") ?? "Annual volume")}</dt><dd>${String(escapeHtml(money(wiz.volumes.annual_volume)))}</dd>
                 <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_9cd65a5202983c","Avg / high ticket") ?? "Avg / high ticket")}</dt><dd>${String(escapeHtml(`${money(wiz.volumes.avg_ticket)} / ${money(wiz.volumes.high_ticket)}`))}</dd>
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_314f7a97f65578","Payout account") ?? "Payout account")}</dt><dd>${String(wiz.bank_account.routing_number ? escapeHtml(`${wiz.bank_account.account_type === 'savings' ? 'Savings' : 'Checking'} · routing ${wiz.bank_account.routing_number}`) : '—')}</dd>
               </dl>
             </div>
             <div>
@@ -6098,10 +6043,6 @@
           // Full SSN stays in memory only; never rendered back into markup or logged.
           if (owner && el.value) owner.ssn = el.value;
         });
-        scope.querySelectorAll('[data-mp-bank-account-number]').forEach((el) => {
-          // Same handling as SSNs: memory only, never re-rendered into markup.
-          if (el.value) wiz.bank_account.account_number = el.value;
-        });
         scope.querySelectorAll('[data-mp-owner-signer]').forEach((el) => {
           const owner = wiz.owners[Number(el.dataset.mpOwnerSigner)];
           if (owner) owner.signer = el.checked;
@@ -6115,16 +6056,6 @@
           const owner = mp.wizard?.owners?.[Number(el.dataset.mpOwnerSsn)];
           if (owner?.ssn) el.value = owner.ssn;
         });
-        scope.querySelectorAll('[data-mp-bank-account-number]').forEach((el) => {
-          if (mp.wizard?.bank_account?.account_number) el.value = mp.wizard.bank_account.account_number;
-        });
-      };
-      const validRoutingNumber = (value) => {
-        const digits = mcText(value).replace(/[^0-9]/g, '');
-        if (!/^\d{9}$/.test(digits) || digits !== mcText(value)) return false;
-        const d = digits.split('').map(Number);
-        // ABA checksum: 3-7-1 weighting must land on a multiple of ten.
-        return ((3 * (d[0] + d[3] + d[6])) + (7 * (d[1] + d[4] + d[7])) + (d[2] + d[5] + d[8])) % 10 === 0;
       };
       const validateStep = (step) => {
         const wiz = mp.wizard;
@@ -6151,11 +6082,6 @@
           if (!(Number(wiz.volumes.annual_volume) > 0)) return 'Expected annual volume is required.';
           if (!(Number(wiz.volumes.avg_ticket) > 0)) return 'Average ticket is required.';
         }
-        if (step === 'bank') {
-          if (!validRoutingNumber(wiz.bank_account.routing_number)) return 'Enter a valid 9-digit routing number.';
-          if (!/^\d{4,17}$/.test(mcText(wiz.bank_account.account_number))) return 'Enter a valid account number (4-17 digits).';
-          if (!mcText(wiz.bank_account.holder_name)) return 'Account holder name is required.';
-        }
         if (step === 'review' && !mcText(wiz.processing_plan_id)) return 'Select a processing plan.';
         return '';
       };
@@ -6173,12 +6099,6 @@
             high_ticket: Number(wiz.volumes.high_ticket || 0),
             card_present_percent: Number(wiz.volumes.card_present_percent || 0),
             card_not_present_percent: Math.max(0, 100 - Number(wiz.volumes.card_present_percent || 0))
-          },
-          bank_account: {
-            routing_number: mcText(wiz.bank_account.routing_number),
-            account_number: mcText(wiz.bank_account.account_number),
-            account_type: wiz.bank_account.account_type === 'savings' ? 'savings' : 'checking',
-            holder_name: mcText(wiz.bank_account.holder_name)
           }
         };
       };
@@ -6204,7 +6124,7 @@
       // v2.application.submitted webhook flips the status when they finish.
       const submitWizard = async (ctx) => {
         captureWizardInputs(ctx.root);
-        const problem = validateStep('review') || validateStep('business') || validateStep('owners') || validateStep('volumes') || validateStep('bank');
+        const problem = validateStep('review') || validateStep('business') || validateStep('owners') || validateStep('volumes');
         if (problem) { ctx.setIssues([problem]); return; }
         ctx.setStatus('Preparing your secure Forward application...');
         try {
@@ -6294,10 +6214,6 @@
           if (raw.address && typeof raw.address === 'object') mp.wizard.address = { ...mp.wizard.address, ...raw.address };
           if (Array.isArray(raw.owners) && raw.owners.length) mp.wizard.owners = raw.owners.map((owner) => ({ ...emptyOwner(), ...owner, address: { ...emptyOwner().address, ...(owner.address || {}) } }));
           if (raw.volumes && typeof raw.volumes === 'object') mp.wizard.volumes = { ...mp.wizard.volumes, ...raw.volumes };
-          const rawBank = (raw.bank_account && typeof raw.bank_account === 'object' && Object.keys(raw.bank_account).length)
-            ? raw.bank_account
-            : (raw.user_fields?.bank_account && typeof raw.user_fields.bank_account === 'object' ? raw.user_fields.bank_account : null);
-          if (rawBank) mp.wizard.bank_account = { ...mp.wizard.bank_account, ...rawBank };
           mp.wizard.processing_plan_id = mcText(mp.application.processing_plan_id) || mp.wizard.processing_plan_id;
         }
         const requestedStep = mcText(openOptions.initialStep);
@@ -6458,22 +6374,30 @@
           try {
             const result = await paymentsApi.merchantBoarding.bankAccounts(orgId);
             const accounts = Array.isArray(result?.bank_accounts) ? result.bank_accounts : [];
-            const account = accounts[0];
-            if (!account) {
-              badge.innerHTML = '<i class="fas fa-building-columns"></i> No bank account on file';
-              badge.classList.add('warn');
-              return;
+            const bank = result?.payout_bank || {}, bankState = mcText(bank.state);
+            const account = accounts.find((entry) => mcText(entry.id) === mcText(result?.payout_bank_account_id)) || accounts[0] || {};
+            const last4 = mcText(bank.last4) || mcText(account.last4), name = [mcText(bank.name) || mcText(account.bank_name), last4 ? `····${last4}` : ''].filter(Boolean).join(' ');
+            const said = {
+              none: ML('m_gp768_bank_none', 'Not linked'), checking: ML('m_gp768_bank_checking', 'Being checked'),
+              information: ML('m_gp768_bank_information', 'Needs more information'), failed: ML('m_gp768_bank_failed', 'Not accepted'), linked: ML('m_gp768_bank_linked', 'Linked')
+            }[bankState] || '';
+            const icon = '<i class="fas fa-building-columns" aria-hidden="true"></i> ';
+            badge.innerHTML = icon + escapeHtml([bankState === 'none' ? '' : name, said].filter(Boolean).join(' · ') || ML('m_gp768_bank_none', 'Not linked'));
+            badge.classList.toggle('ok', bankState === 'linked' || (!bankState && !!account.id));
+            badge.classList.toggle('warn', ['none', 'information', 'failed'].includes(bankState) || (!bankState && !account.id));
+            // The one button: Forward's own bank page, in the payment setup window.
+            const link = container.querySelector('[data-mp-bank-link]');
+            if (link) {
+              link.hidden = !['none', 'information', 'failed'].includes(bankState);
+              link.textContent = bankState === 'information' ? ML('m_gp768_bank_finish', 'Finish bank account') : ML('m_gp768_bank_link', 'Link bank account');
             }
-            const status = mcText(account.status).toUpperCase();
-            const verified = status === 'VALIDATED' || status === 'VERIFIED' || status === 'ACTIVE';
-            badge.innerHTML = `<i class="fas fa-building-columns"></i> ${escapeHtml([mcText(account.bank_name), account.last4 ? `····${mcText(account.last4)}` : ''].filter(Boolean).join(' ') || 'Bank account')} · ${escapeHtml((status || 'UNKNOWN').replace(/_/g, ' ').toLowerCase())}`;
-            badge.classList.add(verified ? 'ok' : 'warn');
           } catch (error) {
             badge.innerHTML = '<i class="fas fa-building-columns"></i> Status unavailable';
           }
         })();
       };
       const bindStatus = () => {
+        container.querySelector('[data-mp-bank-link]')?.addEventListener('click', () => { void window.FirstMatePaymentsSetup?.open?.({ orgId }); });
         container.querySelector('[data-mp-setup]')?.addEventListener('click', async () => {
           const button = container.querySelector('[data-mp-setup]');
           button.disabled = true;
@@ -9741,6 +9665,7 @@
       if (settingsWrap) settingsWrap.classList.toggle('notifications-wide', which === 'notifications');
       if (which !== 'notifications') paneNotifications?.__notificationAgent?.close();
       if (settingsWrap) settingsWrap.classList.toggle('automations-wide', which === 'automations');
+      if (settingsWrap) settingsWrap.classList.toggle('comms-wide', which === 'comms');
       panel.querySelectorAll('[data-settings-section]').forEach((button) => {
         const selected = navSelected(button.dataset.settingsSection, which);
         button.classList.toggle('active', selected);
@@ -9764,7 +9689,6 @@
       if (which === 'contacts' && canContacts) renderContactsSettings();
       if (which === 'connections' && canCompany) renderConnectionsSettings();
       if (which === 'equipment' && canEquipment) renderEquipmentSettings();
-      if (which === 'live_chat' && canLiveChat) renderLiveChatSettings();
       if (which === 'comms' && canComms) renderCommsSettings();
       if (which === 'assistant' && canAssistant) renderAssistantSettings();
       if (which === 'api_access') void renderApiAccessSettings();
@@ -10483,53 +10407,34 @@
       });
     }
 
-    function renderLiveChatSettings(){
-      if (!paneLiveChat) return;
-      if (paneLiveChat.dataset.liveChatMounted === '1') {
-        window.FirstMateLiveChatSettings?.setView?.(paneLiveChat, readSettingsRoute().settingsView);
-        return;
-      }
-      if (!window.FirstMateLiveChatSettings?.mount) {
-        paneLiveChat.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_ec40fb2c1bd43b","Live chat settings failed to load.") ?? "Live chat settings failed to load.")}</div>`;
-        return;
-      }
-      paneLiveChat.dataset.liveChatMounted = '1';
-      window.FirstMateLiveChatSettings.mount(paneLiveChat, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast,
-        initialView:readSettingsRoute().settingsView,
-        onViewChange:(view) => {
-          if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'live_chat', settingsView:view, settingsEntity:'' }, { history:'push', source:'live-chat-settings-view', ownedKeys:['settingsView'] });
-        }
-      });
-    }
-
-    function renderCommsSettings(){
+    // Settings › Communications: the pages behind the gear in Communications (comms/settings.js), in this page.
+    let commsSettings = null;
+    async function renderCommsSettings(){
       if (!paneComms) return;
-      if (paneComms.dataset.commsMounted === '1') {
-        window.FirstMateCommsSettings?.setView?.(paneComms, readSettingsRoute().settingsView);
-        return;
+      const at = readSettingsRoute(), page = String(at.settingsEntity || '').replace(/^call-list:/, '');
+      if (!commsSettings) {
+        const host = document.createElement('div');
+        host.style.height = '100%';
+        paneComms.dataset.settingsAutosave = 'off';
+        paneComms.replaceChildren(host);
+        commsSettings = window.Portal.CommunicationsUI.settings().then((library) => library.mount(host, {
+          orgId:currentOrgId(), branchId:currentBranchId(), title:false, section:at.settingsView, page,
+          onView:(view, entity) => { if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'comms', settingsView:view, settingsEntity:entity }, { history:'push', source:'comms-settings-view', ownedKeys:['settingsView', 'settingsEntity'] }); }
+        }));
+        commsSettings.catch((error) => {
+          commsSettings = null;
+          console.error(error);
+          paneComms.innerHTML = `<div style="padding:24px" role="alert">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ece649be9adf9","Communications settings failed to load.") ?? "Communications settings failed to load.")}</div>`;
+        });
+      } else {
+        const shown = await commsSettings.catch(() => null);
+        if (shown && at.settingsView && (shown.section !== at.settingsView || shown.page !== page)) shown.go(at.settingsView, page, { quiet:true });
       }
-      if (!window.FirstMateCommsSettings?.mount) {
-        paneComms.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ece649be9adf9","Communications settings failed to load.") ?? "Communications settings failed to load.")}</div>`;
-        return;
-      }
-      paneComms.dataset.commsMounted = '1';
-      window.FirstMateCommsSettings.mount(paneComms, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast,
-        initialView: readSettingsRoute().settingsView,
-        onViewChange: (view) => {
-          if (!window.Portal?.navigation?.applying) {
-            writeSettingsRoute(
-              { sub:'comms', settingsView:view, settingsEntity:'' },
-              { history:'push', source:'comms-settings-view', ownedKeys:['settingsView'] }
-            );
-          }
-        }
-      });
+      // A link to the texting registration opens it once: reading the page again must not open it again.
+      if (at.workflow !== '10dlc') return;
+      writeSettingsRoute({ sub:'comms', settingsView:'texts', settingsEntity:'', workflow:'', workflow_step:'' }, { source:'sms-registration-opened' });
+      if (embeddedSettings) embeddedRoute.workflow = '';
+      (await commsSettings.catch(() => null))?.press('register');
     }
 
     // Settings › AI Agents (GP-649). The company assistant cannot be turned off: a company limits what it may do and see.
@@ -13270,9 +13175,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
     const canScheduling = canCompany && appFlag('platform', 'scheduling');
     const canCrews = canCompany && appFlag('apps', 'crew');
     const canScopeFlags = canCompany;
-    const canCallWorkflows = canCompany && appFlag('calls', 'app');
     const canStorage = canCompany && storageLimitsEnabled();
-    const canSmsSettings = appFlag('apps','comms') || canCompany && appFlag('platform', 'sms_settings');
     const canAppFlags = canCompany && window.Portal?.appFlags?.current?.()?.test_admin === true;
     const any = true; // Every authenticated user can reach harmless personal settings.
     const link = document.querySelector('.fm-link[data-tab="company_settings"]');

@@ -13,13 +13,15 @@
 
   /* What each `act` is called, and where a kind's items all are when they can be settled together. */
   const ACTS = {
-    remind:() => t('remind', 'Remind'), send:() => t('send', 'Send'), pay:() => t('record_payment', 'Record payment'), invoice:() => t('invoice', 'Invoice'), review:() => t('review', 'Review'), move:() => t('assign', 'Assign'),
-    respond:() => t('respond', 'Respond'), apply:() => t('match', 'Match'), record_payment:() => t('add_payment', 'Add payment'), reimburse_approve:() => t('approve', 'Approve'), quickbooks_retry:() => t('send_again', 'Send again')
+    remind:() => t('remind', 'Remind'), send:() => t('send_invoice', 'Send invoice'), pay:() => t('record_payment', 'Record payment'), invoice:() => t('invoice', 'Invoice'), review:() => t('review', 'Review'), move:() => t('assign', 'Assign'),
+    respond:() => t('respond', 'Respond'), apply:() => t('match', 'Match'), record_payment:() => t('add_payment', 'Add payment'), reimburse_approve:() => t('approve', 'Approve'), quickbooks_retry:() => t('send_again', 'Send again'), funded:() => t('mark_funded', 'Mark funded')
   };
   const KINDS = {
     dispute:{ icon:'fa-scale-balanced', tone:'danger', title:() => t('attention_dispute', 'Disputes') },
     payment_failed:{ icon:'fa-circle-exclamation', tone:'danger', title:() => t('attention_payment_failed', 'Failed payments') },
     overdue:{ icon:'fa-file-invoice-dollar', tone:'danger', title:() => t('state_overdue', 'Overdue'), all:{ needs:'remind.all', label:() => t('remind_all', 'Remind all'), form:'remind', filters:{ direction:'in', types:'invoice', states:'overdue' } } },
+    financing_funded:{ icon:'fa-hand-holding-dollar', tone:'warn', title:() => t('attention_financing_funded', 'Loans that came through') },
+    financing_check:{ icon:'fa-hand-holding-dollar', tone:'warn', title:() => t('attention_financing_check', 'Loans to check') },
     bill_due:{ icon:'fa-file-lines', tone:'warn', title:() => t('attention_bill_due', 'Bills to pay') },
     ready_to_invoice:{ icon:'fa-calendar-day', tone:'warn', title:() => t('state_ready', 'Ready to invoice'), all:{ needs:'invoice.all', label:() => t('invoice_all', 'Invoice all'), form:'invoice_many', filters:{ direction:'in', types:'scheduled', states:'ready,overdue' } } },
     invoice_draft:{ icon:'fa-file-pen', tone:'warn', title:() => t('attention_invoice_draft', 'Drafts to send') },
@@ -32,7 +34,8 @@
     payments_setup:{ icon:'fa-credit-card', tone:'warn', title:() => t('attention_payments_setup', 'Online payments') }
   };
   // Where the setup of online payments stands, as the server says it.
-  const SETUP = { not_started:() => t('start_payments', 'Take payments online'), started:() => t('payments_unfinished', 'Setup not finished'), declined:() => t('payments_declined', 'Application declined') };
+  const SETUP = { not_started:() => t('start_payments', 'Take payments online'), started:() => t('payments_unfinished', 'Setup not finished'), declined:() => t('payments_declined', 'Application declined'),
+    bank_missing:() => t('bank_missing', 'Link your bank account'), bank_failed:() => t('bank_failed', 'Bank account not accepted'), bank_information:() => t('bank_information', 'Bank needs more information') };
   const ORDER = Object.keys(KINDS);
   const kindOf = (kind) => KINDS[kind] || { icon:'fa-circle-exclamation', tone:'warn', title:() => clean(kind).replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase()) };
 

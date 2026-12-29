@@ -12,7 +12,7 @@ const guide = await readFile(path.resolve(publicRoot, '..', 'docs/settings-layou
 
 const expectedSections = [
   'my_settings', 'notifications', 'company', 'money', 'calls', 'contacts', 'feedback', 'equipment',
-  'live_chat', 'comms', 'assistant', 'channels', 'people', 'payroll', 'reports', 'documents',
+  'comms', 'assistant', 'channels', 'people', 'payroll', 'reports', 'documents',
   'configuration', 'scheduling', 'project_scopes', 'storage', 'sms',
   'domains', 'app_flags', 'pricebook', 'proposals', 'forms', 'lead_import', 'billing', 'app_download', 'offline'
 ];
@@ -185,8 +185,6 @@ test('Money owns Payments, Accounts and Manage as canonical nested settings view
   assert.match(company, /data-money-bank-continue data-money-overlay-item="continue-target" disabled>Continue<\/button>/);
   assert.match(company, /data-money-instant-continue-sensor aria-hidden="true"/);
   assert.equal((company.match(/data-money-continue-focus-rail><\/span>/g) || []).length, 4, 'four focus rails should surround Instant Continue');
-  assert.match(company, /data-money-bank-manual-page hidden/);
-  assert.match(company, /data-money-bank-manual-form/);
   assert.match(company, /data-money-bank-workflow-cover hidden aria-hidden="true"/);
   assert.match(company, /\.money-bank-transition-loading\[hidden\],\.money-plaid-loading\[hidden\]\{display:none!important\}/);
   assert.match(company, /Loading Bank Account…/);
@@ -267,14 +265,14 @@ test('Money owns Payments, Accounts and Manage as canonical nested settings view
   assert.match(company, /manualSelector\.focus\(\{ preventScroll:true \}\)/);
   assert.match(company, /window\.confirm\('Are you sure you want to cancel linking this bank account\?'\)/);
   assert.match(company, /renderHostedMoneySettings\('accounts', \{ force:true \}\)/);
-  assert.match(company, /fm:money:manual-bank-account-requested/);
   assert.match(company, /\.money-bank-workflow-ready\.money-bank-mode-instant\{--money-workflow-hole-top:var\(--money-bank-continue-top\)/);
   assert.match(company, /\.money-bank-mode-instant \.money-bank-continue\{pointer-events:none\}/);
   assert.match(company, /\.money-bank-workflow-ready\.money-bank-mode-instant \.money-instant-continue-sensor\{display:block\}/);
   assert.match(company, /reclaimParentFocus\(continueButton\)/);
   assert.match(company, /rail\.addEventListener\('pointerenter', primeInstantContinue\)/);
-  assert.match(company, /manualPageOpen = true/);
-  assert.match(company, /fm:money:manual-bank-account-requested/);
+  // GP-768: bank numbers are typed only on Forward's page; choosing Manual opens its portal.
+  assert.match(company, /setMoneySettingsView\('manage'\);\s*\};\s*const cancelBankWorkflow/);
+  assert.doesNotMatch(company, /name="(routing_number|account_number)"|bank_account\.routing_number|data-mp-bank-account-number/);
   assert.match(company, /\.money-bank-workflow-cover-right\{top:var\(--money-workflow-hole-top\);left:calc\(var\(--money-workflow-hole-left\) \+ var\(--money-workflow-hole-width\)\);right:0;height:var\(--money-workflow-hole-height\)\}/);
   // GP-118: the old overlay positioning tool (Overlay Dev: drag/resize, opacity, click detector) is retired; dev
   // controls live in the dev console.

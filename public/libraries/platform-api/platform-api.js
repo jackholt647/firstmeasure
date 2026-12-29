@@ -3790,6 +3790,19 @@
     publicRevokeShare(portalUuid, shareId){
       return request(`/customer-portals/${enc(portalUuid)}/shares/${enc(shareId)}`, { method:'DELETE', credentials:'same-origin' });
     },
+    // The homeowner's financing (docs/architecture/financing.md): their loan came through, and being charged once it has.
+    publicFinancingStep(portalUuid, body = {}){
+      return request(`/customer-portals/${enc(portalUuid)}/financing`, { method:'POST', credentials:'same-origin', body });
+    },
+    publicFinancingMethodIntent(portalUuid, body = {}){
+      return request(`/customer-portals/${enc(portalUuid)}/financing/payment-method-intent`, { method:'POST', credentials:'same-origin', body });
+    },
+    publicFinancingAutopay(portalUuid, body = {}){
+      return request(`/customer-portals/${enc(portalUuid)}/financing/autopay`, { method:'PUT', credentials:'same-origin', body });
+    },
+    publicFinancingAutopayOff(portalUuid){
+      return request(`/customer-portals/${enc(portalUuid)}/financing/autopay`, { method:'DELETE', credentials:'same-origin' });
+    },
     publicTrack(portalUuid, event = {}){
       return request(`/customer-portals/${enc(portalUuid)}/events`, {
         method: 'POST',

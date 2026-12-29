@@ -29,6 +29,12 @@ const KIND_WORDS: Record<string, string> = { proposal: "proposal", estimate: "es
 const kindOf = (document: JsonObject) => KIND_WORDS[cleanText(document.document_type)] || cleanText(document.document_type).replace(/_/g, " ") || "document";
 const statusOf = (document: JsonObject) => cleanText(document.status).toLowerCase() || "draft";
 const titleOf = (document: JsonObject) => cleanText(document.title) || `This ${kindOf(document)}`;
+/** The document in a sentence, its kind said once: "This invoice", "Roof proposal", "Ellis Residence, an invoice,". */
+function calledOf(document: JsonObject) {
+  const kind = kindOf(document), title = cleanText(document.title);
+  if (!title || title.toLowerCase() === kind) return `This ${kind}`;
+  return title.toLowerCase().includes(kind) ? title : `${title}, ${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind}`;
+}
 /** Its total as the document prints it, when it has lines. */
 function totalOf(document: JsonObject) {
   const params = asObject(document.params), items = asArray(params.scope_items);
@@ -75,7 +81,7 @@ export async function documentRecord(ctx: PlatformAuthContext, documentId: strin
     facts: {
       ...(Object.keys(resolved).length ? pageFacts(resolved) : { text: "", widgets: [] }), type: cleanText(document.document_type), kind, status, locked, amendable: AMENDABLE.includes(status), draft: status === "draft",
       priced: !!total, total, lines: all.length, options: all.filter((line) => line.pick).length,
-      about: `${titleOf(document)} is ${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind}${total ? ` for ${total}` : ""}${STATUS_WORDS[status] ? `, ${STATUS_WORDS[status]}` : ""}.`
+      about: `${calledOf(document)}${total ? ` for ${total}` : ""} is ${STATUS_WORDS[status] || status.replace(/_/g, " ")}.`
     },
     context: `${facts}\n\nYou are beside this document: the person is looking at it, and can change its words and values on the page. Answer from what it says (document_read for its text and values, document_view to look at its pages) and keep answers short and plain. ${rules} To send it, run document_check silently, then show the send widget (agentic_flow_show "send"), where the person presses Send; show "preview" to go back to the document. Never say it was sent.`
   };

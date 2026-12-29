@@ -25,6 +25,7 @@ import { workCanvassing } from "./entries/work_canvassing.js";
 import { setAvailability } from "./entries/set_availability.js";
 import { payrollRun } from "./entries/payroll_run.js";
 import { getPaid } from "./entries/get_paid.js";
+import { getPaidAfterLoan } from "./entries/get_paid_after_loan.js";
 import { payBills } from "./entries/pay_bills.js";
 import { giveMoneyBack } from "./entries/give_money_back.js";
 import { moneyQuestions } from "./entries/money_questions.js";
@@ -65,6 +66,7 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   changeSomeonesPay,
   recordPaymentAlreadyMade,
   getPaid,
+  getPaidAfterLoan,
   payBills,
   giveMoneyBack,
   moneyQuestions,

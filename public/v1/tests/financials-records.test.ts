@@ -26,7 +26,7 @@ test("every type and state is there, and its state is worked out", () => {
   const states = new Set(everything.map((record) => `${record.type}.${record.state}`));
   const expected = {
     invoice: ["draft", "due", "partial", "overdue", "paid", "void"], scheduled: ["upcoming", "ready", "overdue"], payment: ["pending", "received", "cleared", "refunded", "part_refunded", "failed", "void"], refund: ["pending", "done", "failed"],
-    credit: ["open", "applied", "void"], payout: ["on_the_way", "arrived", "failed"], dispute: ["needs_response", "open", "won", "lost"], bill: ["open", "partial", "overdue", "paid", "void"], expense: ["planned", "paid", "void"], receipt: ["reading", "review", "applied", "void"]
+    credit: ["open", "applied", "void"], payout: ["on_the_way", "arrived", "failed"], dispute: ["needs_response", "open", "won", "lost"], bill: ["open", "partial", "overdue", "paid", "void"], expense: ["planned", "paid", "void"], receipt: ["reading", "review", "applied", "void"], financing: ["submitted"]
   };
   assert.deepEqual([...states].sort(), Object.entries(expected).flatMap(([type, words]) => words.map((word) => `${type}.${word}`)).sort());
   assert.ok(!everything.some((record) => record.id === "scheduled:ob_replaced"), "an amount of a schedule that was replaced");
@@ -239,4 +239,26 @@ test("a write to money tells open pages once, whoever made it", async () => {
   await storage.flushChangeEvents();
   const { events } = await pollRealtimeEvents(org, "fin_owner", next);
   assert.deepEqual(events.map((event) => [event.topic, event.payload]), [["published.financials", { ids: ["fin_maple"] }]]);
+});
+
+test("a customer's loan is a row with no amount, in no total, and opens to its steps and what is still owed", async () => {
+  const loan = found("financing:financing_maple"), wide = await list({ project_id: "fin_maple", direction: "in" }), alone = await list({ types: ["financing"] });
+  assert.deepEqual([loan.title, loan.amount_cents, loan.open_cents, loan.date, loan.party?.name, loan.method], ["Personal loan", null, 0, "2026-07-09", "Dana Whitfield", ""]);
+  assert.deepEqual(loan.can, ["funded", "close"]);
+  assert.deepEqual([alone.count, alone.totals.open_cents], [1, 0]);
+  assert.equal(wide.totals.open_cents, (await list({ project_id: "fin_maple", direction: "in", types: RECORD_TYPES.filter((type) => type !== "financing") })).totals.open_cents);
+  const history = [["2026-07-08T15:00:00.000Z", "opened", "homeowner"], ["2026-07-09T15:00:00.000Z", "applied", "lender"], ["2026-07-10T15:00:00.000Z", "funded", "company", "fin_owner"], ["2026-07-11T15:00:00.000Z", "closed", "company", "fin_owner"], ["2026-07-12T15:00:00.000Z", "reopened", "company", "fin_owner"]].map(([at, step, by, user_id]) => ({ at, step, by, user_id }));
+  const say = (data: Record<string, unknown>) => storage.upsertDocument(org, "financing_applications", { id: "financing_maple", data });
+  await say({ state: "funded", funded_at: "2026-07-10T15:00:00.000Z", funded_by: "company", history });
+  try {
+    const { record, financing, history: steps, links, allocations } = await reads.readRecordDetail(money.owner, "financing:financing_maple", { today });
+    assert.deepEqual([record.can, record.next_id], [["send", "close"], "invoice:inv_1002"]);
+    assert.deepEqual([financing?.product, financing?.provider, financing?.funded_by, financing?.name, financing?.at], ["Personal loan", "Upstart", "company", "Riley Chen", { opened: "2026-07-08", submitted: "2026-07-09", funded: "2026-07-10", paid: "" }]);
+    assert.equal(financing?.owed_cents, 1_210_000, "what is open on both invoices, and what nobody invoiced");
+    assert.deepEqual(steps.map((step) => [step.kind, step.by]), [["loan_opened", "Dana Whitfield"], ["loan_applied", "Upstart"], ["loan_funded", "Riley Chen"], ["loan_closed", "Riley Chen"], ["reopened", "Riley Chen"]]);
+    assert.deepEqual(links.map((link) => link.id), ["invoice:inv_1002"]);
+    assert.deepEqual(allocations.map((entry) => entry.record_id), ["payment:pay_received"], "what came in since");
+    assert.deepEqual(((await reads.readSummary(money.owner, { today, project_id: "fin_maple" })) as { financing?: unknown }).financing, [{ id: "financing:financing_maple", title: "Personal loan", state: "funded", date: "2026-07-10" }]);
+  } finally { await say({ state: "applied", funded_at: "", funded_by: "", history: [] }); }
+  assert.equal("financing" in await reads.readSummary(money.owner, { today, project_id: "fin_cedar" }), false, "a project without one says nothing");
 });

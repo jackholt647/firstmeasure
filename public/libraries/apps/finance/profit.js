@@ -54,10 +54,13 @@
     const less = (text, cents) => (num(cents) < 0 ? `\u2212${text}` : text);
     const word = (cents, currency, short = false) => (known(cents) ? less((short ? moneyShort : money)(Math.abs(num(cents)), currency), cents) : t('not_known', 'Not known'));
 
+    /** Where the customer's loan stands: what may pay for it, so it is beside what is owed and in none of the figures. */
+    const loanRows = () => arr(summary().financing).map((loan) => { const record = { ...loan, type:'financing' }; return `<li data-key="${esc(loan.id)}"><button type="button" class="fmf-profit-row fmf-loan-row" data-loan="${esc(loan.id)}">${ui.icon(core.TYPES.financing.icon)}<span>${esc(core.recordTitle(record))}</span><span class="fmf-loan-state"${tip(loan.date ? dateNear(loan.date) : '')}>${core.stateMark(record)}</span></button></li>`; }).join('');
+
     /** The contract as one bar: what came in, what is owed, what is still to invoice. */
     function contractPart(now, currency){
       const contract = num(now.contract_cents), late = num(now.overdue_cents), owed = num(now.owed_cents);
-      if (!contract && !num(now.invoiced_cents) && !num(now.collected_cents)) return `<div class="fmf-profit-row" data-key="none"><span>${esc(t('contract', 'Contract'))}</span><b>${esc(t('none_yet', 'None yet'))}</b></div>`;
+      if (!contract && !num(now.invoiced_cents) && !num(now.collected_cents)) return `<div class="fmf-profit-row" data-key="none"><span>${esc(t('contract', 'Contract'))}</span><b>${esc(t('none_yet', 'None yet'))}</b></div>${loanRows() ? `<ul class="fmf-profit-list" data-key="loans">${loanRows()}</ul>` : ''}`;
       const pieces = [
         ['ok', num(now.collected_cents), t('collected', 'Collected')], ['danger', late, t('state_overdue', 'Overdue')], ['info', owed - late, t('owed', 'Owed')], ['rest', num(now.to_invoice_cents), t('to_invoice', 'To invoice')], ['held', num(now.retained_cents), t('retained', 'Retained')]
       ].filter(([, cents]) => cents > 0);
@@ -66,6 +69,7 @@
         ${pieces.length ? `<div class="fmf-stack" aria-hidden="true">${pieces.map(([tone, cents, label]) => `<i class="fmf-key ${tone}" data-key="${tone}" style="flex-grow:${cents}"${tip(tone === 'info' && late ? t('owed_not_late', 'Owed, not late') : `${label} ${money(cents, currency)}`)}></i>`).join('')}</div>` : ''}
         <ul class="fmf-profit-list">${row('ok', 'collected', now.collected_cents)}
           ${row(late ? 'danger' : 'info', 'owed', now.owed_cents, late ? `<em class="fms-neg">${esc(late === owed ? t('state_overdue', 'Overdue') : t('overdue_amount', '{amount} overdue', { amount:moneyShort(late, currency) }))}</em>` : '')}
+          ${loanRows()}
           ${row('rest', 'to_invoice', now.to_invoice_cents)}
           ${num(now.credited_cents) ? row('none', 'credited', now.credited_cents) : ''}
           ${num(now.retained_cents) ? `<li data-key="held" class="fmf-with-act"><button type="button" class="fmf-profit-row" data-behind="retained"><i class="fmf-key held" aria-hidden="true"></i><span>${esc(t('retained', 'Retained'))}</span><b class="fms-num">${esc(word(now.retained_cents, currency))}</b></button>${ctx.can('retainage.release') ? ui.button({ label:t('release', 'Release'), attrs:'data-release', tooltip:t('release_tip', 'Make an invoice for it') }) : ''}</li>` : ''}</ul>`;
@@ -151,6 +155,8 @@
       const act = at.closest('[data-next-act]');
       if (act) { const record = nextRecord(); if (record) void ctx.act(act.dataset.nextAct, record, act, data.get(nextName())); return; }
       if (at.closest('[data-next]')) { ctx.openRecord(nextId(), { record:nextRecord() }); return; }
+      const loan = at.closest('[data-loan]');
+      if (loan) { ctx.openRecord(loan.dataset.loan); return; }
       const letGo = at.closest('[data-release]');
       if (letGo) { void release(letGo); return; }
       const cost = at.closest('[data-cost]'), behind = at.closest('[data-behind]'), first = at.closest('[data-start-with]');

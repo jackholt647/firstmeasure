@@ -13,11 +13,14 @@ import {
 } from "../platform/webhook_inbox.js";
 import { requeueWebhookInboxEvent } from "../messaging/communications_storage.js";
 import { findOrganizationByForwardIds, getMerchantConfigForOps, maybeNotifyMerchantApproved, upsertMerchantConfig } from "./merchant_config.js";
+import { processingIsOn } from "./boarding_sync.js";
+import { syncPayoutBank } from "./payout_bank.js";
 import { findCheckoutByPaymentId, finishCheckoutFromProvider, PAYMENT_CHECKOUT_COLLECTION } from "./intake.js";
 import { refundInFlight } from "./provider_refunds.js";
-import { createForwardBoardingAdapter, forwardConfigured } from "./providers/forward.js";
+import { createForwardAdapter, createForwardBoardingAdapter, forwardConfigured } from "./providers/forward.js";
 import {
   PROVIDER_WEBHOOK_CTX,
+  readPayoutMembers,
   upsertPayoutFromEvent
 } from "./payouts.js";
 import { upsertDisputeFromEvent } from "./disputes.js";
@@ -217,9 +220,12 @@ async function handleAccountEvent(orgId: string, eventType: string, event: JsonO
     : data[name] !== undefined ? data[name] === true : undefined;
   const processing = flag("processing_enabled", "v2.account.processing_enabled", "v2.account.processing_disabled");
   const payouts = flag("payouts_enabled", "v2.account.payouts_enabled", "v2.account.payouts_disabled");
+  const real = !!accountId && cleanText(event.provider || data.provider) !== "mock" && forwardConfigured();
+  // "On" is taken from Forward's word only once a payment can be opened (processingIsOn), below.
+  const known = (await getMerchantConfigForOps(orgId))?.forward.processing_enabled === true, asked = real && !known;
   const patch: JsonObject = {
     ...(accountId ? { account_id: accountId } : {}),
-    ...(processing !== undefined ? { processing_enabled: processing } : {}),
+    ...(processing === false || (processing && !asked) ? { processing_enabled: processing } : {}),
     ...(payouts !== undefined ? { payouts_enabled: payouts } : {}),
     ...(cleanText(data.status) ? { account_status: cleanText(data.status).toUpperCase() } : {}),
     ...(cleanText(data.mid) ? { gateway_mid: cleanText(data.mid) } : {}),
@@ -231,12 +237,12 @@ async function handleAccountEvent(orgId: string, eventType: string, event: JsonO
   };
   await upsertMerchantConfig(orgId, { forward: patch }, { skipFlag: true });
   // Webhook bodies can be partial; the account itself is authoritative.
-  if (accountId && cleanText(event.provider || data.provider) !== "mock" && forwardConfigured()) {
+  if (real) {
     const account = await createForwardBoardingAdapter({ accountId }).getAccount(accountId).catch(() => null);
     if (account) {
       await upsertMerchantConfig(orgId, {
         forward: {
-          processing_enabled: account.processing_enabled,
+          processing_enabled: await processingIsOn(account, known && processing !== false),
           payouts_enabled: account.payouts_enabled,
           ...(account.status ? { account_status: account.status } : {}),
           ...(account.gateway_mid ? { gateway_mid: account.gateway_mid } : {})
@@ -244,7 +250,10 @@ async function handleAccountEvent(orgId: string, eventType: string, event: JsonO
       }, { skipFlag: true });
     }
   }
-  if (accountId) await maybeNotifyMerchantApproved(orgId).catch(() => null);
+  if (accountId) {
+    await syncPayoutBank(orgId).catch(() => false);
+    await maybeNotifyMerchantApproved(orgId).catch(() => null);
+  }
 }
 
 function documentData(doc: unknown) {
@@ -469,7 +478,16 @@ async function handlePaymentEvent(orgId: string, eventType: string, event: JsonO
 }
 
 async function handlePayoutEvent(orgId: string, eventType: string, event: JsonObject) {
-  await upsertPayoutFromEvent(orgId, eventType, event);
+  const data = asObject(event.data);
+  if (data.payment_ids !== undefined || cleanText(event.provider || data.provider) === "mock" || !forwardConfigured()) {
+    await upsertPayoutFromEvent(orgId, eventType, event);
+    return;
+  }
+  // Forward names no payments in a payout: its ledger lines do. Unread, the payout is recorded without them and the
+  // comparison task (provider_reconcile.ts) reads them later.
+  const accountId = cleanText((await getMerchantConfigForOps(orgId))?.forward.account_id);
+  const members = accountId ? await readPayoutMembers(createForwardAdapter({ accountId }), cleanText(data.id)).catch(() => null) : null;
+  await upsertPayoutFromEvent(orgId, eventType, members ? { ...event, data: { ...data, ...members } } : event);
 }
 
 async function handleDisputeEvent(orgId: string, eventType: string, event: JsonObject) {
@@ -485,7 +503,9 @@ export async function dispatchForwardEvent(orgId: string, eventType: string, eve
   }
   if (eventType.startsWith("v2.payout.")) return handlePayoutEvent(orgId, eventType, event);
   if (eventType.startsWith("v2.dispute.")) return handleDisputeEvent(orgId, eventType, event);
-  // Unknown v2.* families (bank_account, payee, ...) are persisted only.
+  // The event says something changed; what the account pays out to is read from Forward.
+  if (eventType.startsWith("v2.bank_account.")) { await syncPayoutBank(orgId); return; }
+  // Unknown v2.* families (payee, ...) are persisted only.
 }
 
 /**

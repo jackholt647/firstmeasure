@@ -16,8 +16,14 @@ An organization is ready only when all of these hold:
   processing (`money.merchant_processing`) is on.
 - Its merchant account runs on Forward, the Forward keys are configured
   (private and public), and the account id is known.
-- The application is `APPROVED` and Forward has `processing_enabled` on the
-  account.
+- The application is `APPROVED` and Forward really charges for the account.
+  Its `processing_enabled` flag is not enough: a newly approved sandbox
+  account said true while every payment was refused with "Account Payment
+  Processing is Disabled" (2026-12-29; it did not in October). So when the
+  flag first comes on, `processingIsOn` (`payments/boarding_sync.ts`) opens
+  one payment nobody pays, and records processing as off while Forward
+  refuses; a checkout refused that way records the same. It is asked again on
+  each read (at most once a minute) until it works.
 
 `requirePaymentsReady(orgId, { rail })` refuses with `payments_not_ready` (409)
 and a reason the person can act on, and hands back the provider to charge
@@ -88,6 +94,12 @@ at once, so the page says "approved, you can take payments now" when Forward
 says so and "under review" otherwise, checking again for about a minute.
 Settings › Money refreshes on `fm:payments-setup-updated`.
 
+Forward's hosted form asks for the payout bank as its last step, after submitting ("Link Your Bank Account", then a
+document when it wants one, with a Skip). The setup window stays open for it; see "The payout bank account".
+
+A *new* application in this window is refused outside the sandbox (`hosted_signup_sandbox_only` in `payments/api.ts`);
+opening that is a go-live decision. An organization that has an application can always open it.
+
 Once the application is approved and Forward has processing on, everyone who
 can manage company settings gets one notification ("Payments are on", unread
 in the bell; `maybeNotifyMerchantApproved`, stamped `approval_notified_at`).
@@ -109,6 +121,43 @@ submitted, or Forward needs information), `waiting` (submitted, or approved with
 The agentic proposal flow uses it before sending (the `payments` sub-workflow, `payments/agent-setup.ts`, flows.md
 "Sub-workflows"): setting up runs `startPaymentsSetup` as the person and shows the partner's hosted application full
 width in the workspace; nothing is ever marked paid or ready by the agent.
+
+## The payout bank account
+
+A company can be approved and charging with no bank linked: its payouts then wait at Forward (`staged`). Forward's
+`payouts_enabled` is on all the same, so it never means a bank is linked. `payments/payout_bank.ts` reads the account's
+payout bank and the bank accounts of its business (Forward's list ignores the account header and names every merchant's
+banks, so rows are matched on `business_id`) and records `forward.payout_bank`:
+
+| State | Means | Who acts |
+|---|---|---|
+| `none` | No bank linked | The company |
+| `information` | Forward wants a document or an answer | The company |
+| `failed` | Forward did not accept it | The company |
+| `checking` | Added, Forward is validating it | Nobody |
+| `linked` | Payouts go there | Nobody |
+
+It is read with the application, on `v2.bank_account.*` and account events, on the bank-accounts route and by the
+comparison task. While the company has to act, Needs attention lists `payments_setup` with reason `bank_missing`,
+`bank_information` or `bank_failed`, the money onboarding entry says the same, and the one button opens the payment setup
+window on **Forward's own bank page**. Bank numbers are never typed into a FirstMate screen, and the server drops them
+from an application an older page sends (`withoutBankNumbers`). Forward's `POST /accounts/{id}/bank_account` takes raw
+numbers from us, so it is not used.
+
+The bank page is `https://<application host>/<application id>/submit-success/setup` (`payoutBankLink`): the bank step of
+the hosted application, open afterwards without signing in. It worked in the sandbox on 2026-12-29, but Forward does not
+document the address, so ask them to confirm it before production. Without one, the button opens Settings › Money ›
+Accounts, Forward's portal. An organization charging through a shared sandbox account is never asked for a bank.
+
+## What a customer is asked for
+
+What is still owed, from the ledger, never from the figures a document was saved with. `documentPaymentTarget`
+(`documents/account.ts`) reads what is behind a document: an invoice's own balance, or the amount a signed contract
+takes at signing. A check, a card taken in the office or an invoice's payment counts, so the portal stops asking and
+the document's checkout refuses (`document_nothing_due`) or takes only the rest. The portal asks for an amount once:
+on its invoice when it was invoiced, otherwise on the contract (`payment_due`, and the rows of the Payments tab,
+which come from it). An amount that came due with no invoice is listed with nothing to press. The financing card's
+Pay now adds up the same rows. Run `tests/customer-portal-owed.test.ts` for changes here.
 
 ## Forward's merchant portal, in the organization's colour
 
@@ -206,6 +255,45 @@ and (for documents) document output; paying another with it is refused.
 
 `providers/forward.ts` retries 429/5xx and network errors with the same
 idempotency key (backoff), and never retries a write without a key.
+
+## Autopay
+
+One `payment_autopay` record a project (`payments/autopay.ts`), charged by the worker's hourly pass as obligations fall due.
+It is normally set up by staff with the customer's authorization. A homeowner may make their own while waiting for a
+[financing](financing.md) loan: `waits_for` names the loan and the days to wait after it is funded, and `limit_cents` is the
+most it may take in all (`charged_cents` so far). Staff can pause or remove that one, never change its method, limit or
+wording. The pass claims an obligation on the record (checked by revision) before it charges, so a cancellation or a second
+pass running at the same time wins or loses cleanly, and it never charges an obligation whose bank payment is still clearing.
+Run `tests/payments-autopay.test.ts` and `tests/financing-autopay.test.ts` for changes here.
+
+### Apple Pay and Google Pay
+
+Built and switched off. The customer portal, a document's pay form and partner invoices show Forward's own wallet
+buttons above the card form when the checkout the server prepared names them (`checkoutWallets` in `payments/intake.ts`:
+card checkouts a customer pays, never one on a staff or crew screen, where the wallet would be the employee's). A wallet
+pays the same checkout with the same kind of token as a typed card, is never saved, and is offered only on the domains
+it is registered for and on a device that has it. A company turns them on itself: "Digital wallets" in Settings, Money,
+Payments is off until it does.
+
+| Setting (web servers) | Value |
+|---|---|
+| `FORWARD_APPLE_PAY_DOMAINS` | Comma-separated hosts registered with Forward for Apple Pay |
+| `FORWARD_GOOGLE_PAY_MERCHANT_ID` | The id from Google's Pay & Wallet Console |
+| `FORWARD_GOOGLE_PAY_DOMAINS` | Comma-separated hosts Google approved |
+
+To switch **Apple Pay** on: ask Forward's representative for the domain association file and to register each host
+(`app.1m8.ai`, `dev.1m8.ai` for the sandbox; up to 99, including a customer's own domain if a payment page is ever served
+there). Save it, exactly as given, as `public/.well-known/apple-developer-merchantid-domain-association`: nginx already
+serves that folder (without the file the address redirects to the portal). When it answers 200 on a host and Forward has
+verified the host, add the host to the setting. If Forward's sandbox and live files differ, the file can no longer be one
+committed file for both; serve it per environment then. Forward holds Apple's certificates; no Apple account is needed.
+
+To switch **Google Pay** on: in the Google Pay & Wallet Console, finish the business profile, add the website with
+integration type Gateway, send the five screenshots it asks for (dev with Google's test environment serves for those) and
+wait for approval, about a day. Then set the merchant id and the approved hosts.
+
+Run `tests/payment-intake-wallets-browser.test.mjs` (with `CHROME_PATH`) and `tests/payments-wallets.test.ts` for changes
+here.
 
 ## Refunds and voids
 
@@ -436,6 +524,14 @@ portal come back only as file ids, so they cannot be shown here.
   (`POST …/disputes/:id/evidence`: PDF, images, Word or text, 10 MB each, 20
   in all), stored in the `dispute_evidence` media slot, readable only by people
   who manage company settings, and served only as downloads.
+- **Nothing a company submits reaches the bank by itself.** Submitting emails
+  FirstMate's staff (`payments/dispute_filing.ts`): every active platform
+  administrator, or only `PAYMENTS_STAFF_EMAILS` when the server sets it. The
+  email names the company, the amount, Forward's dispute number and the date,
+  not the answer. Still not filed three days before the bank's date, they are
+  emailed once more. An email that could not be sent is sent by the next
+  comparison run. The person who submitted is notified when it is filed and
+  when it is sent back. The simulator's disputes tell nobody.
 - FirstMate staff (platform administrators) see every company's submitted
   responses under **Dispute answers to file** in Financials' settings, which
   nobody else is shown (`GET /staff/dispute-responses`), file each one in Forward's portal, then
@@ -513,6 +609,43 @@ makes it due again and never applies it twice.
 re-read the account from Forward and keep `processing_enabled`,
 `payouts_enabled`, account status and gateway MID current.
 
+## Notices that never came
+
+Forward sends a webhook again for about a day and switches an endpoint off after five days of failures. So the platform
+worker compares (`payments/provider_reconcile.ts`, task `payments-provider-reconcile`, hourly; each merchant account every
+six hours): payments, refunds, reversals and payouts from Forward's lists, bank payments still pending with us, and the
+application, account, payout bank and disputes.
+
+- A difference is not written there. It is queued as the event Forward would have sent (`queueForwardEvent`), so the
+  webhook handlers write it, one at a time with real webhooks, and each still checks what is recorded. The message id is
+  made from what differs (`reconcile:<id>:<type>`), so one difference is sent once.
+- The first run looks back 45 days; later ones from three days before the last good run. A charge under ten minutes old
+  is left alone. A run that failed changes nothing about where the next one starts. Its state is
+  `payment_provider_sync/forward`.
+- On a shared account a payment goes to the organization it names; payouts and what names nobody go to the owner.
+- A payout event names no payments. They, and their fees, are read from Forward's ledger
+  (`GET /transactions?payout_id=`, `readPayoutMembers`). A payout is recorded net of its fees, an older notice never
+  replaces a newer one, `staged` is still on its way, and a payout the bank returns reopens the payments it had cleared.
+- `PAYMENT_RECONCILE_DISABLED=1` on the worker switches it off. It reads every merchant config each hour ([the
+  optimization backlog](../optimization-backlog.md#comparing-payments-with-forward-reads-every-merchant-config)).
+
+## Scheduled autopay
+
+`payments-autopay` runs hourly on the platform worker and charges what is due. It needs Forward's keys there: dev's
+worker has them (checked 2026-12-29); production needs them on every role that charges.
+
+## What Forward's sandbox can and cannot do
+
+Walked on 2026-12-29 with new companies on dev: setup window, hosted form, instant approval, bank linked, document added,
+back to our finishing page. The first payment ($123.45 by card, typed into Forward's element) was made by a company on
+the shared account, because Forward still refused the new ones an hour after approval.
+
+- A new account does not charge at first although it says it can (see the gate above); older accounts do.
+- A linked bank stays `PENDING_VALIDATION`, so `linked` is never reached and payouts stay `staged`: a completed or
+  returned payout is only seen on the simulator and in tests.
+- No dispute can be made, and nothing answers one by API.
+- Wallets need Forward's domain registration and Google's merchant id first.
+
 ## Tests
 
 `npm run test:payments` (includes `tests/payments-forward-checkout.test.ts`,
@@ -522,12 +655,9 @@ which drives the real Forward adapter against a fake Forward API, and with
 
 ## Not built
 
-- Apple Pay and Google Pay buttons (the Payment Element supports them; needs a
-  merchant id and domain verification).
-- Pulling Forward's transaction list for reconciliation (payouts come from
-  webhooks today; disputes are also pulled, see Disputes).
-- A notification to FirstMate staff when a company submits a dispute response
-  (staff check the FirstMate filing list).
+- Open with Forward: that the bank page's address is meant to last; when a
+  new account starts to charge and which event says so; an API for dispute
+  answers; the Apple Pay domain file (see "Apple Pay and Google Pay").
 - The FirstMate filing list reads every organization's disputes ([the
   optimization backlog](../optimization-backlog.md#dispute-filing-queue-scans-organizations)).
 - Routing a payment-side webhook reads every organization's merchant config

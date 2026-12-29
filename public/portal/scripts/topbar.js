@@ -2029,6 +2029,14 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return true;
   }
 
+  // One record of Financials' Money in (payments/dispute_filing.ts).
+  function openMoneyRecordNotification(item){
+    const record = String(item?.frontend_action?.record || '');
+    if (item?.frontend_action?.kind !== 'open_money_record' || !record || !window.Portal?.navigation?.navigate) return false;
+    window.Portal.navigation.navigate({tab:'financials',financeView:'in',financeRecord:record}, {source:'notification-money-record'});
+    return true;
+  }
+
   // A crew notification about the person's own time (workforce/crew_notifications.ts): opens the portal tab it names,
   // only the crew tabs it may name.
   const NOTIFICATION_TABS = new Set(['crew_timesheets', 'crew_overview', 'crew_schedule']);
@@ -2042,7 +2050,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   async function openNotificationItem(item){
     if (!item) return;
     window.PlatformNotifications?.markSeen(orgId(), item.id, notificationLoadOptions({ reload:true })).catch(() => null);
-    if (openPortalTabNotification(item) || openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
+    if (openPortalTabNotification(item) || openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openMoneyRecordNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
       closeNotificationMenus();
     } else if (notificationOpensProject(item) || (!item.frontend_action?.kind && (item.context?.project_id || item.data?.project_id))) {
       await openNotificationProject(item);

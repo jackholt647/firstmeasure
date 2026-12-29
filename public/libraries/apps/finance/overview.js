@@ -62,7 +62,7 @@
 
     /** The one or two things that start it: an invoice, and taking payments online or a first receipt. */
     function startHtml(){
-      const setup = arr(data.get(waits)?.items).some((item) => item.kind === 'payments_setup') && ctx.can('settings');
+      const setup = arr(data.get(waits)?.items).some((item) => item.kind === 'payments_setup' && !clean(item.reason).startsWith('bank_')) && ctx.can('settings');
       const one = (id, icon, label) => `<button type="button" class="fmf-start-one" data-start-with="${id}">${ui.mark(icon)}<b>${esc(label)}</b><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`;
       const list = [ctx.can('new.invoice') ? one('invoice', 'fa-file-invoice-dollar', t('start_invoice', 'Send an invoice')) : '', setup ? one('payments_setup', 'fa-credit-card', t('start_payments', 'Take payments online')) : ctx.can('new.receipt') ? one('receipt', 'fa-receipt', t('start_receipt', 'Add a receipt')) : ''].join('');
       return list || ui.state({ icon:'fa-chart-line', title:t('no_money_yet', 'No money yet') });

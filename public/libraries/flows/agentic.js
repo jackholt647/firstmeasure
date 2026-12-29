@@ -993,6 +993,8 @@
     function show(id, render = null, { reveal = false } = {}){
       id = text(id);
       if (state.closed) return false;
+      // An editor's workspace is one widget: whatever else the flow names (a conversation from before may), it is that one.
+      if (options.paneFirst === true && options.tabs?.length === 1 && id !== options.tabs[0] && refOf(id)?.source === 'host' && !hostOf(refOf(id))) id = options.tabs[0];
       const ref = refOf(id);
       if (!ref) { if (state.flow) console.warn('[agentic-flow] not a widget of this flow:', id); return false; }
       // A widget that lives in the conversation (GP-364) is never opened on the other side.

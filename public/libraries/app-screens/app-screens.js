@@ -26,7 +26,7 @@
 
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const REV = '20261229-gp750g';
+  const REV = '20261229-gp750h';
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];

@@ -340,9 +340,38 @@ export async function applyInvoiceOnSend(orgId: string, document: JsonObject, ct
  * the receivables the payment is applied to; `hold` keeps a payment for
  * receivables that signing has not minted yet.
  */
-export async function documentPaymentTarget(orgId: string, documentId: string): Promise<{ amount_cents: number | null; obligation_ids: string[]; hold?: boolean } | null> {
+export type DocumentPaymentTarget = { amount_cents: number | null; obligation_ids: string[]; hold?: boolean; open_cents?: number };
+
+/**
+ * The same for a document that does not read the project's account: an invoice written from the Financials app, or a
+ * signed contract whose payments were made from its schedule. What was paid any other way (a check, a card in the
+ * office, another document) counts, so nobody is asked or charged twice. `open_cents` is the most a contract may still
+ * take; the document prices its payment itself. Null when nothing recorded is behind the document.
+ */
+async function recordedPaymentTarget(orgId: string, document: JsonObject): Promise<DocumentPaymentTarget | null> {
+  const documentId = cleanText(document.id);
+  const invoiceId = cleanText(asObject(document.metadata).source_invoice_id);
+  if (invoiceId) {
+    const invoice = await (await import("../payments/invoices.js")).readInvoice(orgId, invoiceId).catch(() => null);
+    if (!invoice) return null;
+    const open = asArray(invoice.obligations).map(asObject).filter((item) => !["paid", "void"].includes(cleanText(item.status)));
+    return { amount_cents: invoice.render_paid_in_full === true ? 0 : cents(invoice.balance_due_cents), obligation_ids: open.map((item) => cleanText(item.id)) };
+  }
+  const payments = await import("../payments/storage.js");
+  const own = (await payments.listProjectObligations(orgId, cleanText(document.project_id), { skipFlag: true }).catch(() => [] as JsonObject[]))
+    .filter((item) => cleanText(item.direction || "inbound") !== "outbound" && cleanText(item.status) !== "void" && cents(item.amount_cents) > 0
+      && cleanText(asObject(item.source).type) === "document" && cleanText(asObject(item.source).id) === documentId)
+    .sort((left, right) => Number(left.sequence || 0) - Number(right.sequence || 0));
+  // The amount its Pay button is for: the one due at signing, else the deposit, else the first (documentPaymentDue).
+  const asked = own.find((item) => cleanText(item.due_rule) === "on_signature") || own.find((item) => cleanText(item.kind) === "deposit") || own[0];
+  if (!asked) return null;
+  const allocated = cents(asked.allocated_cents);
+  return { amount_cents: null, obligation_ids: [cleanText(asked.id)], ...(allocated > 0 ? { open_cents: Math.max(0, cents(asked.amount_cents) - allocated) } : {}) };
+}
+
+export async function documentPaymentTarget(orgId: string, documentId: string): Promise<DocumentPaymentTarget | null> {
   const document = await readDocumentInstance(orgId, documentId);
-  if (!usesAccount(document)) return null;
+  if (!usesAccount(document)) return recordedPaymentTarget(orgId, document);
   const type = cleanText(document.document_type);
   const params = asObject(document.params);
   const projectId = cleanText(document.project_id);

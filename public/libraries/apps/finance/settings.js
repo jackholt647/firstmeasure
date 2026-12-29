@@ -21,9 +21,13 @@
   core.defineResource('set_online', async ({ orgId }) => {
     const [config, readiness, plans] = await Promise.all([pay().merchantConfig.get(orgId), pay().intake.readiness(orgId), pay().merchantBoarding.plans(orgId).catch(() => null)]);
     const forward = obj(obj(config.merchant_config).forward);
-    return { status:clean(forward.boarding_status).toUpperCase(), started:!!clean(forward.application_id || forward.account_id), portal:forward.merchant_portal_hidden !== true, shown:obj(forward.display), ready:obj(obj(readiness).readiness).ready === true, payouts:obj(obj(readiness).readiness).payouts_enabled !== false,
+    return { status:clean(forward.boarding_status).toUpperCase(), started:!!clean(forward.application_id || forward.account_id), portal:forward.merchant_portal_hidden !== true, shown:obj(forward.display), bank:obj(forward.payout_bank), ready:obj(obj(readiness).readiness).ready === true, payouts:obj(obj(readiness).readiness).payouts_enabled !== false,
       fees:obj(obj(arr(obj(plans).processing_plans).find((plan) => clean(plan.id) === clean(forward.processing_plan_id))?.raw).fees) };
   });
+  const PLACES = ['portal', 'documents', 'email'];
+  /** A place needs its own app (platform/capability_defs.ts `requires`): without it the switch would not stay on, so it is not drawn. */
+  const placeable = (place) => core.turnedOn(place === 'portal' ? 'platform.customer_portal' : 'platform.documents');
+  core.defineResource('set_financing', async ({ orgId }) => { const { effective_by_key:on } = obj(await window.PlatformAPI.capabilities.load(orgId)); return Object.fromEntries(PLACES.map((place) => [place, obj(on)[`financing.${place}`] === true])); });
   async function quickbooks(orgId, path = '', method = 'GET'){
     const token = document.cookie.match(/(?:^|;\s*)[A-Za-z0-9_-]+_csrf=([^;]*)/)?.[1] || '';
     const response = await fetch(`/v1/integrations/organizations/${encodeURIComponent(orgId)}/quickbooks${path}`, { method, credentials:'same-origin', headers:{ Accept:'application/json', ...(method === 'GET' ? {} : { 'X-CSRF-Token':decodeURIComponent(token) }) } });
@@ -56,7 +60,7 @@
   function mount(host, ctx){
     const data = ctx.data, orgId = ctx.orgId, project = clean(ctx.scope.project_id), branch = clean(ctx.scope.branch_id || window.__APP?.userBranchId);
     const companyName = core.queryName('set_company', { branch_id:branch });
-    const names = { company:companyName, reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', filing:'set_filing', retainage:core.queryName('set_retainage', { project_id:project }) };
+    const names = { company:companyName, reminders:'set_reminders', online:'set_online', quickbooks:'set_quickbooks', financing:'set_financing', filing:'set_filing', retainage:core.queryName('set_retainage', { project_id:project }) };
     let dead = false, removed = null, undoTimer = 0;
     const read = (source) => data.get(names[source]);
 
@@ -86,7 +90,14 @@
         if ('project' in changes) await pay().request(orgPath(orgId, `/projects/${encodeURIComponent(project)}/retainage`), { method:'PUT', body:{ retainage_percent:changes.project } }).then((answer) => data.put(names.retainage, () => answer));
         if ('percent' in changes) await company({ retainage:{ percent:changes.percent } });
       },
-      categories:(changes) => company({ categories:changes.list }), invoices:(changes) => company({ invoices:changes }), receipts:(changes) => company({ receipts:changes }), record:(changes) => company({ record_payment:{ required:changes } })
+      categories:(changes) => company({ categories:changes.list }), invoices:(changes) => company({ invoices:changes }), receipts:(changes) => company({ receipts:changes }),
+      // The same switches as the Apps page: what else reads them is told.
+      financing:async (changes) => {
+        const { value:answer } = await core.operate('financing.settings.save', orgId, changes);
+        data.put(names.financing, () => obj(answer.settings));
+        await (window.Portal?.capabilities || window.PlatformAPI.capabilities).load(...(window.Portal?.capabilities ? [] : [orgId]), { refresh:true });
+      },
+      record:(changes) => company({ record_payment:{ required:changes } })
     };
     const company = (changes) => api().saveSettings(orgId, changes, { branch_id:branch }).then((answer) => data.put(names.company, () => answer.settings));
     function flush(section){
@@ -140,9 +151,11 @@
         const { card, bank } = now.fees, plus = (cents) => (num(cents) ? ` + ${money(cents)}` : '');
         const cardFee = !card ? '' : card.interchange_pass_through === true ? t('fee_interchange', 'Card network cost + {fee}', { fee:`${percentOf(card.markup_bps)}${plus(card.auth_fee_cents)}` }) : card.rate_bps !== undefined ? `${percentOf(card.rate_bps)}${plus(card.auth_fee_cents)}` : '';
         const bankFee = !bank || bank.rate_bps === undefined ? '' : `${percentOf(bank.rate_bps)}${num(bank.cap_cents) ? `, ${t('fee_at_most', 'at most {amount}', { amount:money(bank.cap_cents) })}` : ''}`;
-        const account = [clean(now.shown.bank_name), clean(now.shown.bank_last4) ? `\u00b7\u00b7${clean(now.shown.bank_last4)}` : ''].filter(Boolean).join(' ');
+        const last4 = clean(now.bank.last4) || clean(now.shown.bank_last4), account = [clean(now.bank.name) || clean(now.shown.bank_name), last4 ? `\u00b7\u00b7${last4}` : ''].filter(Boolean).join(' ');
+        // Charges can be on with nowhere to pay the money out to.
+        const gap = on ? { none:() => t('bank_missing', 'Link your bank account'), failed:() => t('bank_failed', 'Bank account not accepted'), information:() => t('bank_information', 'Bank needs more information') }[clean(now.bank.state)]?.() || '' : '';
         return `<div class="fmf-set-line">${ui.status({ tone:state[0], label:state[1] })}<span class="fms-gap"></span>${setUp ? ui.button({ label:now.started ? t('finish_setup', 'Finish setup') : t('set_up', 'Set up'), tone:'primary', attrs:'data-act="online"' }) : on && now.portal ? ui.button({ label:t('payment_account', 'Payment account'), icon:'fa-arrow-up-right-from-square', attrs:'data-act="account"' }) : ''}</div>
-          ${on ? `<dl class="fmf-facts">${fact(t('method_card', 'Card'), cardFee)}${fact(t('method_ach', 'Bank transfer'), bankFee)}${num(now.fees.platform_fee_cents) ? fact(t('fee_monthly', 'Monthly'), money(now.fees.platform_fee_cents)) : ''}${fact(t('paid_into', 'Paid into'), account)}</dl>` : ''}`;
+          ${on ? `<dl class="fmf-facts">${fact(t('method_card', 'Card'), cardFee)}${fact(t('method_ach', 'Bank transfer'), bankFee)}${num(now.fees.platform_fee_cents) ? fact(t('fee_monthly', 'Monthly'), money(now.fees.platform_fee_cents)) : ''}${gap ? '' : fact(t('paid_into', 'Paid into'), account)}</dl>` : ''}${gap ? `<div class="fmf-set-line">${ui.status({ tone:'warn', label:gap })}<span class="fms-gap"></span>${ui.button({ label:t('open_bank', 'Bank account'), icon:'fa-building-columns', tone:'primary', attrs:'data-act="online"' })}</div>` : ''}`;
       } },
       invoices:{ title:() => t('invoices', 'Invoices'), source:'company', html({ invoices:now }){
         const taxed = value('invoices', 'sales_tax_enabled', now.sales_tax_enabled);
@@ -183,6 +196,10 @@
         return `<div class="fms-row">${control('cash', 'opening_balance_cents', known ? (now.opening_balance_cents / 100).toFixed(2) : '', { label:t('bank_balance', 'Bank balance'), kind:'money', attrs:`${decimal} placeholder="${esc(t('not_set', 'Not set'))}"` })}
           ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_as_of', 'On'), type:'date', kind:'date' })}
           ${control('cash', 'clearing_hours', num(now.clearing_hours) / 24, { label:t('clears_after', 'Payments clear after'), after:t('days', 'days'), kind:'clearing', attrs:decimal })}</div>`;
+      } },
+      financing:{ title:() => t('customer_financing', 'Customer financing'), tooltip:() => t('customer_financing_tip', 'Where customers see how to pay over time'), source:'financing', shown:() => core.turnedOn('financing.offers') && PLACES.some(placeable) && ctx.can('settings.financing'), html(now){
+        const one = (key, label) => placeable(key) ? toggle(label, value('financing', key, now[key]), `data-set="financing.${key}" data-kind="switch"`) : '';
+        return `${one('portal', t('financing_portal', 'Customer portal'))}${one('documents', t('financing_documents', 'Documents'))}${one('email', t('financing_email', 'Emails with a document'))}`;
       } },
       quickbooks:{ title:() => t('quickbooks', 'QuickBooks'), source:'quickbooks', shown:() => feature('integrations.quickbooks'), html(now){
         const connected = !!now.status && now.status !== 'authorizing', state = !connected ? ['muted', t('qb_off', 'Not connected')] : now.error || now.status === 'error' ? ['danger', t('qb_problem', 'Not syncing')] : now.on ? ['ok', t('qb_on', 'Syncing')] : ['warn', t('qb_unfinished', 'Not started')];

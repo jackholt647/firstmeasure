@@ -11,7 +11,7 @@ import type { AgentRun, AgentTool } from "../agents/types.js";
 import { asArray, asObject, cleanText, errorMessage, parseJsonArg, toolError, type JsonObject } from "../agents/util.js";
 import { applyLayoutChanges, applyTextEdits, fullDefinition, layoutChanges, LAYOUT_OPS as DOCUMENT_LAYOUT_OPS, outline, photoPicture, stylesInUse } from "../documents/editing-assistant.js";
 import { PAGED_PART_OPS } from "../documents/layout-parts.js";
-import { pushWidgetRender } from "../flows/agentic.js";
+import { openMadeInTemplates, pushWidgetRender } from "../flows/agentic.js";
 import { noteChange, noteDone, registerEditorRestore, rememberEdit, summarized, takeSummary, undoing } from "../flows/editor-assistant.js";
 import { can, type PlatformAuthContext } from "../platform/auth.js";
 import { forbidden } from "../platform/errors.js";
@@ -247,6 +247,7 @@ ${LAYOUT_GUIDE}`, summarized({ page: pageProp, changes: pageChanges }), ["change
       page = await saveSitePageDraft(run.orgId, cleanText(site.id), cleanText(page.id), definition, Number(page.revision || 0), ctx);
     }
     run.changeLog.push(`Made the page ${cleanText(page.title)}.`);
+    openMadeInTemplates(run, "page", cleanText(page.id), cleanText(page.title), { site: cleanText(site.id) });
     return { ok: true, page_id: cleanText(page.id), title: cleanText(page.title), ...(isPortal(site) ? {} : { address: `/${cleanText(page.slug)}` }), published: false, sections: pageOutline(asObject(asObject(page.draft).definition)), note: "Nobody sees it until it is published. It is in Templates, on its site." };
   }),
   tool("website_page_settings", "Change a website or portal page's title, its search settings (the title and description search engines and shared links show), whether it is shown, which menus it is in and where, and whether it is the website's home page. These apply right away, without publishing. The address follows the title only when asked (address).", summarized({

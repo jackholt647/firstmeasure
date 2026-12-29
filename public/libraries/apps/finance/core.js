@@ -11,7 +11,7 @@
   const S = window.FirstMateScreens;
   if (!S) return;
   const { clean, obj, arr, num, esc, ui, perm, feature } = S;
-  const REV = '20261229-gp750g';
+  const REV = '20261229-gp750h';
   const SRC = String(document.currentScript?.src || '');
   const api = () => window.FinancialsAPI;
 
@@ -61,6 +61,11 @@
     'record.hold':{ all:[WRITE], operation:'payments.invoice.hold' },
     'record.unhold':{ all:[WRITE], operation:'payments.invoice.hold' },
     'record.unclear':{ all:[WRITE], operation:'payments.payment.unclear' },
+    // What the customer says about their loan (docs/architecture/financing.md). It is never money received.
+    'record.funded':{ all:[WRITE], operation:'financing.record.funded' },
+    'record.close':{ all:[WRITE], operation:'financing.record.close' },
+    'record.reopen':{ all:[WRITE], operation:'financing.record.reopen' },
+    'settings.financing':{ all:[COMPANY], operation:'financing.settings.save' },
     'record.quickbooks_retry':{ all:[COMPANY, QUICKBOOKS], operation:'quickbooks.records.retry' },
     'record.download':{ all:[READ] },
     'remind.all':{ all:[WRITE], operation:'payments.invoices.remind' },
@@ -125,6 +130,8 @@
     credit:{ icon:'fa-tag', file:'in', word:() => t('type_credit', 'Credit') },
     payout:{ icon:'fa-building-columns', file:'in', word:() => t('type_payout', 'Payout') },
     dispute:{ icon:'fa-scale-balanced', file:'in', word:() => t('type_dispute', 'Dispute') },
+    // A customer's loan: what they borrow is theirs, so nobody is shown an amount. Its own words where the shared ones say something else.
+    financing:{ icon:'fa-hand-holding-dollar', file:'in', unpriced:true, word:() => t('type_financing', 'Financing'), states:{ opened:['muted', () => t('state_opened', 'Opened')], void:['muted', () => t('state_put_away', 'Put away')] } },
     bill:{ icon:'fa-file-lines', file:'out', word:() => t('type_bill', 'Bill') },
     expense:{ icon:'fa-arrow-up', file:'out', word:() => t('type_expense', 'Expense') },
     // Beside its fields the picture is as large as there is room for (record.js).
@@ -145,10 +152,11 @@
     done:['ok', () => t('state_done', 'Done')], applied:['ok', () => t('state_applied', 'Applied')], open:['info', () => t('state_open', 'Open')],
     on_the_way:['info', () => t('state_on_the_way', 'On the way')], arrived:['ok', () => t('state_arrived', 'In the bank')],
     needs_response:['danger', () => t('state_needs_response', 'Needs a response')], won:['ok', () => t('state_won', 'Won')], lost:['muted', () => t('state_lost', 'Lost')],
-    planned:['muted', () => t('state_planned', 'Planned')], reading:['info', () => t('state_reading', 'Reading')], review:['warn', () => t('state_review', 'To review')]
+    planned:['muted', () => t('state_planned', 'Planned')], reading:['info', () => t('state_reading', 'Reading')], review:['warn', () => t('state_review', 'To review')],
+    submitted:['info', () => t('state_submitted', 'Applied')], funded:['info', () => t('state_funded', 'Funded')], check:['warn', () => t('state_check', 'To check')]
   };
   function stateOf(record){
-    const [tone, word] = STATES[obj(record).state] || ['neutral', () => clean(obj(record).state)];
+    const [tone, word] = TYPES[typeOf(record)]?.states?.[obj(record).state] || STATES[obj(record).state] || ['neutral', () => clean(obj(record).state)];
     const late = num(obj(record).days_late);
     if (obj(record).state === 'overdue' && late) return { tone, label:late === 1 ? t('late_one', '1 day late') : t('late_days', '{count} days late', { count:late }) };
     return { tone, label:word() };
@@ -167,7 +175,7 @@
   const recordName = (record) => partyName(record) || recordTitle(record);
   /** The line under the name: what it is, when the name says who it is with. */
   const recordUnder = (record) => { const party = partyName(record), title = recordTitle(record); return !party ? '' : title === party ? [typeWord(typeOf(record)), clean(record.number)].filter(Boolean).join(' ') : title; };
-  const amount = (record, cents = record.amount_cents) => S.money(cents, record.currency);
+  const amount = (record, cents = record.amount_cents) => (TYPES[typeOf(record)]?.unpriced ? '' : S.money(cents, record.currency));
   /** A record's mark in a list: its icon, on its state's colour only when the state asks for something. */
   const recordMark = (record) => { const { tone } = stateOf(record); return ui.mark(TYPES[typeOf(record)]?.icon || 'fa-circle', ['danger', 'warn'].includes(tone) ? tone : 'neutral'); };
 
@@ -196,9 +204,10 @@
   async function partOf(type){ if (!parts.has(type)) await loadWith(TYPES[type]?.file === 'out' ? 'records-out.js' : 'records-in.js'); return parts.get(type) || null; }
   async function formOf(id){ if (!forms.has(id) && FORM_FILES[id]) await loadWith(FORM_FILES[id]); return forms.get(id) || null; }
 
-  /** The choices a collection has, in order, without those the company does not use. */
+  /** The choices a collection has, in order, without those the company does not use. What few companies use waits until it is known that this one does. */
+  const RARE = new Set(['financing']);
   function choicesOf(views, collection, used){
-    return Object.entries(obj(views)).filter(([id, view]) => id.startsWith(`${collection}.`) && view && (!view.used || obj(used)[view.used] !== false))
+    return Object.entries(obj(views)).filter(([id, view]) => id.startsWith(`${collection}.`) && view && (!view.used || (RARE.has(view.used) ? obj(used)[view.used] === true : obj(used)[view.used] !== false)))
       .map(([id, view]) => ({ id:id.slice(collection.length + 1), key:id, ...view })).sort((a, b) => num(a.order) - num(b.order));
   }
 
@@ -209,6 +218,8 @@
         <button type="button" class="fms-btn fmf-choice-menu${few ? ' few' : ''}" data-choice-menu aria-haspopup="menu"><span>${esc(clean(now.title))}</span>${count(now) ? `<b class="fms-count">${esc(count(now))}</b>` : ''}<i class="fas fa-chevron-down" aria-hidden="true"></i></button>`;
   }
 
+  /** On, and known to be: `feature` says yes until the flags are read, which is wrong for what most companies do not have. */
+  const turnedOn = (key) => obj(obj((window.Portal?.capabilities || window.PlatformAPI?.capabilities)?.current?.()).effective_by_key)[key] === true;
   /** Whether this person may do it, and the record's state allows it. */
   const canDo = (ctx, id, record) => !!ACTIONS[`record.${id}`] && ctx.can(`record.${id}`) && arr(record?.can).includes(id);
 
@@ -253,6 +264,9 @@
   }
   async function showForm(ctx, id, params){ await core.load('record.js'); return window.FirstMateFinance.record.openForm(ctx, id, params); }
 
+  /** Runs a published action of the company: the same one the assistant has. Resolves with { value }. */
+  const operate = (action, orgId, input = {}) => window.PlatformAPI.publication.invoke(orgId, action, { scope:'organization', organizationId:orgId }, input, { idempotencyKey:`${action}:${Date.now().toString(36)}${Math.random().toString(36).slice(2)}` });
+
   /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
   const changed = () => window.dispatchEvent(new Event('fm:payments:updated'));
 
@@ -261,8 +275,8 @@
 
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
-    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, changed, today, create:undefined
+    ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, turnedOn, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, operate, changed, today, create:undefined
   });
   window.FirstMateFinance = core;
 })();

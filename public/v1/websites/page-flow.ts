@@ -51,7 +51,7 @@ export async function webPageRecord(ctx: PlatformAuthContext, pageId: string): P
   const published = Number(page.published_version || 0);
   const where = portal
     ? summary
-      ? "the customer portal's Summary tab: the project's title, address, contacts, next steps, photos and proposals are always shown above it, and this page is what the company adds beneath them"
+      ? "the customer portal's Summary tab: the project's title, address, contacts, next steps, photos and proposals are always shown above it, and this page is what the company adds beneath them. Nothing of the company's can go above them: when they ask for something at the top, put it first on this page and say it is right under the project's own information"
       : "a tab of the customer portal, seen by the company's customers on their project"
     : role === "header" ? `the header every page of the website "${cleanText(site.name)}" shows`
     : role === "footer" ? `the footer every page of the website "${cleanText(site.name)}" shows`

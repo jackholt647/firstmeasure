@@ -71,7 +71,7 @@
     { id:'completion_certificate_generate', draft:true, label:() => T('docs_new_completion_certificate', 'Completion certificate') }
   ];
   // The agentic flow player (libraries/flows/agentic.js), at least the version with onProjectPicked.
-  const FLOWS_VERSION = '20261229-gp746b';
+  const FLOWS_VERSION = '20261229-gp746c';
   function loadFlowPlayer(){
     if (window.FirstMateAgenticFlow?.open) return Promise.resolve(true);
     return new Promise((resolve) => {

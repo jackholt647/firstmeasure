@@ -27,7 +27,7 @@ import { applyDocumentInput, documentInputKind, touchedParamKeys, tracedBindings
 import { editDocumentAsSent, patchDocumentInstance, requireDocumentDepartmentAccess, resolveDocumentInstance, resolveInstanceTheme, templateDefinitionFor } from "./service.js";
 import { agentDocumentWrite, announceDocumentWork, undoAgentTurn } from "./agent-turn.js";
 import { drawnProblems, resized, withLook } from "./text-look.js";
-import { find, fullDefinition, paragraphBlocks, replaceInBlocks, type Found } from "./text-edits.js";
+import { find, fullDefinition, paragraphBlocks, refuseDrawnBlanks, replaceInBlocks, type Found } from "./text-edits.js";
 export { applyTextEdits, find, fullDefinition, paragraphBlocks, replaceInBlocks } from "./text-edits.js";
 import { PAGED_PART_OPS_GUIDE, PART_OPS, PART_OPS_GUIDE, partChangeProps, partOps } from "./layout-parts.js";
 import { listDocumentTemplates, readDocumentInstance } from "./storage.js";
@@ -368,6 +368,7 @@ function layoutOps(doc: JsonObject, change: JsonObject, created: string[], conte
   };
   const insert = (node: JsonObject, placement: Placement) => { created.push(cleanText(node.id)); return apply([{ op: "node.insert", node, ...placement }]); };
   if (op === "insert_text") {
+    refuseDrawnBlanks(change.text, change.by_hand === true);
     const placement = placementOf(doc, change);
     const likeId = cleanText(change.like);
     const like = likeId ? find(doc, likeId)?.node || null : null;
@@ -662,7 +663,7 @@ function saved(run: AgentRun, document: JsonObject, note: string) {
 }
 
 /** The layout changes a tool takes (document_layout, document_template_layout) and what each one does. */
-export const LAYOUT_OPS = `- insert_text {before|after|inside, text, like?: a text node to copy the look of (do this to match the document's style), size_pt?, weight?, color?, family?}
+export const LAYOUT_OPS = `- insert_text {before|after|inside, text, like?: a text node to copy the look of (do this to match the document's style), size_pt?, weight?, color?, family?, by_hand?: true only for lines the person wants to write on with a pen}. {{...}} in the text prints a value; never draw blanks with underscores
 - insert_photos {before|after|inside, media_ids (document_photos), columns? (1-4), height? (points; default: the photo's own shape at its width), fit?}: one photo, or rows of photos side by side
 - side_by_side {node_ids (2-3, in order left to right), widths? (parts, e.g. [1,1] or [2,3]), gap? (points, default 24), height?}: puts them next to each other in one row where the first one was (a photo beside its text). Photos fill their column.
 - page_break {before}: what starts at that node goes to the next page (in a body that flows onto next pages)
@@ -679,7 +680,7 @@ export const layoutChanges: JsonObject = { type: "array", items: { type: "object
   op: { type: "string", enum: ["insert_text", "insert_photos", "side_by_side", "page_break", "add_page", "move", "remove", "remove_page", "replace_photo", "style", "set", ...PART_OPS] },
   ...where, node_id: { type: "string" }, page_id: { type: "string" }, after_page: { type: "string" }, copy_from: { type: "string" }, name: { type: "string" },
   node_ids: { type: "array", items: { type: "string" } }, widths: { type: "array", items: { type: "number" } }, gap: { type: "number" },
-  text: { type: "string" }, like: { type: "string" }, media_ids: { type: "array", items: { type: "string" } }, media_id: { type: "string" }, columns: { type: "integer" }, height: { type: "number" }, fit: { type: "string" },
+  text: { type: "string" }, like: { type: "string" }, by_hand: { type: "boolean" }, media_ids: { type: "array", items: { type: "string" } }, media_id: { type: "string" }, columns: { type: "integer" }, height: { type: "number" }, fit: { type: "string" },
   scale: { type: "number" }, size_pt: { type: "number" }, weight: { type: "integer" }, color: { type: "string" }, family: { type: "string" }, italic: { type: "boolean" }, align: { type: "string", enum: ["left", "center", "right", "justify"] }, fill: { type: "string" }, visible: { type: "boolean" },
   ...partChangeProps,
   prop: { type: "string" }, value: {}

@@ -424,7 +424,7 @@ run('a dispute is answered with its files, each sent once', { route:{ financeRec
   answer();
   await submit(page).click();
   await opened(page, 'dispute:dsp_1');
-  await panel(page).getByText('Being filed').waitFor();
+  await panel(page).getByText('With FirstMate').waitFor();
   assert.equal(writes(data, 'POST payments:disputes/').length, 1);
   assert.deepEqual(writes(data, 'PUT payments:disputes/').at(-1).body.attachments, [{ media_id:'med_signed.pdf', label:'signed.pdf' }]);
 });
