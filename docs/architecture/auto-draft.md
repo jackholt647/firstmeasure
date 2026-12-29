@@ -152,7 +152,7 @@ and what was said, not its private reasoning from when it drew.
 
 **House Photo Companion (dev model tests only).** The launcher has two independent choices. Fetch authorizes one Terra search on a missing part, or a new search with Fetch again. Use passes the retained matches to the drafting model. Use alone never calls a search provider. Both start off. The paid choice resets when submitted. A control run with both off receives no file and no photo charge. Run the same choices with Use on to compare. The data viewer shows the saved images and the search and comparison estimates.
 
-The worker runs the Photo Match engine from `photo_tests.ts` with up to 20 candidates, saving at most six visual matches as a `companion` part. The order and personal Photo Match histories are untouched. A zero-match search is kept too. One fetch token per click, a property lock and small `model_test_photo_receipts` checkpoints prevent sibling attempts or a worker restart from repeating a paid search. If interrupted, use Fetch again for a new search. For repeatable input, follow-ups inherit the parent's photo selection. The part ID deduplicates the property's spend across attempts and copies. An attempt using the part includes its original cost plus the drafting model's actual image-token usage.
+It searches with Terra, or with Claude Sonnet when the worker has no OpenAI key; the part's note says which. The worker runs the Photo Match engine from `photo_tests.ts` with up to 20 candidates, saving at most six visual matches as a `companion` part. The order and personal Photo Match histories are untouched. A zero-match search is kept too. One fetch token per click, a property lock and small `model_test_photo_receipts` checkpoints prevent sibling attempts or a worker restart from repeating a paid search. If interrupted, use Fetch again for a new search. For repeatable input, follow-ups inherit the parent's photo selection. The part ID deduplicates the property's spend across attempts and copies. An attempt using the part includes its original cost plus the drafting model's actual image-token usage.
 
 What an attempt starts from is fetched once per property and kept (`model_test_data.ts`; how it is made and read is in `starting.mjs.php`). Orders do not use this.
 
@@ -189,7 +189,8 @@ A test attempt can show the model the four pictures of the [quad view](quad-view
 - The names say where the camera stands: "north" looks south. `angleNote` tells the model which way that is in its own pictures, turned along when the
   house was squared up, and the scale. The renderer has no perspective, looks down at 45° and is 64 m across, so pitches and heights can be measured. If
   `quad.ts` changes any of that, change `ACROSS` and `SLANT` too. Corners are still placed in the pictures from above.
-- It needs the project's Google 3D capture, which the editor makes when somebody opens its 3D view; nothing here orders one. Without it the drawing goes on
+- It needs the project's Google 3D capture, which the editor makes when somebody opens its 3D view. When there is none, `captureFor` makes the same one, wide
+  enough for every pin. The picture still looks at the property's middle. If Google has nothing there, the drawing goes on
   without the quad view, and the attempt's notes and its "Get the pictures" step say so. Leave such attempts out when comparing with and without.
 - They are kept with the rest of the starting data (above). The windows' pictures are stored per copy, or per property for older attempts (`model_test_views`).
 - **Google's terms are an open question.** Read 27 December 2026: the Map Tiles API policies rule out image analysis and machine interpretation, and the
@@ -298,6 +299,14 @@ roof, trims and doors right as far as the photos show; Opus 5.6 low, $0.066, no 
 plainly there: low $0.002, high $0.005. On its highest thinking it cost $0.056, took many minutes and two of five answers were cut off. So Sonnet on low is the default.
 A wall with the main wall's material in nearly the same shade counts as the main wall, since the editor picks its picture of brick by the shade.
 The editor draws window frames only on rectangles, so an arched window without trim is bare glass in the textured view.
+
+**Slight arches, trim and frames** follow how a person here draws them. `height` is to the highest point and `side_height` is where the straight sides end, so an arch goes down at
+the sides and never makes an opening taller; the side height decides over the number in `shape`, and a "rectangle" that is higher in the middle becomes an arch. A window has two colors:
+its own frame (`window_frame`, the editor's sticker color) and the boards around it, which carry a color of their own when it is another one. Sizes are without those boards, and a door
+has none along the ground. The roof trim's color is that of the board, never of the gutter in front of it. It is left off above the walls named in `none_above`, and wherever it would
+run into another part of the roof: small upper edges 3 to 6 inches above a lower roof, on 5 of 15 houses. `corner_boards` are the editor's own trim up the outer corners of siding,
+all at once or else corner by corner; a corner after which the report counts more or less wall is taken back and listed. On 27 finished attempts of 15 houses wall and openings
+kept their area and all read back the same after saving; one attempt could have no corner boards and one house misses 2 or 3 of 9.
 
 **Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
 opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
