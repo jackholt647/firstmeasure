@@ -197,7 +197,7 @@
     name:(title, under = '', lead = '') => `<span class="fms-name">${lead}<span><b>${esc(title)}</b>${under ? `<small>${under}</small>` : ''}</span></span>`,
     /** One choice of a few, always visible: [{ id, label, icon, count }]. */
     segments:(items, value, { attr = 'data-seg', label = '' } = {}) => `<div class="fms-seg" role="radiogroup" aria-label="${esc(label)}">${items.map((item) => `<button type="button" role="radio" aria-checked="${item.id === value}" ${attr}="${esc(item.id)}">${icon(item.icon)}<span>${esc(item.label)}</span>${item.count ? `<b class="fms-count">${esc(item.count)}</b>` : ''}</button>`).join('')}</div>`,
-    search:({ value = '', label = word('search', 'Search'), attrs = 'data-search' } = {}) => `<label class="fms-search">${icon('fa-magnifying-glass')}<input type="search" value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off" ${attrs}></label>`,
+    search:({ value = '', label = word('search', 'Search'), attrs = 'data-search' } = {}) => `<label class="fms-search">${icon('fa-magnifying-glass')}<input type="search" data-fm-escape value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off" ${attrs}></label>`,
     /** Nothing here, or it could not be read. `retry` adds the button (data-act="retry"). */
     state:({ icon:name = 'fa-circle-info', title, retry = false, action = '' }) => `<div class="fms-state">${icon(name)}<strong>${esc(title)}</strong>${retry ? ui.button({ label:word('try_again', 'Try again'), icon:'fa-rotate', attrs:'data-act="retry"' }) : action}</div>`,
     /** Label and figure. `act` makes it a button to what it counts. A figure still being read is a bar, one not known is said in words. */

@@ -193,3 +193,34 @@ test("platform-ui's confirm opened in the top modal of two stays there", async (
     assert.equal(await page.evaluate(() => window.answer), true);
   } finally { await browser.close(); }
 });
+
+test('Escape in a window goes to the side panel open in it first, then to the window', async () => {
+  const browser = await chromium.launch({ executablePath: CHROME });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await page.setContent('<!doctype html><body></body>');
+    await page.addScriptTag({ content: STACK });
+    await page.addScriptTag({ content: API });
+    await page.addScriptTag({ content: read('libraries/side-panel/side-panel.js') });
+    await page.evaluate(() => {
+      const card = openOverlay('window').querySelector('.card');
+      card.style.position = 'relative';
+      card.insertAdjacentHTML('beforeend', '<input id="find" data-fm-escape>');
+      window.typed = true; window.asked = 0;
+      window.panel = FirstMateSidePanel.open(card, { label: 'Bill', canClose: () => { window.asked += 1; return !window.typed; }, mount: (body) => { body.innerHTML = '<input id="amount">'; } });
+    });
+    const state = () => page.evaluate(() => [window.asked, window.panel.isOpen(), !!document.getElementById('window')]);
+    await page.focus('#amount');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await state(), [1, true, true], 'what was typed is asked about, and the window stays');
+    await page.evaluate(() => { window.typed = false; document.activeElement.blur(); });
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await state(), [2, false, true], 'with nothing focused too');
+    await page.focus('#find');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await state(), [2, false, true], 'a field with its own use for the key keeps the window open');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await state(), [2, false, false]);
+  } finally { await browser.close(); }
+});
