@@ -114,6 +114,9 @@ body(detail, ctx): html, run(actionId, detail, ctx, anchor) }`. The panel draws 
 button, two more beside it as room allows, the rest under ⋯.
 
 `core.defineForm(id, form)`: `{ title, icon, needs, mount(body, ctx, params): { submit(), dirty(), destroy() }, submitLabel }`.
+What a form is opened with (`params`, the assistant's `values`) goes in by its fields' own names: `fields.js` `sheet` sets any
+value whose name is one of its fields (`amount_cents` is the field `amount`). A new field is named so the assistant can
+fill it, and the names are listed in the `financials.form` entry of `platform-widgets/catalog.json`.
 A form is the same panel; opened with `ctx.openNew(id, params)`.
 
 **Branch.** One chooser in the company header (`branchPicker` in `app.js`) sets `branch_id` in the scope of every screen and

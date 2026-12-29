@@ -30,7 +30,7 @@
   /** The document a record is: a press opens it, the arrow saves it. */
   const documentRow = (label, { icon = 'fa-file-pdf', open = 'document', href = '' } = {}) => `<div class="fmf-doc" data-key="document">
     ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${ui.icon(icon)}<span>${esc(label)}</span></a>` : `<button type="button" data-run="${open}">${ui.icon(icon)}<span>${esc(label)}</span></button>`}
-    ${href ? '' : ui.iconButton({ label:t('download', 'Download'), icon:'fa-arrow-down-to-line fa-download', attrs:'data-run="download"' })}</div>`;
+    ${href ? '' : ui.iconButton({ label:t('download', 'Download'), icon:'fa-download', attrs:'data-run="download"' })}</div>`;
   const notice = (icon, title, note = '', tone = 'warn') => `<div class="fmf-notice ${tone}" data-key="notice">${ui.icon(icon)}<span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span></div>`;
 
   function save(href, name){

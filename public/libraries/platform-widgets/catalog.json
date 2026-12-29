@@ -1642,7 +1642,7 @@
     "id": "financials.form",
     "version": "1",
     "title": "Money form",
-    "description": "A form for the person to finish themselves, filled in with what is known: take or record a payment (card numbers are only ever typed here), an invoice, a bill, an expense, a receipt photo, a credit, a refund, a statement or a reminder. form names it; record_id is the record it is about; values fills it in.",
+    "description": "A form for the person to finish themselves, filled in with what is known: take or record a payment (card numbers are only ever typed here), an invoice, a bill, an expense, a receipt photo, a credit, a refund, a statement or a reminder. form names it; record_id is the record it is about; values fills it in by the form's own names: project_id and amount_cents anywhere; payment: method (card, ach, link, check, cash, other), number (the check's), date, note; invoice: items [{description, amount_cents}], issue_date, due_date, notes, message; credit: kind, reason; refund: method, reason; statement: from, through, to, message.",
     "app": "financials",
     "surfaces": [
       "assistant",

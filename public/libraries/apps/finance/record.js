@@ -134,6 +134,8 @@
         // Not a <form>: Forward's own payment form sits inside one of these, and a form cannot be in a form.
         body.innerHTML = `<div role="form" aria-label="${esc(form.title(given))}" class="fms fms-finance fms-in-panel fmf-form"><div class="fms-form" data-form></div><div class="fms-panel-foot" data-foot>${ui.button({ label:clean(form.submitLabel?.(given)) || t('save', 'Save'), tone:'primary', attrs:'data-submit' })}</div></div>`;
         const root = body.firstElementChild, submit = root.querySelector('[data-submit]');
+        const { amount_cents:cents, record:_record, record_id:_id, project_id:_project, ...rest } = given;
+        root.fmfGiven = { ...rest, ...(cents === undefined ? {} : { amount:cents }) }; // read by fields.js, `sheet`
         const controls = {
           panel,
           /** The button's words follow what is typed ("Pay $240.00"); `on` false while it cannot be sent. */

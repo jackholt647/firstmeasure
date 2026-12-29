@@ -52,6 +52,9 @@
     }
     const onClick = (event) => { const button = event.target.closest('[data-fold]'); if (button) fold(button, button.getAttribute('aria-expanded') !== 'true'); };
     host.addEventListener('click', onClick);
+    // What the form was opened with (the assistant's `values`) goes in by the field's own name, once.
+    const given = host.closest('.fmf-form')?.fmfGiven || {};
+    for (const [name, value] of Object.entries(given)) if (known.has(name)) { known.get(name).field.set(value); delete given[name]; }
     const self = {
       field:(name) => known.get(name)?.field || null,
       get:(name) => known.get(name)?.field.get(),

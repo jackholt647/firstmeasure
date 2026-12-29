@@ -127,7 +127,7 @@
     mount(host, ctx, params, controls){
       let given = null;
       return reading(host, controls, async () => { given = await recordOf(ctx, params); return clean(params.project_id) || clean(obj(obj(given).project).id); },
-        (projectId) => forProject(host, ctx, controls, { projectId, owes:OWED, next:(id, rest) => reading(rest, controls, () => readPayer(ctx, id, given), (answer) => drawPayment(rest, ctx, controls, answer)) }));
+        (projectId) => forProject(host, ctx, controls, { projectId, owes:OWED, next:(id, rest) => reading(rest, controls, () => readPayer(ctx, id, given), (answer) => drawPayment(rest, ctx, controls, { ...answer, method:clean(params.method) })) }));
     }
   });
 
@@ -144,7 +144,7 @@
     return { projectId, customer, targets, given, config:obj(config).ready === true ? config : null, notReady:ctx.can('record.charge') && obj(config).ready === false && ['online_processing_off', 'no_merchant_account'].includes(clean(config.not_ready_reason)), owed:num(obj(summary.figures).owed_cents) };
   }
 
-  function drawPayment(host, ctx, controls, { projectId, customer, targets, given, config, notReady, owed }){
+  function drawPayment(host, ctx, controls, { projectId, customer, targets, given, config, notReady, owed, method }){
     const F = fields(), branch = clean(customer.project.branch_id) || clean(targets[0]?.branch_id), currency = clean(targets[0]?.currency) || 'USD';
     const saved = config ? arr(config.saved_methods) : [], rails = obj(obj(config).rails);
     const open = targets.filter((one) => core.typeOf(one) === 'invoice');
@@ -153,7 +153,7 @@
     const due = (id) => (id === 'all' ? owed : targetOf(id) ? dueOf(targetOf(id)) : null);
     // The same payment however often the button is pressed; and one checkout for the same card, amount and invoice.
     const paymentId = `payment_${F.requestId().replace(/-/g, '')}`, checkouts = new Map(), linkBatch = F.requestId();
-    let how = '', way = null, intake = null, charging = false, turn = 0, timer = 0, recorded = null;
+    let how = method, way = null, intake = null, charging = false, turn = 0, timer = 0, recorded = null;
 
     host.innerHTML = `${targets.length ? '<div data-f="target"></div>' : ''}<div data-f="amount"></div>
       <div data-how></div>${notReady && ctx.can('settings') ? `<div>${ui.button({ label:t('set_up_card_payments', 'Set up card payments'), icon:'fa-credit-card', attrs:'data-set-up' })}</div>` : ''}
@@ -483,7 +483,7 @@
           const [draft, customer, online, found] = await Promise.all([pay().projects.invoiceDraft(ctx.orgId, id, { start:true }), customerOf(ctx, id), canPayOnline(ctx), pay().invoices.list(ctx.orgId, id)]);
           // What another invoice bills already can be billed again, but it says so.
           return { draft, customer, online, billedBy:new Map(arr(found.invoices).filter((one) => clean(one.status) !== 'void' && clean(one.id) !== clean(obj(invoice).id)).flatMap((one) => arr(one.obligation_ids).map((bill) => [clean(bill), clean(one.invoice_number)]))) };
-        }, (answer) => drawInvoice(rest, ctx, controls, { ...answer, projectId:id, record, invoice })) })));
+        }, (answer) => drawInvoice(rest, ctx, controls, { ...answer, projectId:id, record, invoice, items:arr(params.items) })) })));
     }
   });
 
@@ -494,7 +494,7 @@
     return { submit:() => (sheet.check({ due_date:t('date_needed', 'Enter the date') }) ? attempt(host, async () => { await pay().invoices.update(ctx.orgId, stored(record), sheet.values()); return { open:record.id }; }) : false), dirty:() => sheet.dirty(), destroy:() => sheet.destroy() };
   }
 
-  function drawInvoice(host, ctx, controls, { projectId, draft, customer, online, billedBy, record, invoice }){
+  function drawInvoice(host, ctx, controls, { projectId, draft, customer, online, billedBy, record, invoice, items }){
     const F = fields(), start = obj(draft.params), account = (answer) => obj(obj(obj(obj(answer.resolved).scope).params).account);
     const bills = arr(account(draft).bill_options).filter((one) => one.value !== 'balance'), billed = invoice ? arr(invoice.obligation_ids).map(clean) : [], own = invoice ? arr(invoice.line_items).filter((line) => !clean(line.obligation_id)) : [];
     const first = record && !invoice ? stored(record) : clean(start.bill) || (invoice ? '' : clean(bills.find((one) => !billedBy.has(clean(one.value)))?.value)), currency = 'USD';
@@ -527,8 +527,8 @@
       list.appendChild(row); lines += 1;
       if (focus) row.querySelector('input').focus();
     }
-    own.forEach((line) => addLine(line));
-    if (!bills.length && !own.length) addLine();
+    [...own, ...items].forEach((line) => addLine(line));
+    if (!bills.length && !own.length && !items.length) addLine();
     const rows = () => [...list.children].map((row) => ({ row, description:clean(row.querySelector('[data-words]').value), amount_cents:core.centsOf(row.querySelector('[data-cents]').value) }));
     const real = () => rows().filter((line) => line.amount_cents > 0);
     const taxOn = () => !!tax?.checked, rate = () => Math.min(100, Math.max(0, Number(clean(percent?.value).replace(',', '.')) || 0));
@@ -714,10 +714,10 @@
       const F = fields(), given = clean(params.project_id || obj(obj(params.record).project).id), request = F.requestId();
       let turn = 0, timer = 0, gone = false, typedTo = false;
       const both = async (words) => arr(obj(await window.PlatformAPI.search.projectsAndContacts(ctx.orgId, { ...(words ? { query:words } : {}), types:'contacts,projects', limit:10 })).results).map((one) => ({ id:`${/contact/.test(clean(one.type)) ? 'contact' : 'project'}:${clean(one.id)}`, name:clean(one.title), under:clean(one.subtitle) }));
-      host.innerHTML = `${given ? '' : '<div data-f="who"></div>'}<div data-f="period"></div><div class="fms-folded" data-dates><div><div class="fms-row fmi-pad"><div data-f="from"></div><div data-f="through"></div></div></div></div><div data-statement></div>
+      host.innerHTML = `${given ? '' : '<div data-f="who"></div>'}<div data-f="period"></div><div class="fms-folded${params.from || params.through ? ' open' : ''}" data-dates><div><div class="fms-row fmi-pad"><div data-f="from"></div><div data-f="through"></div></div></div></div><div data-statement></div>
         <div class="fms-folded" data-mail><div><div class="fmo-more"><div data-f="to"></div><div data-f="message"></div></div></div></div>${PROBLEM}`;
       const sheet = F.sheet(host, { fields:{
-        who:F.picker({ label:t('customer_or_project', 'Customer or project'), icon:'fa-user', search:both }), period:F.choice({ label:t('period', 'Period'), value:'quarter', options:Object.entries(PERIODS).map(([value, word]) => ({ value, label:word() })) }),
+        who:F.picker({ label:t('customer_or_project', 'Customer or project'), icon:'fa-user', search:both }), period:F.choice({ label:t('period', 'Period'), value:params.from || params.through ? 'dates' : 'quarter', options:Object.entries(PERIODS).map(([value, word]) => ({ value, label:word() })) }),
         from:F.date({ label:t('from', 'From'), value:periodOf('quarter').from }), through:F.date({ label:t('through', 'To'), value:today() }), to:F.email({ label:t('to', 'To') }), message:messageField()
       }, onChange(name, value){
         if (name === 'to') typedTo = true;

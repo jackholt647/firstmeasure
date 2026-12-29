@@ -3591,7 +3591,7 @@
       tail.style.fontWeight = "700";
       tail.textContent = "Projected " + money(totals.projected_cents, data.currency)
         + "  ·  Forecast " + money(totals.current_cents, data.currency)
-        + "  ·  Tracked actual " + money(totals.actual_cents, data.currency);
+        + "  ·  Tracked actual " + (totals.actual_cents === null || totals.actual_cents === undefined ? "—" : money(totals.actual_cents, data.currency));
       el.appendChild(tail);
     }
   });

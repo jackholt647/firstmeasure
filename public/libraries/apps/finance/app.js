@@ -17,6 +17,8 @@
   const { t, clean, obj, arr, num, esc, ui, allows, feature, orgOf } = core;
   const nav = () => window.Portal?.navigation;
 
+  const LOCKED = () => `<div class="fms">${ui.state({ icon:'fa-lock', title:t('not_available', 'Financials is not available to you.') })}</div>`;
+
   // ---- What the two sizes share ----------------------------------------------------------------------------
 
   /* The header's buttons are the slots financials.header.end and project.financials.header.end (docs/architecture/slots.md):
@@ -196,7 +198,7 @@
     function drawScreen(route){
       screen?.destroy(); screen = null;
       window.FirstMateSidePanel?.of(area)?.close('host');
-      if (!allows('view', context) || !view) { area.innerHTML = `<div class="fms">${ui.state({ icon:'fa-lock', title:t('not_available', 'Financials is not available to you.') })}</div>`; return; }
+      if (!allows('view', context) || !view) { area.innerHTML = LOCKED(); return; }
       area.replaceChildren();
       const place = VIEWS[view];
       screen = core.mountView(place.screen, area, context, { params:{ ...place.params, list:clean(route.financeList) }, scope, go, area:() => area });
@@ -239,7 +241,7 @@
       const scope = { project_id:projectId };
       root.innerHTML = '<div class="fms-app fmf-app"><div class="fmf-project" data-area><div class="fmf-rail" data-rail></div><div class="fmf-list" data-list></div></div></div>';
       const area = root.querySelector('[data-area]');
-      if (!allows('view', context)) { area.innerHTML = `<div class="fms">${ui.state({ icon:'fa-lock', title:t('not_available', 'Financials is not available to you.') })}</div>`; made = { projectId, destroy(){ root.replaceChildren(); } }; return; }
+      if (!allows('view', context)) { area.innerHTML = LOCKED(); made = { projectId, destroy(){ root.replaceChildren(); } }; return; }
       let params = {}, alive = true;
       const read = () => modern(obj(nav()?.read?.()));
       const mine = (route) => !clean(route.project) || clean(route.project) === projectId;
@@ -298,6 +300,7 @@
   function mountView(context = {}){
     const root = context.roots?.main || context.root, params = obj(context.params), view = clean(params.view) || 'overview';
     if (!root) return { destroy(){} };
+    if (!allows('view', context)) { root.innerHTML = LOCKED(); return { ctx:{ setScope(){} }, refresh(){}, setActive(){}, serialize:() => ({}), context:() => ({}), destroy(){ root.replaceChildren(); } }; }
     const place = VIEWS[view] || { screen:view };
     return core.mountView(place.screen, root, context, { params:{ widget:true, ...place.params, ...params }, scope:{ ...(clean(params.project_id) ? { project_id:clean(params.project_id) } : {}), ...(clean(params.branch_id) ? { branch_id:clean(params.branch_id) } : {}) } });
   }
