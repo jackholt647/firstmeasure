@@ -320,8 +320,10 @@
       took(fresh);
       tell();
       if (JSON.stringify(draft) === before.definition) return;
-      history.undo.push(before);
-      Object.assign(history, { redo: [], key: '' });
+      // All the assistant saves for one request is one undo.
+      const turn = window.FirstMateEditorFrame?.turn?.() || '';
+      if (!turn || history.key !== turn) history.undo.push(before);
+      Object.assign(history, { redo: [], key: turn });
       view.issues = [];
       const at = changedPlace(was, draft);
       go(at.page || view.page, at.place, { keep: true, flip: true });

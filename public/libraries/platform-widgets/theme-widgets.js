@@ -154,6 +154,12 @@
     let past = [], future = [], last = { key: '', at: 0 };
     const snapshot = () => ({ def: entry.def, brand: entry.brand?.value ? { primary: entry.brand.value.primary, secondary: entry.brand.value.secondary } : null });
     function remember(step = snapshot()){ past.push(step); if (past.length > HISTORY) past.shift(); future = []; }
+    /** A change made elsewhere: one step of undo, and all the assistant saves for one request is one. */
+    function rememberOther(step){
+      const turn = global.FirstMateEditorFrame?.turn?.() || '';
+      if (!turn || last.key !== turn) remember(step);
+      last = { key: turn, at: 0 };
+    }
     entry = {
       refs: 1, orgId, themeId,
       theme: null, def: null, published: null, hasDraft: false,
@@ -299,8 +305,7 @@
         entry.published = object(res).published || null;
         if (!same(entry.def, next)) {
           const before = entry.def;
-          remember();
-          last = { key: '', at: 0 };
+          rememberOther();
           entry.def = next;
           entry.status = 'saved';
           entry.emit('remote', { before });
@@ -320,7 +325,7 @@
         if (reason === 'status' || reason === 'logos') return;
         // Changed by the assistant or on another page: one step of undo here too.
         const now = snapshot().brand;
-        if (reason === 'remote' && !same(now, wore)) { remember({ def: entry.def, brand: wore }); last = { key: '', at: 0 }; }
+        if (reason === 'remote' && !same(now, wore)) rememberOther({ def: entry.def, brand: wore });
         wore = now;
         entry.emit('brand');
       });

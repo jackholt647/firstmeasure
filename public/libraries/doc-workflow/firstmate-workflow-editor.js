@@ -456,7 +456,7 @@
       renderFlowPanels();
     };
     // ── The three views ──
-    let view = 'edit', mapLayer = null, map = null, graphOf = null, graphNow = null, undone = [], redone = [], left = '', viewGroup = null, agentChange = null;
+    let view = 'edit', mapLayer = null, map = null, graphOf = null, graphNow = null, undone = [], redone = [], mapTurn = '', mapAfter = '', left = '', viewGroup = null, agentChange = null;
     const VIEWS = () => [{ id: 'edit', label: word('view_edit', 'Edit'), icon: 'fa-pen' }, { id: 'map', label: word('view_map', 'Map'), icon: 'fa-diagram-project' }, { id: 'preview', label: word('view_preview', 'Preview'), icon: 'fa-play' }];
     const kindIcon = (id) => firstText(kinds.find((kind) => kind.id === id)?.icon, KIND_ICONS[id], 'fa-circle-question');
     /** The graph of the definition as it is now; changing it changes the definition. */
@@ -1320,11 +1320,14 @@
     function takeAgentDefinition(next) {
       syncCurrent();
       const before = JSON.stringify(definition), was = new Map(steps().map((step) => [firstText(step.id), told(step)]));
+      const turn = window.FirstMateEditorFrame?.turn?.() || '';
       const words = new Map(steps().map((step) => [firstText(step.id), said(step)])), reads = (id) => { const step = arrayValue(next.steps).find((entry) => firstText(entry.id) === id); return step && words.get(id) !== said(step); };
       if (told(next) === told(definition)) return;
       if (view === 'map') {
-        undone.push(before); redone = [];
+        if (!turn || mapTurn !== turn || JSON.stringify(definition) !== mapAfter) undone.push(before);
+        redone = [];
         adopt(next);
+        mapTurn = turn; mapAfter = JSON.stringify(definition);
         map?.refresh();
         const changed = steps().find((step) => was.get(firstText(step.id)) !== told(step));
         if (changed) map?.select(firstText(changed.id));
@@ -1342,7 +1345,9 @@
       const fresh = !was.has(activeStepId);
       const beforeDesign = JSON.stringify(visualHandle.getDocument());
       visualHandle.setDocument(ensureStepDesign(activeStep()), fresh ? { preserveHistory: false } : { source: 'agent' });
-      agentChange = fresh ? null : { stepId: activeStepId, before, after: JSON.stringify(definition), beforeDesign, afterDesign: JSON.stringify(visualHandle.getDocument()) };
+      // All the assistant saves for one request is one undo: it goes back to before the first of them.
+      const first = turn && agentChange?.turn === turn && agentChange.after === before ? agentChange : null;
+      agentChange = fresh ? null : { turn, stepId: activeStepId, before: first?.before || before, after: JSON.stringify(definition), beforeDesign: first?.stepId === activeStepId ? first.beforeDesign : beforeDesign, afterDesign: JSON.stringify(visualHandle.getDocument()) };
       visualHandle.refreshPages?.();
       renderFlowPanels();
       renderPreviewNav();

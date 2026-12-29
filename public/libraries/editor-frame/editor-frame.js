@@ -482,6 +482,17 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
    */
   let carried = null;
   const carry = (words) => { carried = text(words) ? { words: text(words), until: Date.now() + 60000 } : null; };
+  /**
+   * The request the assistant is working on, '' when it is on none. What it saves for one is one step to undo, so an
+   * editor's history joins changes of the same turn. It lasts a moment past the reply: the last save may still be read.
+   */
+  let turns = 0, turnNow = '', turnOver = 0;
+  const turn = () => turnNow;
+  function countTurn(phase) {
+    if (phase !== 'sent' && phase !== 'done') return;
+    clearTimeout(turnOver);
+    if (phase === 'sent') turnNow = `turn:${turns += 1}`; else turnOver = setTimeout(() => { turnNow = ''; }, 6000);
+  }
   async function workspace(host, options = {}) {
     styles();
     const brief = text(options.brief) || (options.kind && carried && Date.now() < carried.until ? carried.words : '');
@@ -537,7 +548,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
             }
           } },
           getContext: () => obj(options.context?.()),
-          onTurn: (phase) => options.onTurn?.(phase),
+          onTurn: (phase) => { countTurn(phase); return options.onTurn?.(phase); },
           onReply: () => options.onReply?.(),
           onClose: () => { if (!closed) back(); }
         });
@@ -573,5 +584,5 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
     return handle;
   }
 
-  root.FirstMateEditorFrame = { version: 1, head, workspace, carry, player, retrier, saver, menu, words, kind, kinds, palette, isPhone, toast };
+  root.FirstMateEditorFrame = { version: 1, head, workspace, turn, carry, player, retrier, saver, menu, words, kind, kinds, palette, isPhone, toast };
 })(window);
