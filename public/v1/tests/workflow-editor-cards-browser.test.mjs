@@ -224,5 +224,8 @@ test('a preview shows what comes after a question that decides the way, to look 
     await page.locator('.fme-play [data-act=next]').click();
     await page.waitForFunction(() => document.querySelector('.fme-play .fms-card[data-state=now]')?.dataset.card === 'four');
     assert.deepEqual((await cards()).map(([id, state]) => [id, state]), [['one', 'done'], ['four', 'now']]);
+    // On one long page, too, what is only likely does not look ready to fill in.
+    await page.locator('[data-fme-layout]').click(); await page.locator('.wfc-layouts [data-layout-id=long]').click();
+    await page.waitForFunction(() => { const card = document.querySelector('.fms[data-layout=long] .fms-card[data-maybe]'); return card && Number(getComputedStyle(card).opacity) < .5; });
   });
 });
