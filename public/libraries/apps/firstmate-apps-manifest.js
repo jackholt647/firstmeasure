@@ -288,7 +288,6 @@
         versionedBundle('photos/feed.js', '20261207-gp583'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
-        versionedBundle('../doc-agent/doc-agent.js', '20261229-gp746'),
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
         versionedBundle('documents/template-editor.js', '20261228-gp758'),
         versionedBundle('documents/document-editor.js', '20261228-gp758'),
@@ -632,7 +631,7 @@
       portalTabId: 'payroll',
       settingsTabId: 'payroll',
       order: 55,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261228-gp743i'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261228-gp743f'), versionedBundle('payroll/core.js', '20261229-gp746'), versionedBundle('payroll/app.js', '20261229-gp746'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261228-gp743i'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261228-gp743f'), versionedBundle('payroll/core.js', '20261228-gp743h'), versionedBundle('payroll/app.js', '20261228-gp743i'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
     },
     {
       // docs/architecture/timesheets.md: Payroll's Timesheets view as an app of its own (payroll/app.js registers both).
@@ -644,7 +643,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'timesheets',
       order: 54,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261228-gp743f'), versionedBundle('payroll/core.js', '20261229-gp746'), versionedBundle('payroll/app.js', '20261229-gp746'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261228-gp743f'), versionedBundle('payroll/core.js', '20261228-gp743h'), versionedBundle('payroll/app.js', '20261228-gp743i'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
     },
     {
       id: 'portal.chat',
