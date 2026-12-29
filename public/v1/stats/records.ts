@@ -13,7 +13,7 @@ import { contactStore } from "../contacts/store.js";
 import { readSourceCatalog, withPaths } from "../crm/sources.js";
 import { crmViewStore } from "../crm/views.js";
 import { getCommunicationsDatabase } from "../messaging/communications_storage.js";
-import { deriveObligationStatus, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_PAYABLE_COLLECTION, PAYMENT_TRANSACTION_COLLECTION } from "../payments/storage.js";
+import { deriveObligationStatus, obligationPaidCents, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_PAYABLE_COLLECTION, PAYMENT_TRANSACTION_COLLECTION } from "../payments/storage.js";
 import { getPayrollDatabase } from "../payroll/storage.js";
 import { listDocumentFields, listDocuments, listMedia, type JsonObject } from "../platform/storage.js";
 import { eventAssignedUserIds, eventResources } from "../scheduling/event-model.js";
@@ -252,12 +252,12 @@ function paymentRecords(transactions: JsonObject[], directory: Directory): Stats
 function invoiceRecords(obligations: JsonObject[], directory: Directory, now: Date): StatsRecord[] {
   return obligations.filter((item) => text(item.direction || "inbound") !== "outbound").map((item) => {
     const amount = Math.max(0, cents(item.amount_cents));
-    const paid = Math.max(0, cents(item.allocated_cents));
+    const settled = Math.max(0, cents(item.allocated_cents));
     const status = (() => { try { return text(deriveObligationStatus(item, now)); } catch { return text(item.status); } })();
     return {
       record_id: text(item.id), project_id: text(item.project_id), branch_id: text(item.branch_id), label: text(item.label), type: text(item.kind), status,
-      amount_cents: amount, quantity: status === "void" ? 0 : Math.max(0, amount - paid), ...contact(directory, object(item.contact_ref).id, object(item.contact_ref).name),
-      occurred_at: text(item.created_at), second_at: text(item.due_at), attrs: { paid_cents: paid }
+      amount_cents: amount, quantity: status === "void" ? 0 : Math.max(0, amount - settled), ...contact(directory, object(item.contact_ref).id, object(item.contact_ref).name),
+      occurred_at: text(item.created_at), second_at: text(item.due_at), attrs: { paid_cents: obligationPaidCents(item) }
     };
   });
 }

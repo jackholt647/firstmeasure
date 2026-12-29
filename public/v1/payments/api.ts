@@ -134,6 +134,8 @@ import {
   matchUnmatchedSettlement
 } from "./reconciliation.js";
 import { registerPaymentsAdminApi } from "./admin_api.js";
+import { registerReceivablesApi } from "./receivables_api.js";
+import { registerBillsApi } from "./bills_api.js";
 import { registerMoneyOnboardingAttentionSource } from "./onboarding_attention.js";
 import {
   applyReceiptSchema,
@@ -1449,6 +1451,8 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   }
   app.post("/organizations/:orgId/merchant-boarding/hosted-signup", hostedSignup);
   registerPaymentsBrowserApi(app, hostedSignup);
+  registerReceivablesApi(app, requestPublicBaseUrl);
+  registerBillsApi(app);
 
   // Bank-account status passthrough — bank accounts are managed inside
   // Forward's merchant portal (portal-only per the rep); we only display.

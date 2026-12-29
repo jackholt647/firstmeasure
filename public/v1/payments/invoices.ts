@@ -14,16 +14,21 @@ import {
   type JsonObject
 } from "../platform/storage.js";
 import { prepareTemplatedArtifact, publishTemplatedArtifact, renderTemplatedArtifact } from "../documents/artifacts.js";
+import { isRevisionConflict } from "../platform/project_document_mutation.js";
 import { voidDocumentInstance } from "../documents/service.js";
 import { readDocumentInstance, saveDocumentInstance } from "../documents/storage.js";
 import { readDefaultDocumentThemeId } from "../documents/settings.js";
 import { emitWorkEvent } from "../work/engine.js";
+import { releaseInvoiceCredits } from "./credits.js";
+import { assertRetainageNotReleased, holdRetainage, isRetainage, projectRetainagePercent, retainedByLine, undoRetainage } from "./retainage.js";
 import {
   deriveInvoiceStatus,
   deriveObligationStatus,
   ensureInvoiceReceivable,
+  invoiceDueCents,
   listProjectObligations,
   markPaymentObligationDue,
+  obligationCreditedCents,
   PAYMENT_INVOICE_COLLECTION,
   PAYMENT_OBLIGATION_COLLECTION,
   PAYMENT_SCHEDULE_COLLECTION,
@@ -147,6 +152,11 @@ function obligationOpenCents(obligation: JsonObject) {
   return Math.max(0, Math.round(Number(obligation.amount_cents || 0)) - Math.round(Number(obligation.allocated_cents || 0)));
 }
 
+/** The amount owed for an invoice's custom items and tax (ensureInvoiceReceivable). */
+function invoiceChargesObligationId(invoiceId: string) {
+  return `payment_obligation_${invoiceId.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 150)}`;
+}
+
 async function invoiceObligations(orgId: string, invoice: JsonObject) {
   const ids = new Set(asArray(invoice.obligation_ids).map(cleanText).filter(Boolean));
   if (!ids.size) return [];
@@ -155,8 +165,11 @@ async function invoiceObligations(orgId: string, invoice: JsonObject) {
 }
 
 function liveInvoiceViewFrom(invoice: JsonObject, obligations: JsonObject[]): JsonObject {
-  const amountPaidCents = obligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
-  const totalCents = Math.max(0, Math.round(Number(invoice.total_cents || 0)));
+  const applied = obligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
+  // Paid before this invoice was made: its lines bill only what was still open.
+  const paidBefore = asArray(invoice.line_items).reduce((sum, line) => sum + Math.max(0, Math.round(Number(asObject(line).paid_before_cents || 0))), 0);
+  const settledCents = Math.max(0, applied - paidBefore);
+  const creditedCents = Math.min(settledCents, obligations.reduce((sum, item) => sum + obligationCreditedCents(item), 0));
   const voided = cleanText(invoice.status) === "void";
   const actualStatus = deriveInvoiceStatus(invoice, obligations);
   return {
@@ -165,14 +178,17 @@ function liveInvoiceViewFrom(invoice: JsonObject, obligations: JsonObject[]): Js
     render_paid_in_full: typeof invoice.render_paid_in_full === "boolean"
       ? invoice.render_paid_in_full
       : actualStatus === "paid",
-    amount_paid_cents: amountPaidCents,
-    balance_due_cents: voided ? 0 : Math.max(0, totalCents - amountPaidCents),
+    amount_paid_cents: settledCents - creditedCents,
+    credited_cents: creditedCents,
+    due_cents: invoiceDueCents(invoice),
+    balance_due_cents: voided ? 0 : Math.max(0, invoiceDueCents(invoice) - settledCents),
     obligations: obligations.map((item) => ({
       id: cleanText(item.id),
       label: cleanText(item.label),
       source: asObject(item.source),
       amount_cents: Math.round(Number(item.amount_cents || 0)),
       allocated_cents: Math.round(Number(item.allocated_cents || 0)),
+      credited_cents: obligationCreditedCents(item),
       due_at: cleanText(item.due_at),
       status: deriveObligationStatus(item)
     }))
@@ -252,7 +268,7 @@ function organizationInvoiceSummary(invoices: JsonObject[]) {
     }
     if (status === "paid") {
       summary.paid_count += 1;
-      summary.paid_cents += Math.max(0, Math.round(Number(invoice.total_cents || 0)));
+      summary.paid_cents += Math.max(0, invoiceDueCents(invoice) - Math.round(Number(invoice.credited_cents || 0)));
       continue;
     }
     if (status === "draft") {
@@ -336,7 +352,7 @@ export async function listUninvoicedObligations(orgId: string) {
     const id = cleanText(obligation.id);
     const projectId = cleanText(obligation.project_id);
     if (!id || !projectId || invoicedObligationIds.has(id)) continue;
-    if (!["proposal", "document"].includes(cleanText(asObject(obligation.source).type))) continue;
+    if (!["proposal", "document"].includes(cleanText(asObject(obligation.source).type)) || isRetainage(obligation)) continue;
     const status = deriveObligationStatus(obligation);
     if (!OPEN_OBLIGATION_STATUSES.has(status)) continue;
     const openCents = obligationOpenCents(obligation);
@@ -412,7 +428,8 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   if (obligations.some((obligation) => deriveObligationStatus(obligation) === "void")) {
     throw badRequest("invoice_obligation_void", "Void payments cannot be invoiced.");
   }
-  if (obligations.some((obligation) => !["proposal", "document"].includes(cleanText(asObject(obligation.source).type)))) {
+  // Held-back money was billed on an issued invoice already, whatever that invoice was for.
+  if (obligations.some((obligation) => !isRetainage(obligation) && !["proposal", "document"].includes(cleanText(asObject(obligation.source).type)))) {
     throw badRequest("invoice_portal_source_required", "Customer invoices must use a payment from a signed agreement schedule.");
   }
   const fallbackSnapshot = obligations.length ? {} : (await listDocuments(orgId, "proposal_snapshots"))
@@ -433,6 +450,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
       obligation_id: cleanText(obligation.id),
       description: cleanText(obligation.label || "Project payment"),
       amount_cents: openCents > 0 ? openCents : Math.max(0, Math.round(Number(obligation.amount_cents || 0))),
+      ...(openCents > 0 && Number(obligation.allocated_cents || 0) > 0 ? { paid_before_cents: Math.round(Number(obligation.allocated_cents)) } : {}),
       currency: cleanText(obligation.currency || "USD") || "USD"
     };
   };
@@ -466,6 +484,15 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   const taxBase = cleanText(input.tax_base) === "charges" ? "charges" : "all";
   const taxCents = taxEnabled ? Math.round((taxBase === "charges" ? manualSubtotalCents : subtotalCents) * taxPercent / 100) : 0;
   const totalCents = subtotalCents + taxCents;
+  // Held back until the job is accepted (retainage.ts); never on the tax, nor on a payment already paid or itself held back.
+  const requestedRetainage = Number(input.retainage_percent);
+  const retainagePercent = Number.isFinite(requestedRetainage) && input.retainage_percent !== null ? Math.min(99, Math.max(0, requestedRetainage)) : projectRetainagePercent(project);
+  const holdable = lineItems.filter((line) => line.type === "manual" || (() => {
+    const obligation = asObject(obligationById.get(cleanText(asObject(line).obligation_id)));
+    return !isRetainage(obligation) && obligationOpenCents(obligation) > 0;
+  })());
+  const held = new Map(retainedByLine(holdable, retainagePercent).map((amount, index) => [holdable[index], amount] as const));
+  const retainedCents = [...held.values()].reduce((sum, amount) => sum + amount, 0);
   const supplementalReceivableCents = manualSubtotalCents + taxCents;
   const proposalSource = obligations.length
     ? asObject(obligations[0]?.source)
@@ -485,13 +512,14 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
     },
     customer,
     obligation_ids: Array.from(requested),
-    line_items: lineItems,
+    line_items: lineItems.map((line) => held.get(line) ? { ...line, retained_cents: held.get(line) } : line),
     subtotal_cents: subtotalCents,
     tax_enabled: taxEnabled,
     tax_percent: taxEnabled ? taxPercent : 0,
     tax_cents: taxCents,
     ...(taxBase === "charges" ? { tax_base: taxBase } : {}),
     total_cents: totalCents,
+    ...(retainedCents > 0 ? { retainage_percent: retainagePercent, retained_cents: retainedCents } : {}),
     supplemental_receivable_cents: supplementalReceivableCents,
     currency: "USD",
     issue_date: issueDate,
@@ -554,7 +582,8 @@ export async function markInvoiceDue(orgId: string, invoiceId: string, input: Js
     }, ctx);
     obligationIds.add(cleanText(asObject(receivable.obligation).id));
   }
-  const currentObligationStatus = new Map(asArray(invoice.obligations).map(asObject).map((obligation) => [cleanText(obligation.id), cleanText(obligation.status)]));
+  const retainedCents = await holdRetainage(orgId, invoice, invoiceChargesObligationId(invoiceId), ctx);
+  const currentObligationStatus = new Map((await invoiceObligations(orgId, { ...invoice, obligation_ids: Array.from(obligationIds) })).map((obligation) => [cleanText(obligation.id), deriveObligationStatus(obligation)]));
   for (const obligationId of obligationIds) {
     if (["paid", "void"].includes(currentObligationStatus.get(obligationId) || "")) continue;
     await markPaymentObligationDue(orgId, obligationId, dueAt, invoiceId, ctx);
@@ -565,6 +594,7 @@ export async function markInvoiceDue(orgId: string, invoiceId: string, input: Js
     data: {
       ...invoice,
       obligation_ids: Array.from(obligationIds),
+      ...(invoice.retained_cents ? { retained_cents: retainedCents } : {}),
       status: "due",
       due_date: isoDate(dueAt, cleanText(invoice.due_date)),
       portal_published_at: now,
@@ -584,10 +614,13 @@ export async function voidInvoice(orgId: string, invoiceId: string, input: JsonO
   const status = cleanText(invoice.status);
   if (status === "paid") throw badRequest("invoice_already_paid", "Paid invoices cannot be voided.");
   if (status === "void") return invoice;
+  await assertRetainageNotReleased(orgId, invoiceId);
+  await releaseInvoiceCredits(orgId, invoiceId, ctx);
+  await undoRetainage(orgId, invoice, ctx);
   // The supplemental receivable (custom line items + tax) exists only for this
   // invoice, so it is voided with it — unless money has already been allocated.
   const stableId = invoiceId.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 150);
-  const supplementalObligationId = `payment_obligation_${stableId}`;
+  const supplementalObligationId = invoiceChargesObligationId(invoiceId);
   const supplementalDoc = await readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, supplementalObligationId).catch(() => null);
   if (supplementalDoc) {
     const supplemental = documentView(supplementalDoc);
@@ -893,10 +926,15 @@ function invoiceArtifactInput(orgId: string, invoice: JsonObject) {
       // sales tax on (documents/account.ts) and shows a total the invoice does not have.
       tax_enabled: invoice.tax_enabled === true,
       tax_percent: Number(invoice.tax_percent || 0),
-      // Tax on the custom items only (GP-104): the document shows the tax the invoice was made with.
-      ...(cleanText(invoice.tax_base) === "charges" ? { tax_cents: Math.max(0, Math.round(Number(invoice.tax_cents || 0))) } : {}),
+      // The document shows the tax the invoice was made with, also when only its custom items were taxed (GP-104).
+      tax_cents: Math.max(0, Math.round(Number(invoice.tax_cents || 0))),
       amount_cents: Math.max(0, Math.round(Number(invoice.total_cents || 0))),
       amount_due_cents: balanceDueCents,
+      settled_by: "payments",
+      amount_paid_cents: Math.max(0, Math.round(Number(invoice.amount_paid_cents || 0))),
+      retained_cents: Math.max(0, Math.round(Number(invoice.retained_cents || 0))),
+      retainage_percent: Number(invoice.retainage_percent || 0),
+      credited_cents: Math.max(0, Math.round(Number(invoice.credited_cents || 0))),
       billing: {
         obligation_ids: asArray(invoice.obligation_ids).map(cleanText).filter(Boolean)
       },
@@ -967,7 +1005,8 @@ export async function renderInvoicePdf(orgId: string, invoiceId: string) {
   return renderInvoiceDocumentPdf(orgId, await readInvoice(orgId, invoiceId));
 }
 
-export async function emailInvoice(orgId: string, invoiceId: string, input: JsonObject, portalUrl: string, ctx: PlatformAuthContext) {
+/** `delivery` is set by a reminder (reminders.ts): the key that sends it once, and which reminder it was. */
+export async function emailInvoice(orgId: string, invoiceId: string, input: JsonObject, portalUrl: string, ctx: PlatformAuthContext, delivery: { idempotencyKey?: string; reminder?: JsonObject; automation?: string } = {}) {
   const rendered = await renderInvoicePdf(orgId, invoiceId);
   const invoice = rendered.invoice;
   const recipient = cleanText(input.recipient || asObject(invoice.customer).email).toLowerCase();
@@ -1002,31 +1041,42 @@ export async function emailInvoice(orgId: string, invoiceId: string, input: Json
     purpose: "billing",
     projectId: cleanText(invoice.project_id),
     tags: ["customer-invoice"],
-    source: { type: "user", id: "invoice_delivery", user_id: ctx.userId },
-    metadata: { invoice_id: invoiceId },
-    idempotencyKey: `invoice_email:${invoiceId}:${asArray(invoice.email_deliveries).length + 1}`,
+    source: delivery.automation ? { type: "automation", id: delivery.automation } : { type: "user", id: "invoice_delivery", user_id: ctx.userId },
+    metadata: { invoice_id: invoiceId, ...(delivery.reminder ? { reminder: delivery.reminder } : {}) },
+    idempotencyKey: delivery.idempotencyKey || `invoice_email:${invoiceId}:${asArray(invoice.email_deliveries).length + 1}`,
     attachments: [{ name: rendered.fileName, content: rendered.bytes, contentType: "application/pdf" }]
   }, ctx);
   const now = nowIso();
-  const deliveries = [...asArray(invoice.email_deliveries).map(asObject), {
+  const attempt = {
     recipient,
     include_portal_link: includePortal,
+    ...(delivery.reminder ? { reminder: delivery.reminder } : {}),
     attempted_at: now,
     sent: sent.ok === true,
     provider_message_id: cleanText(asObject(asArray(sent.message.deliveries)[0]).provider_message_id),
     error: sent.ok ? "" : "Organization email delivery failed."
-  }];
-  await upsertDocument(orgId, PAYMENT_INVOICE_COLLECTION, {
-    id: invoiceId,
-    data: {
-      ...invoice,
-      email_deliveries: deliveries,
-      ...(sent.ok ? { emailed_at: now, emailed_to: recipient } : {}),
-      updated_by_user_id: ctx.userId,
-      updated_at: now
-    },
-    metadata: { kind: "payment_invoice", project_id: cleanText(invoice.project_id), status: cleanText(invoice.status), invoice_number: cleanText(invoice.invoice_number) }
-  }, { replace: true });
+  };
+  // The invoice may have been paid or voided while the email went out: only the delivery is added to it as it is now.
+  let deliveries: JsonObject[] = [];
+  for (let tries = 0; ; tries += 1) {
+    const { revision, ...current } = documentView(await readDocument(orgId, PAYMENT_INVOICE_COLLECTION, invoiceId));
+    deliveries = [...asArray(current.email_deliveries).map(asObject), attempt];
+    try {
+      await upsertDocument(orgId, PAYMENT_INVOICE_COLLECTION, {
+        id: invoiceId,
+        data: {
+          ...current,
+          email_deliveries: deliveries,
+          ...(sent.ok ? { emailed_at: now, emailed_to: recipient } : {}),
+          updated_by_user_id: ctx.userId,
+          updated_at: now
+        },
+        expected_revision: Number(revision),
+        metadata: { kind: "payment_invoice", project_id: cleanText(current.project_id), status: cleanText(current.status), invoice_number: cleanText(current.invoice_number) }
+      }, { replace: true });
+      break;
+    } catch (error) { if (!isRevisionConflict(error) || tries >= 8) throw error; }
+  }
   await recordPaymentEvent(orgId, sent.ok ? "invoice.emailed" : "invoice.email_failed", {
     project_id: cleanText(invoice.project_id), invoice_id: invoiceId, recipient, include_portal_link: includePortal
   }, ctx);

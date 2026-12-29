@@ -183,6 +183,25 @@ function scheduleFromProposalSnapshot(snapshot: JsonObject, signedAt: string): S
   return items;
 }
 
+/** Money received toward an amount owed. `allocated_cents` also holds credits and write-offs (credits.ts), which are not money. */
+export function obligationPaidCents(obligation: JsonObject) {
+  return Math.max(0, Math.round(Number(obligation.allocated_cents || 0)) - obligationCreditedCents(obligation));
+}
+
+export function obligationCreditedCents(obligation: JsonObject) {
+  return Math.max(0, Math.round(Number(obligation.credited_cents || 0)));
+}
+
+/** What an invoice asks for now: its total without the part held back until released (retainage.ts). */
+export function invoiceDueCents(invoice: JsonObject) {
+  return Math.max(0, Math.round(Number(invoice.total_cents || 0)) - Math.max(0, Math.round(Number(invoice.retained_cents || 0))));
+}
+
+/** A refund record that gives money back. A charge voided before it settled never counted, so its record doesn't either. */
+export function refundCounts(payment: JsonObject) {
+  return cleanText(payment.direction) === "outbound" && cleanText(payment.kind) === "customer_refund" && asObject(payment.metadata).void !== true;
+}
+
 export function deriveObligationStatus(obligation: JsonObject, at = new Date()) {
   const amount = Math.max(0, Math.round(Number(obligation.amount_cents || 0)));
   const allocated = Math.max(0, Math.round(Number(obligation.allocated_cents || 0)));
@@ -204,7 +223,7 @@ export function deriveInvoiceStatus(invoice: JsonObject, obligations: JsonObject
   const statuses = obligations.map((item) => deriveObligationStatus(item));
   if (statuses.every((status) => status === "paid")) {
     const paid = obligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
-    if (paid >= Math.max(0, Math.round(Number(invoice.total_cents || 0)))) return "paid";
+    if (paid >= invoiceDueCents(invoice)) return "paid";
     return stored === "due" ? "due" : "draft";
   }
   if (statuses.includes("overdue")) return "overdue";
@@ -232,7 +251,7 @@ export async function recordPaymentEvent(orgId: string, type: string, payload: J
   return documentView(doc);
 }
 
-async function recordLedger(orgId: string, transaction: JsonObject, eventType: string, lines: JsonObject[]) {
+export async function recordLedger(orgId: string, transaction: JsonObject, eventType: string, lines: JsonObject[]) {
   const now = nowIso();
   const id = generatedId("payment_ledger");
   const data = {
@@ -268,9 +287,9 @@ export async function patchProjectFinancialRefs(orgId: string, projectId: string
     .filter((payment) => cleanText(payment.direction) === "inbound" && ["settled", "partially_refunded"].includes(cleanText(payment.status)))
     .reduce((sum, payment) => sum + Math.max(0, Math.round(Number(payment.amount_cents || 0))), 0)
     - transactions
-      .filter((payment) => cleanText(payment.direction) === "outbound" && cleanText(payment.kind) === "customer_refund")
+      .filter(refundCounts)
       .reduce((sum, payment) => sum + Math.max(0, Math.round(Number(payment.amount_cents || 0))), 0);
-  const totalDue = obligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.amount_cents || 0))), 0);
+  const totalDue = obligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.amount_cents || 0))) - obligationCreditedCents(item), 0);
   const financial = {
     ...asObject(project.financial),
     payment_schedule_ids: schedules.map((item) => cleanText(item.id)).filter(Boolean),
@@ -516,7 +535,7 @@ export async function listProjectPayments(orgId: string, projectId: string, opti
     .sort((a, b) => cleanText(b.created_at).localeCompare(cleanText(a.created_at)));
 }
 
-export async function saveObligation(orgId: string, obligation: JsonObject): Promise<JsonObject> {
+export async function saveObligation(orgId: string, obligation: JsonObject, options: { expected_revision?: number } = {}): Promise<JsonObject> {
   const now = nowIso();
   const next: JsonObject = {
     ...obligation,
@@ -528,7 +547,8 @@ export async function saveObligation(orgId: string, obligation: JsonObject): Pro
   const doc = await upsertDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, {
     id: cleanText(next.id),
     data: next,
-    metadata: { kind: "payment_obligation", project_id: cleanText(next.project_id), schedule_id: cleanText(next.schedule_id) }
+    metadata: { kind: "payment_obligation", project_id: cleanText(next.project_id), schedule_id: cleanText(next.schedule_id) },
+    ...(options.expected_revision ? { expected_revision: options.expected_revision } : {})
   }, { replace: true });
   return documentView(doc);
 }
@@ -1076,7 +1096,7 @@ export async function refundPayment(orgId: string, paymentId: string, input: Jso
 
   let remaining = amount;
   const allocations = (await listDocuments(orgId, PAYMENT_ALLOCATION_COLLECTION)).map(documentView)
-    .filter((allocation) => cleanText(allocation.payment_id) === paymentId && Number(allocation.amount_cents || 0) > 0);
+    .filter((allocation) => cleanText(allocation.payment_id) === paymentId && Number(allocation.amount_cents || 0) > 0 && cleanText(allocation.status) !== "reversed");
   for (const allocation of allocations) {
     if (remaining <= 0) break;
     const obligation = documentView(await readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, cleanText(allocation.obligation_id)));
@@ -1200,15 +1220,18 @@ export async function failRecordedPayment(orgId: string, paymentId: string, inpu
 export async function reallocatePayment(orgId: string, paymentId: string, input: JsonObject, ctx: PlatformAuthContext) {
   await requireMoneyFlag(orgId);
   const payment = documentView(await readDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, paymentId));
-  const prior = (await listDocuments(orgId, PAYMENT_ALLOCATION_COLLECTION)).map(documentView)
-    .filter((allocation) => cleanText(allocation.payment_id) === paymentId);
-  for (const allocation of prior) {
+  for (const allocation of await activePaymentAllocations(orgId, paymentId)) {
     const obligation = documentView(await readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, cleanText(allocation.obligation_id)).catch(() => ({})));
     if (!cleanText(obligation.id)) continue;
     await saveObligation(orgId, {
       ...obligation,
       allocated_cents: Math.max(0, Math.round(Number(obligation.allocated_cents || 0)) - Math.round(Number(allocation.amount_cents || 0)))
     });
+    // Kept as history; it no longer pays anything.
+    await upsertDocument(orgId, PAYMENT_ALLOCATION_COLLECTION, {
+      id: cleanText(allocation.id), data: { ...allocation, status: "reversed", updated_at: nowIso() },
+      metadata: { kind: "payment_allocation", payment_id: paymentId, obligation_id: cleanText(allocation.obligation_id), project_id: cleanText(allocation.project_id) }
+    }, { replace: true });
   }
   const allocations = [];
   for (const row of asArray(input.allocations).map(asObject)) {
@@ -1285,7 +1308,8 @@ export async function listPayables(orgId: string, input: JsonObject = {}) {
     .sort((a, b) => cleanText(b.created_at).localeCompare(cleanText(a.created_at)));
 }
 
-export async function createPayable(orgId: string, input: JsonObject, ctx: PlatformAuthContext) {
+/** `bill`: the vendor bill fields kept with it (bills.ts), already checked. */
+export async function createPayable(orgId: string, input: JsonObject, ctx: PlatformAuthContext, bill: JsonObject = {}) {
   await requireMoneyFlag(orgId);
   const amount = Math.max(0, moneyCents(input));
   if (amount <= 0) throw badRequest("invalid_payable_amount", "Payable amount must be greater than zero.");
@@ -1325,6 +1349,7 @@ export async function createPayable(orgId: string, input: JsonObject, ctx: Platf
     due_at: cleanText(input.due_at),
     status: "open",
     notes: cleanText(input.notes),
+    ...bill,
     metadata: asObject(input.metadata),
     created_by_user_id: ctx.userId,
     updated_by_user_id: ctx.userId,
@@ -1528,7 +1553,7 @@ export async function projectMoneySummary(orgId: string, projectId: string) {
       return {
         invoice_id: cleanText(invoice.id),
         invoice_number: cleanText(invoice.invoice_number),
-        balance_due_cents: Math.max(0, Math.round(Number(invoice.total_cents || 0)) - allocated),
+        balance_due_cents: Math.max(0, invoiceDueCents(invoice) - allocated),
         note: cleanText(asObject(invoice.production_hold).note)
       };
     })
@@ -1536,8 +1561,10 @@ export async function projectMoneySummary(orgId: string, projectId: string) {
   const activeObligations = obligations.filter((item) => cleanText(item.status) !== "void");
   const totalObligations = activeObligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.amount_cents || 0))), 0);
   const totalAllocated = activeObligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
+  const totalCredited = activeObligations.reduce((sum, item) => sum + obligationCreditedCents(item), 0);
+  const revenue = totalObligations - totalCredited;
   const outboundRefunds = payments
-    .filter((payment) => cleanText(payment.direction) === "outbound" && cleanText(payment.kind) === "customer_refund")
+    .filter(refundCounts)
     .reduce((sum, payment) => sum + Math.max(0, Math.round(Number(payment.amount_cents || 0))), 0);
   const inboundCollected = payments
     .filter((payment) => cleanText(payment.direction) === "inbound" && ["settled", "partially_refunded", "refunded"].includes(cleanText(payment.status)))
@@ -1573,7 +1600,8 @@ export async function projectMoneySummary(orgId: string, projectId: string) {
     project_total_cents: totalObligations,
     total_collected_cents: inboundCollected,
     total_remaining_cents: Math.max(0, totalObligations - totalAllocated),
-    projected_revenue_cents: totalObligations,
+    credited_cents: totalCredited,
+    projected_revenue_cents: revenue,
     revenue_to_date_cents: inboundCollected,
     projected_expenses_cents: projectedExpenses,
     expenses_to_date_cents: expensesToDate,
@@ -1582,9 +1610,9 @@ export async function projectMoneySummary(orgId: string, projectId: string) {
     actual_expenses_cents: trackedActual,
     forecast_expenses_cents: trackedCurrent + payableProjected,
     expense_variance_cents: trackedCurrent - trackedProjected,
-    projected_profit_cents: totalObligations - projectedExpenses,
+    projected_profit_cents: revenue - projectedExpenses,
     profit_to_date_cents: inboundCollected - expensesToDate,
-    forecast_profit_cents: totalObligations - trackedCurrent - payableProjected,
+    forecast_profit_cents: revenue - trackedCurrent - payableProjected,
     materials,
     labor: {
       projected_cents: Math.round(Number(laborProjection.projected_cents || 0)),
