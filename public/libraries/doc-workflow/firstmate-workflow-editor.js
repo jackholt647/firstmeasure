@@ -153,6 +153,11 @@
       const name = clean(block.key) && pathOf(block).match(/^params\.(\w+)$/)?.[1];
       if (name && !contract.params[name]) contract.params[name] = { type: ['number', 'money', 'percent'].includes(block.input) ? 'number' : block.input === 'yes_no' ? 'boolean' : block.kind === 'field' && obj(block.doc).kind !== 'measurements' ? 'array' : block.kind === 'field' ? 'object' : 'string', label: clean(block.label) || name };
     }
+    // The same for what the customer or the workflow itself hands back: a signature, a payment, options picked, a document made.
+    if (Object.keys(obj(contract.outputs)).length) for (const step of steps) for (const block of arr(step.blocks)) {
+      const name = clean(block.key) && pathOf(block).match(/^outputs\.(\w+)/)?.[1], kind = clean(obj(block.doc).kind);
+      if (name && !contract.outputs[name]) contract.outputs[name] = { type: { signature: 'signature', payment: 'payment', choice_group: 'select' }[kind] || 'object', label: clean(block.label) || name };
+    }
     return out;
   }
   /** Where a line's answer is kept: where it always was, or for a new or renamed one a name of its own. */

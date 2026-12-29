@@ -286,8 +286,9 @@ test('blocks, their settings, styles and what does not fit come from the registr
     assert.ok(offered.some((label) => /Mystery/.test(label)), 'the menu is the registry');
     await page.keyboard.press('Escape');
     await add(page, /^Widget/);
-    await page.locator(`${PANEL}select[data-widget-pick] option[value="work.completion"]`).waitFor({ state: 'attached' });
-    await page.locator(`${PANEL}select[data-widget-pick]`).selectOption('work.completion');
+    await page.locator('.wfc-widgets [data-widget="work.completion"]').first().click();
+    await page.locator('.wfc-line[data-picked] [data-do=settings]').click();
+    assert.equal(await page.locator(`${PANEL}select[data-widget-pick]`).inputValue(), 'work.completion');
     await page.locator(`${PANEL}select[data-path$=".config.method"]`).selectOption('select_all');
     assert.match(await page.locator(`${PANEL}.fmk-fit`).first().innerText(), /needs 320px/);
     await add(page, /^Mystery/);

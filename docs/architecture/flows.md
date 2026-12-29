@@ -1429,6 +1429,11 @@ Every workflow is made in **one editor** (`flows/flow-editor.js`) with three vie
 - **`width`** (`half`, `third`) on a line: lines that follow each other share a row where there is room. **`display`** on
   a question with answers: `cards`, `list` or `dropdown`; an answer may have an `icon`, a `description` and a picture.
 
+**Words with values.** A `say` line of a run fills in the contact, the person, the company and the project; one nobody
+knows is a blank to say by hand ("Hi, is this ___?", `fillSaid`), never a hole. A document workflow's lines get the
+customer, company and project values they name with the workflow itself (`said_with`, `workflowSaidWith` in
+`documents/service.ts`): only those, and never a team note's on the customer's page.
+
 ### Layouts
 
 How a workflow is laid out is one choice in the head of its editor, for all three kinds; what it asks does not change.

@@ -27501,7 +27501,13 @@
     },
     "widget_no_project": "This needs the run's project.",
     "widget_unavailable": "This widget is not available here.",
-    "m_db2268b2693e42": "say"
+    "m_db2268b2693e42": "say",
+    "widget_answer": "What it is called and saved as",
+    "wc_widget_pick": "Add a widget",
+    "wc_widget_find": "Find a widget",
+    "wc_widget_first": "Most useful in a step",
+    "wc_widget_other": "Other",
+    "wc_widget_none": "No widget has that name."
   },
   "app-host": {
     "m_19c26fa692ea35": "That request is too large.",

@@ -49,7 +49,8 @@ say, what to ask, forks that open the card an answer leads to, and every card be
   asks for them with the setup step `sandbox.communications.seedCallScripts` (`ids` to pick some),
   which runs `ensureLibraryCallScripts` (`documents/library-copies.ts`): a missing copy is made
   and published as the owner (so its call flow is compiled), an untouched one follows the
-  library, an edited one is kept. Edit their words with `tools/config-library/cli.mjs`.
+  library, an edited one is kept. Copies already there follow the library too, when the list of workflows is read by
+  somebody who may edit scripts (`followLibraryCallScripts`): untouched, with no draft and not archived. Edit their words with `tools/config-library/cli.mjs`.
 
 ## Writing a script with the agent (GP-706)
 

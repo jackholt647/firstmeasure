@@ -108,7 +108,7 @@
     title: ['title', 'Title'], blocks: ['blocks', 'Blocks inside'], src: ['src', 'Module'], legacy_widget: ['legacy_widget', 'Registered widget'], mode: ['mode', 'Does'],
     from: ['from', 'Takes'], template_id: ['template_id', 'Board or template'], row_key: ['row_key', 'Each row is known by'], path: ['path', 'Rows at'], input: ['input', 'Answer'],
     placeholder: ['placeholder', 'Hint inside the box'], options: ['options', 'Options'], saves_to: ['saves_to', 'Also write it to'] };
-  const fieldLabel = (key, schema) => LABELS[key] ? L(`f_${LABELS[key][0]}`, LABELS[key][1]) : clean(schema?.title) || clean(key).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  const fieldLabel = (key, schema) => LABELS[key] ? L(`f_${LABELS[key][0]}`, LABELS[key][1]) : clean(schema?.title) || clean(key).replace(/([a-z])([A-Z])/g, (_m, a, b) => `${a} ${b.toLowerCase()}`).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const typeOf = (schema) => Array.isArray(schema?.type) ? schema.type.find((type) => type !== 'null') : schema?.type;
   /**
    * A settings form from a JSON Schema: one field per property, named by `data-path="<at>.<key>"` so an editor's own

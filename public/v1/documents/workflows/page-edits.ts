@@ -353,7 +353,7 @@ function declare(definition: JsonObject, item: JsonObject) {
   const [root, key] = cleanText(item.writes).split("."), contract = asObject(definition.contract);
   if (!key || (root !== "params" && root !== "outputs")) return;
   const side = asObject(contract[root]), name = key.split("[")[0]!;
-  if (Object.keys(side).length && !side[name]) definition.contract = { ...contract, [root]: { ...side, [name]: { type: ["number", "currency", "percent"].includes(cleanText(item.kind)) ? "number" : cleanText(item.kind) === "boolean" ? "boolean" : cleanText(item.kind) === "widget" ? "object" : "string", label: cleanText(item.label) || name } } };
+  if (Object.keys(side).length && !side[name]) definition.contract = { ...contract, [root]: { ...side, [name]: { type: ["number", "currency", "percent"].includes(cleanText(item.kind)) ? "number" : cleanText(item.kind) === "boolean" ? "boolean" : cleanText(item.kind) === "widget" ? "object" : root === "outputs" ? { signature: "signature", payment: "payment", choice_group: "select" }[cleanText(item.kind)] || "object" : "string", label: cleanText(item.label) || name } } };
 }
 /** The answers the workflow keeps already, so a new one gets a name of its own. */
 export const answersOf = (definition: JsonObject) => new Set(readPages(definition).flatMap(linesOf).map((line) => cleanText(line.writes)).filter(Boolean));
