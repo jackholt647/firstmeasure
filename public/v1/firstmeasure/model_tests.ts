@@ -24,7 +24,7 @@ import { conflict, FirstMeasureError } from "./errors.js";
 import { ensureProjectGoogle3dCapture } from "./google3d.js";
 import { acquireFirstMeasureLock } from "./locks.js";
 import { dropKeptFiles, fetchFailed, forgetData, inTurn, keptFor, openCopy, startingData, type Gather, type Needs, type Start } from "./model_test_data.js";
-import { quadImage } from "./quad.js";
+import { quadImage, quadsAt } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
@@ -286,6 +286,18 @@ export function quadFor(projectId: string, { image = quadImage as (id: string, s
 }
 
 /**
+ * The same four pictures of each of several places on a property, for buildings far from its middle. Not kept here: the pipeline puts them in the starting data.
+ * places: [{ lat, lng }]. Resolves, for each, { images } or { missing: why }.
+ */
+export async function quadPlaces(projectId: string, places: Json[], { draw = quadsAt, capture = captureFor as (id: string) => Promise<unknown>, waitMs = 2000 } = {}): Promise<Json[]> {
+  const all = (missing: string) => places.map(() => ({ missing })), at = places.map((p) => ({ lat: Number(p.lat), lon: Number(p.lng) }));
+  for (let busy = 0, failed = 0, captured = false; ;) try { return (await draw(projectId, at)).map((images) => images ? { images } : { missing: "the property's Google 3D capture does not reach it" }); } catch (error) {
+    const { code } = error as FirstMeasureError; if (code === "google_3d_manifest_not_found") { if (captured) return all("there is no Google 3D capture"); captured = true; try { await capture(projectId); continue; } catch (e) { return all((e as FirstMeasureError).code === "google_3d_tiles_not_found" ? "Google has no 3D pictures of this place" : "Google's 3D pictures could not be fetched, try again"); } }
+    if (code === "quad_busy" ? ++busy > 60 : ++failed > 1) return all("the server could not draw it"); await new Promise((go) => setTimeout(go, waitMs));
+  }
+}
+
+/**
  * Stills taken from a project's videos (model_tests/stills.php makes them, since only the web hosts have ffmpeg), waiting to be chosen from when the
  * starting data is fetched. One index per property, and the pictures in batches of their own: never list this collection.
  */
@@ -315,7 +327,7 @@ export async function keepStills(projectId: string, body: Json) {
 const appleFor = async () => { const apple = await readAppleKeyStore().catch(() => null); return apple ? { key: apple.key, tile_version: apple.tile_version } : null; };
 /** Makes parts of the starting data in a process of its own, in turn with the other computing. It serves everybody who waits for it, so stopping one attempt does not stop it. */
 const gatherer = (projectId: string, manifest: unknown, bench: Bench, pipeline: Pipeline): Gather => (need, files, keep, lack) => bench(1, async () => {
-  await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), stills: () => stillsOf(projectId), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
+  await pipeline.gatherStart!(need, { functions: { read: strictReader(projectId), quad: () => quadFor(projectId, { fresh: true }), quadPlaces: (places: Json[]) => quadPlaces(projectId, places), stills: () => stillsOf(projectId), keep, lack }, data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: await appleFor(), modules: modules(), start: { files } } }, { limitMs: 6 * 60_000 });
 });
 // Only an explicit paid fetch may call the companion. A use-only request can
 // read the saved part but must never turn a cache miss into a provider call.
