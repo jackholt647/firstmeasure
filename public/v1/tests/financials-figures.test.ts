@@ -15,6 +15,15 @@ test("a draft's own extra item is not to invoice until it is sent, so the contra
   assert.deepEqual([now.contract_cents, now.to_invoice_cents], [1_000_000, 1_000_000]);
 });
 
+test("one small cost on a job nobody planned is what was spent so far, not what the job costs", () => {
+  const parts = { obligations: [amount(210_000)], receipts: [receipt(8_050)] }, now = figures(parts);
+  assert.deepEqual([now.so_far, now.profit_cents, now.margin], [true, 201_950, null]);
+  assert.deepEqual([figures(parts, false).so_far, figures(parts, false).margin], [false, 0.962], "finished: that is what it cost");
+  const planned = figures({ ...parts, lists: [list("shingles", 100_000)] });
+  assert.deepEqual([planned.so_far, planned.margin], [false, 0.485]);
+  assert.equal(figures({ obligations: parts.obligations }).so_far, false, "no cost at all is not known");
+});
+
 test("a list, its bill and its receipt are one purchase", () => {
   const lists = [list("shingles", 400_000)];
   assert.equal(figures({ lists }).cost_cents, 400_000, "only planned");
@@ -60,6 +69,11 @@ test("pay counts when it is earned, and expected commission adds what payroll st
   assert.equal(result.profit_cents, 750_000);
   const typed = figures({ lists: [list("crew", 200_000, { resource_type: "labor" })], overrides: [{ target_key: "scope_resource_list:crew", actual_cents: 170_000, active: true }], payroll: [pay("labor", 150_000)] });
   assert.equal(typed.cost_to_date_cents, 170_000, "labor typed on the list and the pay earned for it are the same work");
+});
+
+test("an expense is a cost of the day it was spent, not of the day it was changed", () => {
+  const spent = { id: "gas", title: "Gas", category: "fuel", status: "active", actual_override_cents: 4_300, spent_at: "2026-06-30T00:00:00.000Z", updated_at: "2026-07-09T15:00:00.000Z" };
+  assert.deepEqual(projectCosts(job({ expenses: [spent] })).movements.map((item) => [item.day, item.cents]), [["2026-06-30", 4_300]]);
 });
 
 test("a typed actual stands until receipts are filed, and is never below the bills", () => {

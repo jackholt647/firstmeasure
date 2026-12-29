@@ -85,7 +85,7 @@ const REPORTS: Record<ReportKind, (auth: PlatformAuthContext, args: ReportArgs) 
     if (args.project_id) {
       const { figures } = await readSummary(auth, { project_id: args.project_id, today: args.today }) as Awaited<ReturnType<typeof import("./summary.js").projectSummary>>;
       return {
-        figures: [cash("contract", "Contract", figures.contract_cents), ...between(figures), cash("cost", "Expected costs", figures.cost_cents), cash("profit", "Expected profit", figures.profit_cents, (figures.profit_cents || 0) < 0 ? "danger" : ""), { id: "margin", label: "Margin", type: "percent", value: figures.margin }, cash("profit_to_date", "Profit to date", figures.profit_to_date_cents), ...figures.unpriced.map((cost) => ({ id: `unpriced_${cost.key}`, label: cost.label, type: "text" as const, value: "Not priced", tone: "warn" }))],
+        figures: [cash("contract", "Contract", figures.contract_cents), ...between(figures), cash("cost", "Expected costs", figures.cost_cents), cash("profit", "Expected profit", figures.profit_cents, (figures.profit_cents || 0) < 0 ? "danger" : ""), { id: "margin", label: "Margin", type: "percent", value: figures.margin }, cash("profit_to_date", "Profit to date", figures.profit_to_date_cents), ...figures.unpriced.map((cost) => ({ id: `unpriced_${cost.key}`, label: cost.label, type: "text" as const, value: "Not priced", tone: "warn" })), ...(figures.so_far ? [{ id: "so_far", label: "Costs", type: "text" as const, value: "Only what was spent so far", tone: "warn" }] : [])],
         bars: [], columns: [col("kind", "Cost"), col("planned", "Planned", "money"), col("actual", "Actual", "money")],
         rows: figures.costs.map((cost) => ({ id: cost.key, kind: cost.label, planned: cost.planned_cents, actual: cost.actual_cents })),
         total: null
@@ -95,9 +95,9 @@ const REPORTS: Record<ReportKind, (auth: PlatformAuthContext, args: ReportArgs) 
     // A project that never sold, cost and took nothing is no job.
     const items = jobs.filter((job) => job.contract_cents || job.collected_cents || job.cost_cents), known = items.filter((job) => job.profit_cents != null), waiting = sum(items.filter((job) => job.profit_cents == null), (job) => job.contract_cents);
     // The margin of the jobs that have one: one not priced yet would make it look better than it is.
-    const priced = known.filter((job) => job.margin != null), revenue = sum(priced, (job) => job.profit_cents! + job.cost_cents!), unpriced = known.filter((job) => job.unpriced.length).length;
+    const priced = known.filter((job) => job.margin != null), revenue = sum(priced, (job) => job.profit_cents! + job.cost_cents!), unpriced = known.filter((job) => job.unpriced.length).length, soFar = known.filter((job) => job.so_far).length;
     return {
-      figures: [cash("contract", "Contracts", totals.contract_cents), ...(waiting ? [cash("no_costs", "Contracts with no costs yet", -waiting)] : []), ...between(...known), cash("cost", "Expected costs", totals.cost_cents), cash("profit", "Expected profit", totals.profit_cents, (totals.profit_cents || 0) < 0 ? "danger" : ""), { id: "margin", label: "Margin", type: "percent", value: revenue > 0 ? sum(priced, (job) => job.profit_cents!) / revenue : null }, ...(unpriced ? [{ id: "unpriced", label: "Jobs not fully priced", type: "number" as const, value: unpriced, tone: "warn" }] : [])],
+      figures: [cash("contract", "Contracts", totals.contract_cents), ...(waiting ? [cash("no_costs", "Contracts with no costs yet", -waiting)] : []), ...between(...known), cash("cost", "Expected costs", totals.cost_cents), cash("profit", "Expected profit", totals.profit_cents, (totals.profit_cents || 0) < 0 ? "danger" : ""), { id: "margin", label: "Margin", type: "percent", value: revenue > 0 ? sum(priced, (job) => job.profit_cents!) / revenue : null }, ...(unpriced ? [{ id: "unpriced", label: "Jobs not fully priced", type: "number" as const, value: unpriced, tone: "warn" }] : []), ...(soFar ? [{ id: "so_far", label: "Jobs with only costs so far", type: "number" as const, value: soFar, tone: "warn" }] : [])],
       bars: [], columns: [col("project", "Project"), col("contract", "Contract", "money"), col("cost", "Expected costs", "money"), col("margin", "Margin", "percent"), col("profit", "Expected profit", "money")],
       rows: items.map((job) => ({ id: job.id, project_id: job.project.id, project: job.project.title, contract: job.contract_cents, cost: job.cost_cents, margin: job.margin, profit: job.profit_cents })),
       total: { contract: totals.contract_cents, cost: totals.cost_cents, profit: totals.profit_cents }
@@ -106,15 +106,17 @@ const REPORTS: Record<ReportKind, (auth: PlatformAuthContext, args: ReportArgs) 
   async invoices(auth, args) {
     const found = (await records(auth, args, ["invoice"], ["draft", "void"])).filter((record) => !args.open || record.open_cents > 0), open = found.filter((record) => record.open_cents > 0), late = open.filter((record) => record.days_late > 0);
     const bucket = (key: string, label: string, from: number, through: number, tone = "") => ({ id: key, label, amount_cents: sum(open.filter((record) => record.days_late >= from && record.days_late <= through), (record) => record.open_cents), ...(tone ? { tone } : {}) });
+    // What was held back is billed when it is released, by an invoice of its own: it is counted there, as QuickBooks has it.
+    const billed = (record: FinanceRecord) => amount(record) - (record.retained_cents || 0);
     const owed = sum(open, (record) => record.open_cents), overdue = sum(late, (record) => record.open_cents);
     return {
-      figures: [cash("invoiced", "Invoiced", sum(found, amount)), cash("open", "Open", owed), cash("overdue", "Overdue", overdue, overdue ? "danger" : "")],
+      figures: [cash("invoiced", "Invoiced", sum(found, billed)), cash("open", "Open", owed), cash("overdue", "Overdue", overdue, overdue ? "danger" : "")],
       bars_title: "Aging", bars: owed ? [bucket("current", "Not due", 0, 0), bucket("30", "1 to 30 days late", 1, 30, "warn"), bucket("60", "31 to 60 days late", 31, 60, "danger"), bucket("90", "61 to 90 days late", 61, 90, "danger"), bucket("over", "Over 90 days late", 91, Infinity, "danger")] : [],
       columns: [col("customer", "Customer"), col("number", "Invoice"), col("due", "Due", "date"), col("state", "Status", "state"), col("amount", "Amount", "money"), col("open", "Open", "money")],
       // What is owed first, the latest first, then what is paid.
       rows: [...late.sort((a, b) => b.days_late - a.days_late), ...open.filter((record) => record.days_late <= 0), ...found.filter((record) => record.open_cents <= 0)]
-        .map((record) => ({ id: record.id, ...where(record), customer: record.party?.name || record.title, number: record.number, due: record.due_date, state: record.state, amount: record.amount_cents, open: record.open_cents })),
-      total: { amount: sum(found, amount), open: owed }
+        .map((record) => ({ id: record.id, ...where(record), customer: record.party?.name || record.title, number: record.number, due: record.due_date, state: record.state, amount: billed(record), open: record.open_cents })),
+      total: { amount: sum(found, billed), open: owed }
     };
   },
   async payments(auth, args) {
@@ -217,9 +219,9 @@ export function reportParams(report: Report, args: ReportArgs, today: string) {
   const columns = report.columns.filter(({ id: key, type }) => type !== "text" || !report.rows.length || report.rows.some((row) => row[key]));
   return {
     report_title: TITLES[report.kind], report_kind: report.kind, coverage_label: report.kind === "profit" && args.project_id ? "" : periodWord(args), generated_at: today,
-    figure_columns: [{ key: "label", label: "Summary" }, { key: "value", label: "Amount" }], figures: report.figures.map((figure) => ({ label: figure.label, value: said(figure.type, figure.value, report.currency) })),
-    bar_columns: [{ key: "label", label: report.bars_title }, { key: "value", label: "Amount" }], bars: report.bars.map((bar) => ({ label: bar.label, value: said("money", bar.amount_cents, report.currency) })),
-    rows_title: "Details", columns: columns.map(({ id: key, label }) => ({ key, label })),
+    figure_columns: [{ key: "label", label: "Summary" }, { key: "value", label: "Amount", align: "right" }], figures: report.figures.map((figure) => ({ label: figure.label, value: said(figure.type, figure.value, report.currency) })),
+    bar_columns: [{ key: "label", label: report.bars_title }, { key: "value", label: "Amount", align: "right" }], bars: report.bars.map((bar) => ({ label: bar.label, value: said("money", bar.amount_cents, report.currency) })),
+    rows_title: "Details", columns: columns.map(({ id: key, label, type }) => ({ key, label, ...(["money", "percent", "number"].includes(type) ? { align: "right" } : {}) })),
     rows: [...report.rows.map(words), ...(total && report.rows.length ? [{ ...words(total), [report.columns[0]!.id]: "Total" }] : [])]
   };
 }

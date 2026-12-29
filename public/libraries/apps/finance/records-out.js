@@ -255,7 +255,7 @@
     icon:'fa-arrow-up', hides:['files'], mount:follow,
     actions:(record) => [
       { id:'edit', label:t('edit', 'Edit'), icon:'fa-pen' },
-      { id:'move', label:record.project ? t('move', 'Move') : t('choose_project', 'Choose project'), icon:'fa-arrow-right-arrow-left' },
+      { id:'move', label:record.project ? t('move', 'Move') : t('choose_project', 'Choose project'), icon:'fa-folder-open' },
       { id:'quickbooks_retry', label:t('send_again', 'Send again'), icon:'fa-rotate' },
       voidAction
     ],
@@ -377,7 +377,7 @@
         onChange:changed
       });
       host.classList.add('fms-form');
-      twin = twins(host.querySelector('[data-twins]'), ctx, { skip:(other) => other === first.id });
+      twin = twins(host.querySelector('[data-twins]'), ctx, { skip:(other) => other === first.id || other === `receipt:${clean(obj(receipt()).duplicate_of_receipt_id)}` });
       // The place it names, when only one project is called that: offered, never assumed.
       if (!said.project && clean(obj(one.extraction).project_reference)) void F.SEARCHES.project(ctx)(clean(one.extraction.project_reference)).then((found) => {
         if (gone || !sheet || found.length !== 1 || sheet.get('project').id) return;

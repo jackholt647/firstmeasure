@@ -95,7 +95,7 @@
     // Those with something to pay or to invoice first, with their customer and how much; then every other one.
     const search = async (words) => {
       if (!owes) return everywhere(words);
-      const [found, others] = await Promise.all([fin().records(ctx.orgId, { types:owes === TO_BILL ? 'scheduled' : 'invoice', states:owes, sort:'due', dir:'asc', limit:100, ...(words ? { q:words } : {}) }).catch(() => ({})), words ? everywhere(words) : []]);
+      const [found, others] = await Promise.all([fin().records(ctx.orgId, { types:owes === TO_BILL ? 'scheduled' : words ? 'invoice,scheduled' : 'invoice', states:owes === OWED && words ? `${OWED},ready,upcoming` : owes, sort:'due', dir:'asc', limit:100, ...(words ? { q:words } : {}) }).catch(() => ({})), words ? everywhere(words) : []]);
       const seen = new Map();
       for (const record of arr(found.records)) if (record.project) { const { id, title } = record.project, one = seen.get(id) || { id, name:clean(title), under:core.partyName(record), cents:0, currency:record.currency }; one.cents += dueOf(record); seen.set(id, one); }
       const first = [...seen.values()].map(({ cents, currency, ...one }) => ({ ...one, amount:money(cents, currency) })), rest = others.filter((one) => !seen.has(one.id));
@@ -263,6 +263,14 @@
       return id ? { open:`payment:${id}` } : true;
     };
 
+    /** Its Charge button may be under the screen's edge on a phone: the form is followed down as it draws, until someone touches it. */
+    function inSight(place){
+      const scroller = place.closest('.fms-slide,.fmsp-body,.fms-scroll'), follow = new ResizeObserver(() => scroller?.scrollTo({ top:scroller.scrollHeight, behavior:'smooth' }));
+      const stop = () => { follow.disconnect(); clearTimeout(ends); ['pointerdown', 'wheel', 'touchstart'].forEach((name) => scroller?.removeEventListener(name, stop)); }, ends = setTimeout(stop, 6000);
+      ['pointerdown', 'wheel', 'touchstart'].forEach((name) => scroller?.addEventListener(name, stop, { passive:true }));
+      follow.observe(place);
+    }
+
     /** A new card or bank account: Forward's own fields, in PaymentIntake. This page never sees a number. */
     async function enter(kind, place){
       const mine = turn, amount = cents();
@@ -287,6 +295,7 @@
           onSuccess:(answer) => controls.finish(paid(answer))
         });
         intake.setMethod(kind);
+        inSight(place);
       } catch (error) { if (mine === turn) { place.innerHTML = ''; say(host, clean(error?.message) || t('entry_failed', 'The card form could not be opened')); } }
     }
 

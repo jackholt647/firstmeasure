@@ -127,9 +127,9 @@ export function moneyRows(money: ProjectMoney, today: string): Row[] {
       const imported = text(meta.source) === "quickbooks", byHand = !wasCharged(payment) && !imported, banked = byHand && ["check", "ach", "wire"].includes(methodWord(payment.method));
       const can: RecordAction[] = unmatched ? ["apply", ...(byHand ? ["void"] as const : [])] : state === "received" || state === "cleared" ? [
         "apply", "refund", "download", ...(byHand ? ["edit"] as const : []), ...(banked && state === "received" ? ["clear"] as const : []), ...(byHand && state === "cleared" ? ["unclear"] as const : []), ...(imported || dispute ? [] : ["move"] as const), ...(banked ? ["bounce"] as const : []), ...(byHand ? ["void"] as const : [])
-      ] : state === "part_refunded" ? ["refund", "download"] : state === "refunded" ? ["download"] : [];
+      ] : state === "part_refunded" ? ["refund", "download"] : state === "refunded" ? ["download"] : state === "failed" && money.project ? ["record_payment", "charge"] : [];
       add("payment", payment, {
-        kind: unmatched ? "unmatched" : dispute ? "disputed" : "", party: person(object(payment.contact_ref).id || object(payment.contact_ref).name ? payment.contact_ref : { id: payment.customer_id }), date, amount_cents: amount, state, can, next: unmatched ? "apply" : "",
+        kind: unmatched ? "unmatched" : dispute ? "disputed" : "", party: person(object(payment.contact_ref).id || object(payment.contact_ref).name ? payment.contact_ref : { id: payment.customer_id }), date, amount_cents: amount, state, can, next: unmatched ? "apply" : state === "failed" && money.project ? "record_payment" : "",
         ...(text(payment.payout_id) ? { payout_id: `payout:${text(payment.payout_id)}` } : {}), ...(cents(payment.fee_cents) ? { fee_cents: cents(payment.fee_cents) } : {}), ...(unapplied ? { unapplied_cents: unapplied } : {}),
         invoice_ids: invoicesPaid(money, id), memo: text(payment.failure_reason) || text(payment.notes), ...(text(meta.payer) ? { payer: text(meta.payer) } : {})
       }, { books: imported ? { links: [`payment_in:${outside}`], sends: "payments", date, goes: false } : { links: [`payment:${id}`], sends: "payments", date, goes: received && text(payment.kind) === "customer_payment" } });

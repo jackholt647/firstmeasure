@@ -75,7 +75,7 @@ export function fixtures(){
   const attention = [
     waits('dispute', 'dispute:dsp_1', 'Card dispute', 600000, { act:'respond' }), waits('overdue', 'invoice:inv_1042', 'Deposit', 842000, { act:'remind' }), waits('overdue', 'invoice:inv_1046', 'Phase 1', 660000, { act:'remind' }),
     waits('bill_due', 'bill:bill_1', 'Shingles and underlayment', 486200, { act:'pay' }), waits('quickbooks', 'bill:bill_1', 'Shingles and underlayment', 486200, { reason:'QuickBooks has no vendor named ABC Supply.', act:'quickbooks_retry' }),
-    waits('ready_to_invoice', 'scheduled:sch_maple_2', 'Work start', 842000, { act:'invoice' }), waits('receipt_review', 'receipt:rct_1', 'The Home Depot', 23180, { act:'review' }), waits('receipt_no_project', 'receipt:rct_2', 'Shell', 4120, { act:'move' })
+    waits('ready_to_invoice', 'scheduled:sch_maple_2', 'Work start', 842000, { act:'invoice' }), waits('receipt_review', 'receipt:rct_1', 'The Home Depot', 23180, { act:'review' }), waits('receipt_review', 'receipt:rct_2', 'Shell', 4120, { act:'review' })
   ];
   const job = (project, state, contract, collected, owed, cost) => ({ project:copy(project), state, id:project.id, window:{ start:day(-40), end:day(20), scheduled:true }, contract_cents:contract, collected_cents:collected, owed_cents:owed, cost_cents:cost, cost_known:cost !== null, profit_cents:cost === null ? null : contract - cost, margin:cost === null ? null : (contract - cost) / contract });
   const jobs = [job(maple, 'open', 2684000, 250000, 842000, 1648000), job(oak, 'open', 3480000, 570000, 660000, 2571000), job(elm, 'open', 636000, 105000, 318000, null)];

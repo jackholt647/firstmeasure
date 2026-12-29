@@ -125,7 +125,7 @@ import {
   tokenizePaymentMethod
 } from "./intake.js";
 import { refundPaymentWithProvider } from "./provider_refunds.js";
-import { assertRecordedDetails } from "./recorded_details.js";
+import { assertRecordedDetails, recordedPaymentRequired } from "./recorded_details.js";
 import { mockProviderAllowed, paymentsReadiness, requirePaymentsReady } from "./readiness.js";
 import { registerForwardWebhooks } from "./webhooks_forward.js";
 import {
@@ -366,11 +366,11 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, ...result, expense_summary: await projectExpenseSummary(orgId, projectId) };
   });
 
-  // The categories a cost can have, and what a receipt needs before it is accepted (GP-761).
+  // The categories a cost can have, what a receipt needs before it is accepted, and what a recorded payment needs.
   app.get("/organizations/:orgId/cost-settings", async (request) => {
     const orgId = getParam(request.params, "orgId"), { branchId } = await requirePlatformAuth(request, { orgId, permission: "view_financials" });
-    const [categories, { require_date, require_time }] = await Promise.all([readExpenseCategories(orgId, branchId), readReceiptSettings(orgId, cleanText(branchId) || "default")]);
-    return { ok: true, categories, receipts: { require_date, require_time } };
+    const [categories, { require_date, require_time }, required] = await Promise.all([readExpenseCategories(orgId, branchId), readReceiptSettings(orgId, cleanText(branchId) || "default"), recordedPaymentRequired(orgId, cleanText(branchId) || "default")]);
+    return { ok: true, categories, receipts: { require_date, require_time }, record_payment: { required } };
   });
 
   app.get("/organizations/:orgId/receipts", async (request) => {

@@ -18,6 +18,7 @@
  * - An invoice is overdue the day after its due date. A schedule amount has its own days of grace first.
  *
  * MONEY OUT
+ * - A job under way with nothing planned costs what was spent `so_far`: its profit stands the same way, said beside it and with no margin.
  * - A list with things on it and no price anywhere is `unpriced`: the profit stands, but it is said beside it and there is
  *   no margin.
  * - A cost is counted once however many papers describe it. A material list, its bill and its receipt are one purchase:
@@ -288,7 +289,7 @@ function costLines(money: ProjectMoney): Line[] {
     }),
     ...money.expenses.filter((expense) => !["archived", "void"].includes(text(expense.status)) && !listExpenses(money).has(expenseKey(expense))).map((expense): Line => {
       const key = expenseKey(expense);
-      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), items: 0, planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: day(expense) };
+      return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), items: 0, planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: expenseDay(expense, money.timeZone) };
     })
   ];
 }
@@ -398,7 +399,9 @@ export type ProjectFigures = {
   remaining_cents: number;
   /** Kinds of cost with work listed and no price: cost is too low and profit too high by them. */
   unpriced: Unpriced[];
-  /** Expected profit as a part of revenue: 0.324 is 32.4 %. Null too while something is not priced: it would only look certain. */
+  /** The job is under way and nothing was planned, so its cost is only what was spent until now: profit reads high by what is still to come. */
+  so_far: boolean;
+  /** Expected profit as a part of revenue: 0.324 is 32.4 %. Null too while something is not priced or only spent so far: it would only look certain. */
   margin: number | null;
   costs: CostRow[];
   next_due: { date: string; amount_cents: number; title: string; number: string; record_id: string } | null;
@@ -415,6 +418,8 @@ export function projectFigures(money: ProjectMoney, today: string): ProjectFigur
     const tax = sum(given, (item) => cents(item.invoice.tax_cents)), taxCollected = sum(given, (item) => item.amount_cents ? Math.round(cents(item.invoice.tax_cents) * item.paid_cents / item.amount_cents) : 0);
     const revenue = Math.max(contract_cents - credited, collected) - tax, nothingYet = !contract_cents && !collected && !costs.to_date_cents;
     const profit = costs.expected_cents == null || nothingYet ? null : revenue - costs.expected_cents;
+    const remaining = sum([...invoices, ...scheduled], (item) => item.open_cents), toPay = sum(bills, (item) => item.open_cents), done = money.project?.open === false || (contract_cents > 0 && collected > 0 && !remaining && !toPay);
+    const so_far = costs.known && !done && !costs.rows.some((row) => row.planned_cents);
     const coming = [
       ...given.filter((item) => item.open_cents && item.due_date >= today).map((item) => ({ date: item.due_date, amount_cents: item.open_cents, title: text(item.invoice.title), number: text(item.invoice.invoice_number), record_id: `invoice:${text(item.invoice.id)}` })),
       ...scheduled.filter((item) => item.open_cents && item.due_date >= today).map((item) => ({ date: item.due_date, amount_cents: item.open_cents, title: text(item.obligation.label || item.obligation.title), number: "", record_id: `scheduled:${text(item.obligation.id)}` }))
@@ -424,11 +429,11 @@ export function projectFigures(money: ProjectMoney, today: string): ProjectFigur
       owed_cents: sum(owed, (item) => item.open_cents), overdue_cents: sum(owed.filter((item) => item.state === "overdue"), (item) => item.open_cents),
       invoiced_cents: sum(given, (item) => item.amount_cents), draft_cents: sum(invoices.filter((item) => item.state === "draft"), (item) => item.open_cents), to_invoice_cents: sum(scheduled.filter((item) => !isRetainage(item.obligation)), (item) => item.open_cents) + sum(invoices.filter((item) => item.state === "draft"), (item) => Math.max(0, item.open_cents - item.extra_cents)),
       retained_cents: sum(scheduled.filter((item) => isRetainage(item.obligation)), (item) => item.open_cents), credited_cents: credited, tax_cents: tax, tax_collected_cents: taxCollected,
-      remaining_cents: sum([...invoices, ...scheduled], (item) => item.open_cents),
-      to_pay_cents: sum(bills, (item) => item.open_cents), to_pay_overdue_cents: sum(bills.filter((item) => item.state === "overdue"), (item) => item.open_cents),
+      remaining_cents: remaining,
+      to_pay_cents: toPay, to_pay_overdue_cents: sum(bills.filter((item) => item.state === "overdue"), (item) => item.open_cents),
       cost_cents: costs.expected_cents, cost_to_date_cents: costs.to_date_cents, cost_known: costs.known,
       profit_cents: profit, profit_to_date_cents: costs.to_date_cents == null ? null : collected - taxCollected - costs.to_date_cents,
-      unpriced: costs.unpriced, margin: profit == null || revenue <= 0 || costs.unpriced.length ? null : Math.round(profit / revenue * 1000) / 1000,
+      unpriced: costs.unpriced, so_far, margin: profit == null || revenue <= 0 || so_far || costs.unpriced.length ? null : Math.round(profit / revenue * 1000) / 1000,
       costs: costs.rows, next_due: coming[0] || null
     };
   });

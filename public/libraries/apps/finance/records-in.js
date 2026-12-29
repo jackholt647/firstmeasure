@@ -146,6 +146,8 @@
     icon:'fa-arrow-down',
     allocationsTitle:() => t('applied_to', 'Applied to'),
     actions:(record, ctx) => need(ctx, record, [
+      // It came back, so the money is asked for again.
+      record.state === 'failed' && takePayment(ctx, record, true),
       { id:'clear', label:t('mark_cleared', 'Mark cleared'), icon:'fa-check' },
       { id:'refund', label:t('refund', 'Refund'), icon:'fa-rotate-left' },
       { id:'apply', label:t('apply', 'Apply'), icon:'fa-arrow-right-arrow-left', primary:num(record.unapplied_cents) > 0 },
@@ -159,6 +161,7 @@
     body:({ record }, ctx) => (['failed', 'void'].includes(record.state) ? '' : documentRow(t('type_receipt', 'Receipt'), { icon:'fa-receipt', href:api().payments.receiptPdfUrl(ctx.orgId, stored(record)) })),
     async run(action, { record }, ctx, anchor){
       const id = stored(record);
+      if (action === 'charge' || action === 'record_payment') { const [invoice] = arr(record.invoice_ids); return ctx.openNew('payment', invoice ? { record_id:invoice } : { project_id:clean(obj(record.project).id) }); }
       if (action === 'clear') return write(ctx, () => api().payments.clear(ctx.orgId, id, {}), t('payment_cleared', 'Marked cleared'));
       if (action === 'unclear') return write(ctx, () => api().payments.unclear(ctx.orgId, id), t('payment_uncleared', 'Marked not cleared'));
       if (action === 'move') return move(ctx, anchor, record);

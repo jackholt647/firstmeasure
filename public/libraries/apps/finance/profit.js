@@ -110,7 +110,7 @@
       const side = sideNow(), answer = data.get(summaryName), error = data.error(summaryName), now = figures(), currency = clean(summary().currency) || 'USD', one = SIDES[side];
       if (!answer && error) { main.innerHTML = `<div class="fmf-profit-failed">${ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true })}</div>`; return; }
       if (main.querySelector('.fmf-profit-failed')) main.replaceChildren();
-      const wait = !answer, profit = now[one.profit], missing = side === 'expected' ? arr(now.unpriced).map((cost) => clean(cost.label)).join(', ') : '';
+      const wait = !answer, profit = now[one.profit], unpriced = arr(now.unpriced).map((cost) => clean(cost.label)).join(', '), missing = side !== 'expected' ? '' : unpriced ? t('not_priced', '{cost} not priced', { cost:unpriced }) : now.so_far ? t('costs_so_far', 'Only costs so far') : '';
       // Costs it does have (a commission) are listed under it: then what is missing is the rest, not all of it.
       const some = arr(now.costs).some((cost) => num(cost.actual_cents) || (side === 'expected' && num(cost.planned_cents))), loss = side === 'expected' && num(profit) < 0;
       const brief = (label, cents, key, tone = '') => `<span class="fms-figure ${tone}"><span>${esc(label)}</span>${wait ? '<i class="fms-wait"></i>' : `<b class="fms-enter" data-key="${key}">${esc(word(cents, currency, true))}</b>`}</span>`;
@@ -121,7 +121,7 @@
         <div class="fmf-profit-fold${open ? ' open' : ''}" data-key="fold"><div class="fmf-profit-body">${wait ? ui.skeleton(6, { lead:false }) : starts ? `<section data-key="start" class="fmf-profit-start">${startPart()}</section>` : `
           <section data-key="profit">${ui.segments(Object.entries(SIDES).map(([id, entry]) => ({ id, label:entry.label() })), side, { attr:'data-side', label:t('profit', 'Profit') })}
             <div class="fmf-profit-sum"><b class="fms-num fms-enter${loss ? ' fms-neg' : ''}${known(profit) ? '' : ' unknown'}" data-key="${side}"${tip(known(profit) ? one.tooltip() : some ? t('profit_part_tip', 'No materials or labor recorded yet') : t('profit_unknown_tip', 'No costs planned or recorded'))}>${esc(known(profit) ? word(profit, currency) : some ? t('not_known', 'Not known') : t('profit_unknown', 'No costs yet'))}</b>
-            ${side === 'expected' && known(now.margin) ? `<span class="fmf-margin" data-key="margin">${esc(t('margin_of', '{percent} margin', { percent:core.percent(now.margin) }))}</span>` : known(profit) && missing ? `<span class="fmf-margin" data-key="unpriced">${esc(t('not_priced', '{cost} not priced', { cost:missing }))}</span>` : ''}</div></section>
+            ${side === 'expected' && known(now.margin) ? `<span class="fmf-margin" data-key="margin">${esc(t('margin_of', '{percent} margin', { percent:core.percent(now.margin) }))}</span>` : known(profit) && missing ? `<span class="fmf-margin" data-key="unpriced">${esc(missing)}</span>` : ''}</div></section>
           ${now.next_due ? `<section data-key="next">${nextPart(now, currency)}</section>` : ''}
           <section data-key="contract">${contractPart(now, currency)}</section>
           <section data-key="costs">${costsPart(now, currency)}</section>`}</div></div>`);

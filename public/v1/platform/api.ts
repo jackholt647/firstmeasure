@@ -568,6 +568,8 @@ type PlatformSearchIndexRow = {
   project_ids?: string[];
   branch_ids?: string[];
   contact?: JsonObject;
+  /** A project's customer, by name: projects of one address or kind of work are told apart by it. */
+  customer?: string;
 };
 type PlatformSearchCacheEntry = {
   builtAt: number;
@@ -4060,6 +4062,11 @@ function projectSearchSubtitle(project: JsonObject) {
   return firstSearchText(project.address, project.project_address, project.property_address, project.project_type, project.stage, project.status);
 }
 
+function projectCustomerName(project: JsonObject) {
+  const contacts = (Array.isArray(project.contacts) ? project.contacts : []).map((entry) => asObject(entry)), contact = contacts.find((entry) => entry.primary === true) || contacts[0] || {};
+  return firstSearchText(contact.name, project.customer_name, project.customerName, project.primary_contact_name);
+}
+
 function projectContactNeedles(project: JsonObject) {
   const resident = typeof project.resident === "string" ? project.resident : "";
   const contacts = Array.isArray(project.contacts) ? project.contacts.map((entry) => asObject(entry)) : [];
@@ -4114,6 +4121,7 @@ function makeSearchRow(input: {
   updatedAt?: string;
   fields: unknown[];
   contact?: JsonObject;
+  customer?: string;
   projectIds?: string[];
   branchIds?: string[];
 }) {
@@ -4132,7 +4140,8 @@ function makeSearchRow(input: {
     updated_at: cleanText(input.updatedAt),
     ...(input.projectIds ? { project_ids: input.projectIds } : {}),
     ...(input.branchIds ? { branch_ids: input.branchIds } : {}),
-    ...(input.contact ? { contact: input.contact } : {})
+    ...(input.contact ? { contact: input.contact } : {}),
+    ...(input.customer ? { customer: input.customer } : {})
   } satisfies PlatformSearchIndexRow;
 }
 
@@ -4203,6 +4212,7 @@ async function buildPlatformSearchIndex(orgId: string) {
       projectId,
       title: projectSearchTitle(project),
       subtitle: projectSearchSubtitle(project),
+      customer: projectCustomerName(project),
       updatedAt,
       fields: projectSearchFields(projectId, project)
     }));
@@ -4289,6 +4299,7 @@ export async function searchPlatformProjectsAndContacts(orgId: string, input: { 
       subtitle: row.subtitle,
       score: rowSearchScore(row, queryText, queryTokens, queryCompact, queryPhone),
       contact: row.contact || null,
+      ...(row.customer ? { customer: row.customer } : {}),
       updated_at: row.updated_at
     }))
     .sort((a, b) => b.score - a.score || String(b.updated_at).localeCompare(String(a.updated_at)) || a.title.localeCompare(b.title))
