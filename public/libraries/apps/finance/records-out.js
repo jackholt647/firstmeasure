@@ -179,7 +179,7 @@
 
   // ---- What the three share --------------------------------------------------------------------------------
 
-  const write = (ctx, work, done) => ctx.perform(async () => { await work(); return true; }, { root:null, done });
+  const write = (ctx, work, done) => ctx.perform(async () => { await work(); return true; }, { ...core.record?.pressed(ctx), done });
   async function ask(ctx, anchor, title, confirmLabel, work, done){ return await ui.confirm(anchor, { title, confirmLabel, tone:'danger' }) ? write(ctx, work, done) : null; }
   const voidAction = { id:'void', label:t('void_it', 'Void'), icon:'fa-ban', tone:'danger' };
   /** The project a cost belongs to, chosen at the button. */
@@ -481,6 +481,7 @@
       if (id === 'download') { const link = document.createElement('a'); link.href = api().receipts.fileUrl(ctx.orgId, key); link.download = clean(obj(detail.files?.[0]).name); link.click(); return true; }
       if (id === 'read_again') return ctx.perform(async () => { await calls.readAgain(ctx, key); return true; }, { root:anchor.closest('.fms-in-panel'), done:t('read_done', 'Read again') });
       if (id === 'void') { const done = await ask(ctx, anchor, t('void_receipt', 'Void this receipt?'), t('void_it', 'Void'), () => calls.discardReceipt(ctx, key), t('state_void', 'Void')); if (done && record.state === 'review') panel?.onward(); return done; }
+      if (id === 'move') return move(ctx, anchor, record);
       if (id === 'quickbooks_retry') return write(ctx, () => calls.quickbooks(ctx, record), t('sent_again', 'Sent again'));
       const act = (body, done) => write(ctx, () => calls.reimburse(ctx, key, body), done);
       if (id === 'reimburse_approve') return ui.menu(anchor, { align:'start', items:[
