@@ -246,6 +246,10 @@ The rules were fitted on all of these houses, so none is a clean test; leaving e
 old plane (1.16 against 1.14 ft, 27 houses). What is plainly better is the shape: flat where people make it flat. What is left is mostly a steady foot or so of
 foundation, which the height map cannot show. Splits are found at 1051 Old Fox Trail, 755 Singleton and (on the person's roof only) 1274 Creekside; the low
 rear of 1125 Virginia Ave is missed. A lower bar for splitting (`mends` under 6) splits Mercer Way wrongly.
+Cuts go one way only: a house low on two sides (Old Fox Trail) keeps one side at the main height. A second cut crosswise was tried and did not get nearer.
+
+**Walls without any height.** Where two roofs meet the wall builder now and then leaves a sliver of no height (2 of 13 houses on roofs a model drew). The editor
+cannot draw it and then shows no walls at all, so `openWalls` leaves it out. Attempts made before 29 December 2026 on those two houses still do not open.
 
 **Overhang, porches.** `overhangOf` measures how far an upper roof stands out past the wall a lower roof ends at. With another overhang
 the walls miss the lower roof, and indoor walls count twice. The drawn roofs run lower roofs about 1 ft under the upper one, so this is nearly always 12
