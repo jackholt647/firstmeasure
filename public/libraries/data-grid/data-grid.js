@@ -43,7 +43,7 @@
   if (root.FirstMateDataGrid) return;
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const STYLE_REV = '20261229-gp750h';
+  const STYLE_REV = '20261229-gp750i';
   const clean = (value) => String(value ?? '').trim();
   const arr = (value) => Array.isArray(value) ? value : [];
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -81,15 +81,19 @@
       figures.clear();
       const rows = arr(options.rows);
       if (!rows.length || options.loading) return;
+      // Figures as wide as each other are a little wider than the page's own; the last column ends at the edge.
+      const edge = parseFloat(getComputedStyle(el).getPropertyValue('--fmdg-pad')) || 16;
       const own = ruler ? `700 13px ${getComputedStyle(el).fontFamily || 'sans-serif'}` : '';
       if (own !== font) { font = own; widths.clear(); }
       for (const column of arr(options.columns)) {
         if (!column || !numeric(column) || !column.value) continue;
         const largest = rows.reduce((most, row) => (Math.abs(Number(column.value(row)) || 0) > Math.abs(Number(column.value(most)) || 0) ? row : most), rows[0]);
-        figures.set(column.id, Math.ceil(Math.max(textWidth(column.render ? column.render(largest, { card:false }) : column.value(largest)), column.total ? textWidth(column.total(rows)) : 0)) + 30);
+        figures.set(column.id, Math.ceil(Math.max(textWidth(column.render ? column.render(largest, { card:false }) : column.value(largest)), column.total ? textWidth(column.total(rows)) : 0) * 1.06) + 14 + edge);
       }
     }
     const minOf = (column) => Math.max(Number(column.min) || (column.lead ? 150 : 96), figures.get(column.id) || 0);
+    /** The room a column takes: a width of its own is what it is drawn with, whatever its least. */
+    const roomOf = (column) => Math.max(minOf(column), /px$/.test(clean(column.width)) ? parseFloat(column.width) : 0);
     const rowId = (row) => clean(options.rowId ? options.rowId(row) : row?.id);
     const usable = () => arr(options.columns).filter((column) => column && (!column.hideEmpty || arr(options.rows).some((row) => !isBlank(column.value ? column.value(row) : null))));
 
@@ -98,14 +102,14 @@
       card = !options.scroll && width > 0 && width < (Number(options.cardWidth) || 520);
       const columns = usable().filter((column) => !column.cardOnly);
       if (options.scroll || !width) return columns;
-      let used = columns.reduce((sum, column) => sum + minOf(column), 0);
+      let used = columns.reduce((sum, column) => sum + roomOf(column), 0);
       const keep = new Set(columns);
       const order = columns.map((column, index) => ({ column, index })).filter(({ column }) => !column.lead)
         .sort((a, b) => (b.column.priority ?? 5) - (a.column.priority ?? 5) || b.index - a.index);
       for (const { column } of order) {
         if (used <= width) break;
         if (column.main) continue;
-        keep.delete(column); used -= minOf(column);
+        keep.delete(column); used -= roomOf(column);
       }
       return columns.filter((column) => keep.has(column));
     }
@@ -178,7 +182,7 @@
     function draw(){
       if (destroyed) return;
       shown = fit();
-      const template = shown.map((column) => column.width || (column.lead ? 'minmax(150px,2fr)' : numeric(column) ? `minmax(${minOf(column)}px,1fr)` : `minmax(${minOf(column)}px,1.2fr)`)).join(' ');
+      const template = shown.map((column) => column.width || (column.lead ? `minmax(${minOf(column)}px,2fr)` : numeric(column) ? `minmax(${minOf(column)}px,1fr)` : `minmax(${minOf(column)}px,1.2fr)`)).join(' ');
       el.className = `fmdg${card ? ' card' : ''}${options.scroll ? ' scroll' : ''}${options.dense ? ' dense' : ''}${options.cls ? ` ${options.cls}` : ''}`;
       el.style.setProperty('--fmdg-cols', template);
       const html = `<div class="fmdg-t" role="table" aria-label="${esc(options.label || '')}"${options.loading ? ' aria-busy="true"' : ''}>${card || options.head === false || (!options.loading && !arr(options.rows).length) ? '' : headHtml()}${bodyHtml()}</div>`;

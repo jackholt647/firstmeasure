@@ -101,13 +101,16 @@
       const typed = (record) => [core.typeWord(core.typeOf(record)), clean(record.number)].filter(Boolean).join(' ');
       const mine = (record) => both && record.direction !== 'out';
       const named = (record) => (mine(record) ? core.recordTitle(record) : core.recordName(record));
-      const under = (record) => (!mine(record) ? core.recordUnder(record) : core.recordTitle(record) !== typed(record) ? typed(record) : record.method ? core.methodWord(record.method) : '');
+      // A list of payments does not say on every row that it is a payment.
+      const only = String(arr(obj(obj(choice()).filters).types).join() || clean(obj(obj(choice()).filters).types)).split(',')[0];
+      const plain = (record) => { const said = core.recordUnder(record); return only === core.typeOf(record) && said === core.typeWord(only) ? '' : said; };
+      const under = (record, card) => (!mine(record) ? plain(record) : core.recordTitle(record) !== typed(record) ? typed(record) : card && record.method ? core.methodWord(record.method) : '');
       // An item has no columns to say it: when it is due while something is open on it, else the day it was.
       const dayOf = (record) => (record.due_date && (num(record.open_cents) || !record.date) ? t('due_on', 'Due {date}', { date:dateNear(record.due_date) }) : record.date ? dateNear(record.date) : '');
       const cardState = (record) => `<small class="fmf-card-state">${core.stateMark(record)}</small>`;
       return [
         { id:'name', lead:true, sortable:true, min:190, label:collection === 'finance.out' ? t('col_who_out', 'Vendor') : both || !arr(obj(choice()).columns).some((column) => column.id === 'project') ? t('col_what', 'What') : t('col_who', 'Customer'), value:named,
-          render:(record, { card }) => ui.name(named(record), esc([card ? dayOf(record) : '', under(record), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
+          render:(record, { card }) => ui.name(named(record), esc([card ? dayOf(record) : '', under(record, card), card && company ? clean(obj(record.project).title) : ''].filter(Boolean).join(' \u00b7 ')), core.recordMark(record)) },
         ...(company ? [{ id:'project', label:t('col_project', 'Project'), hideEmpty:true, value:(record) => clean(obj(record.project).title) }] : []),
         { id:'date', label:t('col_date', 'Date'), sortable:true, min:84, width:'92px', value:(record) => clean(record.date), render:(record) => esc(record.date ? dateNear(record.date) : '') },
         { id:'due', label:t('col_due', 'Due'), sortable:true, hideEmpty:true, min:84, width:'92px', value:(record) => clean(record.due_date), render:(record) => (record.due_date ? `<span class="${record.state === 'overdue' ? 'fms-neg' : ''}">${esc(dateNear(record.due_date))}</span>` : '') },

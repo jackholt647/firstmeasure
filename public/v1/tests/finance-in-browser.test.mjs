@@ -79,7 +79,7 @@ run('a check that was cleared: not cleared after all, moved to its own project, 
   await page.getByRole('menuitem', { name:'Mark not cleared' }).click();
   await called(data, 'POST payments:payments/pay_2/unclear');
   await panel(page).locator('[data-run="move"]').click();
-  await page.getByText('9 Elm Ave').last().click();
+  await page.getByRole('option', { name:/9 Elm Ave/ }).click();
   await called(data, 'POST financials:payments/pay_2/move', { project_id:'prj_elm' });
   await panel(page).locator('[data-more]').click();
   await page.getByRole('menuitem', { name:'Check bounced' }).click();
