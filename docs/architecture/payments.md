@@ -299,14 +299,6 @@ its tax exactly; a credit's part is `credited_tax_cents`. Released retainage is 
 - A payment is a record of money sent some other way: FirstMate does not pay vendors.
 - Up to 10 files of 10 MB (PDF or photos), served only to people who may see the bill.
 
-## Expenses
-
-`payments/expense_records.ts`: money already spent, with or without a project, in the store a project's planned costs
-were already in (`payment_expense_items`). `actual_override_cents` is what was spent, `spent_at` the day, `vendor`,
-`category`, `method` and `notes` what was entered; one with no actual amount is only planned. `expense_target_keys` names
-the material or labor list it pays for, so that cost is counted once. Void keeps it with `status: "void"`. Files work as
-a bill's do.
-
 ## Routes
 
 Under `/v1/payments/organizations/:orgId`; every answer has `ok: true`, amounts are whole cents and days are
@@ -343,10 +335,6 @@ published actions with the same rules are in `payments/receivables-publication.t
 | `POST /bills/:id/payments/:paymentId/void` (`manage_project_billing`) | `{ reason? }` | `{ bill }` |
 | `POST /bills/:id/attachments` (`manage_project_billing`) | `{ file_name, content_type, data_base64 }` | 201 `{ file, bill }` |
 | `GET` / `DELETE /bills/:id/attachments/:mediaId` | | the file / `{ bill }` |
-| `POST /expenses` (`manage_project_billing`) | `{ vendor: { id?, name? }, amount_cents, category?, expense_date?, method?, memo?, project_id?, expense_target_keys?, request_id? }` | 201 `{ expense, created }`; 200 on a repeat |
-| `GET` / `PATCH /expenses/:id`, `POST /expenses/:id/void` (`manage_project_billing` to write) | any of the fields above; `project_id: ""` is none | `{ expense }` |
-| `POST /expenses/:id/attachments`, `GET` / `DELETE /expenses/:id/attachments/:mediaId` | as a bill's | as a bill's |
-| `GET /cost-settings` | | `{ categories, receipts: { require_date, require_time } }`: what any cost is entered with |
 
 - **Credit**: `id, kind, project_id, invoice_id, amount_cents, applied_cents, status` (`open`, `applied`, `void`),
   `reason, applications: [{ invoice_id, obligation_id, amount_cents, applied_at }], created_at`.

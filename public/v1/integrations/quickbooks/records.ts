@@ -148,7 +148,7 @@ export async function quickbooksRecords(org: string, account: Obj): Promise<Quic
   for (const e of costs.expenses) {
     if (text(e.status || "active") !== "active" && !linkOf.has(`expense:${e.id}`)) continue;
     const spent = expenseSpent(costs, e);
-    add({ kind: "expense", id: text(e.id), title: text(e.title) || text(object(e.vendor).name) || "Expense", date: day(e.spent_at || e.created_at), amountCents: spent || round(e.actual_override_cents), status: text(e.status || "active"), projectId: text(e.project_id), hold: spent ? "" : "Nothing spent yet, or its receipts are sent instead." });
+    add({ kind: "expense", id: text(e.id), title: text(e.title) || "Expense", date: day(e.created_at), amountCents: spent || round(e.actual_override_cents), status: text(e.status || "active"), projectId: text(e.project_id), hold: spent ? "" : "Nothing spent yet, or its receipts are sent instead." });
   }
   // Customers, projects and suppliers go with the first record that needs them, so only the ones already there or refused
   // are listed (the Customers widget has every contact). Anything else with a link is listed by what it was sent as.
