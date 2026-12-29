@@ -14,11 +14,11 @@
   const PLACES = { vendor:/vendor/, amount:/amount|exceeds/, costs:/category|expense_target/, project:/project/, date:/date/, files:/attachment|file/ };
 
   /** A form about a record that has to be read first: its shape shows until then, and what went wrong if it can't be. */
-  function whenRead(body, read, build){
+  function whenRead(body, controls, read, build){
     let inner = null, gone = false;
     function start(){
-      body.innerHTML = ui.skeleton(5, { lead:false });
-      read().then((value) => { if (gone) return; body.replaceChildren(); inner = build(value); }, (error) => { if (gone) return; body.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:clean(error?.message), retry:true }); body.querySelector('[data-act="retry"]').addEventListener('click', start); });
+      body.innerHTML = ui.skeleton(5, { lead:false }); controls.submit({ on:false });
+      read().then((value) => { if (gone) return; body.replaceChildren(); controls.submit(); inner = build(value); }, (error) => { if (gone) return; body.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:clean(error?.message), retry:true }); body.querySelector('[data-act="retry"]').addEventListener('click', start); });
     }
     start();
     return { submit:() => (inner ? inner.submit() : false), dirty:() => !!inner?.dirty(), destroy(){ gone = true; inner?.destroy(); } };
@@ -120,7 +120,7 @@
   }
 
   /** What is edited, and its line in the list, which has its project's name. */
-  const editing = (kind, body, ctx, params, controls) => whenRead(body, () => Promise.all([ctx.data.once(queryName(kind, { id:core.out.stored(params.record_id) })), params.record || ctx.data.once(queryName('record', { id:params.record_id })).then((detail) => detail.record)]), ([saved, record]) => costForm(kind, body, ctx, { ...params, record }, controls, saved));
+  const editing = (kind, body, ctx, params, controls) => whenRead(body, controls, () => Promise.all([ctx.data.once(queryName(kind, { id:core.out.stored(params.record_id) })), params.record || ctx.data.once(queryName('record', { id:params.record_id })).then((detail) => detail.record)]), ([saved, record]) => costForm(kind, body, ctx, { ...params, record }, controls, saved));
   core.defineForm('bill', {
     icon:'fa-file-lines', title:(params) => (clean(params.record_id) ? t('edit_bill', 'Edit bill') : t('new_bill', 'Bill')), submitLabel:(params) => (clean(params.record_id) ? t('save', 'Save') : t('add_bill', 'Add bill')),
     mount:(body, ctx, params, controls) => (clean(params.record_id) ? editing('bill', body, ctx, params, controls) : costForm('bill', body, ctx, params, controls, null))
@@ -134,7 +134,7 @@
 
   core.defineForm('pay_bill', {
     icon:'fa-money-check-dollar', title:() => t('pay_bill', 'Pay bill'), submitLabel:() => t('pay', 'Pay'),
-    mount:(body, ctx, params, controls) => whenRead(body, () => (num(obj(params.record).open_cents) ? Promise.resolve(params.record) : ctx.data.once(queryName('record', { id:params.record_id })).then((detail) => detail.record)), (record) => {
+    mount:(body, ctx, params, controls) => whenRead(body, controls, () => (num(obj(params.record).open_cents) ? Promise.resolve(params.record) : ctx.data.once(queryName('record', { id:params.record_id })).then((detail) => detail.record)), (record) => {
       const F = core.fields, owed = num(record.open_cents), { currency } = record, send = F.requestId();
       controls.title(`${t('pay', 'Pay')} ${core.recordName(record)}`);
       const say = () => controls.submit({ label:sheet.get('amount') ? t('pay_amount', 'Pay {amount}', { amount:money(sheet.get('amount'), currency) }) : t('pay', 'Pay') });
