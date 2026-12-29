@@ -176,6 +176,38 @@ are sheets. A new page is a white sheet at once, never an empty grey canvas.
 No subtitles, hints or paragraphs on screen: an icon, a word, and a tooltip.
 No box in a box. The canvas gets the room.
 
+Icons are Font Awesome 6.0.0: a name added in 6.1 or later draws nothing.
+
+## Room, and one thing open at a time
+
+- **Tight.** Under 760px beside other work (an agent widget, a split screen) the
+  frame shows the page first and the conversation over it when asked
+  (`.is-tight`). It is measured on the editor's own box, never the window.
+- One panel is open at a time. A panel marked `alone` takes the place of the
+  settings while it is open; closing it brings back the one before.
+- Escape closes the last thing opened, then lets go of what is selected; it never
+  leaves the editor.
+
+## Putting something on the page
+
+- The palette and the assistant offer the same things: `widget_insert` in the
+  editor's policy decides what can be added, for both.
+- A new item lands in the middle of what is on screen, selected, and never on top
+  of what is there: a full section, or one a phone draws as a column, gets a
+  section after it.
+- It has the same size in the design whatever width the page is looked at.
+  Website frames are stored at the design width, so screen pixels are turned
+  into page units with `shownPxPerPt(el)`, never with a section's height: forms
+  and stacked columns make a section taller than its design.
+- A new page goes last and is scrolled to.
+- The small pictures of pages and sections close in on what is on them
+  (`fillThumbnail`); a sheet of paper is always shown whole.
+
+## Words people see
+
+A value, a condition, a colour or a widget is named as a person would say it. A
+key, a formula, a version number or a file name on screen is a bug.
+
 Run `tests/editor-frame-browser.test.mjs`, `tests/template-workspace-browser.test.mjs`,
 `tests/website-workspace-browser.test.mjs` (websites and the customer portal),
 and in `public/v1` `tests/document-editor-outside-change-browser.test.ts` and
