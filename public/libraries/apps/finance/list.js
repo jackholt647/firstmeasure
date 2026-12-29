@@ -128,7 +128,7 @@
         { id:'category', label:t('col_category', 'Category'), hideEmpty:true, min:110, width:'136px', value:(record) => clean(record.category) },
         { id:'state', label:t('col_state', 'Status'), min:120, width:'132px', inCard:!priced && !!arr(obj(choice()).columns).length, value:(record) => clean(record.state), render:(record) => core.stateMark(record) },
         { id:'files', label:'', hideEmpty:true, min:40, width:'40px', cls:'fmf-c-mark', value:(record) => num(record.files), render:(record) => (num(record.files) ? `<i class="fas fa-paperclip fmf-dim" aria-hidden="true"${core.tip(t('files_count', 'Files: {count}', { count:record.files }))}></i>` : '') },
-        { id:'quickbooks', label:'', hideEmpty:true, min:44, width:'44px', cls:'fmf-c-mark', value:(record) => clean(obj(record.quickbooks).state), render:(record) => quickbooksMark(record) },
+        { id:'quickbooks', label:'', hideEmpty:true, min:44, width:'44px', cls:'fmf-c-mark', value:(record) => clean(obj(record.quickbooks).state), render:(record) => core.quickbooksMark(record) },
         { id:'open', label:t('col_open', 'Open'), type:'money', sortable:true, hideEmpty:true, main:owing, value:(record) => num(record.open_cents), render:(record, { card }) => `${num(record.open_cents) ? esc(money(record.open_cents, record.currency)) : ''}${card ? cardState(record) : ''}`, ...(one && totals.open_cents ? { total:() => esc(money(totals.open_cents, currency)) } : {}) },
         { id:'amount', label:t('col_amount', 'Amount'), type:'money', sortable:true, main:!owing, value:(record) => num(record.amount_cents), render:(record, { card }) => `${esc(shown(record, record.amount_cents))}${card ? cardState(record) : ''}`, ...(one && !both && obj(choice()).id !== 'all' && totals.amount_cents ? { total:() => esc(money(totals.amount_cents, currency)) } : {}) },
         { id:'act', label:'', min:actWidth, width:`${actWidth}px`, cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](record), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
@@ -136,12 +136,6 @@
     }
     /** The one thing a record waits for, as the server says it, when this person may do it. */
     const quickOf = (record) => (QUICK_WORDS[record.next] && ctx.canDo(record.next, record) ? record.next : '');
-    function quickbooksMark(record){
-      const sync = record.quickbooks;
-      if (!sync) return '';
-      const word = sync.state === 'failed' ? clean(sync.message) || t('qb_failed', 'QuickBooks did not take it') : sync.state === 'waiting' ? t('qb_waiting', 'Waiting for QuickBooks') : t('qb_sent', 'In QuickBooks');
-      return `<span class="fmf-qb ${esc(sync.state)}"${core.tip(word)} role="img" aria-label="${esc(word)}">qb</span>`;
-    }
 
     function drawTools(){
       const all = choices(), now = choice(), counts = obj(obj(kept).view_counts), bulk = obj(BULK[obj(now).action]);
