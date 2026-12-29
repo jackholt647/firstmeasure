@@ -67,33 +67,45 @@
     if (now?.key === key && now.panel?.isOpen()) return now.panel;
     const name = core.queryName('record', { id }), type = core.typeOf(id);
     let record = obj(params.record).id === id ? params.record : null, part = null, extra = null, watch = null, folded = { history:true }, gone = false;
+    // A part that draws all of its panel (a receipt's picture beside its fields) has a wider one where the list keeps room.
+    const width = area.clientWidth >= 1240 && num(core.TYPES[type]?.wide) || 480;
     const entry = openPanel(ctx, key, {
-      id:'finance-record', label:record ? core.recordTitle(record) : core.typeWord(type), width:480, header:record ? headHtml(record) : `<div class="fmf-head">${ui.mark(core.TYPES[type]?.icon)}<span><strong>${esc(core.typeWord(type))}</strong></span></div>`,
+      id:'finance-record', label:record ? core.recordTitle(record) : core.typeWord(type), width, header:record ? headHtml(record) : `<div class="fmf-head">${ui.mark(core.TYPES[type]?.icon)}<span><strong>${esc(core.typeWord(type))}</strong></span></div>`,
       onClose:(reason, mine) => left(ctx, reason, mine, { record:id }),
       mount(body, panel){
         body.innerHTML = '<div class="fms fms-finance fms-in-panel fmf-record"><div data-body></div><div class="fms-panel-foot" data-foot hidden></div></div>';
         const root = body.firstElementChild, main = root.querySelector('[data-body]'), foot = root.querySelector('[data-foot]');
         const detail = () => ctx.data.get(name);
-        const actions = () => (record && part ? arr(part.actions?.(record, ctx)).filter((action) => action && ctx.canDo(action.id, record)) : []);
+        const actions = () => (record && part ? arr(part.actions?.(record, ctx)).filter((action) => action && ctx.canDo(action.needs || action.id, record)) : []);
         function draw(){
           if (gone) return;
           const full = detail(), error = ctx.data.error(name);
           if (full?.record) record = full.record;
-          if (!full && error) { main.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true }); foot.hidden = true; return; }
+          if (!full && error && !extra) { main.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:error, retry:true }); foot.hidden = true; return; }
           if (record) panel.header(headHtml(record, part), core.recordTitle(record));
-          if (!record) { main.innerHTML = ui.skeleton(6, { lead:false }); return; }
+          if (!record || (!part && core.TYPES[type]?.wide)) { main.innerHTML = ui.skeleton(6, { lead:false }); return; }
+          if (part?.whole) {
+            if (!extra) main.innerHTML = '';
+            extra = extra || part.mount(root, full || { record }, ctx, draw);
+            extra.update(full || { record }); drawFoot(); return;
+          }
           const { currency } = record, open_ = num(record.open_cents);
           const top = `<div class="fmf-top" data-key="top"><div class="fmf-sum"><b class="fms-num">${esc(core.amount(record))}</b>${core.stateMark(record)}</div>
             ${markup.facts([open_ && open_ !== num(record.amount_cents) ? fact(t('col_open', 'Open'), money(open_, currency)) : '', fact(t('col_date', 'Date'), record.date ? dateLabel(record.date) : ''), fact(t('col_due', 'Due'), record.due_date ? dateLabel(record.due_date) : ''), fact(t('col_method', 'Method'), record.method ? core.methodWord(record.method) : ''), fact(t('col_category', 'Category'), record.category), fact(t('memo', 'Note'), record.memo),
               record.project && !ctx.projectId ? fact(t('col_project', 'Project'), record.project.title, `data-open-project="${esc(record.project.id)}"`) : ''])}
             ${record.quickbooks?.state === 'failed' ? `<div class="fmf-warn">${ui.icon('fa-triangle-exclamation')}<span>${esc(clean(record.quickbooks.message) || t('qb_failed', 'QuickBooks did not take it'))}</span></div>` : ''}</div>`;
           const own = full && part?.body ? part.body(full, ctx, markup) : '';
-          const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${section('allocations', part?.allocationsTitle?.(record) || t('allocations', 'Payments'), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${section('files', t('files', 'Files'), markup.files(full.files))}${section('history', t('history', 'History'), markup.history(full.history), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
+          const shows = (id) => !arr(part?.hides).includes(id);
+          const rest = full ? `${part?.lines === false ? '' : section('lines', t('lines', 'Items'), markup.lines(full.lines, currency))}${!shows('allocations') ? '' : section('allocations', part?.allocationsTitle?.(record) || t('allocations', 'Payments'), markup.records(full.allocations, currency))}${section('links', t('links', 'Related'), markup.records(full.links, currency))}${shows('files') ? section('files', t('files', 'Files'), markup.files(full.files)) : ''}${section('history', t('history', 'History'), markup.history(full.history), { folded:folded.history })}` : `<div data-key="wait">${ui.skeleton(4, { lead:false })}</div>`;
           ui.patch(main, `${top}${own ? `<div data-key="own" class="fmf-own">${own}</div>` : ''}${rest}`);
-          const list = actions(), shown = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = shown.slice(0, 3), more = shown.slice(3);
+          drawFoot();
+          if (full && part?.mount && !extra) extra = part.mount(root, full, ctx, draw) || {};
+          else if (full) extra?.update?.(full);
+        }
+        function drawFoot(){
+          const list = actions(), shown = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = shown.filter((action) => !action.more).slice(0, 3), more = shown.filter((action) => !first.includes(action));
           foot.hidden = !shown.length;
           ui.patch(foot, `${more.length ? ui.iconButton({ label:t('more', 'More'), icon:'fa-ellipsis', attrs:'data-more aria-haspopup="menu"' }) : ''}<span class="fms-gap"></span>${first.slice().reverse().map((action, at) => ui.button({ label:action.label, icon:action.icon, tone:at === first.length - 1 && action.primary ? 'primary' : clean(action.tone), attrs:`data-run="${esc(action.id)}"`, collapse:at < first.length - 1 })).join('')}`);
-          if (full && part?.mount && !extra) extra = part.mount(root, full, ctx) || {};
         }
         const run = (id_, anchor) => { const full = detail() || { record }; return part.run(id_, full, ctx, anchor); };
         root.addEventListener('click', (event) => {
@@ -107,7 +119,7 @@
           const act = at.closest('[data-run]');
           if (act) { void run(act.dataset.run, act); return; }
           const more = at.closest('[data-more]');
-          if (more) { const list = actions(), rest = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)].slice(3); ui.menu(more, { align:'start', items:rest.map((action) => ({ label:action.label, icon:action.icon, tone:action.tone === 'danger' ? 'danger' : '', onSelect:() => run(action.id, more) })) }); return; }
+          if (more) { const list = actions(), shown = [...list.filter((action) => action.primary), ...list.filter((action) => !action.primary)], first = shown.filter((action) => !action.more).slice(0, 3), rest = shown.filter((action) => !first.includes(action)); ui.menu(more, { align:'start', items:rest.map((action) => ({ label:action.label, icon:action.icon, tone:action.tone === 'danger' ? 'danger' : '', onSelect:() => run(action.id, more) })) }); return; }
           if (at.closest('[data-act="retry"]')) void ctx.data.reload([name]);
         });
         draw();

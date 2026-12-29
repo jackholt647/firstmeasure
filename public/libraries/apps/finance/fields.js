@@ -11,6 +11,7 @@
  *   sheet.get(name), sheet.set(name, value), sheet.values(), sheet.dirty(), sheet.clean(), sheet.focus(name)
  *   sheet.error(name, text)                   under its field; gone when the field is changed
  *   sheet.check({ amount:'Enter the amount' }) true, or says each and goes to the first
+ *   sheet.fail(error, { vendor:/vendor/ })    what the server refused: under the field its code names, else over the button
  *   sheet.field(name)                         the field itself (a picker's `ask()`, files' `add(files)`)
  *
  * A field that is folded away (.fms-fold + .fms-folded in the html) opens when it has something wrong.
@@ -42,13 +43,21 @@
       if (folded) fold(folded.previousElementSibling, true);
     }
     function fold(button, open){ button.setAttribute('aria-expanded', String(open)); button.nextElementSibling.classList.toggle('open', open); }
+    /** What is wrong with the whole of it. */
+    function problem(text = ''){
+      let line = host.querySelector(':scope > .fmo-problem');
+      if (!text) { line?.remove(); return; }
+      if (!line) { line = document.createElement('div'); line.className = 'fmf-warn fmo-problem fms-enter'; line.setAttribute('role', 'alert'); host.appendChild(line); }
+      line.innerHTML = `${ui.icon('fa-triangle-exclamation')}<span>${esc(text)}</span>`;
+      line.scrollIntoView({ block:'nearest', behavior:'smooth' });
+    }
     for (const [name, make] of Object.entries(fields)) {
       const slot = host.querySelector(`[data-f="${name}"]`);
       if (!slot) continue;
       slot.classList.add('fms-field');
       const entry = { slot, field:null };
       known.set(name, entry);
-      entry.field = make(slot, () => { touched = true; error(name); onChange?.(name, entry.field.get()); });
+      entry.field = make(slot, () => { touched = true; error(name); problem(); onChange?.(name, entry.field.get()); });
     }
     const onClick = (event) => { const button = event.target.closest('[data-fold]'); if (button) fold(button, button.getAttribute('aria-expanded') !== 'true'); };
     host.addEventListener('click', onClick);
@@ -57,8 +66,15 @@
       get:(name) => known.get(name)?.field.get(),
       set(name, value){ known.get(name)?.field.set(value); error(name); },
       values:() => Object.fromEntries([...known].map(([name, { field }]) => [name, field.get()])),
-      focus:(name) => known.get(name)?.field.focus?.(),
-      error, dirty:() => touched, clean(){ touched = false; },
+      /** Goes to a field; one with something wrong comes clear of the button under the form. */
+      focus(name){ const entry = known.get(name); entry?.field.focus?.({ preventScroll:true }); if (entry?.slot.classList.contains('bad')) requestAnimationFrame(() => entry.slot.scrollIntoView({ block:'center', behavior:'smooth' })); },
+      error, problem,
+      fail(reason, places = {}){
+        const code = clean(obj(reason).code || obj(obj(reason).data).code || obj(obj(reason).data).error), text = clean(obj(reason).message) || t('not_saved', 'That could not be saved');
+        const name = Object.keys(places).find((field) => known.has(field) && places[field].test(code));
+        if (name) { error(name, text); self.focus(name); } else problem(text);
+      },
+      dirty:() => touched, clean(){ touched = false; },
       check(needed){
         const missing = Object.entries(needed).filter(([name, text]) => { const value = self.get(name), empty = !text ? false : value === null || value === undefined || value === '' || value === 0 || (typeof value === 'object' && !Array.isArray(value) && !clean(value.id) && !clean(value.name)) || (Array.isArray(value) && !value.length); error(name, empty ? text : ''); return empty; });
         if (missing.length) self.focus(missing[0][0]);
@@ -150,7 +166,7 @@
   const NOTHING = Object.freeze({ id:'', name:'', under:'' });
   const picker = ({ label, value = null, search, placeholder = '', icon = 'fa-magnifying-glass', free = false, none = '', locked = '' } = {}) => (slot, tell) => {
     const id = `fmo-l${made += 1}`;
-    let now = { ...NOTHING, ...obj(value) }, found = [], at = -1, asked = 0, timer = 0, open = false, words = null;
+    let now = { ...NOTHING, ...obj(value) }, found = [], at = -1, asked = 0, timer = 0, open = false, words = null, waiting = false, entered = false;
     draw(slot, label, (attrs) => `<div class="fmo-pick"><i class="fas ${esc(icon)}" aria-hidden="true"></i><input class="fms-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}" autocomplete="off" spellcheck="false" maxlength="200" placeholder="${esc(placeholder)}" ${attrs || `aria-label="${esc(placeholder)}"`}><div class="fmo-list" id="${id}" role="listbox" aria-label="${esc(label || placeholder)}"></div></div>`);
     const input = slot.querySelector('input'), list = slot.querySelector('.fmo-list');
     const showValue = () => { input.value = clean(now.name); };
@@ -180,22 +196,24 @@
       if (turn !== asked) return;
       found = arr(answer); at = clean(words) && found.length ? (none && !clean(words) ? 1 : 0) : -1;
       paint(failed);
+      waiting = false;
+      if (entered) { entered = false; if (rows()[at]) choose(rows()[at]); }
     }
     function choose(one){
-      clearTimeout(timer); asked += 1; words = null;
+      clearTimeout(timer); asked += 1; words = null; waiting = entered = false;
       now = one.nothing ? { ...NOTHING } : { ...one, fresh:undefined };
       showValue(); show(false); tell();
     }
     /** Left without choosing: words nobody was found for are kept (`free`) or what was chosen comes back. */
     function settle(){
-      clearTimeout(timer); asked += 1; show(false);
+      clearTimeout(timer); asked += 1; waiting = entered = false; show(false);
       if (words === null) return;
       const said = clean(words); words = null;
       if (!said) { if (now.id || now.name) { now = { ...NOTHING }; tell(); } }
       else { const same = found.find((one) => clean(one.name).toLowerCase() === said.toLowerCase()); if (same) { if (same.id !== now.id) { now = same; tell(); } } else if (free && said !== now.name) { now = { ...NOTHING, name:said }; tell(); } }
       showValue();
     }
-    input.addEventListener('input', () => { words = input.value; clearTimeout(timer); timer = setTimeout(ask, 160); if (free) tell(); });
+    input.addEventListener('input', () => { words = input.value; waiting = true; entered = false; clearTimeout(timer); timer = setTimeout(ask, 160); if (free) tell(); });
     input.addEventListener('focus', () => { input.select(); });
     input.addEventListener('click', () => { if (!open && !input.disabled) { found = []; void ask(); } });
     input.addEventListener('blur', settle);
@@ -205,7 +223,12 @@
         if (!open) { void ask(); return; }
         const count = rows().length; if (!count) return;
         at = (at + (event.key === 'ArrowDown' ? 1 : -1) + count) % count; paint();
-      } else if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && open) { event.preventDefault(); const one = rows()[at]; if (one) choose(one); else settle(); }
+      } else if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && (open || waiting)) {
+        event.preventDefault();
+        // Faster than the search: the best answer is chosen when it comes. New words (`free`) are kept as typed.
+        if (waiting && !free) { entered = true; clearTimeout(timer); void ask(); return; }
+        const one = waiting ? null : rows()[at]; if (one) choose(one); else settle();
+      }
       else if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); words = null; asked += 1; showValue(); show(false); }
     });
     // Before the field loses its focus, so what is pressed is chosen and not lost.
@@ -288,7 +311,7 @@
     const row = slot.querySelector('.fmo-files');
     function paint(){
       ui.patch(row, `${kept.map((one) => `<span class="fmo-tile" data-key="${esc(one.key)}"${core.tip(one.file.name)}>${one.url ? `<img src="${esc(one.url)}" alt="${esc(one.file.name)}">` : ui.icon('fa-file-pdf')}${one.state === 'reading' ? '<i class="fmo-wait" aria-hidden="true"></i>' : ''}<button type="button" data-off="${esc(one.key)}" aria-label="${esc(t('remove_named', 'Remove {name}', { name:one.file.name }))}">${ui.icon('fa-xmark')}</button></span>`).join('')}
-        ${kept.length < max ? `<button type="button" class="fmo-tile fmo-add" data-key="add" data-add aria-label="${esc(add)}">${ui.icon('fa-paperclip')}${kept.length ? '' : `<span>${esc(add)}</span>`}</button>` : ''}`);
+        ${kept.length < max ? `<button type="button" class="fmo-tile fmo-add" data-key="add" data-add aria-label="${esc(add)}"${kept.length ? core.tip(add) : ''}>${ui.icon('fa-paperclip')}${kept.length ? '' : `<span>${esc(add)}</span>`}</button>` : ''}`);
     }
     function take(list){
       const more = [...list].slice(0, max - kept.length).map((file) => ({ key:`file${made += 1}`, file, url:/^image\/(?!hei)/.test(file.type) ? URL.createObjectURL(file) : '', state:'' }));

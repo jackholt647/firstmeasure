@@ -164,13 +164,19 @@
   /*
    * A record type's part (records-in.js, records-out.js): what its panel says and what can be done with it.
    *   { icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }], body(detail, ctx): html,
-   *     run(actionId, detail, ctx, anchor), mount?(host, detail, ctx): { destroy } }
+   *     run(actionId, detail, ctx, anchor), mount?(host, detail, ctx, redraw): { update?(detail), destroy } }
+   *   An action's `needs` is the word in the record's `can` when it is not its id. `hides`: ['files'] leaves a shared
+   *   section out; an action with `more` is always under ⋯; `whole` leaves them all out: the part draws the panel itself and keeps it with `update`.
    * A form (forms-in.js, forms-out.js):
    *   { title(params), icon, action, submitLabel(params), width, mount(body, ctx, params, panel): { submit(): result|null, dirty(), destroy() } }
    */
   const parts = new Map(), forms = new Map();
   const definePart = (type, part) => parts.set(type, part);
   const defineForm = (id, form) => forms.set(id, form);
+  /** A read only some parts and forms need: `read({ orgId, args })`, watched and asked by name like the others. */
+  const defineResource = (name, read) => { RESOURCES[name] = read; };
+  /** A shared library one form needs, loaded when it is first opened: core.library('payment-intake/payment-intake.js'). */
+  const library = (path) => core.loadFile(new URL(`../../${path}`, SRC).href);
   const FORM_FILES = { invoice:'forms-in.js', payment:'forms-in.js', schedule:'forms-in.js', credit:'forms-in.js', refund:'forms-in.js', statement:'forms-in.js', remind:'forms-in.js', invoice_many:'forms-in.js', bill:'forms-out.js', expense:'forms-out.js', receipt:'forms-out.js', receipt_many:'forms-out.js', pay_bill:'forms-out.js' };
   /* What a file stands on, asked for with it: they meet when something is mounted, so the order they arrive in is free. */
   const WITH = { 'records-out.js':['fields.js', 'picture.js'], 'forms-in.js':['fields.js'], 'forms-out.js':['fields.js', 'picture.js', 'records-out.js'] };
@@ -214,7 +220,7 @@
   Object.assign(core, S, {
     t:core.t, store:core.store, perform:core.perform, REV,
     ACTIONS, TYPES, STATES, queryName, typeOf, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, partOf, formOf, showRecord, showForm, changed, create:undefined
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, changed, create:undefined
   });
   window.FirstMateFinance = core;
 })();

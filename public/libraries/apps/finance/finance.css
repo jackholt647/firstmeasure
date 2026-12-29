@@ -82,7 +82,9 @@
 .fmf-screen>.fms{flex:1;height:100%}
 
 /* ---- fields.js: the fields of every money form ---- */
+.fms-in-panel :is(.fms-form,.fms-field){grid-template-columns:minmax(0,1fr)}
 .fmo-more{display:grid;gap:16px;padding:6px 1px 2px}
+.fms-amount>input::placeholder{color:var(--fm-text-4,#98a2b3)}
 .fmo-locked{cursor:default}
 .fmo-locked :is(input,.fms-amount){opacity:.7}
 .fmo-amount{position:relative}
@@ -129,3 +131,91 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fms-in-panel :is(.fmo-tile>button,.fmo-add,.fmo-tick>input):focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
 @media (pointer:coarse){.fmo-pick>i{height:44px}.fmo-option{min-height:46px}.fmo-chips>.fms-chip{height:38px;border-radius:19px}.fmo-tile>button{width:30px;height:30px}}
 @media (prefers-reduced-motion:reduce){:is(.fmo-list,.fmo-tile,.fms-field>em){animation:none;transition:none}}
+
+/* ---- records-out.js, forms-out.js, picture.js: bills, expenses and receipts ---- */
+/* The picture. */
+.fmp-view{position:absolute;inset:0;overflow:hidden;outline:0;touch-action:pan-y;cursor:zoom-in}
+.fmp-view.zoomed{touch-action:none;cursor:grab}
+.fmp-view.zoomed:active{cursor:grabbing}
+.fmp-view:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-3px}
+.fmp-view>img{position:absolute;top:50%;left:50%;max-width:none;opacity:0;transform-origin:center;transition:transform .24s cubic-bezier(.22,.8,.24,1),opacity .2s ease;user-select:none;will-change:transform}
+.fmp-view>img.in{opacity:1}
+.fmp-view>img.still{transition:opacity .2s ease}
+.fmp-view>.fms-state{height:100%}
+.fmp-tools{position:absolute;z-index:2;right:10px;bottom:10px;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fm-surface,#fff);box-shadow:var(--fm-shadow,0 10px 30px rgba(0,0,0,.08))}
+.fmp-tools>.fms-icon-btn{text-decoration:none}
+/* A receipt: its picture, and what was read beside it. */
+.fms-in-panel>[data-body]:has(>.fmr){display:block;padding:0}
+.fmr{display:grid;min-width:0}
+.fmr-pic{position:relative;height:clamp(220px,38dvh,420px);overflow:hidden;background:var(--fm-surface-3,#f2f4f7);transition:height .28s cubic-bezier(.22,.8,.24,1)}
+.fmr-pic.tall{height:72dvh}
+.fmr.bare>.fmr-pic{display:none}
+.fmr-side{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start;min-width:0;padding:16px 20px 24px}
+.fmr-side [data-top]{display:grid;gap:10px}
+.fmr-side>:empty{display:none}
+.fmr-side .fms-form{padding:0}
+.fmr-side .fms-skel{padding:0}
+.fmr-side [data-more]{display:grid;margin-top:-10px}
+.fmr-side [data-fields]>div:has(>.fms-fold){margin-bottom:-6px}
+.fmr-offer{justify-self:start;max-width:100%}
+.fmr-queue{display:flex;align-items:center;gap:2px;color:var(--fm-text-3,#667085);font-size:12.5px;font-weight:600;white-space:nowrap}
+.fmr-queue .fms-icon-btn{display:grid;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:inherit;cursor:pointer}
+.fmr-queue .fms-icon-btn:hover:not(:disabled){background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text,#101828)}
+.fmr-queue .fms-icon-btn:disabled{opacity:.35;cursor:default}
+.fmr-queue .fms-icon-btn:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:1px}
+.fmr-back{display:grid;gap:12px;padding:20px 0 14px}
+.fmr-back-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fmr-back-head>h3{margin:0;font-size:13px;font-weight:700}
+.fmr-back-do{display:flex;flex-wrap:wrap;gap:8px}
+.fmr-checks{margin:0 0 10px;padding:0;color:var(--fm-text-2,#344054);list-style:none}
+@container fmspanel (min-width:720px){
+  .fmr{grid-template-columns:minmax(0,1fr) 352px}
+  .fmr.bare{grid-template-columns:minmax(0,1fr)}
+  .fmr-pic,.fmr-pic.tall{position:sticky;top:0;height:var(--fmr-h,70dvh)}
+  .fmp-tools [data-p="tall"]{display:none}
+}
+/* The categories and lists a cost can be filed under. */
+.fmo-chips>.fms-chip>small{color:inherit;font-size:11.5px;font-weight:600;opacity:.75}
+.fmo-chips>.fms-chip>i{font-size:10.5px}
+.fmo-more-chip{width:38px;justify-content:center;padding:0}
+.fms-field.bad .fmo-chips>.fms-chip{border-color:var(--fm-danger,#b42318)}
+/* A bill's payments and files. */
+.fmo-off{opacity:.55}
+.fmo-off>b{text-decoration:line-through}
+.fmo-tile>a{display:grid;place-items:center;width:100%;height:100%;color:inherit}
+.fmo-tile>a>img{width:100%;height:100%;object-fit:cover}
+/* What a bill's picture filled in, and the same cost already there. */
+.fmo-filled :is(.fms-input,.fms-amount>input){animation:fmo-filled 1.3s ease both}
+@keyframes fmo-filled{0%,55%{background-color:color-mix(in srgb,var(--primary-readable,#d93025) 12%,transparent)}}
+.fmo-twin{display:flex;align-items:baseline;gap:8px;padding:10px 0 0;border:0;background:none;color:var(--fm-warning,#b54708);font:inherit;font-weight:600;text-align:start;cursor:pointer}
+.fmo-twin:hover>span{text-decoration:underline}
+.fmo-twin:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px;border-radius:6px}
+/* Receipts going up, and several accepted at once. */
+.fmr-drop{display:grid;place-items:center;align-content:center;gap:18px;min-height:240px;border:1.5px dashed var(--fm-border-strong,#d0d5dd);border-radius:14px;color:var(--fm-text-4,#98a2b3);transition:min-height .28s cubic-bezier(.22,.8,.24,1),border-color .2s ease}
+.fmr-drop>i{font-size:30px;transition:opacity .16s ease}
+.fmr-drop>div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.fmr-drop.small{min-height:56px;gap:0}
+.fmr-drop.small>i{display:none}
+.fmr-list{display:grid;margin:0;padding:0;list-style:none}
+.fmr-list:empty{display:none}
+.fmr-item{display:grid;grid-template-rows:1fr;animation:fmr-in .26s cubic-bezier(.22,.8,.24,1) both;transition:grid-template-rows .24s cubic-bezier(.22,.8,.24,1),opacity .2s ease,transform .24s ease}
+.fmr-item.leaving{grid-template-rows:0fr;opacity:0;transform:translateX(36px);pointer-events:none}
+.fmr-item>div{display:flex;align-items:center;gap:10px;min-width:0;min-height:0;overflow:hidden}
+.fmr-item+.fmr-item>div{border-top:1px solid var(--fm-border,#eef0f3)}
+@keyframes fmr-in{from{grid-template-rows:0fr;opacity:0}}
+.fmr-open{display:flex;flex:1;align-items:center;gap:12px;min-width:0;padding:9px 0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.fmr-open:disabled{cursor:default}
+.fmr-open>.fmo-tile{flex:none;width:44px;height:52px;border-radius:7px;font-size:16px}
+.fmr-open>span:not(.fmo-tile){display:grid;flex:1;gap:2px;min-width:0}
+.fmr-open>span>b{overflow:hidden;font-size:14px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+.fmr-open>b{font-weight:700}
+.fmr-open small{overflow:hidden;color:var(--fm-text-3,#667085);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.fmr-open small.fms-neg{color:var(--fm-danger,#b42318);white-space:normal}
+.fmr-open small>em{margin-inline-end:8px;color:var(--fm-warning,#b54708);font-style:normal;font-weight:650}
+.fmr-open:hover:not(:disabled)>span>b{text-decoration:underline}
+.fmr-open:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px;border-radius:8px}
+.fmr-together>div>.fms-form{padding:4px 0 2px}
+.fmo-away{display:none!important}
+.fmo-problem{padding:2px 0}
+@media (pointer:coarse){.fmp-tools :is([data-p="in"],[data-p="out"]){display:none}}
+@media (prefers-reduced-motion:reduce){:is(.fmp-view>img,.fmr-pic,.fmr-drop,.fmr-item){animation:none;transition:none}}
