@@ -151,7 +151,7 @@
     const optedOut = (status) => status?.source === 'inbound_stop' ? t('kit_replied_stop', 'Replied STOP on {date}. Texts are blocked.', { date:shortTime(status.changed_at) }) : t('kit_do_not_text', 'On the do-not-text list');
     const [icon, words, act, label] = state === 'closed' ? ['fa-circle-check', detail?.live ? t('kit_ended', 'Chat ended') : t('kit_resolved', 'Resolved'), detail?.live || !may(CALLS) ? '' : 'reopen', t('kit_reopen', 'Reopen')]
       : state === 'opted_out' ? ['fa-ban', optedOut(detail?.sms_status), '', '']
-        : state === 'no_consent' ? ['fa-ban', t('kit_no_consent', 'Has not agreed to texts'), '', '']
+        : state === 'no_consent' ? ['fa-comment-slash', t('kit_no_consent', 'Has not agreed to texts'), comms()?.sms?.agreed ? 'agreed' : '', t('kit_they_agreed', 'They agreed')]
           : state === 'setup_pending' ? ['fa-hourglass-half', t('kit_texts_pending', 'Texts are waiting for carrier approval'), '', '']
             : channelName === 'email' ? ['fa-envelope', t('kit_email_off', 'Email is not set up'), manages() ? 'setup' : '', t('kit_set_up', 'Set up')]
               : ['fa-comment-sms', state === 'setup_attention' ? t('kit_texts_attention', 'Texts need changes before they can go out') : t('kit_texts_off', 'Texts are not set up'), manages() ? 'setup' : '', state === 'setup_attention' ? t('kit_fix', 'Fix') : t('kit_set_up', 'Set up')];
@@ -961,8 +961,18 @@
         else if (act === 'setup') void startSetup(kind || 'sms');
         else if (act === 'takeover') void chatAction(target, 'ai', { active:false });
         else if (act === 'claim') void chatAction(target, 'claim');
+        else if (act === 'agreed') void agreed();
         else void workflow(act);
       });
+      /** They told the business it may text them: the reply box is there at once, and goes again if that could not be saved. */
+      async function agreed(){
+        const detail = me.detail, before = detail?.sms_status;
+        if (!detail) return;
+        detail.sms_status = { ...object(before), state:'ok' }; focus = true; paintFoot();
+        try { const answer = await comms().sms.agreed(orgId(), detail.people.map((person) => clean(person.address)).filter(Boolean), { conversation_id:target }); if (me.detail === detail && answer?.sms_status) detail.sms_status = answer.sms_status; }
+        catch (error) { if (me.detail === detail) detail.sms_status = before; toast(t('kit_texts', 'Texts'), error.message); }
+        if (!gone) paintFoot();
+      }
       /** A message that was not sent goes back where it was typed. */
       function giveBack(pendingKey){
         const index = pending.findIndex((entry) => entry.key === pendingKey);
@@ -1140,7 +1150,7 @@
     function personOf(value){
       if (typeof value === 'string') { const text = clean(value); return !text ? null : isPhone(text) ? { phone:e164(text) } : { email:text }; }
       const person = object(value), address = clean(person.address);
-      const out = { name:clean(person.name), email:clean(person.email) || (address && !isPhone(address) ? address : ''), phone:clean(person.phone) || (isPhone(address) ? address : ''), contact_id:clean(person.contact_id || person.id), project_id:clean(person.project_id) };
+      const out = { name:clean(person.name), email:clean(person.email) || (address && !isPhone(address) ? address : ''), phone:clean(person.phone) || (isPhone(address) ? address : ''), contact_id:clean(person.contact_id || person.id), project_id:clean(person.project_id), project_title:clean(person.project_title) };
       return out.name || out.email || out.phone ? out : null;
     }
     const people = () => arr(typeof options.contacts === 'function' ? options.contacts() : options.contacts).map(personOf).filter(Boolean);
@@ -1167,10 +1177,11 @@
           </div></div>
           ${surface === 'project' || project() ? '' : `<div class="ck-field"><span>${esc(t('kit_project', 'Project'))}</span><button type="button" class="ck-project" data-project aria-haspopup="dialog" aria-expanded="false"></button></div>`}
         </div>
+        <div class="ck-fold" data-consent inert><div>${footLine('no_consent')}</div></div>
         <div class="ck-suggest" data-suggest hidden role="listbox"></div>
         <div class="ck-new-body" data-body></div>`;
       const at = (selector) => node.querySelector(selector);
-      let composer = null, gone = false, suggestFor = '', found = [], pick = 0, ticket = 0, timer = 0;
+      let composer = null, gone = false, needsWord = false, suggestFor = '', found = [], pick = 0, ticket = 0, timer = 0;
       const email = () => draft.channel === 'email';
       const addressOf = (person) => clean(email() ? person.email : person.phone);
       const everyone = (list) => draft[list].filter((person) => addressOf(person));
@@ -1187,6 +1198,8 @@
         if (field && host.lastElementChild !== field) host.appendChild(field);
         if (field && list === 'to') field.placeholder = draft.to.length ? '' : email() ? t('kit_name_or_email', 'Name or email') : t('kit_name_or_number', 'Name or number');
         composer?.sync();
+        // However somebody was added or removed: what a text to these people carries, or needs first.
+        if (list === 'to' && composer) void firstTextNotice();
       }
       function take(list, person){
         if (!person) return;
@@ -1227,7 +1240,9 @@
         clearTimeout(timer);
         const text = clean(input.value), mine = ++ticket, chosen = new Set(draft[list].map((person) => key(addressOf(person))));
         const usable = (rows) => { const seen = new Set(); return rows.filter((person) => { const address = key(addressOf(person)); if (!address || chosen.has(address) || seen.has(address)) return false; seen.add(address); return true; }).slice(0, 6); };
-        const near = people().filter((person) => !text || `${person.name} ${person.email} ${person.phone}`.toLowerCase().includes(key(text)));
+        // Who the list shows is suggested at once; the search adds everyone else.
+        const listed = text && surface !== 'project' ? s.rows.filter((row) => row.channel !== 'webchat' && row.address && row.people.length < 2).map((row) => personOf({ name:row.name === addressLabel(row.address) ? '' : row.name, address:row.address, contact_id:row.contact_id, project_id:row.project_id, project_title:row.project_title })).filter(Boolean) : [];
+        const near = [...people(), ...listed].filter((person) => !text || `${person.name} ${person.email} ${person.phone}`.toLowerCase().includes(key(text)));
         suggestFor = list; pick = 0; found = usable(near); paintSuggest();
         if (text.length < 2) return;
         timer = setTimeout(async () => {
@@ -1242,7 +1257,7 @@
       async function nameProject(){
         const chosen = draft.project;
         if (!chosen || chosen.title) return;
-        try { const found = await root.PlatformAPI.projects.get(orgId(), chosen.id); if (draft.project === chosen) { chosen.title = clean(found?.document?.data?.title || found?.document?.data?.customer_name); if (!gone) paintProject(); } } catch (_) {}
+        try { const found = await root.PlatformAPI.projects.get(orgId(), chosen.id); if (draft.project === chosen) { chosen.title = clean(found?.document?.data?.title || found?.document?.data?.name || found?.document?.data?.customer_name); if (!gone) paintProject(); } } catch (_) {}
       }
       function paintProject(){
         const button = at('[data-project]');
@@ -1258,15 +1273,23 @@
       }
       function paintComposer(){
         composer?.destroy();
-        composer = Composer().mount(at('[data-body]'), { channel:draft.channel, draft, voice:voice[draft.channel], waiting:() => !everyone('to').length || draft.to.some((person) => !addressOf(person)) || (email() && !clean(draft.subject)), notice:'', onSend:(ready) => sendNew(ready), onChange:() => changed() });
+        composer = Composer().mount(at('[data-body]'), { channel:draft.channel, draft, voice:voice[draft.channel], waiting:() => needsWord || !everyone('to').length || draft.to.some((person) => !addressOf(person)) || (email() && !clean(draft.subject)), notice:'', onSend:(ready) => sendNew(ready), onChange:() => changed() });
         void firstTextNotice();
       }
       /** The opt-out line the first text to someone carries, before it is sent. */
       async function firstTextNotice(){
-        if (email()) return;
+        if (email()) { unagreed(false); return; }
         const numbers = everyone('to').map((person) => person.phone), asked = numbers.join();
-        if (!numbers.length || !comms().sms.status) { composer?.notice(''); return; }
-        try { const answer = await comms().sms.status(orgId(), numbers); if (!gone && composer && asked === everyone('to').map((person) => person.phone).join()) { composer.notice(clean(object(answer?.sms_status).first_text_notice)); blocked(object(answer?.sms_status).state === 'opted_out'); } } catch (_) {}
+        if (!numbers.length || !comms().sms.status) { composer?.notice(''); unagreed(false); return; }
+        try { const answer = await comms().sms.status(orgId(), numbers); if (!gone && composer && asked === everyone('to').map((person) => person.phone).join()) { composer.notice(clean(object(answer?.sms_status).first_text_notice)); blocked(object(answer?.sms_status).state === 'opted_out'); unagreed(object(answer?.sms_status).state === 'no_consent'); } } catch (_) {}
+      }
+      /** Somebody who never agreed to texts: the line that says so, with the one thing to do about it. */
+      function unagreed(on){ needsWord = on; node.classList.toggle('is-unagreed', on); at('[data-consent]').inert = !on; composer?.sync(); }
+      async function agreed(){
+        const numbers = everyone('to').map((person) => person.phone);
+        unagreed(false); composer?.focus();
+        try { await comms().sms.agreed(orgId(), numbers); } catch (error) { toast(t('kit_texts', 'Texts'), error.message); }
+        if (!gone) void firstTextNotice();
       }
       function blocked(on){ node.classList.toggle('is-blocked', on); if (on) composer?.fail(t('kit_do_not_text', 'On the do-not-text list')); }
       function sendNew(ready){
@@ -1286,9 +1309,10 @@
       node.addEventListener('mousedown', (event) => { if (event.target.closest('[data-found]')) event.preventDefault(); });
       node.addEventListener('click', (event) => {
         const chosen = event.target.closest('[data-found]'), unpick = event.target.closest('[data-unpick]')?.dataset.unpick, kind = event.target.closest('[data-to-kind]')?.dataset.toKind;
-        if (chosen) { take(suggestFor, found[chosen.dataset.found]); void firstTextNotice(); return; }
-        if (unpick) { const [list, index] = unpick.split(':'), gone = draft[list][Number(index)]; leaveChip(event.target.closest('.ck-chip'), () => { const now = draft[list].indexOf(gone); if (now >= 0) draft[list].splice(now, 1); chips(list); paintProject(); void firstTextNotice(); changed(); }); return; }
+        if (chosen) { take(suggestFor, found[chosen.dataset.found]); return; }
+        if (unpick) { const [list, index] = unpick.split(':'), gone = draft[list][Number(index)]; leaveChip(event.target.closest('.ck-chip'), () => { const now = draft[list].indexOf(gone); if (now >= 0) draft[list].splice(now, 1); chips(list); paintProject(); changed(); }); return; }
         if (kind && kind !== draft.channel) { draft.channel = kind; draft.files = []; paintKind(); ['to', 'cc', 'bcc'].forEach(chips); paintComposer(); return; }
+        if (event.target.closest('[data-do=agreed]')) { void agreed(); return; }
         if (event.target.closest('[data-more]')) { draft.more = !draft.more; paintKind(); if (draft.more) at('[data-typed="cc"]').focus(); return; }
         if (event.target.closest('[data-no-project]')) { event.stopPropagation(); draft.project = null; draft.auto = false; paintProject(); return; }
         const projectButton = event.target.closest('[data-project]');

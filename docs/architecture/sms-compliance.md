@@ -30,6 +30,14 @@ Toll-free numbers also have a carrier-level opt-out; what happens in a group tex
   `opted_out_numbers`), and `GET /v1/messaging/organizations/:orgId/sms/status?phone_number=` answers the same for a
   number nobody has texted yet. The inbound message carries `metadata.keyword`.
 
+## Who may be texted
+
+A live text needs the person's agreement on record (`sms_consent_required`). It gets there three ways: a form or lead
+source that asked, the person texting the business first (`inbound_message`, recorded by `applyInboundKeyword` when nothing
+is on record), or someone here saying they agreed. A conversation or a new text with nobody's agreement says so with one
+button, They agreed (`CommsAPI.sms.agreed`, source `verbal`, with who recorded it and when). That is agreement to be
+answered and served, never to marketing.
+
 ## The first text
 
 The first text that goes out to a number ends with `FIRST_TEXT_NOTICE`, whoever or whatever sent it, unless it already

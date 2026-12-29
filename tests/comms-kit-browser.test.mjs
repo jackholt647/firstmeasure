@@ -162,6 +162,32 @@ test('a new text is its own conversation at once, on a phone too, and becomes th
   assert.deepEqual(server.requests(/POST messages/)[0].body.to, ['+12065550199']);
 }));
 
+test('somebody who never agreed to texts: They agreed records it once and the reply box is there', inbox({}, async ({ page, server }) => {
+  const talk = server.conversations.find((item) => item.channel === 'sms'), number = talk.metadata.remote_address;
+  talk.sms_status = { state:'no_consent' }; server.unagreed.add(number);
+  await page.evaluate((id) => window.kit.open(id, 'sms'), talk.id);
+  await pane(page).getByText('Has not agreed to texts').waitFor();
+  assert.equal(await box(page).count(), 0);
+  await pane(page).getByRole('button', { name:'They agreed' }).click();
+  await box(page).waitFor();
+  await page.waitForTimeout(300);
+  const saved = server.sent.filter((entry) => /consents/.test(entry.path));
+  assert.equal(saved.length, 1); assert.equal(saved[0].body.phone_number, number); assert.deepEqual(saved[0].body.purposes, ['customer_care']);
+}));
+
+test('a new text to somebody who never agreed waits for They agreed', inbox({}, async ({ page, server }) => {
+  server.unagreed.add('2065550177').add('+12065550177');
+  await page.evaluate(() => { window.kit.compose({ channel:'sms' }); });
+  await pane(page).getByRole('textbox', { name:'To' }).fill('2065550177');
+  await page.keyboard.press('Enter');
+  await box(page).fill('Hello');
+  const agreed = pane(page).getByRole('button', { name:'They agreed' });
+  await agreed.waitFor();
+  assert.equal(await send(page).isDisabled(), true);
+  await agreed.click();
+  await page.waitForFunction(() => !document.querySelector('.ck-new .ck-send').disabled);
+}));
+
 test('a new email that fails can be taken back into the form as it was', inbox({}, async ({ page, server }) => {
   await page.evaluate(() => { window.kit.compose({ channel:'email', to:['bo@example.com'], subject:'Your visit', text:'See you Friday' }); });
   const held = server.hold(/POST messages/);
