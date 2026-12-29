@@ -15,6 +15,15 @@ test("a draft's own extra item is not to invoice until it is sent, so the contra
   assert.deepEqual([now.contract_cents, now.to_invoice_cents], [1_000_000, 1_000_000]);
 });
 
+test("one small cost on a job nobody planned is what was spent so far, not what the job costs", () => {
+  const parts = { obligations: [amount(210_000)], receipts: [receipt(8_050)] }, now = figures(parts);
+  assert.deepEqual([now.so_far, now.profit_cents, now.margin], [true, 201_950, null]);
+  assert.deepEqual([figures(parts, false).so_far, figures(parts, false).margin], [false, 0.962], "finished: that is what it cost");
+  const planned = figures({ ...parts, lists: [list("shingles", 100_000)] });
+  assert.deepEqual([planned.so_far, planned.margin], [false, 0.485]);
+  assert.equal(figures({ obligations: parts.obligations }).so_far, false, "no cost at all is not known");
+});
+
 test("a list, its bill and its receipt are one purchase", () => {
   const lists = [list("shingles", 400_000)];
   assert.equal(figures({ lists }).cost_cents, 400_000, "only planned");

@@ -80,15 +80,15 @@ published action, and the assistant shows the receipt instead.
   content_type }`; `links` related records, as list rows.
 - `GET summary?project_id&from&through&today&branch_id` → `{ figures, used, currency, settings }`.
   Company `figures`: `owed_cents overdue_cents to_pay_cents to_pay_overdue_cents cash_cents cash_projected_cents
-  cash_projected_on cash_unknown profit_cents open_jobs_profit_cents open_jobs_without_costs open_jobs_unpriced collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
+  cash_projected_on cash_unknown profit_cents open_jobs_profit_cents open_jobs_without_costs open_jobs_unpriced open_jobs_so_far collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
   owed_cents overdue_cents invoiced_cents to_invoice_cents retained_cents credited_cents cost_cents cost_to_date_cents
-  profit_cents profit_to_date_cents margin unpriced: [{ key, label }] finished
+  profit_cents profit_to_date_cents margin unpriced: [{ key, label }] so_far finished
   costs: [{ key, label, planned_cents, actual_cents, records, record_id }] next_due`. `records` is how many bills, receipts and
   expenses are behind a cost, `record_id` which when it is one.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
   kinds: `overdue` `ready_to_invoice` `receipt_review` `bill_due` `dispute` `payment_failed`
   `invoice_draft` (a draft from an earlier day that no loan already asks for) `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`. A failed payment asks for the money again (`record_payment`) and leaves the list once the project was paid in another way, or its customer was sent or reminded of an invoice since.
-- `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin, unpriced }], next_cursor, count, totals }`
+- `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin, unpriced, so_far }], next_cursor, count, totals }`
 - `POST payments/:paymentId/move` `{ project_id }` (`manage_project_billing` on both projects; published as `payments.payment.move`).
 - `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_on, opening_cents, balance_today_cents,
   points: [{ from, through, in_cents, in_expected_cents, out_cents, out_expected_cents, balance_cents }], totals, balance_unknown }`:
@@ -103,7 +103,7 @@ published action, and the assistant shows the receipt instead.
 project summary, Jobs, Overview, `payments.project.summary`, the project overview tile, Stats and the profit chart all
 call it. The browser adds nothing up and never guesses: an unknown figure is said in words, never $0.
 
-- A list with things on it and no price is said (`unpriced`: "Materials not priced"), and while there is one there is no margin.
+- A list with things on it and no price is said (`unpriced`: "Materials not priced"), and while there is one there is no margin. A job under way with nothing planned is `so_far` ("Only costs so far"), the same way.
 - A cost never stands for a plan of another kind: a receipt or bill for materials on a labor list is a material cost, and the labor stays planned.
 - Late money in is listed as late and is in no projected day or balance until it comes; late bills count today.
 - The job cost report has one row for each kind of cost, the same rows as the project's own costs.

@@ -26,7 +26,7 @@
 
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const REV = '20261229-gp750k';
+  const REV = '20261229-gp750l';
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];
@@ -203,8 +203,8 @@
     search:({ value = '', label = word('search', 'Search'), attrs = 'data-search' } = {}) => `<label class="fms-search">${icon('fa-magnifying-glass')}<input type="search" data-fm-escape value="${esc(value)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off" ${attrs}></label>`,
     /** Nothing here, or it could not be read. `retry` adds the button (data-act="retry"). */
     state:({ icon:name = 'fa-circle-info', title, retry = false, action = '' }) => `<div class="fms-state">${icon(name)}<strong>${esc(title)}</strong>${retry ? ui.button({ label:word('try_again', 'Try again'), icon:'fa-rotate', attrs:'data-act="retry"' }) : action}</div>`,
-    /** Label and figure. `act` makes it a button to what it counts. A figure still being read is a bar, one not known is said in words. */
-    figure:({ label, value, tone = '', tooltip = '', attrs = '', wait = false }) => `<${attrs ? 'button type="button"' : 'div'} class="fms-figure ${esc(tone)}" ${attrs}${tip(tooltip)}><span>${esc(label)}</span>${wait ? '<i class="fms-wait" aria-hidden="true"></i>' : `<b>${esc(value)}</b>`}</${attrs ? 'button' : 'div'}>`,
+    /** Label and figure. `act` makes it a button to what it counts. A figure still being read is a bar, one not known is said in words. `mark` shows that the tooltip says something about this very figure. */
+    figure:({ label, value, tone = '', tooltip = '', attrs = '', wait = false, mark = false }) => `<${attrs ? 'button type="button"' : 'div'} class="fms-figure ${esc(tone)}" ${attrs}${tip(tooltip)}><span>${esc(label)}${mark ? ' <i class="fas fa-circle-info" aria-hidden="true"></i>' : ''}</span>${wait ? '<i class="fms-wait" aria-hidden="true"></i>' : `<b>${esc(value)}</b>`}</${attrs ? 'button' : 'div'}>`,
     skeleton:(rows = 5, { lead = true } = {}) => `<div class="fms-skel" aria-hidden="true">${`<div>${lead ? '<i class="lead"></i>' : ''}<span><i></i><i></i></span><i class="part"></i></div>`.repeat(rows)}</div>`,
     patch:(host, html, options = {}) => { if (kit()?.patch) return kit().patch(host, html, { key:(node) => node.getAttribute?.('data-key') || null, ...options }); if (host.innerHTML !== html) host.innerHTML = html; return true; },
     /** A menu, a small form or a question at the thing it is about: the People kit's. */

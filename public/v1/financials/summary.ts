@@ -43,7 +43,7 @@ export async function companySummary(ctx: PlatformAuthContext, options: { today:
   const [used, cash, settings] = await Promise.all([readUsed(ctx.orgId, monies, today), cashFigures(ctx, monies, { today, timeZone: facts.timeZone, through: options.through }, seesCompany(ctx, options.branchId)), readCashSettings(ctx.orgId)]);
   // What the open jobs in Jobs add up to: the figure opens that list, so it is that list's own total.
   const open = answerJobs(monies, today, { state: "open" }).totals;
-  return { today, figures: { ...companyFigures(monies, today, options), ...cash, open_jobs_profit_cents: open.profit_cents, open_jobs_without_costs: open.cost_unknown, open_jobs_unpriced: open.unpriced }, used, currency: "USD", settings };
+  return { today, figures: { ...companyFigures(monies, today, options), ...cash, open_jobs_profit_cents: open.profit_cents, open_jobs_without_costs: open.cost_unknown, open_jobs_unpriced: open.unpriced, open_jobs_so_far: open.so_far }, used, currency: "USD", settings };
 }
 export type PublicProjectFigures = Omit<ProjectFigures, "tax_collected_cents" | "remaining_cents">;
 export const publicFigures = ({ tax_collected_cents: _tax, remaining_cents: _remaining, ...figures }: ProjectFigures): PublicProjectFigures => figures;
