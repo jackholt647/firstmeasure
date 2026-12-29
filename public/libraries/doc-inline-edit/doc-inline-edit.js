@@ -786,6 +786,8 @@
     const on = [[host, "pointerdown", onDown], [host, "mousedown", mute], [host, "pointerup", mute], [host, "mouseup", mute], [host, "click", onClick], [host, "dblclick", onClick], [host, "pointerover", onOver], [win, "keydown", onKey], [win, "scroll", follow], [win, "resize", follow]];
     for (const [target, type, fn] of on) target.addEventListener(type, fn, true);
     return {
+      /** Whether this click or tap is on a value that is typed over here. */
+      takes(event) { const span = spanAt(event); return !!span && span.matches(INPUT) && !!opts.opens(event); },
       open: (span) => start(span), close, place, get value() { return open ? open.value : null; },
       destroy() {
         close(true); hideTip(); win.cancelAnimationFrame(frame);

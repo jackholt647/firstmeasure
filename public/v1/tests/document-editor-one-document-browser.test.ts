@@ -93,7 +93,13 @@ test("a tap on a value types it on a phone, and the head keeps its name", async 
     await page.keyboard.type("600");
     await page.keyboard.press("Enter");
     await page.locator(".fmde-stage", { hasText: "$800.00" }).waitFor();
+    assert.equal(await page.locator(".fmde-tray:visible").count(), 0, "its item's settings do not come up over it");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // Beside the values a tap asks about the item; it has nothing to do with samples.
+    const row = (await page.locator(".fmde-stage").getByText("Skylight").first().boundingBox())!;
+    await page.touchscreen.tap(row.x + row.width + 60, row.y + row.height / 2);
+    await page.locator(".fmde-tray:visible").waitFor();
+    assert.equal(await page.locator(".fmde-tray-sample").count(), 0);
   }, { viewport: { width: 390, height: 844 }, touch: true });
 });
 

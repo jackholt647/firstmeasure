@@ -420,6 +420,7 @@
       const basics = [['customer.name', lt('field_customer_name', 'Customer name')], ['customer.email', lt('field_customer_email', 'Customer email')], ['customer.phone', lt('field_customer_phone', 'Customer phone')], ['project.address', lt('field_project_address', 'Project address')], ['org.name', lt('field_org_name', 'Company name')], ['org.phone', lt('field_org_phone', 'Company phone')]];
       return {
         words: !designer,
+        takes: (event) => !!typing?.takes(event),
         hasLogo: !!first(obj(obj(s.answer?.scope).org).logo_url, widgets.organization.logo_url),
         ...(options.details ? { template: { title: options.details.title, render: (body, tools) => options.details.render(body, { ...tools, store: s }) } } : {}),
         ...(designer && options.variables ? { variables: options.variables } : {}),
