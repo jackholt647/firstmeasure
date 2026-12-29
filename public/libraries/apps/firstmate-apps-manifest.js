@@ -48,7 +48,7 @@
     versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-    versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746h'),
+    versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746j'),
     versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -223,7 +223,7 @@
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261229-gp750k'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746g'),
-        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746h'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746j'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746i'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
         versionedBundle('../doc-editor/sample-previews.js', '20261229-gp746b'),
@@ -237,7 +237,7 @@
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
         versionedBundle('documents/document-editor.js', '20261229-gp746b'),
-        versionedBundle('documents/project.js', '20261229-gp746i')
+        versionedBundle('documents/project.js', '20261229-gp746k')
       ]
     },
     {
@@ -265,7 +265,7 @@
         versionedBundle('../doc-model/firstmate-doc-model.js', '20261228-gp751'),
         versionedBundle('../doc-widgets/firstmate-doc-widgets.js', '20261229-gp750k'),
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746g'),
-        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746h'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746j'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746i'),
         versionedBundle('../doc-widgets/widget-previews.js', '20261219-variables'),
         versionedBundle('../doc-editor/sample-previews.js', '20261229-gp746b'),
@@ -280,7 +280,7 @@
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
         versionedBundle('documents/document-editor.js', '20261229-gp746b'),
-        versionedBundle('documents/studio.js', '20261229-gp746h')
+        versionedBundle('documents/studio.js', '20261229-gp746k')
       ]
     },
     {
@@ -299,9 +299,9 @@
         versionedBundle('../doc-renderer/firstmate-doc-renderer.js', '20261229-gp746g'),
         versionedBundle('../web-widgets/firstmate-web-widgets.js', '20261229-gp746g'),
         versionedBundle('../portal-widgets/firstmate-portal-widgets.js', '20261101-prod-sync'),
-        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746h'),
+        versionedBundle('../editor-frame/editor-frame.js', '20261229-gp746j'),
         versionedBundle('../doc-editor/firstmate-doc-editor.js', '20261229-gp746i'),
-        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746i'),
+        versionedBundle('../visual-editor/firstmate-visual-editor.js', '20261229-gp746k'),
         versionedBundle('settings/domains.js', '20261229-gp746h'),
         versionedBundle('web-editor/app.js', '20261229-gp746i')
       ]
@@ -537,7 +537,7 @@
         versionedBundle('../documents-api/documents-api.js', '20261229-gp746g'),
         versionedBundle('../payments-api/payments-api.js', financeRev),
         versionedBundle('../doc-viewer/firstmate-doc-viewer.js', '20261227-gp744b'),
-        versionedBundle('documents/company.js', '20261229-gp746b')
+        versionedBundle('documents/company.js', '20261229-gp746j')
       ]
     },
     {
@@ -636,7 +636,7 @@
         versionedBundle('../window-manager/window-manager.js', '20261119-fm621-phone-landscape'),
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
-        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746h'),
+        ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746j'),
         versionedBundle('photos/feed.js', '20261207-gp583'),
     versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
     versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
@@ -658,7 +658,7 @@
       order: 45,
       placement: 'more',
       fullBleed: true,
-      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746h')]
+      bundles: [...widgetBundles, bookingBundle, priorityFieldsBundle, bundle('../assistant-api/assistant-api.js'), bundle('../window-manager/window-manager.js'), versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'), versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp746j')]
     },
     {
       id: 'portal.canvassing',
@@ -702,7 +702,7 @@
       params: { feedbackView: { default:'responses', values:['responses','delivery','workflow'], history:'push' } },
       placement: 'more',
       order: 56,
-      bundles: [versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/feedback.js', '20261229-gp746g'), versionedBundle('feedback/app.js', '20261222-gp727-assistant-open')]
+      bundles: [versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/feedback.js', '20261229-gp746j'), versionedBundle('feedback/app.js', '20261222-gp727-assistant-open')]
     },
     {
       // The price book full screen. Its home is Settings > Pricebook; the apps

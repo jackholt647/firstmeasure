@@ -78,6 +78,7 @@
 .ffe-ib[aria-pressed=true]{background:color-mix(in srgb,var(--primary,#1570ef) 14%,transparent);color:var(--primary-readable,#1570ef)}
 .ffe-acts .ffe-ib{width:26px;height:26px}
 .ffe-gap{position:absolute;height:24px;display:grid;place-items:center;pointer-events:auto;cursor:pointer}
+.ffe-gap.is-narrow:not(.is-empty,.is-last){justify-items:end}
 .ffe-gap::before{content:"";position:absolute;left:0;right:0;top:11px;height:2px;border-radius:2px;background:var(--primary-readable,#1570ef);opacity:0;transform:scaleX(.9);transition:opacity .15s,transform .2s}
 .ffe-plus{appearance:none;position:relative;border:0;width:24px;height:24px;padding:0;border-radius:50%;display:grid;place-items:center;background:var(--primary,#1570ef);color:var(--on-primary,#fff);font-size:11px;cursor:pointer;opacity:0;transform:scale(.7);transition:opacity .15s,transform .2s ${EASE};box-shadow:0 2px 6px rgba(16,24,40,.2)}
 .ffe-gap:is(:hover,:focus-within,.is-on)::before{opacity:.55;transform:none}.ffe-gap:is(:hover,:focus-within,.is-on,.is-last) .ffe-plus{opacity:1;transform:none}
@@ -560,7 +561,7 @@
       const px = (value) => `${Math.round(value)}px`;
       const plus = (step, index, style, tone = '') => {
         const adding = view.adding?.step === step && view.adding.index === index;
-        extras.push(`<div class="ffe-gap${tone}${adding ? ' is-on' : ''}" style="${style}" data-act="add" data-step="${esc(step)}" data-index="${index}"><button type="button" class="ffe-plus" title="${esc(T('fe_add', 'Add'))}" aria-label="${esc(T('fe_add', 'Add'))}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>`);
+        extras.push(`<div class="ffe-gap${tone}${page.width < 560 ? ' is-narrow' : ''}${adding ? ' is-on' : ''}" style="${style}" data-act="add" data-step="${esc(step)}" data-index="${index}"><button type="button" class="ffe-plus" title="${esc(T('fe_add', 'Add'))}" aria-label="${esc(T('fe_add', 'Add'))}"><i class="fas fa-plus" aria-hidden="true"></i></button></div>`);
       };
       for (const section of wrapEl()?.querySelectorAll('[data-step]') || []) {
         const id = section.dataset.step, area = section.getBoundingClientRect(), els = itemEls(id), across = `left:${px(area.left - page.left)};width:${px(area.width)};`;

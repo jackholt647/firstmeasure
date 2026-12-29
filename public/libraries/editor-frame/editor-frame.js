@@ -452,7 +452,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       if (!root.FirstMateAgenticFlow?.open) {
         flowScript ||= new Promise((resolve, reject) => {
           const tag = doc.createElement('script');
-          tag.src = `${FLOW_SCRIPT}?v=20261229-gp746c`;
+          tag.src = `${FLOW_SCRIPT}?v=20261229-gp746j`;
           tag.onload = resolve;
           tag.onerror = () => { flowScript = null; reject(new Error('agentic.js')); };
           doc.head.append(tag);

@@ -245,7 +245,7 @@
       for (const place of wanted) {
         const id = place.dataset.mail, step = stepsNow().find((one) => one.id === id);
         if (!step || mails.has(id) || !place.isConnected) continue;
-        const handle = kit.mount(place, { channels:['email'], rich:false, compact:false, label:whenWord(step.offset_days), max:{ subject:300, body:4000 }, value:{ subject:toMail(step.subject), body:toMail(step.message) },
+        const handle = kit.mount(place, { key:`payment_reminder.${id}`, channels:['email'], rich:false, compact:false, label:whenWord(step.offset_days), max:{ subject:300, body:4000 }, value:{ subject:toMail(step.subject), body:toMail(step.message) },
           variables:INSERTS.map(([key, label, says]) => ({ key, label:label(), ...(says ? {} : { as:'company_name' }) })), samples:[{ id:'example', name:'Alex Rivera', values:Object.fromEntries(INSERTS.filter(([, , says]) => says).map(([key, , says]) => [key, says()])) }],
           onChange(next){ const now = obj(next); editStep(id, { subject:fromMail(now.subject), message:fromMail(now.body) }, { soon:true }); } });
         mails.set(id, { place, handle });

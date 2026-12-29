@@ -45,7 +45,7 @@ export const AUTOMATION_CONVERSATION_PERMISSION = "manage_company_settings|view_
 const BLAST_SEND_PERMISSION = "send_comms|send_communications|manage_communications|manage_company_settings";
 const ID = /^[a-z0-9][a-z0-9_.:-]{0,159}$/i;
 
-type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; item_id?: string; piece_id?: string; presentation_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
+type Subject = { document_id?: string; project_id?: string; contact_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; item_id?: string; piece_id?: string; presentation_id?: string; automation_key?: string; blast_key?: string; connection_key?: string; message_key?: string };
 /**
  * The flow needs a project before its work (GP-342): `agent.ensure` names `"project"`, on a flow about a project, or about
  * a document (GP-512: its draft is made on the project once it is picked).
@@ -87,7 +87,12 @@ export function agenticSubject(flow: FlowDefinition & { id?: string }, flowId: s
   }
   if (!record && ensuresProject(flow) && cleanText(userId)) record = personalRecord(cleanText(userId), cleanText(subject.contact_id));
   // `person` (GP-680, notification settings): each person has one conversation of their own, never shared.
-  if (kind === "person" && cleanText(userId)) record = personalRecord(cleanText(userId));
+  // With a `message_key` (GP-746, the message editor), one per message: what was asked of one never reaches another.
+  if (kind === "person" && cleanText(userId)) {
+    const key = cleanText(subject.message_key);
+    if (key && !ID.test(key)) throw badRequest("agentic_flow_subject_invalid", "That message key is not valid.");
+    record = personalRecord(cleanText(userId), key);
+  }
   if (kind !== "none" && !record) throw badRequest("agentic_flow_subject_required", `This flow works on a ${kind}: say which.`);
   return `${AGENTIC_SUBJECT}${flowId}${record ? `:${record}` : ""}`;
 }
@@ -232,7 +237,7 @@ export function agenticOpeningLines(ctx: PlatformAuthContext, flowId: string, su
  * What a domain adds to the flow's prompt on every turn (GP-342: the report order's project, its address and report, and
  * what the company may order). `record` is the conversation's record ("" or a personal one before a project is picked).
  */
-type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; item_id?: string; piece_id?: string; presentation_id?: string; automation_key?: string; blast_key?: string; connection_key?: string };
+type About = { project_id?: string; contact_id?: string; document_id?: string; form_id?: string; theme_id?: string; template_id?: string; call_script_id?: string; workflow_id?: string; page_id?: string; item_id?: string; piece_id?: string; presentation_id?: string; automation_key?: string; blast_key?: string; connection_key?: string; message_key?: string };
 const CONTEXTS = new Map<string, (ctx: PlatformAuthContext, about: About) => Promise<string>>();
 export function registerAgenticContext(flowId: string, context: (ctx: PlatformAuthContext, about: About) => Promise<string>) { CONTEXTS.set(flowId, context); }
 /**
@@ -241,6 +246,7 @@ export function registerAgenticContext(flowId: string, context: (ctx: PlatformAu
  */
 export function agenticAbout(flow: FlowDefinition, record: string): About {
   const personal = personalParts(record);
+  if (personal && flow.agent?.subject === "person") return personal.contactId ? { message_key: personal.contactId } : {};
   if (personal) return personal.contactId ? { contact_id: personal.contactId } : {};
   if (flow.agent?.subject === "document" && record) return { document_id: record };
   // GP-584: the form builder's conversation is about one website form.
