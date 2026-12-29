@@ -22,7 +22,7 @@
 
   const need = (ctx, record, list) => list.filter((action) => action && ctx.canDo(action.id, record));
   /** One write at the button it was pressed on. */
-  const write = (ctx, work, done) => ctx.perform(async () => { await work(); return true; }, { root:null, done });
+  const write = (ctx, work, done) => ctx.perform(async () => { await work(); return true; }, { ...core.record?.pressed(ctx), done });
   async function ask(ctx, anchor, title, confirmLabel, work, done){
     if (await ui.confirm(anchor, { title, confirmLabel, tone:'danger' })) await write(ctx, work, done);
   }

@@ -11,7 +11,7 @@
   const S = window.FirstMateScreens;
   if (!S) return;
   const { clean, obj, arr, num, esc, ui, perm, feature } = S;
-  const REV = '20261229-gp750d';
+  const REV = '20261229-gp750e';
   const SRC = String(document.currentScript?.src || '');
   const api = () => window.FinancialsAPI;
 

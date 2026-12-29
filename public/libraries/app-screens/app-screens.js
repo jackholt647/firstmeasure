@@ -26,7 +26,7 @@
 
   const document = root.document;
   const SCRIPT_SRC = String(document?.currentScript?.src || '');
-  const REV = '20261229-gp750d';
+  const REV = '20261229-gp750e';
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const arr = (value) => Array.isArray(value) ? value : [];
@@ -335,9 +335,13 @@
      * screens show is read again. Resolves with the write's answer, or null when it failed.
      */
     const busy = new WeakSet();
-    async function perform(work, { root:area = null, done = '', note = '', data = null, failed = '' } = {}){
+    /* The button that was pressed turns while its write is on the way (or a form's own button, sent from the keyboard). */
+    let pressed = null;
+    document.addEventListener('click', (event) => { pressed = event.target?.closest?.('.fms-btn,.fms-icon-btn') || null; }, true);
+    async function perform(work, { root:area = null, button:own = null, done = '', note = '', data = null, failed = '' } = {}){
       if (area && busy.has(area)) return null;
-      if (area) { busy.add(area); area.classList.add('fms-busy'); }
+      const button = area ? own || (pressed && area.contains(pressed) ? pressed : area.querySelector('[data-submit]')) : null;
+      if (area) { busy.add(area); area.classList.add('fms-busy'); button?.classList.add('fms-working'); button?.setAttribute('aria-busy', 'true'); }
       data?.hold(true);
       try {
         const result = await work();
@@ -348,7 +352,7 @@
         return null;
       } finally {
         data?.hold(false);
-        if (area) { busy.delete(area); area.classList.remove('fms-busy'); }
+        if (area) { busy.delete(area); area.classList.remove('fms-busy'); button?.classList.remove('fms-working'); button?.removeAttribute('aria-busy'); }
         // Every scope's store hears of it: a payment taken on a project is in the company's list as well.
         for (const other of stores.values()) if (other !== data && other.orgId === data?.orgId) other.soon();
         Promise.resolve(data?.reload()).catch(() => {});
