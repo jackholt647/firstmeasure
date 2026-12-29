@@ -645,9 +645,12 @@
     return '';
   }
   for (const kind of ['say', 'note', 'heading', 'image', 'divider']) registerKind(kind, (el, ctx) => {
-    el.innerHTML = shownHtml(ctx.item, ctx.services);
-    if (!el.childElementCount) el.hidden = true;
-    return {};
+    // Its words say the values they name ({{contact.first_name}}), and say them again when an answer changes one.
+    const filled = (words) => { const text = String(words ?? ''); return text.includes('{{') ? String(evalExpr(text, ctx.scope()) ?? '') : words; };
+    let drawn = null;
+    const say = () => { const html = shownHtml({ ...ctx.item, text: filled(ctx.item.text), heading: filled(ctx.item.heading) }, ctx.services); if (html === drawn) return; drawn = html; el.innerHTML = html; el.hidden = !el.childElementCount; };
+    say();
+    return { say };
   });
   // A call script's own block (an action, a check) has nothing to show in a document.
   registerKind('block', (el) => { el.hidden = true; return {}; });
@@ -4712,7 +4715,7 @@
       // An answer that shows or hides questions on this step (`when`) redraws it where it stands (GP-104: sales tax
       // switched off hides its percentage).
       if (stepShape() !== shape) redrawInPlace();
-      else updateRail();
+      else { st.itemHandles.forEach((entry) => entry.handle?.say?.()); updateRail(); }
       return true;
     }
 

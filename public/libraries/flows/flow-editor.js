@@ -373,11 +373,13 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
     const undo = () => step(undone, redone), redo = () => step(redone, undone);
     /** Someone else's version (the assistant's, or a colleague's): one step to undo, and what it changed comes into view. */
     function take(definition){
+      // A definition comes back from the server with its keys in another order: only what it says counts.
+      const said = (value) => JSON.stringify(value, (_key, entry) => entry && typeof entry === 'object' && !Array.isArray(entry) ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
       const next = normalize(definition), json = JSON.stringify(next);
-      if (json === last) return;
+      if (json === last || said(next) === said(JSON.parse(last))) return;
       const before = JSON.parse(last), was = new Map(before.steps.map((row) => [row.id, row]));
-      const touched = next.steps.find((row) => JSON.stringify(row) !== JSON.stringify(was.get(row.id)));
-      const block = touched?.blocks.find((entry) => JSON.stringify(entry) !== JSON.stringify(was.get(touched.id)?.blocks?.find((old) => old.id === entry.id)));
+      const touched = next.steps.find((row) => said(row) !== said(was.get(row.id)));
+      const block = touched?.blocks.find((entry) => said(entry) !== said(was.get(touched.id)?.blocks?.find((old) => old.id === entry.id)));
       // All the assistant saves for one request is one step to undo.
       const turn = EF.turn?.() || '';
       if (!(turn && told.turn === turn && told.after === last)) undone.push({ was: last, stepId });
