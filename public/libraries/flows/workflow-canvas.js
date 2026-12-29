@@ -364,7 +364,9 @@
     }
     function onPaste(event){ const field = event.target.closest('[data-f]'); if (!field) return; event.preventDefault(); const text = event.clipboardData.getData('text/plain'); document.execCommand('insertText', false, field.dataset.f === 'text' ? text.replace(/\r/g, '') : text.replace(/\s+/g, ' ')); }
     function focusLine(stepId, lineId){ requestAnimationFrame(() => { const node = cards.get(stepId)?.lines.get(lineId)?.node, field = node?.querySelector('[data-f]'); if (field && root.matchMedia?.('(pointer:fine)').matches) { toEnd(field); if (field.textContent) getSelection().selectAllChildren(field); } if (node) deck.reveal(node); }); }
-    function addLine(stepId, kind, index){
+    function addLine(stepId, kind, index, anchor){
+      // Some kinds are nothing until it is said which one (a widget): that is asked first, then the line is added.
+      if (adapter.first?.(kind, anchor, (which) => addLine(stepId, which, index))) return;
       const id = adapter.add(stepId, kind, index); if (!id) return;
       now = stepId; picked = id; refresh(); mark(); adapter.onPick(now, picked, { added: true }); focusLine(stepId, id);
     }
@@ -391,8 +393,8 @@
       const holder = at.closest('[data-step]'), node = at.closest('.fms-card'); if (!node) return;
       const stepId = holder?.dataset.step || node.dataset.card, line = at.closest('.wfc-line')?.dataset.line || '';
       const target = at.closest('[data-target]'); if (target && !target.disabled) { adapter.target(target, stepId, target.dataset.target); return; }
-      const add = at.closest('[data-add]'); if (add) return addLine(stepId, add.dataset.add, indexAfter(stepId));
-      const more = at.closest('[data-add-more]'); if (more) return adapter.more(more, stepId, indexAfter(stepId), (kind) => addLine(stepId, kind, indexAfter(stepId)));
+      const add = at.closest('[data-add]'); if (add) return addLine(stepId, add.dataset.add, indexAfter(stepId), add);
+      const more = at.closest('[data-add-more]'); if (more) return adapter.more(more, stepId, indexAfter(stepId), (kind) => addLine(stepId, kind, indexAfter(stepId), more));
       const menu = at.closest('[data-step-menu]'); if (menu) return adapter.menu(menu, stepId, '');
       const doing = at.closest('[data-do]')?.dataset.do;
       if (doing === 'remove') return remove(stepId, line);
@@ -533,5 +535,47 @@
     pop.querySelector('[aria-pressed=true]')?.focus?.({ preventScroll: true });
   }
 
-  root.FirstMateWorkflowCanvas = { mount, ensureStyles, layoutPicker, layoutName: (id) => LAYOUTS()[id]?.[0] || '' };
+  // ── Which widget: a list to search, those a step mostly wants first ──
+  const WIDGETS_FIRST = ['contact.summary', 'project.summary', 'appointment.slots', 'reports.roof', 'scope.measurements', 'media.picker', 'project.photos.review', 'todos.list', 'document.picker', 'work.completion', 'schedule.day_availability', 'financials.project'];
+  const APP_ICONS = { measurements: 'fa-ruler-combined', materials: 'fa-layer-group', settings: 'fa-gear', checklists: 'fa-list-check', payroll: 'fa-money-check-dollar', financials: 'fa-dollar-sign', photos: 'fa-camera', projects: 'fa-folder-open', scheduling: 'fa-calendar-days', documents: 'fa-file-lines', comms: 'fa-comments', platform: 'fa-puzzle-piece' };
+  const ownIcon = { 'contact.summary': 'fa-address-card', 'project.summary': 'fa-house', 'reports.roof': 'fa-cube', 'appointment.slots': 'fa-calendar-check', 'work.completion': 'fa-circle-check', 'document.picker': 'fa-file-lines' };
+  const widgetCss = `.wfc-widgets{position:fixed;z-index:2147483500;width:min(560px,calc(100vw - 20px));max-height:min(560px,calc(100dvh - 24px));display:flex;flex-direction:column;border-radius:18px;border:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 20px 56px rgba(16,24,40,.24);overflow:hidden}
+.wfc-widgets>label{flex:none;display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--fm-border,#e4e7ec);color:var(--fm-text-3,#667085)}
+.wfc-widgets input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--fm-text,#101828);font:inherit;font-size:15px}
+.wfc-widgets>div{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 12px 14px}
+.wfc-widgets h5{margin:12px 6px 7px;font-size:12px;font-weight:700;color:var(--fm-text-3,#667085)}
+.wfc-widgets section>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:7px}
+.wfc-widgets button{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 11px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);color:inherit;font:inherit;font-size:13.5px;font-weight:600;line-height:1.25;text-align:left;cursor:pointer}
+.wfc-widgets button:hover{border-color:var(--fm-border-strong,#c4cad4);background:var(--fm-hover,#f9fafb)}
+.wfc-widgets button:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:1px}
+.wfc-widgets button i{flex:none;width:20px;text-align:center;color:var(--primary-readable,var(--primary,#d93025))}
+.wfc-widgets p{margin:18px 6px;color:var(--fm-text-3,#667085)}`;
+  /** `widgetPicker(anchor, { list, onPick(entry) })`: the platform's widgets (id, title, app), by app and by name. */
+  function widgetPicker(anchor, { list, onPick }){
+    if (openPicker) { const same = openPicker.anchor === anchor; openPicker.close(); if (same) return; }
+    if (!document.getElementById('fm-workflow-widgets-css')) { const style = document.createElement('style'); style.id = 'fm-workflow-widgets-css'; style.textContent = widgetCss; document.head.appendChild(style); }
+    const pop = document.createElement('div'); pop.className = 'wfc-widgets'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', L('widget_pick', 'Add a widget'));
+    pop.innerHTML = `<label><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" autocomplete="off" placeholder="${esc(L('widget_find', 'Find a widget'))}" aria-label="${esc(L('widget_find', 'Find a widget'))}"></label><div></div>`;
+    const field = pop.querySelector('input'), body = pop.lastElementChild;
+    const tile = (entry) => `<button type="button" data-widget="${esc(entry.id)}"><i class="fas ${ownIcon[entry.id] || APP_ICONS[entry.app] || 'fa-puzzle-piece'}" aria-hidden="true"></i><span>${esc(entry.title)}</span></button>`;
+    const draw = () => {
+      const words = field.value.trim().toLowerCase(), found = list.filter((entry) => !words || `${entry.title} ${entry.app}`.toLowerCase().includes(words)), groups = [];
+      if (!words) { const first = WIDGETS_FIRST.map((id) => list.find((entry) => entry.id === id)).filter(Boolean); if (first.length) groups.push([L('widget_first', 'Most useful in a step'), first]); }
+      for (const entry of found) { const name = entry.app ? entry.app[0].toUpperCase() + entry.app.slice(1) : L('widget_other', 'Other'); let group = groups.find(([title]) => title === name); if (!group) groups.push(group = [name, []]); group[1].push(entry); }
+      body.innerHTML = groups.map(([title, entries]) => `<section><h5>${esc(title)}</h5><div>${entries.map(tile).join('')}</div></section>`).join('') || `<p>${esc(L('widget_none', 'No widget has that name.'))}</p>`;
+    };
+    draw(); document.body.append(pop);
+    const at = anchor.getBoundingClientRect(), width = pop.offsetWidth, height = pop.offsetHeight, below = innerHeight - at.bottom - 20 >= height || at.top < height;
+    pop.style.left = `${Math.round(Math.max(10, Math.min(at.left, innerWidth - width - 10)))}px`; pop.style.top = `${Math.round(Math.max(12, Math.min(below ? at.bottom + 8 : at.top - height - 8, innerHeight - height - 12)))}px`; pop.style.height = `${height}px`;
+    if (!calm()) pop.animate?.([{ opacity: 0, transform: 'translateY(-6px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.8,.25,1)' });
+    const close = () => { pop.remove(); openPicker = null; removeEventListener('pointerdown', away, true); removeEventListener('keydown', key, true); };
+    const away = (event) => { if (!pop.contains(event.target) && !anchor.contains(event.target)) close(); };
+    const key = (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); anchor.focus?.(); } };
+    pop.addEventListener('click', (event) => { const button = event.target.closest('[data-widget]'); if (!button) return; close(); onPick(list.find((entry) => entry.id === button.dataset.widget)); });
+    field.addEventListener('input', draw); field.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); body.querySelector('[data-widget]')?.click(); } });
+    addEventListener('pointerdown', away, true); addEventListener('keydown', key, true); openPicker = { anchor, close };
+    if (root.matchMedia?.('(pointer:fine)').matches) field.focus({ preventScroll: true });
+  }
+
+  root.FirstMateWorkflowCanvas = { mount, ensureStyles, layoutPicker, widgetPicker, layoutName: (id) => LAYOUTS()[id]?.[0] || '' };
 })();

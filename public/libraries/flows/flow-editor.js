@@ -566,7 +566,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
           clearIssues(at); changed(`${at}.${field}`);
           const field_ = box.querySelector(`.fme-panel [data-path="${CSS.escape(option ? `${at}.options.${option[1]}.label` : `${at}.${key}`)}"]`); if (field_) field_.value = field_.hasAttribute('data-words') ? words(value) : value;
         },
-        add: (id, kind, index) => addBlock(id, kind, index), more: (anchor, id, _index, add) => addMenu(anchor, id, add),
+        first: chooseFirst, add: (id, kind, index) => addBlock(id, kind, index), more: (anchor, id, _index, add) => addMenu(anchor, id, add),
         move(from, line, to, index){
           const { row, b, block } = blockAt(from, line), into = stepOf(to); if (!block || !into) return line;
           row.blocks.splice(b, 1);
@@ -581,7 +581,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         onPick(id, line, { settings, added } = {}){
           stepId = id; picked = line; const kind = blockAt(id, line).block?.kind;
           // A line that is more than words says the rest in its settings.
-          if (settings) { settingsOpen = !(settingsOpen && !aside); aside = ''; } else if (line && !['say', 'note', 'ask', 'choice'].includes(kind) && (added || !narrow || !settingsOpen)) { settingsOpen = true; aside = ''; }
+          if (settings) { settingsOpen = !(settingsOpen && !aside); aside = ''; } else if (line && !['say', 'note', 'ask', 'choice'].includes(kind) && !(added && kind === 'widget') && (added || !narrow || !settingsOpen)) { settingsOpen = true; aside = ''; }
           renderPanel(); tell();
         }
       };
@@ -847,7 +847,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       else if (Object.keys(props).length) html = K.formHtml(info.fields, block, at, { ...opts, skip: new Set(['description', 'width']) });
       else html = K.jsonPanelHtml(block, at, opts);
       const more = !readOnly || block.when || block.each ? K.moreHtml(block, at, { ...opts, whenHtml }) : '';
-      return `<div class="fme-generic" data-generic>${info?.description ? `<p class="fmk-hint">${esc(info.description)}</p>` : ''}${html}${more}</div>`;
+      return `<div class="fme-generic" data-generic>${info?.description && block.kind !== 'widget' ? `<p class="fmk-hint">${esc(info.description)}</p>` : ''}${html}${more}</div>`;
     }
     /** A platform widget: which one (the widget catalog), its own settings from its config schema, then the block's answer fields. */
     function widgetBody(block, at, info, opts){
@@ -858,7 +858,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
         ${Object.entries(apps).map(([app, entries]) => `<optgroup label="${esc(app)}">${entries.map((entry) => `<option value="${esc(entry.id)}" ${entry.id === block.widget ? 'selected' : ''}>${esc(entry.title)}</option>`).join('')}</optgroup>`).join('')}</select>${issueHtml(`${at}.widget`)}</label>`;
       const config = chosen && Object.keys(chosen.configSchema?.properties || {}).length ? `<span class="fme-sub">${esc(K.fieldLabel('config'))}</span>${K.formHtml(chosen.configSchema, block.config, `${at}.config`, opts)}`
         : chosen || !block.widget ? '' : `<label class="fme-f"><span>${esc(K.fieldLabel('config'))}</span><textarea class="code" rows="2" data-path="${at}.config" data-type="json" ${dis}>${esc(JSON.stringify(block.config || {}))}</textarea>${issueHtml(`${at}.config`)}</label>`;
-      return !block.widget ? picker : `${picker}${config}${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'width', 'widget', 'version', 'config']) })}`;
+      return !block.widget ? picker : `${picker}${config}<details class="fmk-more"><summary>${esc(L('widget_answer', 'What it is called and saved as'))}</summary>${K.formHtml(info?.fields || {}, block, at, { ...opts, skip: new Set(['description', 'width', 'widget', 'version', 'config']) })}</details>`;
     }
 
 
@@ -1028,8 +1028,15 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       const list = known.length ? groups : [{ kinds: BLOCK_KINDS.map((kind) => ({ kind })) }], extra = [{ label: L('block_heading', 'Heading'), icon: 'fa-heading', run: () => add('heading') }, { label: L('block_picture', 'Picture'), icon: 'fa-image', run: () => add('image') }];
       EF.menu(anchor, list.flatMap((group, at) => [...(at ? ['-'] : []), ...group.kinds.map((info) => ({ label: nameOf(info.kind), icon: BLOCK_ICONS[info.kind] || K?.icon(info.kind), run: () => add(info.kind) })), ...(at ? [] : extra)]));
     }
+    /** A widget line is nothing until it is said which widget: picked from the list, then added (`widget:<id>`). */
+    function chooseFirst(kind, anchor, add){
+      if (kind !== 'widget' || !anchor || !K) return false;
+      void K.widgetCatalog().then((list) => { widgets = list; if (alive) root.FirstMateWorkflowCanvas.widgetPicker(anchor, { list, onPick: (entry) => add(`widget:${entry.id}`) }); });
+      return true;
+    }
     /** A line of a kind on a step. A heading and a picture are words shown their own way (the contract's `say`). */
-    function addBlock(id, kind, at){
+    function addBlock(id, asked, at){
+      const which = /^widget:/.test(asked) ? asked.slice(7) : '', kind = which ? 'widget' : asked;
       const row = stepOf(id), as = kind === 'heading' || kind === 'image' ? 'say' : kind;
       const added = H.newBlock?.(kind, row, flow, { uniqueId, ids: allBlockIds(row), keys: allKeys(flow) }) || newBlock(as, row, flow) || K?.newBlock(kindInfo(as) || { kind: as, fields: {} }, row, flow) || { id: `${as}_${row.blocks.length + 1}`, kind: as, label: '' };
       if (added.kind === 'outcome' && !added.outcome) added.outcome = addOutcome().id;
@@ -1037,6 +1044,7 @@ html[data-fm-theme="dark"] .fme-screen :is(input:not([type=checkbox],[type=radio
       if (kind === 'heading' && added.kind === 'say') { added.heading = L('new_heading', 'New heading'); }
       if (kind === 'image') { fresh.add(added.id); void pickPicture(added.id); }
       if (added.kind === 'ask') added.label = ''; if (added.kind === 'choice') added.label = '';
+      if (which && added.kind === 'widget') Object.assign(added, { widget: which, version: widgets?.find((entry) => entry.id === which)?.version || '1', config: {} });
       changed();
       return added.id;
     }

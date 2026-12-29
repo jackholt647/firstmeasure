@@ -165,6 +165,32 @@ test('on a phone the cards fill the width, the steps are a list to open, and set
   });
 });
 
+test('a widget is picked from a list first, and the line that is added is that widget', () => withWorkflowEditor({ document: { ...DOCUMENT, contract: { params: { kept: { type: 'string' } }, outputs: { accepted: { type: 'signature' } } } } }, async ({ page, definition }) => {
+  const before = JSON.stringify(await definition());
+  await page.locator('[data-state=now] [data-add=widget]').click();
+  assert.equal(JSON.stringify(await definition()), before, 'nothing is added until it is said which');
+  await page.locator('.wfc-widgets input').fill('contact sum');
+  await page.locator('.wfc-widgets').getByRole('button', { name: 'Contact summary' }).first().click();
+  const lines = (await definition()).steps[0].sections.flatMap((section) => section.items);
+  assert.deepEqual(lines.filter((line) => line.kind === 'widget').map((line) => line.widget), ['contact.summary']);
+  assert.equal(await page.locator('.wfc-widgets').count(), 0);
+  assert.equal(await page.locator('.fme-panel').isVisible(), false, 'its settings open when they are asked for');
+  // Every other kind of line in the menu is added as itself.
+  await page.locator('[data-state=now] [data-add-more]').click(); await page.locator('.efr-pop button').filter({ hasText: 'Signature' }).first().click();
+  assert.ok((await definition()).steps[0].sections.flatMap((section) => section.items).every((line) => line.kind), 'no line without a kind');
+  // And every one of them can be saved: what it writes is declared by the workflow.
+  const { workflowDefinitionSchema } = await import('../documents/workflows/schemas.js');
+  await page.locator('[data-state=now] [data-add-more]').click();
+  const names = (await page.locator('.efr-pop button:not([disabled])').allInnerTexts()).map((name) => name.trim()).filter((name) => !/^(Widget|Picture)$/.test(name)); await page.keyboard.press('Escape');
+  for (const name of names) { await page.locator('[data-state=now] [data-add-more]').click(); await page.locator('.efr-pop').getByRole('button', { name, exact: true }).or(page.locator('.efr-pop').getByRole('menuitem', { name, exact: true })).first().click(); }
+  const checked = workflowDefinitionSchema.safeParse(await definition());
+  assert.equal(checked.success, true, JSON.stringify(checked.error?.issues));
+  const outputs = (await definition()).contract.outputs;
+  assert.deepEqual([...new Set(Object.values(outputs).map((output) => output.type))].sort(), ['object', 'payment', 'select', 'signature'], 'a payment is one, or it could not be taken');
+  await page.locator('[data-state=now] [data-add=widget]').click(); await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.wfc-widgets').count(), 0);
+}));
+
 test('a definition nobody edited is written back as it was, every shipped workflow included', () => withWorkflowEditor({ document: DOCUMENT }, async ({ page, changes }) => {
   assert.equal(await changes(), 0, 'opening writes nothing');
   const folder = new URL('../config-library/snapshot/document_workflow/', import.meta.url), files = (await readdir(folder)).filter((file) => file.endsWith('.json'));
