@@ -1373,7 +1373,7 @@
       .fma-md-h{font-weight:800;margin:5px 0 2px;}
       .fma-md-gap{height:7px;}
       .fma-msg-changes{margin-top:8px;border-top:1px solid var(--fm-border,#e4e7ec);padding-top:7px;font-size:12px;color:var(--fm-text-2,#475467);}
-      .fma-msg-changes .label{font-size:10.5px;font-weight:800;color:var(--fm-text-4,#98a2b3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px;}
+      .fma-msg-changes .label{font-size:12px;font-weight:650;color:var(--fm-text-3,#667085);margin-bottom:3px;}
       .fma-msg-changes div.row{display:flex;gap:6px;align-items:baseline;}
       .fma-actions{align-self:flex-start;display:flex;flex-wrap:wrap;gap:7px;max-width:92%;}
       .fma-action{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font-weight:700;font-size:12.5px;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease,transform .12s ease;}
@@ -1494,7 +1494,10 @@
       .fma-attachment span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px;}
       .fma-attachment button{border:0;background:transparent;cursor:pointer;color:var(--fm-text-3,#667085);}
       .fma-attach-menu{position:absolute;bottom:calc(100% - 10px);left:15px;z-index:5;display:flex;flex-direction:column;min-width:170px;padding:5px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 8px 24px #10182824;}
-      .fma-attach-menu[hidden]{display:none;}
+      .fma-attach-menu[hidden]{display:none;opacity:0;translate:0 6px;}
+      .fma-attach-menu{transform-origin:0 100%;transition:opacity .16s ease,translate .2s cubic-bezier(.2,.8,.25,1),display .2s allow-discrete;}
+      @starting-style{.fma-attach-menu:not([hidden]){opacity:0;translate:0 6px;}}
+      @media (prefers-reduced-motion:reduce){.fma-attach-menu{transition:none;}}
       .fma-attach-menu button{border:0;background:transparent;text-align:left;padding:10px;border-radius:8px;cursor:pointer;font:inherit;}
       .fma-attach-menu button:hover{background:var(--fm-surface-3,#f2f4f7);}
       .fma-recording{display:none;align-items:center;gap:10px;flex:1;min-width:0;height:40px;}
@@ -1628,7 +1631,7 @@
     drawer.innerHTML = `
       <div class="fma-head">
         <button type="button" class="fma-icon-btn fma-sidebar-toggle" data-fma="history" title="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","m_ee81752261cfa1","Conversations") ?? "Conversations")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-assistant","m_f421bede1a732b","Open conversations") ?? "Open conversations")}" aria-expanded="false"><i class="fas fa-bars-staggered" aria-hidden="true"></i></button>
-        <div class="fma-tray-identity fm-window-minimized-identity"><i class="fas fa-sparkles" aria-hidden="true"></i><span class="fma-head-title" data-fma="headTitle"></span></div>
+        <div class="fma-tray-identity fm-window-minimized-identity"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="fma-head-title" data-fma="headTitle"></span></div>
         <span class="fma-voice-indicator" data-fma="voiceIndicator" role="img" aria-label="Voice conversation active" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <button type="button" class="fma-icon-btn ghost fma-visuals-toggle" data-fma="visualsToggle" title="Close panel view" aria-label="Close panel view" aria-pressed="true" hidden><i class="fas fa-chart-pie" aria-hidden="true"></i></button>
         <button type="button" class="fma-icon-btn ghost fma-visuals-toggle" data-fma="boardSide" aria-label="Move panels to the right" title="Move panels to the right" hidden><i class="fas fa-right-left" aria-hidden="true"></i></button>
@@ -1826,6 +1829,13 @@
       observeSize(drawer, () => syncLayout());
     } else listen(window, 'resize', () => { resizeComposerInput(); syncLayout(); });
     q('attach').addEventListener('click', () => { els.attachMenu.hidden = !els.attachMenu.hidden; });
+    listen(document, 'pointerdown', (event) => { if (!els.attachMenu.hidden && !els.attachMenu.contains(event.target) && !q('attach').contains(event.target)) els.attachMenu.hidden = true; });
+    // Escape closes the menu and nothing under it: from the window's capture, before what the drawer stands in takes the key (Portal.modals).
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || els.attachMenu.hidden) return;
+      els.attachMenu.hidden = true; q('attach').focus?.({ preventScroll: true });
+      event.preventDefault(); event.stopImmediatePropagation();
+    }, { capture: true, signal: lifetime.signal });
     q('pickFile').addEventListener('click', () => { els.attachMenu.hidden = true; els.fileInput.click(); });
     q('pickCamera').addEventListener('click', () => { els.attachMenu.hidden = true; els.cameraInput.click(); });
     for (const picker of [els.fileInput, els.cameraInput]) picker.addEventListener('change', () => { addAttachments(picker.files); picker.value = ''; });

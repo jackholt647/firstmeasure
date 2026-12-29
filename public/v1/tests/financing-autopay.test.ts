@@ -138,6 +138,10 @@ test("the homeowner cancels at any time, even with everything switched off, and 
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   await saveCapabilityValues(orgId, { "financing.offers": false, "financing.portal": false });
   assert.deepEqual(reasons(await run(orgId, 30)), ["financing_off"]);
+  // Their loan and the way to stop it stay on their portal; the offers do not.
+  const { financing } = await homeowner.request("GET", portal);
+  assert.equal(financing.url, ""); assert.deepEqual(financing.disclosures, []); assert.equal(financing.records.length, 1);
+  assert.equal(financing.autopay.authorization.status, "off"); assert.equal(financing.autopay.offered, false);
   assert.equal((await homeowner.request("DELETE", `${portal}/financing/autopay`)).autopay.authorization, null);
   assert.equal((await homeowner.request("DELETE", `${portal}/financing/autopay`)).autopay.authorization, null, "twice is fine");
   await saveCapabilityValues(orgId, { "financing.offers": true, "financing.portal": true });

@@ -228,7 +228,7 @@
 
     const orgId = () => firstText(context.orgId, window.Portal?.cfg?.userOrgId, window.__APP?.userOrgId, window.__APP?.orgId);
     const api = () => window.WebsitesAPI;
-    const orgName = () => firstText(window.__APP?.orgName, window.Portal?.cfg?.orgName, 'Your Company');
+    const orgName = () => firstText(window.__APP?.orgName, window.__APP?.userCompany, window.Portal?.cfg?.orgName, window.Portal?.cfg?.userCompany, 'Your Company');
 
     function requestEditorSidebar(){
       if (state.active === false || state.sidebarCompactRelease) return;
@@ -701,13 +701,13 @@
       markEditorOpen(root, false);
       syncOnPrimaryVar(root.querySelector('.fmwe-shell'));
       const body = root.querySelector('[data-we-body]');
-      if (state.sitesError?.missing || !api()) { body.innerHTML = stateHtml({ icon: 'fa-plug-circle-xmark', title: wt('m_c31143117e5825', 'Websites service unavailable') }); return; }
+      if (state.sitesError?.missing || !api()) { body.innerHTML = stateHtml({ icon: 'fa-plug', title: wt('m_c31143117e5825', 'Websites service unavailable') }); return; }
       if (state.sites === null && !state.sitesError) {
         body.innerHTML = `<div class="fmdx-tile-grid fmwe-tiles">${'<div class="fmdx-tile fmwe-tile fmwe-tile-wait"><span class="fmdx-thumb fmwe-web-thumb"></span></div>'.repeat(3)}</div>`;
         return;
       }
       if (state.sitesError) {
-        body.innerHTML = stateHtml({ icon: 'fa-cloud-bolt', title: wt('m_075226cfb9e130', 'Couldn’t load your sites'), message: errorMessage(state.sitesError, ''), retry: true });
+        body.innerHTML = stateHtml({ icon: 'fa-triangle-exclamation', title: wt('m_075226cfb9e130', 'Couldn’t load your sites'), message: errorMessage(state.sitesError, ''), retry: true });
         body.querySelector('[data-we-retry]')?.addEventListener('click', () => { state.sites = null; state.sitesError = null; loadSites(); });
         return;
       }
@@ -732,12 +732,12 @@
       root.querySelector('[data-we-back]')?.addEventListener('click', gotoSites);
       const pane = root.querySelector('[data-we-domains]');
       if (!window.FirstMateDomainsSettings?.mount || !window.DomainsAPI) {
-        pane.innerHTML = stateHtml({ icon: 'fa-plug-circle-xmark', title: wt('m_3bf6302639f497', 'Domains service unavailable') });
+        pane.innerHTML = stateHtml({ icon: 'fa-plug', title: wt('m_3bf6302639f497', 'Domains service unavailable') });
         return;
       }
       Promise.resolve(window.FirstMateDomainsSettings.mount({ pane, orgId: orgId(), embedded: true, onOpenWebsite: (websiteId) => gotoSite(websiteId) }))
         .then((handle) => { state.domainsHandle = handle || null; })
-        .catch((error) => { pane.innerHTML = stateHtml({ icon: 'fa-cloud-bolt', title: wt('m_fb0500a556703e', 'Could not load Domains & Hosting'), message: errorMessage(error, '') }); });
+        .catch((error) => { pane.innerHTML = stateHtml({ icon: 'fa-triangle-exclamation', title: wt('m_fb0500a556703e', 'Could not load Domains & Hosting'), message: errorMessage(error, '') }); });
     }
 
     /** A new website with its starter page, then its site open (New, and Templates' New picker, GP-707). */
@@ -976,7 +976,7 @@
       const row = panel.querySelector('[data-panel-pages]');
       (panel._handles || []).forEach((h) => { try { h?.destroy?.(); } catch (_) {} });
       panel._handles = [];
-      if (state.siteError && !ready) { row.innerHTML = stateHtml({ icon: 'fa-cloud-bolt', title: wt('tile_site_failed', 'Couldn’t load this site'), message: errorMessage(state.siteError, ''), retry: true }); row.querySelector('[data-we-retry]')?.addEventListener('click', () => void loadSite(siteId, { silent: true })); return; }
+      if (state.siteError && !ready) { row.innerHTML = stateHtml({ icon: 'fa-triangle-exclamation', title: wt('tile_site_failed', 'Couldn’t load this site'), message: errorMessage(state.siteError, ''), retry: true }); row.querySelector('[data-we-retry]')?.addEventListener('click', () => void loadSite(siteId, { silent: true })); return; }
       if (!ready || (!state.pages.length && !state.systemPages.length)) {
         row.innerHTML = '<div class="fmdx-tile fmwe-tile fmwe-tile-wait"><span class="fmdx-thumb fmwe-web-thumb"></span></div>'.repeat(3);
         return;
@@ -1351,6 +1351,31 @@
     const isSummary = (ed) => isPortalSite() && !ed.tab && (cleanText(ed.pageId) === cleanText(objectValue(state.site).home_page_id) || cleanText(objectValue(ed.page).system_key) === 'summary');
 
     /** Every write of a page goes one after the other, each with the revision the one before it left. */
+    /** The page's widgets that show something of the company's (a form, its menu) and what each is set to. */
+    function widgetsOf(definition){
+      const found = [];
+      (function walk(value){
+        if (!value || typeof value !== 'object') return;
+        if (Array.isArray(value)) { value.forEach(walk); return; }
+        if (value.type === 'widget' && value.id) found.push([value.id, value.props]);
+        Object.values(value).forEach(walk);
+      })(objectValue(definition));
+      return JSON.stringify(found);
+    }
+    /** One was added or set differently: it shows its form at once, not the next time the page is opened. */
+    async function readWidgets(ed){
+      const now = widgetsOf(ed.definition);
+      if (now === ed.widgets) return;
+      ed.widgets = now;
+      const res = await api().pages.resolve(orgId(), ed.siteId, ed.pageId, { source: 'draft' }).catch(() => null);
+      if (!res || !openIs(ed) || !ed.handle || !ed.widgetData) return;
+      const data = objectValue(objectValue(res).widget_data);
+      if (JSON.stringify(data) === JSON.stringify(ed.widgetData)) return;
+      Object.keys(ed.widgetData).forEach((id) => { delete ed.widgetData[id]; });
+      Object.assign(ed.widgetData, data);
+      state.resolveInfo = ed.resolveInfo = { ...objectValue(ed.resolveInfo), widget_data: data };
+      ed.handle.editor?.setResolveScope?.(editorResolveScope());
+    }
     const inTurn = (ed, run) => (ed.turn = (ed.turn || Promise.resolve()).catch(() => {}).then(run));
     /** What the server answered about the page: its new revision and what it says of itself. */
     function absorb(ed, res){
@@ -1370,6 +1395,7 @@
         absorb(ed, await api().pages.saveDraft(orgId(), siteId, pageId, withRevision({ definition: clone(ed.definition) }, ed.revision)));
         if (ed.page) { ed.page.has_unpublished_changes = true; ed.page.draft = { ...objectValue(ed.page.draft), definition: clone(ed.definition) }; mergePage(ed.page); }
         ed.versions = null;
+        void readWidgets(ed);
       }) });
       ed.settings = EF().saver({ after: 500, onState, save: () => inTurn(ed, () => saveSettings(ed)) });
       ed.source = {
@@ -1511,6 +1537,7 @@
         absorb(ed, pageRes);
         ed.definition = ready(objectValue(objectValue(ed.page.draft).definition));
         state.resolveInfo = ed.resolveInfo = resolved ? objectValue(resolved) : null;
+        ed.widgets = widgetsOf(ed.definition);
       } catch (error) { ed.error = error; }
       ed.loading = false;
       if (!openIs(ed)) return;
@@ -1704,7 +1731,7 @@
       ed.el.classList.toggle('fmwe-page-portal', isPortalSite());
       if (ed.loading) { ed.el.innerHTML = '<div class="efr-wait" role="status"></div>'; return; }
       if (ed.error || !ed.page) {
-        ed.el.innerHTML = `<div class="fmwe-ed-failed efr-under">${stateHtml({ icon: 'fa-cloud-bolt', title: wt('m_9d086cd5a7a42c', 'Couldn’t open this page'), message: errorMessage(ed.error, ''), retry: true })}</div>`;
+        ed.el.innerHTML = `<div class="fmwe-ed-failed efr-under">${stateHtml({ icon: 'fa-triangle-exclamation', title: wt('m_9d086cd5a7a42c', 'Couldn’t open this page'), message: errorMessage(ed.error, ''), retry: true })}</div>`;
         if (ed.frame.start) ed.el.prepend(ed.frame.start);
         ed.el.querySelector('[data-we-retry]')?.addEventListener('click', () => { void loadEd(ed); drawEd(ed); });
         return;
@@ -1720,7 +1747,9 @@
 
     function mountPage(ed, body){
       // On a phone a page is what a visitor's phone shows, until another size is chosen.
-      if (EF().isPhone() && !ed.phoneShown) { ed.phoneShown = true; state.device = window.innerWidth >= 600 ? 'tablet' : 'mobile'; }
+      // Where the page itself would be too small to read, it is seen at the width that fits.
+      const room = EF().isPhone() ? window.innerWidth : body.clientWidth;
+      if (room && (EF().isPhone() || room < 760) && !ed.phoneShown) { ed.phoneShown = true; state.device = room >= 600 ? 'tablet' : 'mobile'; }
       if (!VE()?.mount) { body.innerHTML = stateHtml({ icon: 'fa-pen-ruler', title: wt('m_d08399aef41777', 'Editor unavailable') }); return; }
       const head = makeHead(ed), chromePage = isSiteChromePage(ed.page);
       const upload = { ownerType: 'website_page', ownerId: ed.pageId, collection: 'websites' };
@@ -1735,7 +1764,7 @@
           agentEnabled: false,
           catalog: state.catalog,
           capabilities: objectValue(state.catalog?.capabilities),
-          widgetData: objectValue(objectValue(ed.resolveInfo).widget_data),
+          widgetData: ed.widgetData = { ...objectValue(objectValue(ed.resolveInfo).widget_data) },
           themeContext: { branding: orgBranding(), overrides: themeVarOverrides() },
           viewportWidth: deviceViewportWidth(),
           resolveScope: editorResolveScope(),
@@ -1789,6 +1818,18 @@
           buildDoc(id){ const built = templateRegistry().find((t) => t.id === id)?.build(); return built ? templatePreviewDoc(Array.isArray(built) ? built : [built]) : null; }
         };
         if (state.device !== 'desktop') ed.handle.setDevicePreview?.({ device: state.device });
+        // Made narrow later (the window, or the assistant's panel): the same, once.
+        if (!ed.phoneShown && window.ResizeObserver) {
+          const watch = new ResizeObserver(() => {
+            if (!body.isConnected || ed.phoneShown || state.device !== 'desktop') { watch.disconnect(); return; }
+            if (!body.clientWidth || body.clientWidth >= 760) return;
+            ed.phoneShown = true; watch.disconnect();
+            state.device = body.clientWidth >= 600 ? 'tablet' : 'mobile';
+            ed.handle?.setDevicePreview?.({ device: state.device });
+            scheduleSiteChromePreview();
+          });
+          watch.observe(body);
+        }
         restoreViewport(ed);
         portalPaper(ed);
         scheduleSiteChromePreview();
@@ -2037,7 +2078,7 @@
       const { body, close } = openDrawer(wt('history_title', 'Version history'), 'fa-clock-rotate-left');
       try {
         ed.versions ||= arrayValue(((res) => res.versions || res.items)(await api().pages.versions(orgId(), ed.siteId, ed.pageId))).map(objectValue).sort((a, b) => Number(b.version || 0) - Number(a.version || 0));
-      } catch (error) { body.innerHTML = stateHtml({ icon: 'fa-cloud-bolt', title: wt('m_8459bc266435f5', 'Couldn’t load the history'), message: errorMessage(error, '') }); return; }
+      } catch (error) { body.innerHTML = stateHtml({ icon: 'fa-triangle-exclamation', title: wt('m_8459bc266435f5', 'Couldn’t load the history'), message: errorMessage(error, '') }); return; }
       if (!body.isConnected) return;
       if (!ed.versions.length) { body.innerHTML = stateHtml({ icon: 'fa-clock-rotate-left', title: wt('m_228d7f432a9708', 'No versions yet') }); return; }
       const live = Number(objectValue(ed.page).published_version || 0);
@@ -2239,7 +2280,7 @@
         { id: 'el_portal_visit', name: 'Next visit', icon: 'fa-calendar-day', preview: EL.secTall, build: () => W('portal.next_appointment', { w: 360, h: 220 }, { name: 'Next visit' }) },
         { id: 'el_portal_photos', name: 'Recent photos', icon: 'fa-images', preview: EL.photoGrid, build: () => W('portal.photo_strip', { w: 560, h: 180 }, { name: 'Recent photos' }) },
         { id: 'el_portal_activity', name: 'Project updates', icon: 'fa-timeline', preview: EL.leadForm, build: () => W('portal.activity_feed', { w: 520, h: 360 }, { name: 'Project updates' }) },
-        { id: 'el_portal_team', name: 'Meet the team', icon: 'fa-people-group', preview: EL.photoGrid, build: () => W('portal.team', { w: 560, h: 320 }, { name: 'Meet the team' }) },
+        { id: 'el_portal_team', name: 'Meet the team', icon: 'fa-users', preview: EL.photoGrid, build: () => W('portal.team', { w: 560, h: 320 }, { name: 'Meet the team' }) },
         { id: 'el_portal_portfolio', name: 'Before & after', icon: 'fa-images', preview: EL.photoGrid, build: () => W('portal.portfolio', { w: 560, h: 380 }, { name: 'Before & after' }) },
         { id: 'el_portal_video', name: 'Welcome video', icon: 'fa-circle-play', preview: EL.video, build: () => W('portal.welcome_video', { w: 560, h: 340 }, { name: 'Welcome video' }) },
         { id: 'el_portal_nearby', name: 'Nearby projects', icon: 'fa-map-location-dot', preview: EL.secTall, build: () => W('portal.nearby_jobs', { w: 560, h: 440 }, { name: 'Nearby projects' }) }

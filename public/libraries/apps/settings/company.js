@@ -1865,7 +1865,7 @@
         .cs-sidebar{position:static;max-height:none;padding:0;overflow:hidden;display:block}
         .cs-settings-search{margin:10px 16px}
         .cs-settings-search-results{margin:0}
-        .cs-tabs{flex-direction:row;gap:0;overflow-x:auto;border-top:1px solid #eaecf0;border-bottom:1px solid #eaecf0;background:#fff;padding:0 16px;scrollbar-width:none}
+        .cs-tabs{flex-direction:row;gap:0;overflow-x:auto;border-top:1px solid var(--fm-border,#eaecf0);border-bottom:1px solid var(--fm-border,#eaecf0);background:var(--fm-surface,#fff);padding:0 16px;scrollbar-width:none}
         .cs-tabs::-webkit-scrollbar{display:none}
         .cs-tab{flex:0 0 auto;width:auto;min-height:44px;border-radius:0;padding:9px 12px;white-space:nowrap}
         .cs-tab.active{box-shadow:inset 0 -3px 0 var(--primary-readable,var(--primary,#d93025))}

@@ -158,7 +158,7 @@ test("with every switch off there is no page, no agreement and no record; one ke
   assert.equal(response.statusCode, 404);
   assert.deepEqual(await loans(orgId), []);
   assert.equal((await sessionClient().request("GET", portal)).financing, null);
-  assert.equal(await sessionClient().refused("POST", `${portal}/financing`, { record_id: "financing_x", step: "funded" }), "financing_unavailable");
+  assert.equal(await sessionClient().refused("POST", `${portal}/financing`, { record_id: "financing_x", step: "funded" }), "financing_not_found");
 
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   await saveCapabilityValues(orgId, { "financing.offers": true });
@@ -289,4 +289,19 @@ test("an offer switched off since is still followed", async () => {
   await noticed({ action_id: "x1", ...FUNDED, subId1: click });
   assert.equal((await loans(orgId))[0]!.state, "funded");
   await saveLibraryEntry("financing_offer", "lender_heloc", heloc, TEST_LIBRARY_AUTHOR);
+});
+
+test("each step tells the company's open pages, so Financials shows it without a reload", async () => {
+  const { client, orgId, userId } = await financingOrg();
+  await homeownerProject(client, orgId, "loan_live");
+  const { flushChangeEvents } = await import("../platform/storage.js"), { pollRealtimeEvents } = await import("../platform/realtime.js");
+  const click = await chooseOffer(orgId, "loan_live");
+  await flushChangeEvents();
+  let from = (await pollRealtimeEvents(orgId, userId, 0)).next;
+  for (const [action_id, status] of [["live1", "APPROVED"], ["live1", "REVERSED"]]) {
+    await noticed({ action_id, ...FUNDED, status, subId1: click });
+    await flushChangeEvents();
+    const { events, next } = await pollRealtimeEvents(orgId, userId, from); from = next;
+    assert.deepEqual(events.filter((event) => event.topic === "published.financials").map((event) => event.payload), [{ ids: ["loan_live"] }], status);
+  }
 });

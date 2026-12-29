@@ -263,3 +263,15 @@ for(const width of [820,390,360])test(`the card fits ${width}px in every state`,
     await shot(name);await close();
   }));
 });
+
+test('the company said it is funded: the homeowner confirms before the charge they agreed to starts',async()=>{
+  const {card,at,calls,close}=await open({...OFFERS,records:[FUNDED],autopay:{...AUTOPAY,authorization:AGREED}},{payments:[invoice('tok-1',1250000)]});
+  assert.equal(await at(),'Funded');
+  await card.getByRole('button',{name:'My loan came through'}).click();
+  await card.getByRole('button',{name:'Yes'}).click();
+  assert.deepEqual((await calls()).at(-1),['step',{record_id:'fin1',step:'funded'}]);
+  await close();
+  const started=await open({...OFFERS,records:[FUNDED],autopay:{...AUTOPAY,authorization:{...AGREED,starts_at:'2026-12-15T15:00:00Z'}}},{payments:[invoice('tok-1',1250000)]});
+  assert.equal(await started.card.getByRole('button',{name:'My loan came through'}).filter({visible:true}).count(),0);
+  await started.close();
+});

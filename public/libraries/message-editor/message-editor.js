@@ -103,7 +103,9 @@
 .fmme-stage{min-width:0;display:flex;flex-direction:column}
 .fmme-field{min-width:0;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;caret-color:currentColor;-webkit-user-modify:read-write}
 .fmme-field[aria-readonly=true]{cursor:default}
-.fmme-field[data-empty]::before{content:attr(data-placeholder);float:left;height:0;pointer-events:none;opacity:.5}
+/* The hint takes its own lines, and the caret still stands at its start. */
+.fmme-field[data-empty]{display:flow-root}
+.fmme-field[data-empty]::before{content:attr(data-placeholder);float:left;width:100%;margin-right:-100%;pointer-events:none;opacity:.5}
 .fmme-field[data-line]{white-space:pre-wrap;overflow:hidden}
 /* A value: what it says for the sample customer. Marked, so it reads as one thing that changes. */
 .fmme-chip{display:inline;border-radius:5px;padding:1px 3px;margin:0 -1px;background:color-mix(in srgb,currentColor 11%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone;cursor:pointer;user-select:all;-webkit-user-select:all;transition:background .15s,box-shadow .15s}

@@ -3154,7 +3154,9 @@
     ];
     const id = cleanText(record.id);
     const asking = state.financingAsking === id;
-    const waiting = record.state !== 'funded';
+    // The company's word shows it funded, but only the homeowner's or the lender's starts the charge they agreed to.
+    const agreed = cpwfObject(cpwfObject(financingPayload()?.autopay).authorization);
+    const waiting = record.state !== 'funded' || (cleanText(agreed.record_id) === id && cleanText(agreed.status) === 'waiting' && !cleanText(agreed.starts_at));
     const provider = cleanText(record.provider);
     return `
       <div class="cp-fin-loan" data-fin="loan:${escapeHtml(id)}">
@@ -3173,6 +3175,7 @@
     const charged = Number(authorization.charged_cents) || 0;
     const status = cleanText(authorization.status);
     if (status === 'paused') return finText('fin_auto_paused', `${method} could not be charged, so automatic payment stopped.`, { method });
+    if (status === 'off') return finText('fin_auto_idle', 'Nothing is charged automatically right now.');
     if (status === 'check') return finText('fin_auto_check', 'Nothing is charged until your lender confirms your loan.');
     if (charged) { const v = { method, charged: moneyFormat(charged / 100), limit }; return finText('fin_auto_charged', `${v.charged} of up to ${limit} was charged to ${method}.`, v); }
     const date = normalizeDate(authorization.starts_at);

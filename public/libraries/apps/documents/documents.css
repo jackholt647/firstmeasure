@@ -486,6 +486,7 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-studio .app-header-tools>button.fmdx-studio-tool.icon-only .fmdx-studio-tool-label{display:none}
 .fmdx-studio .app-header-tools>button.fmdx-studio-tool[aria-pressed="true"]{background:var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.08));border-color:rgba(var(--primary-rgb,217,48,37),.35);color:var(--primary-readable,var(--primary,#d93025))}
 /* Settings: Branding's cards (.fmdx-brand-kit/.fmdx-brand-card), one per kind of setting */
+@media (max-width:760px){.fmdx-studio-settings.fmdx-brand-kit{padding:0}}
 .fmdx-studio-settings .fmdx-brand-card h3{display:flex;align-items:center;gap:8px}
 .fmdx-studio-settings .fmdx-brand-card h3>i{color:var(--primary-readable,var(--primary,#d93025));font-size:12px}
 .fmdx-settings-hint{display:inline-grid;place-items:center;width:22px;height:22px;margin-left:auto;border:0;border-radius:50%;background:transparent;color:var(--fm-text-4,#98a2b3);cursor:help;font-size:12px;padding:0}
@@ -497,24 +498,33 @@ html[data-fm-doc-phone] .fmdx-order-pane{border-radius:0;padding-bottom:env(safe
 .fmdx-tags-add .fmdx-btn,.fmdx-tags-rename .fmdx-btn{height:38px;box-sizing:border-box;white-space:nowrap}
 .fmdx-tags-message{margin:8px 0 0;min-height:0;font-size:12px;color:var(--fm-danger,#b42318)}
 .fmdx-tags-message:empty{display:none}
-.fmdx-tags-list{list-style:none;margin:0;padding:0;display:grid}
+.fmdx-tags-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .fmdx-tags-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 2px;border-top:1px solid var(--fm-border,#edf0f4)}
 .fmdx-tags-row:first-child{border-top:0}
 .fmdx-tags-row.archived{opacity:.62}
 .fmdx-tags-name{display:flex;align-items:center;gap:10px;min-width:0}
 .fmdx-tags-name>i{color:var(--fm-text-3,#98a2b3);font-size:12px}
 .fmdx-tags-name strong{display:block;font-size:13px;color:var(--fm-text,#101828);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fmdx-tags-name small{display:block;font-size:10.5px;color:var(--fm-text-3,#98a2b3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmdx-tags-actions{display:flex;gap:6px;flex:none}
 .fmdx-tags-rename{display:flex;gap:6px;width:100%}
 .fmdx-tags-sub{margin:16px 0 0;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--fm-text-3,#98a2b3)}
 .fmdx-tags-empty{padding:12px 2px;font-size:12px;color:var(--fm-text-3,#98a2b3)}
-@container fmdx-studio (max-width:520px){.fmdx-tags-row{flex-wrap:wrap}.fmdx-tags-actions{width:100%;justify-content:flex-end}}
 /* A template's or workflow's tag field (its Setup tray) */
 .fmdx-tag-field{position:relative}
 .fmdx-tag-box{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:38px;box-sizing:border-box;padding:5px 8px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);cursor:text}
 .fmdx-tag-box:focus-within{border-color:rgba(var(--primary-rgb,217,48,37),.45);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.1)}
 .fmdx-tag-box input{flex:1;min-width:90px;border:0;outline:0;background:transparent;color:var(--fm-text,#101828);font:inherit;font-size:13px;padding:3px 2px}
+.fmdx-tag-box input,.fmdx-tag-box input:focus{border:0!important;box-shadow:none!important;background:transparent!important}
+.fmdx-section-label .fa-circle-info{margin-left:7px;font-size:12.5px;color:var(--fm-text-3,#667085);cursor:help}
+/* One record's tags, in a small window */
+.fmdx-tag-dialog{width:min(400px,calc(100vw - 24px));box-sizing:border-box;padding:14px 16px 18px;border:1px solid var(--fm-border,#e4e7ec);border-radius:18px;background:var(--fm-elevated,#fff);color:var(--fm-text,#101828);box-shadow:0 24px 70px rgba(15,23,42,.24);overflow:visible;opacity:1;scale:1;transition:opacity .16s ease,scale .2s cubic-bezier(.2,.8,.2,1)}
+.fmdx-tag-dialog::backdrop{background:rgba(16,24,40,.45);opacity:1;transition:opacity .16s ease}
+@starting-style{.fmdx-tag-dialog[open]{opacity:0;scale:.97}.fmdx-tag-dialog[open]::backdrop{opacity:0}}
+.fmdx-tag-dialog[data-closing]{opacity:0;scale:.97}.fmdx-tag-dialog[data-closing]::backdrop{opacity:0}
+.fmdx-tag-dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:15px}
+.fmdx-tag-dialog [data-close]{display:grid;place-items:center;width:32px;height:32px;margin-right:-6px;border:0;border-radius:9px;background:transparent;color:var(--fm-text-3,#667085);cursor:pointer}
+.fmdx-tag-dialog [data-close]:hover{background:var(--fm-hover,#f2f4f7);color:var(--fm-text,#101828)}
+@media(prefers-reduced-motion:reduce){.fmdx-tag-dialog,.fmdx-tag-dialog::backdrop{transition:none}}
 .fmdx-tag-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 9px;border-radius:999px;background:var(--fm-brand-soft,rgba(var(--primary-rgb,217,48,37),.09));color:var(--primary-readable,var(--primary,#d93025));font-size:12px;font-weight:600}
 .fmdx-tag-chip button{display:inline-grid;place-items:center;width:18px;height:18px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;font-size:10px;padding:0}
 .fmdx-tag-chip button:hover{background:rgba(var(--primary-rgb,217,48,37),.14)}
@@ -1174,6 +1184,7 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-make [data-make-option][disabled]{cursor:default;opacity:.55}
 .fmdx-make [data-make-option].is-making{opacity:1;border-color:var(--fmdx-primary,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmdx-primary,#d93025) 14%,transparent)}
 .fmdx-make [data-make-option].is-making .fmdx-pick-icon i::before{content:"\f1ce";display:inline-block;animation:fa-spin 1s linear infinite}
+.fmaf .fmaf-live.fmdx-make{padding:0;border:0;border-radius:0;background:none}
 .fmdx-make-also{display:flex;flex-wrap:wrap;gap:4px 18px}
 .fmdx-make-more{appearance:none;border:0;background:none;margin-top:14px;padding:6px 2px;display:inline-flex;align-items:center;gap:8px;font:600 12.5px/1.2 inherit;color:var(--primary-readable,var(--fmdx-primary,#1570ef));cursor:pointer}
 .fmdx-make-more:hover{text-decoration:underline}

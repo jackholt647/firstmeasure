@@ -261,7 +261,7 @@
               <span class="gxs-next-wrap"><button type="button" class="gxs-btn primary" data-gxs="next"></button></span></footer>
           </div>
           <aside class="gxs-chat" aria-label="${labels.agentAttr || ''}">
-            <button type="button" class="gxs-chat-handle" data-gxs="toggleChat" aria-expanded="false"><i class="fas fa-sparkles" aria-hidden="true"></i>${labels.agent || ''}<i class="fas fa-chevron-up gxs-chevron" aria-hidden="true"></i></button>
+            <button type="button" class="gxs-chat-handle" data-gxs="toggleChat" aria-expanded="false"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${labels.agent || ''}<i class="fas fa-chevron-up gxs-chevron" aria-hidden="true"></i></button>
             <div class="gxs-assistant"></div>
           </aside>
         </section>`;

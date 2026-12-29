@@ -111,6 +111,10 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
 .fmaf.is-canvas .fmde-full>.fmde-full-body{margin-left:var(--fmaf-chat-room,0px);transition:margin-left .28s ${EASE}}
 .fmaf.is-phone :is(.fmde-shell-open>.fmde-body,.efr-under,.fmde-full>.fmde-full-body){margin-left:0}
 /* The workspace's own places: the editor fills it, and what opens in it comes in and goes out. */
+.fmaf-pane.efr-fill{overflow:clip}
+.fmaf.is-canvas.is-tight .fmaf-ws{--fmaf-chat-room:0px}
+.fmaf.is-canvas.is-tight .fmaf-ws>.fma-ws-chat{grid-area:1/1/2/-1;z-index:35;width:auto!important;background:var(--fm-bg,#f2f4f7);box-shadow:0 -10px 0 var(--fm-bg,#f2f4f7)}
+.fmaf.is-canvas.is-tight .fmaf-ws>.fma-split{display:none}
 .efr-fill{height:100%;min-height:0;min-width:0;display:flex;flex-direction:column}
 .efr-solo{height:100%;box-sizing:border-box;padding:10px 14px 12px;display:flex;flex-direction:column;min-height:0}
 .efr-enter{animation:efr-in .28s ${EASE} both}@keyframes efr-in{from{opacity:0;transform:translateY(8px)}}
@@ -278,7 +282,10 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
     const named = (id) => !!trail.querySelector(`[data-editor-action="${id}"]>span`)?.offsetWidth;
     const menuItems = () => {
       const own = (options.menu?.() || []).map((item) => item === '-' ? '-' : { ...item, onClick: item.onClick || item.run });
-      return [...own, ...actions().filter((action) => !named(action.id)).map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }))];
+      const rest = actions().filter((action) => !named(action.id)).map((action) => ({ label: action.label, icon: action.icon, disabled: action.disabled === true, onClick: () => action.run?.() }));
+      // What removes the thing stays last, on its own.
+      const last = own.at(-1)?.danger && own.at(-2) === '-' ? own.splice(-2) : [];
+      return [...own, ...rest, ...last];
     };
     function watchHeight(bar) {
       if (!options.onHead || !root.ResizeObserver) return;
@@ -479,7 +486,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
     styles();
     const brief = text(options.brief) || (options.kind && carried && Date.now() < carried.until ? carried.words : '');
     if (options.kind) carried = null;
-    let closed = false, flow = null, widget = null, releaseDock = null, releaseWidth = null;
+    let closed = false, flow = null, widget = null, releaseDock = null, releaseWidth = null, tightWatch = null;
     const releaseSearch = options.tab ? root.Portal?.topbar?.hidePhoneSearch?.(options.tab) || null : null;
     const back = () => { if (!closed) options.back?.run?.(); };
     const handle = {
@@ -492,7 +499,7 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
       close() {
         if (closed) return;
         closed = true;
-        releaseWidth?.(); releaseDock?.(); releaseSearch?.();
+        tightWatch?.disconnect(); releaseWidth?.(); releaseDock?.(); releaseSearch?.();
         try { flow?.close?.(); } catch (_) { /* gone */ }
         if (!flow) { try { widget?.destroy?.(); } catch (_) { /* gone */ } }
         root.PlatformAssistant?.dock?.syncButton?.();
@@ -534,8 +541,18 @@ html[data-fm-theme="dark"] .efr-head input.efr-name:not(:hover,:focus),html[data
           onReply: () => options.onReply?.(),
           onClose: () => { if (!closed) back(); }
         });
-        // A narrow place in a wide window (a widget, a split view): the page first, the agent one press away.
-        if (!isPhone() && host.clientWidth && host.clientWidth < 760) flow.setChatHidden(true);
+        // A narrow place in a wide window (a widget, a small window): one at a time. The page first, the agent one press
+        // away and over it; made wide again, the agent is back beside it.
+        let tight = false, put = false;
+        const fit = () => {
+          const now = !isPhone() && host.clientWidth > 0 && host.clientWidth < 760;
+          if (now === tight || !flow) return;
+          tight = now;
+          flow.element?.classList.toggle('is-tight', tight);
+          if (tight) { put = !flow.chatHidden; flow.setChatHidden(true); } else if (put && flow.chatHidden) flow.setChatHidden(false);
+        };
+        fit();
+        if (root.ResizeObserver) { tightWatch = new root.ResizeObserver(fit); tightWatch.observe(host); }
         releaseDock = root.PlatformAssistant?.dock?.host?.(flow.element, { tray: true, isOpen: () => !flow.chatHidden, toggle: () => flow.setChatHidden(!flow.chatHidden) }) || null;
         if (brief) Promise.resolve(options.ready).then(() => { if (!closed) flow.say(brief); }, () => {});
         return handle;

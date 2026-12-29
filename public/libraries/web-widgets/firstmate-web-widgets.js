@@ -124,10 +124,10 @@
   const STYLE_ELEMENT_ID = "fm-web-widgets-styles";
   const WEB_WIDGETS_CSS = `
 /* ── web.lead_form placeholder card ─────────────────────────────────────── */
-.fm-webw-lead { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6pt; width: 100%; height: 100%; padding: 14pt; box-sizing: border-box; border: 0.8pt dashed rgba(17, 24, 39, 0.22); border-radius: 8pt; background: rgba(17, 24, 39, 0.02); text-align: center; }
+.fm-webw-lead { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6pt; width: 100%; height: 100%; padding: 14pt; box-sizing: border-box; border: 0.8pt dashed rgba(17, 24, 39, 0.22); border-radius: 8pt; background: rgba(255, 255, 255, 0.94); text-align: center; }
 .fm-webw-lead-icon { display: grid; place-items: center; width: 26pt; height: 26pt; border-radius: 999pt; background: rgba(37, 99, 235, 0.1); color: var(--fm-primary, #2563eb); font-size: 12pt; }
 .fm-webw-lead-title { font-size: 10.5pt; font-weight: 800; color: #111827; }
-.fm-webw-lead-note { font-size: 8pt; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #667085; }
+.fm-webw-lead-note { font-size: 8pt; font-weight: 600; color: #667085; }
 .fm-webw-lead-mount { width: 100%; height: 100%; }
 .fm-webw-lead-mount > * { max-width: 100%; }
 /* ── web.nav_menu ───────────────────────────────────────────────────────── */
@@ -185,9 +185,16 @@
       leadFormPlaceholder(el, ctx, "Pick a form in the widget settings");
       return;
     }
+    // The editor's Preview shows the page as visitors see it: the form itself, only not to be filled in there.
+    if (ctx.showing && ctx.data && ctx.data.form_key && ctx.data.available !== false) {
+      return renderLeadFormInteractive(el, ctx);
+    }
     const available = !ctx.data || ctx.data.available !== false;
     leadFormPlaceholder(el, ctx, available ? "Form loads here on the live site" : "Publish this form to show it here");
   }
+
+  /** How tall each form stood last, so a page drawn again keeps its place while the form comes in. */
+  const FORM_HEIGHTS = new Map();
 
   function renderLeadFormInteractive(el, ctx) {
     const formId = cleanText(ctx.config && ctx.config.form_id);
@@ -199,11 +206,25 @@
     clearEl(el);
     const mount = h("div", "fm-webw-lead-mount");
     el.appendChild(mount);
-    let cancelled = false;
+    let cancelled = false, sizes = null;
+    // As tall as its questions: the page makes the room (relaxViewFrame), again whenever a step is taller.
+    mount.setAttribute("data-fmdoc-grows", "");
+    // In the editor nobody fills it in, and looking at it there is not a visit.
+    const looking = ctx.authoring === true || ctx.showing === true;
+    mount.inert = looking;
+    if (FORM_HEIGHTS.has(formKey)) mount.style.minHeight = FORM_HEIGHTS.get(formKey) + "px";
+    const grew = function () { const form = mount.shadowRoot && mount.shadowRoot.querySelector(".ff"); if (form && form.offsetHeight) FORM_HEIGHTS.set(formKey, form.offsetHeight); mount.style.minHeight = ""; if (!cancelled && mount.isConnected) mount.dispatchEvent(new CustomEvent("fmdoc:grew", { bubbles: true, composed: true })); };
     ensureFormsEmbed()
       .then(function (lib) {
         if (cancelled || !mount.isConnected) return;
-        return lib.render({ key: formKey, target: mount, baseUrl: formsBaseUrl() }).ready;
+        return lib.render({ key: formKey, target: mount, baseUrl: formsBaseUrl(), quiet: looking }).ready;
+      })
+      .then(function () {
+        grew();
+        const form = mount.shadowRoot && mount.shadowRoot.querySelector(".ff");
+        if (cancelled || typeof ResizeObserver === "undefined" || !form) return;
+        sizes = new ResizeObserver(grew);
+        sizes.observe(form);
       })
       .catch(function () {
         if (cancelled) return;
@@ -212,6 +233,7 @@
     return {
       destroy: function () {
         cancelled = true;
+        if (sizes) sizes.disconnect();
       }
     };
   }

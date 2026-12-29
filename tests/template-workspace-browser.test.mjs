@@ -387,6 +387,18 @@ test('an edit is saved as the draft, published on Publish, and a change from els
   });
 });
 
+test("a template's rules for its documents never stop whoever edits the template, and a new page comes into view", async () => {
+  await withStudio({}, async (page) => {
+    await page.evaluate(() => window.__elsewhere((doc) => { doc.edit_policy = { base_profile: 'inline', max_profile: 'fill', features: { page_manage: false, widget_insert: [] }, unlock: { allowed: false } }; doc.pages[0].children[0].children[2].props.blocks[0].runs[0].text = 'With its rules.'; }));
+    await page.locator('.fmde-canvas', { hasText: 'With its rules.' }).waitFor();
+    await page.locator('.fmde-modebtn', { hasText: 'Visual' }).click();
+    const before = await page.locator('.fmde-stage .fmdoc-page').count();
+    if (!await page.locator('[data-ch-page-new]').isVisible()) await page.locator('button', { hasText: /Pages/ }).last().click();
+    await page.locator('[data-ch-page-new]').click();
+    await page.waitForFunction((count) => { const pages = document.querySelectorAll('.fmde-stage .fmdoc-page'), box = pages[pages.length - 1].getBoundingClientRect(); return pages.length > count && box.top < innerHeight / 2; }, before);
+  });
+});
+
 test('a phone has Doc and Visual, Publish is its icon, and it asks before publishing (GP-686)', async () => {
   await withStudio({ viewport: { width: 433, height: 870 } }, async (page) => {
     await page.evaluate(() => { window.__asked = []; window.PlatformUI = { confirm: (message, options) => { window.__asked.push(options.title); return Promise.resolve(window.__answer); } }; });

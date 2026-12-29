@@ -2229,7 +2229,7 @@
       });
       control.appendChild(grid);
     } else if (["signature", "payment", "review", "generate_document", "media_picker"].includes(kind)) {
-      const action = kind === "signature" ? ["fa-signature", "Collect signature"] : kind === "payment" ? ["fa-credit-card", "Collect payment"] : kind === "media_picker" ? ["fa-image", "Choose media"] : kind === "generate_document" ? ["fa-file-circle-plus", "Generate document"] : ["fa-eye", "Review"];
+      const action = kind === "signature" ? ["fa-signature", "Collect signature"] : kind === "payment" ? ["fa-credit-card", "Collect payment"] : kind === "media_picker" ? ["fa-image", "Choose media"] : kind === "generate_document" ? ["fa-file-medical", "Generate document"] : ["fa-eye", "Review"];
       const button = h("button", "fmdoc-workflow-option");
       button.type = "button";
       button.disabled = !enabled;
@@ -2375,7 +2375,7 @@
     id: "doc.form_field",
     version: 1,
     title: (globalThis.PlatformLanguage?.text("doc-widgets","m_c36703572c57eb","Form field") ?? "Form field"),
-    icon: "fa-input-text",
+    icon: "fa-i-cursor",
     category: "input",
     defaults: { config: { kind: "text", label: (globalThis.PlatformLanguage?.text("doc-widgets","m_a20b1dbdbc6449","Field") ?? "Field"), key: "", placeholder: "", required: false, options: [], output_key: "form_values" }, frame: { w: 240, h: 56 } },
     configPanel: [
@@ -3612,7 +3612,7 @@
     id: "doc.payment_history",
     version: 1,
     title: (globalThis.PlatformLanguage?.text("doc-widgets","m_611ff0e7569d4d","Payment history") ?? "Payment history"),
-    icon: "fa-money-bill-transfer",
+    icon: "fa-right-left",
     category: "reports",
     defaults: { config: { include_outbound: true }, frame: { w: 540, h: 260 } },
     configPanel: [

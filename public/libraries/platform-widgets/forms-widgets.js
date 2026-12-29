@@ -148,6 +148,8 @@
     };
   }
 
+  /** A day the server names (2026-12-29), as a person writes it. */
+  const dayName = (day) => (day ? new Date(`${day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
   const number = (value) => Number(value || 0).toLocaleString();
   const percent = (value) => value === null || value === undefined ? '\u2014' : `${value}%`;
   function money(estimate){
@@ -179,8 +181,8 @@
           ${data.appointments ? `<div class="ffs-tile" data-id="metric-4"><small>Appointments</small><strong>${number(data.appointments.booked)}</strong><span>booked${data.appointments.requested ? `, ${number(data.appointments.requested)} to confirm` : ''}</span></div>` : ''}
         </div>
         <div><h5>Last ${data.period_days} days</h5>
-          <div class="ffs-days" role="img" aria-label="Daily views and submissions">${data.daily.map((entry) => `<i data-id="day-${esc(entry.day)}" title="${esc(entry.day)}: ${entry.views} views, ${entry.submissions} submitted" style="height:${Math.max(3, Math.round(Math.max(entry.views, entry.submissions) / peak * 100))}%"><b style="height:${Math.max(entry.views, entry.submissions) ? Math.round(entry.submissions / Math.max(entry.views, entry.submissions) * 100) : 0}%"></b></i>`).join('')}</div>
-          <div class="ffs-axis"><span>${esc(data.daily[0]?.day || '')}</span><span>Today</span></div>
+          <div class="ffs-days" role="img" aria-label="Daily views and submissions">${data.daily.map((entry) => `<i data-id="day-${esc(entry.day)}" title="${esc(dayName(entry.day))}: ${entry.views} views, ${entry.submissions} submitted" style="height:${Math.max(3, Math.round(Math.max(entry.views, entry.submissions) / peak * 100))}%"><b style="height:${Math.max(entry.views, entry.submissions) ? Math.round(entry.submissions / Math.max(entry.views, entry.submissions) * 100) : 0}%"></b></i>`).join('')}</div>
+          <div class="ffs-axis"><span>${esc(dayName(data.daily[0]?.day))}</span><span>Today</span></div>
           <div class="ffs-legend"><span><i></i>Views</span><span><i class="s"></i>Submitted</span></div>
         </div>
         ${data.steps.length > 1 && tracked ? `<div><h5>How far visitors get</h5>${bars(data.steps.map((step) => ({ label: step.title, count: step.reached })), reached)}</div>` : ''}

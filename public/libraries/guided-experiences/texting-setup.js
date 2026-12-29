@@ -10,11 +10,11 @@
 // domain workflow is drawn in the Communications setup's step the same way (workflowHere loads it there).
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const clean = (value) => String(value ?? '').trim();
-const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261228-gp747';
+const REGISTRATION_SRC = '/libraries/apps/settings/sms-registration.js?v=20261229-gp746';
 // What goes to the carriers and the box that agrees to it, on both Reviews.
 const AGREEMENT_SRC = '/libraries/flows/sms-agreement.js?v=20261228-gp747';
 const LAUNCH_POINT = 'comms.texting.setup';
-const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261128-footer';
+const WIZARD_SRC = '/libraries/setup-wizard/setup-wizard.js?v=20261229-gp746';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 const CSS = `

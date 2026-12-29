@@ -1813,6 +1813,8 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       // only when resolved project data is unavailable; the actual widget is
       // still what gets mounted in the page.
       preview: rctx.preview === true,
+      // The editor's own Preview: what a visitor or customer sees, with nothing to press.
+      showing: rctx.showing === true,
       // Distinct from static/interactive: an editor is interactive for object
       // manipulation, but must not execute customer-facing widget actions.
       authoring: rctx.authoring === true,
@@ -2458,7 +2460,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       else if (ratio < 0.98 && box.flowing) {
         overlayStyle(state, box.elm, { height: "auto", minHeight: box.fixed + "px" });
         needs = box.elm.offsetHeight;
-      } else if (ratio < 0.98 && box.child.type === "widget") needs = Math.max(needs, box.elm.scrollHeight);
+      } else if (box.child.type === "widget" && (ratio < 0.98 || box.elm.querySelector("[data-fmdoc-grows]"))) needs = Math.max(needs, box.elm.scrollHeight);
       if (needs > box.fixed + 1) box.grow = needs - box.fixed;
     }
     if (!boxes.some((box) => box.grow)) return 0;
@@ -3939,6 +3941,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       // widgets (contracts §10). Absent for plain documents.
       resolvePageHref: typeof widgetContext.resolvePageHref === "function" ? widgetContext.resolvePageHref : null,
       preview: widgetContext.preview === true,
+      showing: widgetContext.showing === true,
       authoring: widgetContext.authoring === true,
       capabilities: (opts.capabilities && typeof opts.capabilities === "object" ? opts.capabilities : null)
         || (widgetContext.capabilities && typeof widgetContext.capabilities === "object" ? widgetContext.capabilities : null),
@@ -4101,6 +4104,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
         layer.appendChild(box);
       }
       pageEl.appendChild(layer);
+      pageEl.style.isolation = "isolate"; // above the page's own items, never above an editor's panels
       pageEl.style.setProperty("overflow", "clip", "important"); // what runs past the edge for the printer is cut off here too
     });
   }
@@ -4139,6 +4143,17 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
             ? state.container.getBoundingClientRect().width
             : 0;
           syncViewSectionWidths(state, state.viewSurfaceWidthPx || hostWidth);
+          // A form in the page came in, or its next step is taller: the page makes the room.
+          let settling = 0;
+          state.root.addEventListener("fmdoc:grew", function () {
+            if (!settling) settling = requestAnimationFrame(function () {
+              settling = 0;
+              if (state.destroyed || !state.viewSurfaceWidthPx) return;
+              syncViewSectionWidths(state, state.viewSurfaceWidthPx);
+              const drawnAt = liveScale();
+              if (state.scaleWrap && drawnAt !== 1) state.root.style.height = state.scaleWrap.offsetHeight * drawnAt + "px";
+            });
+          });
           // Standalone/published views have no editor to report a viewport.
           // Follow their block container directly. Editor instances explicitly
           // provide the inner canvas width because their stage shrink-wraps.
