@@ -369,6 +369,25 @@ run('sent with the keyboard', { route:{ financeRecord:'invoice:inv_1046', financ
   assert.equal((await called(data, 'POST payments:credits')).body.amount_cents, 4000);
 });
 
+/** What of the open panel is not inside it. */
+const outside = (page) => panel(page).evaluate((root) => { const box = root.getBoundingClientRect(); return [...root.querySelectorAll('input,button,select,textarea,b,span')].filter((one) => { const own = one.getBoundingClientRect(); return own.width && !one.closest('.fmi-paper,.fmo-list') && (own.right > box.right + 1 || own.left < box.left - 1); }).map((one) => one.outerHTML.slice(0, 120)); });
+
+test('every width: the buttons under a record', async () => {
+  await Promise.all([300, 360, 390, 760].map(async (width) => {
+    const { page, errors, close } = await openMoneyIn(browser, { size:{ width, height:860 }, route:{ financeView:'in' } });
+    for (const id of ['invoice:inv_1042', 'scheduled:sch_maple_2', 'payment:pay_1', 'payment:pay_3', 'dispute:dsp_1']) {
+      await page.evaluate((next) => window.Portal.navigation.open({ tab:'financials', financeView:'in', financeRecord:next }), id);
+      await panel(page).locator('[data-foot] [data-run]').first().waitFor();
+      await page.waitForTimeout(450);
+      assert.deepEqual(await outside(page), [], `${id} at ${width}`);
+      const feet = await panel(page).locator('[data-foot]>button').evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return [box.left, box.right]; }));
+      feet.slice(1).forEach(([left], at) => assert.ok(left >= feet[at][1], `${id} at ${width}: buttons over each other`));
+    }
+    assert.deepEqual(errors, []);
+    await close();
+  }));
+});
+
 for (const [part, forms] of Object.entries({ 'taking money':['payment', 'invoice', 'send'], 'the rest':['credit', 'remind', 'schedule', 'statement', 'invoice_many'] })) test(`every width, light and dark: ${part}`, async () => {
   await Promise.all([300, 390, 760, 1180, 1440, 2000].map(async (width, at) => {
     const { page, errors, close } = await openMoneyIn(browser, { size:{ width, height:860 }, dark:at % 2 === 1, route:{ financeView:'in' } });
@@ -376,7 +395,7 @@ for (const [part, forms] of Object.entries({ 'taking money':['payment', 'invoice
       await page.evaluate((next) => window.Portal.navigation.open({ tab:'financials', financeView:'in', financeNew:next, ...(['remind', 'invoice_many', 'statement'].includes(next) ? {} : { financeRecord:next === 'schedule' ? 'scheduled:sch_maple_2' : next === 'invoice' ? 'scheduled:sch_maple_2' : 'invoice:inv_1042' }) }), id);
       await panel(page).locator('[data-submit]:visible,[data-f]:visible').first().waitFor();
       await page.waitForTimeout(500);
-      const over = await panel(page).evaluate((root) => { const box = root.getBoundingClientRect(); return [...root.querySelectorAll('input,button,select,textarea,b,span')].filter((one) => { const own = one.getBoundingClientRect(); return own.width && !one.closest('.fmi-sheet,.fmo-list,.fmi-paper') && (own.right > box.right + 1 || own.left < box.left - 1); }).map((one) => one.outerHTML.slice(0, 120)); });
+      const over = await outside(page);
       assert.deepEqual(over, [], `${id} at ${width}`);
       await shoot(page, `in-${id}-${width}`);
     }

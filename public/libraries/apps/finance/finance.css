@@ -205,6 +205,15 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
   .fmi-paper{position:sticky;top:0;display:block;align-self:start;overflow:auto;min-height:320px;max-height:min(76vh,860px);padding:20px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7)}
   .fmi-sheet{box-shadow:0 2px 14px rgba(16,24,40,.12);color:#101828;--fm-text:#101828;color-scheme:light}
 }
+/* Three buttons under a record on a phone: the words of the least likely ones leave, their icons stay. */
+@container fmspanel (max-width:440px){
+  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse:not(.collapse~.collapse){width:44px;padding:0;gap:0}
+  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse:not(.collapse~.collapse)>span{display:none}
+}
+@container fmspanel (max-width:380px){
+  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse{width:44px;padding:0;gap:0}
+  .fms-panel-foot:has(>.fms-btn~.fms-btn~.fms-btn)>.fms-btn.collapse>span{display:none}
+}
 /* What a payment pays */
 .fmi-share>label{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0}
 .fmi-share>label+label{border-top:1px solid var(--fm-border,#eef0f3)}
