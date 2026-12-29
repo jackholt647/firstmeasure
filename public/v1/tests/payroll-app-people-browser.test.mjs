@@ -17,9 +17,41 @@ test('payroll people: what each person is owed and can expect, and why', () => w
     await row(page, 'organization_user:ben').getByText('$1,217.00').waitFor();
     await row(page, 'organization_user:ana').getByText('$1,045.00').waitFor();
     await row(page, 'organization_user:carla').getByText('$3,550.00').waitFor();
-    // Projected is beside it, and what a rule could not work out is said, never $0.
-    await row(page, 'organization_connection:summit').getByText('$12,400').first().waitFor();
-    if (!phone) await row(page, 'organization_user:dev').getByText('Not worked out').waitFor();
+    // The page says which days it is about, and what each person earned and was paid then.
+    const period = page.locator('[data-span="choose"]');
+    assert.equal((await period.innerText()).trim(), 'December');
+    await row(page, 'organization_user:ana').getByText(phone ? 'Earned $2,487 \u00b7 Paid $1,242' : '$2,487.00').waitFor();
+    if (phone) assert.equal(await page.locator('.fmp-people .fmdg').getAttribute('data-figure'), 'Owed now');
+    else assert.deepEqual((await page.getByRole('columnheader').allInnerTexts()).slice(-3), ['Earned in Dec', 'Paid in Dec', 'Owed now']);
+    assert.equal(await row(page, 'organization_user:gil').count(), 0, 'nobody who earned nothing, is owed nothing and has nothing to look at');
+    // Back a month: November's figures and whoever was paid then; what is owed is still today's.
+    await page.locator('[data-span="back"]').click();
+    await row(page, 'organization_user:gil').getByText(phone ? 'Earned $600 \u00b7 Paid $600' : '$600.00').first().waitFor();
+    assert.equal((await period.innerText()).trim(), 'November');
+    await row(page, 'organization_user:ana').getByText('$1,045.00').waitFor();
+    await row(page, 'organization_user:ana').getByText(phone ? 'Earned $800 \u00b7 Paid $800' : '$800.00').first().waitFor();
+    // From the menu: a year; other dates; and this month again.
+    await period.click();
+    assert.deepEqual((await page.locator('.pp-menu-item').allInnerTexts()).map((text) => text.trim().split(/\n+/)[0].trim()), ['This week', 'Last week', 'This month', 'Last month', 'This quarter', 'This year', 'Other dates']);
+    await page.locator('.pp-menu-item').filter({ hasText:'This year' }).click();
+    await row(page, 'organization_user:ana').getByText(phone ? 'Earned $3,287 \u00b7 Paid $2,042' : '$3,287.00').waitFor();
+    assert.equal((await period.innerText()).trim(), '2026');
+    await period.click();
+    await page.locator('.pp-menu-item').filter({ hasText:'Other dates' }).click();
+    const dates = page.locator('.pp-form');
+    await dates.locator('input[type="date"]').first().fill('2026-12-07');
+    await dates.locator('input[type="date"]').last().fill('2026-12-01');
+    await dates.getByRole('button', { name:'Show' }).click();
+    await dates.getByText('The first day is after the last.').waitFor();
+    await dates.locator('input[type="date"]').last().fill('2026-12-13');
+    await dates.getByRole('button', { name:'Show' }).click();
+    await row(page, 'organization_user:ana').getByText(phone ? 'Earned $1,245' : '$1,245.00').waitFor();
+    assert.match((await period.innerText()).trim(), /^Dec 7\s*\u2013\s*13$/);
+    assert.ok(await page.locator('.fmp-people .fmp-tools').evaluate((tools) => tools.scrollWidth <= tools.clientWidth), 'the tools fit');
+    await period.click();
+    await page.locator('.pp-menu-item').filter({ hasText:'This month' }).click();
+    await row(page, 'organization_user:gil').waitFor({ state:'detached' });
+    assert.equal(await page.locator('[data-span="on"]').isDisabled(), true, 'nothing after this month yet');
     await shoot(page, `people-${suffix}`);
     await page.locator('[data-search]').fill('ben');
     await row(page, 'organization_user:ana').waitFor({ state:'detached' });
@@ -173,14 +205,14 @@ test('payroll people: its columns and first sort follow the view the platform ke
   const usual = await openApp(browser, 'manager', { width:1440, height:900 });
   await show(usual.page, 'payees');
   await row(usual.page, 'organization_user:ana').waitFor();
-  assert.deepEqual(await names(usual.page), ['Person', 'Paid as', 'Next pay date', 'Projected', 'Owed']);
+  assert.deepEqual(await names(usual.page), ['Person', 'Paid as', 'Next pay date', 'Earned in Dec', 'Paid in Dec', 'Owed now']);
   assert.equal((await order(usual.page))[0], 'summit', 'most owed first');
   await usual.close();
   const { page, errors, close } = await openApp(browser, 'manager', { width:1440, height:900 }, { adjust(data){ data.views = [{ id:'payroll.people', data:{ title:'People', collection:'payroll.upcoming', columns:[{ id:'person' }, { id:'owed' }, { id:'next_pay' }], sort:{ id:'person', dir:'asc' } } }]; } });
   await show(page, 'payees');
   await row(page, 'organization_user:ana').waitFor();
   await page.waitForFunction(() => document.querySelectorAll('[role="columnheader"]').length === 3);
-  assert.deepEqual(await names(page), ['Person', 'Owed', 'Next pay date']);
+  assert.deepEqual(await names(page), ['Person', 'Owed now', 'Next pay date']);
   assert.deepEqual(await order(page), ['ana', 'ben', 'carla', 'dev', 'summit']);
   assert.deepEqual(errors, []);
   await close();

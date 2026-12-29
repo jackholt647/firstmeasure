@@ -56,12 +56,24 @@ once in five minutes (`core.freshEarnings`).
 | `payrollView` | `upcoming`, `payees`, `timesheets`, `mine`; older links' `history`, `review`, `approvals`, `exports`, `settings` open in Pay runs |
 | `payrollRun` | A pay run's id, or `<schedule id>~<pay date>` before it is drafted |
 | `payrollWhy`, `payrollWhyTab` | A payee as `<type>:<id>`, and the part of their page |
+| `payrollPeriod` | The days People is about: `2026-12`, `2026-Q4`, `2026`, or `<first day>~<last day>`; left out it is this month |
 | `payrollWeek` | The Monday of a week, `YYYY-MM-DD` |
 | `payrollPerson` | Whose hours are open: `<user id>` or `<user id>~<day>` |
 
 They are declared in the apps manifest; those with an `about` are places the
 assistant can open ([agent navigation](agent-navigation.md)). The Timesheets app
-has all but `payrollView` and `payrollRun`.
+has all but `payrollView`, `payrollRun` and `payrollPeriod`.
+
+## The period People shows
+
+Every total says which days it is of. People has a period (`core.spanOf`, drawn
+by `ui.span`; use both for any other screen that needs one), and its columns
+name it: *Earned in Dec*, *Paid in Dec*. The figures are the server's
+(`payroll.people_pay`, `payroll/people-pay.ts`): earned counts on the day it was
+earned for, a correction included, and paid on the pay date. What is owed has no
+period, so its column is *Owed now*. Someone is listed when they earned or were
+paid something then, are owed something now, or have something to look at. The
+totals of what someone was paid, on their page and in My pay, are a year's.
 
 ## The assistant
 

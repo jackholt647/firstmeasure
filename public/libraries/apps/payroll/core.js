@@ -21,7 +21,7 @@
 
   const SCRIPT_SRC = String(document.currentScript?.src || '');
   /* Raise with every payroll.css or screen file edit, so no browser keeps an old one. */
-  const REV = '20261228-gp743k';
+  const REV = '20261229-gp743l';
 
   const clean = (value) => String(value ?? '').trim();
   const obj = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -79,6 +79,43 @@
     // Over New Year a range would spell both years out; the pay date it stands by says which they are.
     if (from.slice(0, 4) !== through.slice(0, 4)) return `${dateLabel(from, { year:false })} \u2013 ${dateLabel(through, { year:false })}`;
     try { return new Intl.DateTimeFormat(locale(), { month:'short', day:'numeric' }).formatRange(new Date(`${from}T12:00:00`), new Date(`${through}T12:00:00`)); } catch (_) { return `${dateLabel(from)} \u2013 ${dateLabel(through)}`; }
+  }
+  /*
+   * A span of days someone looks at, as a route and the assistant write it: '2026-12', '2026-Q4', '2026', or its first and
+   * last day ('2026-12-21~2026-12-27'). Anything else is this month. { id, unit, from, through }.
+   */
+  function spanOf(value){
+    const raw = clean(value).toUpperCase(), pad = (n) => String(n).padStart(2, '0');
+    const months = (year, first, count, unit, id) => ({ id, unit, from:`${year}-${pad(first)}-01`, through:dayKey(new Date(Number(year), first - 1 + count, 0, 12)) });
+    let found = raw.match(/^(\d{4})$/);
+    if (found) return months(found[1], 1, 12, 'year', raw);
+    found = raw.match(/^(\d{4})-Q([1-4])$/);
+    if (found) return months(found[1], found[2] * 3 - 2, 3, 'quarter', raw);
+    found = raw.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+    if (found) return months(found[1], Number(found[2]), 1, 'month', raw);
+    found = raw.match(/^(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/);
+    if (found && Number.isFinite(Date.parse(found[1])) && Number.isFinite(Date.parse(found[2])) && found[1] <= found[2]) return { id:raw, unit:found[1] === mondayOf(found[1]) && found[2] === addDays(found[1], 6) ? 'week' : 'days', from:found[1], through:found[2] };
+    return spanOf(dayKey().slice(0, 7));
+  }
+  /** The span of a unit that holds a day. */
+  function spanAt(unit, day = dayKey()){
+    const year = day.slice(0, 4), monday = mondayOf(day);
+    return spanOf(unit === 'week' ? `${monday}~${addDays(monday, 6)}` : unit === 'quarter' ? `${year}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}` : unit === 'year' ? year : day.slice(0, 7));
+  }
+  /** The one before (-1) or after (1): as long as this one. */
+  function spanStep(span, by){
+    if (span.unit !== 'days') return spanAt(span.unit, by < 0 ? addDays(span.from, -1) : addDays(span.through, 1));
+    const days = Math.round((Date.parse(span.through) - Date.parse(span.from)) / 86400000) + 1;
+    return spanOf(`${addDays(span.from, by * days)}~${addDays(span.through, by * days)}`);
+  }
+  /** "December", "Oct \u2013 Dec", "2026", "Dec 21 \u2013 27"; the year is said when it is not this one. `short` is for a column's name. */
+  function spanLabel(span, { short = false } = {}){
+    const at = (day) => new Date(`${day}T12:00:00`), year = span.from.slice(0, 4) === dayKey().slice(0, 4) ? {} : { year:'numeric' };
+    // Over New Year a range would spell both years out, as in periodLabel.
+    if (span.unit !== 'year' && span.from.slice(0, 4) !== span.through.slice(0, 4) && span.through.slice(0, 4) - dayKey().slice(0, 4) < 2 && span.through >= dayKey()) return `${dateLabel(span.from, { year:false })} \u2013 ${dateLabel(span.through, { year:false })}`;
+    if (span.unit === 'year') return dateFormat({ year:'numeric' }).format(at(span.from));
+    if (span.unit === 'month') return dateFormat({ month:short ? 'short' : 'long', ...year }).format(at(span.from));
+    try { return dateFormat({ month:'short', ...(span.unit === 'quarter' ? {} : { day:'numeric' }), ...year }).formatRange(at(span.from), at(span.through)); } catch (_) { return `${dateLabel(span.from)} \u2013 ${dateLabel(span.through)}`; }
   }
   function timeLabel(value, timezone){
     const date = new Date(clean(value));
@@ -314,6 +351,8 @@
     offCycle:({ orgId, args }) => api().offCycle.list(orgId, args),
     rules:({ orgId }) => api().pay.rules(orgId),
     projected:({ orgId }) => api().pay.projected(orgId),
+    /** What each person earned and was paid between two days: 'peoplePay?from=2026-12-01&through=2026-12-31'. */
+    peoplePay:({ orgId, args }) => published(orgId, 'people_pay', args),
     catalog:({ orgId }) => api().artifacts.catalog(orgId).then((result) => arr(result?.exports)),
     templates:({ orgId }) => published(orgId, 'export_templates').then((result) => arr(result?.templates)),
     /** The same templates with what a file's columns can show: { templates, sources, date_formats, people }. */
@@ -579,6 +618,33 @@
       panel.querySelector('button')?.focus({ preventScroll:true });
       return handle;
     },
+    /** Which days a screen is about, the way Timesheets shows its week: back, its name (a menu of others), on, and back to now. */
+    span(span){
+      const now = { week:t('ts_this_week', 'This week'), quarter:t('this_quarter', 'This quarter'), year:t('this_year', 'This year') }[span.unit] || t('this_month', 'This month');
+      const today = dayKey(), choose = t('choose_period', 'Choose a period');
+      return `<div class="fmp-span" data-key="span" role="group" aria-label="${esc(t('period', 'Period'))}">
+        ${ui.iconButton({ label:spanLabel(spanStep(span, -1)), icon:'fa-chevron-left', attrs:'data-span="back"' })}
+        <button type="button" class="fmp-span-name" data-span="choose" aria-haspopup="menu"${tip(choose)}><span>${esc(spanLabel(span))}</span>${icon('fa-chevron-down')}</button>
+        ${ui.iconButton({ label:spanLabel(spanStep(span, 1)), icon:'fa-chevron-right', attrs:`data-span="on"${span.through >= today ? ' disabled' : ''}` })}
+        ${span.from <= today && span.through >= today ? '' : `<button type="button" class="fmp-btn quiet fmp-span-now" data-span="now">${esc(now)}</button>`}
+      </div>`;
+    },
+    /** A press on it: `show(span)` is told the one asked for. */
+    spanPressed(button, span, show){
+      const what = button.dataset.span;
+      if (what === 'back' || what === 'on') { show(spanStep(span, what === 'back' ? -1 : 1)); return; }
+      if (what === 'now') { show(spanAt(span.unit)); return; }
+      const week = spanAt('week'), month = spanAt('month');
+      const choices = [['ts_this_week', 'This week', week], ['last_week', 'Last week', spanStep(week, -1)], ['this_month', 'This month', month], ['last_month', 'Last month', spanStep(month, -1)], ['this_quarter', 'This quarter', spanAt('quarter')], ['this_year', 'This year', spanAt('year')]];
+      const own = () => ui.form(button, { title:t('own_dates', 'Other dates'), submitLabel:t('show', 'Show'), fields:[
+        { id:'from', label:t('from', 'From'), type:'date', value:span.from, required:true }, { id:'through', label:t('through', 'Through'), type:'date', value:span.through, required:true }
+      ], submit:async (form) => {
+        if (clean(form.from) > clean(form.through)) throw new Error(t('dates_in_order', 'The first day is after the last.'));
+        show(spanOf(`${clean(form.from)}~${clean(form.through)}`));
+        return true;
+      } });
+      ui.menu(button, { label:t('choose_period', 'Choose a period'), items:[...choices.map(([key, words, value]) => ({ id:value.id, label:t(key, words), hint:spanLabel(value, { short:true }), chosen:value.id === span.id })), { id:'own', label:t('own_dates', 'Other dates'), chosen:!choices.some(([, , value]) => value.id === span.id) }], onSelect:(item) => { if (item.id === 'own') setTimeout(own); else show(spanOf(item.id)); } });
+    },
     slides
   };
 
@@ -812,7 +878,7 @@
 
   window.FirstMatePayrollCore = {
     REV, clean, obj, arr, num, sum, esc, fill, t, tip, toast, kit,
-    dayKey, addDays, mondayOf, twoWeeks, locale, dateFormat, dateLabel, dateNear, dayIn, periodLabel, timeLabel, dateTimeLabel, money, moneyShort, minus, hours, hoursShort, localInput, payeeKey,
+    dayKey, addDays, mondayOf, twoWeeks, locale, dateFormat, dateLabel, dateNear, dayIn, periodLabel, spanOf, spanAt, spanStep, spanLabel, timeLabel, dateTimeLabel, money, moneyShort, minus, hours, hoursShort, localInput, payeeKey,
     kindLabel, payeeName, paidAs, paidThroughOf, runName, sectionOf, dueOf, termsOf, termsLabel, line, runLines, runStatus, steps, runKey,
     ACTIONS, allows, feature, orgOf, meOf, approvalsSeen,
     store, perform, refreshed, freshEarnings, download, ui, branchWords, groupWord, howMany, branchOptions, columnsFor, viewOf,

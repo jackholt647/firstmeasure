@@ -79,7 +79,7 @@
     versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'),
     versionedBundle('../payments-api/payments-api.js', '20261204-gp481'),
     versionedBundle('../proposals-api/proposals-api.js', '20261019-forward-cert'),
-    versionedBundle('payroll/my-pay.js', '20261228-gp743f'),
+    versionedBundle('payroll/my-pay.js', '20261229-gp743l'),
     versionedBundle('crew/today.js', '20261207-timeclock-edge-cases'),
     versionedBundle('crew/job-layout.js', '20261206-crew-checklist-min-slide'),
     versionedBundle('crew/receipts.js', '20261206-crew-receipts-offline'),
@@ -90,7 +90,7 @@
     ...fieldApprovalBundles,
     versionedBundle('../sales-api/sales-api.js', '20260801-field-flows-v4'),
     versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'),
-    versionedBundle('payroll/my-pay.js', '20261228-gp743f'),
+    versionedBundle('payroll/my-pay.js', '20261229-gp743l'),
     versionedBundle('sales/app.js', '20261227-gp743b')
   ];
 
@@ -631,7 +631,7 @@
       portalTabId: 'payroll',
       settingsTabId: 'payroll',
       order: 55,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261228-gp743i'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261228-gp743f'), versionedBundle('payroll/core.js', '20261228-gp743h'), versionedBundle('payroll/app.js', '20261228-gp743i'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('settings/payroll.js', '20261228-gp743i'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261229-gp743l'), versionedBundle('payroll/core.js', '20261228-gp743h'), versionedBundle('payroll/app.js', '20261228-gp743i'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
     },
     {
       // docs/architecture/timesheets.md: Payroll's Timesheets view as an app of its own (payroll/app.js registers both).
@@ -643,7 +643,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'timesheets',
       order: 54,
-      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261228-gp743f'), versionedBundle('payroll/core.js', '20261228-gp743h'), versionedBundle('payroll/app.js', '20261228-gp743i'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
+      bundles: [versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('people/people-kit.js', '20261228-gp743f'), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('payroll/my-pay.js', '20261229-gp743l'), versionedBundle('payroll/core.js', '20261228-gp743h'), versionedBundle('payroll/app.js', '20261228-gp743i'), versionedBundle('payroll/time-claims.js', '20261227-gp743b'), versionedBundle('payroll/journey-map.js', '20261228-gp743c')]
     },
     {
       id: 'portal.chat',
@@ -1163,7 +1163,7 @@
     sales: { salesScheduleView:{ default:'week', values:['list','day','4day','week','month'], history:'push', apps:['portal.sales_schedule'] }, salesScheduleDate:{ history:'replace', apps:['portal.sales_schedule'] } },
     training: { trainingTab:{ default:'home', values:['home','decks','quizzes'], history:'push', apps:['portal.training'] }, course:{ history:'push', apps:['portal.training'] }, lesson:{ history:'push', apps:['portal.training'] } },
     equipment: { equipmentView:{ default:'fleet', values:['fleet','timeline','maintenance','utilization','settings'], history:'push' }, equipmentItem:{ history:'push' }, equipmentType:{ history:'replace' }, equipmentCategory:{ history:'replace' }, equipmentStatus:{ history:'replace' } },
-    payroll: { payrollView:{ default:'upcoming', values:['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'], history:'push', about:'the part of Payroll: upcoming is Pay runs, payees is People, timesheets, mine is My pay, review is Needs attention, exports is Export' }, payrollRun:{ history:'push', about:'a pay run, under upcoming: its pay date (YYYY-MM-DD), its id, or <schedule id>~<pay date> when two are paid that day' }, payrollWhy:{ history:'push', who:'payee', about:'one person, why they are paid what they are: their name, or <payee type>:<payee id>, under payees' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week Timesheets shows: the date of its Monday' }, payrollPerson:{ history:'push', who:'user', about:'whose hours are open in Timesheets: their name or user id, then ~<date> for one day' }, settingsEntity:{ history:'push' } },
+    payroll: { payrollView:{ default:'upcoming', values:['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'], history:'push', about:'the part of Payroll: upcoming is Pay runs, payees is People, timesheets, mine is My pay, review is Needs attention, exports is Export' }, payrollRun:{ history:'push', about:'a pay run, under upcoming: its pay date (YYYY-MM-DD), its id, or <schedule id>~<pay date> when two are paid that day' }, payrollWhy:{ history:'push', who:'payee', about:'one person, why they are paid what they are: their name, or <payee type>:<payee id>, under payees' }, payrollWhyTab:{ history:'replace' }, payrollPeriod:{ history:'replace', about:'the days People is about (what each person earned and was paid then), under payees: a month 2026-12, a quarter 2026-Q4, a year 2026, or a first and last day 2026-12-21~2026-12-27; left out it is this month' }, payrollWeek:{ history:'replace', about:'the week Timesheets shows: the date of its Monday' }, payrollPerson:{ history:'push', who:'user', about:'whose hours are open in Timesheets: their name or user id, then ~<date> for one day' }, settingsEntity:{ history:'push' } },
     // The same places in the Timesheets app (payroll/app.js).
     timesheets: { payrollWhy:{ history:'push' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week it shows: the date of its Monday' }, payrollPerson:{ history:'push', who:'user', about:'whose hours are open: their name or user id, then ~<date> for one day' } },
     chat: { callQueue:{ history:'push' },callIndex:{ history:'replace' },callStep:{ history:'replace' },chatConversation:{ history:'push', about:'one conversation, by its conversation_id' },chatFilter:{history:'replace',about:'which conversations: a comms_view entry of the config library',values:['inbox','needs_reply','mine','unassigned','missed_calls','calls','upcoming','snoozed','closed','open','unclaimed']},chatChannel:{history:'replace',values:['all','email','sms','call','webchat']} },
