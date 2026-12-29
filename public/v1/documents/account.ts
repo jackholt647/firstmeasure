@@ -343,7 +343,7 @@ export async function applyInvoiceOnSend(orgId: string, document: JsonObject, ct
 export type DocumentPaymentTarget = { amount_cents: number | null; obligation_ids: string[]; hold?: boolean; open_cents?: number };
 
 /**
- * The same for a document that does not read the project's account: an invoice written from the Financials app, or a
+ * The same for an invoice made in the Financials app, or a document that does not read the project's account: a
  * signed contract whose payments were made from its schedule. What was paid any other way (a check, a card in the
  * office, another document) counts, so nobody is asked or charged twice. `open_cents` is the most a contract may still
  * take; the document prices its payment itself. Null when nothing recorded is behind the document.
@@ -353,7 +353,7 @@ async function recordedPaymentTarget(orgId: string, document: JsonObject): Promi
   const invoiceId = cleanText(asObject(document.metadata).source_invoice_id);
   if (invoiceId) {
     const invoice = await (await import("../payments/invoices.js")).readInvoice(orgId, invoiceId).catch(() => null);
-    if (!invoice) return null;
+    if (!invoice) return { amount_cents: cents(asObject(document.params).amount_due_cents), obligation_ids: [] };
     const open = asArray(invoice.obligations).map(asObject).filter((item) => !["paid", "void"].includes(cleanText(item.status)));
     return { amount_cents: invoice.render_paid_in_full === true ? 0 : cents(invoice.balance_due_cents), obligation_ids: open.map((item) => cleanText(item.id)) };
   }
@@ -371,7 +371,8 @@ async function recordedPaymentTarget(orgId: string, document: JsonObject): Promi
 
 export async function documentPaymentTarget(orgId: string, documentId: string): Promise<DocumentPaymentTarget | null> {
   const document = await readDocumentInstance(orgId, documentId);
-  if (!usesAccount(document)) return recordedPaymentTarget(orgId, document);
+  // An invoice made in Financials knows its own balance, whatever its document was saved with.
+  if (!usesAccount(document) || cleanText(asObject(document.metadata).source_invoice_id)) return recordedPaymentTarget(orgId, document);
   const type = cleanText(document.document_type);
   const params = asObject(document.params);
   const projectId = cleanText(document.project_id);

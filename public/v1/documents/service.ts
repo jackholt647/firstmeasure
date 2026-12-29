@@ -2870,7 +2870,7 @@ async function recordDocumentPaymentTransaction(
     // processing-fee rows; never stack the org surcharge on top.
     apply_surcharge: false,
     contact_ref: contactRef,
-    invoice_id: cleanText(document.number || document.document_number) || documentId,
+    invoice_id: cleanText(document.number || document.document_number || params.invoice_number) || documentId,
     payment: {
       kind: "customer_payment",
       currency: "USD",
@@ -2999,7 +2999,7 @@ export async function publicDocumentPaymentCheckout(publicToken: string, input: 
       ...(cleanText(customer.name) ? { name: cleanText(customer.name) } : {}),
       ...(cleanText(customer.email) ? { email: cleanText(customer.email).toLowerCase() } : {})
     },
-    invoice_id: cleanText(document.number || document.document_number) || documentId,
+    invoice_id: cleanText(document.number || document.document_number || params.invoice_number) || documentId,
     description: cleanText(document.title || document.name).slice(0, 200),
     tax_cents: due.tax_cents,
     ship_to_zip: addressZip(project.address, project.zip, project.postal_code, asObject(project.location).address),

@@ -78,8 +78,8 @@ test("an amount on an invoice is asked for once, by its balance, before it is du
   const invoiceDocument = `doc_invoice_${invoice.id}`;
   await upsertDocument(orgId, "documents", { id: invoiceDocument, metadata: { kind: "document" }, data: {
     id: invoiceDocument, project_id: projectId, document_type: "invoice", title: "INV-1", status: "sent",
-    delivery: { public_token: "tok_invoice", sent_at: "2026-10-21T12:00:00.000Z" }, params: { amount_due_cents: 250_000 },
-    metadata: { source_system: "payments", source_invoice_id: invoice.id }, output_defs: { payment: { type: "payment", label: "Payment" } }, outputs: {}
+    delivery: { public_token: "tok_invoice", sent_at: "2026-10-21T12:00:00.000Z" }, params: { amount_due_cents: 250_000, billing: { obligation_ids: [], charges_cents: 250_000 } },
+    metadata: { source_system: "payments", source_invoice_id: invoice.id }, param_defs: { account: { type: "object", source: "project_account" } }, output_defs: { payment: { type: "payment", label: "Payment" } }, outputs: {}
   } }, { replace: true });
 
   const billed = await owes();

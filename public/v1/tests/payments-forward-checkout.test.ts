@@ -71,6 +71,9 @@ async function fakeForward(url: string, init: RequestInit = {}) {
   let match: RegExpMatchArray | null;
   if (method === "POST" && pathName === "/payment_intents") {
     if (fake.gatewayOff.has(headers["x-account-id"] || "")) return json(400, { type: "API_ERROR", code: "400", message: "Account Payment Processing is Disabled" });
+    // As Forward's API answers, seen on its sandbox.
+    if (String(body.order_details?.invoice_id || "").length > 36) return json(400, { code: "400", message: "body/order_details/invoice_id must NOT have more than 36 characters" });
+    if (body.amount === 666) return json(400, { code: "400", message: "body/amount must be >= 700" });
     const id = `pi_fake_${++fake.seq}`;
     const intent = { id, entity: "payment_intent", status: "created", amount: body.amount, currency: body.currency || "USD", reference_id: body.reference_id, order_details: body.order_details, payment_method_types: body.payment_method_types, user_fields: body.user_fields, client_secret: `${id}_secret_fake`, amount_captured: 0, amount_refunded: 0, amount_voided: 0 };
     fake.intents.set(id, intent);
@@ -330,6 +333,17 @@ test("a card checkout sends Forward the amount, our reference id and customer-in
   assert.equal(again.statusCode, 409);
   assert.equal(JSON.parse(again.body).error, "payment_already_completed");
   assert.equal([...fake.payments.values()].filter((payment) => payment.reference_id === checkout.payment_id).length, 1);
+});
+
+test("a long invoice id is shortened to what Forward takes; what it says about a request is not shown to who pays", async () => {
+  const client = createSessionClient();
+  const { orgId, projectId } = await register(client);
+  calls.length = 0;
+  await client.request("POST", `/v1/payments/organizations/${orgId}/payment-checkouts`, { amount_cents: 1_000, method: "card", project_id: projectId, invoice_id: "doc_invoice_invoice_my78684eb7811a381b" });
+  assert.equal(calls.find((call) => call.path === "/payment_intents")!.body.order_details.invoice_id, "c_invoice_invoice_my78684eb7811a381b");
+  const refused = await client.raw("POST", `/v1/payments/organizations/${orgId}/payment-checkouts`, { amount_cents: 666, method: "card", project_id: projectId });
+  assert.equal(refused.statusCode, 400);
+  assert.equal(JSON.parse(refused.body).message, "The payment could not be started. No payment was taken.");
 });
 
 test("Forward 503s are retried with the same idempotency key; a decline shows Forward's reason and leaves the checkout open for another card", async () => {
