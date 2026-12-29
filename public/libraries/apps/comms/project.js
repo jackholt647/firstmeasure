@@ -93,50 +93,19 @@
   }
 
   // ---- The settings of this project's communications ---------------------------------------------------------------------------
-  const ROLES = [['office', 'm_aa20efe27f3230', 'Office'], ['sales', 'm_2680c31facb03d', 'Sales'], ['operations', 'm_33dfb8f7cb012a', 'Operations'], ['crew', 'm_5b8ee9e9110e54', 'Crew']];
-  const AUTO = [['inherit', 'm_4072ee4e7867cd', 'Company default'], ['off', 'kit_auto_off', 'Off'], ['draft', 'kit_auto_draft', 'Draft for review'], ['send', 'kit_auto_send', 'Send']];
   // The settings routes' own permission (public/v1/comms/api.ts); not known yet counts as yes.
   const maySet = () => { try { return Portal.util?.mayUse?.('manage_projects|manage_company_settings') !== false; } catch (_) { return true; } };
-  function openSettings(){
-    if (state.settings || !rootWindow.AppChrome?.settingsModal || !projectId()) return;
+  /** One page of Communications' settings, for this project (comms/settings-messages.js, 'project'). */
+  async function openSettings(){
     const org = orgId(), project = projectId();
-    let overrides = null, stored = null, saving = Promise.resolve();
-    const modal = rootWindow.AppChrome.settingsModal({ id:'project-comms-settings', size:'small', animated:true, title:t('m_c4955421e825c8', 'Project communication settings'), onClose:() => { if (state.settings === modal) state.settings = null; }, render:(body) => {
-      const box = document.createElement('div');
-      box.className = 'ck-set';
-      body.append(box);
-      const save = (change) => {
-        overrides = { ...overrides, ...change };
-        const sent = overrides;
-        saving = saving.then(() => rootWindow.CommsAPI.settings.saveProject(org, project, sent)).then((result) => { stored = object(result.overrides); if (overrides === sent) overrides = stored; })
-          .catch((error) => { if (overrides === sent) { overrides = stored; if (box.isConnected) draw(); } (Portal.ui?.showToast || rootWindow.PlatformUI?.showToast)?.(t('m_c4955421e825c8', 'Project communication settings'), error?.message, false); });
-      };
-      const draw = () => {
-        const notify = object(overrides.notifications), inherit = notify.inherit !== false, roles = Array.isArray(notify.target_role_ids) ? notify.target_role_ids : [], auto = clean(overrides.auto_response) || 'inherit', address = can('comms.email') ? clean(state.overview?.inbox) : '';
-        box.innerHTML = `
-          ${address ? `<div class="ck-set-address"><i class="fa-solid fa-envelope" aria-hidden="true"></i><span>${esc(address)}</span><button type="button" data-copy aria-label="${esc(t('kit_copy', 'Copy'))}" title="${esc(t('kit_copy', 'Copy'))}"><i class="fa-regular fa-copy" aria-hidden="true"></i></button></div>` : ''}
-          <div><b>${esc(t('m_1c74bcbcebceaa', 'Who gets notified'))}</b><div class="ck-set-chips"><button type="button" data-inherit aria-pressed="${inherit}">${esc(t('m_4072ee4e7867cd', 'Company default'))}</button>${ROLES.map(([id, key, label]) => `<button type="button" data-role="${id}" aria-pressed="${!inherit && roles.includes(id)}">${esc(t(key, label))}</button>`).join('')}</div></div>
-          ${can('comms.agent') && can('comms.auto_response') && (can('comms.email') || can('comms.sms')) ? `<div><b>${esc(t('kit_auto_reply', 'Auto-reply'))}</b><select data-auto aria-label="${esc(t('kit_auto_reply', 'Auto-reply'))}">${AUTO.map(([id, key, label]) => `<option value="${id}" ${auto === id ? 'selected' : ''}>${esc(t(key, label))}</option>`).join('')}</select><textarea data-notes aria-label="${esc(t('kit_ai_notes', 'Instructions'))}" placeholder="${esc(t('kit_ai_notes', 'Instructions'))}">${esc(clean(overrides.agent_instructions))}</textarea></div>` : ''}`;
-      };
-      box.addEventListener('click', (event) => {
-        const button = event.target.closest('button');
-        if (!button) return;
-        if (button.dataset.copy !== undefined) { void navigator.clipboard?.writeText(clean(state.overview?.inbox)).then(() => { button.firstElementChild.className = 'fa-solid fa-check'; }); return; }
-        const notify = object(overrides.notifications), roles = new Set(Array.isArray(notify.target_role_ids) ? notify.target_role_ids : []);
-        if (button.dataset.role) { if (notify.inherit === false && roles.has(button.dataset.role)) roles.delete(button.dataset.role); else roles.add(button.dataset.role); }
-        const inherit = button.dataset.inherit !== undefined || !roles.size;
-        save({ notifications:{ ...notify, inherit, target_role_ids:inherit ? [] : [...roles] } });
-        box.querySelectorAll('[data-role]').forEach((chip) => chip.setAttribute('aria-pressed', String(!inherit && roles.has(chip.dataset.role))));
-        box.querySelector('[data-inherit]').setAttribute('aria-pressed', String(inherit));
-      });
-      box.addEventListener('change', (event) => {
-        if (event.target.dataset.auto !== undefined) save({ auto_response:event.target.value });
-        if (event.target.dataset.notes !== undefined) save({ agent_instructions:clean(event.target.value) });
-      });
-      void Promise.all([rootWindow.CommsAPI.settings.loadProject(org, project), loadOverview()]).then(([result]) => { overrides = stored = object(result.overrides); draw(); }).catch((error) => { box.textContent = error?.message || ''; });
-      return { destroy(){ const notes = box.querySelector('[data-notes]'); if (overrides && notes && clean(notes.value) !== clean(overrides.agent_instructions)) save({ agent_instructions:clean(notes.value) }); } };
-    } });
-    state.settings = modal;
+    if (state.settings || !rootWindow.AppChrome?.settingsModal || !project) return;
+    const opening = state.settings = {};
+    const gone = () => { if (state.settings === opening) state.settings = null; };
+    try {
+      const settings = await Portal.CommunicationsUI.settings();
+      if (project !== projectId() || !state.mounted) { gone(); return; }
+      opening.modal = settings.open('', { only:'project', projectId:project, orgId:org, title:t('m_c4955421e825c8', 'Project communication settings'), onClose:gone });
+    } catch (error) { gone(); (Portal.ui?.showToast || rootWindow.PlatformUI?.showToast)?.(t('m_c4955421e825c8', 'Project communication settings'), error?.message, false); }
   }
 
   // ---- The tab ---------------------------------------------------------------------------------------------------------------------
@@ -207,7 +176,7 @@
   }
   function reset(){
     state.ticket += 1;
-    state.settings?.close(); state.settings = null;
+    state.settings?.modal?.close(); state.settings = null;
     state.inbox?.destroy(); state.inbox = null;
     state.slot?.destroy?.(); state.slot = null;
     Object.assign(state, { overview:null, overviewFor:'', types:null, waiting:[] });

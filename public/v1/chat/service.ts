@@ -256,8 +256,8 @@ export async function rotateChatWidgetKey(orgId: string, branchId = "default") {
 
 function embedSnippet(widgetKey: string) {
   // The widget script is served by the web host (nginx/PHP), not the API
-  // host — in production they share an origin; in dev the web host is :8011.
-  const base = env.isProduction ? "https://app.1m8.ai" : "http://127.0.0.1:8011";
+  // host — where they share an origin that is this address; on a developer's machine the web host is :8011.
+  const base = env.isProduction ? "https://app.1m8.ai" : env.publicBaseUrl;
   return `<script src="${base}/libraries/chat-embed/firstmate-chat-embed.js" data-widget-key="${widgetKey}" async></script>`;
 }
 

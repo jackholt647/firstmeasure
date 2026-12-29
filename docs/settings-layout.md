@@ -18,12 +18,11 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Notifications — per-app in-app and phone push preferences, including Measurements report events
 - [x] Company
 - [x] Money — Accounts, Payments, Disputes
-- [x] Calls — call queues, assignments, follow-up cadence, and outcomes
+- [x] Calls — call queues, assignments, follow-up cadence, and outcomes, for an organization without Communications
 - [x] Contacts — Import contacts, Import history
 - [x] Feedback — Set up, Responses
 - [x] Equipment
-- [x] Live Chat — Widget, Availability, Routing, Team, AI Agent
-- [x] Communications — General, Message templates
+- [x] Communications — My phone, Numbers, Calls, Inbox, Texts, Website chat, Templates, Call scripts, Call lists, Layout ([Communications](architecture/communications-app.md#settings)); drawn by `apps/comms/settings.js`, the same pages as the gear in Communications
 - [x] AI Agents
 - [x] API & agents — the person's own API keys (make one, shown once with a ready setup for the chosen agent; revoke) and, for administrators, Everyone's connections. Drawn by `public/libraries/apps/settings/api-agents.js` with the setup text from `public/libraries/api-access/agent-setup.js`; shown while the organization has `platform.api_access` on, and the page says who to ask when the person may not connect ([API access](architecture/api-access.md))
 - [x] Channels
@@ -35,7 +34,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Scheduling
 - [x] Project Scopes — data-driven scope groups (Sales and Production by default), starred new-project fallback, conditional lead-field routing, a two-step catalog-to-scope creation workflow that can reuse already-installed templates, and per-scope Details and Boards & Automations views (scope commission views were removed; pay comes from [pay rules](architecture/pay-rules.md))
 - [x] Storage
-- [x] SMS
+- [x] SMS — carrier registration, for an organization without Communications
 - [x] Domains & Hosting
 - [x] Features & Apps — Features & Apps, Manage My Apps, App Locations, Presets, Permission Sets
 - [x] Pricebook — Pricebook, Generate from proposals

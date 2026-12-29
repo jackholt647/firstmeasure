@@ -6,7 +6,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, notFound } from "../platform/errors.js";
 import { withProjectDocumentLock } from "../platform/project_document_mutation.js";
 import { listDocuments, readDocument, readMediaFile, storeMediaUpload, upsertDocument, type JsonObject } from "../platform/storage.js";
-import { assertExpenseTargetKeys, readExpenseCategories } from "./expenses.js";
+import { assertExpenseTargetKeys, PAYMENT_EXPENSE_ITEM_COLLECTION, readExpenseCategories } from "./expenses.js";
 import { cents, changeRecord, day, list, object, text, view } from "./project_money.js";
 import { organizationCalendar } from "./receivable_lines.js";
 import {
@@ -104,6 +104,25 @@ export async function listVendors(orgId: string, q = "") {
   }).filter((row) => !wanted || [row.name, row.email].some((value) => value.toLowerCase().includes(wanted)));
 }
 
+/**
+ * Who a cost can be from: the directory, and the names typed on bills and expenses that are not in it (`id` ''), so a
+ * vendor is typed once. The ones used last come first. `sees` keeps out names from branches the person may not see.
+ */
+export async function findVendors(orgId: string, q = "", sees: (branchId: string) => boolean = () => true) {
+  const wanted = text(q).toLowerCase(), key = (name: string) => name.replace(/\s+/g, " ").trim().toLowerCase();
+  const [saved, bills, expenses] = await Promise.all([listVendors(orgId), listPayables(orgId, {}), listDocuments(orgId, PAYMENT_EXPENSE_ITEM_COLLECTION)]);
+  const used = new Map<string, { name: string; at: string }>();
+  const costs = [...bills.map((payable) => billView(payable, "")).filter((bill) => !bill.made_by), ...expenses.map(view).filter((row) => !["archived", "void"].includes(text(row.status)))] as JsonObject[];
+  for (const row of costs) {
+    const name = text(object(row.vendor).name), at = text(row.created_at), was = used.get(key(name));
+    if (name && sees(text(row.branch_id)) && (!was || was.at < at)) used.set(key(name), { name, at });
+  }
+  const known = new Set(saved.map((row) => key(row.name)));
+  return [...saved, ...[...used].filter(([name]) => !known.has(name)).map(([, { name }]) => ({ id: "", name, email: "", phone: "", roles: [] as string[] }))]
+    .filter((row) => !wanted || [row.name, row.email].some((value) => value.toLowerCase().includes(wanted)))
+    .sort((a, b) => (used.get(key(b.name))?.at || "").localeCompare(used.get(key(a.name))?.at || "") || a.name.localeCompare(b.name));
+}
+
 /** Adds a supplier to the directory; one with that name already there is answered instead. */
 export async function createVendor(orgId: string, input: z.infer<typeof createVendorSchema>) {
   const name = input.name.replace(/\s+/g, " "), same = (await listVendors(orgId)).find((row) => row.name.toLowerCase() === name.toLowerCase());
@@ -132,7 +151,7 @@ export function costDay(value: unknown, label: string) {
 export async function categoryOf(orgId: string, branchId: string, value: unknown) {
   const wanted = text(value);
   if (!wanted) return "other";
-  const known = (await readExpenseCategories(orgId, branchId)).find((row) => row.id === wanted);
+  const known = (await readExpenseCategories(orgId, branchId)).find((row) => row.id === wanted || row.label.toLowerCase() === wanted.toLowerCase());
   if (!known || ["reimbursement"].includes(known.id)) throw badRequest("bill_category_unknown", "Choose one of your expense categories.");
   return known.id;
 }
@@ -215,10 +234,10 @@ export async function payBill(orgId: string, billId: string, input: z.infer<type
     if (open <= 0) throw badRequest("bill_paid", "This bill is already paid.");
     const amountCents = input.amount_cents ?? open;
     if (amountCents > open) throw badRequest("bill_payment_exceeds_open", "This is more than what is still owed on the bill.", { open_cents: open });
-    const paidDate = costDay(input.paid_date, "payment date"), method = text(input.method);
+    const paidDate = costDay(input.paid_date, "payment date") || (await organizationCalendar(orgId)).today, method = text(input.method);
     const { disbursement } = await createDisbursement(orgId, {
       ...(paymentId ? { id: paymentId } : {}), project_id: text(payable.project_id), branch_id: text(payable.branch_id), kind: "bill_payment", payable_ids: [billId], amount_cents: amountCents,
-      ...(paidDate ? { paid_at: midnight(paidDate) } : {}), method: { ...(method ? { type: method, label: method } : {}), ...(text(input.reference) ? { reference: text(input.reference) } : {}) }, notes: text(input.notes)
+      paid_at: midnight(paidDate), method: { ...(method ? { type: method, label: method } : {}), ...(text(input.reference) ? { reference: text(input.reference) } : {}) }, notes: text(input.notes)
     }, ctx);
     return { bill: await readBill(orgId, billId), payment_id: text(disbursement.id), created: true };
   });

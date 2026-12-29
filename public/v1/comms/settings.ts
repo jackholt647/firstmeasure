@@ -179,8 +179,9 @@ export function normalizeProjectCommsOverrides(value: unknown): ProjectCommsOver
     notifications: {
       inherit: asBoolean(notifications.inherit, true),
       ...(notifications.enabled === true || notifications.enabled === false ? { enabled: notifications.enabled } : {}),
-      ...(asStringArray(notifications.target_role_ids).length ? { target_role_ids: asStringArray(notifications.target_role_ids) } : {}),
-      ...(asStringArray(notifications.target_user_ids).length ? { target_user_ids: asStringArray(notifications.target_user_ids) } : {})
+      // An empty list is an answer too: everyone, whoever the company names.
+      ...(Array.isArray(notifications.target_role_ids) ? { target_role_ids: asStringArray(notifications.target_role_ids) } : {}),
+      ...(Array.isArray(notifications.target_user_ids) ? { target_user_ids: asStringArray(notifications.target_user_ids) } : {})
     },
     agent_instructions: String(raw.agent_instructions ?? "").slice(0, 8_000),
     email_forwarding: { ...emailForwarding },
@@ -221,11 +222,9 @@ export async function resolveProjectCommsSettings(orgId: string, branchId: strin
       target_user_ids: overrides.notifications.target_user_ids ?? settings.notifications.target_user_ids
     }
     : settings.notifications;
-  const autoResponse = overrides.auto_response === "inherit"
-    ? settings.agent.auto_response
-    : overrides.auto_response === "off"
-      ? { ...settings.agent.auto_response, enabled: false }
-      : { ...settings.agent.auto_response, enabled: true, mode: overrides.auto_response };
+  // GP-745: nothing answers customers by itself. The assistant drafts a reply when a person asks for one, and the person
+  // sends it, so the automatic replies an organization once turned on do not run (what was saved is kept).
+  const autoResponse = { ...settings.agent.auto_response, enabled: false };
   return {
     settings,
     overrides,

@@ -27,6 +27,7 @@ const STANDALONE: Record<string, Standalone> = {
 /** A service FirstMate calls with one key of its own: nobody signs in, so there is no client id or redirect address. */
 const API_KEYS: Record<string, { name: string; key: string }> = {
   anthropic: { name: "Anthropic", key: "firstmeasure_auto_draft_api_key" },
+  openai: { name: "OpenAI", key: "firstmeasure_photo_search_openai_key" },
 };
 
 /** Google is left out: its client is also Gmail's and Google Calendar's sign-in, so it is not changed from here. */
@@ -44,6 +45,7 @@ const LISTED: { id: string; title: string; note?: string; labels?: Record<string
   { id: "threads", title: "Threads", labels: { threads_app_id: "App ID", threads_app_secret: "App secret" } },
   { id: "microsoft", title: "Microsoft (Outlook)", note: "The FirstMate app in Microsoft Entra. Outlook calendar sync signs in through it.", labels: { microsoft_client_id: "Application (client) ID", microsoft_client_secret: "Client secret value" } },
   { id: "anthropic", title: "Anthropic (auto draft)", note: "The key FirstMeasure's auto draft uses. A saved key is used from the next order; nothing needs a restart.", labels: { firstmeasure_auto_draft_api_key: "API key" } },
+  { id: "openai", title: "OpenAI (listing photo search)", note: "The key FirstMeasure's listing photo search uses in Model tests. A saved key is used from the next search; nothing needs a restart.", labels: { firstmeasure_photo_search_openai_key: "API key" } },
 ];
 
 function entryOf(listed: (typeof LISTED)[number]): Entry {

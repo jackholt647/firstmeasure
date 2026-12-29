@@ -1278,7 +1278,10 @@
     // Equipment uses a fixed Simple feature set for now; no org controls are exposed.
     const canEquipment = false;
     const canLiveChat = canCompany && appFlag('apps', 'live_chat');
-    const canComms = canCompany && appFlag('apps', 'comms');
+    // Communications is one set of pages (comms/settings.js), each shown to who may change it: everyone has their own
+    // phone there. Without the Communications app it is the website chat, and call lists and texting keep their own pages.
+    const hasCommsApp = appFlag('apps', 'comms');
+    const canComms = hasCommsApp || canLiveChat;
     const canChannels = (canCompany || hasPerm('manage_channels')) && appFlag('apps', 'channels') && appBelongsInSettings('portal.channels');
     const canCustomFields = canCompany && appFlag('platform', 'custom_fields');
     const canUsers   = canCompany || hasPerm('manage_company_users') || hasPerm('manage_company_user_permissions');
@@ -1303,9 +1306,9 @@
     const canTerminology = canCompany && appFlag('platform', 'terminology_settings');
     const canScopeFlags = canCompany && appFlag('platform', 'expanded_access') && appFlag('apps', 'projects');
     const canScopeTemplates = canCompany && appFlag('platform', 'expanded_access') && appFlag('apps', 'projects');
-    const canCallWorkflows = canCompany && appFlag('calls', 'app');
+    const canCallWorkflows = !hasCommsApp && canCompany && appFlag('calls', 'app');
     const canStorage = canCompany && storageLimitsEnabled();
-    const canSmsSettings = appFlag('apps','comms') || canCompany && (appFlag('platform', 'sms_settings') || window.FirstMatePlatformBilling?.configured('platform', 'sms_settings'));
+    const canSmsSettings = !hasCommsApp && canCompany && (appFlag('platform', 'sms_settings') || window.FirstMatePlatformBilling?.configured('platform', 'sms_settings'));
     const canDomains = canCompany && appFlag('apps', 'web_editor') && appFlag('web_editor', 'custom_domains');
     const canAssistant = appFlag('apps', 'assistant') && (canCompany || hasPerm('use_assistant') || hasPerm('view_projects') || hasPerm('manage_projects'));
     // GP-121: My Settings is offered only when it has a personal preference to show. The assistant's personal
@@ -1328,7 +1331,6 @@
       { id:'contacts', allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
       { id:'connections', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Manage API & agents, MCP, social posts, lead imports and calendar sync.', tabId:'csTabConnections', paneId:'csPaneConnections' },
       { id:'equipment', allowed:canEquipment, icon:'fas fa-truck-pickup', term:'equipment.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_2813f320a63b94","Equipment") ?? "Equipment"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d081ea6e554702","Configure equipment types and operating defaults.") ?? "Configure equipment types and operating defaults."), tabId:'csTabEquipment', paneId:'csPaneEquipment' },
-      { id:'live_chat', allowed:canLiveChat, icon:'fas fa-comments', term:'settings.live_chat_tab', title:(globalThis.PlatformLanguage?.text("settings","m_1405ecd3fe696b","Live Chat") ?? "Live Chat"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_24e86bac9b5986","Configure chat availability, behavior, and appearance.") ?? "Configure chat availability, behavior, and appearance."), tabId:'csTabLiveChat', paneId:'csPaneLiveChat' },
       { id:'comms', allowed:canComms, icon:'fas fa-tower-broadcast', term:'settings.comms_tab', title:(globalThis.PlatformLanguage?.text("settings","m_643fa01aa77d59","Communications") ?? "Communications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a57e07cfe360a2","Communication preferences and reusable message templates.") ?? "Communication preferences and reusable message templates."), tabId:'csTabComms', paneId:'csPaneComms' },
       { id:'assistant', allowed:canAssistant, icon:'fas fa-wand-magic-sparkles', term:'settings.assistant_tab', title:(globalThis.PlatformLanguage?.text("settings","m_b9c1b384e304f3","AI Agents") ?? "AI Agents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_f6b2be6bd071ce","Manage AI assistant capabilities and access.") ?? "Manage AI assistant capabilities and access."), tabId:'csTabAssistant', paneId:'csPaneAssistant' },
       // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
@@ -1369,6 +1371,7 @@
     if (viewState.activeTab === 'crm' || viewState.activeTab === 'custom_fields' || viewState.activeTab === 'terminology') viewState.activeTab = 'configuration';
     if (['scope_templates', 'scope_flags'].includes(viewState.activeTab)) viewState.activeTab = 'project_scopes';
     if (viewState.activeTab === 'call_workflows') viewState.activeTab = 'calls';
+    if (viewState.activeTab === 'live_chat' || hasCommsApp && ['calls', 'sms'].includes(viewState.activeTab)) viewState.activeTab = 'comms';
     if (viewState.activeTab === 'users' || viewState.activeTab === 'crews') viewState.activeTab = 'people';
     const tabAllowed = (tab) => !!sectionFor(tab);
     const normalizeSettingsLocation = (location = {}) => {
@@ -1386,6 +1389,10 @@
         normalized.settingsView = normalized.sub;
         normalized.sub = 'configuration';
       }
+      // Communications has its pages in one place (comms/settings.js): the chat, call lists and phone categories were these.
+      if (normalized.sub === 'live_chat') { normalized.sub = 'comms'; normalized.settingsView = 'chat'; normalized.settingsEntity = ''; }
+      if (hasCommsApp && normalized.sub === 'calls') { normalized.sub = 'comms'; normalized.settingsView = 'lists'; }
+      if (hasCommsApp && normalized.sub === 'sms') { normalized.sub = 'comms'; normalized.settingsView = normalized.workflow === '10dlc' ? 'texts' : 'me'; normalized.settingsEntity = ''; }
       // Settings › Automations is its own section; an older link to one scope's automations opens that scope's own section.
       if (normalized.sub === 'automations' && String(normalized.settingsEntity || '').startsWith('scope:')) {
         normalized.sub = 'project_scopes';
@@ -1517,6 +1524,15 @@
       .cs-wrap.automations-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
       @media(max-width:1440px){.cs-wrap.automations-wide .cs-layout{grid-template-columns:196px minmax(0,1fr);column-gap:16px}}
       .cs-wrap.automations-wide #csPaneAutomationsApp.active{height:100%;min-height:560px;display:flex;flex-direction:column}
+      /* Communications' own pages fill the card: their list on the left, the page beside it. */
+      .cs-wrap.comms-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
+      .cs-wrap.comms-wide .cs-layout,.cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
+      .cs-wrap.comms-wide .cs-main>.cs-card{padding:0}
+      .cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{display:flex;flex-direction:column}
+      .cs-wrap.comms-wide #csPaneComms.active{flex:1;display:flex;flex-direction:column;min-height:0}
+      #csPaneComms>div{flex:1;min-height:0}
+      .cs-wrap.comms-wide .cs-layout>.fm-settings-autosave-status{display:none}
+      @media(max-width:1100px){.cs-wrap.comms-wide .cs-layout{display:flex;flex-direction:column;gap:0;padding-bottom:0}}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       .cs-wrap.materials-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
       .cs-wrap.pricebook-wide .cs-main>.cs-card{padding:0;overflow:hidden;display:flex;flex-direction:column}
@@ -3630,7 +3646,7 @@
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
     const headerHtml = `
-      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')}">
+      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')} ${String(activeTab === 'comms' ? 'comms-wide' : '')}">
         <div class="cs-layout no-subtabs">
           <header class="cs-heading">
             <h2 class="cs-title" data-settings-title ${String(activeSection?.term ? `data-settings-terminology-key="${escapeHtml(activeSection.term)}"` : '')}>${String(escapeHtml(sectionTitle(activeSection)))}</h2>
@@ -3638,8 +3654,8 @@
           <aside class="cs-sidebar" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_e22e1a31e49113","Settings categories") ?? "Settings categories")}">
             <div class="cs-settings-search">
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-              <input type="text" inputmode="search" role="combobox" aria-autocomplete="list" aria-expanded="false" data-settings-search placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" autocomplete="off">
-              <button class="cs-settings-search-clear" type="button" data-settings-search-clear aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_9917fb251885da","Clear settings search") ?? "Clear settings search")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+              <input type="text" inputmode="search" role="combobox" aria-autocomplete="list" aria-expanded="false" data-settings-search data-settings-autosave="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" autocomplete="off">
+              <button class="cs-settings-search-clear" type="button" data-settings-search-clear data-settings-autosave="off" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_9917fb251885da","Clear settings search") ?? "Clear settings search")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>
             <div class="cs-settings-search-results" popover="manual" role="listbox" aria-label="Settings search results" data-settings-search-results data-settings-autosave="off" hidden></div>
             <nav class="cs-tabs" role="tablist" aria-orientation="vertical">${String(availableSettingsSections.filter((section) => !section.parent).map(sectionTabHtml).join(''))}</nav>
@@ -3673,7 +3689,6 @@
     const paneContacts = $('#csPaneContacts', panel);
     const paneAutomations = $('#csPaneAutomations', panel);
     const paneEquipment = $('#csPaneEquipment', panel);
-    const paneLiveChat = $('#csPaneLiveChat', panel);
     const paneComms = $('#csPaneComms', panel);
     const paneAssistant = $('#csPaneAssistant', panel);
     const paneChannels = $('#csPaneChannels', panel);
@@ -4042,7 +4057,7 @@
       })().finally(() => { workforceUi.promise = null; });
       return workforceUi.promise;
     }
-    // SMS registration (10DLC): the Phone settings page and its workflow live in sms-registration.js, which the
+    // SMS registration (10DLC): the registration page and its workflow live in sms-registration.js, which the
     // Communications setup opens too (FM-510). Made on first use, as these functions were declared in place.
     let smsKit = null;
     const smsRegistration = () => smsKit ||= window.FirstMateSmsRegistration.create({
@@ -9741,6 +9756,7 @@
       if (settingsWrap) settingsWrap.classList.toggle('notifications-wide', which === 'notifications');
       if (which !== 'notifications') paneNotifications?.__notificationAgent?.close();
       if (settingsWrap) settingsWrap.classList.toggle('automations-wide', which === 'automations');
+      if (settingsWrap) settingsWrap.classList.toggle('comms-wide', which === 'comms');
       panel.querySelectorAll('[data-settings-section]').forEach((button) => {
         const selected = navSelected(button.dataset.settingsSection, which);
         button.classList.toggle('active', selected);
@@ -9764,7 +9780,6 @@
       if (which === 'contacts' && canContacts) renderContactsSettings();
       if (which === 'connections' && canCompany) renderConnectionsSettings();
       if (which === 'equipment' && canEquipment) renderEquipmentSettings();
-      if (which === 'live_chat' && canLiveChat) renderLiveChatSettings();
       if (which === 'comms' && canComms) renderCommsSettings();
       if (which === 'assistant' && canAssistant) renderAssistantSettings();
       if (which === 'api_access') void renderApiAccessSettings();
@@ -10483,53 +10498,34 @@
       });
     }
 
-    function renderLiveChatSettings(){
-      if (!paneLiveChat) return;
-      if (paneLiveChat.dataset.liveChatMounted === '1') {
-        window.FirstMateLiveChatSettings?.setView?.(paneLiveChat, readSettingsRoute().settingsView);
-        return;
-      }
-      if (!window.FirstMateLiveChatSettings?.mount) {
-        paneLiveChat.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_ec40fb2c1bd43b","Live chat settings failed to load.") ?? "Live chat settings failed to load.")}</div>`;
-        return;
-      }
-      paneLiveChat.dataset.liveChatMounted = '1';
-      window.FirstMateLiveChatSettings.mount(paneLiveChat, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast,
-        initialView:readSettingsRoute().settingsView,
-        onViewChange:(view) => {
-          if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'live_chat', settingsView:view, settingsEntity:'' }, { history:'push', source:'live-chat-settings-view', ownedKeys:['settingsView'] });
-        }
-      });
-    }
-
-    function renderCommsSettings(){
+    // Settings › Communications: the pages behind the gear in Communications (comms/settings.js), in this page.
+    let commsSettings = null;
+    async function renderCommsSettings(){
       if (!paneComms) return;
-      if (paneComms.dataset.commsMounted === '1') {
-        window.FirstMateCommsSettings?.setView?.(paneComms, readSettingsRoute().settingsView);
-        return;
+      const at = readSettingsRoute(), page = String(at.settingsEntity || '').replace(/^call-list:/, '');
+      if (!commsSettings) {
+        const host = document.createElement('div');
+        host.style.height = '100%';
+        paneComms.dataset.settingsAutosave = 'off';
+        paneComms.replaceChildren(host);
+        commsSettings = window.Portal.CommunicationsUI.settings().then((library) => library.mount(host, {
+          orgId:currentOrgId(), branchId:currentBranchId(), title:false, section:at.settingsView, page,
+          onView:(view, entity) => { if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'comms', settingsView:view, settingsEntity:entity }, { history:'push', source:'comms-settings-view', ownedKeys:['settingsView', 'settingsEntity'] }); }
+        }));
+        commsSettings.catch((error) => {
+          commsSettings = null;
+          console.error(error);
+          paneComms.innerHTML = `<div style="padding:24px" role="alert">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ece649be9adf9","Communications settings failed to load.") ?? "Communications settings failed to load.")}</div>`;
+        });
+      } else {
+        const shown = await commsSettings.catch(() => null);
+        if (shown && at.settingsView && (shown.section !== at.settingsView || shown.page !== page)) shown.go(at.settingsView, page, { quiet:true });
       }
-      if (!window.FirstMateCommsSettings?.mount) {
-        paneComms.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ece649be9adf9","Communications settings failed to load.") ?? "Communications settings failed to load.")}</div>`;
-        return;
-      }
-      paneComms.dataset.commsMounted = '1';
-      window.FirstMateCommsSettings.mount(paneComms, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast,
-        initialView: readSettingsRoute().settingsView,
-        onViewChange: (view) => {
-          if (!window.Portal?.navigation?.applying) {
-            writeSettingsRoute(
-              { sub:'comms', settingsView:view, settingsEntity:'' },
-              { history:'push', source:'comms-settings-view', ownedKeys:['settingsView'] }
-            );
-          }
-        }
-      });
+      // A link to the texting registration opens it once: reading the page again must not open it again.
+      if (at.workflow !== '10dlc') return;
+      writeSettingsRoute({ sub:'comms', settingsView:'texts', settingsEntity:'', workflow:'', workflow_step:'' }, { source:'sms-registration-opened' });
+      if (embeddedSettings) embeddedRoute.workflow = '';
+      (await commsSettings.catch(() => null))?.press('register');
     }
 
     // Settings › AI Agents (GP-649). The company assistant cannot be turned off: a company limits what it may do and see.
@@ -13270,9 +13266,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
     const canScheduling = canCompany && appFlag('platform', 'scheduling');
     const canCrews = canCompany && appFlag('apps', 'crew');
     const canScopeFlags = canCompany;
-    const canCallWorkflows = canCompany && appFlag('calls', 'app');
     const canStorage = canCompany && storageLimitsEnabled();
-    const canSmsSettings = appFlag('apps','comms') || canCompany && appFlag('platform', 'sms_settings');
     const canAppFlags = canCompany && window.Portal?.appFlags?.current?.()?.test_admin === true;
     const any = true; // Every authenticated user can reach harmless personal settings.
     const link = document.querySelector('.fm-link[data-tab="company_settings"]');

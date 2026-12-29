@@ -60,6 +60,13 @@ test("a bill needs no project, keeps its files, and takes a vendor by name", asy
   const { bill } = await client.request("POST", `${base}/bills`, { vendor: { name: "Office Rent" }, amount_cents: 1_000 });
   assert.deepEqual([bill.vendor, bill.project_id, bill.category], [{ id: "", name: "Office Rent" }, "", "other"]);
 
+  // Typed once: offered from then on, the one used last first, by itself or beside the directory.
+  await client.request("POST", `${base}/vendors`, { name: "Acorn Supply" });
+  await client.request("POST", `${base}/expenses`, { vendor: { name: "Shell" }, amount_cents: 4_000 });
+  assert.deepEqual((await client.request("GET", `${base}/vendors`)).vendors.map((row: any) => [row.name, !!row.id]), [["Shell", false], ["Office Rent", false], ["Acorn Supply", true]]);
+  await client.request("POST", `${base}/bills`, { vendor: { name: "acorn supply" }, amount_cents: 2_000 });
+  assert.deepEqual((await client.request("GET", `${base}/vendors?q=o`)).vendors.map((row: any) => row.name), ["Acorn Supply", "Office Rent"], "one in the directory is not offered twice");
+
   const pdf = Buffer.from("%PDF-1.4 bill");
   assert.equal(await client.refused("POST", `${base}/bills/${bill.id}/attachments`, { file_name: "x.html", content_type: "text/html", data_base64: "PGI+" }), "bill_attachment_type");
   const { file } = await client.request("POST", `${base}/bills/${bill.id}/attachments`, { file_name: "rent.pdf", content_type: "application/pdf", data_base64: pdf.toString("base64") });

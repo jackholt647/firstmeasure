@@ -13,6 +13,8 @@
 
   /* What an area shows: { key, panel, quiet }. `quiet` closes it without telling the route, which already knows. */
   const open = new WeakMap();
+  /* The form an area is about to show, while its file loads: { key, made }. One press can ask twice (the press and the route it wrote). */
+  const coming = new WeakMap();
 
   // ---- What every record has -------------------------------------------------------------------------------
 
@@ -64,6 +66,7 @@
 
   async function openRecord(ctx, id, params = {}){
     const key = `record:${id}`, area = ctx.area(), now = open.get(area);
+    coming.delete(area);
     if (now?.key === key && now.panel?.isOpen()) return now.panel;
     const name = core.queryName('record', { id }), type = core.typeOf(id);
     let record = obj(params.record).id === id ? params.record : null, part = null, extra = null, watch = null, folded = { history:true }, gone = false;
@@ -107,7 +110,7 @@
           foot.hidden = !shown.length;
           ui.patch(foot, `${more.length ? ui.iconButton({ label:t('more', 'More'), icon:'fa-ellipsis', attrs:'data-more aria-haspopup="menu"' }) : ''}<span class="fms-gap"></span>${first.slice().reverse().map((action, at) => ui.button({ label:action.label, icon:action.icon, tone:at === first.length - 1 && action.primary ? 'primary' : clean(action.tone), attrs:`data-run="${esc(action.id)}"`, collapse:at < first.length - 1 })).join('')}`);
         }
-        const run = (id_, anchor) => { const full = detail() || { record }; return part.run(id_, full, ctx, anchor); };
+        const run = (id_, anchor) => { entry.button = anchor.closest('button'); const full = detail() || { record }; return part.run(id_, full, ctx, anchor); };
         root.addEventListener('click', (event) => {
           const at = event.target;
           const fold = at.closest('[data-fold]');
@@ -131,10 +134,18 @@
     return entry.panel;
   }
 
-  async function openForm(ctx, id, params = {}){
+  function openForm(ctx, id, params = {}){
     const record = clean(params.record_id || obj(params.record).id), key = `form:${id}:${record}`, area = ctx.area(), now = open.get(area);
-    if (now?.key === key && now.panel?.isOpen()) return now.panel;
+    if (now?.key === key && now.panel?.isOpen()) return Promise.resolve(now.panel);
+    if (coming.get(area)?.key === key) return coming.get(area).made;
+    const wait = { key, made:null };
+    coming.set(area, wait);
+    wait.made = makeForm(ctx, id, params, { record, key, area, wanted:() => coming.get(area) === wait }).finally(() => { if (coming.get(area) === wait) coming.delete(area); });
+    return wait.made;
+  }
+  async function makeForm(ctx, id, params, { record, key, area, wanted }){
     const form = await core.formOf(id);
+    if (!wanted()) return null; // Something else was opened, or this was closed, before its file came.
     if (!form) { console.warn('[finance] no form', id); return null; }
     let handle = null, sending = false, done = false;
     const given = { ...params, ...(ctx.projectId ? { project_id:ctx.projectId } : {}), ...(record ? { record_id:record } : {}) };
@@ -184,6 +195,7 @@
   /** A whole screen in the panel: Needs attention, Export. Pressing its button again closes it. `key` tells two of one screen apart. */
   function openScreen(ctx, id, { key:own = id, label, icon = '', width = 480, params = {} } = {}){
     const key = `screen:${own}`, now = open.get(ctx.area());
+    coming.delete(ctx.area());
     if (now?.key === key) { now.panel.close('close'); return null; }
     if (ctx.routed && now) ctx.go({ record:'', form:'' }, { replace:true, quiet:true });
     let handle = null;
@@ -196,6 +208,7 @@
   /** Makes the panel say what the route says: a form over the record it is about, a record, or nothing. */
   function sync(ctx, { record = '', form = '', params = {} } = {}){
     const now = open.get(ctx.area()), key = form ? `form:${form}:${record}` : record ? `record:${record}` : '';
+    if (coming.has(ctx.area()) && coming.get(ctx.area()).key !== key) coming.delete(ctx.area());
     // Something the route does not name (Needs attention, Export) is closed by whoever opened it, or replaced.
     if ((now?.key || '') === key || (!key && now.key.startsWith('screen:'))) return;
     if (!key) { now.quiet = true; now.panel.close('close'); return; }
@@ -204,5 +217,7 @@
 
   /** The project a record belongs to, at its money. */
   core.openProject = (id) => window.Portal?.navigation?.navigate?.({ project:id, projectTab:'money' }, { source:'financials' });
-  core.record = { open:openRecord, openForm, openScreen, sync, markup, shown:(ctx) => open.get(ctx.area())?.key || '' };
+  /** What a record's write says is busy: its panel, and the button that was pressed there. Nothing for one done from a list. */
+  const pressed = (ctx) => { const now = open.get(ctx.area()), root = now?.key.startsWith('record:') ? now.panel?.el?.querySelector('.fmf-record') : null; return { root:root || null, button:root ? now.button : null }; };
+  core.record = { pressed, open:openRecord, openForm, openScreen, sync, markup, shown:(ctx) => open.get(ctx.area())?.key || '' };
 })();

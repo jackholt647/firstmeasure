@@ -11,7 +11,7 @@
   const S = window.FirstMateScreens;
   if (!S) return;
   const { clean, obj, arr, num, esc, ui, perm, feature } = S;
-  const REV = '20261229-gp750d';
+  const REV = '20261229-gp750f';
   const SRC = String(document.currentScript?.src || '');
   const api = () => window.FinancialsAPI;
 
@@ -236,6 +236,20 @@
   });
 
   async function showRecord(ctx, id, params){ await core.load('record.js'); return window.FirstMateFinance.record.open(ctx, id, params); }
+  /*
+   * What went wrong with the whole of a form, over its button, where it is seen whatever the form is scrolled to.
+   * Answers false when that form shows no button (the caller says it in the form instead). '' takes it away.
+   */
+  function sayInForm(host, text = ''){
+    const foot = host.closest('.fmf-form')?.querySelector('[data-foot]');
+    if (!foot) return false;
+    let line = foot.querySelector('[data-problem]');
+    if (foot.hidden) { line?.remove(); return false; }
+    if (!text) { line?.remove(); return true; }
+    if (!line) { line = document.createElement('div'); line.className = 'fmi-problem'; line.dataset.problem = ''; line.setAttribute('role', 'alert'); foot.prepend(line); }
+    line.textContent = text;
+    return true;
+  }
   async function showForm(ctx, id, params){ await core.load('record.js'); return window.FirstMateFinance.record.openForm(ctx, id, params); }
 
   /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
@@ -244,7 +258,7 @@
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
     ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, changed, create:undefined
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, changed, create:undefined
   });
   window.FirstMateFinance = core;
 })();
