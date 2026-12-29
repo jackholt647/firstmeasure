@@ -7,7 +7,7 @@ import { moneyIn, openMoneyIn } from './finance-in.mjs';
 import { around, serve } from './finance-settings.mjs';
 
 export const LOAN = 'financing:financing_maple', OAK = 'financing:financing_oak', ELM = 'financing:financing_elm';
-export const ON = { 'financing.offers':true, 'financing.portal':true, 'financing.documents':true, 'financing.email':false };
+export const ON = { 'financing.offers':true, 'financing.portal':true, 'financing.documents':true, 'financing.email':false, 'platform.documents':true, 'platform.customer_portal':true };
 const CAN = { opened:['funded', 'close'], submitted:['funded', 'close'], check:['funded', 'close'], void:['reopen'], paid:[] };
 const NEXT = { [LOAN]:'invoice:inv_1042', [OAK]:'invoice:inv_1050' }, OWED = { [LOAN]:2434000, [OAK]:1140000, [ELM]:636000 };
 /** What a loan is in each state, as financials/financing.ts and detail.ts say it. */

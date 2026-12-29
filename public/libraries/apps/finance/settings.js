@@ -25,6 +25,8 @@
       fees:obj(obj(arr(obj(plans).processing_plans).find((plan) => clean(plan.id) === clean(forward.processing_plan_id))?.raw).fees) };
   });
   const PLACES = ['portal', 'documents', 'email'];
+  /** A place needs its own app (platform/capability_defs.ts `requires`): without it the switch would not stay on, so it is not drawn. */
+  const placeable = (place) => core.turnedOn(place === 'portal' ? 'platform.customer_portal' : 'platform.documents');
   core.defineResource('set_financing', async ({ orgId }) => { const { effective_by_key:on } = obj(await window.PlatformAPI.capabilities.load(orgId)); return Object.fromEntries(PLACES.map((place) => [place, obj(on)[`financing.${place}`] === true])); });
   async function quickbooks(orgId, path = '', method = 'GET'){
     const token = document.cookie.match(/(?:^|;\s*)[A-Za-z0-9_-]+_csrf=([^;]*)/)?.[1] || '';
@@ -194,8 +196,8 @@
           ${control('cash', 'opening_balance_on', now.opening_balance_on, { label:t('balance_as_of', 'On'), type:'date', kind:'date' })}
           ${control('cash', 'clearing_hours', num(now.clearing_hours) / 24, { label:t('clears_after', 'Payments clear after'), after:t('days', 'days'), kind:'clearing', attrs:decimal })}</div>`;
       } },
-      financing:{ title:() => t('customer_financing', 'Customer financing'), tooltip:() => t('customer_financing_tip', 'Where customers see how to pay over time'), source:'financing', shown:() => core.turnedOn('financing.offers') && ctx.can('settings.financing'), html(now){
-        const one = (key, label) => toggle(label, value('financing', key, now[key]), `data-set="financing.${key}" data-kind="switch"`);
+      financing:{ title:() => t('customer_financing', 'Customer financing'), tooltip:() => t('customer_financing_tip', 'Where customers see how to pay over time'), source:'financing', shown:() => core.turnedOn('financing.offers') && PLACES.some(placeable) && ctx.can('settings.financing'), html(now){
+        const one = (key, label) => placeable(key) ? toggle(label, value('financing', key, now[key]), `data-set="financing.${key}" data-kind="switch"`) : '';
         return `${one('portal', t('financing_portal', 'Customer portal'))}${one('documents', t('financing_documents', 'Documents'))}${one('email', t('financing_email', 'Emails with a document'))}`;
       } },
       quickbooks:{ title:() => t('quickbooks', 'QuickBooks'), source:'quickbooks', shown:() => feature('integrations.quickbooks'), html(now){

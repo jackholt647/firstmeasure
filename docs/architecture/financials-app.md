@@ -118,11 +118,12 @@ funded loan means "ask for the money now". A company with no loan sees nothing a
 - **The list** is a `collection_view` entry with `used: financing` (`finance.in`), and the dashboard kind
   `finance_financing` is the same list, offered while `financing.offers` is on.
 - **Settings › Customer financing** has the three placements' switches, saved with `financing.settings.save`, drawn only
-  while `financing.offers` is on.
+  while `financing.offers` is on. A placement whose app is off (the customer portal, documents) has no switch.
 - To try it on development: the dev console's Financing section ([dev console](dev-console.md)).
 
-Run `tests/financials-attention.test.ts`, `tests/financials-records.test.ts` and `tests/finance-financing-browser.test.mjs`
-in `public/v1` for changes here. `node public/v1/tests/helpers/finance-loans.mjs <screen> <width>` draws one screen.
+Run `tests/financials-attention.test.ts`, `tests/financials-records.test.ts`, `tests/financials-financing-flow.test.ts` (the
+whole way from opened to paid, on the real routes) and `tests/finance-financing-browser.test.mjs` in `public/v1` for changes
+here. `node public/v1/tests/helpers/finance-loans.mjs <screen> <width>` draws one screen.
 
 ## Browser files: `public/libraries/apps/finance/`
 

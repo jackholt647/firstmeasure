@@ -93,7 +93,7 @@
         { id:'quickbooks', label:'', hideEmpty:true, min:44, width:'44px', cls:'fmf-c-mark', value:(record) => clean(obj(record.quickbooks).state), render:(record) => quickbooksMark(record) },
         { id:'open', label:t('col_open', 'Open'), type:'money', sortable:true, hideEmpty:true, main:owing, value:(record) => num(record.open_cents), render:(record, { card }) => `${num(record.open_cents) ? esc(money(record.open_cents, record.currency)) : ''}${card ? cardState(record) : ''}`, ...(one && totals.open_cents ? { total:() => esc(money(totals.open_cents, currency)) } : {}) },
         { id:'amount', label:t('col_amount', 'Amount'), type:'money', sortable:true, main:!owing, value:(record) => num(record.amount_cents), render:(record, { card }) => `${esc(shown(record, record.amount_cents))}${card ? cardState(record) : ''}`, ...(one && !both && totals.amount_cents ? { total:() => esc(money(totals.amount_cents, currency)) } : {}) },
-        { id:'act', label:'', min:128, width:'128px', cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](record), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
+        { id:'act', label:'', min:140, width:'140px', cls:'fmf-c-act', priority:3, align:'end', hideEmpty:true, value:quickOf, render:(record) => { const id = quickOf(record); return id ? ui.button({ label:QUICK_WORDS[id][1](record), tone:'quiet', attrs:`data-row-act="${id}"` }) : ''; } }
       ];
     }
     const quickOf = (record) => QUICK.find((id) => ctx.canDo(id, record)) || '';

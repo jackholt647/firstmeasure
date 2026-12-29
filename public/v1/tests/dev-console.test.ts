@@ -152,7 +152,7 @@ test('the dev console answers the development tools audience with its sections a
   const platform=await import('../platform/storage.js'),{financingOffers}=await import('../financing/service.js'),{openFinancing}=await import('../financing/records.js');
   await platform.upsertDocument(ctx.orgId,'projects',{id:'fin_dev',data:{title:'Loan project'}});
   const {saveLibraryEntry}=await import('../platform/capability-library.js'),{TEST_LIBRARY_AUTHOR}=await import('./helpers/config-library.js');
-  await saveLibraryEntry('financing_offer','lender_personal',{active:true,order:10,provider:'Lender Co',product:'Personal loan',headline:'A loan.',body:'',facts:[],cta:'Continue',tracking_url:'https://lender.example.test/c/1/2/3',tracking_params:{subId1:'org',subId2:'placement',subId3:'project'},disclosure:'Not a lender.',placement_disclosure:'Not a lender.'},TEST_LIBRARY_AUTHOR);
+  await saveLibraryEntry('financing_offer','lender_personal',{active:true,order:10,provider:'Lender Co',product:'Personal loan',headline:'A loan.',body:'',facts:[],cta:'Continue',tracking_url:'https://lender.example.test/c/1/2/3',tracking_params:{subId2:'placement'},disclosure:'Not a lender.',placement_disclosure:'Not a lender.'},TEST_LIBRARY_AUTHOR);
   const offer=financingOffers()[0]!;
   let loans=(await financing('fin_dev')).json();
   assert.deepEqual(loans.offers.map((o:any)=>o.id),financingOffers().map(o=>o.id));

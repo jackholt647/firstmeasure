@@ -144,6 +144,12 @@ run('settings: where customers see it, each switch saved by itself', { app:'proj
   await section.getByText('You cannot change this.').waitFor();
 });
 
+run('settings: a place whose app the company does not have has no switch', { app:'project', settings:true, flags:{ 'platform.documents':false } }, async (page) => {
+  await page.evaluate(() => handle.openSettings({ section:'financing' }));
+  await page.locator('[data-set="financing.portal"]').waitFor({ state:'attached' });
+  assert.equal(await page.locator('[data-set^="financing."]').count(), 1);
+});
+
 run('a dashboard tile is the list alone, offered only where financing is on, and empty is empty', { used:false, adjust:unused, icons:true, size:{ width:560, height:640 } }, async (page) => {
   await page.evaluate(() => { window.handle.destroy(); document.querySelector('main').innerHTML = '<div id="tile" style="height:300px;display:flex;flex-direction:column;min-height:0;overflow:hidden"></div>'; });
   for (const script of ['platform-dashboard/dashboard.js', 'apps/finance/dashboard.js']) await page.addScriptTag({ url:`https://finance.test/libraries/${script}` });
