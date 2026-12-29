@@ -21,6 +21,7 @@ import { readAppleKeyStore } from "./apple.js";
 import { anthropicKey, autoDraftReady, loadPipeline, noteUsage, pipelineFolder } from "./auto_draft.js";
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
 import { conflict, FirstMeasureError } from "./errors.js";
+import { ensureProjectGoogle3dCapture } from "./google3d.js";
 import { acquireFirstMeasureLock } from "./locks.js";
 import { dropKeptFiles, fetchFailed, forgetData, inTurn, keptFor, openCopy, startingData, type Gather, type Needs, type Start } from "./model_test_data.js";
 import { quadImage } from "./quad.js";
@@ -259,15 +260,24 @@ const reader = (projectId: string) => async (name: string) => { if (isAnswerFile
 
 /**
  * The quad view, for attempts that ask for it: the pictures GET /projects/:id/quad shows, from the same renderer. The pipeline cannot open that address
- * itself, which needs somebody signed in. Kept in memory for a few minutes, because attempts on one property come in batches; never stored.
+ * itself, which needs somebody signed in. A property whose 3D view nobody opened yet has no capture to draw from: then it is made here, once, the way the
+ * editor makes it, on the property's middle and wide enough for every pin. Kept in memory for a few minutes, because attempts on one property come in batches; never stored.
  * Resolves { images } or, when there are none, { missing: why }: that never stops a drawing.
  */
 const quads = new Map<string, Promise<Json>>(), QUAD_SIDES = ["north", "south", "east", "west"], QUADS_KEPT = 6, QUAD_KEPT_MS = 10 * 60_000;
-export function quadFor(projectId: string, { image = quadImage as (id: string, side: string) => Promise<Uint8Array>, waitMs = 2000, fresh = false } = {}): Promise<Json> {
+export async function captureFor(projectId: string, capture: (input: Parameters<typeof ensureProjectGoogle3dCapture>[0]) => Promise<unknown> = ensureProjectGoogle3dCapture) {
+  const m = record(await readManifest(projectId)), lat = Number(m.lat), lon = Number(m.lng); if (m.lat == null || m.lng == null || !Number.isFinite(lat) || !Number.isFinite(lon)) throw bad("This property has no position.");
+  const reach = list(m.pins).map(record).map((p) => Math.hypot((Number(p.lat) - lat) * 110950, (Number(p.lng) - lon) * 111320 * Math.cos(lat * Math.PI / 180)) + 45).filter(Number.isFinite);
+  await capture({ projectId, address: text(m.address), lat, lon, radiusMeters: Math.max(Number(m.radius_meters) || 0, ...reach) || null });
+}
+export function quadFor(projectId: string, { image = quadImage as (id: string, side: string) => Promise<Uint8Array>, capture = captureFor as (id: string) => Promise<unknown>, waitMs = 2000, fresh = false } = {}): Promise<Json> {
   if (fresh) quads.delete(projectId); const known = quads.get(projectId); if (known) return known;
   const make = async (): Promise<Json> => {
-    for (let busy = 0, failed = 0; ;) try { return { images: Object.fromEntries(await Promise.all(QUAD_SIDES.map(async (side) => [side, await image(projectId, side)]))) }; } catch (error) {
-      const { code, statusCode } = error as FirstMeasureError; if (statusCode === 404) return { missing: code === "google_3d_manifest_not_found" ? "no Google 3D capture yet: open its 3D view in the editor once" : "its Google 3D capture shows nothing at the centre" };
+    for (let busy = 0, failed = 0, captured = false; ;) try { return { images: Object.fromEntries(await Promise.all(QUAD_SIDES.map(async (side) => [side, await image(projectId, side)]))) }; } catch (error) {
+      const { code, statusCode } = error as FirstMeasureError; if (code === "google_3d_manifest_not_found" && !captured) {
+        captured = true; try { await capture(projectId); continue; } catch (e) { const why = (e as FirstMeasureError).code; console.warn("model tests: no Google 3D capture", projectId, why); return { missing: why === "google_3d_tiles_not_found" ? "Google has no 3D pictures of this place" : why === "missing_google_api_key" ? "this server has no key for Google's 3D pictures" : "Google's 3D pictures could not be fetched, try again" }; }
+      }
+      if (statusCode === 404) return { missing: "its Google 3D capture shows nothing at the centre" };
       if (code === "quad_busy" ? ++busy > 60 : ++failed > 1) return { missing: "the server could not draw it" }; await new Promise((go) => setTimeout(go, waitMs)); // it draws two properties at a time, for people too
     }
   };
