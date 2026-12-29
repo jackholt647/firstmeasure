@@ -90,6 +90,26 @@ test("the demo time clock plan: six weeks of one group, every review state, pay 
   assert.ok(planDemoTimesheets({ now: NOW, zone: ZONE, plans, people, exists: () => false }).shifts.every((s) => !s.projectKey));
 });
 
+test("a launch at any time of the year plans whole shifts, for one group or several, and today's in the evening", async () => {
+  const { planDemoHistory } = await import("../development/demo-history/plan.js");
+  const { planDemoTimesheets } = await import("../development/demo-history/timesheets.js");
+  const one = PEOPLE.map((userId) => ({ userId, crew: 0 }));
+  const several = [...one, ...CREWS[1]!.memberIds.map((userId) => ({ userId, crew: 1 })), { userId: "u_frank", crew: null }];
+  // Mid December the rained-out week is Thanksgiving's, and its short day has no lunch to forget a clock-out after.
+  const plans = planDemoHistory({ now: 1797310052883, addresses });
+  for (const now of [1797310052883, ...Array.from({ length: 27 }, (_, i) => Date.parse("2026-01-06T14:00:00Z") + i * 14 * DAY)]) {
+    for (const people of [one, several]) {
+      const { shifts } = planDemoTimesheets({ now, zone: ZONE, plans, people, payDates: [] });
+      for (const s of shifts) assert.ok(s.punches[0]!.action === "clock_in" && s.punches.every((p) => p.action && Number.isFinite(p.at)), `${new Date(now).toISOString()} ${s.key}`);
+      for (const member of people) assert.ok(shifts.some((s) => s.userId === member.userId), `${member.userId} has hours`);
+    }
+  }
+  const evening = Date.parse("2026-12-29T00:30:00Z");
+  const { shifts } = planDemoTimesheets({ now: evening, zone: ZONE, plans, people: several, payDates: [] });
+  const today = shifts.filter((s) => s.date === "2026-12-28");
+  assert.ok(today.length >= 5 && today.every((s) => s.review === "pending" && s.punches.at(-1)!.at < evening), "Monday evening: today's hours are in, waiting for approval");
+});
+
 test("the demo time clock is written through the clock, review and pay run writers at its own times, and safe to run again", { timeout: 600_000 }, async () => {
   const core = await import("../platform/storage.js");
   const { saveCapabilityValues } = await import("../platform/capabilities.js");

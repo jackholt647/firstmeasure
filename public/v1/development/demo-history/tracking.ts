@@ -134,13 +134,15 @@ export type TrackingWriteInput = {
   plans: ProjectPlan[];
   company: { crews: { memberIds: string[] }[]; serviceTech?: string };
   projectId: (key: string) => string;
+  /** As in `writeDemoTimesheets`. */
+  people?: TimesheetPerson[];
   step: <T>(name: string, run: () => Promise<T>) => Promise<T | undefined>;
 };
 
 /** Stores the planned fixes and each phone's permission report for the shifts in the time clock. */
 export async function writeDemoTracking(input: TrackingWriteInput) {
   const { org, now, step } = input;
-  const people = timesheetPeople(input.company);
+  const people = input.people?.length ? input.people : timesheetPeople(input.company);
   if (!people.length) return { shifts: 0, points: 0 };
   const clock = await import('../../workforce/crew_storage.js');
   const { insertPoints, recordStatus } = await import('../../assignee-tracking/store.js');
