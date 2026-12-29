@@ -13,14 +13,15 @@ test("model tests run blind attempts beside the project", async (t) => {
   await writeFile(path.join(editor, ".auto_draft", "index.mjs.php"), `<?php exit; ?>
     // One paid question per attempt, asked the way the real pipeline does: leave it, end, and start again once it is answered.
     export async function askClaude(ask, { apiKey, signal, ready, onState }) {
-      const g = globalThis.fakeClaude ??= { asked: 0, now: 0, most: 0, hold: null }; if (apiKey !== "test-key") throw new Error("no key"); ready(); onState("claude"); g.asked++; g.now++; g.most = Math.max(g.most, g.now);
-      try { if (g.hold) await Promise.race([g.hold, new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason)))]); ready(); return { message: "paid answer", ms: 1234 }; } finally { g.now--; }
+      const g = globalThis.fakeClaude ??= { asked: 0, now: 0, most: 0, hold: null }; if (await apiKey() !== "test-key") throw new Error("no key"); ready(); onState("claude"); g.asked++; g.now++; g.most = Math.max(g.most, g.now);
+      try { if (g.refuse) onState("busy", { cause: "credit", said: "The Anthropic account is out of credits", since: "2026-01-01T00:00:00.000Z", next_at: "2026-01-01T00:15:00.000Z", tries: 3 }); if (g.hold) await Promise.race([g.hold, new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason)))]); ready(); return { message: "paid answer", ms: 1234 }; } finally { g.now--; }
     }
     export async function stepTest(record, save, deps, { limitMs, signal }) {
       if (deps.data.apiKey || !(limitMs > 0) || !signal) throw new Error("the attempt's own process needs no key, and a limit");
       const g = globalThis.fakeBench ??= { now: 0, most: 0, order: [] }; g.now++; g.most = Math.max(g.most, g.now); g.order.push(record.n ?? "ask"); try { await new Promise((r) => setTimeout(r, 5)); return await step(record, save, deps); } finally { g.now--; }
     }
     async function step(record, save, deps) {
+      if (globalThis.breakModelTest) throw globalThis.breakModelTest(record);
       const follow = deps.data.follows ? await deps.functions.follow() : null; deps = { ...deps, data: { ...deps.data, follow } }; const paid = record.kind === "ask" || await deps.functions.recall("k-0"); if (!paid) return { ask: { key: "k-0", at: 0, file: deps.data.folder + "/q.json" } };
       if (record.sketch || record.quality || deps.functions.readMetadata) throw new Error("not blind");
       await save({ turns: [{ model: record.choice.model, cost: .05, usage: { input_tokens: 10, output_tokens: 5 } }], cost_usd: .05 + (deps.data.start?.cost_usd || 0), listing: Boolean(deps.data.start?.files.companion) });
@@ -107,6 +108,26 @@ test("model tests run blind attempts beside the project", async (t) => {
       delete g.holdModelTest; const running = new Set<string>(); await tests.tickModelTests(running, tests.workbench(3)); await settle(running); r = await read(key); assert.equal(r.status, "done"); assert.equal(r.recalled, "paid answer");
       held.at(-1)!(); await new Promise((d) => setTimeout(d, 300)); assert.equal((await read(key)).status, "done"); assert.equal(g.fakeClaude.asked, 1); // six restarts, one paid answer; a copy that was still winding down leaves it finished
       assert.equal((await internal.listInternalDocuments("model_test_answers")).length, 0); assert.equal((await internal.listInternalDocuments("model_test_open")).length, 0); await deleteRuns([key]);
+    });
+    await t.test("why it waits is stored and survives a restart, and nothing that waits for Claude counts as a crash", async () => {
+      const [run] = await tests.addRuns(id, [pick("good")], 1), key = run!.id as string; g.fakeClaude = { asked: 0, now: 0, most: 0, refuse: true, hold: new Promise(() => {}) }; const first = new Set<string>(); await tests.tickModelTests(first, tests.workbench(2));
+      let r: Json = {}; for (let i = 0; i < 400 && r.doing !== "busy"; i++) { await new Promise((d) => setTimeout(d, 10)); r = await read(key); } assert.equal(r.wait.cause, "credit"); await tests.parkModelTests(first); r = await read(key); assert.equal(r.status, "waiting"); assert.equal(r.wait.since, "2026-01-01T00:00:00.000Z");
+      for (let i = 0; i < 5; i++) { await internal.saveInternalDocument("model_test_runs", key, { data: { status: "running", doing: "busy", worker: "dead", beat_at: null } }); g.fakeClaude.now = 0; const running = new Set<string>(); await tests.tickModelTests(running, tests.workbench(2)); for (let n = 0; n < 400 && !g.fakeClaude.now; n++) await new Promise((d) => setTimeout(d, 10)); r = await read(key); assert.deepEqual([r.crashes, r.silent], [0, i + 1]); await tests.parkModelTests(running); }
+      g.fakeClaude = { asked: 0, now: 0, most: 0, hold: null }; const last = new Set<string>(); await tests.tickModelTests(last, tests.workbench(2)); await settle(last); r = await read(key); assert.equal(r.status, "done"); assert.equal(r.wait, null); assert.deepEqual([r.silent, r.crashes], [0, 0]); await deleteRuns([key]);
+    });
+    await t.test("this server's own trouble is waited out, a process that keeps dying ends it, and one that dropped out of the line is found", async () => {
+      const [a, b, c] = (await tests.addRuns(id, [pick("good")], 3)).map((r) => String(r.id)) as [string, string, string], bench = tests.workbench(2), running = new Set<string>(); await internal.deleteInternalDocument("model_test_open", c);
+      g.breakModelTest = (r: Json) => r.id === a ? Object.assign(new Error("too many clients"), { code: "53300" }) : Object.assign(new Error("the draft stopped unexpectedly"), { crashed: true }); await tests.tickModelTests(running, bench); await settle(running);
+      let r = await read(a); assert.equal(r.status, "waiting"); assert.equal(r.wait.cause, "server_here"); assert.deepEqual([r.hiccups, r.crashes], [1, 0]); assert.equal((await read(b)).crashes, 1); await tests.tickModelTests(running, bench); assert.equal(running.size, 0); // not before its time
+      const now = async () => { for (const k of [a, b]) if ((await internal.readInternalDocument("model_test_open", k))) await internal.saveInternalDocument("model_test_open", k, { data: { next_at: "" } }); await tests.tickModelTests(running, bench); await settle(running); }; await now(); await now();
+      assert.equal((await read(b)).status, "failed"); assert.match((await read(b)).reason, /broke off 3 times/); assert.equal((await read(a)).status, "waiting"); delete g.breakModelTest; await now(); assert.equal((await read(a)).status, "done");
+      assert.equal(await tests.sweepModelTests(running), 0); await internal.saveInternalDocument("model_test_runs", c, { data: { updated_at: new Date(Date.now() - 120_000).toISOString() } }); assert.equal(await tests.sweepModelTests(running), 1); await now(); assert.equal((await read(c)).status, "done"); await deleteRuns([a, b, c]);
+    });
+    await t.test("missing buildings are finished under the same number, and a try that fails leaves it as it was", async () => {
+      const [run] = await tests.addRuns(id, [pick("good")], 1), key = String(run!.id), running = new Set<string>(), bench = tests.workbench(2); await tests.tickModelTests(running, bench); await settle(running); await assert.rejects(tests.finishRun(key), /no missing buildings/);
+      const buildings = { list: [{ n: 1, pins: [1], drawn: true }, { n: 2, pins: [2], drawn: false }] }, before = { status: "done", quality: { facets: 9 }, notes: ["not drawn: building 2 (credit)"], buildings }; await internal.saveInternalDocument("model_test_runs", key, { data: before });
+      const made = await tests.finishRun(key); assert.equal(made.status, "waiting"); assert.equal((made as Json).finishing, true); assert.equal((made as Json).finish, undefined); await assert.rejects(tests.finishRun(key), /no missing buildings/); const copy = (await internal.readInternalDocument("model_test_inputs", (await read(key)).finish.copy))!.data as Json; assert.deepEqual(copy.before.drawn, [1]);
+      g.breakModelTest = () => new Error("Claude answered 400: no"); await tests.tickModelTests(running, bench); await settle(running); delete g.breakModelTest; const r = await read(key); assert.equal(r.status, "done"); assert.match(r.reason, /missing buildings could not be drawn: .*400/); assert.deepEqual([r.quality.facets, r.finish, r.n], [9, null, run!.n]); await deleteRuns([key]);
     });
     await t.test("a failed attempt can be tried again under its own number, others cannot", async () => {
       const [run] = await tests.addRuns(id, [pick("good")], 1), key = run!.id as string, gone = { data: { status: "running", beat_at: new Date(Date.now() - 200_000).toISOString() } }, idle = new Set<string>();

@@ -478,4 +478,20 @@ test("the inventory leaves out what the organization does not run, falls back to
   const shown = await automationsTools[0]!.execute(run, { group: "pipeline:kitchen_remodel", include_inactive: true }, "k2") as any;
   assert.equal(hidden.entries.length, 0);
   assert.equal(shown.entries.length, kitchenBefore.length);
+
+  // Published (GP-770), so an agent may find and show the inventory's widgets; only for who may open the inventory.
+  const { backgroundAuthContext } = await import("../platform/auth.js");
+  const { userPublicationContext } = await import("../platform/publication/context.js");
+  const { initializePublication } = await import("../platform/publication/bootstrap.js");
+  const { readPublishedData } = await import("../platform/publication/providers.js");
+  const { listWidgets } = await import("../platform/widgets/catalog.js");
+  initializePublication();
+  const auth = await backgroundAuthContext(orgId, userId);
+  const source = { provider: "automations", export: "inventory", target: { scope: "organization" as const, organizationId: orgId } };
+  const published = await readPublishedData(userPublicationContext(auth, { executionKind: "agent", mode: "evaluate" }), source) as any;
+  assert.deepEqual(published.value.map((entry: any) => entry.ref), (await owner.request("GET", base)).entries.map((entry: any) => entry.ref));
+  assert.ok((await listWidgets(userPublicationContext(auth, { executionKind: "agent", mode: "evaluate" }))).some((widget) => widget.id === "automations.inventory"));
+  const field = userPublicationContext({ ...auth, role: "member", permissions: { view_projects: true } } as any, { executionKind: "agent", mode: "evaluate" });
+  const refused = await readPublishedData(field, source) as any;
+  assert.equal(refused.code, "publication_permission_denied", JSON.stringify(refused).slice(0, 200));
 });

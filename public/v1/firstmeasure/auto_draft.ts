@@ -8,6 +8,7 @@
  */
 import { createHash, createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,6 +20,7 @@ import { deleteInternalDocument, listInternalDocuments, readInternalDocument, re
 import { createAuthSession, deleteAuthSession } from "../platform/storage.js";
 import { readAppleKeyStore } from "./apple.js";
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
+import { alive, claudeWaits, endLife, isPassing, lent, lifeOf, placesFor, rememberWaits, surely, workbench, type Ask, type Bench, type Wait } from "./drafting.js";
 import { conflict } from "./errors.js";
 import { acquireFirstMeasureLock } from "./locks.js";
 import { releaseAssignment, releaseReservation, reserveProject } from "./queue.js";
@@ -27,10 +29,12 @@ import { patchManifest, readAppMetadata, readArtifact, readManifest, saveAppMeta
 type Json = Record<string, unknown>;
 const COLLECTION = "auto_drafts";
 const OPEN = "auto_draft_open"; // one small document per unfinished order, so the worker never reads the whole history
-const STATE = "auto_draft_state";
+const STATE = "auto_draft_state", ANSWERS = "auto_draft_answers";
 const POLL_MS = 5_000;
 const MAX_ATTEMPTS = 3; // a retry reuses the paid drawing, so it only costs time
 const RETRY_MS = 60_000;
+/** When a person gets the order instead: after Claude has refused for this long, after this much work of its own, or after this long in all without a drawing. */
+const PATIENCE_MS = Math.max(1, Number(process.env.FIRSTMEASURE_AUTO_DRAFT_PATIENCE_MIN) || 7) * 60_000, LIMIT_MS = 13 * 60_000, ORDER_MS = 45 * 60_000, STUCK_MS = 6 * 3_600_000, SWEEP_MS = 5 * 60_000;
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DRAFTER = {
   email: String(process.env.FIRSTMEASURE_AUTO_DRAFT_EMAIL || "drafting-desk@internal.invalid").trim().toLowerCase(),
@@ -43,9 +47,9 @@ const now = () => new Date().toISOString();
 
 export const wantsAutoDraft = (order: unknown) => record(order).auto_draft === true;
 
-/** The key saved on the provider keys page first (integrations/provider-app-keys.ts), then this server's own settings. */
+/** Throws when the database cannot be asked just now: that is not the same as having no key. The key saved on the provider keys page first (integrations/provider-app-keys.ts), then this server's own settings. */
 export async function anthropicKey() {
-  const saved = text(record(record((await readInternalDocument("server_config", "firstmeasure_auto_draft_api_key").catch(() => null))?.data)).value);
+  const saved = text(record(record((await readInternalDocument("server_config", "firstmeasure_auto_draft_api_key"))?.data)).value);
   if (saved) return saved;
   const direct = text(process.env.FIRSTMEASURE_AUTO_DRAFT_API_KEY || process.env.ANTHROPIC_API_KEY);
   if (direct) return direct;
@@ -81,21 +85,24 @@ export const autoDraftReady = async () => process.env.FIRSTMEASURE_AUTO_DRAFT !=
 
 async function readRecord(projectId: string) { return record((await readInternalDocument(COLLECTION, projectId))?.data); }
 async function patchRecord(projectId: string, patch: Json) {
-  await saveInternalDocument(COLLECTION, projectId, { data: { ...patch, updated_at: now() } });
-  if (patch.finished_at) await deleteInternalDocument(OPEN, projectId);
+  await saveInternalDocument(COLLECTION, projectId, { data: { ...patch, ...(patch.finished_at ? { doing: null, wait: null, handing: null } : {}), updated_at: now() } });
+  if (!patch.finished_at) return; const { answers } = await readRecord(projectId); await deleteInternalDocument(OPEN, projectId);
+  if (Array.isArray(answers) && answers.length) { for (const a of answers) await deleteInternalDocument(ANSWERS, answerKey(projectId, text(record(a).key))).catch(() => null); await saveInternalDocument(COLLECTION, projectId, { data: { answers: [] } }); }
 }
 
 /** Called once when a flagged order is created: keeps it out of the drafting queue and lines it up here. Never fails an order. */
 export async function requestAutoDraft(projectId: string) {
   try {
-    await reserveProject(projectId, { reserved_for: DRAFTER });
+    // In line first: cut off at any point, the order is found again, and never stays reserved for an account that does not know of it.
     const manifest = await readManifest(projectId);
-    await patchRecord(projectId, { project_id: projectId, address: manifest.address, organization_id: text(record(manifest.organization_ref).id), status: "waiting", attempts: 0, requested_at: now(), turns: [], cost_usd: 0 });
+    await patchRecord(projectId, { lined_up: false, project_id: projectId, address: manifest.address, organization_id: text(record(manifest.organization_ref).id), status: "waiting", attempts: 0, requested_at: now(), turns: [], cost_usd: 0 });
     await saveInternalDocument(OPEN, projectId, { data: { project_id: projectId, requested_at: now() } });
+    await reserveProject(projectId, { reserved_for: DRAFTER }); await patchRecord(projectId, { lined_up: true });
     return true;
   } catch (error) {
     console.warn(JSON.stringify({ event: "auto_draft_request_failed", project_id: projectId, message: String((error as Error)?.message || error).slice(0, 200) }));
     await releaseReservation(projectId, {}).catch(() => null);
+    await patchRecord(projectId, { status: "handed_over", reason: "it could not be lined up", finished_at: now() }).catch(() => null);
     return false;
   }
 }
@@ -108,7 +115,7 @@ export async function sendAutoDraftAgain(projectId: string) {
   if (!["requeue", "queued", "ready"].includes(text(manifest.status)) || text(record(workflow.assigned_to).email) || text(record(workflow.reserved_to).email)) throw conflict("auto_draft_taken", "Someone already has this order.");
   await reserveProject(projectId, { reserved_for: DRAFTER });
   await patchManifest(projectId, { status: "ready" });
-  await patchRecord(projectId, { status: "waiting", attempts: 0, reason: null, retry_at: null, finished_at: null });
+  await patchRecord(projectId, { status: "waiting", attempts: 0, reason: null, retry_at: null, finished_at: null, begun_at: null, started_at: null, wait: null, doing: null, cut_off: false, handing: null });
   await saveInternalDocument(OPEN, projectId, { data: { project_id: projectId, requested_at: now() } });
 }
 
@@ -151,53 +158,89 @@ async function claim(projectId: string) {
   return readManifest(projectId);
 }
 
-/** Gives the order to the people in the drafting queue. The draft's geometry stays out of it: they start clean. */
+/** Gives the order to the people in the drafting queue. The draft's geometry stays out of it: they start clean. Cut short, it is done again from the start. */
 async function handToPeople(projectId: string, reason: string, status = "handed_over") {
-  await releaseReservation(projectId, {}).catch(() => null);
-  const manifest = await readManifest(projectId).catch(() => null);
-  if (manifest && text(record(record(manifest.workflow).assigned_to).email).toLowerCase() === DRAFTER.email && text(manifest.status) === "in_progress") {
-    const metadata = record(await readAppMetadata(projectId).catch(() => null)); if (metadata.geometry) { delete metadata.geometry; await saveAppMetadata(projectId, metadata).catch(() => null); }
-    await releaseAssignment(projectId, {}).catch(() => null);
-  }
-  await patchRecord(projectId, { status, reason: reason.slice(0, 400), finished_at: now() });
+  await surely(() => patchRecord(projectId, { handing: reason.slice(0, 400) }));
+  await surely(async () => {
+    const here = (error: unknown) => { if (isPassing(error)) throw error; return null; }, held = (m: Json | null) => text(record(record(m?.workflow).assigned_to).email).toLowerCase() === DRAFTER.email && text(m?.status) === "in_progress"; // here: only what cannot pass may be skipped
+    await releaseReservation(projectId, {}).catch(here); const manifest = await readManifest(projectId).catch(here) as Json | null; if (!held(manifest)) return;
+    const metadata = record(await readAppMetadata(projectId).catch(here)); if (metadata.geometry) { delete metadata.geometry; await saveAppMetadata(projectId, metadata).catch(here); }
+    await releaseAssignment(projectId, {}).catch(here); if (held(await readManifest(projectId) as Json)) throw new Error("the order is still with the drafting account");
+  });
+  await surely(() => patchRecord(projectId, { status, reason: reason.slice(0, 400), finished_at: now() }));
 }
 
-async function draftOne(projectId: string) {
-  const file = unpackPipeline(pipelineFolder()), pipeline = await import(/* @vite-ignore */ pathToFileURL(file).href) as { runAutoDraft: (r: Json, save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown>; notSuitable: (m: Json) => string };
+/** Paid answers of an unfinished order, given back when it goes on from the top. */
+const answerKey = (projectId: string, key: string) => `${projectId}-${key.replace(/[^\w-]/g, "")}`;
+type Saved = { message: string; ms: number };
+type Pipeline = {
+  stepOrder?: (r: Json, save: (p: Json) => Promise<void>, deps: Json, options: Json) => Promise<{ ask?: Ask }>; sendOrder: (r: Json, save: (p: Json) => Promise<void>, deps: Json, options: Json) => Promise<unknown>;
+  askClaude: (ask: Ask, options: Json) => Promise<Saved>; notSuitable: (m: Json) => string;
+};
+/** Where orders compute, and where their browsers run that send the drawings to QA. An order that waits for Claude is at neither. */
+export type OrderBenches = { compute: Bench; browser: Bench };
+export const orderBenches = (size = placesFor(process.env.FIRSTMEASURE_AUTO_DRAFT_COMPUTE)): OrderBenches => ({ compute: workbench(size), browser: workbench(size) });
+
+const PARKED = new Error("the server is stopping"), parkings = new WeakMap<Set<string>, Promise<void>>();
+/** The worker is stopping, usually for a release: its orders are in line again at once, and this is not one of their tries. */
+export function parkAutoDrafts(running: Set<string>) {
+  const under = parkings.get(running); if (under) return under; endLife(running);
+  const parking = Promise.all([...running].map(async (id) => { if (!(await readRecord(id)).finished_at) await patchRecord(id, { status: "waiting", cut_off: true, doing: null }); }).map((p) => p.catch(() => null))).then(() => undefined); parkings.set(running, parking); return parking;
+}
+
+/**
+ * One order, from start to end. Like a test attempt it computes in short pieces and holds nothing while Claude answers. What it may take is limited, because
+ * customers wait: Claude refusing for PATIENCE_MS, LIMIT_MS of its own work, or ORDER_MS in all without a drawing, and a person gets it.
+ */
+async function draftOne(projectId: string, running: Set<string>, benches: OrderBenches, pipeline: Pipeline, version: string, life: string) {
   const manifest = await readManifest(projectId), saved = await readRecord(projectId), unsuitable = pipeline.notSuitable(manifest);
   if (unsuitable) return handToPeople(projectId, unsuitable);
-  const attempts = Number(saved.attempts || 0) + 1;
-  let sessionId = "";
+  const idle = saved.status === "drafting" && ["claude", "busy", "line"].includes(text(saved.doing)), attempts = Number(saved.attempts || 0) + (saved.cut_off || idle ? 0 : 1); if (attempts > MAX_ATTEMPTS) return handToPeople(projectId, text(saved.reason) || "the server stopped during every try");
+  const stop = new AbortController(), parked = () => parkings.has(running), folder = await mkdtemp(path.join(tmpdir(), "fm-order-")), save = async (patch: Json) => { if (!parked()) await surely(() => patchRecord(projectId, patch)); };
+  let sessionId = "", doing = "", told: Promise<unknown> = Promise.resolve(), used = 0, was = saved.wait ? record(saved.wait) as Wait : null, late: NodeJS.Timeout | undefined;
+  const say = (what: string, wait: Wait | null = null) => { if (wait) was = wait; const mark = `${what}${wait ? `${wait.cause}${wait.next_at ?? ""}` : ""}`; if (mark === doing || parked()) return; doing = mark; told = told.then(() => save({ doing: what, wait: was })).catch(() => null); };
   try {
-    const claimed = await claim(projectId);
-    await patchRecord(projectId, { status: "drafting", attempts, started_at: now() });
-    const [session, apple, executablePath] = await Promise.all([drafterSession(), readAppleKeyStore().catch(() => null), browserPath()]);
-    sessionId = session.sessionId; const url = editorUrl(), cookie = { url: new URL(url).origin, secure: url.startsWith("https:"), sameSite: "Lax" }, file = (name: string) => import.meta.resolve(name);
-    await pipeline.runAutoDraft(saved, (patch) => patchRecord(projectId, patch), {
-      functions: {
-        read: async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch { return null; } },
-        readMetadata: () => readAppMetadata(projectId), saveMetadata: async (value: unknown) => { await saveAppMetadata(projectId, value); },
-        onUsage: (turn: Json) => noteUsage(turn, text(saved.organization_id))
-      },
-      data: {
-        manifest: JSON.parse(JSON.stringify(claimed)), apiKey: await anthropicKey(), executablePath, editorUrl: url, apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null,
-        modules: { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") },
-        cookies: [{ ...cookie, name: env.platformSessionCookieName, value: encodeURIComponent(session.value), httpOnly: true }, { ...cookie, name: `${env.platformSessionCookieName}_csrf`, value: encodeURIComponent(session.csrf) }]
-      }
+    const claimed = await claim(projectId), began = Date.parse(text(saved.begun_at)) || Date.now();
+    await save({ status: "drafting", attempts, worker: life, cut_off: false, doing: "line", retry_at: null, started_at: text(saved.started_at) || now(), begun_at: new Date(began).toISOString() });
+    if (!saved.answer) { late = setTimeout(() => stop.abort(Object.assign(new Error("it could not be drafted in time"), { final: true })), Math.max(0, began + ORDER_MS - Date.now())); late.unref(); }
+    const apple = await readAppleKeyStore().catch(() => null), file = (name: string) => import.meta.resolve(name), unsaved = new Map<string, Json>(); let answers = (Array.isArray(saved.answers) ? saved.answers : []).map(record);
+    const functions = lent({
+      read: async (name: string) => { try { return Buffer.from((await readArtifact(projectId, name)).content); } catch (error) { if (isPassing(error)) throw error; return null; } },
+      readMetadata: () => readAppMetadata(projectId), saveMetadata: async (value: unknown) => { if (parked()) throw PARKED; await saveAppMetadata(projectId, value); },
+      recall: async (key: string) => { const kept = unsaved.get(key) ?? record((await surely(() => readInternalDocument(ANSWERS, answerKey(projectId, key))))?.data); return kept.message ? { message: kept.message, ms: kept.ms ?? null } : null; },
+      onUsage: (turn: Json) => noteUsage(turn, text(saved.organization_id))
     });
-    // Without this QA would see the drafter as still in the editor for a while and return corrections to it, not to a person.
-    await patchManifest(projectId, { editor_presence: null }).catch(() => null);
-    await patchRecord(projectId, { status: "submitted", reason: null, finished_at: now() });
+    const data = { manifest: JSON.parse(JSON.stringify(claimed)), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") }, version, folder };
+    const work = <T>(bench: Bench, what: string, piece: (record: Json, options: Json) => Promise<T>) => bench(1, async () => {
+      if (parked()) throw PARKED; stop.signal.throwIfAborted(); if (used >= LIMIT_MS) throw Object.assign(new Error("the draft took too long"), { final: true }); say(what); await told; const from = Date.now();
+      try { return await piece({ ...await readRecord(projectId), answers }, { limitMs: LIMIT_MS - used, signal: stop.signal }); } finally { used += Date.now() - from; }
+    }, () => say("line"));
+    while (!(await readRecord(projectId)).answer) {
+      const { ask } = await work(benches.compute, "computing", (r, options) => pipeline.stepOrder!(r, save, { functions, data }, options)); if (!ask) break;
+      const ready = () => { if (parked()) throw PARKED; }, got = await pipeline.askClaude(ask, { apiKey: anthropicKey, signal: stop.signal, ready, onState: say, was, rank: 0, patienceMs: PATIENCE_MS, limitMs: Math.max(1000, LIMIT_MS - used) }); used += got.ms; was = null;
+      const kept = { project: projectId, key: ask.key, message: got.message, ms: got.ms, created_at: now() }; try { await surely(() => saveInternalDocument(ANSWERS, answerKey(projectId, ask.key), { data: kept })); } catch { unsaved.set(ask.key, kept); }
+      answers = [...answers.filter((a) => a.key !== ask.key), { key: ask.key, at: ask.at, version, ...(ask.words ? { words: ask.words } : {}) }]; await surely(() => patchRecord(projectId, { answers })); await rm(ask.file, { force: true }).catch(() => null);
+    }
+    clearTimeout(late); used = 0;
+    await work(benches.browser, "sending", async (r, options) => {
+      const [session, executablePath] = await Promise.all([drafterSession(), browserPath()]); sessionId = session.sessionId; const url = editorUrl(), cookie = { url: new URL(url).origin, secure: url.startsWith("https:"), sameSite: "Lax" };
+      return pipeline.sendOrder(r, save, { functions, data: { ...data, executablePath, editorUrl: url, cookies: [{ ...cookie, name: env.platformSessionCookieName, value: encodeURIComponent(session.value), httpOnly: true }, { ...cookie, name: `${env.platformSessionCookieName}_csrf`, value: encodeURIComponent(session.csrf) }] } }, options);
+    });
+    await told; await sentToQa(projectId, null);
   } catch (error) {
-    const e = error as Error & { final?: boolean; taken?: boolean; alerts?: string[]; pageErrors?: string[] }, status = text((await readManifest(projectId).catch(() => null))?.status);
+    if (parked()) return; // cut off by a restart: it is in line again already
+    await told; const e = error as Error & { final?: boolean; over?: boolean; waited?: boolean; taken?: boolean; alerts?: string[]; pageErrors?: string[] }, status = text((await readManifest(projectId).catch(() => null))?.status);
     const message = String(e?.message || e).replace(/accessKey=[^&\s]+|sk-ant-[\w-]+/g, "***").slice(0, 400);
     console.warn(JSON.stringify({ event: "auto_draft_failed", project_id: projectId, attempts, message, alerts: e.alerts, page_errors: e.pageErrors }));
-    if (["awaiting_review", "in_review", "completed", "awaiting_manager_review"].includes(status)) await patchRecord(projectId, { status: "submitted", reason: `after submission: ${message}`, finished_at: now() });
-    else if (e.taken) await patchRecord(projectId, { status: "handed_over", reason: message, finished_at: now() });
-    else if (e.final || attempts >= MAX_ATTEMPTS) await handToPeople(projectId, message);
-    else await patchRecord(projectId, { status: "waiting", reason: message, retry_at: new Date(Date.now() + attempts * RETRY_MS).toISOString() });
-  } finally { if (sessionId) await deleteAuthSession(sessionId).catch(() => null); }
+    if (SENT.includes(status)) await sentToQa(projectId, `after submission: ${message}`);
+    else if (e.taken) await surely(() => patchRecord(projectId, { status: "handed_over", reason: message, finished_at: now() }));
+    else if (e.final || e.over || e.waited || attempts >= MAX_ATTEMPTS) await handToPeople(projectId, message);
+    else await surely(() => patchRecord(projectId, { status: "waiting", doing: null, reason: message, retry_at: new Date(Date.now() + attempts * RETRY_MS).toISOString() }));
+  } finally { clearTimeout(late); if (sessionId) await deleteAuthSession(sessionId).catch(() => null); await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => null); }
 }
+const SENT = ["awaiting_review", "in_review", "completed", "awaiting_manager_review"];
+/** Without the first line QA would see the drafter as still in the editor for a while and return corrections to it, not to a person. */
+async function sentToQa(projectId: string, reason: string | null) { await patchManifest(projectId, { editor_presence: null }).catch(() => null); await surely(() => patchRecord(projectId, { status: "submitted", reason, finished_at: now() })); }
 
 /** The platform's AI usage ledger, where this server has one (development; not yet production). */
 export async function noteUsage(turn: Json, organizationId: string, purpose = "auto_draft") {
@@ -207,26 +250,43 @@ export async function noteUsage(turn: Json, organizationId: string, purpose = "a
   } catch { /* no ledger here: the project's own record still has the usage */ }
 }
 
-/** One pass over the open orders. Exported for tests. */
-export async function tickAutoDrafts(running: Set<string>, limit: number) {
-  if (running.size >= limit) return;
-  const ready = await autoDraftReady(), open = (await listInternalDocuments(OPEN)).map((d) => record(d.data)).sort((a, b) => text(a.requested_at).localeCompare(text(b.requested_at)));
+/** One pass over the open orders: starts every one that can start. Exported for tests. */
+export async function tickAutoDrafts(running: Set<string>, benches: OrderBenches) {
+  const open = (await listInternalDocuments(OPEN)).map((d) => record(d.data)).filter((o) => text(o.project_id) && !running.has(text(o.project_id))).sort((a, b) => text(a.requested_at).localeCompare(text(b.requested_at))); if (!open.length || parkings.has(running)) return;
+  const ready = await autoDraftReady(), { pipeline, version } = ready ? await loadPipeline() as unknown as { pipeline: Pipeline; version: string } : { pipeline: null, version: "" }; if (pipeline) await rememberWaits(pipeline as object);
+  const life = await lifeOf(running), signs = new Map<string, Json>();
   for (const { project_id } of open) {
-    const projectId = text(project_id); if (!projectId || running.has(projectId) || running.size >= limit) continue;
-    const item = await readRecord(projectId); if (!item.project_id || item.finished_at) { await deleteInternalDocument(OPEN, projectId); continue; }
-    if (!ready) { await handToPeople(projectId, "auto draft is off on this server"); continue; }
-    if (text(item.retry_at) > now()) continue;
-    const manifest = await readManifest(projectId).catch(() => null); if (!manifest) { await patchRecord(projectId, { status: "gone", finished_at: now() }); continue; }
-    const status = text(manifest.status), waited = Date.now() - Date.parse(text(item.requested_at));
-    if (["completed", "cancelled", "rejected", "rejected_no_coverage", "awaiting_review"].includes(status)) { await patchRecord(projectId, { status: status === "awaiting_review" ? "submitted" : "closed", finished_at: now() }); continue; }
-    if (status === "needs_structure_pins") continue; // staff place the pins first, as for any order
-    const mine = text(item.status) === "drafting" || status === "in_progress";
-    if (status !== "ready" && !mine) { if (waited > 20 * 60_000) await handToPeople(projectId, "imagery did not arrive"); continue; }
-    // Held for as long as a draft can take, so a second worker (or this one after a restart) cannot start it twice.
-    const release = await acquireFirstMeasureLock(`auto_draft:${projectId}`, { ttlMs: 15 * 60_000, waitMs: 0 }).catch(() => null); if (!release) continue;
-    running.add(projectId);
-    void draftOne(projectId).catch((error) => console.warn("[auto-draft]", projectId, String((error as Error)?.message || error).slice(0, 200))).finally(async () => { running.delete(projectId); await release().catch(() => null); });
+    const projectId = text(project_id); if (parkings.has(running)) return;
+    const release = await acquireFirstMeasureLock(`auto_draft:${projectId}`, { ttlMs: 60_000, waitMs: 0 }).catch(() => null); if (!release) continue;
+    try {
+      const item = await readRecord(projectId); if (!item.project_id || item.finished_at) { await deleteInternalDocument(OPEN, projectId); continue; }
+      if (item.status === "drafting" && await alive(text(item.worker), life, signs)) continue; // another worker has it
+      if (item.handing) { await handToPeople(projectId, text(item.handing)); continue; }
+      if (item.lined_up === false && Date.now() - Date.parse(text(item.requested_at)) < 60_000) continue; // it is being placed at this moment
+      if (!pipeline?.stepOrder) { await handToPeople(projectId, pipeline ? "the measure editor on this server is too old for auto draft" : "auto draft is off on this server"); continue; }
+      if (text(item.retry_at) > now()) continue;
+      const manifest = await readManifest(projectId).catch((error) => { if (isPassing(error)) throw error; return null; }); if (!manifest) { await patchRecord(projectId, { status: "gone", finished_at: now() }); continue; }
+      const status = text(manifest.status), waited = Date.now() - Date.parse(text(item.requested_at));
+      if (status === "awaiting_review") { await sentToQa(projectId, null); continue; } if (["completed", "cancelled", "rejected", "rejected_no_coverage"].includes(status)) { await patchRecord(projectId, { status: "closed", finished_at: now() }); continue; }
+      if (status === "needs_structure_pins") continue; // staff place the pins first, as for any order
+      const mine = text(item.status) === "drafting" || status === "in_progress";
+      if (status !== "ready" && !mine) { if (waited > 20 * 60_000) await handToPeople(projectId, "imagery did not arrive"); continue; }
+      running.add(projectId);
+    } catch (error) { console.warn("[auto-draft]", projectId, text((error as Error)?.message || error).slice(0, 200)); continue; // the others go on; this one's turn comes again in seconds
+    } finally { await release().catch(() => null); }
+    let timer: NodeJS.Timeout | undefined; const stuck = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("it hangs")), STUCK_MS); timer.unref(); });
+    void Promise.race([draftOne(projectId, running, benches, pipeline!, version, life), stuck]).catch((error) => console.warn("[auto-draft]", projectId, String((error as Error)?.message || error).slice(0, 200))).finally(() => { clearTimeout(timer); running.delete(projectId); });
   }
+}
+
+/** Finds orders that nobody has in line any more, for whatever reason, and puts them back. Exported for tests. */
+export async function sweepAutoDrafts(running: Set<string>) {
+  let found = 0;
+  for (const d of await listInternalDocuments(COLLECTION)) {
+    const r = record(d.data), id = text(r.project_id); if (!id || r.finished_at || running.has(id) || Date.now() - Date.parse(text(r.updated_at || r.requested_at)) < 60_000) continue;
+    if (record((await readInternalDocument(OPEN, id))?.data).project_id || (await readRecord(id)).finished_at) continue; found++; await saveInternalDocument(OPEN, id, { data: { project_id: id, requested_at: r.requested_at } });
+  }
+  if (found) console.warn("[auto-draft] back in line after they had dropped out:", found); return found;
 }
 
 export function startAutoDraft(app: FastifyInstance) {
@@ -234,15 +294,17 @@ export function startAutoDraft(app: FastifyInstance) {
   app.get("/admin/auto-drafts", async (request) => {
     const days = Math.min(366, Math.max(1, Number(record(request.query).days) || 30)), from = Date.now() - days * 86_400_000;
     const drafts = (await listInternalDocuments(COLLECTION)).map((d) => record(d.data)).filter((d) => Date.parse(text(d.requested_at)) >= from).sort((a, b) => text(b.requested_at).localeCompare(text(a.requested_at)))
-      .map(({ answer: _answer, ...d }) => ({ ...d, seconds: d.finished_at && d.started_at ? Math.round((Date.parse(text(d.finished_at)) - Date.parse(text(d.started_at))) / 1000) : null }));
+      .map(({ answer: _answer, answers: _answers, ...d }) => ({ ...d, seconds: d.finished_at && d.started_at ? Math.round((Date.parse(text(d.finished_at)) - Date.parse(text(d.started_at))) / 1000) : null }));
     const worker = record((await readInternalDocument(STATE, "worker"))?.data);
-    return { ok: true, ready: worker.ready === true, drafter: DRAFTER.name, days, drafts };
+    return { ok: true, ready: worker.ready === true, drafter: DRAFTER.name, days, drafts, claude: await claudeWaits() };
   });
   app.post("/admin/auto-drafts/:id/send-again", async (request) => { await sendAutoDraftAgain(text(record(request.params).id)); return { ok: true }; });
   if (!shouldRunFirstMeasureBackgroundProcessor()) return;
   let said: boolean | null = null; // what the cost page was last told; a key can be saved while the worker runs
   const report = async () => { const ready = await autoDraftReady(); if (ready !== said) { await saveInternalDocument(STATE, "worker", { data: { ready, checked_at: now() } }); said = ready; } };
-  const running = new Set<string>(), limit = Math.max(1, Math.min(8, Number(process.env.FIRSTMEASURE_AUTO_DRAFT_CONCURRENCY) || 2)); let busy = false;
-  const timer = setInterval(() => { if (busy) return; busy = true; void report().catch(() => null).then(() => tickAutoDrafts(running, limit)).catch((error) => app.log.warn({ err: error }, "auto draft check failed")).finally(() => { busy = false; }); }, POLL_MS);
-  timer.unref(); app.addHook("onClose", async () => clearInterval(timer));
+  const running = new Set<string>(), benches = orderBenches(); let busy = false, swept = 0;
+  const sweep = async () => { if (Date.now() - swept < SWEEP_MS) return; swept = Date.now(); await sweepAutoDrafts(running); };
+  const timer = setInterval(() => { if (busy) return; busy = true; void report().catch(() => null).then(sweep).catch((error) => app.log.warn({ err: error }, "auto draft sweep failed")).then(() => tickAutoDrafts(running, benches)).catch((error) => app.log.warn({ err: error }, "auto draft check failed")).finally(() => { busy = false; }); }, POLL_MS);
+  const park = () => { clearInterval(timer); return parkAutoDrafts(running); }, stopping = () => { void park(); }; process.once("SIGTERM", stopping);
+  timer.unref(); app.addHook("onClose", async () => { process.removeListener("SIGTERM", stopping); await park(); });
 }

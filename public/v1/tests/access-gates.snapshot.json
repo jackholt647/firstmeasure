@@ -1815,6 +1815,7 @@
     "POST /v1/firstmeasure/admin/model-tests/prompts": {"file":"firstmeasure/model_tests.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/model-tests/prompts/:id/delete": {"file":"firstmeasure/model_tests.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/model-tests/runs": {"file":"firstmeasure/model_tests.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
+    "POST /v1/firstmeasure/admin/model-tests/runs/:id/finish": {"file":"firstmeasure/model_tests.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/model-tests/runs/:id/retry": {"file":"firstmeasure/model_tests.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/model-tests/runs/:id/stop": {"file":"firstmeasure/model_tests.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},
     "POST /v1/firstmeasure/admin/model-tests/shots": {"file":"firstmeasure/model_tests.ts","hook_gates":[{"app":"project.measurements"}],"kind":"app(project.measurements):login_only"},

@@ -5,8 +5,8 @@ import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { listNodeRecords } from "../work/storage.js";
 import { MADE_TODO_SOURCES } from "../work/followups.js";
-import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, projectRows, CRM_COLLECTIONS, type CrmCollection } from "./records.js";
-import { canManageSharedViews, collectionPermission, deleteView, listViews, matchingRows, readView, runQuery, saveView, setViewPreference, viewDefinitionSchema } from "./views.js";
+import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, projectRows, CRM_COLLECTIONS, ROWLESS_COLLECTIONS, type CrmCollection } from "./records.js";
+import { canManageSharedViews, collectionOffered, collectionPermission, deleteView, listViews, matchingRows, readView, runQuery, saveView, setViewPreference, viewDefinitionSchema } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
 import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
@@ -38,7 +38,8 @@ const COLLECTION_INFO: Record<CrmCollection, { label: string; term: string; icon
   follow_ups: { label: "Follow-ups", term: "crm.follow_ups", icon: "fa-phone" },
   appointments: { label: "Appointments", term: "crm.appointments", icon: "fa-calendar-check" },
   projects: { label: "Projects", term: "projects.projects", icon: "fa-helmet-safety" },
-  outreach: { label: "Outreach", term: "crm.outreach", icon: "fa-bullhorn" }
+  outreach: { label: "Outreach", term: "crm.outreach", icon: "fa-bullhorn" },
+  assistant: { label: "Assistant", term: "crm.assistant_view", icon: "fa-wand-magic-sparkles" }
 };
 
 async function features(ctx: PlatformAuthContext) {
@@ -68,8 +69,8 @@ export class CrmTiming {
 /** The rows of one collection, for one viewer. */
 export async function collectionFor(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; timing?: CrmTiming } = {}) {
   const timing = options.timing || new CrmTiming();
-  // An outreach view lists nothing: what it holds is what goes out (the Schedule widget on its overview).
-  if (collection === "outreach") return { rows: [], fields: [], labels: {} };
+  // An outreach view lists nothing (what it holds is what goes out, the Schedule widget on its overview), nor does the assistant's.
+  if (ROWLESS_COLLECTIONS.includes(collection)) return { rows: [], fields: [], labels: {} };
   const src = await timing.time("sources", crmSources(orgId, timing));
   if (collection === "contacts") return timing.time("contact_rows", contactRows(src, ctx));
   if (collection === "follow_ups") return timing.time("follow_up_rows", followUpRows(src, ctx));
@@ -152,7 +153,7 @@ export async function visibleProjects(ctx: PlatformAuthContext | null, orgId: st
 
 function assertCollection(value: unknown): CrmCollection {
   const id = text(value) as CrmCollection;
-  if (!CRM_COLLECTIONS.includes(id)) throw badRequest("crm_collection_unknown", "Choose people, projects, to-dos, appointments or outreach.");
+  if (!CRM_COLLECTIONS.includes(id)) throw badRequest("crm_collection_unknown", "Choose people, projects, to-dos, appointments, outreach or the assistant.");
   return id;
 }
 
@@ -162,8 +163,9 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   app.get("/organizations/:orgId/meta", async request => {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
-    const collections = CRM_COLLECTIONS.filter(c => hasPermission(ctx, collectionPermission(c))).map(id => ({ id, ...COLLECTION_INFO[id] }));
-    return { ok: true, collections, features: await features(ctx), can_share_views: canManageSharedViews(ctx), assistant: await can(ctx, "apps.assistant").catch(() => false), outcomes: await resultOutcomes(orgId, ctx.branchId || "default"), user_id: ctx.userId };
+    const assistant = await collectionOffered(ctx, "assistant");
+    const collections = CRM_COLLECTIONS.filter(c => c === "assistant" ? assistant : hasPermission(ctx, collectionPermission(c))).map(id => ({ id, ...COLLECTION_INFO[id] }));
+    return { ok: true, collections, features: await features(ctx), can_share_views: canManageSharedViews(ctx), assistant, outcomes: await resultOutcomes(orgId, ctx.branchId || "default"), user_id: ctx.userId };
   });
 
   app.get("/organizations/:orgId/views", async request => {

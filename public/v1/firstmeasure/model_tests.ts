@@ -20,6 +20,7 @@ import { deleteInternalDocument, listInternalDocuments, readInternalDocument, sa
 import { readAppleKeyStore } from "./apple.js";
 import { anthropicKey, autoDraftReady, loadPipeline, noteUsage, pipelineFolder } from "./auto_draft.js";
 import { shouldRunFirstMeasureBackgroundProcessor } from "./background_role.js";
+import { again as laterOn, alive, claudeWaits, dropOldLives, endLife, fresh as beating, isPassing, lent, lifeOf, placesFor, rememberWaits, surely, workbench, type Ask, type Bench, type Wait } from "./drafting.js";
 import { conflict, FirstMeasureError } from "./errors.js";
 import { ensureProjectGoogle3dCapture } from "./google3d.js";
 import { acquireFirstMeasureLock } from "./locks.js";
@@ -30,8 +31,10 @@ import { quadImage, quadsAt } from "./quad.js";
 import { readAppMetadata, readArtifact, readManifest } from "./storage.js";
 
 type Json = Record<string, unknown>;
-const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views", ANSWERS = "model_test_answers", WORKERS = "model_test_workers", PROMPTS = "model_test_prompts", INPUTS = "model_test_inputs";
-const BEAT_MS = 20_000, SILENT_MS = 90_000, MAX_CRASHES = 3, MAX_STARTS = 15, LIMIT_MS = 40 * 60_000;
+const RUNS = "model_test_runs", DRAWINGS = "model_test_drawings", OPEN = "model_test_open", NOTES = "model_test_notes", HOUSES = "model_test_houses", STATE = "model_test_state", SHOTS = "model_test_shots", VIEWS = "model_test_views", ANSWERS = "model_test_answers", PROMPTS = "model_test_prompts", INPUTS = "model_test_inputs";
+/** LIMIT_MS: computing and answers of one attempt together, not its waits. MAX_SILENT: a server that died this often without the attempt getting any further. */
+const MAX_CRASHES = 3, MAX_SILENT = 10, MAX_HICCUPS = 40, LIMIT_MS = 2 * 3_600_000, ANSWER_MS = 40 * 60_000, STUCK_MS = 4 * 3_600_000, SWEEP_MS = 5 * 60_000;
+export { workbench };
 /** How many one click may line up. Not a limit on how many run, which has none: it only catches a slip while typing. */
 const MOST_PER_CLICK = 1000;
 
@@ -105,7 +108,7 @@ const promptName = (value: unknown) => { const { text: _text, ...prompt } = reco
 const projectKind = (manifest: Json, asked: unknown = "") => manifest.measurement_scope === "full_house" || asked === "exterior" ? "exterior" : "roof";
 /** What an attempt draws. Those from before there were stages are all roofs. */
 const stageOf = (r: Json) => text(r.stage) || "roof";
-const brief = ({ turns, answers: _answers, prompt, ...run }: Json): Json => ({ ...run, ...promptName(prompt), calls: calls(turns), seconds: seconds(run), waited: Math.max(0, (lasted(run) ?? 0) - (seconds(run) ?? 0)) });
+const brief = ({ turns, answers: _answers, prompt, finish, ...run }: Json): Json => ({ ...run, ...(finish ? { finishing: true } : {}), ...promptName(prompt), calls: calls(turns), seconds: seconds(run), waited: Math.max(0, (lasted(run) ?? 0) - (seconds(run) ?? 0)) });
 
 /** Every property drafted by software so far, plus any added by hand. The first draft is the one its order got. */
 async function houses(): Promise<Json[]> {
@@ -219,16 +222,14 @@ export async function addRuns(projectId: string, choices: Json[], count: number,
  */
 const answerKey = (id: string, key: string) => `${id}-${key.replace(/[^\w-]/g, "")}`;
 async function finish(id: string, patch: Json, keepAnswers = false) {
-  const over = keepAnswers ? [] : list((await one(RUNS, id)).answers).map(record); await patchRun(id, { doing: null, ...patch, ...(keepAnswers ? {} : { answers: [] }), finished_at: now() }); await deleteInternalDocument(OPEN, id);
+  const over = keepAnswers ? [] : list((await one(RUNS, id)).answers).map(record); await patchRun(id, { doing: null, wait: null, ...patch, ...(keepAnswers ? {} : { answers: [] }), finished_at: now() }); await deleteInternalDocument(OPEN, id);
   for (const a of over) await deleteInternalDocument(ANSWERS, answerKey(id, text(a.key))).catch(() => null);
 }
-/** Something already paid for hangs on it, so one hiccup of the database is not the end. */
-async function surely<T>(work: () => Promise<T>): Promise<T> { for (let i = 0; ; i++) try { return await work(); } catch (error) { if (i >= 4) throw error; await new Promise((go) => setTimeout(go, 250 * 4 ** i)); } }
 
 /** The worker is stopping, usually for a release: its attempts go back in line at once, and this does not count against them. */
 const parkings = new WeakMap<Set<string>, Promise<void>>(), ending = new Set<string>();
 export function parkModelTests(running: Set<string>) {
-  const under = parkings.get(running); if (under) return under;
+  const under = parkings.get(running); if (under) return under; endLife(running);
   const parking = Promise.all([...running].filter((id) => !/^(views|data)-/.test(id) && !ending.has(id)).map((id) => patchRun(id, { status: "waiting", cut_off: true, beat_at: null, doing: null }).catch(() => null))).then(() => undefined);
   parkings.set(running, parking); return parking;
 }
@@ -239,13 +240,12 @@ export async function retryRun(id: string) {
   try {
     const run = await one(RUNS, id); if (!run.id) throw new FirstMeasureError("model_test_not_found", 404, "There is no such attempt.");
     if (!["failed", "stopped"].includes(text(run.status))) throw conflict("model_test_not_failed", "Only an attempt that failed or was stopped can be tried again.");
-    await patchRun(id, { status: "waiting", starts: 0, crashes: 0, cut_off: false, reason: null, started_at: null, beat_at: null, finished_at: null, rounds: null, draw_ms: null, retries: Number(run.retries || 0) + 1 });
+    await patchRun(id, { status: "waiting", starts: 0, crashes: 0, silent: 0, hiccups: 0, wait: null, cut_off: false, reason: null, started_at: null, beat_at: null, finished_at: null, rounds: null, draw_ms: null, retries: Number(run.retries || 0) + 1 });
     await saveInternalDocument(OPEN, id, { data: { id, created_at: run.created_at, ...(run.kind ? { kind: run.kind } : { n: run.n }) } }); return brief(await one(RUNS, id));
   } finally { await release().catch(() => null); }
 }
 
 const modules = () => { const file = (name: string) => import.meta.resolve(name); return { sharp: file("sharp"), geotiff: file("geotiff"), playwright: file("playwright-core") }; };
-type Ask = { key: string; at: number; file: string; model?: string };
 type Pipeline = {
   /** Runs an attempt up to its next question, or to its end. Older editions of the pipeline do not have it. */
   stepTest?: (run: Json, save: (p: Json) => Promise<void>, deps: Json, options: { limitMs: number; signal: AbortSignal }) => Promise<{ ask?: Ask }>;
@@ -253,6 +253,7 @@ type Pipeline = {
   /** Which parts of the starting data a choice uses, and making them. Editions without these load everything themselves, every time. */
   startNeeds?: (choice: unknown, manifest: unknown) => Promise<Needs>;
   gatherStart?: (need: string[], deps: Json, options: { limitMs: number }) => Promise<unknown>;
+  keepWaits?: (saved: unknown, onChange: () => void) => void; waiting?: () => Json[];
   makeTestViews: (save: (p: Json) => Promise<void>, deps: Json) => Promise<unknown>;
 };
 /** As `reader`, for what is kept: a file that is there but cannot be read is an error, not a photo the property does not have. */
@@ -445,56 +446,40 @@ async function makeViews(projectId: string, copy = "") {
   } catch (error) { await saveInternalDocument(VIEWS, key, { data: { status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+/g, "***").slice(0, 300), made_at: now() } }); } finally { start?.release(); await deleteInternalDocument(OPEN, `views-${key}`); }
 }
 
-/**
- * Where the computing is done: `size` places, and one more for those with somebody waiting for them (rank 0). This is not a limit on
- * attempts. One that waits for Claude, which is nearly all of the time, has no place here. Lower ranks first, then whoever came first.
- */
-export function workbench(size: number) {
-  const line: { rank: number; go: () => void }[] = []; let busy = 0; const room = (rank: number) => busy < size + (rank === 0 ? 1 : 0);
-  const next = () => { while (line.length && room(line[0]!.rank)) { busy++; line.shift()!.go(); } };
-  return async <T>(rank: number, work: () => Promise<T>, inLine: () => void = () => undefined): Promise<T> => {
-    await new Promise<void>((go) => { const at = line.findIndex((x) => x.rank > rank); line.splice(at < 0 ? line.length : at, 0, { rank, go }); const place = line.length; next(); if (line.length === place) inLine(); });
-    try { return await work(); } finally { busy--; next(); }
-  };
-}
-type Bench = ReturnType<typeof workbench>;
-
-/** One sign of life for all of a worker's attempts together. Without it they would each write to the database every few seconds. */
-const lives = new WeakMap<Set<string>, { id: string; timer: NodeJS.Timeout }>();
-async function lifeOf(running: Set<string>) {
-  const known = lives.get(running); if (known) return known.id;
-  const id = randomBytes(8).toString("hex"), beat = () => saveInternalDocument(WORKERS, id, { data: { id, beat_at: now() } }), timer = setInterval(() => { if (running.size && !parkings.has(running)) void beat().catch(() => null); }, BEAT_MS);
-  timer.unref(); lives.set(running, { id, timer }); return id;
-}
-const beating = (r: Json) => Date.now() - Date.parse(text(r.beat_at)) < SILENT_MS;
-
-let scratch = ""; const PARKED = new Error("the server is stopping"), STOPPED = new Error("stopped");
+let scratch = ""; const PARKED = new Error("the server is stopping"), STOPPED = new Error("stopped"), STUCK = Object.assign(new Error("it stopped getting anywhere"), { crashed: true });
 const stops = new Map<string, AbortController>(); // how to stop each attempt that is under way here
+const pulse = new Map<string, { at: number; doing: string }>(); // when each last got any further
+const solo = workbench(1); // those that were computing when a server died compute one at a time, so that only the one to blame dies again
+/** What an attempt can be doing while it does no computing: it cannot have brought a server down. */
+const IDLE = new Set(["claude", "busy", "line"]);
 
 /**
  * One attempt, from start to end. Its computing runs in short pieces at the workbench. In between this holds only an open connection to
  * Claude: no process, no pictures, not even the question, which lies in a file. The answer is saved before anything else happens.
  */
 async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: Pipeline, version: string) {
-  const end = async (patch: Json, keepAnswers = false) => { ending.add(id); try { await parkings.get(running); await told; await finish(id, patch, keepAnswers); } finally { ending.delete(id); } };
-  const stop = new AbortController(), parked = () => parkings.has(running), folder = path.join(scratch ||= mkdtempSync(path.join(tmpdir(), "fm-model-tests-")), id), unsaved = new Map<string, Json>(); stops.set(id, stop);
-  let doing = "", told: Promise<unknown> = Promise.resolve(), used = 0, letGo = () => undefined as void; const say = (what: string) => { if (what === doing || parked()) return; doing = what; told = told.then(() => parked() ? null : patchRun(id, { doing: what })).catch(() => null); };
+  const stop = new AbortController(), parked = () => parkings.has(running), over = () => parked() || stop.signal.reason === STUCK, folder = path.join(scratch ||= mkdtempSync(path.join(tmpdir(), "fm-model-tests-")), id), unsaved = new Map<string, Json>(); stops.set(id, stop);
+  const end = async (patch: Json, keepAnswers = false) => { ending.add(id); try { await parkings.get(running); await told; await surely(() => finish(id, patch, keepAnswers)); } finally { ending.delete(id); } };
+  let first: Json = {}, doing = "", told: Promise<unknown> = Promise.resolve(), used = 0, crashes = 0, was: Wait | null = null, letGo = () => undefined as void;
+  const say = (what: string, wait: Wait | null = null) => { if (wait) was = wait; const mark = `${what}${wait ? `${wait.cause}${wait.next_at ?? ""}` : ""}`; pulse.set(id, { at: Date.now(), doing: what }); if (mark === doing || over()) return; doing = mark; told = told.then(() => over() ? null : patchRun(id, { doing: what, wait: was })).catch(() => null); };
+  /** Another answer is saved, so whatever went wrong before is not its fault. Computing alone says nothing: it starts from the top each time. */
+  const further = async () => { pulse.set(id, { at: Date.now(), doing: "" }); if (first.crashes || first.silent || first.hiccups) { first = { ...first, crashes: 0, silent: 0, hiccups: 0 }; crashes = 0; await patchRun(id, { crashes: 0, silent: 0, hiccups: 0 }); } };
   try {
     await mkdir(folder, { recursive: true });
-    const first = await one(RUNS, id), projectId = text(first.project_id), asked = record(first.follow), [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]), rank = first.kind === "ask" ? 0 : 2; let answers = list(first.answers).map(record);
+    first = await one(RUNS, id); crashes = Number(first.crashes || 0); const projectId = text(first.project_id), asked = record(first.follow), [manifest, apple] = await Promise.all([readManifest(projectId), readAppleKeyStore().catch(() => null)]), rank = first.kind === "ask" ? 0 : 2; let answers = list(first.answers).map(record); if (first.wait && record(first.wait).cause !== "server_here") was = record(first.wait) as Wait; // how long it has been waiting for Claude survives a restart
     await patchRun(id, { version }); // which edition of the prompts and settings drew it
     let begin: Json = {};
     if (pipeline.startNeeds && pipeline.gatherStart) {
       say("data"); const coming = startOf(first, manifest, bench, pipeline); letGo = () => { void coming.then((s) => s.start.release(), () => null); }; let left = () => {};
-      const { start, data } = await Promise.race([coming, new Promise<never>((_, no) => { left = () => no(STOPPED); stop.signal.addEventListener("abort", left, { once: true }); if (stop.signal.aborted) left(); })]).finally(() => stop.signal.removeEventListener("abort", left));
+      const { start, data } = await Promise.race([coming, new Promise<never>((_, no) => { left = () => no(stop.signal.reason); stop.signal.addEventListener("abort", left, { once: true }); if (stop.signal.aborted) left(); })]).finally(() => stop.signal.removeEventListener("abort", left));
       if (parked()) throw PARKED; await patchRun(id, { data, cost_usd: Math.max(Number(first.cost_usd)||0, Number(record(data).cost_usd)||0) }); const shared = path.join(start.folder, `made-${version}`); await mkdir(shared, { recursive: true });
       begin = { start: { files: start.files, parts: partTimes(list(record(data).parts).map(record)), missing: record(data).missing, cost_usd: record(data).cost_usd, shared } };
     }
     const answer = async (ask: Ask): Promise<Json> => {
-      const ready = () => { if (parked()) throw PARKED; }; ready();
-      const got = await pipeline.askClaude(ask, { apiKey: await anthropicKey(), signal: stop.signal, ready, onState: say, limitMs: Math.max(1000, LIMIT_MS - used) }); used += got.ms; // time spent waiting for a turn is not counted
+      const ready = () => { if (parked()) throw PARKED; };
+      const got = await pipeline.askClaude(ask, { apiKey: anthropicKey, signal: stop.signal, ready, onState: say, was, rank: rank ? 2 : 1, limitMs: Math.max(1000, Math.min(ANSWER_MS, LIMIT_MS - used)) }); used += got.ms; was = null; // time spent waiting for a turn is not counted
       const kept = { run: id, key: ask.key, message: got.message, ms: got.ms, created_at: now() }; try { await surely(() => saveInternalDocument(ANSWERS, answerKey(id, ask.key), { data: kept })); } catch { unsaved.set(ask.key, kept); }
-      answers = [...answers.filter((a) => a.key !== ask.key), { key: ask.key, at: ask.at, version }]; await surely(() => patchRun(id, { answers })); await rm(ask.file, { force: true }).catch(() => null); return kept;
+      answers = [...answers.filter((a) => a.key !== ask.key), { key: ask.key, at: ask.at, version, ...(ask.words ? { words: ask.words } : {}) }]; await surely(() => patchRun(id, { answers })); await rm(ask.file, { force: true }).catch(() => null); await further(); return kept;
     };
     const follow = async () => {
       const said = await saidBefore(asked), before = await Promise.all(said.map(async (s) => ({ ...s, notes: await withShots(s.notes) }))), ids = [...new Set(said.flatMap((s) => list(s.parents).map(text)))];
@@ -502,53 +487,92 @@ async function runOne(id: string, running: Set<string>, bench: Bench, pipeline: 
       return JSON.parse(JSON.stringify({ text: asked.text, parents, notes: await withShots(asked.notes), before, drawings: (await Promise.all(ids.map((d) => drawingOf(projectId, d)))).filter(Boolean) }));
     };
     const deps = {
-      functions: {
-        read: reader(projectId), quad: () => quadFor(projectId), follow, answer,
+      functions: lent({
+        read: reader(projectId), quad: () => quadFor(projectId), follow, answer, before: async () => JSON.parse(JSON.stringify((await one(INPUTS, text(record(first.finish).copy))).before ?? null)),
         input: async () => { const { metadata } = await one(INPUTS, text(record(first.input).copy)); if (!metadata) throw new Error("The roof this was to be built on is gone."); return JSON.parse(JSON.stringify(metadata)); },
-        saveDrawing: async (drawing: Json) => { await saveInternalDocument(DRAWINGS, id, { data: { ...drawing, id, project_id: projectId } }); await patchRun(id, { sketch: sketchOf(record(drawing.metadata).geometry) }); },
+        saveDrawing: async (drawing: Json) => { if (over()) return; await surely(() => saveInternalDocument(DRAWINGS, id, { data: { ...drawing, id, project_id: projectId } })); if (record(drawing.metadata).geometry) await patchRun(id, { sketch: sketchOf(record(drawing.metadata).geometry) }); },
         recall: async (key: string) => { const kept = unsaved.get(key) ?? await surely(() => one(ANSWERS, answerKey(id, key))); return kept.message ? { message: kept.message, ms: kept.ms ?? null } : null; },
         onUsage: (turn: Json) => noteUsage(turn, text(record(manifest.organization_ref).id), "model_test")
-      },
+      }),
       data: { manifest: JSON.parse(JSON.stringify(manifest)), apple: apple ? { key: apple.key, tile_version: apple.tile_version } : null, modules: modules(), version, folder, ...begin, follows: Boolean(first.follow), onRoof: Boolean(first.input), editorScripts: path.join(pipelineFolder()!, "..", "editor_scripts") }
     };
     for (let again = answers.length > 0; ; again = true) { // those under way go before new ones, so each is over soon after it began
-      const { ask } = await bench(rank && again ? 1 : rank, async () => {
-        if (parked()) throw PARKED; stop.signal.throwIfAborted(); say("computing"); const run = await one(RUNS, id), began = Date.now();
-        try { return await pipeline.stepTest!({ ...run, answers }, async (patch) => { await patchRun(id, patch); }, deps, { limitMs: Math.max(1000, LIMIT_MS - used), signal: stop.signal }); } finally { used += Date.now() - began; }
+      const compute = () => bench(rank && again ? 1 : rank, async () => {
+        if (parked()) throw PARKED; stop.signal.throwIfAborted(); say("computing"); await told; const run = await one(RUNS, id), began = Date.now();
+        try { return await pipeline.stepTest!({ ...run, answers }, async (patch) => { if (!over()) await surely(() => patchRun(id, patch)); }, deps, { limitMs: Math.max(1000, LIMIT_MS - used), signal: stop.signal }); } finally { used += Date.now() - began; }
       }, () => say("line"));
+      const { ask } = await (crashes ? solo(1, compute, () => say("line")) : compute());
       if (!ask) break; await answer(ask);
     }
-    await end({ status: "done", reason: null });
+    await end({ status: "done", reason: null, finish: null });
   } catch (error) {
-    if (stop.signal.aborted) await end({ status: "stopped", reason: null }, true);
-    else if (!parked()) await end({ status: "failed", reason: text((error as Error)?.message || error).replace(/accessKey=[^&\s]+|sk-ant-[\w-]+/g, "***").slice(0, 400) }, Boolean((error as Json)?.keep)); // cut off by a restart: it is in line again already
-  } finally { stops.delete(id); letGo(); await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => null); }
+    const e = error as Json & Error, said = text(e?.message || error).replace(/accessKey=[^&\s]+|sk-ant-[\w-]+/g, "***").slice(0, 400);
+    if (parked()) { /* cut off by a restart: it is in line again already */ }
+    else if (stop.signal.reason === STOPPED) await end(first.finish ? { ...backTo(first), reason: null } : { status: "stopped", reason: null }, !first.finish);
+    else if (e?.crashed || isPassing(error)) await putBack(id, first, said, Boolean(e?.crashed));
+    else await end(first.finish ? { ...backTo(first), reason: `The missing buildings could not be drawn: ${said}` } : { status: "failed", reason: said }, Boolean(e?.keep) && !first.finish);
+  } finally { stops.delete(id); pulse.delete(id); letGo(); await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => null); }
+}
+/** An attempt that was being finished and could not be is what it was before: done, without those buildings. */
+const backTo = (run: Json): Json => ({ status: "done", finish: null, ...record(record(run.finish).was) });
+
+/** Back in line after trouble that can pass: this server's own, or a process that died. The time of the next try is stored. Too often, and it ends as failed, with its paid answers. */
+async function putBack(id: string, run: Json, said: string, crashed: boolean) {
+  const crashes = Number(run.crashes || 0) + (crashed ? 1 : 0), hiccups = Number(run.hiccups || 0) + (crashed ? 0 : 1);
+  if (crashes >= MAX_CRASHES || hiccups >= MAX_HICCUPS) return surely(() => finish(id, run.finish ? { ...backTo(run), reason: `The missing buildings could not be drawn: ${said}` } : { status: "failed", reason: crashed ? `It broke off ${crashes} times: ${said}.` : `This server had trouble ${hiccups} times: ${said}` }, true));
+  const next = laterOn(crashed ? crashes : hiccups); await surely(() => patchRun(id, { status: "waiting", doing: null, beat_at: null, crashes, hiccups, wait: { cause: "server_here", said: "This server had trouble", since: now(), next_at: next, tries: crashed ? crashes : hiccups } }));
+  await saveInternalDocument(OPEN, id, { data: { id, created_at: run.created_at, ...(run.kind ? { kind: run.kind } : { n: run.n }), next_at: next } }); console.warn("[model-test] tried again later", id, said.slice(0, 200));
 }
 
 /** One pass over the open attempts: starts every one that is waiting. Exported for tests. */
 export async function tickModelTests(running: Set<string>, bench: Bench) {
   const waiting = await all(OPEN); for (const v of waiting) if (v.stop) stops.get(text(v.id))?.abort(STOPPED);
-  const fresh = waiting.filter((v) => text(v.id) && !running.has(text(v.id))); if (!fresh.length || parkings.has(running)) return;
+  // One that computes or fetches and has not moved for hours hangs somewhere. It is let go here and goes back in line.
+  for (const [id, { at, doing }] of pulse) if (!["busy", "line"].includes(doing) && Date.now() - at > STUCK_MS && running.has(id)) { stops.get(id)?.abort(STUCK); pulse.delete(id); setTimeout(() => { if (stops.get(id)?.signal.reason === STUCK) { stops.delete(id); running.delete(id); } }, 60_000).unref(); }
+  const fresh = waiting.filter((v) => text(v.id) && !running.has(text(v.id)) && !(text(v.next_at) > now() && !v.stop)); if (!fresh.length || parkings.has(running)) return;
   for (const v of fresh.filter((x) => x.kind === "views")) { const key = text(v.id); running.add(key); void bench(0, () => makeViews(text(v.project_id), text(v.copy))).catch((error) => console.warn("[model-test]", key, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(key)); }
   for (const v of fresh.filter((x) => x.kind === "data")) { const key = text(v.id); running.add(key); void fetchData(v, bench).catch((error) => console.warn("[model-test]", key, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(key)); }
   const open = fresh.filter((v) => v.kind !== "views" && v.kind !== "data").sort((a, b) => Number(b.kind === "ask") - Number(a.kind === "ask") || byTime(a, b) || Number(a.n) - Number(b.n)); if (!open.length) return;
   const ready = await autoDraftReady(), { pipeline, version } = ready ? await loadPipeline() as unknown as { pipeline: Pipeline; version: string } : { pipeline: null, version: "" }; if (pipeline && !pipeline.stepTest) return; // the measure editor on this server is older; they wait for its next release
-  const life = await lifeOf(running), signs = new Map<string, Json>(); await saveInternalDocument(WORKERS, life, { data: { id: life, beat_at: now() } });
+  if (pipeline) await rememberWaits(pipeline);
+  const life = await lifeOf(running), signs = new Map<string, Json>();
   for (const item of open) {
     const id = text(item.id); if (parkings.has(running)) return;
     const release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 0 }).catch(() => null); if (!release) continue;
     try {
-      const run = await one(RUNS, id), by = text(run.worker); if (!run.id || run.finished_at) { await deleteInternalDocument(OPEN, id); continue; }
-      if (!pipeline) { await finish(id, { status: "failed", reason: "This server has no Anthropic key." }); continue; }
-      if (run.status === "running") { if (by && !signs.has(by)) signs.set(by, await one(WORKERS, by)); if (beating(run) || (by && by !== life && beating(signs.get(by)!))) continue; } // another worker has it
-      if (item.stop) { await finish(id, { status: "stopped", reason: null }); continue; }
-      // Silence without being put back in line means the server died, perhaps from this very attempt, so that counts for more.
-      const starts = Number(run.starts || 0) + 1, crashes = Number(run.crashes || 0) + (run.status === "running" ? 1 : 0);
-      if (crashes >= MAX_CRASHES || starts > MAX_STARTS) { await finish(id, { status: "failed", reason: crashes >= MAX_CRASHES ? `The server stopped unexpectedly during ${crashes} tries.` : `The server restarted during ${MAX_STARTS} tries.` }, true); continue; }
-      if (parkings.has(running)) return; running.add(id); await patchRun(id, { status: "running", starts, crashes, cut_off: false, started_at: now(), beat_at: null, worker: life, doing: "line" }).catch((error) => { running.delete(id); throw error; });
+      const run = await one(RUNS, id); if (!run.id || run.finished_at) { await deleteInternalDocument(OPEN, id); continue; }
+      if (run.status === "running" && (beating(run.beat_at) || await alive(text(run.worker), life, signs))) continue; // another worker has it
+      if (item.stop) { await finish(id, run.finish ? backTo(run) : { status: "stopped", reason: null }, !run.finish); continue; }
+      if (!pipeline) { if (record(run.wait).cause !== "key" || run.status !== "waiting") await patchRun(id, { status: "waiting", doing: null, wait: { cause: "key", said: "There is no Anthropic key on this server", since: now() } }); continue; } // it starts once there is one
+      // Silence without being put back in line means the server died. Whoever was computing may have caused it, so that counts for more.
+      const died = run.status === "running", starts = Number(run.starts || 0) + 1, silent = Number(run.silent || 0) + (died ? 1 : 0), crashes = Number(run.crashes || 0) + (died && !IDLE.has(text(run.doing)) ? 1 : 0);
+      if (crashes >= MAX_CRASHES || silent >= MAX_SILENT) { const reason = `The server stopped unexpectedly during ${Math.max(crashes, silent)} tries.`; await finish(id, run.finish ? { ...backTo(run), reason } : { status: "failed", reason }, true); continue; }
+      if (parkings.has(running)) return; running.add(id); await patchRun(id, { status: "running", starts, crashes, silent, cut_off: false, started_at: now(), beat_at: null, worker: life, doing: "line" }).catch((error) => { running.delete(id); throw error; });
+    } catch (error) { console.warn("[model-test]", id, text((error as Error)?.message || error).slice(0, 200)); continue; // the others go on; this one's turn comes again in seconds
     } finally { await release().catch(() => null); }
     void runOne(id, running, bench, pipeline!, version).catch((error) => console.warn("[model-test]", id, text((error as Error)?.message || error).slice(0, 200))).finally(() => running.delete(id));
   }
+}
+
+/** Finds attempts that nobody has in line any more, for whatever reason, and puts them back. Exported for tests. */
+export async function sweepModelTests(running: Set<string>) {
+  const runs = (await all(RUNS)).filter((r) => r.id && !r.finished_at && !running.has(text(r.id)) && Date.now() - Date.parse(text(r.updated_at || r.created_at)) > 60_000); let found = 0; await dropOldLives();
+  for (const r of runs) { const id = text(r.id); if ((await one(OPEN, id)).id || (await one(RUNS, id)).finished_at) continue; found++; await saveInternalDocument(OPEN, id, { data: { id, created_at: r.created_at, ...(r.kind ? { kind: r.kind } : { n: r.n }) } }); }
+  if (found) console.warn("[model-test] back in line after they had dropped out:", found); return found;
+}
+
+/** Draws only the buildings an attempt lacks, under its own number, from the same starting data. What it has stays as it is; the price is added. */
+export async function finishRun(id: string) {
+  const release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 5_000 });
+  try {
+    const run = await one(RUNS, id), drawing = await one(DRAWINGS, id), had = record(run.buildings), each = list(had.list).map(record), drawn = each.filter((b) => b.drawn).flatMap((b) => list(b.pins)); if (!run.id) throw new FirstMeasureError("model_test_not_found", 404, "There is no such attempt.");
+    if (run.status !== "done" || !record(drawing.metadata).geometry || stageOf(run) !== "roof" || run.kind || !drawn.length || drawn.length === each.flatMap((b) => list(b.pins)).length) throw conflict("model_test_nothing_missing", "This attempt has no missing buildings to draw.");
+    const before = JSON.parse(JSON.stringify({ metadata: drawing.metadata, answer: drawing.answer ?? null, rounds: drawing.rounds ?? null, drawn, list: each, other: had.other_sf ?? 0, buildings: had, quality: run.quality, notes: run.notes, steps: run.steps ?? null, straight: run.straight ?? null, draw_ms: run.draw_ms ?? 0 })), copy = `finish-${id}-${randomBytes(4).toString("hex")}`;
+    await saveInternalDocument(INPUTS, copy, { data: { id: copy, project_id: run.project_id, before, created_at: now() } });
+    const was = Object.fromEntries(["quality", "notes", "steps", "rounds", "draw_ms", "finished_at", "straight", "buildings"].map((k) => [k, run[k] ?? null]));
+    await patchRun(id, { status: "waiting", finish: { copy, was }, starts: 0, crashes: 0, silent: 0, hiccups: 0, wait: null, cut_off: false, reason: null, started_at: null, beat_at: null, finished_at: null });
+    await saveInternalDocument(OPEN, id, { data: { id, created_at: run.created_at, n: run.n } }); return brief(await one(RUNS, id));
+  } finally { await release().catch(() => null); }
 }
 
 /** Attempts keep a small sketch of their drawing. Ones made by an older version of `sketchOf` are made again. */
@@ -562,7 +586,7 @@ export function startModelTests(app: FastifyInstance) {
   // `?runs=1` leaves out the properties and the texts of prompts, for a page that is only waiting for attempts.
   app.get("/admin/model-tests", async (request) => {
     const only = record(request.query).runs === "1", [runs, notes, { prompts, messages, ...options }, places, versions] = await Promise.all([redrawSketches(), all(NOTES), one(STATE, "options"), only ? null : houses(), only ? null : all(PROMPTS)]);
-    return { ok: true, runs: runs.map(brief).sort((a, b) => text((a as Json).created_at).localeCompare(text((b as Json).created_at))), notes, options: only ? options : { ...options, prompts, messages }, ...(places ? { houses: places } : {}), ...(versions ? { prompts: versions.sort(byTime) } : {}) };
+    return { ok: true, claude: await claudeWaits(), runs: runs.map(brief).sort((a, b) => text((a as Json).created_at).localeCompare(text((b as Json).created_at))), notes, options: only ? options : { ...options, prompts, messages }, ...(places ? { houses: places } : {}), ...(versions ? { prompts: versions.sort(byTime) } : {}) };
   });
   app.post("/admin/model-tests/runs", async (request) => {
     const body = record(request.body), projectId = text(body.project_id); if (!projectId) throw bad("Pick a property first.");
@@ -578,11 +602,12 @@ export function startModelTests(app: FastifyInstance) {
   app.post("/admin/model-tests/runs/:id/stop", async (request) => {
     const id = text(record(request.params).id), release = await acquireFirstMeasureLock(`model_test:${id}`, { ttlMs: 30_000, waitMs: 5_000 });
     try {
-      const { status } = await one(RUNS, id); if (status === "waiting") { await finish(id, { status: "stopped", reason: null }, true); return { ok: true }; }
+      const run = await one(RUNS, id), { status } = run; if (status === "waiting") { await finish(id, run.finish ? backTo(run) : { status: "stopped", reason: null }, !run.finish); return { ok: true }; }
       if (status !== "running") throw conflict("model_test_over", "It is over already."); await saveInternalDocument(OPEN, id, { data: { id, stop: true } }); return { ok: true, soon: true }; // the worker that has it sees this within seconds
     } finally { await release().catch(() => null); }
   });
   app.post("/admin/model-tests/runs/:id/retry", async (request) => ({ ok: true, run: await retryRun(text(record(request.params).id)) }));
+  app.post("/admin/model-tests/runs/:id/finish", async (request) => ({ ok: true, run: await finishRun(text(record(request.params).id)) }));
   app.post("/admin/model-tests/houses", async (request) => {
     const body = record(request.body), manifest = await readManifest(text(body.project_id)), projectId = text(manifest.id) || text(body.project_id); if (isAnswerProject(manifest)) throw bad("That is a person's finished drawing, kept to compare with. Pick the test copy.");
     await saveInternalDocument(HOUSES, projectId, { data: { project_id: projectId, address: manifest.address, kind: projectKind(record(manifest), body.kind), added_at: now() } }); return { ok: true, project_id: projectId };
@@ -634,11 +659,11 @@ export function startModelTests(app: FastifyInstance) {
   });
 
   if (!shouldRunFirstMeasureBackgroundProcessor()) return;
-  // How many compute at the same moment, not how many run. Each takes a processor and a few hundred MB, next to this worker's reports and PDFs.
-  const running = new Set<string>(), bench = workbench(Math.max(1, Math.min(8, Number(process.env.FIRSTMEASURE_MODEL_TEST_COMPUTE) || 2))); let busy = false, told = "";
+  // How many compute at the same moment, not how many run.
+  const running = new Set<string>(), bench = workbench(placesFor(process.env.FIRSTMEASURE_MODEL_TEST_COMPUTE)); let busy = false, told = "", swept = 0;
   // Only the worker says what can be run, because it is the one that runs it. A new approach is offered as soon as it arrives.
   const tell = async () => { const { pipeline, version } = await loadPipeline() as unknown as { version: string; pipeline: { testOptions?: () => Promise<Json> } }, ready = await autoDraftReady(), key = `${version} ${ready}`; if (key === told || !pipeline.testOptions) return; await saveInternalDocument(STATE, "options", { data: { ...await pipeline.testOptions(), version, ready, most: MOST_PER_CLICK } }, { replace: true }); told = key; };
-  const timer = setInterval(() => { if (busy) return; busy = true; void tell().catch((error) => app.log.warn({ err: error }, "model test options failed")).then(() => tickModelTests(running, bench)).catch((error) => app.log.warn({ err: error }, "model test check failed")).finally(() => { busy = false; }); }, 4_000);
-  const park = () => { clearInterval(timer); clearInterval(lives.get(running)?.timer); return parkModelTests(running); }, stopping = () => { void park(); }; process.once("SIGTERM", stopping);
+  const timer = setInterval(() => { if (busy) return; busy = true; void tell().catch((error) => app.log.warn({ err: error }, "model test options failed")).then(async () => { if (Date.now() - swept > SWEEP_MS) { swept = Date.now(); await sweepModelTests(running).catch((error) => app.log.warn({ err: error }, "model test sweep failed")); } }).then(() => tickModelTests(running, bench)).catch((error) => app.log.warn({ err: error }, "model test check failed")).finally(() => { busy = false; }); }, 4_000);
+  const park = () => { clearInterval(timer); return parkModelTests(running); }, stopping = () => { void park(); }; process.once("SIGTERM", stopping);
   timer.unref(); app.addHook("onClose", async () => { process.removeListener("SIGTERM", stopping); await park(); await dropKeptFiles(); });
 }

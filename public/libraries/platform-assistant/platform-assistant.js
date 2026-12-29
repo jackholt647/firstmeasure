@@ -196,7 +196,7 @@
     const chat = element.querySelector('.fma-ws-agent'), compose = element.querySelector('.fma-ws-compose'), content = element.querySelector('.fma-ws-content');
     if (options.className) element.classList.add(...String(options.className).split(/\s+/).filter(Boolean));
     if (options.content) content.append(options.content);
-    const widthKey = String(options.widthKey || '').trim();
+    let widthKey = String(options.widthKey || '').trim();
     let width = Number(options.chatWidth) || 32;
     if (widthKey) { try { const saved = Number(JSON.parse(localStorage.getItem(`fma:ws:${widthKey}`))); if (saved) width = saved; } catch (_) {} }
     const setWidth = (percent) => { width = Math.round(Math.min(65, Math.max(20, percent)) * 10) / 10; element.style.setProperty('--fma-ws-chat', `${width}%`); };
@@ -224,6 +224,13 @@
         if (width) { slideWidth = width; column.style.width = `${width}px`; column.style.justifySelf = element.dataset.side === 'right' ? 'start' : 'end'; element.dataset.chatSliding = ''; }
         if (hidden) element.dataset.chat = 'hidden'; else delete element.dataset.chat;
         slideTimer = setTimeout(() => { delete element.dataset.chatSliding; if (element.dataset.chat !== 'hidden') { column.style.width = ''; column.style.justifySelf = ''; } }, 320);
+      },
+      /** Another width for the conversation, with its own remembered drag, for content that needs more or less room (GP-770). */
+      useWidth(key, percent){
+        widthKey = String(key || '').trim();
+        let next = Number(percent) || 32;
+        try { next = Number(JSON.parse(localStorage.getItem(`fma:ws:${widthKey}`))) || next; } catch (_) {}
+        setWidth(next);
       },
       /** Nothing on the content side yet: the conversation sits centred until there is (GP-349). */
       setContentEmpty(empty){ if (empty) element.dataset.content = 'empty'; else delete element.dataset.content; },
@@ -1601,6 +1608,62 @@
       .fma-large .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws[data-content=empty]{grid-template-rows:0 minmax(0,1fr);}
       .fma-large .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws>.fma-split{display:none;}
       .fma-large .fma-large-dialog[data-window-narrow=true] .fma-large-content{padding:8px 12px 12px;}
+      /* The assistant as a page (surface.page, GP-770): the large view in its host's place. The question and the message box
+         sit together in the middle until something is sent, then the box glides to the bottom. */
+      .fma-large.fma-page{position:relative;inset:auto;z-index:0;flex:1;width:100%;height:100%;min-height:0;padding:0;background:none;overflow:hidden;}
+      .fma-large.fma-page>.fma-large-dialog{background:none;border-radius:0;box-shadow:none;transform:none;transition:none;}
+      .fma-page .fma-ws{--fma-page-ease:.42s cubic-bezier(.2,.8,.25,1);--fma-ws-gap:28px;--fma-ws-chat-min:340px;transition:grid-template-columns var(--fma-page-ease),grid-template-rows var(--fma-page-ease);}
+      .fma-page .fma-ws .fma-ws-chat{transition:padding-inline var(--fma-page-ease);}
+      .fma-page .fma-ws .fma-ws-agent{padding:0;}
+      .fma-page .fma-ws[data-content=empty]:not([data-chat=hidden]) .fma-ws-chat{padding-inline:max(0px,calc((100% - 840px) / 2));}
+      .fma-page .fma-drawer.fma-in-large .fma-msg.assistant{background:var(--fm-surface,#fff);}
+      .fma-page .fma-drawer.fma-in-large .fma-action{font-size:13px;font-weight:600;}
+      .fma-page .fma-drawer.fma-in-large .fma-msgs{padding:18px 20px 14px;}
+      .fma-page .fma-drawer.fma-in-large .fma-composer{padding:6px 16px 18px;}
+      .fma-page .fma-composer .gx-faqs-wrap,.fma-page .fma-large-row{display:none!important;}
+      .fma-page .fma-content:after{content:"";flex:0 0 0px;transition:flex-grow var(--fma-page-ease);}
+      .fma-page .fma-drawer[data-fma-opener-shown]:not([data-view=settings]) .fma-content:after{flex-grow:.82;}
+      .fma-page-hi{margin-top:auto;padding:0 8px 14px;text-align:center;font-size:28px;line-height:1.25;font-weight:700;letter-spacing:-.02em;color:var(--fm-text,#101828);animation:fmaRise .4s cubic-bezier(.2,.8,.25,1) both;}
+      .fma-page-starters{display:grid;grid-template-rows:0fr;margin-bottom:-7px;opacity:0;visibility:hidden;transition:grid-template-rows .3s cubic-bezier(.2,.8,.25,1),margin-bottom .3s cubic-bezier(.2,.8,.25,1),opacity .18s ease,visibility 0s .3s;}
+      .fma-page-starters>.fma-actions{min-height:0;overflow:hidden;max-width:none;justify-content:center;gap:8px;margin:0;padding:0 2px;}
+      .fma-page .fma-drawer[data-fma-opener-shown] .fma-page-starters[data-ready]{grid-template-rows:1fr;margin-bottom:0;opacity:1;visibility:visible;transition-delay:0s;}
+      .fma-page .fma-drawer[data-fma-opener-shown] .fma-page-starters>.fma-actions{padding-block:9px 3px;}
+      /* What is shown comes in from its own side and leaves the same way. */
+      .fma-page .fma-ws>.fma-ws-content{transition:opacity .28s ease .08s,transform var(--fma-page-ease);}
+      .fma-page .fma-ws[data-content=empty]:not([data-chat=hidden])>.fma-ws-content{visibility:hidden;opacity:0;transform:translateX(28px);transition:opacity .16s ease,transform .28s ease,visibility 0s .28s;}
+      .fma-page .fma-large-content{padding:12px 22px 22px 0;}
+      .fma-page .fma-large-content.is-in{animation:fmaPageIn .34s cubic-bezier(.2,.8,.25,1) both;}
+      @keyframes fmaPageIn{from{opacity:0;}to{opacity:1;}}
+      .fma-page .fma-large-panel{padding:0;}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws{--fma-ws-gap:0px;grid-template-rows:minmax(0,1fr) minmax(0,1fr);}
+      .fma-page .fma-large-dialog[data-window-narrow=true][data-room=wide] .fma-ws.fma-large-ws{grid-template-rows:minmax(0,1.7fr) minmax(0,1fr);}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws[data-content=empty]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,0fr) minmax(0,1fr);}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws>.fma-ws-chat{grid-area:chat;display:flex;}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws>.fma-ws-content{grid-area:content;display:block;}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-ws.fma-large-ws[data-content=empty]>.fma-ws-content{transform:translateY(-16px);}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-large-content{padding:4px 14px 10px;}
+      /* A phone: the message box stays at the bottom, the starters over it, the question in the middle. */
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-drawer[data-fma-opener-shown]:not([data-view=settings]) .fma-content:after{flex-grow:0;}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-page-hi{margin-block:auto;font-size:24px;}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-page-starters{order:-1;}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-drawer.fma-in-large .fma-composer{padding:6px 12px 12px;}
+      .fma-page .fma-large-dialog[data-window-narrow=true] .fma-drawer.fma-in-large .fma-msgs{padding:12px 14px;}
+      .fma-page>.fma-page-scrim{position:absolute;inset:0;z-index:3;background:rgba(15,23,42,.18);opacity:0;visibility:hidden;transition:opacity .24s ease,visibility 0s .24s;}
+      .fma-page[data-sidebar=true]>.fma-page-scrim{opacity:1;visibility:visible;transition-delay:0s;}
+      .fma-page>.fma-sidebar{display:flex;position:absolute;inset:0 auto 0 0;z-index:4;width:min(84%,320px);visibility:hidden;transform:translateX(-102%);transition:transform .3s cubic-bezier(.2,.8,.25,1),visibility 0s .3s;background:var(--fm-surface,#fff);border-right:1px solid var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);}
+      .fma-page[data-sidebar=true]>.fma-sidebar{transform:none;visibility:visible;transition-delay:0s;box-shadow:12px 0 28px #10182824;}
+      .fma-page-tabs{display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none;}
+      .fma-page-tabs::-webkit-scrollbar{display:none;}
+      .fma-page-tab{flex:none;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--fm-text-3,#667085);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;transition:background .15s,color .15s,border-color .15s;}
+      .fma-page-tab>span{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .fma-page-tab>i{font-size:11px;}
+      .fma-page-tab>.fa-xmark{width:0;opacity:0;margin-left:-7px;overflow:hidden;transition:width .2s ease,opacity .2s ease,margin .2s ease;}
+      .fma-page-tab:hover{color:var(--fm-text,#101828);background:var(--fm-surface-3,#f2f4f7);}
+      .fma-page-tab.is-active{background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--fm-text,#101828);}
+      .fma-page-tab.is-active>.fa-xmark{width:10px;opacity:.65;margin-left:1px;}
+      .fma-page-tab:focus-visible{outline:2px solid var(--primary-readable,var(--primary,#175cd3));outline-offset:-2px;}
+      .fma-page-tab.is-new{animation:fmaRise .32s cubic-bezier(.2,.8,.25,1) both;}
+      @media (prefers-reduced-motion:reduce){.fma-page :is(.fma-ws,.fma-ws-chat,.fma-ws-content,.fma-large-content,.fma-content:after,.fma-page-hi,.fma-page-starters),.fma-page .fma-content:after,.fma-page>:is(.fma-sidebar,.fma-page-scrim),.fma-page-tab{transition:none!important;animation:none!important;}}
       @media (prefers-reduced-motion:reduce){.fma-large,.fma-large-dialog,.fma-preview,.fma-large-pill{transition:none;}.fma-large>.fma-large-dialog{transform:none;}}
 
       /* Full workspace: centered conversation, or conversation on the right of the dashboard. */
@@ -1725,6 +1788,13 @@
     attachSurfaceWindow(host);
     // Suggested questions for the open tab (docs/architecture/guided-experiences.md).
     // Docked beside an app, the greeting offers that app's (or sub-tab's) questions as its replies (GP-513).
+    if (surface.page) {
+      els.starters = document.createElement('div');
+      els.starters.className = 'fma-page-starters';
+      els.starters.innerHTML = '<div class="fma-actions"></div>';
+      els.starters.addEventListener('click', onMessagesClick);
+      els.composer.append(els.starters);
+    }
     if (!surface.workflow) tabQuestions = window.FirstMateGuides?.attachAssistant?.(drawer, { getContext: () => surface.getContext?.() || {}, ask: (text) => { els.input.value = String(text); sendMessage(); }, onQuestions: () => patchOpenerReplies() }) || null;
     new MutationObserver(() => patchOpenerReplies()).observe(drawer, { attributes: true, attributeFilter: ['class'] });
     buildLargePill();
@@ -1885,7 +1955,7 @@
     });
     listen(document, 'keydown', (event) => {
       // In its own window Escape is the page's, but for the full screen form, which takes it itself (buildLarge).
-      if (event.key === 'Escape' && state.open && !large?.win && (!embedded || els.drawer.contains(event.target))) {
+      if (event.key === 'Escape' && state.open && !large?.win && (!embedded || els.drawer.contains(event.target) || (surface.page && !event.defaultPrevented && large?.root.checkVisibility?.() !== false && (state.sidebarOpen || large?.root.contains(event.target))))) {
         if (state.sidebarOpen) { state.sidebarOpen = false; syncSidebar(); }
         else if (!embedded) close();
       }
@@ -1896,6 +1966,7 @@
     });
     state.built = true;
     syncLayout();
+    if (surface.page) { buildLarge(); patchOpenerReplies(); setTimeout(patchOpenerReplies, 4100); }
   }
 
   // ── Layout: dashboard split ──────────────────────────────────────────────
@@ -2172,7 +2243,8 @@
       const onBoard = els?.drawer?.dataset.board === 'open';
       const width = Math.max(220, Math.min(560, Math.floor(((els?.msgs?.clientWidth || 400) - 28) * 0.92 - 30)));
       // In the large view a panel is a chip in the conversation: it shows beside it.
-      html += panels.map((panel) => onBoard || large || closedInlinePanels.has(clean(panel.id))
+      // As a page (GP-770) the chips are in the page's header, once each.
+      if (!surface.page) html += panels.map((panel) => onBoard || large || closedInlinePanels.has(clean(panel.id))
         ? `<button type="button" class="fma-panel-chip${anim}" data-focus-panel="${esc(panel.id)}"><i class="fas fa-chart-column" aria-hidden="true"></i>${esc(panel.title)}</button>`
         : panelCardHtml(panel, { inline:true, width })).join('');
     }
@@ -2237,11 +2309,13 @@
   // A window's agent inside its open tab (project, contact; GP-338) looks the same: the greeting, the questions at the bottom.
   // In the large view the conversation is still the one docked where it came from.
   function dockedInWindow(){ return !!(large ? large.home : els?.drawer)?.closest?.('.fma-dock-col'); }
-  function openerSurface(){ return !surface.welcome && !surface.suggestions && ((!embedded && !projectSurface()) || dockedInWindow()); }
+  function openerSurface(){ return !!surface.page || !surface.welcome && !surface.suggestions && ((!embedded && !projectSurface()) || dockedInWindow()); }
   // The tab's suggested questions (guided_tab_faqs, FirstMateGuides.attachAssistant): docked beside an app or inside a
   // window's tab, the greeting offers those (GP-513), asked first, a tour replay last; without any, the fixed ones.
   const OPENER_MAX = 4;
-  function dockedBesideApp(){ return dockedInWindow() || !!els?.drawer?.classList?.contains('fma-docked'); }
+  // A page's own questions may still be on their way: nothing is offered until then, instead of others that change under the finger.
+  const pageStartersBy = Date.now() + 4000;
+  function dockedBesideApp(){ return !!surface.page || dockedInWindow() || !!els?.drawer?.classList?.contains('fma-docked'); }
   function openerQuestions(){
     const fromTab = dockedBesideApp() ? array(tabQuestions?.current?.()?.questions) : [];
     if (fromTab.length) {
@@ -2249,6 +2323,7 @@
       return [...fromTab].sort((a, b) => Number(a.action === 'play') - Number(b.action === 'play')).slice(0, OPENER_MAX)
         .map((question) => ({ label: text(question.text), faq: clean(question.id), play: question.action === 'play' })).filter((entry) => entry.label);
     }
+    if (surface.page && Date.now() < pageStartersBy) return [];
     return (projectSurface() ? ['What needs attention in this project?', 'Review this project’s scope, progress and blockers.', 'Summarize recent project activity and suggest next steps.'] : OPENER_QUESTIONS).map((label) => ({ label }));
   }
   function openerRepliesHtml(){
@@ -2258,16 +2333,24 @@
   }
   /** A tab change while the greeting shows swaps its replies in place; nothing else redraws. */
   function patchOpenerReplies(){
+    if (els?.starters) {
+      const html = openerRepliesHtml();
+      if (els.starters.dataset.fmaShown !== html) { els.starters.firstElementChild.innerHTML = html; els.starters.dataset.fmaShown = html; els.starters.toggleAttribute('data-ready', !!html); }
+      return;
+    }
     const replies = els?.msgs?.querySelector('.fma-opener-replies');
     if (!replies) return;
     const html = openerRepliesHtml();
     if (replies.dataset.fmaShown !== html) { replies.innerHTML = html; replies.dataset.fmaShown = html; homeLargePill(); }
   }
   function openerText(){
+    if (surface.page) return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener_page', 'What do you want to do today?') ?? 'What do you want to do today?';
     if (embedded) return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener_window', 'How can I help you?') ?? 'How can I help you?';
     return globalThis.PlatformLanguage?.text('platform-assistant', 'welcome_opener', 'Hi, what can I help you with today?') ?? 'Hi, what can I help you with today?';
   }
   function openerHtml(){
+    // A page of its own (GP-770): the question over the message box, the starters under it (els.starters).
+    if (surface.page) return `<div class="fma-page-hi" data-fma-opener>${esc(openerText())}</div>`;
     const said = openerSaid;
     if (!said && !openerTimer) openerTimer = setTimeout(sayOpener, 550);
     const typing = globalThis.PlatformLanguage?.htmlText('platform-assistant', 'assistant_typing', 'Typing') ?? 'Typing';
@@ -2385,7 +2468,7 @@
     }
     if (state.view === 'agent' && state.agentDetail) parts.push(['agent', agentViewHtml(state.agentDetail)]);
     if (state.view === 'agent' && !state.agentDetail) parts.push(['agent', '<p class="fma-empty">Loading agent…</p>']);
-    if (state.view !== 'agent' && !state.messages.length && !state.pending && !state.threadId && state.booting) {
+    if (state.view !== 'agent' && !state.messages.length && !state.pending && !state.threadId && state.booting && !surface.page) {
       parts.push(['loading', '<p class="fma-empty">Loading…</p>']);
     } else if (state.view !== 'agent' && !state.messages.length && !state.pending && !introPlaying) {
       if (!sessions.some(chat => chat.entries.length) && !voiceCall) parts.push(['welcome', welcomeHtml()]);
@@ -2702,6 +2785,7 @@
     if (view !== state.view) stopVoice();
     state.view = view;
     if (!els || disposed) return;
+    if (surface.page) els.drawer.dataset.view = view;
     const settings = view === 'settings';
     els.msgs.style.display = settings ? 'none' : '';
     els.composer.style.display = settings ? 'none' : '';
@@ -2737,6 +2821,7 @@
   function syncSidebar(){
     if (!els || disposed) return;
     els.drawer.dataset.sidebarOpen = String(state.sidebarOpen);
+    if (surface.page && large) { large.root.dataset.sidebar = String(state.sidebarOpen); els.sidebar.inert = !state.sidebarOpen; surface.page.onConversations?.(state.sidebarOpen); }
     els.sidebarToggle.setAttribute('aria-expanded',String(sidebarExternal() || state.sidebarOpen));
     els.sidebarToggle.setAttribute('aria-label',state.sidebarOpen ? 'Close conversations' : 'Open conversations');
   }
@@ -3421,7 +3506,8 @@
         applyContext(result);
         renderHistory();
         syncLayout();
-        const target = clean(surface.threadId) || clean(state.mainThread?.id) || clean(state.threads[0]?.id);
+        // A page opens on a new conversation (GP-770); it becomes one the person has when they first send something.
+        const target = clean(surface.threadId) || (surface.page ? '' : clean(state.mainThread?.id) || clean(state.threads[0]?.id));
         if (target && !state.threadId && state.view !== 'agent') await openThread(target);
         else { state.booting = false; renderMessages(); }
         if (disposed) return;
@@ -3503,6 +3589,7 @@
       state.sidebarOpen = false;
       syncSidebar();
       renderHistory();
+      if (surface.page) void showLarge(largeTargets().at(-1) || null);
     } catch (error) {
       console.warn('[assistant] failed to open conversation', error);
       if (options.throwOnError) throw error;
@@ -3579,7 +3666,7 @@
 
   function startNewThread(){
     stopVoice();
-    if (state.pending) return;
+    if (state.pending) return false;
     saveConversationDraft();
     if (els) els.input.value = '';
     state.agentId = '';
@@ -3593,7 +3680,9 @@
     state.sidebarOpen = false;
     syncSidebar();
     renderHistory();
+    if (surface.page) void showLarge(null);
     els?.input?.focus();
+    return true;
   }
 
   async function ensureThread(){
@@ -3775,7 +3864,7 @@
   const largeHtml = (key, fallback) => esc(largeText(key, fallback));
   /** Docked beside an app, in a window's tab or as an embedded agent: where the narrow conversation can open large. */
   function largeAvailable(){
-    if (!els || disposed || surface.workflow || surface.composerHost || surface.inChat || surface.large === false) return false;
+    if (!els || disposed || surface.workflow || surface.composerHost || surface.inChat || surface.page || surface.large === false) return false;
     if (['full','fullscreen'].includes(state.mode)) return false;
     return dockedBesideApp() || embedded;
   }
@@ -3933,15 +4022,42 @@
     // The app takes its room back: the column is empty while the conversation is in the window.
     assistantWindow.setVisible(false);
   }
+  // The large view as a page (`surface.page`, GP-770; global-assistant.md "As a page"): the same workspace in the host's own
+  // container, always there: no window, header, X or Escape. What was shown is listed in `page.tabs`, an element of the
+  // host's header; the one shown has an × that gives the conversation the page back. How much room it gets is the widget's
+  // `sizing.room` (platform-widgets/catalog.json): "wide" leaves the conversation a column, anything else a bit under half.
+  const PAGE_WIDTH = { usual:54, wide:28 };
+  const PAGE_NARROW = 820;
+  async function pageRoom(target){
+    if (target?.kind === 'flow') return 'wide';
+    for (const widget of array(target?.panel?.widgets)) {
+      if (clean(widget.type) !== 'platform_widget') continue;
+      const ref = object(widget.widget && typeof widget.widget === 'object' ? widget.widget : widget);
+      try { if (object((await window.FirstMateWidgets?.describe?.(clean(ref.id), clean(ref.version) || '1'))?.sizing).room === 'wide') return 'wide'; } catch (_) {}
+    }
+    return 'usual';
+  }
+  function buildPageRoot(root){
+    root.className = 'fma-large fma-page is-open';
+    root.innerHTML = '<section class="fmaf is-host is-themed fma-large-dialog"><div class="fmaf-body fma-large-body"></div></section>';
+    // The conversations slide in from the left edge of the page, over it.
+    const scrim = document.createElement('div');
+    scrim.className = 'fma-page-scrim';
+    scrim.addEventListener('click', () => { state.sidebarOpen = false; syncSidebar(); });
+    els.sidebar.inert = true;
+    root.append(scrim, els.sidebar);
+  }
   function buildLarge(){
-    const drawer = els.drawer, windowHost = largeWindowHost();
+    const page = surface.page || null;
+    const drawer = els.drawer, windowHost = page ? null : largeWindowHost();
     largeStyles();
     const root = document.createElement('div');
     root.className = 'fma-large';
     const title = globalThis.PlatformLanguage?.text?.('platform-assistant', 'm_4aaef822b47692', 'FirstMate Assistant') ?? 'FirstMate Assistant';
     // The agentic workflow's own header (flows/agentic.js open()): what it is top left, the things shown as its widget
     // chips, X top right.
-    root.innerHTML = `<section class="fmaf is-host fma-large-dialog" role="dialog" aria-modal="true" aria-labelledby="fmaLargeTitle">
+    if (page) buildPageRoot(root);
+    else root.innerHTML = `<section class="fmaf is-host fma-large-dialog" role="dialog" aria-modal="true" aria-labelledby="fmaLargeTitle">
         <header class="fmaf-head fma-large-head">
           <span class="fmaf-mark" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></span>
           <div class="fmaf-titles"><h2 id="fmaLargeTitle">${esc(title)}</h2></div>
@@ -3954,18 +4070,29 @@
     const content = document.createElement('section');
     content.className = 'fma-large-content';
     // The workspace every agentic workflow uses: nothing shown yet, the conversation alone and centred (GP-349).
-    const ws = createWorkspace(root.querySelector('.fma-large-body'), { side:'left', content, chatWidth:32, widthKey:'assistant-large', className:'fmaf-ws fma-large-ws', label:title });
+    const ws = createWorkspace(root.querySelector('.fma-large-body'), { side:'left', content, chatWidth:page ? PAGE_WIDTH.usual : 32, widthKey:page ? 'assistant-page' : 'assistant-large', className:'fmaf-ws fma-large-ws', label:title });
     ws.chat.classList.add('fma-large-chat');
     ws.showChat(true);
     ws.setContentEmpty(true);
     large = { root, dialog:root.querySelector('.fma-large-dialog'), win:null, ws, home:drawer.parentElement, next:drawer.nextSibling, chat:ws.chat, content,
-      tabs:root.querySelector('.fma-large-tabs'), key:'', editor:null, token:0 };
-    document.body.append(root);
+      tabs:page ? page.tabs : root.querySelector('.fma-large-tabs'), key:'', editor:null, token:0, known:new Set() };
+    (page ? surface.container : document.body).append(root);
     drawer.classList.add('fma-in-large');
     large.chat.append(drawer);
     if (windowHost) attachLargeWindow(windowHost, title);
     // A panel is drawn at the width it gets once the conversation has slid aside.
     if (typeof ResizeObserver === 'function') { large.resize = new ResizeObserver(() => { fitLargeWidget(content); fitPanels(content); }); large.resize.observe(content); }
+    if (page) {
+      page.tabs?.addEventListener('click', (event) => {
+        const tab = event.target.closest('[data-large-tab]');
+        if (tab) { if (tab.dataset.largeTab === large?.key) void showLarge(null); else openLarge(tab.dataset.largeTab); }
+      }, { signal:lifetime.signal });
+      const dialog = large.dialog;
+      const narrow = () => { const value = String(root.clientWidth > 0 && root.clientWidth < PAGE_NARROW); if (root.clientWidth && dialog.dataset.windowNarrow !== value) dialog.dataset.windowNarrow = value; };
+      observeSize(root, narrow); narrow();
+      renderMessages();
+      return;
+    }
     root.addEventListener('click', (event) => {
       if (event.target.closest('[data-large-close]')) { dockLarge(); return; }
       const tab = event.target.closest('[data-large-tab]');
@@ -3999,7 +4126,7 @@
   }
   /** Back to the dock: the conversation goes home, where it was, and goes on there (`hide`: it is being closed). */
   function dockLarge(options = {}){
-    if (!large) return true;
+    if (!large || surface.page) return true;
     if (!options.force && !largeLeave()) return false;
     disposeLargeContent();
     const { root, home, next, win } = large;
@@ -4023,8 +4150,34 @@
   }
   function renderLargeTabs(){
     if (!large) return;
-    const targets = largeTargets().slice(-6);
+    const targets = largeTargets().slice(surface.page ? -12 : -6);
+    if (surface.page) {
+      if (!large.tabs) return;
+      // The same thing drawn again under a new id (a chart corrected in one reply) is one chip: the newest.
+      for (let i = targets.length - 1; i >= 0; i--) if (targets[i].key !== large.key && targets.some((other, at) => at > i && other.kind === targets[i].kind && other.title === targets[i].title)) targets.splice(i, 1);
+      const html = targets.map((target) => {
+        const on = target.key === large.key, tip = on ? largeHtml('page_tab_hide', 'Hide') : esc(target.title);
+        return `<button type="button" class="fma-page-tab${on ? ' is-active' : ''}${large.known.has(target.key) ? '' : ' is-new'}" data-large-tab="${esc(target.key)}" aria-pressed="${on}" data-fm-tooltip="${tip}"><i class="fas ${target.icon}" aria-hidden="true"></i><span>${esc(target.title)}</span><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
+      }).join('');
+      if (large.tabs.fmaDrawn === html) return;
+      large.tabs.fmaDrawn = html;
+      large.tabs.innerHTML = html;
+      targets.forEach((target) => large.known.add(target.key));
+      large.tabs.querySelector('.is-active')?.scrollIntoView?.({ block:'nearest', inline:'nearest' });
+      return;
+    }
     large.tabs.innerHTML = targets.length > 1 || (targets.length && !large.key) ? targets.map((target) => `<button type="button" role="tab" class="fmaf-chip fma-large-tab${target.key === large.key ? ' is-active' : ''}" data-large-tab="${esc(target.key)}" aria-selected="${target.key === large.key}"><i class="fas ${target.icon}" aria-hidden="true"></i><span>${esc(target.title)}</span></button>`).join('') : '';
+  }
+  /** Nothing beside the conversation any more: what was there leaves at its own width while the conversation takes the page. */
+  function pageClear(){
+    if (!large.key && large.ws.element.dataset.content === 'empty') { disposeLargeContent(); renderLargeTabs(); return; }
+    large.key = ''; large.token++;
+    renderLargeTabs();
+    renderMessages({ keepScroll:true });
+    large.content.style.width = `${large.content.clientWidth}px`;
+    large.ws.setContentEmpty(true);
+    clearTimeout(large.clearing);
+    large.clearing = setTimeout(() => { if (!large || large.key) return; disposeLargeContent(); large.content.style.width = ''; }, 320);
   }
   /** Loads the flow editor (and the player its Play button uses) into the document the large view is in. */
   function largeFlowEditor(){
@@ -4046,9 +4199,19 @@
     if (!large) return;
     if (target && target.key === large.key && large.content.childElementCount) { renderLargeTabs(); return; }
     if (target?.key !== large.key && !largeLeave()) return;
+    if (surface.page && !target) { pageClear(); return; }
+    clearTimeout(large.clearing);
     disposeLargeContent();
     large.key = target?.key || '';
     const token = ++large.token;
+    if (surface.page) {
+      const room = await pageRoom(target);
+      if (!large || large.token !== token) return;
+      large.dialog.dataset.room = room;
+      large.ws.useWidth(room === 'wide' ? 'assistant-page-wide' : 'assistant-page', PAGE_WIDTH[room]);
+      large.content.style.width = '';
+      large.content.classList.remove('is-in'); void large.content.offsetWidth; large.content.classList.add('is-in');
+    }
     renderLargeTabs();
     renderMessages({ keepScroll:true });
     const box = large.content;
@@ -4238,6 +4401,8 @@
   }
 
   function close(){
+    // It is the page: there is nothing to close it to (GP-770).
+    if (surface.page) return;
     if (large?.win && !dockLarge({ hide:true })) return;
     stopVoice();
     if (!state.built) return;
@@ -4248,6 +4413,7 @@
   }
 
   function toggle(){
+    if (surface.page) { els?.input?.focus(); return; }
     if (state.open) close();
     else open();
   }
@@ -4550,6 +4716,8 @@
     setCompact(value){els?.drawer.classList.toggle('fma-pinned',value);const button=els?.drawer.querySelector('[data-fma=pinSurface]');if(button){button.setAttribute('aria-label',value?'Expand assistant':'Pin assistant');button.title=value?'Expand assistant':'Pin assistant';button.innerHTML='<i class="fas '+(value?'fa-up-right-and-down-left-from-center':'fa-thumbtack')+'"></i>';}},
     // While the large view holds the conversation, a move only changes where it goes back to.
     moveTo(container){if(large){large.home=container;large.next=null;return;}if(els && els.drawer.parentElement!==container)container.append(els.drawer);},
+    // A page's own buttons (`surface.page`, GP-770): false when a reply is still being written, which a new page does not wait for.
+    newConversation:startNewThread, toggleConversations:toggleHistory, focusInput:()=>els?.input?.focus({ preventScroll:true }),
     openLarge, dockLarge:()=>dockLarge(), isLarge:()=>!!large, largeMode, stepAside,
     isCovering(){ return assistantWindow?.state.mode === 'full' || largeCovers(); },
     destroy, boot, refresh, suspend(){stopVoice();stopRecording(true);},
@@ -4791,6 +4959,7 @@
      * An app that draws the assistant in its own workspace (Stats): the top bar button opens and closes that one while
      * the app is open, and the docked column stays out of its way. host: { isOpen(), toggle(), setSide(side), tray }, where
      * `tray: true` keeps the button the host's with the assistant in its window too (the price book's dock, GP-596).
+     * `focus()`: the assistant is the page itself (a CRM assistant view, GP-770), on a phone too: its buttons go there.
      * Returns a function that unregisters it.
      */
     host(element, host = {}){
@@ -4798,6 +4967,13 @@
       dockHosts.set(element, host);
       dockWindow?.place(); syncDockButton();
       return () => { if (dockHosts.get(element) === host) dockHosts.delete(element); dockWindow?.place(); syncDockButton(); };
+    },
+    /** Takes the person to the assistant that is the page (`focus`), at any width; false when the open page is not one. */
+    focusPage(){
+      const host = dockHostFor();
+      if (typeof host?.focus !== 'function') return false;
+      host.focus();
+      return true;
     },
     /**
      * The host registered inside `container` (GP-577): a project window's open tab drawing the agent in its own workspace

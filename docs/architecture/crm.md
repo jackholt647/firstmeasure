@@ -133,6 +133,8 @@ records, with a field catalog the browser shows as filters, columns and groups:
 - `outreach`: no rows. A view that lists outreach is for what goes out to people: its only
   layout is the overview, and its default overview is the Schedule widget (week and agenda).
   It needs `view_contacts`.
+- `assistant`: no rows. The view is the assistant itself (GP-770): its only layout is `assistant`. See "The
+  assistant's view" below.
 
 Rows are built server-side from the stores (contacts, projects, work plans and nodes,
 work events, results), filtered by the caller's branch scope and department access,
@@ -189,6 +191,24 @@ total `/query` gives, with the same access; a view the caller cannot read is lef
 `/map` send a `Server-Timing` header with the time of each read (projects, plans, nodes, milestones, rows), for
 profiling on any host. Projects are read with only the fields the CRM uses, and on PostgreSQL only the projects
 written since the last read are read again (`crm/project-source.ts`); what is still read in full is in `docs/optimization-backlog.md`.
+
+### The assistant's view
+
+A view of the `assistant` collection is the page's own assistant as a page (`PlatformAssistant.mountSurface` with
+`page`, [global assistant](global-assistant.md) "As a page"), not a second chat. Every organization has one (base view
+`assistant`, pinned, last, so nobody's CRM opens on another view), and New view › Start from scratch makes more.
+
+- It opens on a new conversation each time. A conversation is made when the person first sends something, never by
+  opening the view. Switching tabs and back keeps it; earlier ones are under Conversations.
+- Nothing about rows is offered: no search, View, layout switch, Actions, slot, settings, filters or their keys. The
+  header is the view's name, a chip per thing shown, New conversation, Conversations and the view menu.
+- While it is open it is the page's assistant (`dock.host` with `focus`): the docked column stays away and the top bar's
+  button, on a phone too, goes to its message box.
+- It needs no permission of its own (the assistant acts as the person). Where `apps.assistant` is off the view, the
+  collection and the choice are not listed (`collectionOffered`); nothing is deleted.
+- The questions it starts with are `guided_tab_faqs/portal.crm.assistant` in the config library. How it answers there
+  (show the widget, stay on the page, next steps as replies) is `assistant/page-view.ts`, given only when the page sends
+  `assistant_view`.
 
 ## Actions on a list
 

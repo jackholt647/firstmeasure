@@ -620,6 +620,8 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
 
   // `reveal` (the More menu's entry) only opens it; the top bar button toggles it.
   function toggleAssistant({ reveal = false } = {}){
+    // The assistant is the page that is open (a CRM assistant view, GP-770): the button goes to it, never a second one.
+    if (window.PlatformAssistant?.dock?.focusPage?.()) return;
     if (phoneLayout() && phoneAgentAvailable()) {
       if (phoneAgentOpen() && !reveal) closePhoneAgent();
       else if (!phoneAgentOpen()) openPhoneAgent();

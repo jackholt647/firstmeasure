@@ -166,6 +166,25 @@ export async function authorizePanelWidget(run: AgentRun, args: JsonObject): Pro
   return {type:'platform_widget',widget:{id:def.id,version:def.version,target:destination,config,...(args.type?{type:args.type}:{})},title:def.title} as unknown as JsonObject;
 }
 
+const configWords = (schema: unknown) => {
+  const required = Array.isArray(asObject(schema).required) ? asObject(schema).required as unknown[] : [];
+  return Object.entries(asObject(asObject(schema).properties)).map(([key, value]) => { const choices = asObject(value).enum; return `${key}${required.includes(key) ? "" : "?"}${Array.isArray(choices) ? `: ${choices.slice(0, 12).join("|")}` : ""}`; }).join(", ");
+};
+/**
+ * The widgets this person may be shown in a conversation, one line each from the catalog, for a prompt where showing
+ * them is most of the work (the assistant's own view, GP-770): without them the model has to search before it can show
+ * one, and often draws a table instead. Data entry controls and pickers are left to platform_widgets.
+ */
+export async function widgetMenu(run: AgentRun): Promise<string> {
+  initializePublication();
+  const shown = (await listWidgets(await context(run))).filter(def => def.surfaces.includes("assistant") && def.id !== "dashboard.widget" && !/\.(picker|slots|input)$|picker$/.test(def.id) && !(def.types || []).some(type => type.startsWith("data-entry") || type.startsWith("text")) && widgetSources(def).every(source => allowedByAgent(run, `${source.provider}.${source.export}`)));
+  return shown.map(def => {
+    const targets = (def as unknown as { targets?: string[] }).targets || [...new Set(widgetSources(def).flatMap(source => describeDataProvider(source.provider)?.exports[source.export]?.access.scopes || []))];
+    const config = configWords(def.configSchema);
+    return `- ${def.id} v${def.version}, ${targets.length ? targets.join(" or ") : "organization"}${config ? `, config {${config}}` : ""}: ${def.title}. ${def.description}`;
+  }).join("\n");
+}
+
 function visibleWidgets(run: AgentRun): JsonObject[] {
   const entries=asObject(run.input?.ui_context).displayed_widgets;
   return (Array.isArray(entries)?entries:[]).slice(0,32).map(asObject).filter(entry=>cleanText(entry.instance_id)&&asObject(entry.widget).id);

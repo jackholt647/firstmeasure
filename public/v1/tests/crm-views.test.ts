@@ -156,6 +156,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual(offeredLayouts("contacts", viewDefinitionSchema.parse({})), ["list", "tiles"]);
   assert.deepEqual(offeredLayouts("opportunities", viewDefinitionSchema.parse({ layout: "overview" })), ["overview", "list", "board"]);
   assert.deepEqual(offeredLayouts("outreach", viewDefinitionSchema.parse({ layout: "overview" })), ["overview"]);
+  assert.deepEqual(offeredLayouts("assistant", viewDefinitionSchema.parse({ layout: "assistant" })), ["assistant"]);
   const { DASHBOARD_VIEW, PARTNER_VIEW, PACK_VIEWS } = await import("../crm/presets.js");
   const { VIEW_SUGGESTIONS } = await import("../crm/suggestions.js");
   const { COLLECTION_LAYOUTS } = await import("../crm/views.js");
@@ -163,7 +164,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.ok(packed.includes(DASHBOARD_VIEW));
   for (const preset of [...BASE_VIEWS, ...RETIRED_BASE_VIEWS, ...packed, PARTNER_VIEW, ...VIEW_SUGGESTIONS]) {
     const name = "key" in preset ? preset.key : preset.id, { layout, layouts } = preset.definition, drawable = COLLECTION_LAYOUTS[preset.collection];
-    assert.ok(layouts?.length && layouts.length < drawable.length && layouts.every(id => drawable.includes(id)), `${name} lists the layouts that suit it`);
+    assert.ok(layouts?.length && (layouts.length < drawable.length || drawable.length === 1) && layouts.every(id => drawable.includes(id)), `${name} lists the layouts that suit it`);
     assert.equal(layout, layouts![0], `${name} opens on the first layout it offers`);
   }
   assert.deepEqual(["new_leads", "pipeline", "lead_pipeline", "follow_ups_due", "upcoming_appointments", "all_contacts"].map(key => { const d = views.find((v: any) => v.preset_key === key).definition; return `${d.layout}:${d.layouts.join(",")}`; }),
