@@ -35,7 +35,7 @@
   ];
   const newItems = (ctx) => { const items = NEW.map((entry) => (!entry ? { separator:true } : ctx.can(`new.${entry[0]}`) ? { id:entry[0], icon:entry[1], label:entry[2]() } : null)).filter(Boolean); return items.some((item) => item.id) ? items : []; };
   for (const id of Object.keys(BUTTONS)) window.AppSlots?.handler?.(`financials.${id}`, {
-    run:(ctx, _item, event) => obj(ctx.finance).press?.(id, event?.currentTarget || event?.target?.closest?.('button') || obj(ctx.finance).button?.(id)),
+    run:(ctx, _item, event) => obj(ctx.finance).press?.(id, event?.target?.closest?.('button') || obj(ctx.finance).button?.(id)),
     state(ctx){ const finance = obj(ctx.finance); if (!finance.has?.(id)) return { hidden:true }; return id === 'attention' ? { badge:num(finance.attention) } : {}; },
     attributes:(ctx) => ({ 'data-finance-act':id, ...(id === 'new' ? { 'aria-haspopup':'menu', 'data-payments':obj(ctx?.finance).payments || 'on' } : {}) }),
     content:(_ctx, _item, { label, icon, state }) => ui.icon(icon) + (id === 'settings' || id === 'export' ? '' : `<span>${esc(label)}</span>`) + (state.badge ? `<b class="fms-count">${esc(state.badge)}</b>` : '')

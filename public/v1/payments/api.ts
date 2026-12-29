@@ -205,7 +205,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const error = rawError instanceof ForwardApiError ? providerFailure(rawError, "The payment request could not be completed.") : rawError;
     if (error instanceof ZodError) {
       reply.code(400);
-      return reply.send({ ok: false, error: "validation_error", issues: error.issues });
+      return reply.send({ ok: false, error: "validation_error", message: error.issues[0]?.message || "Something in it is not valid.", issues: error.issues });
     }
     if (error instanceof PlatformError) {
       reply.code(error.statusCode);
