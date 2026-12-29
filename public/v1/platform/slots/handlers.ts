@@ -23,16 +23,14 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "materials.schedule_job", app: "project.materials", description: "Schedule the job: place its work, equipment and deliveries on the calendar; done once everything is placed.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.closeout", app: "project.materials", description: "Open the project closeout (checks, then finalize every work order to be paid). Replaced by the closeout flow once it exists.", bundle: "libraries/apps/materials/project.js" },
   { id: "materials.settings", app: "project.materials", description: "Open Operations settings (shown when the person may open at least one of its sections).", bundle: "libraries/apps/materials/project.js" },
-  // project.money.header.end (libraries/apps/money/project.js): each draws today's button (adopted) and does what its click did.
-  { id: "money.take_payment", app: "project.money", description: "Take a payment now (or start the payments setup from its Setup alert).", bundle: "libraries/apps/money/project.js" },
-  { id: "money.upload_receipts", app: "project.money", description: "Choose receipts or bills to upload; totals are read for you.", bundle: "libraries/apps/money/project.js" },
-  { id: "money.invoice", app: "project.money", description: "Generate an invoice for scheduled payments or custom items.", bundle: "libraries/apps/money/project.js" },
-  { id: "money.reports", app: "project.money", description: "Open the project's financial reports.", bundle: "libraries/apps/money/project.js" },
-  { id: "money.add_menu", app: "project.money", description: "Open the phone's New menu (payments, expenses, receipts, invoices).", bundle: "libraries/apps/money/project.js" },
-  { id: "money.settings", app: "project.money", description: "Open the project's financial settings.", bundle: "libraries/apps/money/project.js" },
+  // financials.header.end and project.financials.header.end (libraries/apps/finance/app.js): the same four in both.
+  { id: "financials.attention", app: "portal.financials", description: "Open the list of what needs a person: overdue invoices, bills due, receipts to review; its badge is how many there are.", bundle: "libraries/apps/finance/app.js" },
+  { id: "financials.new", app: "portal.financials", description: "Open the New menu: payment, invoice, statement, bill, expense, receipt (those the person may add).", bundle: "libraries/apps/finance/app.js" },
+  { id: "financials.export", app: "portal.financials", description: "Export the list on screen or open a financial report.", bundle: "libraries/apps/finance/app.js" },
+  { id: "financials.settings", app: "portal.financials", description: "Open the Financials settings.", bundle: "libraries/apps/finance/app.js" },
   // communications.header.end and comms.conversation.header.end (libraries/apps/comms/kit.js, GP-745).
   { id: "comms.new_message", app: "portal.chat", description: "Start a new message or call: input { channel: email | sms | call }. Shown for the channels this person has.", bundle: "libraries/apps/comms/kit.js" },
-  { id: "comms.app_settings", app: "portal.chat", description: "Open Communications settings (phone setup, call scripts, app layout).", bundle: "libraries/apps/comms/kit.js" },
+  { id: "comms.app_settings", app: "portal.chat", description: "Open Communications settings (phone setup, call scripts, app layout).", bundle: "libraries/apps/chat/app.js" },
   { id: "comms.call_back", app: "portal.chat", description: "Call the person this conversation is with.", bundle: "libraries/apps/comms/kit.js" },
   { id: "comms.workflow", app: "portal.chat", description: "Change the open conversation: input { action: assign | unassign | resolve | reopen | snooze | unsnooze }.", bundle: "libraries/apps/comms/kit.js" },
   { id: "comms.open_project", app: "portal.chat", description: "Open the project this conversation is about.", bundle: "libraries/apps/comms/kit.js" },
@@ -46,6 +44,11 @@ export const SLOT_HANDLERS: readonly SlotCodeDeclaration[] = Object.freeze([
   { id: "contacts.new", app: "portal.contacts", description: "Open a blank contact; it is created on its first save.", bundle: "libraries/apps/contacts/app.js" },
   // crm.view.header (libraries/apps/crm/app.js, GP-718).
   { id: "crm.new_contact", app: "portal.crm", description: "Open a blank contact (the contact window, as My Contacts' New contact); it is created on its first save and a view of contacts shows it.", bundle: "libraries/apps/crm/app.js" },
+  // comms.lists.toolbar (libraries/apps/comms/workspace.js, GP-749): they act on the call list on screen.
+  { id: "comms.list_start", app: "portal.chat", description: "Start calling the people in the call list on screen, in the chosen dialing mode (Next once one has been called, Pause while it dials by itself).", bundle: "libraries/apps/comms/workspace.js" },
+  { id: "comms.list_mode", app: "portal.chat", description: "Choose how a call list is dialed: one by one, automatically or several at once (shown when FirstMate calling is on and set up).", bundle: "libraries/apps/comms/workspace.js" },
+  { id: "comms.list_add_person", app: "portal.chat", description: "Add a person to the call list on screen.", bundle: "libraries/apps/comms/workspace.js" },
+  { id: "comms.list_edit", app: "portal.chat", description: "Change the call list's name, departments, people and rules, or delete it (shown to people who manage call lists).", bundle: "libraries/apps/comms/workspace.js" },
   // payroll.header.end (libraries/apps/payroll/app.js, GP-743).
   { id: "payroll.attention", app: "portal.payroll", description: "Open the list of what needs a person before people are paid; its badge is how many there are.", bundle: "libraries/apps/payroll/app.js" },
   { id: "payroll.export", app: "portal.payroll", description: "Export what Payroll shows: Gusto, QuickBooks, CSV, PDF and the organization's own reports.", bundle: "libraries/apps/payroll/app.js" },

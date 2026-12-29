@@ -224,8 +224,8 @@ and 3 were). An app's manifest entry (`libraries/apps/firstmate-apps-manifest.js
 bundles }]`; the first is the **control**, which is what the entry's own `bundles` load and what everyone outside the
 development tools audience always gets. A version's file registers the same app id with `variant: '<id>'`
 (`runtime.registerApp({ id:'project.money', variant:'a', mount, ... })`); it takes the control's name, place, switch
-and access (`enabled`, `order`, `title`, ...) and brings its own code. Today: the project Financials tab
-(`project.money`): Original (`money/project.js`) and A, B, C (`money/project-a.js`, `-b.js`, `-c.js`).
+and access (`enabled`, `order`, `title`, ...) and brings its own code. No app has versions today: the project Financials
+tab's four were replaced by one ([Financials](financials-app.md), GP-750).
 
 In **More apps**, the portal's and a window's Edit view, the tile of an app with versions carries a small dashed purple
 marker with the open version's name; it opens the list of versions, and picking one opens the app in it. A pick

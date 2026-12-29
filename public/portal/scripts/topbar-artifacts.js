@@ -72,7 +72,7 @@
         'document', `invoice:${invoice.id}`, clean(invoice.number, invoice.invoice_number, invoice.title, `Invoice ${invoice.id}`),
         ['Invoice', clean(invoice.project_title, invoice.customer_name), clean(invoice.status), money(invoice.total_cents ?? invoice.amount_cents)].filter(Boolean).join(' · '),
         [invoice.project_id, invoice.customer_email, invoice.due_at, invoice.memo],
-        { tab:'invoices', invoicesView:['paid','void'].includes(clean(invoice.status).toLowerCase()) ? 'history' : 'outstanding', invoice:invoice.id }, invoice
+        { tab:'financials', financeView:'in', financeRecord:`invoice:${invoice.id}` }, invoice
       ));
     },
     receipt: async ({ orgId }) => {
@@ -81,7 +81,7 @@
         'document', `receipt:${receipt.id}`, clean(receipt.title, receipt.merchant_name, receipt.file_name, `Receipt ${receipt.id}`),
         ['Receipt', clean(receipt.project_title, receipt.vendor), money(receipt.total_cents), clean(receipt.purchase_date)].filter(Boolean).join(' · '),
         [receipt.project_id, receipt.notes, receipt.status],
-        { tab:'receipts', receipt:receipt.id }, receipt
+        { tab:'financials', financeView:'out', financeRecord:`receipt:${receipt.id}` }, receipt
       ));
     },
     // Document templates, opened in Doc Studio.

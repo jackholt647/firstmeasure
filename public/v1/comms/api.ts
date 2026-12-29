@@ -11,6 +11,7 @@ import { registerCustomerCallsApi } from "./calls/api.js";
 import { registerListMessagingApi } from "./list-messaging-api.js";
 import { projectContext as customerCallProjectContext, manageCalls } from "./calls/service.js";
 import { requirePlatformAuth } from "../platform/auth.js";
+import { assertCanReadConversation, assertCanReply, readableChannels } from "./channels.js";
 import { readMediaFile } from "../platform/storage.js";
 import { PlatformError, forbidden } from "../platform/errors.js";
 import { validSmsImageToken, validateSmsImage } from "./sms-images.js";
@@ -316,6 +317,7 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     return {
       ok: true,
       results: (await searchComms(orgId, getQuery(request.query, "q"), {
+        ...await readableChannels(ctx),
         branch_id:manageCalls(ctx)?undefined:ctx.branchId||'default',
         project_id: getQuery(request.query, "project_id") || undefined,
         channel: getQuery(request.query, "channel") || undefined,
@@ -474,6 +476,7 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     return {
       ok: true,
       ...await orgCommsInboxPage(orgId, {
+        ...await readableChannels(ctx),
         // A view's filters (config library comms_view, GP-745): one project, whose they are, who had the last word.
         project_id:projectId||undefined,
         owner_user_id:owner==="me"?ctx.userId:owner==="none"?"none":undefined,
@@ -504,6 +507,7 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     return {
       ok: true,
       messages: (await orgCommsFeed(orgId, {
+        ...await readableChannels(ctx),
         branch_id:manageCalls(ctx)?undefined:ctx.branchId||"default",
         channel: getQuery(request.query, "channel") || undefined,
         limit: Number(getQuery(request.query, "limit")) || undefined
@@ -517,6 +521,7 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     const conversation=(await orgConversationDetail(orgId,getParam(request.params,'conversationId')));
     if(!manageCalls(ctx)&&cleanText(asObject(conversation).branch_id||'default')!==(ctx.branchId||'default'))throw forbidden('conversation_branch_forbidden','This conversation belongs to another branch.');
     await customerCallProjectContext(ctx,cleanText(asObject(conversation).project_id));
+    await assertCanReadConversation(ctx,asObject(conversation));
     return { ok: true, conversation };
   });
 
@@ -534,6 +539,7 @@ export const registerCommsApi: FastifyPluginAsync = async (app) => {
     const text = String(body.message ?? body.text ?? "");
     if(!manageCalls(ctx)&&cleanText(detail.branch_id||'default')!==(ctx.branchId||'default'))throw forbidden('conversation_branch_forbidden','This conversation belongs to another branch.');
     if(projectId)await customerCallProjectContext(ctx,projectId);
+    await assertCanReply(ctx,detail);
     if (channel === "webchat") {
       const settings = await loadChatSettings(orgId, ctx.branchId || "default");
       const result = await teamSendMessage(orgId, ctx, settings as never, conversationId, {

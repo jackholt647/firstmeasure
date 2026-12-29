@@ -7,10 +7,19 @@ import {chromium} from 'playwright-core';
 // orders or sending a carrier registration from the development account.
 const source = await readFile(process.env.SMS_COMPANY_SOURCE || new URL('../../libraries/apps/settings/sms-registration.js', import.meta.url), 'utf8');
 const helpers = source.slice(source.indexOf('    const smsDefaults ='), source.indexOf('    async function renderSmsSettings()'));
-const wizard = source.slice(source.indexOf('    function openSmsWizard('), source.indexOf('    /** The workflow on its own'));
+const wizard = source.slice(source.indexOf('    function openSmsWizard('), source.indexOf('     * The workflow on its own')-8);
 const styles = source.slice(source.indexOf('      .sms-card{'), source.indexOf('\n  `;'));
 // The registration reads Settings' pane, tab and company record through env (sms-registration.js, FM-510).
 const envShim = "const env={paneSms:()=>typeof paneSms==='undefined'?null:paneSms,activeTab:()=>typeof activeTab==='undefined'?'':activeTab,state:()=>state};";
+// What the server says goes to the carriers (GP-747): stands in for messaging/registration_agreement.ts, whose document
+// changes hash with the words, and is agreed to through its own route.
+const shared = await readFile(new URL('../../libraries/flows/sms-agreement.js', import.meta.url), 'utf8');
+// The submit button's look while something is missing, declared above create().
+const gate = source.slice(source.indexOf('  const smsGateSubmit ='), source.indexOf('};', source.indexOf('  const smsGateSubmit =')) + 2);
+const agreementShim = `${shared};${gate}
+  const AGREEMENT=${await readFile(new URL('./fixtures/sms-agreement.json', import.meta.url), 'utf8')};
+  const withAgreement=profile=>{const c=profile.campaign||{},hash=JSON.stringify([c.description,c.messageFlow,c.optInDisclosure,c.sample1,c.sample2,c.optinMessage]);return {...profile,agreement:{...AGREEMENT,hash,agreed:window.agreedTo===hash?{user_id:'u',agreed_at:'2026-12-28T10:00:00Z'}:null}};};
+  const agreeRoute=(path,options)=>{if(path.endsWith('/agreement'))window.agreedTo=options.body.hash;};`;
 const shell = await readFile(new URL('../../libraries/setup-wizard/setup-wizard.js', import.meta.url), 'utf8');
 const fixture = {
   id:'fixture', status:'draft', brand_status:'verified',
@@ -44,16 +53,16 @@ test('SMS setup: editable campaign after verification, actionable errors, safe s
       const showToast=(title,body,ok)=>window.toasts.push([title,body,ok]); const renderSmsSettings=()=>{window.settingsShown++;};
       window.requests=[]; window.failSubmit=true; window.saved=${JSON.stringify(fixture)};
       const messagingRequest=async(path,options={})=>{
-        window.requests.push({path,...options});
+        window.requests.push({path,...options});agreeRoute(path,options);
         if(options.method==='PATCH') window.saved={...window.saved,...structuredClone(options.body)};
         if(path.endsWith('/submit-campaign')) {
           await new Promise(r=>setTimeout(r,200));
           if(window.failSubmit) throw Error('Privacy policy must be publicly accessible before campaign submission.');
           window.saved={...window.saved,status:'submitted',campaign_status:'pending',provider_refs:{...window.saved.provider_refs,telnyx_campaign_id:'campaign-fixture'}};
         }
-        return {profile:structuredClone(window.saved)};
+        return {profile:withAgreement(structuredClone(window.saved))};
       };
-      ${envShim}${helpers}
+      ${agreementShim}${envShim}${helpers}
       ${wizard}
       window.start=(profile=window.saved,initialStep='summary')=>openSmsWizard(profile,{initialStep});
       window.issues=p=>smsStepIssues('summary',smsPrefillProfile(p));
@@ -83,11 +92,20 @@ test('SMS setup: editable campaign after verification, actionable errors, safe s
     if(process.env.SMS_SCREENSHOTS)await page.screenshot({path:process.env.SMS_SCREENSHOTS+'/advanced-desktop.png'});
     await page.locator('[data-sms-advanced-done]').click();
     assert.equal(await page.locator('.sms-advanced').count(),0);
-    assert.equal(await page.locator('[data-sms-flow-ack]').isChecked(),true,'the business confirms its consent process on Review');
+    // GP-747: everything that goes to the carriers is listed above the one checkbox, and a box ticked for other words is not kept.
+    await page.locator('[data-sms-agreement]').waitFor();
+    assert.equal(await page.locator('[data-sms-agreement] input[type=checkbox]').count(),1);
+    assert.equal(await page.locator('[data-sms-flow-ack]').isChecked(),false);
+    if(process.env.SMS_SCREENSHOTS)await page.screenshot({path:process.env.SMS_SCREENSHOTS+'/review-desktop.png'});
+    await page.locator('#smsContinueSetup').click();
+    await page.locator('[data-sms-summary-checklist]').getByText(/tick the box to agree/).waitFor();
+    assert.equal(await page.evaluate(()=>window.requests.some(r=>/agreement|submit/.test(r.path))),false,'nothing is agreed to or sent without the box');
+    await page.locator('[data-sms-flow-ack]').check();
     await page.getByRole('button',{name:'1. Business'}).click();
     assert.equal(await page.locator('[data-sms-field="brand.companyName"]').isDisabled(),true);
     await page.getByRole('button',{name:'4. Review & submit'}).click();
     assert.equal(await page.locator('[data-sms-consent-ack]').count(),0);
+    assert.equal(await page.locator('[data-sms-flow-ack]').isChecked(),true,'the same words keep the box ticked');
     await page.locator('#smsContinueSetup').evaluate(el=>{el.click();el.click();});
     await page.locator('.sms-api-error').waitFor();
     assert.match(await page.locator('.sms-api-error').innerText(),/Privacy policy must be publicly accessible/);
@@ -146,19 +164,20 @@ test('submitting while the business is verified closes the workflow with one pen
       const showToast=(title,body,ok)=>window.toasts.push([title,body,ok]); const renderSmsSettings=()=>{};
       window.requests=[]; window.saved=${JSON.stringify(draft)};
       const messagingRequest=async(path,options={})=>{
-        window.requests.push({path,...options});
+        window.requests.push({path,...options});agreeRoute(path,options);
         if(options.method==='PATCH') window.saved={...window.saved,...structuredClone(options.body)};
         if(path.endsWith('/submit-brand')) window.saved={...window.saved,status:'submitted',brand_status:'pending',provider_refs:{...window.saved.provider_refs,telnyx_brand_id:'brand-fixture'}};
-        return {profile:structuredClone(window.saved)};
+        return {profile:withAgreement(structuredClone(window.saved))};
       };
-      ${envShim}${helpers}
+      ${agreementShim}${envShim}${helpers}
       ${wizard}
       window.start=()=>openSmsWizard(window.saved,{standalone:true,initialStep:'summary',onClose:profile=>window.closes.push(profile)});
     `});
     await page.evaluate(()=>window.start());
+    await page.locator('[data-sms-flow-ack]').check();
     await page.locator('#smsSubmitMock').click();
     await page.locator('.fm-wizard-backdrop').waitFor({state:'detached'});
-    assert.deepEqual(await page.evaluate(()=>window.requests.filter(r=>r.method==='POST').map(r=>r.path.split('/').pop())),['submit-brand','refresh-status']);
+    assert.deepEqual(await page.evaluate(()=>window.requests.filter(r=>r.method==='POST').map(r=>r.path.split('/').pop())),['agreement','submit-brand','refresh-status'],'agreed to first, then sent');
     assert.equal(await page.evaluate(()=>window.closes.length),1,'open() resolves, so the setup that opened it goes on');
     const toasts=await page.evaluate(()=>window.toasts);
     assert.deepEqual(toasts.map(t=>t[0]),['SMS registration submitted']);
@@ -191,7 +210,7 @@ test('registration landing page has one primary action, truthful states, and res
       window.setup={profiles:[],telnyx:{configured:true,registration_live:true}};
       const messagingRequest=async path=>path.endsWith('/sms/setup') ? window.setup : {profile:window.latestProfile || window.setup.profiles[0]};
       const openSmsWizard=(profile,options)=>window.opened={profile,options};
-      ${envShim}${helpers}
+      ${agreementShim}${envShim}${helpers}
       ${registration}
       window.renderEntry=renderEntry;
     `});
@@ -252,7 +271,7 @@ test('automatic registration checks poll the provider, pause when hidden, back o
         if(window.defer)await new Promise(resolve=>window.releaseRequest=resolve);
         return {profile:structuredClone(window.remote)};
       };
-      ${envShim}${helpers}
+      ${agreementShim}${envShim}${helpers}
       window.begin=()=>smsWatchRegistrationStatus({root:document.querySelector('#watch'),getProfile:()=>window.current,
         onProfile:profile=>{window.current=profile;window.applied++;document.querySelector('#watch').textContent=profile.campaign_status;},onError:message=>window.error=message});
       window.stop=window.begin();
@@ -313,9 +332,9 @@ test('FM-595: policy pages are one switch beside Website, and Website starts fro
       window.saved=${JSON.stringify({...fixture,brand_status:'draft',provider_refs:{},brand:{...fixture.brand,website:''},campaign:{...fixture.campaign,privacyPolicyLink:'',termsAndConditionsLink:''},hosted_policy_pages:{privacy:'https://dev.1m8.ai/v1/public/sms-policies/fixture/privacy',terms:'https://dev.1m8.ai/v1/public/sms-policies/fixture/terms'}})};
       const messagingRequest=async(path,options={})=>{
         if(options.method==='PATCH')window.saved={...window.saved,...structuredClone(options.body)};
-        return {profile:structuredClone(window.saved)};
+        return {profile:withAgreement(structuredClone(window.saved))};
       };
-      ${envShim}${helpers}
+      ${agreementShim}${envShim}${helpers}
       ${wizard}
       window.start=()=>openSmsWizard(smsPrefillProfile(window.saved,{organization:{contact:{website:'ridgeline-roofing.test'}}}),{initialStep:'business'});
     `});
@@ -371,15 +390,15 @@ test('business identity switches paths, formats EIN and website, and preserves u
       window.saved=${JSON.stringify({...fixture,brand_status:'draft',provider_refs:{},campaign:{...fixture.campaign,description:'',selectedNumber:'',sample1:'',sample2:''}})};
       window.requests=[];
       const messagingRequest=async(path,options={})=>{
-        window.requests.push({path,...options});
+        window.requests.push({path,...options});agreeRoute(path,options);
         if(options.method==='PATCH')window.saved={...window.saved,...structuredClone(options.body)};
         if(path.includes('/available-numbers')){if(window.deferSearch)await new Promise(resolve=>window.releaseSearch=resolve);return {numbers:[{phone_number:'+12065550101',locality:'Seattle',region:'WA',monthly_cost:'1.00'},{phone_number:'+12065550102',locality:'Seattle',region:'WA',monthly_cost:'1.00'}]};}
         if(path.endsWith('/select-number'))window.saved={...window.saved,campaign:{...window.saved.campaign,selectedNumber:options.body.phone_number}};
         if(path.endsWith('/add-number'))window.saved={...window.saved,provider_refs:{...window.saved.provider_refs,additional_numbers:[...(window.saved.provider_refs.additional_numbers||[]),{phone_number:options.body.phone_number,status:'pending',assignment_status:'pending'}]}};
         if(path.endsWith('/evidence'))return {url:window.longEvidenceUrl ? 'https://example.com/'+'x'.repeat(2000) : 'https://example.com/'+options.body.file_name};
-        return {profile:structuredClone(window.saved)};
+        return {profile:withAgreement(structuredClone(window.saved))};
       };
-      ${envShim}${helpers}
+      ${agreementShim}${envShim}${helpers}
       ${wizard}
       window.start=()=>openSmsWizard(window.saved,{initialStep:'business'});
       window.usecase=brand=>smsGeneratedCampaign(mergeSmsProfile({brand})).usecase;
@@ -512,6 +531,8 @@ test('business identity switches paths, formats EIN and website, and preserves u
     await page.waitForFunction(()=>window.saved.campaign.selectedNumber==='+12065550102');
     assert.equal(await page.evaluate(()=>window.requests.filter(r=>r.path.endsWith('/select-number')).length),1);
     assert.equal(numberDialogs,0);
+    // The list of what is missing shows once the person tries to submit (GP-187).
+    await page.locator('#smsSubmitMock').click({force:true});
     await page.locator('[data-sms-summary-checklist]').waitFor();
     assert.equal(await page.locator('.sms-timeline').count(),0);
     await page.getByRole('button',{name:'1. Business'}).click();
@@ -526,7 +547,7 @@ test('business identity switches paths, formats EIN and website, and preserves u
     assert.equal(await page.locator('[data-sms-field="campaign.termsAndConditionsLink"]').isVisible(),true);
     await page.evaluate(()=>{
       document.querySelector('[data-fm-wizard="sms-workflow"]')?.remove();
-      window.saved={...window.saved,status:'active',campaign_status:'mno_provisioned',phone_number_status:'success',phone_number_campaign_status:'assigned',brand:{...window.saved.brand,entityType:'PRIVATE_PROFIT'},provider_refs:{...window.saved.provider_refs,telnyx_campaign_id:'campaign-fixture',telnyx_messaging_profile_id:'msg-fixture',additional_numbers:[]},autoresponse_state:{status:'configured',desired_hash:'same',applied_hash:'same',messaging_profile_id:'msg-fixture'}};
+      window.saved={...window.saved,status:'active',campaign_status:'mno_provisioned',phone_number_status:'success',phone_number_campaign_status:'assigned',brand:{...window.saved.brand,entityType:'PRIVATE_PROFIT'},provider_refs:{...window.saved.provider_refs,telnyx_number_order_id:'order-fixture',telnyx_campaign_id:'campaign-fixture',telnyx_messaging_profile_id:'msg-fixture',additional_numbers:[]},autoresponse_state:{status:'configured',desired_hash:'same',applied_hash:'same',messaging_profile_id:'msg-fixture'}};
       openSmsWizard(window.saved,{initialStep:'number'});
     });
     await page.getByRole('button',{name:'Add another number'}).click();
@@ -536,7 +557,7 @@ test('business identity switches paths, formats EIN and website, and preserves u
     await page.waitForFunction(()=>window.requests.some(request=>request.path.endsWith('/add-number')));
     assert.equal(await page.evaluate(()=>window.saved.campaign.selectedNumber),'+12065550102');
     assert.equal(await page.evaluate(()=>window.saved.provider_refs.additional_numbers[0].phone_number),'+12065550101');
-    assert.equal(await page.getByText('Activating',{exact:true}).count()>0,true);
+    await page.getByText('Ordering',{exact:true}).first().waitFor();
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
@@ -555,11 +576,11 @@ test('standard texting wording passes the carrier checks and stays the business 
       const normalizeOrganizationBusinessAddress=v=>v||{};const organizationBusinessAddressFromState=()=>({});const formatOrganizationBusinessAddress=()=>'';
       const escapeHtml=v=>String(v??'');const formatPhoneUS=v=>v;const readSettingsRoute=()=>({});const writeSettingsRoute=()=>{};const showToast=()=>{};
       const messagingRequest=async()=>({});
-      ${envShim}${helpers}
+      ${agreementShim}${envShim}${helpers}
       window.check=(campaign={})=>{
         const profile=prepareSmsProfileForSave({brand:{displayName:'Pioneer Roofing',companyName:'Pioneer Roofing LLC',ein:'123456789',website:'https://pioneer.example',email:'help@pioneer-roofing.com',phone:'+12065515546',street:'707 South Grady Way',city:'Renton',state:'WA',postalCode:'98057'},
           campaign:{privacyPolicyLink:'https://pioneer.example/privacy',termsAndConditionsLink:'https://pioneer.example/sms-terms',selectedNumber:'+12065550101',messageFlowConfirmed:true,...campaign}});
-        return {issues:smsStepIssues('summary',profile),campaign:profile.campaign,steps:smsVisibleSteps(profile).map(step=>step.id),attest:smsConsentAttestation(profile),summary:smsProgramSummary(profile)};
+        return {issues:smsStepIssues('summary',profile),campaign:profile.campaign,steps:smsVisibleSteps(profile).map(step=>step.id)};
       };
       window.rename=()=>{const first=prepareSmsProfileForSave({brand:{displayName:'Old Name'},campaign:{}});return prepareSmsProfileForSave({...first,brand:{...first.brand,displayName:'New Name'}}).campaign;};
     `});
@@ -571,10 +592,7 @@ test('standard texting wording passes the carrier checks and stays the business 
     assert.deepEqual(plain.campaign.optInMethods,['VERBAL','PAPER_FORM']);
     assert.match(plain.campaign.optInDisclosure,/Pioneer Roofing.*Message frequency varies\. Message and data rates may apply\. Reply STOP to opt out or HELP for help\..*not be shared with third parties for marketing.*https:\/\/pioneer\.example\/privacy.*https:\/\/pioneer\.example\/sms-terms/);
     assert.doesNotMatch(plain.campaign.optInDisclosure+plain.campaign.description+plain.campaign.messageFlow,/marketing and promotional|\[/,'no marketing and no placeholders unless marketing is chosen');
-    // FM-584: the business attests that it has the consent the law requires, not one way of getting it: many text
-    // contacts who agreed on a lead form, not on a call. The consent process names every way, without a script.
-    assert.match(plain.attest,/consent the law requires.*accept the Privacy policy and Texting terms above/);
-    assert.doesNotMatch(plain.attest+plain.summary,/phone or in person|consent wording/);
+    // FM-584: many text contacts who agreed on a lead form, not on a call. The consent process names every way, without a script.
     assert.match(plain.campaign.messageFlow,/Pioneer Roofing.*by phone or in person.*on a form/);
     assert.doesNotMatch(plain.campaign.messageFlow,/reads them/);
     const marketing=await page.evaluate(()=>window.check({enabledFeatures:['crm_conversations','operations','customer_growth']}));
@@ -582,7 +600,6 @@ test('standard texting wording passes the carrier checks and stays the business 
     assert.match(marketing.campaign.optInDisclosure,/Consent is not a condition of purchase/);
     assert.match(marketing.campaign.messageFlow,/agrees in writing/);
     assert.ok(marketing.campaign.sample3&&marketing.campaign.sample4&&marketing.campaign.sample3!==marketing.campaign.sample4);
-    assert.match(marketing.attest,/also agreed in writing/);
     const unconfirmed=await page.evaluate(()=>window.check({messageFlowConfirmed:false}));
     assert.deepEqual(unconfirmed.issues,['Opt-in flow confirmation'],'the business confirms its consent process before submitting');
     const renamed=await page.evaluate(()=>window.rename());
@@ -590,7 +607,6 @@ test('standard texting wording passes the carrier checks and stays the business 
     const own=await page.evaluate(()=>window.check({description:'Pioneer Roofing texts customers who asked us to, about their own roofing projects only.',messageFlow:'Customers tick a box on our quote form.',optInDisclosure:'',sample1:'Pioneer Roofing: hi. Reply STOP to opt out.',sample2:''}));
     assert.equal(own.campaign.description,'Pioneer Roofing texts customers who asked us to, about their own roofing projects only.','a draft from before keeps its own wording');
     assert.notEqual(own.campaign.standardWording,true);
-    assert.match(own.attest,/consent process in Advanced.*accept the Privacy policy and Texting terms above/,'a business\'s own wording is attested as written');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 });

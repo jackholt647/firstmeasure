@@ -35,7 +35,7 @@ export function registerPaymentsBrowserApi(app:FastifyInstance,hostedSignup:(req
   const prefix='/organizations/:orgId/merchant-boarding/browser';
   async function principal(request:FastifyRequest,write:boolean) {
     const orgId=String((request.params as {orgId:string}).orgId);
-    const ctx=await requirePlatformAuth(request,{orgId,csrf:write,permission:'manage_projects'});
+    const ctx=await requirePlatformAuth(request,{orgId,csrf:write,permission:'manage_company_settings'});
     if(process.env.FIRSTMEASURE_DATA_ENVIRONMENT!=='development'||!env.forwardApiBase.includes('sandbox')) throw forbidden('payment_browser_development_only','Streamed signup is available in development only.');
     if(!(await isAppFlagEnabled(orgId,'platform','money'))) throw forbidden('app_flag_disabled','Money is not enabled for this organization.');
     return {ctx,tenant:createHash('sha256').update(orgId).digest('hex'),owner:createHash('sha256').update(JSON.stringify([orgId,ctx.userId])).digest('hex')};

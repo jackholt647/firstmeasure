@@ -358,9 +358,9 @@
       const doc = state.docs.find((entry) => clean(entry.id) === id) || null;
       if (!doc && state.loading) { state.openDocId = id; return; }
       const invoiceId = doc ? describe(doc).invoiceId : '';
-      // An invoice is shown by the Invoices app (the same viewer, with the invoice's actions), when the person has it.
-      if (invoiceId && window.Portal?.currentUser?.hasApp?.('portal.invoices') !== false && navigation?.navigate) {
-        navigation.navigate({ tab:'invoices', invoice:invoiceId }, { source:'documents-company-invoice', ownedKeys:['tab', 'invoice', 'doc'] });
+      // An invoice opens in Financials, with what can be done with it, when the person has that.
+      if (invoiceId && window.Portal?.currentUser?.hasApp?.('portal.financials') !== false && navigation?.navigate) {
+        navigation.navigate({ tab:'financials', financeView:'in', financeRecord:`invoice:${invoiceId}` }, { source:'documents-company-invoice', ownedKeys:['tab', 'financeView', 'financeRecord', 'doc'] });
         return;
       }
       if (!window.FMDocViewer?.open) return;

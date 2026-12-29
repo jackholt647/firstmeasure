@@ -1,0 +1,206 @@
+/* app-screens.js: the look every app built from screens shares. Tokens only, so light and dark both work.
+   .fms is a screen, .fms-app an app with its header, .fms-in-panel what a side panel shows. */
+.fms-app{container:fmsapp/inline-size;display:flex;flex-direction:column;height:100%;min-height:0;background:var(--fm-surface,#fff)}
+.fms-app>*{flex:none}
+/* The header is part of the page: one background from the top bar down, and no room of its own over the tools under it. */
+.fms-app>div>[data-app-header="shared"]{min-height:0;padding:16px 20px 8px!important;background:none}
+@media (max-width:820px){.fms-app>div>[data-app-header="shared"]{padding:10px 14px 4px!important;gap:0!important}}
+.fms-app>.fms-app-body{position:relative;flex:1;min-height:0;display:flex}
+.fms-app-body>.fms{flex:1}
+.fms-header-actions{display:inline-flex;align-items:center;gap:8px}
+.fms-header-actions:empty{display:none}
+
+:is(.fms-app,.fms,.fms-in-panel){-webkit-tap-highlight-color:transparent}
+.fms{--fms-pad:20px;--fms-ease:cubic-bezier(.22,.8,.24,1);position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;container:fms/inline-size;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font-size:13px;line-height:1.35}
+.fms *,.fms-header-actions *,.fmsp .fms-in-panel *{box-sizing:border-box}
+.fms [hidden]{display:none!important}
+.fms button,.fms input{font-family:inherit}
+.fms-busy{cursor:progress}
+.fms-busy .fms-btn,.fms-busy .fms-flag{pointer-events:none}
+.fms-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.fms-num{font-variant-numeric:tabular-nums}
+.fms-neg{color:var(--fm-danger,#b42318)}
+.fms-muted{color:var(--fm-text-3,#667085)}
+.fms-enter{animation:fms-enter .24s var(--fms-ease) both}
+@keyframes fms-enter{from{opacity:0;transform:translateY(6px)}}
+
+/* The one row of tools a screen has, over its content. */
+.fms-tools{flex:none;display:flex;align-items:center;gap:8px;min-height:56px;padding:10px var(--fms-pad)}
+.fms-tools>.fms-gap{flex:1}
+
+/* Buttons: the CRM's sizes. */
+.fms-btn,.fms-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;height:34px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font-size:13px;font-weight:650;line-height:1;white-space:nowrap;cursor:pointer;user-select:none;transition:background-color .14s ease,border-color .14s ease,color .14s ease,opacity .14s ease,transform .1s ease}
+.fms-btn>i,.fms-icon-btn>i{font-size:12.5px}
+.fms-btn:hover,.fms-icon-btn:hover{background:var(--fm-surface-2,#f8fafc);color:var(--fm-text,#101828)}
+.fms-btn:active,.fms-icon-btn:active{transform:scale(.97)}
+.fms-btn:disabled,.fms-icon-btn:disabled{opacity:.5;cursor:default;transform:none}
+.fms-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}
+.fms-btn.primary:hover{background:color-mix(in srgb,var(--primary,#d93025) 90%,#000)}
+.fms-btn.quiet{border-color:transparent;background:transparent}
+.fms-btn.quiet:hover,.fms-icon-btn:hover{background:var(--fm-surface-3,#f2f4f7)}
+.fms-btn.warn{border-color:var(--fm-warning-line,#fedf89);background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708)}
+.fms-btn.danger{color:var(--fm-danger,#b42318)}
+.fms-icon-btn{width:34px;padding:0;border-color:transparent;background:transparent;color:var(--fm-text-3,#667085)}
+.fms-icon-btn>i{font-size:14px}
+.fms-icon-btn[aria-pressed="true"],.fms-icon-btn[aria-expanded="true"]{background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text,#101828)}
+.fms :is(.fms-btn,.fms-icon-btn,.fms-flag):focus-visible,.fms-header-actions :is(.fms-btn,.fms-icon-btn):focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
+.fms-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--fm-surface-3,#f2f4f7);color:inherit;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.fms-btn.warn .fms-count{background:var(--fm-warning,#b54708);color:var(--fm-surface,#fff)}
+.fms-btn.primary .fms-count{background:rgba(var(--on-primary-rgb,255,255,255),.22)}
+
+.fms-seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:9px;background:var(--fm-surface-3,#f2f4f7)}
+.fms-seg>button{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:0;border-radius:7px;background:none;color:var(--fm-text-3,#667085);font-size:12.5px;font-weight:650;cursor:pointer;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
+.fms-seg.icons>button{width:32px;justify-content:center;padding:0}
+.fms-seg>button:hover{color:var(--fm-text,#101828)}
+.fms-seg>button[aria-checked="true"]{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:var(--fm-shadow-sm,0 1px 2px rgba(16,24,40,.06))}
+
+.fms-search{display:flex;align-items:center;gap:8px;flex:0 1 260px;min-width:0;height:34px;padding:0 11px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text-4,#98a2b3);transition:border-color .14s ease}
+.fms-search:focus-within{border-color:var(--primary-readable,#d93025)}
+.fms-search>i{font-size:12px}
+.fms-search input{flex:1;min-width:0;height:100%;padding:0;border:0!important;outline:0;background:none!important;color:var(--fm-text,#101828);font-size:13px}
+
+/* State, and something wrong. */
+.fms-status{display:inline-flex;align-items:center;gap:6px;color:var(--fm-text-2,#344054);font-size:12px;font-weight:650;white-space:nowrap}
+.fms-status>i,.fms-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--fm-text-4,#98a2b3)}
+.fms-status.ok>i,.fms-dot.ok{background:#17b26a}
+.fms-status.warn>i,.fms-dot.warn{background:#f79009}
+.fms-status.danger>i,.fms-dot.danger{background:#f04438}
+.fms-status.info>i,.fms-dot.info{background:#2e90fa}
+.fms-status.muted{color:var(--fm-text-3,#667085)}
+.fms-flag{display:inline-flex;align-items:center;gap:5px;flex:none;max-width:100%;height:24px;padding:0 9px;border:0;border-radius:12px;background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708);font-size:11.5px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer;transition:filter .14s ease,transform .1s ease}
+.fms-flag>span{overflow:hidden;text-overflow:ellipsis}
+.fms-flag>i{font-size:10px}
+.fms-flag.danger{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
+.fms-flag.info{background:var(--fm-info-soft,#eff8ff);color:var(--fm-info,#175cd3)}
+.fms-flag:hover{filter:brightness(.96)}
+.fms-flag:active{transform:scale(.97)}
+
+/* A part that folds away: .fms-fold opens the .fms-folded after it. */
+.fms-fold{display:flex;align-items:center;gap:9px;width:100%;height:40px;padding:0;border:0;background:none;color:var(--fm-text-2,#344054);font-size:13px;font-weight:650;text-align:left;cursor:pointer}
+.fms-fold:hover{color:var(--fm-text,#101828)}
+.fms-fold>i{width:12px;color:var(--fm-text-4,#98a2b3);font-size:10px;text-align:center;transition:transform .22s var(--fms-ease)}
+.fms-fold[aria-expanded="true"]>i{transform:rotate(90deg)}
+.fms-fold:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px;border-radius:6px}
+.fms-folded{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .24s var(--fms-ease),opacity .2s ease,visibility 0s .24s}
+.fms-folded>*{min-height:0;overflow:hidden}
+.fms-folded.open{grid-template-rows:1fr;opacity:1;visibility:inherit;transition:grid-template-rows .24s var(--fms-ease),opacity .2s ease,visibility 0s}
+
+/* A choice that is on or off, among others. */
+.fms-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:15px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font-size:12.5px;font-weight:650;white-space:nowrap;cursor:pointer;transition:background-color .14s ease,border-color .14s ease,color .14s ease,transform .1s ease}
+.fms-chip:hover{background:var(--fm-surface-2,#f8fafc)}
+.fms-chip:active{transform:scale(.97)}
+.fms-chip:is([aria-pressed="true"],[aria-checked="true"]){border-color:var(--primary-readable,#d93025);background:color-mix(in srgb,var(--primary-readable,#d93025) 9%,var(--fm-surface,#fff));color:var(--primary-readable,#d93025)}
+.fms-chip:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
+
+/* Pages that slide over each other (core.ui.slides). */
+.fms-slides{position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);min-width:0;overflow:clip}
+.fms-slide{grid-area:1/1;outline:0;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--fm-surface,#fff);transition:transform .28s var(--fms-ease),visibility 0s}
+.fms-slide.coming,.fms-slide.going{transform:translateX(100%)}
+.fms-slide.going{pointer-events:none}
+.fms-slide.under{visibility:hidden;transform:translateX(-22%);transition:transform .28s var(--fms-ease),visibility 0s .28s}
+
+
+/* A row's mark, name and the line under it. */
+.fms-mark{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-3,#667085);font-size:13px}
+.fms-mark.ok{background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#067647)}
+.fms-mark.warn{background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708)}
+.fms-mark.danger{background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
+.fms-mark.info{background:var(--fm-info-soft,#eff8ff);color:var(--fm-info,#175cd3)}
+.fms-name{display:flex;align-items:center;gap:10px;min-width:0}
+.fms-name>span:last-child{display:grid;min-width:0}
+.fms-name b,.fms-name small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fms-name b{font-weight:650}
+.fms-name small{color:var(--fm-text-3,#667085);font-size:11.5px}
+
+/* A figure over its label; a button when it opens what it counts. */
+.fms-figure{display:grid;align-content:center;gap:2px;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start}
+.fms-figure>span{overflow:hidden;color:var(--fm-text-3,#667085);font-size:11.5px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.fms-figure>b{overflow:hidden;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
+.fms-figure.danger>b{color:var(--fm-danger,#b42318)}
+.fms-figure.ok>b{color:var(--fm-success,#067647)}
+.fms-figure.warn>b{color:var(--fm-warning,#b54708)}
+button.fms-figure{cursor:pointer}
+button.fms-figure:hover>span{color:var(--fm-text,#101828)}
+button.fms-figure:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:4px;border-radius:6px}
+.fms-wait{display:block;width:84px;height:14px;margin:4px 0;border-radius:6px;background:var(--fm-surface-3,#f2f4f7);animation:fmdg-pulse 1.2s ease-in-out infinite alternate}
+
+.fms-state{display:grid;flex:1;place-content:center;justify-items:center;gap:12px;padding:48px 20px;color:var(--fm-text-3,#667085);text-align:center}
+.fms-state>i{color:var(--fm-text-4,#98a2b3);font-size:24px}
+.fms-state>strong{color:var(--fm-text-2,#344054);font-size:14px;font-weight:650}
+.fms.in-widget .fms-state{padding:24px 16px}
+.fms-skel{padding:4px var(--fms-pad)}
+.fms-skel>div{display:flex;align-items:center;gap:10px;min-height:52px}
+.fms-skel>div+div{border-top:1px solid var(--fm-border,#eef0f3)}
+.fms-skel>div>span{display:grid;flex:1;gap:9px;min-width:0}
+.fms-skel i{height:10px;border-radius:5px;background:var(--fm-surface-3,#f2f4f7);animation:fmdg-pulse 1.2s ease-in-out infinite alternate}
+.fms-skel span>i:first-child{width:min(190px,62%)}
+.fms-skel span>i:last-child{width:min(120px,38%)}
+.fms-skel>div:nth-child(even) span>i:first-child{width:min(140px,48%)}
+.fms-skel .lead{flex:none;width:32px;height:32px;border-radius:9px}
+.fms-skel .part{flex:none;width:62px;height:12px}
+
+/* ---- Forms in a panel: label over field, no boxes around groups. ---- */
+.fms-form{display:grid;gap:16px;align-content:start;padding:4px 20px 24px}
+.fms-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 12px}
+.fms-field{display:grid;gap:6px;align-content:start;min-width:0}
+.fms-field>span:first-child{color:var(--fm-text-3,#667085);font-size:12px;font-weight:600}
+.fms-input{width:100%;min-width:0;height:38px;padding:0 11px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;outline:0;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;transition:border-color .14s ease}
+textarea.fms-input{height:auto;min-height:66px;padding:9px 11px;line-height:1.4;resize:vertical}
+.fms-input:focus{border-color:var(--primary-readable,#d93025)}
+.fms-input::placeholder{color:var(--fm-text-4,#98a2b3)}
+.fms-field.bad .fms-input{border-color:var(--fm-danger,#b42318)}
+.fms-field>em{color:var(--fm-danger,#b42318);font-size:12px;font-style:normal}
+/* The amount a form is about is its largest thing. */
+.fms-amount{display:flex;align-items:baseline;gap:4px;border-bottom:1px solid var(--fm-border,#e4e7ec);transition:border-color .14s ease}
+.fms-amount:focus-within{border-color:var(--primary-readable,#d93025)}
+.fms-amount>span{color:var(--fm-text-3,#667085);font-size:22px;font-weight:600}
+.fms-amount>input{flex:1;min-width:0;height:52px;padding:0;border:0!important;outline:0;background:none!important;color:var(--fm-text,#101828);font:inherit;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.fms-switch{display:flex;align-items:center;gap:12px;min-height:38px;color:var(--fm-text,#101828);font-weight:600;cursor:pointer}
+.fms-switch>span:first-child{flex:1;min-width:0}
+.fms-switch>input{appearance:none;flex:none;position:relative;width:36px;height:22px;margin:0;border-radius:11px;background:var(--fm-border-strong,#d0d5dd);cursor:pointer;transition:background-color .18s ease}
+.fms-switch>input::before{content:"";position:absolute;inset:3px auto auto 3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .18s cubic-bezier(.22,.8,.24,1)}
+.fms-switch>input:checked{background:var(--primary,#d93025)}
+.fms-switch>input:checked::before{transform:translateX(14px)}
+.fms-switch>input:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
+.fms-panel-foot{position:sticky;z-index:2;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:auto;padding:12px 20px max(12px,env(safe-area-inset-bottom));background:var(--fm-surface,#fff);border-top:1px solid var(--fm-border,#eef0f3)}
+.fms-panel-foot>.fms-btn.primary{min-width:120px}
+.fmsp-body:has(>.fms-in-panel){display:flex}
+.fms-in-panel{--fms-pad:20px;--fms-ease:cubic-bezier(.22,.8,.24,1);container:fmspanel/inline-size;flex:1;display:flex;flex-direction:column;min-width:0;min-height:100%;height:max-content;color:var(--fm-text,#101828);font-size:13px;line-height:1.35}
+.fms-in-panel button,.fms-in-panel input{font-family:inherit}
+.fms-in-panel [hidden]{display:none!important}
+@media (pointer:coarse){.fms-input{height:44px;font-size:16px}}
+
+/* Tight places: words leave, icons stay. */
+@container fms (max-width:640px){
+  .fms-btn.collapse{width:34px;padding:0;gap:0}
+  .fms-btn.collapse>span{display:none}
+  .fms-btn.collapse:has(>.fms-count){width:auto;padding:0 9px;gap:6px}
+}
+@container fmsapp (max-width:900px){
+  .fms-header-actions .fms-btn.collapse{width:34px;padding:0;gap:0}
+  .fms-header-actions .fms-btn.collapse>span{display:none}
+  .fms-header-actions .fms-btn.collapse:has(>.fms-count){width:auto;padding:0 9px;gap:6px}
+  .fms-header-actions .fm-slot-item>i~.fm-slot-label{display:none}
+}
+/* The row is as wide as its room, not as its buttons: the slot measures it to know a phone from a desk. */
+.fms-app [data-app-header="shared"] .app-header-tools{flex:1 1 auto;justify-content:flex-end}
+/* A phone shows every tab beside the buttons. */
+@container fmsapp (max-width:430px){.fms-app .app-header-tools>.app-tabs{gap:0}.fms-app .app-header-tools>.app-tabs button{padding-inline:7px}
+  .fms-header-actions .fms-btn.collapse:has(>.fms-count){position:relative;width:34px;padding:0}
+  .fms-header-actions .fms-btn.collapse>.fms-count{position:absolute;top:-7px;right:-7px}
+  .fms-app .app-header-tools,.fms-header-actions,.fms-header-actions app-slot{gap:6px}
+}
+@container fmsapp (max-width:385px){.fms-app .app-header-tools>.app-tabs button{padding-inline:4px}}
+@container fmsapp (max-width:355px){.fms-app .app-header-tools>.app-tabs{padding-inline:2px}.fms-app .app-header-tools>.app-tabs button{padding-inline:3px;font-size:11.5px}}
+@container fms (max-width:520px){.fms>*{--fms-pad:14px}}
+@media (pointer:coarse){
+  .fms-btn,.fms-icon-btn,.fms-search{height:38px}
+  .fms-icon-btn{width:38px}
+  .fms-seg>button{height:32px}
+  .fms-flag{height:28px}
+  .fms-header-actions app-slot [data-slot-more]{height:38px}
+}
+@media (prefers-reduced-motion:reduce){.fms *,.fms-enter{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* A phone keeps its places and New in the row; the rest is the slot's ⋯ menu, or here not drawn until it is there. */
+@container fmsapp (max-width:430px){.fms-header-actions>:is(.fms-btn.warn,.fms-icon-btn){display:none}}

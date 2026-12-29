@@ -11,14 +11,11 @@ import { transcribeAudio } from "../audio-notes/transcription.js";
 import { audioMediaPublicUrl } from "../audio-notes/links.js";
 import { pageSnapshotPublicUrl, validPageSnapshotToken } from "./links.js";
 import {
-  generateSuggestedReply,
-  polishDraft,
   scheduleChatAgentTurn
 } from "./agent.js";
 import {
   chatLiveStatus,
   chatSettingsPayload,
-  chatSuggestionsEnabled,
   captureOfflineDetails,
   claimConversation,
   closeConversation,
@@ -46,12 +43,10 @@ import {
 } from "./service.js";
 import {
   chatSettingsSchema,
-  polishSchema,
   publicOfflineDetailsSchema,
   publicSendMessageSchema,
   publicSessionSchema,
   publicStartConversationSchema,
-  suggestSchema,
   teamLinkSchema,
   teamPresenceSchema,
   teamSendMessageSchema
@@ -336,12 +331,12 @@ export const registerChatApi: FastifyPluginAsync = async (app) => {
       active: getQuery(request, "active"),
       after: getQuery(request, "after")
     });
-    const suggestions = await chatSuggestionsEnabled(orgId, settings);
     return {
       ok: true,
       ...snapshot,
       features: {
-        suggestions,
+        // GP-748: Suggest reply and Polish draft are gone; the page's assistant drafts when it is asked to. Kept false for a page still open from before.
+        suggestions: false,
         claiming_mode: String((settings.claiming as Record<string, unknown> | undefined)?.mode || "presence"),
         voice: settings.voice
       }
@@ -421,21 +416,6 @@ export const registerChatApi: FastifyPluginAsync = async (app) => {
     const state = await setAiHandling(orgId, ctx, settings, getParam(request.params, "conversationId"), active);
     if (active) scheduleChatAgentTurn(orgId, ctx.branchId, getParam(request.params, "conversationId"));
     return { ok: true, state };
-  });
-
-  app.post("/organizations/:orgId/chat/conversations/:conversationId/suggest", async (request) => {
-    const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "send_live_chat", capability: "live_chat.suggested_responses" });
-    const body = suggestSchema.parse(request.body ?? {});
-    const suggestion = await generateSuggestedReply(orgId, ctx.branchId, getParam(request.params, "conversationId"), body.hint || "");
-    return { ok: true, suggestion };
-  });
-
-  app.post("/organizations/:orgId/chat/compose/polish", async (request) => {
-    const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "send_live_chat", capability: "live_chat.suggested_responses" });
-    const body = polishSchema.parse(request.body ?? {});
-    return { ok: true, ...(await polishDraft(orgId, ctx.branchId, body.text)) };
   });
 
   app.post("/organizations/:orgId/chat/presence", async (request) => {

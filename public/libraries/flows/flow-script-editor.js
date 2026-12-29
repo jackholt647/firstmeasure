@@ -170,6 +170,7 @@
 .fse-action i{color:#3538cd;margin-top:2px}
 .fse-action strong{font-size:12.5px}
 .fse-action .fse-copy{grid-column:2;white-space:pre-wrap;font-size:13px;line-height:1.45;color:#344054;outline:none;border-radius:6px;padding:2px 4px;margin:0 -4px}
+.fse-action .fse-copy[data-empty]:empty::before{content:attr(data-empty);color:#667085}
 .fse-action .fse-copy:focus{background:#fff;box-shadow:inset 0 0 0 1px #c7d7fe}
 .fse-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:750;color:#667085}
 .fse-add{display:flex;gap:6px;flex-wrap:wrap}
@@ -320,9 +321,9 @@
     // The ones people reach for first, then the rest of the catalog by name.
     const COMMON = ['communications.sendSms.v1', 'communications.sendEmail.v1', 'work.createTodo.v1', 'scopes.activateTemplate.v1', 'notification.create.v1'];
     const ACTION_ICON = { 'communications.sendSms.v1': 'fa-comment-sms', 'communications.sendEmail.v1': 'fa-envelope', 'work.createTodo.v1': 'fa-list-check', 'scopes.activateTemplate.v1': 'fa-table-columns', 'notification.create.v1': 'fa-bell', 'sales.markLost.v1': 'fa-circle-xmark' };
-    /** A new action's starting input: the words people expect, ready to edit. */
+    /** A new action's starting input. A text starts with no words: the business writes its own (docs/architecture/sms-compliance.md). */
     function actionInput(id){
-      if (id === 'communications.sendSms.v1') return { to: '{{project.contacts.0.phone}}', text: templated('Hi [first name], this is [your name] with [company name].', []) };
+      if (id === 'communications.sendSms.v1') return { to: '{{project.contacts.0.phone}}', text: '' };
       if (id === 'communications.sendEmail.v1') return { to: '{{project.contacts.0.email}}', subject: templated('Following up from [company name]', []), text: templated('Hi [first name],\n\n', []) };
       if (id === 'work.createTodo.v1') return { title: L('todo_default', 'Follow up with the lead'), due_offset_minutes: 60 * 24, assigned_user_ids: ['{{run.started_by}}'] };
       return {};
@@ -426,7 +427,7 @@
         case 'ask': return `<div class="fse-input" data-block="${esc(block.id)}" data-selected="${sel()}"><label>${esc(block.label || L('no_label', 'Untitled input'))}${block.required ? ' <span style="color:#b42318">*</span>' : ''}${edit ? ` <span class="fse-var">${esc(block.key)}</span>` : ''}</label>${inputHtml(block)}</div>`;
         case 'action': {
           const copy = object(block.input).text;
-          return `<div class="fse-action" data-block="${esc(block.id)}" data-selected="${sel()}"><i class="fas ${block.automation === 'communications.sendSms.v1' ? 'fa-comment-sms' : block.automation === 'communications.sendEmail.v1' ? 'fa-envelope' : 'fa-bolt'}" aria-hidden="true"></i><strong>${esc(block.label || block.automation)}</strong>${copy !== undefined ? `<div class="fse-copy" data-copy ${edit ? 'contenteditable="true"' : ''}>${pills(copy)}</div>` : block.preview ? `<div class="fse-copy">${esc(block.preview)}</div>` : ''}</div>`;
+          return `<div class="fse-action" data-block="${esc(block.id)}" data-selected="${sel()}"><i class="fas ${block.automation === 'communications.sendSms.v1' ? 'fa-comment-sms' : block.automation === 'communications.sendEmail.v1' ? 'fa-envelope' : 'fa-bolt'}" aria-hidden="true"></i><strong>${esc(block.label || block.automation)}</strong>${copy !== undefined ? `<div class="fse-copy" data-copy ${block.automation === 'communications.sendSms.v1' ? `data-empty="${esc(edit ? L('text_unwritten', 'Write your text. Nothing is sent until you do.') : L('text_none', 'No text is written yet, so none is sent.'))}"` : ''} ${edit ? 'contenteditable="true"' : ''}>${pills(copy)}</div>` : block.preview ? `<div class="fse-copy">${esc(block.preview)}</div>` : ''}</div>`;
         }
         case 'contact': return `<span class="fse-chip" data-block="${esc(block.id)}"><i class="fas fa-address-book"></i>${esc(L('finds_contact', 'Finds or makes the contact'))}</span>`;
         case 'project': return `<span class="fse-chip" data-block="${esc(block.id)}"><i class="fas fa-folder-plus"></i>${esc(block.mode === 'create_project' ? L('makes_project', 'Makes the project') : L('makes_lead', 'Makes the lead'))}</span>`;
@@ -785,7 +786,7 @@
       let block;
       if (kind === 'say' || kind === 'note') block = { id: uid(kind), kind, label: '', text: '' };
       else if (kind === 'ask') block = { id: uid('ask'), kind: 'ask', key: uniqueKey('field'), label: '', input: 'text', options: [], required: false, placeholder: '' };
-      else if (kind === 'text') { const words = 'Hi [first name], this is [your name] with [company name].'; block = { id: uid('text'), kind: 'action', label: L('text_them', 'Text them'), automation: 'communications.sendSms.v1', input: { to: '{{project.contacts.0.phone}}', text: templated(words, []) }, preview: templated(words, []), explainer: '' }; }
+      else if (kind === 'text') block = { id: uid('text'), kind: 'action', label: L('text_them', 'Text them'), automation: 'communications.sendSms.v1', input: { to: '{{project.contacts.0.phone}}', text: '' }, preview: '', explainer: '' };
       // New things go above the buttons, after what is already there.
       const at = step.blocks.findIndex((entry) => ['choice', 'outcome', 'buttons'].includes(entry.kind));
       if (at < 0) step.blocks.push(block); else step.blocks.splice(at, 0, block);

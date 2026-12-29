@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
-import { listDocuments, readBranchModule, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { listDocuments, listProjectDocuments, readBranchModule, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { listPayrollProjectAccruals } from "../payroll/storage.js";
 import { emitWorkEvent } from "../work/engine.js";
 
@@ -10,19 +10,9 @@ export const PAYMENT_EXPENSE_ITEM_COLLECTION = "payment_expense_items";
 export const PAYMENT_EXPENSE_OVERRIDE_COLLECTION = "payment_expense_overrides";
 export const PAYMENT_RECEIPT_COLLECTION = "payment_receipts";
 
-export type ExpenseSummarySources = {
-  materialLists: JsonObject[];
-  supplementalExpenses: JsonObject[];
-  overrides: JsonObject[];
-  receipts: JsonObject[];
-  payrollLedgerEntries?: JsonObject[];
-  /** The organization's expense categories (moneyExpenseCategories); when absent, only categories receipts were filed under are known. */
-  expenseCategories?: ExpenseCategory[];
-};
-
 export type ExpenseCategory = { id: string; label: string; hidden: boolean; built_in: boolean };
 
-const EXPENSE_SCHEMA_VERSION = 1;
+const EXPENSE_SCHEMA_VERSION = 2;
 
 function cleanText(value: unknown) {
   return String(value ?? "").trim();
@@ -72,21 +62,6 @@ function receiptDocumentView(doc: unknown): JsonObject {
     purchase_date: cleanText(overrides.purchase_date || extraction.purchase_date),
     purchase_time: cleanText(overrides.purchase_time || extraction.purchase_time),
     purchase_timezone: cleanText(overrides.purchase_timezone || extraction.purchase_timezone)
-  };
-}
-
-export async function loadExpenseSummarySources(orgId: string): Promise<ExpenseSummarySources> {
-  const [materialLists, supplementalExpenses, overrides, receipts] = await Promise.all([
-    listDocuments(orgId, "material_lists"),
-    listDocuments(orgId, PAYMENT_EXPENSE_ITEM_COLLECTION),
-    listDocuments(orgId, PAYMENT_EXPENSE_OVERRIDE_COLLECTION),
-    listDocuments(orgId, PAYMENT_RECEIPT_COLLECTION)
-  ]);
-  return {
-    materialLists: materialLists.map(documentView),
-    supplementalExpenses: supplementalExpenses.map(documentView),
-    overrides: overrides.map(documentView),
-    receipts: receipts.map(receiptDocumentView)
   };
 }
 
@@ -175,20 +150,13 @@ export function laborListProjection(list: JsonObject) {
   return { work_resource_ref: ref, details, ...byKind, projected_cents: byKind.hourly_cents + byKind.cost_rate_cents + byKind.piece_rate_cents };
 }
 
+/** What a material, labor or equipment list is expected to cost. */
+export function listPlannedCents(list: JsonObject) {
+  return resourceType(list.resource_type) === "labor" ? laborListProjection(list).projected_cents : listProjectedCents(list);
+}
+
 function overrideId(projectId: string, targetKey: string) {
   return `expense_override_${createHash("sha256").update(`${projectId}:${targetKey}`).digest("hex").slice(0, 20)}`;
-}
-
-async function expenseOverrides(orgId: string, projectId: string) {
-  const docs = await listDocuments(orgId, PAYMENT_EXPENSE_OVERRIDE_COLLECTION);
-  return docs.map(documentView).filter((item) => cleanText(item.project_id) === projectId);
-}
-
-export async function listSupplementalExpenses(orgId: string, projectId: string) {
-  const docs = await listDocuments(orgId, PAYMENT_EXPENSE_ITEM_COLLECTION);
-  return docs.map(documentView)
-    .filter((item) => cleanText(item.project_id) === projectId && cleanText(item.status || "active") !== "archived")
-    .sort((a, b) => cleanText(a.created_at).localeCompare(cleanText(b.created_at)));
 }
 
 export async function listProjectReceipts(orgId: string, projectId: string, options: JsonObject = {}): Promise<JsonObject[]> {
@@ -439,7 +407,7 @@ export const BUILT_IN_EXPENSE_CATEGORIES: Record<string, { label: string; resour
   other: { label: "Other", resource_type: "other" }
 };
 
-/** Same list, order and labels as the Money tab's moneyCategories (money/project.js). */
+/** The organization's expense categories in its own order, then the built-in ones it has not saved. */
 export function moneyExpenseCategories(settings: unknown): ExpenseCategory[] {
   const saved = asArray(asObject(settings).expense_categories).map(asObject);
   const list: ExpenseCategory[] = [];
@@ -500,17 +468,10 @@ function expenseCategoryTargets(categories: ExpenseCategory[], receipts: JsonObj
   return targets;
 }
 
-async function projectExpenseTargets(orgId: string, projectId: string, sources?: ExpenseSummarySources): Promise<ExpenseTarget[]> {
-  const [listDocs, supplemental, overrides] = sources
-    ? [sources.materialLists, sources.supplementalExpenses.filter((item) => cleanText(item.project_id) === projectId && cleanText(item.status || "active") !== "archived"), sources.overrides.filter((item) => cleanText(item.project_id) === projectId)]
-    : await Promise.all([
-      listDocuments(orgId, "material_lists").then((docs) => docs.map(documentView)),
-      listSupplementalExpenses(orgId, projectId),
-      expenseOverrides(orgId, projectId)
-    ]);
+/** The project's lists and additional expenses: what a cost may be filed on, and what each is planned to cost. */
+function projectExpenseTargets(listDocs: JsonObject[], supplemental: JsonObject[], overrides: JsonObject[]): ExpenseTarget[] {
   const overrideMap = new Map(overrides.map((item) => [cleanText(item.target_key), item]));
-  const lists = scopeResourceListDisplayOrder(listDocs
-    .filter((list) => cleanText(list.project_id) === projectId && cleanText(list.status) !== "archived"));
+  const lists = scopeResourceListDisplayOrder(listDocs.filter((list) => cleanText(list.status) !== "archived"));
   const targets: ExpenseTarget[] = [];
   for (const list of lists) {
     const type = resourceType(list.resource_type);
@@ -538,8 +499,9 @@ async function projectExpenseTargets(orgId: string, projectId: string, sources?:
       metadata: asObject(list.metadata)
     });
   }
-  for (const item of supplemental) {
-    if (paidLists(item).length) continue;
+  // One that paid for lists is what those came to, never something else to file a cost on.
+  const active = supplemental.filter((item) => cleanText(item.status || "active") !== "archived" && !uniqueText(item.expense_target_keys).length).sort((a, b) => cleanText(a.created_at).localeCompare(cleanText(b.created_at)));
+  for (const item of active) {
     const targetKey = `supplemental_expense:${cleanText(item.id)}`;
     const override = overrideMap.get(targetKey);
     targets.push({
@@ -563,29 +525,6 @@ async function projectExpenseTargets(orgId: string, projectId: string, sources?:
   return targets.map((target, displayOrder) => ({ ...target, display_order: displayOrder }));
 }
 
-class DisjointTargets {
-  private readonly parent = new Map<string, string>();
-
-  add(value: string) {
-    if (!this.parent.has(value)) this.parent.set(value, value);
-  }
-
-  find(value: string): string {
-    this.add(value);
-    const parent = this.parent.get(value) as string;
-    if (parent === value) return value;
-    const root = this.find(parent);
-    this.parent.set(value, root);
-    return root;
-  }
-
-  union(a: string, b: string) {
-    const aRoot = this.find(a);
-    const bRoot = this.find(b);
-    if (aRoot !== bRoot) this.parent.set(bRoot, aRoot);
-  }
-}
-
 function countableAppliedReceipt(receipt: JsonObject) {
   const direction = cleanText(asObject(receipt.extraction).amount_direction).toLowerCase();
   return cleanText(receipt.status) === "applied"
@@ -594,101 +533,14 @@ function countableAppliedReceipt(receipt: JsonObject) {
     && direction !== "credit"
     && receiptTargets(receipt).length > 0;
 }
-
-/** The lists an expense paid for: its amount is what they came to, not a cost beside them. */
-const paidLists = (expense: JsonObject) => uniqueText(expense.expense_target_keys);
-
-function expenseGroups(targets: ExpenseTarget[], receipts: JsonObject[], linkedExpenses: JsonObject[] = []) {
-  const activeKeys = new Set(targets.map((target) => target.target_key));
-  const sets = new DisjointTargets();
-  activeKeys.forEach((key) => sets.add(key));
-  const applied = receipts.filter(countableAppliedReceipt);
-  for (const receipt of applied) {
-    const attributed = receiptTargets(receipt);
-    const first = attributed[0];
-    if (!first) continue;
-    sets.add(first);
-    attributed.slice(1).forEach((key) => sets.union(first, key));
-  }
-  for (const expense of linkedExpenses) paidLists(expense).forEach((key, _index, keys) => sets.union(keys[0]!, key));
-  const linkedByRoot = new Map<string, number>();
-  for (const expense of linkedExpenses) {
-    const root = sets.find(paidLists(expense)[0]!);
-    linkedByRoot.set(root, (linkedByRoot.get(root) || 0) + integerCents(expense.actual_override_cents));
-  }
-  const groupedTargets = new Map<string, ExpenseTarget[]>();
-  for (const target of targets) {
-    const root = sets.find(target.target_key);
-    groupedTargets.set(root, [...(groupedTargets.get(root) || []), target]);
-  }
-  const receiptsByRoot = new Map<string, JsonObject[]>();
-  for (const receipt of applied) {
-    const first = receiptTargets(receipt)[0];
-    if (!first) continue;
-    const root = sets.find(first);
-    receiptsByRoot.set(root, [...(receiptsByRoot.get(root) || []), receipt]);
-  }
-  const roots = new Set([...groupedTargets.keys(), ...receiptsByRoot.keys(), ...linkedByRoot.keys()]);
-  return [...roots].map((root) => {
-    const currentTargets = groupedTargets.get(root) || [];
-    const groupReceipts = receiptsByRoot.get(root) || [];
-    const snapshotTargets = new Map<string, ExpenseTarget>();
-    for (const receipt of groupReceipts) {
-      const attribution = asObject(receipt.attribution);
-      for (const value of asArray(attribution.target_snapshots)) {
-        const snapshot = asObject(value);
-        const targetKey = cleanText(snapshot.target_key || snapshot.key);
-        if (!targetKey || activeKeys.has(targetKey) || snapshotTargets.has(targetKey)) continue;
-        snapshotTargets.set(targetKey, {
-          target_key: targetKey,
-          source_type: cleanText(snapshot.source_type || "archived_expense_target"),
-          source_id: cleanText(snapshot.source_id),
-          title: cleanText(snapshot.title || "Archived expense list"),
-          resource_type: cleanText(snapshot.resource_type || "other"),
-          color: cleanText(snapshot.color || "#667085"),
-          projected_cents: integerCents(snapshot.projected_cents),
-          actual_override_cents: null,
-          archived: true,
-          metadata: { attribution_snapshot: true }
-        });
-      }
-    }
-    const groupTargets = [...currentTargets, ...snapshotTargets.values()];
-    const groupDisplayOrder = groupTargets.reduce((lowest, target) => {
-      const displayOrder = Number(target.display_order);
-      return Number.isFinite(displayOrder) ? Math.min(lowest, displayOrder) : lowest;
-    }, Number.MAX_SAFE_INTEGER);
-    const projected = groupTargets.reduce((sum, target) => sum + integerCents(target.projected_cents), 0);
-    const receiptActual = groupReceipts.reduce((sum, receipt) => sum + integerCents(receipt.total_cents), 0);
-    const manualActual = currentTargets.reduce((sum, target) => sum + (target.actual_override_cents == null ? 0 : integerCents(target.actual_override_cents)), 0);
-    const linked = linkedByRoot.get(root);
-    const actual = groupReceipts.length || linked !== undefined ? receiptActual + (linked || 0) : (currentTargets.some((target) => target.actual_override_cents != null) ? manualActual : null);
-    const attributedKeys = [...new Set(groupReceipts.flatMap(receiptTargets))];
-    const displayTargetCount = groupTargets.length || attributedKeys.length;
-    return {
-      id: `expense_group_${createHash("sha256").update(root).digest("hex").slice(0, 16)}`,
-      grouped: displayTargetCount > 1,
-      unresolved_attribution: currentTargets.length === 0,
-      target_keys: [...new Set([...groupTargets.map((target) => target.target_key), ...attributedKeys])],
-      title: groupTargets.length === 1
-        ? cleanText(groupTargets[0]?.title)
-        : (displayTargetCount > 1 ? `${displayTargetCount} linked expense lists` : "Archived expense attribution"),
-      display_order: groupDisplayOrder,
-      targets: groupTargets,
-      receipts: groupReceipts.map(summaryReceiptView),
-      receipt_ids: groupReceipts.map((receipt) => cleanText(receipt.id)),
-      projected_cents: projected,
-      actual_cents: actual,
-      current_cents: actual == null ? projected : actual,
-      variance_cents: actual == null ? null : actual - projected,
-      actual_source: groupReceipts.length ? "receipts" : (actual == null ? "projection" : "manual_override")
-    };
-  }).sort((a, b) => Number(a.display_order) - Number(b.display_order) || cleanText(a.title).localeCompare(cleanText(b.title)));
-}
-
+const NOT_BOUGHT = new Set(["labor", "commission"]);
+/**
+ * The lists a receipt was probably bought for: those whose plan, together, comes closest to its total. A receipt is
+ * something bought, so a labor list is never one of them (figures.ts, "A cost never stands for a plan of another kind").
+ */
 export function suggestReceiptAttributions(totalCentsValue: unknown, targets: ExpenseTarget[]) {
   const total = integerCents(totalCentsValue);
-  const candidates = targets.filter((target) => target.projected_cents > 0).slice(0, 30);
+  const candidates = targets.filter((target) => target.projected_cents > 0 && target.receipt_attribution_enabled !== false && !NOT_BOUGHT.has(cleanText(target.resource_type))).slice(0, 30);
   if (total <= 0 || !candidates.length) return [];
   let best: { keys: string[]; sum: number; score: number } | null = null;
   let visited = 0;
@@ -716,15 +568,13 @@ export function suggestReceiptAttributions(totalCentsValue: unknown, targets: Ex
   return selected.score <= 0.36 ? selected.keys : [];
 }
 
-async function accruedCommissionExpense(orgId: string, projectId: string, sources?: ExpenseSummarySources) {
-  const entries = (sources?.payrollLedgerEntries || (await listPayrollProjectAccruals(orgId, { project_id: projectId })))
-    .filter((entry) => !sources?.payrollLedgerEntries || cleanText(entry.project_id) === projectId)
-    .filter((entry) => cleanText(entry.state) === "accrued")
+function accruedCommissionExpense(projectId: string, accruals: JsonObject[]): ExpenseTarget | null {
+  const entries = accruals.filter((entry) => cleanText(entry.state) === "accrued")
     .filter((entry) => cleanText(entry.subgroup) === "commission" || cleanText(entry.kind) === "commission")
     .filter((entry) => ["commission", "adjustment", "clawback"].includes(cleanText(entry.kind)));
   const actualCents = Math.max(0, entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount_cents || 0)), 0));
   if (!entries.length || actualCents <= 0) return null;
-  const target: ExpenseTarget = {
+  return {
     target_key: "payroll_commissions:accrued",
     source_type: "payroll_commission",
     source_id: projectId,
@@ -745,46 +595,18 @@ async function accruedCommissionExpense(orgId: string, projectId: string, source
     },
     metadata: { source: "payroll_ledger", recognition_state: "accrued" }
   };
-  return {
-    target,
-    group: {
-      id: `expense_group_${createHash("sha256").update(`${projectId}:payroll_commissions:accrued`).digest("hex").slice(0, 16)}`,
-      grouped: false,
-      system_managed: true,
-      unresolved_attribution: false,
-      target_keys: [target.target_key],
-      title: target.title,
-      display_order: Number.MAX_SAFE_INTEGER - 1,
-      targets: [target],
-      receipts: [],
-      receipt_ids: [],
-      projected_cents: 0,
-      actual_cents: actualCents,
-      current_cents: actualCents,
-      variance_cents: actualCents,
-      actual_source: "payroll_ledger"
-    }
-  };
 }
 
 const LABOR_LEDGER_KINDS = ["hourly", "salary", "piece_rate"];
 
-/**
- * Actual labor cost from the payroll ledger — the write-back that makes a
- * project's profit move when payroll accrues. Same recognition convention as
- * accruedCommissionExpense: accrued (non-void) entries tagged to the project
- * count as incurred cost, whether or not a batch has paid them out yet.
- * Adjustments/clawbacks ride along when their subgroup is a labor earning.
- */
-async function accruedPayrollLaborExpense(orgId: string, projectId: string, sources?: ExpenseSummarySources) {
-  const entries = (sources?.payrollLedgerEntries || (await listPayrollProjectAccruals(orgId, { project_id: projectId })))
-    .filter((entry) => !sources?.payrollLedgerEntries || cleanText(entry.project_id) === projectId)
-    .filter((entry) => cleanText(entry.state) === "accrued")
+/** Labor earned in payroll on this project, paid out yet or not, with its corrections. */
+function accruedPayrollLaborExpense(projectId: string, accruals: JsonObject[]): ExpenseTarget | null {
+  const entries = accruals.filter((entry) => cleanText(entry.state) === "accrued")
     .filter((entry) => LABOR_LEDGER_KINDS.includes(cleanText(entry.kind))
       || (["adjustment", "clawback"].includes(cleanText(entry.kind)) && LABOR_LEDGER_KINDS.includes(cleanText(entry.subgroup))));
   const actualCents = Math.max(0, entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount_cents || 0)), 0));
   if (!entries.length || actualCents <= 0) return null;
-  const target: ExpenseTarget = {
+  return {
     target_key: "payroll_labor:accrued",
     source_type: "payroll_labor",
     source_id: projectId,
@@ -810,124 +632,26 @@ async function accruedPayrollLaborExpense(orgId: string, projectId: string, sour
     },
     metadata: { source: "payroll_ledger", recognition_state: "accrued" }
   };
-  return {
-    target,
-    group: {
-      id: `expense_group_${createHash("sha256").update(`${projectId}:payroll_labor:accrued`).digest("hex").slice(0, 16)}`,
-      grouped: false,
-      system_managed: true,
-      unresolved_attribution: false,
-      target_keys: [target.target_key],
-      title: target.title,
-      display_order: Number.MAX_SAFE_INTEGER - 2,
-      targets: [target],
-      receipts: [],
-      receipt_ids: [],
-      projected_cents: 0,
-      actual_cents: actualCents,
-      current_cents: actualCents,
-      variance_cents: actualCents,
-      actual_source: "payroll_ledger"
-    }
-  };
 }
 
+/** What a project's costs may be filed on, and its receipts. What the job costs is financials/figures.ts. */
 export async function projectExpenseSummary(orgId: string, projectId: string) {
-  const [sources, project] = await Promise.all([
-    loadExpenseSummarySources(orgId),
-    readDocument(orgId, "projects", projectId).catch(() => null)
+  const [documents, project, accruals] = await Promise.all([
+    listProjectDocuments(orgId, projectId, ["material_lists", PAYMENT_EXPENSE_ITEM_COLLECTION, PAYMENT_EXPENSE_OVERRIDE_COLLECTION, PAYMENT_RECEIPT_COLLECTION]),
+    readDocument(orgId, "projects", projectId).catch(() => null),
+    listPayrollProjectAccruals(orgId, { project_id: projectId })
   ]);
-  const expenseCategories = await readExpenseCategories(orgId, documentData(project).branch_id);
-  return projectExpenseSummaryFromSources(orgId, projectId, { ...sources, expenseCategories });
-}
-
-export async function projectExpenseSummaryFromSources(orgId: string, projectId: string, sources: ExpenseSummarySources) {
-  const [trackedTargets, receipts] = await Promise.all([
-    projectExpenseTargets(orgId, projectId, sources),
-    Promise.resolve(sources.receipts
-      .filter((item) => cleanText(item.project_id) === projectId && cleanText(item.status) !== "void")
-      .sort((a, b) => cleanText(b.uploaded_at || b.created_at).localeCompare(cleanText(a.uploaded_at || a.created_at))))
-  ]);
-  const commission = (await accruedCommissionExpense(orgId, projectId, sources));
-  const payrollLabor = (await accruedPayrollLaborExpense(orgId, projectId, sources));
-  const targets = [...trackedTargets, ...(commission ? [commission.target] : []), ...(payrollLabor ? [payrollLabor.target] : [])];
-  // Categories take part in the groups only once a receipt is filed under one; an empty category is not a cost line.
-  const categoryTargets = expenseCategoryTargets(sources.expenseCategories || [], receipts, trackedTargets.length);
-  const filedCategoryKeys = new Set(receipts.filter(countableAppliedReceipt).flatMap(receiptTargets));
-  const groups = [
-    ...expenseGroups([...trackedTargets, ...categoryTargets.filter((target) => filedCategoryKeys.has(target.target_key))], receipts, sources.supplementalExpenses
-      .filter((item) => cleanText(item.project_id) === projectId && cleanText(item.status || "active") !== "archived" && item.actual_override_cents != null && paidLists(item).length)),
-    ...(commission ? [commission.group] : []),
-    ...(payrollLabor ? [payrollLabor.group] : [])
-  ];
-  const projected = groups.reduce((sum, group) => sum + integerCents(group.projected_cents), 0);
-  const trackedActual = groups.reduce((sum, group) => sum + (group.actual_cents == null ? 0 : integerCents(group.actual_cents)), 0);
-  const current = groups.reduce((sum, group) => sum + integerCents(group.current_cents), 0);
-  const actualGroupCount = groups.filter((group) => group.actual_cents != null).length;
-  const groupedTargetMap = new Map<string, JsonObject>();
-  for (const group of groups) {
-    for (const target of asArray(group.targets).map(asObject)) {
-      const key = cleanText(target.target_key);
-      if (key && !groupedTargetMap.has(key)) groupedTargetMap.set(key, target);
-    }
-  }
-  const groupedExpenseTargets = [...groupedTargetMap.values()];
-  const byResource: Record<string, JsonObject> = Object.fromEntries(["material", "labor", "equipment", "commission", "other"].map((type) => {
-    const typedTargets = groupedExpenseTargets.filter((target) => cleanText(target.resource_type) === type);
-    const actual = groups.reduce((sum, group) => {
-      if (group.actual_cents == null) return sum;
-      const groupTypes = new Set(asArray(group.targets).map(asObject).map((target) => cleanText(target.resource_type)));
-      return groupTypes.size === 1 && groupTypes.has(type) ? sum + integerCents(group.actual_cents) : sum;
-    }, 0);
-    const current = groups.reduce((sum, group) => {
-      const groupTyped = asArray(group.targets).map(asObject).filter((target) => cleanText(target.resource_type) === type);
-      if (!groupTyped.length) return sum;
-      if (group.actual_cents == null) return sum + groupTyped.reduce((value, target) => value + integerCents(target.projected_cents), 0);
-      const groupTypes = new Set(asArray(group.targets).map(asObject).map((target) => cleanText(target.resource_type)));
-      return groupTypes.size === 1 ? sum + integerCents(group.actual_cents) : sum;
-    }, 0);
-    const projectedForType = typedTargets.reduce((sum, target) => sum + integerCents(target.projected_cents), 0);
-    return [type, {
-      projected_cents: projectedForType,
-      actual_cents: actual,
-      current_cents: current,
-      variance_cents: current - projectedForType,
-      target_count: typedTargets.length
-    }];
-  }));
-  const sharedActual = groups.reduce((sum, group) => {
-    if (group.actual_cents == null) return sum;
-    const types = new Set(asArray(group.targets).map(asObject).map((target) => cleanText(target.resource_type)));
-    return types.size !== 1 ? sum + integerCents(group.actual_cents) : sum;
-  }, 0);
-  byResource.shared = {
-    projected_cents: 0,
-    actual_cents: sharedActual,
-    current_cents: sharedActual,
-    variance_cents: sharedActual,
-    group_count: groups.filter((group) => group.actual_cents != null && new Set(asArray(group.targets).map(asObject).map((target) => cleanText(target.resource_type))).size !== 1).length,
-    allocation: "unallocated_mixed_resource_receipts"
-  };
+  const of = (collection: string) => documents.filter((item) => item.collection === collection).map((item) => item.document);
+  const receipts = of(PAYMENT_RECEIPT_COLLECTION).map(receiptDocumentView).filter((item) => cleanText(item.status) !== "void")
+    .sort((a, b) => cleanText(b.uploaded_at || b.created_at).localeCompare(cleanText(a.uploaded_at || a.created_at)));
+  const tracked = projectExpenseTargets(of("material_lists").map(documentView), of(PAYMENT_EXPENSE_ITEM_COLLECTION).map(documentView), of(PAYMENT_EXPENSE_OVERRIDE_COLLECTION).map(documentView));
   return {
     schema_version: EXPENSE_SCHEMA_VERSION,
     project_id: projectId,
     currency: "USD",
-    targets,
-    category_targets: categoryTargets,
-    groups,
-    receipts: receipts.map(summaryReceiptView),
-    totals: {
-      projected_cents: projected,
-      actual_cents: trackedActual,
-      current_cents: current,
-      variance_cents: current - projected,
-      actual_group_count: actualGroupCount,
-      projected_group_count: groups.length - actualGroupCount,
-      receipt_count: receipts.length,
-      applied_receipt_count: receipts.filter(countableAppliedReceipt).length
-    },
-    by_resource: byResource,
-    updated_at: nowIso()
+    targets: [...tracked, accruedCommissionExpense(projectId, accruals), accruedPayrollLaborExpense(projectId, accruals)].filter((target): target is ExpenseTarget => !!target),
+    category_targets: expenseCategoryTargets(await readExpenseCategories(orgId, documentData(project).branch_id), receipts, tracked.length),
+    receipts: receipts.map(summaryReceiptView)
   };
 }
 

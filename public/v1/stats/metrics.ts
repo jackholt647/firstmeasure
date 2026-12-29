@@ -100,15 +100,15 @@ function projectFields(prefix = ""): FieldDef[] {
     { key: "updated_at", sql: c("updated_at"), kind: "date", label: "Last updated", description: "When the project record last changed (find stale leads)" },
     { key: "contract_cents", sql: c("contract_cents"), kind: "measure", label: "Contract value", description: "Total contract value in cents (payment obligations)" },
     { key: "collected_cents", sql: c("collected_cents"), kind: "measure", label: "Collected", description: "Cash collected in cents" },
-    { key: "outstanding_cents", sql: c("outstanding_cents"), kind: "measure", label: "Outstanding", description: "Contract value not yet allocated/paid, in cents" },
-    { key: "expenses_cents", sql: c("expenses_cents"), kind: "measure", label: "Expenses to date", description: "Expenses paid to date in cents" },
-    { key: "projected_expenses_cents", sql: c("projected_expenses_cents"), kind: "measure", label: "Projected expenses", description: "Projected total expenses in cents" },
-    { key: "profit_cents", sql: c("profit_cents"), kind: "measure", label: "Profit to date", description: "Collected minus expenses to date, in cents" },
-    { key: "projected_profit_cents", sql: c("projected_profit_cents"), kind: "measure", label: "Projected profit", description: "Contract value minus projected expenses, in cents" },
+    { key: "outstanding_cents", sql: c("outstanding_cents"), kind: "measure", label: "Outstanding", description: "What the customer has still to pay, asked for or not, in cents" },
+    { key: "expenses_cents", sql: `CASE WHEN ${c("costs_known")} >= 2 THEN ${c("expenses_cents")} END`, kind: "measure", label: "Expenses to date", description: "Costs recorded to date in cents: bills, receipts, pay and commission, each purchase once (null where none is recorded)" },
+    { key: "projected_expenses_cents", sql: `CASE WHEN ${c("costs_known")} >= 1 THEN ${c("projected_expenses_cents")} END`, kind: "measure", label: "Projected expenses", description: "What the job is expected to cost in all, in cents (null where no cost was entered)" },
+    { key: "profit_cents", sql: `CASE WHEN ${c("costs_known")} >= 2 THEN ${c("profit_cents")} END`, kind: "measure", label: "Profit to date", description: "Collected minus costs to date, without sales tax, in cents (null where no cost is recorded)" },
+    { key: "projected_profit_cents", sql: `CASE WHEN ${c("costs_known")} >= 1 THEN ${c("projected_profit_cents")} END`, kind: "measure", label: "Projected profit", description: "Contract value minus expected costs, without sales tax, in cents (null where no cost was entered)" },
     {
       key: "margin_percent", kind: "measure", label: "Projected margin %",
-      sql: `CASE WHEN ${c("contract_cents")} > 0 THEN ${c("projected_profit_cents")} * 100.0 / ${c("contract_cents")} END`,
-      description: "Projected profit as a percent of contract value (null without a contract); avg it for an average margin"
+      sql: `CASE WHEN ${c("contract_cents")} > 0 AND ${c("costs_known")} >= 1 THEN ${c("projected_profit_cents")} * 100.0 / ${c("contract_cents")} END`,
+      description: "Projected profit as a percent of contract value (null without a contract or a cost); avg it for an average margin"
     },
     {
       key: "days_to_sale", kind: "measure", label: "Days to sale",

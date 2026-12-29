@@ -30,8 +30,8 @@ const param=(req:FastifyRequest,key:string)=>text(object(req.params)[key]);
 const query=(req:FastifyRequest)=>object(req.query);
 // GP-659: call records, call lists, follow-ups and external (own phone) calls need Communications; what only FirstMate
 // calling does (its settings and numbers, browser phone sessions, voicemail, the live Call center) needs `comms.voice`.
-async function auth(req:FastifyRequest,write=false,admin=false,voice=false){const ctx=await requirePlatformAuth(req,{orgId:param(req,"orgId"),csrf:write,capability:voice?'comms.voice':'apps.comms',...(admin?{permission:'manage_communications|manage_company_settings'}:{})});
-  if(!canUseScopedPermission(ctx,write?'make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings':'view_comms|view_projects|manage_projects|manage_communications|manage_company_settings'))throw forbidden('call_access_denied','You do not have access to customer calls.');return ctx;}
+async function auth(req:FastifyRequest,write=false,admin=false,voice=false,viewing=false){const ctx=await requirePlatformAuth(req,{orgId:param(req,"orgId"),csrf:write,capability:voice?'comms.voice':'apps.comms',...(admin?{permission:'manage_communications|manage_company_settings'}:{})});
+  if(!canUseScopedPermission(ctx,write&&!viewing?'make_calls|send_comms|send_communications|manage_projects|manage_communications|manage_company_settings':'view_comms|view_projects|manage_projects|manage_communications|manage_company_settings'))throw forbidden('call_access_denied','You do not have access to customer calls.');return ctx;}
 // Endpoint lifecycle and supervisor actions need the caller's phone capability,
 // while each operation still authorizes its actual call and exact permission.
 async function phoneAuth(req:FastifyRequest){
@@ -75,7 +75,11 @@ export const registerCustomerCallsApi:FastifyPluginAsync=async app=>{
     if(text(filter.project_id))await projectContext(ctx,text(filter.project_id));
     return {ok:true,department_context:relevantDepartmentContext(ctx),...(await s.listCalls(ctx.orgId,callListDepartmentFilter(ctx,{...filter,active:filter.active==="true"})))};
   });
-  app.post("/organizations/:orgId/conversation-workflow",async req=>({ok:true,workflow:await changeConversationWorkflow(await auth(req,true),body(req))}));
+  app.post("/organizations/:orgId/conversation-workflow",async req=>{
+    // Reading is not a change to the conversation: whoever may see it may mark it read.
+    const ctx=await auth(req,true,false,false,text(body(req).action)==='read');
+    return {ok:true,workflow:await changeConversationWorkflow(ctx,body(req))};
+  });
   app.get('/organizations/:orgId/call-context',async req=>({ok:true,...await callContext(await auth(req),query(req))}));
   app.post("/organizations/:orgId/calls/:callId/reconcile",async req=>{
     const ctx=await auth(req,true);const call=requireCallAccess(ctx,(await s.readCall(ctx.orgId,param(req,'callId'))),true);

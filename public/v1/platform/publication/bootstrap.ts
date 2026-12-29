@@ -28,6 +28,7 @@ import { registerSupervisionPublication } from '../../comms/calls/supervision-pu
 import { registerCallAnalysisPublication } from '../../comms/calls/analysis-publication.js';
 import { registerCallPublication } from '../../comms/calls/publication.js';
 import { registerPayrollPublication } from '../../payroll/publication.js';
+import { registerFinancialsPublication } from '../../financials/publication.js';
 import { registerAssigneeTrackingPublication } from "../../assignee-tracking/publication.js";
 import { registerTodoPublication } from "../../work/publication.js";
 import { registerDepartmentPublication } from '../../workforce/department-publication.js';
@@ -73,6 +74,7 @@ import { registerCrewJobLayoutPublication } from "../overview/crew-job.js";
 import { registerVisitWorkflowPublication } from "../overview/visit-workflow.js";
 import { registerFlowRunPublication } from "../../flows/publication.js";
 import { registerListMessagingPublication } from "../../comms/list-messaging-publication.js";
+import { registerCommsAgentPublication } from "../../comms/agent-publication.js";
 
 import { assertExposureClassified } from "./exposure.js";
 import { listActions } from "./actions.js";
@@ -103,7 +105,9 @@ export function initializePublication() {
   registerGroupMmsPublication();
   registerConferencePublication();
   registerDomainActions();
+  registerCommsAgentPublication();
   registerPayrollPublication();
+  registerFinancialsPublication();
   registerAssigneeTrackingPublication();
   registerTodoPublication();
   registerDepartmentPublication();

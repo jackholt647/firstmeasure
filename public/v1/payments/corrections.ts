@@ -9,7 +9,7 @@ import { createInvoice, prepareInvoiceDocument, readInvoice } from "./invoices.j
 import { cents, changeObligation, changeRecord, day, list, object, openCents, text, view, withProjectMoneyLock } from "./project_money.js";
 import { isRetainage } from "./retainage.js";
 import { createInvoiceSchema } from "./schemas.js";
-import { createPayment, deriveObligationStatus, failRecordedPayment, PAYMENT_ALLOCATION_COLLECTION, PAYMENT_INVOICE_COLLECTION, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_TRANSACTION_COLLECTION, readPayment, reallocatePayment, recordPaymentEvent } from "./storage.js";
+import { createPayment, deriveObligationStatus, dueMoment, failRecordedPayment, PAYMENT_ALLOCATION_COLLECTION, PAYMENT_INVOICE_COLLECTION, PAYMENT_OBLIGATION_COLLECTION, PAYMENT_TRANSACTION_COLLECTION, readPayment, reallocatePayment, recordPaymentEvent } from "./storage.js";
 
 /**
  * Putting right what is already on record (docs/architecture/payments.md, "Recording and correcting"): an invoice, a
@@ -55,7 +55,7 @@ export async function updateInvoice(orgId: string, invoiceId: string, input: z.i
     await changeRecord(orgId, PAYMENT_INVOICE_COLLECTION, invoiceId, (next) => ({ kind: "payment_invoice", project_id: projectId, status: text(next.status), invoice_number: text(next.invoice_number) }),
       (invoice) => ({ ...invoice, ...(dueDate ? { due_date: dueDate } : {}), ...(input.notes !== undefined ? { notes: text(input.notes) } : {}), updated_by_user_id: ctx.userId }));
     if (dueDate) for (const obligationId of obligationIds(stored)) {
-      await changeObligation(orgId, obligationId, (obligation) => ["paid", "void"].includes(deriveObligationStatus(obligation)) ? null : { ...obligation, due_at: `${dueDate}T00:00:00.000Z`, updated_by_user_id: ctx.userId });
+      await changeObligation(orgId, obligationId, (obligation) => ["paid", "void"].includes(deriveObligationStatus(obligation)) ? null : { ...obligation, due_at: dueMoment(dueDate), updated_by_user_id: ctx.userId });
     }
     await recordPaymentEvent(orgId, "invoice.updated", { project_id: projectId, invoice_id: invoiceId, fields: Object.keys(input), ...(dueDate ? { due_date: dueDate } : {}) }, ctx);
     const invoice = await readInvoice(orgId, invoiceId);
@@ -83,7 +83,7 @@ export async function updateScheduled(orgId: string, obligationId: string, input
       // Its amount is worked out when it comes due, which a date set by hand would skip.
       if (dueDate && text(current.amount_expression) && !text(current.due_at)) throw badRequest("payment_obligation_amount_pending", "Its amount is worked out once the work is done, so it has no date yet.");
       return {
-        ...current, ...(input.label !== undefined ? { label: text(input.label) } : {}), ...(input.due_date !== undefined ? dueDate ? { due_at: `${dueDate}T00:00:00.000Z`, due_rule: "on_date" } : { due_at: "", due_rule: "manual" } : {}), updated_by_user_id: ctx.userId
+        ...current, ...(input.label !== undefined ? { label: text(input.label) } : {}), ...(input.due_date !== undefined ? dueDate ? { due_at: dueMoment(dueDate), due_rule: "on_date" } : { due_at: "", due_rule: "manual" } : {}), updated_by_user_id: ctx.userId
       };
     });
     await recordPaymentEvent(orgId, "payment_obligation.updated", { project_id: projectId, obligation_id: obligationId, fields: Object.keys(input) }, ctx);

@@ -3152,7 +3152,7 @@ window.PlatformCommerce.onReady(async function(){
     });
   }
   function clearProjectRoute(options = {}){
-    const patch = { project: null, projectTab: null, projectNote: null, projectNotes: null, photo: null, photoScope: null, projectFullscreen: null, proposal: null, proposalMode: null, moneyView: null, receipt: null, reportView: null, document: null, documentView: null, documentFolder: null, materialList: null, materialSection: null, checklistView: null, customerPortalView: null, projectScheduleView: null, projectScheduleTarget: null };
+    const patch = { project: null, projectTab: null, projectNote: null, projectNotes: null, photo: null, photoScope: null, projectFullscreen: null, proposal: null, proposalMode: null, financeList: null, financeRecord: null, financeNew: null, moneyView: null, receipt: null, reportView: null, document: null, documentView: null, documentFolder: null, materialList: null, materialSection: null, checklistView: null, customerPortalView: null, projectScheduleView: null, projectScheduleTarget: null };
     if (options.back !== false && window.Portal?.navigation?.backOrClose) {
       return window.Portal.navigation.backOrClose(['project'], patch, { source:'project-close' });
     }
@@ -4953,7 +4953,9 @@ window.PlatformCommerce.onReady(async function(){
         if(!group || group.querySelector('[data-identity-actions]'))continue;
         const actions=document.createElement('span');actions.dataset.identityActions='';
         const specs=field==='phone'?[['call','phone',(globalThis.PlatformLanguage?.text("project-request","call_contact","Call contact") ?? "Call contact")],['sms','comment-sms',(globalThis.PlatformLanguage?.text("project-request","message_contact","Message contact") ?? "Message contact")]]:[['email','envelope',(globalThis.PlatformLanguage?.text("project-request","email_contact","Email contact") ?? "Email contact")]];
-        for(const [action,icon,label] of specs){const button=document.createElement('button');button.type='button';button.dataset.contactShortcut=action;button.setAttribute('aria-label',label);button.title=label;button.innerHTML=`<i class="fas fa-${icon}" aria-hidden="true"></i>`;actions.append(button);}
+        // A text or an email is offered while its channel is on, or to someone who could set it up (GP-745).
+        const offered=action=>{const portal=window.Portal||window.parent?.Portal;try{return action==='call' || portal?.can?.(`comms.${action}`)!==false || (portal?.can?.('apps.comms')!==false && portal?.util?.mayUse?.('manage_company_settings')===true);}catch(_){return true;}};
+        for(const [action,icon,label] of specs){if(!offered(action))continue;const button=document.createElement('button');button.type='button';button.dataset.contactShortcut=action;button.setAttribute('aria-label',label);button.title=label;button.innerHTML=`<i class="fas fa-${icon}" aria-hidden="true"></i>`;actions.append(button);}
         group.classList.add('r-contact-shortcut-field');group.append(actions);
       }
     }
@@ -7909,7 +7911,7 @@ window.PlatformCommerce.onReady(async function(){
       syncActiveProjectRoute({
         projectNote:null, projectNotes:null,
         proposal:null, proposalMode:null,
-        moneyView:null, receipt:null,
+        financeList:null, financeRecord:null, financeNew:null, moneyView:null, receipt:null,
         document:null, documentView:null, documentFolder:null,
         materialList:null, materialSection:null,
         reportView:null,

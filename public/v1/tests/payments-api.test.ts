@@ -153,7 +153,7 @@ test("organization receipt access honors privileged roles when resolved permissi
   const { canManageOrganizationReceipts } = await import("../payments/api.js");
   assert.equal(canManageOrganizationReceipts({ role: "super_admin", permissions: {} } as any), true);
   assert.equal(canManageOrganizationReceipts({ role: "admin", permissions: {} } as any), true);
-  assert.equal(canManageOrganizationReceipts({ role: "viewer", permissions: { view_projects: true } } as any), true);
+  assert.equal(canManageOrganizationReceipts({ role: "viewer", permissions: { view_financials: true } } as any), true);
   assert.equal(canManageOrganizationReceipts({ role: "viewer", permissions: {} } as any), false);
 });
 
@@ -338,9 +338,11 @@ test("payments API syncs signed proposals, allocates payments, handles refunds, 
   summary = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/money-summary`)).summary;
   assert.equal(summary.materials.projected_cents, 100_000);
   assert.equal(summary.materials.paid_cents, 40_000);
-  assert.equal(summary.projected_expenses_cents, 120_000);
+  assert.equal(summary.projected_expenses_cents, 100_000, "the crew's bill was not planned, so it is expected and not in the plan");
+  assert.equal(summary.forecast_expenses_cents, 120_000);
   assert.equal(summary.expenses_to_date_cents, 60_000);
-  assert.equal(summary.projected_profit_cents, 1_130_000);
+  assert.equal(summary.projected_profit_cents, 1_150_000);
+  assert.equal(summary.forecast_profit_cents, 1_130_000);
 
   const ledger = await client.request("GET", `/v1/payments/organizations/${orgId}/ledger?project_id=${projectId}`);
   assert.ok(ledger.count >= 4);
@@ -635,6 +637,11 @@ test("project invoices generate PDFs, publish due payments to the portal, email 
   assert.deepEqual(drafted.resolved.scope.params.billing.obligation_ids, [finalObligation.id]);
   assert.ok(drafted.resolved.scope.params.billing.lines.some((line: any) => line.label === "Dump fee" && line.amount_cents === 5000));
   assert.ok(!drafted.resolved.scope.params.billing.lines.some((line: any) => /Sales tax/.test(line.label)), "no tax once switched off");
+  // Financials' invoice form bills several scheduled payments on one invoice (GP-760).
+  const severalIds = started.params.account.bill_options.map((option: any) => String(option.value)).filter((value: string) => value && value !== "balance").slice(0, 2);
+  assert.equal(severalIds.length, 2);
+  const several = await client.request("POST", draftPath, { params: { ...started.params, bill: severalIds.join(","), tax_enabled: false } });
+  assert.deepEqual([...several.resolved.scope.params.billing.obligation_ids].sort(), [...severalIds].sort());
   // GP-157: there is no "other charges only" choice; billing no payment bills the charges, and the amount due follows
   // them although the draft started with an amount of its own.
   assert.ok(!started.params.account.bill_options.some((option: any) => option.value === "custom"));
@@ -712,7 +719,6 @@ test("a project with no expense lists files a receipt under one of the organizat
     "expense_category:labor", "expense_category:material_order", "expense_category:reimbursement", "expense_category:other"
   ]);
   assert.ok(summary.category_targets.every((target: any) => target.projected_cents === 0 && target.hidden === false));
-  assert.equal(summary.groups.length, 0);
 
   // Settings rename, hide and add categories (branch module money_settings, written by the Money tab).
   const { saveBranchModule } = await import("../platform/storage.js");
@@ -743,19 +749,12 @@ test("a project with no expense lists files a receipt under one of the organizat
     total_cents: 25_000
   });
   assert.equal(applied.receipt.status, "applied");
-  const group = applied.expense_summary.groups.find((value: any) => value.target_keys.includes("expense_category:material_order"));
-  assert.ok(group, "the category becomes a cost line once a receipt is filed under it");
-  assert.equal(group.title, "Supplies");
-  assert.equal(group.unresolved_attribution, false);
-  assert.equal(group.projected_cents, 0);
-  assert.equal(group.actual_cents, 25_000);
-  assert.equal(applied.expense_summary.groups.length, 1);
-  assert.equal(applied.expense_summary.by_resource.material.actual_cents, 25_000);
-  assert.equal(applied.expense_summary.totals.actual_cents, 25_000);
+  assert.deepEqual(applied.expense_summary.receipts.map((receipt: any) => [receipt.id, receipt.total_cents]), [[upload.receipt.id, 25_000]]);
 
   const money = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/money-summary`)).summary;
   assert.equal(money.forecast_expenses_cents, 25_000);
   assert.equal(money.actual_expenses_cents, 25_000);
+  assert.deepEqual(money.costs.map((row: any) => [row.key, row.planned_cents, row.actual_cents]), [["material", 0, 25_000]], "the category is a cost once a receipt is filed under it");
 
   // A category is somewhere to file receipts, not a projected list a payable can be counted against.
   const payable = await client.raw("POST", `/v1/payments/organizations/${orgId}/payables`, {
@@ -962,7 +961,7 @@ test("expense tracking projects labor from its list lines, preserves receipt evi
 
   expenseSummary = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/expense-summary`)).expense_summary;
   assert.deepEqual(
-    expenseSummary.groups.map((group: any) => group.title),
+    expenseSummary.targets.map((target: any) => target.title),
     ["Shingle materials", "Dry-in materials", "Gutter materials", "Installation labor", "Roofing equipment", "Additional chimney flashing"]
   );
   const targetByTitle = new Map<string, any>(expenseSummary.targets.map((target: any) => [String(target.title), target]));
@@ -1123,16 +1122,8 @@ test("expense tracking projects labor from its list lines, preserves receipt evi
   assert.equal(editVoided.statusCode, 409);
 
   expenseSummary = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/expense-summary`)).expense_summary;
-  const linkedGroup = expenseSummary.groups.find((groupValue: any) => groupValue.target_keys.includes(shingleKey));
-  assert.equal(linkedGroup.grouped, true);
-  assert.deepEqual(new Set(linkedGroup.target_keys), new Set([shingleKey, dryInKey, gutterKey]));
-  assert.equal(linkedGroup.projected_cents, 1_550_000);
-  assert.equal(linkedGroup.actual_cents, 2_050_000);
-  assert.equal(linkedGroup.variance_cents, 500_000);
-  assert.equal(linkedGroup.receipt_ids.length, 2);
-  assert.deepEqual(linkedGroup.targets.map((target: any) => target.projected_cents).sort((a: number, b: number) => a - b), [100_000, 500_000, 950_000]);
-  const resourceCurrent = Object.values(expenseSummary.by_resource).reduce((sum: number, value: any) => sum + Number(value.current_cents || 0), 0);
-  assert.equal(resourceCurrent, expenseSummary.totals.current_cents);
+  assert.deepEqual([shingleKey, dryInKey, gutterKey].map((key) => expenseSummary.targets.find((target: any) => target.target_key === key).projected_cents), [950_000, 500_000, 100_000]);
+  assert.deepEqual(expenseSummary.receipts.filter((receipt: any) => receipt.status === "applied").map((receipt: any) => receipt.total_cents).sort(), [1_450_000, 600_000]);
 
   const project = await client.request("GET", `/v1/platform/organizations/${orgId}/projects/${projectId}`);
   const libraryReceipt = project.document.data.documents.find((document: any) => document.media_id === firstUpload.receipt.file.media_id);
@@ -1159,11 +1150,14 @@ test("expense tracking projects labor from its list lines, preserves receipt evi
 
   const moneySummary = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/money-summary`)).summary;
   assert.equal(moneySummary.materials.projected_cents, 1_550_000);
-  assert.equal(moneySummary.expense_summary.by_resource.material.projected_cents, 1_575_000);
   assert.equal(moneySummary.labor.projected_cents, 245_000);
-  assert.equal(moneySummary.expense_summary.totals.receipt_count, 2);
-  assert.equal(moneySummary.projected_expenses_cents, moneySummary.expense_summary.totals.projected_cents);
-  assert.ok(moneySummary.forecast_expenses_cents > moneySummary.projected_expenses_cents);
+  // The two receipts share a list, so the three lists cost what both add up to; the bill counts on the labor it is for.
+  assert.deepEqual(moneySummary.costs.map((row: any) => [row.key, row.planned_cents, row.actual_cents, row.expected_cents]), [
+    ["material", 1_575_000, 2_078_500, 2_078_500], ["labor", 245_000, 100_000, 245_000], ["equipment", 75_000, null, 75_000]
+  ]);
+  assert.equal(moneySummary.projected_expenses_cents, 1_895_000);
+  assert.equal(moneySummary.forecast_expenses_cents, 2_398_500);
+  assert.equal(moneySummary.expenses_to_date_cents, 2_178_500);
 
   for (const materialList of materialLists) {
     await client.request("PATCH", `/v1/materials/organizations/${orgId}/material-lists/${materialList.id}`, {
@@ -1171,17 +1165,9 @@ test("expense tracking projects labor from its list lines, preserves receipt evi
       status: "archived"
     });
   }
-  const archivedSummary = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/expense-summary`)).expense_summary;
-  const archivedReceiptGroup = archivedSummary.groups.find((groupValue: any) => groupValue.receipt_ids.includes(firstUpload.receipt.id));
-  assert.equal(archivedReceiptGroup.unresolved_attribution, true);
-  assert.equal(archivedReceiptGroup.actual_cents, 2_050_000);
-  assert.equal(archivedReceiptGroup.projected_cents, 1_550_000);
-  assert.equal(archivedReceiptGroup.receipt_ids.length, 2);
-  assert.equal(archivedReceiptGroup.targets.filter((target: any) => target.archived === true).length, 3);
-  assert.equal(archivedSummary.totals.applied_receipt_count, 2);
-  assert.equal(archivedSummary.totals.actual_cents, expenseSummary.totals.actual_cents);
-  const archivedResourceCurrent = Object.values(archivedSummary.by_resource).reduce((sum: number, value: any) => sum + Number(value.current_cents || 0), 0);
-  assert.equal(archivedResourceCurrent, archivedSummary.totals.current_cents);
+  const archived = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${projectId}/money-summary`)).summary;
+  assert.equal(archived.costs.find((row: any) => row.key === "material").actual_cents, 2_078_500, "what was bought stays bought when its list is archived");
+  assert.equal(archived.expenses_to_date_cents, moneySummary.expenses_to_date_cents);
 
   const zeroProjectId = "project_explicit_zero_actual_test";
   await client.request("PUT", `/v1/platform/organizations/${orgId}/projects/${zeroProjectId}`, {
@@ -1199,11 +1185,10 @@ test("expense tracking projects labor from its list lines, preserves receipt evi
     reason: "No cost incurred"
   });
   const zeroMoneySummary = (await client.request("GET", `/v1/payments/organizations/${orgId}/projects/${zeroProjectId}/money-summary`)).summary;
-  assert.equal(zeroMoneySummary.expense_summary.totals.projected_cents, 123_400);
-  assert.equal(zeroMoneySummary.expense_summary.totals.current_cents, 0);
+  assert.equal(zeroMoneySummary.projected_expenses_cents, 123_400);
   assert.equal(zeroMoneySummary.forecast_expenses_cents, 0);
   assert.equal(zeroMoneySummary.expense_variance_cents, -123_400);
-  assert.equal(zeroMoneySummary.forecast_profit_cents, 0);
+  assert.equal(zeroMoneySummary.forecast_profit_cents, null, "nothing sold and nothing spent is not a profit of $0");
 
   const zeroStored = await readRetryDocument(orgId, "payment_expense_items", zeroExpense.expense.id);
   const concurrentRevisionWrites = await Promise.allSettled(["first", "second"].map((notes) => upsertRetryDocument(orgId, "payment_expense_items", {

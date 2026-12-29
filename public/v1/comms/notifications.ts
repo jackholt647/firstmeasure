@@ -61,6 +61,8 @@ export async function onInboundCommunication(organizationId: string, messageId: 
   if (channel === "webchat") return null;
   // Group replies must not trigger one-to-one appointment or AI workflows.
   const groupMms = asObject(asObject(message.metadata).sms_group).mode === "group_mms";
+  // STOP, START and HELP are answered by the carrier side (messaging/opt_out.ts): nothing here replies to them.
+  const keyword = cleanText(asObject(message.metadata).keyword);
 
   const branchId = cleanText(message.branch_id) || "default";
   const context = asObject(message.context);
@@ -76,7 +78,7 @@ export async function onInboundCommunication(organizationId: string, messageId: 
   let confirmation: unknown = null;
   try {
     const { handleInboundConfirmationResponse } = await import("../appointments/service.js");
-    if (!groupMms) confirmation = await handleInboundConfirmationResponse(organizationId, message);
+    if (!groupMms && !keyword) confirmation = await handleInboundConfirmationResponse(organizationId, message);
   } catch (error) {
     console.error("appointment confirmation matching failed", error);
   }
@@ -85,7 +87,7 @@ export async function onInboundCommunication(organizationId: string, messageId: 
   // agent. It runs before agent auto-response so a numbered slot choice never
   // receives a second, competing reply from the model.
   let rescheduling: unknown = null;
-  if (projectId && !groupMms) {
+  if (projectId && !groupMms && !keyword) {
     try {
       const { handleInboundReschedulingResponse } = await import("../appointments/rescheduling.js");
       rescheduling = await handleInboundReschedulingResponse(organizationId, branchId, message);
@@ -97,7 +99,7 @@ export async function onInboundCommunication(organizationId: string, messageId: 
   let phoneNotification=false, phoneReply=false;
   if(channel==='sms'&&!groupMms)try{
     const {notifyText}=await import('./phone/notifications.js');phoneNotification=await notifyText(organizationId,message,resolved.notifications);
-    if(!asObject(rescheduling).handled&&!asObject(confirmation).handled){const {automaticReply}=await import('./phone/messaging.js');const recipient=(Array.isArray(message.recipients)?message.recipients:[]).map(asObject)[0];phoneReply=await automaticReply(organizationId,cleanText(recipient?.address),cleanText(asObject(message.sender).address),'text',messageId,cleanText(message.conversation_id),context);}
+    if(!keyword&&!asObject(rescheduling).handled&&!asObject(confirmation).handled){const {automaticReply}=await import('./phone/messaging.js');const recipient=(Array.isArray(message.recipients)?message.recipients:[]).map(asObject)[0];phoneReply=await automaticReply(organizationId,cleanText(recipient?.address),cleanText(asObject(message.sender).address),'text',messageId,cleanText(message.conversation_id),context);}
   }catch(error){console.error('Phone message notification failed',error);}
   let notification: unknown = null;
   if (resolved.notifications.enabled && !phoneNotification) {
@@ -107,7 +109,7 @@ export async function onInboundCommunication(organizationId: string, messageId: 
       const { createPlatformNotification } = await import("../platform/api.js");
       notification = await createPlatformNotification(organizationId, {
         id: `notification_comms_${cleanText(message.id)}`,
-        title: `New ${channelLabel(channel)} from ${senderName}`,
+        title: keyword === "STOP" ? `${senderName} opted out of texts` : `New ${channelLabel(channel)} from ${senderName}`,
         body: previewText(message),
         kind: "comms_message",
         channel: "passive",
@@ -142,7 +144,7 @@ export async function onInboundCommunication(organizationId: string, messageId: 
 
   // Auto-response (project-resolved settings only — org-wide auto-reply to
   // unmatched senders is deliberately off the table).
-  if (!groupMms && projectId && !phoneReply && !asObject(rescheduling).handled && resolved.agent && resolved.agent.enabled && resolved.agent.auto_response.enabled) {
+  if (!groupMms && !keyword && projectId && !phoneReply && !asObject(rescheduling).handled && resolved.agent && resolved.agent.enabled && resolved.agent.auto_response.enabled) {
     const channelEnabled = channel === "email"
       ? resolved.agent.auto_response.channels.email
       : channel === "sms" ? resolved.agent.auto_response.channels.sms : false;

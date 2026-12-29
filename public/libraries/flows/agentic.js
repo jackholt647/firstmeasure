@@ -224,7 +224,7 @@
     .catch((error) => { supplierLoading = null; throw error; });
   // The agentic SMS setup's widgets (GP-676): carrier registration in small pieces, the number, the plan and the review.
   let smsLoading = null;
-  const loadSmsSources = () => smsLoading ||= script(`agentic-sms-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticSmsWidgets)
+  const loadSmsSources = () => smsLoading ||= script(`sms-agreement.js?v=${VERSION}`, () => !!root.FirstMateSmsAgreement).then(() => script(`agentic-sms-widgets.js?v=${VERSION}`, () => !!root.FirstMateAgenticSmsWidgets))
     .catch((error) => { smsLoading = null; throw error; });
   // Which file draws each on-demand source.
   let socialLoading;

@@ -25,7 +25,7 @@ test("receipt actions file a chat attachment as the person and never approve", a
     const profile = { roles: [], effective_permissions: {} } as any;
     const crew = (permissions: Record<string, boolean>, userId = "crew1"): any => ({ orgId: org, userId, identityId: `id_${userId}`, role: "member", branchId: "default", user: { id: userId, name: `Crew ${userId}` }, permissions, accessProfile: profile, capabilities: { effectiveByKey: {} } });
     const member = crew({ "crew.receipts.upload": true, "crew.reimbursements.request": true });
-    const manager: any = { orgId: org, userId: "boss", identityId: "id_boss", role: "member", branchId: "default", user: { id: "boss", name: "Boss" }, permissions: { view_projects: true, manage_projects: true, manage_payroll: true }, accessProfile: profile, capabilities: { effectiveByKey: {} } };
+    const manager: any = { orgId: org, userId: "boss", identityId: "id_boss", role: "member", branchId: "default", user: { id: "boss", name: "Boss" }, permissions: { view_projects: true, manage_projects: true, view_financials: true, manage_project_billing: true, manage_payroll: true }, accessProfile: profile, capabilities: { effectiveByKey: {} } };
     const target = { scope: "organization" as const, organizationId: org };
     let key = 0;
     const invoke = async (auth: any, action: string, input: any = {}, id?: string) => (await invokeAction(userPublicationContext(auth, { executionKind: "agent", mode: "command" }), { action, target: { ...target, ...(id ? { id } : {}) } }, input, { idempotencyKey: `${action}:${++key}` })).value as any;
@@ -56,7 +56,7 @@ test("receipt actions file a chat attachment as the person and never approve", a
       assert.ok(ids.includes("receipts.file") && ids.includes("receipts.reimbursement.request"));
       const { publishedActionPermission } = await import("../platform/publication/permission-bundles.js");
       for (const id of ids.filter((id) => id.startsWith("receipts."))) assert.notEqual(publishedActionPermission(id), undefined, `${id} needs a permission bundle`);
-      assert.equal(publishedActionPermission("receipts.receipt.categorize"), "manage_projects");
+      assert.equal(publishedActionPermission("receipts.receipt.categorize"), "manage_project_billing");
       assert.deepEqual(ids.filter((id) => /reimburs|receipt/i.test(id) && /approve|mark_?paid|review|act/i.test(id)), []);
       const [receipt] = (await invoke(member, "receipts.list")).receipts;
       await assert.rejects(actOnReimbursementRequest(org, receipt.id, { action: "approve" }, member), { code: "reimbursement_manage_forbidden" });

@@ -149,7 +149,8 @@
         `${channels(ctx)}/inbox`,
         // The Communications inbox (email, texts and calls) and its settings. The website chat inbox is not
         // asked for ahead: reading it tells visitors this person is there to answer.
-        `${comms(ctx)}/inbox`,
+        `${comms(ctx)}/inbox?limit=50&status=open`,
+        '/v1/config-library/read/comms_view',
         `${comms(ctx)}/settings`
       ],
       {

@@ -300,9 +300,6 @@
             ${String(check('ai.tools.create_lead', 'Create CRM leads from captured contacts'))}
             ${String(check('ai.tools.lookup_customer', 'Look up verified customers in the CRM', 'Locked for anonymous website visitors regardless of this setting.'))}
           </div>
-          <div class="lc-card-head" style="margin-top:18px"><strong><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_8709f57990b16e"," Suggested replies") ?? " Suggested replies")}</strong></div>
-          ${String(check('ai.suggestions.enabled', 'Suggest replies in the team inbox'))}
-          ${String(check('ai.suggestions.allow_one_click_send', 'Allow sending suggestions without editing'))}
         </div>
       </div>`;
     }

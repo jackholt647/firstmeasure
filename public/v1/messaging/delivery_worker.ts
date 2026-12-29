@@ -24,6 +24,7 @@ import { listSmsComplianceProfiles, ensureMessagingOrganization } from "./storag
 import { createTelnyxClient, telnyxDeliveryWebhookUrl, TelnyxError } from "./telnyx.js";
 import { outboundSmsComplianceIssue, smsConsentPurposesAllow } from "./compliance_rules.js";
 import { smsAutoresponsesReady } from "./autoresponses.js";
+import { optedOutNumbers, settleFirstTextNotice, SMS_OPTED_OUT, SMS_OPTED_OUT_MESSAGE } from "./opt_out.js";
 import { audioMediaPublicUrl } from "../audio-notes/links.js";
 import { smsImagePublicUrl } from "../comms/sms-images.js";
 import { smsGroup } from "./group_mms.js";
@@ -138,9 +139,19 @@ async function dispatchClaimedDelivery(delivery: CommunicationsJson) {
   const organizationId = cleanText(delivery.organization_id);
   const deliveryId = cleanText(delivery.id);
   const messageId = cleanText(delivery.message_id);
-  const message = (await readMessageRecord(organizationId, messageId));
+  let message = (await readMessageRecord(organizationId, messageId));
   const recipient = asObject(delivery.recipient);
   const recipientAddress = cleanText(delivery.recipient_address);
+  // Checked again here, first and whatever the environment: someone can opt out while a text waits. A group text is
+  // refused whole by dispatchGroupMms, which settles every member's delivery.
+  if (!smsGroup(message.metadata) && (await optedOutNumbers(organizationId, [recipientAddress])).length) {
+    (await updateDeliveryRecord(organizationId, deliveryId, {
+      status: "failed", failed_at: new Date().toISOString(), lease_owner: "", lease_until: "",
+      error: { code: SMS_OPTED_OUT, message: SMS_OPTED_OUT_MESSAGE }
+    }));
+    (await refreshParentMessageStatus(organizationId, messageId));
+    return;
+  }
   let eligibility=await deliveryEligibility(organizationId,message,recipient);
   if(smsGroup(message.metadata))for(const member of (Array.isArray(message.recipients)?message.recipients:[])){const check=await deliveryEligibility(organizationId,message,asObject(member));if(check.action==='cancel'){eligibility=check;break;}if(check.action==='wait'&&(eligibility.action!=='wait'||String(check.at)>String(eligibility.at)))eligibility=check;}
   if(eligibility.action==='cancel'){
@@ -180,7 +191,7 @@ async function dispatchClaimedDelivery(delivery: CommunicationsJson) {
     return;
   }
 
-  if(smsGroup(message.metadata)){await dispatchGroupMms(delivery,message,configuration);await refreshParentMessageStatus(organizationId,messageId);return;}
+  if(smsGroup(message.metadata)){message=await settleFirstTextNotice(organizationId,messageId);await dispatchGroupMms(delivery,message,configuration);await refreshParentMessageStatus(organizationId,messageId);return;}
   const complianceIssue = outboundSmsComplianceIssue(configuration.profile, message.purpose, message.text_body);
   if (complianceIssue) {
     (await updateDeliveryRecord(organizationId, deliveryId, {
@@ -204,6 +215,7 @@ async function dispatchClaimedDelivery(delivery: CommunicationsJson) {
     }
   }
 
+  message = await settleFirstTextNotice(organizationId, messageId);
   const {reserveSmsPace}=await import('../comms/phone/broadcast.js');
   const nextSlot=await reserveSmsPace(organizationId,configuration.messagingProfileId,message);
   if(nextSlot){await updateDeliveryRecord(organizationId,deliveryId,{status:'scheduled',attempts:Math.max(0,Number(delivery.attempts||1)-1),next_attempt_at:nextSlot,lease_owner:'',lease_until:'',error:{code:'sms_throughput_wait',message:'Waiting for the shared carrier sending allowance.'}});await refreshParentMessageStatus(organizationId,messageId);return;}
@@ -289,7 +301,7 @@ async function dispatchClaimedDelivery(delivery: CommunicationsJson) {
       next_attempt_at: retry ? new Date(Date.now() + retryDelayMs(error, attempts)).toISOString() : "",
       lease_owner: "",
       lease_until: "",
-      error: { message: error.message, status_code: error.statusCode, code, details: error.details, submission_unknown: submissionUnknown }
+      error: { message: code === "40300" ? SMS_OPTED_OUT_MESSAGE : error.message, status_code: error.statusCode, code: code === "40300" ? SMS_OPTED_OUT : code, ...(code === "40300" ? { provider_code: code } : {}), details: error.details, submission_unknown: submissionUnknown }
     }));
     (await createCommunicationEvent({
       organization_id: organizationId, message_id: messageId, delivery_id: deliveryId,

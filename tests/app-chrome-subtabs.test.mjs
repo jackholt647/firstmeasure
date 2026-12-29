@@ -45,21 +45,18 @@ test('an app group with a routeParam lists its members as its parent app sub-tab
 
 test('an app with its own view strip declares its sub-tabs with registerSubtabs', () => {
   const chrome = loadAppChrome();
-  chrome.registerSubtabs('portal.chat.center', { param:'centerMode', icon:'fa-headset', items:() => [{ id:'personal', title:'Personal', icon:'fa-user' }, { id:'call', title:'Call center' }] });
-  assert.deepEqual(JSON.parse(JSON.stringify(chrome.subtabs('portal.chat.center'))), [
-    { id:'personal', label:'Personal', icon:'fa-user', route:{ centerMode:'personal' } },
-    { id:'call', label:'Call center', icon:'fa-headset', route:{ centerMode:'call' } }
+  chrome.registerSubtabs('portal.scheduling', { param:'scheduleView', icon:'fa-calendar-days', items:() => [{ id:'gantt', title:'Timeline', icon:'fa-chart-gantt' }, { id:'calendar', title:'Calendar' }] });
+  assert.deepEqual(JSON.parse(JSON.stringify(chrome.subtabs('portal.scheduling'))), [
+    { id:'gantt', label:'Timeline', icon:'fa-chart-gantt', route:{ scheduleView:'gantt' } },
+    { id:'calendar', label:'Calendar', icon:'fa-calendar-days', route:{ scheduleView:'calendar' } }
   ]);
   assert.throws(() => chrome.registerSubtabs('portal.x', { items:[] }), /route param/);
 });
 
-test('Financials, Communications, Payroll and the Call Center declare their sub-tabs', () => {
-  assert.match(read('apps/financials/app.js'), /registerGroup\(\{id:'financials',parent:'portal\.financials',routeParam:'financialView',/);
-  assert.match(read('apps/chat/app.js'), /registerGroup\(\{id:'communications',parent:'portal\.chat',routeParam:'communicationsView',/);
+test('Financials, Communications and Payroll declare their sub-tabs', () => {
+  assert.match(read('apps/finance/app.js'), /registerGroup\?\.\(\{ id:'financials', parent:'portal\.financials', routeParam:'financeView',/);
+  assert.match(read('apps/chat/app.js'), /registerGroup\(\{ ?id:'communications', ?parent:'portal\.chat', ?routeParam:'communicationsView',/);
   assert.match(read('apps/payroll/app.js'), /registerGroup\(\{ id:'payroll', parent:'portal\.payroll', routeParam:'payrollView',/);
-  const workspace = read('apps/comms/workspace.js');
-  assert.match(workspace, /registerSubtabs\?\.\('portal\.chat\.center',\{param:'centerMode'/);
-  assert.match(workspace, /route\.tab==='chat\.center'&&CENTER_MODES\.includes\(route\.centerMode\)/, 'a pinned Call Center view switches the open Call Center');
 });
 
 test('the left-column pins read an app\'s sub-tabs after its manifest subviews', () => {

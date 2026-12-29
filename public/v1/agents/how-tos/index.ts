@@ -24,9 +24,15 @@ import { marketingDesignLooks } from "./entries/marketing_design_looks.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
 import { setAvailability } from "./entries/set_availability.js";
 import { payrollRun } from "./entries/payroll_run.js";
+import { getPaid } from "./entries/get_paid.js";
+import { payBills } from "./entries/pay_bills.js";
+import { giveMoneyBack } from "./entries/give_money_back.js";
+import { moneyQuestions } from "./entries/money_questions.js";
 import { approveTimeSheets } from "./entries/approve_time_sheets.js";
 import { recordPaymentAlreadyMade } from "./entries/record_payment_already_made.js";
 import { changeSomeonesPay } from "./entries/change_someones_pay.js";
+import { workUnansweredMessages } from "./entries/work_unanswered_messages.js";
+import { workCallList } from "./entries/work_call_list.js";
 
 export type { HowToEntry, HowToRefs, HowToStep } from "./types.js";
 
@@ -54,7 +60,13 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   payrollRun,
   approveTimeSheets,
   changeSomeonesPay,
-  recordPaymentAlreadyMade
+  recordPaymentAlreadyMade,
+  getPaid,
+  payBills,
+  giveMoneyBack,
+  moneyQuestions,
+  workUnansweredMessages,
+  workCallList
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";

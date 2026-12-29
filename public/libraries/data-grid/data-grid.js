@@ -27,6 +27,7 @@
  *     onOpen(row, element, event)        a row opens something (click, Enter)
  *     selected                           id of the open row
  *     sort: { id, dir }, onSort(sort)
+ *     presorted                          the rows come in the order of `sort` (the server sorted them): kept as they are
  *     empty: { icon, title, action }     action is HTML
  *     loading                            skeleton rows
  *     cardWidth (default 520), scroll, dense
@@ -104,7 +105,7 @@
       const rows = arr(options.rows);
       const sort = options.sort;
       const column = sort?.id ? arr(options.columns).find((entry) => entry.id === sort.id) : null;
-      if (!column?.value) return rows;
+      if (!column?.value || options.presorted) return rows;
       const dir = sort.dir === 'desc' ? -1 : 1;
       return [...rows].sort((a, b) => {
         const left = column.value(a), right = column.value(b);

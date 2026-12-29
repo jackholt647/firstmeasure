@@ -2,7 +2,7 @@ import { registerPaymentsBrowserApi } from './browser_api.js';
 import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from "fastify";
 import { ZodError, z } from "zod";
 
-import { requirePlatformAuth } from "../platform/auth.js";
+import { hasPermission, requirePlatformAuth } from "../platform/auth.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
 import { badRequest, forbidden, PlatformError } from "../platform/errors.js";
@@ -181,6 +181,15 @@ async function requireMoneyFeature(orgId: string, flag: string, label: string) {
   }
 }
 
+/** Who may do what with money (docs/architecture/financials-app.md, "Permissions"). */
+const READ = "view_financials";
+const WRITE = "manage_project_billing";
+const GIVE_BACK = "refund_payments";
+/** Taking a card or bank payment: the office, and people who take payments in the field. */
+const TAKE = "manage_project_billing|crew.payments.take";
+/** The merchant account belongs to the company, not to a project. */
+const COMPANY = "manage_company_settings";
+
 const objectBodySchema = z.object({}).passthrough();
 const RECEIPT_REQUEST_BODY_LIMIT = Math.ceil(OPENAI_FILE_INPUT_LIMIT_BYTES * 4 / 3) + (1024 * 1024);
 
@@ -274,22 +283,22 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/projects/:projectId/money-summary", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const summary = await projectMoneySummary(orgId, getParam(request.params, "projectId"));
     return { ok: true, summary };
   });
 
   app.get("/organizations/:orgId/projects/:projectId/expense-summary", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
-    const summary = await projectExpenseSummary(orgId, getParam(request.params, "projectId"));
-    return { ok: true, expense_summary: summary };
+    // The work order shows this estimate to the people who run it; who may only look at the job gets none, which is not an error.
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_financials|manage_projects|view_projects" });
+    return { ok: true, expense_summary: hasPermission(ctx, "view_financials|manage_projects") ? await projectExpenseSummary(orgId, getParam(request.params, "projectId")) : null };
   });
 
   app.post("/organizations/:orgId/projects/:projectId/expenses", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const expense = await createSupplementalExpense(orgId, projectId, createSupplementalExpenseSchema.parse(request.body ?? {}), ctx);
     await recordPaymentEvent(orgId, "project_expense.created", { project_id: projectId, expense_id: cleanText(expense.id), amount_cents: Number(expense.projected_cents || expense.actual_override_cents || 0) }, ctx);
     reply.code(201);
@@ -299,7 +308,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.patch("/organizations/:orgId/projects/:projectId/expenses/:expenseId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const expense = await patchSupplementalExpense(orgId, projectId, getParam(request.params, "expenseId"), patchSupplementalExpenseSchema.parse(request.body ?? {}), ctx);
     await recordPaymentEvent(orgId, "project_expense.updated", { project_id: projectId, expense_id: cleanText(expense.id) }, ctx);
     return { ok: true, expense, expense_summary: await projectExpenseSummary(orgId, projectId) };
@@ -308,7 +317,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.put("/organizations/:orgId/projects/:projectId/expense-actual", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = setExpenseActualSchema.parse(request.body ?? {});
     const override = await setExpenseActualOverride(orgId, projectId, body, ctx);
     await recordPaymentEvent(orgId, "project_expense.actual_overridden", { project_id: projectId, target_key: body.target_key, actual_cents: body.actual_cents }, ctx);
@@ -317,7 +326,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/projects/:projectId/receipts", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const receipts = (await listProjectReceipts(orgId, getParam(request.params, "projectId"))).map(receiptView);
     return { ok: true, receipts, count: receipts.length };
   });
@@ -325,7 +334,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/projects/:projectId/receipts", { bodyLimit: RECEIPT_REQUEST_BODY_LIMIT }, async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_project_billing|manage_projects" });
     const upload = await parseReceiptUploadRequest(request);
     upload.idempotencyKey = headerValue(request.headers, "idempotency-key");
     const serverLocation = requestUploadLocation(request);
@@ -436,7 +445,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.patch("/organizations/:orgId/receipts/:receiptId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const receipt = await patchReceipt(orgId, getParam(request.params, "receiptId"), patchReceiptSchema.parse(request.body ?? {}), ctx);
     await recordPaymentEvent(orgId, "receipt.review_updated", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), total_cents: Number(receipt.total_cents || 0) }, ctx);
     return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
@@ -446,7 +455,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // several calls). A receipt already on another project answers 409 receipt_project_conflict.
   app.post("/organizations/:orgId/receipts/:receiptId/project", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = assignReceiptProjectSchema.parse(request.body ?? {});
     const receipt = await associateReceiptWithProject(orgId, getParam(request.params, "receiptId"), body.project_id, ctx, { source: "financials_receipts" }, { from: "office" });
     await recordPaymentEvent(orgId, "receipt.project_assigned", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), total_cents: Number(receipt.total_cents || 0) }, ctx);
@@ -455,7 +464,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/receipts/:receiptId/apply", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const { reimbursement_payable, ...receipt } = await applyReceiptAttribution(orgId, getParam(request.params, "receiptId"), applyReceiptSchema.parse(request.body ?? {}), ctx);
     await recordPaymentEvent(orgId, "receipt.applied", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), total_cents: Number(receipt.total_cents || 0), target_keys: receipt.attributed_target_keys }, ctx);
     return {
@@ -468,7 +477,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/receipts/:receiptId/extract", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const receipt = await reextractReceipt(orgId, getParam(request.params, "receiptId"), ctx);
     await recordPaymentEvent(orgId, "receipt.extracted", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id), extraction_status: cleanText(asObject(receipt.extraction).status) }, ctx);
     return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
@@ -476,7 +485,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.delete("/organizations/:orgId/receipts/:receiptId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const receipt = await voidReceipt(orgId, getParam(request.params, "receiptId"), ctx);
     await recordPaymentEvent(orgId, "receipt.voided", { project_id: cleanText(receipt.project_id), receipt_id: cleanText(receipt.id) }, ctx);
     return { ok: true, receipt, expense_summary: await projectExpenseSummary(orgId, cleanText(receipt.project_id)) };
@@ -484,21 +493,21 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/projects/:projectId/payment-schedules", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const schedules = await listProjectPaymentSchedules(orgId, getParam(request.params, "projectId"));
     return { ok: true, schedules, count: schedules.length };
   });
 
   app.get("/organizations/:orgId/projects/:projectId/obligations", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const obligations = await listProjectObligations(orgId, getParam(request.params, "projectId"));
     return { ok: true, obligations, count: obligations.length };
   });
 
   app.get("/organizations/:orgId/projects/:projectId/payments", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const payments = await listProjectPayments(orgId, getParam(request.params, "projectId"));
     return { ok: true, payments, count: payments.length };
   });
@@ -506,7 +515,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/projects/:projectId/invoices", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const [invoices, settings] = await Promise.all([
       listProjectInvoices(orgId, projectId),
       invoicePaymentSettingsForProject(orgId, projectId)
@@ -517,7 +526,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/projects/:projectId/invoices", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const invoice = await createInvoice(orgId, projectId, createInvoiceSchema.parse(request.body ?? {}), ctx);
     reply.code(201);
@@ -528,7 +537,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/projects/:projectId/invoices/draft", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const body = invoiceDraftSchema.parse(request.body ?? {});
     // Generate Invoice's agentic flow (GP-390): the project's saved draft, shared by its form, its preview and the agent,
@@ -546,7 +555,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/invoices", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const query = asObject(request.query);
     const [result, settings] = await Promise.all([
       listOrganizationInvoices(orgId, {
@@ -564,7 +573,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/uninvoiced", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const projects = await listUninvoicedObligations(orgId);
     return { ok: true, projects, count: projects.length };
   });
@@ -572,7 +581,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // Batch invoicing (docs/architecture/batch-invoicing.md). The rows a batch can bill, scoped to the person's branches.
   app.get("/organizations/:orgId/invoice-batch/candidates", { config: { access: "customer_or_staff" } }, async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const { invoiceBatchCandidates } = await import("./invoice-batches.js");
     const result = await invoiceBatchCandidates(orgId, ctx);
@@ -582,7 +591,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // The batches invoices were made in (when, by whom, how many), newest first.
   app.get("/organizations/:orgId/invoice-batches", { config: { access: "customer_or_staff" } }, async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const { listInvoiceBatches } = await import("./invoice-batches.js");
     const batches = await listInvoiceBatches(orgId, ctx, { limit: Number(asObject(request.query).limit) || 50 });
@@ -593,7 +602,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // if it was not emailed. An email that fails after the invoice exists answers 200 with item.email_error.
   app.post("/organizations/:orgId/invoice-batches/:batchId/items", { config: { access: "customer_or_staff" } }, async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const { batchIdSchema, batchItemSchema, sendBatchItem } = await import("./invoice-batches.js");
     const batchId = batchIdSchema.parse(getParam(request.params, "batchId"));
@@ -605,7 +614,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/projects/:projectId/invoices/quick", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const projectId = getParam(request.params, "projectId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const body = quickInvoiceSchema.parse(request.body ?? {});
     const candidates = await quickInvoiceCandidates(orgId, projectId);
@@ -648,7 +657,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/invoices/:invoiceId/void", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const invoice = await voidInvoice(orgId, getParam(request.params, "invoiceId"), voidInvoiceSchema.parse(request.body ?? {}), ctx);
     return { ok: true, invoice };
@@ -656,7 +665,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/invoices/:invoiceId/production-hold", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const invoice = await setInvoiceProductionHold(orgId, getParam(request.params, "invoiceId"), invoiceProductionHoldSchema.parse(request.body ?? {}), ctx);
     return { ok: true, invoice };
@@ -664,13 +673,13 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/invoices/:invoiceId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     return { ok: true, invoice: await readInvoice(orgId, getParam(request.params, "invoiceId")) };
   });
 
   app.get("/organizations/:orgId/invoices/:invoiceId/pdf", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const file = await renderInvoicePdf(orgId, getParam(request.params, "invoiceId"));
     reply.header("Content-Type", file.contentType);
     reply.header("Content-Disposition", `attachment; filename="${safeDownloadName(file.fileName)}"`);
@@ -680,14 +689,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // The invoice as a document, for the document viewer (GP-69): the same template, data and style as its PDF.
   app.post("/organizations/:orgId/invoices/:invoiceId/document", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, csrf: true, permission: READ });
     const { invoice, document } = await prepareInvoiceDocument(orgId, getParam(request.params, "invoiceId"));
     return { ok: true, invoice, document };
   });
 
   app.post("/organizations/:orgId/invoices/:invoiceId/mark-due", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const invoice = await markInvoiceDue(orgId, getParam(request.params, "invoiceId"), markInvoiceDueSchema.parse(request.body ?? {}), ctx);
     const { ensureCustomerPortalRecord } = await import("../platform/api.js");
@@ -697,7 +706,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/invoices/:invoiceId/email", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const body = emailInvoiceSchema.parse(request.body ?? {});
     let invoice = await readInvoice(orgId, getParam(request.params, "invoiceId"));
@@ -715,7 +724,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/payments", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "take_payment", "Taking payments");
     const body = createPaymentSchema.parse(request.body ?? {});
     // Provider charge path: only when the request carries a payment-method
@@ -759,7 +768,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/payments/:paymentId/receipt.pdf", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects|manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: READ });
     const file = await renderPaymentReceiptPdf(orgId, getParam(request.params, "paymentId"), ctx.userId);
     reply.type(file.contentType);
     reply.header("Content-Disposition", `inline; filename="${safeDownloadName(file.fileName)}"`);
@@ -770,9 +779,12 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/payment-intake-config", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: TAKE });
     const query = asObject(request.query);
-    const config = await paymentIntakeConfig(orgId, cleanText(query.contact_ref), cleanText(query.branch_id || ctx.branchId || "default") || "default");
+    // Saved cards are listed for the office only: a field payment is not tied to a customer here, so nothing says
+    // this person may see that customer's.
+    const contactRef = hasPermission(ctx, WRITE) ? cleanText(query.contact_ref) : "";
+    const config = await paymentIntakeConfig(orgId, contactRef, cleanText(query.branch_id || ctx.branchId || "default") || "default");
     return { ok: true, ...config };
   });
 
@@ -780,7 +792,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // card or bank element pays (its client secret goes to the element).
   app.post("/organizations/:orgId/payment-checkouts", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "take_payment", "Taking payments");
     const body = asObject(request.body);
     const { view } = await prepareCheckout(orgId, {
@@ -801,20 +813,20 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/payment-checkouts/:checkoutId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, permission: WRITE });
     return { ok: true, checkout: await checkoutStatusView(orgId, getParam(request.params, "checkoutId")) };
   });
 
   app.get("/organizations/:orgId/payments-readiness", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects|manage_projects" });
+    await requirePlatformAuth(request, { orgId, permission: "view_projects|view_financials|crew.payments.take" });
     const readiness = await paymentsReadiness(orgId);
     return { ok: true, readiness: { ready: readiness.ready, reason: readiness.reason, message: readiness.message, rails: readiness.rails, payouts_enabled: readiness.payouts_enabled } };
   });
 
   app.post("/organizations/:orgId/payment-method-intents", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, csrf: true, permission: TAKE });
     const body = paymentMethodIntentSchema.parse(request.body ?? {});
     const { provider } = await requirePaymentsReady(orgId, { rail: cleanText(body.type) === "bank" || cleanText(body.type) === "ach" ? "bank" : "card" });
     const result = await tokenizePaymentMethod(orgId, provider, body);
@@ -824,7 +836,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/surcharge-quote", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_financials|crew.payments.take" });
     const query = asObject(request.query);
     const readiness = await paymentsReadiness(orgId);
     if (!readiness.ready) return { ok: true, quote: { amount_cents: Math.max(0, Math.round(Number(query.amount_cents) || 0)), surcharge_cents: 0, total_cents: Math.max(0, Math.round(Number(query.amount_cents) || 0)), enabled: false } };
@@ -839,14 +851,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/customers/:contactRef/payment-methods", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const methods = await listSavedMethods(orgId, getParam(request.params, "contactRef"));
     return { ok: true, payment_methods: methods, count: methods.length };
   });
 
   app.post("/organizations/:orgId/customers/:contactRef/payment-methods", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = createSavedMethodSchema.parse(request.body ?? {});
     const { provider } = await requirePaymentsReady(orgId);
     const details = await provider.getPaymentMethod(cleanText(body.provider_payment_method_id)).catch(() => null);
@@ -868,7 +880,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.delete("/organizations/:orgId/customers/:contactRef/payment-methods/:methodId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const method = await deleteSavedMethod(orgId, getParam(request.params, "contactRef"), getParam(request.params, "methodId"));
     await recordPaymentEvent(orgId, "payment_method.removed", { contact_ref: getParam(request.params, "contactRef"), method_id: method.id }, ctx);
     return { ok: true, payment_method: method };
@@ -876,7 +888,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/payments/:paymentId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const payment = await readPayment(orgId, getParam(request.params, "paymentId"));
     return { ok: true, payment };
   });
@@ -884,7 +896,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // A receipt or invoice that goes with a payment (GP-481, payment_attachments.ts).
   app.post("/organizations/:orgId/payments/:paymentId/attachments", { bodyLimit: Math.ceil(PAYMENT_ATTACHMENT_MAX_BYTES * 4 / 3) + 64 * 1024 }, async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "take_payment", "Taking payments");
     const body = paymentAttachmentUploadSchema.parse(request.body ?? {});
     const result = await attachPaymentFile(orgId, getParam(request.params, "paymentId"), body, ctx);
@@ -894,7 +906,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/payments/:paymentId/attachments/:mediaId", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const file = await readPaymentAttachmentFile(orgId, getParam(request.params, "paymentId"), getParam(request.params, "mediaId"));
     reply.header("Content-Type", file.contentType || "application/octet-stream");
     reply.header("Content-Disposition", `inline; filename="${safeDownloadName(file.fileName)}"`);
@@ -905,16 +917,16 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/payments/:paymentId/refunds", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: GIVE_BACK });
     const body = refundPaymentSchema.parse(request.body ?? {});
     const result = await refundPaymentWithProvider(orgId, getParam(request.params, "paymentId"), body, ctx);
-    reply.code(201);
+    reply.code("created" in result && result.created === false ? 200 : 201);
     return { ok: true, ...result };
   });
 
   app.post("/organizations/:orgId/payments/:paymentId/reallocate", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = applyPaymentSchema.strip().parse(request.body ?? {});
     const result = await applyPayment(orgId, getParam(request.params, "paymentId"), body, ctx);
     return { ok: true, ...result };
@@ -922,7 +934,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/payments/:paymentId/clear", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = clearPaymentSchema.parse(request.body ?? {});
     const payment = await setPaymentCleared(orgId, getParam(request.params, "paymentId"), body, ctx);
     return { ok: true, payment };
@@ -930,14 +942,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/payments/:paymentId/unclear", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const payment = await setPaymentUncleared(orgId, getParam(request.params, "paymentId"), ctx);
     return { ok: true, payment };
   });
 
   app.get("/organizations/:orgId/reconciliation", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const summary = await reconciliationSummary(orgId, asObject(request.query));
     return { ok: true, ...summary };
   });
@@ -946,14 +958,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/reconciliation/unmatched", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const records = await listUnmatchedSettlements(orgId);
     return { ok: true, records, count: records.length };
   });
 
   app.post("/organizations/:orgId/reconciliation/unmatched/:recordId/match", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = matchUnmatchedSchema.parse(request.body ?? {});
     const result = await matchUnmatchedSettlement(orgId, getParam(request.params, "recordId"), body.payment_id, ctx);
     return { ok: true, ...result };
@@ -961,7 +973,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/reconciliation/unmatched/:recordId/dismiss", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = dismissUnmatchedSchema.parse(request.body ?? {});
     const result = await dismissUnmatchedSettlement(orgId, getParam(request.params, "recordId"), ctx, cleanText(body.reason));
     return { ok: true, ...result };
@@ -971,14 +983,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/projects/:projectId/autopay", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const autopay = await getProjectAutopay(orgId, getParam(request.params, "projectId"));
     return { ok: true, autopay };
   });
 
   app.put("/organizations/:orgId/projects/:projectId/autopay", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "take_payment", "Taking payments");
     const body = autopayEnrollSchema.parse(request.body ?? {});
     const autopay = await upsertProjectAutopay(orgId, getParam(request.params, "projectId"), body, ctx);
@@ -987,14 +999,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.delete("/organizations/:orgId/projects/:projectId/autopay", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const autopay = await removeProjectAutopay(orgId, getParam(request.params, "projectId"), ctx);
     return { ok: true, autopay };
   });
 
   app.post("/organizations/:orgId/autopay/run", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "take_payment", "Taking payments");
     const body = autopayRunSchema.parse(request.body ?? {});
     const now = cleanText(body.now) && Number.isFinite(Date.parse(cleanText(body.now)))
@@ -1006,7 +1018,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/payment-intents", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "take_payment", "Taking payments");
     const body = createPaymentIntentSchema.parse(request.body ?? {});
     const intent = await createPaymentIntent(orgId, body, ctx);
@@ -1016,21 +1028,21 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/payment-intents/:intentId/cancel", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const intent = await cancelPaymentIntent(orgId, getParam(request.params, "intentId"), ctx);
     return { ok: true, intent };
   });
 
   app.get("/organizations/:orgId/payables", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const payables = await listPayables(orgId, asObject(request.query));
     return { ok: true, payables, count: payables.length };
   });
 
   app.post("/organizations/:orgId/payables", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = createPayableSchema.parse(request.body ?? {});
     const payable = await createPayable(orgId, body, ctx);
     reply.code(201);
@@ -1039,14 +1051,14 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.delete("/organizations/:orgId/payables/:payableId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const payable = await voidPayable(orgId, getParam(request.params, "payableId"), ctx);
     return { ok: true, payable };
   });
 
   app.post("/organizations/:orgId/disbursements", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     const body = createDisbursementSchema.parse(request.body ?? {});
     const result = await createDisbursement(orgId, body, ctx);
     reply.code(201);
@@ -1055,21 +1067,21 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/ledger", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const ledger = await listLedger(orgId, asObject(request.query));
     return { ok: true, ledger, count: ledger.length };
   });
 
   app.get("/organizations/:orgId/events", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const events = await listPaymentEvents(orgId, asObject(request.query));
     return { ok: true, events, count: events.length };
   });
 
   app.get("/organizations/:orgId/merchant-config", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, permission: "view_financials|manage_company_settings" });
     const config = await getMerchantConfig(orgId);
     const organization = env.dataEnvironment === "development" && forwardEnvironment() === "sandbox"
       ? asObject(await readOrganization(orgId)) : {};
@@ -1081,7 +1093,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.patch("/organizations/:orgId/merchant-config", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const body = patchMerchantConfigSchema.parse(request.body ?? {});
     // Which processor, which merchant account and whether it is approved come
     // only from the processor (webhooks, boarding sync) or FirstMate staff
@@ -1151,7 +1163,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/merchant-boarding/processing-plans", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, permission: COMPANY });
     const boarding = await requireBoardingProvider(orgId);
     const plans = await boardingCall(() => boarding.listProcessingPlans());
     return { ok: true, processing_plans: plans, count: plans.length };
@@ -1159,7 +1171,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/merchant-boarding/mccs", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, permission: COMPANY });
     const boarding = await requireBoardingProvider(orgId);
     const mccs = await boardingCall(() => boarding.listMccs());
     return { ok: true, mccs, count: mccs.length };
@@ -1167,7 +1179,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.post("/organizations/:orgId/merchant-boarding/applications", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const body = boardingApplicationSchema.parse(request.body ?? {});
     const boarding = await requireBoardingProvider(orgId);
     const businessInput = asObject(body.business);
@@ -1205,7 +1217,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/merchant-boarding/applications/:applicationId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, permission: COMPANY });
     await requireBoardingProvider(orgId);
     // Submissions and approvals happen on Forward's side; reading the
     // application here records them even when no webhook has arrived.
@@ -1216,7 +1228,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.patch("/organizations/:orgId/merchant-boarding/applications/:applicationId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const body = boardingApplicationSchema.parse(request.body ?? {});
     const boarding = await requireBoardingProvider(orgId);
     const { business: _business, ...applicationInput } = body;
@@ -1233,7 +1245,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // goes through the hosted-application link below.
   app.post("/organizations/:orgId/merchant-boarding/applications/:applicationId/submit", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const boarding = await requireBoardingProvider(orgId);
     const application = await boardingCall(() => boarding.submitApplication(getParam(request.params, "applicationId")));
     await recordPaymentEvent(orgId, "merchant_boarding.application_submitted", { application_id: application.id, status: application.status }, ctx);
@@ -1246,7 +1258,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // v2.application.submitted webhook closes the loop.
   app.post("/organizations/:orgId/merchant-boarding/applications/:applicationId/link", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const applicationId = getParam(request.params, "applicationId");
     const config = await getMerchantConfig(orgId);
     const storedUrl = cleanText(config.forward.application_link_url);
@@ -1302,7 +1314,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   async function hostedSignup(request: FastifyRequest, reply: FastifyReply) {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const body = hostedSignupSchema.parse(request.body ?? {});
     if (body.redirect_mode) {
       const organization = asObject(await readOrganization(orgId));
@@ -1457,7 +1469,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // Forward's merchant portal (portal-only per the rep); we only display.
   app.get("/organizations/:orgId/merchant-boarding/bank-accounts", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "manage_projects" });
+    await requirePlatformAuth(request, { orgId, permission: COMPANY });
     const config = await getMerchantConfig(orgId);
     if (config.forward.shared_account) {
       // The shared account's bank is its owner's, never shown to a sharer; the
@@ -1494,7 +1506,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // calling user. The minted URL is returned once and never logged.
   app.post("/organizations/:orgId/merchant-portal/login-url", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     const config = await getMerchantConfig(orgId);
     // An organization charging through a shared sandbox account has no
     // merchant portal of its own (the portal would show the owner's account).
@@ -1540,28 +1552,28 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/payouts", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const payouts = await listPayouts(orgId, asObject(request.query));
     return { ok: true, payouts, count: payouts.length };
   });
 
   app.get("/organizations/:orgId/payouts/:payoutId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const detail = await getPayoutDetail(orgId, getParam(request.params, "payoutId"));
     return { ok: true, ...detail };
   });
 
   app.get("/organizations/:orgId/finance-summary", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const summary = await financeSummary(orgId);
     return { ok: true, summary };
   });
 
   app.get("/organizations/:orgId/disputes", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: READ });
     const disputes = await listDisputes(orgId, asObject(request.query));
     return { ok: true, disputes, count: disputes.length, can_respond: canRespondToDisputes(ctx), staff: await isPlatformAdministrator(ctx) };
   });
@@ -1570,7 +1582,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // webhooks can be missed). Throttled per organization.
   app.post("/organizations/:orgId/disputes/sync", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, csrf: true, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, csrf: true, permission: READ });
     const sync = await syncDisputesFromProvider(orgId, { force: asObject(request.body).force === true });
     const disputes = await listDisputes(orgId, {});
     return { ok: true, sync, disputes, count: disputes.length };
@@ -1578,7 +1590,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/disputes/:disputeId", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, permission: READ });
     const detail = await getDisputeDetail(orgId, getParam(request.params, "disputeId"));
     return { ok: true, ...detail, can_respond: canRespondToDisputes(ctx) };
   });
@@ -1603,7 +1615,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
 
   app.get("/organizations/:orgId/disputes/:disputeId/evidence/:mediaId", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
-    await requirePlatformAuth(request, { orgId, permission: "view_projects" });
+    await requirePlatformAuth(request, { orgId, permission: READ });
     const file = await readDisputeEvidenceFile(orgId, getParam(request.params, "disputeId"), getParam(request.params, "mediaId"));
     return sendDisputeEvidence(reply, file);
   });
@@ -1643,7 +1655,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   // org's merchant provider is "mock".
   app.post("/organizations/:orgId/merchant-mock/advance", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_projects" });
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: COMPANY });
     if (!mockProviderAllowed()) throw forbidden("merchant_mock_unavailable", "The payment simulator is not available here.");
     const body = merchantMockAdvanceSchema.parse(request.body ?? {});
     const op = cleanText(body.op) || "underwriting";

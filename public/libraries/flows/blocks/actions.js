@@ -33,7 +33,7 @@
     mount(el, ctx){
       const { block, esc, L } = ctx;
       if (block.run !== 'button') {
-        el.innerHTML = `<div class="fmf-action" data-block="${esc(block.id)}"><i class="fas ${ACTION_ICONS[block.automation] || 'fa-bolt'}" aria-hidden="true"></i><strong>${esc(block.label || L('action', 'When you continue'))}</strong>${block.preview ? `<p class="fmf-copy">${esc(block.preview)}</p>` : ''}${block.explainer ? `<span class="fmf-explain">${esc(block.explainer)}</span>` : ''}</div>`;
+        el.innerHTML = `<div class="fmf-action" data-block="${esc(block.id)}"><i class="fas ${ACTION_ICONS[block.automation] || 'fa-bolt'}" aria-hidden="true"></i><strong>${esc(block.label || L('action', 'When you continue'))}</strong>${block.preview ? `<p class="fmf-copy">${esc(block.preview)}</p>` : block.automation === 'communications.sendSms.v1' ? `<span class="fmf-explain" data-no-words>${esc(L('se_text_none', 'No text is written yet, so none is sent.'))}</span>` : ''}${block.explainer ? `<span class="fmf-explain">${esc(block.explainer)}</span>` : ''}</div>`;
         return { valid: () => true, hint: () => '', summary: () => block.label || '', value: () => undefined, destroy(){} };
       }
       const button = block.button || {};

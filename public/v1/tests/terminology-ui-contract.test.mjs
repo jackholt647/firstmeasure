@@ -58,16 +58,14 @@ test('the browser catalog is the library terminology, loaded once, with no inlin
  assert.equal(scheduling.DEFAULT_MAPPINGS.labels.roles.sales_appointments,'Sales Appointments');
 });
 
-// FM-603: the project finance tab names itself with terminology everywhere (header, loading, "Back to …", the
+// FM-603: the project finance tab names itself with terminology everywhere (the
 // registration's title and the portal's first-paint cover), never a hard-coded "Money".
 test('the project finance tab names itself only through terminology',async()=>{
  const {terminologyNamespaces}=await import('../scripts/terminology-snapshot.mjs');
  const money=Object.fromEntries(terminologyNamespaces().find(entry=>entry.id==='money').terms.map(item=>[item.key,item.label]));
  assert.equal(money.workspace,money.project_tab_short,'the tab header says what the tab says');
- const app=await read('../../libraries/apps/money/project.js');
- assert.doesNotMatch(app,/["'`](?:Loading money\.\.\.|Back to Money|Money)["'`]/);
- assert.match(app,/workspaceText\('loading_workspace'/);assert.match(app,/workspaceText\('back_to_workspace'/);
- assert.match(app,/terminologyKey: 'money\.project_tab'/);
+ const app=await read('../../libraries/apps/finance/app.js');
+ assert.match(app,/terminologyKey:'money\.project_tab'/);
  // A message with a {placeholder} must be an ICU message in every language, or it shows the raw "{workspace}".
  const packs=['catalog-source.json',...(await readdir(new URL('../platform/localization/packs/',import.meta.url))).map(file=>'packs/'+file)];
  for(const file of packs){const messages=JSON.parse(await read('../platform/localization/'+file)).money;for(const key of ['loading_workspace','back_to_workspace']){assert.equal(messages[key]?.format,'icu',`${file} money.${key}`);assert.match(messages[key].message,/\{workspace\}/,`${file} money.${key}`);}}

@@ -536,6 +536,44 @@ available in every conversation; `crm_show` changes the tab only from the privat
 conversation, which nothing opens since that bar was removed, so elsewhere the assistant
 saves the view with `crm_save_view`. See [CRM](crm.md#the-assistant).
 
+## Communications
+
+There is no assistant inside the Communications app: the page's assistant is told what is open and does the work
+(GP-748). Three layers, `public/v1/comms/`:
+
+- **Published actions** (`agent-publication.ts`) for everything that changes a record: `comms.conversation.assign`,
+  `unassign`, `resolve`, `reopen`, `snooze`, `unsnooze`, `markRead`; `comms.callList.queue`, `create`, `rename`, `add`,
+  `remove`, `reschedule`; `comms.call.log`; `chat.conversation.read` and `close`. Each goes through the writer the app
+  uses, as the person. None sends or dials.
+- **Two tools that work on the person's screen** (`assistant.ts`), which push a render the page plays as the reply
+  arrives (`libraries/platform-assistant/comms-renders.js`): `comms_write_in_reply_box` and `comms_open_call`. A second
+  draft in one reply takes the first one's place. The person presses Send or Call.
+- **The prompt section** (`commsInstructions`): a message is written only when the person asked for one; nothing is
+  suggested unasked; sending needs a yes to the exact words.
+
+**The draft event.** The page offers a draft as a cancelable `CustomEvent` `fm:comms:draft` on the window the person is
+looking at: the project window in front, otherwise the portal. A reply box **takes it with `event.preventDefault()`**;
+one that is not showing that conversation leaves it alone. `detail` is `{ conversation_id, project_id?, channel,
+subject?, text }` for a reply and `{ to, project_id?, contact_id?, channel, subject?, text }` for a new message, with
+`channel` one of `sms`, `email`, `webchat`. When nobody takes it, the navigator opens the conversation
+(`chatConversation`, or the project's Comms tab) and the draft is offered again every 150 ms for 3 s, so a reply box
+that is still loading only has to listen once it is ready. A draft nobody took is shown under the reply to copy.
+
+**What the next turn hears.** `ui_context.comms_draft` is `placed` or `not_placed` (`comms_draft_for` says for whom),
+`ui_context.comms_call` is `opened` or `not_opened` (`comms_call_to`). There is no channel back inside a turn.
+
+**What the app says is open** needs no schema: `Portal.assistantContext.set('chat', …)` gives up to 16 short values,
+sent as `ui_context.detail`. The prompt and the suggested questions read `conversation_id`, `conversation_channel`
+(`sms`, `email`, `webchat`, `call`), `conversation_with`, `conversation_project_id`, `conversation_status` and
+`reply_box_has_text` (`true`).
+
+**Automatic drafting** (`comms.auto_response`, off by default) is separate: its draft comes with its conversation as
+`pending_draft` (`{ id, text, subject, created_at }`, `pending-draft.ts`) until someone sends or dismisses it or a later
+reply goes out.
+
+Tests: `tests/comms-agent-actions.test.ts`, `tests/comms-assistant.test.ts` in `public/v1`, and
+`tests/comms-renders-browser.test.mjs`.
+
 ## Stats
 
 Stats is part of the global assistant (GP-312); there is no separate stats agent to hand over to. Every conversation

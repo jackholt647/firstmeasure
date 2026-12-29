@@ -5,11 +5,15 @@ import { isAppFlagEnabled } from "../platform/app_flags.js";
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import {
   listDocuments,
+  listProjectDocuments,
   readDocument,
   readDocuments,
   upsertDocument,
   type JsonObject
 } from "../platform/storage.js";
+import { projectMoney } from "../financials/facts.js";
+import { costKind, projectFigures, receivables } from "../financials/figures.js";
+import { cents, dayIn, isDay, sum } from "../financials/values.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { listPlanRecords } from "../work/storage.js";
 import { assertExpenseTargetKeys, projectExpenseSummary } from "./expenses.js";
@@ -505,18 +509,16 @@ export async function ensureReceivablesForSignedProposal(orgId: string, proposal
 
 export async function listProjectPaymentSchedules(orgId: string, projectId: string, options: { skipFlag?: boolean } = {}): Promise<JsonObject[]> {
   if (!options.skipFlag) await requireMoneyFlag(orgId);
-  const docs = await listDocuments(orgId, PAYMENT_SCHEDULE_COLLECTION);
-  return docs.map(documentView)
-    .filter((item) => cleanText(item.project_id) === projectId)
+  const docs = await listProjectDocuments(orgId, projectId, [PAYMENT_SCHEDULE_COLLECTION]);
+  return docs.map((item) => documentView(item.document))
     .filter((item) => !["superseded", "void", "archived"].includes(cleanText(item.status)))
     .sort((a, b) => cleanText(a.created_at).localeCompare(cleanText(b.created_at)));
 }
 
 export async function listProjectObligations(orgId: string, projectId: string, options: { skipFlag?: boolean } = {}): Promise<JsonObject[]> {
   if (!options.skipFlag) await requireMoneyFlag(orgId);
-  const docs = await listDocuments(orgId, PAYMENT_OBLIGATION_COLLECTION);
-  return docs.map(documentView)
-    .filter((item) => cleanText(item.project_id) === projectId)
+  const docs = await listProjectDocuments(orgId, projectId, [PAYMENT_OBLIGATION_COLLECTION]);
+  return docs.map((item) => documentView(item.document))
     .map((item): JsonObject => ({ ...item, status: deriveObligationStatus(item) }))
     .sort((a, b) => {
       const aDue = cleanText(a.due_at) || "9999-12-31T23:59:59.999Z";
@@ -529,9 +531,8 @@ export async function listProjectObligations(orgId: string, projectId: string, o
 
 export async function listProjectPayments(orgId: string, projectId: string, options: { skipFlag?: boolean } = {}): Promise<JsonObject[]> {
   if (!options.skipFlag) await requireMoneyFlag(orgId);
-  const docs = await listDocuments(orgId, PAYMENT_TRANSACTION_COLLECTION);
-  return docs.map(documentView)
-    .filter((item) => cleanText(item.project_id) === projectId)
+  const docs = await listProjectDocuments(orgId, projectId, [PAYMENT_TRANSACTION_COLLECTION]);
+  return docs.map((item) => documentView(item.document))
     .sort((a, b) => cleanText(b.created_at).localeCompare(cleanText(a.created_at)));
 }
 
@@ -840,8 +841,8 @@ export async function readPayment(orgId: string, paymentId: string) {
 // Cleared-payment reconciliation. A recorded settlement is what we BELIEVE
 // happened; cleared_at is confirmation against the bank. The financials cash
 // model already prefers cleared_at over its clearing-hours estimate
-// (financials/read_model paymentClearedDate → confidence "actual"), so
-// reconciling here makes the org cash-flow view honest with no extra wiring.
+// (financials/cashflow.ts), so reconciling here makes the org cash-flow view
+// honest with no extra wiring.
 // ---------------------------------------------------------------------------
 
 const RECONCILABLE_STATUSES = ["settled", "partially_refunded", "refunded"];
@@ -975,14 +976,26 @@ export async function reconciliationSummary(orgId: string, input: JsonObject = {
   };
 }
 
+/**
+ * When an amount is due, as it is stored. A day is kept at noon UTC, which is that date in every time zone it is read
+ * in; at midnight on the day itself, so that it is due from the morning. Without a day it is due now.
+ */
+export function dueMoment(value: unknown) {
+  const raw = cleanText(value), now = nowIso();
+  if (!raw) return now;
+  if (!Number.isFinite(Date.parse(raw))) throw badRequest("invalid_due_at", "Choose a valid due date.");
+  if (!isDay(raw)) return new Date(raw).toISOString();
+  const day = raw.slice(0, 10), noon = `${day}T12:00:00.000Z`;
+  return noon > now && now.startsWith(day) ? `${day}T00:00:00.000Z` : noon;
+}
+
 export async function markPaymentObligationDue(orgId: string, obligationId: string, dueAt: string, invoiceId: string, ctx: PlatformAuthContext) {
   await requireMoneyFlag(orgId);
   const obligation = documentView(await readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, obligationId));
   if (["paid", "void"].includes(deriveObligationStatus(obligation))) {
     throw badRequest("payment_obligation_not_open", "Paid or void payments cannot be marked due.");
   }
-  const timestamp = cleanText(dueAt) || nowIso();
-  if (!Number.isFinite(Date.parse(timestamp))) throw badRequest("invalid_due_at", "Choose a valid due date.");
+  const timestamp = dueMoment(dueAt);
   const updated = await saveObligation(orgId, {
     ...obligation,
     due_at: timestamp,
@@ -1011,7 +1024,7 @@ export async function ensureInvoiceReceivable(orgId: string, input: JsonObject, 
   const existing = await readDocument(orgId, PAYMENT_OBLIGATION_COLLECTION, obligationId).catch(() => null);
   if (existing) return { schedule: documentView(await readDocument(orgId, PAYMENT_SCHEDULE_COLLECTION, scheduleId).catch(() => ({}))), obligation: documentView(existing), created: false };
   const now = nowIso();
-  const dueAt = cleanText(input.due_at) && Number.isFinite(Date.parse(cleanText(input.due_at))) ? new Date(cleanText(input.due_at)).toISOString() : now;
+  const dueAt = dueMoment(input.due_at);
   const branchId = cleanText(input.branch_id || ctx.branchId || "default") || "default";
   const contactRef = asObject(input.contact_ref);
   const requestedSource = asObject(input.source);
@@ -1301,9 +1314,8 @@ export async function listPayables(orgId: string, input: JsonObject = {}) {
   await requireMoneyFlag(orgId);
   const projectId = cleanText(input.project_id);
   const includeVoid = input.include_void === true || cleanText(input.include_void) === "1";
-  const docs = await listDocuments(orgId, PAYMENT_PAYABLE_COLLECTION);
+  const docs = projectId ? (await listProjectDocuments(orgId, projectId, [PAYMENT_PAYABLE_COLLECTION])).map((item) => item.document) : await listDocuments(orgId, PAYMENT_PAYABLE_COLLECTION);
   return docs.map(documentView)
-    .filter((item) => !projectId || cleanText(item.project_id) === projectId)
     .filter((item) => includeVoid || cleanText(item.status) !== "void")
     .sort((a, b) => cleanText(b.created_at).localeCompare(cleanText(a.created_at)));
 }
@@ -1504,123 +1516,58 @@ export async function voidDisbursement(orgId: string, disbursementId: string, re
   return documentView(doc);
 }
 
-async function materialTotals(orgId: string, projectId: string) {
-  const [listDocs, orderDocs] = await Promise.all([
-    listDocuments(orgId, "material_lists"),
-    listDocuments(orgId, "material_orders")
-  ]);
-  const lists = listDocs.map(documentView).filter((list) => cleanText(list.project_id) === projectId
-    && cleanText(list.status) !== "archived"
-    && !["labor", "equipment"].includes(cleanText(list.resource_type).toLowerCase()));
-  const orders = orderDocs.map(documentView).filter((order) => cleanText(order.project_id) === projectId);
-  const sumItems = (key: string) => lists.reduce((total, list) => total + asArray(list.current_items).map(asObject).reduce((sum, item) => {
-    const value = Number(item[key]);
-    return sum + (Number.isFinite(value) ? Math.round(value * 100) : 0);
-  }, 0), 0);
-  const paidOrders = orders.reduce((total, order) => {
-    const paidPrice = moneyCents(asObject(order.paid_price));
-    const paidTotal = Math.round(Number(asObject(order.totals).paid_total || 0) * 100);
-    return total + Math.max(paidPrice, paidTotal, 0);
-  }, 0);
-  return {
-    projected_cents: sumItems("projected_total"),
-    quoted_cents: sumItems("quoted_total"),
-    paid_cents: Math.max(sumItems("paid_total"), paidOrders)
-  };
-}
-
+/** What a project's money comes to, from the one calculation (financials/figures.ts), with its documents. A cost or profit nobody can know yet is null, never zero. */
 export async function projectMoneySummary(orgId: string, projectId: string) {
   await requireMoneyFlag(orgId);
   const projectDoc = await readDocument(orgId, "projects", projectId).catch(() => null);
   if (!projectDoc) throw notFound("project_not_found", "Project was not found.");
-  const [schedules, obligations, payments, payables, materials, expenseSummary, recurring, invoiceDocs] = await Promise.all([
+  const [money, schedules, obligations, payments, payables, expenseSummary, recurring] = await Promise.all([
+    projectMoney(orgId, projectId),
     listProjectPaymentSchedules(orgId, projectId, { skipFlag: true }),
     listProjectObligations(orgId, projectId, { skipFlag: true }),
     listProjectPayments(orgId, projectId, { skipFlag: true }),
-    listPayables(orgId, { project_id: projectId }).catch(() => []),
-    materialTotals(orgId, projectId),
+    listPayables(orgId, { project_id: projectId }),
     projectExpenseSummary(orgId, projectId),
-    recurringMoneySummary(orgId, projectId),
-    listDocuments(orgId, PAYMENT_INVOICE_COLLECTION).catch(() => [])
+    recurringMoneySummary(orgId, projectId)
   ]);
-  const obligationById = new Map(obligations.map((item) => [cleanText(item.id), item]));
-  const productionHolds = invoiceDocs.map(documentView)
-    .filter((invoice) => cleanText(invoice.project_id) === projectId)
-    .filter((invoice) => cleanText(invoice.status) !== "void" && asObject(invoice.production_hold).enabled === true)
-    .map((invoice) => {
-      const linked = asArray(invoice.obligation_ids).map(cleanText).map((id) => obligationById.get(id)).filter(Boolean).map((item) => asObject(item));
-      const allocated = linked.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
-      return {
-        invoice_id: cleanText(invoice.id),
-        invoice_number: cleanText(invoice.invoice_number),
-        balance_due_cents: Math.max(0, invoiceDueCents(invoice) - allocated),
-        note: cleanText(asObject(invoice.production_hold).note)
-      };
-    })
-    .filter((hold) => hold.balance_due_cents > 0);
-  const activeObligations = obligations.filter((item) => cleanText(item.status) !== "void");
-  const totalObligations = activeObligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.amount_cents || 0))), 0);
-  const totalAllocated = activeObligations.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.allocated_cents || 0))), 0);
-  const totalCredited = activeObligations.reduce((sum, item) => sum + obligationCreditedCents(item), 0);
-  const revenue = totalObligations - totalCredited;
-  const outboundRefunds = payments
-    .filter(refundCounts)
-    .reduce((sum, payment) => sum + Math.max(0, Math.round(Number(payment.amount_cents || 0))), 0);
-  const inboundCollected = payments
-    .filter((payment) => cleanText(payment.direction) === "inbound" && ["settled", "partially_refunded", "refunded"].includes(cleanText(payment.status)))
-    .reduce((sum, payment) => sum + Math.max(0, Math.round(Number(payment.amount_cents || 0))), 0) - outboundRefunds;
-  const payableProjected = payables.filter((payable) => !asArray(payable.expense_target_keys).length)
-    .reduce((sum, payable) => sum + Math.max(0, Math.round(Number(payable.amount_cents || 0))), 0);
-  const payablePaid = payables.reduce((sum, payable) => sum + Math.max(0, Math.round(Number(payable.paid_cents || 0))), 0);
-  const trackedProjected = Math.max(0, Math.round(Number(asObject(expenseSummary.totals).projected_cents || 0)));
-  const trackedActual = Math.max(0, Math.round(Number(asObject(expenseSummary.totals).actual_cents || 0)));
-  const trackedCurrentValue = asObject(expenseSummary.totals).current_cents;
-  const trackedCurrent = trackedCurrentValue != null && Number.isFinite(Number(trackedCurrentValue))
-    ? Math.max(0, Math.round(Number(trackedCurrentValue)))
-    : trackedProjected;
-  const projectedExpenses = trackedProjected + payableProjected;
-  const resourceTotals = asObject(expenseSummary.by_resource);
-  const accruedCommissions = Math.max(0, Math.round(Number(asObject(resourceTotals.commission).actual_cents || 0)));
-  // Accrued payroll labor (the payroll_labor:accrued system target) counts as
-  // incurred cost the moment it accrues — same recognition convention as
-  // commissions — so running payroll moves profit_to_date without a manual
-  // labor payable.
-  const accruedPayrollLabor = Math.max(0, Math.round(Number(asObject(
-    asArray(expenseSummary.targets).map(asObject).find((target) => cleanText(target.target_key) === "payroll_labor:accrued") || {}
-  ).actual_cents || 0)));
-  const expensesToDate = materials.paid_cents + payablePaid + accruedCommissions + accruedPayrollLabor;
-  const laborProjection = asObject(resourceTotals.labor);
-  const equipmentProjection = asObject(resourceTotals.equipment);
-  const laborPaid = payables.filter((payable) => ["crew", "labor", "payroll"].includes(cleanText(payable.kind).toLowerCase()))
-    .reduce((sum, payable) => sum + Math.max(0, Math.round(Number(payable.paid_cents || 0))), 0);
-  const equipmentPaid = payables.filter((payable) => cleanText(payable.kind).toLowerCase() === "equipment")
-    .reduce((sum, payable) => sum + Math.max(0, Math.round(Number(payable.paid_cents || 0))), 0);
+  const today = dayIn(nowIso(), money!.timeZone), figures = projectFigures(money!, today);
+  const cost = (kind: string) => figures.costs.find((row) => row.key === kind), planned = sum(figures.costs, (row) => row.planned_cents);
+  const accrued = (type: "labor" | "commission") => Math.max(0, sum(money!.payroll.filter((entry) => entry.type === type && entry.state === "accrued"), (entry) => entry.cents));
+  const paidOn = (kind: string) => sum(payables.filter((bill) => costKind(bill.category || bill.kind, money!) === kind), (bill) => Math.max(0, Math.round(Number(bill.paid_cents || 0))));
+  const materials = money!.lists.filter((list) => cleanText(list.status) !== "archived" && !["labor", "equipment"].includes(cleanText(list.resource_type).toLowerCase()));
+  const productionHolds = receivables(money!, today).invoices.filter(({ invoice, open_cents }) => open_cents > 0 && asObject(invoice.production_hold).enabled === true).map(({ invoice, open_cents }) => ({
+    invoice_id: cleanText(invoice.id), invoice_number: cleanText(invoice.invoice_number), balance_due_cents: open_cents, note: cleanText(asObject(invoice.production_hold).note)
+  }));
   return {
     project: documentView(projectDoc),
-    project_total_cents: totalObligations,
-    total_collected_cents: inboundCollected,
-    total_remaining_cents: Math.max(0, totalObligations - totalAllocated),
-    credited_cents: totalCredited,
-    projected_revenue_cents: revenue,
-    revenue_to_date_cents: inboundCollected,
-    projected_expenses_cents: projectedExpenses,
-    expenses_to_date_cents: expensesToDate,
-    accrued_commissions_cents: accruedCommissions,
-    accrued_payroll_labor_cents: accruedPayrollLabor,
-    actual_expenses_cents: trackedActual,
-    forecast_expenses_cents: trackedCurrent + payableProjected,
-    expense_variance_cents: trackedCurrent - trackedProjected,
-    projected_profit_cents: revenue - projectedExpenses,
-    profit_to_date_cents: inboundCollected - expensesToDate,
-    forecast_profit_cents: revenue - trackedCurrent - payableProjected,
-    materials,
-    labor: {
-      projected_cents: Math.round(Number(laborProjection.projected_cents || 0)),
-      paid_cents: laborPaid,
-      accrued_cents: accruedPayrollLabor,
-      actual_cents: laborPaid + accruedPayrollLabor
+    project_total_cents: figures.contract_cents,
+    total_collected_cents: figures.collected_cents,
+    total_remaining_cents: figures.remaining_cents,
+    owed_cents: figures.owed_cents,
+    overdue_cents: figures.overdue_cents,
+    credited_cents: figures.credited_cents,
+    projected_revenue_cents: Math.max(0, figures.contract_cents - figures.credited_cents),
+    revenue_to_date_cents: figures.collected_cents,
+    cost_known: figures.cost_known,
+    projected_expenses_cents: planned,
+    expenses_to_date_cents: figures.cost_to_date_cents,
+    accrued_commissions_cents: accrued("commission"),
+    accrued_payroll_labor_cents: accrued("labor"),
+    actual_expenses_cents: figures.cost_to_date_cents,
+    forecast_expenses_cents: figures.cost_cents,
+    expense_variance_cents: figures.cost_cents == null ? null : figures.cost_cents - planned,
+    projected_profit_cents: figures.profit_cents == null ? null : figures.profit_cents + figures.cost_cents! - planned,
+    profit_to_date_cents: figures.profit_to_date_cents,
+    forecast_profit_cents: figures.profit_cents,
+    margin: figures.margin,
+    costs: figures.costs,
+    materials: {
+      projected_cents: sum(materials, (list) => cents(list.planned_cents)),
+      quoted_cents: sum(materials, (list) => cents(list.quoted_cents)),
+      paid_cents: Math.max(sum(materials, (list) => cents(list.paid_cents)), sum(money!.orders, (order) => cents(order.paid_cents)))
     },
-    equipment: { projected_cents: Math.round(Number(equipmentProjection.projected_cents || 0)), paid_cents: equipmentPaid },
+    labor: { projected_cents: cost("labor")?.planned_cents || 0, paid_cents: paidOn("labor"), accrued_cents: accrued("labor"), actual_cents: cost("labor")?.actual_cents || 0 },
+    equipment: { projected_cents: cost("equipment")?.planned_cents || 0, paid_cents: paidOn("equipment") },
     expense_summary: expenseSummary,
     recurring,
     schedules,
@@ -1629,7 +1576,7 @@ export async function projectMoneySummary(orgId: string, projectId: string) {
     payables,
     production_holds: productionHolds,
     production_hold_count: productionHolds.length,
-    production_hold_balance_cents: productionHolds.reduce((sum, hold) => sum + hold.balance_due_cents, 0)
+    production_hold_balance_cents: sum(productionHolds, (hold) => hold.balance_due_cents)
   };
 }
 

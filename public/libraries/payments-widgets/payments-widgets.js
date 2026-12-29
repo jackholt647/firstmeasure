@@ -1037,5 +1037,5 @@
     };
   }
 
-  window.FirstMatePaymentsWidgets = Object.freeze({ mountPayouts, mountDisputes, categoryFor });
+  window.FirstMatePaymentsWidgets = Object.freeze({ mountPayouts, mountDisputes, categoryFor, evidence:{ categories:CATEGORIES, common:COMMON_FIELDS, docs:DOC_LABELS } });
 })();

@@ -18,9 +18,10 @@ import { isRevisionConflict } from "../platform/project_document_mutation.js";
 import { voidDocumentInstance } from "../documents/service.js";
 import { readDocumentInstance, saveDocumentInstance } from "../documents/storage.js";
 import { readDefaultDocumentThemeId } from "../documents/settings.js";
+import { dayIn } from "../financials/values.js";
+import { organizationToday, resolveOrganizationTimezone } from "../platform/timezone.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { releaseInvoiceCredits } from "./credits.js";
-import { organizationCalendar } from "./receivable_lines.js";
 import { assertRetainageNotReleased, companyRetainagePercent, holdRetainage, isRetainage, projectRetainagePercent, retainedByLine, undoRetainage } from "./retainage.js";
 import {
   deriveInvoiceStatus,
@@ -70,13 +71,6 @@ function documentView(document: unknown): JsonObject {
     created_at: cleanText(source.created_at || data.created_at),
     updated_at: cleanText(source.updated_at || data.updated_at)
   };
-}
-
-function isoDate(value: unknown, fallback = "") {
-  const text = cleanText(value);
-  const date = text ? new Date(text) : null;
-  if (date && Number.isFinite(date.getTime())) return date.toISOString().slice(0, 10);
-  return fallback;
 }
 
 async function branchModuleData(orgId: string, branchId: string, moduleId: string) {
@@ -237,8 +231,7 @@ function agingBucketKey(days: number) {
   return "days_over_90";
 }
 
-function organizationInvoiceSummary(invoices: JsonObject[]) {
-  const today = nowIso().slice(0, 10);
+function organizationInvoiceSummary(invoices: JsonObject[], today: string) {
   const summary = {
     invoice_count: invoices.length,
     outstanding_cents: 0,
@@ -320,7 +313,7 @@ export async function listOrganizationInvoices(orgId: string, filters: JsonObjec
     })
     .sort((a, b) => (cleanText(b.issue_date) || cleanText(b.created_at)).localeCompare(cleanText(a.issue_date) || cleanText(a.created_at))
       || cleanText(b.created_at).localeCompare(cleanText(a.created_at)));
-  const summary = organizationInvoiceSummary(invoices);
+  const summary = organizationInvoiceSummary(invoices, await organizationToday(orgId));
   const filtered = statusFilter.size
     ? invoices.filter((invoice) => statusFilter.has(cleanText(invoice.status)))
     : invoices;
@@ -439,9 +432,9 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
     .filter((snapshot) => cleanText(snapshot.project_id) === projectId)
     .filter((snapshot) => cleanText(snapshot.status) === "signed" || cleanText(asObject(snapshot.delivery).state) === "signed")
     .sort((a, b) => cleanText(b.updated_at || b.created_at).localeCompare(cleanText(a.updated_at || a.created_at)))[0] || {};
-  const now = nowIso();
-  const issueDate = isoDate(input.issue_date, now.slice(0, 10));
-  const requestedDueDate = isoDate(input.due_date, "");
+  const now = nowIso(), timeZone = await resolveOrganizationTimezone(orgId, "default");
+  const issueDate = dayIn(input.issue_date, timeZone) || dayIn(now, timeZone);
+  const requestedDueDate = dayIn(input.due_date, timeZone);
   const draft = options.draft;
   const id = cleanText(draft?.id || options.id) || generatedId();
   const customer = customerFromProject(project);
@@ -581,9 +574,10 @@ export async function markInvoiceDue(orgId: string, invoiceId: string, input: Js
   const invoice = await readInvoice(orgId, invoiceId);
   if (cleanText(invoice.status) === "paid") throw badRequest("invoice_already_paid", "Paid invoices cannot be marked due.");
   if (cleanText(invoice.status) === "void") throw badRequest("invoice_void", "This invoice is void.");
-  const explicit = cleanText(input.due_at), { today } = await organizationCalendar(orgId);
-  const dueDate = explicit && Number.isFinite(Date.parse(explicit)) ? new Date(explicit).toISOString().slice(0, 10) : await dueDateWhenIssued(orgId, invoice, today);
-  const dueAt = dueDate === today ? nowIso() : `${dueDate}T00:00:00.000Z`;
+  // The day people see on the invoice is the day its amounts are due: both are this one, in the organization's time zone.
+  const timeZone = await resolveOrganizationTimezone(orgId, "default"), today = dayIn(nowIso(), timeZone);
+  const dueDate = dayIn(input.due_at, timeZone) || await dueDateWhenIssued(orgId, invoice, today);
+  const dueAt = dueDate === today ? nowIso() : dueDate;
   const obligationIds = new Set(asArray(invoice.obligation_ids).map(cleanText).filter(Boolean));
   const supplementalReceivableCents = Math.max(0, Math.round(Number(invoice.supplemental_receivable_cents || 0)));
   if (supplementalReceivableCents > 0) {

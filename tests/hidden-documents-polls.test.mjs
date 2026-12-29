@@ -22,7 +22,6 @@ const ALLOWED = {
   "libraries/apps/comms/phone-tray.js": 2,
   "libraries/apps/comms/workspace.js": 1,
   "libraries/apps/documents/program-panel.js": 1,
-  "libraries/apps/financials/app.js": 1,
   "libraries/apps/firstmeasure/order/exteriors.js": 2,
   "libraries/apps/materials/calculations-editor.js": 1,
   "libraries/apps/partners/app.js": 1,

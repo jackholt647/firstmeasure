@@ -1,5 +1,5 @@
 /* public/libraries/financials-api/financials-api.js
- * Browser client for the FirstMate Financials v1 read API.
+ * Browser client for the FirstMate Financials v1 read API (docs/architecture/financials-app.md).
  */
 (function(){
   'use strict';
@@ -63,12 +63,20 @@
   function orgPath(orgId, suffix){ return `organizations/${enc(orgId)}${suffix}`; }
 
   const api = {
-    version:1,
+    version:2,
     configure,
     baseUrl,
     overview(orgId, options = {}){ return request(`${orgPath(orgId, '/overview')}${queryString(options)}`); },
     projects(orgId, options = {}){ return request(`${orgPath(orgId, '/projects')}${queryString(options)}`); },
-    cashFlow(orgId, options = {}){ return request(`${orgPath(orgId, '/cash-flow')}${queryString(options)}`); }
+    cashFlow(orgId, options = {}){ return request(`${orgPath(orgId, '/cash-flow')}${queryString(options)}`); },
+    /** One page of records: { records, next_cursor, count, totals, counts }. */
+    records(orgId, options = {}){ return request(`${orgPath(orgId, '/records')}${queryString(options)}`); },
+    record(orgId, id){ return request(orgPath(orgId, `/records/${enc(id)}`)); },
+    summary(orgId, options = {}){ return request(`${orgPath(orgId, '/summary')}${queryString(options)}`); },
+    attention(orgId, options = {}){ return request(`${orgPath(orgId, '/attention')}${queryString(options)}`); },
+    jobs(orgId, options = {}){ return request(`${orgPath(orgId, '/jobs')}${queryString(options)}`); },
+    /** The address of the same question as a CSV file: name is 'records' or 'jobs'. */
+    csvUrl(orgId, name, options = {}){ return `${baseUrl()}/${orgPath(orgId, `/${name}`)}${queryString({ ...options, format:'csv' })}`; }
   };
 
   configure({ baseUrl:APP.financialsApiBase || '' });

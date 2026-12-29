@@ -6,6 +6,7 @@ import { env } from "../src/config/env.js";
 import { badRequest, notFound } from "../platform/errors.js";
 import { getCommunicationsDatabase, withCommunicationsTransaction } from "./communications_storage.js";
 import { hostedSmsPolicyUrls } from "./policy_pages.js";
+import { smsAgreementStatus } from "./registration_agreement.js";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -510,5 +511,7 @@ export function publicSmsComplianceProfile(profile: SmsComplianceProfile) {
     ]));
   };
   // FM-585: the URLs FirstMate hosts this registration's policy pages at, if it chooses them (policy_pages.ts).
-  return { ...profile, brand: redact(profile.brand) as JsonObject, events: redact(profile.events) as JsonObject[], hosted_policy_pages: hostedSmsPolicyUrls(profile) };
+  return { ...profile, brand: redact(profile.brand) as JsonObject, events: redact(profile.events) as JsonObject[], hosted_policy_pages: hostedSmsPolicyUrls(profile),
+    // Everything the registration sends, as Review shows it, and who agreed to exactly that (GP-747).
+    agreement: smsAgreementStatus(profile) };
 }

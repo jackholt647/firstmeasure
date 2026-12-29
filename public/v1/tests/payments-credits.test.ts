@@ -38,6 +38,35 @@ async function issued(client: any, orgId: string, projectId: string, label: stri
   return (await client.request("POST", `${base(orgId)}/invoices/${invoice.id}/mark-due`, {})).invoice;
 }
 
+test("asking again for a refund whose answer was lost returns no more money", async () => {
+  const client = sessionClient(), { orgId } = await registerOwner(client);
+  await boardMockMerchant(client, orgId);
+  await signedProject(client, orgId, "p_retry", { deposit: 1000, final: 4000 });
+  const refunds = async () => ((await client.request("GET", `${base(orgId)}/projects/p_retry/payments`)).payments as any[]).filter((row) => row.kind === "customer_refund");
+  const owedOn = async () => ((await client.request("GET", `${base(orgId)}/projects/p_retry/obligations`)).obligations as any[]).find((row) => row.label === "Deposit").allocated_cents;
+
+  // By hand: what it paid is owed again once, not twice.
+  const cash = (await client.request("POST", `${base(orgId)}/payments`, { project_id: "p_retry", amount_cents: 60_000, method: { type: "cash" } })).payment;
+  const ask = { id: "refund_first", amount_cents: 10_000 }, at = `${base(orgId)}/payments/${cash.id}/refunds`;
+  const [first, together] = await Promise.all([client.request("POST", at, ask), client.request("POST", at, ask)]);
+  assert.equal(first.refund.id, together.refund.id);
+  await client.request("POST", at, ask);
+  assert.deepEqual([(await refunds()).length, await owedOn()], [1, 50_000]);
+  assert.equal((await client.request("POST", at, { ...ask, id: "refund_second" })).payment.refunded_cents, 20_000, "another one is another refund");
+  assert.equal(await client.refused("POST", at, { ...ask, amount_cents: 5_000 }), "refund_id_used");
+  assert.equal(await client.refused("POST", at, { id: cash.id, amount_cents: 1_000 }), "refund_id_used", "never saved over another record");
+
+  // Through the processor.
+  const card = await client.request("POST", `${base(orgId)}/payments`, { project_id: "p_retry", amount_cents: 40_000, method: { type: "card", label: "Card" } });
+  const provider = (await (await import("../payments/providers/index.js")).getPaymentProvider(orgId))!;
+  const intent = await provider.createPaymentIntent({ amount_cents: 40_000, reference_id: card.payment.id, user_fields: { payment_id: card.payment.id } });
+  await provider.createPayment(intent.id, { payment_method_id: "pm_mock_visa" });
+  const through = `${base(orgId)}/payments/${card.payment.id}/refunds`, part = { id: "refund_card", amount_cents: 15_000 };
+  const made = await client.request("POST", through, part), again = await client.request("POST", through, part);
+  assert.deepEqual([made.provider_action, again.refund.id, again.payment.refunded_cents], ["refunded", made.refund.id, 15_000]);
+  assert.equal((await provider.getPaymentIntent(intent.id) as any).refunded_cents, 15_000);
+});
+
 test("a credit lowers what an invoice owes, is never money received, and gives it back when voided", async () => {
   const client = sessionClient();
   const { orgId } = await registerOwner(client);

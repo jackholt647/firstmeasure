@@ -22,12 +22,9 @@ import {
   readDocument,
   type JsonObject
 } from "../platform/storage.js";
-import {
-  PAYMENT_OBLIGATION_COLLECTION,
-  PAYMENT_PAYABLE_COLLECTION,
-  PAYMENT_TRANSACTION_COLLECTION,
-  refundCounts
-} from "../payments/storage.js";
+import { companyMoney, type ProjectMoney } from "../financials/facts.js";
+import { projectFigures } from "../financials/figures.js";
+import { dayIn } from "../financials/values.js";
 import { projectLifecycleFacts } from "../work/service.js";
 import { getWorkDatabase, planFromRow } from "../work/storage.js";
 import { addressParts, refreshOrganizationRecords } from "./records.js";
@@ -45,7 +42,6 @@ import {
   stalestProjectFacts,
   updateSyncState,
   upsertProjectFact,
-  warehouseCoverage,
   writeRecordState
 } from "./storage.js";
 
@@ -64,9 +60,9 @@ const RECORDS_REFRESH_KEY = "@refresh";
 const READ_KEY = "@read";
 const READ_MARK_INTERVAL_MS = 5 * 60_000;
 const RECENT_READ_MS = 24 * 60 * 60_000;
-// Raise when a project row gains a column: every organization's rows are rebuilt once on its next records refresh.
+// Raise when a project row gains a column or a figure is worked out another way: every organization's rows are rebuilt once on its next records refresh.
 const FACT_SHAPE_KEY = "@fact_shape";
-const FACT_SHAPE = "gp-538b";
+const FACT_SHAPE = "gp-750";
 const DISCOVER_BATCH = 2_000;
 
 const syncing = new Set<string>();
@@ -83,108 +79,30 @@ function asArray(value: unknown) {
   return Array.isArray(value) ? value : [];
 }
 
-function cents(value: unknown) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+// ── Money facts, from the one calculation (financials/figures.ts) ──────────
+
+type MoneyByProject = { byProject: Map<string, ProjectMoney>; today: string };
+
+async function loadMoney(orgId: string): Promise<MoneyByProject> {
+  const facts = await companyMoney(orgId);
+  return { byProject: new Map(facts.projects.map((money) => [money.project!.id, money])), today: dayIn(new Date().toISOString(), facts.timeZone) };
 }
 
-function documentView(doc: unknown): JsonObject {
-  const source = asObject(doc);
-  const data = asObject(source.data);
+/** `costs_known`: 0 nobody entered a cost, 1 costs are only planned, 2 some were recorded. What is not known is left out of a sum, not counted as nothing. */
+function projectMoneyFacts(projectId: string, { byProject, today }: MoneyByProject) {
+  const money = byProject.get(projectId);
+  // A project in the trash has no money in the company's figures either.
+  if (!money) return {};
+  const figures = projectFigures(money, today);
   return {
-    ...data,
-    id: cleanText(data.id || source.id),
-    created_at: cleanText(source.created_at || data.created_at),
-    updated_at: cleanText(source.updated_at || data.updated_at)
-  };
-}
-
-function groupByProject(items: JsonObject[]) {
-  const grouped = new Map<string, JsonObject[]>();
-  for (const item of items) {
-    const projectId = cleanText(item.project_id);
-    if (!projectId) continue;
-    grouped.set(projectId, [...(grouped.get(projectId) || []), item]);
-  }
-  return grouped;
-}
-
-// ── Money facts (batched: whole collections loaded once per call) ──────────
-
-type MoneyGroups = {
-  obligations: Map<string, JsonObject[]>;
-  payments: Map<string, JsonObject[]>;
-  payables: Map<string, JsonObject[]>;
-  materialLists: Map<string, JsonObject[]>;
-  materialOrders: Map<string, JsonObject[]>;
-};
-
-async function loadMoneyGroups(orgId: string): Promise<MoneyGroups> {
-  const load = async (collection: string) => {
-    try {
-      return (await listDocuments(orgId, collection)).map(documentView);
-    } catch {
-      return [] as JsonObject[];
-    }
-  };
-  const [obligations, payments, payables, materialLists, materialOrders] = await Promise.all([
-    load(PAYMENT_OBLIGATION_COLLECTION),
-    load(PAYMENT_TRANSACTION_COLLECTION),
-    load(PAYMENT_PAYABLE_COLLECTION),
-    load("material_lists"),
-    load("material_orders")
-  ]);
-  return {
-    obligations: groupByProject(obligations),
-    payments: groupByProject(payments),
-    payables: groupByProject(payables.filter((item) => cleanText(item.status) !== "void")),
-    materialLists: groupByProject(materialLists),
-    materialOrders: groupByProject(materialOrders)
-  };
-}
-
-function materialTotals(lists: JsonObject[], orders: JsonObject[]) {
-  const active = lists.filter((list) => cleanText(list.status) !== "archived"
-    && !["labor", "equipment"].includes(cleanText(list.resource_type).toLowerCase()));
-  const sumItems = (key: string) => active.reduce((total, list) => total + asArray(list.current_items).map(asObject).reduce((sum, item) => {
-    const value = Number(item[key]);
-    return sum + (Number.isFinite(value) ? Math.round(value * 100) : 0);
-  }, 0), 0);
-  const paidOrders = orders.reduce((total, order) => {
-    const paid = asObject(order.paid_price);
-    const paidPrice = cents(paid.amount_cents ?? paid.cents ?? (Number(paid.amount) * 100));
-    const paidTotal = Math.round(Number(asObject(order.totals).paid_total || 0) * 100);
-    return total + Math.max(paidPrice, paidTotal, 0);
-  }, 0);
-  return { projected: sumItems("projected_total"), paid: Math.max(sumItems("paid_total"), paidOrders) };
-}
-
-function projectMoneyFacts(projectId: string, groups: MoneyGroups) {
-  const obligations = (groups.obligations.get(projectId) || []).filter((item) => cleanText(item.status) !== "void");
-  const payments = groups.payments.get(projectId) || [];
-  const payables = groups.payables.get(projectId) || [];
-  const materials = materialTotals(groups.materialLists.get(projectId) || [], groups.materialOrders.get(projectId) || []);
-  const contract = obligations.reduce((sum, item) => sum + Math.max(0, cents(item.amount_cents)), 0);
-  const allocated = obligations.reduce((sum, item) => sum + Math.max(0, cents(item.allocated_cents)), 0);
-  const refunds = payments
-    .filter(refundCounts)
-    .reduce((sum, payment) => sum + Math.max(0, cents(payment.amount_cents)), 0);
-  const collected = payments
-    .filter((payment) => cleanText(payment.direction) === "inbound"
-      && ["settled", "partially_refunded", "refunded"].includes(cleanText(payment.status)))
-    .reduce((sum, payment) => sum + Math.max(0, cents(payment.amount_cents)), 0) - refunds;
-  const payableProjected = payables.reduce((sum, payable) => sum + Math.max(0, cents(payable.amount_cents)), 0);
-  const payablePaid = payables.reduce((sum, payable) => sum + Math.max(0, cents(payable.paid_cents)), 0);
-  const projectedExpenses = payableProjected + materials.projected;
-  const expenses = payablePaid + materials.paid;
-  return {
-    contract_cents: contract,
-    collected_cents: collected,
-    outstanding_cents: Math.max(0, contract - allocated),
-    projected_expenses_cents: projectedExpenses,
-    expenses_cents: expenses,
-    projected_profit_cents: contract - projectedExpenses,
-    profit_cents: collected - expenses
+    contract_cents: figures.contract_cents,
+    collected_cents: figures.collected_cents,
+    outstanding_cents: figures.remaining_cents,
+    projected_expenses_cents: figures.cost_cents ?? 0,
+    expenses_cents: figures.cost_to_date_cents ?? 0,
+    projected_profit_cents: figures.profit_cents ?? 0,
+    profit_cents: figures.profit_to_date_cents ?? 0,
+    costs_known: figures.cost_to_date_cents != null ? 2 : figures.cost_known ? 1 : 0
   };
 }
 
@@ -297,10 +215,10 @@ function primaryTemplate(plans: JsonObject[], templateTitles: Map<string, string
   };
 }
 
-export async function refreshProjectFacts(orgId: string, projectIds: string[], options: { moneyGroups?: MoneyGroups; assertLease?: () => Promise<void> } = {}) {
+export async function refreshProjectFacts(orgId: string, projectIds: string[], options: { money?: MoneyByProject; assertLease?: () => Promise<void> } = {}) {
   const ids = [...new Set(projectIds.map(cleanText).filter(Boolean))];
   if (!ids.length) return 0;
-  const moneyGroups = options.moneyGroups ?? await loadMoneyGroups(orgId);
+  const money = options.money ?? await loadMoney(orgId);
   const plansByProject = (await loadPlansByProject(orgId, ids));
   const stagesByProject = (await loadStagesByProject(orgId, ids));
   const assignedByProject = (await loadAssignedByProject(orgId, ids));
@@ -364,7 +282,7 @@ export async function refreshProjectFacts(orgId: string, projectIds: string[], o
         lead_source_label: cleanText(asObject(data.lead_source).source_path || asObject(data.lead_source).label),
         event_count: eventCounts.get(projectId) || 0,
         schedule_count: asArray(data.events).length,
-        ...projectMoneyFacts(projectId, moneyGroups)
+        ...projectMoneyFacts(projectId, money)
       })));
       changed += 1;
     }
@@ -491,10 +409,10 @@ async function runBackfill(orgId: string, result: StatsSyncResult, assertLease: 
   }
   const documents = await listDocuments(orgId, "projects").catch(() => []);
   const projectIds = documents.map((doc) => cleanText(asObject(doc).id)).filter(Boolean);
-  const moneyGroups = await loadMoneyGroups(orgId);
+  const money = await loadMoney(orgId);
   for (const ids of chunk(projectIds, FACT_BATCH)) {
     await assertLease();
-    result.projects_refreshed += await refreshProjectFacts(orgId, ids, { moneyGroups, assertLease });
+    result.projects_refreshed += await refreshProjectFacts(orgId, ids, { money, assertLease });
   }
   await refreshRecordsWhenDue(orgId, result, true, assertLease);
   await assertLease();

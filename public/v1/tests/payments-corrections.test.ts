@@ -111,8 +111,8 @@ test("a recorded payment pays what is named, can be moved, and is voided only wh
 test("an expense keeps who, when and how, needs no project, moves between projects and counts once", async () => {
   const client = sessionClient(), { orgId } = await registerOwner(client);
   for (const id of ["p_cost", "p_other"]) await signedProject(client, orgId, id, { deposit: 1000, final: 4000 });
-  const { upsertDocument } = await import("../platform/storage.js"), { projectExpenseSummary } = await import("../payments/expenses.js");
-  const totals = async (projectId: string) => (await projectExpenseSummary(orgId, projectId)).totals as any;
+  const { upsertDocument } = await import("../platform/storage.js"), { projectMoneySummary } = await import("../payments/storage.js");
+  const cost = async (projectId: string) => (await projectMoneySummary(orgId, projectId)).expenses_to_date_cents;
   await upsertDocument(orgId, "material_lists", { id: "list_1", data: { id: "list_1", organization_id: orgId, project_id: "p_cost", resource_type: "material", title: "Shingles", status: "active", current_items: [], totals: { projected_total: 900 } }, metadata: {} }, { replace: true });
 
   const body = { amount_cents: 12_500, vendor: { name: "Corner Hardware" }, expense_date: "2026-04-05", method: "card", memo: "Nails", request_id: "e1" };
@@ -123,21 +123,21 @@ test("an expense keeps who, when and how, needs no project, moves between projec
   assert.equal(await client.refused("PATCH", at, { expense_target_keys: ["scope_resource_list:list_1"] }), "expense_targets_need_project");
 
   await client.request("PATCH", at, { project_id: "p_cost" });
-  assert.equal((await totals("p_cost")).actual_cents, 12_500);
+  assert.equal(await cost("p_cost"), 12_500);
   const linked = (await client.request("PATCH", at, { expense_target_keys: ["scope_resource_list:list_1"], amount_cents: 80_000 })).expense;
   assert.deepEqual(linked.expense_target_keys, ["scope_resource_list:list_1"]);
-  const once = await totals("p_cost");
-  assert.deepEqual([once.actual_cents, once.current_cents], [80_000, 80_000], "it is what the material order came to, not a cost beside it");
+  const once = await projectMoneySummary(orgId, "p_cost");
+  assert.deepEqual([once.expenses_to_date_cents, once.projected_expenses_cents], [80_000, 90_000], "it is what the material order came to, not a cost beside it");
 
   const moved = (await client.request("PATCH", at, { project_id: "p_other" })).expense;
   assert.deepEqual([moved.project_id, moved.expense_target_keys], ["p_other", []]);
-  assert.deepEqual([(await totals("p_cost")).actual_cents, (await totals("p_other")).actual_cents], [0, 80_000]);
+  assert.deepEqual([await cost("p_cost"), await cost("p_other")], [null, 80_000]);
 
   const file = await client.request("POST", `${at}/attachments`, { file_name: "slip.png", content_type: "image/png", data_base64: Buffer.from("png").toString("base64") });
   assert.equal(file.expense.attachments.length, 1);
   assert.equal((await client.request("DELETE", `${at}/attachments/${file.file.media_id}`, {})).expense.attachments.length, 0);
   assert.equal((await client.request("POST", `${at}/void`, {})).expense.state, "void");
-  assert.equal((await totals("p_other")).actual_cents, 0);
+  assert.equal(await cost("p_other"), null, "a cost nobody recorded is not known, never zero");
   assert.equal(await client.refused("PATCH", at, { memo: "x" }), "expense_void");
 
   // A bill can name the material order it pays for after it was entered.

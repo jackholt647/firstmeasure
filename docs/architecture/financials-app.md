@@ -55,22 +55,31 @@ Everything money does is a **record**, one shape, from one read (`financials/rec
 A type's `can` words are the actions of the same name (`record.<action>` below). The words `open`, `money in`, `owed`
 mean one thing each: owed = `open_cents` of records in state due, partial or overdue.
 
+Someone who asks to be paid back for a receipt (`crew.reimbursements`) is decided on that receipt: `reimburse_approve`
+(on the next pay run, or now), `reimburse_ask` (say what is missing) and `reimburse_decline` (give a reason). A person decides it: there is no
+published action, and the assistant shows the receipt instead.
+
 **Reads** (all `/v1/financials/organizations/:orgId/…`, access `view_financials`; branch scope applied on the server):
 
 - `GET records?project_id&direction&types&states&party&category&from&through&date_field=date|due&q&sort=date|due|amount|open|name&dir&limit&cursor&branch_id&format=csv`
   → `{ records, next_cursor, count, totals: { amount_cents, open_cents }, counts: { <state or type>: n } }`
-- `GET records/:id` → `{ record, lines, allocations, history, files, links }`: `lines` what it is made of;
-  `allocations` what paid it or what it paid; `history` `{ at, kind, by, note }`; `links` related records (short form).
+- `GET records/:id` → `{ record, lines, allocations, history, files, links }`. What it is made of is
+  `lines` `{ id, label, note, quantity, unit_cents, amount_cents, kind }`; `allocations` what paid it or what it paid,
+  `{ record_id, title, date, amount_cents, state }`; `history` `{ at, kind, by, note }`; `files` `{ id, name, url,
+  content_type }`; `links` related records, as list rows.
 - `GET summary?project_id&from&through&today&branch_id` → `{ figures, used, currency, settings }`.
   Company `figures`: `owed_cents overdue_cents to_pay_cents to_pay_overdue_cents cash_cents cash_projected_cents
-  cash_projected_on profit_cents collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
+  cash_projected_on profit_cents open_jobs_profit_cents open_jobs_without_costs collected_cents spent_cents`. Project `figures`: `contract_cents collected_cents
   owed_cents overdue_cents invoiced_cents to_invoice_cents retained_cents credited_cents cost_cents cost_to_date_cents
   profit_cents profit_to_date_cents margin costs: [{ key, label, planned_cents, actual_cents }] next_due`.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
   kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
-  `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+  `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin }], next_cursor, count, totals }`
-- `GET cash-flow?…` (exists): the chart's series.
+- `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_cents, balance_today_cents,
+  points: [{ from, through, in_cents, in_expected_cents, out_cents, out_expected_cents, balance_cents }] }`: 7-day steps from
+  `from`, or calendar months. Balances are null when not known, and the chart draws none. `items=1` adds the movements of
+  those days, `items: [{ id, kind, record_id, direction, title, party, project, date, amount_cents, expected, late }]`: what a bar opens.
 
 **One calculation.** `financials/figures.ts` is the only place that works out owed, collected, cost and profit. The
 project summary, Jobs, Overview, `payments.project.summary`, the project overview tile, Stats and the profit chart all
@@ -78,7 +87,7 @@ call it. The browser adds nothing up and never guesses: an unknown figure is sai
 
 **Views are data.** The choices above a list (Open, Overdue, To invoice, Payments, Payouts…) are config library entries
 of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.project`: title, icon, `filters` (the query above), columns, sort, order, and `used` (which
-`summary.used` flag it needs). A new view needs no release. Columns are declared in `list.js`.
+`summary.used` flag it needs), `group` (`month`, `party` or none) and `action` (`remind_all`, `invoice_all` or none). A new view needs no release. Columns are declared in `list.js`.
 
 ## Browser files: `public/libraries/apps/finance/`
 
@@ -92,19 +101,26 @@ of kind `collection_view`, collection `finance.in`, `finance.out`, `finance.proj
 | `records-out.js` | parts for bill, expense, receipt | `core.definePart` |
 | `forms-in.js`, `forms-out.js` | the forms, as panels | `core.defineForm` |
 | `overview.js`, `jobs.js`, `profit.js`, `attention.js`, `export.js`, `settings.js` | the other screens | `core.defineView` |
+| `chart.js` | the cash chart (`cash`) and the records behind a bar (`cash_items`) | `core.defineView` |
 | `dashboard.js` | dashboard kinds | the same screens |
 | `finance.css` | the look; classes `fmf-`; tokens only | |
 
 The assistant's and dashboards' widgets (`platform-widgets/finance-widgets.js`) mount these screens; neither draws.
 Every control is an entry of `ACTIONS` in `core.js` with the permission, flag and published operation it uses.
-Header buttons are the slots `financials.header.end` and `project.money.header.end`.
+Header buttons are the slots `financials.header.end` and `project.financials.header.end`.
 
 `core.definePart(type, part)`: `{ icon, title(record), actions(record, ctx): [{ id, label, icon, tone, primary }],
 body(detail, ctx): html, run(actionId, detail, ctx, anchor) }`. The panel draws the first (primary) action as the
 button, two more beside it as room allows, the rest under ⋯.
 
 `core.defineForm(id, form)`: `{ title, icon, needs, mount(body, ctx, params): { submit(), dirty(), destroy() }, submitLabel }`.
+What a form is opened with (`params`, the assistant's `values`) goes in by its fields' own names: `fields.js` `sheet` sets any
+value whose name is one of its fields (`amount_cents` is the field `amount`). A new field is named so the assistant can
+fill it, and the names are listed in the `financials.form` entry of `platform-widgets/catalog.json`.
 A form is the same panel; opened with `ctx.openNew(id, params)`.
+
+**Branch.** One chooser in the company header (`branchPicker` in `app.js`) sets `branch_id` in the scope of every screen and
+is kept per organization in the browser. A company with one branch has none.
 
 ## Routes
 
