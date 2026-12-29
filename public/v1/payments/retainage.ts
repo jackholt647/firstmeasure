@@ -1,7 +1,7 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, notFound } from "../platform/errors.js";
 import { updateProjectData } from "../platform/project_document_mutation.js";
-import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
+import { listDocuments, readBranchModule, readDocument, type JsonObject } from "../platform/storage.js";
 import { cents, changeObligation, day, list, object, openCents, text, view, withProjectMoneyLock } from "./project_money.js";
 import { deriveObligationStatus, PAYMENT_INVOICE_COLLECTION, PAYMENT_OBLIGATION_COLLECTION, listProjectObligations, recordPaymentEvent, saveObligation } from "./storage.js";
 
@@ -17,7 +17,17 @@ export const isRetainage = (obligation: JsonObject) => !!text(object(obligation.
 const heldId = (invoiceId: string) => `payment_obligation_retainage_${invoiceId.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 140)}`;
 const percent = (value: unknown) => Math.min(99, Math.max(0, Math.round((Number(value) || 0) * 100) / 100));
 
-export const projectRetainagePercent = (project: JsonObject) => percent(object(project.money_settings).retainage_percent);
+/** The percent a new invoice holds back: the project's own, else the company's. */
+export const projectRetainagePercent = (project: JsonObject, company = 0) => percent(object(project.money_settings).retainage_percent ?? company);
+
+/** What the company holds back unless a project says otherwise (Financials' settings), none by default. */
+export async function companyRetainagePercent(orgId: string, branchId: string) {
+  for (const branch of new Set([branchId || "default", "default"])) {
+    const module = await readBranchModule(orgId, branch, "payment_settings").catch(() => null);
+    if (module) return percent(object(object(module).data).default_retainage_percent);
+  }
+  return 0;
+}
 
 /** How much of each line is held back; the parts add up to the percent of the lines together, to the cent. */
 export function retainedByLine(lines: { amount_cents: number }[], retainagePercent: number) {
@@ -122,8 +132,9 @@ export async function projectRetainage(orgId: string, projectId: string) {
       release_invoice_id: text(release?.id), release_invoice_number: text(release?.invoice_number)
     };
   });
+  const project = object(object(document).data), company = await companyRetainagePercent(orgId, text(project.branch_id));
   return {
-    project_id: projectId, retainage_percent: projectRetainagePercent(object(object(document).data)), items,
+    project_id: projectId, retainage_percent: projectRetainagePercent(project, company), company_retainage_percent: company, items,
     held_cents: items.filter((item) => item.state === "held").reduce((sum, item) => sum + item.open_cents, 0),
     released_cents: items.filter((item) => item.state === "released").reduce((sum, item) => sum + item.amount_cents, 0)
   };

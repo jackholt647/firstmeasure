@@ -1,6 +1,6 @@
 import { conflict } from "../platform/errors.js";
 import { isRevisionConflict, withProjectDocumentLock } from "../platform/project_document_mutation.js";
-import { readDocument, type JsonObject } from "../platform/storage.js";
+import { readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { PAYMENT_OBLIGATION_COLLECTION, saveObligation } from "./storage.js";
 
 /** What credits.ts, retainage.ts and bills.ts share: small readers, one change at a time per project, and safe edits of an amount owed. */
@@ -30,6 +30,18 @@ export const openCents = (obligation: JsonObject) => Math.max(0, cents(obligatio
 /** Runs one change to a project's money at a time in this process; `changeObligation` keeps several processes apart. */
 export function withProjectMoneyLock<T>(orgId: string, projectId: string, work: () => Promise<T>) {
   return withProjectDocumentLock(orgId, `\u0000money:${projectId}`, work);
+}
+
+/** Changes a stored record only over the copy the change was made from; when someone saved first, `change` checks it again. */
+export async function changeRecord(orgId: string, collection: Parameters<typeof upsertDocument>[1], id: string, metadata: (next: JsonObject) => JsonObject, change: (current: JsonObject) => JsonObject) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const before = view(await readDocument(orgId, collection, id)), { revision: _revision, ...after } = change(before);
+    try {
+      await upsertDocument(orgId, collection, { id, data: { ...after, updated_at: new Date().toISOString() }, metadata: metadata(after), expected_revision: Number(before.revision) }, { replace: true });
+      return { before, after: after as JsonObject };
+    } catch (error) { if (!isRevisionConflict(error)) throw error; }
+  }
+  throw conflict("record_changed", "This changed while it was being saved. Try again.");
 }
 
 /**
