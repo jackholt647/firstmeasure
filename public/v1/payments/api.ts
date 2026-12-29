@@ -703,7 +703,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     let invoice = await readInvoice(orgId, getParam(request.params, "invoiceId"));
     let portalUrl = "";
     if (body.include_portal_link === true) {
-      if (invoice.render_paid_in_full !== true && !["due", "overdue", "paid"].includes(cleanText(invoice.status))) {
+      if (invoice.render_paid_in_full !== true && !cleanText(invoice.portal_published_at) && cleanText(invoice.status) !== "paid") {
         invoice = await markInvoiceDue(orgId, cleanText(invoice.id), {}, ctx);
       }
       const { ensureCustomerPortalRecord } = await import("../platform/api.js");

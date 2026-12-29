@@ -161,7 +161,7 @@ export async function releaseRetainage(orgId: string, projectId: string, input: 
       obligation_ids: held.map((item) => item.obligation_id), retainage_percent: 0, tax_enabled: false,
       ...(dueDate ? { due_date: dueDate } : {}), ...(text(input.notes) ? { notes: text(input.notes) } : {})
     }, ctx);
-    const invoice = await markInvoiceDue(orgId, text(draft.id), { due_at: `${text(draft.due_date)}T00:00:00.000Z` }, ctx);
+    const invoice = await markInvoiceDue(orgId, text(draft.id), {}, ctx);
     await recordPaymentEvent(orgId, "invoice.retainage_released", { project_id: projectId, invoice_id: text(invoice.id), amount_cents: cents(invoice.total_cents) }, ctx);
     return { invoice, retainage: await projectRetainage(orgId, projectId) };
   });

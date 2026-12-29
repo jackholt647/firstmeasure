@@ -242,6 +242,7 @@ idempotency key (backoff), and never retries a write without a key.
 `payments/retainage.ts`. The percent is `project.money_settings.retainage_percent` (none by default); an invoice can
 be made with its own `retainage_percent`.
 
+- A project without a percent of its own uses the company's (`payment_settings.default_retainage_percent`).
 - It is held on the lines before tax; the tax is due in full. A payment already partly paid, or held back itself,
   holds nothing.
 - Issuing the invoice moves the held part off the amounts it bills onto one obligation
@@ -299,6 +300,34 @@ its tax exactly; a credit's part is `credited_tax_cents`. Released retainage is 
 - A payment is a record of money sent some other way: FirstMate does not pay vendors.
 - Up to 10 files of 10 MB (PDF or photos), served only to people who may see the bill.
 
+## Expenses
+
+`payments/expense_records.ts`: a cost that is already paid, kept as the project's additional expenses always were
+(`payment_expense_items`) with its vendor, category, day, method and files. Something still owed is a bill.
+
+- A project is optional, and an expense can move between projects or to none.
+- `expense_target_keys` names the lists on the project it paid for (a material order, a work order). It is then what
+  those lists came to, never a cost of its own beside them; moving the expense clears them.
+- Where receipts are filed under an expense they say what it came to, so its amount and project are not changed here.
+- Voiding keeps it (`status: "archived"`, `voided_at`) and it counts nowhere.
+
+## Recording and correcting
+
+`payments/corrections.ts`. None of it moves money.
+
+- **When an invoice is due.** Sending or issuing it keeps the due date it was given. Without one
+  (`due_date_from_terms`), its terms (`payment_settings.default_due_days`) count from the day it is sent, not the day it
+  was drafted; without terms it is due that day. Sending it again never moves the date.
+- **An invoice.** A draft is changed like it was made and keeps its number; what is left out stays. An issued one takes
+  only `due_date` and `notes`: to change its amounts it is voided and made again.
+- **A scheduled payment** is renamed or dated until an invoice bills it. Its amount is the signed agreement's.
+- **A payment that arrived outside FirstMate** is recorded as cash, check, transfer or other, never as a charge. It pays
+  what is named, otherwise what is due next; the rest stays unapplied.
+- **What a payment pays** is replaced as a whole. All of it is checked first (no more than the payment, no more than is
+  owed, same project), so a refused change leaves it as it was. A payment that was refunded stays as it is.
+- **A payment recorded by mistake** is voided: what it paid is owed again and the customer is told nothing. One the
+  processor took is refunded instead, and one entered in QuickBooks is voided there.
+
 ## Routes
 
 Under `/v1/payments/organizations/:orgId`; every answer has `ok: true`, amounts are whole cents and days are
@@ -314,6 +343,10 @@ published actions with the same rules are in `payments/receivables-publication.t
 | `POST /credits` (`refund_payments`) | `{ kind?: "credit"\|"writeoff", invoice_id? , project_id?, amount_cents?, reason?, request_id? }` | 201 `{ credit, invoice?, created }`; 200 on a repeat |
 | `POST /credits/:id/apply` (`refund_payments`) | `{ invoice_id, amount_cents? }` | `{ credit, invoice }` |
 | `POST /credits/:id/void` (`refund_payments`) | `{ reason? }` | `{ credit, invoices }` |
+| `PATCH /invoices/:id` (`manage_project_billing`) | a draft: what creating one takes; an issued one: `{ due_date?, notes? }` | `{ invoice }` |
+| `PATCH /obligations/:id` (`manage_project_billing`) | `{ label?, due_date? }` (an empty date takes it off) | `{ obligation }` |
+| `POST /payments/:id/reallocate` (`manage_projects`) | `{ allocations: [{ invoice_id or obligation_id, amount_cents }] }`, all it pays | `{ payment, allocations, unapplied_cents }` |
+| `POST /payments/:id/void` (`refund_payments`) | `{ reason? }` | `{ payment, invoices }` |
 | `GET /projects/:projectId/retainage` | | `Retainage` |
 | `PUT /projects/:projectId/retainage` (`manage_project_billing`) | `{ retainage_percent }` (0 is none) | `Retainage` |
 | `POST /projects/:projectId/retainage/release` (`manage_project_billing`) | `{ invoice_ids?, due_date?, notes? }` | 201 `{ invoice, retainage: Retainage }` |
@@ -335,11 +368,15 @@ published actions with the same rules are in `payments/receivables-publication.t
 | `POST /bills/:id/payments/:paymentId/void` (`manage_project_billing`) | `{ reason? }` | `{ bill }` |
 | `POST /bills/:id/attachments` (`manage_project_billing`) | `{ file_name, content_type, data_base64 }` | 201 `{ file, bill }` |
 | `GET` / `DELETE /bills/:id/attachments/:mediaId` | | the file / `{ bill }` |
+| `POST /expenses` (`manage_project_billing`) | `{ amount_cents, vendor?, category?, project_id?, expense_date?, method?, reference?, memo?, expense_target_keys?, request_id? }` | 201 `{ expense, created }` |
+| `GET /expenses/:id`, `PATCH /expenses/:id` (`manage_project_billing`) | any of the fields above | `{ expense }` |
+| `POST /expenses/:id/void` (`manage_project_billing`) | | `{ expense }` |
+| `/expenses/:id/attachments` | like a bill's | `{ file, expense }` |
 
 - **Credit**: `id, kind, project_id, invoice_id, amount_cents, applied_cents, status` (`open`, `applied`, `void`),
   `reason, applications: [{ invoice_id, obligation_id, amount_cents, applied_at }], created_at`.
 - **Invoice** gains `credited_cents`, `retained_cents`, `retainage_percent`.
-- **Retainage**: `project_id, retainage_percent, held_cents, released_cents, items: [{ obligation_id, invoice_id,
+- **Retainage**: `project_id, retainage_percent, company_retainage_percent, held_cents, released_cents, items: [{ obligation_id, invoice_id,
   invoice_number, amount_cents, open_cents, state` (`held`, `released`, `paid`)`, release_invoice_id,
   release_invoice_number }]`.
 - **Statement**: `target, customer, projects, from, through, opening_balance_cents, lines: [{ date, type` (`invoice`,
@@ -354,7 +391,17 @@ published actions with the same rules are in `payments/receivables-publication.t
   received_cents, received_tax_cents`; each row of `invoices` has the same amounts for one invoice.
 - **Bill**: `id, revision, vendor: { id, name }, bill_number, bill_date, due_date, category, memo, project_id, branch_id,
   amount_cents, paid_cents, open_cents, state` (`open`, `partial`, `overdue`, `paid`, `void`)`, attachments, made_by`;
-  its `payments: [{ id, paid_date, amount_cents, method, reference, notes, voided, covers_bills }]`.
+  `expense_target_keys`; its `payments: [{ id, paid_date, amount_cents, method, reference, notes, voided, covers_bills }]`.
+- **Expense**: `id, revision, project_id, branch_id, title, vendor: { id, name }, category, expense_date, method, reference,
+  memo, amount_cents, state` (`paid`, `planned`, `void`)`, receipt_ids, expense_target_keys, attachments`.
+
+Published actions, each over the same function with the same permission: `payments.credits.list`, `.credit.create`,
+`.credit.apply`, `.credit.void`, `.invoice.update`, `.invoices.remind`, `.scheduled.update`, `.payment.record`,
+`.payment.reallocate`, `.payment.void`, `.retainage.read`, `.retainage.set`, `.retainage.release`, `.statement.read`,
+`.statement.email`, `.reminders.read`, `.reminders.save`, `.salesTax.report`, `.vendors.list`, `.vendor.create`,
+`.bills.list`, `.bill.read`, `.bill.create`, `.bill.update`, `.bill.pay`, `.bill.payment.undo`, `.bill.void`,
+`.expense.read`, `.expense.create`, `.expense.update` and `.expense.void`. Approving someone's reimbursement is
+deliberately not one. Apps cannot give credits, refund or void a payment.
 
 ## Settings › Money: Payments, Payouts, Disputes (GP-76)
 
@@ -484,6 +531,8 @@ which drives the real Forward adapter against a fake Forward API, and with
   optimization backlog](../optimization-backlog.md#dispute-filing-queue-scans-organizations)).
 - Routing a payment-side webhook reads every organization's merchant config
   ([the optimization backlog](../optimization-backlog.md#forward-webhook-routing-reads-every-merchant-config)).
+- Statements, sales tax, reminders and bills read whole collections ([the optimization
+  backlog](../optimization-backlog.md#statements-sales-tax-reminders-and-bills-read-whole-collections)).
 - Two full scans are listed in [the optimization backlog](../optimization-backlog.md#payment-checkouts-and-refunds-scan-collections):
   finding a checkout by payment id without its derived id, and listing a
   payment's refunds.

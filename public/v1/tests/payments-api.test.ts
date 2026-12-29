@@ -479,7 +479,7 @@ test("project invoices generate PDFs, publish due payments to the portal, email 
   const generated = await client.request("POST", `/v1/payments/organizations/${orgId}/projects/${projectId}/invoices`, {
     obligation_ids: [finalObligation.id],
     issue_date: "2026-07-14",
-    due_date: "2026-07-14",
+    due_date: new Date().toISOString().slice(0, 10),
     notes: "Thank you for your business."
   });
   assert.match(generated.invoice.invoice_number, /^INV-/);
@@ -566,7 +566,7 @@ test("project invoices generate PDFs, publish due payments to the portal, email 
   const receiptStyle = await client.request("POST", `/v1/payments/organizations/${orgId}/projects/${projectId}/invoices`, {
     obligation_ids: [finalObligation.id],
     issue_date: "2026-07-14",
-    due_date: "2026-07-14",
+    due_date: new Date().toISOString().slice(0, 10),
     notes: "Paid in full receipt."
   });
   assert.equal(receiptStyle.invoice.status, "paid");

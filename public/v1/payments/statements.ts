@@ -40,7 +40,7 @@ async function statementScope(orgId: string, target: StatementTarget, sees: (bra
   if (projectId) {
     const document = await readDocument(orgId, "projects", projectId).catch(() => null), project = object(object(document).data);
     if (!document || !sees(project.branch_id)) throw notFound("project_not_found", "Project was not found.");
-    return { projects: new Map([[projectId, { ...project, id: projectId }]]), customer: projectCustomer(project), branchId: text(project.branch_id) || "default" };
+    return { projects: new Map<string, JsonObject>([[projectId, { ...project, id: projectId }]]), customer: projectCustomer(project), branchId: text(project.branch_id) || "default" };
   }
   const { resolveContactId } = await import("../contacts/records.js");
   const resolved = await resolveContactId(orgId, contactId).catch(() => contactId) || contactId;

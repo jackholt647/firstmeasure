@@ -30,6 +30,40 @@ test("a draft invoice can be rewritten, an issued one only in its due date and n
   assert.equal(await client.refused("PATCH", `${base(orgId)}/invoices/${invoice.id}`, { notes: "x" }), "invoice_void");
 });
 
+test("sending keeps the due date an invoice was given, else counts its terms from that day, else is due today", async () => {
+  const client = sessionClient(), { orgId } = await registerOwner(client);
+  const { saveBranchModule } = await import("../platform/storage.js"), { organizationCalendar } = await import("../payments/receivable_lines.js");
+  const { today } = await organizationCalendar(orgId), inDays = (days: number) => new Date(Date.parse(`${today}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  const terms = (days: number) => saveBranchModule(orgId, "default", "payment_settings", { data: { default_due_days: days } });
+  const drafted = inDays(-20), chosen = inDays(45);
+  const ways: Record<string, (projectId: string, invoiceId: string) => Promise<any>> = {
+    email: (_projectId, invoiceId) => client.request("POST", `${base(orgId)}/invoices/${invoiceId}/email`, { recipient: "customer@example.test", include_portal_link: true }),
+    issue: (_projectId, invoiceId) => client.request("POST", `${base(orgId)}/invoices/${invoiceId}/mark-due`, {})
+  };
+  for (const [way, send] of Object.entries(ways)) {
+    for (const [name, days, dueDate, expected] of [["own", 14, chosen, chosen], ["terms", 14, "", inDays(14)], ["neither", 0, "", today]] as const) {
+      const projectId = `p_${way}_${name}`;
+      await terms(days);
+      await signedProject(client, orgId, projectId, { deposit: 1000, final: 4000 });
+      const deposit = await owed(client, orgId, projectId, "Deposit");
+      const { invoice } = await client.request("POST", `${base(orgId)}/projects/${projectId}/invoices`, { obligation_ids: [deposit.id], issue_date: drafted, ...(dueDate ? { due_date: dueDate } : {}) });
+      // A change that says nothing about the date does not make it one somebody chose.
+      await client.request("PATCH", `${base(orgId)}/invoices/${invoice.id}`, { notes: "Thank you" });
+      await send(projectId, invoice.id);
+      const sent = (await client.request("GET", `${base(orgId)}/invoices/${invoice.id}`)).invoice;
+      assert.equal(sent.due_date, expected, `${way}, ${name}`);
+      assert.equal((await owed(client, orgId, projectId, "Deposit")).due_at.slice(0, 10), expected, `${way}, ${name}: what is owed is due the same day`);
+      await terms(60);
+      await send(projectId, invoice.id);
+      assert.equal((await client.request("GET", `${base(orgId)}/invoices/${invoice.id}`)).invoice.due_date, expected, `${way}, ${name}: sending again changes nothing`);
+    }
+  }
+  await terms(14);
+  await signedProject(client, orgId, "p_batch", { deposit: 1000, final: 4000 });
+  const { item } = await client.request("POST", `${base(orgId)}/invoice-batches/b_due_dates/items`, { project_id: "p_batch", send: true, recipient: "customer@example.test" });
+  assert.equal((await client.request("GET", `${base(orgId)}/invoices/${item.invoice_id}`)).invoice.due_date, inDays(14), "a batch uses the same terms");
+});
+
 test("a scheduled payment is renamed and dated until an invoice bills it, never its amount", async () => {
   const client = sessionClient(), { orgId } = await registerOwner(client);
   await signedProject(client, orgId, "p_sched", { deposit: 1000, final: 4000 });

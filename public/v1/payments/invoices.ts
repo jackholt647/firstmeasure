@@ -20,6 +20,7 @@ import { readDocumentInstance, saveDocumentInstance } from "../documents/storage
 import { readDefaultDocumentThemeId } from "../documents/settings.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { releaseInvoiceCredits } from "./credits.js";
+import { organizationCalendar } from "./receivable_lines.js";
 import { assertRetainageNotReleased, companyRetainagePercent, holdRetainage, isRetainage, projectRetainagePercent, retainedByLine, undoRetainage } from "./retainage.js";
 import {
   deriveInvoiceStatus,
@@ -526,6 +527,7 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
     currency: "USD",
     issue_date: issueDate,
     due_date: dueDate,
+    due_date_from_terms: !requestedDueDate,
     status: "draft",
     render_paid_in_full: typeof input.render_paid_in_full === "boolean"
       ? input.render_paid_in_full
@@ -565,13 +567,23 @@ export async function createInvoice(orgId: string, projectId: string, input: Jso
   return liveInvoiceView(orgId, documentView(document));
 }
 
+/** When an invoice being issued is due: the date it was given, else its terms counted from today, not from the day it was drafted. */
+async function dueDateWhenIssued(orgId: string, invoice: JsonObject, today: string) {
+  const own = cleanText(invoice.due_date);
+  if (own && cleanText(invoice.portal_published_at)) return own;
+  const dueDays = Number((await getInvoicePaymentSettings(orgId, cleanText(invoice.branch_id) || "default")).default_due_days || 0);
+  // Drafts from before this was kept: the date their terms gave them is not one somebody chose.
+  const fromTerms = typeof invoice.due_date_from_terms === "boolean" ? invoice.due_date_from_terms : own === dueDateFromTerms(cleanText(invoice.issue_date), dueDays);
+  return own && !fromTerms ? own : dueDateFromTerms(today, dueDays);
+}
+
 export async function markInvoiceDue(orgId: string, invoiceId: string, input: JsonObject, ctx: PlatformAuthContext): Promise<JsonObject> {
   const invoice = await readInvoice(orgId, invoiceId);
   if (cleanText(invoice.status) === "paid") throw badRequest("invoice_already_paid", "Paid invoices cannot be marked due.");
-  const explicit = cleanText(input.due_at);
-  const dueAt = explicit && Number.isFinite(Date.parse(explicit))
-    ? new Date(explicit).toISOString()
-    : nowIso();
+  if (cleanText(invoice.status) === "void") throw badRequest("invoice_void", "This invoice is void.");
+  const explicit = cleanText(input.due_at), { today } = await organizationCalendar(orgId);
+  const dueDate = explicit && Number.isFinite(Date.parse(explicit)) ? new Date(explicit).toISOString().slice(0, 10) : await dueDateWhenIssued(orgId, invoice, today);
+  const dueAt = dueDate === today ? nowIso() : `${dueDate}T00:00:00.000Z`;
   const obligationIds = new Set(asArray(invoice.obligation_ids).map(cleanText).filter(Boolean));
   const supplementalReceivableCents = Math.max(0, Math.round(Number(invoice.supplemental_receivable_cents || 0)));
   if (supplementalReceivableCents > 0) {
@@ -602,7 +614,7 @@ export async function markInvoiceDue(orgId: string, invoiceId: string, input: Js
       obligation_ids: Array.from(obligationIds),
       ...(invoice.retained_cents ? { retained_cents: retainedCents } : {}),
       status: "due",
-      due_date: isoDate(dueAt, cleanText(invoice.due_date)),
+      due_date: dueDate,
       portal_published_at: now,
       updated_by_user_id: ctx.userId,
       updated_at: now

@@ -185,6 +185,7 @@ cost record whose project has no customer is refused on the record ("no customer
   - QuickBooks' API cannot link an expense to a purchase order, so a receipt never closes one; a bill does.
 - **Project expenses** (`payment_expense_items`).
   - `projected_cents` and `actual_override_cents` (null means nothing spent yet), `status`, `project_id`.
+  - `spent_at` is its date and `vendor` its payee; ones entered without them go by the day entered, with no payee.
   - Only an active expense with an actual amount goes. If a counted receipt is filed under the expense, the receipt
     goes and the expense does not, so the cost is not counted twice.
 - **Estimates** (`documents` whose type is in `estimates.documentTypes`).

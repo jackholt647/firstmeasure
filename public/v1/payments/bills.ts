@@ -52,7 +52,7 @@ function madeBy(payable: JsonObject) {
 }
 
 /** A payable as a bill. Ones made before bills had these fields read theirs from the payee, the due date and the notes. */
-function billView(payable: JsonObject, today: string): JsonObject {
+function billView(payable: JsonObject, today: string) {
   const payee = object(payable.payee_ref), saved = object(payable.vendor), open = openOf(payable), due = day(payable.due_at), status = text(payable.status);
   return {
     id: text(payable.id), revision: payable.revision, project_id: text(payable.project_id), branch_id: text(payable.branch_id) || "default",

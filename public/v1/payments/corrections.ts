@@ -42,7 +42,7 @@ export async function updateInvoice(orgId: string, invoiceId: string, input: z.i
       const ownLines = input.line_items || input.obligation_ids ? {} : { line_items: list(stored.line_items) };
       const kept = {
         ...ownLines, tax_enabled: stored.tax_enabled === true, ...(stored.tax_enabled === true ? { tax_percent: Number(stored.tax_percent) } : {}), tax_base: text(stored.tax_base) || "all", retainage_percent: Number(stored.retainage_percent || 0),
-        issue_date: text(stored.issue_date), due_date: text(stored.due_date), render_paid_in_full: stored.render_paid_in_full === true, notes: text(stored.notes)
+        issue_date: text(stored.issue_date), ...(stored.due_date_from_terms === true ? {} : { due_date: text(stored.due_date) }), render_paid_in_full: stored.render_paid_in_full === true, notes: text(stored.notes)
       };
       const invoice = await createInvoice(orgId, projectId, { ...kept, ...input }, ctx, { draft: stored });
       await refreshDocument(orgId, invoice);

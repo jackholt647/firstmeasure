@@ -541,6 +541,15 @@ test("credits, write-offs and retainage leave QuickBooks owing what we say is du
   await owner.request("PATCH", `${money(orgId)}/bills/${bill.id}`, { due_date: "2026-04-15", bill_number: "SS-104-A" });
   await sync();
   assert.deepEqual([(await books("Bill"))[0].DueDate, (await books("Bill"))[0].DocNumber], ["2026-04-15", "SS-104-A"]);
+
+  // An expense goes on the day it was paid, to whom it was paid; without a project it is on no job.
+  const { expense } = await owner.request("POST", `${money(orgId)}/expenses`, { amount_cents: 6_400, vendor: { name: "Corner Hardware" }, expense_date: "2026-03-20", memo: "Drill bits" });
+  await sync();
+  const [bought] = await books("Purchase"), payee = (await books("Vendor")).find(row => row.Id === bought.EntityRef.value);
+  assert.deepEqual([bought.TxnDate, bought.TotalAmt, payee.DisplayName, bought.Line[0].Description], ["2026-03-20", 64, "Corner Hardware", "Drill bits"]);
+  await owner.request("POST", `${money(orgId)}/expenses/${expense.id}/void`, {});
+  await sync();
+  assert.equal((await books("Purchase")).filter(row => row.Id === bought.Id).length, 0, "a voided one is taken out");
   await sample.delete("CreditMemo", memo.Id, (await sample.read("CreditMemo", memo.Id))!.SyncToken, "outside-memo-1");
   await sync();
   assert.equal((await records("credit")).find(r => r.id === credit.id).gone, true);
