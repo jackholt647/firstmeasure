@@ -63,9 +63,6 @@
   "libraries/brand-kit/brand-kit.js": [
    "FirstMateEditorFrame"
   ],
-  "libraries/apps/settings/comms.js": [
-   "FirstMateMessageEditor"
-  ],
   "libraries/apps/settings/feedback.js": [
    "FirstMateMessageEditor"
   ],
@@ -364,8 +361,6 @@
   "libraries/apps/settings/form-editor.js",
   "libraries/apps/settings/money-overlay-enforcer.js",
   "libraries/apps/settings/payroll.js",
-  "libraries/apps/settings/phone-marketing.js",
-  "libraries/apps/settings/phone.js",
   "libraries/apps/settings/platform-billing.js",
   "libraries/apps/settings/sms-registration.js",
   "libraries/apps/signatures/project.js",

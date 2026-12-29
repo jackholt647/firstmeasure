@@ -15,8 +15,6 @@
   // renderers (app-slots.js, which the portal and the app manifest load with this file): AppChrome only forwards.
   const style = document.createElement('style');
   style.textContent = `
-    .app-layout{padding:24px;max-width:800px;background:var(--panel,#fff);border:1px solid var(--border,#dadce0);border-radius:12px;margin:16px auto}.app-layout h2{font-size:20px;font-weight:600;margin:0 0 8px}.app-layout>p{font-size:13px;line-height:1.6;color:var(--muted,#5f6368)}.app-layout label{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:12px 0;border-bottom:1px solid var(--fm-border,#eaecf0)}.app-layout select{font:inherit;font-size:12px;padding:9px 12px;max-width:60%;border:1px solid var(--border,#dadce0);border-radius:8px;background:var(--panel,#fff)}.app-layout button{margin-top:16px;padding:9px 14px;border:0;border-radius:8px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:12px;cursor:pointer}
-    .app-layout-dialog{border:1px solid #e4e7ec;border-radius:14px;width:min(680px,calc(100vw - 40px));max-height:85vh;overflow:auto;padding:16px;font-family:inherit;font-size:14px;line-height:1.5;color:var(--text,#202124)}.app-layout-dialog::backdrop{background:rgba(16,24,40,.4)}.app-layout-dialog>[data-layout-close]{float:right;border:0;background:#f2f4f7;border-radius:8px;padding:8px 12px;cursor:pointer}
   `;
   document.head.appendChild(style);
   const chrome = () => {
@@ -123,32 +121,19 @@
     layouts=next;
     if(changed)window.dispatchEvent(new CustomEvent('fm:app-placements:updated'));
   }
-  function settings(groupId){
-    const group=groups.get(groupId), config=layouts[groupId] || {};
-    // A part this organization or person does not have is not offered; its placement is kept as it is.
-    const offered=group.members.filter(m=>!m.available || m.available({})), kept=group.members.filter(m=>!offered.includes(m));
-    return `<form class="app-layout" data-app-layout="${esc(groupId)}"><h2>App layout</h2>${kept.map(m=>`<input type="hidden" name="${esc(m.id)}" value="${esc(placement(groupId,m.id))}">`).join('')}${offered.map(m=>`<label>${esc(m.title)}<select name="${esc(m.id)}">${[['group','In group'],['standalone','Standalone'],['both','Both'],['hidden','Hidden']].map(([v,l])=>`<option value="${v}" ${placement(groupId,m.id)===v?'selected':''}>${l}</option>`).join('')}</select></label>`).join('')}<label>Default tab<select name="default"><option value="" ${config.default===''?'selected':''}>No group (standalone apps only)</option>${offered.map(m=>`<option value="${esc(m.id)}" ${m.id===(config.default ?? group.default)?'selected':''}>${esc(m.title)}</option>`).join('')}</select></label><button type="submit">Save layout</button><p role="status" data-layout-status></p></form>`;
+  /** Where a group's members show now: { default, members: [{ id, title, icon, placement }] }. Only what this organization has. */
+  function layout(groupId){
+    const group=groups.get(groupId);
+    if(!group)return null;
+    return {default:layouts[groupId]?.default ?? group.default,members:group.members.filter(m=>!m.available || m.available({})).map(m=>({id:m.id,title:m.title,icon:m.icon || group.icon,placement:placement(groupId,m.id)}))};
   }
-  function openSettings(groupId){
-    const dialog=document.createElement('dialog');
-    dialog.className='app-layout-dialog';
-    dialog.innerHTML=`<button type="button" data-layout-close aria-label="Close settings">Close</button>${settings(groupId)}`;
-    dialog.querySelector('[data-layout-close]').onclick=()=>dialog.close();
-    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-    document.body.appendChild(dialog);dialog.showModal();
+  /** Saves it for the organization: { default, members: { id: group | standalone | both | hidden } }. A member left out keeps its place. */
+  async function saveLayout(groupId,next){
+    const members=Object.fromEntries((groups.get(groupId)?.members || []).map(m=>[m.id,next.members[m.id] || placement(groupId,m.id)]));
+    const inside=Object.keys(members).filter(id=>['group','both'].includes(members[id]));
+    await window.PlatformAPI.request(`/organizations/${encodeURIComponent(org())}/app-groups/${encodeURIComponent(groupId)}`,{method:'PUT',body:{default:inside.includes(next.default) ? next.default : inside[0] || '',members}});
+    await load();
   }
-  document.addEventListener('click',event=>{const button=event.target.closest('[data-app-layout-open]');if(button)openSettings(button.dataset.appLayoutOpen);});
-  document.addEventListener('submit',async event=>{
-    const form=event.target.closest('[data-app-layout]');if(!form)return;event.preventDefault();
-    const status=form.querySelector('[data-layout-status]'),button=form.querySelector('[type=submit]');
-    button.disabled=true;
-    try{
-      const values=Object.fromEntries(new FormData(form)), {default:defaultId,...memberValues}=values;
-      if(defaultId ? !['group','both'].includes(memberValues[defaultId]) : Object.values(memberValues).some(v=>['group','both'].includes(v)))throw new Error('Choose a default tab included in the group, or move all apps out of the group.');
-      await window.PlatformAPI.request(`/organizations/${encodeURIComponent(org())}/app-groups/${encodeURIComponent(form.dataset.appLayout)}`,{method:'PUT',body:{default:defaultId,members:memberValues}});
-      await load();status.textContent='Layout saved. Reopen the app to use the new layout.';
-    }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
-  });
   // GP-617: every app's settings open in this one window, from a gear at the right end of the app's header: the title
   // and the tabs in one bar, the X at its end; Escape and the backdrop close it, and the app stays as it was under it.
   // Either Settings itself on one category (settingsTab and params: Settings draws its title and tabs in the bar), or
@@ -157,7 +142,8 @@
   // return false to keep it open (Escape closing a popover inside it first, or a question about unsaved changes);
   // reason is 'escape', 'backdrop' or 'button' (the X). With animated:true the window comes and goes with a short
   // motion, and what render returned is destroyed once it is out of sight. With icon the bar is the one an agentic
-  // window has (flows/agentic.js): the icon in a soft square, then the title, and no line under it.
+  // window has (flows/agentic.js): the icon in a soft square, then the title, and no line under it. With frameless:true
+  // there is no bar: what render draws fills the window, titles itself and leaves its top right corner to the X.
   const settingsModalCss = `
     .fm-settings-modal-backdrop{position:fixed;inset:0;z-index:2400;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.42)}
     .fm-settings-modal{position:relative;outline:0;display:flex;flex-direction:column;width:min(1280px,96vw);height:min(860px,92vh);max-height:92vh;overflow:hidden;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);border:1px solid rgba(15,23,42,.12);border-radius:18px;box-shadow:0 24px 70px rgba(15,23,42,.28);font-family:inherit}
@@ -193,13 +179,19 @@
     .fm-settings-modal-backdrop.is-leaving>.fm-settings-modal{transform:translateY(12px) scale(.985);transition:transform .17s ease}
     @keyframes fm-settings-modal-fade{from{opacity:0}}
     @keyframes fm-settings-modal-rise{from{transform:translateY(14px) scale(.985)}}
+    .fm-settings-modal.is-frameless{width:min(1060px,94vw);height:min(780px,90vh)}
+    .fm-settings-modal.is-small.is-frameless{width:min(560px,96vw);height:auto}
+    .fm-settings-modal.is-frameless>.fm-settings-modal-body{overflow:hidden;padding:0}
+    .fm-settings-modal.is-small.is-frameless>.fm-settings-modal-body{overflow:hidden auto}
+    .fm-settings-modal.is-frameless>.fm-settings-modal-close{top:13px}
     .fm-settings-modal-state{display:flex;align-items:center;gap:8px;padding:24px;color:var(--fm-text-2,#667085)}
     @media(max-width:720px){
       .fm-settings-modal-backdrop{padding:0}
-      .fm-settings-modal,.fm-settings-modal.is-small{width:100%;height:100%;max-height:none;border:0;border-radius:0}
+      .fm-settings-modal,.fm-settings-modal.is-small,.fm-settings-modal.is-frameless,.fm-settings-modal.is-small.is-frameless{width:100%;height:100%;max-height:none;border:0;border-radius:0}
       .fm-settings-modal-bar{flex-wrap:wrap;gap:10px;padding:14px 60px 12px 16px}
       .fm-settings-modal-tabs{flex:1 0 100%}
       .fm-settings-modal-close{top:13px;right:12px}
+      .fm-settings-modal.is-frameless>.fm-settings-modal-close{top:11px}
       .fm-settings-modal-bar.has-mark{min-height:54px;padding:10px 60px 8px 14px}
       .has-mark~.fm-settings-modal-close{top:10px;right:10px}
       .fm-settings-modal-body{padding:16px}
@@ -226,8 +218,8 @@
     back.dataset.settingsModal=String(options.id || 'settings');
     const mark=/^fa-[a-z0-9-]+$/.test(String(options.icon || '')) ? `<span class="fm-settings-modal-mark" aria-hidden="true"><i class="fas ${options.icon}"></i></span>` : '';
     const tabsHtml=()=>tabs.length>1 ? `<nav class="fm-settings-modal-tabs" role="tablist" aria-label="${escape(title)}">${tabs.map(tab=>`<button type="button" role="tab" data-settings-modal-tab="${escape(tab.id)}" aria-selected="${tab.id===selected}">${tab.icon ? `<i class="fas ${escape(tab.icon)}" aria-hidden="true"></i>` : ''}${escape(tab.title)}</button>`).join('')}</nav>` : '';
-    back.innerHTML=`<div class="fm-settings-modal${embedded ? ' fm-settings-modal-bare' : ''}${options.size==='small' ? ' is-small' : ''}" role="dialog" aria-modal="true" aria-label="${escape(title)}">
-      ${embedded ? '' : `<div class="fm-settings-modal-bar${mark ? ' has-mark' : ''}">${mark}<h2 class="fm-settings-modal-title">${escape(title)}</h2>${tabsHtml()}</div>`}
+    back.innerHTML=`<div class="fm-settings-modal${embedded ? ' fm-settings-modal-bare' : ''}${options.size==='small' ? ' is-small' : ''}${options.frameless===true ? ' is-frameless' : ''}" role="dialog" aria-modal="true" aria-label="${escape(title)}">
+      ${embedded || options.frameless===true ? '' : `<div class="fm-settings-modal-bar${mark ? ' has-mark' : ''}">${mark}<h2 class="fm-settings-modal-title">${escape(title)}</h2>${tabsHtml()}</div>`}
       <button type="button" class="fm-settings-modal-close" data-settings-modal-close aria-label="${escape(text('close','Close'))}" title="${escape(text('close','Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       <div class="fm-settings-modal-body" data-settings-modal-host></div>
     </div>`;
@@ -293,7 +285,7 @@
     dialog.focus({ preventScroll:true });
     return modal;
   }
-  window.AppChrome={header,tabs,tabStrip,fitStrip,settingsTabs,registerGroup,registerSubtabs,subtabs,shownSubtabs,members,resolve,settings,openSettings,settingsModal,load,placement};
+  window.AppChrome={header,tabs,tabStrip,fitStrip,settingsTabs,registerGroup,registerSubtabs,subtabs,shownSubtabs,members,resolve,layout,saveLayout,settingsModal,load,placement};
   window.addEventListener('fm:platform-session:updated',()=>{void load().catch(()=>{});});
   void load().catch(()=>{});
 })();

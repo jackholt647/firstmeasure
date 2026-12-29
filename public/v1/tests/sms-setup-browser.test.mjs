@@ -241,14 +241,6 @@ test('registration landing page has one primary action, truthful states, and res
     await page.evaluate(profile=>{window.setup.profiles=[{...profile,campaign_status:'mno_provisioned',status:'active',provider_refs:{...profile.provider_refs,telnyx_messaging_profile_id:'msg'},autoresponse_state:{status:'configured',desired_hash:'same',applied_hash:'same',messaging_profile_id:'msg'}}];return window.renderEntry();},campaign);
     await page.getByRole('heading',{name:'Your business texting is ready'}).waitFor();
     await page.evaluate(profile=>{window.setup.profiles=[profile];return window.renderEntry();},campaign);
-    await page.addScriptTag({content:await readFile(new URL('../../libraries/apps/settings/phone.js',import.meta.url),'utf8')});
-    await page.evaluate(async()=>{
-      window.fetch=async()=>new Response(JSON.stringify({can_manage:true,can_bill:false}),{status:200,headers:{'Content-Type':'application/json'}});
-      const host=document.createElement('div');document.body.appendChild(host);
-      await window.FirstMatePhoneSettings.mount(host,{orgId:'fixture',initialTab:'registration',registration:body=>body.appendChild(document.querySelector('#entry'))});
-    });
-    assert.equal(await page.getByRole('button',{name:'SMS registration',exact:true}).count(),1);
-    assert.equal(await page.getByRole('button',{name:'Refresh',exact:true}).count(),0);
     assert.equal(await page.getByText('Your progress saves automatically.',{exact:true}).count(),0);
     if(process.env.SMS_SCREENSHOTS){await page.screenshot({path:process.env.SMS_SCREENSHOTS+'/phone-registration-mobile.png',fullPage:true});await page.setViewportSize({width:1280,height:900});await page.screenshot({path:process.env.SMS_SCREENSHOTS+'/phone-registration-desktop.png',fullPage:true});}
     assert.deepEqual(errors,[]);

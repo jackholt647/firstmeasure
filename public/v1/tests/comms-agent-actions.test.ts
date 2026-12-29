@@ -206,3 +206,63 @@ test("the inbox holds the channels a person may read, and a reply needs its chan
     await assert.rejects(channels.assertCanReply(rep(), { channel: "email" }), refused("channel_disabled"));
   } finally { await enableExpandedPlatformFixture(orgId, { "crm.call_lists": true, "apps.live_chat": true, "comms.email": true }); }
 });
+
+test("GP-745: Communications' settings are the assistant's too: each change is only what was named, by who may make it", async () => {
+  await enableExpandedPlatformFixture(orgId, { "crm.call_lists": true, "apps.live_chat": true, "comms.voice": true, "comms.sms": true });
+  const read = async () => await run(manager(), "comms.settings.read");
+  assert.deepEqual([(await read()).inbox.tell, (await read()).inbox.forward_new_email_to], ["everyone", ""]);
+  await assert.rejects(run(viewer(), "comms.settings.read"), refused("publication_permission_denied"));
+
+  // Inbox
+  await run(manager(), "comms.settings.inbox.save", { user_ids: ["rep"], forward_new_email_to: "office@example.test" });
+  assert.deepEqual((await read()).inbox, { tell: "chosen", user_ids: ["rep"], role_ids: [], forward_new_email_to: "office@example.test" });
+  await run(manager(), "comms.settings.inbox.save", { tell: "no_one" });
+  assert.deepEqual([(await read()).inbox.tell, (await read()).inbox.forward_new_email_to], ["no_one", "office@example.test"]);
+  await run(manager(), "comms.settings.inbox.save", { tell: "everyone", forward_new_email_to: "" });
+  assert.deepEqual((await read()).inbox, { tell: "everyone", user_ids: [], role_ids: [], forward_new_email_to: "" });
+  await assert.rejects(run(manager(), "comms.settings.inbox.save", { tell: "chosen" }), refused("settings_people_required"));
+  await assert.rejects(run(manager(), "comms.settings.inbox.save", {}), refused("settings_empty"));
+  await assert.rejects(run(rep(), "comms.settings.inbox.save", { tell: "no_one" }), refused("publication_permission_denied"));
+
+  // Calls: the rest stays as it is
+  await run(manager(), "comms.settings.calls.save", { wrap_up_seconds: 45 });
+  await run(manager(), "comms.settings.calls.save", { holidays: ["2027-01-01"] });
+  const { calls: calling } = await read();
+  assert.deepEqual([calling.wrap_up_seconds, calling.holidays], [45, ["2027-01-01"]]);
+  await assert.rejects(run(manager(), "comms.settings.calls.save", { provider: "other" }));
+
+  // Website chat
+  const title = (await read()).chat.widget?.title;
+  await run(manager(), "comms.settings.chat.save", { widget: { position: "left" } });
+  const { chat } = await read();
+  assert.deepEqual([chat.widget.position, chat.widget.title], ["left", title]);
+
+  // Lists and layout
+  const list = await run(manager(), "comms.settings.list.save", { title: "Storm follow-ups", user_ids: ["rep"] });
+  assert.deepEqual((await read()).lists.filter((one: any) => one.key === list.key).map((one: any) => [one.title, one.status, one.user_ids]), [["Storm follow-ups", "active", ["rep"]]]);
+  await run(manager(), "comms.settings.list.save", { key: list.key, shown: false });
+  assert.deepEqual((await read()).lists.filter((one: any) => one.key === list.key).map((one: any) => [one.title, one.status]), [["Storm follow-ups", "archived"]]);
+  await assert.rejects(run(manager(), "comms.settings.list.save", { key: "nothing" }), refused("list_missing"));
+  await run(manager(), "comms.settings.layout.save", { default: "inbox", members: { inbox: "group", lists: "standalone", manager: "hidden" } });
+  assert.deepEqual((await read()).layout.members, { inbox: "group", lists: "standalone", manager: "hidden" });
+  await assert.rejects(run(manager(), "comms.settings.layout.save", { default: "lists", members: { inbox: "group", lists: "standalone" } }));
+
+  // Do not text
+  assert.equal((await run(manager(), "comms.settings.doNotText.add", { phone_number: "(214) 555-0177" })).phone_number, "+12145550177");
+  const { readSmsConsent } = await import("../messaging/communications_storage.js");
+  assert.equal((await readSmsConsent(orgId, "+12145550177") as any)?.status, "opted_out");
+  await assert.rejects(run(rep(), "comms.settings.doNotText.add", { phone_number: "+12145550178" }), refused("publication_permission_denied"));
+});
+
+test("GP-745: a project says who is told about it, and automatic replies stay off", async () => {
+  const settings = await import("../comms/settings.js");
+  const company = await settings.loadCommsSettings(orgId, "default");
+  await settings.saveCommsSettings(orgId, "default", { ...company, notifications: { enabled: true, target_user_ids: ["manager"], target_role_ids: [] }, agent: { ...company.agent, auto_response: { ...company.agent.auto_response, enabled: true } } });
+  const told = async () => (await settings.resolveProjectCommsSettings(orgId, "default", "smith"));
+  assert.deepEqual((await told()).notifications.target_user_ids, ["manager"]);
+  await settings.saveProjectCommsOverrides(orgId, "smith", { notifications: { inherit: false, enabled: true, target_user_ids: [], target_role_ids: [] } });
+  assert.deepEqual([(await told()).notifications.enabled, (await told()).notifications.target_user_ids], [true, []], "everyone, though the company names somebody");
+  await settings.saveProjectCommsOverrides(orgId, "smith", { notifications: { inherit: false, enabled: false } });
+  assert.equal((await told()).notifications.enabled, false);
+  assert.equal((await told()).agent.auto_response.enabled, false);
+});

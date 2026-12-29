@@ -127,8 +127,8 @@ export async function createCall(ctx:PlatformAuthContext,input:unknown){
     if(!await voiceFeatureOn(ctx.orgId))throw forbidden("voice_feature_off","FirstMate calling is turned off for this company. Call from your own phone.");
     requireVoiceEnvironment();
     const profile=(await store.resource(ctx.orgId,'outbound_profile'));
-    if(profile&&profile.status!=='ready')throw conflict('voice_policy_pending','The provider calling policy is still being updated. Check Phone setup before calling.');
-    if(!settings.enabled)throw conflict("voice_not_enabled","Enable FirstMate phone in Phone setup before calling.");
+    if(profile&&profile.status!=='ready')throw conflict('voice_policy_pending','The provider calling policy is still being updated. Check Settings › Communications before calling.');
+    if(!settings.enabled)throw conflict("voice_not_enabled","Turn on calls in Settings › Communications first.");
     if(!settings.allowed_country_prefixes.some(p=>phone.startsWith(p)))throw forbidden("destination_not_allowed","This destination is outside your enabled calling regions.");
     if(/^\+1(900|976)/.test(phone))throw forbidden("destination_not_allowed","Premium-rate destinations are not supported.");
     for(const candidate of await store.resources(ctx.orgId,"number")){if(candidate.status==="active"&&text(candidate.branch_id||"default")===text(project?.branch_id||ctx.branchId||"default")&&(!body.business_number||candidate.phone_number===body.business_number)&&await canUseLine(ctx,text(candidate.phone_number))){line=candidate;break;}}

@@ -1,6 +1,6 @@
 # Unified phone settings
 
-Settings now calls the call-list configuration **Call Lists** and the former SMS page **Phone Settings**. Existing SMS-only tenants retain their registration flow. The comprehensive workspace covers personal hours and greetings, line assignments, department ring groups, routing, voicemail, sending policy, tracking numbers, carrier porting and existing billing.
+The screens are Communications' settings (GP-745, [Communications](communications-app.md#settings)): My phone, Numbers (lines, teams, new and moved numbers), Calls and Texts. An organization with texting and without Communications keeps its registration in Settings › SMS. This document is the server side. Tracking numbers, website tracking and number reputation are not finished: they are off for everyone (`comms.number_marketing`) and have no screen.
 
 ## FirstMate calling is its own switch (GP-659)
 
@@ -21,7 +21,7 @@ company's numbers, incoming call routing, voicemail, the live Call center and su
   Communications.
 - In the browser, a call falls back to the device's dialer (`tel:`) and an external call log (calling-runtime.js), the
   Call center member of Communications is not offered (`CommunicationsUI.voiceOn()`), the phone tray has no Voicemail
-  and offers no calling setup, and Phone setup shows only the person's default line.
+  and offers no calling setup, and the settings have no Calls page and only the texting half of My phone and Numbers.
 
 Run `tests/customer-calls.test.ts` and `tests/comms-setup.test.ts` for changes here.
 

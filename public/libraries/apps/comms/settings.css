@@ -1,0 +1,330 @@
+/* Communications' settings (comms/settings.js, settings-phone.js, settings-messages.js; docs/architecture/
+   communications-app.md, "Settings"). Laid out by its own width (data-size on .cks: small, medium, large), never the
+   window's: the same pages are the window behind the gear, a page in Settings, beside the assistant and on a phone.
+   Colours are the platform's tokens (portal/theme.css). What opens, closes or moves does so both ways. */
+.cks,.cks-menu{
+  --cks-ease:cubic-bezier(.2,.8,.2,1);
+  --cks-text:var(--fm-text,#101828);--cks-text-2:var(--fm-text-2,#344054);--cks-muted:var(--fm-text-3,#667085);--cks-faint:var(--fm-text-4,#98a2b3);
+  --cks-line:var(--fm-border,#e4e7ec);--cks-line-2:var(--fm-border-strong,#d0d5dd);--cks-surface:var(--fm-surface,#fff);--cks-soft:var(--fm-surface-2,#f8fafc);--cks-chip:var(--fm-surface-3,#f2f4f7);--cks-hover:var(--fm-hover,#f2f4f7);
+  --cks-brand:var(--primary,#d93025);--cks-ink:var(--primary-readable,var(--primary,#d93025));--cks-tint:color-mix(in srgb,var(--cks-brand) 9%,var(--cks-surface));
+  --cks-danger:var(--fm-danger,#b42318);--cks-danger-soft:var(--fm-danger-soft,#fef3f2);--cks-warning:var(--fm-warning,#b54708);--cks-warning-soft:var(--fm-warning-soft,#fffaeb);--cks-success:var(--fm-success,#079455);
+  color:var(--cks-text);font-size:13.5px;line-height:1.4;text-align:left;box-sizing:border-box}
+.cks{position:relative;isolation:isolate;display:flex;width:100%;height:100%;min-width:0;min-height:0;background:var(--cks-surface);overflow:hidden;overflow:clip}
+.cks *,.cks *::before,.cks *::after,.cks-menu *{box-sizing:border-box}
+.cks [hidden],.cks-menu [hidden]{display:none!important}
+:where(.cks,.cks-menu) :where(button,input,textarea):where(:not(.fmme *,.cks-scripts *)){font:inherit;color:inherit;margin:0}
+:where(.cks,.cks-menu) button:where(:not(.fmme *,.cks-scripts *)){border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
+:is(.cks,.cks-menu) :focus-visible:not([contenteditable=true]){outline:2px solid var(--cks-ink);outline-offset:1px}
+
+/* ---- The pages, on the left ---- */
+.cks-nav{flex:none;display:flex;flex-direction:column;width:212px;min-height:0;padding:20px 12px;border-right:1px solid var(--cks-line);background:var(--cks-soft);overflow:hidden auto;scrollbar-width:thin}
+.cks[data-size=medium] .cks-nav{width:176px}
+.cks-nav h2{margin:0 0 14px;padding:0 10px;font-size:16px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
+.cks-nav [data-nav]{display:grid;gap:1px}
+.cks-nav hr{width:calc(100% - 20px);height:1px;margin:9px 10px;border:0;background:var(--cks-line)}
+.cks .cks-nav button{display:flex;align-items:center;gap:11px;min-height:36px;padding:0 10px;border-radius:8px;color:var(--cks-text-2);font-weight:550;transition:background .14s,color .14s}
+.cks-nav button>i:first-child{flex:none;width:17px;color:var(--cks-muted);font-size:13px;text-align:center;transition:color .14s}
+.cks-nav button>i:last-child{display:none;margin-left:auto;color:var(--cks-faint);font-size:11px}
+.cks .cks-nav button:hover{background:var(--cks-hover)}
+.cks .cks-nav button[aria-current]{background:var(--cks-tint);color:var(--cks-ink);font-weight:650}
+.cks-nav button[aria-current]>i:first-child{color:inherit}
+
+/* ---- One page ---- */
+.cks-main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.cks-head{flex:none;display:flex;align-items:center;gap:8px;min-height:60px;padding:10px 26px 4px}
+.cks-head h2{flex:0 1 auto;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
+.cks .cks-back{display:none;flex:none;place-items:center;width:34px;height:34px;margin-left:-9px;border-radius:9px;color:var(--cks-text-2)}
+.cks .cks-back:hover{background:var(--cks-hover)}
+.cks[data-sub] .cks-back{display:grid}
+.cks-tools{display:flex;gap:8px;margin-left:auto}
+.cks-tools:empty{display:none}
+.cks-said{display:inline-flex;align-items:center;gap:6px;min-width:0;margin-left:auto;color:var(--cks-muted);font-size:12.5px;opacity:0;transform:translateY(3px);transition:opacity .18s,transform .18s var(--cks-ease);pointer-events:none}
+.cks-tools:not(:empty)+.cks-said{order:-1;margin-left:0}
+.cks-head h2{order:-2}.cks-head .cks-back{order:-3}
+.cks-said.on{opacity:1;transform:none;pointer-events:auto}
+.cks-said span{overflow:hidden;text-overflow:ellipsis}
+.cks-said.saved i{color:var(--cks-success)}
+.cks-said.failed{color:var(--cks-danger)}
+.cks-said.wait{color:var(--cks-warning)}
+.cks .cks-said button{flex:none;font-weight:650;text-decoration:underline}
+/* In a window its X is at the end of this bar. */
+.is-frameless .cks-head{padding-right:62px}
+.cks-stage{position:relative;flex:1;min-height:0}
+.cks-view{position:absolute;inset:0;padding:10px 26px 34px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+.cks-view>*{max-width:800px}
+.cks-view.is-wide{padding:0;overflow:hidden}
+.cks-view.is-wide>*{max-width:none}
+.cks-view[data-come=on]{animation:cks-on .22s var(--cks-ease)}
+.cks-view[data-come=back]{animation:cks-back .22s var(--cks-ease)}
+/* A page by itself (mount({ only })): as high as what is on it. */
+.cks[data-alone]{height:auto}
+.cks[data-alone][data-size] :is(.cks-nav,.cks-back){display:none}
+.cks[data-alone][data-size] .cks-main{position:static;flex:1;transform:none;visibility:visible}
+.cks[data-alone] .cks-view{position:static;min-height:150px;padding-bottom:8px}
+@keyframes cks-on{from{opacity:0;transform:translateX(16px)}}
+@keyframes cks-back{from{opacity:0;transform:translateX(-16px)}}
+.cks-wait{display:grid;place-items:center;min-height:120px;color:var(--cks-faint);font-size:19px}
+.cks-view>.cks-wait{height:100%;max-width:none}
+.cks-empty{display:grid;justify-items:center;gap:12px;margin:0 auto;padding:46px 20px;color:var(--cks-muted);text-align:center}
+.cks-empty>i{color:var(--cks-faint);font-size:24px}
+.cks-empty b{color:var(--cks-text);font-weight:600}
+
+/* ---- Groups and rows ---- */
+.cks-group{margin:0 0 22px}
+.cks-group>header{display:flex;align-items:center;gap:8px;min-height:24px;margin:0 0 7px}
+.cks-group h3{margin:0;font-size:13px;font-weight:650;color:var(--cks-text-2)}
+.cks-card{border:1px solid var(--cks-line);border-radius:12px;background:var(--cks-surface)}
+.cks-card>*+:not(.cks-fold,:empty){border-top:1px solid var(--cks-line)}
+.cks-row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 14px;border-radius:inherit}
+.cks button.cks-row{transition:background .12s}
+@media(hover:hover){.cks button.cks-row:hover,.cks label.cks-row:hover{background:color-mix(in srgb,var(--cks-hover) 60%,transparent)}}
+label.cks-row{cursor:pointer}
+.cks-card>.cks-row:not(:first-child){border-top-left-radius:0;border-top-right-radius:0}
+.cks-card>.cks-row:not(:last-child){border-bottom-left-radius:0;border-bottom-right-radius:0}
+.cks-row-icon{flex:none;display:grid;place-items:center;width:20px;color:var(--cks-muted);font-size:14px}
+.cks-row-text{flex:1;min-width:90px;display:grid;gap:1px}
+.cks-row-text b{overflow-wrap:anywhere;font-weight:550}
+.cks-row-text small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--cks-muted);font-size:12.5px}
+.cks-go{flex:none;color:var(--cks-faint);font-size:11px}
+.cks-value{flex:none;color:var(--cks-muted);font-variant-numeric:tabular-nums}
+.cks-meta{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+.cks-meta em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cks-muted);font-size:12.5px;font-style:normal}
+.cks-block{display:grid;justify-items:start;gap:9px;padding:12px 14px}
+.cks-block>*{max-width:100%}
+.cks-block>:is(.cks-words,.cks-input:not([style]),.cks-part,.cks-message,.cks-code,.cks-fold){width:100%}
+.cks-label,.cks-field>span:first-child:not(.cks-input){color:var(--cks-muted);font-size:12.5px;font-weight:550}
+.cks-note{margin:0;color:var(--cks-muted);font-size:12.5px}
+.cks-inline{display:flex;align-items:center;gap:8px;min-width:0}
+.cks-block.cks-inline{justify-content:flex-start}
+.cks-inline.wrap{flex-wrap:wrap}
+.cks-foot{display:flex;justify-content:flex-start;gap:8px;margin-top:-6px}
+.cks-grid{grid-template-columns:repeat(2,minmax(0,1fr));justify-items:stretch;gap:12px}
+.cks-field{display:grid;gap:5px;min-width:0}
+
+/* ---- What folds away ---- */
+.cks-fold{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows .24s var(--cks-ease),opacity .18s,visibility 0s .24s}
+.cks-fold>div{min-height:0;overflow:hidden}
+.cks-fold.open{grid-template-rows:1fr;visibility:visible;opacity:1;transition:grid-template-rows .24s var(--cks-ease),opacity .22s,visibility 0s}
+.cks-fold.open>div{overflow:visible;animation:cks-unclip .26s}
+@keyframes cks-unclip{from,96%{overflow:hidden}}
+.cks-card>.cks-fold>div>*{border-top:1px solid var(--cks-line)}
+.cks-card>.cks-fold>div>.cks-block:first-child{border-top:0;padding-top:2px}
+/* Beside the words of the row it belongs to, where it has no icon of its own. */
+.cks-card>.cks-fold>div>.cks-row>.cks-row-text:first-child{margin-left:32px}
+
+/* ---- Controls ---- */
+.cks-switch{position:relative;flex:none;display:inline-block;width:38px;height:22px;cursor:pointer}
+.cks-switch input{position:absolute;inset:0;z-index:1;width:100%;height:100%;opacity:0;cursor:pointer}
+.cks-switch>span{position:absolute;inset:0;border-radius:99px;background:var(--cks-line-2);transition:background .18s}
+.cks-switch>span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.25);transition:transform .2s var(--cks-ease)}
+.cks-switch input:checked+span{background:var(--cks-brand)}
+.cks-switch input:checked+span::after{transform:translateX(16px)}
+.cks-switch input:focus-visible+span{outline:2px solid var(--cks-ink);outline-offset:2px}
+.cks-switch.small{width:32px;height:18px}.cks-switch.small>span::after{width:12px;height:12px}.cks-switch.small input:checked+span::after{transform:translateX(14px)}
+.cks-seg{display:inline-flex;flex-wrap:wrap;gap:2px;max-width:100%;padding:3px;border-radius:9px;background:var(--cks-chip)}
+.cks .cks-seg>button{min-height:28px;padding:3px 12px;border-radius:7px;color:var(--cks-muted);font-size:13px;font-weight:550;text-align:center;transition:background .16s,color .16s,box-shadow .16s}
+.cks .cks-seg>button:hover{color:var(--cks-text)}
+.cks .cks-seg>button[aria-checked=true]{background:var(--cks-surface);color:var(--cks-text);box-shadow:0 1px 3px rgba(16,24,40,.16)}
+.cks .cks-seg.is-icons>button{width:36px;padding:0}
+.cks .cks-seg.is-icons>button[aria-checked=true]{color:var(--cks-ink)}
+.cks-input{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:36px;padding:0 10px;border:1px solid var(--cks-line-2);border-radius:9px;background:var(--cks-surface);transition:border-color .14s,box-shadow .14s}
+.cks-input>i{flex:none;color:var(--cks-muted);font-size:13px;font-style:normal;white-space:nowrap}
+.cks .cks-input>input{flex:1;width:100%;min-width:0;height:34px;border:0;background:none;outline:0;font-size:13.5px;font-variant-numeric:tabular-nums}
+.cks-input>input[type=number]{appearance:textfield;text-align:right}
+.cks-input>input::-webkit-inner-spin-button{display:none}
+.cks-input:focus-within,.cks .cks-words:focus{border-color:var(--cks-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--cks-brand) 14%,transparent);outline:0}
+.cks ::placeholder{color:var(--cks-faint);opacity:1}
+.cks .cks-words{display:block;width:100%;min-height:58px;padding:8px 10px;border:1px solid var(--cks-line-2);border-radius:9px;background:var(--cks-surface);line-height:1.45;resize:none;overflow:hidden auto;transition:border-color .14s,box-shadow .14s}
+.cks .cks-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:34px;padding:0 12px;border:1px solid var(--cks-line-2);border-radius:9px;background:var(--cks-surface);color:var(--cks-text-2);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .14s,color .14s,border-color .14s}
+.cks .cks-btn>i{font-size:12px}
+.cks .cks-btn:hover{background:var(--cks-hover)}
+.cks .cks-btn.primary{border-color:transparent;background:var(--cks-brand);color:var(--on-primary,#fff)}
+.cks .cks-btn.primary:hover{background:color-mix(in srgb,var(--cks-brand) 90%,#000)}
+.cks .cks-btn.quiet{padding:0 8px;border-color:transparent;background:none;color:var(--cks-ink)}
+.cks .cks-btn.quiet:hover{background:var(--cks-tint)}
+.cks .cks-btn.danger{color:var(--cks-danger)}
+.cks .cks-btn.danger:hover{background:var(--cks-danger-soft)}
+.cks .cks-btn.sure{border-color:transparent;background:var(--cks-danger);color:#fff}
+.cks .cks-btn.live{border-color:transparent;background:var(--cks-danger-soft);color:var(--cks-danger)}
+.cks .cks-btn:disabled,.cks .cks-btn.off{opacity:.5;cursor:default;pointer-events:none}
+.cks-chip{flex:none;padding:2px 8px;border-radius:99px;background:var(--cks-chip);color:var(--cks-muted);font-size:12px;font-weight:550;white-space:nowrap}
+.cks-chip.ok{background:color-mix(in srgb,var(--cks-success) 12%,var(--cks-surface));color:var(--cks-success)}
+.cks-chip.warn{background:var(--cks-warning-soft);color:var(--cks-warning)}
+.cks-chip.bad{background:var(--cks-danger-soft);color:var(--cks-danger)}
+.cks .cks-pick{display:inline-flex;align-items:center;gap:9px;max-width:100%;min-height:36px;padding:0 11px;border:1px solid var(--cks-line-2);border-radius:9px;background:var(--cks-surface);transition:background .14s,border-color .14s}
+.cks .cks-pick:hover,.cks .cks-pick[aria-expanded]{background:var(--cks-hover)}
+.cks-pick>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cks-pick>i{color:var(--cks-muted);font-size:12.5px}.cks-pick>i:last-child{color:var(--cks-faint);font-size:9px}
+.cks-ticks{display:flex;flex-wrap:wrap;gap:8px 20px}
+.cks-tick{display:inline-flex;align-items:flex-start;gap:9px;cursor:pointer}
+.cks-tick input{flex:none;width:16px;height:16px;margin:1px 0 0!important;accent-color:var(--cks-brand)}
+.cks .cks-x{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:7px;color:var(--cks-faint);font-size:11px;transition:background .14s,color .14s}
+.cks .cks-x:hover{background:var(--cks-hover);color:var(--cks-text)}
+.cks-tag{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 4px 0 10px;border-radius:99px;background:var(--cks-chip);font-size:13px}
+.cks-tag.person{padding-left:4px}
+.cks-tag.quiet{padding:0 12px;color:var(--cks-muted)}
+.cks-tag>em{color:var(--cks-muted);font-size:12px;font-style:normal;font-weight:650;padding-left:4px}
+.cks-tag[draggable=true]{cursor:grab}
+.cks-people{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cks-avatar{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--cks-tint);color:var(--cks-ink);font-size:9.5px;font-weight:700}
+.cks-tag .cks-avatar{width:22px;height:22px}
+.cks-faces{display:inline-flex}.cks-faces .cks-avatar+.cks-avatar{margin-left:-6px;box-shadow:0 0 0 2px var(--cks-surface)}
+
+/* ---- Hours ---- */
+.cks .cks-line{display:flex;align-items:center;gap:9px;max-width:100%;min-height:34px;padding:4px 0;color:var(--cks-text)}
+.cks-part>.cks-seg+.cks-line{margin-top:6px}
+.cks-line>i{color:var(--cks-faint);font-size:11px;transition:color .14s}
+.cks .cks-line:hover>i{color:var(--cks-text)}
+.cks .cks-line:disabled{color:var(--cks-muted);cursor:default}
+.cks .cks-line.slim{min-height:30px;padding:0 6px;border-radius:7px;color:var(--cks-muted);font-size:12.5px}
+.cks .cks-line.slim:hover{background:var(--cks-hover)}
+.cks-week{display:grid;gap:2px;padding:6px 0}
+.cks-day{display:grid;grid-template-columns:32px 92px minmax(0,1fr) 24px;align-items:center;gap:10px;min-height:38px}
+.cks-day b{font-weight:550;color:var(--cks-muted)}.cks-day.on b{color:var(--cks-text)}
+.cks-day b span+span,.cks[data-size=small] .cks-day b span:first-child{display:none}.cks[data-size=small] .cks-day b span+span{display:inline}
+.cks-day em{color:var(--cks-faint);font-style:normal}
+.cks-spans{display:flex;flex-wrap:wrap;gap:6px 14px}
+.cks-span{display:inline-flex;align-items:center;gap:5px}
+.cks-span>i{color:var(--cks-faint);font-style:normal}
+.cks .cks-span input{width:104px;height:32px;padding:0 7px;border:1px solid var(--cks-line-2);border-radius:8px;background:var(--cks-surface);font-size:13px;font-variant-numeric:tabular-nums}
+.cks-week-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-left:-6px}
+.cks-tags{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cks-date{position:relative;cursor:pointer}
+.cks .cks-date input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.cks-date input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;cursor:pointer}
+
+/* ---- A greeting ---- */
+.cks-part[data-part=greeting]{display:grid;justify-items:start;gap:9px}
+.cks-part[data-part=greeting]>.cks-words{width:100%}
+.cks-record{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
+.cks-player{flex:1 1 220px;max-width:340px}
+
+/* ---- A call, from hello to voicemail ---- */
+.cks-flow{margin:0;padding:16px 14px 6px;list-style:none}
+.cks-step{position:relative;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding-bottom:20px;list-style:none}
+.cks-step::before{content:"";position:absolute;left:14.5px;top:30px;bottom:0;width:1px;background:var(--cks-line-2)}
+.cks-flow>.cks-step:last-child::before{display:none}
+.cks-step-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--cks-tint);color:var(--cks-ink);font-size:12px}
+.cks-step>div>b{display:block;min-height:30px;font-weight:600;line-height:30px}
+.cks-step-body{display:grid;justify-items:start;gap:9px}
+.cks-step-body>:is(.cks-words,.cks-part,.cks-fold){width:100%}
+.cks-part[data-part=target]{display:grid;justify-items:start;gap:8px}
+.cks-part[data-part=target]>.cks-words{width:100%}
+.cks-key{display:grid;grid-template-columns:28px minmax(90px,180px) minmax(0,1fr) 24px;align-items:start;gap:8px;padding:5px 0}
+.cks-key kbd{display:grid;place-items:center;width:28px;height:36px;border-radius:8px;background:var(--cks-chip);font:650 13.5px/1 inherit;font-family:inherit}
+.cks-key .cks-input{width:100%}.cks-key .cks-x{height:36px}
+
+/* ---- A message, a code, waits ---- */
+.cks-message{min-width:0}
+.cks-code{display:block;padding:11px 12px;border-radius:9px;background:var(--cks-chip);color:var(--cks-text-2);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;user-select:all}
+.cks-waits{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.cks-waits>i{color:var(--cks-faint);font-size:10px}
+.cks .cks-wait-step{min-height:32px;padding:0 13px;border-radius:99px;background:var(--cks-chip);font-weight:550;transition:background .14s,color .14s}
+.cks .cks-wait-step:hover,.cks .cks-wait-step[aria-expanded]{background:var(--cks-tint);color:var(--cks-ink)}
+
+/* ---- Website chat ---- */
+.cks-color{display:inline-flex;align-items:center;gap:7px;margin-right:8px;cursor:pointer}
+.cks .cks-color input{width:28px;height:28px;padding:0;border:1px solid var(--cks-line-2);border-radius:50%;background:none;overflow:hidden;cursor:pointer}
+.cks-color input::-webkit-color-swatch-wrapper{padding:0}.cks-color input::-webkit-color-swatch{border:0}
+.cks-chat{display:grid;grid-template-columns:minmax(0,1fr) 236px}
+.cks-chat-side{display:grid;align-content:start;gap:14px;padding:14px}
+.cks-chat-side .cks-field{justify-items:start}.cks-chat-side .cks-input{width:100%}
+.cks-chat-show{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:12px;padding:16px;border-left:1px solid var(--cks-line);border-radius:0 11px 11px 0;background:var(--cks-soft)}
+.cks-chat-show[data-side=left]{align-items:flex-start}
+.cks-chat-window{width:100%;min-height:170px;border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.16);overflow:hidden;font-size:12.5px}
+.cks-chat-window b{display:block;padding:11px 13px;color:#fff;font-weight:650}
+.cks-chat-window p{width:fit-content;max-width:88%;margin:13px;padding:8px 11px;border:1px solid;border-radius:11px 11px 11px 3px;overflow-wrap:anywhere}
+.cks-chat-show>span{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#fff;box-shadow:0 5px 14px rgba(16,24,40,.22)}
+.cks[data-size=small] .cks-chat{grid-template-columns:minmax(0,1fr)}
+.cks[data-size=small] .cks-chat-show{border-left:0;border-top:1px solid var(--cks-line);border-radius:0 0 11px 11px}
+
+/* ---- Layout ---- */
+.cks-shape{display:flex;height:190px;margin:0 0 22px;border:1px solid var(--cks-line);border-radius:12px;background:var(--cks-soft);overflow:hidden;font-size:12px}
+.cks-shape-menu{flex:none;display:grid;align-content:start;gap:3px;width:172px;padding:14px 9px;border-right:1px solid var(--cks-line)}
+.cks-shape-menu span{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;color:var(--cks-muted);animation:cks-pop .2s var(--cks-ease)}
+.cks-shape-menu span.on{background:var(--cks-tint);color:var(--cks-ink);font-weight:600}
+.cks-shape-menu span{min-width:0;overflow:hidden;white-space:nowrap}
+.cks-shape-menu i{flex:none;width:15px;text-align:center}
+.cks-shape-app{flex:1;min-width:0;padding:14px 16px;background:var(--cks-surface)}
+.cks-shape-app b{display:block;min-height:18px;font-size:13.5px;font-weight:650}
+.cks-shape-app nav{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.cks-shape-app nav span{padding:5px 11px;border-radius:7px;color:var(--cks-muted);animation:cks-pop .2s var(--cks-ease)}
+.cks-shape-app nav span.on{background:var(--cks-chip);color:var(--cks-text);font-weight:600}
+@keyframes cks-pop{from{opacity:0;transform:scale(.94)}}
+.cks-table-head,.cks-table-row{display:grid;grid-template-columns:minmax(0,1fr) 132px 120px;align-items:center;justify-items:center;gap:10px;min-height:48px;padding:0 14px}
+.cks-table-head{min-height:36px;color:var(--cks-muted);font-size:12.5px;text-align:center}
+.cks-table-row{border-top:1px solid var(--cks-line)}
+.cks-table-name{justify-self:start;display:flex;align-items:center;gap:12px;min-width:0}
+.cks-table-name i{width:20px;color:var(--cks-muted);text-align:center}.cks-table-name b{font-weight:550}
+
+/* ---- Call scripts: the script library fills the page ---- */
+.cks-scripts{height:100%;overflow:hidden auto}
+.cks-scripts:empty::after{content:'';display:block;width:20px;height:20px;margin:24vh auto 0;border:2px solid var(--cks-line-2);border-right-color:transparent;border-radius:50%;animation:cks-turn .8s linear infinite}
+@keyframes cks-turn{to{transform:rotate(1turn)}}
+.cks-scripts>.fmcv-scripts{height:100%}
+.cks[data-editing] .cks-nav,.cks[data-editing] .cks-head{display:none}
+
+/* ---- A menu ---- */
+.cks-menu{position:fixed;z-index:2600;display:flex;flex-direction:column;width:270px;border:1px solid var(--cks-line);border-radius:12px;background:var(--cks-surface);box-shadow:0 14px 40px rgba(16,24,40,.18);overflow:hidden;transform-origin:20px 0;animation:cks-menu .16s var(--cks-ease)}
+.cks-menu.up{transform-origin:20px 100%}
+.cks-menu.is-leaving{opacity:0;transform:scale(.97);transition:opacity .13s,transform .13s;pointer-events:none}
+@keyframes cks-menu{from{opacity:0;transform:scale(.96)}}
+.cks-menu-find{flex:none;display:flex;align-items:center;gap:9px;padding:0 13px;border-bottom:1px solid var(--cks-line);color:var(--cks-faint);font-size:12px}
+.cks-menu .cks-menu-find input{flex:1;min-width:0;height:40px;border:0;background:none;outline:0;color:var(--cks-text);font-size:13.5px}
+.cks-menu-find input::-webkit-search-cancel-button{display:none}
+.cks-menu-list{min-height:0;padding:5px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
+.cks-menu-list p{margin:0;padding:8px 9px 4px;color:var(--cks-muted);font-size:12px;font-weight:600}
+.cks-menu .cks-menu-list button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:5px 9px;border-radius:8px}
+.cks-menu .cks-menu-list button:hover,.cks-menu .cks-menu-list button:focus-visible{background:var(--cks-hover);outline:0}
+.cks-menu-icon{flex:none;width:24px;color:var(--cks-muted);text-align:center}
+.cks-menu-list button>span:not(.cks-avatar,.cks-menu-icon){flex:1;min-width:0;display:grid}
+.cks-menu-list b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.cks-menu-list small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cks-muted);font-size:12px}
+.cks-menu-list button>i{flex:none;color:var(--cks-ink);font-size:11px;opacity:0}
+.cks-menu-list button[aria-selected=true]>i{opacity:1}
+
+/* ---- Narrow: the list of pages, then the page ---- */
+.cks[data-size=small] .cks-nav{position:absolute;inset:0;width:auto;padding:16px 10px 24px;border:0;background:var(--cks-surface);transition:transform .28s var(--cks-ease),visibility 0s}
+.cks[data-size=small] .cks-nav h2{min-height:30px;margin-bottom:10px;font-size:18px}
+.cks[data-size=small] .cks-nav button{min-height:50px;gap:14px;font-size:15px}
+.cks[data-size=small] .cks-nav button>i:first-child{width:20px;font-size:15px}
+.cks[data-size=small] .cks-nav button>i:last-child{display:block}
+.cks[data-size=small] .cks-nav button[aria-current]{background:none;color:var(--cks-text-2);font-weight:550}
+.cks[data-size=small] .cks-main{position:absolute;inset:0;background:var(--cks-surface);transition:transform .28s var(--cks-ease),visibility 0s}
+.cks[data-size=small][data-at=page] .cks-nav{transform:translateX(-24%);visibility:hidden;transition:transform .28s var(--cks-ease),visibility 0s .28s}
+.cks[data-size=small][data-at=list] .cks-main{transform:translateX(100%);visibility:hidden;transition:transform .28s var(--cks-ease),visibility 0s .28s}
+.cks[data-size=small] .cks-back{display:grid;width:40px;height:40px;margin-left:-8px}
+.cks[data-size=small] .cks-head{min-height:56px;padding:8px 16px;gap:4px}
+.cks[data-size=small] .cks-head h2{font-size:17px}
+.is-frameless .cks[data-size=small] .cks-head{padding-right:60px}
+.cks[data-size=small] .cks-view{padding:8px 14px 32px}
+.cks[data-size=small] .cks-view.is-wide{padding:0}
+.cks[data-size=small] .cks-said{font-size:12px}
+.cks[data-size=small] .cks-tools:not(:empty)+.cks-said{position:absolute;right:16px;top:56px;z-index:3;padding:5px 10px;border-radius:99px;background:var(--cks-surface);box-shadow:0 2px 10px rgba(16,24,40,.16)}
+.cks[data-size=small] .cks-row{min-height:54px;flex-wrap:wrap}
+.cks[data-size=small] .cks-row>.cks-seg{flex:none}
+.cks[data-size=small] .cks-card>.cks-fold>div>.cks-row>.cks-row-text:first-child{margin-left:0}
+.cks[data-size=small] .cks-meta em{display:none}
+.cks[data-size=small] :is(.cks-input>input,.cks-words,.cks-span input){font-size:16px}
+.cks[data-size=small] .cks-grid{grid-template-columns:minmax(0,1fr)}
+.cks[data-size=small] .cks-seg>button{min-height:34px}
+.cks[data-size=small] .cks-btn{min-height:38px}
+.cks[data-size=small] .cks-day{grid-template-columns:32px 48px minmax(0,1fr) 24px;gap:7px}
+.cks[data-size=small] .cks-span input{width:92px;padding:0 5px;font-size:14px}
+.cks[data-size=small] .cks-key{grid-template-columns:28px minmax(0,1fr) 24px}
+.cks[data-size=small] .cks-key .cks-part{grid-column:2;grid-row:2}
+.cks[data-size=small] .cks-table-head,.cks[data-size=small] .cks-table-row{grid-template-columns:minmax(0,1fr) 84px 78px;gap:6px}
+.cks[data-size=small] .cks-shape-menu{width:138px;padding:12px 6px;font-size:11px}
+.cks[data-size=small] .cks-shape-menu span{gap:6px;padding:7px 6px}
+.cks[data-size=small] .cks-shape-app{padding:13px 11px}
+.cks[data-size=small] .cks-words{min-height:86px}
+
+@media(prefers-reduced-motion:reduce){.cks,.cks *,.cks *::before,.cks *::after,.cks-menu{animation:none!important;transition:none!important}}
+
+/* What a call can end with */
+.cks-outcome{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,190px) 28px;gap:8px;align-items:center;margin-bottom:8px}
+.cks-outcome .cks-input,.cks-outcome .cks-pick{width:100%}
+.cks-outcome .cks-pick>span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* On a phone: the name, and under it what happens. */
+.cks[data-size=small] .cks-outcome{grid-template-columns:minmax(0,1fr) 30px;gap:5px 6px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--cks-line)}
+.cks[data-size=small] .cks-outcome .cks-pick{grid-row:2;grid-column:1}

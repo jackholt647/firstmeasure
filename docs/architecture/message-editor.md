@@ -7,7 +7,7 @@ buttons, a character meter or a separate preview.
 
 | Where | File | Channels | Stored as |
 | --- | --- | --- | --- |
-| Message templates | `apps/settings/comms.js` | the template's channel | `subject`, `body` |
+| Message templates, automatic texts | `apps/comms/settings-messages.js` | the template's channel | `subject`, `body` |
 | Feedback request | `apps/settings/feedback.js` | text, email, portal | `messages.*` |
 | Appointment confirmation | `apps/settings/company.js` | text, email | `messages.*` |
 | Blast | `libraries/blast/blast.js` | text or email | nothing until it is sent |

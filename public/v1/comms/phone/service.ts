@@ -3,7 +3,7 @@ import { ensureMessagingOrganization, listSmsComplianceProfiles } from '../../me
 import { type PlatformAuthContext, hasPermission, backgroundAuthContext } from '../../platform/auth.js';
 import { canUseScopedPermission, hasResourcePermission } from '../../workforce/department-access.js';
 import { listDocuments, readDocument, upsertDocument } from '../../platform/storage.js';
-import { badRequest, forbidden, notFound } from '../../platform/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../../platform/errors.js';
 import { voiceSettings, businessOpen } from '../calls/settings.js';
 import { people, projectContext, requireCallAccess, callDepartmentResource, callListDepartmentFilter } from '../calls/service.js';
 import * as s from '../calls/storage.js';
@@ -74,6 +74,18 @@ export async function saveGroup(ctx:PlatformAuthContext,id:string,input:unknown)
   const prior=await s.resource(ctx.orgId,'phone_group',id);assertManage(ctx,prior||{});const value=groupSchema.parse(input);assertManage(ctx,value);
   await validateMembers(ctx,value.user_ids,value.department_ids,ctx.branchId||'default');await validateRouting(ctx,value.routing,id);
   return s.saveResource(ctx.orgId,'phone_group',id,{...value,branch_id:ctx.branchId||'default'},'',value.revision);
+}
+/** Deletes a team nothing sends calls to: a number, another team or a menu that still does is named, and nothing changes. */
+export async function deleteGroup(ctx:PlatformAuthContext,id:string){
+  const group=await s.resource(ctx.orgId,'phone_group',id);if(!group)throw notFound('phone_group_missing','This team was already deleted.');
+  assertManage(ctx,group);
+  const uses=(routing:unknown)=>{const r=routing?routingSchema.parse(routing):null;return !!r&&[r.open,r.closed,r.unanswered,...r.menu.map(m=>m.target)].some(t=>t.kind==='group'&&t.id===id);};
+  const line=(await s.resources(ctx.orgId,'phone_line')).find(row=>row.group_id===id||uses(row.routing));
+  const team=line?null:(await s.resources(ctx.orgId,'phone_group')).find(row=>row.id!==id&&uses(row.routing));
+  if(line||team)throw conflict('phone_group_used',`${s.text((line||team)!.label)||s.text((line||team)!.id)} still sends calls to this team. Change that first.`);
+  await s.removeResource(ctx.orgId,'phone_group',id);
+  await s.appendEvent(ctx.orgId,'','phone.group.deleted',{group_id:id,label:s.text(group.label),actor_user_id:ctx.userId});
+  return {id,revision:group.revision};
 }
 export async function savePersonal(ctx:PlatformAuthContext,input:unknown){assertPhoneAccess(ctx);const value=personalSchema.parse(input);if(value.voicemail_media_id&&(await s.resource(ctx.orgId,'phone_greeting',value.voicemail_media_id))?.owner_user_id!==ctx.userId)throw forbidden('greeting_denied','Choose your own greeting.');if(value.voicemail_drop.enabled&&!value.voicemail_drop.media_id)throw badRequest('drop_audio_required','Upload or record your outgoing voicemail message.');
 if(value.voicemail_drop.media_id&&(await s.resource(ctx.orgId,'phone_greeting',value.voicemail_drop.media_id))?.owner_user_id!==ctx.userId)throw forbidden('drop_audio_denied','Choose your own outgoing recording.');

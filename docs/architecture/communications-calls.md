@@ -49,13 +49,13 @@ not there: automatic dialing and Manager view.
 
 ## Work hours
 
-Phone setup (`settings/phone.js`) edits a line's hours as a week of days, each with one or more spans picked with the
+Communications' settings (`comms/settings.js`, the `hours` part) edit a person's, a line's and the office's hours as a week of days, each with one or more spans picked with the
 shared time input, plus closed dates. What is stored has not changed.
 
 ## Tests
 
 `public/v1/tests/comms-call-views-browser.test.mjs` (page and stubbed API: `tests/helpers/comms-calls-page.mjs`),
-`department-communications-browser.test.mjs` and `phone-settings-browser.test.mjs` in `public/v1`;
+`department-communications-browser.test.mjs` and `comms-settings-browser.test.mjs` in `public/v1`;
 `tests/comms-loading-state-browser.test.mjs`, `tests/comms-call-scripts-embed.test.mjs` and
 `tests/comms-chat-incremental-refresh.test.mjs`. The panel: `call-tray-browser`, `customer-call-default-browser`,
 `customer-call-workspace-browser`, `call-assistance-browser`.
