@@ -35,7 +35,9 @@ unsubscribe line) is `tail` or `footer`: shown dimmed and counted, never stored.
 Load it with `FirstMateEmbeddableApps.need('FirstMateMessageEditor')`; it waits until something asks
 ([lazy apps](lazy-apps.md)). Options: `channels`, `channel`, `value` or `fields` (hidden inputs that hold the stored
 text and get a bubbling `input` event when the person changes it), `variables`, `sample` or `samples`, `tail`,
-`footer`, `look`, `max`, `rich`, `pictures`, `uploadPicture`, `onChange`, `onChannel`, `onSample`. The handle has `value`, `set`,
+`footer`, `look`, `max`, `rich`, `pictures`, `uploadPicture`, `onChange`, `onChannel`, `onSample`, `key` (which message this
+is: opened large, each message has its own conversation with the assistant; without one it is private to that opening).
+The handle has `value`, `set`,
 `apply({ subject, text })` (one undo step, for the assistant), `context()` (`ui_context.open_message`), `undo`, `redo`, `openLarge`, `destroy`.
 
 - A host that draws itself again keeps the editor's element and puts it back; it never mounts a second one while the

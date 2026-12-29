@@ -4220,7 +4220,7 @@
         { label: dw('m_4944e59816b60a', 'Download PDF'), icon: 'fa-download', run: async () => { await flushAllWrites(); downloadPdf(state.doc, null); } },
         { label: dw('document_duplicate', 'Duplicate'), icon: 'fa-copy', run: async () => { await flushAllWrites(); await duplicateDoc(state.doc, null); } },
         ...(open && cleanText(doc.document_type).toLowerCase() === 'proposal' && isMultiOptionDoc(doc, objectValue(doc.params)) ? [{ label: dw('document_add_option', 'Add an option'), icon: 'fa-layer-group', run: () => void addVariant() }] : []),
-        ...(deck && window.FMPresentationEditorHost ? [{ label: dw('document_edit_presentation', 'Edit presentation'), icon: 'fa-pen-ruler', run: () => editPresentation(objectValue(objectValue(state.presentOptions).presentation).module_id) }] : []),
+        ...(deck && window.FMPresentationEditorHost ? [{ label: dw('document_edit_presentation', 'Edit presentation'), icon: 'fa-pen-ruler', run: () => editPresentation(objectValue(objectValue(state.presentOptions).presentation).moduleId) }] : []),
         ...(deck ? [{ label: dw('document_send_presentation', 'Email the presentation'), icon: 'fa-envelope-open-text', run: () => void sendPresentation() }] : [])
       ];
     }

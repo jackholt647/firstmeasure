@@ -150,6 +150,19 @@ test('two channels in one editor, opened large and closed again', async () => {
   await done(page);
 });
 
+test('opened large, every message has its own conversation with the assistant', async () => {
+  const keys = async (options) => {
+    const page = await open({ value: { body: 'Hi' }, variables: VARS, ...options });
+    await page.evaluate(() => { window.about = null; const frame = window.FirstMateEditorFrame, real = frame.workspace; frame.workspace = (place, given) => { window.about = given.subject; return real.call(frame, place, given); }; });
+    await page.locator('[data-me-tool=large]').click(); await page.waitForSelector('.fmme-large.is-open');
+    const about = await page.evaluate(() => window.about); await done(page); return about;
+  };
+  // Only which message it is: never an id the server would read as another kind of record.
+  assert.deepEqual(await keys({ key: 'cmt_1' }), { message_key: 'cmt_1' });
+  const one = await keys({}), other = await keys({});
+  assert.match(one.message_key, /^once\.[a-z0-9]+$/); assert.notEqual(one.message_key, other.message_key);
+});
+
 test('on a phone, in the dark', async () => {
   const page = await open({ channels: ['sms', 'email'], value: { sms: { body: 'Hi {{first_name}}, we are on our way. {{company_name}}' }, email: { subject: 'On our way', body: 'Hi {{first_name}},\n\nWe are on our way.\n**[See the visit]({{link}})**\n{{nobody}}' } }, variables: VARS }, { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
   await page.evaluate(() => { document.documentElement.dataset.fmTheme = 'dark'; }); await shot(page, 'phone-dark-text');

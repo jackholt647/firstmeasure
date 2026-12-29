@@ -41,7 +41,7 @@
     for (const place of view.querySelectorAll('[data-message]')) {
       if (!place.isConnected) continue;
       const which = ctx.docOf(place), path = place.dataset.message;
-      made.push(library.mount(place, { channels, value:{ body:clean(which.get(path)) ? which.get(path) : '' }, label:place.dataset.label || '', placeholder:channels[0] === 'sms' ? { body:t('set_write_text', 'Write your text') } : {}, onChange:(value) => { which.set(path, value.body, { soon:true }); ctx.fill(view); }, ...options(place) }));
+      made.push(library.mount(place, { channels, value:{ body:clean(which.get(path)) ? which.get(path) : '' }, label:place.dataset.label || '', key:`comms.${place.closest('[data-doc]')?.dataset.doc || ''}.${path}`, placeholder:channels[0] === 'sms' ? { body:t('set_write_text', 'Write your text') } : {}, onChange:(value) => { which.set(path, value.body, { soon:true }); ctx.fill(view); }, ...options(place) }));
     }
     return made;
   }
@@ -291,7 +291,7 @@
       ready(view){
         let made = [], gone = false;
         const catalog = array(root.FirstMateMessageTemplates?.variableCatalog), own = ['project_name', 'sender_name', 'appointment_time'];
-        void editors(ctx, view, { channels:[channel], options:() => ({ label:which.get('name') || t('set_new_template', 'New template'), subject:{ template_id:fresh ? '' : page }, value:channel === 'email' ? { subject:which.get('subject') || '', body:which.get('body') || '' } : { body:which.get('body') || '' }, variables:catalog.map((item) => own.includes(item.key) ? { key:item.key, sample:item.example } : item.key),
+        void editors(ctx, view, { channels:[channel], options:() => ({ key:fresh ? '' : page, label:which.get('name') || t('set_new_template', 'New template'), value:channel === 'email' ? { subject:which.get('subject') || '', body:which.get('body') || '' } : { body:which.get('body') || '' }, variables:catalog.map((item) => own.includes(item.key) ? { key:item.key, sample:item.example } : item.key),
           onChange:(value) => { if (channel === 'email' && value.subject !== which.get('subject')) which.set('subject', value.subject || '', { soon:true }); if (value.body !== which.get('body')) which.set('body', value.body, { soon:true }); } }) }).then((all) => { made = all; if (gone) made.forEach((one) => one.destroy()); });
         if (fresh) requestAnimationFrame(() => view.querySelector('[data-path=name]')?.focus({ preventScroll:true }));
         return () => { gone = true; made.forEach((one) => one.destroy()); };

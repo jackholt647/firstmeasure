@@ -16,7 +16,9 @@
  *     samples     whose values are shown: [{ id, name, address?, values }]; else a sample customer (`sample` names another
  *                 one) and the real contacts
  *     tail        (channel, words) => what the sender adds after them, drawn dimmed and counted; refresh() draws it again
- *     source      the frame's source when opened large (name, state, …); subject: what it is, for the assistant
+ *     source      the frame's source when opened large (name, state, …)
+ *     key         which message this is (`appointment_confirmation`, a template's id): its own conversation with the
+ *                 assistant. Without one, the conversation is about this opening only.
  *     max, label, footer, look, compact: false (no large), disabled, assistant: false (the place has its own way to be filled), onChange(value, { channel, field }), onSample(who, i)
  *   handle: element, value, channel, setChannel, set(value), apply(draft), setSamples(list, index), setDisabled, refresh(), context(),
  *           hold() (before the place moves it; what it returns puts the caret back), focus(field), openLarge(), close(), destroy()
@@ -317,6 +319,7 @@
     const several = channels.length > 1, switcher = several && options.switcher !== false, many = (all, id) => several ? obj(obj(all)[id]) : obj(all);
     const variables = new Map((options.variables || []).map((entry) => typeof entry === 'string' ? { key: entry } : entry).map((entry) => [entry.key, { ...entry, label: text(entry.label) || VALUES[entry.as || entry.key]?.() || humanize(entry.key), link: entry.link ?? /(^|_)(link|url)$/.test(entry.key) }]));
     const listeners = new Set(), surfaces = new Set();
+    const messageKey = text(options.key).replace(/[^a-z0-9_.:-]+/gi, '-').replace(/^[^a-z0-9]+/i, '').slice(0, 120) || `once.${Math.random().toString(36).slice(2, 12)}`;
     let channel = channels.includes(options.channel) ? options.channel : channels[0], disabled = options.disabled === true, destroyed = false, active = null, large = null, uploading = false;
     let samples = [], sampleAt = 0, past = [], future = [], lastEdit = { at: 0, field: '' };
 
@@ -802,7 +805,7 @@
       } };
       const source = options.source || { name: title, state: () => ({ id: 'loading' }) };
       void EF().workspace(place, {
-        orgId: orgId(), kind: 'message', flowId: 'message_edit', subject: { ...obj(options.subject), channel }, back: { label: L('close', 'Close'), run: () => large?.close() },
+        orgId: orgId(), kind: 'message', flowId: 'message_edit', subject: { message_key: messageKey }, back: { label: L('close', 'Close'), run: () => large?.close() },
         context: () => handle.context(),
         widget: { id: 'message', label: title, mount(target, frame) {
           const head = EF().head({ ...frame, source, kind: 'message', icon: 'fa-message' }), desk = doc.createElement('div');

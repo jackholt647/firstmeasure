@@ -38,6 +38,19 @@ test("a person flow keeps one conversation per person", async () => {
   assert.throws(() => agenticSubject(flow, "notifications", {}, ""), /works on a person/);
 });
 
+test("a message has its own conversation, so what was asked of one never reaches another (GP-746)", async () => {
+  const { agenticAbout, agenticSubject, parseAgenticSubject, personalParts } = await import("../flows/agentic.js");
+  const { flowDefinitionSchema } = await import("../flows/contracts.js");
+  const flow = flowDefinitionSchema.parse(definition), of = (key: string, user = "u1") => agenticSubject(flow, "message_edit", { message_key: key }, user);
+  assert.equal(of("appointment_confirmation"), "agentic-flow:message_edit:~u1~appointment_confirmation");
+  assert.notEqual(of("cmt_1"), of("cmt_2"));
+  assert.notEqual(of("cmt_1", "u2"), of("cmt_1"));
+  const record = parseAgenticSubject(of("cmt_1"))!.record;
+  assert.equal(personalParts(record)?.userId, "u1");
+  assert.deepEqual(agenticAbout(flow, record), { message_key: "cmt_1" });
+  assert.throws(() => of("../x"), /not valid/);
+});
+
 test("payroll settings: opened again it offers its own suggestions, not a generic line (GP-743)", async () => {
   await import("../payroll/settings-flow.js");
   const { readFile } = await import("node:fs/promises");
