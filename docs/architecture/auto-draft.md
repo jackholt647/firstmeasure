@@ -226,27 +226,32 @@ clicking one spot of open ground and making it flat: 22 of 27 did. 2 had base pa
 roof's edge it goes outward past the smeared edge of the roof in the height map to the first open ground. What stands on the ground (car, deck, bush), narrow
 dips (window well, stairs) and what trees or other roofs hide is left out. From the rest:
 - *Flat*, the usual result: the height just under the middle one, set as the editor's own "DSM point" with the spot it came from.
-- *Parts*: up to three, cut square to the house, each flat, when they differ by 0.9 m (about 3 ft) or more and enough wall gets nearer. `splitBase` splits the
-  base like the base editor does, at a corner of the building when one is near, and the walls follow through the editor's own binding. A part that cannot be
-  built falls back to one flat grade and says so.
-- *A slope*, only from 6% up, when nearly all ground lies within 0.28 m of it and steps do not come close.
+- *A slope*, from 6% up, when nearly all ground lies within 0.28 m of it. It is made level across the house when it hardly tilts that way.
+- *Parts* along the house: flat, sloping, flat is the most. Sloping parts meet the flat ones at the cut lines, without a step. Where the ground would fall more
+  than 15% between two levels it is a real step instead. The levels differ by 0.9 m (about 3 ft) or more and enough wall must get nearer. `splitBase` splits
+  the base like the base editor does, at a corner of the building when one is near, and the walls follow through the editor's own binding. Parts that cannot be
+  built fall back to one flat grade and say so.
+- *Detached buildings* (12 square metres or more, 0.6 m away) are flat at a height of their own.
 
-The model hears it only when the house is split. The "The ground" page of Step through shows the spots, heights, parts and what was left out. The old way is
-`groundBeside`: one tilted plane through the low spots.
+This follows how the user grades in their own recordings. They click the driveway in front of the house. Code cannot tell a driveway: spots that look paved in the
+photo gave a worse height than the rule above (1.33 to 1.35 against 1.25 ft from the person's wall bottoms with one flat grade, 27 houses).
+
+The model hears about the ground only when the house is split. The "The ground" page of Step through shows the spots, heights, parts and what was left out. The
+old way is `groundBeside`: one tilted plane through the low spots.
 
 | Height of the wall bottoms against the person's version | Houses | One plane | Now |
 | --- | --- | --- | --- |
-| On the person's roof, off by | 26 | 1.12 ft | 1.03 ft |
-| On the person's roof, share of wall within 1 ft | 26 | 61% | 62% |
+| On the person's roof, off by | 26 | 1.12 ft | 1.05 ft |
+| On the person's roof, share of wall within 1 ft | 26 | 61% | 61% |
 | On roofs a model drew, off by | 13 | 1.36 ft | 1.23 ft |
 | On roofs a model drew, share of wall within 1 ft | 13 | 47% | 52% |
 | 4725 W Mercer Way (roof #8), off by | 1 | 1.8 ft | 0.9 ft |
 
-The rules were fitted on all of these houses, so none is a clean test; leaving each house out in turn while fitting, the heights alone were no better than the
-old plane (1.16 against 1.14 ft, 27 houses). What is plainly better is the shape: flat where people make it flat. What is left is mostly a steady foot or so of
-foundation, which the height map cannot show. Splits are found at 1051 Old Fox Trail, 755 Singleton and (on the person's roof only) 1274 Creekside; the low
-rear of 1125 Virginia Ave is missed. A lower bar for splitting (`mends` under 6) splits Mercer Way wrongly.
-Cuts go one way only: a house low on two sides (Old Fox Trail) keeps one side at the main height. A second cut crosswise was tried and did not get nearer.
+The rules were fitted on all of these houses, so none is a clean test. What is plainly better is the shape, not the height: even the best shape for each house,
+picked knowing the answer, only reaches 0.93 ft. What is left is mostly a steady foot or so of foundation, which the height map cannot show. Of the 27 houses 3
+get a step (1051 Old Fox Trail, 755 Singleton, 1274 Creekside, the last on the person's roof only), 3 a slope, and none a sloping part between flat ones or a
+detached building: those two are only tested on made-up ground. Known misses: the low rear of 1125 Virginia Ave, and houses low on two sides (Old Fox Trail),
+since cuts go one way only; a second cut crosswise did not get nearer. A lower bar for splitting (`mends` under 6) splits Mercer Way wrongly.
 
 **Walls without any height.** Where two roofs meet the wall builder now and then leaves a sliver of no height (2 of 13 houses on roofs a model drew). The editor
 cannot draw it and then shows no walls at all, so `openWalls` leaves it out. Attempts made before 29 December 2026 on those two houses still do not open.
