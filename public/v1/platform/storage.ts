@@ -1530,7 +1530,7 @@ function noteChanged(topic: string, organization_id: string, id: string) {
 /** The projects an event names; for money, "" is money on no project. */
 function noteDocumentChanged(orgId: string, collection: string, document: StoredDocument) {
   if (collection === "projects") noteChanged(PROJECT_LIST_CHANGED_TOPIC, orgId, String(document.id));
-  else if (collection.startsWith("payment_")) noteChanged(MONEY_CHANGED_TOPIC, orgId, String(asObject(document.data).project_id || asObject(document.metadata).project_id || ""));
+  else if (collection.startsWith("payment_") || collection === "financing_applications") noteChanged(MONEY_CHANGED_TOPIC, orgId, String(asObject(document.data).project_id || asObject(document.metadata).project_id || ""));
 }
 /** Sends the waiting change events now. Exported for tests. */
 export async function flushChangeEvents() {
