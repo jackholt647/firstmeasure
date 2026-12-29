@@ -37,13 +37,13 @@
   for (const id of Object.keys(BUTTONS)) window.AppSlots?.handler?.(`financials.${id}`, {
     run:(ctx, _item, event) => obj(ctx.finance).press?.(id, event?.currentTarget || event?.target?.closest?.('button') || obj(ctx.finance).button?.(id)),
     state(ctx){ const finance = obj(ctx.finance); if (!finance.has?.(id)) return { hidden:true }; return id === 'attention' ? { badge:num(finance.attention) } : {}; },
-    attributes:() => ({ 'data-finance-act':id, ...(id === 'new' ? { 'aria-haspopup':'menu' } : {}) }),
+    attributes:(ctx) => ({ 'data-finance-act':id, ...(id === 'new' ? { 'aria-haspopup':'menu', 'data-payments':obj(ctx?.finance).payments || 'on' } : {}) }),
     content:(_ctx, _item, { label, icon, state }) => ui.icon(icon) + (id === 'settings' || id === 'export' ? '' : `<span>${esc(label)}</span>`) + (state.badge ? `<b class="fms-count">${esc(state.badge)}</b>` : '')
   });
 
   /** The buttons, wherever the app puts them, and what they open. `ctx()` is the screen on show. */
   function toolbar({ slotId, ctx, context, scope, hides = () => '' }){
-    let host = null, slot = null, attention = 0, settings = null, alive = true;
+    let host = null, slot = null, attention = 0, payments = 'on', settings = null, alive = true;
     const has = (id) => id !== hides() && (id === 'new' ? !!ctx() && newItems(ctx()).length > 0 : (id !== 'attention' || attention > 0) && allows(BUTTONS[id].needs, context));
     const button = (id) => host?.querySelector(`[data-finance-act="${id}"]`);
     async function press(id, anchor){
@@ -52,18 +52,18 @@
       if (id === 'new') { ui.menu(anchor || button(id), { align:'end', items:newItems(now), onSelect:(item) => now.openNew(item.id) }); return; }
       if (id === 'settings') { openSettings(); return; }
       await core.load('record.js');
-      core.record.openScreen(now, id, { label:BUTTONS[id].label(), icon:BUTTONS[id].icon, params:id === 'export' ? { of:now } : {} });
+      core.record.openScreen(now, id, { label:BUTTONS[id].label(), icon:BUTTONS[id].icon, width:id === 'export' ? 600 : 480, params:id === 'export' ? { of:now } : {} });
     }
     function openSettings(){
       if (settings || !allows('settings', context)) return;
       let screen = null;
       const opened = window.AppChrome?.settingsModal?.({ id:'finance-settings', title:BUTTONS.settings.label(), icon:'fa-gear', animated:true,
         onClose(){ if (settings === opened) settings = null; button('settings')?.focus({ preventScroll:true }); },
-        render(body){ screen = core.mountView('settings', body, context, { scope }); return { destroy:() => screen.destroy() }; } }) || null;
+        render(body, _tab, modal){ screen = core.mountView('settings', body, context, { scope, params:{ close:modal.close } }); return { destroy:() => screen.destroy() }; } }) || null;
       settings = opened;
     }
-    const model = () => ({ finance:{ attention, has, press, button } });
-    const drawn = () => Object.entries(BUTTONS).filter(([id]) => has(id)).map(([id, one]) => (id === 'settings' || id === 'export' ? ui.iconButton({ label:one.label(), icon:one.icon, attrs:`data-finance-act="${id}"` }) : ui.button({ label:one.label(), icon:one.icon, tone:id === 'new' ? 'primary' : 'warn', attrs:`data-finance-act="${id}"`, collapse:true, count:id === 'attention' ? attention : 0 }))).join('');
+    const model = () => ({ finance:{ attention, payments, has, press, button } });
+    const drawn = () => Object.entries(BUTTONS).filter(([id]) => has(id)).map(([id, one]) => (id === 'settings' || id === 'export' ? ui.iconButton({ label:one.label(), icon:one.icon, attrs:`data-finance-act="${id}"` }) : ui.button({ label:one.label(), icon:one.icon, tone:id === 'new' ? 'primary' : 'warn', attrs:`data-finance-act="${id}"${id === 'new' ? ` data-payments="${payments}"` : ''}`, collapse:true, count:id === 'attention' ? attention : 0 }))).join('');
     function draw(){
       if (!host || !alive) return;
       if (slot) { slot.update(model()); return; }
@@ -78,8 +78,13 @@
     function count(){
       watch?.stop();
       if (!allows('view', context)) return;
-      const data = core.store(orgOf(context), { ...scope }), read = () => { const next = num(obj(data.get(name)).total); if (next !== attention) { attention = next; draw(); } };
-      watch = data.watch([name], read); read();
+      // A project's tour points at New while payments are not set up (guided experience money.tab_tutorial).
+      const data = core.store(orgOf(context), { ...scope }), names = scope.project_id ? [name, 'summary'] : [name];
+      const read = () => {
+        const next = num(obj(data.get(name)).total), ready = scope.project_id && obj(obj(data.get('summary')).used).payments_ready === false ? 'off' : 'on';
+        if (next !== attention || ready !== payments) { attention = next; payments = ready; draw(); }
+      };
+      watch = data.watch(names, read); read();
     }
     count();
     window.AppSlots?.ready?.then?.(draw);

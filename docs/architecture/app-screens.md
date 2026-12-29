@@ -12,6 +12,7 @@ Financials uses it; Payroll still has its own copy of the same ideas and can mov
 | Data | one store per organization and scope; a screen watches names (`records?states=overdue`), sees kept answers at once and is told only when an answer differs |
 | Writes | `ctx.perform(work)`: busy once, the error in a toast, everything on screen read again, also in the app's other scopes |
 | Screens | `defineView(id, { mount(host, ctx) })`, mounted the same in a tab, a project window, a tile and beside the assistant; `ctx.child` mounts one inside another |
+| Pages in a screen | `ui.slides(host)`: a page slides over the first and back, both ways; `ctx.screen` is what is on show (`question()`, `context()`), for a panel about it |
 | Panels | `ctx.panel(options)` in the app's area ([side-panel.md](side-panel.md)) |
 | Markup | `ui`: button, iconButton, segments, search, status, figure, mark, name, state, skeleton, menu, confirm; classes `fms-` |
 | Routes | `travel(nav, route, { source, keys, replace })`: what is closed goes back to the entry it was opened from |

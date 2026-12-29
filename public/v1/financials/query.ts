@@ -14,6 +14,9 @@ export const USED = ["payouts", "disputes", "bills", "receipts", "scheduled", "r
 export const RECORD_COLUMNS = ["name", "project", "date", "due", "method", "category", "state", "files", "quickbooks", "open", "amount"] as const;
 
 export const JOB_SORTS = ["name", "start", "end", "contract", "collected", "owed", "cost", "profit", "margin"] as const;
+export const JOB_COLUMNS = ["name", "start", "state", "contract", "collected", "owed", "cost", "profit", "margin"] as const;
+export const jobFilterFields = { state: z.enum(["open", "closed", ""]).optional(), result: z.enum(["profit", "loss", "unknown", ""]).optional() };
+export const CASH_GRAINS = ["day", "week", "month"] as const;
 /** What can wait on a person, worst first: money about to be lost, money late, then what is only waiting (attention.ts). */
 export const ATTENTION_KINDS = ["dispute", "payment_failed", "overdue", "production_hold", "bill_due", "reimbursement", "ready_to_invoice", "payment_unmatched", "receipt_review", "receipt_no_project", "quickbooks", "payments_setup"] as const;
 
@@ -44,9 +47,11 @@ export const recordDetailArgs = z.object({ today: where.today }).strip();
 export const summaryArgs = z.object({ ...where, ...period }).strip();
 export const attentionArgs = z.object(where).strip();
 export const jobsArgs = z.object({
-  ...where, ...period, q, state: z.enum(["open", "closed", ""]).optional(), result: z.enum(["profit", "loss", "unknown", ""]).optional(), scheduled: yes, sort: z.enum(JOB_SORTS).optional(), ...paging
+  ...where, ...period, ...jobFilterFields, q, scheduled: yes, sort: z.enum(JOB_SORTS).optional(), ...paging
 }).strip();
 export const cashFlowArgs = z.object({
-  ...where, ...period, q, limit: paging.limit, cursor: paging.cursor, clearing_hours: z.coerce.number().int().min(0).max(336).optional(), opening_balance_cents: z.coerce.number().int().optional(), payroll: z.enum(["exclude"]).optional()
+  ...where, ...period, grain: z.enum(CASH_GRAINS).optional().describe("One point a day, for every 7 days from `from`, or a calendar month; a day when left out."),
+  items: z.preprocess((value) => value === "1" || value === true ? "period" : value, z.enum(["period", "undated"]).optional()).describe("The movements themselves too: those of the period, or those with no day: late money in, and what nobody has a date for."),
+  limit: z.coerce.number().int().min(1).max(5000).optional(), cursor: paging.cursor
 }).strip();
 export const viewsArgs = z.object({ ...where, collection: z.enum(["finance.in", "finance.out", "finance.project"]) }).strip();

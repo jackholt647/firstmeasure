@@ -4589,10 +4589,8 @@
     // a shared-cookie logout from a concurrent hidden iframe can be exposed.
     const MONEY_PORTAL_IDLE_PROMPT_MS = 5 * 60 * 1000;
     const MONEY_PORTAL_SESSION_RENEW_MS = 4 * 60 * 1000;
-    // GP-76: Payouts and Disputes are the shared payments widgets (libraries/payments-widgets), the same as Financials'.
-    const MONEY_WIDGET_VIEWS = ['payouts', 'disputes'];
-    const MONEY_SETTINGS_VIEWS = ['payments', ...MONEY_WIDGET_VIEWS, ...Object.keys(HOSTED_MONEY_SETTINGS_VIEWS)];
-    const moneyWidgetsAvailable = () => appFlag('money', 'merchant_processing') && !!window.FirstMatePaymentsWidgets;
+    // Payouts and disputes are lists in Financials, Money in.
+    const MONEY_SETTINGS_VIEWS = ['payments', ...Object.keys(HOSTED_MONEY_SETTINGS_VIEWS)];
     // A merchant account that leaves out Forward's portal (an organization
     // charging through a shared sandbox account, payments.md) has no Accounts
     // or Manage view: the portal would show the account's owner, not it.
@@ -4607,7 +4605,6 @@
       } catch { moneyPortalHidden = false; }
     };
     const moneyViewAvailable = (view) => MONEY_SETTINGS_VIEWS.includes(view)
-      && (!MONEY_WIDGET_VIEWS.includes(view) || moneyWidgetsAvailable())
       && (!HOSTED_MONEY_SETTINGS_VIEWS[view] || moneyPortalAvailable());
     // Forward's embedded portal does not reliably support starting two bank
     // links back-to-back in one page session. A full browser refresh resets
@@ -5434,7 +5431,6 @@
       const selectedView = moneyViewAvailable(view) ? view : 'payments';
       paneMoney.dataset.moneyActiveView = selectedView;
       settingsContentCard?.classList.toggle('money-payments-view', selectedView === 'payments');
-      settingsContentCard?.classList.toggle('money-widget-view', MONEY_WIDGET_VIEWS.includes(selectedView));
       settingsContentCard?.classList.toggle('money-full-portal-view', !!HOSTED_MONEY_SETTINGS_VIEWS[selectedView]?.full);
       if (options.updateRoute !== false && !window.Portal?.navigation?.applying) {
         writeSettingsRoute({ sub:'money', settingsView:selectedView, settingsEntity:'', workflow:'', workflow_step:'' }, { history:options.history || 'push', source:'money-settings-view', ownedKeys:['settingsView', 'settingsEntity', 'workflow', 'workflow_step'] });
@@ -5456,20 +5452,8 @@
         }
       });
       if (selectedView === 'payments') await renderPaymentSettings();
-      else if (MONEY_WIDGET_VIEWS.includes(selectedView)) renderMoneyWidget(selectedView);
       else await renderHostedMoneySettings(selectedView);
       scheduleSettingsSubtabsSync();
-    }
-    function renderMoneyWidget(view){
-      const pane = paneMoney.querySelector(`[data-money-view-pane="${view}"]`);
-      if (!pane) return;
-      if (pane.__moneyWidget) { pane.__moneyWidget.refresh?.(); return; }
-      const widgets = window.FirstMatePaymentsWidgets;
-      // Settings is the host app here: a project opens over it.
-      const openProject = (projectId) => { if (projectId) window.Portal?.navigation?.push?.({ project:projectId, projectTab:'money' }, { source:'money-settings-widget', ownedKeys:['project', 'projectTab'] }); };
-      pane.__moneyWidget = view === 'disputes'
-        ? widgets.mountDisputes(pane, { orgId:currentOrgId(), onOpenProject:openProject })
-        : widgets.mountPayouts(pane, { orgId:currentOrgId(), onOpenProject:openProject, onOpenDisputes:() => setMoneySettingsView('disputes') });
     }
     async function renderMoneySettings(options = {}){
       if (!paneMoney) return;
@@ -5571,9 +5555,6 @@
         .cs-main>.cs-card:not(.money-payments-view):has(>#csPaneMoney.active){border-radius:16px;isolation:isolate}
         .cs-main>.cs-card.money-payments-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:none;padding:18px;overflow-x:hidden;overflow-y:auto}
         .cs-main>.cs-card.money-full-portal-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:none}
-        .cs-main>.cs-card.money-widget-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:1120px;padding:18px;overflow-x:hidden;overflow-y:auto}
-        #csPaneMoney[data-money-active-view="payouts"],#csPaneMoney[data-money-active-view="disputes"],#csPaneMoney[data-money-active-view="payouts"] .money-settings-shell,#csPaneMoney[data-money-active-view="disputes"] .money-settings-shell,#csPaneMoney .money-settings-view[data-money-view-pane="payouts"],#csPaneMoney .money-settings-view[data-money-view-pane="disputes"]{height:auto;min-height:0;overflow:visible}
-        #csPaneMoney .money-settings-view[data-money-view-pane="payouts"],#csPaneMoney .money-settings-view[data-money-view-pane="disputes"]{padding-top:12px}
         #csPaneMoney[data-money-active-view="payments"],#csPaneMoney[data-money-active-view="payments"] .money-settings-shell,#csPaneMoney[data-money-active-view="payments"] .money-settings-view[data-money-view-pane="payments"]{height:auto;min-height:0;overflow:visible}
         #csPaneMoney .money-settings-frame{border:0;border-radius:15px;contain:paint;clip-path:inset(0 round 15px)}
         #csPaneMoney .money-settings-frame>.fm-tab-loading.is-overlay{border-radius:15px}
@@ -5590,10 +5571,6 @@
         ariaLabel:(globalThis.PlatformLanguage?.text("settings","m_092fc5f2fd5665","Money settings") ?? "Money settings"),
         items:[
           { id:'payments', label:(globalThis.PlatformLanguage?.text("settings","m_5842802f6c8cbb","Payments") ?? "Payments") },
-          ...(moneyWidgetsAvailable() ? [
-            { id:'payouts', label:(globalThis.PlatformLanguage?.text("settings","m_e06874e8b912d9","Payouts") ?? "Payouts") },
-            { id:'disputes', label:(globalThis.PlatformLanguage?.text("settings","m_9b7a2edd995dfe","Disputes") ?? "Disputes") }
-          ] : []),
           ...(moneyPortalAvailable() ? [
             { id:'accounts', label:(globalThis.PlatformLanguage?.text("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts") },
             { id:'manage', label:(globalThis.PlatformLanguage?.text("settings","m_0e74f1bca1ead4","Manage") ?? "Manage") }
@@ -5601,8 +5578,6 @@
         ]
       }) || `<div class="fm-settings-subtabs" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_092fc5f2fd5665","Money settings") ?? "Money settings")}">
         <button class="fm-settings-subtab" type="button" role="tab" data-money-view="payments">${(globalThis.PlatformLanguage?.htmlText("settings","m_5842802f6c8cbb","Payments") ?? "Payments")}</button>
-        ${moneyWidgetsAvailable() ? `<button class="fm-settings-subtab" type="button" role="tab" data-money-view="payouts">${(globalThis.PlatformLanguage?.htmlText("settings","m_e06874e8b912d9","Payouts") ?? "Payouts")}</button>
-        <button class="fm-settings-subtab" type="button" role="tab" data-money-view="disputes">${(globalThis.PlatformLanguage?.htmlText("settings","m_9b7a2edd995dfe","Disputes") ?? "Disputes")}</button>` : ''}
         ${moneyPortalAvailable() ? `<button class="fm-settings-subtab" type="button" role="tab" data-money-view="accounts">${(globalThis.PlatformLanguage?.htmlText("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts")}</button>
         <button class="fm-settings-subtab" type="button" role="tab" data-money-view="manage">${(globalThis.PlatformLanguage?.htmlText("settings","m_0e74f1bca1ead4","Manage") ?? "Manage")}</button>` : ''}
       </div>`;
@@ -5610,8 +5585,6 @@
         <div class="money-settings-shell">
           ${moneySubtabs}
           <section class="money-settings-view" data-money-view-pane="payments"></section>
-          <section class="money-settings-view" data-money-view-pane="payouts" data-settings-autosave="off" hidden></section>
-          <section class="money-settings-view" data-money-view-pane="disputes" data-settings-autosave="off" hidden></section>
           <section class="money-settings-view" data-money-view-pane="accounts" hidden></section>
           <section class="money-settings-view" data-money-view-pane="manage" hidden></section>
       </div>`;
@@ -5634,23 +5607,10 @@
         return;
       }
       panePayments.dataset.paymentSettingsMounted = '1';
-      const orgId = currentOrgId();
-      const branchId = currentBranchId();
-      const normalize = (input = {}, fallbackPercent = 0) => {
-        const parsed = Number(input?.default_sales_tax_percent);
-        const parsedDueDays = Number(input?.default_due_days);
-        return {
-          // Keep settings this pane does not edit (surcharge flags, ...).
-          ...(input && typeof input === 'object' ? input : {}),
-          sales_tax_enabled: input?.sales_tax_enabled !== false,
-          default_sales_tax_percent: Math.min(100, Math.max(0, Number.isFinite(parsed) ? parsed : Number(fallbackPercent || 0))),
-          default_due_days: Math.min(365, Math.max(0, Number.isFinite(parsedDueDays) ? Math.round(parsedDueDays) : 0)),
-          refund_policy: String(input?.refund_policy || '').slice(0, 2000)
-        };
-      };
       injectCSS('company_payment_settings_layout', `
         .mpay{display:grid;gap:12px}
-        .mpay-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
+        .mpay-page{display:grid;gap:24px}
+        .mpay-page .fms{height:auto;overflow:visible}
         .mpay-card{border:1px solid #eaecf0;border-radius:12px;background:#fff;padding:4px 14px}
         .mpay-title{display:flex;align-items:center;gap:8px;margin:0;padding:11px 0 9px;font-size:13px;color:#101828;border-bottom:1px solid #f0f2f5}
         .mpay-title>i{color:#667085;font-size:12px;width:14px;text-align:center}
@@ -5659,14 +5619,7 @@
         .mpay-row-stack{display:grid;justify-content:stretch;gap:7px;padding:10px 0 12px}
         .mpay-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:850;color:#344054;margin:0}
         .mpay-control{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
-        .mpay-num{width:76px;height:32px;padding:0 8px;border:1px solid #d0d5dd;border-radius:8px;font:inherit;font-size:12.5px;font-weight:800;text-align:right;color:#101828;background:#fff}
-        .mpay-num[hidden],.mpay-unit[hidden]{display:none}
-        .mpay-unit{font-size:12px;font-weight:800;color:#667085;min-width:12px}
-        .mpay-control .li-switch{margin-left:6px}
-        .mpay-text{width:100%;min-height:58px;resize:vertical;font-size:12.5px}
         .mpay-tip{display:inline-grid;place-items:center;width:15px;height:15px;padding:0;border:1px solid #98a2b3;border-radius:50%;background:none;color:#667085;font:italic 10px Georgia,serif;cursor:help;flex:0 0 auto}
-        .mpay-save{display:flex;align-items:center;justify-content:flex-end;gap:10px}
-        .mpay-status{color:#667085;font-size:11.5px;font-weight:750}
         .mpay-processing .mpay-card{padding-bottom:10px}
         .mpay-processing .mp-card{border:0;border-radius:0;padding:4px 0 0;gap:0}
         .mpay-processing .mp-card>.mp-sandbox{margin-top:10px}
@@ -5682,84 +5635,11 @@
         .mpay-rail-label i{color:#667085;width:14px;text-align:center}
         @media(max-width:560px){.mpay-rails{grid-template-columns:1fr}}
       `);
-      // GP-117: the pane uses the card's whole width: defaults on the left, payment processing on the right (one column
-      // when narrow). Payment processing saves its own changes, so its clicks never run the defaults' autosave.
-      panePayments.innerHTML = `<div class="mpay-columns"><div data-payment-defaults></div><div data-merchant-processing data-settings-autosave="off"></div></div>`;
-      const defaultsPane = panePayments.querySelector('[data-payment-defaults]');
-      const processingPane = panePayments.querySelector('[data-merchant-processing]');
-      renderMerchantProcessing(processingPane).catch(() => null);
-      defaultsPane.innerHTML = `<div class="cs-section"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_fa3d0e73cdc3d0","Payment Settings") ?? "Payment Settings")}</h3><p class="cs-note"><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_946d367590c232"," Loading payment defaults...") ?? " Loading payment defaults...")}</p></div>`;
-      let settings = normalize({});
-      try {
-        const [paymentModule, proposalModule] = await Promise.all([
-          window.PlatformAPI?.branchModules?.get?.(orgId, branchId, 'payment_settings'),
-          window.PlatformAPI?.branchModules?.get?.(orgId, branchId, 'presentation_style')
-        ]);
-        const proposalTax = Number(proposalModule?.data?.proposal_defaults?.sales_tax_percent || 0);
-        settings = normalize(paymentModule?.data || {}, proposalTax);
-      } catch (error) {
-        defaultsPane.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || 'Could not load payment settings.')}</div>`;
-        return;
-      }
-      // GP-76: grouped rows, short labels, the explanations in (i) tips, inputs only as wide as their values.
-      const L = (key, text) => globalThis.PlatformLanguage?.text("settings", key, text) ?? text;
-      const H = (key, text) => escapeHtml(L(key, text));
-      const tip = (text) => `<button type="button" class="mpay-tip" aria-label="${escapeHtml(text)}" title="${escapeHtml(text)}" data-fm-tooltip="${escapeHtml(text)}">i</button>`;
-      const render = () => {
-        defaultsPane.innerHTML = `
-          <div class="mpay">
-            <section class="mpay-card" data-mpay-section="invoices">
-              <h3 class="mpay-title"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>${H("m_74b68c454b06a0", "Invoices")}${tip(L("m_d7eae667a6d43e", "Defaults for invoices made in this branch."))}</h3>
-              <div class="mpay-row">
-                <label class="mpay-label" for="paymentTaxEnabled">${H("m_265aee5b3f6c36", "Sales tax")}${tip(L("m_cbb20cf074e28e", "Adds sales tax to new invoices at this rate. Turn it off to hide every sales tax control in the invoice generator."))}</label>
-                <div class="mpay-control">
-                  <input class="mpay-num" id="paymentDefaultTaxPercent" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="${H("m_0b2aa0314e8f6d", "Default sales tax percentage")}" value="${escapeHtml(String(settings.default_sales_tax_percent))}" ${settings.sales_tax_enabled ? '' : 'hidden'}><span class="mpay-unit" data-mpay-tax-unit ${settings.sales_tax_enabled ? '' : 'hidden'}>%</span>
-                  <span class="li-switch"><input type="checkbox" id="paymentTaxEnabled" data-payment-tax-enabled ${settings.sales_tax_enabled ? 'checked' : ''}><span class="li-slider"></span></span>
-                </div>
-              </div>
-              <div class="mpay-row">
-                <label class="mpay-label" for="paymentDefaultDueDays">${H("m_462e38dd9a2f59", "Payment terms")}${tip(L("m_7169c83cebf961", "Days until an invoice is due. 0 means due on receipt. Used when an invoice is made without its own due date."))}</label>
-                <div class="mpay-control"><input class="mpay-num" id="paymentDefaultDueDays" type="number" min="0" max="365" step="1" inputmode="numeric" value="${escapeHtml(String(settings.default_due_days))}"><span class="mpay-unit">${H("m_d1521758bf5fc0", "days")}</span></div>
-              </div>
-            </section>
-            <section class="mpay-card" data-mpay-section="online">
-              <h3 class="mpay-title"><i class="fas fa-credit-card" aria-hidden="true"></i>${H("m_add6e8bebd334e", "Online payments")}</h3>
-              <div class="mpay-row mpay-row-stack">
-                <label class="mpay-label" for="paymentRefundPolicy">${H("m_a97cf7217333f7", "Refund policy")}${tip(L("m_ee876b83f1c7d3", "Shown next to the Pay button on every online payment. Leave it blank to tell customers refunds follow their agreement and how to reach you."))}</label>
-                <textarea class="cs-in mpay-text" id="paymentRefundPolicy" rows="2" maxlength="2000" placeholder="${H("m_3437b5871e1c8a", "Refunds follow the terms of your agreement with us. To ask for a refund, contact us.")}">${escapeHtml(settings.refund_policy || '')}</textarea>
-              </div>
-            </section>
-            <div class="mpay-save"><span class="mpay-status" data-payment-settings-status role="status"></span><button class="cs-btn primary" type="button" data-payment-settings-save><i class="fas fa-save"></i> ${H("m_1d4ec3a8fac57d", "Save payment settings")}</button></div>
-          </div>`;
-        const taxToggle = panePayments.querySelector('[data-payment-tax-enabled]');
-        taxToggle?.addEventListener('change', (event) => {
-          settings.sales_tax_enabled = !!event.currentTarget.checked;
-          panePayments.querySelector('#paymentDefaultTaxPercent').hidden = !settings.sales_tax_enabled;
-          panePayments.querySelector('[data-mpay-tax-unit]').hidden = !settings.sales_tax_enabled;
-        });
-        const saveButton = panePayments.querySelector('[data-payment-settings-save]');
-        const statusLine = panePayments.querySelector('[data-payment-settings-status]');
-        saveButton?.addEventListener('click', async () => {
-          const percent = Number(panePayments.querySelector('#paymentDefaultTaxPercent')?.value ?? settings.default_sales_tax_percent);
-          const dueDays = Number(panePayments.querySelector('#paymentDefaultDueDays')?.value ?? settings.default_due_days);
-          const refundPolicy = String(panePayments.querySelector('#paymentRefundPolicy')?.value ?? settings.refund_policy ?? '').trim();
-          settings = normalize({ ...settings, sales_tax_enabled: !!taxToggle?.checked, default_sales_tax_percent: percent, default_due_days: dueDays, refund_policy: refundPolicy });
-          // Saving never redraws the form, so typing carries on while autosave runs.
-          saveButton.disabled = true;
-          statusLine.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-          try {
-            const result = await window.PlatformAPI.branchModules.save(orgId, branchId, 'payment_settings', settings, { kind:'branch_payment_settings', source:'company_settings_payments' });
-            settings = normalize(result?.data || result?.module?.data || settings);
-            statusLine.textContent = (globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved");
-            showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_c39c47dd765ac2","Payment settings updated.") ?? "Payment settings updated."), true);
-          } catch (error) {
-            statusLine.textContent = error?.message || 'Could not save payment settings.';
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'Could not save payment settings.', false);
-          }
-          saveButton.disabled = false;
-        });
-      };
-      render();
+      // Taking payments online, with its account and its application, then everything else money has to set: the same
+      // screen as the gear in Financials (apps/finance/settings.js), which saves each change itself.
+      panePayments.innerHTML = `<div class="mpay-page" data-settings-autosave="off"><div data-merchant-processing></div><div data-finance-settings></div></div>`;
+      renderMerchantProcessing(panePayments.querySelector('[data-merchant-processing]')).catch(() => null);
+      window.FirstMateFinance?.mountView('settings', panePayments.querySelector('[data-finance-settings]'), { orgId:currentOrgId() }, { params:{ hide:['online'] } });
     }
     async function renderMerchantProcessing(container){
       if (!container) return;

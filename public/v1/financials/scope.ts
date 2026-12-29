@@ -12,10 +12,13 @@ export function seesProject(ctx: PlatformAuthContext, money: ProjectMoney, branc
   return !!project && (!branchId || project.branch_id === branchId) && canSeeBranches(branchScope(ctx), [project.branch_id]) && hasResourcePermission(ctx, "view_financials", project.access);
 }
 
+/** Whether this question is about the whole company, for someone who sees all of it. */
+export const seesCompany = (ctx: PlatformAuthContext, branchId = "") => !branchId && hasPermission(ctx, "view_financials") && !branchScope(ctx).restricted_view;
+
 /** Money on no project, without what belongs to a branch the person does not see. The same object for the same branches. */
 export function visibleLoose(ctx: PlatformAuthContext, loose: ProjectMoney, branchId = ""): ProjectMoney {
+  if (seesCompany(ctx, branchId)) return loose;
   const scope = branchScope(ctx), everywhere = hasPermission(ctx, "view_financials");
-  if (everywhere && !branchId && !scope.restricted_view) return loose;
   // Someone who sees money in one department or branch only sees none that is on no project.
   const allowed = !everywhere ? [] : (branchId ? [branchId] : scope.visible_branch_ids).filter((id) => canSeeBranches(scope, [id])).sort();
   return remember(loose, `branches:${allowed.join(",")}`, () => ({

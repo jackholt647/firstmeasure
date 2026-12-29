@@ -125,23 +125,24 @@ test("the unassigned-earnings check finds entries behind 5,000 older open ones",
 test("cash-flow pages hold every payroll line once, whichever worker answers", async () => {
   const { readCashFlow } = await import("../financials/reads.js");
   const auth = { orgId: org, userId: "owner", role: "owner", branchId: "default", permissions: { "*": true }, organization: {}, user: {} } as never;
-  const ask = (cursor?: string) => readCashFlow(auth, { from: "2026-11-01", through: "2026-11-30", today: "2026-11-15", limit: 12, ...(cursor ? { cursor } : {}) });
-  const first = await ask();
-  assert.equal(first.payroll_included, true);
-  assert.equal(first.transactions.items.length, 12);
-  assert.equal(first.transactions.count, UNASSIGNED + 2, "the unassigned earnings of the period as undated payroll, and the schedule's two pay dates gone by unpaid");
+  const period = { from: "2026-11-01", through: "2026-11-30", today: "2026-11-15" };
+  const ask = (cursor?: string) => readCashFlow(auth, { ...period, items: "undated", limit: 12, ...(cursor ? { cursor } : {}) });
+  const first = await ask() as any;
+  assert.equal(first.items.length, 12);
+  assert.equal(first.items_count, UNASSIGNED, "the unassigned earnings of the period have no pay date");
   const seen: string[] = [];
   let pages = 0;
-  for (let answer = first; ; answer = await ask(answer.transactions.next_cursor!)) {
+  for (let answer = first; ; answer = await ask(answer.next_cursor)) {
     pages += 1;
     assert.deepEqual(answer.totals, first.totals);
-    seen.push(...answer.transactions.items.map((item) => item.id));
-    if (!answer.transactions.has_more) break;
+    seen.push(...answer.items.map((item: any) => item.id));
+    if (!answer.next_cursor) break;
   }
-  assert.equal(pages, 3);
-  assert.equal(seen.length, UNASSIGNED + 2);
-  assert.equal(new Set(seen).size, UNASSIGNED + 2, "every line once");
-  assert.equal(first.totals.overdue_out_cents, OLD * 100 + RECENT_HOURLY * 100 + 15_000 + 100, "each open entry in one pay date, however old");
+  assert.equal(pages, Math.ceil(UNASSIGNED / 12));
+  assert.equal(new Set(seen).size, UNASSIGNED, "every line once");
+  const dated = await readCashFlow(auth, { ...period, items: "period" }) as any;
+  assert.deepEqual(dated.items.map((item: any) => [item.kind, item.late, item.date]), [["payroll", true, "2026-11-15"], ["payroll", true, "2026-11-15"]], "the schedule's two pay dates gone by unpaid are owed today");
+  assert.equal(first.totals.late_out_cents, OLD * 100 + RECENT_HOURLY * 100 + 15_000 + 100, "each open entry in one pay date, however old");
 });
 
 test("pay run lists read their items and entries in three queries", async () => {

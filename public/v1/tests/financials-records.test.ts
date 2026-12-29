@@ -146,6 +146,14 @@ test("the open totals of the lists, the figures of the company and the sum of it
   assert.equal(jobs.totals.cost_unknown, 1);
 });
 
+test("the profit on open jobs is what the list it opens adds up to", async () => {
+  for (const [who, branch_id] of [[money.owner, ""], [money.reader, ""], [money.owner, "default"], [money.owner, "nowhere"]] as const) {
+    const { figures } = await reads.readSummary(who, { today, branch_id }), { totals } = await reads.readJobs(who, { today, branch_id, state: "open" });
+    const said = figures as { open_jobs_profit_cents: number | null; open_jobs_without_costs: number };
+    assert.deepEqual([said.open_jobs_profit_cents, said.open_jobs_without_costs], [totals.profit_cents, totals.cost_unknown], branch_id);
+  }
+});
+
 test("the payments projects are asked about by other apps answer the same", async () => {
   const { projectMoneySummary } = await import("../payments/storage.js"), { dayIn } = await import("../financials/values.js");
   const on = dayIn(new Date().toISOString(), "America/New_York");

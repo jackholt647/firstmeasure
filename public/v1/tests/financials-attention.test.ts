@@ -57,6 +57,26 @@ test("a bill waits from a week before its day, and a failed payment while the cu
   assert.ok(!(await kinds("2026-08-20")).includes("payment:pay_failed"));
 });
 
+test("an invoice whose customer was just reminded leaves the list for three days and stays overdue", async () => {
+  const sent = (email: Record<string, unknown>) => storage.upsertDocument(org, "payment_invoices", { id: "inv_1004", data: { email_deliveries: [{ reminder: { id: "manual" }, attempted_at: "2026-07-04T15:00:00.000Z", sent: true }, email] } });
+  const late = async (day: string) => (await waiting({ today: day })).items.some((item) => item.record_id === "invoice:inv_1004");
+  await sent({ reminder: { id: "manual" }, attempted_at: "2026-07-14T15:00:00.000Z", sent: true });
+  assert.deepEqual([await late("2026-07-14"), await late("2026-07-16"), await late("2026-07-17")], [false, false, true]);
+  assert.ok((await reads.readRecords(money.owner, { today, states: ["overdue"] })).records.some((record) => record.id === "invoice:inv_1004"));
+  await sent({ reminder: { id: "manual" }, attempted_at: "2026-07-14T15:00:00.000Z", sent: false });
+  assert.equal(await late(today), true, "a reminder that did not go out");
+  await sent({ attempted_at: "2026-07-14T15:00:00.000Z", sent: true });
+  assert.equal(await late(today), true, "the invoice itself, sent again");
+  await sent({});
+});
+
+test("a dispute that was answered waits on the bank, not on us", async () => {
+  const listed = async () => (await waiting()).items.filter((item) => item.kind === "dispute").map((item) => item.record_id), answer = (response: Record<string, unknown>) => storage.upsertDocument(org, "payment_disputes", { id: "dispute_needs", data: { response } });
+  assert.deepEqual(await listed(), ["dispute:dispute_needs"]);
+  await answer({ status: "submitted" });
+  try { assert.deepEqual(await listed(), []); } finally { await answer({ status: "" }); }
+});
+
 test("nothing waits in an organization with no money", async () => {
   await storage.createOrganization({ id: "org_fin_empty", name: "New Roofing" } as never);
   const { total, items, counts } = await reads.readAttentionList({ ...money.reader, orgId: "org_fin_empty" } as never, { today });
