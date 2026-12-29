@@ -1668,7 +1668,7 @@
     "kit_unknown": "Unknown",
     "kit_ask_admin": "Ask someone who manages company settings to set this up.",
     "kit_replied_stop": {
-      "message": "Replied STOP on {date}. Texts are blocked.",
+      "message": "Replied STOP {date}. Texts are blocked.",
       "format": "icu"
     },
     "kit_do_not_text": "On the do-not-text list",
