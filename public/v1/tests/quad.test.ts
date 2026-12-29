@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { chromium } from "playwright-core";
-import { quadImage, quadPage, renderQuad } from "../firstmeasure/quad.js";
+import { quadImage, quadPage, renderPlaces, renderQuad } from "../firstmeasure/quad.js";
 import { resolveBrowserExecutablePath } from "../firstmeasure/pdf_runtime.js";
 
 test("quad rejects unknown or repeated selectors before reading storage", async () => {
@@ -53,6 +53,14 @@ test("quad renders the four camera positions and serves a matching individual im
   // JPEG chroma interpolation differs at the edge of a quadrant.
   const delta = north.reduce((sum, value, i) => sum + Math.abs(value - crop[i]!), 0);
   assert.ok(delta / crop.length < 0.1);
+  // Aimed at a place of its own: the red square 10 m east is then in the middle, and seen from the property's middle it lies to the right.
+  const places = await renderPlaces(manifest, async () => fixture(), [10, 0].map(m => ({ lat: 0, lon: m / 111320 })));
+  for (const [k, x] of [[0, 640], [1, 840]] as const) {
+    assert.deepEqual(Object.keys(places[k]!).sort(), ["east","north","south","west"]);
+    const { data, info } = await sharp(places[k]!.south!).removeAlpha().raw().toBuffer({ resolveWithObject: true }); let sum = 0, n = 0;
+    for (let y = 300; y < 660; y++) for (let u = 200; u < 1100; u++) { const i = (y * info.width + u) * 3; if (data[i]! > 200 && data[i + 1]! < 60) { sum += u; n++; } }
+    assert.ok(n > 500 && Math.abs(sum / n - x) < 4, `red square at ${sum / n}, expected ${x}`);
+  }
   const browser = await chromium.launch({executablePath});
   try {
     const page = await browser.newPage();

@@ -178,10 +178,24 @@ Tried on 4 properties with 2 to 5 pins, one attempt of each way, Opus 5.6 at low
 
 Apart is the usual way because each building is squared up by itself: in one drawing a building that stands at an angle to the house was drawn straight.
 
-**Footage.** The customer's numbers on videos can be wrong (Owasso has two the wrong way round), so with several buildings Sonnet looks once at three stills of each video next to
-the pinned buildings (about $0.02, kept with the starting data until the software changes). A video then goes only with the building it shows; an unclear one goes with all.
+**Pictures of its own.** The property's height map has to hold every pin, so it can be coarse (Owasso: 0.5 m per pixel), and its photos and quad view are centred on the property.
+The part `near` of the starting data (`closer.mjs.php`) therefore gives each group of close buildings, grouped as above, its own middle:
 
-**On the attempt.** `buildings: { pins, list: [{ n, pins, found, drawn, facets, area_sf, covered }], other_sf, outside, footage }`. Drawn means a quarter of its measured outline is covered. The
+- *Heights*, only when the property's own are coarser than 0.15 m: first the close-ups stored with the order (`structure-N-*.tif`, status "ready", and only when they show the whole building),
+  else `closeUp` (about $0.08, once per property). They are laid on the property's ground by the coordinates in the files. The building is drawn on that finer grid and the roof is put back
+  on the property's (`comeCloser`). Without any, the coarse map stays in use and the page says so.
+- *Google's photo* around that building, when the property's does not reach it or is coarser than 0.08 m per pixel (about $0.002 by itself).
+- *A quad view* aimed at that building (`quadsAt` in `quad.ts`), from the property's one 3D capture. A place that the capture does not reach gets none.
+
+An exterior stands on the property's own grid, so it gets the photos and the quad view, but its ground is still graded on the property's height map. "All in one drawing", Fix and Ask use the
+pictures of the whole property. Listing photos go along with every question of every building. A pin outside the property's height map is still not drawn, and is reported.
+
+**Which structures.** With several buildings Sonnet at low effort looks once (`lookAtStructures`) at the marked picture from above, each building closer, two sides of its quad view, three stills of each
+video, and the listing photos. It says what each building is, whether two pins are one building, which building each video and listing photo shows (the customer's numbers can be wrong: Owasso has two
+the wrong way round), and which roofed buildings have no pin. The pins alone decide what is drawn: two pins it calls one building share a drawing when they stand within 6 m, further apart that is only
+reported, and buildings without a pin are only reported. A video goes only with the building it shows; an unclear one goes with all. Kept with the starting data until the software changes.
+
+**On the attempt.** `buildings: { pins, list: [{ n, pins, found, drawn, facets, area_sf, covered, what, pictures }], other_sf, outside, footage, same, listing, others }`. `pictures` says what that building really got: metres per pixel of heights and photo, where the heights came from and their date, and whether it had a quad view of its own. Drawn means a quarter of its measured outline is covered. The
 card shows it, and "Roof covered" counts only buildings the map has.
 
 **Exteriors.** `wallParts` finds the buildings on the input roof and their pins. With several, a wall's name starts with the building's number (`2B3`), the ground is graded for each building as if it
