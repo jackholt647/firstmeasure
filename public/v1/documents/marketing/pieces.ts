@@ -240,6 +240,9 @@ export async function pieceDetail(ctx: PlatformAuthContext, itemId: string) {
   const [{ theme, theme_vars }, design] = await Promise.all([marketingTheme(ctx.orgId, data.branding), pinnedDesign(ctx.orgId, piece)]);
   // What can still be chosen: the options and looks of the version it was made from.
   const declared = list(design.pages).length ? declarationOf(design) : { ...declarationOf(definition), variants: [] };
+  // Words typed over on the page are no longer filled in from here: a box that would change nothing is not offered.
+  const asked = JSON.stringify([definition.pages, definition.page_master]), filled = (key: string) => new RegExp(`\\bparams\\.${key.replace(/\W/g, "\\$&")}\\b`).test(asked);
+  declared.options = declared.options.filter((option) => option.kind !== "words" || filled(option.key));
   return { item, piece: { ...piece, variant: piece.variant || declared.variants[0]?.id || "" }, size: sizeLabel(definition), declaration: declared, edited: !!declared.variants.length && JSON.stringify(applyVariant(design, piece.variant)) !== JSON.stringify(definition), data: { org: data.org, params: data.params }, theme, theme_vars, photos: photoFields(ctx.orgId, definition, subjects[0]!), available: project ? projectPhotos(ctx.orgId, project) : [], job: project ? jobOf(ctx.orgId, { ...project, id: piece.project_id! }) : null, people: subjects.length, permission_needed: open, confirm: PERMISSION_WORDS };
 }
 export const photoFields = (orgId: string, definition: JsonObject, subject: Subject) => { const values = subjectParams(orgId, definition, subject); return photoSlots(definition).map(({ key, label, role }) => ({ key, label, role, photo: obj(values[key]) })); };

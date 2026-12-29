@@ -4352,7 +4352,7 @@
           <div class="fmdw-field">
             <span class="fmdw-field-label">${String(esc(label))}</span>
             <div class="fmdw-gen-doc done">
-              <i class="fas fa-file-circle-check"></i>
+              <i class="fas fa-clipboard-check"></i>
               <span class="fmdw-gen-doc-copy"><strong>${String(esc(firstText(current.title, label)))}</strong><small>${((v2) => globalThis.PlatformLanguage?.htmlText("doc-workflow","m_7cda0ae68e2436",`Generated ${v2}`,{v2}) ?? `Generated ${v2}`)(esc(cleanText(current.generated_at).slice(0, 10)))}</small></span>
               ${String(canOpen ? `<button type="button" class="fmdw-gen-doc-open" data-fmdw-gen-open>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_c25cc66b28cc9d","Open") ?? "Open")}</button>` : '')}
             </div>
@@ -4365,7 +4365,7 @@
           <div class="fmdw-field">
             <span class="fmdw-field-label">${String(esc(label))}</span>
             <div class="fmdw-gen-doc pending">
-              <i class="fas fa-file-circle-plus"></i>
+              <i class="fas fa-file-medical"></i>
               <span class="fmdw-gen-doc-copy"><strong>${String(esc(firstText(config.title, label)))}</strong><small>${(globalThis.PlatformLanguage?.htmlText("doc-workflow","m_3aae9c62ecf927","Created automatically when this step is completed.") ?? "Created automatically when this step is completed.")}</small></span>
             </div>
           </div>`;

@@ -199,7 +199,7 @@
 
   const TYPE_ICONS = {
     proposal: 'fa-file-signature', invoice: 'fa-file-invoice-dollar', change_order: 'fa-file-contract',
-    contract: 'fa-file-pen', work_order: 'fa-clipboard-list', receipt: 'fa-receipt', generic: 'fa-file-lines'
+    contract: 'fa-file-signature', work_order: 'fa-clipboard-list', receipt: 'fa-receipt', generic: 'fa-file-lines'
   };
 
   // Folder item kinds (Marketing + custom folder tabs).
@@ -1090,7 +1090,9 @@
       const formsOn = formsSectionOn();
       const canForms = formsOn === true || (formsOn === null && state.tab === 'forms');
       if ((state.tab === 'websites' && !canWebsites && !canPortal) || (state.tab === 'forms' && !canForms)) state.tab = 'templates';
-      const folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
+      let folders = arrayValue(state.folders).filter((folder) => folder.system === true || canCreateFolders());
+      // Marketing is always one of them: its tab stands there from the start, not a moment later than the others.
+      if (!folders.length) folders = [{ id:MARKETING_FOLDER_ID, label:globalThis.PlatformLanguage?.text('documents', 'studio_tab_marketing', 'Marketing') ?? 'Marketing', icon:'fa-bullhorn', system:true }];
       // The shared app header (AppChrome.header, as My Projects, Feed, Feedback and Financials): the icon and title top
       // left, the studio's sections as the shared tab strip beside it (full width under the title on a phone), and the
       // tools on the right. A custom folder's Rename/Delete is a tool while that folder is open.
@@ -1178,11 +1180,11 @@
         return;
       }
       if (state.loadError?.missing || !api()) {
-        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-plug-circle-xmark"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ba70ff7085cae0","Documents service unavailable") ?? "Documents service unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_4643897f23dcba","The documents API client is not loaded for this session.") ?? "The documents API client is not loaded for this session.")}</span></div>`;
+        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-plug"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ba70ff7085cae0","Documents service unavailable") ?? "Documents service unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_4643897f23dcba","The documents API client is not loaded for this session.") ?? "The documents API client is not loaded for this session.")}</span></div>`;
         return;
       }
       if (state.loadError) {
-        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-cloud-bolt"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_e7ab9059cb9989","Couldn’t load the studio") ?? "Couldn’t load the studio")}</strong><span>${String(esc(errorMessage(state.loadError, '')))}</span><button type="button" class="fmdx-btn" data-retry><i class="fas fa-rotate-right"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_cbfbb44ff35f0f"," Try again") ?? " Try again")}</button></div>`;
+        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_e7ab9059cb9989","Couldn’t load the studio") ?? "Couldn’t load the studio")}</strong><span>${String(esc(errorMessage(state.loadError, '')))}</span><button type="button" class="fmdx-btn" data-retry><i class="fas fa-rotate-right"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_cbfbb44ff35f0f"," Try again") ?? " Try again")}</button></div>`;
         body.querySelector('[data-retry]')?.addEventListener('click', () => loadLists());
         return;
       }
@@ -1237,7 +1239,7 @@
 
     function renderTemplateList(body){
       if (!arrayValue(state.templates).some(listed) && !filterOf('template').archived) {
-        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-file-circle-plus"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_01b6cbbf151638","No templates yet") ?? "No templates yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_620050b9f2a4e1","Create your first document template — proposals, contracts, invoices — and every project can issue from it.") ?? "Create your first document template — proposals, contracts, invoices — and every project can issue from it.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>`;
+        body.innerHTML = `<div class="fmdx-state"><i class="fas fa-file-medical"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_01b6cbbf151638","No templates yet") ?? "No templates yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_620050b9f2a4e1","Create your first document template — proposals, contracts, invoices — and every project can issue from it.") ?? "Create your first document template — proposals, contracts, invoices — and every project can issue from it.")}</span><button type="button" class="fmdx-btn primary" data-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</button></div>`;
         body.querySelector('[data-empty-new]')?.addEventListener('click', () => void openMaker('templates'));
         return;
       }
@@ -2365,7 +2367,7 @@
     async function editFolderItemTags(){
       try {
         const { openTagManager } = await import(documentModuleUrl('./tag-manager.js')), store = state.folderEditor?.store, item = state.folderItem;
-        await openTagManager(orgId(), { tags:arrayValue(item.tags), save:async (tags) => {
+        openTagManager(orgId(), { tags:arrayValue(item.tags), save:async (tags) => {
           await store?.flush();
           await api().folders.items.patch(orgId(), item.folder_id, item.id, { tags, expected_revision:state.folderItem?.revision });
           await store?.refresh();
@@ -2430,7 +2432,7 @@
         ? state.catalog.types
         : Object.keys(TYPE_ICONS).filter((k) => k !== 'receipt').map((id) => ({ id, label: typeLabel(id), icon: TYPE_ICONS[id] }));
       let selectedType = '';
-      const modal = openModal(`<h2><i class="fas fa-file-circle-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</h2><div data-nt-body></div>`);
+      const modal = openModal(`<h2><i class="fas fa-file-medical"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_fc61a22aa7a62e"," New template") ?? " New template")}</h2><div data-nt-body></div>`);
       const body = modal.el.querySelector('[data-nt-body]');
       function renderBody(){
         body.innerHTML = `

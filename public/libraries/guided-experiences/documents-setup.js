@@ -644,7 +644,7 @@ export function mount(el, ctx){
       [/underlay|felt|tiger paw|feltbuster|synthetic/, 'fa-scroll'], [/starter/, 'fa-grip-lines'], [/ridge vent|intake|vent/, 'fa-wind'],
       [/ridge|hip/, 'fa-mountain'], [/drip/, 'fa-droplet'], [/valley/, 'fa-angles-down'], [/chimney/, 'fa-house-chimney'],
       [/skylight/, 'fa-sun'], [/pipe|boot|jack/, 'fa-circle-dot'], [/downspout/, 'fa-arrow-down-long'], [/gutter/, 'fa-water'],
-      [/steep|pitch|slope charge/, 'fa-arrow-trend-up'], [/warrant/, 'fa-shield-halved'], [/flash|step|head ?wall|side ?wall|termination|transition/, 'fa-shapes'],
+      [/steep|pitch|slope charge/, 'fa-arrow-trend-up'], [/warrant/, 'fa-shield-alt'], [/flash|step|head ?wall|side ?wall|termination|transition/, 'fa-shapes'],
       [/deck|plywood|osb|sheathing/, 'fa-border-all'], [/permit/, 'fa-file-signature'], [/labor|labour|install/, 'fa-helmet-safety'],
       [/shingle|timberline|duration|vista|sequoia|shake|three.tab|architectural|laminated/, 'fa-layer-group'], [/tpo|membrane|torch|epdm|pvc|flat/, 'fa-square'], [/drain/, 'fa-filter']
     ];

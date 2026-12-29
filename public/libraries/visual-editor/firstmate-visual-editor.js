@@ -958,10 +958,11 @@
   gap: 8px;
   min-width: 0;
   padding: 3px;
-  align-items: start;
+  align-items: stretch;
 }
 .fmwe-ch-widgetgrid .fmwe-ch-el {
   height: auto;
+  min-height: min-content;
   aspect-ratio: 1 / 1;
   flex-direction: column;
   gap: 5px;
@@ -997,6 +998,7 @@
 }
 .fmwe-ch-widget-name {
   display: -webkit-box;
+  flex: none;
   max-width: 100%;
   overflow: hidden;
   color: currentColor;
@@ -1330,9 +1332,8 @@
   gap: 8px;
   padding: 10px 8px;
   border-radius: 16px;
-  border: 1px solid rgba(15, 23, 42, .08);
-  background: rgba(255, 255, 255, .92);
-  backdrop-filter: blur(14px);
+  border: 1px solid var(--fm-border,#e4e7ec);
+  background: var(--fm-surface,#fff);
   box-shadow: 0 18px 34px rgba(15, 23, 42, .12);
 }
 .fmwe-mkdock-btn {
@@ -1340,7 +1341,7 @@
   height: 42px;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb,var(--fm-app-text,#111827) 8%,transparent);
-  background: rgba(255, 255, 255, .94);
+  background: var(--fm-surface,#fff);
   color: var(--fm-text-2,#475467);
   display: flex;
   align-items: center;
@@ -1367,8 +1368,7 @@
   padding: 12px;
   border-radius: 16px;
   border: 1px solid color-mix(in srgb,var(--fm-app-text,#111827) 8%,transparent);
-  background: rgba(255, 255, 255, .97);
-  backdrop-filter: blur(14px);
+  background: var(--fm-surface,#fff);
   box-shadow: 0 18px 34px rgba(15, 23, 42, .12);
   display: none;
 }
@@ -2058,6 +2058,8 @@
 .fmve-palette-right .fmde-shell-open .fmwe-ch-panel.hidden { margin-left: 0; margin-right: calc(-1 * var(--fmde-open-gap, 12px)); }
 .fmve-palette-right .fmde-shell-open.fmde-open-mid .fmwe-ch-panel:not(.hidden) { left: auto; right: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); }
 .fmve-palette-right .fmde-shell-open.fmde-open-mid .fmde-inspector { right: calc(var(--fmwe-open-rail, 86px) + var(--fmde-open-gap, 12px)); }
+.fmve-palette-right .fmde-shell-open.fmde-open-small .fmde-inspector { left: 0; width: auto; }
+.fmve-palette-right .fmde-shell-open.fmde-open-mid.fmde-mode-doc .fmde-inspector { right: 0; }
 .fmwe-ch-hstrip { position: relative; z-index: 29; flex: none; display: flex; justify-content: center; min-width: 0; }
 .fmve-chrome .fmde-body .fmwe-ch-hstrip > .fmwe-ch-rail { flex: 0 1 auto; flex-direction: row; align-items: center; max-width: 100%; padding: 4px 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-right: 0; }
 .fmve-chrome .fmde-root:not(.fmde-shell-open) .fmwe-ch-hstrip > .fmwe-ch-rail { flex: 1 1 auto; justify-content: center; border-bottom: 1px solid var(--fm-border,#e4e7ec); }
@@ -2909,8 +2911,10 @@
         'doc.measurement_report': 'fa-ruler-combined',
         'doc.money_metrics': 'fa-coins',
         'doc.expense_breakdown': 'fa-chart-pie',
-        'doc.payment_history': 'fa-money-bill-transfer'
+        'doc.payment_history': 'fa-money-check-dollar'
       };
+      // What this editor lets a document hold (a printed piece takes no payments): only that is offered.
+      const mayInsert = objectValue(objectValue(opts.editPolicy).features).widget_insert;
       const documentWidgets = documentWidgetDefs
         .map(objectValue)
         // A single photo or video is media, not a widget. Keep the registry
@@ -2918,7 +2922,7 @@
         // Widgets palettes (including the registry fallback used offline).
         .filter((def) => {
           const id = cleanText(def.id);
-          return id.startsWith('doc.') && id !== 'doc.photo' && id !== 'doc.video';
+          return id.startsWith('doc.') && id !== 'doc.photo' && id !== 'doc.video' && mayInsert !== false && (!Array.isArray(mayInsert) || mayInsert.includes(id));
         })
         .map((def) => {
           let registered = {};
@@ -4921,7 +4925,7 @@
         <div class="fmwe-page-menu-sep"></div>
         ${String(pageMenuRow('copy', 'fa-copy', 'Copy', 'Ctrl+C', !canCopy))}
         ${String(pageMenuRow('paste', 'fa-clipboard', 'Paste', 'Ctrl+V', !canPaste || !pageClipboard))}
-        ${String(pageMenuRow('add', collectionIsSections ? 'fa-square-plus' : 'fa-file-circle-plus', `Add ${collectionNoun.toLowerCase()}`, 'Ctrl+Enter', !canAdd))}
+        ${String(pageMenuRow('add', collectionIsSections ? 'fa-square-plus' : 'fa-file-medical', `Add ${collectionNoun.toLowerCase()}`, 'Ctrl+Enter', !canAdd))}
         ${String(pageMenuRow('duplicate', 'fa-clone', `Duplicate ${collectionNoun.toLowerCase()}`, 'Ctrl+D', !canDuplicate))}
         ${String(pageMenuRow('remove-styling', 'fa-eraser', 'Remove styling', '', !canRemoveStyling))}
         ${String(pageMenuRow('delete', 'fa-trash-can', `Delete ${collectionNoun.toLowerCase()}`, 'Delete', !canRemove, true))}
@@ -5552,7 +5556,7 @@
       deviceLayout.innerHTML = `
         <aside class="fmwe-device-tools" data-device-tools aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_5fa7f02ba31afe","Mobile preview controls") ?? "Mobile preview controls")}">
           <button type="button" class="fmwe-device-tool" data-device-rotate title="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_ed5e3d916ea4a5","Rotate device") ?? "Rotate device")}"><i class="fas fa-rotate"></i><span>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_fc42f4452e070c","Rotate") ?? "Rotate")}</span></button>
-          <label class="fmwe-device-pick"><i class="fas fa-mobile-screen" aria-hidden="true"></i><select class="fmwe-device-preset" data-device-preset aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8a12668467f09a","Preview device") ?? "Preview device")}">
+          <label class="fmwe-device-pick"><i class="fas fa-mobile-screen-button" aria-hidden="true"></i><select class="fmwe-device-preset" data-device-preset aria-label="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8a12668467f09a","Preview device") ?? "Preview device")}">
             ${String(devicePresetsFor(preview.device || 'mobile').map((item) => `<option value="${item.id}">${esc(item.label)}</option>`).join(''))}
             <option value="custom">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_aa8339bdd1228b","Custom size") ?? "Custom size")}</option>
           </select></label>

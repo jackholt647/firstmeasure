@@ -1181,6 +1181,7 @@
     const photos = arrayValue(p.photos || p.data?.photos || p.media);
     return photos
       .map((photo) => objectValue(photo))
+      .filter((photo) => !photo.is_top_down_thumbnail && firstText(photo.designator, photo.id) !== 'top_down_thumbnail')
       .map((photo) => ({ media_id: firstText(photo.media_id, photo.id), label: firstText(photo.label, photo.file_name, '') }))
       .filter((photo) => photo.media_id);
   }
@@ -1572,9 +1573,9 @@
       if (state.loading && !state.loaded) {
         listEl.innerHTML = `<div class="fmdx-state"><div class="fmdx-spinner"></div><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_34768a8382fa48","Loading documents") ?? "Loading documents")}</strong></div>`;
       } else if (state.loadError?.missing || !api()) {
-        listEl.innerHTML = `<div class="fmdx-state"><i class="fas fa-plug-circle-xmark"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ba70ff7085cae0","Documents service unavailable") ?? "Documents service unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_4643897f23dcba","The documents API client is not loaded for this session.") ?? "The documents API client is not loaded for this session.")}</span></div>`;
+        listEl.innerHTML = `<div class="fmdx-state"><i class="fas fa-plug"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_ba70ff7085cae0","Documents service unavailable") ?? "Documents service unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_4643897f23dcba","The documents API client is not loaded for this session.") ?? "The documents API client is not loaded for this session.")}</span></div>`;
       } else if (state.loadError) {
-        listEl.innerHTML = `<div class="fmdx-state"><i class="fas fa-cloud-bolt"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_3c874fe4c55ac0","Couldn’t load documents") ?? "Couldn’t load documents")}</strong><span>${String(esc(errorMessage(state.loadError, '')))}</span><button type="button" class="fmdx-btn" data-fmdx-retry><i class="fas fa-rotate-right"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_cbfbb44ff35f0f"," Try again") ?? " Try again")}</button></div>`;
+        listEl.innerHTML = `<div class="fmdx-state"><i class="fas fa-triangle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_3c874fe4c55ac0","Couldn’t load documents") ?? "Couldn’t load documents")}</strong><span>${String(esc(errorMessage(state.loadError, '')))}</span><button type="button" class="fmdx-btn" data-fmdx-retry><i class="fas fa-rotate-right"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_cbfbb44ff35f0f"," Try again") ?? " Try again")}</button></div>`;
         listEl.querySelector('[data-fmdx-retry]')?.addEventListener('click', () => loadDocs());
       } else if (!docs.length) {
         listEl.innerHTML = `<div class="fmdx-state"><i class="fas fa-file-medical"></i><strong>${(globalThis.PlatformLanguage?.htmlText("documents","m_23a05531a1d864","No documents yet") ?? "No documents yet")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("documents","m_85443b85cda373","Create a document from an approved template.") ?? "Create a document from an approved template.")}</span><button type="button" class="fmdx-btn primary" data-fmdx-empty-new><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("documents","m_7754e23bbfc088"," New document") ?? " New document")}</button></div>`;
@@ -1642,7 +1643,7 @@
         row.querySelector('[data-doc-preview]')?.addEventListener('click', () => openPreview(doc));
         row.querySelector('[data-doc-send]')?.addEventListener('click', () => openSendModal(doc));
         row.querySelector('[data-doc-pdf]')?.addEventListener('click', (event) => downloadPdf(doc, event.currentTarget));
-        row.querySelector('[data-doc-tags]')?.addEventListener('click', async () => { try { const { openTagManager } = await import(new URL('./tag-manager.js', SCRIPT_URL).href); await openTagManager(orgId(), { tags:arrayValue(doc.tags), save:async tags => { await api().documents.patch(orgId(),doc.id,{tags,expected_revision:doc.revision}); await loadDocs({silent:true}); } }); } catch(error) { showToast('Document tags',errorMessage(error),false); } });
+        row.querySelector('[data-doc-tags]')?.addEventListener('click', async () => { try { const { openTagManager } = await import(new URL('./tag-manager.js', SCRIPT_URL).href); let revision = doc.revision; openTagManager(orgId(), { tags:arrayValue(doc.tags), save:async tags => { const saved = await api().documents.patch(orgId(),doc.id,{tags,expected_revision:revision}); revision = saved?.document?.revision ?? revision; await loadDocs({silent:true}); } }); } catch(error) { showToast('Document tags',errorMessage(error),false); } });
         row.querySelector('[data-doc-duplicate]')?.addEventListener('click', (event) => duplicateDoc(doc, event.currentTarget));
         row.querySelector('[data-doc-archive]')?.addEventListener('click', () => archiveDoc(doc));
       });
@@ -4400,7 +4401,7 @@
         headStore.emit();
         mountReadOnlyCanvas(canvas);
       } catch (error) {
-        if (shown()) canvas.innerHTML = `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-cloud-bolt"></i><strong>${esc(dw('m_804ccab73a4f98', 'Couldn’t open this document'))}</strong><span>${esc(errorMessage(error, 'The document could not be loaded.'))}</span></div>`;
+        if (shown()) canvas.innerHTML = `<div class="fmdx-state" style="margin:64px auto"><i class="fas fa-triangle-exclamation"></i><strong>${esc(dw('m_804ccab73a4f98', 'Couldn’t open this document'))}</strong><span>${esc(errorMessage(error, 'The document could not be loaded.'))}</span></div>`;
       }
     }
 
@@ -4941,12 +4942,12 @@
     // version, and restore as a new revision. Sent and signed versions view as
     // their frozen snapshot.
     const HISTORY_CUTS = {
-      created: ['fa-file-circle-plus', (globalThis.PlatformLanguage?.text("documents","m_dc002b01a36e6f","Created") ?? "Created")],
+      created: ['fa-file-medical', (globalThis.PlatformLanguage?.text("documents","m_dc002b01a36e6f","Created") ?? "Created")],
       baseline: ['fa-flag', (globalThis.PlatformLanguage?.text("documents","m_e6b6d3d1964041","History starts here") ?? "History starts here")],
       edit: ['fa-pen', (globalThis.PlatformLanguage?.text("documents","m_0137fa44ab2c7b","Edited") ?? "Edited")],
       named: ['fa-bookmark', (globalThis.PlatformLanguage?.text("documents","m_c8ea6794e4d453","Named version") ?? "Named version")],
       restore: ['fa-rotate-left', (globalThis.PlatformLanguage?.text("documents","m_7a6d09ae711ddb","Restored an earlier version") ?? "Restored an earlier version")],
-      present: ['fa-display', (globalThis.PlatformLanguage?.text("documents","m_903fdc2cf28a25","Presented") ?? "Presented")],
+      present: ['fa-desktop', (globalThis.PlatformLanguage?.text("documents","m_903fdc2cf28a25","Presented") ?? "Presented")],
       present_choices: ['fa-list-check', (globalThis.PlatformLanguage?.text("documents","m_690eceaadb30dd","Presentation choices applied") ?? "Presentation choices applied")],
       snapshot: ['fa-camera', (globalThis.PlatformLanguage?.text("documents","m_71455a79e35b80","Snapshot taken") ?? "Snapshot taken")],
       pdf: ['fa-file-pdf', (globalThis.PlatformLanguage?.text("documents","m_c7b3d1f3ea66cb","PDF prepared") ?? "PDF prepared")],
@@ -5937,7 +5938,7 @@
         try {
           resolved = objectValue(await api().documents.resolve(orgId(), doc.id));
         } catch (error) {
-          overlay.innerHTML = `<div class="fmdx-state" style="min-width:320px;margin:auto"><i class="fas fa-cloud-bolt"></i><strong style="color:#e7ecf5">${(globalThis.PlatformLanguage?.htmlText("documents","m_fc865c9558abcb","Preview unavailable") ?? "Preview unavailable")}</strong><span style="color:#9aa6bd">${String(esc(errorMessage(error, '')))}</span><button type="button" class="fmdx-btn" data-preview-close><i class="fas fa-xmark"></i> Close</button></div>`;
+          overlay.innerHTML = `<div class="fmdx-state" style="min-width:320px;margin:auto"><i class="fas fa-triangle-exclamation"></i><strong style="color:#e7ecf5">${(globalThis.PlatformLanguage?.htmlText("documents","m_fc865c9558abcb","Preview unavailable") ?? "Preview unavailable")}</strong><span style="color:#9aa6bd">${String(esc(errorMessage(error, '')))}</span><button type="button" class="fmdx-btn" data-preview-close><i class="fas fa-xmark"></i> Close</button></div>`;
           overlay.querySelector('[data-preview-close]').addEventListener('click', close);
           return;
         }

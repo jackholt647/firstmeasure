@@ -1557,7 +1557,7 @@
     ".fmde-menubar{display:none;align-items:center;gap:1px;flex:0 0 34px;padding:2px 8px;background:var(--fmde-panel);border-bottom:1px solid var(--fmde-border-soft);z-index:32;overflow:hidden}\n" +
     ".fmde-mode-doc .fmde-menubar{display:flex}.fmde-menu-search-btn,.fmde-menubar-btn{height:28px;border:0;border-radius:6px;background:transparent;color:var(--fmde-text);font:inherit;cursor:pointer;white-space:nowrap}.fmde-menubar-btn{padding:0 9px;font-weight:550}.fmde-menubar-btn:hover,.fmde-menubar-btn.active{background:color-mix(in srgb,var(--fm-app-text,#111827) 7%,transparent)}\n" +
     ".fmde-menu-search-btn{display:flex;align-items:center;gap:7px;width:106px;padding:0 10px;margin-right:4px;background:color-mix(in srgb,var(--fm-app-text,#111827) 4.5%,transparent);color:var(--fmde-muted);text-align:left}.fmde-menu-search-btn svg{width:15px;height:15px}\n" +
-    ".fmde-menu-item{min-height:34px}.fmde-menu-shortcut{margin-left:28px;color:var(--fm-text-3,#667085);font-weight:600;white-space:nowrap}.fmde-menu-arrow{margin-left:12px;color:var(--fm-text-3,#667085)}.fmde-menu-heading{padding:7px 10px 4px;color:var(--fm-text-3,#6b7280);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}\n" +
+    ".fmde-menu-item{min-height:34px}.fmde-menu-ic{flex:none;min-width:16px;justify-content:center}.fmde-menu-shortcut{margin-left:28px;color:var(--fm-text-3,#667085);font-weight:600;white-space:nowrap}.fmde-menu-arrow{margin-left:12px;color:var(--fm-text-3,#667085)}.fmde-menu-heading{padding:7px 10px 4px;color:var(--fm-text-3,#6b7280);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}\n" +
     ".fmde-object-layout{position:absolute;right:calc(-1px * var(--fmde-px,1));top:calc(-34px * var(--fmde-px,1));display:flex;gap:calc(2px * var(--fmde-px,1));padding:calc(3px * var(--fmde-px,1));border:calc(1px * var(--fmde-px,1)) solid var(--fm-border-strong,#d7dce3);border-radius:calc(7px * var(--fmde-px,1));background:var(--fm-surface,#fff);box-shadow:0 calc(4px * var(--fmde-px,1)) calc(14px * var(--fmde-px,1)) rgba(15,23,42,.16);pointer-events:auto;transform:none}.fmde-object-layout button{width:calc(25px * var(--fmde-px,1));height:calc(24px * var(--fmde-px,1));padding:0;border:0;border-radius:calc(5px * var(--fmde-px,1));background:transparent;color:var(--fm-text-3,#667085);font-size:calc(12px * var(--fmde-px,1));cursor:pointer}.fmde-object-layout button:hover,.fmde-object-layout button.active{background:var(--fmde-accent-soft);color:var(--fmde-accent)}\n" +
     ".fmde-mode-doc .fmdoc-page-content,.fmde-mode-doc [data-chain],.fmde-mode-doc .fmdoc-text:has(>.fmdoc-widget,>.fmdoc-block>.fmdoc-widget){overflow:visible!important}\n" +
     ".fmde-mode-doc [data-fmde-doc-placeholder]{cursor:text;outline:1px dashed rgba(95,99,104,.16);outline-offset:2px}.fmde-mode-doc [data-fmde-doc-placeholder]:hover{outline-color:rgba(26,115,232,.42);background:rgba(26,115,232,.018)}.fmde-doc-add-page{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;padding:0;border:1px solid var(--fm-border-strong,#cfd5dd);border-radius:50%;background:var(--fm-surface,#fff);color:var(--fm-text-3,#5f6368);box-shadow:0 2px 7px rgba(15,23,42,.12);cursor:pointer}.fmde-doc-add-page:hover,.fmde-doc-add-page:focus-visible{border-color:var(--fmde-accent);background:var(--fmde-accent-soft);color:var(--fmde-accent);outline:none}.fmde-doc-add-page svg{width:16px;height:16px}\n" +
@@ -12409,6 +12409,8 @@
       if (depth === 0) closeMenu(); else closeMenusFrom(depth);
       const menu = applyEditorBranding(el("div", { class: "fmde-menu" + (options.submenu ? " fmde-submenu" : "") + (options.className ? " " + options.className : "") }));
       if (options.before) menu.appendChild(options.before);
+      // One icon in it, and every name keeps the room for one: the names stay in line.
+      const lined = items.some(function (item) { return item && item.icon; });
       for (const item of items) {
         if (item && typeof item.render === "function") {
           const custom = item.render(menu);
@@ -12429,7 +12431,7 @@
         const row = el("button", {
           type: "button",
           class: "fmde-menu-item" + (checked ? " checked" : "") + (disabled ? " disabled" : ""),
-          html: (item.icon ? '<span class="fmde-menu-ic">' + iconSvg(item.icon) + "</span>" : "") + '<span class="fmde-menu-label">' + (item.labelHtml || esc(item.label)) + "</span>" + (item.shortcut ? '<span class="fmde-menu-shortcut">' + esc(item.shortcut) + "</span>" : "") + (checked ? '<span class="fmde-menu-check">' + iconSvg("check") + "</span>" : "") + (children && children.length ? '<span class="fmde-menu-arrow">›</span>' : "")
+          html: (item.icon || lined ? '<span class="fmde-menu-ic">' + (item.icon ? iconSvg(item.icon) : "") + "</span>" : "") + '<span class="fmde-menu-label">' + (item.labelHtml || esc(item.label)) + "</span>" + (item.shortcut ? '<span class="fmde-menu-shortcut">' + esc(item.shortcut) + "</span>" : "") + (checked ? '<span class="fmde-menu-check">' + iconSvg("check") + "</span>" : "") + (children && children.length ? '<span class="fmde-menu-arrow">›</span>' : "")
         });
         // Keep any live text selection (doc-mode style/format menus act on it).
         row.addEventListener("pointerdown", function (ev) { ev.preventDefault(); });
@@ -15846,8 +15848,6 @@
       const toggleFullscreen = function () { if (document.fullscreenElement) document.exitFullscreen(); else dom.root.requestFullscreen && dom.root.requestFullscreen(); };
       const menuDefinitions = [
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_fa09b3f3085cdc","File") ?? "File"), paged: true, items: [
-          { label: "Insert Markdown…", disabled: !can("text_style"), onClick: showMarkdownImport },
-          { any: true, label: "Export Markdown…", onClick: showMarkdownExport },
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_96834d2fc9c9a5","New") ?? "New"), icon: "plus", onClick: function () { invokeDocumentAction("new"); } },
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_c25cc66b28cc9d","Open") ?? "Open"), onClick: function () { invokeDocumentAction("open"); }, shortcut: "Ctrl+O" },
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_769d461c7b7abf","Make a copy") ?? "Make a copy"), icon: "copy", onClick: function () { invokeDocumentAction("copy"); } }, "-",
@@ -15859,7 +15859,9 @@
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_6561131d114e45","Move to trash") ?? "Move to trash"), icon: "trash", onClick: function () { invokeDocumentAction("trash"); } }, "-",
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_a86cbfff424ed3","Version history") ?? "Version history"), onClick: showVersionHistoryDialog },
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_4fd970c3534ec1","Page setup") ?? "Page setup"), icon: "pages", onClick: showPageSetup },
-          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_441fd948b74354","Print") ?? "Print"), icon: "print", onClick: function () { if (root.print) root.print(); }, shortcut: "Ctrl+P" }
+          { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_441fd948b74354","Print") ?? "Print"), icon: "print", onClick: function () { if (root.print) root.print(); }, shortcut: "Ctrl+P" }, "-",
+          { label: "Insert Markdown…", disabled: !can("text_style"), onClick: showMarkdownImport },
+          { any: true, label: "Export Markdown…", onClick: showMarkdownExport }
         ] },
         { label: (globalThis.PlatformLanguage?.text("doc-editor","m_5b9378df7220c1","Edit") ?? "Edit"), items: [
           { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_4004b71744b54e","Undo") ?? "Undo"), icon: "undo", onClick: performUndo, shortcut: "Ctrl+Z" }, { any: true, label: (globalThis.PlatformLanguage?.text("doc-editor","m_c6c0222a77068a","Redo") ?? "Redo"), icon: "redo", onClick: performRedo, shortcut: "Ctrl+Y" }, "-",
