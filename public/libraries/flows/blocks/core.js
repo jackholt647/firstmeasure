@@ -77,10 +77,11 @@
         ctx.change();
       };
       const onKey = (event) => { if (event.key === 'Enter' && event.target.matches('input')) { event.preventDefault(); ctx.advance(); } };
+      // As it is typed, not when the field is left: leaving it is often the press on Next, and redrawing the footer then loses that press.
       const onPick = () => ctx.change();
       el.addEventListener('click', onClick);
       el.addEventListener('keydown', onKey);
-      el.addEventListener('change', onPick);
+      el.addEventListener('input', onPick);
       const read = () => {
         if (drop) return el.querySelector('select').value || undefined;
         if (pick) {
@@ -93,7 +94,7 @@
       };
       return {
         valid: () => !block.required || read() !== undefined, hint: () => '', summary: () => { const v = read(); return Array.isArray(v) ? v.join(', ') : v === undefined ? '' : String(v); },
-        value: read, destroy(){ el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey); el.removeEventListener('change', onPick); }
+        value: read, destroy(){ el.removeEventListener('click', onClick); el.removeEventListener('keydown', onKey); el.removeEventListener('input', onPick); }
       };
     }
   });
