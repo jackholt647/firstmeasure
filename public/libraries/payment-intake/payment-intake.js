@@ -439,7 +439,8 @@
   async function mountWallets(ctx, sdk, checkout){
     const box = host(ctx).querySelector('[data-fmpi-wallets]');
     const wallets = checkout?.wallets && typeof checkout.wallets === 'object' ? checkout.wallets : null;
-    if (!box || !wallets) return;
+    // A wallet's number works once, so it cannot be agreed to for later charges (`agreement`).
+    if (!box || !wallets || ctx.options.agreement) return;
     const run = ctx.walletRun, here = String(location.hostname).toLowerCase();
     const registered = (wallet) => !!wallet && Array.isArray(wallet.domains) && wallet.domains.includes(here);
     const amount = (Number(checkout.amount_cents) / 100).toFixed(2), currencyCode = cleanText(checkout.currency) || 'USD';

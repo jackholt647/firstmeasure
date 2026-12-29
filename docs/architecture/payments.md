@@ -617,7 +617,8 @@ worker has them (checked 2026-12-29); production needs them on every role that c
 ## What Forward's sandbox can and cannot do
 
 Walked on 2026-12-29 with new companies on dev: setup window, hosted form, instant approval, bank linked, document added,
-back to our finishing page.
+back to our finishing page. The first payment ($123.45 by card, typed into Forward's element) was made by a company on
+the shared account, because Forward still refused the new ones an hour after approval.
 
 - A new account does not charge at first although it says it can (see the gate above); older accounts do.
 - A linked bank stays `PENDING_VALIDATION`, so `linked` is never reached and payouts stay `staged`: a completed or
