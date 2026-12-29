@@ -236,7 +236,7 @@ test("money_onboarding attention source walks all five states", async (t) => {
     await client.request("PATCH", `${boardingBase}/applications/${applicationId}`, { processing_plan_id: US_PLAN_ID });
     const complete = moneyEntry(await client.request("GET", attentionUrl));
     assert.equal(complete.state, "active");
-    assert.match(complete.title, /Finish your application on Forward's secure page/);
+    assert.match(complete.title, /Finish your payments application/);
     assert.deepEqual(complete.frontend_action.route, { tab: "company_settings", sub: "money", settingsView: "payments" });
   });
 
@@ -262,7 +262,7 @@ test("money_onboarding attention source walks all five states", async (t) => {
     assert.deepEqual(entry.surfaces, ["topbar", "sidebar", "notification"]);
     assert.deepEqual(entry.dismissible, { topbar: false, sidebar: false, notification: false });
     assert.match(entry.title, /Action needed on your payments application/);
-    assert.match(entry.body, /Forward's secure application page/);
+    assert.match(entry.body, /Forward needs more from you/);
     assert.deepEqual(entry.frontend_action.route, { tab: "company_settings", sub: "money", settingsView: "payments" });
   });
 

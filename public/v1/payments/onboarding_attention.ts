@@ -252,7 +252,7 @@ export async function computeMoneyOnboardingEntries(orgId: string): Promise<Json
       state: "active",
       tone: "orange",
       title: "Action needed on your payments application",
-      body: "The underwriter needs more information. Review the request and provide the documents on Forward's secure application page.",
+      body: "Forward needs more from you. Open the request to answer it.",
       cta_label: "Review request",
       frontend_action: { route: { ...PAYMENTS_PANE_ROUTE } }
     }];
@@ -260,15 +260,15 @@ export async function computeMoneyOnboardingEntries(orgId: string): Promise<Json
 
   if (linkOffered) {
     // Everything we collect is filled in; the merchant now finishes on
-    // Forward's hosted application (signatures and the bank account).
+    // Forward's own form, inside FirstMate (signatures and the bank account).
     return [{
       ...base,
       priority: 100,
       surfaces: ["topbar", "sidebar", "notification"],
       state: "active",
       tone: "orange",
-      title: "Finish your application on Forward's secure page",
-      body: "Your details are ready. Complete signatures and verification on Forward's secure application to submit for review.",
+      title: "Finish your payments application",
+      body: "Sign and verify your details to send it in.",
       cta_label: "Continue application",
       frontend_action: setupAction({ ...PAYMENTS_PANE_ROUTE })
     }];
