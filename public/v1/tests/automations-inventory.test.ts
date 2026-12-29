@@ -489,7 +489,8 @@ test("the inventory leaves out what the organization does not run, falls back to
   const auth = await backgroundAuthContext(orgId, userId);
   const source = { provider: "automations", export: "inventory", target: { scope: "organization" as const, organizationId: orgId } };
   const published = await readPublishedData(userPublicationContext(auth, { executionKind: "agent", mode: "evaluate" }), source) as any;
-  assert.deepEqual(published.value.map((entry: any) => entry.ref), (await owner.request("GET", base)).entries.map((entry: any) => entry.ref));
+  assert.deepEqual([published.value.total, published.value.on + published.value.off, published.value.on], [published.value.automations.length, published.value.total, published.value.automations.filter((entry: any) => entry.enabled).length]);
+  assert.deepEqual(published.value.automations.map((entry: any) => entry.ref), (await owner.request("GET", base)).entries.map((entry: any) => entry.ref));
   assert.ok((await listWidgets(userPublicationContext(auth, { executionKind: "agent", mode: "evaluate" }))).some((widget) => widget.id === "automations.inventory"));
   const field = userPublicationContext({ ...auth, role: "member", permissions: { view_projects: true } } as any, { executionKind: "agent", mode: "evaluate" });
   const refused = await readPublishedData(field, source) as any;
