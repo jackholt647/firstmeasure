@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
+
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict } from "../platform/errors.js";
-import { listDocuments, type JsonObject } from "../platform/storage.js";
+import { withProjectDocumentLock } from "../platform/project_document_mutation.js";
+import { listDocuments, readDocument, type JsonObject } from "../platform/storage.js";
 import { providerFailure } from "./intake.js";
 import { getMerchantConfigForOps } from "./merchant_config.js";
 import { createForwardAdapter, FORWARD_PROVIDER, forwardIdempotencyKey } from "./providers/forward.js";
@@ -16,6 +19,9 @@ import { PAYMENT_TRANSACTION_COLLECTION, patchPaymentProviderFields, readPayment
  * voided (it never reaches the merchant's batch); after that it is refunded,
  * in full or in part. A payment recorded by hand (cash, check, a card run
  * elsewhere) is reversed on our books only, as before.
+ *
+ * The caller names a refund with `id`: asking again with the same id, because
+ * the answer was lost, answers with that refund and returns no more money.
  */
 
 function cleanText(value: unknown) {
@@ -57,8 +63,27 @@ async function refundsOf(orgId: string, paymentId: string) {
     .filter((payment) => cleanText(payment.kind) === "customer_refund" && cleanText(asObject(payment.metadata).related_payment_id) === paymentId);
 }
 
-export async function refundPaymentWithProvider(orgId: string, paymentId: string, input: JsonObject, ctx: PlatformAuthContext) {
-  const payment = await readPayment(orgId, paymentId);
+export function refundPaymentWithProvider(orgId: string, paymentId: string, input: JsonObject, ctx: PlatformAuthContext) {
+  return withProjectDocumentLock(orgId, `\u0000refund:${paymentId}`, () => giveBack(orgId, paymentId, input, ctx));
+}
+
+/** The refund already made under this id. An id some other record has is refused, or the refund would be saved over it. */
+async function refundMade(orgId: string, paymentId: string, input: JsonObject) {
+  const id = cleanText(input.id), found = id ? await readDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, id).catch(() => null) : null;
+  if (!found) return null;
+  const refund = asObject(found.data), asked = input.amount_cents ?? (input.amount === undefined ? undefined : Number(input.amount) * 100);
+  if (cleanText(refund.kind) !== "customer_refund" || cleanText(asObject(refund.metadata).related_payment_id) !== paymentId || (asked != null && cents(asked) !== cents(refund.amount_cents))) {
+    throw conflict("refund_id_used", "This id was already used for something else.");
+  }
+  return refund;
+}
+
+async function giveBack(orgId: string, paymentId: string, input: JsonObject, ctx: PlatformAuthContext) {
+  const payment = await readPayment(orgId, paymentId), made = await refundMade(orgId, paymentId, input);
+  if (made) {
+    const by = asObject(made.processor);
+    return { payment, refund: made, provider_action: by.provider_void === true ? "voided" : cleanText(by.provider_refund_id) ? "refunded" : "recorded", created: false };
+  }
   const processor = asObject(payment.processor);
   const provider = cleanText(payment.provider || processor.provider);
   const intentId = cleanText(processor.provider_intent_id);
@@ -116,7 +141,9 @@ export async function refundPaymentWithProvider(orgId: string, paymentId: string
     }
     const providerRefund = await adapter.createRefund(intentId, {
       amount_cents: requested,
-      idempotency_key: forwardIdempotencyKey("fm-ref", paymentId, prior.length + 1, requested)
+      idempotency_key: cleanText(input.id)
+        ? forwardIdempotencyKey("fm-ref", paymentId, createHash("sha256").update(cleanText(input.id)).digest("hex").slice(0, 32))
+        : forwardIdempotencyKey("fm-ref", paymentId, prior.length + 1, requested)
     });
     if (providerRefund.status === "failed" || providerRefund.status === "cancelled") {
       throw badRequest("refund_failed", "The processor did not accept this refund. No money was returned.");

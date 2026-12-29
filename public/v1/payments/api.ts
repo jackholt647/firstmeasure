@@ -25,7 +25,6 @@ import {
   reconciliationSummary,
   recordPaymentEvent,
   readPayment,
-  reallocatePayment,
   refundPayment,
   setPaymentCleared,
   setPaymentUncleared,
@@ -37,6 +36,7 @@ import {
   listProjectReceipts,
   patchSupplementalExpense,
   projectExpenseSummary,
+  readExpenseCategories,
   readReceipt,
   setExpenseActualOverride
 } from "./expenses.js";
@@ -46,6 +46,7 @@ import {
   createReceiptFromUpload,
   patchReceipt,
   readReceiptFile,
+  readReceiptSettings,
   receiptAuditView,
   receiptView,
   reextractReceipt,
@@ -65,6 +66,7 @@ import {
   listProjectInvoices,
   listUninvoicedObligations,
   markInvoiceDue,
+  sendInvoice,
   quickInvoiceCandidates,
   readInvoice,
   prepareInvoiceDocument,
@@ -134,6 +136,9 @@ import {
   matchUnmatchedSettlement
 } from "./reconciliation.js";
 import { registerPaymentsAdminApi } from "./admin_api.js";
+import { applyPayment, applyPaymentSchema } from "./corrections.js";
+import { registerReceivablesApi } from "./receivables_api.js";
+import { registerBillsApi } from "./bills_api.js";
 import { registerMoneyOnboardingAttentionSource } from "./onboarding_attention.js";
 import {
   applyReceiptSchema,
@@ -160,7 +165,6 @@ import {
   assignReceiptProjectSchema,
   patchSupplementalExpenseSchema,
   refundPaymentSchema,
-  reallocatePaymentSchema,
   clearPaymentSchema,
   setExpenseActualSchema,
   autopayEnrollSchema,
@@ -353,6 +357,13 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     return { ok: true, ...result, expense_summary: await projectExpenseSummary(orgId, projectId) };
   });
 
+  // The categories a cost can have, and what a receipt needs before it is accepted (GP-761).
+  app.get("/organizations/:orgId/cost-settings", async (request) => {
+    const orgId = getParam(request.params, "orgId"), { branchId } = await requirePlatformAuth(request, { orgId, permission: "view_financials" });
+    const [categories, { require_date, require_time }] = await Promise.all([readExpenseCategories(orgId, branchId), readReceiptSettings(orgId, cleanText(branchId) || "default")]);
+    return { ok: true, categories, receipts: { require_date, require_time } };
+  });
+
   app.get("/organizations/:orgId/receipts", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId });
@@ -451,7 +462,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   });
 
   // GP-532: Financials › Receipts assigns a receipt uploaded without a project to one (one at a time; a batch is
-  // several calls). A receipt already on another project answers 409 receipt_project_conflict.
+  // several calls), or moves one from the wrong project, which then waits to be accepted again.
   app.post("/organizations/:orgId/receipts/:receiptId/project", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
@@ -708,17 +719,7 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
     await requireMoneyFeature(orgId, "invoices", "Invoicing");
     const body = emailInvoiceSchema.parse(request.body ?? {});
-    let invoice = await readInvoice(orgId, getParam(request.params, "invoiceId"));
-    let portalUrl = "";
-    if (body.include_portal_link === true) {
-      if (invoice.render_paid_in_full !== true && !["due", "overdue", "paid"].includes(cleanText(invoice.status))) {
-        invoice = await markInvoiceDue(orgId, cleanText(invoice.id), {}, ctx);
-      }
-      const { ensureCustomerPortalRecord } = await import("../platform/api.js");
-      const portal = await ensureCustomerPortalRecord(orgId, cleanText(invoice.project_id), { actor_user_id: ctx.userId }, requestPublicBaseUrl(request));
-      portalUrl = cleanText(portal.portal.live_url);
-    }
-    return { ok: true, ...(await emailInvoice(orgId, cleanText(invoice.id), body, portalUrl, ctx)) };
+    return { ok: true, ...(await sendInvoice(orgId, getParam(request.params, "invoiceId"), body, ctx, requestPublicBaseUrl(request))) };
   });
 
   app.post("/organizations/:orgId/payments", async (request, reply) => {
@@ -919,15 +920,15 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: GIVE_BACK });
     const body = refundPaymentSchema.parse(request.body ?? {});
     const result = await refundPaymentWithProvider(orgId, getParam(request.params, "paymentId"), body, ctx);
-    reply.code(201);
+    reply.code("created" in result && result.created === false ? 200 : 201);
     return { ok: true, ...result };
   });
 
   app.post("/organizations/:orgId/payments/:paymentId/reallocate", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: WRITE });
-    const body = reallocatePaymentSchema.parse(request.body ?? {});
-    const result = await reallocatePayment(orgId, getParam(request.params, "paymentId"), body, ctx);
+    const body = applyPaymentSchema.strip().parse(request.body ?? {});
+    const result = await applyPayment(orgId, getParam(request.params, "paymentId"), body, ctx);
     return { ok: true, ...result };
   });
 
@@ -1461,6 +1462,8 @@ export const registerPaymentsApi: FastifyPluginAsync = async (app) => {
   }
   app.post("/organizations/:orgId/merchant-boarding/hosted-signup", hostedSignup);
   registerPaymentsBrowserApi(app, hostedSignup);
+  registerReceivablesApi(app, requestPublicBaseUrl);
+  registerBillsApi(app);
 
   // Bank-account status passthrough — bank accounts are managed inside
   // Forward's merchant portal (portal-only per the rep); we only display.

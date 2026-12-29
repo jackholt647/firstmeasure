@@ -470,6 +470,96 @@ test("bills are paid in step both ways, and payments changed in QuickBooks are f
   assert.equal((await records("invoice"))[0].warning, "");
 });
 
+test("credits, write-offs and retainage leave QuickBooks owing what we say is due, and a bill goes with its own fields", async () => {
+  const owner = sessionClient();
+  const { orgId } = await register(owner);
+  const projectId = "proj_qbo_credit";
+  await owner.request("PUT", `/v1/platform/organizations/${orgId}/projects/${projectId}`, { data: { id: projectId, title: "Nguyen roof" }, metadata: { kind: "platform_project" } });
+  await putProjectContacts(owner, orgId, projectId, [{ primary: true, name: "Kim Nguyen", email: "kim@example.test" }]);
+  const { account } = await owner.request("POST", base(orgId), { mode: "sample" });
+  await owner.request("PATCH", base(orgId), { enabled: true, settings: { startDate: "2020-01-01" } });
+  const { sampleClient } = await import("../integrations/quickbooks/client.js");
+  const sample = sampleClient(orgId, String(account.id));
+  const sync = async () => { const a = (await owner.request("POST", `${base(orgId)}/sync`, {})).account; assert.equal(a.lastError, "", a.lastError); };
+  const books = async (entity: string) => (await owner.request("GET", `${base(orgId)}/sample/${entity}`)).rows as any[];
+  const records = async (kind: string) => (await owner.request("GET", `${base(orgId)}/records?kind=${kind}`)).records as any[];
+  const issue = async (cents: number, extra: Record<string, unknown> = {}) => {
+    const { invoice } = await owner.request("POST", `${money(orgId)}/projects/${projectId}/invoices`, { line_items: [{ type: "manual", description: "Roof", amount_cents: cents }], ...extra });
+    return (await owner.request("POST", `${money(orgId)}/invoices/${invoice.id}/mark-due`, {})).invoice;
+  };
+  const ours = async (id: string) => (await owner.request("GET", `${money(orgId)}/invoices/${id}`)).invoice.balance_due_cents / 100;
+  const theirs = async (invoice: any) => (await books("Invoice")).find(i => i.DocNumber === invoice.invoice_number);
+  const agrees = async (invoice: any, balance: number) => assert.deepEqual([await ours(invoice.id), (await theirs(invoice)).Balance], [balance, balance]);
+
+  // A credit on a taxed invoice takes its part of the tax back too.
+  const taxed = await issue(100_000, { tax_enabled: true, tax_percent: 10 });
+  const credit = (await owner.request("POST", `${money(orgId)}/credits`, { kind: "credit", invoice_id: taxed.id, amount_cents: 22_000, reason: "Late start" })).credit;
+  await sync();
+  await agrees(taxed, 880);
+  const [memo] = await books("CreditMemo");
+  assert.deepEqual([memo.TotalAmt, memo.Balance, memo.Line.map((l: any) => [l.SalesItemLineDetail.ItemRef.value, l.Amount])], [220, 0, [["1", 200], ["3", 20]]]);
+  await sync();
+  assert.deepEqual([(await books("CreditMemo")).length, (await books("Payment")).length], [1, 1], "sent once");
+  assert.equal((await owner.request("GET", `${money(orgId)}/projects/${projectId}/payments`)).payments.length, 0, "a credit never comes back as money received");
+  const row = (await records("credit"))[0];
+  assert.deepEqual([row.id, row.title, row.state, row.amountCents], [credit.id, "Credit", "synced", 22_000]);
+
+  // A write-off closes the rest; voiding it owes the rest again, on both sides.
+  const writeoff = (await owner.request("POST", `${money(orgId)}/credits`, { kind: "writeoff", invoice_id: taxed.id, reason: "Not collectable" })).credit;
+  await sync();
+  await agrees(taxed, 0);
+  await owner.request("POST", `${money(orgId)}/credits/${writeoff.id}/void`, {});
+  await sync();
+  await agrees(taxed, 880);
+  assert.equal((await books("CreditMemo")).length, 1);
+
+  // A project's credit waits as an open credit memo until it is used on an invoice.
+  const open = (await owner.request("POST", `${money(orgId)}/credits`, { kind: "credit", project_id: projectId, amount_cents: 5_000 })).credit;
+  await sync();
+  assert.equal((await books("CreditMemo")).find(m => m.PrivateNote.includes(open.id)).Balance, 50);
+  const plain = await issue(40_000);
+  await owner.request("POST", `${money(orgId)}/credits/${open.id}/apply`, { invoice_id: plain.id, amount_cents: 3_000 });
+  await sync();
+  await agrees(plain, 370);
+  assert.equal((await books("CreditMemo")).find(m => m.PrivateNote.includes(open.id)).Balance, 20);
+
+  // Retainage: due without it, and billed in full by the invoice that releases it.
+  await owner.request("PUT", `${money(orgId)}/projects/${projectId}/retainage`, { retainage_percent: 10 });
+  const held = await issue(200_000);
+  await sync();
+  await agrees(held, 1_800);
+  assert.equal((await records("invoice")).find(r => r.id === held.id).warning, "", "the totals agree");
+  const released = (await owner.request("POST", `${money(orgId)}/projects/${projectId}/retainage/release`, {})).invoice;
+  await sync();
+  await agrees(released, 200);
+
+  // A vendor bill with its own date, number and due date; one refused is sent again by its id alone.
+  const { bill } = await owner.request("POST", `${money(orgId)}/bills`, { vendor: { name: "Summit Supply" }, amount_cents: 45_000, bill_number: "SS-104", bill_date: "2026-03-02", due_date: "2026-04-01", memo: "Shingles", project_id: projectId });
+  await sync();
+  const [sent] = await books("Bill");
+  assert.deepEqual([sent.TxnDate, sent.DueDate, sent.DocNumber, sent.TotalAmt, sent.Line[0].Description], ["2026-03-02", "2026-04-01", "SS-104", 450, "Shingles"]);
+  await owner.request("PATCH", `${money(orgId)}/bills/${bill.id}`, { due_date: "2026-04-15", bill_number: "SS-104-A" });
+  await sync();
+  assert.deepEqual([(await books("Bill"))[0].DueDate, (await books("Bill"))[0].DocNumber], ["2026-04-15", "SS-104-A"]);
+
+  // An expense goes on the day it was paid, to whom it was paid; without a project it is on no job.
+  const { expense } = await owner.request("POST", `${money(orgId)}/expenses`, { amount_cents: 6_400, vendor: { name: "Corner Hardware" }, expense_date: "2026-03-20", memo: "Drill bits" });
+  await sync();
+  const [bought] = await books("Purchase"), payee = (await books("Vendor")).find(row => row.Id === bought.EntityRef.value);
+  assert.deepEqual([bought.TxnDate, bought.TotalAmt, payee.DisplayName, bought.Line[0].Description], ["2026-03-20", 64, "Corner Hardware", "Drill bits"]);
+  await owner.request("POST", `${money(orgId)}/expenses/${expense.id}/void`, {});
+  await sync();
+  assert.equal((await books("Purchase")).filter(row => row.Id === bought.Id).length, 0, "a voided one is taken out");
+  await sample.delete("CreditMemo", memo.Id, (await sample.read("CreditMemo", memo.Id))!.SyncToken, "outside-memo-1");
+  await sync();
+  assert.equal((await records("credit")).find(r => r.id === credit.id).gone, true);
+  const retried = await owner.request("POST", `/v1/publication/organizations/${orgId}/actions/invoke`, { action: "quickbooks.records.retry", target: { scope: "organization", organizationId: orgId }, input: { record_id: credit.id }, idempotencyKey: "retry-credit" });
+  assert.equal(retried.value.queued, true);
+  await sync();
+  await agrees(taxed, 880);
+  assert.equal((await records("credit")).find(r => r.id === credit.id).gone, false);
+});
+
 test("an order QuickBooks already billed keeps its lines, and a supplier's unpaid invoice filed as a receipt is a bill", async () => {
   const owner = sessionClient();
   const { orgId } = await register(owner);

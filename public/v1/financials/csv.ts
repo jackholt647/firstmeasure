@@ -4,10 +4,10 @@ import type { RecordState, RecordType } from "./query.js";
 import type { JobRow } from "./jobs.js";
 
 const TYPES: Record<RecordType, string> = { invoice: "Invoice", scheduled: "Scheduled payment", payment: "Payment", refund: "Refund", credit: "Credit", payout: "Payout", dispute: "Dispute", bill: "Bill", expense: "Expense", receipt: "Receipt" };
-const STATES: Partial<Record<RecordState, string>> = { partial: "Part paid", part_refunded: "Part refunded", on_the_way: "On the way", arrived: "In the bank", needs_response: "Needs a response", ready: "Ready to invoice", review: "To review" };
-const METHODS: Record<string, string> = { ach: "Bank transfer" };
-const spoken = (word: string) => word ? word[0]!.toUpperCase() + word.slice(1).replace(/_/g, " ") : "";
-const money = (cents: number | null) => cents == null ? "" : (cents / 100).toFixed(2);
+export const STATES: Partial<Record<RecordState, string>> = { partial: "Part paid", part_refunded: "Part refunded", on_the_way: "On the way", arrived: "In the bank", needs_response: "Needs a response", ready: "Ready to invoice", review: "To review" };
+export const METHODS: Record<string, string> = { ach: "Bank transfer" };
+export const spoken = (word: string) => word ? word[0]!.toUpperCase() + word.slice(1).replace(/_/g, " ") : "";
+export const money = (cents: number | null) => cents == null ? "" : (cents / 100).toFixed(2);
 
 /** Text a spreadsheet would run as a formula starts with a quote mark instead. Our own numbers and dates are safe as they are. */
 function cell(value: string | number) {
@@ -15,7 +15,7 @@ function cell(value: string | number) {
   if (typeof value === "string" && /^[=+\-@\t\r\n]/.test(words) && !/^-?\d+(\.\d+)?$/.test(words)) words = `'${words}`;
   return /[",\r\n]/.test(words) ? `"${words.replace(/"/g, "\"\"")}"` : words;
 }
-const file = (columns: string[], rows: Array<Array<string | number>>) => `\uFEFF${[columns, ...rows].map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
+export const file = (columns: string[], rows: Array<Array<string | number>>) => `\uFEFF${[columns, ...rows].map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 
 export const recordsCsv = (records: FinanceRecord[]) => file(
   ["Date", "Type", "Number", "Name", "Description", "Project", "Address", "Due", "Status", "Days late", "Method", "Category", "Amount", "Open", "Currency", "Note", "QuickBooks"],

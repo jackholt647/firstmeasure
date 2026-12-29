@@ -164,10 +164,10 @@ function filesOf(orgId: string, { record }: Row, item: JsonObject): RecordFile[]
   if (record.type === "receipt") return record.files ? [{ id: text(object(item.file).media_id) || "file", name: text(object(item.file).file_name) || "Receipt", url: `${base}/receipts/${id}/file`, content_type: text(object(item.file).content_type) }] : [];
   const kept = record.type === "dispute" ? object(item.response).attachments : item.attachments;
   return objects(kept).map((file, index) => {
-    const media = text(file.media_id || file.id), resource = record.type === "bill" ? "bills" : "payments";
+    const media = text(file.media_id || file.id), resource = { bill: "bills", expense: "expenses", payment: "payments" }[record.type as string];
     return {
       id: media || `file_${index + 1}`, name: text(file.file_name || file.name || file.label) || "File", content_type: text(file.content_type),
-      url: text(file.url) || (record.type === "payment" || record.type === "bill" ? `${base}/${resource}/${id}/attachments/${encodeURIComponent(media)}` : `/v1/platform/organizations/${encodeURIComponent(orgId)}/media/${encodeURIComponent(media)}/file`)
+      url: text(file.url) || (resource ? `${base}/${resource}/${id}/attachments/${encodeURIComponent(media)}` : `/v1/platform/organizations/${encodeURIComponent(orgId)}/media/${encodeURIComponent(media)}/file`)
     };
   });
 }

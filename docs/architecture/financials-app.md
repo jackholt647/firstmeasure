@@ -144,9 +144,12 @@ Company: `tab=financials`, `financeView` (`overview` `in` `out` `jobs`), `financ
   nowhere) are one answer. Costs come from `projectCosts`: a bill, its receipt and its list are one purchase, so a
   report never adds up papers. A row with `record_id` or `project_id` opens it.
 - `GET`/`PATCH company-settings?branch_id` (`financials/company_settings.ts`): invoices (numbers, tax, terms, note),
-  retainage, expense categories, receipts, what a recorded payment needs. They stay where they were, in the branch
-  modules `payment_settings` and `money_settings`; a branch without its own reads the default branch's. The cash
-  chart's settings are `GET`/`PATCH settings`, payment reminders `payments/…/reminders`.
+  retainage, expense categories, receipts, what a recorded payment needs, and `cash` (what the cash
+  chart starts from). It is the one read and the one save. They stay where they were, in the branch
+  modules `payment_settings` and `money_settings`; a branch without its own reads the default branch's. `GET`/`PATCH settings`
+  is `cash` alone, for the page until it reads it from here. Payment reminders are `payments/…/reminders`.
+- The assistant has both: `financials.settings` (nothing sent is a read) and `financials.export` (the report with
+  links to its CSV and PDF), in `financials/actions.ts`.
 - Invoice numbers: with a next number set, every new invoice takes it and the next one waits
   (`payments/invoice_numbers.ts`); without one a number is made from the date.
 

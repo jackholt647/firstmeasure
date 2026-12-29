@@ -207,6 +207,7 @@ function generatedDocumentPrefix(collection: PlatformCollection) {
   if (collection === "payment_allocations") return "payment_allocation";
   if (collection === "payment_intents") return "payment_intent";
   if (collection === "payment_payables") return "payment_payable";
+  if (collection === "payment_credits") return "payment_credit";
   if (collection === "payment_disbursements") return "payment_disbursement";
   if (collection === "payment_ledger_events") return "payment_ledger";
   if (collection === "payment_events") return "payment_event";

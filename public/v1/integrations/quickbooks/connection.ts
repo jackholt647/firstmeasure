@@ -66,6 +66,9 @@ export const settingsSchema = z.object({
     tax: z.string().max(40).optional(),
     /** The item estimate lines are recorded to. */
     estimates: z.string().max(40).optional(),
+    /** The items write-offs and retainage held back are recorded to; without one they go to `sales`. */
+    writeOffs: z.string().max(40).optional(),
+    retainage: z.string().max(40).optional(),
   }).strict().optional(),
   estimates: z.object({
     when: z.enum(["accepted", "sent"]).optional(),

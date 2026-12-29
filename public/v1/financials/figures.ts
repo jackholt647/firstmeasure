@@ -223,6 +223,7 @@ export const countsAsCost = (receipt: JsonObject) => text(receipt.status) === "a
 export const isDirectSpend = (disbursement: JsonObject) => !texts(disbursement.payable_ids).length && !["voided", "void", "failed"].includes(text(disbursement.status)) && !/payroll|refund|reimburse/.test(text(disbursement.kind)) && !text(object(disbursement.metadata).payroll_batch_id);
 export const billVendor = (bill: JsonObject) => text(object(bill.vendor).name || object(bill.payee_ref).name || object(bill.vendor_ref).name);
 export const billDay = (bill: JsonObject, timeZone: string) => dayIn(bill.bill_date || bill.created_at, timeZone);
+const expenseDay = (expense: JsonObject, timeZone: string) => dayIn(expense.spent_at || expense.updated_at || expense.created_at, timeZone);
 export const receiptDay = (receipt: JsonObject, timeZone: string) => dayIn(receipt.purchase_date || receipt.uploaded_at || receipt.created_at, timeZone);
 
 const words = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ");
@@ -244,11 +245,21 @@ function costPlace(money: ProjectMoney, item: JsonObject, keys: string[], own: s
   const lists = filed.filter((key) => guessed ? listKind(key) !== "labor" : !(CLEAR_KINDS.has(says) && CLEAR_KINDS.has(listKind(key)) && says !== listKind(key)));
   return { lists, kind: says || (lists[0] ? listKind(lists[0]) : filed.length ? "material" : "") || "other" };
 }
-export const receiptPlace = (receipt: JsonObject, money: ProjectMoney) => costPlace(money, receipt, texts(receipt.target_keys), "");
+const expenseKey = (expense: JsonObject) => `supplemental_expense:${text(expense.id)}`;
+/** Expenses that paid for lists (`expense_target_keys`), by their key: what those lists came to, never a cost of their own beside them. */
+const listExpenses = (money: ProjectMoney) => remember(money, "list-expenses", () => new Map(money.expenses
+  .filter((expense) => !["archived", "void"].includes(text(expense.status)) && texts(expense.expense_target_keys).length).map((expense) => [expenseKey(expense), expense])));
+export const receiptPlace = (receipt: JsonObject, money: ProjectMoney) =>
+  costPlace(money, receipt, [...new Set(texts(receipt.target_keys).flatMap((key) => { const expense = listExpenses(money).get(key); return expense ? texts(expense.expense_target_keys) : [key]; }))], "");
 
 function costPapers(money: ProjectMoney): Paper[] {
-  const receipts = money.receipts.filter(countsAsCost), counted = new Set(receipts.map((receipt) => text(receipt.id)));
+  const receipts = money.receipts.filter(countsAsCost), counted = new Set(receipts.map((receipt) => text(receipt.id))), filed = new Set(receipts.flatMap((receipt) => texts(receipt.target_keys)));
   return [
+    // Paid already, like a receipt; its own receipts say what it came to when it has them.
+    ...[...listExpenses(money)].filter(([key, expense]) => !filed.has(key) && cents(expense.actual_override_cents) > 0).map(([, expense]): Paper => ({
+      record_id: `expense:${text(expense.id)}`, type: "receipt", vendor: billVendor(expense), label: billVendor(expense) || text(expense.title), cents: cents(expense.actual_override_cents), day: expenseDay(expense, money.timeZone),
+      ...costPlace(money, expense, texts(expense.expense_target_keys), costKind(expense.category || expense.resource_type, money))
+    })),
     ...money.payables.filter((bill) => text(bill.status) !== "void" && cents(bill.amount_cents) > 0 && !isPayrollBill(bill) && !counted.has(text(object(bill.metadata).receipt_id))).map((bill): Paper => ({
       record_id: `bill:${text(bill.id)}`, type: "bill", vendor: billVendor(bill), label: billVendor(bill), cents: cents(bill.amount_cents), day: billDay(bill, money.timeZone), ...costPlace(money, bill, texts(bill.expense_target_keys), costKind(bill.category || bill.kind, money))
     })),
@@ -268,8 +279,8 @@ function costLines(money: ProjectMoney): Line[] {
       const ordered = sum(money.orders.filter((order) => text(order.material_list_id) === text(list.id) && !/cancel|void/.test(text(order.status))), (order) => cents(order.paid_cents));
       return { key, record_id: "", label: text(list.title), kind, planned: cents(list.planned_cents), typed: typed.get(key) ?? null, paid: kind === "labor" ? 0 : Math.max(cents(list.paid_cents), ordered), day: day(list) };
     }),
-    ...money.expenses.filter((expense) => !["archived", "void"].includes(text(expense.status))).map((expense): Line => {
-      const key = `supplemental_expense:${text(expense.id)}`;
+    ...money.expenses.filter((expense) => !["archived", "void"].includes(text(expense.status)) && !listExpenses(money).has(expenseKey(expense))).map((expense): Line => {
+      const key = expenseKey(expense);
       return { key, record_id: `expense:${text(expense.id)}`, label: text(object(expense.vendor).name) || text(expense.title), kind: costKind(expense.category || expense.resource_type, money), planned: cents(expense.projected_cents), typed: typed.has(key) ? typed.get(key)! : expense.actual_override_cents == null ? null : cents(expense.actual_override_cents), paid: 0, day: day(expense) };
     })
   ];

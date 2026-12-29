@@ -81,7 +81,7 @@ function generatedDocumentPrefix(collection: PlatformCollection) {
     material_list_versions: "material_version", material_orders: "material_order", material_deliveries: "material_delivery",
     material_events: "material_event", payment_schedules: "payment_schedule", payment_obligations: "payment_obligation",
     payment_transactions: "payment", payment_allocations: "payment_allocation", payment_intents: "payment_intent",
-    payment_payables: "payment_payable", payment_disbursements: "payment_disbursement", payment_ledger_events: "payment_ledger",
+    payment_payables: "payment_payable", payment_credits: "payment_credit", payment_disbursements: "payment_disbursement", payment_ledger_events: "payment_ledger",
     payment_events: "payment_event"
   };
   return singular[collection] ?? "doc";

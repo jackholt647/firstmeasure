@@ -59,7 +59,7 @@ const NEVER: Record<ExposureSurface, [RegExp, string][]> = {
     [/^connections\.|^external\..*\.(connect|disconnect)$/, "Connecting outside accounts is done in Settings › Connections."],
     [/^workforce\.users\./, "Adding and restoring people is done in People."],
     [/(^|[.-])setup([.-]|$)/i, "Setup steps are not available to apps."],
-    [/^payments\.payment\.refund$|^payments\.setup\./, "Refunds and merchant setup are done in Payments."]
+    [/^payments\.payment\.(refund|void)$|^payments\.credit\.|^payments\.setup\./, "Refunds, credits and merchant setup are done in Payments."]
   ]
 };
 

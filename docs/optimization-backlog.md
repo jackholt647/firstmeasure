@@ -1407,3 +1407,15 @@ shared reads the projection uses (`projectionReads`).
 
 **Why it can wait.** Projected totals fill in on their own after the People list is shown, and a refresh runs before a
 draft or quietly behind a screen. Linked from docs/architecture/pay-rules.md.
+
+## Statements, sales tax, reminders and bills read whole collections
+
+**What happens.** `payments/receivable_lines.ts` reads every invoice, amount owed, payment, allocation and credit of the
+organization for one customer's statement, the sales tax report and each hour's reminders. `listBills`, `paymentsOf` and
+`filedReceipts` do the same for bills, payments made on them and receipts.
+
+**Where the change goes.** Read them by project through list keys (`queryDocuments`, docs/architecture/paged-lists.md);
+the sales tax report and reminders by issue and due date.
+
+**Why it can wait.** An organization has hundreds of these, not hundreds of thousands, and reminders are off until
+switched on. Linked from docs/architecture/payments.md.

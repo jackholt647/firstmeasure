@@ -97,15 +97,6 @@ export const clearPaymentSchema = jsonObjectSchema.extend({
   note: z.string().trim().max(1000).optional()
 }).passthrough();
 
-export const reallocatePaymentSchema = jsonObjectSchema.extend({
-  allocations: z.array(jsonObjectSchema.extend({
-    obligation_id: z.string().trim(),
-    amount_cents: z.number().int()
-  }).passthrough()).optional(),
-  allocation_mode: z.string().trim().optional(),
-  metadata: jsonObjectSchema.optional()
-}).passthrough();
-
 export const createPaymentIntentSchema = jsonObjectSchema.extend({
   id: optionalIdSchema,
   direction: paymentDirectionSchema.optional(),
@@ -253,6 +244,8 @@ export const createInvoiceSchema = jsonObjectSchema.extend({
   tax_percent: z.number().min(0).max(100).optional(),
   // "charges": tax only the custom items, as an invoice document does (GP-104); "all" (default): the whole subtotal.
   tax_base: z.enum(["all", "charges"]).optional(),
+  // The part held back until released (retainage.ts); left out, the project's own percent.
+  retainage_percent: z.number().min(0).max(99).optional(),
   issue_date: z.string().trim().max(40).optional(),
   due_date: z.string().trim().max(40).optional(),
   render_paid_in_full: z.boolean().optional(),
@@ -335,6 +328,7 @@ export const setExpenseActualSchema = jsonObjectSchema.extend({
 export const patchReceiptSchema = jsonObjectSchema.extend({
   expected_revision: z.number().int().positive().optional(),
   title: z.string().trim().max(300).optional(),
+  vendor_name: z.string().trim().max(300).optional(),
   total_cents: z.number().int().min(0).optional(),
   currency: z.string().trim().min(3).max(8).optional(),
   purchase_date: z.string().trim().max(40).optional(),

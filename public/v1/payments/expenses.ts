@@ -400,7 +400,7 @@ function scopeResourceListDisplayOrder(lists: JsonObject[]) {
  * lists still has somewhere to put its receipts. A category projects nothing; what is filed under it is actual.
  */
 export const EXPENSE_CATEGORY_TARGET_PREFIX = "expense_category:";
-const BUILT_IN_EXPENSE_CATEGORIES: Record<string, { label: string; resource_type: string }> = {
+export const BUILT_IN_EXPENSE_CATEGORIES: Record<string, { label: string; resource_type: string }> = {
   labor: { label: "Labor", resource_type: "labor" },
   material_order: { label: "Materials", resource_type: "material" },
   reimbursement: { label: "Reimbursement", resource_type: "other" },
@@ -499,7 +499,8 @@ function projectExpenseTargets(listDocs: JsonObject[], supplemental: JsonObject[
       metadata: asObject(list.metadata)
     });
   }
-  const active = supplemental.filter((item) => cleanText(item.status || "active") !== "archived").sort((a, b) => cleanText(a.created_at).localeCompare(cleanText(b.created_at)));
+  // One that paid for lists is what those came to, never something else to file a cost on.
+  const active = supplemental.filter((item) => cleanText(item.status || "active") !== "archived" && !uniqueText(item.expense_target_keys).length).sort((a, b) => cleanText(a.created_at).localeCompare(cleanText(b.created_at)));
   for (const item of active) {
     const targetKey = `supplemental_expense:${cleanText(item.id)}`;
     const override = overrideMap.get(targetKey);
@@ -507,7 +508,7 @@ function projectExpenseTargets(listDocs: JsonObject[], supplemental: JsonObject[
       target_key: targetKey,
       source_type: "supplemental_expense",
       source_id: cleanText(item.id),
-      title: cleanText(item.title || "Additional expense"),
+      title: cleanText(item.title || asObject(item.vendor).name || "Additional expense"),
       resource_type: cleanText(item.resource_type || "other"),
       color: cleanText(asObject(item.metadata).color || "#7c3aed"),
       sort_order: Number(item.sort_order || 10_000),

@@ -469,7 +469,9 @@ in `public/v1` for changes to test mode. Run
 ## Payments
 
 Read [payments](docs/architecture/payments.md) before changing how customers
-pay, refunds, autopay, payment forms or the merchant account. Every charge,
+pay, refunds, credits, retainage, statements, reminders, vendor bills, expenses,
+autopay, payment forms or the merchant account. A credit is never money received:
+read what was paid with `obligationPaidCents`, never `allocated_cents`. Every charge,
 saved card, autopay enrollment and online payment request checks
 `requirePaymentsReady` on the server; nothing is ever recorded as paid without
 a processor charge (cash and check are recorded as such). Card and bank details
