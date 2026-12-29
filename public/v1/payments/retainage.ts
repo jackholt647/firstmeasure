@@ -17,14 +17,25 @@ export const isRetainage = (obligation: JsonObject) => !!text(object(obligation.
 const heldId = (invoiceId: string) => `payment_obligation_retainage_${invoiceId.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 140)}`;
 const percent = (value: unknown) => Math.min(99, Math.max(0, Math.round((Number(value) || 0) * 100) / 100));
 
-/** The percent a new invoice holds back: the project's own, else the company's. */
+/** The percent a new invoice holds back: the project's own, else what the company did with new projects when it was made. */
 export const projectRetainagePercent = (project: JsonObject, company = 0) => percent(object(project.money_settings).retainage_percent ?? company);
 
-/** What the company holds back unless a project says otherwise (Financials' settings), none by default. */
-export async function companyRetainagePercent(orgId: string, branchId: string) {
+/**
+ * The company's percent for new projects as it was changed over time, so a change never reaches a job already agreed.
+ * One kept before this was, with no history, counts for every project.
+ */
+export function nextRetainageDefaults(settings: JsonObject, value: number, now = new Date().toISOString()) {
+  const next = percent(value), before = list(settings.retainage_defaults).map(object);
+  return { default_retainage_percent: next, retainage_defaults: percent(settings.default_retainage_percent) === next && before.length ? before : [...before, { percent: next, from: now }].slice(-50) };
+}
+/** What the company holds back on projects made now, or on one made at `madeAt`, unless a project says otherwise; none by default. */
+export async function companyRetainagePercent(orgId: string, branchId: string, madeAt?: string) {
   for (const branch of new Set([branchId || "default", "default"])) {
     const module = await readBranchModule(orgId, branch, "payment_settings").catch(() => null);
-    if (module) return percent(object(object(module).data).default_retainage_percent);
+    if (!module) continue;
+    const settings = object(object(module).data), history = list(settings.retainage_defaults).map(object);
+    if (madeAt === undefined || !history.length) return percent(settings.default_retainage_percent);
+    return percent(history.filter((row) => text(row.from) <= madeAt).at(-1)?.percent);
   }
   return 0;
 }
@@ -132,9 +143,10 @@ export async function projectRetainage(orgId: string, projectId: string) {
       release_invoice_id: text(release?.id), release_invoice_number: text(release?.invoice_number)
     };
   });
-  const project = object(object(document).data), company = await companyRetainagePercent(orgId, text(project.branch_id));
+  const project = object(object(document).data), branch = text(project.branch_id);
+  const [company, inherited] = await Promise.all([companyRetainagePercent(orgId, branch), companyRetainagePercent(orgId, branch, text(project.created_at))]);
   return {
-    project_id: projectId, retainage_percent: projectRetainagePercent(project, company), company_retainage_percent: company, items,
+    project_id: projectId, retainage_percent: projectRetainagePercent(project, inherited), company_retainage_percent: company, items,
     held_cents: items.filter((item) => item.state === "held").reduce((sum, item) => sum + item.open_cents, 0),
     released_cents: items.filter((item) => item.state === "released").reduce((sum, item) => sum + item.amount_cents, 0)
   };

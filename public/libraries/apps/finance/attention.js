@@ -13,7 +13,7 @@
 
   /* What each `act` is called, and where a kind's items all are when they can be settled together. */
   const ACTS = {
-    remind:() => t('remind', 'Remind'), pay:() => t('pay', 'Pay'), invoice:() => t('invoice', 'Invoice'), review:() => t('review', 'Review'), move:() => t('assign', 'Assign'),
+    remind:() => t('remind', 'Remind'), pay:() => t('record_payment', 'Record payment'), invoice:() => t('invoice', 'Invoice'), review:() => t('review', 'Review'), move:() => t('assign', 'Assign'),
     respond:() => t('respond', 'Respond'), apply:() => t('match', 'Match'), record_payment:() => t('add_payment', 'Add payment'), reimburse_approve:() => t('approve', 'Approve'), quickbooks_retry:() => t('send_again', 'Send again')
   };
   const KINDS = {

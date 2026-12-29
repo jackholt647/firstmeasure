@@ -63,8 +63,14 @@
       error.data = data;
       throw error;
     }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(data?.today)) state.ahead = days(data.today) - days(localDay());
     return data;
   }
+
+  const days = (day) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86400000);
+  const localDay = () => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-'); };
+  /** The company's day, YYYY-MM-DD: this device's, moved by what the server last said the day is where the company works. */
+  const today = () => new Date((days(localDay()) + (state.ahead || 0)) * 86400000).toISOString().slice(0, 10);
 
   const write = (path, changes) => request(path, { method:'PATCH', body:JSON.stringify(changes), headers:{ 'Content-Type':'application/json', ...csrfHeaders() } });
   function orgPath(orgId, suffix){ return `organizations/${enc(orgId)}${suffix}`; }
@@ -73,6 +79,7 @@
     version:2,
     configure,
     baseUrl,
+    today,
     overview(orgId, options = {}){ return request(`${orgPath(orgId, '/overview')}${queryString(options)}`); },
     projects(orgId, options = {}){ return request(`${orgPath(orgId, '/projects')}${queryString(options)}`); },
     cashFlow(orgId, options = {}){ return request(`${orgPath(orgId, '/cash-flow')}${queryString(options)}`); },

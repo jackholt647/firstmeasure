@@ -712,12 +712,12 @@ test("a project with no expense lists files a receipt under one of the organizat
   });
   const summaryUrl = `/v1/payments/organizations/${orgId}/projects/${projectId}/expense-summary`;
 
-  // Before any settings are saved the built-in four are offered, and none of them is a cost line yet.
+  // Before any settings are saved the library's categories are offered, and none of them is a cost line yet.
   let summary = (await client.request("GET", summaryUrl)).expense_summary;
   assert.equal(summary.targets.length, 0);
   assert.deepEqual(summary.category_targets.map((target: any) => target.target_key), [
-    "expense_category:labor", "expense_category:material_order", "expense_category:reimbursement", "expense_category:other"
-  ]);
+    "material_order", "labor", "subcontractors", "equipment", "permits", "dump_fees", "fuel", "reimbursement", "other"
+  ].map((id) => `expense_category:${id}`));
   assert.ok(summary.category_targets.every((target: any) => target.projected_cents === 0 && target.hidden === false));
 
   // Settings rename, hide and add categories (branch module money_settings, written by the Money tab).

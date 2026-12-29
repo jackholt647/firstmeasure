@@ -165,7 +165,7 @@
    * picker({ label, value:{ id, name, under }, search(words) -> Promise<[{ id, name, under, amount }]>, icon,
    *          free, none, locked }): typing finds, arrows and Enter or a press choose. `free` keeps words nobody was found
    * for as { id:'', name } (a new vendor); otherwise leaving it puts back what was chosen. `none` adds a first row that
-   * chooses nothing.
+   * chooses nothing, on purpose: the value says so with `nothing`.
    */
   const NOTHING = Object.freeze({ id:'', name:'', under:'' });
   const picker = ({ label, value = null, search, placeholder = '', icon = 'fa-magnifying-glass', free = false, none = '', locked = '' } = {}) => (slot, tell) => {
@@ -205,7 +205,7 @@
     }
     function choose(one){
       clearTimeout(timer); asked += 1; words = null; waiting = entered = false;
-      now = one.nothing ? { ...NOTHING } : { ...one, fresh:undefined };
+      now = one.nothing ? { ...NOTHING, name:one.name, nothing:true } : { ...one, fresh:undefined };
       showValue(); show(false); tell();
     }
     /** Left without choosing: words nobody was found for are kept (`free`) or what was chosen comes back. */

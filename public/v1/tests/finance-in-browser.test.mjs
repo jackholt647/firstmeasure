@@ -189,7 +189,7 @@ run('an invoice is made once, also when its email fails', { route:{ financeRecor
   answer();
   await submit(page).click();
   await opened(page, 'invoice:inv_new');
-  const made = writes(data, 'POST payments:projects/prj_maple/invoices').filter((call) => !call.key.endsWith('/draft'));
+  const made = writes(data, 'POST payments:projects/prj_maple/invoices').filter((call) => !/\/(draft|preview)$/.test(call.key));
   assert.equal(made.length, 1, 'one invoice');
   assert.deepEqual(made[0].body.obligation_ids, ['sch_maple_2']);
   assert.deepEqual(made[0].body.line_items, [{ type:'payment', obligation_id:'sch_maple_2' }, { type:'manual', description:'Extra vent', amount_cents:15000 }]);
@@ -206,18 +206,72 @@ run('an invoice can be kept as a draft, and one that was sent has only its due d
   await panel(page).getByText('Edit invoice').first().waitFor();
   await field(page, 'due_date').locator('input').fill('2027-02-01');
   assert.equal(await panel(page).locator('[data-f]').count(), 2);
+  await field(page, 'due_date').locator('input').fill('2020-01-01');
+  await submit(page).click();
+  await field(page, 'due_date').getByText('Before the invoice\u2019s own date').waitFor();
+  await field(page, 'due_date').locator('input').fill('2027-02-01');
   await submit(page).click();
   const { body } = await called(data, 'PATCH payments:invoices/inv_1048');
   assert.deepEqual(body, { due_date:'2027-02-01', notes:'' });
 });
 
 run('a draft goes out due when it says', { route:{ financeRecord:'invoice:inv_1050', financeNew:'send' } }, async (page, data) => {
+  assert.equal(await field(page, 'message').locator('textarea').inputValue(), 'Your usual words.', 'what would go out is there to read');
   await field(page, 'message').locator('textarea').fill('Thank you!');
   await submit(page).click();
   const { body } = await called(data, 'POST payments:invoices/inv_1050/email');
   assert.deepEqual([body.recipient, body.message], ['office@oakridgehoa.example', 'Thank you!']);
   assert.ok(data.calls.findIndex((call) => call.key.includes('inv_1050/mark-due') || call.key.includes('inv_1050/due')) < data.calls.findIndex((call) => call.key.endsWith('/email')));
   await opened(page, 'invoice:inv_1050');
+});
+
+run('what is kept back is said before the invoice is made; what is billed already cannot be billed twice', { route:{ financeRecord:'scheduled:sch_maple_2', financeNew:'invoice' }, adjust:(data) => { data.retainage = 10; } }, async (page, data) => {
+  await panel(page).getByText('Retainage held, 10%').waitFor();
+  assert.equal(await panel(page).locator('[data-held-cents]').innerText(), '\u2212$842.00');
+  assert.equal(await panel(page).locator('[data-due-cents]').innerText(), '$7,578.00');
+  const deposit = panel(page).locator('[data-tick="obl_maple_1"]');
+  assert.equal(await deposit.isDisabled(), true);
+  await panel(page).getByText('On invoice 1042').waitFor();
+  assert.equal(await field(page, 'message').locator('textarea').inputValue(), 'Your invoice 1051 is attached.');
+  const asked = writes(data, 'POST payments:projects/prj_maple/invoices/preview').at(-1).body;
+  await panel(page).locator('[data-send]').uncheck();
+  await submit(page).click();
+  await opened(page, 'invoice:inv_new');
+  const made = writes(data, 'POST payments:projects/prj_maple/invoices').find((call) => call.key.endsWith('/invoices')).body;
+  assert.deepEqual(made, asked, 'what was shown is what is made');
+});
+
+run('on a narrow screen the preview folds open', { size:'phone', route:{ financeRecord:'scheduled:sch_maple_2', financeNew:'invoice' } }, async (page) => {
+  await page.waitForFunction(() => document.querySelector('[data-total]')?.textContent === '$8,420.00');
+  assert.equal(await panel(page).locator('.fmi-sheet').count(), 0, 'not drawn until it is wanted');
+  await panel(page).getByRole('button', { name:'Preview' }).click();
+  await panel(page).locator('.fmi-sheet').waitFor();
+  await shoot(page, 'in-invoice-preview-phone');
+});
+
+run('a payment says what is over, and asks for what the company needs', { route:{ financeRecord:'invoice:inv_1042', financeNew:'payment' }, adjust:(data) => { data.answers['GET payments:cost-settings'] = { ok:true, categories:[], receipts:{}, record_payment:{ required:{ check:['check_number', 'payer'] } } }; } }, async (page, data) => {
+  await pick(page, 'Check');
+  await amount(page).fill('9000');
+  await panel(page).getByText('$580.00 more than is owed. It stays to be applied.').waitFor();
+  await submit(page).click();
+  await field(page, 'number').getByText('Enter the check number').waitFor();
+  await field(page, 'number').locator('input').fill('77');
+  await field(page, 'payer').locator('input').fill('');
+  await submit(page).click();
+  await field(page, 'payer').getByText('Enter who paid').waitFor();
+  assert.equal(writes(data, 'POST payments:payments').length, 0);
+  await field(page, 'payer').locator('input').fill('Teresa Nguyen');
+  await submit(page).click();
+  const { body } = await called(data, 'POST payments:payments');
+  assert.deepEqual([body.amount_cents, body.metadata.payer, body.method.check_number], [900000, 'Teresa Nguyen', '77']);
+});
+
+run('a half-filled form is not lost by going elsewhere', { route:{ financeRecord:'invoice:inv_1046', financeNew:'credit' } }, async (page) => {
+  await amount(page).fill('75');
+  await page.evaluate(() => window.Portal.navigation.open({ tab:'financials', financeView:'jobs' }));
+  await page.getByText(/Discard/).first().waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await amount(page).inputValue(), '75.00');
 });
 
 // ---- Many at once ------------------------------------------------------------------------------------------
@@ -274,11 +328,13 @@ run('a refund goes back the way it came, never more than was paid', { route:{ fi
   const [first, second] = writes(data, 'POST payments:payments/pay_1/refunds');
   assert.equal(first.body.id, second.body.id);
   assert.equal(second.body.method, undefined);
+  assert.equal(second.body.credit_invoices, true, 'what it paid is not owed again');
 });
 
 run('a credit and a write-off are one form', { route:{ financeRecord:'invoice:inv_1046', financeNew:'credit' } }, async (page, data) => {
-  await submit(page).getByText('Credit $6,600.00').waitFor();
+  assert.equal(await amount(page).inputValue(), '', 'a credit is for someone to say');
   await pick(page, 'Write off');
+  await submit(page).getByText('Write off $6,600.00').waitFor();
   await amount(page).fill('60');
   await submit(page).getByText('Write off $60.00').click();
   const { body } = await called(data, 'POST payments:credits');
@@ -312,18 +368,27 @@ run('a statement is of a customer or a project, and shows its lines before it is
   assert.deepEqual([body.contact_id, body.from, body.recipient], ['ct_prj_maple', '', 'teresa@example.com']);
 });
 
-run('the schedule: what is invoiced stays, the rest is renamed and dated; autopay needs the customer\'s yes', { route:{ financeRecord:'scheduled:sch_maple_2', financeNew:'schedule' } }, async (page, data) => {
-  const own = panel(page).locator('[data-row="sch_maple_2"]');
+run('the schedule: what is invoiced stays, the rest is split, renamed and dated, and adds up; autopay needs the customer\'s yes', { route:{ financeRecord:'scheduled:sch_maple_2', financeNew:'schedule' } }, async (page, data) => {
+  const own = panel(page).locator('[data-term="sch_maple_2"]'), left = panel(page).locator('[data-left]');
+  await panel(page).getByText('Teresa Nguyen').waitFor();
   assert.equal(await panel(page).locator('[data-row="obl_maple_1"] input').count(), 0);
+  await left.getByText('Adds up to $24,340.00').waitFor();
   await own.locator('[data-label]').fill('Tear-off');
+  await own.locator('[data-cents]').fill('5000');
+  await left.getByText('$3,420.00 left').waitFor();
+  await submit(page).click();
+  await problem(page).getByText('The payments have to add up to $24,340.00').waitFor();
+  await panel(page).locator('[data-add-term]').click();
+  await page.keyboard.type('Dry-in');
+  assert.equal(await panel(page).locator('[data-term=""] [data-cents]').inputValue(), '3420.00', 'the new one starts with what is left');
   await panel(page).locator('[data-auto]').check();
   await submit(page).click();
   await problem(page).getByText('The customer has to agree first').waitFor();
   assert.equal(data.calls.length, 0);
   await panel(page).locator('[data-consent]').check();
   await submit(page).click();
-  const changed = await called(data, 'PATCH payments:obligations/sch_maple_2');
-  assert.deepEqual(changed.body, { label:'Tear-off' });
+  const { body:schedule } = await called(data, 'PUT payments:projects/prj_maple/schedule');
+  assert.deepEqual(schedule.payments.map((one) => [one.obligation_id, one.label, one.amount_cents]), [['sch_maple_2', 'Tear-off', 500000], ['sch_maple_3', 'Completion', 750000], [undefined, 'Dry-in', 342000]]);
   const { body } = await called(data, 'PUT payments:projects/prj_maple/autopay');
   assert.deepEqual([body.saved_method_id, body.status, body.customer_authorized], ['pm_visa', 'active', true]);
 });
@@ -355,6 +420,7 @@ run('what could not be read says so and can be tried again; what was typed is as
   assert.equal(await amount(page).inputValue(), '75.00');
   data.refuse['GET payments:invoices/'] = 'The server is busy.';
   await page.evaluate(() => { window.Portal.navigation.open({ tab:'financials', financeView:'in' }); });
+  await page.getByRole('button', { name:/^Discard/ }).last().click();
   await panel(page).waitFor({ state:'detached' });
   await page.evaluate(() => window.Portal.navigation.open({ tab:'financials', financeView:'in', financeRecord:'invoice:inv_1042', financeNew:'send' }));
   await panel(page).getByText('The server is busy.').waitFor();

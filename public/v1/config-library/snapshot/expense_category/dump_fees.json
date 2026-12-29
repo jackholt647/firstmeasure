@@ -1,0 +1,14 @@
+{
+  "kind": "expense_category",
+  "id": "dump_fees",
+  "revision": 1,
+  "sha256": "b4e8632ab74bec48224fc375bf463f742b222e31ab902a861383dd3f4d998361",
+  "title": "Dump fees",
+  "updated_at": "2026-12-29T03:59:28.956Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-750)",
+  "data": {
+    "label": "Dump fees",
+    "resource_type": "other",
+    "order": 60
+  }
+}

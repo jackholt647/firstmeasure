@@ -11,7 +11,7 @@
   const S = window.FirstMateScreens;
   if (!S) return;
   const { clean, obj, arr, num, esc, ui, perm, feature } = S;
-  const REV = '20261229-gp750f';
+  const REV = '20261229-gp750g';
   const SRC = String(document.currentScript?.src || '');
   const api = () => window.FinancialsAPI;
 
@@ -255,10 +255,13 @@
   /** Tells every screen, here and in the project windows, that money changed: the same event a payment sends. */
   const changed = () => window.dispatchEvent(new Event('fm:payments:updated'));
 
+  /** Today where the company works, YYYY-MM-DD (the server's last word on it). */
+  const today = () => window.FinancialsAPI?.today?.() || S.dayKey();
+
   Object.assign(core, S, { choicesOf, choiceStrip,
     t:core.t, store:core.store, perform:core.perform, REV,
     ACTIONS, TYPES, STATES, queryName, typeOf, storedId, typeWord, stateOf, stateMark, methodWord, partyName, recordTitle, recordUnder, recordName, recordMark, amount, canDo,
-    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, changed, create:undefined
+    definePart, defineForm, defineResource, library, partOf, formOf, showRecord, showForm, sayInForm, changed, today, create:undefined
   });
   window.FirstMateFinance = core;
 })();

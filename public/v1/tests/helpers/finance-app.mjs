@@ -115,7 +115,7 @@ export function answerRead(data, path, query){
   if (path.startsWith('records/')) {
     const id = decodeURIComponent(path.slice(8)), record = data.records.find((one) => one.id === id);
     if (!record) return null;
-    const own = data.records.filter((one) => one.parent_id === id || one.invoice_ids?.includes(id) || one.payout_id === id);
+    const own = data.records.filter((one) => one.parent_id === id || one.invoice_ids?.includes(id) || one.payout_id === id || record.invoice_ids?.includes(one.id));
     return { ok:true, record, lines:record.type === 'invoice' ? [{ id:'l1', label:record.title, note:'', quantity:1, unit_cents:record.amount_cents, amount_cents:record.amount_cents, kind:'item' }, { id:'total', label:'Total', note:'', quantity:1, unit_cents:0, amount_cents:record.amount_cents, kind:'total' }] : [], allocations:own.map((one) => ({ record_id:one.id, title:'', date:one.date, amount_cents:one.amount_cents, state:one.state })),
       history:[{ at:`${record.date || day(-1)}T15:20:00Z`, kind:'created', by:'Ana Lopez', note:'' }, ...(record.type === 'invoice' ? [{ at:`${record.date}T15:24:00Z`, kind:'sent', by:'Ana Lopez', note:'teresa@example.com' }] : [])], files:Array.from({ length:record.files }, (_, at) => ({ id:`f${at}`, name:'receipt.pdf', url:'/v1/files/receipt.pdf', content_type:'application/pdf' })), links:[], ...data.details[id] };
   }

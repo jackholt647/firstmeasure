@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { moneyExpenseCategories } from "../payments/expenses.js";
 import { assertNumbersFree, nextNumber, numberPrefix } from "../payments/invoice_numbers.js";
+import { nextRetainageDefaults } from "../payments/retainage.js";
 import { getInvoicePaymentSettings } from "../payments/invoices.js";
 import { normalizeReceiptSettings } from "../payments/receipts.js";
 import { requirePlatformAuth } from "../platform/auth.js";
@@ -70,11 +71,11 @@ export async function saveCompanySettings(orgId: string, branchId: string, chang
   }
   if (categories && new Set(categories.map((category) => category.id)).size !== categories.length) throw badRequest("expense_categories_invalid", "Each category needs its own name.");
   if (cash) await saveCashSettings(orgId, cash, await organizationToday(orgId));
-  if (invoices || retainage) await save(orgId, branchId, "payment_settings", () => {
+  if (invoices || retainage) await save(orgId, branchId, "payment_settings", (saved) => {
     const { note, number_prefix, next_number, ...same } = invoices ?? {};
     return {
       ...same, ...(note === undefined ? {} : { invoice_note: note }), ...(number_prefix === undefined ? {} : { invoice_number_prefix: number_prefix }),
-      ...(next_number === undefined ? {} : { invoice_next_number: next_number }), ...(retainage ? { default_retainage_percent: retainage.percent } : {})
+      ...(next_number === undefined ? {} : { invoice_next_number: next_number }), ...(retainage ? nextRetainageDefaults(saved, retainage.percent) : {})
     };
   });
   if (categories || receipts || record) await save(orgId, branchId, "money_settings", (saved) => ({

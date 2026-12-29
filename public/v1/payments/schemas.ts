@@ -87,6 +87,8 @@ export const refundPaymentSchema = jsonObjectSchema.extend({
   amount_cents: z.number().int().optional(),
   currency: z.string().trim().optional(),
   reason: z.string().trim().optional(),
+  /** Credit what it paid for as well, so the customer does not owe it again. */
+  credit_invoices: z.boolean().optional(),
   method: jsonObjectSchema.optional(),
   processor: jsonObjectSchema.optional(),
   metadata: jsonObjectSchema.optional()
@@ -340,8 +342,9 @@ export const patchReceiptSchema = jsonObjectSchema.extend({
   metadata: jsonObjectSchema.optional()
 }).passthrough();
 
+/** An empty project: the company's own cost. */
 export const assignReceiptProjectSchema = z.object({
-  project_id: z.string().trim().min(1).max(200)
+  project_id: z.string().trim().max(200)
 }).strict();
 
 export const applyReceiptSchema = patchReceiptSchema.extend({

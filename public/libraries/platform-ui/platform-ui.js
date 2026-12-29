@@ -38,7 +38,7 @@
     style.textContent = `
       .fm-toast{
         position:fixed;right:18px;bottom:18px;z-index:2147483600;
-        background:rgba(255,255,255,.96);border:1px solid rgba(0,0,0,.08);
+        background:var(--fm-elevated,rgba(255,255,255,.96));border:1px solid var(--fm-border,rgba(0,0,0,.08));
         box-shadow:0 18px 50px rgba(0,0,0,.16);border-radius:16px;
         padding:12px;display:none;min-width:280px;max-width:min(520px,calc(100vw - 36px));
         backdrop-filter:blur(10px);cursor:pointer
@@ -47,9 +47,9 @@
       .fm-toast.show{display:flex;gap:10px;align-items:center;animation:fmUiFade .16s ease-out}
       .fm-toast .ic{width:36px;height:36px;border-radius:14px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(0,0,0,.06);flex-shrink:0}
       .fm-toast .tx{display:flex;flex:1;flex-direction:column;min-width:0}
-      .fm-toast .t1{font-weight:1000;font-size:13px;color:#111}
-      .fm-toast .t2{font-weight:800;font-size:12px;color:#666;margin-top:2px;line-height:1.35;overflow:hidden;overflow-wrap:anywhere;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
-      .fm-toast .x{flex-shrink:0;margin-left:auto;width:36px;height:36px;border-radius:14px;border:1px solid rgba(0,0,0,.08);background:#fff;cursor:pointer;transition:.16s ease}
+      .fm-toast .t1{font-weight:1000;font-size:13px;color:var(--fm-text,#111)}
+      .fm-toast .t2{font-weight:800;font-size:12px;color:var(--fm-text-3,#666);margin-top:2px;line-height:1.35;overflow:hidden;overflow-wrap:anywhere;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+      .fm-toast .x{flex-shrink:0;margin-left:auto;width:36px;height:36px;border-radius:14px;border:1px solid var(--fm-border,rgba(0,0,0,.08));background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);cursor:pointer;transition:.16s ease}
       .fm-toast .x:hover{transform:translateY(-1px)}
       .fm-toast.compact{min-width:0;max-width:min(var(--fm-toast-compact-width,300px),calc(100vw - 36px));padding:9px;gap:8px;border-radius:14px}
       .fm-toast.compact .ic,.fm-toast.compact .x{width:28px;height:28px;border-radius:10px}
@@ -152,6 +152,19 @@
     if (value === 'info' || value === 'warning') return value;
     return 'success';
   }
+  /* Above the buttons a person presses next: an element with data-fm-toast-above (a panel's row of buttons) that stands
+   * where the toast would be lifts it. Looked at again once what was saved has given way to what comes after it. */
+  function clearToastFoot(el){
+    if (!el) return;
+    const lift = () => {
+      if (!el.classList.contains('show')) return;
+      el.style.bottom = '';
+      const at = el.getBoundingClientRect(), under = [...document.querySelectorAll('[data-fm-toast-above]')].map((foot) => foot.getBoundingClientRect())
+        .filter((foot) => foot.height && foot.width && foot.top < at.bottom && foot.bottom > at.top - 8 && foot.left < at.right && foot.right > at.left);
+      if (under.length) el.style.bottom = `${Math.round(root.innerHeight - Math.min(...under.map((foot) => foot.top)) + 10)}px`;
+    };
+    lift(); setTimeout(lift, 450);
+  }
   function showToast(t1, t2, ok = true){
     if (window.FirstMateSettingsPages?.consumeAutosaveToast?.(t1, t2, ok)) return;
     if (storageLimitToast(t1, t2)) return;
@@ -173,6 +186,7 @@
     // grid under it stays usable while it waits to be dismissed).
     el?.classList.toggle('compact', !!(ok && typeof ok === 'object' && ok.compact === true));
     el?.classList.add('show');
+    clearToastFoot(el);
     if (state.toastTimer) clearTimeout(state.toastTimer);
     const duration = Number(ok && typeof ok === 'object' ? ok.duration : 0);
     state.toastTimer = setTimeout(hideToast, Number.isFinite(duration) && duration > 0 ? duration : 4200);
