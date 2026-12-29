@@ -1163,6 +1163,7 @@ html[data-fm-doc-phone] .fmdx-present-overlay .fmdp-count{white-space:nowrap;fon
 .fmdx-make [data-make-option][disabled]{cursor:default;opacity:.55}
 .fmdx-make [data-make-option].is-making{opacity:1;border-color:var(--fmdx-primary,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmdx-primary,#d93025) 14%,transparent)}
 .fmdx-make [data-make-option].is-making .fmdx-pick-icon i::before{content:"\f1ce";display:inline-block;animation:fa-spin 1s linear infinite}
+.fmdx-make-also{display:flex;flex-wrap:wrap;gap:4px 18px}
 .fmdx-make-more{appearance:none;border:0;background:none;margin-top:14px;padding:6px 2px;display:inline-flex;align-items:center;gap:8px;font:600 12.5px/1.2 inherit;color:var(--primary-readable,var(--fmdx-primary,#1570ef));cursor:pointer}
 .fmdx-make-more:hover{text-decoration:underline}
 .fmaf.is-phone .fmdx-make{height:auto;overflow:visible;padding:0}

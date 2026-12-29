@@ -163,6 +163,31 @@
     ];
   }
 
+  /** How tall a field is drawn at a width: its title, its words and its control (doc-widgets, .fmdoc-workflow-field). */
+  function fieldHeight(config, width) {
+    const cfg = objectValue(config), kind = firstText(cfg.kind, 'text'), style = firstText(cfg.choice_style, 'tiles'), room = Math.max(72, (Number(width) || 260) - 23);
+    const about = cleanText(cfg.description), choices = arrayValue(cfg.options).length || 1;
+    const longest = arrayValue(cfg.options).reduce((most, option) => Math.max(most, firstText(objectValue(option).label, String(option)).length), 0);
+    const across = Math.max(1, Math.min(choices, Math.floor((room + 5) / 77))), rows = Math.ceil(choices / across);
+    const control = FIELD_PRESENTATIONS.has(kind) && style === 'tiles' ? rows * (longest * 4.4 > (room - 5 * (across - 1)) / across - 12 ? 42 : 32) + (rows - 1) * 5
+      : FIELD_PRESENTATIONS.has(kind) && style === 'radio' ? choices * 23 + (choices - 1) * 5
+      : kind === 'textarea' ? 50 : ['text', 'number', 'currency', 'date'].includes(kind) || FIELD_PRESENTATIONS.has(kind) ? 27 : 32;
+    return Math.ceil(18 + 2 + 11 + 5 + (about ? Math.ceil(about.length * 3.7 / Math.min(room, 255)) * 10.2 + 5 : 0) + control + (cfg.disabled ? 15 : 0) + 4);
+  }
+  /**
+   * A field after a change to it, with the height it now needs: what is under it on its section moves by as much, and
+   * the section grows or shrinks with it. A field made taller by hand keeps its height while everything still fits.
+   */
+  function refit(section, node, before, after) {
+    const frame = objectValue(node.frame), had = Number(frame.h) || 82, needs = fieldHeight(after, frame.w), by = needs - had;
+    if (!by || (by < 0 && Math.abs(had - fieldHeight(before, frame.w)) > 1)) return [];
+    const bottom = Number(frame.y || 0) + had, set = (target, prop, value) => ({ type: 'node.set', node_id: target.id, prop, value });
+    const beside = arrayValue(section.children).filter((entry) => entry.id !== node.id);
+    const moved = by < 0 && beside.some((entry) => Number(entry.frame?.y || 0) < bottom && Number(entry.frame?.y || 0) + Number(entry.frame?.h || 0) > Number(frame.y || 0)) ? [] : beside.filter((entry) => Number(entry.frame?.y || 0) >= bottom - 0.01);
+    return [set(node, 'frame.h', needs), ...moved.map((entry) => set(entry, 'frame.y', Number(entry.frame.y) + by)),
+      ...(by > 0 || moved.length || !beside.length ? [set(section, 'frame.h', Math.max(FIELD_MARGIN_PT * 2, Number(objectValue(section.frame).h || 0) + by))] : [])];
+  }
+
   function createFieldNode(item, kindMeta) {
     const M = model();
     const source = objectValue(item);
@@ -171,10 +196,9 @@
     const transition = objectValue(presentation.transition);
     const choiceStyle = firstText(presentation.style, source.choice_style, 'tiles');
     const options = arrayValue(source.options);
-    const height = FIELD_PRESENTATIONS.has(kind) && choiceStyle !== 'dropdown' ? 128 : 82;
-    return M.createNode('widget', {
+    const node = M.createNode('widget', {
       name: firstText(source.label, kindMeta?.label, 'Field'),
-      frame: { x: 0, y: 0, w: FIELD_PRESENTATIONS.has(kind) ? 330 : 260, h: height, z: 1, layout: 'absolute' },
+      frame: { x: 0, y: 0, w: FIELD_PRESENTATIONS.has(kind) ? 330 : 260, h: 82, z: 1, layout: 'absolute' },
       props: {
         widget: 'doc.workflow_field@1',
         config: {
@@ -196,6 +220,8 @@
         }
       }
     });
+    node.frame.h = fieldHeight(node.props.config, node.frame.w);
+    return node;
   }
 
   function createFieldSection(section, index) {
@@ -237,7 +263,7 @@
         x,
         y,
         w: width,
-        h: Number(layout.h || field.frame.h),
+        h: Number(layout.h || fieldHeight(field.props.config, width)),
         z: itemIndex + 1
       };
       node.children.push(field);
@@ -651,7 +677,7 @@
       }, 0);
       const y = children.length ? previousBottom + FIELD_GUTTER_PT : FIELD_MARGIN_PT;
       const nextZ = children.reduce((highest, child) => Math.max(highest, Number(objectValue(child.frame).z || 0)), 0) + 1;
-      node.frame = { ...objectValue(node.frame), x: FIELD_MARGIN_PT, y, w: width, z: nextZ, layout: 'absolute' };
+      node.frame = { ...objectValue(node.frame), x: FIELD_MARGIN_PT, y, w: width, ...(isWorkflowField(node) ? { h: fieldHeight(objectValue(node.props).config, width) } : {}), z: nextZ, layout: 'absolute' };
       const neededHeight = y + Number(node.frame.h || 82) + FIELD_MARGIN_PT;
       commands.push({ type: 'node.insert', node, parent_id: section.id });
       if (neededHeight > Number(objectValue(section.frame).h || 0)) commands.push({ type: 'node.set', node_id: section.id, prop: 'frame.h', value: neededHeight });
@@ -1022,7 +1048,12 @@
     function pointerDone() { if (!dragFrame) return; cancelAnimationFrame(dragFrame); dragFrame = 0; requestAnimationFrame(positionFieldActions); }
 
     function applyNodeValue(node, prop, value, source) {
-      visualHandle?.apply?.({ type: 'node.set', node_id: node.id, prop, value });
+      const change = { type: 'node.set', node_id: node.id, prop, value }, key = /^props\.config\.(options|kind|choice_style|description)$/.exec(prop)?.[1];
+      const section = key && arrayValue(visualHandle?.getDocument?.()?.root?.children).find((entry) => arrayValue(entry.children).some((child) => child.id === node.id));
+      const drawn = section && section.children.find((child) => child.id === node.id), now = objectValue(objectValue(drawn?.props).config);
+      const fitted = isWorkflowField(drawn) ? refit(section, drawn, now, { ...now, [key]: value }) : [];
+      if (fitted.length && typeof visualHandle?.applyBatch === 'function') visualHandle.applyBatch([change, ...fitted], source);
+      else visualHandle?.apply?.(change);
       emitDefinition({ source });
     }
 
@@ -1382,7 +1413,7 @@
         ? M.createNode('text', { name: say.slice(0, 40), frame: { x: FIELD_MARGIN_PT, y, w: width, h: Math.max(24, Math.ceil(say.length / 70) * 18 + 8), z: index + 1, layout: 'absolute' },
           props: { blocks: say.split(/\n+/).map((text) => ({ id: M.generateId('blk'), type: 'paragraph', style_ref: 'Normal text', runs: [{ text }] })), valign: 'top', auto_fit: false, line_height: 1.4, letter_spacing: 0 } })
         : createFieldNode(objectValue(line).item);
-      if (!say) node.frame = { ...node.frame, x: FIELD_MARGIN_PT, y, w: width, z: index + 1 };
+      if (!say) node.frame = { ...node.frame, x: FIELD_MARGIN_PT, y, w: width, h: fieldHeight(node.props.config, width), z: index + 1 };
       section.children.push(node);
       y += Number(node.frame.h || 82) + FIELD_GUTTER_PT;
     });
@@ -1460,6 +1491,8 @@
     addField,
     ensureMap,
     createFieldNode,
+    fieldHeight,
+    refit,
     createFieldSection,
     blankPageDesign,
     syncStepFromDesign

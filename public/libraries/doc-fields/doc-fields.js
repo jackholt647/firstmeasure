@@ -174,6 +174,8 @@ button.fmdf-row:hover,button.fmdf-row[aria-expanded=true]{background:${HOVER}}
     };
     const load = async () => {
       const turn = ++asked;
+      // The host has them already: a flow's own few.
+      if (settings.groups) { groups = settings.groups; return draw(); }
       if (!groups) results.replaceChildren(waiting());
       try {
         const answer = await call(settings.orgId, 'list', { ...place(settings), accepts: settings.accepts });

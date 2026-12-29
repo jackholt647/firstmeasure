@@ -4151,6 +4151,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
           }
         }
         drawPrintGuides(state);
+        if (typeof state.opts.onPlaced === "function") state.opts.onPlaced(); // everything stands where it will; pictures may still load
         const fonts = document.fonts && (docOf(state).kind === "view" ? Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 1500))])
           : state.root.querySelector('[data-fmdoc-fit]') && document.fonts.ready);
         return Promise.all([imagesReady(state.root), fonts]);

@@ -221,9 +221,42 @@ without a browser and `exterior.mjs.php` does the rest: four sides A to D in the
 drawing of each side for the model, its answer settled (clamped, tops of a row lined up, nothing overlapping, what cannot be there left out and listed) and
 placed. Everything shown on the card is counted by the editor's own report afterwards. Porches become recesses with short side walls.
 
-**Ground, overhang, porches.** The editor fits a plane through open ground 20 m around the house, which on a slope or among trees was up to 1.8 m off.
-`groundBeside` puts one through the low spots of a 3 m strip around the roof instead (0.1 to 0.8 m from where a person put it, 4 houses); with too little
-to see it is level and the card says so. `overhangOf` measures how far an upper roof stands out past the wall a lower roof ends at. With another overhang
+**The ground** (`ground.mjs.php`), on by default; the option "Ground" of the step that builds the walls goes back to "One plane". People grade a house by
+clicking one spot of open ground and making it flat: 22 of 27 did. 2 had base parts at different heights, 6 a part tilted 2% or more. So this does the same. Every half metre along the
+roof's edge it goes outward past the smeared edge of the roof in the height map to the first open ground. What stands on the ground (car, deck, bush), narrow
+dips (window well, stairs) and what trees or other roofs hide is left out. From the rest:
+- *Flat*, the usual result: the height just under the middle one, set as the editor's own "DSM point" with the spot it came from.
+- *A slope*, from 6% up, when nearly all ground lies within 0.28 m of it. It is made level across the house when it hardly tilts that way.
+- *Parts* along the house: flat, sloping, flat is the most. Sloping parts meet the flat ones at the cut lines, without a step. Where the ground would fall more
+  than 15% between two levels it is a real step instead. The levels differ by 0.9 m (about 3 ft) or more and enough wall must get nearer. `splitBase` splits
+  the base like the base editor does, at a corner of the building when one is near, and the walls follow through the editor's own binding. Parts that cannot be
+  built fall back to one flat grade and say so.
+- *Detached buildings* (12 square metres or more, 0.6 m away) are flat at a height of their own.
+
+This follows how the user grades in their own recordings. They click the driveway in front of the house. Code cannot tell a driveway: spots that look paved in the
+photo gave a worse height than the rule above (1.33 to 1.35 against 1.25 ft from the person's wall bottoms with one flat grade, 27 houses).
+
+The model hears about the ground only when the house is split. The "The ground" page of Step through shows the spots, heights, parts and what was left out. The
+old way is `groundBeside`: one tilted plane through the low spots.
+
+| Height of the wall bottoms against the person's version | Houses | One plane | Now |
+| --- | --- | --- | --- |
+| On the person's roof, off by | 26 | 1.12 ft | 1.05 ft |
+| On the person's roof, share of wall within 1 ft | 26 | 61% | 61% |
+| On roofs a model drew, off by | 13 | 1.36 ft | 1.23 ft |
+| On roofs a model drew, share of wall within 1 ft | 13 | 47% | 52% |
+| 4725 W Mercer Way (roof #8), off by | 1 | 1.8 ft | 0.9 ft |
+
+The rules were fitted on all of these houses, so none is a clean test. What is plainly better is the shape, not the height: even the best shape for each house,
+picked knowing the answer, only reaches 0.93 ft. What is left is mostly a steady foot or so of foundation, which the height map cannot show. Of the 27 houses 3
+get a step (1051 Old Fox Trail, 755 Singleton, 1274 Creekside, the last on the person's roof only), 3 a slope, and none a sloping part between flat ones or a
+detached building: those two are only tested on made-up ground. Known misses: the low rear of 1125 Virginia Ave, and houses low on two sides (Old Fox Trail),
+since cuts go one way only; a second cut crosswise did not get nearer. A lower bar for splitting (`mends` under 6) splits Mercer Way wrongly.
+
+**Walls without any height.** Where two roofs meet the wall builder now and then leaves a sliver of no height (2 of 13 houses on roofs a model drew). The editor
+cannot draw it and then shows no walls at all, so `openWalls` leaves it out. Attempts made before 29 December 2026 on those two houses still do not open.
+
+**Overhang, porches.** `overhangOf` measures how far an upper roof stands out past the wall a lower roof ends at. With another overhang
 the walls miss the lower roof, and indoor walls count twice. The drawn roofs run lower roofs about 1 ft under the upper one, so this is nearly always 12
 inches, whatever the house has; without such a place it is 18. Behind an open porch the house's own wall is used when it is there. Doors stand on the
 ground where they are, which may slope.
@@ -244,6 +277,27 @@ looks once more at the new drawings. On 26 houses 88% of 1,040 made-up changes w
 With a real model (6 houses, one attempt each, $2.61, $0.30 of it per house for this step) the clearly seen changes brought the walls slightly nearer to a
 person's, 62.0% to 63.2% of the wall within a foot, and the partly seen ones took them further off, 59.9%; that is why those are left out. The rule was chosen on
 the same six houses, so it still has to prove itself on others.
+
+**Shapes** (`shapes.mjs.php`). Every opening has a `shape`: a word with a few numbers (`arch 0.8`, `pointed 2.5`, `round_top`, `oval`, `trapezoid 2 4`) or an SVG
+path in feet with y going up, plus `U mx my x y` for a round curve through a point. left, bottom, width and height are always the box around it. It is
+kept in shares of its box, so it can be made smaller, and becomes the editor's own sticker outline with true curves (`feature.outline`, `curves`). Whether it
+fits, and whether two overlap, goes by the outline and not by the box. What cannot be read is drawn as a rectangle and listed in red on the card (`squared`).
+An opening is always on a named wall: the editor's report leaves out one without a wall behind it, so a plane of its own is not offered. Other flat things
+on a wall can use the same module. On 17 finished attempts about 1,500 made-up shapes were placed: none was refused by the editor, all read back the
+same after saving and opening, and areas agreed with the report. The few openings the report missed were missed as plain rectangles too.
+
+**The finish pass** (`finishes.mjs.php`), the last step, on unless switched off. One short question with about a dozen smaller pictures: the drawings with every opening named
+(W1, D1, G1), the views from the air and at most six photos or stills, chosen by code so that every side and every door is on one, by what the look at the house
+said each picture shows. The answer sets the roof covering (`finishDefaults.roof`), the board along eaves and rakes (`roofTrim`, also saved as
+`exteriorsRoofTrim`), trim and colors per kind of opening (`finishDefaults.stickers`, `feature.trim`) and single openings that differ, and corrects wall materials;
+then the openings are placed once more on the corrected walls. Trim is made narrower, or left off on a side, where there is no room, and that is listed.
+When the answer cannot be used, the exterior stays as it was and the card says so. The editor has four roof coverings; tile and flat roofs get the nearest and say so.
+A model with `"fallback": false` in `models.json.php` (Haiku) is asked without the server-side fallback, which it does not have, and `price.long` holds its higher price for questions over 100,000 tokens.
+Models compared on the same five houses, one attempt each, by eye against the photos (the look at the house was Haiku's in all of them): Sonnet 5.6 on low thinking, $0.042 a house, had the
+roof, trims and doors right as far as the photos show; Opus 5.6 low, $0.066, no better. Haiku 5.5 had the roof covering right five times out of five but left out window trim that is
+plainly there: low $0.002, high $0.005. On its highest thinking it cost $0.056, took many minutes and two of five answers were cut off. So Sonnet on low is the default.
+A wall with the main wall's material in nearly the same shade counts as the main wall, since the editor picks its picture of brick by the shade.
+The editor draws window frames only on rectangles, so an arched window without trim is bare glass in the textured view.
 
 **Opening an attempt.** `editor_attempt.js` keeps the walls of an attempt in memory only. The editor otherwise stores walls per project in the browser and
 opens the newest, so attempts, and a person's own work, would show in place of each other. Projects with an id `fullhouse_` are private drafts with their
