@@ -106,15 +106,17 @@ const REPORTS: Record<ReportKind, (auth: PlatformAuthContext, args: ReportArgs) 
   async invoices(auth, args) {
     const found = (await records(auth, args, ["invoice"], ["draft", "void"])).filter((record) => !args.open || record.open_cents > 0), open = found.filter((record) => record.open_cents > 0), late = open.filter((record) => record.days_late > 0);
     const bucket = (key: string, label: string, from: number, through: number, tone = "") => ({ id: key, label, amount_cents: sum(open.filter((record) => record.days_late >= from && record.days_late <= through), (record) => record.open_cents), ...(tone ? { tone } : {}) });
+    // What was held back is billed when it is released, by an invoice of its own: it is counted there, as QuickBooks has it.
+    const billed = (record: FinanceRecord) => amount(record) - (record.retained_cents || 0);
     const owed = sum(open, (record) => record.open_cents), overdue = sum(late, (record) => record.open_cents);
     return {
-      figures: [cash("invoiced", "Invoiced", sum(found, amount)), cash("open", "Open", owed), cash("overdue", "Overdue", overdue, overdue ? "danger" : "")],
+      figures: [cash("invoiced", "Invoiced", sum(found, billed)), cash("open", "Open", owed), cash("overdue", "Overdue", overdue, overdue ? "danger" : "")],
       bars_title: "Aging", bars: owed ? [bucket("current", "Not due", 0, 0), bucket("30", "1 to 30 days late", 1, 30, "warn"), bucket("60", "31 to 60 days late", 31, 60, "danger"), bucket("90", "61 to 90 days late", 61, 90, "danger"), bucket("over", "Over 90 days late", 91, Infinity, "danger")] : [],
       columns: [col("customer", "Customer"), col("number", "Invoice"), col("due", "Due", "date"), col("state", "Status", "state"), col("amount", "Amount", "money"), col("open", "Open", "money")],
       // What is owed first, the latest first, then what is paid.
       rows: [...late.sort((a, b) => b.days_late - a.days_late), ...open.filter((record) => record.days_late <= 0), ...found.filter((record) => record.open_cents <= 0)]
-        .map((record) => ({ id: record.id, ...where(record), customer: record.party?.name || record.title, number: record.number, due: record.due_date, state: record.state, amount: record.amount_cents, open: record.open_cents })),
-      total: { amount: sum(found, amount), open: owed }
+        .map((record) => ({ id: record.id, ...where(record), customer: record.party?.name || record.title, number: record.number, due: record.due_date, state: record.state, amount: billed(record), open: record.open_cents })),
+      total: { amount: sum(found, billed), open: owed }
     };
   },
   async payments(auth, args) {
@@ -217,9 +219,9 @@ export function reportParams(report: Report, args: ReportArgs, today: string) {
   const columns = report.columns.filter(({ id: key, type }) => type !== "text" || !report.rows.length || report.rows.some((row) => row[key]));
   return {
     report_title: TITLES[report.kind], report_kind: report.kind, coverage_label: report.kind === "profit" && args.project_id ? "" : periodWord(args), generated_at: today,
-    figure_columns: [{ key: "label", label: "Summary" }, { key: "value", label: "Amount" }], figures: report.figures.map((figure) => ({ label: figure.label, value: said(figure.type, figure.value, report.currency) })),
-    bar_columns: [{ key: "label", label: report.bars_title }, { key: "value", label: "Amount" }], bars: report.bars.map((bar) => ({ label: bar.label, value: said("money", bar.amount_cents, report.currency) })),
-    rows_title: "Details", columns: columns.map(({ id: key, label }) => ({ key, label })),
+    figure_columns: [{ key: "label", label: "Summary" }, { key: "value", label: "Amount", align: "right" }], figures: report.figures.map((figure) => ({ label: figure.label, value: said(figure.type, figure.value, report.currency) })),
+    bar_columns: [{ key: "label", label: report.bars_title }, { key: "value", label: "Amount", align: "right" }], bars: report.bars.map((bar) => ({ label: bar.label, value: said("money", bar.amount_cents, report.currency) })),
+    rows_title: "Details", columns: columns.map(({ id: key, label, type }) => ({ key, label, ...(["money", "percent", "number"].includes(type) ? { align: "right" } : {}) })),
     rows: [...report.rows.map(words), ...(total && report.rows.length ? [{ ...words(total), [report.columns[0]!.id]: "Total" }] : [])]
   };
 }

@@ -176,7 +176,7 @@ test('a balance nobody knows is not drawn, one under zero is marked, and every k
   const wait = (kind, act, reason, more = {}) => ({ id:kind, kind, title:'', number:'', reason, count:1, amount_cents:125000, record_id:'payment:pay_1', project:null, party:{ name:'Sam Whitfield' }, due_date:'', act, ...more });
   const unknown = (data) => {
     serve(data); data.cashStart = null; data.company.cash_cents = null; data.company.cash_unknown = 'opening_balance';
-    data.attention = [wait('payment_failed', 'view', 'Card declined'), wait('production_hold', 'record_payment', 'Waiting for the deposit'), wait('payment_unmatched', 'apply', '', { party:null }), wait('receipt_no_project', 'move', '', { record_id:'receipt:rct_2', title:'IMG_2041.jpg', party:null }), wait('payments_setup', 'setup', 'started', { record_id:'', party:null, amount_cents:null })];
+    data.attention = [wait('payment_failed', 'view', 'Card declined'), wait('production_hold', 'record_payment', 'Waiting for the deposit'), wait('payment_unmatched', 'apply', '', { party:null }), wait('receipt_review', 'review', '', { record_id:'receipt:rct_2', title:'IMG_2041.jpg', party:null }), wait('payments_setup', 'setup', 'started', { record_id:'', party:null, amount_cents:null })];
   };
   const { page, data, errors, close } = await overview(browser, { icons:true, adjust:unknown });
   await page.locator('[data-point]').first().waitFor();
@@ -198,7 +198,7 @@ test('a balance nobody knows is not drawn, one under zero is marked, and every k
   assert.equal(await page.locator('.fmf-chart-svg,.fmf-chart-end,.fmf-legend .balance').count(), 0);
   assert.doesNotMatch(await page.locator('[data-point="6"]').getAttribute('aria-label'), /Balance/);
   const said = await page.locator('[data-list]').innerText();
-  for (const words of ['Failed payments', 'Card declined', 'Waiting for the deposit', 'Add payment', 'Match', 'Setup not finished', 'Set up', 'Receipt\n']) assert.ok(said.includes(words), words);
+  for (const words of ['Failed payments', 'Card declined', 'Waiting for the deposit', 'Take payment', 'Match', 'Setup not finished', 'Set up', 'Receipt\n']) assert.ok(said.includes(words), words);
   assert.doesNotMatch(said, /IMG_2041/);
   assert.match(await waits(page, 'payment_unmatched').innerText(), /^Payment\n/, 'a line always has a name');
   assert.equal(await waits(page, 'payment_failed').locator('[data-do]').count(), 0, 'only to look at');

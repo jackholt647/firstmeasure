@@ -25,7 +25,7 @@
   'use strict';
   if (root.FirstMateSidePanel) return;
   const SCRIPT_SRC = String(root.document?.currentScript?.src || '');
-  const STYLE_REV = '20261229-gp750j';
+  const STYLE_REV = '20261229-gp750k';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const L = (key, fallback) => root.PlatformLanguage?.text?.('side-panel', key, fallback) ?? fallback;
   const open = new WeakMap();

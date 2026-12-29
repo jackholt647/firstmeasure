@@ -472,6 +472,7 @@ input[type="checkbox"]:is(.fmo-tick>*,.fmo-check){flex:none;width:18px;height:18
 .fmi-due>small{color:var(--fm-text-3,#667085);font-size:12px}
 .fmi-due>:is(.fms-num,.fms-status){justify-self:end}
 .fmi-due>.fms-status{white-space:normal}
+.fmsp.narrow [data-open-only]{width:36px;padding:0;gap:0}.fmsp.narrow [data-open-only]>span{display:none}
 @container fmspanel (max-width:340px){.fmi-due{grid-template-columns:minmax(0,1fr) 96px}}
 .fmi-autopay{display:grid;border-top:1px solid var(--fm-border-strong,#d0d5dd);padding-top:8px}
 .fmi-consent{align-items:flex-start}

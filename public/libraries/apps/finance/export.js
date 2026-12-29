@@ -75,7 +75,7 @@
         function drawTools(){
           const period = core.periods.find(([id]) => id === place.period), custom = place.period === CUSTOM;
           const left = `<div class="fmf-head fmf-report-head fms-enter" data-key="${report.id}">${ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-back' })}<span><strong>${esc(report.title())}</strong></span></div>`;
-          const right = `${report.id === 'invoices' ? ui.button({ label:t('open_only', 'Open only'), icon:place.open ? 'fa-check' : '', attrs:`data-open-only data-key="open" aria-pressed="${place.open}"` }) : ''}${place.contact ? ui.button({ label:place.contact.name, icon:'fa-user', attrs:'data-who data-key="who"', tooltip:t('change_customer', 'Another customer') }) : ''}${!dated || (needsWho && !place.contact) ? '' : `<button type="button" class="fms-btn" data-period data-key="period" aria-haspopup="menu"><span>${esc(custom ? t('period_custom', 'Dates') : period[1]())}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`}`;
+          const right = `${report.id === 'invoices' ? ui.button({ label:t('open_only', 'Open only'), icon:place.open ? 'fa-check' : 'fa-filter', attrs:`data-open-only data-key="open" aria-pressed="${place.open}"` }) : ''}${place.contact ? ui.button({ label:place.contact.name, icon:'fa-user', attrs:'data-who data-key="who"', tooltip:t('change_customer', 'Another customer') }) : ''}${!dated || (needsWho && !place.contact) ? '' : `<button type="button" class="fms-btn" data-period data-key="period" aria-haspopup="menu"><span>${esc(custom ? t('period_custom', 'Dates') : period[1]())}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`}`;
           if (frame) { frame.header(left, report.title()); frame.actions(right); }
           ui.patch(tools, `${frame ? '' : `${left}${right}`}<div class="fms-folded fmf-dates${custom ? ' open' : ''}" data-key="dates"><div><div class="fms-row"><label class="fms-field"><span>${esc(t('from', 'From'))}</span><input class="fms-input" type="date" data-from></label><label class="fms-field${place.from && place.through && place.from > place.through ? ' bad' : ''}"><span>${esc(t('through', 'To'))}</span><input class="fms-input" type="date" data-through></label></div></div></div>`);
         }
@@ -163,11 +163,14 @@
 
     /** In the panel a report's name, Back and period are the panel's own header: one row, not two. */
     const frame = ctx.params.panel ? window.FirstMateSidePanel.of(ctx.area()) : null, frameHead = frame?.el.querySelector('[data-sp-header]').innerHTML || '';
-    function back(){ if (!pages.back()) return; stopPage?.leave(); frame?.header(frameHead, t('export', 'Export')); frame?.actions(''); }
+    function leave(){ if (!pages.back()) return; stopPage?.leave(); frame?.header(frameHead, t('export', 'Export')); frame?.actions(''); }
+    // Where the panel has an address, each report has one too: Back goes from a report to the list of them.
+    const host_ = obj(of), named = !!ctx.params.panel && host_.routed;
+    const back = () => (named ? host_.go({ record:'export' }, { replace:true }) : leave());
 
     // Escape goes back one page before it closes the panel.
     const onKey = (event) => { if (event.key === 'Escape' && !event.defaultPrevented && pages.depth()) { event.preventDefault(); event.stopPropagation(); back(); } };
-    const onClick = (event) => { const at = event.target.closest('[data-report]'); if (at && first.contains(at)) open(at.dataset.report); };
+    const onClick = (event) => { const at = event.target.closest('[data-report]'); if (!at || !first.contains(at)) return; if (named) host_.go({ record:`export:${at.dataset.report}` }); else void open(at.dataset.report); };
     // The periods and their words are the list's.
     const words = core.periods ? null : core.load('list.js');
     const open = async (id) => { await words; const report = REPORTS.find((one) => one.id === id); if (report && !dead && !pages.depth()) openReport(report); };
@@ -176,8 +179,9 @@
     const watch = data.watch([summaryName], drawFirst);
     first.classList.add('fmf-export-first');
     drawFirst();
+    if (clean(ctx.params.place).slice(7)) void open(clean(ctx.params.place).slice(7));
     return {
-      show:(target) => void open(clean(target?.report)),
+      show(target){ const report = clean(target?.report) || clean(target?.place).slice(7); if (!report) leave(); else if (stopPage?.report().report !== report) { leave(); void open(report); } },
       refresh:() => stopPage?.refresh(), context:() => ({ export:true, ...(stopPage ? stopPage.report() : {}) }),
       destroy(){ dead = true; watch.stop(); pages.destroy(); keys.removeEventListener('keydown', onKey); host.removeEventListener('click', onClick); }
     };

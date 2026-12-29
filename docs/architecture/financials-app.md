@@ -86,8 +86,8 @@ published action, and the assistant shows the receipt instead.
   costs: [{ key, label, planned_cents, actual_cents, records, record_id }] next_due`. `records` is how many bills, receipts and
   expenses are behind a cost, `record_id` which when it is one.
 - `GET attention?project_id` → `{ total, counts, items: [{ id, kind, title, count, amount_cents, record_id, project, party, due_date, act }] }`
-  kinds: `overdue` `ready_to_invoice` `receipt_review` `receipt_no_project` `bill_due` `dispute` `payment_failed`
-  `invoice_draft` (a draft from an earlier day that no loan already asks for) `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`.
+  kinds: `overdue` `ready_to_invoice` `receipt_review` `bill_due` `dispute` `payment_failed`
+  `invoice_draft` (a draft from an earlier day that no loan already asks for) `financing_funded` `financing_check` `reimbursement` `payment_unmatched` `quickbooks` `production_hold` `payments_setup`. One reader each; a reader that fails is named in `unavailable`. A failed payment asks for the money again (`record_payment`) and leaves the list once the project was paid in another way, or its customer was sent or reminded of an invoice since.
 - `GET jobs?…` → `{ items: [{ project, state, window, contract_cents, collected_cents, owed_cents, cost_cents, profit_cents, margin, unpriced }], next_cursor, count, totals }`
 - `POST payments/:paymentId/move` `{ project_id }` (`manage_project_billing` on both projects; published as `payments.payment.move`).
 - `GET cash-flow?from&through&today&grain=day|week|month&branch_id` → `{ currency, today, opening_on, opening_cents, balance_today_cents,
@@ -118,8 +118,9 @@ receipts, never voided ones; To review the receipts nobody accepted yet. Pay run
 - `financePeriod` is a period's id (`month`, also `this_month`) or two days, `2026-11-01..2026-11-30`; a month (`2026-11`)
   and other ways to join two days are read too (`core.periodId`). `financeList` without `financeView` opens the tab that
   has that list. Jobs keeps its search, period and sort in the address as the lists do.
-- Some days of the cash chart are a place too: `financeRecord=cash:<from>:<through>` is the panel behind a bar, so Back
-  from a record opened in it comes back to it. The bar is marked while its panel is open.
+- A panel that is no record is a place too (`core.places` in `app.js`), written in `financeRecord`: `cash:<from>:<through>`
+  (the days behind a bar, which stays marked), `attention`, `export` and `export:<report>`. So Back from a record opened
+  in one comes back to it, and a link opens it.
 - An invoice, bill or scheduled payment that is partly open leads with what is open (`core.leads`); its total is a fact.
 - The buttons under a record keep their words: up to three, fewer when they do not fit, the rest under the menu.
 - A dashboard tile under 420 by 340 px has no room for a panel: what is pressed there opens in Financials, or in its

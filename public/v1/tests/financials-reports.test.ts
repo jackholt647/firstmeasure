@@ -24,6 +24,8 @@ test("each report adds up to the lists it is made from", async () => {
   assert.equal(figure(invoices, "open"), listed.totals.open_cents);
   assert.equal(add(invoices.bars, "amount_cents"), figure(invoices, "open"), "every cent owed has an age");
   assert.equal(add(invoices.rows, "open"), invoices.total!.open);
+  assert.equal(add(invoices.rows, "amount"), figure(invoices, "invoiced"));
+  assert.equal(invoices.rows.find((row) => row.record_id === "invoice:inv_1008")!.amount, 360_000, "what is held back is billed by the invoice that releases it");
   assert.ok(!invoices.rows.some((row) => ["draft", "void"].includes(String(row.state))));
 
   assert.equal(add(payments.rows, "amount"), payments.total!.amount);

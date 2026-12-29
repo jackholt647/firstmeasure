@@ -17,9 +17,9 @@ test("each kind lists its records with the action that settles them, worst first
   const { items, counts, total, unavailable } = await waiting();
   assert.deepEqual(unavailable, []);
   assert.deepEqual(pairs(items), [
-    ["dispute", "dispute:dispute_needs", "respond"], ["payment_failed", "payment:pay_failed", "view"], ["overdue", "invoice:inv_1004", "remind"], ["overdue", "scheduled:ob_cedar_late", "invoice"], ["production_hold", "invoice:inv_1002", "record_payment"],
+    ["dispute", "dispute:dispute_needs", "respond"], ["payment_failed", "payment:pay_failed", "record_payment"], ["overdue", "invoice:inv_1004", "remind"], ["overdue", "scheduled:ob_cedar_late", "invoice"], ["production_hold", "invoice:inv_1002", "record_payment"],
     ["bill_due", "bill:bill_2201", "pay"], ["bill_due", "bill:bill_3301", "pay"], ["reimbursement", "receipt:rec_payback", "reimburse_approve"], ["ready_to_invoice", "scheduled:ob_ready", "invoice"], ["invoice_draft", "invoice:inv_1003", "send"], ["payment_unmatched", "payment:pay_unmatched", "apply"],
-    ["receipt_review", "receipt:rec_ready", "review"], ["receipt_no_project", "receipt:rec_unread", "move"], ["quickbooks", "payment:pay_received", "quickbooks_retry"]
+    ["receipt_review", "receipt:rec_ready", "review"], ["receipt_review", "receipt:rec_unread", "review"], ["quickbooks", "payment:pay_received", "quickbooks_retry"]
   ]);
   assert.equal(total, items.length);
   assert.equal(Object.values(counts).reduce((sum, count) => sum + (count || 0), 0), total);
@@ -55,6 +55,15 @@ test("a bill waits from a week before its day, and a failed payment while the cu
   assert.deepEqual(await kinds("2026-07-12"), ["payment:pay_failed", "bill:bill_2201", "bill:bill_3301"]);
   assert.deepEqual(await kinds("2026-07-11"), ["payment:pay_failed", "bill:bill_2201"]);
   assert.ok(!(await kinds("2026-08-20")).includes("payment:pay_failed"));
+  const { records } = await reads.readRecords(money.owner, { today, types: ["payment"], states: ["failed"] }), failed = records.find((record) => record.id === "payment:pay_failed")!;
+  assert.deepEqual([failed.can, failed.next], [["record_payment", "charge"], "record_payment"], "its next step is to take the money again");
+  const change = (data: Record<string, unknown>) => storage.upsertDocument(org, "payment_transactions", { id: "pay_failed", data });
+  const again = (status: string) => storage.upsertDocument(org, "payment_transactions", { id: "pay_again", data: { id: "pay_again", project_id: failed.project!.id, direction: "inbound", kind: "customer_payment", status, amount_cents: 100, received_at: "2026-07-10", created_at: "2026-07-17T12:00:00.000Z" } });
+  await change({ failed_at: "2026-07-16T15:00:00.000Z" }); await again("voided");
+  assert.ok((await kinds("2026-07-11")).includes("payment:pay_failed"), "a second try that was voided settles nothing");
+  await again("settled");
+  assert.ok(!(await kinds("2026-07-11")).includes("payment:pay_failed"), "paid in another way since");
+  await again("voided"); await change({ failed_at: "" });
 });
 
 test("an invoice whose customer was just reminded leaves the list for three days and stays overdue", async () => {
