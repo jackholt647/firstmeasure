@@ -1,5 +1,5 @@
 import { MAX_PANELS_PER_TURN, panelEnvelope, panelsFrom } from "./panels.js";
-import { listWidgets, authorizeWidget, widgetSources, widgetMatchesQuery, widgetSelection, widgetTypes, validateWidgetType } from '../platform/widgets/catalog.js';
+import { listWidgets, authorizeWidget, widgetSources, widgetVersion, widgetMatchesQuery, widgetSelection, widgetTypes, validateWidgetType } from '../platform/widgets/catalog.js';
 /** Shared, permission-filtered publication tools for every human-initiated agent. */
 import type { AgentRun, AgentTool } from "./types.js";
 import { asObject, cleanText, type JsonObject } from "./util.js";
@@ -158,7 +158,7 @@ export async function authorizePanelWidget(run: AgentRun, args: JsonObject): Pro
   const destination = target(args.target, run.orgId);
   let config = asObject(args.config);
   if(args.type&&!args.id){const permitted=await listWidgets(await context(run),destination);const resolved=widgetTypes.resolve(permitted.filter(def=>widgetSources(def).every(source=>allowedByAgent(run,`${source.provider}.${source.export}`))),{type:cleanText(args.type),surface:'assistant',target:destination,config});if(resolved.status!=='ready')throw badRequest('widget_resolution_'+resolved.status,'Choose a concrete widget from platform_widgets.');args={...args,...resolved.widget};config=asObject(args.config);}
-  const def = await authorizeWidget(await context(run), cleanText(args.id), cleanText(args.version), destination, config);
+  const def = await authorizeWidget(await context(run), cleanText(args.id), widgetVersion(cleanText(args.id), cleanText(args.version)), destination, config);
   if(args.type)config=validateWidgetType(def,cleanText(args.type),config);
   if (!def.surfaces.includes('assistant') || !widgetSources(def).every(source => allowedByAgent(run, `${source.provider}.${source.export}`))) {
     throw forbidden('agent_widget_denied', 'This widget is unavailable to this agent.');
@@ -181,7 +181,7 @@ export async function widgetMenu(run: AgentRun): Promise<string> {
   return shown.map(def => {
     const targets = (def as unknown as { targets?: string[] }).targets || [...new Set(widgetSources(def).flatMap(source => describeDataProvider(source.provider)?.exports[source.export]?.access.scopes || []))];
     const config = configWords(def.configSchema);
-    return `- ${def.id} v${def.version}, ${targets.length ? targets.join(" or ") : "organization"}${config ? `, config {${config}}` : ""}: ${def.title}. ${def.description}`;
+    return `- ${def.id}, ${targets.length ? targets.join(" or ") : "organization"}${config ? `, config {${config}}` : ""}: ${def.title}. ${def.description}`;
   }).join("\n");
 }
 

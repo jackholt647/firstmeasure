@@ -134,8 +134,12 @@ test("the assistant's dashboard tools list the whole pool and write any kind on 
   // The widgets named in the prompt of the assistant's own view (GP-770): what this person may see, ready to show, no pickers.
   const { widgetMenu } = await import("../agents/platform_tools.js");
   const menu = await widgetMenu(newRun());
-  assert.match(menu, /^- todos\.list v1, organization or project, config \{filter\?: open\|completed\|all\}: To-do list\./m);
+  assert.match(menu, /^- todos\.list, organization or project, config \{filter\?: open\|completed\|all\}: To-do list\./m);
   assert.doesNotMatch(menu, /picker|field\.input|schedule\.day_timeline|dashboard\.widget/);
+  // As a model writes it: no version, or a "v" before it.
+  const { authorizePanelWidget } = await import("../agents/platform_tools.js");
+  for (const version of [undefined, "1", "v1"]) assert.equal((await authorizePanelWidget(newRun(), { id: "todos.list", ...(version ? { version } : {}), target: { scope: "organization" } }) as any).widget.version, "1");
+  await assert.rejects(authorizePanelWidget(newRun(), { id: "todos.list", version: "9", target: { scope: "organization" } }));
   if (process.env.PRINT_MENU) console.log(menu);
 
   // The whole pool, with each host's picker offer beside it.
