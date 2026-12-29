@@ -119,12 +119,12 @@ async function attachedExamples(run: AgentRun) {
 const UNDO_KIND = "document_template";
 registerEditorRestore(UNDO_KIND, async (run, templateId, definition) => {
   const { revision } = await readTemplateForEditing(run.orgId, templateId);
-  await save(run, templateId, definition, revision, "");
+  await saveTemplateEdit(run, templateId, definition, revision, "");
   return { revision };
 });
 
 /** Saves what a tool changed as the template's draft, on the revision it read: a person's save in between wins. */
-async function save(run: AgentRun, templateId: string, definition: JsonObject, revision: number, note: string) {
+export async function saveTemplateEdit(run: AgentRun, templateId: string, definition: JsonObject, revision: number, note: string) {
   const before = (await readTemplateForEditing(run.orgId, templateId)).definition, offer = undoing(run, UNDO_KIND, templateId, revision);
   const saved = await saveTemplateDraft(auth(run), templateId, definition, { expected_revision: revision || undefined });
   await rememberEdit(run, UNDO_KIND, templateId, before, saved.revision, offer);
@@ -178,7 +178,7 @@ export const documentTemplateEditingTools: AgentTool[] = [
     const { definition: stored, revision } = await readTemplateForEditing(run.orgId, templateId);
     const definition = FMDocModel.deepClone(stored);
     applyTextEdits(definition, asArray(args.edits));
-    return await save(run, templateId, definition, revision, "Changed a document template's wording.");
+    return await saveTemplateEdit(run, templateId, definition, revision, "Changed a document template's wording.");
   }),
   tool("document_template_layout", `Change a document template's layout. Changes apply in order; node ids come from document_template_read (new nodes' ids are returned). Ops:
 ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"], true, async (run, args) => {
@@ -188,7 +188,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     const changes = asArray(args.changes).map(asObject).slice(0, 40);
     if (!changes.length) return toolError("Say what to change.");
     const { created } = await applyLayoutChanges(run.orgId, definition, changes);
-    return { ...(await save(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
+    return { ...(await saveTemplateEdit(run, templateId, definition, revision, "Changed a document template's layout.")), ...(created.length ? { new_ids: created } : {}), look: "Now look at the pages you changed with document_template_view and fix anything that looks off before you reply." };
   }),
   tool("document_template_themes", "List the themes (document styles) a template can be drawn in: the company default, which new documents follow when no theme is chosen for the template, and each theme; with the one this template has now.", { template: templateProp }, [], false, async (run, args) => {
     const { definition, default_theme_id: standard } = await readTemplateForEditing(run.orgId, await templateArg(run, args));
@@ -206,7 +206,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     const metadata: JsonObject = { ...asObject(stored.metadata) };
     delete metadata.theme_disabled;
     const definition = { ...FMDocModel.deepClone(stored), theme_ref: theme.id ? { theme_id: theme.id } : null, metadata };
-    return { ...(await save(run, templateId, definition, revision, `Changed a document template's theme to ${theme.name}.`)), theme: theme.name };
+    return { ...(await saveTemplateEdit(run, templateId, definition, revision, `Changed a document template's theme to ${theme.name}.`)), theme: theme.name };
   }),
   tool("document_template_set_data", "Change the data a document template asks for (params: what a document needs when it is made, e.g. { \"start_date\": { \"type\": \"date\", \"label\": \"Start date\" } }) and what it produces (outputs). Gives only what changes: each key is added or replaced, and null removes it. Text uses a param as {{params.<key>}}.", {
     template: templateProp,
@@ -223,7 +223,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
       }
       definition[group] = next;
     }
-    return await save(run, templateId, definition, revision, "Changed the data a document template asks for.");
+    return await saveTemplateEdit(run, templateId, definition, revision, "Changed the data a document template asks for.");
   }),
   tool("document_template_create", "Make a new document template, as New in Templates does, and open it for editing. from: \"examples\" recreates the paperwork the person attached to this conversation (PDFs or photos of their own proposal, contract, invoice) as a template, with each job's names, dates and prices as fields; a template's id or name starts from a copy of it; \"blank\" is one empty page to build on with document_template_layout. For a letter or agreement that is only words, document_template_build is quicker. Prefer a copy of the closest template over blank.", {
     name: { type: "string", description: "What the template is called." },
@@ -263,7 +263,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
     const errors = templateDefinitionProblems(definition);
     if (errors.length) return { ok: false, errors };
     const { revision } = await readTemplateForEditing(run.orgId, templateId);
-    return await save(run, templateId, definition, revision, "Changed a document template.");
+    return await saveTemplateEdit(run, templateId, definition, revision, "Changed a document template.");
   }),
   tool("document_template_publish", "Publish a document template's draft: new documents and unsent drafts made from the template use it from then on. Only when the person asks to publish.", { template: templateProp }, [], true, async (run, args) => {
     const templateId = await templateArg(run, args);
@@ -274,7 +274,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
   }),
   // What a template prints from the job: find, describe, put in and change one step (documents/variables/assistant.ts).
   ...documentVariableTools({
-    tool, templateProp, templateArg, save,
+    tool, templateProp, templateArg, save: saveTemplateEdit,
     read: async (run, templateId) => {
       const { template, definition, revision } = await readTemplateForEditing(run.orgId, templateId);
       return { definition, revision, documentType: cleanText(template.document_type) };
@@ -282,7 +282,7 @@ ${LAYOUT_OPS}`, { template: templateProp, changes: layoutChanges }, ["changes"],
   }),
   // The items on a template: set one up, copy and change one, or build one (documents/widget-assistant.ts).
   ...documentWidgetTools({
-    tool, templateProp, templateArg, save, onScreen: workspaceTemplate,
+    tool, templateProp, templateArg, save: saveTemplateEdit, onScreen: workspaceTemplate,
     read: async (run, templateId) => {
       const { definition, revision } = await readTemplateForEditing(run.orgId, templateId);
       return { definition, revision };

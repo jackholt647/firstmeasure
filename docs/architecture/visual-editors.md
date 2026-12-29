@@ -105,6 +105,40 @@ thing that changed is scrolled to if none of it is on screen, and what changed
 glows once. `quiet: true` leaves out the showing. Without `source: 'agent'` the
 document is another one, and its history starts again.
 
+## The assistant in every editor
+
+Whatever a person can do in an editor by hand, the shared assistant can do in the open one. There is one of it: each kind's
+conversation is an agentic flow about one record, and what they share is `v1/flows/editor-assistant.ts`.
+
+- **Opening line and suggested replies are data**: `agent.editor` in the kind's `flow_template` entry
+  (`template_edit`, `document_view`, `folder_document_edit`, `marketing_piece_edit`, `presentation_edit`, `theme_edit`,
+  `web_page_edit`, `form_build`, `workflow_edit`, `call_script_edit`, `message_edit`). `opening`, `reopen` and
+  `suggestions: [{ say, when }]`; `when` is the one condition contract (`work/conditions.ts`) over the record's **facts**, so
+  a proposal without a warranty is offered one and a page with a contact form is not. The first three that fit are shown,
+  never one just said, and they are worked out again after every reply. Never add suggestions in code.
+- **Facts** say what is in the record now. Everything made of pages has `text` (all its words, lower case), `words`,
+  `widgets`, `pages`, `sections`, `photos`, `empty_photos`, `tables`, `buttons`, `hidden`, `page_numbers`
+  (`documents/document-facts.ts`); each kind adds its own (`type`, `portal`, `slides`, `notes`, `designs`, `channel` ...)
+  where it calls `registerEditorFlow(flowId, idKey, read)`. A message is not stored anywhere yet, so it comes with the turn
+  (`registerTurnEditorFlow`).
+- **The rules** (`EDITOR_RULES`) are written once: the smallest change that does it, "this" is what is selected, never make
+  up what only the person knows, one sentence about what changed. A kind's entry adds only what is true of that kind.
+- **What is selected** comes from the editor: its `showing()` gives `selected_id`, `selected_kind`, `selected_name`
+  (`FirstMateTemplateEditor.selectionOf`), and marked words or a table cell, through `context` in `EF.workspace`.
+- **Undo**: a tool that saves calls `rememberEdit` (and the kind registers `registerEditorRestore`), so the reply offers
+  Undo, and then Redo. It is refused when someone changed the record since.
+- **One service**: a tool saves through the function the editor's own route calls. What is done to a whole record from a
+  menu (rename, tags, copy, archive, default, an earlier version) is `studio.records.*` for every kind
+  (`documents/studio-records.ts`). What can be put on a page (tables that add themselves up, shapes, boxes, buttons, QR
+  codes, charts, page numbers, widgets) is one list of layout changes for every surface (`documents/layout-parts.ts`).
+- Publishing, sending and charging stay the person's own words or button.
+
+A new kind of editor needs: an entry with `agent.editor`, `registerEditorFlow`, tools that save through its service with
+`rememberEdit`, and `context` with its selection. Run `tests/editor-assistant.test.ts`, `tests/document-layout-parts.test.ts`,
+`tests/studio-records.test.ts`,
+`tests/workflow-page-edits.test.ts`, `tests/document-viewer-flow.test.ts`, `tests/presentation-edit-flow.test.ts`,
+`tests/workflow-edit-flow.test.ts`, `tests/website-page-assistant.test.ts` and `tests/message-editor-browser.test.mjs`.
+
 ## Look
 
 In the open layout the canvas has no bar under it: pages, "Add section" and full

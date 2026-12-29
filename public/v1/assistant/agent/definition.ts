@@ -65,7 +65,7 @@ import { notificationCheckInstructions, notificationCheckTools } from './notific
 
 import { env } from "../../src/config/env.js";
 import { can, hasPermission } from "../../platform/auth.js";
-import { readOrganization, readDocument, listDocuments } from "../../platform/storage.js";
+import { readGlobal, readOrganization, readDocument, listDocuments } from "../../platform/storage.js";
 import {
   createCanonicalActionItem,
   listCanonicalActionItems,
@@ -343,7 +343,7 @@ const TOOLS: AgentTool[] = [
   },
   {
     name: "get_workspace_context",
-    description: "Read the current organization, user and date. Use platform_search for authorized records and operations.",
+    description: "Read the current organization (its name, and the phone, email, address and website it gives out, as entered in its settings; one that is missing has not been entered), user and date. Use platform_search for authorized records and operations.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
     async execute(run) {
       let orgName = "";
@@ -351,8 +351,10 @@ const TOOLS: AgentTool[] = [
         const record = asObject(await readOrganization(run.orgId));
         orgName = cleanText(asObject(record.data).name || record.name);
       } catch {}
+      // The same contact details its documents print (documents/service.ts, documentScopeEntities).
+      const contact = asObject(asObject(asObject(await readGlobal(run.orgId).catch(() => null)).data).contact);
       return {
-        organization: { id: run.orgId, name: orgName },
+        organization: { id: run.orgId, name: orgName, ...Object.fromEntries(["phone", "email", "address", "website"].map((key) => [key, cleanText(contact[key])]).filter(([, value]) => value)) },
         branch_id: run.branchId,
         current_user: { id: run.userId, name: run.userName },
         today: new Date().toISOString().slice(0, 10),

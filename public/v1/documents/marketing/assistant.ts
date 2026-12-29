@@ -12,7 +12,8 @@ import { forbidden } from "../../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../capability_policy.js";
 import { applyLayoutChanges, drawDocumentPages, find, LAYOUT_OPS, layoutChanges, outline, paragraphBlocks, photoPicture, replaceInBlocks, stylesInUse } from "../editing-assistant.js";
 import { FMDocModel } from "../schemas.js";
-import { readTemplateForEditing, saveTemplateDraft, templateRow } from "../template-drafts.js";
+import { saveTemplateEdit } from "../template-assistant.js";
+import { readTemplateForEditing, templateRow } from "../template-drafts.js";
 import { createDocumentTemplate, MARKETING_FOLDER_ID, patchDocumentFolderItem } from "../storage.js";
 import { scheduleThumbnail } from "../thumbnails.js";
 import { applyVariant, CHANGE_KINDS, declarationOf, MAX_WORDS, rebaseOnVariant, variantsOf } from "./declaration.js";
@@ -251,15 +252,17 @@ const declarationFor = (definition: JsonObject) => {
 };
 
 const UNDO_KIND = "marketing_piece";
+/** A piece as its Undo puts it back: its page, and what it is about (its job, people, photos, look and options). */
+const pieceState = ({ definition, piece }: { definition: JsonObject; piece: unknown }): JsonObject => ({ definition, piece: piece as JsonObject });
 /** A piece's words and layout, saved as the editor saves them; its Undo saves what was there before. */
-async function savePiece(run: AgentRun, id: string, before: JsonObject, definition: JsonObject, revision: number) {
-  const offer = undoing(run, UNDO_KIND, id, revision), saved = await patchDocumentFolderItem(run.orgId, id, { definition, expected_revision: revision || undefined }, auth(run));
+async function savePiece(run: AgentRun, id: string, before: JsonObject, definition: JsonObject, revision: number, piece?: JsonObject) {
+  const offer = undoing(run, UNDO_KIND, id, revision), saved = await patchDocumentFolderItem(run.orgId, id, { definition, ...(piece ? { piece } : {}), expected_revision: revision || undefined }, auth(run), piece ? { piece: true } : undefined);
   scheduleThumbnail(run.orgId, "item", id, 4000);
   await rememberEdit(run, UNDO_KIND, id, before, Number(saved.revision || 0), offer);
 }
-registerEditorRestore(UNDO_KIND, async (run, id, definition) => {
-  const { item, definition: now } = await readPiece(run.orgId, id), revision = Number(item.revision || 0);
-  await savePiece(run, id, now, definition, revision);
+registerEditorRestore(UNDO_KIND, async (run, id, was) => {
+  const now = await readPiece(run.orgId, id), revision = Number(now.item.revision || 0);
+  await savePiece(run, id, pieceState(now), asObject(was.definition), revision, asObject(was.piece));
   return { revision };
 });
 
@@ -330,9 +333,12 @@ export const marketingTools: AgentTool[] = [
       confirmed_by: detail.piece.consent.map((entry) => `${entry.user_name}, ${entry.confirmed_at.slice(0, 10)}`), parts: outline(definition, definition), ...stylesInUse(definition) };
   }),
   tool("marketing_change", "Change what a piece is about or looks like: another job, other people, other photos, another look, other options, or its name. Photos given replace those; the rest stay. A new look starts the piece again from its design: when it was edited since, it answers edited; tell the person their changes would go, and on their yes call it again with replace_edits.", { piece: pieceProp, name: { type: "string" }, replace_edits: { type: "boolean" }, ...choices }, ["piece"], true, async (run, args) => {
-    const id = await pieceArg(run, cleanText(args.piece)), { piece } = await readPiece(run.orgId, id), asked = await askedFrom(run, args);
+    const id = await pieceArg(run, cleanText(args.piece)), before = await readPiece(run.orgId, id), { piece } = before, asked = await askedFrom(run, args);
     if (asked.photos && args.library_photos !== true) asked.photos = { ...(asked.project_id && asked.project_id !== piece.project_id ? {} : piece.photos), ...asked.photos };
-    try { await changePiece(auth(run), id, { ...asked, ...(args.replace_edits === true ? { replace_edits: true } : {}) }, await permissionFrom(run, args)); }
+    try {
+      const saved = await changePiece(auth(run), id, { ...asked, ...(args.replace_edits === true ? { replace_edits: true } : {}) }, await permissionFrom(run, args));
+      await rememberEdit(run, UNDO_KIND, id, pieceState(before), Number(asObject(saved).revision || 0));
+    }
     catch (error) { if (errorCode(error) === "marketing_piece_edited") return { saved: false, edited: true, ask_the_person: "This piece was changed in the editor. The new look starts it again from the design, so those changes would go. Change it anyway?" }; throw error; }
     noteChange(run, "Changed a marketing piece.");
     return { ok: true, ...await showPiece(run, id) };
@@ -347,15 +353,14 @@ It is printed and handed to strangers: no customer name, street address, price o
       const wrong = editText(draft, asArray(args.text).map(asObject).slice(0, 40));
       if (wrong) return toolError(wrong);
       const moves = asArray(args.layout).map(asObject).slice(0, 40), added = moves.length ? (await applyLayoutChanges(run.orgId, draft, moves)).created : [];
-      await saveTemplateDraft(auth(run), designId, draft, { expected_revision: editing.revision || undefined });
-      noteChange(run, "Edited a marketing design.");
+      await saveTemplateEdit(run, designId, draft, editing.revision, "Edited a marketing design.");
       return { ok: true, design: designId, published: false, ...(added.length ? { new_ids: added } : {}), open: `/portal/?tab=documents_studio&studioSection=folder&studioFolder=${MARKETING_FOLDER_ID}`, ...await drawDesign(run, draft, cleanText(editing.template.name)) };
     }
-    const id = await pieceArg(run, cleanText(args.piece)), { item, definition: stored } = await readPiece(run.orgId, id), definition = FMDocModel.deepClone(stored) as JsonObject;
+    const id = await pieceArg(run, cleanText(args.piece)), open = await readPiece(run.orgId, id), { item, definition: stored } = open, definition = FMDocModel.deepClone(stored) as JsonObject;
     const problem = editText(definition, asArray(args.text).map(asObject).slice(0, 40));
     if (problem) return toolError(problem);
     const changes = asArray(args.layout).map(asObject).slice(0, 40), created = changes.length ? (await applyLayoutChanges(run.orgId, definition, changes)).created : [];
-    await savePiece(run, id, stored, definition, Number(item.revision) || 0);
+    await savePiece(run, id, pieceState(open), definition, Number(item.revision) || 0);
     noteChange(run, "Edited a marketing piece.");
     const check = await checkPiece(run.orgId, id);
     return { ok: true, ...(created.length ? { new_ids: created } : {}), ...(check.private_words.length ? { take_out: check.private_words, why: "This is public and these are the customer's. It cannot be printed until they are gone." } : {}), ...await showPiece(run, id) };
@@ -390,11 +395,11 @@ Make looks that really differ (dark or light, where the photo is, the headline's
     const shown = { ...declarationFor(definition), looks_drawn: checked.map((entry) => entry.name), model_images: checked.flatMap((entry) => entry.images || []).slice(0, 12) };
     if (bad.length) return { saved: false, refused: "It would print badly, so nothing was saved.", problems: bad.map((entry) => ({ look: entry.name, problems: entry.problems })), ...shown };
     if (args.preview === true) return { saved: false, preview: true, ...shown };
-    await saveTemplateDraft(auth(run), designId, definition, { expected_revision: editing.revision || undefined });
+    await saveTemplateEdit(run, designId, definition, editing.revision, "");
     noteChange(run, "Changed a marketing design's looks or options.");
-    return { ok: true, design: designId, published: false, next: "Say what changed and ask whether to publish it (document_template_publish). Pieces already made keep the version they were made from.", ...shown };
+    return { ok: true, design: designId, published: false, next: "Say what changed. It is used once they publish it (document_template_publish, only when they ask). Pieces already made keep the version they were made from.", ...shown };
   }),
-  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it. It becomes a template in Marketing with the others, already fitted to its new size, and answers with a picture and its parts (ids and words). Then one marketing_edit with design: every word and every part changed at once, and it answers with the picture. Its own options and looks: marketing_design_change. Fix what is off the same way, then say what it is and ask whether to publish it (document_template_publish).", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM], description: "What one is filled in from. user: it carries somebody on the team (an estimator's name and number, a card for a person), and each one made asks who. project: it is about one job. company: neither." } }, ["from", "name", "product"], true, async (run, args) => {
+  tool("marketing_new_design", "Start a new kind of marketing (another size or product) from the design closest to it. It becomes a template in Marketing with the others, already fitted to its new size, and answers with a picture and its parts (ids and words). Then one marketing_edit with design: every word and every part changed at once, and it answers with the picture. Its own options and looks: marketing_design_change. Fix what is off the same way, then say what it is in one line. It can be used once it is published (document_template_publish, only when they ask).", { from: { type: "string", description: "The design to start from." }, name: { type: "string" }, product: { type: "string", description: "What it is, in a word or two: Banner, Truck magnet." }, width_in: { type: "number" }, height_in: { type: "number" }, made_from: { type: "string", enum: [...MADE_FROM], description: "What one is filled in from. user: it carries somebody on the team (an estimator's name and number, a card for a person), and each one made asks who. project: it is about one job. company: neither." } }, ["from", "name", "product"], true, async (run, args) => {
     const source = await designArg(run, cleanText(args.from)), definition = FMDocModel.deepClone((await readDesign(run.orgId, source.id)).definition) as JsonObject;
     const settings = asObject(definition.settings), before = FMDocModel.paperDimensions(definition), inch = (value: unknown, fallback: number) => { const size = Number(value); return Number.isFinite(size) && size > 0 ? Math.min(60, Math.max(1, size)) * 72 : fallback; };
     const w_pt = inch(args.width_in, before.w_pt), h_pt = inch(args.height_in, before.h_pt), resized = w_pt !== before.w_pt || h_pt !== before.h_pt, made_from = MADE_FROM.find((from) => from === args.made_from) || source.made_from;
