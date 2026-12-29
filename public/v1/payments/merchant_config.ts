@@ -40,6 +40,18 @@ async function requireMoneyFlag(orgId: string) {
   }
 }
 
+/** Where the payout bank account stands at the processor; "" until it was read (payout_bank.ts). */
+export type PayoutBankState = "" | "none" | "checking" | "information" | "failed" | "linked";
+export type PayoutBank = {
+  state: PayoutBankState;
+  last4: string;
+  name: string;
+  /** What the processor asks for, in its words (state `information`). */
+  comments: string;
+  checked_at: string;
+};
+const PAYOUT_BANK_STATES: readonly PayoutBankState[] = ["", "none", "checking", "information", "failed", "linked"];
+
 export type ForwardMerchantConfig = {
   business_id: string;
   application_id: string;
@@ -62,7 +74,9 @@ export type ForwardMerchantConfig = {
   /** When the org-facing "payments approved" notification went out (dedupe). */
   approval_notified_at: string;
   processing_enabled: boolean;
+  /** Forward's switch for paying out. It can be on with no bank account linked: `payout_bank` says whether money can arrive. */
   payouts_enabled: boolean;
+  payout_bank: PayoutBank;
   enabled_rails: { card: boolean; bank: boolean; wallets: boolean; terminals: boolean };
   /** False until the organization first chooses rails; card and bank default on. */
   enabled_rails_set: boolean;
@@ -132,6 +146,17 @@ function normalizeRails(value: unknown): ForwardMerchantConfig["enabled_rails"] 
   };
 }
 
+function normalizePayoutBank(value: unknown): PayoutBank {
+  const bank = asObject(value), state = cleanText(bank.state) as PayoutBankState;
+  return {
+    state: PAYOUT_BANK_STATES.includes(state) ? state : "",
+    last4: cleanText(bank.last4).replace(/\D/g, "").slice(-4),
+    name: cleanText(bank.name),
+    comments: cleanText(bank.comments),
+    checked_at: cleanText(bank.checked_at)
+  };
+}
+
 function normalizeForward(value: unknown): ForwardMerchantConfig {
   const forward = asObject(value);
   return {
@@ -146,6 +171,7 @@ function normalizeForward(value: unknown): ForwardMerchantConfig {
     approval_notified_at: cleanText(forward.approval_notified_at),
     processing_enabled: forward.processing_enabled === true,
     payouts_enabled: forward.payouts_enabled === true,
+    payout_bank: normalizePayoutBank(forward.payout_bank),
     enabled_rails: normalizeRails(forward.enabled_rails),
     enabled_rails_set: forward.enabled_rails_set === true,
     account_status: cleanText(forward.account_status),

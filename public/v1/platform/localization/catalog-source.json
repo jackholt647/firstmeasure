@@ -3540,7 +3540,56 @@
     "m_64c76bd9093f16": "Before install day",
     "m_580e32ef6a5915": "A few things that help the crew start on time.",
     "m_eb3b751277fbeb": "Final payment",
-    "m_43506660c54867": "Inspection fee"
+    "m_43506660c54867": "Inspection fee",
+    "fin_opened": "Opened",
+    "fin_applied": "Applied",
+    "fin_funded": "Funded",
+    "fin_progress": "Your loan",
+    "fin_your_loan": {
+      "message": "{count, plural, one {Your loan} other {Your loans}}",
+      "format": "icu"
+    },
+    "fin_came": "My loan came through",
+    "fin_ask": "Is the money in your account?",
+    "fin_yes": "Yes",
+    "fin_no": "Not yet",
+    "fin_pay_now": "Pay now",
+    "fin_company": "The company",
+    "fin_contact_to_pay": {
+      "message": "Contact {company} to pay",
+      "format": "icu"
+    },
+    "fin_invoice_coming": {
+      "message": "Your invoice from {company} will show here.",
+      "format": "icu"
+    },
+    "fin_method": "Your saved card",
+    "fin_failed": "That did not go through. Please try again.",
+    "fin_form_missing": "The payment form is unavailable right now.",
+    "fin_auto_offer": "Pay automatically",
+    "fin_auto_off": "Turn off",
+    "fin_auto_on_button": "Turn on",
+    "fin_auto_nothing_now": "Nothing is charged now.",
+    "fin_auto_most": "The most that can be charged",
+    "fin_auto_done": "Automatic payment is on",
+    "fin_auto_done_note": "You can turn it off here at any time.",
+    "fin_auto_after": {
+      "message": "{method} is charged {days} days after your loan is funded, up to {limit}.",
+      "format": "icu"
+    },
+    "fin_auto_on": {
+      "message": "{method} is charged on {date}, up to {limit}.",
+      "format": "icu"
+    },
+    "fin_auto_charged": {
+      "message": "{charged} of up to {limit} was charged to {method}.",
+      "format": "icu"
+    },
+    "fin_auto_paused": {
+      "message": "{method} could not be charged, so automatic payment stopped.",
+      "format": "icu"
+    },
+    "fin_auto_check": "Nothing is charged until your lender confirms your loan."
   },
   "docs": {
     "m_fc54001a0cc000": "Receipts",
@@ -4723,7 +4772,9 @@
     "flow_value_your_name": "Your first name",
     "flow_value_company": "Company name",
     "flow_value_company_phone": "Company phone",
-    "flow_value_answers": "Answers"
+    "flow_value_answers": "Answers",
+    "send_financing": "Financing options",
+    "send_financing_note": "A link at the end of the email."
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -10490,6 +10541,13 @@
     "m_324a23dfd3aab8": "This project has no work items yet. Add work items to the project first."
   },
   "settings": {
+    "m_gp768_bank_none": "Not linked",
+    "m_gp768_bank_checking": "Being checked",
+    "m_gp768_bank_information": "Needs more information",
+    "m_gp768_bank_failed": "Not accepted",
+    "m_gp768_bank_linked": "Linked",
+    "m_gp768_bank_finish": "Finish bank account",
+    "m_gp768_bank_link": "Link bank account",
     "m_a54bc20fe42cea": " Loading your board…",
     "m_089ef20b3b1f8f": " Loading your boards…",
     "m_48aa2f183e023c": {
@@ -18698,6 +18756,7 @@
     "visit_start_trip": "Start trip"
   },
   "payment-intake": {
+    "m_gp768_or_card": "or pay with a card",
     "m_176d224f76f11e": "Visa ending in 4242",
     "m_8ac3a593a96e78": "Bank account ending in 6789",
     "m_377f336f0d4d29": "Take payment",
@@ -18771,7 +18830,10 @@
     "m_093b6c53759f18": "How was it paid?",
     "m_a80ee2aacfd8a4": "Name on the check or account",
     "m_c9f66a098d22d9": "What was this payment for?",
-    "m_4fe39e5403579c": "Recording…"
+    "m_4fe39e5403579c": "Recording…",
+    "agree_first": "Set the most you agree to and tick the box.",
+    "agree_card": "Card",
+    "agree_bank": "Bank account"
   },
   "communications-templates": {
     "m_ed956bd0cbfa79": "First name",
@@ -22586,7 +22648,7 @@
     "mock_application_not_editable": "Only draft or need-information applications can be updated.",
     "mock_portal_user_not_found": "Mock merchant-portal user was not found.",
     "mock_account_not_found": "Mock account was not found.",
-    "mock_advance_op_invalid": "Supported mock advance ops: underwriting, hosted_submit, settle, dispute, orphan_payment, bank_clear, bank_fail.",
+    "mock_advance_op_invalid": "Supported mock advance ops: underwriting, hosted_submit, link_bank, settle, dispute, orphan_payment, bank_clear, bank_fail.",
     "mock_application_not_submittable": "Only draft or need-information applications can be submitted from the hosted workflow.",
     "mock_advance_target_invalid": "Underwriting can advance to APPROVED, NEED_INFORMATION, or DECLINED.",
     "mock_nothing_to_settle": "There are no captured, unsettled mock payments to sweep.",
@@ -24717,7 +24779,24 @@
     "settings_empty": "Say what to change.",
     "settings_people_required": "Say who is told.",
     "list_title_required": "Give the list a name.",
-    "list_missing": "There is no shared call list with that key. comms.settings.read names them."
+    "list_missing": "There is no shared call list with that key. comms.settings.read names them.",
+    "financing_off": "Financing is off for this organization.",
+    "financing_not_found": "This financing was not found.",
+    "financing_step_invalid": "Choose what happened with your loan.",
+    "financing_amount_required": "Enter the most that can be charged.",
+    "financing_amount_changed": "What you owe has changed. Check the amount and agree again.",
+    "payment_method_invalid": "Those payment details could not be checked. Enter them again.",
+    "financing_principal": "A current authorized user is required.",
+    "financing_project_denied": "The filters cannot name another project than the target.",
+    "financing_snapshot_subject": "This was read by someone else, who may see other projects.",
+    "financing_consent_required": "The homeowner has to agree first.",
+    "financing_too_many": "This offer was opened too many times for this project.",
+    "financing_offer_not_found": "This offer was not found.",
+    "financing_not_opened": "Simulate the opened step first.",
+    "autopay_changed": "Automatic payments changed while they were being saved. Try again.",
+    "autopay_homeowner_authorized": "The customer set up these automatic payments themselves. Only they can change how they pay.",
+    "autopay_already_on": "Automatic payments are already set up for this project.",
+    "mock_account_missing": "Approve the mock application first."
   },
   "notifications": {
     "document_greeting": {
@@ -24793,7 +24872,9 @@
     },
     "m_68e3b9531c49c0": "Connection interrupted. ",
     "m_5927fe5b04ecd8": "Close payment signup",
-    "m_8aa5c32679629e": "This application has already been submitted."
+    "m_8aa5c32679629e": "This application has already been submitted.",
+    "m_bbc5573597f6b0": "Link the bank account your money is paid out to in Settings.",
+    "m_9f6627a198b404": "Open bank accounts"
   },
   "brand-kit": {
     "m_6bb25348173069": "Color palette",
@@ -28598,7 +28679,44 @@
     "m_ce136d616af520": "Warranty",
     "m_1efb698e62ef77": "Receipts for both charges",
     "m_a97cf7217333f7": "Refund policy",
-    "m_9b66c8f287b44d": "Change orders"
+    "m_9b66c8f287b44d": "Change orders",
+    "mark_funded": "Mark funded",
+    "attention_financing_funded": "Loans that came through",
+    "attention_financing_check": "Loans to check",
+    "type_financing": "Financing",
+    "state_opened": "Opened",
+    "state_put_away": "Put away",
+    "state_submitted": "Applied",
+    "state_funded": "Funded",
+    "state_check": "To check",
+    "did_loan_reversed": "Taken back",
+    "did_reopened": "Reopened",
+    "payments_since": "Payments since",
+    "reopen": "Reopen",
+    "put_away": "Put away",
+    "the_customer": "The customer",
+    "lender": "Lender",
+    "funded_said_by": "Reported by",
+    "still_owed": "Still owed",
+    "loan_check": "The lender took it back",
+    "loan_check_note": "Ask the customer if the money came.",
+    "loan_put_away": "Put away",
+    "loan_reopened": "Reopened",
+    "funded_ask": "Did the customer say the money came?",
+    "loan_funded": "Marked funded",
+    "customer_financing": "Customer financing",
+    "customer_financing_tip": "Where customers see how to pay over time",
+    "financing_portal": "Customer portal",
+    "financing_documents": "Documents",
+    "financing_email": "Emails with a document",
+    "answer_with_firstmate": "With FirstMate",
+    "answer_with_firstmate_tip": "FirstMate files it with the bank by hand. You can change it until then, and you'll be told when it's filed.",
+    "answer_returned_tip": "Nothing has gone to the bank. Change your answer and submit it again.",
+    "answer_will_file": "FirstMate will file it with the bank",
+    "bank_missing": "Link your bank account",
+    "bank_failed": "Bank account not accepted",
+    "bank_information": "Bank needs more information",
+    "open_bank": "Bank account"
   },
   "app-screens": {
     "search": "Search",

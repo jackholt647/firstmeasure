@@ -4,13 +4,15 @@ import { libraryData, libraryEntries } from "../config-library/library.js";
 import { FINANCING_OFFER, FINANCING_OFFER_TYPES, type FinancingOffer } from "../config-library/kinds/financing_offer.js";
 import { FINANCING_PLACEMENT, FINANCING_PLACEMENT_ID, type FinancingPlacement } from "../config-library/kinds/financing_placement.js";
 import { isCapabilityEnabled } from "../platform/capabilities.js";
+import { readDocuments, type JsonObject } from "../platform/storage.js";
+import { anonymousClickId, openFinancing, type FinancingRecord, type FinancingStep } from "./records.js";
 
 /**
  * Customer financing (docs/architecture/financing.md). Every placement (the portal card, the document block's QR code
  * and button, the email line) links to one FirstMate financing page for the company, which lists the active
- * `financing_offer` entries with their disclosures; each offer's button goes through `/go/<offer>`, which adds the
- * tracking parameters and redirects to the provider. The placements are switched per organization; the page needs
- * only `financing.offers`.
+ * `financing_offer` entries with their disclosures; each offer's button posts to `/go/<offer>`, which records the loan
+ * when the homeowner agreed the company may be told (records.ts), adds the tracking parameters and moves on to the
+ * provider. The placements are switched per organization; the page needs only `financing.offers`.
  */
 
 export const FINANCING_PLACEMENTS = ["portal", "document_print", "document_digital", "email"] as const;
@@ -50,7 +52,7 @@ export async function financingAvailable(orgId: string) {
 
 /**
  * A project reference the page can trust: `<project id>.<signature>`. It only says which project a click came from,
- * so the provider's reports can be matched to it; it opens nothing.
+ * so a loan the homeowner agreed to share belongs to that project; it opens nothing.
  */
 function refSignature(orgId: string, projectId: string) {
   return createHmac("sha256", env.platformSessionSecret).update(`financing-ref:${orgId}:${projectId}`).digest("base64url").slice(0, 16);
@@ -72,21 +74,33 @@ export function verifyFinancingProjectRef(orgId: string, ref: unknown) {
   return expected.length === given.length && timingSafeEqual(expected, given) ? id : "";
 }
 
-/** The company's financing page, as linked from a placement. */
-export function financingPageUrl(orgId: string, placement: FinancingPlacementName, projectId = "") {
-  const query = new URLSearchParams({ from: placement });
-  const ref = projectId ? financingProjectRef(orgId, projectId) : "";
-  if (ref) query.set("ref", ref);
-  return `${clean(env.publicBaseUrl)}/v1/financing/${encodeURIComponent(orgId)}?${query.toString()}`;
+/** The company's financing page, as linked from a placement; with `offerId`, showing only that offer. */
+export function financingPageUrl(orgId: string, placement: string, projectId = "", offerId = "") {
+  return `${clean(env.publicBaseUrl)}${financingPagePath(orgId, placement, projectId ? financingProjectRef(orgId, projectId) : "", offerId)}`;
 }
-
-/** Where an offer's button goes: back through FirstMate, so the click carries the same placement and project. */
-export function financingOfferPath(orgId: string, offerId: string, placement: string, ref: string) {
+export function financingPagePath(orgId: string, placement: string, ref = "", offerId = "") {
   const query = new URLSearchParams();
   if (isFinancingPlacement(placement)) query.set("from", placement);
   if (ref) query.set("ref", ref);
+  if (offerId) query.set("offer", offerId);
   const search = query.toString();
-  return `/v1/financing/${encodeURIComponent(orgId)}/go/${encodeURIComponent(offerId)}${search ? `?${search}` : ""}`;
+  return `/v1/financing/${encodeURIComponent(orgId)}${search ? `?${search}` : ""}`;
+}
+
+/** Where an offer's button posts to. The page's form carries the placement, the project reference and the consent. */
+export const financingOfferPath = (orgId: string, offerId: string) => `/v1/financing/${encodeURIComponent(orgId)}/go/${encodeURIComponent(offerId)}`;
+
+/** What a homeowner agrees to by ticking the page's box, as it is shown (with its note) and as it is kept; "" when nobody is asked. */
+export function financingConsentText(company: string) {
+  const page = financingPlacementCopy()?.page;
+  return clean(page?.consent) ? [page!.consent, page!.consent_note].map((line) => fillCompany(clean(line), clean(company))).filter(Boolean).join("\n") : "";
+}
+
+const plainName = (value: unknown) => clean(value).toLowerCase().replace(/\s+/g, " ");
+/** What one of a lender's events means for an offer; null for one we do not follow. */
+export function financingNoticeStep(offer: Pick<FinancingOffer, "notices"> | null | undefined, event: unknown): FinancingStep | null {
+  const name = plainName(event);
+  return name ? Object.entries(offer?.notices || {}).find(([known]) => plainName(known) === name)?.[1] ?? null : null;
 }
 
 export const fillCompany = (text: string, company: string) => text.replace(/\{\{\s*company\s*\}\}/g, company || "Your contractor");
@@ -112,8 +126,8 @@ export function financingOfferOfType(type: unknown) {
 
 /**
  * What a placement shows, or null when the organization has that placement off (or financing is not available).
- * `company` fills `{{company}}`. `offerType` (a document block's setting) links straight to the active offer of that
- * kind, with its own copy and disclosure; without one, or when no active offer is of that kind, it links to the page.
+ * `company` fills `{{company}}`. `offerType` (a document block's setting) links to the page showing only the active offer
+ * of that kind, with its own copy and disclosure; without one, or when no active offer is of that kind, to the whole page.
  */
 export async function financingPlacement(orgId: string, placement: FinancingPlacementName, options: { projectId?: string; company?: string; offerType?: string } = {}): Promise<FinancingPlacementView | null> {
   if (!(await financingAvailable(orgId))) return null;
@@ -122,9 +136,8 @@ export async function financingPlacement(orgId: string, placement: FinancingPlac
   const company = clean(options.company);
   const direct = options.offerType ? financingOfferOfType(options.offerType) : null;
   if (direct) {
-    const ref = clean(options.projectId) ? financingProjectRef(orgId, clean(options.projectId)) : "";
     return {
-      url: `${clean(env.publicBaseUrl)}${financingOfferPath(orgId, direct.id, placement, ref)}`,
+      url: financingPageUrl(orgId, placement, clean(options.projectId), direct.id),
       headline: direct.headline,
       body: direct.body,
       cta: direct.cta,
@@ -168,22 +181,26 @@ export function financingEmailText(view: FinancingPlacementView) {
 }
 
 /**
- * The provider link an offer's button redirects to, with its tracking parameters; null when the offer is not active
- * or the organization does not offer financing.
+ * A homeowner pressed an offer's button. Returns the provider's link with its tracking parameters, and the record when they
+ * agreed the company may be told (`tell`) from a page of a project of ours; otherwise the click names only the company and
+ * nothing is kept. Null when the offer is not active or the organization does not offer financing.
  */
-export async function financingOfferRedirect(orgId: string, offerId: string, query: { from?: unknown; ref?: unknown }) {
+export async function chooseFinancingOffer(orgId: string, offerId: string, input: { placement?: unknown; ref?: unknown; tell?: boolean; company?: string }) {
   if (!(await financingAvailable(orgId))) return null;
   const offer = financingOffers().find((candidate) => candidate.id === clean(offerId));
   if (!offer) return null;
-  const url = new URL(offer.tracking_url);
-  const values: Record<string, string> = {
-    org: clean(orgId),
-    placement: isFinancingPlacement(query.from) ? clean(query.from) : "page",
-    project: verifyFinancingProjectRef(orgId, query.ref)
-  };
-  for (const [param, source] of Object.entries(offer.tracking_params || {})) {
-    const value = values[source];
-    if (value) url.searchParams.set(param, value);
+  const placement = isFinancingPlacement(input.placement) ? clean(input.placement) : "page", consent = financingConsentText(clean(input.company));
+  const projectId = input.tell && consent ? verifyFinancingProjectRef(orgId, input.ref) : "";
+  let record: FinancingRecord | null = null;
+  if (projectId) {
+    const [project] = await readDocuments(orgId, "projects", [projectId]);
+    // Keeping the record never stands between the homeowner and the lender.
+    if (project) record = await openFinancing(orgId, { project_id: projectId, branch_id: clean((project.data as JsonObject).branch_id), offer, placement, consent })
+      .catch((error) => { console.error("[financing] a homeowner's agreement could not be kept", { orgId, projectId, offerId: offer.id, error: String((error as Error)?.message || error) }); return null; });
   }
-  return url.toString();
+  const url = new URL(offer.tracking_url);
+  // Impact takes only letters and digits in these.
+  const values: Record<string, string> = { click: record?.click_id || anonymousClickId(orgId), placement: placement.replace(/[^A-Za-z0-9]/g, "") };
+  for (const [param, source] of Object.entries(offer.tracking_params || {})) if (values[source]) url.searchParams.set(param, values[source]!);
+  return { url: url.toString(), offer, record };
 }

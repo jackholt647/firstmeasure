@@ -5,6 +5,7 @@ import { env } from "../src/config/env.js";
 
 import { refreshBoardingForReadiness, syncBoardingFromProvider } from "./boarding_sync.js";
 import { getMerchantConfigForOps, type MerchantConfig } from "./merchant_config.js";
+import { payoutBankNeedsCompany } from "./payout_bank.js";
 import { forwardConfigured } from "./providers/forward.js";
 import { getBoardingProvider } from "./providers/index.js";
 import type { ProviderApplication } from "./providers/types.js";
@@ -33,9 +34,16 @@ import type { ProviderApplication } from "./providers/types.js";
  *  - UNDER_REVIEW (and the other in-flight underwriting statuses)
  *                         -> waiting, notification surface only, lands on the
  *                            Payments pane status tracker (no workflow keys).
- *  - APPROVED, processing or payouts off at Forward
+ *  - APPROVED, processing off at Forward
+ *                         -> waiting, notification only.
+ *  - APPROVED, processing on, no payout bank (or Forward refused it, or asks
+ *    for something)       -> active, all three surfaces, non-dismissible: the
+ *                            company can be charged for but not paid, and only
+ *                            it can fix that. The button opens Forward's own
+ *                            bank page (FirstMatePaymentsSetup.open).
+ *  - APPROVED, processing on, bank being checked or payouts off at Forward
  *                         -> waiting, notification only, saying which.
- *  - APPROVED + processing and payouts on -> no entries (the one-time
+ *  - APPROVED + processing, payouts and bank on -> no entries (the one-time
  *                            "payments are on" notification says it).
  * Whatever Forward reports is recorded first (syncBoardingFromProvider), so
  * the feed and the stored config never disagree.
@@ -46,7 +54,7 @@ import type { ProviderApplication } from "./providers/types.js";
 export const MONEY_ONBOARDING_ATTENTION_SOURCE = "money_onboarding";
 export const MONEY_ONBOARDING_ATTENTION_ID = "attention_money_onboarding";
 
-const WIZARD_STEP_IDS = ["business", "owners", "volumes", "bank", "review"] as const;
+const WIZARD_STEP_IDS = ["business", "owners", "volumes", "review"] as const;
 export type MoneyOnboardingStep = (typeof WIZARD_STEP_IDS)[number];
 
 function cleanText(value: unknown) {
@@ -81,10 +89,6 @@ export function moneyOnboardingResumeStep(applicationRaw: JsonObject | null | un
   if (!ownersComplete) return "owners";
   const volumes = asObject(raw.volumes);
   if (!(Number(volumes.annual_volume) > 0) || !(Number(volumes.avg_ticket) > 0)) return "volumes";
-  const bank = asObject(raw.bank_account && Object.keys(asObject(raw.bank_account)).length
-    ? raw.bank_account
-    : asObject(raw.user_fields).bank_account);
-  if (!cleanText(bank.routing_number) || !cleanText(bank.account_number)) return "bank";
   return "review";
 }
 
@@ -93,6 +97,14 @@ const PAYMENTS_PANE_ROUTE = { tab: "company_settings", sub: "money", settingsVie
 function wizardRoute(step: MoneyOnboardingStep): JsonObject {
   return { ...PAYMENTS_PANE_ROUTE, workflow: "money_onboarding", workflow_step: step };
 }
+
+/** Forward's merchant portal, bank accounts: where the button leads when its bank page cannot be opened. */
+const BANK_ROUTE = { tab: "company_settings", sub: "money", settingsView: "accounts" } as const;
+const BANK_ENTRIES: Record<string, { title: string; body: string; cta_label: string }> = {
+  none: { title: "Link your bank account", body: "You can take payments, but no bank account is linked, so the money can't be paid out to you yet.", cta_label: "Link bank account" },
+  information: { title: "Your bank account needs more information", body: "Forward asked for more about the bank account you linked. Payouts wait until you answer.", cta_label: "Finish bank account" },
+  failed: { title: "Your bank account wasn't accepted", body: "Forward couldn't confirm the bank account you linked. Link one it can pay out to.", cta_label: "Link bank account" }
+};
 
 const IN_FLIGHT_STATUSES = ["UNDER_REVIEW", "UNDERWRITING", "CREDIT_PENDED", "CONDITIONALLY_APPROVED", "SUBMITTED"];
 
@@ -111,13 +123,14 @@ export async function computeMoneyOnboardingEntries(orgId: string): Promise<Json
   const applicationId = cleanText(config?.forward.application_id);
   const settled = (forward: MerchantConfig["forward"] | undefined) => cleanText(forward?.boarding_status).toUpperCase() === "APPROVED"
     && forward?.processing_enabled === true && forward?.payouts_enabled === true;
+  const bankSettled = (forward: MerchantConfig["forward"] | undefined) => forward?.shared_account === true || forward?.payout_bank.state === "linked";
   // A hosted submission or an approval can precede webhook delivery (or have
   // no webhook at all, as on development). Record what Forward says — the
   // sync stores it and sends the "payments are on" notification — so this
   // feed never shows a state our stored config and notifications disagree with.
-  if (applicationId && !settled(config?.forward) && !["DECLINED", "CANCELLED"].includes(cleanText(config?.forward.boarding_status).toUpperCase())) {
+  if (applicationId && !(settled(config?.forward) && bankSettled(config?.forward)) && !["DECLINED", "CANCELLED"].includes(cleanText(config?.forward.boarding_status).toUpperCase())) {
     try {
-      if (await refreshBoardingForReadiness(orgId)) config = await getMerchantConfigForOps(orgId);
+      if (await refreshBoardingForReadiness(orgId, { bankOnly: settled(config?.forward) })) config = await getMerchantConfigForOps(orgId);
     } catch { /* retain the tracked status when Forward is unavailable */ }
   }
   const forward = config?.forward;
@@ -168,15 +181,29 @@ export async function computeMoneyOnboardingEntries(orgId: string): Promise<Json
         frontend_action: { route: { ...PAYMENTS_PANE_ROUTE } }
       }];
     }
-    if (live?.payouts_enabled === true) return [];
+    if (payoutBankNeedsCompany(config)) {
+      return [{
+        ...base,
+        priority: 90,
+        surfaces: ["topbar", "sidebar", "notification"],
+        state: "active",
+        tone: "orange",
+        ...BANK_ENTRIES[live.payout_bank.state],
+        frontend_action: { kind: "open_payment_setup", route: { ...BANK_ROUTE } }
+      }];
+    }
+    const checking = live.payout_bank.state === "checking" && !live.shared_account;
+    if (!checking && live.payouts_enabled === true) return [];
     return [{
       ...base,
       priority: 60,
       surfaces: ["notification"],
       state: "waiting",
       tone: "orange",
-      title: "Payouts aren't on yet",
-      body: "You can take payments now. Forward hasn't turned on payouts to your bank account yet. We'll update this when it does.",
+      title: checking ? "Forward is checking your bank account" : "Payouts aren't on yet",
+      body: checking
+        ? "You can take payments now. They are paid out to you once Forward accepts the bank account."
+        : "You can take payments now, but Forward has payouts to your bank account switched off. Contact support if this stays.",
       cta_label: "View status",
       frontend_action: { route: { ...PAYMENTS_PANE_ROUTE } }
     }];
@@ -233,7 +260,7 @@ export async function computeMoneyOnboardingEntries(orgId: string): Promise<Json
 
   if (linkOffered) {
     // Everything we collect is filled in; the merchant now finishes on
-    // Forward's hosted application (signatures + bank verification).
+    // Forward's hosted application (signatures and the bank account).
     return [{
       ...base,
       priority: 100,

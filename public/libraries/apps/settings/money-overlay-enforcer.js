@@ -23,7 +23,6 @@
     'money-bank-workflow-ready',
     'money-bank-mode-manual',
     'money-bank-mode-instant',
-    'money-bank-manual-page-open',
     'money-bank-workflow-complete',
     'money-bank-plaid-active'
   ]);

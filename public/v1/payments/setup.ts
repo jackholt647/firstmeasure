@@ -5,6 +5,7 @@ import { forbidden } from "../platform/errors.js";
 import { hasPermission } from "../platform/auth.js";
 import { isCapabilityEnabled, saveCapabilityValues } from "../platform/capabilities.js";
 import { getMerchantConfigForOps } from "./merchant_config.js";
+import { payoutBankNeedsCompany } from "./payout_bank.js";
 import { paymentsReadiness, type PaymentsReadiness } from "./readiness.js";
 
 /**
@@ -43,18 +44,25 @@ export function registerPaymentsSetupPublication() {
  * about payments before sending): `unavailable` (Money is off, or the processor is not reachable: say nothing of it),
  * `not_started`, `started` (an application not yet submitted, or Forward needs more information), `waiting` (submitted
  * and under review, or approved with processing not on yet), `ready` (customers can pay online: requirePaymentsReady
- * passes) or `declined`. Read from the same state as readiness; nothing is written.
+ * passes) or `declined`. Read from the same state as readiness; nothing is written. `bank` is set when the company can
+ * be paid by customers but cannot be paid out until it does something about its bank account: `missing`, `information`
+ * (Forward asks for more) or `failed`.
  */
+export type PaymentsBankGap = "" | "missing" | "information" | "failed";
 export type PaymentsSetupState = "unavailable" | "not_started" | "started" | "waiting" | "ready" | "declined";
 const SUBMITTED = ["SUBMITTED", "UNDER_REVIEW", "UNDERWRITING", "CREDIT_PENDED", "CONDITIONALLY_APPROVED", "APPROVED"];
-export async function paymentsSetupState(orgId: string): Promise<{ state: PaymentsSetupState; readiness: PaymentsReadiness }> {
+export async function paymentsSetupState(orgId: string): Promise<{ state: PaymentsSetupState; readiness: PaymentsReadiness; bank: PaymentsBankGap }> {
   const readiness = await paymentsReadiness(orgId);
-  if (readiness.ready) return { state: "ready", readiness };
-  if (readiness.reason === "money_off" || readiness.reason === "provider_unavailable") return { state: "unavailable", readiness };
-  if (readiness.reason === "take_payment_off" || readiness.reason === "online_processing_off") return { state: "not_started", readiness };
+  if (readiness.ready) {
+    const config = await getMerchantConfigForOps(orgId), state = config?.forward.payout_bank.state;
+    return { state: "ready", readiness, bank: !payoutBankNeedsCompany(config) ? "" : state === "none" ? "missing" : state as PaymentsBankGap };
+  }
+  const bank = "";
+  if (readiness.reason === "money_off" || readiness.reason === "provider_unavailable") return { state: "unavailable", readiness, bank };
+  if (readiness.reason === "take_payment_off" || readiness.reason === "online_processing_off") return { state: "not_started", readiness, bank };
   const forward = (await getMerchantConfigForOps(orgId))?.forward;
   const status = String(forward?.boarding_status || "").trim().toUpperCase();
-  if (status === "DECLINED" || status === "CANCELLED") return { state: "declined", readiness };
-  if (SUBMITTED.includes(status) || readiness.reason === "processing_disabled") return { state: "waiting", readiness };
-  return { state: forward?.application_id || forward?.account_id || status ? "started" : "not_started", readiness };
+  if (status === "DECLINED" || status === "CANCELLED") return { state: "declined", readiness, bank };
+  if (SUBMITTED.includes(status) || readiness.reason === "processing_disabled") return { state: "waiting", readiness, bank };
+  return { state: forward?.application_id || forward?.account_id || status ? "started" : "not_started", readiness, bank };
 }

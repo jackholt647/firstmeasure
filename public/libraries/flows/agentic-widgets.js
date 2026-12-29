@@ -524,7 +524,7 @@
   })).get(path));
   /** The payments API and the shared embed in this window (Forward's finishing page asks its parent for the outcome). */
   const paymentsReady = async () => (await loadFile('../payments-api/payments-api.js?v=20261119-gp69', () => !!root.PaymentsAPI?.merchantBoarding))
-    && (await loadFile('../payments-setup/payments-setup.js?v=20261130-gp394', () => !!root.FirstMatePaymentsSetup?.embed));
+    && (await loadFile('../payments-setup/payments-setup.js?v=20261229-gp768', () => !!root.FirstMatePaymentsSetup?.embed));
   const PAYMENTS_SUBMITTED = () => t('agentic_payments_said', 'I submitted the payments application');
   const paymentsSetupSource = {
     size: 'large',
@@ -565,7 +565,7 @@
             if (state === 'open') show('');
             else if (state === 'opening') show(t('agentic_payments_opening', 'Opening the secure application…'));
             // Already in: nothing to fill; Continue tells the agent (never said by itself on mount).
-            else if (state === 'submitted') show(t('agentic_payments_submitted', 'Your application is submitted. Forward will review it.'), { cont: true });
+            else if (state === 'submitted' || state === 'bank_settings') show(t('agentic_payments_submitted', 'Your application is submitted. Forward will review it.'), { cont: true });
             else if (code === 401 || code === 403) unavailable();
             else show(message || t('agentic_payments_failed', 'The application could not open.'), { retry: true });
           } });

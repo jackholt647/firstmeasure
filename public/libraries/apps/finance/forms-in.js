@@ -873,7 +873,7 @@
             if (sheet.get('decision') === 'contest') {
               if (clean(sheet.get('summary')).length < 20) { sheet.error('summary', t('summary_needed', 'Say in a sentence or two why the charge is right')); sheet.focus('summary'); return false; }
             } else if (!(await ui.confirm(host.closest('.fmf-form').querySelector('[data-submit]'), { title:t('accept_dispute_ask', 'Accept it? The customer keeps {amount}.', { amount:money(record.amount_cents, record.currency) }), confirmLabel:t('accept_it_short', 'Accept'), tone:'danger' }))) return false;
-            return attempt(host, async () => { await write('submit'); core.toast(t('answer_sent', 'Answer sent')); return { open:record.id }; });
+            return attempt(host, async () => { await write('submit'); core.toast(t('answer_will_file', 'FirstMate will file it with the bank')); return { open:record.id }; });
           },
           dirty:() => sheet.dirty() || !!evidence?.dirty(), destroy(){ host.removeEventListener('click', onClick); evidence?.destroy(); sheet.destroy(); }
         };

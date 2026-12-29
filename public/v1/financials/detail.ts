@@ -4,6 +4,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { listProjectDocuments, readDocument, type JsonObject, type PlatformCollection } from "../platform/storage.js";
 import { companyMoney, projectMoney, type ProjectMoney } from "./facts.js";
 import { billedAmounts } from "./figures.js";
+import { owedOnProject } from "./financing.js";
 import { quickBooksMarks } from "./quickbooks.js";
 import { invoiceByAmount, liveAllocations, methodWord, moneyRows, publicRecord, type FinanceRecord, type Row } from "./records.js";
 import { RECORD_TYPES, type RecordType } from "./query.js";
@@ -17,11 +18,17 @@ export type RecordEvent = { at: string; kind: string; by: string; note: string; 
 export type RecordFile = { id: string; name: string; url: string; content_type: string };
 /** What someone who paid a receipt themselves asked for, and what was decided. `payment_timing`: "next_payroll", "off_cycle" or "" until it is approved. */
 export type RecordReimbursement = { status: string; amount_cents: number; requested_by: { id: string; name: string }; note: string; payment_timing: string };
-export type RecordDetail = { record: FinanceRecord; lines: RecordLine[]; allocations: RecordAllocation[]; history: RecordEvent[]; files: RecordFile[]; links: FinanceRecord[]; reimbursement?: RecordReimbursement };
+/**
+ * How far a customer's loan got (docs/architecture/financing.md, "Funding"). `at` holds the days it was opened, applied for, funded
+ * and paid; `funded_by` who said it came through, `name` in words. `owed_cents` is what the project still owes: never what was lent.
+ */
+export type RecordFinancing = { offer_id: string; product: string; provider: string; at: Record<"opened" | "submitted" | "funded" | "paid", string>; funded_by: string; name: string; owed_cents: number; agreed_on: string };
+export type RecordDetail = { record: FinanceRecord; lines: RecordLine[]; allocations: RecordAllocation[]; history: RecordEvent[]; files: RecordFile[]; links: FinanceRecord[]; reimbursement?: RecordReimbursement; financing?: RecordFinancing };
 
 const COLLECTIONS: Record<RecordType, PlatformCollection[]> = {
   invoice: ["payment_invoices"], scheduled: ["payment_obligations"], payment: ["payment_transactions"], refund: ["payment_transactions"], credit: ["payment_credits"], payout: ["payment_payouts"],
-  dispute: ["payment_disputes"], bill: ["payment_payables"], expense: ["payment_expense_items", "payment_disbursements"], receipt: ["payment_receipts"]
+  dispute: ["payment_disputes"], bill: ["payment_payables"], expense: ["payment_expense_items", "payment_disbursements"], receipt: ["payment_receipts"],
+  financing: ["financing_applications"]
 };
 const missing = () => notFound("record_not_found", "This record was not found.");
 
@@ -52,7 +59,8 @@ export async function readRecord(ctx: PlatformAuthContext, id: string, today: (t
   const shown = [row, ...links], marks = await quickBooksMarks(orgId, shown.map((entry) => ({ id: entry.record.id, part: entry.books })));
   const record = publicRecord(row, marks.get(id) ?? null, reimburses), request = type === "receipt" ? object(row.item.pay_back) : {}, asker = object(request.requested_by);
   const reimbursement = text(request.id) && { status: text(request.status), amount_cents: cents(request.amount_cents), requested_by: { id: text(asker.user_id), name: text(asker.name) }, note: text(request.note), payment_timing: text(request.payment_timing) };
-  return { ...(reimbursement ? { reimbursement } : {}), record, lines: linesOf(row, item), allocations, history: await historyOf(orgId, row, item, events), files: filesOf(orgId, row, item), links: links.map((entry) => publicRecord(entry, marks.get(entry.record.id) ?? null, reimburses)) };
+  const history = type === "financing" ? await loanHistory(orgId, row) : await historyOf(orgId, row, item, events);
+  return { ...(reimbursement ? { reimbursement } : {}), ...(type === "financing" ? { financing: loanOf(row, allocations, history, day) } : {}), record, lines: linesOf(row, item), allocations, history, files: filesOf(orgId, row, item), links: links.map((entry) => publicRecord(entry, marks.get(entry.record.id) ?? null, reimburses)) };
 }
 
 // ── What it is made of ───────────────────────────────────────────────────────
@@ -123,6 +131,11 @@ function allocationsOf({ record, item, money }: Row, byId: Map<string, Row>): Re
     case "bill": return sorted(money.disbursements.filter((entry) => texts(entry.payable_ids).includes(id) && !["void", "voided", "failed"].includes(text(entry.status)))
       .map((entry) => ({ record_id: "", title: text(entry.notes), number: "", date: day(entry.paid_at || entry.created_at), amount_cents: Math.min(cents(entry.amount_cents), cents(item.paid_cents)), state: "paid", method: methodWord(entry.method) })));
     case "expense": return sorted(money.receipts.filter((receipt) => text(receipt.status) === "applied" && texts(receipt.target_keys).includes(`supplemental_expense:${id}`)).map((receipt) => to(`receipt:${text(receipt.id)}`, cents(receipt.total_cents))));
+    // Nothing says a payment came from a loan: these are the payments since it came through, which are what settle it.
+    case "financing": {
+      const funded = day(item.funded_at);
+      return !funded || !["funded", "paid"].includes(record.state) ? [] : sorted([...byId.values()].filter((row) => row.record.type === "payment" && ["received", "cleared", "part_refunded"].includes(row.record.state) && row.record.date >= funded).map((row) => to(row.record.id, row.record.amount_cents ?? 0)));
+    }
     default: return [];
   }
 }
@@ -132,6 +145,7 @@ function linksOf({ record, item, money }: Row, byId: Map<string, Row>, said: Set
   const id = text(item.id), ids: string[] = [];
   const at = (type: RecordType, items: JsonObject[], matches: (entry: JsonObject) => boolean) => { for (const entry of items) if (matches(entry)) ids.push(`${type}:${text(entry.id)}`); };
   if (record.parent_id) ids.push(record.parent_id);
+  if (record.next_id) ids.push(record.next_id);
   if (record.type === "payment") {
     at("refund", money.payments, (entry) => text(object(entry.metadata).related_payment_id) === id);
     at("dispute", money.disputes, (entry) => text(entry.transaction_id) === id);
@@ -213,6 +227,20 @@ async function historyOf(orgId: string, { record, item, money }: Row, document: 
   if (!shown.some((entry) => entry.kind === "created")) shown.unshift({ at: text(document.uploaded_at || document.created_at), type: "", kind: "created", user: text(document.created_by_user_id), note: "", amount_cents: null });
   const people = await userNames(orgId, shown.map((entry) => entry.user));
   return shown.filter((entry) => entry.at).map((entry) => ({ at: entry.at, kind: entry.kind, by: people.get(entry.user) || "", note: entry.note, amount_cents: entry.amount_cents }));
+}
+/** A loan keeps its own steps: a lender's notice is no payment event. The lender and the customer are named, a person of ours by name. */
+async function loanHistory(orgId: string, { record, item }: Row): Promise<RecordEvent[]> {
+  const steps = objects(item.history), people = await userNames(orgId, steps.map((step) => text(step.user_id)));
+  const by = (step: JsonObject) => step.by === "lender" ? text(item.provider) : step.by === "homeowner" ? record.party?.name || "" : people.get(text(step.user_id)) || "";
+  return steps.map((step) => ({ at: text(step.at), kind: LOAN_KINDS[text(step.step)] || text(step.step), by: by(step), note: "", amount_cents: null })).sort((a, b) => a.at.localeCompare(b.at));
+}
+const LOAN_KINDS: Record<string, string> = { opened: "loan_opened", applied: "loan_applied", funded: "loan_funded", reversed: "loan_reversed", closed: "loan_closed", reopened: "reopened" };
+function loanOf({ record, item, money }: Row, paid: RecordAllocation[], history: RecordEvent[], today: string): RecordFinancing {
+  const day = (value: unknown) => dayIn(value, money.timeZone), funded = history.filter((event) => event.kind === "loan_funded").at(-1);
+  return {
+    offer_id: text(item.offer_id), product: text(item.product), provider: text(item.provider), at: { opened: day(item.opened_at), submitted: day(item.applied_at), funded: day(item.funded_at), paid: record.state === "paid" ? paid.at(-1)?.date || "" : "" },
+    funded_by: text(item.funded_by), name: funded?.by || "", owed_cents: owedOnProject(money, today), agreed_on: day(object(item.consent).at)
+  };
 }
 async function userNames(orgId: string, ids: string[]) {
   const wanted = [...new Set(ids.filter(Boolean))].slice(0, 30);

@@ -13,10 +13,11 @@ import {
   billBalance, billDay, billedAmounts, billVendor, costKind, costLabel, isDirectSpend, isRefund, isRetainage, isUnmatched, paymentDay, receiptDay, receiptPlace, receivables, refundCounts, refundedCents, refundOf, wasReceived
 } from "./figures.js";
 import type { QuickBooksMark, QuickBooksPart } from "./quickbooks.js";
+import { financingState, financingSteps, toCollect } from "./financing.js";
 import { RECORD_SORTS, RECORD_STATES, RECORD_TYPES, type RecordFilters, type RecordsQuery, type RecordState, type RecordType } from "./query.js";
 import { array, cents, dayIn, daysBetween, object, objects, sum, text, texts } from "./values.js";
 
-export type RecordAction = "edit" | "send" | "remind" | "invoice" | "record_payment" | "charge" | "clear" | "apply" | "pay" | "review" | "move" | "refund" | "credit" | "void" | "respond" | "quickbooks_retry" | "download" | "reimburse_approve" | "reimburse_ask" | "reimburse_decline";
+export type RecordAction = "edit" | "send" | "remind" | "invoice" | "record_payment" | "charge" | "clear" | "apply" | "pay" | "review" | "move" | "refund" | "credit" | "void" | "respond" | "quickbooks_retry" | "download" | "reimburse_approve" | "reimburse_ask" | "reimburse_decline" | "funded" | "close" | "reopen";
 export type FinanceRecord = {
   id: string; type: RecordType; direction: "in" | "out";
   /** Tells apart what one type covers: `writeoff` (credit), `retainage` (scheduled), `unmatched` (payment), `payroll` (bill), `supplier_credit` (receipt). */
@@ -25,6 +26,8 @@ export type FinanceRecord = {
   date: string; due_date: string; days_late: number; state: RecordState; amount_cents: number | null; open_cents: number; currency: string;
   method: string; method_detail: string; category: string; category_key: string; memo: string; files: number;
   payout_id?: string; invoice_ids?: string[]; parent_id?: string;
+  /** The invoice or scheduled payment a customer's funded loan is to pay: what `send` and `invoice` of a financing record act on. Without one, `invoice` writes a new one. */
+  next_id?: string;
   /** Money of a payment on no invoice or scheduled payment yet; what of a credit is not used yet. */
   unapplied_cents?: number; fee_cents?: number; retained_cents?: number; credited_cents?: number;
   quickbooks: QuickBooksMark; can: RecordAction[];
@@ -161,6 +164,12 @@ export function moneyRows(money: ProjectMoney, today: string): Row[] {
         can: state === "void" ? [] : [...(state === "reading" ? [] : ["review"] as const), "move", ...(files ? ["download"] as const : []), "void"]
       }, { books: { links: [`receipt:${id}`, `bill:${id}`], sends: "bills", date, goes: state === "applied" && total > 0 && !credit && text(receipt.currency) === "USD" && texts(receipt.target_keys).length > 0 } });
     }
+    // A loan is the customer's money: no amount, and in no total.
+    const next = money.financing.length ? toCollect(rows) : undefined;
+    for (const loan of money.financing) {
+      const state = financingState(loan, money, today);
+      add("financing", loan, { kind: text(loan.type), title: text(loan.product), date: at(loan.funded_at || loan.applied_at || loan.opened_at), state, amount_cents: null, memo: "", ...financingSteps(state, next) }, { repeats: true });
+    }
     return rows;
   });
 }
@@ -245,7 +254,7 @@ export function page<T>(items: T[], keyOf: (item: T) => { key: Key; id: string }
 }
 
 /** Types whose amounts add up to something: what was billed, what came in, what went to the bank, what is owed, what was spent. */
-const SUMS: Record<RecordType, string> = { invoice: "billed", scheduled: "billed", credit: "billed", payment: "received", refund: "received", dispute: "disputed", payout: "bank", bill: "bills", expense: "spent", receipt: "spent" };
+const SUMS: Record<RecordType, string> = { invoice: "billed", scheduled: "billed", credit: "billed", payment: "received", refund: "received", dispute: "disputed", payout: "bank", bill: "bills", expense: "spent", receipt: "spent", financing: "" };
 const NOT_MONEY = new Set<RecordState>(["void", "failed"]);
 export type RecordTotals = { amount_cents: number | null; open_cents: number };
 /** `amount_cents` null when the rows are different things (an invoice and its payment) whose sum means nothing. Money that failed or was voided is not in it. */

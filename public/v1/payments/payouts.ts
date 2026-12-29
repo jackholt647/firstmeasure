@@ -9,10 +9,12 @@ import {
 } from "../platform/storage.js";
 import { addDays, dayIn } from "../financials/values.js";
 import { resolveOrganizationTimezone } from "../platform/timezone.js";
+import type { PaymentProviderAdapter } from "./providers/types.js";
 import {
   PAYMENT_TRANSACTION_COLLECTION,
   patchPaymentProviderFields,
-  setPaymentCleared
+  setPaymentCleared,
+  setPaymentUncleared
 } from "./storage.js";
 
 /**
@@ -27,7 +29,9 @@ import {
 export const PAYMENT_PAYOUT_COLLECTION = "payment_payouts";
 export const PAYMENT_DISPUTE_COLLECTION = "payment_disputes";
 
-const PAYOUT_OPEN_STATUSES = ["created", "pending", "pended", "held", "retried", "updated", "in_transit"];
+// Forward: created, held, staged (waiting to be sent, as while no bank is linked), pending, completed, returned, cancelled, failed.
+const PAYOUT_OPEN_STATUSES = ["created", "staged", "pending", "pended", "held", "retried", "updated", "in_transit"];
+const PAYOUT_UNDONE_STATUSES = ["returned", "cancelled", "failed"];
 const DISPUTE_CLOSED_STATUSES = ["accepted", "won", "lost", "closed", "cancelled"];
 
 function cleanText(value: unknown) {
@@ -100,6 +104,37 @@ export async function resolveTransactionsByProviderPaymentIds(orgId: string, pro
 }
 
 /**
+ * What a payout is made of, read from the processor: Forward's payout and its events name no payments, only its ledger
+ * lines do. `fees` is each payment's processing fee.
+ */
+export async function readPayoutMembers(provider: PaymentProviderAdapter, providerPayoutId: string) {
+  const payments: string[] = [], fees: Record<string, number> = {}, seen = new Set<string>();
+  let cursor = "";
+  for (let page = 0; page < PAYOUT_MEMBER_PAGES; page += 1) {
+    const lines = await provider.listPayoutTransactions(providerPayoutId, { limit: 50, ...(cursor ? { starting_after: cursor } : {}) });
+    const fresh = lines.filter((line) => !seen.has(line.id));
+    for (const line of fresh) {
+      seen.add(line.id);
+      if (line.source_type === "payment") payments.push(line.source_id);
+      if (line.source_type === "fee" && line.root_source_id) fees[line.root_source_id] = (fees[line.root_source_id] || 0) - line.amount_cents;
+    }
+    if (lines.length < 50 || !fresh.length) return { payment_ids: payments, payment_fees: fees };
+    cursor = lines[lines.length - 1]!.id;
+  }
+  throw new Error(`Payout ${providerPayoutId} has more ledger lines than were read.`);
+}
+const PAYOUT_MEMBER_PAGES = 200;
+
+/** What a payout cost: Forward sends it as ledger lines in the summary, plus its own fee on the payout; the simulator as one number. */
+function payoutFeeCents(data: JsonObject, existing: JsonObject) {
+  if (data.fee !== undefined || data.fee_cents !== undefined) return cents(data.fee ?? data.fee_cents);
+  const summary = asArray(data.transaction_summary).map(asObject);
+  if (!summary.length && data.fee_amount === undefined) return cents(existing.fee_cents);
+  const lines = summary.filter((line) => ["fee", "fee_refund"].includes(cleanText(line.type))).reduce((sum, line) => sum - cents(line.amount), 0);
+  return Math.max(0, lines + Math.max(0, cents(data.fee_amount)));
+}
+
+/**
  * Projects a v2.payout.* event into the payment_payouts collection. On
  * creation the member transactions are stamped with the payout id; on
  * completion arrival is recorded and each member transaction is auto-cleared
@@ -112,35 +147,47 @@ export async function upsertPayoutFromEvent(orgId: string, eventType: string, ev
   const payoutId = `payment_payout_${stableDocId(providerPayoutId)}`;
   const existing = documentView(await readDocument(orgId, PAYMENT_PAYOUT_COLLECTION, payoutId).catch(() => null));
   const now = nowIso();
+  // Told late (a redelivery after a newer one): what is recorded is newer.
+  const changedAt = cleanText(data.updated_at), recordedAt = cleanText(existing.provider_updated_at);
+  if (changedAt && recordedAt && Date.parse(changedAt) < Date.parse(recordedAt)) return existing;
   const suffixStatus = cleanText(eventType.split(".").pop());
   const status = cleanText(data.status) || (suffixStatus === "created" || suffixStatus === "updated" ? cleanText(existing.status) || "created" : suffixStatus) || "created";
 
   const providerPaymentIds = asArray(data.payment_ids ?? data.payments ?? data.transaction_ids).map(cleanText).filter(Boolean);
+  const paymentFees = asObject(data.payment_fees);
   let transactionIds = asArray(existing.transaction_ids).map(cleanText).filter(Boolean);
   if (providerPaymentIds.length) {
     const matched = await resolveTransactionsByProviderPaymentIds(orgId, providerPaymentIds);
     transactionIds = Array.from(new Set([...transactionIds, ...matched.map((payment) => cleanText(payment.id))]));
     for (const payment of matched) {
-      if (cleanText(payment.payout_id) === payoutId) continue;
-      await patchPaymentProviderFields(orgId, cleanText(payment.id), { payout_id: payoutId });
+      const fee = paymentFees[cleanText(asObject(payment.processor).provider_payment_id)], costs = fee !== undefined && !cents(payment.fee_cents);
+      if (cleanText(payment.payout_id) === payoutId && !costs) continue;
+      await patchPaymentProviderFields(orgId, cleanText(payment.id), {
+        payout_id: payoutId,
+        ...(costs ? { fee_cents: cents(fee), merchant_amount_cents: cents(payment.amount_cents) - cents(fee) } : {})
+      });
     }
   }
 
   const completed = status === "completed";
-  const arrivedAt = completed ? (cleanText(data.arrived_at) || cleanText(existing.arrived_at) || now) : cleanText(existing.arrived_at);
+  const arrivedAt = completed ? (cleanText(data.arrived_at || data.completed_at) || cleanText(existing.arrived_at) || now) : cleanText(existing.arrived_at);
   const payoutData: JsonObject = {
     id: payoutId,
     organization_id: orgId,
     provider: cleanText(data.provider || existing.provider || "forward"),
     provider_payout_id: providerPayoutId,
     status,
-    amount_cents: cents(data.amount ?? data.amount_cents ?? existing.amount_cents),
-    fee_cents: cents(data.fee ?? data.fee_cents ?? existing.fee_cents),
+    // `net_amount` is what is sent to the bank; without payout fees it is `amount`.
+    amount_cents: cents(data.net_amount ?? data.amount ?? data.amount_cents ?? existing.amount_cents),
+    fee_cents: payoutFeeCents(data, existing),
     currency: cleanText(data.currency || existing.currency || "USD").toUpperCase(),
     expected_arrival_at: cleanText(data.expected_arrival_date || data.expected_arrival_at || existing.expected_arrival_at),
     arrived_at: arrivedAt,
     transaction_ids: transactionIds,
     provider_payment_ids: Array.from(new Set([...asArray(existing.provider_payment_ids).map(cleanText).filter(Boolean), ...providerPaymentIds])),
+    // Its payments were read from the processor (or came with the event); until then the comparison task tries again.
+    members_read: providerPaymentIds.length > 0 || data.payment_ids !== undefined || existing.members_read === true,
+    provider_updated_at: changedAt || recordedAt,
     last_event_type: eventType,
     // When the payout was made at the processor, when it says so.
     created_at: cleanText(existing.created_at) || cleanText(data.created_at) || now,
@@ -160,6 +207,13 @@ export async function upsertPayoutFromEvent(orgId: string, eventType: string, ev
         cleared_at: arrivedAt,
         note: `Auto-cleared by payout ${providerPayoutId}.`
       }, PROVIDER_WEBHOOK_CTX).catch(() => null);
+    }
+  } else if (cleanText(existing.status) === "completed" && PAYOUT_UNDONE_STATUSES.includes(status)) {
+    // The bank sent it back: what this payout cleared did not arrive after all. A clearing somebody made by hand stays.
+    for (const transactionId of transactionIds) {
+      const payment = documentView(await readDocument(orgId, PAYMENT_TRANSACTION_COLLECTION, transactionId).catch(() => null));
+      if (cleanText(asObject(payment.reconciliation).note) !== `Auto-cleared by payout ${providerPayoutId}.`) continue;
+      await setPaymentUncleared(orgId, transactionId, PROVIDER_WEBHOOK_CTX).catch(() => null);
     }
   }
   return documentView(doc);

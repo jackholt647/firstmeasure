@@ -112,18 +112,18 @@
 .fmdoc-pay-now--bold .fmdoc-pay-now-slot.fmdoc-pay-now-qr { padding: 2pt; }
 .fmdoc-signature--box { border: .75pt solid var(--fmdoc-border, #d0d5dd); border-radius: 5pt; padding: 8pt 10pt; box-sizing: border-box; }
 .fmdoc-financing-wrap { box-sizing: border-box; width: 100%; container-type: inline-size; break-inside: avoid; }
-.fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8pt; align-items: start; padding: 10pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; }
-.fmdoc-financing-media { width: 84pt; height: 84pt; display: grid; place-items: center; border-radius: 6pt; }
+.fmdoc-financing { box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6pt; align-items: start; padding: 10pt; border: 1px solid #d0d5dd; border-radius: 8pt; background: #fff; }
+.fmdoc-financing-media { width: 74pt; height: 74pt; display: grid; place-items: center; border-radius: 6pt; }
 .fmdoc-financing-media svg { width: 100%; height: 100%; display: block; }
-.fmdoc-financing-media.is-icon { width: 48pt; height: 48pt; background: color-mix(in srgb, var(--fmdoc-primary, var(--fm-primary, #2563eb)) 12%, #fff); color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); font-size: 22pt; }
+.fmdoc-financing-media.is-icon { width: 48pt; height: 48pt; background: color-mix(in srgb, var(--fmdoc-primary, var(--fm-primary, #2563eb)) 12%, #fff); color: var(--fin-text, var(--fmdoc-primary, var(--fm-primary, #2563eb))); font-size: 22pt; }
 .fmdoc-financing-copy { display: flex; flex-direction: column; min-width: 0; gap: 3pt; }
 .fmdoc-financing-headline { font-size: 11pt; font-weight: 800; line-height: 1.25; color: #101828; overflow-wrap: anywhere; }
 .fmdoc-financing-body { font-size: 8.5pt; line-height: 1.35; color: #475467; overflow-wrap: anywhere; }
 .fmdoc-financing-action { margin: 3pt 0 1pt; }
-.fmdoc-financing-hint { display: inline-block; font-size: 7.5pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fmdoc-primary, var(--fm-primary, #2563eb)); line-height: 1.3; }
-.fmdoc-financing-button { display: inline-block; box-sizing: border-box; max-width: 100%; min-height: 18pt; line-height: 1.25; padding: 4pt 10pt; border-radius: 5pt; background: var(--fmdoc-primary, var(--fm-primary, #2563eb)); color: #fff !important; font-size: 8pt; font-weight: 700; text-decoration: none; white-space: normal; }
+.fmdoc-financing-hint { display: inline-block; font-size: 7.5pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--fin-text, var(--fmdoc-primary, var(--fm-primary, #2563eb))); line-height: 1.3; }
+.fmdoc-financing-button { display: inline-flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; max-width: 100%; min-height: 18pt; line-height: 1.25; padding: 4pt 10pt; border-radius: 5pt; background: var(--fmdoc-primary, var(--fm-primary, #2563eb)); color: var(--fin-on, #fff) !important; font-size: 8pt; font-weight: 700; text-decoration: none; white-space: normal; }
 .fmdoc-financing-disclosures { margin-top: 2pt; display: grid; gap: 2pt; }
-.fmdoc-financing-disclosures p { margin: 0; font-size: 6.5pt; line-height: 1.35; color: #475467; overflow-wrap: anywhere; }
+.fmdoc-financing-disclosures p { margin: 0; font-size: 7.5pt; line-height: 1.35; color: #475467; overflow-wrap: anywhere; }
 .fmdoc-financing-note { font-size: 7pt; color: #b54708; font-weight: 600; }
 @container (min-width: 330pt) { .fmdoc-financing { grid-template-columns: auto minmax(0, 1fr); gap: 12pt; } }
 .fmdoc-pay-now-confirm { margin-top: 6pt; font-size: 9pt; font-weight: 700; color: #047857; }
@@ -2636,6 +2636,14 @@
     };
   }
 
+  /** A brand color too light to read as text on white, or under white text (under 4.5:1): it keeps the button, in black. */
+  function financingLightBrand(color) {
+    const hex = (/^#([0-9a-f]{6})$/i.exec(cleanText(color).replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3")) || [])[1];
+    if (!hex) return false;
+    const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) < 4.5;
+  }
+
   function renderFinancing(el, ctx, printed) {
     clearEl(el);
     const { view, sample, off } = financingView(ctx);
@@ -2645,9 +2653,13 @@
     printed = printed || ctx.authoring === true;
     const wrap = h("div", "fmdoc-financing-wrap");
     const box = h("div", "fmdoc-financing");
+    if (financingLightBrand((ctx.themeVars || {})["--fm-primary"])) {
+      box.style.setProperty("--fin-on", "#000");
+      box.style.setProperty("--fin-text", "#101828");
+    }
     const media = h("div", "fmdoc-financing-media" + (printed ? "" : " is-icon"));
     if (printed) {
-      const svgMarkup = QR.svg(cleanText(view.url), { color: "#111111" });
+      const svgMarkup = QR.svg(cleanText(view.url), { color: "#111111", quiet: 0 }); // in line with the words; the box is its quiet zone
       if (svgMarkup) media.innerHTML = svgMarkup;
     } else {
       const icon = h("i", "fa-solid fa-hand-holding-dollar");
@@ -2691,7 +2703,7 @@
     icon: "fa-hand-holding-dollar",
     category: "commerce",
     resizeAxes: "horizontal",
-    // Grows to its text, so a disclosure is never cut off; both versions have the same lines, so the same height.
+    // Grows to its text, so a disclosure is never cut off; on paper the QR code is taller than the icon online.
     heightMode: "content",
     // Half a portrait page's width; the QR code sits above the words until there is room beside them.
     defaults: { config: { offer: "" }, frame: { w: 258, h: 220 } },

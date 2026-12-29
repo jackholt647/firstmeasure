@@ -176,10 +176,6 @@ export const boardingApplicationSchema = jsonObjectSchema.extend({
   address: jsonObjectSchema.optional(),
   owners: z.array(jsonObjectSchema).max(10).optional(),
   volumes: jsonObjectSchema.optional(),
-  // {routing_number, account_number, account_type, holder_name} from the
-  // onboarding wizard's bank step. Mock stores it on the application; the
-  // Forward adapter tucks it under user_fields.bank_account (no wire slot).
-  bank_account: jsonObjectSchema.optional(),
   user_fields: jsonObjectSchema.optional()
 }).passthrough();
 
@@ -193,7 +189,7 @@ export const hostedSignupSchema = jsonObjectSchema.extend({
 }).passthrough();
 
 export const merchantMockAdvanceSchema = jsonObjectSchema.extend({
-  op: z.enum(["underwriting", "hosted_submit", "settle", "dispute", "charge", "orphan_payment", "bank_clear", "bank_fail"]).optional(),
+  op: z.enum(["underwriting", "hosted_submit", "link_bank", "settle", "dispute", "charge", "orphan_payment", "bank_clear", "bank_fail"]).optional(),
   provider_payment_id: z.string().trim().max(200).optional(),
   application_id: z.string().trim().max(200).optional(),
   to: z.enum(["APPROVED", "NEED_INFORMATION", "DECLINED"]).optional(),

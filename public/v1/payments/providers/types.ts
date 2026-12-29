@@ -178,6 +178,28 @@ export type ProviderPayout = {
   raw: JsonObject;
 };
 
+/** A line of the merchant account's ledger at the processor: a payment, its fee, a refund, ... `source_id` names it. */
+export type ProviderTransaction = {
+  id: string;
+  source_type: string;
+  source_id: string;
+  /** What the line belongs to: a fee's payment. */
+  root_source_id: string;
+  amount_cents: number;
+  updated_at: string;
+  raw: JsonObject;
+};
+
+/** Money a bank or a processor took back after the payment. */
+export type ProviderReversal = {
+  id: string;
+  payment_id: string;
+  amount_cents: number;
+  reason: string;
+  created_at: string;
+  raw: JsonObject;
+};
+
 export type ProviderBalance = {
   currency: string;
   available_cents: number;
@@ -279,6 +301,8 @@ export type ListOptions = {
 export interface PaymentProviderAdapter {
   readonly provider: string;
   createPaymentIntent(input: CreatePaymentIntentInput): Promise<ProviderPaymentIntent>;
+  /** Whether the processor opens a payment for this account at all (asked with one nobody pays). */
+  canCharge(): Promise<boolean>;
   getPaymentIntent(intentId: string): Promise<ProviderPaymentIntent>;
   /** Finds intents by our reference id (reconciles a charge whose response was lost). */
   searchPaymentIntents(input: { reference_id: string }): Promise<ProviderPaymentIntent[]>;
@@ -292,6 +316,14 @@ export interface PaymentProviderAdapter {
   getPayment(paymentId: string): Promise<ProviderPayment>;
   listPayouts(options?: ListOptions): Promise<ProviderPayout[]>;
   getPayout(payoutId: string): Promise<ProviderPayout>;
+  /** The payout's ledger lines, one page: which payments it carries and what they cost. */
+  listPayoutTransactions(payoutId: string, options?: ListOptions): Promise<ProviderTransaction[]>;
+  /** Newest first, one page. */
+  listPaymentIntents(options?: ListOptions): Promise<ProviderPaymentIntent[]>;
+  /** Refunds whose ledger line changed since `updated_from`, newest first; `page` starts at 1. */
+  listRefundTransactions(options: { updated_from: string; page?: number; limit?: number }): Promise<ProviderTransaction[]>;
+  /** Newest first, one page. */
+  listReversals(options?: ListOptions): Promise<ProviderReversal[]>;
   getBalances(): Promise<ProviderBalance[]>;
   listDisputes(options?: DisputeListOptions): Promise<ProviderDispute[]>;
   getDispute(disputeId: string): Promise<ProviderDispute>;
@@ -345,14 +377,6 @@ export type ApplicationInput = {
   address?: JsonObject;
   owners?: JsonObject[];
   volumes?: JsonObject;
-  /**
-   * Payout bank account collected by the onboarding wizard
-   * ({routing_number, account_number, account_type, holder_name}). The mock
-   * adapter stores it on the application; Forward has no documented
-   * application-level slot for it, so the Forward adapter carries it under
-   * user_fields.bank_account.
-   */
-  bank_account?: JsonObject;
   user_fields?: JsonObject;
   /** Forward hosted application return destination and other partner metadata. */
   partner_data?: JsonObject;

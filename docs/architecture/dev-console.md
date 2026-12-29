@@ -110,6 +110,7 @@ out) and no tray. The answer lists which sections apply here:
 | `setup` | Setup | always for this audience |
 | `test_run` | Test run | the organization is running a sandbox workflow |
 | `synthetic_data`, `synthetic_leads`, `software_layers` | Synthetic data, Leads, Software layers | the organization is a sandbox test organization (their endpoints' own gate) |
+| `financing` | Financing | the organization has `financing.offers` on |
 | `guided` | Guided experiences | always for this audience (the page must load the guided library) |
 | `live` | Live layer | the host has a live layer folder |
 
@@ -146,6 +147,7 @@ library's editor flag); `readAccess` in `dev-console.js` says so.
 | Guided experiences | Editing copy, the last field's history, Replay/Restart, Reset me, Reset org | the GX pill and its phone sheet; drawn by `FirstMateGuides.devPanel` |
 | Agentic flows | the agentic flow open on this page first, then this organization's and the library's; each opens in the agentic flow editor: instructions, opening lines and suggested replies, steps' agent instructions and widgets, declared widgets with a picker over the surface's widgets and the whole widget catalog, the code files behind it, Check (the contract, through the flows API's preview), **Save for this organization** and **Save to the library** ([flows](flows.md), "Agentic flows (GP-317)", "Dev mode") | new (GP-319); the flows API and the config library |
 | Config library | entries by kind, recent changes, edit (checked by the server; Check without saving), revisions and revert, reset this organization's copy | new; the config library's `/v1/config-library/*` ([config library](config-library.md)) |
+| Financing | pick a project and an offer, then walk its loan through Opened, Applied, Funded and Taken back, as the lender's notices would: Financials, the customer portal and the notifications follow. Only the steps the loan can take are offered, and no lender's link is opened | new; `GET …/development/console/financing` reads (`development/financing.ts`), `POST /v1/financing/simulate` records ([financing](financing.md)) |
 | Synthetic data | add sample records to a sandbox organization | the Development dropdown |
 | Test users | turn users off, Solo one, turn everyone on; never the person using the console | the hidden developer overlay (Ctrl+Alt+Shift+D) |
 | Software layers | declared contracts ([development software layers](development-software-layers.md)) | the Development dropdown |

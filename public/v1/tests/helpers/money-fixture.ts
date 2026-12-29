@@ -17,6 +17,7 @@ export function moneyFixture(name: string, env: Record<string, string> = {}) {
       FORWARD_WEBHOOK_SECRET: "", FORWARD_PRIVATE_KEY: "", FORWARD_PUBLIC_KEY: "",
       PLATFORM_STORAGE_ROOT: path.join(storageRoot, "platform"),
       CRM_STORAGE_ROOT: path.join(storageRoot, "crm"),
+      MESSAGING_STORAGE_ROOT: path.join(storageRoot, "messaging"),
       FIRSTMEASURE_STORAGE_ROOT: path.join(storageRoot, "firstmeasure"),
       FIRSTMEASURE_INDEX_DB_PATH: path.join(storageRoot, "firstmeasure", "projects_index.sqlite"),
       PRICEBOOK_STORAGE_ROOT: path.join(storageRoot, "pricebook"),
@@ -34,6 +35,9 @@ export function moneyFixture(name: string, env: Record<string, string> = {}) {
     if (storageRoot) await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
   });
 }
+
+/** The running app, for a request that is not a signed-in person's. */
+export const moneyApp = () => app;
 
 export function sessionClient() {
   const jar = new Map<string, string>();

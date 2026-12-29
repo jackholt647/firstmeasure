@@ -182,11 +182,10 @@ return, recorded as a returned payment rather than a refund.
    document's Pay button in the customer portal: the address bar shows the
    https link; pay by card, then by ACH; screenshot the refund policy line).
 3. **CNAMEs:** add Forward's records for `apply.1m8.ai` and `payments.1m8.ai` in DigitalOcean DNS once Forward sends them.
-4. **Dev worker and compatibility hosts** have no Forward keys
-   (`/etc/firstmeasure/development-forward.env` is loaded only by web and
-   pool), so scheduled autopay on the worker treats payments as not set up and
-   charges nothing; the autopay cases ran through `POST /autopay/run` on web.
-   Production needs the keys on every role that charges.
+4. **Dev's worker has Forward's keys now** (checked 2026-12-29:
+   `/etc/firstmeasure/development-webhooks.env`), so scheduled autopay runs
+   there; the certification's autopay cases ran through `POST /autopay/run` on
+   web. Production needs the keys on every role that charges.
 
 ## Re-running
 
