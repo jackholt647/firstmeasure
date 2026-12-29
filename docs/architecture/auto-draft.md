@@ -221,9 +221,33 @@ without a browser and `exterior.mjs.php` does the rest: four sides A to D in the
 drawing of each side for the model, its answer settled (clamped, tops of a row lined up, nothing overlapping, what cannot be there left out and listed) and
 placed. Everything shown on the card is counted by the editor's own report afterwards. Porches become recesses with short side walls.
 
-**Ground, overhang, porches.** The editor fits a plane through open ground 20 m around the house, which on a slope or among trees was up to 1.8 m off.
-`groundBeside` puts one through the low spots of a 3 m strip around the roof instead (0.1 to 0.8 m from where a person put it, 4 houses); with too little
-to see it is level and the card says so. `overhangOf` measures how far an upper roof stands out past the wall a lower roof ends at. With another overhang
+**The ground** (`ground.mjs.php`), on by default; the option "Ground" of the step that builds the walls goes back to "One plane". People grade a house by
+clicking one spot of open ground and making it flat: 22 of 27 did. 2 had base parts at different heights, 6 a part tilted 2% or more. So this does the same. Every half metre along the
+roof's edge it goes outward past the smeared edge of the roof in the height map to the first open ground. What stands on the ground (car, deck, bush), narrow
+dips (window well, stairs) and what trees or other roofs hide is left out. From the rest:
+- *Flat*, the usual result: the height just under the middle one, set as the editor's own "DSM point" with the spot it came from.
+- *Parts*: up to three, cut square to the house, each flat, when they differ by 0.9 m (about 3 ft) or more and enough wall gets nearer. `splitBase` splits the
+  base like the base editor does, at a corner of the building when one is near, and the walls follow through the editor's own binding. A part that cannot be
+  built falls back to one flat grade and says so.
+- *A slope*, only from 6% up, when nearly all ground lies within 0.28 m of it and steps do not come close.
+
+The model hears it only when the house is split. The "The ground" page of Step through shows the spots, heights, parts and what was left out. The old way is
+`groundBeside`: one tilted plane through the low spots.
+
+| Height of the wall bottoms against the person's version | Houses | One plane | Now |
+| --- | --- | --- | --- |
+| On the person's roof, off by | 26 | 1.12 ft | 1.03 ft |
+| On the person's roof, share of wall within 1 ft | 26 | 61% | 62% |
+| On roofs a model drew, off by | 13 | 1.36 ft | 1.23 ft |
+| On roofs a model drew, share of wall within 1 ft | 13 | 47% | 52% |
+| 4725 W Mercer Way (roof #8), off by | 1 | 1.8 ft | 0.9 ft |
+
+The rules were fitted on all of these houses, so none is a clean test; leaving each house out in turn while fitting, the heights alone were no better than the
+old plane (1.16 against 1.14 ft, 27 houses). What is plainly better is the shape: flat where people make it flat. What is left is mostly a steady foot or so of
+foundation, which the height map cannot show. Splits are found at 1051 Old Fox Trail, 755 Singleton and (on the person's roof only) 1274 Creekside; the low
+rear of 1125 Virginia Ave is missed. A lower bar for splitting (`mends` under 6) splits Mercer Way wrongly.
+
+**Overhang, porches.** `overhangOf` measures how far an upper roof stands out past the wall a lower roof ends at. With another overhang
 the walls miss the lower roof, and indoor walls count twice. The drawn roofs run lower roofs about 1 ft under the upper one, so this is nearly always 12
 inches, whatever the house has; without such a place it is 18. Behind an open porch the house's own wall is used when it is there. Doors stand on the
 ground where they are, which may slope.
