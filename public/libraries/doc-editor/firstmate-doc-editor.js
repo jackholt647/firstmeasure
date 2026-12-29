@@ -1362,9 +1362,19 @@
       return true;
     }
 
-    /** The document was changed from outside, by the assistant or another page: one step here, undone like any other. */
-    function record(before, label) {
-      undoStack.push({ label: label, at: Date.now(), join: "", commands: [{ type: "document.replace", document: M.deepClone(doc()) }], inverse: [{ type: "document.replace", document: before }] });
+    /**
+     * The document was changed from outside, by the assistant or another page: one step here, undone like any other.
+     * What the assistant writes for one request (`turn`) is one step, however many times it saves.
+     */
+    function record(before, label, turn) {
+      const top = undoStack[undoStack.length - 1];
+      if (turn && top && top.turn === turn) {
+        top.commands = [{ type: "document.replace", document: M.deepClone(doc()) }];
+        top.at = Date.now();
+        redoStack.length = 0;
+        return;
+      }
+      undoStack.push({ label: label, turn: turn || "", at: Date.now(), join: "", commands: [{ type: "document.replace", document: M.deepClone(doc()) }], inverse: [{ type: "document.replace", document: before }] });
       if (undoStack.length > HISTORY_CAP) undoStack.shift();
       redoStack.length = 0;
     }
@@ -18082,7 +18092,7 @@
         state.policy = computePolicy();
         state.flags = computeFlags(state.profile);
         const changed = agent ? changedItems(before, state.doc) : null;
-        if (!agent) engine.clear(); else if (changed) engine.record(before, "agent");
+        if (!agent) engine.clear(); else if (changed) engine.record(before, "agent", root.FirstMateEditorFrame && root.FirstMateEditorFrame.turn && root.FirstMateEditorFrame.turn());
         state.selectedPageId = null;
         state.enterFrameId = null;
         state.dirty = false;

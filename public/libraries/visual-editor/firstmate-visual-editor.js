@@ -999,7 +999,9 @@
 .fmwe-ch-widget-name {
   display: -webkit-box;
   flex: none;
-  max-width: 100%;
+  max-width: calc(100% + 8px);
+  margin-inline: -4px;
+  letter-spacing: -.15px;
   overflow: hidden;
   color: currentColor;
   font-size: 9px;
