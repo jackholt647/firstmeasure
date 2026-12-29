@@ -474,6 +474,8 @@ async function syncCredit(pass: Pass, credit: Obj) {
       return removeRecord(pass, "credit", ourId, link);
     });
   }
+  // It settles a refund: QuickBooks already has that as less income, and its invoice is still paid there.
+  if (text(credit.refund_id)) return null;
   if (!pass.settings.send.invoices && !link?.qbId) return null;
   const applied: Array<{ qbId: string; cents: number; invoice: Obj }> = [], uses = creditUses(credit);
   for (const [invoiceId, amount] of uses) {

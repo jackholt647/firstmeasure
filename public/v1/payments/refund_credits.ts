@@ -24,7 +24,7 @@ export async function creditRefund(orgId: string, refund: JsonObject, reason: st
     on.forEach((id) => taken.delete(id));
     const requestId = `refund:${refundId}:${text(invoice.id)}`, balance = cents(invoice.balance_due_cents);
     // Asked again after it was credited there is no balance left: the credit made then is answered.
-    credits.push((await createCredit(orgId, { kind: "credit", invoice_id: text(invoice.id), amount_cents: balance ? Math.min(amount, balance) : amount, reason, request_id: requestId }, ctx)).credit);
+    credits.push((await createCredit(orgId, { kind: "credit", invoice_id: text(invoice.id), amount_cents: balance ? Math.min(amount, balance) : amount, reason, request_id: requestId }, ctx, refundId)).credit);
   }
   return credits;
 }
