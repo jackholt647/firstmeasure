@@ -16,12 +16,13 @@ the lender directly; FirstMate and the company never lend or arrange a loan.
 | Availability, placements, signed project reference, what a choice sends the lender | `financing/service.ts` |
 | The page | `financing/page.ts`, served by `financing/api.ts` at `GET /v1/financing/:orgId` |
 | An offer's button | `POST /v1/financing/:orgId/go/:offerId` (the page's form: `p`, `placement`, `tell`), a page that moves on to the offer's link; the same address by `GET` only leads back to our page |
+| Page for one offer | `?offer=<offer id>`: that offer alone, an unknown id is a 404 |
 | A loan's record, steps and who is told | `financing/records.ts`, `financing/progress.ts` |
 | The lender's notices and Impact's API | `financing/notices.ts`, `financing/impact.ts` |
 | The homeowner's portal, staff's actions and data, the simulator | `financing/portal.ts`, `financing/publication.ts`, `financing/simulate.ts` |
 | Portal card | `financingPlacement(…, "portal")` in `publicCustomerPortalPayload` (`platform/api.ts`), drawn by `financingCardHtml` in `customer_portal/customer_portal.js` |
 | Document block | widget `doc.financing` (`libraries/doc-widgets/firstmate-doc-widgets.js`), resolver in `documents/widgets/builtins.ts`; its `offer` setting links to the page (empty) or to the page showing only the first active offer of a `type` (`personal_loan`, `home_equity_line`), with only that offer's disclosure |
-| Email line | `sendDocumentLocked` (`documents/service.ts`); a send can pass `include_financing: false`; never on a private document |
+| Email line | `documentEmailFinancing` (`documents/service.ts`), the same text in the email and in the send dialog's preview; the dialog's Financing options box sends `include_financing: false` to leave it out; never on a private document |
 
 ## Switches
 
@@ -57,6 +58,8 @@ decided by a configuration id.
 - **Only a choice on the page reaches a lender.** A placement, a document block
   set to one offer and the offer's own address all lead to our page. Never open
   an offer's real link to try something: it is a false affiliate click.
+- **The lender's own look.** An offer's button takes its `color`, darkened until white text on it is 4.5:1
+  (`financingButtonColor`). A lender without an approved logo is its name in plain type.
 - **Offers are data.** A new provider, a changed disclosure or a new link is a
   library edit on dev, not code.
 
@@ -120,12 +123,26 @@ Actions `financing.record.funded`, `.close`, `.reopen` (`manage_project_billing`
 the click id. `POST /v1/financing/simulate` `{ project_id, offer_id, step }` plays `opened`, `applied`, `funded` and
 `reversed` for the development tools audience, and refuses production data.
 
+## What the homeowner sees
+
+- **The page** has one tick box for all its offers, off until ticked, and only from a project's own link (`ref`). Its
+  words are `page.consent` and `page.consent_note` of `financing_placement`; without them nobody is asked. Enter on the
+  box presses no lender's button (the form's first button goes nowhere).
+- **The portal card** (`financingCardHtml`) is the offers until there is a record. Then it is Opened, Applied, Funded;
+  "My loan came through" for a notice that is late; and, once funded, Pay now for what is owed, into the document's own
+  payment. A guest, a preview and the homeowner's other projects see only the offers. Every part is a fold that is
+  always there, so a change is patched in and moves (`syncFinancingCard`); the card is read again once when the
+  homeowner comes back from the lender's tab.
+- **Paying automatically** opens the shared payment form with `agreement: { text(amountCents) }`: nothing is charged,
+  the person sets the most that can be charged and ticks the exact sentence, and the card or bank entry stays shut until
+  they do. Another amount clears the tick.
+
 ## Not built yet
 
-- A per-send checkbox in the send dialog (the API's `include_financing`).
 - Contractor terms accepted when a company turns financing on (the HELOC
   contract's "4th Party Integrations" clause asks for notice to Upstart
   Mortgage, diligence and similar terms).
 
-Run `tests/financing.test.ts`, `tests/financing-records.test.ts`, `tests/financing-funding.test.ts` and
-`tests/financing-autopay.test.ts` for changes here.
+Run `tests/financing.test.ts`, `tests/financing-records.test.ts`, `tests/financing-funding.test.ts`,
+`tests/financing-autopay.test.ts`, `tests/financing-page.test.ts`, `tests/financing-email.test.ts` and
+`tests/customer-portal-financing-browser.test.mjs` for changes here.

@@ -130,6 +130,9 @@ test("on: the page lists active offers with disclosures; placements follow their
   assert.equal(page.headers["referrer-policy"], "same-origin", "no-referrer would send the form with Origin: null");
   const nobody = await app.inject({ method: "GET", url: `/v1/financing/${orgId}?from=portal&ref=project_abc.forged` });
   assert.doesNotMatch(nobody.body, /name="tell"/, "nobody is asked without a project of the company's");
+  // The offer's button posts the page's one form (financing-page.test.ts has the page itself).
+  assert.match(page.body, new RegExp(`<button class="go" type="submit" formaction="/v1/financing/${orgId}/go/lender_personal">`));
+  assert.ok(page.body.includes(`name="p" value="${ref}"`) && page.body.includes('name="placement" value="portal"'));
 });
 
 test("without the homeowner's agreement the lender gets whose page it was, and nothing is kept", async () => {

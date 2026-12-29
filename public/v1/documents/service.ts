@@ -2270,6 +2270,20 @@ async function sendDocumentEmail(orgId: string, document: JsonObject, mail: { to
 }
 
 /**
+ * Customer financing (docs/architecture/financing.md): the lines a document's email ends with while the organization has
+ * Financing in Document Emails on, "" otherwise. Never on a private document (a purchase order).
+ */
+async function documentEmailFinancing(orgId: string, document: JsonObject) {
+  if (documentTypeIsPrivate(document.document_type)) return "";
+  try {
+    const { financingPlacement, financingEmailText } = await import("../financing/service.js");
+    const company = cleanText(asObject(await readOrganization(orgId).catch(() => ({}))).name);
+    const view = await financingPlacement(orgId, "email", { projectId: cleanText(document.project_id), company });
+    return view ? financingEmailText(view) : "";
+  } catch { return ""; }
+}
+
+/**
  * GP-27: what the send dialog shows before anything is sent: who the email comes from, its subject and its text with
  * `{name}`, `{message}` and `{link}` left for the dialog to fill as the person types, and whether the company's email is
  * set up. Reads only: the FirstMate Mail inbox a first send creates is not created here.
@@ -2306,6 +2320,7 @@ export async function documentSendPreview(orgId: string, documentId: string, ctx
     attachment: `${cleanText(document.title) || typeDef.label}.pdf`,
     include_pdf: defaults.send_include_pdf !== false,
     include_portal: defaults.send_include_portal !== false,
+    financing: await documentEmailFinancing(orgId, document),
     email: { on: emailOn === true, can_set_up: hasPermission(ctx, "manage_company_settings") }
   };
 }
@@ -2416,15 +2431,7 @@ async function sendDocumentLocked(orgId: string, documentId: string, input: Json
     const typeDef = typeDefinitionFor(cleanText(updated.document_type));
     const language = await serverLanguage(resolveContext(), ["notifications"], snapshot.language_snapshot as LanguageSnapshot | undefined);
     const copy = documentEmailCopy(language, typeDef, updated);
-    // Customer financing (docs/architecture/financing.md): with Financing in Document Emails on, the email ends with
-    // the financing line and its disclosures, unless this send turned it off. Never on a private document (a purchase order).
-    const financing = input.include_financing === false || privateType ? null : await import("../financing/service.js")
-      .then(async ({ financingPlacement, financingEmailText }) => {
-        const company = cleanText(asObject(await readOrganization(orgId).catch(() => ({}))).name);
-        const view = await financingPlacement(orgId, "email", { projectId: cleanText(updated.project_id), company });
-        return view ? financingEmailText(view) : null;
-      })
-      .catch(() => null);
+    const financing = input.include_financing === false ? "" : await documentEmailFinancing(orgId, updated);
     for (const recipient of recipients) {
       const email = cleanText(recipient.email);
       if (!email) continue;

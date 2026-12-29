@@ -333,7 +333,10 @@
   function setFormReady(ctx, ready){
     host(ctx).querySelector('[data-fmpi-form]:not([data-fmpi-record])')?.classList.toggle('fmpi-awaiting', !ready);
   }
-  function awaitingAmountHtml(){
+  function agreeFirst(){ return globalThis.PlatformLanguage?.htmlText("payment-intake","agree_first","Set the most you agree to and tick the box.") ?? "Set the most you agree to and tick the box."; }
+  function agreeHeading(bank){ return bank ? globalThis.PlatformLanguage?.htmlText("payment-intake","agree_bank","Bank account") ?? "Bank account" : globalThis.PlatformLanguage?.htmlText("payment-intake","agree_card","Card") ?? "Card"; }
+  function awaitingAmountHtml(ctx){
+    if (ctx.options.agreement) return `<span class="fmpi-element-note" data-fmpi-awaiting-agreement>${agreeFirst()}</span>`;
     return `<span class="fmpi-element-note" data-fmpi-awaiting-amount>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_db226272056380","Enter payment amount to continue.") ?? "Enter payment amount to continue.")}</span>`;
   }
   function loadingEntryHtml(kind){
@@ -364,8 +367,8 @@
     unmountForwardElement(ctx);
     const kind = forwardKind(ctx);
     const amountCents = currentAmount(ctx);
-    if (amountCents <= 0) {
-      container.innerHTML = awaitingAmountHtml();
+    if (payableAmount(ctx) <= 0) {
+      container.innerHTML = awaitingAmountHtml(ctx);
       return;
     }
     if (!tokenization.prepare) { setForwardError(ctx, 'Secure payment entry is not configured.'); return; }
@@ -375,7 +378,7 @@
     try {
       const [sdk, checkout] = await Promise.all([loadForwardSdk(tokenization.sdkUrl), forwardCheckout(ctx, kind, amountCents)]);
       // The form may have re-rendered while the checkout opened.
-      if (!container.isConnected || forwardKind(ctx) !== kind || currentAmount(ctx) !== amountCents) return;
+      if (!container.isConnected || forwardKind(ctx) !== kind || payableAmount(ctx) !== amountCents) return;
       ctx.checkout = checkout;
       const factory = kind === 'bank'
         ? sdk.createBankElement
@@ -383,7 +386,7 @@
       if (typeof factory !== 'function') throw new Error('Secure payment entry could not be initialized.');
       if (kind === 'bank') keepBankLinkOnTop();
       const element = await factory.call(sdk, { apiKey: tokenization.publicKey, clientSecret: checkout.client_secret });
-      if (!container.isConnected) return;
+      if (!container.isConnected || payableAmount(ctx) !== amountCents) return;
       container.innerHTML = '';
       container.id = mountId;
       const unmount = element.mount(`#${mountId}`, {
@@ -483,7 +486,7 @@
     const button = host(ctx).querySelector('[data-fmpi-submit]');
     if (button) {
       button.disabled = processing || !hasRequiredInput(ctx);
-      button.textContent = processing ? 'Processing payment…' : ctx.options.submitLabel;
+      button.textContent = processing ? ctx.options.processingLabel : ctx.options.submitLabel;
     }
     host(ctx).querySelector('.fmpi-modal')?.classList.toggle('fmpi-busy', processing);
     // A failure ends the wait for a bank account too; its message shows in the form.
@@ -563,7 +566,7 @@
 .fmpi-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,.95fr);gap:18px;align-items:start}.fmpi-main,.fmpi-side{display:grid;gap:14px;align-content:start}.fmpi-amount{border:1px solid rgba(var(--fmpi-primary-rgb),.18);border-radius:8px;background:rgba(var(--fmpi-primary-rgb),.06);padding:18px}.fmpi-label{display:block;color:#667085;font-size:12px;font-weight:900;text-transform:uppercase}.fmpi-amount strong{display:block;margin-top:3px;font-size:38px;line-height:1}.fmpi-amount small{display:block;margin-top:4px;color:#667085;font-size:12px}.fmpi-custom-amount{display:grid;gap:7px}.fmpi-custom-amount input{width:100%;border:1px solid #d0d5dd;border-radius:7px;padding:11px 12px;font:inherit}
 .fmpi-methods,.fmpi-saved{display:grid;gap:10px}.fmpi-method,.fmpi-saved-method{display:flex;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;color:#111827;padding:12px;text-align:left;cursor:pointer}.fmpi-method:hover,.fmpi-saved-method:hover,.fmpi-method.active,.fmpi-saved-method.active{border-color:rgba(var(--fmpi-primary-rgb),.42);box-shadow:0 0 0 3px rgba(var(--fmpi-primary-rgb),.10);background:rgba(var(--fmpi-primary-rgb),.04)}.fmpi-method span,.fmpi-saved-method span{display:block}.fmpi-method small,.fmpi-saved-method small{display:block;color:#667085;font-size:12px;margin-top:2px}.fmpi-icon{position:relative;width:32px;height:32px;border-radius:8px;background:rgba(var(--fmpi-primary-rgb),.08);display:grid;place-items:center;color:var(--fmpi-primary);font-weight:950;flex:0 0 auto}.fmpi-icon.card:before{content:"$"}.fmpi-icon.bank:before{content:"";position:absolute;left:7px;right:7px;top:8px;height:4px;background:currentColor;clip-path:polygon(50% 0,100% 100%,0 100%)}.fmpi-icon.bank:after{content:"";position:absolute;left:8px;right:8px;bottom:8px;height:11px;background:linear-gradient(currentColor 0 0) left 2px top 3px/3px 8px no-repeat,linear-gradient(currentColor 0 0) center top 3px/3px 8px no-repeat,linear-gradient(currentColor 0 0) right 2px top 3px/3px 8px no-repeat,linear-gradient(currentColor 0 0) left bottom/100% 2px no-repeat}
 .fmpi-pane{display:grid;gap:12px;animation:fmpiFade .22s ease-out both}.fmpi-pane h3,.fmpi-form h3{margin:0;color:var(--fmpi-secondary)}.fmpi-details{display:grid;gap:8px}.fmpi-detail{display:flex;justify-content:space-between;gap:12px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;padding:12px}.fmpi-detail span{color:#667085;font-size:12px;font-weight:900;text-transform:uppercase}.fmpi-detail strong{text-align:right}
-.fmpi-form{display:grid;gap:14px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;padding:14px}.fmpi-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fmpi-field{display:grid;gap:6px}.fmpi-field.wide{grid-column:1/-1}.fmpi-field span,.fmpi-check span{color:#667085;font-size:12px;font-weight:900;text-transform:uppercase}.fmpi-field input,.fmpi-field select{width:100%;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#111827;padding:10px 11px;font:inherit}.fmpi-field input:focus,.fmpi-field select:focus{outline:0;border-color:rgba(var(--fmpi-primary-rgb),.48);box-shadow:0 0 0 3px rgba(var(--fmpi-primary-rgb),.10)}.fmpi-expiry{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fmpi-check{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;color:#475467;font-size:13px;line-height:1.35}.fmpi-check span{text-transform:none;font-weight:700}.fmpi-error{border:1px solid rgba(220,38,38,.24);border-radius:8px;background:#fef2f2;color:#991b1b;padding:10px 12px;font-size:13px;font-weight:800}.fmpi-actions{display:flex;justify-content:flex-end;gap:10px}.fmpi-primary,.fmpi-secondary{border-radius:8px;padding:10px 13px;font-size:13px;font-weight:900;cursor:pointer}.fmpi-primary{border:1px solid var(--fmpi-secondary);background:var(--fmpi-secondary);color:#fff}.fmpi-primary:disabled{opacity:.5;cursor:not-allowed;background:#98a2b3;border-color:#98a2b3}.fmpi-secondary{border:1px solid #d0d5dd;background:#fff;color:#344054}.fmpi-success{text-align:center;padding:30px 0;display:grid;gap:10px;justify-items:center}.fmpi-success svg{width:68px;height:68px;color:#10b981}.fmpi-success circle{fill:rgba(16,185,129,.10);stroke:currentColor;stroke-width:3}.fmpi-success path{fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.fmpi-spinner{width:32px;height:32px;border:4px solid rgba(var(--fmpi-primary-rgb),.18);border-top-color:var(--fmpi-primary);border-radius:999px;animation:fmpiSpin .7s linear infinite}
+.fmpi-form{display:grid;gap:14px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;padding:14px}.fmpi-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fmpi-field{display:grid;gap:6px}.fmpi-field.wide{grid-column:1/-1}.fmpi-field span,.fmpi-check span{color:#667085;font-size:12px;font-weight:900;text-transform:uppercase}.fmpi-field input,.fmpi-field select{width:100%;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#111827;padding:10px 11px;font:inherit}.fmpi-field input:focus,.fmpi-field select:focus{outline:0;border-color:rgba(var(--fmpi-primary-rgb),.48);box-shadow:0 0 0 3px rgba(var(--fmpi-primary-rgb),.10)}.fmpi-expiry{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fmpi-check{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;color:#475467;font-size:13px;line-height:1.35}.fmpi-check span{text-transform:none;font-weight:700}.fmpi-agreement span{color:#1d2939;font-size:13px;font-weight:600;line-height:1.45}.fmpi-error{border:1px solid rgba(220,38,38,.24);border-radius:8px;background:#fef2f2;color:#991b1b;padding:10px 12px;font-size:13px;font-weight:800}.fmpi-actions{display:flex;justify-content:flex-end;gap:10px}.fmpi-primary,.fmpi-secondary{border-radius:8px;padding:10px 13px;font-size:13px;font-weight:900;cursor:pointer}.fmpi-primary{border:1px solid var(--fmpi-secondary);background:var(--fmpi-secondary);color:#fff}.fmpi-primary:disabled{opacity:.5;cursor:not-allowed;background:#98a2b3;border-color:#98a2b3}.fmpi-secondary{border:1px solid #d0d5dd;background:#fff;color:#344054}.fmpi-success{text-align:center;padding:30px 0;display:grid;gap:10px;justify-items:center}.fmpi-success svg{width:68px;height:68px;color:#10b981}.fmpi-success circle{fill:rgba(16,185,129,.10);stroke:currentColor;stroke-width:3}.fmpi-success path{fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.fmpi-spinner{width:32px;height:32px;border:4px solid rgba(var(--fmpi-primary-rgb),.18);border-top-color:var(--fmpi-primary);border-radius:999px;animation:fmpiSpin .7s linear infinite}
 .fmpi-surcharge{display:flex;justify-content:space-between;gap:12px;border:1px solid rgba(var(--fmpi-primary-rgb),.18);border-radius:8px;background:rgba(var(--fmpi-primary-rgb),.04);padding:10px 12px;font-size:13px;color:#475467}.fmpi-surcharge strong{color:#111827}.fmpi-surcharge small{display:block;color:#667085;font-size:11px;margin-top:2px}
 .fmpi-wallets{display:grid;gap:8px;animation:fmpiFade .22s ease-out both}.fmpi-wallets[hidden]{display:none}.fmpi-wallets>div{min-height:44px;display:grid}.fmpi-wallets:after{content:attr(data-or);display:flex;align-items:center;justify-content:center;color:#667085;font-size:12px;padding-top:4px}.fmpi-provider-element{min-height:44px}.fmpi-element-note{display:flex;align-items:center;gap:8px;color:#667085;font-size:13px;padding:10px 0}.fmpi-spinner.small{width:16px;height:16px;border-width:3px}.fmpi-busy .fmpi-side{pointer-events:none;opacity:.75}.fmpi-modal{position:relative}.fmpi-locked .fmpi-close{visibility:hidden}.fmpi-host.fmpi-bank-linking .fmpi-modal{visibility:hidden}.fmpi-modal.fmpi-waiting{overflow:hidden}.fmpi-wait{position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:10px;padding:24px;text-align:center;background:#fff;border-radius:inherit}.fmpi-wait p{margin:0;color:#667085;font-size:14px}.fmpi-policy{margin:0;color:#667085;font-size:12px;line-height:1.45}.fmpi-policy strong{color:#475467}.fmpi-secure{display:flex;align-items:center;gap:6px;color:#667085;font-size:12px}.fmpi-notice{border:1px solid #e4e7ec;border-radius:8px;background:#f9fafb;color:#475467;padding:12px;font-size:13px;line-height:1.45}.fmpi-setup{display:grid;justify-items:center;gap:10px;text-align:center;padding:24px 20px 70px}.fmpi-setup .fmpi-icon{width:44px;height:44px;border-radius:12px;font-size:20px}.fmpi-setup h3{margin:4px 0 0;color:#101828;font-size:clamp(18px,2vw,22px);line-height:1.2;letter-spacing:-.02em;font-weight:780}.fmpi-setup p{margin:0;max-width:460px;color:#667085;font-size:14px;line-height:1.5}.fmpi-setup .fmpi-actions{justify-content:center;flex-wrap:wrap;margin-top:8px}
 /* The space under the buttons matches the space above the icon (the head, the gap and the top padding), so the panel sits evenly. The setup it leads to looks like every guided setup (GP-156): the tag at the top left (.gxs-badge) and its buttons (.gxs-btn), the primary one in the organization's colour. */
@@ -623,7 +626,11 @@
       savePaymentMethodDefault: options.savePaymentMethodDefault === true,
       allowSavePaymentMethod: options.allowSavePaymentMethod !== false,
       requireAchAuthorization: options.requireAchAuthorization !== false,
+      // Nothing is charged now: the person agrees to be charged later, up to the amount entered. `text(amountCents)` is
+      // the exact sentence beside the tick box; the card or bank entry waits for the tick, and another amount clears it.
+      agreement: typeof options.agreement?.text === 'function' ? options.agreement : null,
       submitLabel: cleanText(options.submitLabel || 'Run payment'),
+      processingLabel: cleanText(options.processingLabel || (options.agreement ? 'Saving…' : 'Processing payment…')),
       onSubmit: typeof options.onSubmit === 'function' ? options.onSubmit : async () => ({ ok: true }),
       recordExisting: normalizeRecordExisting(options.recordExisting),
       onSuccess: typeof options.onSuccess === 'function' ? options.onSuccess : null,
@@ -643,6 +650,12 @@
     }
     const input = host(ctx).querySelector('[data-fmpi-custom-amount]');
     return ctx.options.allowCustomAmount && input ? centsFromAmount(input.value) : Math.max(0, Number(ctx.options.amountCents || 0));
+  }
+  // The amount the form can go on with: none until a later charge was agreed to.
+  function payableAmount(ctx){ return ctx.options.agreement && !ctx.agreed ? 0 : currentAmount(ctx); }
+  function agreementHtml(ctx){
+    if (!ctx.options.agreement) return '';
+    return `<label class="fmpi-check fmpi-agreement"><input type="checkbox" data-fmpi-agree ${ctx.agreed ? 'checked' : ''} ${currentAmount(ctx) > 0 ? '' : 'disabled'}><span data-fmpi-agree-text>${escapeHtml(ctx.options.agreement.text(currentAmount(ctx)))}</span></label>`;
   }
   function amountHtml(ctx){
     const opts = ctx.options;
@@ -730,7 +743,7 @@
     const opts = ctx.options;
     return `<div class="fmpi-setup" data-fmpi-not-ready data-fmpi-setup><span class="fmpi-icon card" aria-hidden="true"></span>${opts.notReadyTitle ? `<h3>${escapeHtml(opts.notReadyTitle)}</h3>` : ''}<p>${escapeHtml(opts.notReadyMessage)}</p><div class="fmpi-actions">${opts.notReadyActions.map((action, index) => `<button type="button" class="${action.primary ? 'fmpi-primary' : 'fmpi-secondary'}" data-fmpi-not-ready-action="${index}">${escapeHtml(action.label || 'Continue')}</button>`).join('')}</div></div>`;
   }
-  function formReadyClass(ctx){ return currentAmount(ctx) > 0 ? '' : 'fmpi-awaiting'; }
+  function formReadyClass(ctx){ return payableAmount(ctx) > 0 ? '' : 'fmpi-awaiting'; }
   function recordRequired(ctx, fieldId){
     const kind = ctx.record.kind || 'other';
     return (ctx.options.recordExisting?.required[kind] || []).includes(fieldId);
@@ -786,7 +799,7 @@
     if (!ctx.method && !ctx.savedMethodId) return `<div class="fmpi-pane"><h3>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_eabc1e9c634739","Payment details") ?? "Payment details")}</h3>${String(detailsHtml(ctx) || `<p style="margin:0;color:#667085">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_ea4c400c014ca3","Choose a payment method to continue.") ?? "Choose a payment method to continue.")}</p>`)}</div>`;
     if (ctx.savedMethodId) {
       const saved = ctx.options.savedMethods.find((item) => item.id === ctx.savedMethodId) || {};
-      return `<div class="fmpi-pane"><form class="fmpi-form ${formReadyClass(ctx)}" data-fmpi-form><h3>${String(escapeHtml(saved.label || 'Saved payment method'))}</h3><span class="fmpi-element-note fmpi-awaiting-only">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_db226272056380","Enter payment amount to continue.") ?? "Enter payment amount to continue.")}</span>${String(ctx.error ? `<div class="fmpi-error">${escapeHtml(ctx.error)}</div>` : '')}<div class="fmpi-extras" data-fmpi-extra>${policyHtml(ctx)}<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${String(escapeHtml(ctx.options.submitLabel))}</button></div></div></form></div>`;
+      return `<div class="fmpi-pane"><form class="fmpi-form ${formReadyClass(ctx)}" data-fmpi-form><h3>${String(escapeHtml(saved.label || 'Saved payment method'))}</h3><span class="fmpi-element-note fmpi-awaiting-only">${ctx.options.agreement ? agreeFirst() : (globalThis.PlatformLanguage?.htmlText("payment-intake","m_db226272056380","Enter payment amount to continue.") ?? "Enter payment amount to continue.")}</span>${String(ctx.error ? `<div class="fmpi-error">${escapeHtml(ctx.error)}</div>` : '')}<div class="fmpi-extras" data-fmpi-extra>${policyHtml(ctx)}<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${String(escapeHtml(ctx.options.submitLabel))}</button></div></div></form></div>`;
     }
     if (ctx.options.tokenization?.mode === 'forward') {
       // Forward's element owns the sensitive inputs; this page never sees
@@ -794,12 +807,12 @@
       // payment is confirmed inside Forward's element, so it has no Pay button.
       const bank = ctx.method === 'ach';
       const saveLabel = bank ? 'Save this bank account for future payments.' : 'Save this card for future payments.';
-      return `<div class="fmpi-pane"><form class="fmpi-form fmpi-awaiting" data-fmpi-form><h3>${bank ? 'Bank payment (ACH)' : 'Card payment'}</h3>${bank ? '' : `<div class="fmpi-wallets" data-fmpi-wallets data-or="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_gp768_or_card","or pay with a card") ?? "or pay with a card")}" hidden></div>`}<div class="fmpi-provider-element" data-fmpi-forward-element>${currentAmount(ctx) > 0 ? loadingEntryHtml(bank ? 'bank' : 'card') : awaitingAmountHtml()}</div><div class="fmpi-error" data-fmpi-forward-error ${ctx.error ? '' : 'hidden'}>${escapeHtml(ctx.error)}</div><div class="fmpi-extras" data-fmpi-extra>${ctx.options.allowSavePaymentMethod ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-save ${String(ctx.save ? 'checked' : '')}><span>${escapeHtml(saveLabel)}</span></label>` : ''}${policyHtml(ctx)}${bank ? '' : `<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${escapeHtml(ctx.options.submitLabel)}</button></div>`}</div></form></div>`;
+      return `<div class="fmpi-pane"><form class="fmpi-form fmpi-awaiting" data-fmpi-form><h3>${ctx.options.agreement ? agreeHeading(bank) : bank ? 'Bank payment (ACH)' : 'Card payment'}</h3>${bank ? '' : `<div class="fmpi-wallets" data-fmpi-wallets data-or="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_gp768_or_card","or pay with a card") ?? "or pay with a card")}" hidden></div>`}<div class="fmpi-provider-element" data-fmpi-forward-element>${payableAmount(ctx) > 0 ? loadingEntryHtml(bank ? 'bank' : 'card') : awaitingAmountHtml(ctx)}</div><div class="fmpi-error" data-fmpi-forward-error ${ctx.error ? '' : 'hidden'}>${escapeHtml(ctx.error)}</div><div class="fmpi-extras" data-fmpi-extra>${ctx.options.allowSavePaymentMethod ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-save ${String(ctx.save ? 'checked' : '')}><span>${escapeHtml(saveLabel)}</span></label>` : ''}${policyHtml(ctx)}${bank ? '' : `<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${escapeHtml(ctx.options.submitLabel)}</button></div>`}</div></form></div>`;
     }
     if (ctx.method === 'ach') {
-      return `<div class="fmpi-pane"><form class="fmpi-form ${formReadyClass(ctx)}" data-fmpi-form><h3>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_474c1095f06ee2","ACH payment") ?? "ACH payment")}</h3><span class="fmpi-element-note fmpi-awaiting-only">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_db226272056380","Enter payment amount to continue.") ?? "Enter payment amount to continue.")}</span><div class="fmpi-extras" data-fmpi-extra><div class="fmpi-fields"><label class="fmpi-field wide"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_8506755b32ab8f","Account holder name") ?? "Account holder name")}</span><input type="text" autocomplete="name" data-fmpi-field="achName" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_4fce17318219ed","Jordan Smith") ?? "Jordan Smith")}"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_308a9ca41691ca","Routing number") ?? "Routing number")}</span><input type="text" inputmode="numeric" data-fmpi-field="routing" placeholder="021000021" maxlength="9"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_a2ee1cfe84c2c3","Account type") ?? "Account type")}</span><select data-fmpi-field="accountType"><option value="checking">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_8f2aa52d7e253b","Checking") ?? "Checking")}</option><option value="savings">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_5b503699d80ad2","Savings") ?? "Savings")}</option></select></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_b028fb8bb8ac0a","Account number") ?? "Account number")}</span><input type="password" inputmode="numeric" data-fmpi-field="account" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_b1011e3f2fdec3","4-17 digits") ?? "4-17 digits")}"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_3e51d57ae99ede","Confirm account") ?? "Confirm account")}</span><input type="password" inputmode="numeric" data-fmpi-field="accountConfirm" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_ec1fbf411120da","Retype account") ?? "Retype account")}"></label></div>${String(ctx.options.requireAchAuthorization ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-field="achAuthorize"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_2c721c4e180145","I authorize this ACH debit from the bank account above for the payment amount shown.") ?? "I authorize this ACH debit from the bank account above for the payment amount shown.")}</span></label>` : '')}${String(ctx.options.allowSavePaymentMethod ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-save ${ctx.save ? 'checked' : ''}><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_e9a6566891f25b","Save this bank account for future payments.") ?? "Save this bank account for future payments.")}</span></label>` : '')}${String(ctx.error ? `<div class="fmpi-error">${escapeHtml(ctx.error)}</div>` : '')}${policyHtml(ctx)}<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${String(escapeHtml(ctx.options.submitLabel))}</button></div></div></form></div>`;
+      return `<div class="fmpi-pane"><form class="fmpi-form ${formReadyClass(ctx)}" data-fmpi-form><h3>${ctx.options.agreement ? agreeHeading(true) : (globalThis.PlatformLanguage?.htmlText("payment-intake","m_474c1095f06ee2","ACH payment") ?? "ACH payment")}</h3><span class="fmpi-element-note fmpi-awaiting-only">${ctx.options.agreement ? agreeFirst() : (globalThis.PlatformLanguage?.htmlText("payment-intake","m_db226272056380","Enter payment amount to continue.") ?? "Enter payment amount to continue.")}</span><div class="fmpi-extras" data-fmpi-extra><div class="fmpi-fields"><label class="fmpi-field wide"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_8506755b32ab8f","Account holder name") ?? "Account holder name")}</span><input type="text" autocomplete="name" data-fmpi-field="achName" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_4fce17318219ed","Jordan Smith") ?? "Jordan Smith")}"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_308a9ca41691ca","Routing number") ?? "Routing number")}</span><input type="text" inputmode="numeric" data-fmpi-field="routing" placeholder="021000021" maxlength="9"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_a2ee1cfe84c2c3","Account type") ?? "Account type")}</span><select data-fmpi-field="accountType"><option value="checking">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_8f2aa52d7e253b","Checking") ?? "Checking")}</option><option value="savings">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_5b503699d80ad2","Savings") ?? "Savings")}</option></select></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_b028fb8bb8ac0a","Account number") ?? "Account number")}</span><input type="password" inputmode="numeric" data-fmpi-field="account" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_b1011e3f2fdec3","4-17 digits") ?? "4-17 digits")}"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_3e51d57ae99ede","Confirm account") ?? "Confirm account")}</span><input type="password" inputmode="numeric" data-fmpi-field="accountConfirm" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_ec1fbf411120da","Retype account") ?? "Retype account")}"></label></div>${String(ctx.options.requireAchAuthorization ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-field="achAuthorize"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_2c721c4e180145","I authorize this ACH debit from the bank account above for the payment amount shown.") ?? "I authorize this ACH debit from the bank account above for the payment amount shown.")}</span></label>` : '')}${String(ctx.options.allowSavePaymentMethod ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-save ${ctx.save ? 'checked' : ''}><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_e9a6566891f25b","Save this bank account for future payments.") ?? "Save this bank account for future payments.")}</span></label>` : '')}${String(ctx.error ? `<div class="fmpi-error">${escapeHtml(ctx.error)}</div>` : '')}${policyHtml(ctx)}<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${String(escapeHtml(ctx.options.submitLabel))}</button></div></div></form></div>`;
     }
-    return `<div class="fmpi-pane"><form class="fmpi-form ${formReadyClass(ctx)}" data-fmpi-form><h3>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_997bb5a9e56d22","Card payment") ?? "Card payment")}</h3><span class="fmpi-element-note fmpi-awaiting-only">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_db226272056380","Enter payment amount to continue.") ?? "Enter payment amount to continue.")}</span><div class="fmpi-extras" data-fmpi-extra><div class="fmpi-fields"><label class="fmpi-field wide"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_3a7bcfa366c064","Name on card") ?? "Name on card")}</span><input type="text" autocomplete="cc-name" data-fmpi-field="cardName" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_4fce17318219ed","Jordan Smith") ?? "Jordan Smith")}"></label><label class="fmpi-field wide"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_cbbfb3da2ddfde","Card number") ?? "Card number")}</span><input type="text" inputmode="numeric" autocomplete="cc-number" data-fmpi-field="cardNumber" placeholder="4242 4242 4242 4242" maxlength="23"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_95af41e20221e6","Expiration") ?? "Expiration")}</span><span class="fmpi-expiry"><input type="text" inputmode="numeric" autocomplete="cc-exp-month" data-fmpi-field="expMonth" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_65c801480ef4cc","MM") ?? "MM")}" maxlength="5"><input type="text" inputmode="numeric" autocomplete="cc-exp-year" data-fmpi-field="expYear" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_4cbe3961dabf19","YY") ?? "YY")}" maxlength="4"></span></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_7e7759fb0c36df","CVC") ?? "CVC")}</span><input type="text" inputmode="numeric" autocomplete="cc-csc" data-fmpi-field="cvc" placeholder="123" maxlength="4"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_37e7c561258701","Billing ZIP") ?? "Billing ZIP")}</span><input type="text" inputmode="numeric" autocomplete="postal-code" data-fmpi-field="zip" placeholder="90210"></label></div>${String(ctx.options.allowSavePaymentMethod ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-save ${ctx.save ? 'checked' : ''}><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_13463f6c0ed33a","Save this card for future payments.") ?? "Save this card for future payments.")}</span></label>` : '')}${String(ctx.error ? `<div class="fmpi-error">${escapeHtml(ctx.error)}</div>` : '')}${policyHtml(ctx)}<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${String(escapeHtml(ctx.options.submitLabel))}</button></div></div></form></div>`;
+    return `<div class="fmpi-pane"><form class="fmpi-form ${formReadyClass(ctx)}" data-fmpi-form><h3>${ctx.options.agreement ? agreeHeading(false) : (globalThis.PlatformLanguage?.htmlText("payment-intake","m_997bb5a9e56d22","Card payment") ?? "Card payment")}</h3><span class="fmpi-element-note fmpi-awaiting-only">${ctx.options.agreement ? agreeFirst() : (globalThis.PlatformLanguage?.htmlText("payment-intake","m_db226272056380","Enter payment amount to continue.") ?? "Enter payment amount to continue.")}</span><div class="fmpi-extras" data-fmpi-extra><div class="fmpi-fields"><label class="fmpi-field wide"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_3a7bcfa366c064","Name on card") ?? "Name on card")}</span><input type="text" autocomplete="cc-name" data-fmpi-field="cardName" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_4fce17318219ed","Jordan Smith") ?? "Jordan Smith")}"></label><label class="fmpi-field wide"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_cbbfb3da2ddfde","Card number") ?? "Card number")}</span><input type="text" inputmode="numeric" autocomplete="cc-number" data-fmpi-field="cardNumber" placeholder="4242 4242 4242 4242" maxlength="23"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_95af41e20221e6","Expiration") ?? "Expiration")}</span><span class="fmpi-expiry"><input type="text" inputmode="numeric" autocomplete="cc-exp-month" data-fmpi-field="expMonth" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_65c801480ef4cc","MM") ?? "MM")}" maxlength="5"><input type="text" inputmode="numeric" autocomplete="cc-exp-year" data-fmpi-field="expYear" placeholder="${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_4cbe3961dabf19","YY") ?? "YY")}" maxlength="4"></span></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_7e7759fb0c36df","CVC") ?? "CVC")}</span><input type="text" inputmode="numeric" autocomplete="cc-csc" data-fmpi-field="cvc" placeholder="123" maxlength="4"></label><label class="fmpi-field"><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_37e7c561258701","Billing ZIP") ?? "Billing ZIP")}</span><input type="text" inputmode="numeric" autocomplete="postal-code" data-fmpi-field="zip" placeholder="90210"></label></div>${String(ctx.options.allowSavePaymentMethod ? `<label class="fmpi-check"><input type="checkbox" data-fmpi-save ${ctx.save ? 'checked' : ''}><span>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_13463f6c0ed33a","Save this card for future payments.") ?? "Save this card for future payments.")}</span></label>` : '')}${String(ctx.error ? `<div class="fmpi-error">${escapeHtml(ctx.error)}</div>` : '')}${policyHtml(ctx)}<div class="fmpi-actions"><button type="submit" class="fmpi-primary" data-fmpi-submit disabled>${String(escapeHtml(ctx.options.submitLabel))}</button></div></div></form></div>`;
   }
   function render(ctx){
     const opts = ctx.options;
@@ -811,7 +824,7 @@
     const style = `--fmpi-primary:${opts.primaryColor};--fmpi-primary-rgb:${opts.primaryRgb};--fmpi-secondary:${opts.secondaryColor};`;
     const closeButton = ctx.inline ? '' : ("<button type=\"button\" class=\"fmpi-close\" data-fmpi-close aria-label=\"" + (globalThis.PlatformLanguage?.text("payment-intake","m_3742924668fb10","Close") ?? "Close") + "\">x</button>");
     const recording = ctx.method === 'record' && !!opts.recordExisting;
-    const checkoutHtml = !opts.tokenization && opts.notReadyActions.length && !recording ? notReadyHtml(ctx) : opts.detailsOnly ? `<div class="fmpi-details-only">${formHtml(ctx)}</div>` : `<div class="fmpi-grid"><div class="fmpi-main">${amountHtml(ctx)}${surchargeHtml(ctx)}${savedHtml(ctx)}${methodHtml(ctx)}</div><aside class="fmpi-side">${formHtml(ctx)}</aside></div>`;
+    const checkoutHtml = !opts.tokenization && opts.notReadyActions.length && !recording ? notReadyHtml(ctx) : opts.detailsOnly ? `<div class="fmpi-details-only">${formHtml(ctx)}</div>` : `<div class="fmpi-grid"><div class="fmpi-main">${amountHtml(ctx)}${agreementHtml(ctx)}${surchargeHtml(ctx)}${savedHtml(ctx)}${methodHtml(ctx)}</div><aside class="fmpi-side">${formHtml(ctx)}</aside></div>`;
     const setupBadge = !opts.tokenization && opts.notReadyActions.length && opts.notReadyBadge && ctx.step === 'checkout' && !recording;
     const headHtml = opts.detailsOnly ? '' : setupBadge
       ? `<div class="fmpi-head fmpi-setup-head"><div class="fmpi-badge" data-fmpi-setup-badge><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${escapeHtml(opts.notReadyBadge)}</span></div>${closeButton}</div>`
@@ -834,7 +847,8 @@
   function loadingHtml(){
     return `<div class="fmpi-success"><span class="fmpi-spinner"></span><strong>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_c5bbd492c4161b","Getting your secure payment form ready…") ?? "Getting your secure payment form ready…")}</strong></div>`;
   }
-  function processingHtml(){
+  function processingHtml(ctx){
+    if (ctx.options.agreement) return `<div class="fmpi-success"><span class="fmpi-spinner"></span><strong>${escapeHtml(ctx.options.processingLabel)}</strong></div>`;
     return `<div class="fmpi-success"><span class="fmpi-spinner"></span><strong>${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_c094604d7b92f1","Processing payment...") ?? "Processing payment...")}</strong><p style="margin:0;color:#667085">${(globalThis.PlatformLanguage?.htmlText("payment-intake","m_2f639ee25d94d2","Please keep this window open.") ?? "Please keep this window open.")}</p></div>`;
   }
   function successHtml(ctx){
@@ -843,7 +857,7 @@
   function field(hostNode, name){ return hostNode.querySelector(`[data-fmpi-field="${name}"]`)?.value || ''; }
   function hasRequiredInput(ctx){
     const hostNode = host(ctx);
-    if (currentAmount(ctx) <= 0) return false;
+    if (payableAmount(ctx) <= 0) return false;
     if (ctx.method === 'record') return !ctx.recordSaving && !recordMissing(ctx);
     if (ctx.savedMethodId) return true;
     if (ctx.options.tokenization?.mode === 'forward' && ctx.method) {
@@ -874,6 +888,7 @@
     const hostNode = host(ctx);
     const amount = currentAmount(ctx);
     if (amount <= 0) return 'Enter a payment amount greater than zero.';
+    if (payableAmount(ctx) <= 0) return 'Tick the box to agree first.';
     if (ctx.method === 'record') {
       const missing = recordMissing(ctx);
       return missing ? `Add the ${missing.label.toLowerCase()} to record this payment.` : '';
@@ -1031,17 +1046,17 @@
   }
   // The saved-method and simulator forms wait for an amount like Forward's does.
   function syncAmountState(ctx){
-    const hasAmount = currentAmount(ctx) > 0;
+    const hasAmount = payableAmount(ctx) > 0;
     if (!forwardMethodChosen(ctx) && ctx.method !== 'record') setFormReady(ctx, hasAmount);
     if (!forwardMethodChosen(ctx)) return;
     const container = host(ctx).querySelector('[data-fmpi-forward-element]');
     if (!container || ctx.forwardProcessing) return;
     const key = `${forwardKind(ctx)}:${currentAmount(ctx)}`;
-    if (key === ctx.forwardMountKey) return;
+    if (hasAmount && key === ctx.forwardMountKey) return;
     // The entry on screen was for another amount: take it away now, not after the pause.
     if (ctx.forwardUnmount || ctx.forwardMountKey) unmountForwardElement(ctx);
     container.dataset.fmpiForwardMounted = '';
-    container.innerHTML = hasAmount ? loadingEntryHtml(forwardKind(ctx)) : awaitingAmountHtml();
+    container.innerHTML = hasAmount ? loadingEntryHtml(forwardKind(ctx)) : awaitingAmountHtml(ctx);
   }
   function scheduleForwardRemount(ctx, delay){
     clearTimeout(ctx.amountRemountTimer);
@@ -1057,6 +1072,7 @@
     if (delay > 0) ctx.amountRemountTimer = setTimeout(run, delay); else run();
   }
   function commitAmount(ctx){
+    if (payableAmount(ctx) <= 0 && currentAmount(ctx) > 0) { host(ctx).querySelector('[data-fmpi-agree]')?.focus(); return; }
     if (currentAmount(ctx) <= 0 || ctx.forwardProcessing) return;
     if (!ctx.method && !ctx.savedMethodId) {
       const first = host(ctx).querySelector('[data-fmpi-method]');
@@ -1180,6 +1196,14 @@
     const amountInput = hostNode.querySelector('[data-fmpi-custom-amount]');
     amountInput?.addEventListener('input', () => {
       ctx.amountText = amountInput.value;
+      // They agreed to another amount: ask again.
+      if (ctx.options.agreement) {
+        const box = hostNode.querySelector('[data-fmpi-agree]');
+        ctx.agreed = false;
+        box.checked = false;
+        box.disabled = currentAmount(ctx) <= 0;
+        hostNode.querySelector('[data-fmpi-agree-text]').textContent = ctx.options.agreement.text(currentAmount(ctx));
+      }
       syncAmountState(ctx);
       updateSubmitState(ctx);
       refreshSurcharge(ctx);
@@ -1192,6 +1216,13 @@
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       commitAmount(ctx);
+    });
+    const agree = hostNode.querySelector('[data-fmpi-agree]');
+    agree?.addEventListener('change', () => {
+      ctx.agreed = agree.checked;
+      syncAmountState(ctx);
+      updateSubmitState(ctx);
+      scheduleForwardRemount(ctx, 0);
     });
     amountInput?.addEventListener('blur', () => { if (forwardMethodChosen(ctx)) scheduleForwardRemount(ctx, 0); });
     bindRecord(ctx);
@@ -1261,6 +1292,7 @@
       save: opts.savePaymentMethodDefault,
       // What was typed in the amount box (null until something is), kept across redraws.
       amountText: null,
+      agreed: false,
       record: { kind: '', values: { received_at: '', check_number: '', payer: '', description: '' }, file: null },
       recordSaving: false,
       forwardMountKey: '',

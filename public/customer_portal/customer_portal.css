@@ -2914,16 +2914,55 @@ html:root .cp-doc-stage .fmdoc-page { border-radius: 6px; box-shadow: 0 1px 2px 
   html:root .cp-doc-card.active { box-shadow: inset 0 0 0 1px var(--cp-primary); }
 }
 
-/* Customer financing (docs/architecture/financing.md) */
-.cp-financing{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;margin-top:14px;padding:14px;border:1px solid var(--cp-border,#e3e6eb);border-radius:14px;background:var(--cp-panel,#fff)}
-.cp-financing-icon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--cp-primary,#2563eb) 12%,transparent);color:var(--cp-primary,#2563eb);font-size:18px}
-.cp-financing-copy{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
-.cp-financing-copy strong{font-size:15px;line-height:1.3}
-.cp-financing-copy>p{margin:0;color:var(--cp-muted,#5d6676);font-size:13px;line-height:1.4}
-.cp-financing-button{display:inline-block;margin-top:6px;padding:8px 14px;border-radius:9px;background:var(--cp-primary,#2563eb);color:#fff;font-weight:700;font-size:13px;text-decoration:none}
+/* Customer financing (docs/architecture/financing.md): the last part of the next steps' card, not a card in it. */
+.cp-financing{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:16px;border-top:1px solid var(--cp-ui-line,#e4e7ec);background:var(--cp-panel,#fff)}
+.cp-financing-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:rgba(var(--cp-primary-rgb),.1);color:var(--cp-primary-readable);font-size:16px}
+.cp-financing-copy{min-width:0;display:flex;flex-direction:column;align-items:stretch;color:var(--cp-ui-ink,#101828)}
+.cp-financing-copy>strong{font-size:15px;line-height:1.3;padding-top:2px}
+.cp-financing.has-loan .cp-financing-copy>strong{min-height:36px;padding:0;display:flex;align-items:center}
+.cp-financing-copy .cp-fold p{margin:0}
+.cp-fold{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .26s cubic-bezier(.2,.7,.2,1),opacity .2s ease,visibility 0s .26s}
+.cp-fold.open{grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
+.cp-fold>div{min-height:0;overflow:hidden}
+.cp-fold.open>div{overflow:clip;overflow-clip-margin:4px}
+.cp-financing [data-fin="body"] p,.cp-fin-note{padding-top:4px;color:var(--cp-ui-muted,#667085);font-size:13px;line-height:1.45}
+.cp-financing-button,.cp-fin-quiet{display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;min-height:38px;box-sizing:border-box;padding:8px 16px;border:1px solid transparent;border-radius:9px;font:inherit;font-size:13px;font-weight:700;line-height:1.3;text-align:center;text-decoration:none;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .2s ease,filter .15s ease,opacity .15s ease}
+.cp-financing-button{background:var(--cp-primary,#2563eb);color:var(--cp-on-primary,#fff)}
 .cp-financing-button:hover{filter:brightness(.95)}
-.cp-financing-disclosures{margin-top:8px;display:grid;gap:4px}
-.cp-financing-disclosures p{margin:0;color:var(--cp-muted,#5d6676);font-size:11px;line-height:1.4}
+.cp-fin-quiet{background:transparent;border-color:var(--cp-ui-line,#e4e7ec);color:var(--cp-primary-readable)}
+.cp-fin-quiet:hover{border-color:rgba(var(--cp-primary-rgb),.4);background:rgba(var(--cp-primary-rgb),.04)}
+.cp-fin-link{align-self:flex-start;display:inline-flex;align-items:center;min-height:24px;color:var(--cp-primary-readable);font-size:13px;font-weight:600;text-underline-offset:3px;border-radius:4px}
+.cp-financing :is(button,a):focus-visible{outline:2px solid var(--cp-primary-readable);outline-offset:2px}
+.cp-financing button:disabled{opacity:.55;cursor:default}
+.cp-financing-copy>[data-fin-link]{margin-top:12px}
+.cp-fin-loan+.cp-fin-loan{margin-top:14px}
+.cp-fin-name{color:var(--cp-ui-muted,#667085);font-size:13px;line-height:1.4}
+/* The three steps: a filled dot for each one reached, and the line to it fills. */
+.cp-fin-steps{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.cp-fin-steps li{position:relative;display:flex;flex-direction:column;gap:2px;padding:24px 4px 0 0;color:var(--cp-ui-muted,#667085);font-size:12px;line-height:1.3}
+.cp-fin-steps strong{font-size:13px;font-weight:600;transition:color .3s ease}
+.cp-fin-steps small{min-height:16px;font-size:12px}
+.cp-fin-steps i{position:absolute;top:0;left:0;z-index:1;width:16px;height:16px;box-sizing:border-box;border:2px solid var(--cp-ui-line,#d0d5dd);border-radius:50%;background:var(--cp-panel,#fff);transition:background .3s ease .25s,border-color .3s ease .25s}
+.cp-fin-steps li::before,.cp-fin-steps li::after{content:"";position:absolute;top:7px;right:100%;width:100%;height:2px;background:var(--cp-ui-line,#e4e7ec)}
+.cp-fin-steps li::after{background:var(--cp-primary-readable);transform:scaleX(0);transform-origin:left;transition:transform .4s cubic-bezier(.4,0,.2,1)}
+.cp-fin-steps li:first-child::before,.cp-fin-steps li:first-child::after{display:none}
+.cp-fin-steps li.done::after{transform:none}
+.cp-fin-steps li.done i{background:var(--cp-primary-readable);border-color:var(--cp-primary-readable)}
+.cp-fin-steps li.done strong{color:var(--cp-ui-ink,#101828)}
+.cp-fin-loan .cp-fold>div>*{margin-top:12px}
+.cp-fin-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.cp-fin-ask span{flex:1 1 100%}
+.cp-fin-pay{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;color:var(--cp-ui-text,#344054);font-size:13px}
+.cp-fin-pay strong{font-size:20px;line-height:1.2;color:var(--cp-ui-ink,#101828);font-variant-numeric:tabular-nums}
+.cp-financing [data-fin="invoice"] p{padding-top:12px}
+.cp-financing [data-fin="auto-offer"] button{margin-top:12px}
+.cp-fin-auto{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.cp-fin-auto p{flex:1 1 0;min-width:0;padding:0}
+.cp-fin-auto button{align-self:center;flex:none}
+.cp-financing-disclosures{margin-top:12px;display:grid;gap:4px}
+.cp-financing-disclosures p{margin:0;color:var(--cp-ui-muted,#5d6676);font-size:12px;line-height:1.45}
+@media (max-width:860px){.cp-financing-button,.cp-fin-quiet,.cp-fin-link{min-height:44px;font-size:14px}.cp-financing-copy>.cp-fin-link{margin-top:4px}.cp-fin-link~.cp-financing-disclosures{margin-top:4px}}
+@media (prefers-reduced-motion:reduce){.cp-financing *,.cp-financing *::after{transition:none!important}}
 
 /* ── The company's portal style (Templates › Portal; websites settings.portal_style) ───────────────────────────────
  * customer_portal.js sets these attributes on <html> from payload.style. Absent attributes keep the look above. */
