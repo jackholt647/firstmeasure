@@ -48,7 +48,13 @@
     return loading.get(path);
   }
   // Pictures go to the edges: no card behind them, unlike the Views app's lists.
-  const STYLES = `.fm-photos .crm-content{margin:0;border:0;border-radius:0;background:none}.fm-photos .crm-content.crm-fill>.fmvk{flex:1 1 auto}.crm-rail-item .crm-rail-pin.is-delete i{transform:none}.crm-rail-item .crm-rail-pin.is-delete:hover i{color:var(--fm-danger,#b42318)}`;
+  const STYLES = `
+/* The shared header's colours as tokens, so it is readable in dark too (crm.css has them as fixed light colours). */
+.crm.fm-photos{--crm-bg:var(--fm-bg,#f9fafb);--crm-text:var(--fm-text,#101828);--crm-soft:var(--fm-text-2,#344054);--crm-muted:var(--fm-text-3,#667085);--crm-faint:var(--fm-text-4,#98a2b3);--crm-line:var(--fm-border,#eaecf0);--crm-line-strong:var(--fm-border-strong,#d0d5dd);--crm-hover:var(--fm-hover,#f2f4f7)}
+.crm.fm-photos :is(.crm-head>.crm-search,.crm-seg,.crm-rail,.crm-pop,.crm-view-pick:is(:hover,[aria-expanded=true])){background:var(--fm-surface,#fff)}
+.crm.fm-photos .crm-rail-item[aria-current=true]{background:var(--fm-surface-3,#fff)}
+.crm.fm-photos .crm-search input{background:none!important}
+.fm-photos .crm-content{margin:0;border:0;border-radius:0;background:none}.fm-photos .crm-content.crm-fill>.fmvk{flex:1 1 auto}.crm-rail-item .crm-rail-pin.is-delete i{transform:none}.crm-rail-item .crm-rail-pin.is-delete:hover i{color:var(--fm-danger,#b42318)}`;
   function ensureStyles(){
     if (!document.getElementById('fm-photos-styles')) { const tag = document.createElement('style'); tag.id = 'fm-photos-styles'; tag.textContent = STYLES; document.head.appendChild(tag); }
     // The Views app's stylesheet, under its own id: whichever app opens first loads it for both.
