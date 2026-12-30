@@ -234,8 +234,9 @@ export function routingRules(settings: RoutingSettings): JsonObject[] {
       source: "{{event.payload.notice.source}}", context: { lead_source: "{{event.payload.source_kind}}" }, frontend_action: { kind: "open_project", project_id: "{{project.id}}", project_tab: "overview" } } });
   const sc = settings.scoring, scoringSource = text(settings.custom.scoring_source) || SCORING_PROGRAM;
   if (sc.enabled && sc.rules.length) {
-    for (const event of ["lead.received", "crm.disposition.recorded", "project.event_scheduled", "project.event.completed", "opportunity.won", "opportunity.lost"]) {
-      rules.push({ id: `${ROUTING_RULE_PREFIX}score_${event.replace(/[^a-z]+/g, "_")}`, enabled: true, title: "Score the lead", explainer: `Views settings › Lead score: rescores the lead on ${event}.`,
+    const when = { "lead.received": "it arrives", "crm.disposition.recorded": "a call's result is recorded", "project.event_scheduled": "an appointment is booked", "project.event.completed": "an appointment is held", "opportunity.won": "it is won", "opportunity.lost": "it is lost" };
+    for (const [event, words] of Object.entries(when)) {
+      rules.push({ id: `${ROUTING_RULE_PREFIX}score_${event.replace(/[^a-z]+/g, "_")}`, enabled: true, title: "Score the lead", explainer: `Views settings › Lead score: scores the lead again when ${words}.`,
         event, conditions: {}, automation: "scope.code.run.v1", input: program("crm_lead_scoring", scoringSource, { rules: sc.rules }, { leads: BINDINGS.leads, update: BINDINGS.update }) });
     }
   }
