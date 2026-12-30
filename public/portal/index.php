@@ -2512,6 +2512,7 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/platform-widgets/todo-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/todo-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/payroll-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/payroll-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/finance-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/finance-widgets.js') ?>"></script>
+  <script src="../libraries/platform-widgets/request-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/request-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/project-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/project-widgets.js') ?>"></script>
   <script src="../libraries/platform-widgets/picker-widgets.js?v=<?= portalAssetVersion('../libraries/platform-widgets/picker-widgets.js') ?>"></script>
   <script src="../libraries/appointment-booking/widgets.js?v=<?= portalAssetVersion('../libraries/appointment-booking/widgets.js') ?>"></script>

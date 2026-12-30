@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { hasPermission } from "../platform/auth.js";
-import { forbidden } from "../platform/errors.js";
+import { badRequest, forbidden } from "../platform/errors.js";
 import { registerAction } from "../platform/publication/actions.js";
 import type { AccessPolicy, JsonSchema, PublicationContext } from "../platform/publication/contracts.js";
 import { backendImplementationDigest } from "../platform/publication/implementation.js";
 import { registerDataProvider } from "../platform/publication/providers.js";
-import { MAX_ATTACHMENTS, MAX_BODY, requestTypes, sentRequests, submitRequest, type RequestSource } from "./service.js";
+import { DRAFT_ID, MAX_ATTACHMENTS, MAX_BODY, requestTypes, sentDraft, sentRequests, submitRequest, type RequestSource } from "./service.js";
 
 /**
  * Sending FirstMate a request, published (docs/architecture/product-requests.md): the form in Settings and Help, the
@@ -29,9 +29,17 @@ const submitInput = z.object({
   context: z.object({
     place: z.enum(["settings", "help", "assistant"]).optional().describe("Where the form was opened."),
     app: short.optional(), tab: short.optional(), screen: short.optional().describe("What the person was looking at, by its name on screen."),
-    path: short.optional(), project_id: short.optional(), device: short.optional(), app_version: short.optional()
+    path: short.optional(), project_id: short.optional(), device: short.optional(), app_version: short.optional(),
+    draft_id: z.string().regex(DRAFT_ID).optional().describe("The filled-in form this sends (firstmate_request). One draft is only ever one request, however often it is sent.")
   }).strict().optional()
 }).strict();
+/** What is wrong, in one sentence: an outside agent or an app reads it back to the person, and a schema dump says nothing. */
+function checked(input: unknown) {
+  const parsed = submitInput.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0], field = issue?.path.join("."), message = issue?.message || "That is not valid.";
+  throw badRequest("request_input_invalid", field && !message.endsWith(".") ? `${field}: ${message}` : message);
+}
 const submitOutput = z.object({ id: z.string(), type: z.string(), text: z.string(), source: z.string(), sent_at: z.string(), attachments: z.number() }).strict();
 
 /** Who is calling decides the source. Only the portal's own form says which place it was opened from. */
@@ -51,9 +59,9 @@ export function registerProductRequestPublication() {
     id: "product-requests.submit", version: "1", domain: "product-requests", implementation: backendImplementationDigest(), effect: "write",
     description: "Send FirstMate (the company that makes this software) an idea or feature request, a problem or bug report, or a question for support, from the person who is signed in. This is for FirstMate itself, never for the company's own customers, to-dos or homeowner feedback. Send only what the person asked to send or agreed to.",
     inputSchema: json(submitInput), outputSchema: json(submitOutput), executionKinds: ["api", "agent"], idempotency: "required", policy,
-    validateInput: (input) => { submitInput.parse(input); },
+    validateInput: (input) => { checked(input); },
     execute: async (ctx, _target, input, execution) => {
-      const value = submitInput.parse(input);
+      const value = checked(input);
       return await submitRequest(person(ctx), value, { source: sourceOf(ctx, value.context?.place), receiptId: execution.receiptId });
     }
   });
@@ -64,8 +72,8 @@ export function registerProductRequestPublication() {
     },
     sent: {
       description: "Requests already sent to FirstMate: the person's own, or the whole company's for someone who manages company settings. Newest first.",
-      schema: json(z.array(sentSchema)), schemaVersion: "1", access: policy,
-      read: async (ctx) => ({ value: (await sentRequests(ctx.organizationId, person(ctx).userId, { everyone: seesCompany(ctx), limit: 100 })).items }),
+      schema: json(z.array(sentSchema)), schemaVersion: "1", access: policy, argsSchema: json(z.object({ draft_id: z.string().regex(DRAFT_ID).optional().describe("Only the request this filled-in form became, if it was sent.") }).strict()),
+      read: async (ctx, ref) => ({ value: typeof ref.args?.draft_id === "string" ? await sentDraft(ctx.organizationId, person(ctx).userId, ref.args.draft_id) : (await sentRequests(ctx.organizationId, person(ctx).userId, { everyone: seesCompany(ctx), limit: 100 })).items }),
       list: async (ctx, _ref, page) => await sentRequests(ctx.organizationId, person(ctx).userId, { everyone: seesCompany(ctx), limit: page.limit, cursor: page.cursor })
     }
   } });

@@ -55,6 +55,7 @@ export function llmsText(origin: string, options: { full?: boolean } = {}) {
     "- POST /data/list { id, target?, args?, limit?, cursor? }: page through a listable export; the result has items and, when there are more, nextCursor (send it back as cursor)",
     "- A read or list that reaches the operation answers ok: true with result.status ready, missing, pending, denied or error (with code and message); only a malformed request, a bad key or a refused action answers ok: false with an HTTP error.",
     "- POST /actions/invoke { action, input, target?, version? } with header Idempotency-Key: run an action",
+    "- Example, sending FirstMate an idea, a problem or a question for the person: POST /actions/invoke { \"action\": \"product-requests.submit\", \"input\": { \"type\": \"idea\", \"title\": \"QR code on invoices\", \"text\": \"Print a QR code on invoices that opens the payment page.\" } }",
     "- GET /how-tos?q=, GET /how-tos/{id}: checked recipes for multi-step business tasks",
     "- Targets: organization scope is the default; project data needs { \"scope\": \"project\", \"projectId\": \"...\" }.",
     "- Rate limit: 180 calls a minute per connection.",
