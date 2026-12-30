@@ -5467,7 +5467,7 @@
     if (action === 'hard_delete' && affectedBytes > 0) {
       await window.PlatformAPI?.mediaStorage?.increment?.(orgId(), -affectedBytes, { source: 'photo_trash_empty' }).catch(() => null);
     }
-    window.dispatchEvent(new CustomEvent('fm:photos:changed', { detail: { action, count: affectedPhotos, bytes: affectedBytes } }));
+    window.dispatchEvent(new CustomEvent('fm:photos:changed', { detail: { action, ids: items.map((item) => offlineMediaId(item.photo)).filter(Boolean), count: affectedPhotos, bytes: affectedBytes } }));
     return { count: affectedPhotos, bytes: affectedBytes };
   }
   // Asks before a trash or a permanent delete (restore needs no question).

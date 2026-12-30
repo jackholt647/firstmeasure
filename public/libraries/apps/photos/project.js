@@ -542,25 +542,24 @@
   }
 
   // GP-281: Share and Remove sit in the dock's More menu with their labels; a bare link icon was unclear.
-  function portalSelectionActions(){
-    if (!window.customerPortalMediaEnabled?.()) return [topPinSelectionAction()];
+  function portalSelectionActions(photos){
+    const pin = photos.some(topPinEligible) ? [topPinSelectionAction(photos)] : [];
+    if (!window.customerPortalMediaEnabled?.()) return pin;
     return [
-      topPinSelectionAction(),
+      ...pin,
       {
         id: 'share_customer_portal',
         label: (globalThis.PlatformLanguage?.text("photos","m_a39840b5c977a8","Share to Portal") ?? "Share to Portal"),
         icon: 'fa-link',
-        className: 'primary',
-        menu: 'more',
-        onClick: async (items, helpers = {}) => {
-          const ids = items.map((item) => projectPhotoId(item.photo || item)).filter(Boolean);
+        last: true,
+        run: async (items, tell) => {
+          const ids = items.map((item) => projectPhotoId(item)).filter(Boolean);
           const oid = window.projectOrgId?.();
           const projectId = window.customerPortalProjectId?.();
           if (!ids.length || !oid || !projectId) return;
           const result = await window.PlatformAPI?.customerPortals?.shareMedia?.(oid, projectId, ids);
           window.customerPortalState = { ...window.customerPortalState, portal: result?.portal || window.customerPortalState?.portal, error: '' };
-          helpers.clearSelection?.();
-          helpers.render?.();
+          tell.clear();
           showToast((globalThis.PlatformLanguage?.text("photos","m_0d9562fa27881c","Shared with portal") ?? "Shared with portal"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_53c9bc811953f4",`${v0} item${v1} shared.`,{v0,v1}) ?? `${v0} item${v1} shared.`)(ids.length,ids.length === 1 ? '' : 's'), true);
         }
       },
@@ -568,16 +567,15 @@
         id: 'unshare_customer_portal',
         label: (globalThis.PlatformLanguage?.text("photos","m_9f74ba121a3c17","Remove from Portal") ?? "Remove from Portal"),
         icon: 'fa-link-slash',
-        menu: 'more',
-        onClick: async (items, helpers = {}) => {
-          const ids = items.map((item) => projectPhotoId(item.photo || item)).filter(Boolean);
+        last: true,
+        run: async (items, tell) => {
+          const ids = items.map((item) => projectPhotoId(item)).filter(Boolean);
           const oid = window.projectOrgId?.();
           const projectId = window.customerPortalProjectId?.();
           if (!ids.length || !oid || !projectId) return;
           const result = await window.PlatformAPI?.customerPortals?.unshareMedia?.(oid, projectId, ids);
           window.customerPortalState = { ...window.customerPortalState, portal: result?.portal || window.customerPortalState?.portal, error: '' };
-          helpers.clearSelection?.();
-          helpers.render?.();
+          tell.clear();
           showToast((globalThis.PlatformLanguage?.text("photos","m_0e8d18a3200123","Removed from portal") ?? "Removed from portal"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_e95c22e05588b5",`${v0} item${v1} updated.`,{v0,v1}) ?? `${v0} item${v1} updated.`)(ids.length,ids.length === 1 ? '' : 's'), true);
         }
       }
@@ -878,7 +876,7 @@
   }
 
   function syncPinViewerActions(){
-    [state.viewerActionList, state.fallbackViewerActionList].forEach((list) => {
+    [state.viewerActionList].forEach((list) => {
       if (!Array.isArray(list)) return;
       for (let index = list.length - 1; index >= 0; index -= 1) if (list[index]?.pinField) list.splice(index, 1);
       list.unshift(...pinViewerActions());
@@ -950,7 +948,7 @@
         const project = activeProject();
         if (project) project.photos = next.filter((photo) => !photo?.uploading).map(serializablePhoto);
         callHost('persistProject') || window.persistActiveBaseProject?.();
-        state.gallery?.refresh?.();
+        state.gallery?.draw();
         (viewer || state.activeViewer)?.refreshActions?.();
         (viewer || state.activeViewer)?.refreshIndicators?.({ pulseId:'pinned_top' });
       }
@@ -995,36 +993,26 @@
   }
 
   // The selection toolbar's pin: unpins when every selected item is pinned, else pins them all.
-  function topPinSelectionAction(){
-    const allPinned = (items) => items.length > 0 && items.every((item) => topPinnedAt(item.photo || item));
+  function topPinSelectionAction(photos){
+    const pinned = photos.length > 0 && photos.every(topPinnedAt);
     return {
       id:'pin_top',
-      label:(items = []) => allPinned(items) ? pinText('top_unpin_action', 'Unpin from top') : pinText('top_pin_action', 'Pin to top'),
+      label:pinned ? pinText('top_unpin_action', 'Unpin from top') : pinText('top_pin_action', 'Pin to top'),
       icon:'fa-thumbtack',
-      onClick:async (items, helpers = {}) => {
-        await setTopPinned(items.map((item) => item.photo || item), !allPinned(items));
-        helpers.clearSelection?.();
-        helpers.render?.();
-      }
+      run:async (items, tell) => { await setTopPinned(items, !pinned); tell.clear(); }
     };
   }
 
   // The gallery tile of a pinned photo carries a small pill in its top-right corner: "Cover" on the cover, else the
-  // field's name. Every image tile has the (hidden) pill so a pin can be shown or cleared in place, without
-  // rebuilding the gallery.
+  // field's name. 
   function pinnedChipHtml(photoId){
     const id = String(photoId || '').trim();
     if (!id) return '';
     const cover = id === effectiveCoverId();
     const labels = [...(cover ? [pinText('cover_pill', 'Cover')] : []), ...pinnedFields().filter((field) => !isCoverField(field) && pinnedIds(field).includes(id)).map((field) => field.label)];
-    if (!labels.length) return `<span class="r-photo-pin-chip" data-pinned-chip="${escapeHtml(id)}" hidden></span>`;
+    if (!labels.length) return '';
     const more = labels.length > 1 ? ` +${labels.length - 1}` : '';
     return `<span class="r-photo-pin-chip${cover ? ' is-cover' : ''}" data-pinned-chip="${escapeHtml(id)}"${cover ? ' data-project-cover-current' : ''} title="${escapeHtml(labels.join(', '))}"><i class="fas fa-${cover ? 'image' : 'thumbtack'}" aria-hidden="true"></i><span>${escapeHtml(labels[0])}${escapeHtml(more)}</span></span>`;
-  }
-
-  function renderPinnedTileBadge(item){
-    const photo = item?.photo || {};
-    return pinEligible(photo) ? pinnedChipHtml(projectPhotoId(photo)) : '';
   }
 
   function pinnedPhotoFor(id){
@@ -1057,58 +1045,26 @@
     return `<div class="r-pinned-tile${shown ? '' : ' is-empty'}" data-pinned-field="${path}" role="listitem">${face}<div class="r-pinned-foot"><span class="r-pinned-label" title="${label}">${label}</span>${more}</div></div>`;
   }
 
-  // The pinned tiles; nothing when the project has no photo fields but the cover. The gallery pins them into the
-  // top-left corner of its first day (above the gallery when it has none, and on a phone).
+  // The pinned tiles; nothing when the project has no photo fields but the cover. They stand above the days.
   function pinnedRowHtml(){
     const fields = pinnedRowFields();
-    if (!fields.length) return '<div data-pinned-photos data-notch-columns="1" hidden></div>';
-    return `<section class="r-pinned" data-pinned-photos data-notch-columns="${fields.length}" aria-label="${escapeHtml(pinText('pinned_row_label', 'Pinned photos'))}"><div class="r-pinned-strip" role="list">${fields.map(pinnedTileHtml).join('')}</div></section>`;
+    if (!fields.length) return '';
+    return `<section class="r-pinned" data-pinned-photos aria-label="${escapeHtml(pinText('pinned_row_label', 'Pinned photos'))}"><div class="r-pinned-strip" role="list">${fields.map(pinnedTileHtml).join('')}</div></section>`;
   }
 
-  function pinnedGalleryTiles(){
-    const fields = pinnedRowFields();
-    return fields.length ? { html:pinnedRowHtml(), columns:fields.length } : null;
-  }
-
-  // Repaints the pinned row and the tile pills in place after a field or its value changes.
+  // Draws the pinned row and the tile pills again after a field or its value changes.
   function refreshPinnedSurfaces(){
     const root = state.panelRoot;
     if (!root?.isConnected) return;
-    const row = root.querySelector('[data-pinned-photos]');
-    // The gallery places the pinned tiles by how many there are: a different number lays it out again.
-    const shown = row && !row.hidden ? Number(row.dataset.notchColumns) || 0 : 0;
-    if (shown !== pinnedRowFields().length && root.querySelector('#rPhotoFeedMount .pf-wrap')) { renderPhotoGallery(); return; }
-    if (row) row.outerHTML = pinnedRowHtml();
-    root.querySelectorAll('[data-pinned-chip]').forEach((chip) => { chip.outerHTML = pinnedChipHtml(chip.dataset.pinnedChip); });
+    state.gallery?.draw();
     state.activeViewer?.refreshActions?.();
     state.activeViewer?.refreshIndicators?.();
   }
 
-  // Opens a pinned photo in the gallery's own viewer (same actions, routing and indicators); the gallery tile may
-  // be hidden by a search, so fall back to a viewer over the pinned photos.
+  // Opens a pinned photo in the gallery's own viewer (same actions, address and indicators).
   function openPinnedPhoto(field){
-    const root = state.panelRoot;
-    const photos = pinnedIds(field).map(pinnedPhotoFor).filter(Boolean);
-    if (!photos.length) return;
-    const tile = [...(root?.querySelectorAll?.('[data-photo-feed-id]') || [])].find((node) => String(node.dataset.photoFeedId || '').endsWith(`::${projectPhotoId(photos[0])}`));
-    if (tile && !tile.closest('.selection-mode')) { tile.click(); return; }
-    if (!window.FirstMateMarkup?.openPhotoViewer) return;
-    const actions = state.fallbackViewerActionList = portalViewerActions();
-    const viewer = window.FirstMateMarkup.openPhotoViewer({
-      photos,
-      index:0,
-      project:activeProject() || {},
-      boundsTarget:root,
-      projectLinkEnabled:false,
-      actions,
-      indicators:portalViewerIndicators(),
-      onClose:() => {
-        setActiveViewer(null);
-        setProjectPhotoFocus(false);
-      }
-    });
-    setActiveViewer(viewer);
-    setProjectPhotoFocus(true, viewer);
+    const id = pinnedIds(field).find(pinnedPhotoFor);
+    if (id) state.gallery?.show(id);
   }
 
   function choosePinnedPhoto(field){
@@ -1204,6 +1160,10 @@
     if (photoId && !mediaId) throw new Error(globalThis.PlatformLanguage?.text("photos","camera_not_uploaded","This photo was not uploaded.") ?? "This photo was not uploaded.");
     if (!mediaId || typeof window.PlatformAPI?.media?.updateTags !== 'function') throw new Error('Media tagging is not available.');
     const result = await window.PlatformAPI.media.updateTags(firstMeasurePhotoOptions().orgId, mediaId, tags);
+    keepProjectPhotoTags(mediaId, tags);
+    return result;
+  }
+  function keepProjectPhotoTags(mediaId, tags){
     const next = projectPhotosList().map((entry) => projectPhotoId(entry) === mediaId ? {
       ...entry,
       tags,
@@ -1213,7 +1173,6 @@
     const project = activeProject();
     if (project) project.photos = next.map(serializablePhoto);
     callHost('persistProject') || window.persistActiveBaseProject?.();
-    return result;
   }
 
   // Every tag already on this project's photos, most used first: the camera offers them first (GP-259).
@@ -1414,7 +1373,7 @@
     if (!state.camera?.bar?.isConnected) {
       ensureMounted();
       const root = resolveGalleryRoot();
-      if (root && Portal.PhotoFeed?.mountProjectGallery && !Portal.ExteriorOrder?.active()) mountProjectCamera(root);
+      if (root && !Portal.ExteriorOrder?.active()) mountProjectCamera(root);
       else if (!galleryShown()) renderPhotoGallery();
     }
     if (!state.camera?.bar?.isConnected) {
@@ -1432,15 +1391,7 @@
 
   function injectPinnedCss(){
     const css = `
-      .r-pinned{margin:0 0 18px}
-      .pf-notch .r-pinned{margin:0;height:100%}
-      .pf-notch .r-pinned-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;height:100%;flex-wrap:nowrap}
-      .pf-notch .r-pinned-tile{width:auto;height:100%;display:flex;flex-direction:column}
-      .pf-notch .r-pinned-face{flex:1 1 auto;height:auto;min-height:72px;border-radius:8px}
-      .pf-notch .r-pinned-foot{margin-top:3px;height:24px}
-      .pf-notch-stacked .pf-notch .r-pinned-strip{display:flex;flex-wrap:wrap}
-      .pf-notch-stacked .pf-notch .r-pinned-tile{width:132px;height:auto}
-      .pf-notch-stacked .pf-notch .r-pinned-face{height:92px;flex:none}
+      .r-pinned{margin:0}
       .r-pinned-strip{display:flex;flex-wrap:wrap;gap:12px}
       .r-pinned-tile{position:relative;flex:0 0 auto;width:132px;min-width:0}
       .r-pinned-face{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;width:100%;height:92px;margin:0;padding:0;border:1px solid #eaecf0;border-radius:10px;background:#f2f4f7;overflow:hidden;cursor:pointer;font:inherit;color:#667085;box-shadow:0 1px 2px rgba(16,24,40,.05)}
@@ -1462,28 +1413,22 @@
       .r-pinned-menu button:hover,.r-pinned-menu button:focus-visible{background:#f2f4f7;outline:none}
       .r-pinned-menu button.danger,.r-pinned-menu button.danger i{color:#b42318}
       .r-pinned-menu button.danger:hover{background:#fef3f2}
-      .r-photo-pin-chip{position:absolute;top:7px;right:7px;z-index:3;display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 44px);height:24px;padding:0 9px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 6px 14px rgba(15,23,42,.16);pointer-events:none;animation:rPinnedIn .28s ease}
-      .r-photo-pin-chip[hidden]{display:none}
+      .r-photo-pin-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;height:24px;padding:0 9px;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 6px 14px rgba(15,23,42,.16);pointer-events:none;animation:rPinnedIn .28s ease}
       .r-photo-pin-chip>span{overflow:hidden;text-overflow:ellipsis}
       .r-photo-pin-chip i{font-size:9px}
       @keyframes rPinnedIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
       @media(prefers-reduced-motion:reduce){.r-photo-pin-chip{animation:none}.r-pinned-face img{transition:none}}
       @media(max-width:760px){
         #rPhotoGallery.r-photo-wrap{padding:0;background:#fff}
-        .fmc-host>#rPhotoGallery .pf-scroll{padding-bottom:68px}
         .fm-project-content:has(~ * > [data-tray-camera]) .fmc-host>.fmc-bar{display:none}
-        .fm-project-content:has(~ * > [data-tray-camera]) .fmc-host>#rPhotoGallery .pf-scroll{padding-bottom:12px}
-        .fmc-host.fmc-host-desktop>#rPhotoGallery .pf-scroll{padding-bottom:12px}
-        .fmc-host:is(:has(> :where(#rPhotoGallery) > .pf-has-seldock),:has(> :where(#rPhotoGallery) > :where(.pf-gallery-host) > :where(.pf-wrap) > :where(.pf-toolbar).pf-menu-open))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
-        .r-pinned{margin:0;padding:10px 0 4px;border-bottom:1px solid #f2f4f7}
-        .r-pinned-strip{flex-wrap:nowrap;gap:8px;overflow-x:auto;padding:0 12px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+        .fm-project-content:has(~ * > [data-tray-camera]) .fmc-host>#rPhotoGallery .fmvk-photos .fmvk-scroll{padding-bottom:12px}
+        .r-pinned-strip{flex-wrap:nowrap;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
         .r-pinned-strip::-webkit-scrollbar{display:none}
         .r-pinned-tile{width:104px;scroll-snap-align:start}
         .r-pinned-face{height:72px;border-radius:9px}
         .r-pinned-foot{height:24px;margin-top:2px}
         .r-pinned-label{font-size:11px}
         .r-pinned-more{width:26px;height:26px}
-        .pf-wrap[data-mobile-grid=dense] .r-photo-pin-chip{top:5px;right:5px;height:20px;padding:0 7px;gap:4px;font-size:9px}
       }
     `;
     if (typeof util.injectCSS === 'function') util.injectCSS('project-photos-pinned', css);
@@ -1570,223 +1515,73 @@
     if (!root) return;
     state.panelRoot = root;
     const photos = projectPhotosList();
-    if (Portal.PhotoFeed?.mountProjectGallery) {
-      const project = callHost('getProject') || state.model?.state?.activeBaseProject || window.activeBaseProject || {};
-      // Drawn again for the same project (photos added, changed or removed): the gallery stays where it was scrolled.
-      const scrollTop = state.galleryProjectId === activeProjectId(project) ? root.querySelector('.pf-scroll')?.scrollTop || 0 : 0;
-      state.galleryProjectId = activeProjectId(project);
-      root.innerHTML = `
-        <div id="rPhotoFeedMount" style="height:100%;min-height:0"></div>
-        <input type="file" id="rPhotoInput" accept="${PHOTO_ACCEPT}" multiple style="display:none">
-      `;
-      const input = root.querySelector('#rPhotoInput');
-      input?.addEventListener('change', async () => {
-        await addPhotoFiles(input.files);
-        input.value = '';
-      });
-      injectPinnedCss();
-      bindPinnedControls(root);
-      closePinnedMenu();
-      const viewerActions = state.viewerActionList = portalViewerActions();
-      if (topPins.projectId !== state.galleryProjectId) { topPins.projectId = state.galleryProjectId; topPins.changed.clear(); }
-      state.gallery = Portal.PhotoFeed.mountProjectGallery(root.querySelector('#rPhotoFeedMount'), {
-        project,
-        photos,
-        title: '',
-        uploadLabel: 'Upload',
-        mobileGrid: 'dense',
-        enableProjectLinks: false,
-        projectLinkEnabled: false,
+    const project = callHost('getProject') || state.model?.state?.activeBaseProject || window.activeBaseProject || {};
+    const projectId = activeProjectId(project), spot = root.querySelector('#rPhotoFeedMount');
+    // Photos added, changed or removed: the gallery draws what differs and stays where it was scrolled, searched and selected.
+    if (state.gallery && spot && window.FirstMatePhotoGallery?.of(spot) === state.gallery && state.galleryProjectId === projectId) {
+      state.gallery.set(photos, { project });
+      mountProjectCamera(root);
+      return;
+    }
+    if (!window.FirstMatePhotoGallery) {
+      state.galleryLoading ||= Promise.resolve(window.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/view-kinds/view-kinds.js', '/libraries/view-kinds/photos.js', '/libraries/view-kinds/photo-gallery.js']))
+        .then(() => { state.galleryLoading = null; if (window.FirstMatePhotoGallery && state.active) renderPhotoGallery(); }, () => { state.galleryLoading = null; });
+      return;
+    }
+    state.galleryProjectId = projectId;
+    root.innerHTML = `
+      <div id="rPhotoFeedMount" style="height:100%;min-height:0"></div>
+      <input type="file" id="rPhotoInput" accept="${PHOTO_ACCEPT}" multiple style="display:none">
+    `;
+    const input = root.querySelector('#rPhotoInput');
+    input.addEventListener('change', async () => {
+      await addPhotoFiles(input.files);
+      input.value = '';
+    });
+    injectPinnedCss();
+    bindPinnedControls(root);
+    closePinnedMenu();
+    if (topPins.projectId !== projectId) { topPins.projectId = projectId; topPins.changed.clear(); }
+    state.gallery = window.FirstMatePhotoGallery.mount(root.querySelector('#rPhotoFeedMount'), {
+      orgId: firstMeasurePhotoOptions().orgId,
+      scope: { project_id: projectId },
+      project,
+      photos,
+      upload: () => input.click(),
+      addFiles: (files) => addPhotoFiles(files),
+      actions: portalSelectionActions,
+      top: pinnedRowHtml,
+      pinned: topPinnedAt,
+      badge: (photo) => pinEligible(photo) ? pinnedChipHtml(projectPhotoId(photo)) : '',
+      openId: window.pendingRoutePhotoId,
+      viewer: () => ({
         boundsTarget: root,
-        routeScope: 'project',
-        initialPhotoId: window.pendingRoutePhotoId,
-        selectionActions: portalSelectionActions(),
-        pinnedTiles: pinnedGalleryTiles,
-        pinnedAt: (item) => topPinnedAt(item?.photo),
-        renderTileBadge: renderPinnedTileBadge,
-        viewerActions,
-        viewerIndicators: portalViewerIndicators(),
-        onProjectPhotosChanged: (photos) => {
-          setProjectPhotosList(photos);
-          const project = activeProject();
-          if(project) project.photos = photos;
-          // A pinned photo that was trashed or removed: the server decides what its field keeps, so read it again.
-          const available = new Set(photos.filter((photo) => !isTrashedPhoto(photo)).map((photo) => projectPhotoId(photo)));
-          if (pinnedFields().some((field) => pinnedIds(field).some((id) => !available.has(id)))) refreshPinnedValues();
-          refreshPinnedSurfaces();
-        },
-        onTagsChange: ({ photo, tags }) => saveProjectPhotoTags(projectPhotoId(photo), tags),
-        onViewerOpen: (viewer) => {
+        actions: state.viewerActionList = portalViewerActions(),
+        indicators: portalViewerIndicators(),
+        onOpen: (viewer) => {
           setActiveViewer(viewer);
           setProjectPhotoFocus(true, viewer);
           ensurePortalSharingLoaded(viewer);
         },
-        onViewerClose: () => {
+        onClose: () => {
           setActiveViewer(null);
           window.pendingRoutePhotoId = '';
           setProjectPhotoFocus(false);
-        },
-        onUpload: () => input?.click()
-      });
-      if (scrollTop) { const scroller = root.querySelector('.pf-scroll'); if (scroller) scroller.scrollTop = scrollTop; }
-      mountProjectCamera(root);
-      return;
-    }
-
-    if (!photos.length) {
-      root.innerHTML = `
-        <div class="r-photo-empty" id="rPhotoDropZone">
-          <strong>${(globalThis.PlatformLanguage?.htmlText("photos","m_72c4eca00405ce","No media uploaded yet") ?? "No media uploaded yet")}</strong>
-          <div>${(globalThis.PlatformLanguage?.htmlText("photos","m_a5e1cd4c41f31c","This project does not have any photos or videos yet.") ?? "This project does not have any photos or videos yet.")}</div>
-          <div class="r-photo-empty-tile" id="rPhotoUploadEmpty">
-            <div class="r-photo-empty-plus">+</div>
-          </div>
-        </div>
-        <input type="file" id="rPhotoInput" accept="${String(PHOTO_ACCEPT)}" multiple style="display:none">
-      `;
-      bindPhotoUploadUI();
-      return;
-    }
-
-    window.activePhotoIndex = Math.max(0, Math.min(Number(window.activePhotoIndex || 0), photos.length - 1));
-    const active = photos[window.activePhotoIndex];
-
-    if (!window.photoViewerOpen) {
-      root.innerHTML = `
-        <div class="r-photo-gallery is-grid">
-          <div class="r-photo-gallery-head">
-            <strong>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("photos","m_7aeb1a825e7d39",`${v0} media item${v1}`,{v0,v1}) ?? `${v0} media item${v1}`)(photos.length,photos.length === 1 ? '' : 's')}</strong>
-            <button type="button" class="r-photo-upload" id="rPhotoUploadBtn"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("photos","m_9ca9dace4f122f"," Upload") ?? " Upload")}</button>
-          </div>
-          <div class="r-photo-grid-only" id="rPhotoGridOnly">
-            ${String(photos.map((photo, index) => `
-              <button type="button" class="r-photo-thumb" data-photo-index="${index}">
-                ${projectMediaThumbHtml(photo)}
-              </button>
-            `).join(''))}
-          </div>
-        </div>
-        <input type="file" id="rPhotoInput" accept="${String(PHOTO_ACCEPT)}" multiple style="display:none">
-      `;
-      root.querySelectorAll('.r-photo-thumb').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          window.activePhotoIndex = Number(btn.dataset.photoIndex || 0);
-          if (window.FirstMateMarkup?.openPhotoViewer) {
-            const viewer = window.FirstMateMarkup.openPhotoViewer({
-              photos,
-              index: window.activePhotoIndex,
-              project: window.activeBaseProject || {},
-              boundsTarget: root,
-              projectLinkEnabled: false,
-              actions: (state.fallbackViewerActionList = portalViewerActions()),
-              indicators: portalViewerIndicators(),
-              onClose: () => {
-                setActiveViewer(null);
-                setProjectPhotoFocus(false);
-              }
-            });
-            setActiveViewer(viewer);
-            setProjectPhotoFocus(true, viewer);
-            ensurePortalSharingLoaded(viewer);
-          } else {
-            window.photoViewerOpen = true;
-            renderPhotoGallery();
-          }
-        });
-      });
-      bindPhotoUploadUI();
-      return;
-    }
-
-    root.innerHTML = `
-      <div class="r-photo-gallery viewer">
-        <div class="r-photo-viewer-head">
-          <button type="button" class="r-photo-upload" id="rPhotoBack"><i class="fas fa-arrow-left"></i>${(globalThis.PlatformLanguage?.htmlText("photos","m_1dcaeaad30c689"," All Photos") ?? " All Photos")}</button>
-          <div class="r-photo-viewer-title">${String(escapeHtml(active.label))}</div>
-          <div style="width:96px"></div>
-        </div>
-        <div class="r-photo-stage">
-          <button type="button" class="r-photo-nav prev" id="rPhotoPrev" aria-label="${(globalThis.PlatformLanguage?.htmlText("photos","m_ff93a3105bd290","Previous photo") ?? "Previous photo")}"><i class="fas fa-chevron-left"></i></button>
-          ${String(projectMediaViewerHtml(active))}
-          <button type="button" class="r-photo-nav next" id="rPhotoNext" aria-label="${(globalThis.PlatformLanguage?.htmlText("photos","m_289ae0bcddeebf","Next photo") ?? "Next photo")}"><i class="fas fa-chevron-right"></i></button>
-          <div class="r-photo-count">${String(window.activePhotoIndex + 1)} / ${String(photos.length)}</div>
-        </div>
-        <div class="r-photo-strip" id="rPhotoStrip">
-          ${String(photos.map((photo, index) => `
-            <button type="button" class="r-photo-thumb${index === window.activePhotoIndex ? ' active' : ''}" data-photo-index="${index}">
-              ${projectMediaThumbHtml(photo)}
-            </button>
-          `).join(''))}
-        </div>
-      </div>
-      <input type="file" id="rPhotoInput" accept="${String(PHOTO_ACCEPT)}" multiple style="display:none">
-    `;
-
-    root.querySelector('#rPhotoPrev')?.addEventListener('click', () => showRelativePhoto(-1));
-    root.querySelector('#rPhotoNext')?.addEventListener('click', () => showRelativePhoto(1));
-    root.querySelector('#rPhotoBack')?.addEventListener('click', () => {
-      window.photoViewerOpen = false;
-      renderPhotoGallery();
+        }
+      }),
+      onList: (next) => {
+        setProjectPhotosList(next);
+        const project = activeProject();
+        if (project) project.photos = next;
+        // A pinned photo that was trashed or removed: the server decides what its field keeps, so read it again.
+        const available = new Set(next.filter((photo) => !isTrashedPhoto(photo)).map((photo) => projectPhotoId(photo)));
+        if (pinnedFields().some((field) => pinnedIds(field).some((id) => !available.has(id)))) refreshPinnedValues();
+        refreshPinnedSurfaces();
+      },
+      saveTags: (photo, tags) => saveProjectPhotoTags(projectPhotoId(photo), tags),
+      onTags: (photo, tags) => keepProjectPhotoTags(projectPhotoId(photo), tags)
     });
-    root.querySelectorAll('.r-photo-thumb').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        window.activePhotoIndex = Number(btn.dataset.photoIndex || 0);
-        window.photoViewerOpen = true;
-        renderPhotoGallery();
-      });
-    });
-    bindPhotoUploadUI();
-  }
-
-  function bindPhotoUploadUI(){
-    const root = resolveGalleryRoot();
-    const input = root?.querySelector('#rPhotoInput') || $('#rPhotoInput');
-    const emptyBtn = root?.querySelector('#rPhotoUploadEmpty') || $('#rPhotoUploadEmpty');
-    const uploadBtn = root?.querySelector('#rPhotoUploadBtn') || $('#rPhotoUploadBtn');
-    const dropTargets = [
-      root?.querySelector('#rPhotoDropZone') || $('#rPhotoDropZone'),
-      root?.querySelector('.r-photo-stage'),
-      root?.querySelector('#rPhotoStrip')
-    ].filter(Boolean);
-
-    if (emptyBtn) emptyBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      input?.click();
-    });
-    if (uploadBtn) uploadBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      input?.click();
-    });
-    if (input) {
-      input.addEventListener('change', async () => {
-        await addPhotoFiles(input.files);
-        input.value = '';
-      });
-    }
-
-    dropTargets.forEach((target) => {
-      ['dragenter', 'dragover'].forEach((eventName) => {
-        target.addEventListener(eventName, (e) => {
-          e.preventDefault();
-          target.classList.add('dragover');
-        });
-      });
-      ['dragleave', 'drop'].forEach((eventName) => {
-        target.addEventListener(eventName, async (e) => {
-          e.preventDefault();
-          if (eventName === 'drop') await addPhotoFiles(e.dataTransfer?.files);
-          target.classList.remove('dragover');
-        });
-      });
-      if (target.id === 'rPhotoDropZone') {
-        target.addEventListener('click', (e) => {
-          e.preventDefault();
-          input?.click();
-        });
-      }
-    });
+    mountProjectCamera(root);
   }
 
   // GP-218: the storage plan picker of Settings › Billing › Storage, drawn by the portal that holds this window.
@@ -2034,26 +1829,6 @@
     return photos;
   }
 
-  function showRelativePhoto(delta){
-    const photos = projectPhotosList();
-    if (!photos.length) return;
-    window.photoViewerOpen = true;
-    window.activePhotoIndex = (Number(window.activePhotoIndex || 0) + delta + photos.length) % photos.length;
-    renderPhotoGallery();
-  }
-
-  function handleGalleryKeydown(e){
-    if (window.activePreviewTab !== 'photos' || !projectPhotosList().length) return;
-    if (e.target?.closest?.('.fm-photo-markup-text,[contenteditable="true"],textarea,input,select,.fm-photo-modal')) return;
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      showRelativePhoto(1);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      showRelativePhoto(-1);
-    }
-  }
-
   function reset(){
     state.active = false;
     state.mediaHydrationToken += 1;
@@ -2110,14 +1885,11 @@
     projectMediaViewerHtml,
     setProjectPhotoFocus,
     renderPhotoGallery,
-    bindPhotoUploadUI,
     openStorageCheckoutModal,
     showStorageLimitModal,
     ensurePhotoStorageCapacity,
     addPhotoFiles,
-    loadOwnedProjectMedia,
-    showRelativePhoto,
-    handleGalleryKeydown
+    loadOwnedProjectMedia
   };
 
   function invoke(name, args = []){

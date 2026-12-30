@@ -20,6 +20,9 @@
 .fmvk-photos .fmvk-scroll{touch-action:pan-y;overflow-anchor:none;outline:none;padding-top:0}
 .fmvk-photos.is-dragging{user-select:none}
 .fmvk-photos>.fmc-bar{color:#fff;font-weight:700}
+.fmc-host>.fmc-bar{transition:transform .24s ${EASE},opacity .18s,filter .15s}
+.fmc-host.vkp-hides-camera>.fmc-bar{transform:translateY(calc(100% + 20px));opacity:0;pointer-events:none}
+.fmc-host:not(.fmc-host-desktop) .fmvk-photos .fmvk-scroll,.fmvk-photos.fmc-host:not(.fmc-host-desktop) .fmvk-scroll{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .vkp-days{position:relative}
 .vkp-day{position:absolute}
 .vkp-day>.fmvk-day{display:flex;align-items:center;gap:8px;height:${HEAD}px;margin:0 -4px;padding:0 4px;white-space:nowrap;overflow:hidden}
@@ -89,7 +92,7 @@
 .vkp-chip[aria-pressed=true] i{color:inherit}
 .vkp-fresh{position:absolute;left:50%;top:10px;z-index:4;display:flex;align-items:center;gap:7px;height:32px;padding:0 13px;border:0;border-radius:999px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(16,24,40,.22);cursor:pointer;transform:translate(-50%,0);transition:transform .24s ${EASE},opacity .18s}
 .vkp-fresh.off{transform:translate(-50%,-52px);opacity:0;pointer-events:none}
-.vkp-bar{position:absolute;left:50%;bottom:calc(14px + var(--vkp-under,0px));z-index:5;display:flex;align-items:center;gap:4px;max-width:calc(100% - 20px);height:50px;padding:0 7px;box-sizing:border-box;border:1px solid var(--vk-line);border-radius:14px;background:var(--fm-elevated,#fff);color:var(--vk-text);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));transform:translate(-50%,0);transition:transform .24s ${EASE},opacity .18s}
+.vkp-bar{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;align-items:center;gap:4px;max-width:calc(100% - 20px);height:50px;padding:0 7px;box-sizing:border-box;border:1px solid var(--vk-line);border-radius:14px;background:var(--fm-elevated,#fff);color:var(--vk-text);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));transform:translate(-50%,0);transition:transform .24s ${EASE},opacity .18s}
 .vkp-bar.off{transform:translate(-50%,calc(100% + 24px));opacity:0;pointer-events:none}
 .vkp-bar app-slot{min-width:0;gap:2px}
 .vkp-count{display:flex;align-items:center;gap:4px;padding-right:8px;font-size:14px;font-weight:700;white-space:nowrap}
@@ -108,14 +111,44 @@
 @media (prefers-reduced-motion:reduce){.vkp-bar,.vkp-fresh,.vkp-photo.leaving,.vkp-over{transition:none!important;animation:none!important}}
 `;
   /** The picture's address at the size it is drawn: the signed one its page brought, else the file route (media-direct.md). */
-  function pictureUrl(orgId, item, px){
+  function pictureUrl(orgId, item, px, plain){
     if (item.local || !item.media_id) return item.local || text(item.src);
     const need = px * Math.min(2, window.devicePixelRatio || 1);
+    // Drawn on: the picture with what is on it.
+    if (item.marked_up && item.kind !== 'video' && !plain) return window.PlatformAPI.media.markupThumbnailUrl(orgId, item.media_id, need <= 340 ? 320 : 640, item.revision);
     return window.PlatformAPI.media.imageUrl(orgId, item.media_id, need <= 340 ? 'thumb_320' : need <= 1000 ? 'thumb_640' : 'display');
   }
   const nameOf = (item) => text(item.title) || text(item.project_title) || (item.kind === 'video' ? L('photos_video', 'Video') : L('photo', 'Photo'));
   const long = (ms) => { const s = Math.round(Number(ms) / 1000); return s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; };
   const actions = () => V.library('photo-actions');
+
+  /**
+   * The rows of a box that shows no more than fits (a dashboard tile, `host.fill`; GP-800): whole pictures in full rows that
+   * together are exactly `width` by `height`, so none is cut off. Rows near the asked height are tried and the set that
+   * needs the least stretching wins; what is left is cropped off the pictures' edges. Without a height (a chat message) it
+   * is as tall as its rows, three at most. Pure.
+   */
+  function fillRows(items, width, height, target){
+    if (!items.length || width < 1) return [];
+    const full = (row) => { const room = width - GAP * (row.items.length - 1), used = row.items.reduce((sum, cell) => sum + cell.width, 0); let left = room;
+      return { height: row.height * room / used, items: row.items.map((cell, i) => { const w = i === row.items.length - 1 ? left : Math.round(cell.width * room / used); left -= w; return { item: cell.item, width: w }; }) }; };
+    if (!height) {
+      const rows = V.justify(items, width, Math.min(target, width * .6), GAP), short = rows.length > 1 && rows.length <= 3 && rows.at(-1).height * 1.6 > full(rows.at(-1)).height;
+      return rows.length > 3 ? rows.slice(0, 3) : short ? [...rows.slice(0, -1), { ...full(rows.at(-1)), height: Math.round(full(rows.at(-1)).height) }] : rows;
+    }
+    let best = null;
+    for (let at = .5; at <= 2.01; at += .05) {
+      const rows = V.justify(items, width, Math.min(height, target * at), GAP).map(full);
+      let used = 0;
+      for (let n = 1; n <= rows.length; n++) {
+        used += rows[n - 1].height; const stretch = (height - GAP * (n - 1)) / used; if (stretch <= 0) break;
+        const cost = Math.abs(Math.log(stretch)) + .3 * Math.abs(Math.log(at));
+        if (!best || cost < best.cost) best = { cost, stretch, rows: rows.slice(0, n) };
+      }
+    }
+    let left = height - GAP * (best.rows.length - 1);
+    return best.rows.map((row, i) => { const h = i === best.rows.length - 1 ? left : Math.round(row.height * best.stretch); left -= h; return { ...row, height: Math.max(1, h) }; });
+  }
 
   // ---- The bar of what can be done with the selected photos: the slot photos.gallery.dock ----------------------------
   const bars = new Map(); let barSeq = 0;
@@ -159,7 +192,7 @@
     function cellsOf(items){
       if (shape === 'line') return { cells: items.map((item, i) => ({ item, x: 0, y: i * (LINE + 2), w: width, h: LINE })), height: items.length * (LINE + 2) };
       if (shape === 'card') {
-        const gap = 12, columns = Math.max(1, Math.floor((width + gap) / (V.TILE_WIDTH[size] * (width < 560 ? .85 : 1) + gap))), w = (width - gap * (columns - 1)) / columns, h = Math.round(w * .92) + 58;
+        const gap = 12, columns = Math.max(1, Math.floor((width + gap) / (V.TILE_WIDTH[size] * (width < 560 ? .85 : 1) + gap))), w = (width - gap * (columns - 1)) / columns, h = G.ratio ? Math.round(w * G.ratio) : Math.round(w * .92) + 58;
         return { cells: items.map((item, i) => ({ item, x: Math.round((i % columns) * (w + gap)), y: Math.floor(i / columns) * (h + gap), w: Math.floor(w), h })), height: Math.ceil(items.length / columns) * (h + gap) };
       }
       const cells = []; let y = 0;
@@ -168,6 +201,11 @@
       return { cells, height: y };
     }
     function plan(){
+      if (host.fill) {
+        let y = 0; order = []; place = new Map(); const cells = [], group = { key: 'fill', label: '', head: 0, left: 0, wide: width, top: 0, items: [], cells, last: true };
+        for (const row of fillRows(rows(), width, host.fill === 'content' ? 0 : tall, V.ROW_HEIGHT[size])) { let x = 0; for (const { item, width: w } of row.items) { const cell = { item, x, y, w, h: row.height, top: y, left: x }; cells.push(cell); place.set(item.id, cell); order.push(item); x += w + GAP; } y += row.height + GAP; }
+        total = group.height = Math.max(0, y - GAP); groups = cells.length ? [group] : []; return;
+      }
       const all = rows(), stamps = G.pinned ? new Map(all.map((item) => [item.id, G.pinned(item)]).filter(([, at]) => at)) : new Map();
       const pinned = all.filter((item) => stamps.has(item.id)).sort((a, b) => stamps.get(b.id).localeCompare(stamps.get(a.id))), rest = pinned.length ? all.filter((item) => !stamps.has(item.id)) : all;
       const list = [...(pinned.length ? [{ key: 'pinned', items: pinned, label: L('photos_pinned', 'Pinned'), icon: 'fa-thumbtack' }] : []), ...(G.days?.() === false ? (rest.length ? [{ key: 'all', items: rest, label: '' }] : []) : V.byDay(rest).map((day) => ({ key: day.key || 'none', items: day.items, label: V.dayLabel(day.key), day: true })))];
@@ -193,34 +231,37 @@
         shelf.used = (shelf.length ? shelf.used + BESIDE : 0) + wide; shelf.push(Object.assign(group, { ratio }));
       }
       close(false); total = y;
-      if (host.fill) for (const group of groups) group.cells = group.cells.filter((cell) => topped + cell.top + cell.h <= tall + 1);
     }
 
     // ---- Tiles ----------------------------------------------------------------------------------------------------
     const words = (item) => [text(item.person_name), V.clock(item.at)].filter(Boolean).join(' · ');
     function inner(item){
+      if (shape === 'line' && G.line) return G.line(item);
+      if (shape === 'card' && G.card) return G.card(item);
       if (shape === 'line') return `<span class="vkp-thumb">${G.thumb?.(item) || '<img alt="" decoding="async" draggable="false">'}</span><b>${esc((!scoped() && text(item.project_title)) || nameOf(item))}</b><span class="vkp-who">${esc(item.person_name || '')}</span><span>${esc(G.days?.() === false ? new Date(item.at).toLocaleDateString(globalThis.PlatformLanguage?.locale?.() || undefined, { month: 'short', day: 'numeric' }) : V.clock(item.at))}</span>`;
       if (shape === 'card') return `<span class="vkp-face">${G.thumb?.(item) || '<img alt="" decoding="async" draggable="false">'}</span><span class="vkp-foot">${G.meta?.(item) || `<b>${esc(nameOf(item))}</b><span>${esc(words(item))}</span>`}</span>`;
       return G.thumb?.(item) || '<img alt="" decoding="async" draggable="false">';
     }
+    /** The photo keeps its tile, and its picture, when it gets its own id. */
+    function rename(was, is){ const tile = tiles.get(was); if (!tile || tiles.has(is)) return; tiles.delete(was); tile.node.dataset.photo = tile.node.dataset.key = is; tiles.set(is, tile); if (picked.has(was)) { picked.set(is, picked.get(was)); picked.delete(was); } }
     const waiting = (item) => !!item.media_id && window.PlatformOffline?.isPending?.(item.media_id) === true;
     /** All that a tile shows of its photo: drawn again only when this differs. */
-    const faceOf = (item) => JSON.stringify([shape, item.title, item.project_title, item.person_name, item.at, item.kind, item.duration_ms, !!item.sending, item.local || '', G.face?.(item) || '']);
+    const faceOf = (item) => JSON.stringify([shape, item.title, item.project_title, item.person_name, item.at, item.kind, item.duration_ms, item.local || '', waiting(item), G.face?.(item) || '']);
     function dress(tile, item){
-      const face = faceOf(item); if (tile.face === face) return; tile.face = face;
-      const node = tile.node;
+      const node = tile.node, face = faceOf(item); node.classList.toggle('is-sending', !!item.sending);
+      if (tile.face === face) return; tile.face = face;
       node.className = `vkp-photo${shape === 'tile' ? '' : ` is-${shape}`}${item.sending ? ' is-sending' : ''}${picked.has(item.id) ? ' is-picked' : ''}${G.className ? ` ${G.className(item)}` : ''}`;
       node.dataset.kind = item.kind || 'photo';
       const badge = G.badge?.(item) || '';
       node.innerHTML = `<button type="button" class="vkp-open" aria-label="${esc([nameOf(item), words(item)].filter(Boolean).join(', '))}">${inner(item)}</button>${G.select === false ? '' : '<span class="vkp-tick" aria-hidden="true"></span>'}${item.kind === 'video' ? `<span class="vkp-video"><i class="fas fa-play" aria-hidden="true"></i>${long(item.duration_ms) ? `<span>${long(item.duration_ms)}</span>` : ''}</span>` : ''}${badge ? `<span class="vkp-badge">${badge}</span>` : ''}`;
-      tile.img = G.thumb?.(item) ? null : node.querySelector('img'); tile.src = '';
+      tile.img = G.thumb?.(item) || shape === 'line' && G.line || shape === 'card' && G.card ? null : node.querySelector('img'); tile.src = '';
       if (!tile.img) node.classList.add('is-on');
       if (waiting(item)) { const mark = window.PlatformOfflineUI?.waitingBadge?.({ record: item.media_id }); if (mark) { const spot = el('<span class="vkp-wait"></span>'); spot.append(mark); node.append(spot); } }
       G.drawn?.(node, item);
     }
     function picture(tile, item, cell){
       if (!tile.img) return;
-      const src = pictureUrl(host.orgId, item, shape === 'line' ? 64 : Math.max(cell.w, cell.h));
+      const px = shape === 'line' ? 64 : Math.max(cell.w, cell.h), src = pictureUrl(host.orgId, item, px, tile.plain);
       if (!src || src === tile.src) return;
       // A bigger tile asks for a bigger picture; a smaller one keeps the one it has.
       if (tile.src && tile.px >= Math.max(cell.w, cell.h) && !item.local) return;
@@ -228,6 +269,7 @@
       const img = tile.img, node = tile.node;
       img.onload = () => node.classList.add('is-on');
       img.onerror = () => {
+        if (item.marked_up && !tile.plain) { tile.plain = true; tile.src = ''; picture(tile, item, tile.cell); return; }
         node.classList.add('is-off');
         // A video whose first frame nobody has kept yet: taken here once, and sent for everyone.
         if (item.kind === 'video' && !tile.asked) { tile.asked = true; void window.Portal?.PhotoFeed?.saveVideoPoster?.(item.media_id, window.PlatformAPI.media.fileUrl(host.orgId, item.media_id, 'original')).then((poster) => { if (poster && tile.img === img) { node.classList.remove('is-off'); img.src = poster; } }); }
@@ -280,15 +322,16 @@
     function redraw(){ plan(); frameDays(); fill(true); furniture(); }
 
     /** Keeps one photo where it is on the screen while `change` moves everything: the one at `spot` (from the top of the window). */
-    function hold(change, spot = 0, middle = false){
-      const line = scroll.scrollTop - topped + spot; let kept = null, best = Infinity;
-      for (const item of order) { const cell = place.get(item.id), off = middle ? Math.abs(cell.top + cell.h / 2 - line) : cell.top + cell.h > line ? cell.top : Infinity; if (off < best) { best = off; kept = { id: item.id, off: middle ? cell.top + cell.h / 2 - line : cell.top - line, i: order.indexOf(item) }; } if (!middle && kept) break; }
+    function hold(change, spot = 0, middle = false, kept = null){
+      const line = scroll.scrollTop - topped + spot; let best = Infinity;
+      if (!kept) for (const item of order) { const cell = place.get(item.id), off = middle ? Math.abs(cell.top + cell.h / 2 - line) : cell.top + cell.h > line ? cell.top : Infinity; if (off < best) { best = off; kept = { id: item.id, off: middle ? cell.top + cell.h / 2 - line : cell.top - line, i: order.indexOf(item) }; } if (!middle && kept) break; }
       const was = order;
       change();
-      if (!kept) return;
+      if (!kept) return null;
       // Its neighbour when it is the one that went.
       let cell = place.get(kept.id); for (let i = kept.i; !cell && i < was.length; i++) cell = place.get(was[i].id);
       if (cell) scroll.scrollTop = Math.max(0, (middle ? cell.top + cell.h / 2 : cell.top) - kept.off - spot + topped);
+      return kept;
     }
     /** Runs `change`, then lets the tiles that stay slide from where they were and the new ones fade in. */
     function glide(change, ms = 280){
@@ -306,10 +349,13 @@
         tile.motion = tile.node.animate([{ transform: `translate(${dx}px,${dy}px) scale(${sx},${sy})` }, { transform: 'none' }], { duration: ms, easing: EASE });
       }
     }
+    let eye = null;
     /** `from`: how far down the window the person is looking (a pinch's middle), else its middle. */
     function resizeTo(next, from){
       if (next === size || shape === 'line') { size = next; return; }
-      glide(() => { hold(() => { size = next; plan(); frameDays(); }, from ?? tall / 2, true); fill(true); });
+      // One photo stays put through a whole slide or pinch, not a new one at each step.
+      const spot = from ?? tall / 2, same = eye && eye.spot === spot && performance.now() - eye.at < 1500 && Math.abs(scroll.scrollTop - eye.top) < 2 && place.has(eye.kept.id) ? eye.kept : null;
+      glide(() => { const kept = hold(() => { size = next; plan(); frameDays(); }, spot, true, same); fill(true); eye = kept && { kept, spot, at: performance.now(), top: scroll.scrollTop }; });
     }
 
     // ---- Around the photos ------------------------------------------------------------------------------------------
@@ -377,39 +423,43 @@
       for (let i = mine.length; i--;) if (pager.items.some((item) => item.id === mine[i].id)) { const now = pager.items.find((item) => item.id === mine[i].id); now.local = mine[i].local; mine.splice(i, 1); }
       settle(() => {}, done.added.filter((item) => !before.has(item.id)).length);
     }
+    const leaving = new Set();
     /** Photos that went: they shrink away and the rest close up. Returns what puts them back. */
     async function gone(ids){
-      const going = ids.filter((id) => place.has(id)); if (!going.length) return () => {};
+      const going = ids.filter((id) => place.has(id) && !leaving.has(id)); if (!going.length) return () => {};
       const before = pager.items, held = mine.slice();
-      for (const id of going) { picked.delete(id); tiles.get(id)?.node.classList.add('leaving'); }
+      for (const id of going) { leaving.add(id); picked.delete(id); tiles.get(id)?.node.classList.add('leaving'); }
       marks();
       if (!V.reduced()) await new Promise((done) => setTimeout(done, 170));
+      going.forEach((id) => leaving.delete(id));
       if (dead) return () => {};
       pager.drop(going); for (let i = mine.length; i--;) if (going.includes(mine[i].id)) mine.splice(i, 1);
       glide(() => hold(() => { plan(); frameDays(); fill(true); })); furniture();
       if (!pager.done) near.again();
       return () => { if (dead) return; pager.items = before; mine.splice(0, mine.length, ...held); for (const id of going) tiles.get(id)?.node.classList.remove('leaving'); glide(redraw); };
     }
+    function change(id, what){ const row = rows().find((item) => item.id === id); if (!row) return; const next = { ...row, ...what }; pager.items = pager.items.map((item) => item.id === id ? next : item); const i = mine.findIndex((item) => item.id === id); if (i >= 0) mine[i] = next; if (picked.has(id)) picked.set(id, next); }
     /** What another place did to photos shown here, and what was done here. */
     function told(detail){
       const ids = arr(detail?.ids).map(text).filter((id) => place.has(id)); if (!ids.length) return;
-      const set = (id, change) => { const row = rows().find((item) => item.id === id); if (row) { const next = { ...row, ...change }; pager.items = pager.items.map((item) => item.id === id ? next : item); const i = mine.findIndex((item) => item.id === id); if (i >= 0) mine[i] = next; if (picked.has(id)) picked.set(id, next); } };
       if (['trash', 'hard_delete'].includes(detail.action) && !G.trash) void gone(ids);
-      else if (detail.action === 'move') { const to = text(detail.project_id || detail.project?.id); if ((host.scope?.project_id && to !== host.scope.project_id) || alone()) void gone(ids); else { ids.forEach((id) => set(id, { project_id: to, project_title: text(detail.project?.title) || (nearby?.id === to ? nearby.title : text(rows().find((item) => item.project_id === to)?.project_title)) , on_project: true })); redraw(); } }
-      else if (detail.action === 'tags') ids.forEach((id) => set(id, { tags: arr(detail.tags) }));
-      else if (detail.action === 'rename') { ids.forEach((id) => set(id, { title: text(detail.title) })); redraw(); }
+      else if (detail.action === 'move') { const to = text(detail.project_id || detail.project?.id); if ((host.scope?.project_id && to !== host.scope.project_id) || alone()) void gone(ids); else { ids.forEach((id) => change(id, { project_id: to, project_title: text(detail.project?.title) || (nearby?.id === to ? nearby.title : text(rows().find((item) => item.project_id === to)?.project_title)) , on_project: true })); redraw(); } }
+      else if (detail.action === 'tags') ids.forEach((id) => change(id, { tags: arr(detail.tags) }));
+      else if (detail.action === 'rename') { ids.forEach((id) => change(id, { title: text(detail.title) })); redraw(); }
     }
     const heard = (event) => told(event.detail);
+    const drawn = (event) => { const { mediaId, hasMarkup, revision, updatedAt } = event.detail || {}, row = rows().find((item) => item.media_id === text(mediaId)); if (!row) return; const tile = tiles.get(row.id); if (tile) { tile.plain = false; tile.src = ''; } change(row.id, { marked_up: hasMarkup !== false, revision: text(revision || updatedAt || Date.now()) }); redraw(); };
+    window.addEventListener('fm:media-markup-saved', drawn);
     window.addEventListener('fm:photos:changed', heard);
 
     // ---- One photo ----------------------------------------------------------------------------------------------------
-    const viewing = (id) => ({ orgId: host.orgId, id, items: order, more: async () => pager.done ? [] : further(), scope: host.scope, changed: (detail) => { if (['rename', 'move'].includes(detail.action)) told(detail); G.told?.(detail); },
+    const viewing = (id) => ({ orgId: host.orgId, id, items: order, more: async () => pager.done ? [] : further(), scope: host.scope, changed: (detail) => { told(detail); if (detail.action === 'tags') detail.ids.forEach((one) => G.tagged?.(one, detail.tags)); G.told?.(detail); }, saveTags: G.saveTags, trash: G.onList ? { project: G.project?.([place.get(id)?.item].filter(Boolean)), onList: G.onList } : undefined,
       tile: (one) => { const cell = place.get(one); if (cell && (cell.top + topped < scroll.scrollTop || cell.top + cell.h + topped > scroll.scrollTop + tall)) { scroll.scrollTop = Math.max(0, cell.top + topped + cell.h / 2 - tall / 2); fill(true); } return tiles.get(one)?.node.querySelector('.vkp-open'); },
       openProject: host.open?.project ? (project) => host.open.project(project.id, 'photos') : undefined, ...(G.viewer?.() || {}) });
     function openPhoto(id){
-      const item = place.get(id)?.item; if (!item || item.sending) return;
+      const item = place.get(id)?.item; if (!item || item.sending && !host.gallery) return;
       if (G.open) return G.open(item, order, tiles.get(id)?.node);
-      if (host.open?.photo) return host.open.photo(id, order, () => further());
+      if (host.open?.photo) return host.open.photo(id, rows(), async () => pager.done ? [] : further());
       return window.FirstMatePhotoViewer.open(viewing(id));
     }
     /** The photo in the address: on a page opened on it, and when Forward comes back to it. */
@@ -466,6 +516,7 @@
     let toolset = null; const withActions = () => { if (toolset) return toolset; void actions().then((A) => { toolset = A; drawBar(); }, () => {}); return null; };
     function drawBar(){
       const items = [...picked.values()], open = items.length > 0;
+      root.closest('.fmc-host')?.classList.toggle('vkp-hides-camera', open);
       if (!open) { if (bar && !bar.node.classList.contains('off')) { bar.node.classList.add('off'); bar.node.inert = true; root.dispatchEvent(new CustomEvent('photos:selecting', { bubbles: true, detail: { count: 0 } })); } return; }
       const A = withActions(), list = choices(items, A), S = slots(); registerParts();
       const label = items.length === 1 ? L('photos_selected_one', '1 selected') : L('photos_selected', '{count} selected', { count: items.length });
@@ -502,7 +553,7 @@
     function enter(id){
       if (over?.id === id) return; leave();
       const tile = tiles.get(id), cell = tile?.cell; if (!tile || shape !== 'tile' || tile.item.sending || G.over === false) return;
-      const item = tile.item, project = scoped() ? '' : text(item.project_title) || L('photos_no_project', 'On no project');
+      const item = tile.item, project = scoped() || host.gallery && !item.project_title ? '' : text(item.project_title) || L('photos_no_project', 'On no project');
       const node = el(`<div class="vkp-over">${cell.w >= 110 && cell.h >= 84 ? `<span class="vkp-info">${project ? `<b>${esc(project)}</b>` : ''}<span>${esc(words(item))}</span></span>` : ''}<button type="button" class="vkp-more" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('photos_more', 'More'))}"><i class="fas fa-ellipsis" aria-hidden="true"></i></button></div>`);
       tile.node.append(node); over = { id, node };
     }
@@ -603,25 +654,27 @@
     const into = { orgId: host.orgId, tags: () => [...new Set(rows().flatMap((item) => arr(item.tags)))],
       added: (list) => settle(() => mine.unshift(...list)),
       /** The photo has its own id now, waits for a connection, or did not make it. */
-      settled: (was, row) => { const i = mine.findIndex((item) => item.id === was); if (i < 0) return; if (!row) { void gone([was]); return; } mine[i] = row; const tile = tiles.get(was); if (tile) { tiles.delete(was); tile.node.dataset.photo = tile.node.dataset.key = row.id; tiles.set(row.id, tile); } redraw(); },
+      settled: (was, row) => { const i = mine.findIndex((item) => item.id === was); if (i < 0) return; if (!row) { void gone([was]); return; } mine[i] = row; rename(was, row.id); redraw(); },
       moved: (ids, project) => told({ action: 'move', ids, project }) };
     function add(){ if (G.add) G.add(); else void adder().then((A) => A.pick(into)); }
     async function queued(){ if (!own || !window.PlatformOffline?.pending) return; const list = await adder().then((A) => A.waiting(host.orgId)).catch(() => []); const known = new Set(rows().map((item) => item.id)), more = list.filter((item) => !known.has(item.id)); if (more.length && !dead) settle(() => mine.unshift(...more)); }
     let camera = null;
-    if (own) {
-      if (host.tools) { const button = el(`<button type="button" class="vkp-tool" aria-label="${esc(L('photos_upload', 'Upload'))}" data-fm-tooltip="${esc(L('photos_upload', 'Upload'))}"><i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i></button>`); button.addEventListener('click', add); host.tools.append(button); }
-      if (window.matchMedia('(pointer:coarse)').matches && window.FirstMateCamera) void adder().then((A) => { if (!dead) { camera = A.camera(root, into); if (camera) root.style.setProperty('--vkp-under', '64px'), scroll.style.paddingBottom = '84px'; } });
+    if (own || G.addFiles) {
       let deep = 0; const files = (event) => [...(event.dataTransfer?.types || [])].includes('Files');
       root.addEventListener('dragenter', (event) => { if (files(event)) { deep++; root.classList.add('drop'); } });
       root.addEventListener('dragleave', (event) => { if (files(event) && --deep <= 0) { deep = 0; root.classList.remove('drop'); } });
       root.addEventListener('dragover', (event) => { if (files(event)) event.preventDefault(); });
-      root.addEventListener('drop', (event) => { if (!files(event)) return; event.preventDefault(); deep = 0; root.classList.remove('drop'); const list = [...event.dataTransfer.files]; void adder().then((A) => A.upload(into, list)); });
+      root.addEventListener('drop', (event) => { if (!files(event)) return; event.preventDefault(); event.stopPropagation(); deep = 0; root.classList.remove('drop'); const list = [...event.dataTransfer.files]; if (G.addFiles) G.addFiles(list); else void adder().then((A) => A.upload(into, list)); });
+    }
+    if (own) {
+      if (host.tools) { const button = el(`<button type="button" class="vkp-tool" aria-label="${esc(L('photos_upload', 'Upload'))}" data-fm-tooltip="${esc(L('photos_upload', 'Upload'))}"><i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i></button>`); button.addEventListener('click', add); host.tools.append(button); }
+      if (window.matchMedia('(pointer:coarse)').matches && window.FirstMateCamera) void adder().then((A) => { if (!dead) { camera = A.camera(root, into); } });
     }
 
     // ---- Size, scroll, width --------------------------------------------------------------------------------------------------
     const keepSize = (next) => { host.change((definition) => V.setSize(definition, next), { size: true }); };
-    // Views and the Photos app have the slider in their own header (host.sizes); a widget has none.
-    const slider = host.tools && host.sizes !== true && !['view', 'app', 'widget'].includes(host.surface) ? V.sizeControl(size, { live: (next) => resizeTo(next), done: keepSize }) : null;
+    // Views has the slider in its own header (host.sizes); a widget has none.
+    const slider = host.tools && host.sizes !== true && !['view', 'widget'].includes(host.surface) ? V.sizeControl(size, { live: (next) => resizeTo(next), done: keepSize }) : null;
     if (slider) host.tools.prepend(slider.node);
     let settled = 0;
     scroll.addEventListener('scroll', () => {
@@ -638,7 +691,7 @@
     measure();
 
     const api = {
-      items: () => order, all: () => rows(), selected: () => chosen(), clear, redraw: () => { for (const tile of tiles.values()) tile.item = null; settle(() => {}); }, open: openPhoto, scroller: scroll, top, tile: (id) => tiles.get(id)?.node || null,
+      items: () => order, all: () => rows(), selected: () => chosen(), clear, rename, redraw: () => { for (const tile of tiles.values()) tile.item = null; settle(() => {}); }, open: openPhoto, scroller: scroll, top, tile: (id) => tiles.get(id)?.node || null,
       top_changed: () => { readTop(); fill(true); },
       /** The gallery's own list changed: what differs is drawn, what is looked at stays. */
       set: (next) => { settle(() => { pager.items = next; pager.done = true; for (const id of [...picked.keys()]) { const now = next.find((item) => item.id === id); if (now) picked.set(id, now); else picked.delete(id); } }); },
@@ -655,7 +708,7 @@
       },
       refresh,
       focus: () => scroll.focus({ preventScroll: true }),
-      destroy(){ dead = true; near.stop(); resized.disconnect(); cancelAnimationFrame(frame); clearTimeout(settled); bars.delete(key); bar?.slot?.destroy(); camera?.destroy?.(); unroute?.(); window.removeEventListener('fm:photos:changed', heard); window.removeEventListener('pointermove', pointed); window.removeEventListener('pointerup', lifted); window.removeEventListener('pointercancel', lifted); }
+      destroy(){ dead = true; near.stop(); resized.disconnect(); cancelAnimationFrame(frame); clearTimeout(settled); bars.delete(key); bar?.slot?.destroy(); camera?.destroy?.(); unroute?.(); window.removeEventListener('fm:photos:changed', heard); window.removeEventListener('fm:media-markup-saved', drawn); window.removeEventListener('pointermove', pointed); window.removeEventListener('pointerup', lifted); window.removeEventListener('pointercancel', lifted); }
     };
   }
   /** A photo pressed where the host draws the rows. */

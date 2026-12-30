@@ -8,6 +8,8 @@
  *   scope     { project_id } or { contact_id } where the photos are one record's; its address says so
  *   changed   ({ action: 'tags' | 'trash' | 'move' | 'rename' | 'markup', ids, ... }) after something was done here
  *   tile      (id) => the element a photo is drawn in now, so it grows out of it and shrinks back into it
+ *   trash     { project, onList } where the photos are on a list the page holds (photo-actions.js)
+ *   saveTags  (photo, tags) => saves them another way
  *   openProject (project) => opens one; route: false leaves the address alone; viewer: options of the markup viewer
  *
  * The screen itself is the markup library's MediaViewer (zoom, swipe, markup, video, comments, tags, downloads); this
@@ -139,8 +141,8 @@
     const options = {
       grow: true, loop: false, unended: !dry, origin: o.origin || o.tile?.(o.id()) || undefined, details,
       project: scope.project_id ? obj(o.project) : {}, projectLinkEnabled: !scope.project_id,
-      onTagsChange: actions?.canTag?.() === false ? undefined : async ({ photo, tags }) => { const saved = await actions.saveTags(orgId, photo, tags); say({ action: 'tags', ids: [idOf(photo)], tags }); return saved; },
-      onDeletePhoto: actions ? async (photo) => { const done = await actions.trash(orgId, [photo]); if (done.count) { say({ action: 'trash', ids: [idOf(photo)] }); drop([idOf(photo)]); } return { ...done, stay: true }; } : undefined,
+      onTagsChange: actions?.canTag?.() === false ? undefined : async ({ photo, tags }) => { const saved = await (o.saveTags ? o.saveTags(photo, tags) : actions.saveTags(orgId, photo, tags)); say({ action: 'tags', ids: [idOf(photo)], tags }); return saved; },
+      onDeletePhoto: actions ? async (photo) => { const done = await actions.trash(orgId, [photo], obj(o.trash)); if (done.count) { say({ action: 'trash', ids: [idOf(photo)] }); drop([idOf(photo)]); } return { ...done, stay: true }; } : undefined,
       canDelete: ({ photo }) => !!actions?.canTrash?.(photo),
       onOpenProject: (project) => {
         leaving = true;
@@ -148,7 +150,8 @@
         if (o.openProject) o.openProject(project); else window.Portal?.modules?.request?.openProject?.(project);
       },
       ...given,
-      actions: [...arr(given.actions), ...own],
+      // The host's own list, so what it changes in it is seen by refreshActions().
+      actions: Array.isArray(given.actions) ? (given.actions.push(...own), given.actions) : own,
       photos, index: Math.max(0, photos.findIndex((photo) => idOf(photo) === o.id())),
       onChange: (detail) => {
         const id = idOf(detail.photo), first = !shownId;

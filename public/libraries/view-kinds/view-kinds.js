@@ -212,6 +212,7 @@
     markup: { file: '/libraries/markup/firstmate-markup.js', has: () => window.FirstMateMarkup },
     'photo-viewer': { file: '/libraries/view-kinds/photo-viewer.js', has: () => window.FirstMatePhotoViewer?.ready && window.FirstMatePhotoViewer },
     'photo-add': { file: '/libraries/view-kinds/photo-add.js', has: () => window.FirstMatePhotoAdd },
+    'photo-gallery': { file: '/libraries/view-kinds/photo-gallery.js', has: () => window.FirstMatePhotoGallery },
     'photo-actions': { file: '/libraries/view-kinds/photo-actions.js', has: () => window.FirstMatePhotoActions }
   };
   /** One of the above, loaded if it is not here yet. */

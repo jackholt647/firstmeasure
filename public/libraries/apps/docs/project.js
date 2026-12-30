@@ -62,9 +62,8 @@
     requiredDocs: [],
     loading: false,
     visibleDocumentCategories: new Set(DOCUMENT_CATEGORIES.map((category) => category.id)),
-    categoryMenuOpen: false,
     viewMode: 'tiles',
-    galleryDensity: 'loose',
+    gallerySize: 2,
     tileSize: 128,
     viewerOpen: false,
     viewerIndex: 0,
@@ -125,6 +124,35 @@
   }
   function densityPreferenceKey(organization = orgId()){
     return `firstmate.documents.density.${organization}.${firstText(Portal.cfg?.userId,window.__APP?.userId)}`;
+  }
+  /** How documents are drawn, kept per person on this device: { layout: 'cards' | 'list', size } ("list:2"). */
+  function savedLook(organization = orgId()){
+    let saved = '';
+    try { saved = cleanText(localStorage.getItem(densityPreferenceKey(organization))); } catch { /* a browser that keeps nothing */ }
+    const [layout, size] = saved.split(':');
+    return { layout:layout === 'list' ? 'list' : 'cards', size:Number(size) || 2 };
+  }
+  function saveLook(look, organization = orgId()){
+    try { localStorage.setItem(densityPreferenceKey(organization), `${look.layout}:${look.size}`); } catch { /* as above */ }
+  }
+  /** What every gallery of documents has in common (libraries/view-kinds/photo-gallery.js). ctx: whose tiles these are. */
+  function documentGallery(ctx = () => state){
+    const card = (photo) => documentThumbnailHtml({ photo }, ctx());
+    return {
+      layouts:['cards','list'], ratio:1, keep:true, receipts:true,
+      // Documents are few: tiles sit together with their dates on them; only the list splits them into days.
+      days:(layout) => layout === 'list',
+      key:(photo) => docId(photo),
+      card, line:(photo) => documentLineHtml({ photo }, ctx()), face:(photo) => unsignedMarkup(card(photo)),
+      basics:false, download:false, remove:false
+    };
+  }
+  /** Loads the gallery's files where an app's bundles did not bring them, then draws again. */
+  function galleryReady(again){
+    if (window.FirstMatePhotoGallery) return true;
+    Promise.resolve(window.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/view-kinds/view-kinds.js', '/libraries/view-kinds/photos.js', '/libraries/view-kinds/photo-gallery.js']))
+      .then(() => { if (window.FirstMatePhotoGallery) again(); }).catch((error) => console.warn('The document gallery could not be loaded', error));
+    return false;
   }
   function projectDocsEnabled(context = state.context || {}){
     if (context.projectDocsEnabled === false) return false;
@@ -379,8 +407,8 @@
     if (picked === null || picked === undefined) return null;
     return picked === '__top__' ? '' : String(picked);
   }
-  async function moveSelected(items = [], selection = {}){
-    const keys = items.map(documentFromItem).map((doc) => docId(doc)).filter(Boolean);
+  async function moveSelected(photos = [], selection = {}){
+    const keys = photos.map((photo) => documentFromItem({ photo })).map((doc) => docId(doc)).filter(Boolean);
     if (!keys.length) return;
     if (!childFolders('').length && !folders.current) {
       showToast(docsText('docs_folder_move', 'Move'), docsText('docs_folder_none', 'Make a folder first: New › Folder.'), false);
@@ -388,7 +416,7 @@
     }
     const to = await chooseFolder({ from:folders.current });
     if (to === null) return;
-    if (await moveIntoFolder({ items:keys }, to)) selection.clearSelection?.();
+    if (await moveIntoFolder({ items:keys }, to)) selection.clear?.();
     render();
   }
   async function moveFolderTo(id){
@@ -557,16 +585,15 @@
     });
   }
   /** A document tile picked up (a mouse; touch selects and uses Move): the ticked ones go with it when it is one of them. */
-  function startDocumentDrag({ item, event, selectedItems = [] }){
-    const own = docId(documentFromItem(item));
+  function startDocumentDrag(photo, event, selected = []){
+    const own = docId(documentFromItem({ photo }));
     if (!own) { event.preventDefault(); return; }
-    const ids = selectedItems.some((entry) => entry.id === item.id)
-      ? selectedItems.map((entry) => docId(documentFromItem(entry))).filter(Boolean)
-      : [own];
+    const chosen = selected.map((entry) => docId(documentFromItem({ photo:entry }))).filter(Boolean);
+    const ids = chosen.includes(own) ? chosen : [own];
     folders.drag = { items:ids, folderIds:[] };
     try {
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', ids.length === 1 ? firstText(documentFromItem(item).title, own) : `${ids.length}`);
+      event.dataTransfer.setData('text/plain', ids.length === 1 ? firstText(documentFromItem({ photo }).title, own) : `${ids.length}`);
     } catch (error) { /* older browsers */ }
   }
   /** Something made here while a folder is open goes into that folder (New document, Upload, a scan). */
@@ -994,8 +1021,7 @@
     const pid = projectId();
     if (state.loadedForProjectId && state.loadedForProjectId !== pid) {
       state.visibleDocumentCategories = new Set(DOCUMENT_CATEGORIES.map((category) => category.id));
-      state.categoryMenuOpen = false;
-      state.reportAssets = null;
+        state.reportAssets = null;
     }
     state.loading = true;
     render();
@@ -1308,13 +1334,9 @@
     state.panelRoot = context.panelRoot || context.roots?.main || state.panelRoot;
     state.mounted = !!resolveRoot(state.panelRoot);
     state.active = context.active === true;
-    try {
-      const density = localStorage.getItem(densityPreferenceKey());
-      if (['loose','comfortable','compact','list'].includes(density)) {
-        state.galleryDensity = density;
-        state.viewMode = density === 'list' ? 'list' : 'tiles';
-      }
-    } catch {}
+    const look = savedLook();
+    state.gallerySize = look.size;
+    state.viewMode = look.layout === 'list' ? 'list' : 'tiles';
     const routedView = window.Portal?.navigation?.read?.().documentView;
     if (['tiles','list'].includes(routedView)) state.viewMode = routedView;
     render();
@@ -1540,8 +1562,8 @@
     if (doc.engine_document === true) return !!firstText(doc.__engineDoc?.id);
     return !doc.special && !!doc.media_id;
   }
-  async function trashSelectedDocs(items = [], selection = {}){
-    const docs = items.map(documentFromItem).filter((doc) => docId(doc));
+  async function trashSelectedDocs(photos = [], selection = {}){
+    const docs = photos.map((photo) => documentFromItem({ photo })).filter((doc) => docId(doc));
     const trashable = docs.filter(trashableDoc);
     const title = docsText('docs_trash_action', 'Move to trash');
     if (!trashable.length) {
@@ -1582,7 +1604,7 @@
       callHost('persistProject');
     }
     state.engineEntries = state.engineEntries.filter((entry) => !moved.has(docId(entry)));
-    selection.clearSelection?.();
+    selection.clear?.();
     render();
     if (trashable.some((doc) => doc.engine_document === true && moved.has(docId(doc)))) Promise.resolve(state.engineApi?.refresh?.()).catch(() => {});
     const failed = trashable.length - moved.size;
@@ -1666,6 +1688,14 @@
       </span>
       ${badges}
       <span class="fm-doc-detail-pills">${[summary?.amount,...facts.filter(fact=>fact!==dated)].filter(Boolean).map(fact=>`<span>${escapeHtml(fact)}</span>`).join('')}</span>`;
+  }
+
+  function documentLineHtml(item = {}, ctx = state){
+    const doc = documentFromItem(item), meta = typeMeta(doc.document_type), url = fileUrl(doc), summary = tileSummary(doc, ctx);
+    const thumb = doc.media_id && window.PlatformAPI?.media?.thumbnailUrl ? window.PlatformAPI.media.thumbnailUrl(orgId(), doc.media_id, 160) : url;
+    const detail = [ctx.showProject ? documentProjectLabel(doc) : '', summary?.amount || '', ...(summary?.facts || []), doc.size_bytes ? formatBytes(doc.size_bytes) : ''].filter(Boolean).join(' · ');
+    const status = summary?.statusLabel ? `<em class="fm-doc-status-badge ${summary.agentic ? 'fm-doc-agentic-badge' : `tone-${summary.tone}`}">${escapeHtml(summary.statusLabel)}</em>` : '';
+    return `<span class="vkp-thumb"><span class="fm-doc-preview" data-doc-preview-id="${escapeHtml(docId(doc))}" data-doc-cover="${escapeHtml(coverRevision(doc))}">${documentIconHtml(doc,'fm-doc-card-mark')}${isImageDoc(doc, url) && thumb ? `<img loading="lazy" draggable="false" src="${escapeHtml(thumb)}" alt="">` : ''}</span></span><b>${escapeHtml(doc.title || meta.label)}</b><span class="vkp-who">${escapeHtml(detail)}</span><span>${status || escapeHtml(tileDate(doc) || '')}</span>`;
   }
 
   let previewCleanup = () => {};
@@ -1802,25 +1832,11 @@
     const item = { photo: documentPhoto(doc) };
     return [docId(doc), documentCategory(doc), cleanText(doc.title), documentProjectLabel(doc), cleanText(doc.project?.address),
       firstText(doc.uploaded_at, doc.created_at, doc.updated_at, doc.metadata?.uploaded_at, doc.metadata?.created_at),
-      fileUrl(doc).split('?')[0], unsignedMarkup(documentThumbnailHtml(item, ctx)), unsignedMarkup(documentTileMeta(item, ctx))].join('\n');
-  }
-  function documentTileMeta(item = {}, ctx = state){
-    const doc = documentFromItem(item);
-    const date = firstText(doc.uploaded_at, doc.created_at, doc.updated_at);
-    const summary = tileSummary(doc, ctx);
-    const detail = [
-      ctx.showProject ? documentProjectLabel(doc) : '',
-      summary?.statusLabel || '',
-      summary?.amount || '',
-      ...(summary?.facts || []),
-      doc.size_bytes ? formatBytes(doc.size_bytes) : '',
-      !summary && date ? (window.FirstMateMarkup?.formatDateTime?.(date) || '') : ''
-    ].filter(Boolean).join(' · ');
-    return `${documentIconHtml(doc,'fm-doc-title-icon')} ${escapeHtml(doc.title || (globalThis.PlatformLanguage?.text("docs","m_9c9b98b1f4e8c9","Document") ?? "Document"))}${detail ? `<br>${escapeHtml(detail)}` : ''}`;
+      fileUrl(doc).split('?')[0], unsignedMarkup(documentThumbnailHtml(item, ctx)), unsignedMarkup(documentLineHtml(item, ctx))].join('\n');
   }
   // Another window's own files (a contact's Docs tab, FM-547) in the gallery the project Docs tab uses: the same
   // cards and covers, search, tile and list views and viewer. Only files: the document engine (New) needs a project.
-  // options: docs (media records), onUpload, emptyMessage, boundsTarget. Returns { destroy }.
+  // options: docs (media records), onUpload, boundsTarget. Returns { destroy }.
   function mountFileGallery(panel, options = {}){
     if (!panel) return null;
     injectStyles();
@@ -1834,12 +1850,7 @@
     const docs = (Array.isArray(options.docs) ? options.docs : []).map((doc, index) => normalizeDoc({ ...doc, title:firstText(doc.title, doc.file_name, doc.label) }, index));
     const photos = docs.map(documentPhoto);
     const lookup = (id) => docs.find((doc) => docId(doc) === id);
-    if (!Portal.PhotoFeed?.mountProjectGallery) {
-      gallery.innerHTML = `<div class="fm-doc-empty"><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_78c1804ef2f854","Document browser unavailable") ?? "Document browser unavailable")}</strong></div>`;
-      return null;
-    }
-    let density = 'loose';
-    try { const saved = localStorage.getItem(densityPreferenceKey()); if (['loose','comfortable','compact','list'].includes(saved)) density = saved; } catch {}
+    if (!galleryReady(() => { if (panel.isConnected) mountFileGallery(panel, options); })) return null;
     const openViewer = (doc) => {
       const factory = window.FirstMateMarkup?.openMediaViewer || window.FirstMateMarkup?.openPhotoViewer;
       const index = docs.findIndex((entry) => docId(entry) === docId(doc));
@@ -1862,31 +1873,13 @@
         canDelete: () => false
       });
     };
-    Portal.PhotoFeed.mountProjectGallery(gallery, {
-      project:{ ...(options.project || {}), photos },
-      photos,
-      title:'',
-      icon:'fa-folder-open',
-      itemNoun:'document',
-      uploadLabel:typeof options.onUpload === 'function' ? 'Upload' : '',
-      initialDensity:density,
-      extraDensityModes:[{ id:'list', label:(globalThis.PlatformLanguage?.text("docs","m_db473980ea71b2","List") ?? "List"), icon:'list' }],
-      groupByDay:(mode) => mode === 'list',
-      searchPlaceholder:'Search documents, types, or dates',
-      emptyIcon:'fa-file-medical',
-      emptyTitle:'No documents yet',
-      emptyMessage:options.emptyMessage || 'Upload PDFs or files here.',
-      enableProjectLinks:false,
-      projectLinkEnabled:false,
-      selectionEnabled:false,
-      tileClass:'fm-document-tile loaded',
-      renderThumbnail:documentThumbnailHtml,
-      renderTileMeta:documentTileMeta,
-      renderGroupUploaders:(group) => `<i class="fas fa-folder-open"></i> ${group.items.length} document${group.items.length === 1 ? '' : 's'}`,
-      itemIdentity:(item) => docId(documentFromItem(item)),
-      onOpenItem:({ item }) => openViewer(documentFromItem(item)),
-      onUpload:options.onUpload,
-      onDensityChange:(mode) => { try { localStorage.setItem(densityPreferenceKey(), mode); } catch {} }
+    const look = savedLook(), kept = window.FirstMatePhotoGallery.of(gallery);
+    const shared = { open:(photo) => openViewer(documentFromItem({ photo })), upload:typeof options.onUpload === 'function' ? options.onUpload : undefined };
+    // Read again: what differs is drawn, what is looked at stays.
+    if (kept) kept.set(photos, shared);
+    else window.FirstMatePhotoGallery.mount(gallery, {
+      ...documentGallery(), ...shared, photos, look, onLook:saveLook, select:false,
+      empty:{ icon:'fa-folder-open', title:docsText('docs_none_yet', 'No documents yet') }
     });
     const destroy = mountDocumentPreviews(panel, { gallery, lookup, project: options.project || null });
     panel.__fmDocPreviews = destroy;
@@ -1916,11 +1909,10 @@
     const fixed = categories.find((category) => category.id === cleanText(options.category)) || null;
     const filterSpecs = () => (fixed && Array.isArray(current.filters) ? current.filters : []).filter((filter) => filter && cleanText(filter.id) && typeof filter.valueOf === 'function');
     const savedFilters = options.filterValues && typeof options.filterValues === 'object' ? options.filterValues : {};
+    const looks = savedLook(cleanText(options.orgId) || orgId());
     const local = {
       visible: fixed ? new Set([fixed.id]) : new Set(Array.isArray(options.visibleCategories) ? options.visibleCategories.filter((id) => categoryIds.includes(id)) : categoryIds),
       filterValues: Object.fromEntries(filterSpecs().map((filter) => [filter.id, cleanText(savedFilters[filter.id])]).filter(([, value]) => value)),
-      menuOpen: false,
-      density: 'loose',
       entries: [],
       key: '',
       gallery: null,
@@ -1929,7 +1921,6 @@
       disposePreviews: () => {}
     };
     const organization = () => firstText(current.orgId, orgId());
-    try { const saved = localStorage.getItem(densityPreferenceKey(organization())); if (['loose','comfortable','compact','list'].includes(saved)) local.density = saved; } catch {}
     panel.classList.add('fm-docs-wrap', 'shared-media');
     const buildEntries = () => normalizeList([
       ...(Array.isArray(current.documents) ? current.documents : [])
@@ -1960,15 +1951,7 @@
         const photo = documentPhoto(doc);
         return { ...photo, alt: [photo.alt, documentProjectLabel(doc), doc.project?.address].map(cleanText).filter(Boolean).join(' · ') };
       });
-      const copy = fixed
-        ? {
-          emptyTitle:inCategory.length ? 'No matching documents' : 'No documents yet',
-          emptyMessage:inCategory.length ? docsText('docs_filter_choose_another', 'Choose another filter.') : firstText(current.emptyMessage)
-        }
-        : {
-          emptyTitle:all.length ? 'No matching documents' : 'No documents yet',
-          emptyMessage:all.length ? 'Choose another document category from the Shown menu.' : firstText(current.emptyMessage)
-        };
+      const copy = { icon:'fa-folder-open', title:(fixed ? inCategory : all).length ? docsText('docs_none_match', 'No matching documents') : docsText('docs_none_yet', 'No documents yet') };
       return { all, counts, filterCounts, shown, photos, copy };
     };
     const openFile = (doc, shown) => {
@@ -1997,125 +1980,54 @@
       });
       return local.viewer;
     };
-    const menuHtml = (counts, filterCounts) => {
-      if (!local.menuOpen) return '';
-      if (fixed) return filterSpecs().length ? filterMenuHtml(filterSpecs(), local.filterValues, filterCounts) : '';
-      return categoryMenuHtml(local.visible, counts, current.menuDescription || '', categories);
+    const chosen = () => {
+      current.onCategoriesChange?.([...local.visible]);
+      patch();
     };
-    // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter menu when it has filters, then
+    // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter when it has filters, then
     // the host's buttons with `placement: 'end'` (GP-512: New at the right end, as in a project's Docs tab).
     const toolbarActions = () => {
-      const given = (Array.isArray(current.toolbarActions) ? current.toolbarActions : []).filter(Boolean);
-      const actions = given.filter((action) => action.placement !== 'end'), atEnd = given.filter((action) => action.placement === 'end');
-      if (!fixed) actions.push({
-        id:'shown',
-        label:(globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown"),
-        icon:'fa-sliders',
-        tooltip:(globalThis.PlatformLanguage?.text("docs","m_13e4411a7a8b4f","Choose documents shown") ?? "Choose documents shown"),
-        showLabel:true,
-        active:local.menuOpen || local.visible.size < categoryIds.length,
-        onClick:() => { local.menuOpen = !local.menuOpen; render(); }
-      });
+      const given = (Array.isArray(current.toolbarActions) ? current.toolbarActions : []).filter(Boolean).map((action) => ({ ...action, main:action.id === 'new_document', run:(button) => action.onClick?.(button) }));
+      const atEnd = given.filter((action) => action.placement === 'end'), actions = given.filter((action) => action.placement !== 'end');
+      if (!fixed) actions.push(shownTool({ active:local.visible.size < categoryIds.length, counts:() => view().counts, visible:() => local.visible, categories,
+        toggle:(id) => { if (!local.visible.delete(id)) local.visible.add(id); chosen(); } }));
       else if (filterSpecs().length) actions.push({
-        id:'filter',
-        label:docsText('docs_filter', 'Filter'),
-        icon:'fa-filter',
-        tooltip:docsText('docs_filter_tooltip', 'Filter these documents'),
-        showLabel:true,
-        active:local.menuOpen || filtered(),
-        onClick:() => { local.menuOpen = !local.menuOpen; render(); }
+        id:'filter', label:docsText('docs_filter', 'Filter'), icon:'fa-filter', active:filtered(),
+        run:(button) => chipMenu(button, docsText('docs_filter', 'Filter'), () => filterChips(filterSpecs(), local.filterValues, view().filterCounts), (chip) => {
+          const id = chip.dataset.docFilter || '', value = chip.dataset.docFilterValue || '';
+          if (!filterSpecs().some((filter) => filter.id === id)) return;
+          // One option per filter; the chosen one pressed again, or All, clears it.
+          if (!value || local.filterValues[id] === value) delete local.filterValues[id];
+          else local.filterValues[id] = value;
+          current.onFiltersChange?.({ ...local.filterValues });
+          patch();
+        })
       });
       return [...actions, ...atEnd];
     };
     const render = () => {
       local.disposePreviews();
-      const { counts, filterCounts, photos, copy } = view();
-      panel.innerHTML = `<div class="fm-docs-gallery" data-doc-gallery></div>${menuHtml(counts, filterCounts)}`;
+      const { photos, copy } = view();
+      panel.innerHTML = '<div class="fm-docs-gallery" data-doc-gallery></div>';
       const gallery = panel.querySelector('[data-doc-gallery]');
       local.gallery = null;
-      if (!Portal.PhotoFeed?.mountProjectGallery) {
-        gallery.innerHTML = `<div class="fm-doc-empty"><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_78c1804ef2f854","Document browser unavailable") ?? "Document browser unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("docs","m_353ae41f38fb1a","The shared media gallery is not loaded.") ?? "The shared media gallery is not loaded.")}</span></div>`;
-        return;
-      }
-      local.gallery = Portal.PhotoFeed.mountProjectGallery(gallery, {
-        project:{ id:'documents', title:firstText(current.title, fixed?.label, 'Documents'), photos },
-        photos,
-        title:firstText(current.title, fixed?.label),
-        icon:firstText(current.icon, fixed?.icon, 'fa-folder-open'),
-        itemNoun:'document',
-        uploadLabel:'',
-        initialDensity:local.density,
-        extraDensityModes:[{ id:'list', label:(globalThis.PlatformLanguage?.text("docs","m_db473980ea71b2","List") ?? "List"), icon:'list' }],
-        groupByDay:(mode) => mode === 'list',
-        searchPlaceholder:firstText(current.searchPlaceholder, 'Search documents, types, or dates'),
-        emptyIcon:'fa-file-medical',
-        ...copy,
-        enableProjectLinks:false,
-        projectLinkEnabled:false,
-        // Receipts are a category of the Shown menu here, already left out when it is off.
-        includeReceipts:true,
-        selectionEnabled:false,
-        tileClass:'fm-document-tile loaded',
-        renderThumbnail:(item) => documentThumbnailHtml(item, local.context),
-        renderTileMeta:(item) => documentTileMeta(item, local.context),
-        renderGroupUploaders:(group) => `<i class="fas fa-folder-open"></i> ${group.items.length} document${group.items.length === 1 ? '' : 's'}`,
-        itemIdentity:(item) => docId(documentFromItem(item)),
-        onOpenItem:({ item }) => {
-          const doc = latest(documentFromItem(item));
+      if (!galleryReady(() => { if (panel.isConnected && !local.gallery) render(); })) return;
+      local.gallery = window.FirstMatePhotoGallery.mount(gallery, {
+        ...documentGallery(() => local.context), orgId:organization(), photos, look:looks, onLook:(look) => { Object.assign(looks, look); saveLook(look, organization()); },
+        title:firstText(current.title, fixed?.label), select:false, tools:toolbarActions, empty:copy,
+        open:(photo) => {
+          const doc = latest(documentFromItem({ photo }));
           if (doc.engine_document) return current.onOpenDocument?.(doc.__engineDoc, doc) ?? null;
           return openFile(doc, view().shown);
-        },
-        toolbarActions:toolbarActions(),
-        onDensityChange:(mode) => {
-          local.density = mode;
-          try { localStorage.setItem(densityPreferenceKey(organization()), mode); } catch {}
         }
       });
-      const chosen = () => {
-        current.onCategoriesChange?.([...local.visible]);
-        render();
-      };
-      panel.querySelectorAll('[data-doc-category-toggle]').forEach((button) => button.addEventListener('click', () => {
-        const id = button.dataset.docCategoryToggle || '';
-        if (!categoryIds.includes(id)) return;
-        if (local.visible.has(id)) local.visible.delete(id);
-        else local.visible.add(id);
-        chosen();
-      }));
-      panel.querySelector('[data-doc-category-all]')?.addEventListener('click', (event) => {
-        local.visible = event.currentTarget.dataset.docCategoryAction === 'none' ? new Set() : new Set(categoryIds);
-        chosen();
-      });
-      panel.querySelector('[data-doc-category-close]')?.addEventListener('click', () => { local.menuOpen = false; render(); });
-      // Filter menu: one option per filter; choosing the chosen one again, or All, clears it.
-      panel.querySelectorAll('[data-doc-filter-value]').forEach((button) => button.addEventListener('click', () => {
-        const id = button.dataset.docFilter || '';
-        if (!filterSpecs().some((filter) => filter.id === id)) return;
-        const value = button.dataset.docFilterValue || '';
-        if (!value || local.filterValues[id] === value) delete local.filterValues[id];
-        else local.filterValues[id] = value;
-        current.onFiltersChange?.({ ...local.filterValues });
-        render();
-      }));
       local.disposePreviews = mountDocumentPreviews(panel, { gallery, orgId:organization(), lookup:(id) => local.entries.find((entry) => docId(entry) === id) });
     };
-    // A read that changed nothing drawn does no DOM work; one that did patches: the gallery swaps only the tiles that
-    // changed (setItems) and the Shown menu's counts are rewritten, so search, scroll, density and covers stay (GP-408).
+    // A read that changed nothing drawn does no DOM work; one that did swaps only the tiles that changed, so search,
+    // scroll, size and covers stay (GP-408).
     const patch = () => {
-      const { counts, filterCounts, photos, copy } = view();
-      local.gallery.setItems(photos, copy);
-      panel.querySelectorAll('[data-doc-category-toggle]').forEach((button) => {
-        const count = button.querySelector('.fm-doc-filter-count');
-        const text = String(counts[button.dataset.docCategoryToggle] || 0);
-        if (count && count.textContent !== text) count.textContent = text;
-      });
-      panel.querySelectorAll('[data-doc-filter-value]').forEach((button) => {
-        const count = button.querySelector('.fm-doc-filter-count');
-        const tally = filterCounts[button.dataset.docFilter] || {};
-        const value = button.dataset.docFilterValue || '';
-        const text = String(value ? (tally[value] || 0) : Object.values(tally).reduce((sum, n) => sum + n, 0));
-        if (count && count.textContent !== text) count.textContent = text;
-      });
+      const { photos, copy } = view();
+      local.gallery?.set(photos, { empty:copy });
     };
     const update = (next = {}) => {
       current = { ...current, ...next };
@@ -2125,7 +2037,7 @@
       const drawn = panel.querySelector('[data-doc-gallery]');
       if (key === local.key && drawn) return;
       local.key = key;
-      if (drawn && local.gallery?.setItems) patch();
+      if (drawn && local.gallery) patch();
       else render();
     };
     update();
@@ -2133,6 +2045,7 @@
       update,
       destroy(){
         local.disposePreviews();
+        local.gallery?.destroy();
         local.viewer?.close?.();
         local.viewer = null;
         panel.classList.remove('fm-docs-wrap', 'shared-media');
@@ -2174,41 +2087,55 @@
         ${!doc.special && doc.media_id ? `<button type="button" class="fm-doc-row-action danger" data-doc-remove="${escapeHtml(docId(doc))}"><i class="fas fa-trash"></i></button>` : ''}
       </div>`;
   }
-  // The Shown menu: which document categories the gallery shows. description (HTML) says of what: this project, or
-  // the company (mountDocumentGallery).
-  function categoryMenuHtml(visible, counts, description, categories = DOCUMENT_CATEGORIES){
-    const allShown = categories.every((category) => visible.has(category.id));
-    return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_80fdf3a3a8501b","Items shown") ?? "Items shown")}</strong><span>${description}</span></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div><section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_5d7c7ad6033624","Documents") ?? "Documents")}</strong><em>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("docs","m_1e1c07222eea9e",`${v0} of ${v1}`,{v0,v1}) ?? `${v0} of ${v1}`)(visible.size,categories.length)}</em></span><button type="button" data-doc-category-all data-doc-category-action="${String(allShown ? 'none' : 'all')}">${String(allShown ? 'Hide all' : 'Show all')}</button></div><div class="fm-doc-filter-options">${String(categories.map((category) => `<button type="button" class="fm-doc-filter-option${visible.has(category.id) ? ' active' : ''}" data-doc-category-toggle="${category.id}" aria-pressed="${visible.has(category.id) ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${category.icon}"></i><span>${escapeHtml(category.label)}</span><small class="fm-doc-filter-count">${counts[category.id] || 0}</small></button>`).join(''))}</div></section></div>`;
+  // ---- Shown and Filter: a small menu of chips at its button --------------------------------------------------------
+  function chipHtml(attributes, label, count, on, icon = ''){
+    return `<button type="button" class="vkg-chip" ${attributes} aria-pressed="${on ? 'true' : 'false'}">${icon ? `<i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i>` : ''}${escapeHtml(label)}<span>${count}</span></button>`;
   }
-  // A one-category gallery's Filter menu (GP-511): a section per filter, All and its options, each with its count.
-  function filterMenuHtml(filters, values, counts){
-    const sections = filters.map((filter) => {
+  /** html() is drawn again after each press, so the counts and what is chosen follow. */
+  function chipMenu(button, label, html, press){
+    window.FirstMateViewKinds.popover(button, { label, className:'is-form', build(node){
+      const box = document.createElement('div');
+      box.className = 'vkg-pick';
+      box.dataset.docFilterMenu = '';
+      const draw = () => { box.innerHTML = html(); };
+      draw();
+      box.addEventListener('click', (event) => {
+        const chip = event.target.closest('.vkg-chip');
+        if (!chip) return;
+        const at = [...box.querySelectorAll('.vkg-chip')].indexOf(chip);
+        press(chip);
+        draw();
+        box.querySelectorAll('.vkg-chip')[at]?.focus({ preventScroll:true });
+      });
+      node.append(box);
+    } });
+  }
+  /** Which document categories are shown. */
+  function shownTool({ active, counts, visible, toggle, categories = DOCUMENT_CATEGORIES }){
+    const label = globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown";
+    return {
+      id:'shown', label, icon:'fa-sliders', active,
+      run:(button) => chipMenu(button, label, () => { const tally = counts(), on = visible(); return `<div>${categories.map((category) => chipHtml(`data-doc-category-toggle="${category.id}"`, category.label, tally[category.id] || 0, on.has(category.id), category.icon)).join('')}</div>`; }, (chip) => toggle(chip.dataset.docCategoryToggle))
+    };
+  }
+  /** A one-category gallery's filters (GP-511): All and each option, with its count. */
+  function filterChips(filters, values, counts){
+    return filters.map((filter) => {
       const tally = counts[filter.id] || {};
       const listed = (Array.isArray(filter.options) ? filter.options : []).map((option) => ({ id:cleanText(option?.id), label:firstText(option?.label, option?.id), icon:cleanText(option?.icon) })).filter((option) => option.id);
       const seen = new Set(listed.map((option) => option.id));
       Object.keys(tally).filter((id) => !seen.has(id)).sort((a, b) => tally[b] - tally[a]).forEach((id) => listed.push({ id, label:firstText(filter.labelOf?.(id), id) }));
-      const chosen = cleanText(values[filter.id]);
-      const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
-      const option = (id, label, count, icon = '') => `<button type="button" class="fm-doc-filter-option${chosen === id ? ' active' : ''}" data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="${escapeHtml(id)}" aria-pressed="${chosen === id ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(label)}</span><small class="fm-doc-filter-count">${count}</small></button>`;
-      const chosenLabel = listed.find((entry) => entry.id === chosen)?.label || docsText('docs_filter_all', 'All');
-      return `<section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas ${escapeHtml(cleanText(filter.icon) || 'fa-filter')}"></i><strong>${escapeHtml(firstText(filter.label, filter.id))}</strong><em>${escapeHtml(chosenLabel)}</em></span>${chosen ? `<button type="button" data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="">${escapeHtml(docsText('docs_filter_clear', 'Clear'))}</button>` : ''}</div><div class="fm-doc-filter-options">${option('', docsText('docs_filter_all', 'All'), total)}${listed.map((entry) => option(entry.id, entry.label, tally[entry.id] || 0, entry.icon)).join('')}</div></section>`;
+      const chosen = cleanText(values[filter.id]), total = Object.values(tally).reduce((sum, n) => sum + n, 0);
+      const chip = (id, label, count, icon) => chipHtml(`data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="${escapeHtml(id)}"`, label, count, chosen === id, icon);
+      return `${filters.length > 1 ? `<strong>${escapeHtml(firstText(filter.label, filter.id))}</strong>` : ''}<div>${chip('', docsText('docs_filter_all', 'All'), total)}${listed.map((entry) => chip(entry.id, entry.label, tally[entry.id] || 0, entry.icon)).join('')}</div>`;
     }).join('');
-    return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${escapeHtml(docsText('docs_filters', 'Filters'))}</strong></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div>${sections}</div>`;
   }
   function galleryEmptyCopy(availableDocs, inFolder){
-    return {
-      emptyTitle:inFolder ? docsText('docs_folder_empty', 'This folder is empty') : (availableDocs.length ? 'No matching documents' : 'No documents yet'),
-      emptyMessage:inFolder
-        ? docsText('docs_folder_empty_hint', 'Drag documents here, or Move them in. New makes a document in this folder.')
-        : availableDocs.length
-          ? 'Choose another document category from the Shown menu.'
-          : (canCreateDocuments() ? 'Create a proposal, invoice, or contract — or upload existing files.' : 'Upload PDFs or project files here.')
-    };
+    return { icon:'fa-folder-open', title:inFolder ? docsText('docs_folder_empty', 'This folder is empty') : availableDocs.length ? docsText('docs_none_match', 'No matching documents') : docsText('docs_none_yet', 'No documents yet') };
   }
   function renderGrid(root){
     const required = state.docs.filter((doc) => doc.required && doc.interactive === false);
     const availableDocs = galleryEntries();
-    const categoryCounts = Object.fromEntries(DOCUMENT_CATEGORIES.map((category) => [category.id, availableDocs.filter((doc) => documentCategory(doc) === category.id).length]));
     const galleryDocs = visibleGalleryEntries();
     const withFolders = foldersActive();
     const inFolder = withFolders && !!folders.current;
@@ -2230,94 +2157,48 @@
       return;
     }
     root.classList.add('shared-media');
-    root.innerHTML = `${required.length ? `<div class="fm-doc-requirements"><i class="fas fa-circle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_aaf584b78a6e0d","Required documents") ?? "Required documents")}</strong>${String(required.map((doc) => `<span class="fm-doc-requirement">${escapeHtml(doc.title)}</span>`).join(''))}</div>` : ''}<div class="fm-docs-gallery" data-doc-gallery></div><input type="file" data-doc-upload-input multiple accept="${escapeHtml(ACCEPT)}" hidden>${state.categoryMenuOpen ? categoryMenuHtml(state.visibleDocumentCategories, categoryCounts, `${(globalThis.PlatformLanguage?.htmlText("docs","m_db1efbf4b2ef87","Choose the document categories in this project.") ?? "Choose the document categories in this project.")}`) : ''}`;
+    root.innerHTML = `${required.length ? `<div class="fm-doc-requirements"><i class="fas fa-circle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_aaf584b78a6e0d","Required documents") ?? "Required documents")}</strong>${String(required.map((doc) => `<span class="fm-doc-requirement">${escapeHtml(doc.title)}</span>`).join(''))}</div>` : ''}<div class="fm-docs-gallery" data-doc-gallery></div><input type="file" data-doc-upload-input multiple accept="${escapeHtml(ACCEPT)}" hidden>`;
     reattachHosts();
     const gallery = root.querySelector('[data-doc-gallery]');
     const input = root.querySelector('[data-doc-upload-input]');
-    if (!Portal.PhotoFeed?.mountProjectGallery) {
-      gallery.innerHTML = `<div class="fm-doc-empty"><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_78c1804ef2f854","Document browser unavailable") ?? "Document browser unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("docs","m_353ae41f38fb1a","The shared media gallery is not loaded.") ?? "The shared media gallery is not loaded.")}</span></div>`;
-      return;
-    }
     state.galleryEl = gallery;
-    state.gallery = Portal.PhotoFeed.mountProjectGallery(gallery, {
-      project:{ ...project(), photos:galleryDocs.map(documentPhoto) },
-      photos:galleryDocs.map(documentPhoto),
-      title:'',
-      icon:'fa-folder-open',
-      itemNoun:'document',
-      uploadLabel:'Upload',
-      initialDensity:state.viewMode === 'list' ? 'list' : (state.galleryDensity === 'list' ? 'loose' : state.galleryDensity),
-      extraDensityModes:[{ id:'list', label:(globalThis.PlatformLanguage?.text("docs","m_db473980ea71b2","List") ?? "List"), icon:'list' }],
-      // Documents are few: tiles sit together with their dates on them; only
-      // the list view splits them into days.
-      groupByDay:(density) => density === 'list',
-      searchPlaceholder:'Search documents, types, or dates',
-      emptyIcon:inFolder ? 'fa-folder-open' : 'fa-file-medical',
-      ...galleryEmptyCopy(availableDocs, inFolder),
+    if (!galleryReady(() => { if (gallery.isConnected && !state.gallery) { state.galleryEl = null; render(); } })) return;
+    state.gallery = window.FirstMatePhotoGallery.mount(gallery, {
+      ...documentGallery(), photos:galleryDocs.map(documentPhoto), look:{ layout:state.viewMode === 'list' ? 'list' : 'cards', size:state.gallerySize },
+      onLook:(look) => { state.gallerySize = look.size; saveLook(look); setDocumentView(look.layout === 'list' ? 'list' : 'tiles', { render:false }); },
+      empty:galleryEmptyCopy(availableDocs, inFolder),
       // Folders (GP-272): where you are, and this folder's folders, above its documents.
-      introHtml:foldersIntroHtml,
-      ...(withFolders && finePointer() ? { onItemDragStart:startDocumentDrag } : {}),
-      enableProjectLinks:false,
-      projectLinkEnabled:false,
-      includeReceipts:state.visibleDocumentCategories.has('receipt'),
+      top:foldersIntroHtml,
+      drag:withFolders && finePointer() ? startDocumentDrag : undefined,
+      upload:() => input?.click(), addFiles,
       // Tick documents (on hover, or a long press on a phone) to act on several at once (GP-21).
-      downloadEnabled:false,
-      deleteEnabled:false,
-      selectionActions:[
-        ...(withFolders ? [{ id:'move', label:docsText('docs_folder_move', 'Move'), icon:'fa-folder-open', showLabel:true, onClick:(items, selection) => moveSelected(items, selection) }] : []),
-        { id:'trash', label:docsText('docs_trash_action', 'Move to trash'), icon:'fa-trash', className:'danger', showLabel:true, onClick:(items, selection) => trashSelectedDocs(items, selection) }
+      actions:() => [
+        ...(foldersActive() ? [{ id:'move', label:docsText('docs_folder_move', 'Move'), icon:'fa-folder-open', run:moveSelected }] : []),
+        { id:'trash', label:docsText('docs_trash_action', 'Move to trash'), icon:'fa-trash', danger:true, run:trashSelectedDocs }
       ],
-      tileClass:'fm-document-tile loaded',
-      renderThumbnail:documentThumbnailHtml,
-      renderTileMeta:documentTileMeta,
-      renderGroupUploaders:(group) => `<i class="fas fa-folder-open"></i> ${group.items.length} document${group.items.length === 1 ? '' : 's'}`,
-      itemIdentity:(item) => docId(documentFromItem(item)),
-      initialItemId:state.viewerOpen ? firstText(window.Portal?.navigation?.read?.().document) : '',
-      onOpenItem:({ item, fromRoute }) => {
-        const doc = documentFromItem(item);
+      openId:state.viewerOpen ? firstText(window.Portal?.navigation?.read?.().document) : '',
+      open:(photo) => {
+        const doc = documentFromItem({ photo });
         // SmartDoc instances open through the embedded engine (editor for live
         // documents, rendered preview for uploads/receipts) — never the media
         // viewer. Media references keep the existing markup viewer.
         if (doc.engine_document) return openEngineDoc(doc);
         const index = viewableDocs().findIndex((entry) => docId(entry) === docId(doc));
-        if (index >= 0) return openViewer(index, { fromRoute });
-        return null;
+        return index >= 0 ? openViewer(index) : null;
       },
-      onUpload:() => input?.click(),
-      toolbarActions:[{
-        id:'shown',
-        label:(globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown"),
-        icon:'fa-sliders',
-        tooltip:(globalThis.PlatformLanguage?.text("docs","m_13e4411a7a8b4f","Choose documents shown") ?? "Choose documents shown"),
-        showLabel:true,
-        active:state.categoryMenuOpen || state.visibleDocumentCategories.size < DOCUMENT_CATEGORIES.length,
-        onClick:() => { state.categoryMenuOpen = !state.categoryMenuOpen; render(); }
-      }, ...(canCreateDocuments() ? [{
-        id:'new_document',
-        label:(globalThis.PlatformLanguage?.text("docs","m_96834d2fc9c9a5","New") ?? "New"),
-        icon:'fa-plus',
-        tooltip:withFolders ? docsText('docs_new_tooltip', 'New document or folder') : (globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"),
-        showLabel:true,
-        // On a phone this is the only New/Upload button: the New dialog
-        // offers Upload beside Scan (the desktop keeps its own Upload).
-        // With folders on, Folder is in the same dialog, no menu first (GP-277); startNewDocument adds it.
-        onClick:() => startNewDocument({
-          onUploadFiles:() => input?.click(),
-          onAddFiles:(files) => addFiles(files)
-        })
-      }] : (withFolders ? [{
-        id:'new_folder',
-        label:docsText('docs_new_folder', 'Folder'),
-        icon:'fa-folder-plus',
-        tooltip:docsText('docs_folder_new', 'New folder'),
-        showLabel:true,
-        onClick:() => createFolder()
-      }] : []))],
-      onDensityChange:(density) => {
-        state.galleryDensity = density;
-        try { localStorage.setItem(densityPreferenceKey(),density); } catch {}
-        setDocumentView(density === 'list' ? 'list' : 'tiles', { render:false });
-      }
+      tools:() => [
+        shownTool({ active:state.visibleDocumentCategories.size < DOCUMENT_CATEGORIES.length, visible:() => state.visibleDocumentCategories,
+          counts:() => { const docs = galleryEntries(); return Object.fromEntries(DOCUMENT_CATEGORIES.map((category) => [category.id, docs.filter((doc) => documentCategory(doc) === category.id).length])); },
+          toggle:(id) => { if (!state.visibleDocumentCategories.delete(id)) state.visibleDocumentCategories.add(id); render(); } }),
+        ...(canCreateDocuments() ? [{
+          id:'new_document', main:true, icon:'fa-plus',
+          label:(globalThis.PlatformLanguage?.text("docs","m_96834d2fc9c9a5","New") ?? "New"),
+          tooltip:foldersActive() ? docsText('docs_new_tooltip', 'New document or folder') : (globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"),
+          // The New dialog offers Upload beside Scan too. With folders on, Folder is in the same dialog, no menu
+          // first (GP-277); startNewDocument adds it.
+          run:() => startNewDocument({ onUploadFiles:() => input?.click(), onAddFiles:(files) => addFiles(files) })
+        }] : foldersActive() ? [{ id:'new_folder', label:docsText('docs_new_folder', 'Folder'), icon:'fa-folder-plus', tooltip:docsText('docs_folder_new', 'New folder'), run:() => createFolder() }] : [])
+      ]
     });
     if (withFolders) bindFolders(gallery);
   }
@@ -2330,23 +2211,6 @@
     root.querySelector('[data-doc-upload-input]')?.addEventListener('change', (event) => {
       addFiles(event.target.files);
       event.target.value = '';
-    });
-    root.querySelectorAll('[data-doc-category-toggle]').forEach((button) => button.addEventListener('click', () => {
-      const category = button.dataset.docCategoryToggle || '';
-      if (!DOCUMENT_CATEGORIES.some((entry) => entry.id === category)) return;
-      if (state.visibleDocumentCategories.has(category)) state.visibleDocumentCategories.delete(category);
-      else state.visibleDocumentCategories.add(category);
-      render();
-    }));
-    root.querySelector('[data-doc-category-all]')?.addEventListener('click', () => {
-      state.visibleDocumentCategories = root.querySelector('[data-doc-category-all]')?.dataset.docCategoryAction === 'none'
-        ? new Set()
-        : new Set(DOCUMENT_CATEGORIES.map((category) => category.id));
-      render();
-    });
-    root.querySelector('[data-doc-category-close]')?.addEventListener('click', () => {
-      state.categoryMenuOpen = false;
-      render();
     });
     root.querySelector('.fm-doc-size input')?.addEventListener('input', (event) => {
       state.tileSize = Number(event.target.value || 128) || 128;
@@ -2371,6 +2235,13 @@
     const root = resolveRoot();
     if (!root) return;
     if (state.activeViewer) return;
+    const frame = galleryFrameKey();
+    if (state.gallery && state.galleryEl?.isConnected && root.contains(state.galleryEl) && state.renderedFrame === frame) {
+      closeFolderMenu();
+      patchGallery();
+      state.renderedKey = galleryKey();
+      return;
+    }
     renderGrid(root);
     bind(root);
     mountDocumentPreviews(root);
@@ -2379,7 +2250,7 @@
   }
   // What frames the gallery: everything it is drawn from except the documents themselves.
   function galleryFrameKey(){
-    try { return JSON.stringify([projectId(), state.loading, state.viewMode, state.galleryDensity, state.categoryMenuOpen, [...state.visibleDocumentCategories], state.docs.filter((doc) => doc.required && doc.interactive === false).map((doc) => cleanText(doc.title)), canCreateDocuments(), foldersActive() ? [folders.current, folders.list, folders.placements] : null]); }
+    try { return JSON.stringify([projectId(), state.loading, state.docs.filter((doc) => doc.required && doc.interactive === false).map((doc) => cleanText(doc.title)), canCreateDocuments(), foldersActive() ? [folders.current, folders.list, folders.placements] : null]); }
     catch { return ''; }
   }
   // Everything the gallery is drawn from, the documents as drawn (drawnDocumentKey): a read that brings back fresh
@@ -2395,25 +2266,11 @@
     const gallery = root?.querySelector('[data-doc-gallery]');
     const key = galleryKey();
     if (state.renderedKey && state.renderedKey === key && gallery) return;
-    if (gallery && gallery === state.galleryEl && state.gallery?.setItems && state.renderedFrame === galleryFrameKey() && (state.active || state.viewerOpen) && !state.activeViewer) {
-      patchGallery(root);
-      state.renderedKey = key;
-      return;
-    }
     render();
   }
-  function patchGallery(root){
-    const availableDocs = galleryEntries();
-    const counts = Object.fromEntries(DOCUMENT_CATEGORIES.map((category) => [category.id, availableDocs.filter((doc) => documentCategory(doc) === category.id).length]));
-    state.gallery.setItems(visibleGalleryEntries().map(documentPhoto), {
-      includeReceipts:state.visibleDocumentCategories.has('receipt'),
-      ...galleryEmptyCopy(availableDocs, foldersActive() && !!folders.current)
-    });
-    root.querySelectorAll('[data-doc-category-toggle]').forEach((button) => {
-      const count = button.querySelector('.fm-doc-filter-count');
-      const text = String(counts[button.dataset.docCategoryToggle] || 0);
-      if (count && count.textContent !== text) count.textContent = text;
-    });
+  function patchGallery(){
+    state.gallery.look({ layout:state.viewMode === 'list' ? 'list' : 'cards' });
+    state.gallery.set(visibleGalleryEntries().map(documentPhoto), { empty:galleryEmptyCopy(galleryEntries(), foldersActive() && !!folders.current) });
   }
   function reset(){
     closeViewer(false, { fromRoute:true });
@@ -2423,7 +2280,6 @@
     state.uploadedDocs = [];
     state.invoices = [];
     state.visibleDocumentCategories = new Set(DOCUMENT_CATEGORIES.map((category) => category.id));
-    state.categoryMenuOpen = false;
     state.loadedForProjectId = '';
     clearFolders();
     render();
