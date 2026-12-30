@@ -92,9 +92,10 @@
     });
     host.addEventListener('pointermove', (event) => {
       if (!drag) return;
-      const by = event.clientY - drag.y, middle = drag.tops[drag.from] + by + drag.all[drag.from].offsetHeight / 2;
+      // It passes another line when its own edge is past the middle of that line, however tall either is.
+      const by = event.clientY - drag.y, top = drag.tops[drag.from] + by, foot = top + drag.high;
       let to = 0;
-      drag.all.forEach((one, index) => { if (index >= drag.from && index < drag.from + drag.many) return; if (drag.tops[index] + one.offsetHeight / 2 < middle) to += 1; });
+      drag.all.forEach((one, index) => { if (index >= drag.from && index < drag.from + drag.many) return; if (drag.tops[index] + one.offsetHeight / 2 < (index < drag.from ? top : foot)) to += 1; });
       drag.to = to;
       const rest = drag.all.filter((_one, index) => index < drag.from || index >= drag.from + drag.many);
       if (nest) { const above = rest[to - 1], below = rest[to], most = above ? Math.min(nest, Number(above.dataset.depth) + 1) : 0, least = below ? Number(below.dataset.depth) : 0; drag.depth = Math.max(Math.min(least, most), Math.min(most, drag.start + Math.round((event.clientX - drag.x) / 24))); }

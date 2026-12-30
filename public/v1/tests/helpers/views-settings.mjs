@@ -80,6 +80,7 @@ export async function openPage(browser, server, { width = 1440, height = 900, th
     try { return route.fulfill({ status:200, contentType:TYPES[path.extname(url.pathname)] || 'application/octet-stream', body:await readFile(path.join(PUBLIC, decodeURIComponent(url.pathname))) }); } catch { return route.fulfill({ status:404, body:'' }); }
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(12000);
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (one) => { if (one.type() === 'error' && !/Failed to load resource/.test(one.text())) errors.push(one.text()); });
   if (init) await page.addInitScript(init);
