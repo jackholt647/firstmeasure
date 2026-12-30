@@ -28,7 +28,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/compensation-panel.js",
-      "e69b5bf43ae12856f6f7301563fc632e02a79be42d665da17680e5a698e3784d"
+      "1401dc28f6847ab6bc691317ae01def2baec4952ecddb048aa82cc0bfe25c792"
     ],
     [
       "libraries/apps/people/departments-page.js",
@@ -148,7 +148,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "68f53f4ed5d1eed07ec64b0f23c64042542dd67aee1f6c53253a883e81c0ba49"
+      "3a9fdd41a491a47ed02dad732deb4f60fc46b41b8ca4baa1b361b3bb7f25c859"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
@@ -196,7 +196,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-messages.js",
-      "1d6be4fd03df17f1fce25ddd622172c6a2f6cd68b20b9f1208af48a1c62fec99"
+      "0d804d4ac44d04477329ea7629b8ac08721977f6fb80d1ad49998a025f03ab23"
     ],
     [
       "libraries/apps/comms/settings-phone.js",
@@ -6150,7 +6150,7 @@ window.FirstMateSettingsIndex = {
       "title": "Formula",
       "description": "",
       "kind": "control",
-      "selector": "[data-split=\"code\"]"
+      "selector": "[data-rule=\"code\"]"
     },
     {
       "section": "payroll",
@@ -6167,10 +6167,20 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "From",
+      "title": "Had it been so for the last 30 days",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Hours",
       "description": "",
       "kind": "control",
-      "selector": "[data-when-from=\"\"]"
+      "selector": ""
     },
     {
       "section": "payroll",
@@ -6180,6 +6190,16 @@ window.FirstMateSettingsIndex = {
       "title": "How many",
       "description": "",
       "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Its latest",
+      "description": "",
+      "kind": "heading",
       "selector": ""
     },
     {
@@ -6287,6 +6307,26 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
+      "title": "Options",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Overtime",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
       "title": "Pay days",
       "description": "",
       "kind": "control",
@@ -6366,16 +6406,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Splits",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
       "title": "Starts",
       "description": "",
       "kind": "control",
@@ -6396,10 +6426,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
+      "title": "The stop time they give",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-time-rule=\"auto_accept\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
       "title": "Twice a month",
       "description": "",
       "kind": "control",
       "selector": "[data-cadence-preset=\"twice_monthly\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Usual pay",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "payroll",
@@ -6426,6 +6476,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
+      "title": "When someone forgets to clock out",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
       "title": "Which rows",
       "description": "",
       "kind": "control",
@@ -6436,10 +6496,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Who is paid when",
+      "title": "Who it pays",
       "description": "",
       "kind": "heading",
       "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Who’s paid",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "%",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-param=\"\"]"
     },
     {
       "section": "people",
@@ -7044,16 +7124,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "people",
       "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Custom",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"override\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
       "view": "subcontractors",
       "source": "libraries/apps/people/companies-page.js",
       "title": "Days",
@@ -7070,16 +7140,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-worker-days=\"\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Default",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"inherit\"]"
     },
     {
       "section": "people",
@@ -7300,16 +7360,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "From",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-date=\"\"]"
     },
     {
       "section": "people",
@@ -7805,16 +7855,6 @@ window.FirstMateSettingsIndex = {
       "section": "people",
       "tab": "People",
       "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Not paid",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"remove\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
       "source": "libraries/apps/people/pay-sheets-editor.js",
       "title": "Not set",
       "description": "",
@@ -8213,16 +8253,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "people",
       "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Remove",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"remove\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
       "view": "departments",
       "source": "libraries/apps/people/departments-page.js",
       "title": "Remove {name}’s roles in {place}",
@@ -8399,6 +8429,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "Starts",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-date=\"\"]"
     },
     {
       "section": "people",
