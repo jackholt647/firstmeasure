@@ -1667,7 +1667,27 @@
     });
   }
   function photoInAddress(){ const route=window.Portal?.navigation?.read?.() || {}; return route.photoScope==='contact' ? cleanText(route.photo) : ''; }
-  /** Photos & Media: the photo gallery (libraries/view-kinds/photo-gallery.js) over the contact's media. Contact media has
+  /** The photos of the jobs this contact is on, by job, for whoever may see them: the Photos view kept to the contact. */
+  async function contactJobPhotos(identity){
+    const jobs=new Map();
+    if(!state.stored||!window.PlatformAPI?.crm?.kindQuery)return [];
+    try{
+      let cursor='';
+      for(let page=0;page<3;page++){
+        const read=await window.PlatformAPI.crm.kindQuery(orgId(),'photos',{definition:{filter:{match:'all',rules:[{field:'satellite',operator:'equals',value:false}]},sort:[{key:'at',dir:'desc'}]},scope:{contact_id:identity},limit:100,...(cursor?{cursor}:{})});
+        for(const row of read.rows||[]){
+          if(!row.project_id)continue;
+          if(!jobs.has(row.project_id))jobs.set(row.project_id,{id:row.project_id,title:row.project_title,photos:[]});
+          jobs.get(row.project_id).photos.push({id:row.media_id,media_id:row.media_id,label:row.title,content_type:row.content_type,width:row.width,height:row.height,tags:row.tags,taken_at:row.at,uploaded_at:row.at,updated_at:row.revision,
+            uploaded_by_user_id:row.person_id,uploaded_by_name:row.person_name,metadata:{duration_ms:row.duration_ms},...(row.marked_up?{markup_thumbnail:{revision:row.revision}}:{}),
+            ...(row.direct_urls?{direct_urls:row.direct_urls,direct_urls_until:row.direct_urls_until}:{}),src:window.PlatformAPI.media.fileUrl(orgId(),row.media_id)});
+        }
+        cursor=read.next; if(!cursor)break;
+      }
+    }catch{ /* someone who may not see jobs sees the contact's own photos */ }
+    return [...jobs.values()];
+  }
+  /** Photos & Media: the photo gallery (libraries/view-kinds/photo-gallery.js) over the contact's media and its jobs' photos. Contact media has
    *  no trash yet, so nothing here deletes. Read again, it draws only what differs. */
   async function mountContactGallery(){
     const mount=$('#fmContactGallery');
@@ -1676,13 +1696,14 @@
     state.contact.id=ensureContactId(state.contact);
     const identity=state.contact.id;
     try {
-      const rows=await contactMediaRows(identity);
+      const [rows,jobs]=await Promise.all([contactMediaRows(identity),contactJobPhotos(identity)]);
       if(!state.open || state.contact.id!==identity)return;
       const photos=rows.filter(row=>!isContactDoc(row)).map(row=>({...row,media_id:row.id,label:row.file_name,uploaded_at:row.uploaded_at || row.created_at,tags:row.tags || row.metadata?.tags,src:window.PlatformAPI.media.fileUrl(orgId(),row.id)}));
       const open=window.FirstMatePhotoGallery.of(mount);
-      if(open&&open.contact===identity)open.set(photos);
+      const projects=[{id:'',title:'',photos},...jobs];
+      if(open&&open.contact===identity)open.set(photos,{projects});
       else window.FirstMatePhotoGallery.mount(mount,{
-        orgId:orgId(),photos,scope:{contact_id:identity},project:{id:identity,title:contactTitle(state.contact)},remove:false,
+        orgId:orgId(),photos,projects,scope:{contact_id:identity},openProject:id=>window.dispatchEvent(new CustomEvent('fm:projects:open',{detail:{project:{id}}})),project:{id:identity,title:contactTitle(state.contact)},remove:false,
         upload:()=>$('#fmContactMediaUpload').click(),addFiles:files=>uploadContactFiles(files),openId:photoInAddress(),
         empty:{icon:'fa-images',title:globalThis.PlatformLanguage?.text("feed_views","photos_none_yet","No photos yet") ?? "No photos yet"}
       }).contact=identity;

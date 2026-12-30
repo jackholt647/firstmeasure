@@ -3152,7 +3152,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       if (!isImage) this.markup?.setActive(false);
       this.mountPhotoComments(photo);
       if (photo.media_id && isImage) {
-        const items=await loadMarkup(orgId(),photo.media_id);
+        // A photo its list says nobody drew on is not asked about.
+        const items=photo.marked_up===false?[]:await loadMarkup(orgId(),photo.media_id);
         if(this.current()!==photo || token!==this.showToken || !this.el?.isConnected)return;
         this.markup?.setItems(items);
         this.refreshDownloadButtons();

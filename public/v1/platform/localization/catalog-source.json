@@ -30578,6 +30578,10 @@
     "place_not_done": "Not done",
     "place_not_saved": "That could not be saved. Try again.",
     "place_nothing": "Nothing to show here",
+    "place_off": {
+      "message": "{name} is turned off",
+      "format": "icu"
+    },
     "place_open": "Open",
     "place_photos": "Photos",
     "place_size_1": "Extra small",

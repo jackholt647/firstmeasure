@@ -86,6 +86,7 @@
 .vkp-foot>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vkp-foot b{font-size:13px;font-weight:650;color:var(--vk-text)}
 .vkp-loose{display:flex;align-items:center;gap:6px;min-width:0;padding:8px 0 2px}
+.vkp-loose.is-inline{padding:0;flex:none;flex-direction:row;height:auto;container-type:normal}
 .vkp-chip{display:inline-flex;align-items:center;gap:7px;min-width:0;height:30px;padding:0 11px;border:1px solid var(--vk-line);border-radius:999px;background:var(--vk-surface);color:var(--fm-text-2,#344054);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
 .vkp-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vkp-chip i{font-size:11px;color:var(--vk-muted)}
@@ -394,16 +395,18 @@
     const alone = () => V.ruleOf(host.definition(), 'on_project')?.value === false;
     const hers = () => text(window.__APP?.userId || window.__APP?.user?.id);
     const recent = () => order.filter((item) => !item.project_id && item.media_id && !item.sending && (!item.person_id || !hers() || item.person_id === hers()) && Date.now() - Date.parse(item.at) < 12 * 3600e3);
+    let strip = null;
+    const chipsMoved = () => { if (host.chips?.node) host.chips.changed(); readTop(); };
     function loose(){
       if (scoped() || host.gallery || host.surface === 'widget') return;
-      const on = alone(), some = on || order.some((item) => !item.project_id), old = top.querySelector('.vkp-loose');
-      if (!some || host.canChange === false) { if (old) { old.remove(); readTop(); } return; }
+      const on = alone(), some = on || order.some((item) => !item.project_id), place = host.chips?.node || top, old = strip;
+      if (!some || host.canChange === false) { if (old) { old.remove(); strip = null; chipsMoved(); } return; }
       const fresh = window.Portal?.util?.hasPerm?.('manage_projects') === false ? [] : recent();
       if (fresh.length && !nearAsked) { nearAsked = true; void actions().then((A) => A.near(host.orgId)).then((list) => { nearby = list[0] || null; if (nearby && !dead) loose(); }).catch(() => {}); }
       const html = `<button type="button" class="vkp-chip" data-do="alone" aria-pressed="${on}"><i class="fas ${on ? 'fa-xmark' : 'fa-inbox'}" aria-hidden="true"></i><span>${esc(L('photos_no_project', 'On no project'))}</span></button>${nearby && fresh.length ? `<button type="button" class="vkp-chip" data-do="near"><i class="fas fa-location-dot" aria-hidden="true"></i><span>${esc(L('photos_add_near', 'Add {photos} to {project}', { photos: fresh.length, project: nearby.title }))}</span></button>` : ''}`;
-      const strip = old || el('<div class="vkp-loose"></div>');
+      if (!old) { strip = el('<div class="vkp-loose"></div>'); if (place !== top) { strip.classList.add('fmvk', 'is-inline'); strip.addEventListener('click', pressed); } }
       if (strip.innerHTML !== html) strip.innerHTML = html;
-      if (!old) { top.append(strip); readTop(); }
+      if (!old) { place.append(strip); chipsMoved(); }
     }
     let freshCount = 0;
     const fresh = el('<button type="button" class="vkp-fresh off" data-do="top"></button>');
@@ -632,7 +635,8 @@
     scroll.addEventListener('touchend', untouched); scroll.addEventListener('touchcancel', untouched);
     scroll.addEventListener('contextmenu', (event) => { if (tileOf(event.target) && window.matchMedia('(pointer:coarse)').matches) event.preventDefault(); });
 
-    root.addEventListener('click', (event) => {
+    root.addEventListener('click', pressed);
+    function pressed(event){
       if (performance.now() - quiet < 350) { event.preventDefault(); return; }
       const does = event.target.closest('[data-do]')?.dataset.do;
       if (does === 'top') { scroll.scrollTo({ top: 0, behavior: V.reduced() ? 'auto' : 'smooth' }); return; }
@@ -646,7 +650,7 @@
       if (event.target.closest('.vkp-more')) { menuOf(id, event.target.closest('.vkp-more')); return; }
       if (event.target.closest('.vkp-tick') || picked.size || G.trash || event.shiftKey && G.select !== false || event.metaKey || event.ctrlKey) { toggle(id, event.shiftKey); return; }
       openPhoto(id);
-    });
+    }
     root.addEventListener('keydown', (event) => {
       // An open photo has the keys.
       if (window.FirstMatePhotoViewer?.current) return;
@@ -728,7 +732,7 @@
       },
       refresh,
       focus: () => scroll.focus({ preventScroll: true }),
-      destroy(){ dead = true; near.stop(); resized.disconnect(); cancelAnimationFrame(frame); clearTimeout(settled); bars.delete(key); bar?.slot?.destroy(); camera?.destroy?.(); unroute?.(); window.removeEventListener('fm:photos:changed', heard); window.removeEventListener('fm:media-markup-saved', drawn); window.removeEventListener('pointermove', pointed); window.removeEventListener('pointerup', lifted); window.removeEventListener('pointercancel', lifted); }
+      destroy(){ dead = true; strip?.remove(); if (host.chips?.node) host.chips.changed(); near.stop(); resized.disconnect(); cancelAnimationFrame(frame); clearTimeout(settled); bars.delete(key); bar?.slot?.destroy(); camera?.destroy?.(); unroute?.(); window.removeEventListener('fm:photos:changed', heard); window.removeEventListener('fm:media-markup-saved', drawn); window.removeEventListener('pointermove', pointed); window.removeEventListener('pointerup', lifted); window.removeEventListener('pointercancel', lifted); }
     };
   }
   /** A photo pressed where the host draws the rows. */
