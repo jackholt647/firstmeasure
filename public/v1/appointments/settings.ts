@@ -364,6 +364,8 @@ export async function saveAppointmentType(ctx: PlatformAuthContext, input: unkno
     const settled = merged(before, { ...change, title: titled });
     // null takes an optional choice back; `recurrence` keeps its null, which is how a visit does not repeat.
     for (const key of ["event_type_id", "requires_project", "visit_timing", "customer_texts"]) if (settled[key] === null) delete settled[key];
+    // A type gets every message it does not leave out.
+    if (settled.customer_texts) settled.customer_texts = { reminder: true, on_my_way: true, ...obj(settled.customer_texts) };
     // A longer visit takes its arrival window with it; an exact time stays exact.
     if (change.duration_minutes !== undefined && change.window_minutes === undefined) settled.window_minutes = Number(before.window_minutes ?? 0) <= Number(before.duration_minutes ?? 0) ? change.duration_minutes : Math.max(Number(settled.window_minutes), Number(change.duration_minutes));
     const type = appointmentPresetSchema.parse({ id: next, label, ...paint("color", look.color, base?.color), ...paint("icon", look.icon, base?.icon), configuration: settled });
@@ -411,11 +413,15 @@ export async function saveCustomerMessages(ctx: PlatformAuthContext, input: unkn
   if (patch.schedule) patch.schedule = room(patch.schedule, obj(now.schedule));
   if (patch.reminder?.schedule) patch.reminder = { ...patch.reminder, schedule: room(patch.reminder.schedule, obj(obj(now.reminder).schedule)) };
   if (patch.no_response_action === "release_to_unscheduled" || patch.no_response_action === "cancel") await turnOn(ctx.orgId, ["release"]);
-  return writeConfirmationSettings(ctx.orgId, branchOf(ctx), { ...patch, source: "scheduling_settings", ...(wanted === undefined ? {} : { expected_revision: wanted }) });
+  const saved = await writeConfirmationSettings(ctx.orgId, branchOf(ctx), { ...patch, source: "scheduling_settings", ...(wanted === undefined ? {} : { expected_revision: wanted }) });
+  if (patch.reminder?.enabled !== undefined || patch.reminder?.schedule) await (await import("./service.js")).replanReminders(ctx.orgId, branchOf(ctx));
+  return saved;
 }
 
 // ── Publication ─────────────────────────────────────────────────────────────
 const json = (schema: z.ZodTypeAny) => zodToJsonSchema(schema, { $refStrategy: "none", target: "jsonSchema7" }) as JsonSchema;
+/** What is published is plain JSON: an optional choice nobody made is left out, not undefined. */
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const loose: JsonSchema = { type: "object", additionalProperties: true };
 const person = (ctx: PublicationContext) => { if (!ctx.auth) throw forbidden("scheduling_settings_person", "Scheduling's settings are read and changed by a person."); return ctx.auth; };
 let registered = false;
@@ -426,15 +432,15 @@ export function registerSchedulingSettingsPublication() {
   registerDataProvider({ id: "scheduling-settings", version: "1", apps: ["scheduling"], exports: {
     current: { description: "Settings › Scheduling as it is now, for the person's branch: the appointment `types` in their order (and `archived` ones), who can be chosen for them (`resources`, `departments`), the website `forms` that book each type, the booking `rules` (hours, time between visits, notice, how far ahead, daily limit, times held back, travel, double booking and, by event type, who can be assigned), the people and groups with rules of their own (`assignee_rules`), and `rescheduling` (whether customers can move or cancel, until when and what happens then). Change them with scheduling.types.save, scheduling.rules.save, scheduling.assignee-rules.save and scheduling.rescheduling.save.",
       schema: loose, schemaVersion: "1", access,
-      read: async (ctx) => { const value = await readSchedulingSettings(person(ctx)); return { value, revision: String(value.revision) }; } },
+      read: async (ctx) => { const value = plain(await readSchedulingSettings(person(ctx))); return { value, revision: String(value.revision) }; } },
     messages: { description: "The messages customers get around a visit, for the person's branch: the request to confirm (`enabled`, `channels`, `schedule`, `no_response_action`), the `reminder` before it, the text when someone is on the way, and their words (`messages`; an empty text is not sent). Change them with scheduling.messages.save.",
       schema: loose, schemaVersion: "1", access,
-      read: async (ctx) => { const auth = person(ctx), found = await readConfirmationSettings(auth.orgId, branchOf(auth)); return { value: { ...found.settings, revision: found.revision }, revision: String(found.revision) }; } }
+      read: async (ctx) => { const auth = person(ctx), found = await readConfirmationSettings(auth.orgId, branchOf(auth)); return { value: plain({ ...found.settings, revision: found.revision }), revision: String(found.revision) }; } }
   } });
   const policy = { scopes: ["organization" as const], permissions: ["manage_company_settings"], capabilities: ["platform.scheduling"] };
   const publish = (id: string, description: string, schema: z.ZodTypeAny, run: (auth: PlatformAuthContext, input: unknown) => Promise<unknown>) => registerAction({
     id, version: "1", domain: "scheduling", implementation: backendImplementationDigest(), description, inputSchema: json(schema) as Record<string, unknown>, outputSchema: { type: "object" },
-    effect: "write", idempotency: "required", executionKinds: ["api", "agent", "module"], policy, validateInput: (value) => { schema.parse(value); }, execute: (ctx, _target, value) => run(person(ctx), value)
+    effect: "write", idempotency: "required", executionKinds: ["api", "agent", "module"], policy, validateInput: (value) => { schema.parse(value); }, execute: async (ctx, _target, value) => plain(await run(person(ctx), value))
   });
   publish("scheduling.types.save", "Add or change one appointment type. To change one give its `id` and only what changes; to add one give a `label` (and `copy_of` to start from another). `color` is #rrggbb and `icon` a Font Awesome name such as fa-house; null goes back to its department's. `configuration` takes the parts to change: how long it is, its arrival window, who can take it, where it happens and which customer messages it gets. Read scheduling-settings.current for the types and who can be chosen.", typeInputSchema, saveAppointmentType);
   publish("scheduling.types.order", "Put the appointment types in the order people choose them from: `ids`, first to last.", typeOrderSchema, orderAppointmentTypes);

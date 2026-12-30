@@ -298,7 +298,8 @@ export async function bookPlannedAppointment(ctx:PlatformAuthContext,input:z.inf
     let result:JsonObject;
     if(config.recurrence){
       const created=await createRecurrenceSeries(ctx.orgId,{id:`series_${input.event_id}`,project_id:input.project_id||'',branch_id:ctx.branchId||'default',title:config.title,start_at:plan.start_at,timezone:zone,recurrence:config.recurrence,event_template:event},ctx.userId);
-      await materializeRecurrenceSeries(ctx.orgId,created.series,{horizonDays:730,timezone:zone,occurrences:created.occurrences});
+      const made=await materializeRecurrenceSeries(ctx.orgId,created.series,{horizonDays:730,timezone:zone,occurrences:created.occurrences});
+      if(input.project_id)await (await import('./service.js')).planVisitReminders(ctx.orgId,ctx.branchId||'default',input.project_id,made.occurrences.map(one=>object(one.event))).catch(()=>{});
       result={ok:true,event,series:created.series};
     }else{
       const api=await import('../platform/api.js');

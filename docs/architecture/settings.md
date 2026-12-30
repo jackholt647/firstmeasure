@@ -20,7 +20,7 @@ category with several pages (`many:true`) opens in the list first.
 
 A category gets its content in one of three ways:
 
-- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`): Communications and Financials. The kit draws the title, the status and
+- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`): Communications, Financials and Scheduling. The kit draws the title, the status and
   the page.
 - **A page that fills the space** and scrolls in its own parts (`FILL_SECTIONS`): the price book, material calculations,
   payroll, automations, connections, lead import.
@@ -50,10 +50,34 @@ S.define({ id, title, icon, allowed(ctx), load(ctx), draw(ctx, sub) });
   `FirstMateSettingsKit.styled()` before anything is drawn. Code that may run before it must do that itself.
 - Words are in the language namespace `settings-kit`; an app's own are in the app's.
 
+## Scheduling
+
+`apps/scheduling/settings.js` (`FirstMateSchedulingSettings`, opened with `FirstMateScheduling.settings()`), over the published
+`scheduling-settings` data and `scheduling.*.save` actions of `v1/appointments/settings.ts`, which the assistant has too.
+
+| Page | What is on it | Saves with |
+| --- | --- | --- |
+| `types` | the appointment types; one opens as a page (`types`, entity the type's id or `new`) | `scheduling.types.save`, `.order`, `.archive` |
+| `rules` | hours, how visits fit, when customers book; `who:<event type>` who can be assigned, `own:<type>:<id>` one assignee's own | `scheduling.rules.save`, `scheduling.assignee-rules.save` |
+| `messages` | a line from booking to visit; `confirm`, `reminder` and `way` open one | `scheduling.messages.save` |
+| `rescheduling` | what customers can do with a visit; `words` what they read | `scheduling.rescheduling.save` |
+
+- **A save names only what changes.** The branch's `scheduling` module holds what other parts of the platform keep there too:
+  never send or save it whole. The action puts the change on what is saved at that moment, under the catalog's lock, so two
+  people on two pages both keep theirs. `revision` is for a caller that wants to be refused (409) when anything changed.
+- **A setting turns on what it needs.** Travel, moving and canceling, answering by text and agents each depend on a feature of
+  the organization (`NEEDS`): turning the setting on turns it on, and with it off the setting reads as off.
+- **0 is a value** (no time between visits, no limit on how far): never `||` a default over it.
+- A type put away stays readable for what is booked with it (`catalog.archived`); it cannot be put away while a form books it.
+- The visit reminder is planned when a visit is saved, again when the setting changes, and sent once
+  (`appointment_reminders`, `appointments/service.ts`). A visit booked after its reminder's time gets none.
+- Older addresses (`presets`, `availability`, `assignment`, `capacity`, `confirmations`) open the page that has it now.
+
 What a page saves is a published action the assistant has as well; settings never have an AI button of their own.
 [Settings search](settings-search.md) reads the source of the pages, so a new way of declaring them needs its reader in
 `public/v1/scripts/settings-search-index.mjs`.
 
 Run `tests/settings-layout-contract.test.mjs`, `tests/comms-settings-browser.test.mjs`,
-`tests/finance-settings-browser.test.mjs` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
+`tests/finance-settings-browser.test.mjs`, `tests/scheduling-settings.test.ts`,
+`tests/scheduling-settings-effects.test.ts`, `tests/scheduling-settings-browser.test.mjs` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

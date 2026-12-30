@@ -330,10 +330,10 @@ export async function syncAppointmentConfirmation(
 
 // ── Visit reminders (GP-786) ─────────────────────────────────────────────────
 
-/** Whether this visit gets the reminder: it is on, and neither its type leaves it out nor is it a delivery nobody meets. */
+/** Whether this visit gets the reminder: it is on, it is booked from an appointment type or is one of the visits confirmations know, its type does not leave it out, and it is not a delivery nobody meets. */
 function wantsReminder(event: JsonObject, settings: JsonObject) {
   const type = asObject(event.appointment_configuration);
-  return asObject(settings.reminder).enabled === true && asObject(type.customer_texts).reminder !== false && event.delivery !== true && type.delivery !== true && isAppointmentEvent(event);
+  return asObject(settings.reminder).enabled === true && asObject(type.customer_texts).reminder !== false && event.delivery !== true && type.delivery !== true && (Object.keys(type).length > 0 || isAppointmentEvent(event));
 }
 
 /** Plans, moves or withdraws the reminder of one visit. One booked after its reminder's time has passed gets none. */
@@ -342,6 +342,26 @@ async function syncReminder(orgId: string, context: { settings: JsonObject; time
   const sendAt = startAt && wantsReminder(event, context.settings) ? computeSendAt(startAt, asObject(asObject(context.settings.reminder).schedule), context.timezone) : null;
   if (!startAt || !sendAt || sendAt.getTime() <= Date.now()) return cancelReminder(orgId, projectId, eventId);
   await planReminder({ organization_id: orgId, branch_id: context.branchId, project_id: projectId, event_id: eventId, send_at: sendAt.toISOString(), starts_at: startAt.toISOString() });
+}
+
+/** Plans the reminders of visits written another way than one by one: the visits of a repeating appointment. */
+export async function planVisitReminders(orgId: string, branchId: string, projectId: string, events: JsonObject[]) {
+  const context = await resolveConfirmationContext(orgId, branchId);
+  for (const event of events) { const start = new Date(cleanText(event.start_at)); if (Number.isFinite(start.getTime())) await syncReminder(orgId, context, projectId, event, start); }
+}
+
+/** Reminders were turned on or off, or go out at another time: the visits already booked follow, as they are now. */
+export async function replanReminders(orgId: string, branchId: string) {
+  const { scheduleSources } = await import("../scheduling/event-store.js"), context = await resolveConfirmationContext(orgId, branchId), now = Date.now();
+  const { projects } = await scheduleSources(orgId, { from: now, until: now + 400 * 86_400_000 });
+  for (const project of projects) for (const event of asArray(project.data.events).map(asObject)) {
+    const start = new Date(cleanText(event.start_at));
+    if (!(start.getTime() > now)) continue;
+    // The schedule's index has no branch on it.
+    const at = cleanText(event.branch_id) || (cleanText(project.data.branch_id) || (project.data.branch_id = cleanText((await readDocument(orgId, "projects", project.id).catch(() => null))?.data.branch_id) || "default"));
+    if (at !== branchId) continue;
+    await syncReminder(orgId, context, project.id, event, ["unscheduled", "canceled", "cancelled"].includes(cleanText(event.status).toLowerCase()) ? null : start);
+  }
 }
 
 /** Sends one due reminder, as the visit and the settings are now: a visit moved, canceled or declined since gets none. */

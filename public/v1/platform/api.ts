@@ -5353,7 +5353,9 @@ function isAppointmentConfirmationCandidate(event: Record<string, unknown>) {
   if (asObject(event.confirmation).required !== undefined) return true;
   // A child is a piece of its parent's work, not a customer appointment.
   if (eventIsChild(event)) return false;
-  if (isMaterialDeliveryProjectEvent(event)) return false;
+  if (isMaterialDeliveryProjectEvent(event) || event.delivery === true) return false;
+  // Booked from an appointment type: the type says which customer messages it gets, whatever it counts as (GP-786).
+  if (Object.keys(asObject(event.appointment_configuration)).length) return true;
   const typeId = cleanText(event.event_type_default_id || event.type_id).toLowerCase();
   return typeId.includes("appointment") || ["estimate", "consultation", "inspection", "service_call", "sales_follow_up"].includes(typeId);
 }

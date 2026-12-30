@@ -18,6 +18,7 @@
 .fmss-away .fmss-tile{filter:grayscale(1);opacity:.6}
 .fmss-name{display:flex;align-items:center;gap:12px}
 .fmss-name>.fmst-input{flex:1;min-height:42px}
+.fmst .fmss-name>.fmst-input>input:focus-visible{outline:0}
 .fmst .fmss-name>.fmst-input>input{font-size:15px;font-weight:600}
 .fmss-look{--c:var(--fmst-brand);display:grid;gap:14px;padding-top:14px}
 .fmss-colours,.fmss-icons{display:flex;flex-wrap:wrap;gap:8px}
@@ -42,6 +43,8 @@
 .fmst .fmst-span>input[data-path]{width:112px;height:34px}
 .fmss-day{display:grid;grid-template-columns:minmax(74px,120px) minmax(0,1fr);align-items:center;gap:10px;min-height:42px}
 .fmss-day b{font-weight:550}
+/* A card that begins with something folded away has no line above it. */
+.fmst .fmst-card>.fmst-fold:first-child>div>:first-child{border-top:0}
 /* Groups that come and go together, and a card inside a card's fold. */
 .fmss-open>div>:first-child{margin-top:0}
 .fmst-card>.fmst-fold>div>[data-doc]{border-top:1px solid var(--fmst-line)}
@@ -69,4 +72,4 @@
 .fmst[data-size=small] .fmss-icons>button{width:40px;height:40px}
 .fmst[data-size=small] .fmss-colours>button,.fmst[data-size=small] .fmss-own{width:32px;height:32px}
 .fmst[data-size=small] .fmst-row>.fmst-part[data-part=several]>.fmst-inline{justify-content:flex-start}
-.fmst[data-size=small] .fmst-span>input[data-path]{width:108px}
+.fmst[data-size=small] .fmst-span>input{width:126px}
