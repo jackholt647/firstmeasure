@@ -1554,7 +1554,22 @@
       .cs-pb-results{display:flex;flex-direction:column;gap:8px}.cs-pb-result{display:grid;grid-template-columns:24px minmax(0,1fr) 90px 72px;gap:10px;align-items:center;padding:11px;border:1px solid rgba(15,23,42,.08);border-radius:11px}.cs-pb-result strong{display:block;font-size:12px;color:#101828}.cs-pb-result span{display:block;font-size:10px;color:#667085;margin-top:3px}.cs-pb-result input[type=number],.cs-pb-result select{width:100%;border:1px solid rgba(15,23,42,.12);border-radius:8px;padding:7px;font-size:11px;box-sizing:border-box}
       .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
       @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
-      .cs-heading{min-width:0;padding:8px 4px 8px 0;align-self:start}
+      .cs-heading{min-width:0;padding:8px 4px 8px 0;align-self:start;display:flex;align-items:flex-start;position:relative;z-index:3}
+      /* GP-778: Send a request, beside the title. It takes no room of its own: it is drawn over the gap after the title
+         and widens over whatever is there, so nothing moves. */
+      .cs-request{flex:0 0 36px;width:36px;margin:0 -36px 0 0;height:30px;padding:0;border:0;background:none;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      .cs-request>span{position:absolute;left:6px;top:0;display:flex;align-items:center;height:30px;border-radius:999px;color:var(--fm-text-4,#98a2b3);font-size:12.5px;font-weight:800;white-space:nowrap;transition:background-color .2s ease,color .2s ease}
+      .cs-request i{width:30px;flex:none;text-align:center;font-size:14px}
+      .cs-request b{max-width:0;overflow:hidden;opacity:0;font-weight:inherit;transition:max-width .26s cubic-bezier(.2,.8,.2,1),opacity .18s ease,padding .26s cubic-bezier(.2,.8,.2,1)}
+      .cs-request:focus{outline:none}
+      .cs-request:focus-visible>span{outline:2px solid var(--primary-readable,var(--primary,#d93025));outline-offset:1px}
+      .cs-request:is(:focus-visible,[aria-expanded="true"])>span{color:var(--primary-readable,var(--primary,#d93025));background:linear-gradient(var(--fm-brand-soft,rgba(217,48,37,.1)),var(--fm-brand-soft,rgba(217,48,37,.1))),var(--fm-surface,#fff)}
+      .cs-request:focus-visible b{max-width:220px;opacity:1;padding-right:13px}
+      @media(hover:hover){
+        .cs-request:hover>span{color:var(--primary-readable,var(--primary,#d93025));background:linear-gradient(var(--fm-brand-soft,rgba(217,48,37,.1)),var(--fm-brand-soft,rgba(217,48,37,.1))),var(--fm-surface,#fff)}
+        .cs-request:is(:hover,[aria-expanded="true"]) b{max-width:220px;opacity:1;padding-right:13px}
+      }
+      @media(prefers-reduced-motion:reduce){.cs-request>span,.cs-request b{transition:none}}
       .cs-title{max-width:100%;overflow-wrap:anywhere;font-size:26px;line-height:1.15;font-weight:1000;letter-spacing:-.55px;margin:0;color:var(--fm-text,#101828)}
       .cs-layout{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'sidebar content';column-gap:28px;row-gap:12px;align-items:stretch;min-width:0}
       .cs-heading{grid-area:title}.cs-sidebar{grid-area:sidebar}.cs-subtabs-slot{grid-area:subtabs}.cs-main{grid-area:content}
@@ -3645,11 +3660,17 @@
     // An embedded pane says so, with its sub-page, so a self-mounting category (People) opens there and leaves the page's route alone.
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
+    // What settings search can do besides opening a page: found by its label or by any of these words, and run by
+    // FirstMateSettingsSearch.open (the index generator reads this list).
+    const settingsActions = [
+      { id:'request', label:globalThis.PlatformLanguage?.text("product-requests","requests_form_title","Send a request") ?? "Send a request", keywords:'feature request, idea, suggestion, feedback, bug, report a problem, problem, issue, question, support, help, contact support' }
+    ];
     const headerHtml = `
       <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')} ${String(activeTab === 'comms' ? 'comms-wide' : '')}">
         <div class="cs-layout no-subtabs">
           <header class="cs-heading">
             <h2 class="cs-title" data-settings-title ${String(activeSection?.term ? `data-settings-terminology-key="${escapeHtml(activeSection.term)}"` : '')}>${String(escapeHtml(sectionTitle(activeSection)))}</h2>
+            <button class="cs-request" type="button" data-settings-request data-settings-autosave="off" data-settings-search-ignore aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml(settingsActions[0].label)}"><span><i class="fas fa-comment-dots" aria-hidden="true"></i><b aria-hidden="true">${escapeHtml(settingsActions[0].label)}</b></span></button>
           </header>
           <aside class="cs-sidebar" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_e22e1a31e49113","Settings categories") ?? "Settings categories")}">
             <div class="cs-settings-search">
@@ -3670,6 +3691,10 @@
     const markActivePane = () => { panel.dataset.csTab = $('.cs-main>.cs-card>.cs-pane.active', panel)?.dataset.settingsPane || ''; };
     markActivePane();
     panel.classList.remove('cs-credit-fit');
+    // Send FirstMate a request (libraries/product-requests/requests.js): loaded when the button is first reached for.
+    const requestButton = $('[data-settings-request]', panel);
+    ['pointerenter', 'focus'].forEach((name) => requestButton?.addEventListener(name, () => { window.FirstMateHelp?.requests?.().catch(() => {}); }, { once:true }));
+    requestButton?.addEventListener('click', () => { void window.FirstMateHelp?.sendRequest?.({ anchor:requestButton, place:'settings' }); });
     window.FirstMateSettingsPages?.installAutosave?.(panel, { source:'company-settings', inputDelay:350 });
     // Grab references
     const paneMySettings = $('#csPaneMySettings', panel);
@@ -3852,7 +3877,7 @@
       settingsSearchInput.removeAttribute('aria-activedescendant');
       settingsSearchResults.innerHTML = settingsSearchMatches.length ? settingsSearchMatches.map((item, index) => `
         <button class="cs-settings-result" type="button" role="option" aria-selected="false" tabindex="-1" id="${settingsSearchId}-${index}" data-settings-search-result="${index}">
-          <strong>${escapeHtml(item.destinationTitle || item.title)}</strong>${item.matchSummary || item.description ? `<span class="cs-settings-result-description">${escapeHtml((item.matchSummary || item.description).slice(0, 160))}</span>` : ''}<small>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_698af40b56ff68",`${v2} settings`,{v2}) ?? `${v2} settings`)(escapeHtml(item.tab))}</small>
+          <strong>${escapeHtml(item.destinationTitle || item.title)}</strong>${item.matchSummary || item.description ? `<span class="cs-settings-result-description">${escapeHtml((item.matchSummary || item.description).slice(0, 160))}</span>` : ''}${item.kind === 'action' ? '' : `<small>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_698af40b56ff68",`${v2} settings`,{v2}) ?? `${v2} settings`)(escapeHtml(item.tab))}</small>`}
         </button>`).join('') : `<div class="cs-settings-empty" role="status">${globalThis.PlatformLanguage?.htmlText("settings","m_aa396b00eb8558","No matching settings") ?? "No matching settings"}</div>`;
       settingsSearchResults.querySelectorAll('[data-settings-search-result]').forEach(button => {
         button.addEventListener('mousedown', event => event.preventDefault());

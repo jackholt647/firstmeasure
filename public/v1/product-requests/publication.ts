@@ -58,7 +58,7 @@ export function registerProductRequestPublication() {
   registerAction({
     id: "product-requests.submit", version: "1", domain: "product-requests", implementation: backendImplementationDigest(), effect: "write",
     description: "Send FirstMate (the company that makes this software) an idea or feature request, a problem or bug report, or a question for support, from the person who is signed in. This is for FirstMate itself, never for the company's own customers, to-dos or homeowner feedback. Send only what the person asked to send or agreed to.",
-    inputSchema: json(submitInput), outputSchema: json(submitOutput), executionKinds: ["api", "agent"], idempotency: "required", policy,
+    inputSchema: json(submitInput), outputSchema: json(submitOutput), executionKinds: ["api", "agent"], idempotency: "required", repeatable: true, policy,
     validateInput: (input) => { checked(input); },
     execute: async (ctx, _target, input, execution) => {
       const value = checked(input);

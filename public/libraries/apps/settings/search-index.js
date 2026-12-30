@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "1de5d7485831fdaafbd9bc46da9b0f1386c7a63c9911c76bc6923873422ad76d"
+      "59159620e77443ec557635d31b15962a28c7d0d0ace555b9e9c8affff81b83d6"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -12,7 +12,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/finance/core.js",
-      "207f554e68bb1a082ce723948cb55ec9933245dfaa3b236c38378e5db24c3a75"
+      "2562bd9547bea6a7caae699ea06f0ae3273a3966c40a32bc4472469baab37d59"
     ],
     [
       "libraries/apps/materials/settings.js",
@@ -92,7 +92,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "ea007255081eb057c0cc3e3e72522f5d5cacb62929ba5fc0101fb7cec8e95dfa"
+      "5d8195489123150c4a41486642540d62ce07675bdb07725c92b7b38d8807b992"
     ],
     [
       "libraries/apps/people/people-lists.js",
@@ -132,11 +132,11 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/crm.js",
-      "ed55aec4033b2dee16c8b1f6b7b831ae35e3a5cbbc0bf7371141706affc14082"
+      "f8f554bed8c1707c5c61fb42efd7f309a87cf15986eedf97830bb3cba1e9211a"
     ],
     [
       "libraries/apps/settings/domains.js",
-      "d33254904b4f8574d26d54834891f3938e39b23f20e76d52354c92781e63fdff"
+      "3ed3c01bedaab60508322c2cc56b8c049ef2705d4f4a28c8b09c61469010f367"
     ],
     [
       "libraries/apps/settings/equipment.js",
@@ -156,7 +156,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/platform-billing.js",
-      "8ad40995341d3deda6bada6ec2581e19a71fa2f1719b81a47f1d0341732049d2"
+      "9175ac80080f60908f257594153404b45accd4bb2587821409ae9b54f11fba92"
     ],
     [
       "libraries/apps/settings/report-preview.js",
@@ -200,7 +200,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-messages.js",
-      "a44938aa41c826ac06b38f4f6ab5e1ca72cc0644b9f696562db0b35a16513238"
+      "e194a40c55b7977e2c28571d9b620e283d46b521ff7f9be506e10e678c7eef5c"
     ],
     [
       "libraries/apps/comms/settings-phone.js",
@@ -208,6 +208,22 @@ window.FirstMateSettingsIndex = {
     ]
   ],
   "entries": [
+    {
+      "section": "",
+      "tab": "",
+      "view": "",
+      "title": "Send a request",
+      "description": "",
+      "kind": "action",
+      "action": "request",
+      "keywords": "feature request, idea, suggestion, feedback, bug, report a problem, problem, issue, question, support, help, contact support",
+      "selector": "",
+      "translation": [
+        "product-requests",
+        "requests_form_title",
+        "Send a request"
+      ]
+    },
     {
       "section": "api_access",
       "tab": "API & agents",
@@ -5029,36 +5045,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "money",
       "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Account holder name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_holder_name\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Account number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_number\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Account type",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_type\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
       "view": "accounts",
       "source": "libraries/apps/settings/company.js",
       "title": "Accounts",
@@ -5201,16 +5187,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Confirm account number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_number_confirmation\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Connected accounts",
       "description": "",
       "kind": "heading",
@@ -5291,16 +5267,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Enabled payment rails i",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Expected annual card volume ($)",
       "description": "",
       "kind": "control",
@@ -5372,16 +5338,6 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Link a bank account",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Link an account manually",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -5500,16 +5456,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Money",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Routing number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"routing_number\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "SSN",
       "description": "",
       "kind": "control",
@@ -5533,6 +5479,16 @@ window.FirstMateSettingsIndex = {
       "title": "Title",
       "description": "",
       "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "money",
+      "tab": "Money",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Ways to pay online i",
+      "description": "",
+      "kind": "heading",
       "selector": ""
     },
     {
@@ -10563,16 +10519,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Address",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"project.address\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Always visible to these permission sets",
       "description": "",
       "kind": "heading",
@@ -10617,16 +10563,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Arrival time",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"arrival.eta\"]"
     },
     {
       "section": "scheduling",
@@ -11016,16 +10952,6 @@ window.FirstMateSettingsIndex = {
       "description": "How many jobs an assignee can hold at once comes from its units.",
       "kind": "control",
       "selector": "[data-ss-assignee-overlap=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Who is coming",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"technician.name\"]"
     },
     {
       "section": "scheduling",

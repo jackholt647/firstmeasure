@@ -101,6 +101,13 @@
     const titleMatches=tokens.map(token=>wordMatch(token,title,true));
     const matches=tokens.map((token,i)=>Math.min(titleMatches[i],wordMatch(token,context)+4,wordMatch(token,help)+12));
     if(matches.some(value=>!Number.isFinite(value)))return Infinity;
+    // Something to do (Send a request): each of its search words is a name for it, so "bug" or "report a problem" finds
+    // it before a page that only mentions the word. A page of that very name still comes first.
+    if(item.kind==='action'){
+      const query=tokens.join(' '), phrases=[item.title,...String(item.keywords||'').split(',')].map(normalize);
+      if(phrases.includes(query))return 5;
+      if(query.length>2&&phrases.some(phrase=>phrase.startsWith(query)))return 30;
+    }
     const navigation=item.kind==='section'||item.kind==='view';
     const kind=navigation?0:item.kind==='control'?6:10;
     // A page called "Phone Settings" is the Phone destination, unlike a Phone field.
@@ -131,8 +138,9 @@
       if(entry.kind==='view')pages.set(entry.section+'|'+entry.view,localized(entry).title);
     }
     for(const original of entries){
-      if(allowed&&!allowed.has(original.section))continue;
-      if(attachment&&!attachment.sections.has(original.section))continue;
+      const action=original.kind==='action';
+      if(!action&&allowed&&!allowed.has(original.section))continue;
+      if(!action&&attachment&&!attachment.sections.has(original.section))continue;
       if(excluded(original))continue;
       const item=localized(original), title=normalize(item.title), score=relevance(item,tokens);
       if(!Number.isFinite(score))continue;
@@ -148,7 +156,7 @@
     const ranked=[...unique.values()].sort((a,b)=>a.score-b.score||a.title.localeCompare(b.title));
     const groups=new Map();
     for(const item of ranked){
-      const key=item.section+'|'+(item.view||'');
+      const key=item.action||item.section+'|'+(item.view||'');
       if(!groups.has(key))groups.set(key,{...item,destinationTitle:pages.get(key)||item.title,matchLabels:[]});
       const group=groups.get(key);
       if(!group.matchLabels.some(label=>labelKey(label)===labelKey(item.title)))group.matchLabels.push(item.title);
@@ -205,6 +213,13 @@
     pending=null;
   }
   function open(item,options={}){
+    // Send a request belongs to no page: it opens where the person is, at the button beside the title when that shows.
+    if(item?.kind==='action'){
+      if(item.action!=='request'||!root.FirstMateHelp?.sendRequest)return false;
+      const button=attachment?.panel.querySelector('[data-settings-request]');
+      void root.FirstMateHelp.sendRequest({place:'settings',anchor:button?.getClientRects().length?button:null});
+      return true;
+    }
     if(!item?.section||!root.Portal?.navigation?.navigate)return false;
     if(attachment&&!attachment.sections.has(item.section))return false;
     pending={item,until:Date.now()+10000};
