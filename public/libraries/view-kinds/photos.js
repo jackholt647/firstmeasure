@@ -211,7 +211,7 @@
       }
       const all = rows(), stamps = G.pinned ? new Map(all.map((item) => [item.id, G.pinned(item)]).filter(([, at]) => at)) : new Map();
       const pinned = all.filter((item) => stamps.has(item.id)).sort((a, b) => stamps.get(b.id).localeCompare(stamps.get(a.id))), rest = pinned.length ? all.filter((item) => !stamps.has(item.id)) : all;
-      const list = [...(pinned.length ? [{ key: 'pinned', items: pinned, label: L('photos_pinned', 'Pinned'), icon: 'fa-thumbtack' }] : []), ...(G.days?.() === false ? (rest.length ? [{ key: 'all', items: rest, label: '' }] : []) : V.byDay(rest).map((day) => ({ key: day.key || 'none', items: day.items, label: V.dayLabel(day.key), day: true })))];
+      const list = [...(pinned.length ? [{ key: 'pinned', items: pinned, label: L('photos_pinned', 'Pinned'), icon: 'fa-thumbtack' }] : []), ...(G.days?.() === false ? (rest.length ? [{ key: 'all', items: rest, label: '' }] : []) : V.byDay(rest).map((day) => ({ key: day.key || 'none', items: day.items, label: !day.key && day.items.every((item) => item.satellite || /^satellite/.test(text(item.id))) ? L('photos_satellite', 'Satellite') : V.dayLabel(day.key), day: true })))];
       let y = 0, shelf = []; order = []; place = new Map(); groups = [];
       const put = (group, cells, height, left, wide) => {
         const head = group.label ? HEAD : 0, full = { ...group, cells, head, left, wide, top: y, height: head + height + AFTER, last: group === list.at(-1) };
@@ -222,7 +222,7 @@
       const sum = (rows, of) => rows.reduce((n, row) => n + of(row), 0), H = V.ROW_HEIGHT[size];
       const close = (full) => {
         if (!shelf.length) return;
-        const room = width - BESIDE * (shelf.length - 1) - GAP * sum(shelf, (day) => day.items.length - 1), h = Math.round(full ? Math.max(H, Math.min(H * 1.4, room / sum(shelf, (day) => day.ratio))) : H);
+        const room = width - BESIDE * (shelf.length - 1) - GAP * sum(shelf, (day) => day.items.length - 1), h = Math.round(full ? Math.max(H, Math.min(H * 1.6, room / sum(shelf, (day) => day.ratio))) : H);
         let x = 0, tall = 0;
         for (const day of shelf) { let at = 0; const cells = day.items.map((item) => { const w = Math.floor(V.shapeOf(item) * h), cell = { item, x: at, y: 0, w, h }; at += w + GAP; return cell; }), wide = Math.min(width, Math.max(DAY, at - GAP)); tall = Math.max(tall, put(day, cells, h + GAP, x, wide)); x += wide + BESIDE; }
         y += tall; shelf = [];
@@ -454,6 +454,7 @@
     function change(id, what){ const row = rows().find((item) => item.id === id); if (!row) return; const next = { ...row, ...what }; pager.items = pager.items.map((item) => item.id === id ? next : item); const i = mine.findIndex((item) => item.id === id); if (i >= 0) mine[i] = next; if (picked.has(id)) picked.set(id, next); }
     /** What another place did to photos shown here, and what was done here. */
     function told(detail){
+      if (detail?.action === 'restore' && !host.gallery) { void refresh(); return; }
       const ids = arr(detail?.ids).map(text).filter((id) => place.has(id)); if (!ids.length) return;
       if (['trash', 'hard_delete'].includes(detail.action) && !G.trash) void gone(ids);
       else if (detail.action === 'move') { const to = text(detail.project_id || detail.project?.id); if ((host.scope?.project_id && to !== host.scope.project_id) || alone()) void gone(ids); else { ids.forEach((id) => change(id, { project_id: to, project_title: text(detail.project?.title) || (nearby?.id === to ? nearby.title : text(rows().find((item) => item.project_id === to)?.project_title)) , on_project: true })); redraw(); } }
@@ -647,6 +648,8 @@
       openPhoto(id);
     });
     root.addEventListener('keydown', (event) => {
+      // An open photo has the keys.
+      if (window.FirstMatePhotoViewer?.current) return;
       if (event.key === 'Escape' && picked.size) { event.preventDefault(); event.stopPropagation(); clear(); return; }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && G.select !== false && order.length && !event.target.matches('input,textarea')) { event.preventDefault(); order.forEach((item) => picked.set(item.id, item)); marks(); return; }
       const id = tileOf(event.target); if (!id || !event.target.matches('.vkp-open')) return;

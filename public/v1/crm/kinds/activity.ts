@@ -1,9 +1,9 @@
 import { hasPermission, type PlatformAuthContext } from "../../platform/auth.js";
 import { withDirectUrls } from "../../platform/media_direct.js";
-import { readMediaMetadata, withStorageReadSnapshot, type JsonObject } from "../../platform/storage.js";
+import { readDocuments, readMediaMetadata, rememberListedDocuments, rememberMedia, withStorageReadSnapshot, type JsonObject } from "../../platform/storage.js";
 import { feedPermission, resolveFeedSource } from "../../channels/feed.js";
 import { canViewFeedActivity } from "../../channels/feed-permissions.js";
-import { feedEventPresentation } from "../../channels/feed-presentation.js";
+import { feedEventPresentation, readFeedPresentations } from "../../channels/feed-presentation.js";
 import { userDirectory } from "../../channels/service.js";
 import { pageActivityRecords } from "../../work/storage.js";
 import type { CrmField, CrmRow } from "../records.js";
@@ -36,6 +36,17 @@ function signedTotal(orgId: string, document: JsonObject) {
   if (totals.size >= 2000) totals.delete(totals.keys().next().value!);
   totals.set(key, total);
   return total;
+}
+/** What many events name, read together: each is then checked and written one by one from what was read here. An id that
+ *  cannot be read this way is simply read on its own. */
+async function readTogether(ctx: PlatformAuthContext, events: JsonObject[]) {
+  const named = (key: string) => [...new Set(events.map(event => str(obj(event.payload)[key])).filter(id => /^[\w-]+$/.test(id)))], documents = named("document_id"), media = named("media_id");
+  await Promise.all([
+    readFeedPresentations(ctx, events),
+    documents.length ? readDocuments(ctx.orgId, "documents", documents).then(found => rememberListedDocuments(ctx.orgId, "documents", found.flatMap(document => document ? [document] : []))).catch(() => null) : null,
+    rememberMedia(ctx.orgId, media).catch(() => null)
+  ]);
+  return events;
 }
 /** A line about a document names it; a signed one says who signed and, with the permission, for how much. */
 async function documentFacts(ctx: PlatformAuthContext, row: CrmRow, project: KindProject | undefined) {
@@ -105,7 +116,7 @@ export const activityKind: ViewKind = {
     for (let round = 0; round < 12 && lines.length < limit; round++) {
       const batch = await fillPage<JsonObject, CrmRow>({
         limit: Math.max(20, limit - lines.length), after,
-        read: (since, size) => pageActivityRecords(ctx.orgId, { ...query, after: since, limit: size }),
+        read: async (since, size) => readTogether(ctx, await pageActivityRecords(ctx.orgId, { ...query, after: since, limit: size }) as JsonObject[]),
         key: event => ({ at: str(event.created_at), id: str(event.id) }),
         async keep(event) {
           const projectId = str(event.project_id), type = str(event.type), project = projects.get(projectId);

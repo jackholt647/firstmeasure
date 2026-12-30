@@ -1954,7 +1954,15 @@ async function upsertBranchModuleReference(orgId: string, branchId: string, modu
   );
 }
 
+/** Inside a read snapshot: these media records are read together and answer the snapshot's later reads of each. */
+export async function rememberMedia(orgId: string, mediaIds: string[]) {
+  const memo = readSnapshot.getStore();
+  if (!memo || !mediaIds.length || !(isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled())) return;
+  for (const record of await (await postgresStorage()).readMediaRecords(orgId, mediaIds)) memo.set(snapshotKey("media", orgId, String(record.id)), Promise.resolve(record));
+}
 export async function readMediaMetadata(orgId: string, mediaId: string) {
+  const known = readSnapshot.getStore()?.get(snapshotKey("media", orgId, mediaId));
+  if (known) return structuredClone(await known) as JsonObject;
   if (isFirstMeasurePostgresEnabled() && isSpacesArtifactStorageEnabled()) return (await postgresStorage()).readMediaMetadata(orgId, mediaId);
   await readOrganization(orgId);
   return await readJsonFile<JsonObject>(mediaMetadataPath(orgId, mediaId));

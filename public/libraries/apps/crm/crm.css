@@ -4,7 +4,7 @@
   position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:100%;min-height:560px;color:var(--crm-text);font-size:13px;line-height:1.45;background:var(--bg,#f0f2f5);font-family:inherit;box-sizing:border-box;overflow:hidden;overflow:clip}
 .crm *,.crm *::before,.crm *::after{box-sizing:border-box}
 /* The forms list and editor (settings/forms.js) bring their own buttons. */
-.crm button:where(:not(.crm-forms-settings *)){font:inherit;color:inherit}
+.crm button:where(:not(.crm-forms-settings *,.fmvk *,[class^="vk"])){font:inherit;color:inherit}
 .crm :focus-visible{outline:2px solid rgba(var(--crm-accent-rgb),.55);outline-offset:1px}
 .crm [hidden]{display:none!important}
 
@@ -118,6 +118,8 @@
 .crm-search{display:flex;align-items:center;gap:6px;height:34px;border:1px solid var(--crm-line-strong);border-radius:8px;padding:0 9px;background:#fff;min-width:0;box-sizing:border-box}
 .crm-search input{border:0;outline:0;background:none;font:inherit;width:100%;min-width:0}
 .crm-search i{color:var(--crm-faint)}
+.crm .crm-search input:focus-visible{outline:0}
+.crm-search:focus-within{border-color:rgba(var(--crm-accent-rgb),.6);box-shadow:0 0 0 3px rgba(var(--crm-accent-rgb),.12)}
 /* Save (GP-722): a small pill floating at the bottom right while the view has a real edit; the caret holds Discard and
    Save as new view. Above the bulk bar while that is up. */
 .crm-savebar{position:absolute;right:16px;bottom:16px;z-index:21;display:flex;align-items:center;gap:1px;padding:3px;border:1px solid var(--crm-line-strong);background:var(--fm-surface,#fff);border-radius:999px;box-shadow:0 8px 22px rgba(15,23,42,.16);font-size:12px}
