@@ -1,0 +1,94 @@
+{
+  "kind": "crm_view_default",
+  "id": "projects",
+  "revision": 1,
+  "sha256": "6a042c5648b95702e64dbcd11fb0bb5258a8f57e7f6e921e67a3f39081556307",
+  "title": "Projects",
+  "updated_at": "2026-12-30T05:29:26.551Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Projects",
+    "collection": "projects",
+    "order": 30,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-helmet-safety",
+      "layout": "map",
+      "layouts": [
+        "map",
+        "board",
+        "tiles",
+        "list"
+      ],
+      "group_by": "stage_id",
+      "sort": [
+        {
+          "key": "created_at",
+          "dir": "desc"
+        }
+      ],
+      "quick": [
+        "scope_template_id"
+      ],
+      "tiles": {
+        "image": "cover",
+        "pills": [
+          "stage_id",
+          "phase"
+        ],
+        "text": ""
+      },
+      "segments": [
+        {
+          "id": "selling",
+          "name": "Selling",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "phase",
+                "operator": "in",
+                "value": [
+                  "new_lead",
+                  "sale"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "production",
+          "name": "In production",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "phase",
+                "operator": "in",
+                "value": [
+                  "production"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "completed",
+          "name": "Completed",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "phase",
+                "operator": "in",
+                "value": [
+                  "completed"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

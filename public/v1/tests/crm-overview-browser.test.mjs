@@ -5,6 +5,7 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { placeTestViews } from './helpers/crm-test-views.mjs';
 
 // The CRM Overview layout (docs/architecture/crm-overview.md) in a real browser against the real server: the layout
 // switch, the default arrangement, a widget's three-dot menu, the pipeline's card and the narrow panel. The server here
@@ -88,13 +89,8 @@ const inject = async (method, url, payload) => {
 async function seed() {
   const base = `/v1/crm/organizations/${orgId}`;
   await inject('POST', `${base}/presets/apply`, { industry: 'roofing', employees: 30, capabilities: true });
-  // These tests look at the leads in every layout; the preset views offer only the ones that suit them (GP-735).
-  const { crmViewStore } = await import('../crm/views.js');
-  for (const [key, layout] of [['new_leads', 'list'], ['pipeline', 'board']]) {
-    const row = await crmViewStore().prepare('SELECT definition_json FROM crm_views WHERE organization_id=? AND preset_key=?').get(orgId, key);
-    await crmViewStore().prepare('UPDATE crm_views SET definition_json=?,revision=revision+1 WHERE organization_id=? AND preset_key=?')
-      .run(JSON.stringify({ ...JSON.parse(row.definition_json), layout, layouts: [layout, ...['overview', 'list', 'board', 'pipeline', 'tiles', 'map'].filter((id) => id !== layout)] }), orgId, key);
-  }
+  // Views of the leads in every layout, whatever the default views are.
+  await placeTestViews(orgId);
   const { receiveLead } = await import('../leads/receive.js');
   const { drainWorkEvents } = await import('../work/engine.js');
   const { updateProjectData } = await import('../platform/project_document_mutation.js');
@@ -510,7 +506,8 @@ test('a contacts board grouped by Partner stage: the pipeline of partner stages,
   try {
     const { page, errors } = await openPage(browser, { width: 1280, height: 900 });
     await pickView(page, 'Referral partners');
-    // The preset's board is an overview: its pipeline is the field's options, from /map.
+    // As an overview its pipeline is the field's options, from /map.
+    await page.locator('.crm-head [data-layout="overview"]').click();
     await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
     const stages = await page.locator('.crm-ov-stage .crm-ov-stage-title').allInnerTexts();
