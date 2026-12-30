@@ -675,7 +675,8 @@ function messageIsAudienceRestricted(message: MessageRow) {
 }
 
 async function publishMessageEvent(topic: string, channel: ChannelRow, message: MessageRow, hydrated: JsonObject | null | undefined) {
-  if (channel.type === "feed") return; // Feed clients poll only the authorized post; no organization-wide body broadcast.
+  // A post's words never go out in an event: each page hears which post changed and reads it as its own person.
+  if (channel.type === "feed") { await (await import("./team-posts.js")).publishTeamPostChange(channel.organization_id, message.parent_id || message.id); return; }
   // Audience-restricted messages are announced as stubs so the body never
   // reaches a connection the read API would have filtered; clients refetch.
   const payload: JsonObject = itemDiscussion(channel) || messageIsAudienceRestricted(message) || message.deleted_at || !hydrated
@@ -2758,7 +2759,8 @@ function selectedBroadcastMentions(mentions:JsonObject[]){
 export async function resolveMentionUsers(ctx: PlatformAuthContext, mentions: JsonObject[] = [], channelId?: string, text = "") {
   const selected = [...mentions];
   const conversation = channelId ? (await requireChannelAccess(ctx, channelId)).channel : null;
-  const restricted = conversation && conversation.type !== "project";
+  // The feed has no members: who sees a post follows the post, and is checked when someone is told (team-posts.ts).
+  const restricted = conversation && !["project", "feed"].includes(conversation.type);
   const members = restricted ? new Set((await effectiveChannelMembers(conversation!)).map(member => member.user_id)) : null;
   const targets = new Map<string, JsonObject>();
   const directory = await userDirectory(ctx.orgId);
@@ -2859,7 +2861,7 @@ async function messageNotificationRecipient(orgId: string, channel: ChannelRow, 
 }
 
 async function notifyMentions(ctx: PlatformAuthContext, channel: ChannelRow, message: MessageRow, alreadyNotified = new Set<string>()) {
-  if (channel.type === "feed") return;
+  if (channel.type === "feed") { await (await import("./team-posts.js")).notifyTeamMessage(ctx, message, alreadyNotified); return; }
   const mentioned = [...new Set(
     message.mention_users
       .map((user) => cleanText(user.id || user.user_id))

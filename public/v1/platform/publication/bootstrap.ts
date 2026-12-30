@@ -32,6 +32,7 @@ import { registerPayrollPublication } from '../../payroll/publication.js';
 import { registerFinancialsPublication } from '../../financials/publication.js';
 import { registerFinancialsActions } from '../../financials/actions.js';
 import { registerProductRequestPublication } from '../../product-requests/publication.js';
+import { registerTeamPublication } from '../../channels/team-publications.js';
 import { registerFinancingPublication } from '../../financing/publication.js';
 import { registerAssigneeTrackingPublication } from "../../assignee-tracking/publication.js";
 import { registerTodoPublication } from "../../work/publication.js";
@@ -118,6 +119,7 @@ export function initializePublication() {
   registerFinancialsActions();
   registerFinancingPublication();
   registerProductRequestPublication();
+  registerTeamPublication();
   registerAssigneeTrackingPublication();
   registerTodoPublication();
   registerDepartmentPublication();
