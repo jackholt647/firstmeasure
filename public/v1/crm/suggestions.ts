@@ -65,7 +65,20 @@ export const VIEW_SUGGESTIONS: ViewSuggestion[] = [
   { id: "upcoming_appointments", collection: "appointments", icon: "fa-calendar-check",
     name: { key: "sg_appointments", text: "Upcoming {appointments}", terms: { appointments: { term: "crm.appointments", text: "Appointments", lower: true } } },
     hint: { key: "sg_appointments_hint", text: "Booked from now on, by day" },
-    definition: { filter: all(is("upcoming", true)), layout: "calendar", layouts: ["calendar", "list"], sort: [{ key: "start_at", dir: "asc" }], icon: "fa-calendar-check" } }
+    definition: { filter: all(is("upcoming", true)), layout: "calendar", layouts: ["calendar", "list"], sort: [{ key: "start_at", dir: "asc" }], icon: "fa-calendar-check" } },
+  { id: "who_is_free", collection: "people", icon: "fa-user-clock",
+    name: { key: "sg_who_is_free", text: "Who is free next week" },
+    hint: { key: "sg_who_is_free_hint", text: "Employees, least booked first" },
+    definition: { filter: all(is("assignee_kind", "person"), is("account", "active")), sort: [{ key: "hours_next_week", dir: "asc" }],
+      columns: ["name", "title", "department_ids", "hours_next_week", "jobs_next_week", "open_todos", "away"], layout: "list", layouts: ["list", "tiles"], icon: "fa-user-clock" } },
+  { id: "overdue_invoices", collection: "money", icon: "fa-file-invoice-dollar",
+    name: { key: "sg_overdue", text: "Overdue invoices" },
+    hint: { key: "sg_overdue_hint", text: "Owed to you and past due, biggest first" },
+    definition: { filter: all(is("overdue", true)), sort: [{ key: "open_cents", dir: "desc" }], layout: "list", layouts: ["list", "tiles"], icon: "fa-file-invoice-dollar" } },
+  { id: "waiting_to_sign", collection: "documents", icon: "fa-file-signature",
+    name: { key: "sg_waiting_sign", text: "Waiting for a signature" },
+    hint: { key: "sg_waiting_sign_hint", text: "Sent and not signed yet, longest first" },
+    definition: { filter: all(is("waiting_for", "customer_signature")), sort: [{ key: "days_waiting", dir: "desc" }], layout: "list", layouts: ["list", "tiles"], icon: "fa-file-signature" } }
 ];
 
 /**
@@ -77,6 +90,9 @@ export const SCRATCH_CHOICES: Array<{ id: string; collection: CrmCollection; ico
   { id: "projects", collection: "projects", icon: "fa-helmet-safety", name: { key: "sg_scratch_projects", text: "{projects}", terms: { projects: PROJECTS } }, hint: { key: "sg_scratch_projects_hint", text: "Jobs at any stage, done ones too" } },
   { id: "todos", collection: "follow_ups", icon: "fa-list-check", name: { key: "sg_scratch_todos", text: "To-dos" }, hint: { key: "sg_scratch_todos_hint", text: "Calls and to-dos" } },
   { id: "appointments", collection: "appointments", icon: "fa-calendar-check", name: { key: "sg_scratch_appointments", text: "{appointments}", terms: { appointments: { term: "crm.appointments", text: "Appointments" } } }, hint: { key: "sg_scratch_appointments_hint", text: "Booked meetings" } },
+  { id: "team", collection: "people", icon: "fa-users", name: { key: "sg_scratch_team", text: "Employees and crews" }, hint: { key: "sg_scratch_team_hint", text: "Who works with you, and how busy they are" } },
+  { id: "money", collection: "money", icon: "fa-dollar-sign", name: { key: "sg_scratch_money", text: "Money" }, hint: { key: "sg_scratch_money_hint", text: "Invoices, payments, bills and expenses" } },
+  { id: "documents", collection: "documents", icon: "fa-file-lines", name: { key: "sg_scratch_documents", text: "Documents" }, hint: { key: "sg_scratch_documents_hint", text: "Proposals, contracts and other documents" } },
   { id: "outreach", collection: "outreach", icon: "fa-bullhorn", name: { key: "sg_scratch_outreach", text: "Outreach" }, hint: { key: "sg_scratch_outreach_hint", text: "Posts, campaigns and announcements you send out" } },
   { id: "assistant", collection: "assistant", icon: "fa-wand-magic-sparkles", name: { key: "sg_scratch_assistant", text: "Assistant" }, hint: { key: "sg_scratch_assistant_hint", text: "Ask, and it opens what you need" } }
 ];

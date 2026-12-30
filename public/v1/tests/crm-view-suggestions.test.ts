@@ -126,11 +126,11 @@ test("suggestions, pinning one, the projects collection over the API, changing w
   const { receiveLead } = await import("../leads/receive.js");
   await receiveLead(orgId, { project_id: "sg_lead", source: { kind: "web_form" }, address: "1 Elm St", contacts: [{ name: "Ada Park", phone: "555-070-1000", email: "ada@example.test" }] });
 
-  // Suggestions are server data with language keys and terms; scratch asks people, projects, to-dos, appointments, outreach.
+  // Suggestions are server data with language keys and terms; scratch asks for every kind someone starts with.
   const listed = await client.request("GET", `${base}/view-suggestions`);
   const ids = listed.suggestions.map((s: any) => s.id);
-  assert.deepEqual(ids, ["leads", "customers", "sell_to", "past_customers", "production", "referrers", "follow_ups_due", "upcoming_appointments"]);
-  assert.deepEqual(listed.scratch.map((c: any) => c.collection), ["contacts", "projects", "follow_ups", "appointments", "outreach"]);
+  assert.deepEqual(ids, ["leads", "customers", "sell_to", "past_customers", "production", "referrers", "follow_ups_due", "upcoming_appointments", "who_is_free", "overdue_invoices", "waiting_to_sign"]);
+  assert.deepEqual(listed.scratch.map((c: any) => c.collection), ["contacts", "projects", "follow_ups", "appointments", "people", "money", "documents", "outreach"]);
   const sellTo = listed.suggestions.find((s: any) => s.id === "sell_to");
   assert.equal(sellTo.collection, "contacts"); assert.equal(sellTo.name.key, "sg_sell_to");
   assert.equal(sellTo.definition.suggestion, "sell_to");
