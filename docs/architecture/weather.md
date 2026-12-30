@@ -38,7 +38,8 @@ mile) of the country (MRMS "MESH"). Public, free, every day since 2020-10-14.
   nine times in ten. So a house always carries both `hail_in` (on it) and `near_in` (within `near_miles`), and the largest
   hail somebody reported nearby. Copy says "about 1.4 in", never that a roof is damaged.
 - NOAA's files are 16-bit pictures. Read them with `decodeMrmsGrib2`; the plain greyscale conversion keeps 8 bits and turns
-  every size into 0.89, 1.9 or 2.91 inches (the bug the paid report had until GP-777).
+  every size into 0.89, 1.9 or 2.91 inches (the bug the `complex` and `comprehensive` report tiers had until GP-777; the `history` tier customers order
+  does not read the grid).
 
 Reports of hail, wind and tornadoes are what people on the ground sent the National Weather Service, and warnings are its
 own; both come from the Iowa Environmental Mesonet's archive. Wind and tornadoes are pins and outlines, never painted:
