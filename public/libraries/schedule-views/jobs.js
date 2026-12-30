@@ -79,6 +79,7 @@
       let gesture = false, stale = false, own = false, alive = true, glideTimer = 0;
       let drawnScale = [0, 0], settleTimer = 0, frame = 0, fingers = 0, flash = '';
       let known = null, dropped = 0;
+      let settled = 0, laidOut = 0; // the first day once a scroll has ended, and the one the rows were chosen for
 
       const today = () => dayOf(new Date());
       const firstDay = () => { const day = dayOf(ctx.date()); return day - weekday(day); };
@@ -104,7 +105,7 @@
         return (over ? 50 : 46) + (line.job.tracks - 1) * 26;
       };
       function recentre(){
-        origin = left - 7 * 52 * YEARS;
+        origin = left - weekday(left) - 7 * 52 * YEARS; // a Sunday, so the shaded weekends fall where they are
         extent = 7 * 52 * YEARS * 2;
         canvas.style.setProperty('--from', origin);
         canvas.style.width = `${name + extent * d}px`;
@@ -211,6 +212,7 @@
       const groupIn = () => (!single && groupers[ctx.state().group] ? ctx.state().group : '');
       function layout(){
         const until = left + shownDays;
+        laidOut = left;
         const sort = SORTS.includes(ctx.state().sort) ? ctx.state().sort : 'start';
         const shown = jobs.filter((job) => single || (job.a < until && job.b > left)).sort((x, y) => sorters[sort](x, y) || byText(x.title, y.title));
         const list = [];
@@ -241,8 +243,8 @@
 
       /* ---- Drawing a line ---- */
       const laneOf = (who) => lanes.get(who.key) || who;
-      function faces(list, most = 2){
-        if (!list.length) return '';
+      function faces(list, most = 2, none = ''){
+        if (!list.length) return none;
         const face = (who) => {
           const lane = laneOf(who), label = clean(lane.name || who.name), words = label.split(/[\s–-]+/).filter(Boolean);
           let turn = 0;
@@ -305,7 +307,7 @@
           groups.forEach(({ list:[item, ...extra] }) => { if (!ghosted(item, 'mark', barTop)) add(itemSpec(item, { line, top:barTop, kind:'mark', extra })); });
         } else if (line.kind === 'part') {
           const { item } = line, span = placed(item);
-          if (!span) add({ key:item.id, a:null, top:barTop, html:`<button type="button" class="tj-wait${canPlace(item) ? ' movable' : ''}" data-item="${esc(item.id)}" data-wait aria-label="${esc(`${item.title}, ${T('no_date', 'No date')}`)}" title="${esc(item.title)}"><i class="fas ${esc(icon(item))}" aria-hidden="true"></i>${esc(item.minutes >= 1440 ? countText(Math.round(item.minutes / 1440)) : T('no_date', 'No date'))}</button>` });
+          if (!span) add({ key:item.id, a:null, top:0, html:`<button type="button" class="tj-wait${canPlace(item) ? ' movable' : ''}" data-item="${esc(item.id)}" data-wait aria-label="${esc(`${item.title}, ${T('no_date', 'No date')}`)}" title="${esc(item.title)}"><i class="fas ${esc(icon(item))}" aria-hidden="true"></i>${esc(item.minutes >= 1440 ? countText(Math.round(item.minutes / 1440)) : T('no_date', 'No date'))}</button>` });
           else {
             const kind = item.kind === 'job' || span.b - span.a > 1 ? 'bar' : 'mark';
             if (!ghosted(item, kind, barTop)) add(itemSpec(item, { line, top:barTop, kind }));
@@ -341,7 +343,7 @@
         }
         const opens = partsOf(job).opens && !single, late = lateBy(job);
         const sub = late ? lateText(late) : job.crew.map((who) => clean(laneOf(who).name || who.name)).join(', ');
-        return `<button type="button" class="tj-name" ${opens ? `data-toggle="${esc(job.key)}" aria-expanded="${isOpen(job)}"` : job.project_id && !single ? `data-project="${esc(job.project_id)}"` : 'tabindex="-1"'}>${single ? '' : `<i class="fas fa-chevron-right tj-turn"${opens ? '' : ' hidden'} aria-hidden="true"></i>`}${faces(job.crew)}<span class="tj-words"><span class="tj-title">${esc(job.title)}</span>${sub ? `<span class="tj-sub${late ? ' late' : ''}">${esc(sub)}</span>` : ''}</span></button>${opens && job.project_id ? `<button type="button" class="tj-go" data-project="${esc(job.project_id)}" aria-label="${esc(T('open_project', 'Open project'))}" title="${esc(T('open_project', 'Open project'))}"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></button>` : ''}`;
+        return `<button type="button" class="tj-name" ${opens ? `data-toggle="${esc(job.key)}" aria-expanded="${isOpen(job)}"` : job.project_id && !single ? `data-project="${esc(job.project_id)}"` : 'tabindex="-1"'}>${single ? '' : `<i class="fas fa-chevron-right tj-turn"${opens ? '' : ' hidden'} aria-hidden="true"></i>`}${faces(job.crew, 2, '<span class="tj-faces" aria-hidden="true"><span class="tj-face none"></span></span>')}<span class="tj-words"><span class="tj-title">${esc(job.title)}</span>${sub ? `<span class="tj-sub${late ? ' late' : ''}">${esc(sub)}</span>` : ''}</span></button>${opens && job.project_id ? `<button type="button" class="tj-go" data-project="${esc(job.project_id)}" aria-label="${esc(T('open_project', 'Open project'))}" title="${esc(T('open_project', 'Open project'))}"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></button>` : ''}`;
       }
       const make = (html) => { const box = document.createElement('template'); box.innerHTML = html; return box.content.firstElementChild; };
       function keepFocus(node, change){
@@ -549,13 +551,12 @@
         clearTimeout(settleTimer);
         settleTimer = setTimeout(settle, 160);
       }
-      let settled = 0;
       function settle(){
         if (!alive || gesture) return;
         if (fingers) { settleTimer = setTimeout(settle, 160); return; }
         delete el.dataset.moving;
         left = Math.round(origin + scroller.scrollLeft / d);
-        if (left === settled) return;
+        if (left === settled && left === laidOut) return;
         settled = left;
         if (left - origin < shownDays * 2 || origin + extent - left < shownDays * 3) { recentre(); scroller.scrollLeft = scrollOf(left); }
         own = true;
@@ -680,8 +681,10 @@
           start(){ gesture = true; el.classList.add('linking'); el.append(svg); },
           move(point){
             const box = el.getBoundingClientRect(), from = linesEl.querySelector(`[data-item="${CSS.escape(item.id)}"]`)?.getBoundingClientRect();
-            const under = document.elementFromPoint(point.x, point.y), line = under?.closest?.('.tj-line.part');
-            mark(el.contains(under) ? under.closest('[data-item]') || line?.querySelector('.tj-lane [data-item]') || null : null);
+            const under = document.elementFromPoint(point.x, point.y);
+            // On a part's line anywhere is on that part.
+            const y = point.y - linesEl.getBoundingClientRect().top, line = lines.find((entry) => entry.kind === 'part' && y >= entry.top && y < entry.top + entry.height);
+            mark(el.contains(under) ? under.closest('[data-item]') || (line && nodes.get(line.key)?.querySelector('.tj-lane [data-item]')) || null : null);
             const x1 = (from ? from.right : down.clientX) - box.left, y1 = (from ? (from.top + from.bottom) / 2 : down.clientY) - box.top, x2 = point.x - box.left, y2 = point.y - box.top, bend = Math.max(20, Math.abs(x2 - x1) / 2);
             svg.firstElementChild.setAttribute('d', `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`);
             svg.lastElementChild.setAttribute('cx', x2);
@@ -808,8 +811,8 @@
         destroy(){ alive = false; clearTimeout(settleTimer); clearTimeout(glideTimer); cancelAnimationFrame(frame); tick?.stop(); }
       };
       function rangeTitle(){
-        const until = left + shownDays - 1, year = (day) => new Date(day * DAY).getUTCFullYear();
-        return `${say(left, year(left) === year(until) ? 'short' : 'year')} - ${say(until, 'year')}`;
+        const until = settled + Math.max(1, Math.floor((el.clientWidth - name) / d + .2)) - 1, year = (day) => new Date(day * DAY).getUTCFullYear();
+        return `${say(settled, year(settled) === year(until) ? 'short' : 'year')} - ${say(until, 'year')}`;
       }
       /* Another range or another width: the first day stays where it is and the bars glide to their new size. */
       function rescale({ animate = true } = {}){

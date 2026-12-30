@@ -232,6 +232,21 @@
     }
   }
 
+  /* Two of one assignee's things at the same time: a Set of item ids. */
+  function doubleBooked(items = []){
+    const ids = new Set(), byLane = new Map();
+    items.forEach((item) => { if (item.start) item.assignees.forEach(({ key }) => { if (!byLane.has(key)) byLane.set(key, []); byLane.get(key).push(item); }); });
+    // An item never overlaps its own parent or the items under it.
+    const family = (a, b) => a.parent_id === b.id || b.parent_id === a.id || (!!a.parent_id && a.parent_id === b.parent_id && a.all_day !== b.all_day);
+    byLane.forEach((list) => {
+      list.sort((a, b) => a.start - b.start);
+      list.forEach((item, index) => {
+        for (let at = index + 1; at < list.length && list[at].start < item.end; at += 1) if (!family(item, list[at])) { ids.add(item.id); ids.add(list[at].id); }
+      });
+    });
+    return ids;
+  }
+
   /* ---- Mounting ---- */
   /* options: { source, date, range, state, onChange(patch), onHeader() }. The host keeps date, range and state (the
    * view's own settings, plain data a saved view can hold) and draws the header from the handle's `header()`. */
@@ -245,7 +260,7 @@
       state:{ ...(definition.defaults || {}), ...(options.state || {}) }
     };
     el.classList.add('fsv', `fsv-${id}`);
-    let view = null, alive = true, narrow = null;
+    let view = null, alive = true, narrow = 0;
     const ctx = {
       id,
       source:options.source,
@@ -289,14 +304,14 @@
       destroy(){ if (!alive) return; alive = false; resize?.disconnect(); unsubscribe?.(); view?.destroy?.(); el.classList.remove('fsv', `fsv-${id}`); el.replaceChildren(); }
     };
     view = definition.mount(el, ctx);
+    narrow = Math.round(el.clientWidth);
     const unsubscribe = options.source?.subscribe?.(() => handle.update());
     // Layout follows the view's own width (a widget, a docked assistant), never the window's.
     const resize = window.ResizeObserver ? new ResizeObserver(() => {
       const width = Math.round(el.clientWidth);
       if (!width || width === narrow) return;
-      const first = narrow === null;
       narrow = width;
-      if (!first) requestAnimationFrame(() => { if (alive) view?.resize?.(width); });
+      requestAnimationFrame(() => { if (alive) view?.resize?.(width); });
     }) : null;
     resize?.observe(el);
     return handle;
@@ -304,7 +319,7 @@
 
   window.FirstMateScheduleViews = {
     define, get, load, mount, file, has:(id) => !!FILES[id], ids:() => Object.keys(FILES),
-    T, esc, clean, motion, drag, RANGES, period, periodTitle, step,
+    T, esc, clean, motion, drag, doubleBooked, RANGES, period, periodTitle, step,
     days:{ date, startOfDay, addDays, weekStart, dayKey, fromKey, between:daysBetween, same:sameDay, format, time }
   };
 })();

@@ -67,7 +67,8 @@
 .tj-faces{flex:none;display:inline-flex}
 .tj-face{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;object-fit:cover;color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.01em;box-shadow:0 0 0 2px var(--fsv-surface)}
 .tj-face.team{border-radius:7px}
-.tj-face+.tj-face{margin-left:-8px}
+.tj-face+.tj-face{margin-left:-4px}
+.tj-face.none{border:1.5px dashed var(--fsv-line);border-radius:7px;box-shadow:none}
 .tj-face.more{background:var(--fsv-hover);color:var(--fsv-text-2)}
 .tj-line.part .tj-face{width:20px;height:20px;font-size:8.5px}
 @container fsv (max-width:859px){.fsv-jobs .tj-name{gap:6px;padding-left:6px}.tj-line.job .tj-faces{display:none}.tj-line.part .tj-name{padding-left:calc(14px + var(--in,0)*10px)}.tj-line.part .tj-faces,.fsv-jobs .tj-go{display:none}}
@@ -103,7 +104,7 @@
 .fsv-jobs.over[data-scale=weeks] .tj-mark>*{display:none}
 .tj-tail{height:26px;width:calc(var(--n)*var(--d));border-radius:0 6px 6px 0;background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--fm-danger,#d92d20) 34%,transparent) 0 4px,transparent 4px 8px);pointer-events:none}
 .tj-off{top:0;bottom:0;z-index:-1;width:calc(var(--n)*var(--d));background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--fsv-text) 9%,transparent) 0 1px,transparent 1px 6px);pointer-events:none}
-.fsv-jobs .tj-wait{position:sticky;left:calc(var(--name) + 8px);display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border:1px dashed color-mix(in srgb,var(--fsv-brand) 60%,transparent);border-radius:6px;color:var(--fsv-brand-text);font-size:11.5px;font-weight:600;white-space:nowrap;transition:opacity .16s}
+.fsv-jobs .tj-wait{position:sticky;margin-top:6px;left:calc(var(--name) + 8px);display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border:1px dashed color-mix(in srgb,var(--fsv-brand) 60%,transparent);border-radius:6px;color:var(--fsv-brand-text);font-size:11.5px;font-weight:600;white-space:nowrap;transition:opacity .16s}
 .tj-wait.away{opacity:.35}
 .tj-wait i{font-size:10px}
 
@@ -166,9 +167,13 @@
 .fsv-jobs.over .tj-turn[hidden]{display:none!important}
 .fsv-jobs.over .tj-kind{display:none}
 .fsv-jobs.over .tj-line.part{border-bottom-color:transparent}
-.fsv-jobs.over .tj-wait{left:8px}
+.fsv-jobs.over .tj-wait{left:8px;margin-top:22px}
 .fsv-jobs.over .tj-landing .tj-cell{position:sticky;left:0;width:100cqw;height:22px;padding:0 10px}
 .fsv-jobs.over .tj-landing .tj-lane{height:52px}
 .fsv-jobs.over .tj-landing .tj-bar{top:22px}
+/* The names stand over the links: a link runs under the lines, which let a finger through to it. */
+.fsv-jobs.over .tj-links{z-index:-1}
+.fsv-jobs.over .tj-line:not(.group),.fsv-jobs.over .tj-lane{pointer-events:none}
+.fsv-jobs.over .tj-lane>button{pointer-events:auto}
 /* A finger can open a row from the whole band the name is on. */
 .fsv-jobs.over .tj-name::after{content:'';position:absolute;inset:-2px -6px -4px}

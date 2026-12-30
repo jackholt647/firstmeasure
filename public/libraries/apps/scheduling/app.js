@@ -9489,7 +9489,7 @@
       return item ? { ...item, days:(event && railItemDayCount(event)) || 1 } : null;
     },
     /** Two of one assignee's things at the same time: a Set of item ids. */
-    doubleBooked:doubleBookedItems,
+    doubleBooked:(items) => window.FirstMateScheduleViews.doubleBooked(items),
     warnings:(item) => scheduleOverlapNote(item.raw),
     actions:{
       /** change: { start, end, all_day, from, to } — new times, and who hands over to whom (assignee keys). */
@@ -9561,20 +9561,6 @@
     }
   };
   const notifyScheduleSource = () => sourceListeners.forEach((listener) => { try { listener(); } catch (error) { console.error(error); } });
-
-  function doubleBookedItems(items = []){
-    const ids = new Set(), byLane = new Map();
-    items.forEach((item) => { if (item.start) item.assignees.forEach(({ key }) => { if (!byLane.has(key)) byLane.set(key, []); byLane.get(key).push(item); }); });
-    // An item never overlaps its own parent or the items under it.
-    const family = (a, b) => a.parent_id === b.id || b.parent_id === a.id || (!!a.parent_id && a.parent_id === b.parent_id && a.all_day !== b.all_day);
-    byLane.forEach((list) => {
-      list.sort((a, b) => a.start - b.start);
-      list.forEach((item, index) => {
-        for (let at = index + 1; at < list.length && list[at].start < item.end; at += 1) if (!family(item, list[at])) { ids.add(item.id); ids.add(list[at].id); }
-      });
-    });
-    return ids;
-  }
 
   /* ---- Undo: every saved change to the schedule can be taken back (Ctrl+Z, or Undo in its message) ----
    * What an item held before is compared with what it holds after the save, for the items named and the ones that moved
