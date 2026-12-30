@@ -157,6 +157,7 @@ ob_start('portalDocumentFilter');
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
   <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="theme.css?v=<?= portalAssetVersion('theme.css') ?>">
+  <link rel="stylesheet" href="../libraries/apps/scheduling/scheduling.css?v=<?= portalAssetVersion('../libraries/apps/scheduling/scheduling.css') ?>">
 
   <style>
     :root{
@@ -2662,6 +2663,9 @@ ob_start('portalDocumentFilter');
   <script src="../libraries/apps/contacts/app.js?v=<?= portalAssetVersion('../libraries/apps/contacts/app.js') ?>"></script>
   <script src="../libraries/availability/firstmate-availability.js?v=<?= portalAssetVersion('../libraries/availability/firstmate-availability.js') ?>"></script>
   <script src="../libraries/availability/firstmate-availability-editor.js?v=<?= portalAssetVersion('../libraries/availability/firstmate-availability-editor.js') ?>"></script>
+  <script src="../libraries/apps/scheduling/waiting-column.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/waiting-column.js') ?>"></script>
+  <script src="../libraries/apps/scheduling/placement.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/placement.js') ?>"></script>
+  <script src="../libraries/apps/scheduling/event-editor.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/event-editor.js') ?>"></script>
   <script src="../libraries/apps/scheduling/app.js?v=<?= portalAssetVersion('../libraries/apps/scheduling/app.js') ?>"></script>
   <?php if ($platformExpandedAssets): ?>
   <script src="../libraries/apps/stats/app.js?v=<?= portalAssetVersion('../libraries/apps/stats/app.js') ?>"></script>
