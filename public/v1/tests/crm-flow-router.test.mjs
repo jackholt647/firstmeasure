@@ -233,3 +233,17 @@ test('route: no line passes through a board (Blue Bird: a source into a middle s
   const heads = out.heads.reduce((m, h) => m.set(h.to, (m.get(h.to) || 0) + 1), new Map());
   assert.deepEqual([...heads.values()].filter((n) => n > 1), [], `one head each: ${JSON.stringify([...heads])}`);
 });
+
+test('across: an opened hand-off to the next column of levels goes under the boards between, never through them (GP-773)', () => {
+  const stage = { l: 0, t: 0, r: 150, b: 200 }, claim = { l: 0, t: 208, r: 150, b: 260 }, lost = { l: 200, t: 180, r: 350, b: 260 }, to = { l: 394, t: 0, r: 544, b: 120 };
+  const c = router.across({ from: claim, to, boards: [stage, claim, lost], floor: 272 });
+  for (let i = 1; i < c.points.length; i++) {
+    const [[x1, y1], [x2, y2]] = [c.points[i - 1], c.points[i]];
+    assert.ok(x1 === x2 || y1 === y2, 'straight pieces');
+    for (const b of [stage, claim, lost, to]) assert.ok(!(Math.max(x1, x2) > b.l + 1 && Math.min(x1, x2) < b.r - 1 && Math.max(y1, y2) > b.t + 1 && Math.min(y1, y2) < b.b - 1), `clear of every board: ${c.d}`);
+  }
+  assert.deepEqual([c.head.x, c.head.dir, c.head.y > to.t && c.head.y < to.b], [to.l, 'right', true]);
+  // Nothing in the way: straight across.
+  const flat = router.across({ from: lost, to: { ...to, b: 300 }, boards: [stage, claim, lost], floor: 272 });
+  assert.equal(new Set(flat.points.map((p) => p[1])).size, 1, `one straight line: ${flat.d}`);
+});

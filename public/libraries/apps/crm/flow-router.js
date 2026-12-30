@@ -227,6 +227,21 @@
     };
   }
 
-  const api = Object.freeze({ plan, route, headPath, edgeInset, carry, LANE, RISER, EDGE });
+  /**
+   * A line from `from` to `to`, a board in the column of levels to its right: straight across (or one elbow in the seam's
+   * gap) when nothing stands between, else out of its side, down past the boards there, along `floor` (a lane under them)
+   * and up into `to` beside its left edge. `boards`: the boxes of the level `from` is in.
+   */
+  function across({ from, to, boards = [], floor = 0 }){
+    const fy = (from.t + from.b) / 2, right = Math.max(from.r, ...boards.map((b) => b.r));
+    const y = Math.min(Math.max(fy, to.t + 14), to.b - 14), end = Math.abs(y - fy) < 6 ? fy : y;
+    const blocked = boards.some((b) => b.l >= from.r - 1 && b.t < fy + 2 && b.b > fy - 2);
+    const mx = (right + to.l) / 2, x = from.r + 5, up = to.l - 11;
+    const pts = blocked ? [[from.r, fy], [x, fy], [x, floor], [up, floor], [up, y], [to.l - 1, y]] : end === fy ? [[from.r, fy], [to.l - 1, fy]] : [[from.r, fy], [mx, fy], [mx, y], [to.l - 1, y]];
+    const t = trace(pts);
+    return { d: t.d, points: t.points, head: head(to.l, blocked ? y : end, 'right') };
+  }
+
+  const api = Object.freeze({ plan, route, headPath, edgeInset, carry, across, LANE, RISER, EDGE });
   root.FirstMateFlowRouter = api;
 })(typeof window !== 'undefined' ? window : globalThis);
