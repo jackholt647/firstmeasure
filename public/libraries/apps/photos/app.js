@@ -9,6 +9,7 @@
   const runtime = window.FirstMateEmbeddableApps;
   if (!runtime?.registerApp) return;
   const APP_ID = 'portal.photos_feed', TAB = 'photos_feed', REFRESH_MS = 45000;
+  const NARROW_OFF = { user: null, photosFind: null, photosWhen: null, photosKind: null }, WHEN = { day:'now-1d', week:'now-7d', month:'now-30d', quarter:'now-90d' };
   const SCRIPT_SRC = document.currentScript?.src || '';
 
   const text = (v) => String(v ?? '').trim();
@@ -259,7 +260,7 @@
       if (history && !navigation()?.applying) {
         const key = `${APP_ID}:${view.id.toLowerCase()}`;
         followed = '';
-        const patch = { tab: TAB, photosView: view.id, user: null, feedPost: null, ...(alone() || navigation()?.read?.()?.pinnedView ? { pinnedView: pins()?.isPinned?.(key) ? key : null } : {}) };
+        const patch = { tab: TAB, photosView: view.id, ...NARROW_OFF, feedPost: null, ...(alone() || navigation()?.read?.()?.pinnedView ? { pinnedView: pins()?.isPinned?.(key) ? key : null } : {}) };
         navigation()?.push?.(patch, { source:'photos-view', ownedKeys: Object.keys(patch) });
       }
     }
@@ -282,11 +283,15 @@
       return true;
     }
     function usePending(){ if (!state.pending || !state.fields.length) return; const picks = state.pending; state.pending = null; setTimeout(() => { if (dead) return; state.picks = picks; requery(); }, 0); }
+    /** What the address can narrow a view to, for a link and for the assistant: it lands in the search box and the filters, where it can be taken off. */
     /** The address: this app's own parameters, and the links the Feed made before it (a person, a photo: the view opens that one itself). */
     function fromRoute(route = {}){
       const kind = text(route.userTab) === 'activity' ? 'activity' : text(route.feedDensity) === 'posts' ? 'team' : '';
       if (route.feedPost) return { post: route.feedPost };
-      if (route.user) return { kind: kind || byId(route.photosView)?.collection || 'photos', person: route.user };
+      if (Object.keys(NARROW_OFF).some((key) => text(route[key]))) {
+        const picks = { ...(WHEN[text(route.photosWhen)] ? { at: [WHEN[route.photosWhen]] } : {}), ...(['photo', 'video'].includes(text(route.photosKind)) ? { kind: [route.photosKind] } : {}) };
+        return { kind: kind || byId(route.photosView)?.collection || 'photos', ...(text(route.user) ? { person: route.user } : {}), ...(text(route.photosFind) ? { search: route.photosFind } : {}), ...(Object.keys(picks).length ? { picks } : {}) };
+      }
       if (route.photo && route.photoScope === 'feed' && !route.photosView) return { kind:'photos' };
       return kind ? { kind } : null;
     }
@@ -307,7 +312,7 @@
       return true;
     }
     /** Another person, or everyone again: the address no longer names the one a link asked for. */
-    function forgetLink(){ if (followed) { followed = ''; navigation()?.replace?.({ user: null, feedPost: null }, { source:'photos-view', ownedKeys:['user', 'feedPost'] }); } }
+    function forgetLink(){ if (followed) { followed = ''; navigation()?.replace?.({ ...NARROW_OFF, feedPost: null }, { source:'photos-view', ownedKeys:[...Object.keys(NARROW_OFF), 'feedPost'] }); } }
 
     // ---- Menus -----------------------------------------------------------------------------------------------------
     function setRail(open){
@@ -390,7 +395,7 @@
     host.addEventListener('input', (event) => {
       if (!event.target.matches('[data-search]')) return;
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => { state.search = text(event.target.value); renderRail(); own?.handle.update(); }, 240);
+      searchTimer = setTimeout(() => { state.search = text(event.target.value); forgetLink(); renderRail(); own?.handle.update(); }, 240);
     });
     host.addEventListener('keydown', (event) => {
       const t = event.target;
