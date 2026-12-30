@@ -27,7 +27,7 @@
  *
  *   FirstMateMessageEditor.picture(host, options) -> { set(value), destroy() }: the message as it arrives, small, to look at
  *   FirstMateMessageEditor.places: what a message FirstMate sends by itself can be filled with, the same in its settings and
- *                                  in the Messages tab: template(), feedback(), confirmation(), onMyWay(), reminder(id)
+ *                                  in the Messages tab: template(), feedback(), confirmation(), onMyWay(), visitReminder(), visitChange(id), reminder(id)
  *
  * Saved text stays the text each place stores (message-format.js). A key is never shown: a value is one chip with what
  * it says for the sample customer.
@@ -950,6 +950,16 @@
     onMyWay: () => ({
       key: 'appointment_on_my_way', label: word('settings', 'on_my_way_text', '“I’m on my way” text'), max: { body: 20000 },
       variables: [{ key: 'customer.name', as: 'customer_name' }, { key: 'technician.name', label: L('v_technician', 'Who is coming'), sample: L('sample_technician', 'Jordan Lee') }, { key: 'project.address', label: L('v_address', 'Address'), sample: '12 Oak Street' }, { key: 'arrival.eta', label: L('v_arrival', 'Arrival time'), sample: L('sample_arrival', '9:30 AM') }]
+    }),
+    /** The reminder before a visit (appointments/service.ts sendReminder). */
+    visitReminder: () => ({
+      key: 'appointment_reminder', label: L('visit_reminder', 'Appointment reminder'), max: { subject: 998, body: 20000 },
+      variables: ['customer_first_name', 'customer_name', 'company_name', { key: 'appointment_summary', sample: L('sample_visit', 'Roof inspection, Tuesday at 9:00 AM') }, { key: 'appointment_time', sample: L('sample_visit_time', 'Tuesday at 9:00 AM') }, { key: 'technician_name', label: L('v_technician', 'Who is coming'), sample: L('sample_technician', 'Jordan Lee') }, { key: 'project_address', label: L('v_address', 'Address'), sample: '12 Oak Street' }]
+    }),
+    /** What a customer reads while they move a visit, in the portal and by text (appointments/availability.ts, policy messages). */
+    visitChange: (id = '') => ({
+      key: `appointment_change.${id}`, max: { body: 1500 },
+      variables: ['success', 'approved'].includes(id) ? [{ key: 'appointment_time', sample: L('sample_visit_time', 'Tuesday at 9:00 AM') }] : []
     }),
     /** A payment reminder keeps {invoice} where the editor writes {{invoice}}: `read` and `write` go between the two. */
     reminder: (id = '') => {

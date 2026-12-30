@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { hasPermission } from "../platform/auth.js";
+import { isCapabilityEnabled, saveCapabilityValues } from "../platform/capabilities.js";
 import { PlatformError, badRequest, conflict, forbidden, notFound } from "../platform/errors.js";
 import { withProjectDocumentLock } from "../platform/project_document_mutation.js";
 import { registerAction } from "../platform/publication/actions.js";
@@ -32,6 +33,25 @@ const obj = (value: unknown): JsonObject => value && typeof value === "object" &
 const rows = (value: unknown): JsonObject[] => Array.isArray(value) ? value.map(obj) : [];
 const text = (value: unknown) => String(value ?? "").trim();
 const missing = (error: unknown) => { if (error instanceof PlatformError && error.statusCode === 404) return null; throw error; };
+/** What some settings need turned on for the organization before they do anything (Settings › Apps). Setting one turns it on; one that is off reads as off. */
+const NEEDS = { travel: "scheduling.travel_time", release: "scheduling.confirmation_release", portal: "scheduling.customer_rescheduling", replies: "scheduling.automated_rescheduling", agent: "scheduling.agent_availability" } as const;
+type Need = keyof typeof NEEDS;
+async function turnOn(orgId: string, needs: Need[]) {
+  const off = (await Promise.all(needs.map(async (need) => (await isCapabilityEnabled(orgId, NEEDS[need])) ? null : NEEDS[need]))).filter(Boolean) as string[];
+  if (off.length) await saveCapabilityValues(orgId, Object.fromEntries(off.map((key) => [key, true])));
+}
+const isOn = (orgId: string, need: Need) => isCapabilityEnabled(orgId, NEEDS[need]).catch(() => false);
+async function rulesInEffect(orgId: string, scheduling: Scheduling) {
+  const rules = bookingRules(scheduling);
+  return { ...rules, travel: { ...rules.travel, enabled: rules.travel.enabled && await isOn(orgId, "travel") } };
+}
+async function reschedulingInEffect(orgId: string, scheduling: Scheduling, site: JsonObject | null) {
+  const rules = reschedulingRules(scheduling, portalSays(site)), [portal, replies, agent] = await Promise.all([isOn(orgId, "portal"), isOn(orgId, "replies"), isOn(orgId, "agent")]);
+  // With nowhere for a customer to do it, they cannot.
+  const anywhere = (rules.portal && portal) || (rules.replies && replies) || (rules.agent_write && agent);
+  return { ...rules, can_move: rules.can_move && anywhere, can_cancel: rules.can_cancel && rules.portal && portal, portal: rules.portal && portal, replies: rules.replies && replies, agent_read: rules.agent_read && agent, agent_write: rules.agent_write && agent };
+}
+
 const branchOf = (ctx: { branchId?: string }) => text(ctx.branchId) || "default";
 
 // ── What a call may change ──────────────────────────────────────────────────
@@ -54,7 +74,7 @@ export const rulesInputSchema = z.object({
   buffer_minutes: minutes(240).optional(), slot_minutes: minutes(240, 5).optional(),
   min_notice_minutes: minutes(43_200).optional(), horizon_days: z.number().int().min(1).max(365).optional(), daily_limit: z.number().int().min(0).max(50).optional(),
   hold_back_count: z.number().int().min(0).max(20).optional(), hold_back_percent: z.number().min(0).max(90).optional(),
-  travel: z.object({ enabled: z.boolean(), average_speed_mph: z.number().min(5).max(80), multiplier: z.number().min(1).max(3), minimum_minutes: minutes(120), fixed_buffer_minutes: minutes(240), default_minutes: minutes(240), slack_minutes: minutes(120) }).partial().strict().optional(),
+  travel: z.object({ enabled: z.boolean(), average_speed_mph: z.number().min(5).max(80), multiplier: z.number().min(1).max(3), minimum_minutes: minutes(120), default_minutes: minutes(240), slack_minutes: minutes(360) }).partial().strict().optional(),
   overlap: z.enum(OVERLAPS).optional(),
   assignment: z.record(z.string().min(1).max(120), policySchema).optional(),
   revision
@@ -119,6 +139,10 @@ function describeField(key: string, schema: z.ZodTypeAny) {
 type Scheduling = JsonObject;
 const clock = (value: unknown, fallback: string) => time.safeParse(text(value)).success ? text(value) : fallback;
 
+/** Two stored minutes, `fixed_buffer_minutes` and `slack_minutes`, were both added to every drive: here they are one. */
+function travelRules({ fixed_buffer_minutes, slack_minutes, ...travel }: ReturnType<typeof normalizeSchedulingAvailabilitySettings>["travel"]) {
+  return { ...travel, slack_minutes: slack_minutes + fixed_buffer_minutes };
+}
 export function bookingRules(scheduling: Scheduling) {
   const settings = normalizeSchedulingAvailabilitySettings(scheduling), availability = obj(scheduling.availability), type = obj(obj(scheduling.event_types).sales_appointment);
   const policy = settings.self_service.default_policy;
@@ -134,7 +158,7 @@ export function bookingRules(scheduling: Scheduling) {
     slot_minutes: Number(type.slot_minutes || availability.sales_appointment_slot_minutes || 30) || 30,
     min_notice_minutes: policy.min_notice_minutes, horizon_days: policy.booking_horizon_days, daily_limit: settings.daily_limit,
     hold_back_count: settings.redundancy.reserve_count, hold_back_percent: settings.redundancy.reserve_percent,
-    travel: settings.travel,
+    travel: travelRules(settings.travel),
     overlap: ((OVERLAPS as readonly string[]).includes(text(scheduling.assignee_overlap)) ? text(scheduling.assignee_overlap) : "warn") as OverlapMode,
     assignment: Object.fromEntries(Object.entries(obj(scheduling.event_types)).filter(([, value]) => obj(value).assignment_policy).map(([id, value]) => [id, normalizeAssignmentPolicy(obj(value).assignment_policy, { eventTypeId: id, allowUnassigned: obj(value).allow_unassigned })]))
   };
@@ -193,7 +217,7 @@ export async function readSchedulingSettings(ctx: PlatformAuthContext) {
     types: bundle.catalog.presets, archived: bundle.catalog.archived, departments: bundle.catalog.departments.map(({ id, label, color, icon, status }) => ({ id, label, color, icon: icon || "", status })),
     resources: bundle.resources.map((one) => ({ id: String(one.id), key: String(one.key), name: String(one.name), subject_type: String(one.subject_type), department_ids: one.department_ids })),
     company_office: text(bundle.company_office.address), forms, unstaffed: bundle.unstaffed.map((one) => one.id),
-    rules: bookingRules(scheduling), assignee_rules: await assigneeRules(ctx.orgId, scheduling, names), rescheduling: reschedulingRules(scheduling, portalSays(site))
+    rules: await rulesInEffect(ctx.orgId, scheduling), assignee_rules: await assigneeRules(ctx.orgId, scheduling, names), rescheduling: await reschedulingInEffect(ctx.orgId, scheduling, site)
   };
 }
 
@@ -242,7 +266,7 @@ export async function saveBookingRules(ctx: PlatformAuthContext, input: unknown)
         sales_appointment_buffer_minutes: next.buffer_minutes, sales_appointment_slot_minutes: next.slot_minutes,
         apply_limits_to_internal_users: next.limits_team, daily_limit: next.daily_limit
       },
-      travel: { ...obj(before.travel), ...now.travel, ...patch.travel },
+      travel: { ...obj(before.travel), ...now.travel, fixed_buffer_minutes: 0, ...patch.travel },
       redundancy: { ...obj(before.redundancy), reserve_count: next.hold_back_count, reserve_percent: next.hold_back_percent },
       assignee_overlap: next.overlap
     };
@@ -250,7 +274,8 @@ export async function saveBookingRules(ctx: PlatformAuthContext, input: unknown)
     return patch.min_notice_minutes === undefined && patch.horizon_days === undefined ? changed
       : withDefaults(changed, { change_notice_minutes: normalizeSchedulingAvailabilitySettings(before).self_service.default_policy.change_notice_minutes, min_notice_minutes: next.min_notice_minutes, booking_horizon_days: next.horizon_days });
   });
-  return { rules: bookingRules(saved.scheduling), revision: saved.revision };
+  if (patch.travel?.enabled) await turnOn(ctx.orgId, ["travel"]);
+  return { rules: await rulesInEffect(ctx.orgId, saved.scheduling), revision: saved.revision };
 }
 
 export async function saveAssigneeRule(ctx: PlatformAuthContext, input: unknown) {
@@ -269,6 +294,11 @@ export async function saveAssigneeRule(ctx: PlatformAuthContext, input: unknown)
 
 export async function saveRescheduling(ctx: PlatformAuthContext, input: unknown) {
   const { revision: wanted, ...patch } = reschedulingInputSchema.parse(input);
+  // Letting customers change visits gives them somewhere to do it: the portal, the only place they can cancel.
+  if ((patch.can_move || patch.can_cancel) && patch.portal === undefined) {
+    const now = (await readSchedulingSettings(ctx)).rescheduling;
+    if (patch.can_cancel || !(patch.replies ?? now.replies) && !(patch.agent_write ?? now.agent_write)) patch.portal = true;
+  }
   const saved = await changeScheduling(ctx, wanted, (before) => {
     const next = { ...reschedulingRules(before), ...patch }, self = obj(before.self_service), policy = obj(self.default_policy), on = next.can_move || next.can_cancel;
     return {
@@ -291,7 +321,12 @@ export async function saveRescheduling(ctx: PlatformAuthContext, input: unknown)
     const defaults = obj(obj(site.settings).portal_defaults);
     site = await patchSite(ctx.orgId, text(site.id), { expected_revision: Number(site.revision || 0), settings: { portal_defaults: { ...defaults, scheduling: { ...obj(defaults.scheduling), enabled: patch.portal, reschedule: patch.portal } } } }, ctx) as JsonObject;
   }
-  return { rescheduling: reschedulingRules(saved.scheduling, portalSays(site)), revision: saved.revision };
+  const needs: Need[] = [];
+  if (patch.portal) needs.push("portal");
+  if (patch.replies) needs.push("replies");
+  if (patch.agent_read || patch.agent_write) needs.push("agent");
+  await turnOn(ctx.orgId, needs);
+  return { rescheduling: await reschedulingInEffect(ctx.orgId, saved.scheduling, site), revision: saved.revision };
 }
 
 /** Changes the types as they are saved now, through the catalog's own writer; again when somebody saved in between. */
@@ -327,6 +362,8 @@ export async function saveAppointmentType(ctx: PlatformAuthContext, input: unkno
     // A type is called on the calendar what it is called here, unless it was given a title of its own.
     const titled = change.title !== undefined ? change.title : !base || text(before.title) === base.label ? label : before.title;
     const settled = merged(before, { ...change, title: titled });
+    // null takes an optional choice back; `recurrence` keeps its null, which is how a visit does not repeat.
+    for (const key of ["event_type_id", "requires_project", "visit_timing", "customer_texts"]) if (settled[key] === null) delete settled[key];
     // A longer visit takes its arrival window with it; an exact time stays exact.
     if (change.duration_minutes !== undefined && change.window_minutes === undefined) settled.window_minutes = Number(before.window_minutes ?? 0) <= Number(before.duration_minutes ?? 0) ? change.duration_minutes : Math.max(Number(settled.window_minutes), Number(change.duration_minutes));
     const type = appointmentPresetSchema.parse({ id: next, label, ...paint("color", look.color, base?.color), ...paint("icon", look.icon, base?.icon), configuration: settled });
@@ -364,6 +401,16 @@ export async function archiveAppointmentType(ctx: PlatformAuthContext, input: un
 export async function saveCustomerMessages(ctx: PlatformAuthContext, input: unknown) {
   allowed(ctx);
   const { revision: wanted, ...patch } = messagesInputSchema.parse(input);
+  // A time someone chose is when it goes out: the hours a message may go out in make room for it.
+  const now = (await readConfirmationSettings(ctx.orgId, branchOf(ctx))).settings;
+  const room = <T extends z.infer<typeof sendRule>>(rule: T | undefined, saved: JsonObject): T | undefined => {
+    if (!rule?.time_of_day) return rule;
+    const hour = Number(rule.time_of_day.slice(0, 2));
+    return { ...rule, earliest_hour: Math.min(hour, rule.earliest_hour ?? Number(saved.earliest_hour ?? 8)), latest_hour: Math.max(hour, rule.latest_hour ?? Number(saved.latest_hour ?? 20)) };
+  };
+  if (patch.schedule) patch.schedule = room(patch.schedule, obj(now.schedule));
+  if (patch.reminder?.schedule) patch.reminder = { ...patch.reminder, schedule: room(patch.reminder.schedule, obj(obj(now.reminder).schedule)) };
+  if (patch.no_response_action === "release_to_unscheduled" || patch.no_response_action === "cancel") await turnOn(ctx.orgId, ["release"]);
   return writeConfirmationSettings(ctx.orgId, branchOf(ctx), { ...patch, source: "scheduling_settings", ...(wanted === undefined ? {} : { expected_revision: wanted }) });
 }
 
