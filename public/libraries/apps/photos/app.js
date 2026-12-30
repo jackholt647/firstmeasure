@@ -150,7 +150,7 @@
           project: (id, tab) => openProject(id, tab),
           // The photos view opens its own photos (it knows their tiles and keeps the address); this is for the other two.
           ...(kind === 'photos' ? {} : { photo: (id, items, more) => window.FirstMatePhotoViewer?.open?.({ orgId, id, items: arr(items), more, changed: () => own?.handle.refresh(),
-            tile: (one) => content?.querySelector(`[data-photo="${CSS.escape(String(one))}"]`), openProject: (project) => openProject(project?.id, 'photos') }) })
+            tile: (one) => host.querySelector('.crm-content')?.querySelector(`[data-photo="${CSS.escape(String(one))}"]`), openProject: (project) => openProject(project?.id, 'photos') }) })
         }
       };
     }
