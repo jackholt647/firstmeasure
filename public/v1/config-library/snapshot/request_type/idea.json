@@ -1,0 +1,18 @@
+{
+  "kind": "request_type",
+  "id": "idea",
+  "revision": 1,
+  "sha256": "a7536d83813bba61f560f82a255bd2f876a817ca8972c172ace156ddbe68663e",
+  "title": "Idea",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "Idea",
+    "plural": "Ideas",
+    "placeholder": "What should FirstMate do?",
+    "description": "Something FirstMate should do or do better: a feature request or an improvement.",
+    "icon": "fa-solid fa-lightbulb",
+    "order": 10,
+    "emails_support": false
+  }
+}

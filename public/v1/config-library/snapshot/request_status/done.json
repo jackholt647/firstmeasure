@@ -1,0 +1,15 @@
+{
+  "kind": "request_status",
+  "id": "done",
+  "revision": 1,
+  "sha256": "ac89859d6d8497f8221e4616c5f7723edb07133476ba638efb70397729ceb640",
+  "title": "Done",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "Done",
+    "tone": "success",
+    "order": 40,
+    "closed": true
+  }
+}

@@ -6,6 +6,7 @@ import { registerWorkforceApi } from "../workforce/api.js";
 import { registerPlatformBillingApi } from "../platform-billing/api.js";
 import { installAiUsageContext } from "../ai-usage/context.js";
 import { registerAiUsageApi } from "../ai-usage/api.js";
+import { registerProductRequestApi, registerProductRequestStaffApi } from "../product-requests/api.js";
 import { registerPublicationApi } from "../platform/publication/api.js";
 import { registerDocumentModuleRoutes } from "../documents/modules/api.js";
 import { registerWorkApi } from "../work/api.js";
@@ -269,6 +270,7 @@ export async function buildApp() {
     void app.register(registerCommunicationsApi, { prefix: "/v1/communications" });
     void app.register(registerCrmApi, { prefix: "/v1/internal/crm" });
     void app.register(registerAiUsageApi, { prefix: "/v1/internal/ai-usage" });
+    void app.register(registerProductRequestStaffApi, { prefix: "/v1/internal/product-requests" });
     void app.register(registerFlagConsoleApi, { prefix: "/v1/internal/flags" });
     void app.register(registerFlagEnrollApi, { prefix: "/v1/internal/flags" });
     void app.register(registerInternalApi, { prefix: "/v1/internal" });
@@ -318,6 +320,7 @@ export async function buildApp() {
   void app.register(registerDomainsApi, { prefix: "/v1/domains" });
   void app.register(registerEquipmentApi, { prefix: "/v1/equipment" });
   void app.register(registerFeedbackApi, { prefix: "/v1/feedback" });
+  void app.register(registerProductRequestApi, { prefix: "/v1/product-requests" });
   void app.register(registerFinancialsApi, { prefix: "/v1/financials" });
   void app.register(registerMessagingApi, { prefix: "/v1/messaging" });
   void app.register(registerPayrollApi, { prefix: "/v1/payroll" });

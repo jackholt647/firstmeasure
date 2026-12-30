@@ -1,0 +1,18 @@
+{
+  "kind": "request_type",
+  "id": "problem",
+  "revision": 1,
+  "sha256": "521acbcee21c7da841b4a7799c47b5e955dea86b4f13b8aff2acf9a35d6372a6",
+  "title": "Problem",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "Problem",
+    "plural": "Problems",
+    "placeholder": "What went wrong?",
+    "description": "Something in FirstMate is broken, wrong or missing: a bug report.",
+    "icon": "fa-solid fa-bug",
+    "order": 20,
+    "emails_support": false
+  }
+}
