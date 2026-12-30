@@ -2983,6 +2983,8 @@
     const allowEdit = options.allowEdit !== undefined ? options.allowEdit !== false : !legacyReadOnly;
     const allowEventDrag = allowEdit && options.allowEventDrag !== false;
     const clickPlacement = allowCreate && options.placementMode === 'click';
+    // A draft carries a ✓ only where the host saves with it.
+    const draftsConfirmable = typeof options.onDraftConfirm === 'function' && options.confirmDrafts !== false;
     const readOnly = !allowCreate && !allowEdit;
     const rawDrafts = Array.isArray(options.drafts) ? options.drafts : (options.draft ? [options.draft] : []);
     const requestedActiveDraftId = Object.prototype.hasOwnProperty.call(options, 'activeDraftId')
@@ -3225,7 +3227,7 @@
               ${chipHtml(item, segmentRange, {
                 draft: item.__draft === true || item.id === '__draft',
                 suspended: item.__draft === true && item.__activeDraft !== true,
-                confirmable: item.__activeDraft === true && typeof options.onDraftConfirm === 'function' && !continuesAfter,
+                confirmable: item.__activeDraft === true && draftsConfirmable && !continuesAfter,
                 mode,
                 day: dateKey(segmentStart),
                 chipClass: timedMonth ? 'timed-month' : '',
@@ -3355,7 +3357,7 @@
             ${chipHtml(item, timedRange || { start: segmentStart, end: segmentEnd }, {
               draft: item.__draft === true || item.id === '__draft',
               suspended: item.__draft === true && item.__activeDraft !== true,
-              confirmable: item.__activeDraft === true && typeof options.onDraftConfirm === 'function' && !continuesAfter,
+              confirmable: item.__activeDraft === true && draftsConfirmable && !continuesAfter,
               mode: 'month',
               day: dateKey(segmentStart),
               chipClass: timedRange ? 'timed-month timed-span' : '',
@@ -3427,7 +3429,7 @@
               return chipHtml({ ...item, all_day:false, schedule_granularity:'time' }, range, {
                 draft: item.__draft === true || item.id === '__draft',
                 suspended: item.__draft === true && item.__activeDraft !== true,
-                confirmable: item.__activeDraft === true && typeof options.onDraftConfirm === 'function',
+                confirmable: item.__activeDraft === true && draftsConfirmable,
                 mode,
                 day: key,
                 chipClass: `${geometry.classes} ${continuesBefore ? 'continues-before' : ''} ${continuesAfter ? 'continues-after' : ''}`,
@@ -5218,7 +5220,7 @@
         if (draft) node.dataset.prsLocalDraft = '1';
         node.innerHTML = chipHtml(next, allDay ? { start: segmentStart, end: segmentEnd } : { start, end }, {
           draft,
-          confirmable: draft && typeof options.onDraftConfirm === 'function' && !continuesAfter,
+          confirmable: draft && draftsConfirmable && !continuesAfter,
           mode: 'month',
           day: dateKey(segmentStart),
           chipClass: allDay ? '' : `timed-month ${timedSpan ? 'timed-span' : ''}`,
@@ -5249,7 +5251,7 @@
         appendBandItemNodes(next, start, end, allDay, { draft: true, marginTop: draft.__monthMarginTop || '' });
         return next;
       }
-      appendTimedItemSegments(next, start, end, { draft: true, confirmable: typeof options.onDraftConfirm === 'function' });
+      appendTimedItemSegments(next, start, end, { draft: true, confirmable: draftsConfirmable });
       return next;
     };
     const removeRenderedItem = (itemId = '') => {

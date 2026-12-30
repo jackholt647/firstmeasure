@@ -8,24 +8,22 @@
   window.FirstMateSchedulingPlacement = function FirstMateSchedulingPlacement(app){
   // The calendar's own functions; its state is read and written as app.<name>.
   const {
-    addDays, applyRelatedEvents, assignedLabel, assigneeConflictNote, assigneeSetPatch, assignmentPayloadForEvent,
+    T, addDays, applyRelatedEvents, assignedLabel, assigneeConflictNote, assigneeSetPatch, assignmentPayloadForEvent,
     blockedChildrenNote, canEditSchedule, changedElsewhereToast, childPreviewPatches, clean, closeAssignmentMenu,
     closeEventDraftPopover, combinedSaveReport, currentAssignmentId, decorateMaterialEvent, deletedElsewhereToast,
-    discardEventEditorDraft, editorAnchorFor, editorAssignmentUserList, escapeHtml, eventCalendarMode, eventCrewRefs,
-    eventEditorContext, eventEnd, eventIsLocked, eventIsScheduled, eventProject, eventStart, eventTypeId,
-    eventTypeMeta, floatingEventId, floatingEventIsDisposableDraft, fmtDayTime, fmtTime, focusRailControl,
-    isMaterialEvent, isMobileScheduleLayout, isProductionEvent, isSalesEvent, isStaleSaveError, loadData, markEnter,
-    materialDeliveryLabel, materialDeliveryTitle, materialEventIsOrdered, openAssignmentMenu, orgId, outOfOrderNote,
-    parseRouteDate, projectAddress, projectEventSavePayload, projectScheduleItems, projectTitle, projectWorkTitle,
-    railAttrSelector, refreshActiveScheduleSurface, render, renderEventDraftPopover, resolveRelatedReschedule,
-    routeDate, saveRelatedRescheduleChanges, scheduleFocusSelector, scheduleHaptic, scheduleInitialLoading,
+    editorAnchorFor, editorAssignmentUserList, escapeHtml, eventCalendarMode, eventCrewRefs, eventEnd, eventIsLocked,
+    eventIsScheduled, eventProject, eventStart, eventTypeId, eventTypeMeta, floatingEventId,
+    floatingEventIsDisposableDraft, fmtTime, focusRailControl, isMaterialEvent, isMobileScheduleLayout,
+    isProductionEvent, isSalesEvent, isStaleSaveError, loadData, markEnter, materialDeliveryLabel,
+    materialDeliveryTitle, orgId, outOfOrderNote, parseRouteDate, projectAddress, projectEventSavePayload,
+    projectScheduleItems, projectTitle, projectWorkTitle, railAttrSelector, refreshActiveScheduleSurface, render,
+    resolveRelatedReschedule, routeDate, saveRelatedRescheduleChanges, scheduleHaptic, scheduleInitialLoading,
     scheduleItemExists, scheduleItemNames, scheduleReadOnlyMessage, scheduleSaveErrorMessage, settleChildPreviews,
-    showToast, startOfDay, syncScheduleRoute, updateFloatingEvent, updateLocalCalendarEvent, validDate,
+    shortWhen, showToast, startOfDay, syncScheduleRoute, updateFloatingEvent, updateLocalCalendarEvent, validDate,
     visibleEvents, visibleProjects, withScheduleHistory, withScheduleUndo, withTimeout, workCrewId, workCrewName,
     workCrewRef
   } = app;
 
-  let placementSavingShown = false;
   function dayNumber(dateValue){
     const date = new Date(`${dateValue}T12:00:00`);
     return Number.isFinite(date.getTime()) ? date.getDay() : new Date().getDay();
@@ -80,27 +78,6 @@
     const next = window.PlatformScheduling?.setEventPrimaryAssignee?.(item || {}, held?.unit_id ? { ...ref, unit_id:held.unit_id } : ref);
     return { resource_refs:Array.isArray(next?.resource_refs) ? next.resource_refs : [] };
   }
-  function assignmentPayloadForSubject(subject = null, item = {}){
-    const type = clean(subject?.subject_type || subject?.resource_kind);
-    if (type === 'organization_user') {
-      const id = clean(subject?.id);
-      const name = clean(subject?.name || subject?.email || id);
-      return {
-        ...workResourcePayload(null, item),
-        assigned_user_ids:id ? [id] : [],
-        assigned_users:id ? [{ id, name, role_ids:subject?.role_ids || subject?.roles || subject?.user?.roles || [] }] : [],
-        assigned_user_id:id,
-        assigned_user_name:name
-      };
-    }
-    return {
-      assigned_user_ids:[],
-      assigned_users:[],
-      assigned_user_id:'',
-      assigned_user_name:'',
-      ...workResourcePayload(subject, item)
-    };
-  }
   function selectedProductionBundle(){
     if (!app.productionScheduleBundleKey) return null;
     return app.scheduleBundleGroups(app.unscheduledEvents(app.isWaitingWorkEvent))
@@ -154,19 +131,6 @@
       project_address:projectAddress(project, draft),
       assignee_label:isMaterialEvent(draft) ? '' : (workCrewName(draft) || 'Unassigned')
     }));
-  }
-  // Keeps the selected sales tile's time in step with a draft that is dragged
-  // on the calendar without re-rendering the whole tab.
-  function refreshRailDraftLabel(){
-    const item = app.scheduleAppointmentItems().find((entry) => String(entry.event?.id || '') === String(app.appointmentScheduleEventId || ''));
-    if (!item || !app.rootEl) return;
-    app.rootEl.querySelectorAll('[data-schedule-event-id]').forEach((tile) => {
-      if (String(tile.dataset.scheduleEventId || '') !== String(item.event.id || '')) return;
-      const label = tile.querySelector('.dash-appt-sales');
-      if (label) label.innerHTML = app.salesRailWhenHtml(item, true);
-      const pill = tile.querySelector('.dash-stage-pill');
-      if (pill) pill.textContent = app.salesRailPillText(item, true);
-    });
   }
   function selectedScheduleProject(){
     const visible = visibleProjects().find((project) => String(project.id) === String(app.appointmentScheduleProjectId));
@@ -240,9 +204,10 @@
     app.materialScheduleEventId = state.materialScheduleEventId || '';
     render();
   }
-  /* Picks a waiting item to be placed (its id as waitingItems names it) and shows the placing state. An unsaved draft is
-   * only dropped after confirmation. -> true when picked, false when `toggle` put it back down, null when refused. */
-  async function selectWaiting(waitingId = '', { toggle = false } = {}){
+  /* Picks a waiting item to be placed (its id as waitingItems names it) and shows the placing state. A visit that has its
+   * time and only misses a person is opened on its day instead, unless it is picked `toMove` (dragged).
+   * -> true when picked, false when `toggle` put it back down, null when refused. */
+  async function selectWaiting(waitingId = '', { toggle = false, toMove = false } = {}){
     const at = String(waitingId).indexOf(':');
     const type = waitingId.slice(0, at), id = waitingId.slice(at + 1);
     const event = ['event', 'child'].includes(type) ? app.allEvents.find((item) => String(item.id || '') === id) : null;
@@ -261,7 +226,7 @@
       return null;
     }
     // A placement being saved can't be switched away from mid-save.
-    if (placementSaveBusy() || !(await confirmDiscardPendingPlacement()) || placementSaveBusy()) return null;
+    if (placementSaveBusy()) return null;
     closeAssignmentMenu();
     if (!app.eventEditorEventId) closeEventDraftPopover();
     clearPlacementSelection();
@@ -276,14 +241,16 @@
       app.materialScheduleEventId = String(delivery.id || '');
       app.focusedScheduleEventId = app.materialScheduleEventId;
     } else if (type === 'event') {
+      const start = eventIsScheduled(event) ? eventStart(event) : null;
+      if (start && !toMove && !app.isLibraryView()) {
+        app.anchorDate = startOfDay(start) || app.anchorDate;
+        syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'scheduling-date', ownedKeys:['date'] });
+        render();
+        openOnCalendar(id);
+        return true;
+      }
       app.appointmentScheduleProjectId = String(event.project_id || eventProject(event).id || '');
       app.appointmentScheduleEventId = id;
-      app.appointmentScheduleDraft = { description:event.description || event.notes || '' };
-      // Already dated: its day is brought on screen, with its editor beside it to pick a salesperson (a phone's
-      // full-screen editor would cover the day).
-      const start = eventIsScheduled(event) ? eventStart(event) : null;
-      if (start) app.anchorDate = startOfDay(start) || app.anchorDate;
-      if (start && !app.isLibraryView() && !isMobileScheduleLayout()) setTimeout(() => { const anchor = editorAnchorFor(id); if (anchor) renderEventDraftPopover(anchor); }, 0);
     } else if (type === 'project') {
       app.productionScheduleProjectId = id;
       const project = selectedProductionProject() || {};
@@ -317,12 +284,7 @@
     return true;
   }
   function clearPlacementSelection(){
-    // The placement's own draft editor (no stored/floating id behind it) has
-    // nothing to edit once the placement is committed or cancelled.
-    if (placementWaitingItem() && !app.eventEditorEventId && !app.eventDraftPopoverId && document.querySelector('.dash-event-popover')) {
-      discardEventEditorDraft?.();
-      closeEventDraftPopover();
-    }
+    leaveBanner();
     app.appointmentScheduleDraft = null;
     app.appointmentScheduleProjectId = '';
     app.appointmentScheduleEventId = '';
@@ -369,72 +331,6 @@
     if (!event?.id || event.floating_event === true || String(event.id || '').startsWith('floating_')) return false;
     return event.__draft === true || placementDraftIds().has(clean(event.id));
   }
-  /* Opens the editor for the placement draft (its staged time, crew, notes);
-   * Save there commits the placement exactly like the draft's ✓. */
-  /* A placement draft's editor edits of dates, times, crew or assignee show
-   * on the staged draft at once: its chip (and the bundle that follows it),
-   * the rail label and the banner update without waiting for Save. */
-  function placementDraftEdited(ctx = null, patch = {}){
-    if (!ctx || ctx.editorOnly === true || ctx.kind === 'floating' || !placementWaitingItem()) return;
-    const keys = Object.keys(patch || {});
-    const visible = ['start', 'end', 'start_at', 'end_at', 'all_day', 'schedule_granularity', 'resource_refs', 'assigned_user_id', 'assigned_user_ids', 'title', 'description'];
-    if (!keys.some((key) => visible.includes(key))) return;
-    // Routing keeps its chip copies here for single items too, so the copy
-    // follows the editor whenever there is one.
-    if (ctx.kind === 'production' && (app.productionScheduleBundleKey || app.productionScheduleBundleDrafts.length) && app.productionScheduleDraft?.start) app.productionScheduleBundleDrafts = scheduleBundleDrafts(app.productionScheduleDraft);
-    // Typing (title / notes) redraws the draft once the user pauses.
-    const typing = keys.every((key) => ['title', 'description'].includes(key));
-    clearTimeout(placementDraftEdited.timer);
-    placementDraftEdited.timer = setTimeout(() => {
-      if (!placementWaitingItem()) return;
-      refreshActiveScheduleSurface();
-      refreshRailDraftLabel();
-      refreshPlacementBanner();
-      if (keys.some((key) => ['start', 'start_at'].includes(key))) revealPlacementDraft();
-    }, typing ? 250 : 0);
-  }
-  /* A draft moved (in its editor) to a day outside the shown range: go to
-   * that day so the draft and its ✓ are on screen, as the banner says. */
-  function revealPlacementDraft(){
-    const item = placementWaitingItem();
-    const start = validDate(item?.start);
-    if (!start || item.kind === 'vehicle') return;
-    const id = clean(item.kind === 'materials' ? (app.materialScheduleDraft?.id || app.materialScheduleEventId) : item.kind === 'sales' ? app.appointmentScheduleEventId : (app.productionScheduleDraft?.id || app.productionScheduleEventId));
-    if (!id || editorAnchorFor(id)) return;
-    app.anchorDate = startOfDay(start) || app.anchorDate;
-    syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'scheduling-date', ownedKeys:['date'] });
-    render();
-    // The open editor moves beside the draft on its new day.
-    refreshPlacementEditor();
-  }
-  /* The placement editor always shows the staged draft: when the draft moves
-   * (click, drag, lane drop) an open placement editor is rebuilt from it, so
-   * Save commits exactly what the editor shows. */
-  function refreshPlacementEditor(){
-    if (!document.querySelector('.dash-event-popover') || app.eventEditorEventId || app.eventDraftPopoverId || !placementWaitingItem()) return;
-    const ctx = eventEditorContext();
-    if (!ctx || ctx.editorOnly === true || ctx.kind === 'floating') return;
-    const id = String(ctx.event?.id || '');
-    setTimeout(() => {
-      const pop = document.querySelector('.dash-event-popover');
-      if (!pop || app.eventEditorEventId || app.eventDraftPopoverId || !placementWaitingItem()) return;
-      renderEventDraftPopover(editorAnchorFor(id) || null);
-    }, 0);
-  }
-  function openPlacementDraftEditor(draft = {}, anchor = null){
-    if (!placementWaitingItem()) return false;
-    // Mid-save the draft is not editable: the banner keeps "Saving…".
-    if (app.placementSaveInFlight) { placementSaveBusy('save'); return true; }
-    closeAssignmentMenu();
-    discardEventEditorDraft();
-    app.eventDraftPopoverId = '';
-    app.eventEditorEventId = '';
-    app.eventDraftProjectQuery = '';
-    app.eventCustomerDetailsOpen = false;
-    app.eventEquipmentDetailsOpen = false;
-    renderEventDraftPopover(anchor || editorAnchorFor(draft?.id));
-    return true;
-  }
   /* The waiting item currently being placed (rail selection or vehicle), or
    * null. An already-placed event that is merely open in the editor is not a
    * placement. */
@@ -442,84 +338,44 @@
     const kind = selectedPlacementKind();
     if (kind === 'materials') {
       const event = selectedMaterialEvent();
-      return event && !eventIsScheduled(event) ? { kind, label:clean(stagedDraftText(app.materialScheduleDraft).title) || materialDeliveryLabel(event), start:app.materialScheduleDraft?.start || null, click:true } : null;
+      return event && !eventIsScheduled(event) ? { kind, label:materialDeliveryLabel(event), start:app.materialScheduleDraft?.start || null, click:true } : null;
     }
     if (kind === 'production') {
       const bundle = selectedProductionBundle();
       if (bundle?.primary) {
         const extra = Math.max(0, (bundle.events || []).length - 1);
-        return { kind, label:`${clean(stagedDraftText(app.productionScheduleDraft).title) || clean(bundle.primary.title) || projectTitle(bundle.project, bundle.primary)}${extra ? ` + ${extra} related item${extra === 1 ? '' : 's'}` : ''}`, start:app.productionScheduleDraft?.start || null, click:true };
+        return { kind, label:`${clean(bundle.primary.title) || projectTitle(bundle.project, bundle.primary)}${extra ? ` +${extra}` : ''}`, start:app.productionScheduleDraft?.start || null, click:true };
       }
       const event = selectedProductionEvent();
-      if (event) return !eventIsScheduled(event) ? { kind, label:clean(stagedDraftText(app.productionScheduleDraft).title) || clean(event.title) || projectTitle(eventProject(event), event), start:app.productionScheduleDraft?.start || null, click:true } : null;
+      if (event) return !eventIsScheduled(event) ? { kind, label:clean(event.title) || projectTitle(eventProject(event), event), start:app.productionScheduleDraft?.start || null, click:true } : null;
       const project = selectedProductionProject();
-      return project ? { kind, label:clean(stagedDraftText(app.productionScheduleDraft).title) || projectTitle(project), start:app.productionScheduleDraft?.start || null, click:true } : null;
+      return project ? { kind, label:projectTitle(project), start:app.productionScheduleDraft?.start || null, click:true } : null;
     }
     if (kind === 'sales') {
       const event = selectedScheduleEvent();
       if (!event || (eventIsScheduled(event) && currentAssignmentId(event))) return null;
-      return { kind, label:clean(stagedDraftText(app.appointmentScheduleDraft).title) || projectTitle(eventProject(event), event), start:app.appointmentScheduleDraft?.start || null, scheduled:eventIsScheduled(event) };
+return { kind, label:projectTitle(eventProject(event), event), start:app.appointmentScheduleDraft?.start || null, scheduled:eventIsScheduled(event) };
     }
     return null;
   }
-  function placementDateIsPast(start){
-    const day = startOfDay(start);
-    const today = startOfDay(new Date());
-    return !!day && !!today && day < today;
-  }
-  /* While placing, the draft's warnings from the assignee roster (unmet
-   * staffing requirements, conflicts), as the save would find them. They never
-   * stop the save. docs/architecture/schedule-events.md, "Roster and warnings". */
-  function placementRosterDraft(item){
-    if (item?.kind === 'production') return scheduleBundleDrafts()[0] || null;
-    if (item?.kind === 'sales') {
-      const event = selectedScheduleEvent();
-      if (!event || !app.appointmentScheduleDraft?.start) return null;
-      return { ...event, ...salesDraftAssignment(app.appointmentScheduleDraft, event), id:event.id, start:app.appointmentScheduleDraft.start, end:app.appointmentScheduleDraft.end };
-    }
-    return null;
-  }
-  function placementRosterSlotHtml(item){
-    const roster = window.PlatformScheduleView?.roster;
-    const draft = roster ? placementRosterDraft(item) : null;
-    if (!draft) return '';
-    const projectId = clean(draft.floating_event === true ? '' : draft.project_id);
-    return roster.previewSlotHtml(draft, { range:{ start:draft.start, end:draft.end }, projectId });
-  }
+  /* What is being placed, while it is: its name and a way out. The calendar itself previews it under the pointer. */
   function placementBannerHtml(){
-    if (scheduleInitialLoading()) return '';
-    const item = placementWaitingItem();
-    if (!item) return '';
-    const name = `<strong>${escapeHtml(item.label)}</strong>`;
-    const start = validDate(item.start);
-    let text = '';
-    // Phones: touch wording, and no keyboard hint on Cancel.
-    const touch = isMobileScheduleLayout();
-    const confirmVerb = touch ? 'tap' : 'click';
-    if (app.isLibraryView()) {
-      text = `${touch ? 'Tap' : 'Click'} where ${name} goes, or drag it there.`;
-    } else if (start) {
-      text = `${name} is placed as a draft on ${escapeHtml(start.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}. Drag it to adjust, then ${confirmVerb} ✓ on it to save.`;
-    } else if (item.kind === 'sales' && item.scheduled && placementHasUnsavedEdits(item)) {
-      const who = draftAssigneeNames(app.appointmentScheduleDraft);
-      text = `${name} has unsaved changes${who ? ` (assigned to ${escapeHtml(who)})` : ''}. ${touch ? 'Tap' : 'Click'} ✓ on it to save, or drag it to a new time.`;
-    } else if (item.kind === 'sales' && item.scheduled) {
-      text = `${name} has no salesperson. ${touch ? 'Tap' : 'Click'} it on the calendar to assign someone, or drag it to a new time.`;
-    } else if (isMobileScheduleLayout()) {
-      // Phones place with a touch-and-hold (a tap scrolls or opens items).
-      text = `Touch and hold a day to place ${name}.`;
-    } else if (item.click) {
-      text = `Click a day to place ${name}. Other items can't be moved until you finish or cancel.`;
-    } else {
-      text = `Click or drag on the calendar to place ${name}.`;
-    }
-    // A save in flight keeps saying so through any re-render (a click on the
-    // draft, a reload), with Cancel disabled.
-    if (app.placementSaveInFlight && placementSavingShown) {
-      return `<div class="dash-placement-banner" data-placement-banner data-saving="1" role="status" aria-busy="true"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…")}</span><button type="button" class="dash-placement-cancel" data-placement-cancel disabled title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving_no_cancel_short","Saving — can’t cancel now") ?? "Saving — can’t cancel now")}">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button></div>`;
-    }
-    const past = !!start && placementDateIsPast(start);
-    return `<div class="dash-placement-banner ${past ? 'past' : ''}" data-placement-banner role="status"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span>${text}</span>${start ? placementRosterSlotHtml(item) : ''}${past ? `<span class="dash-placement-banner-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_74a7e43c28372e"," Date is in the past") ?? " Date is in the past")}</span>` : ''}<button type="button" class="dash-placement-cancel" data-placement-cancel title="${touch ? 'Stop placing' : 'Stop placing (Esc)'}">Cancel${touch ? '' : ` <span aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f69f05e2099da1","· Esc") ?? "· Esc")}</span>`}</button></div>`;
+    const item = scheduleInitialLoading() ? null : placementWaitingItem();
+    if (!item || app.placementSaveInFlight) return '';
+    const cancel = escapeHtml(T('m_cbef679b21abb4', 'Cancel'));
+    return `<div class="dash-placement-banner" data-placement-banner role="status"><i class="fas fa-hand-pointer" aria-hidden="true"></i><span>${escapeHtml(T('sch_pick_day', 'Pick a day for'))} <strong>${escapeHtml(item.label)}</strong></span><button type="button" data-placement-cancel aria-label="${cancel}" title="${cancel}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
+  }
+  // It goes the way it came: the page drops it at once, a copy fades where it was.
+  function leaveBanner(){
+    const banner = app.rootEl?.querySelector('[data-placement-banner]'), motion = window.FirstMateScheduleViews?.motion;
+    if (!banner || !motion || motion.still()) return;
+    const box = banner.getBoundingClientRect(), copy = banner.cloneNode(true);
+    copy.removeAttribute('data-placement-banner');
+    copy.setAttribute('aria-hidden', 'true');
+    copy.classList.remove('enter');
+    copy.style.cssText = `position:fixed;left:${box.left}px;top:${box.top}px;right:auto;bottom:auto;width:${box.width}px;margin:0;z-index:900`;
+    document.body.append(copy);
+    void motion.leave(copy, 'pop');
   }
   function bindPlacementBanner(scope = app.rootEl){
     scope?.querySelectorAll?.('[data-placement-cancel]').forEach((btn) => btn.addEventListener('click', (event) => {
@@ -538,27 +394,6 @@
     // GP-493: it slides in when placing starts, not on every re-render.
     const shown = app.rootEl?.querySelector?.('.dash-schedule-card>[data-placement-banner]') || null;
     app.placementBannerEnterAt = markEnter(shown ? [shown] : [], 'enter', shown ? 'banner' : '', app.placementBannerEnterAt);
-    markRailSelectionEnter();
-  }
-  // GP-493: a waiting item eases into its selected look once, when it
-  // becomes selected (renders while it stays selected don't replay it).
-  function markRailSelectionEnter(){
-    const selected = [...(app.rootEl?.querySelectorAll?.(':is(.dash-appt-tile,.dash-bundle-item,.dash-schedule-pile).selected') || [])];
-    const first = selected[0];
-    const key = first ? (first.dataset.scheduleEventId || first.dataset.productionBundleChild || first.dataset.productionBundle || first.dataset.productionBundlePrimary || first.dataset.productionProjectId || '') : '';
-    app.railSelectedEnterAt = markEnter(selected, 'select-enter', key, app.railSelectedEnterAt);
-  }
-  // Updates the banner in place after a draft changes without a full render.
-  function refreshPlacementBanner(){
-    const current = app.rootEl?.querySelector('[data-placement-banner]');
-    const html = placementBannerHtml();
-    if (!current || !html) return;
-    const holder = document.createElement('div');
-    holder.innerHTML = html;
-    const next = holder.firstElementChild;
-    if (!next) return;
-    current.replaceWith(next);
-    bindPlacementBanner(next);
   }
   // The rail control of the item being placed, so focus can go back to it
   // when placing ends (instead of dropping to <body>).
@@ -579,8 +414,7 @@
     if (focusSelector) focusRailControl(`.dash-right ${focusSelector.split(',').join(',.dash-right ')}`);
   }
   // Escape stops placing when nothing is layered above the calendar; open
-  // popovers and dialogs handle their own Escape first. A draft that was
-  // already placed is only discarded after confirmation.
+  // popovers and dialogs handle their own Escape first.
   function placementEscapeHandler(event){
     if (event.key !== 'Escape' || event.defaultPrevented || !app.rootEl?.isConnected) return;
     const panel = app.rootEl.closest?.('.fm-tabpanel');
@@ -590,93 +424,18 @@
     if (document.querySelector('.dash-event-popover,.dash-assignee-popover,.dash-modal-backdrop,.fm-dialog-backdrop')) return;
     if (event.target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
     event.preventDefault();
-    requestCancelPlacement();
-  }
-  // Stop placing; a placed-but-unsaved draft asks before it is discarded.
-  function requestCancelPlacement(){
-    const item = placementWaitingItem();
-    if (!item) return;
-    // A save already on its way can't be taken back: say so instead.
-    if (placementSaveBusy()) return;
-    if (!item.start && !placementHasUnsavedEdits(item)) { cancelPlacement(); return; }
-    if (requestCancelPlacement.pending) return;
-    requestCancelPlacement.pending = true;
-    confirmDiscardPendingPlacement()
-      .then((discard) => { if (discard && placementWaitingItem() && !placementSaveBusy()) cancelPlacement(); })
-      .finally(() => { requestCancelPlacement.pending = false; });
+    if (!placementSaveBusy()) cancelPlacement();
   }
   /* True (and tells the user) while a placement save is in flight: Esc,
    * Cancel, Discard and switching the rail selection wait for it. */
-  function placementSaveBusy(reason = 'cancel'){
+  function placementSaveBusy(){
     if (!app.placementSaveInFlight) return false;
     const now = Date.now();
     if (now - (placementSaveBusy._last || 0) > 2500) {
       placementSaveBusy._last = now;
-      // Another Save / ✓ / edit while one runs: nothing is lost, it's just busy.
-      if (reason === 'save') {
-        showToast(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…", globalThis.PlatformLanguage?.text("scheduling","m_placement_saving_wait","This placement is already being saved. Wait for it to finish.") ?? "This placement is already being saved. Wait for it to finish.", { tone:'info', duration:3500 });
-        return true;
-      }
-      showToast(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…", globalThis.PlatformLanguage?.text("scheduling","m_placement_saving_no_cancel","This placement is being saved, so it can’t be cancelled now. Wait for it to finish.") ?? "This placement is being saved, so it can’t be cancelled now. Wait for it to finish.", { tone:'info', duration:3500 });
+      showToast(T('m_placement_saving', 'Saving…'), '', { tone:'info' });
     }
     return true;
-  }
-  function placementOverlayOpen(){
-    return !!document.querySelector('.dash-event-popover,.dash-assignee-popover,.dash-modal-backdrop,.fm-dialog-backdrop');
-  }
-  async function confirmPastPlacement(start, label = 'This item', options = {}){
-    if (!placementDateIsPast(start)) return true;
-    const confirmPlacement = window.Portal?.ui?.confirm || window.PlatformUI?.confirm;
-    if (typeof confirmPlacement !== 'function') return true;
-    const day = startOfDay(start);
-    const dayLabel = day.toLocaleDateString([], { weekday:'long', month:'short', day:'numeric' });
-    return !!(await confirmPlacement(options.move
-      ? `${label} would move to ${dayLabel}, which is in the past. Move it anyway?`
-      : `${label} would be placed on ${dayLabel}, which is in the past. Place it anyway?`, {
-      title:options.move ? 'Move into the past?' : 'Place in the past?',
-      okLabel:options.move ? 'Move anyway' : 'Place anyway',
-      cancelLabel:options.move ? 'Cancel' : 'Choose another date',
-      defaultFocus:'cancel'
-    }));
-  }
-  // Switching the rail selection discards an unsaved draft; ask first.
-  /* A dated sales item selected from the rail has no staged start until it
-   * is moved, but an assignee or text chosen in its editor is still work. */
-  function placementHasUnsavedEdits(item = placementWaitingItem()){
-    if (!item || item.kind !== 'sales' || !app.appointmentScheduleDraft) return false;
-    const draft = app.appointmentScheduleDraft;
-    const event = selectedScheduleEvent() || {};
-    const ids = (value) => (Array.isArray(value) ? value : []).map(clean).filter(Boolean).sort().join('|');
-    if ((draft.user && clean(draft.user.id || draft.user) !== clean(currentAssignmentId(event))) || (Array.isArray(draft.assigned_user_ids) && ids(draft.assigned_user_ids) !== ids(event.assigned_user_ids))) return true;
-    if (draft.title_is_custom && clean(draft.title) !== clean(event.title)) return true;
-    return Object.prototype.hasOwnProperty.call(draft, 'description') && clean(draft.description) !== clean(event.description);
-  }
-  function draftAssigneeNames(draft){
-    if (!draft) return '';
-    const people = Array.isArray(draft.assigned_users) && draft.assigned_users.length ? draft.assigned_users : (draft.user ? [draft.user] : []);
-    const names = people.map((user) => clean(user?.name || user?.display_name || user?.full_name)).filter(Boolean);
-    return names.length ? names.join(', ') : clean(draft.assigned_user_name);
-  }
-  async function confirmDiscardPendingPlacement(){
-    const item = placementWaitingItem();
-    if (!item?.start && !placementHasUnsavedEdits(item)) return true;
-    const confirmDiscard = window.Portal?.ui?.confirm || window.PlatformUI?.confirm;
-    if (typeof confirmDiscard !== 'function') return true;
-    // The control that asked keeps focus after the dialog, even when the
-    // answer re-renders it.
-    const focusSelector = scheduleFocusSelector(document.activeElement);
-    const discard = !!(await confirmDiscard(item.start ? `${item.label} is placed as a draft but not saved yet. Discard that placement?` : `${item.label} has changes that are not saved yet. Discard them?`, {
-      title:(globalThis.PlatformLanguage?.text("scheduling","m_79a5da2157852d","Discard unsaved placement?") ?? "Discard unsaved placement?"),
-      okLabel:'Discard',
-      cancelLabel:'Keep it',
-      danger:true,
-      // Enter keeps the draft; discarding takes a deliberate click.
-      defaultFocus:'cancel'
-    }));
-    if (focusSelector) requestAnimationFrame(() => {
-      if (!document.activeElement || document.activeElement === document.body) focusRailControl(focusSelector);
-    });
-    return discard;
   }
   /* Assignment a sales placement will save: an explicit lane/menu choice, then
    * an assignee edited in the popover, otherwise the appointment keeps its
@@ -965,14 +724,25 @@
   }
   /* Stage the waiting item on a calendar cell (a day in Month / the all-day
    * band, or a time slot), exactly as a click there would. */
-  /* Keyboard placement: while a waiting item is being placed, the day cells
-   * (Month days, the Week/Day all-day band) are Tab stops; Enter or Space
-   * stages the draft there, and focus moves to the placed draft (its ✓
-   * saves it). */
+  function placeOnCalendarCell(cell){
+    const day = parseRouteDate(cell?.dataset?.prsDate);
+    if (!cell || !day || !placementWaitingItem()) return false;
+    const timed = cell.matches('.prs-slot') && /^\d{1,2}:\d{2}$/.test(clean(cell.dataset.prsTime));
+    const start = startOfDay(day);
+    if (timed) {
+      const [hours, minutes] = clean(cell.dataset.prsTime).split(':').map(Number);
+      start.setHours(hours, minutes, 0, 0);
+    }
+    const range = { start, end:timed ? new Date(start.getTime() + 60 * 60000) : addDays(start, 1), all_day:!timed, schedule_granularity:timed ? 'time' : 'date' };
+    void placeNow(placementNaturalRange({ ...eventCalendarDefaultDraftPayload({ ...range, allDay:!timed }), ...range }));
+    return true;
+  }
+  /* Keyboard: while something is being placed the days (a month's, the all-day row's) are tab stops; Enter or Space
+   * places it there. */
   const keyPlaceBound = new WeakSet();
   function enableKeyboardPlacement(mount){
     const item = placementWaitingItem();
-    if (!mount || !item || item.kind === 'vehicle' || !canEditSchedule()) return;
+    if (!mount || !item || !canEditSchedule()) return;
     mount.querySelectorAll('.prs-month-week .prs-day[data-prs-date],.prs-all-day-cell[data-prs-date]').forEach((cell) => {
       const day = parseRouteDate(cell.dataset.prsDate);
       if (!day) return;
@@ -988,32 +758,56 @@
         if (!['Enter', ' '].includes(keyEvent.key) || keyEvent.target !== cell || !placementWaitingItem()) return;
         keyEvent.preventDefault();
         keyEvent.stopPropagation();
-        if (!placeOnCalendarCell(cell)) return;
-        const placedId = String(app.productionScheduleDraft?.id || app.materialScheduleDraft?.id || app.appointmentScheduleEventId || '');
-        requestAnimationFrame(() => {
-          const chip = placedId ? editorAnchorFor(placedId) : null;
-          try { (chip || app.rootEl?.querySelector(`[data-prs-date="${cell.dataset.prsDate}"].dash-key-place`))?.focus?.({ preventScroll:false }); } catch (error) {}
-        });
+        placeOnCalendarCell(cell);
       });
     });
   }
-  function placeOnCalendarCell(cell){
-    const day = parseRouteDate(cell?.dataset?.prsDate);
-    if (!cell || !day || !placementWaitingItem()) return false;
-    const timed = cell.matches('.prs-slot') && /^\d{1,2}:\d{2}$/.test(clean(cell.dataset.prsTime));
-    const start = startOfDay(day);
-    if (timed) {
-      const [hours, minutes] = clean(cell.dataset.prsTime).split(':').map(Number);
-      start.setHours(hours, minutes, 0, 0);
-    }
-    const range = { start, end:timed ? new Date(start.getTime() + 60 * 60000) : addDays(start, 1), allDay:!timed };
-    const base = eventCalendarDefaultDraftPayload(range);
-    const next = placementNaturalRange({ ...base, start:range.start, end:range.end, all_day:!timed, schedule_granularity:timed ? 'time' : 'date' });
+  /* Placing saves at once: what is picked goes where it was clicked, dropped or drawn, and shows there before the save
+   * answers. Undo is in the message. A visit nobody goes to yet opens beside its place, to pick who. */
+  async function placeNow(next){
+    if (!next?.start || !placementWaitingItem() || !canEditSchedule() || placementSaveBusy()) return;
     applyEventCalendarDraft(next);
-    if (selectedPlacementKind() === 'production' && app.productionScheduleBundleKey) app.productionScheduleBundleDrafts = scheduleBundleDrafts(app.productionScheduleDraft || next);
+    const visit = selectedPlacementKind() === 'sales' ? selectedScheduleEvent() : null;
+    const needsPerson = !!visit && !currentAssignmentId(salesDraftAssignment(app.appointmentScheduleDraft, visit));
+    const saving = savePicked();
+    if (needsPerson && !isMobileScheduleLayout()) requestAnimationFrame(() => openOnCalendar(String(visit.id)));
+    await saving;
+  }
+  /** Saves what is picked where it is staged. A question answered with Cancel leaves it picked, off the calendar. */
+  async function savePicked(){
+    const kind = selectedPlacementKind();
+    if (kind === 'production' && app.productionScheduleBundleKey) app.productionScheduleBundleDrafts = scheduleBundleDrafts(app.productionScheduleDraft);
+    if (kind === 'materials') await confirmMaterialDraft();
+    else if (kind === 'production') await (app.productionScheduleBundleKey ? confirmProductionBundleDraft(app.productionScheduleDraft) : confirmProductionDraft(app.productionScheduleDraft));
+    else if (kind === 'sales') await confirmDashboardDraft();
+    if (!placementWaitingItem()?.start) return;
+    app.productionScheduleBundleDrafts = [];
+    for (const key of ['productionScheduleDraft', 'materialScheduleDraft', 'appointmentScheduleDraft']) {
+      if (app[key]?.start) app[key] = { ...app[key], start:null, end:null, start_at:'', end_at:'' };
+    }
     render();
-    refreshPlacementEditor();
-    return true;
+  }
+  /** The editor of a stored item, beside it on the calendar. */
+  function openOnCalendar(id = ''){
+    const event = app.allEvents.find((item) => String(item.id || '') === String(id));
+    if (!event || app.isLibraryView()) return;
+    app.openPlacedCalendarEvent(event, { element:editorAnchorFor(id), who:true });
+  }
+  /** What a placement says: where it went, and a line only for what else it caused. */
+  function placedToast(event = {}, { report = null, linked = 0, outOfOrder = 0, note = '' } = {}){
+    const problem = `${outOfOrderNote(outOfOrder)}${assigneeConflictNote(report)}${blockedChildrenNote(report)}${note}`.trim();
+    const moved = linked ? T('sch_linked_moved', '{count, plural, one {1 linked item moved too} other {# linked items moved too}}', { count:linked }) : '';
+    showToast(T('sch_placed_on', 'Placed {when}', { when:shortWhen(event) }), [moved, problem].filter(Boolean).join('. '), !problem);
+  }
+  /** Nothing was stored: the item waits again, and Try again places it where it was put. */
+  function notPlacedToast(error, staged){
+    const lost = placementSaveTimedOut(error) || placementNetworkFailed(error);
+    showToast(T('sch_not_saved', 'Not saved'), lost ? T('sch_no_answer', 'The server could not be reached') : scheduleSaveErrorMessage(error, ''), false);
+    app.appendToastAction(T('sch_try_again', 'Try again'), () => {
+      if (placementSaveBusy()) return;
+      applyPlacementHistory(staged);
+      if (placementWaitingItem()?.start) void savePicked();
+    });
   }
   function applyEventCalendarDraft(next){
     if (!next?.start) return;
@@ -1094,29 +888,6 @@
       ...stagedDraftText(app.materialScheduleDraft)
     };
   }
-  // Assignee menu for an unsaved placement draft: the choice is kept on the
-  // draft (shown on its chip) and saved with ✓ / Save.
-  function openDraftAssignmentMenu(draft = {}, anchor = null){
-    const kind = selectedPlacementKind();
-    if (kind === 'sales') {
-      const event = selectedScheduleEvent();
-      if (!event) return;
-      openAssignmentMenu({ ...event, ...draft, id:event.id }, anchor, (resource) => {
-        app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || {}), assignment:assignmentPayloadForSubject(resource, event), user:resource };
-        refreshActiveScheduleSurface();
-        refreshRailDraftLabel();
-        refreshPlacementBanner();
-      });
-      return;
-    }
-    if (kind === 'production') {
-      openAssignmentMenu({ ...draft, id:draft.id || app.productionScheduleEventId || '__production_event_draft' }, anchor, (resource) => {
-        app.productionScheduleDraft = { ...(app.productionScheduleDraft || draft), ...assignmentPayloadForSubject(resource, Array.isArray(app.productionScheduleDraft?.resource_refs) ? app.productionScheduleDraft : draft) };
-        if (app.productionScheduleBundleKey) app.productionScheduleBundleDrafts = scheduleBundleDrafts(app.productionScheduleDraft);
-        refreshActiveScheduleSurface();
-      });
-    }
-  }
   async function confirmDashboardDraftNow(){
     const Scheduling = window.PlatformScheduling;
     const project = selectedScheduleProject();
@@ -1125,7 +896,6 @@
     const wasScheduled = !!existing && eventIsScheduled(existing);
     const draftStart = new Date(app.appointmentScheduleDraft.start);
     const timeChanged = !wasScheduled || eventStart(existing)?.getTime() !== draftStart.getTime();
-    if (timeChanged && !(await confirmPastPlacement(draftStart, projectTitle(project, existing || {})))) return;
     const eventType = app.schedulingConfig?.event_types?.sales_appointment || {};
     // Lane/menu/popover choice, else the appointment keeps its salesperson.
     const assignment = salesDraftAssignment(app.appointmentScheduleDraft, existing);
@@ -1174,43 +944,26 @@
     // answers; a failed or refused save puts the calendar back (and gives the
     // draft back when nothing was stored).
     if (app.eventDraftPopoverId === String(event.id || '') || (!app.eventEditorEventId && !app.eventDraftPopoverId)) closeEventDraftPopover();
+    const staged = placementStateSnapshot();
     const shownPlacement = showPlacementLocally(project, [event]);
+    let saved = null;
     try {
-      let saved = null;
-      try {
-        saved = await placementSaveRequest(Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(event), app.schedulingConfig));
-      } catch (error) {
-        shownPlacement.putBack();
-        if (!isStaleSaveError(error) && (placementSaveTimedOut(error) || placementNetworkFailed(error))) shownPlacement.restageIfWaiting();
-        throw error;
-      }
-      updateLocalCalendarEvent(event.id, saved?.event || event);
-      applyRelatedEvents(saved);
-      app.events = visibleEvents();
-      refreshActiveScheduleSurface();
-      await loadData({ force: true });
-      const assigneeName = currentAssignmentId(event) ? salesAssignmentLabel(event) : '';
-      const when = fmtDayTime(eventStart(event));
-      const overlap = `${assigneeConflictNote(saved)}${blockedChildrenNote(saved)}`;
-      showToast(
-        wasScheduled ? (timeChanged ? 'Appointment rescheduled' : 'Appointment updated') : (globalThis.PlatformLanguage?.text("scheduling","m_da42e64e20d9f0","Appointment scheduled") ?? "Appointment scheduled"),
-        `${when ? `${projectTitle(project, event)} · ${when}.` : 'The appointment was saved.'}${assigneeName ? ` Assigned to ${assigneeName}.` : ' No salesperson assigned yet.'}${overlap}`,
-        !overlap
-      );
+      saved = await placementSaveRequest(Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(event), app.schedulingConfig));
     } catch (error) {
+      shownPlacement.putBack();
       if (isStaleSaveError(error)) { await reloadAfterStalePlacement(error, event.id); return; }
-      if (placementSaveFailureToast(error)) return;
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, 'Could not schedule this appointment.'), false);
+      notPlacedToast(error, staged);
+      return;
     }
+    updateLocalCalendarEvent(event.id, saved?.event || event);
+    applyRelatedEvents(saved);
+    app.events = visibleEvents();
+    refreshActiveScheduleSurface();
+    await loadData({ force: true }).catch(() => null);
+    placedToast(event, { report:saved });
   }
-  /* One placement commit at a time: the draft's ✓ and its editor's Save both
-   * come through these wrappers, so a double-click (or ✓ while Save runs) never
-   * saves twice. ✓ badges are disabled at once and the banner says "Saving…"
-   * as soon as the save itself starts. */
-  // (placementSaveInFlight / placementSavingShown are declared with the other
-  // placement state at the top.)
-  // A placement drawn before its save answers has nothing left to guard:
-  // releasePlacementSave lets the next placement start while it saves.
+  /* One placement at a time until it is drawn: a double click never saves twice. Once it shows where it was placed there
+   * is nothing left to guard: releasePlacementSave lets the next one start while this one saves. */
   let placementSaveRun = 0;
   function runPlacementSave(task){
     const ids = [app.appointmentScheduleEventId, app.productionScheduleEventId, app.materialScheduleEventId, ...app.productionScheduleBundleDrafts.map((draft) => draft.id)].map(clean).filter(Boolean);
@@ -1218,7 +971,7 @@
     return withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_place","Placement") ?? "Placement"), ids, () => savePlacement(task), projectId);
   }
   async function savePlacement(task){
-    if (app.placementSaveInFlight) { placementSaveBusy('save'); return undefined; }
+    if (app.placementSaveInFlight) { placementSaveBusy(); return undefined; }
     app.placementSaveInFlight = true;
     const run = ++placementSaveRun;
     app.rootEl?.classList.add('dash-placement-busy');
@@ -1231,13 +984,10 @@
   }
   function releasePlacementSave(){
     app.placementSaveInFlight = false;
-    placementSavingShown = false;
     app.rootEl?.classList.remove('dash-placement-busy');
-    if (app.rootEl?.querySelector('[data-placement-banner][data-saving]')) refreshPlacementBanner();
   }
-  /* The second click of a double-click on ✓ lands on whatever replaced the
-   * draft (the saved chip, a "+N" button after the banner went): swallow it
-   * briefly so it doesn't open that item or start a new one. */
+  /* The second click of a double click lands on the item just placed: swallowed
+   * briefly, so it doesn't open that item or start a new one. */
   function suppressPlacementFollowUpClick(){
     const scope = app.rootEl;
     if (!scope) return;
@@ -1250,8 +1000,7 @@
       }
     };
     // The second press of a double-click also starts the calendar's own
-    // click-to-create gesture on pointerdown, so presses right after ✓ are
-    // swallowed too (a real next action comes later than this).
+    // click-to-create gesture on pointerdown, so it is swallowed too.
     const pressUntil = Date.now() + 500;
     const swallowPress = (event) => {
       if (Date.now() > pressUntil) return;
@@ -1270,10 +1019,9 @@
     scope.addEventListener('mousedown', swallowPress, true);
     setTimeout(stop, 950);
   }
-  /* A placement save that gets no answer gives up after a while with a
-   * plain message; the draft stays so ✓ can be tried again (a new item keeps
-   * its client id, so a late first save and the retry write the same item).
-   * A typed timeout error from the platform API is treated the same way. */
+  /* A save that gets no answer gives up after a while (a new item keeps its
+   * client id, so a late first save and Try again write the same item). A
+   * typed timeout error from the platform API is treated the same way. */
   // Backstop only: PlatformScheduling.saveProjectEvent rejects with its own
   // typed timeout (isSaveTimeoutError) after 30 s.
   const PLACEMENT_SAVE_TIMEOUT_MS = 35000;
@@ -1301,18 +1049,6 @@
   }
   function placementNetworkFailed(error = null){
     return !!error && (error.name === 'TypeError' || /failed to fetch|networkerror|network request failed|load failed/i.test(clean(error.message)));
-  }
-  // -> true when the failure was a timeout / lost connection (toast shown).
-  function placementSaveFailureToast(error = null){
-    if (placementSaveTimedOut(error)) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_f916517a1f1eb2","Not saved yet") ?? "Not saved yet"), (globalThis.PlatformLanguage?.text("scheduling","m_58fcdc22aa8983","The server didn’t answer in time. Your draft is kept — check your connection, then click ✓ on it to try again.") ?? "The server didn’t answer in time. Your draft is kept — check your connection, then click ✓ on it to try again."), { tone:'warning', duration:12000 });
-      return true;
-    }
-    if (placementNetworkFailed(error)) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_98bdc875e93de4","Not saved") ?? "Not saved"), (globalThis.PlatformLanguage?.text("scheduling","m_52f3cd56e20ee6","Couldn’t reach the server. Your draft is kept — check your connection, then click ✓ on it to try again.") ?? "Couldn’t reach the server. Your draft is kept — check your connection, then click ✓ on it to try again."), { tone:'warning', duration:12000 });
-      return true;
-    }
-    return false;
   }
   /* One stable client id per staged new item: stored on the live draft (and
    * on the object passed in), reused by every save attempt of it. */
@@ -1356,7 +1092,6 @@
     const project = selectedProductionProject();
     if (!Scheduling || !project?.id || !draft?.start) return;
     const placing = !selectedProductionEvent() || !eventIsScheduled(selectedProductionEvent());
-    if (placing && !(await confirmPastPlacement(draft.start, clean(draft.title) || projectTitle(project, draft)))) return;
     const title = draft.title || draft.project_title || projectTitle(project, draft);
     const address = draft.project_address || projectAddress(project, draft);
     const payload = {
@@ -1411,6 +1146,7 @@
     // where it was placed (linked items moved too) before the save answers.
     // A failed or refused save puts the calendar back, and a save that got no
     // answer gives the draft back so ✓ can be tried again.
+    const stagedPlacement = placementStateSnapshot();
     const shownPlacement = showPlacementLocally(project, [event, ...(related?.changes || [])]);
     let saved = null;
     try {
@@ -1418,8 +1154,7 @@
     } catch (error) {
       shownPlacement.putBack();
       if (isStaleSaveError(error)) { await reloadAfterStalePlacement(error, existing ? event.id : ''); return; }
-      if (placementSaveFailureToast(error)) { shownPlacement.restageIfWaiting(); return; }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, 'Could not schedule this production work.'), false);
+      notPlacedToast(error, stagedPlacement);
       return;
     }
     try {
@@ -1433,28 +1168,19 @@
       // Placing onto an assignee who already has work then says so (the lane
       // also marks both chips double-booked).
       const report = combinedSaveReport(saved, linked);
-      const overlap = `${assigneeConflictNote(report)}${blockedChildrenNote(report)}`;
       await loadData({ force: true });
-      const when = eventStart(event) ? eventStart(event).toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }) : '';
-      const movedNote = related?.changes?.length ? ` ${related.changes.length} linked item${related.changes.length === 1 ? ' was' : 's were'} moved too.` : '';
-      const waitingNote = waitingPredecessors.length ? ` It follows ${scheduleItemNames(waitingPredecessors)}, which ${waitingPredecessors.length === 1 ? 'has' : 'have'} no date yet.` : '';
-      showToast(
-        (globalThis.PlatformLanguage?.text("scheduling","m_9e8700da1990da","Work scheduled") ?? "Work scheduled"),
-        `${placing ? `“${clean(event.title) || 'The work'}” was placed${when ? ` on ${when}` : ''}.` : (globalThis.PlatformLanguage?.text("scheduling","m_c0406f40f63018","The production schedule was updated.") ?? "The production schedule was updated.")}${movedNote}${waitingNote}${outOfOrderNote(related?.leftOutOfOrder || 0)}${overlap}`,
-        !(related?.leftOutOfOrder) && !overlap
-      );
+      placedToast(event, { report, linked:related?.changes?.length || 0, outOfOrder:related?.leftOutOfOrder || 0,
+        note:waitingPredecessors.length ? ` ${T('sch_follows_waiting', '{name} comes first and has no date yet', { name:scheduleItemNames(waitingPredecessors) })}` : '' });
     } catch (error) {
       // The work itself was placed; a linked item or the reload failed.
-      showToast(error?.relatedFailures ? 'Some linked items were not moved' : (globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), error?.relatedFailures ? error.message : scheduleSaveErrorMessage(error, 'The work was placed, but the schedule could not be refreshed.'), false);
+      if (error?.relatedFailures) showToast(T('sch_linked_not_moved', 'Some linked items did not move'), error.message, false);
       loadData({ force:true }).catch(() => null);
     }
   }
   /* Shows a placement before its save answers: `items` (the placed item
    * first, then linked items it moves) take their new places on the
-   * calendar, a new item is added, and the placement ends. -> { putBack,
-   * restageIfWaiting }: putBack returns the calendar to how it was;
-   * restageIfWaiting gives the staged draft back when the item is still
-   * waiting (nothing was stored). */
+   * calendar, a new item is added, and the placement ends. -> { putBack }:
+   * the calendar as it was, when nothing was stored. */
   function showPlacementLocally(project = {}, items = [], { focus = false } = {}){
     const list = (Array.isArray(items) ? items : []).filter((item) => clean(item?.id));
     const originals = new Map(list.map((item) => [String(item.id), app.allEvents.find((event) => String(event.id || '') === String(item.id)) || null]));
@@ -1469,7 +1195,6 @@
       added.add(id);
     });
     app.events = visibleEvents();
-    const staged = placementStateSnapshot();
     if (focus) app.focusedScheduleEventId = String(list[0]?.id || app.focusedScheduleEventId || '');
     clearPlacementSelection();
     releasePlacementSave();
@@ -1482,10 +1207,6 @@
           .map((event) => originals.get(String(event.id || '')) || event);
         app.events = visibleEvents();
         render();
-      },
-      restageIfWaiting(){
-        if (placementWaitingItem()) return;
-        applyPlacementHistory(staged);
       }
     };
   }
@@ -1501,9 +1222,8 @@
     const drafts = scheduleBundleDrafts(primaryDraft);
     const placedDraft = drafts.find((draft) => String(draft.id || draft.event_id || '') === primaryId);
     if (!placedDraft) return;
-    if (!(await confirmPastPlacement(primaryDraft.start, clean(primary.title) || projectTitle(project, primary)))) return;
     if (eventIsLocked(primary)) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_9223fd1d01ad28",`${v0} is locked and could not be placed. Nothing was placed.`,{v0}) ?? `${v0} is locked and could not be placed. Nothing was placed.`)(primary.title || (globalThis.PlatformLanguage?.text("scheduling","m_ab2a08d55b6265","A schedule item") ?? "A schedule item")), false);
+      showToast(T('sch_locked', 'Locked'), clean(primary.title), false);
       return;
     }
     // The children as the save will place them: shown at once, never saved.
@@ -1553,8 +1273,6 @@
     scheduleHaptic();
     const guardUnload = (event) => { event.preventDefault(); event.returnValue = ''; return ''; };
     window.addEventListener('beforeunload', guardUnload);
-    // Stays up (info, not a success tick) until the result toast replaces it.
-    showToast((globalThis.PlatformLanguage?.text("scheduling","m_00d4dd1a0bf4b8","Placing schedule") ?? "Placing schedule"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_fcd2a4ca25df12",`Saving “${v0}”…`,{v0}) ?? `Saving “${v0}”…`)(clean(placed.title) || 'the item'), { tone:'info', duration:PLACEMENT_SAVE_TIMEOUT_MS });
     let saved = null;
     try {
       saved = await placementSaveRequest(Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(placed), app.schedulingConfig));
@@ -1563,15 +1281,7 @@
       putBack();
       await loadData({ force:true });
       if (isStaleSaveError(error)) { changedElsewhereToast(error); return; }
-      // Nothing stored (timeout, lost connection): the staged pile comes back
-      // as a draft so ✓ can be tried again.
-      if (placementSaveTimedOut(error) || placementNetworkFailed(error)) {
-        const bundleStillWaiting = app.scheduleBundleGroups(app.unscheduledEvents(app.isWaitingWorkEvent)).some((group) => group.key === stagedPlacement.productionScheduleBundleKey);
-        if (bundleStillWaiting && !placementWaitingItem()) applyPlacementHistory(stagedPlacement);
-        placementSaveFailureToast(error);
-        return;
-      }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_82ee0192780622",`${v0} Nothing was placed.`,{v0}) ?? `${v0} Nothing was placed.`)(scheduleSaveErrorMessage(error, 'Could not place this schedule item.')), false);
+      notPlacedToast(error, stagedPlacement);
       return;
     }
     try {
@@ -1594,20 +1304,12 @@
       if (linkedMoves.length) reports.push(await saveRelatedRescheduleChanges(project, linkedMoves));
       await loadData({ force:true });
       const report = combinedSaveReport(...reports);
-      const startLabel = eventStart(placed) ? eventStart(placed).toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }) : '';
-      const followedNote = followed.length ? ` ${followed.length} item${followed.length === 1 ? '' : 's'} under it ${followed.length === 1 ? 'was' : 'were'} placed with it.` : '';
-      const movedNote = linkedMoves.length ? ` ${linkedMoves.length} linked item${linkedMoves.length === 1 ? ' was' : 's were'} moved to keep the order.` : '';
-      const unassignedNote = unassigned.length ? ` ${scheduleItemNames(unassigned.map((entry) => entry.item))} could not be assigned: ${scheduleSaveErrorMessage(unassigned[0].error, 'Could not save.')}` : '';
-      const busyNote = `${assigneeConflictNote(report)}${blockedChildrenNote(report)}`;
-      showToast(
-        (globalThis.PlatformLanguage?.text("scheduling","m_5f33d082e19857","Project schedule placed") ?? "Project schedule placed"),
-        ((v0,v1,v2,v3,v4,v5,v6) => globalThis.PlatformLanguage?.text("scheduling","m_c5570843975337",`“${v0}” was placed${v1}.${v2}${v3}${v4}${v5}${v6}`,{v0,v1,v2,v3,v4,v5,v6}) ?? `“${v0}” was placed${v1}.${v2}${v3}${v4}${v5}${v6}`)(clean(placed.title) || 'The item',startLabel ? ` on ${startLabel}` : '',followedNote,movedNote,outOfOrderNote(conflicts.leftOutOfOrder),busyNote,unassignedNote),
-        !conflicts.leftOutOfOrder && !busyNote && !unassignedNote
-      );
+      placedToast(placed, { report, linked:linkedMoves.length, outOfOrder:conflicts.leftOutOfOrder,
+        note:unassigned.length ? ` ${T('sch_not_assigned', '{name} could not be assigned', { name:scheduleItemNames(unassigned.map((entry) => entry.item)) })}` : '' });
     } catch (error) {
       // The pile itself was placed; some linked items were not moved (the
       // view reloads the stored state).
-      showToast(error?.relatedFailures ? 'Some linked items were not moved' : (globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), error?.relatedFailures ? error.message : scheduleSaveErrorMessage(error, 'The item was placed, but the schedule could not be refreshed.'), false);
+      if (error?.relatedFailures) showToast(T('sch_linked_not_moved', 'Some linked items did not move'), error.message, false);
     } finally {
       window.removeEventListener('beforeunload', guardUnload);
     }
@@ -1668,17 +1370,10 @@
     const project = selectedMaterialProject() || eventProject(event || {});
     if (!Scheduling || !event?.id || !project?.id || !draft?.start) return;
     if (eventIsLocked(event)) {
-      showToast(
-        (globalThis.PlatformLanguage?.text("scheduling","m_88e13d64071885","Schedule locked") ?? "Schedule locked"),
-        materialEventIsOrdered(event)
-          ? 'Unlock this ordered delivery before rescheduling it.'
-          : 'Unlock this delivery before rescheduling it.',
-        false
-      );
+      showToast(T('sch_locked', 'Locked'), materialDeliveryLabel(event), false);
       return;
     }
     const start = new Date(draft.start);
-    if (!eventIsScheduled(event) && !(await confirmPastPlacement(start, materialDeliveryLabel(event)))) return;
     const allDay = draft.all_day !== false;
     const fallbackEnd = allDay ? addDays(start, 1) : new Date(start.getTime() + Math.max(15, Number(event.duration_minutes || 60)) * 60000);
     const next = {
@@ -1699,6 +1394,7 @@
     };
     // Drawn first: the delivery shows on its day before the save answers; a
     // failed or refused save puts it back.
+    const stagedPlacement = placementStateSnapshot();
     const shownPlacement = showPlacementLocally(project, [next], { focus:true });
     let saved = null;
     try {
@@ -1706,9 +1402,7 @@
     } catch (error) {
       shownPlacement.putBack();
       if (isStaleSaveError(error)) { await reloadAfterStalePlacement(error, next.id); return; }
-      if (placementSaveFailureToast(error)) { shownPlacement.restageIfWaiting(); return; }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, 'Could not schedule this material delivery.'), false);
-      await loadData({ force: true });
+      notPlacedToast(error, stagedPlacement);
       return;
     }
     updateLocalCalendarEvent(next.id, saved?.event || next);
@@ -1716,22 +1410,17 @@
     app.events = visibleEvents();
     refreshActiveScheduleSurface();
     await loadData({ force: true }).catch(() => null);
-    const savedNote = `${assigneeConflictNote(saved)}${blockedChildrenNote(saved)}`;
-    showToast((globalThis.PlatformLanguage?.text("scheduling","m_0c0a1a5bde2186","Delivery scheduled") ?? "Delivery scheduled"), `${((v0) => globalThis.PlatformLanguage?.text("scheduling","m_ffc8470f2fd563",`${v0} was placed on the calendar.`,{v0}) ?? `${v0} was placed on the calendar.`)(event.title || 'Material delivery')}${savedNote}`, !savedNote);
+    placedToast(next, { report:saved });
   }
 
   return {
-    applyEventCalendarDraft, bindPlacementBanner, cancelPlacement, clearPlacementSelection, confirmDashboardDraft,
-    confirmDiscardPendingPlacement, confirmMaterialDraft, confirmPastPlacement, confirmProductionBundleDraft,
-    confirmProductionDraft, draftWithIsoRange, enableKeyboardPlacement, eventCalendarDefaultDraftPayload,
-    isPlacementDraftEvent, openDraftAssignmentMenu, openPlacementDraftEditor, placeOnCalendarCell, placeOnPointerDay,
-    placementBannerHtml, placementDateIsPast, placementDefaultDurationMs, placementDraftEdited, placementDraftIds,
-    placementDrawnRange, placementEscapeHandler, placementNaturalRange, placementOverlayOpen, placementSaveBusy,
-    placementWaitingItem, refreshPlacementBanner, refreshPlacementEditor, refreshRailDraftLabel,
-    renderedPlacementDraft, requestCancelPlacement, salesAssignmentLabel, salesDraftAssignment, salesOverlapWarning,
-    scheduleBundleDrafts, selectWaiting, selectedEventCalendarDraft, selectedMaterialEvent, selectedMaterialProject,
-    selectedPlacementKind, selectedProductionEvent, selectedProductionProject, selectedScheduleEvent,
-    settlePlacementSelectionAfterSave
+    applyEventCalendarDraft, bindPlacementBanner, cancelPlacement, clearPlacementSelection, enableKeyboardPlacement,
+    eventCalendarDefaultDraftPayload, isPlacementDraftEvent, placeNow, placeOnCalendarCell, placeOnPointerDay,
+    placementBannerHtml, placementDefaultDurationMs, placementDrawnRange, placementEscapeHandler,
+    placementNaturalRange, placementSaveBusy, placementWaitingItem, renderedPlacementDraft, salesOverlapWarning,
+    savePicked, scheduleBundleDrafts, selectWaiting, selectedEventCalendarDraft, selectedMaterialEvent,
+    selectedMaterialProject, selectedPlacementKind, selectedProductionEvent, selectedProductionProject,
+    selectedScheduleEvent, settlePlacementSelectionAfterSave
   };
   };
 })();

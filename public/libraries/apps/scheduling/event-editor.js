@@ -17,12 +17,12 @@
     eventTypeMeta, fmtTime, isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent,
     isProjectSection, isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered,
     mergeEventChanges, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
-    parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle, projectWorkTitle,
+    parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
-    scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface,
-    startOfDay, syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate,
-    visibleEvents, visibleProjects, withTimeout
+    scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
+    syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
+    visibleProjects, withTimeout
   } = app;
 
   let eventDraftDocHandler = null;
@@ -661,25 +661,6 @@
       const typeId = eventTypeId(selectedEditorEvent) || (salesLike ? eventKind(selectedEditorEvent) : '') || 'sales_appointment';
       return { kind: salesLike ? 'sales' : 'appointment', editorOnly: true, event: { ...selectedEditorEvent, event_type_default_id: typeId, type_id: typeId }, project };
     }
-    const placementKind = app.selectedPlacementKind() || app.scheduleMode;
-    if (placementKind === 'materials') {
-      const event = app.selectedMaterialEvent();
-      const project = app.selectedMaterialProject() || eventProject(event || {});
-      // start_at/end_at are rebuilt from start/end so a drag after an
-      // editor edit shows the new dates when the editor reopens.
-      const draft = app.draftWithIsoRange(app.materialScheduleDraft) || (event ? app.selectedEventCalendarDraft() : null);
-      if (event?.id) return { kind: 'materials', event: { ...event, ...(draft || {}) }, project };
-    } else if (placementKind === 'production') {
-      const event = app.selectedProductionEvent();
-      const project = app.selectedProductionProject() || eventProject(event || {});
-      const draft = app.draftWithIsoRange(app.productionScheduleDraft) || (event ? app.selectedEventCalendarDraft() : null) || { id: '__production_event_draft', title: projectWorkTitle(project), project_id: project?.id || '', project_title: projectTitle(project), project_address: projectAddress(project || {}, {}), description: '' };
-      if (project?.id || event?.id) return { kind: 'production', event: { ...draft, event_type_default_id: 'project_work', type_id: 'project_work' }, project };
-    } else {
-      const event = app.selectedScheduleEvent();
-      const project = eventProject(event || {});
-      const draft = event ? app.selectedEventCalendarDraft() : null;
-      if (event?.id) return { kind: 'sales', event: { ...event, ...(draft || {}), event_type_default_id: 'sales_appointment', type_id: 'sales_appointment' }, project };
-    }
     return null;
   }
   function editorAnchorFor(id = ''){
@@ -697,11 +678,7 @@
   function updateEditorDescription(value = ''){
     const ctx = eventEditorContext();
     if (!ctx) return;
-    if (ctx.kind === 'floating' || ctx.editorOnly) stageEditorEdit(ctx, { description: value, notes: value });
-    else if (ctx.kind === 'materials') app.materialScheduleDraft = { ...(app.materialScheduleDraft || ctx.event || {}), description: value, notes: value };
-    else if (ctx.kind === 'production') app.productionScheduleDraft = { ...(app.productionScheduleDraft || ctx.event || {}), description: value, notes: value };
-    else app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || {}), description: value, notes: value };
-    app.placementDraftEdited(ctx, { description: value });
+    stageEditorEdit(ctx, { description: value, notes: value });
   }
   function updateEditorTitle(value = ''){
     // An emptied title stays empty on the draft; Save asks for one instead of
@@ -712,12 +689,6 @@
     if (!ctx) return;
     if (ctx.kind === 'floating') stageEditorEdit(ctx, { title: title || (floatingEventIsDisposableDraft(ctx.event) ? defaultEventTitle(ctx.event) : ''), project_title: ctx.event.project_id ? ctx.event.project_title : '', title_is_custom: !!title });
     else if (ctx.editorOnly) stageEditorEdit(ctx, { title, title_is_custom: !!title });
-    // A placement draft keeps its project name: only the item title changes
-    // (it shows on the draft chip and banner at once).
-    else if (ctx.kind === 'materials') app.materialScheduleDraft = { ...(app.materialScheduleDraft || ctx.event || {}), title, title_is_custom: true };
-    else if (ctx.kind === 'production') app.productionScheduleDraft = { ...(app.productionScheduleDraft || ctx.event || {}), title, title_is_custom: true };
-    else app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || {}), title, title_is_custom: true };
-    app.placementDraftEdited(ctx, { title });
     if (ctx.kind === 'floating' && floatingEventIsDisposableDraft(ctx.event)) redrawTypedDraft(ctx.event.id);
   }
   // A new event's card follows its title as it is typed.
@@ -772,11 +743,7 @@
       all_day:allDay,
       schedule_granularity:allDay ? 'date' : 'time'
     };
-    if (ctx.kind === 'floating' || ctx.editorOnly) stageEditorEdit(ctx, patch);
-    else if (ctx.kind === 'materials') app.materialScheduleDraft = { ...(app.materialScheduleDraft || current), ...patch };
-    else if (ctx.kind === 'production') app.productionScheduleDraft = { ...(app.productionScheduleDraft || current), ...patch };
-    else app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || current), ...patch };
-    app.placementDraftEdited(ctx, patch);
+    stageEditorEdit(ctx, patch);
     return true;
   }
   /* Redraw the editor's equipment list so conflict/down states follow a time
@@ -829,11 +796,7 @@
   function applyEditorPatch(patch = {}){
     const ctx = eventEditorContext();
     if (!ctx) return null;
-    if (ctx.kind === 'floating' || ctx.editorOnly) stageEditorEdit(ctx, patch);
-    else if (ctx.kind === 'materials') app.materialScheduleDraft = { ...(app.materialScheduleDraft || ctx.event || {}), ...patch };
-    else if (ctx.kind === 'production') app.productionScheduleDraft = { ...(app.productionScheduleDraft || ctx.event || {}), ...patch };
-    else app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || ctx.event || {}), ...patch };
-    app.placementDraftEdited(ctx, patch);
+    stageEditorEdit(ctx, patch);
     return ctx;
   }
   function updateEditorAllDay(nextAllDay = true){
@@ -894,10 +857,7 @@
     const patch = { [field]: field === 'customer_description' ? String(value || '') : value === true };
     const ctx = eventEditorContext();
     if (!ctx) return;
-    if (ctx.kind === 'floating' || ctx.editorOnly) stageEditorEdit(ctx, patch);
-    else if (ctx.kind === 'materials') app.materialScheduleDraft = { ...(app.materialScheduleDraft || ctx.event || {}), ...patch };
-    else if (ctx.kind === 'production') app.productionScheduleDraft = { ...(app.productionScheduleDraft || ctx.event || {}), ...patch };
-    else app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || {}), ...patch };
+    stageEditorEdit(ctx, patch);
   }
   /* ── Appointment confirmation editor ──────────────────────────────────────
    * Per-appointment override of the company default: whether the customer is
@@ -943,10 +903,7 @@
       schedule: { ...current.schedule, ...(patch.schedule || {}) },
     };
     const update = { confirmation: next };
-    if (ctx.kind === 'floating' || ctx.editorOnly) stageEditorEdit(ctx, update);
-    else if (ctx.kind === 'materials') app.materialScheduleDraft = { ...(app.materialScheduleDraft || ctx.event || {}), ...update };
-    else if (ctx.kind === 'production') app.productionScheduleDraft = { ...(app.productionScheduleDraft || ctx.event || {}), ...update };
-    else app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || {}), ...update };
+    stageEditorEdit(ctx, update);
   }
 
   /* Status line for the editor: a staff member marking the outcome is not
@@ -1092,8 +1049,8 @@
   }
 
   function editorCustomerScheduling(draft = {}){
-    const eventTypeId = clean(draft.event_type_default_id || draft.type_id || draft.event_type_id || 'sales_appointment');
-    const typePolicy = app.schedulingConfig?.event_types?.[eventTypeId]?.customer_scheduling || {};
+    const typeId = clean(draft.event_type_default_id || draft.type_id || draft.event_type_id || 'sales_appointment');
+    const typePolicy = app.schedulingConfig?.event_types?.[typeId]?.customer_scheduling || {};
     const companyPolicy = app.schedulingConfig?.scheduling?.self_service?.default_policy || app.schedulingConfig?.self_service?.default_policy || {};
     const declared = draft.customer_scheduling && typeof draft.customer_scheduling === 'object' ? draft.customer_scheduling : {};
     return {
@@ -1118,10 +1075,7 @@
     if (!ctx) return;
     const current = editorCustomerScheduling(ctx.event || {});
     const update = { customer_scheduling:{ ...current, ...patch } };
-    if (ctx.kind === 'floating' || ctx.editorOnly) stageEditorEdit(ctx, update);
-    else if (ctx.kind === 'materials') app.materialScheduleDraft = { ...(app.materialScheduleDraft || ctx.event || {}), ...update };
-    else if (ctx.kind === 'production') app.productionScheduleDraft = { ...(app.productionScheduleDraft || ctx.event || {}), ...update };
-    else app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || {}), ...update };
+    stageEditorEdit(ctx, update);
   }
 
   function customerSchedulingEditorHtml(ctx, draft = {}, project = {}){
@@ -1357,11 +1311,6 @@
       if (anchor && !anchor.hasAttribute('tabindex') && !anchor.matches('button,a,[tabindex]')) anchor.setAttribute('tabindex', '-1');
       anchor?.focus?.({ preventScroll:true });
     };
-    if (ctx && ctx.kind !== 'floating' && !ctx.editorOnly) {
-      closeEventDraftPopover();
-      focusItem();
-      return;
-    }
     if (ctx?.kind === 'floating' && floatingEventIsDisposableDraft(ctx.event)) {
       app.floatingEvents = app.floatingEvents.filter((event) => String(event.id || '') !== String(ctx.event.id || ''));
     } else if (ctx) app.clearPlacementSelection();
@@ -1398,7 +1347,7 @@
   function editorHasUnsavedEdits(){
     if (!document.querySelector('.dash-event-popover')) return false;
     const ctx = eventEditorContext();
-    if (!ctx || (ctx.kind !== 'floating' && !ctx.editorOnly)) return false;
+    if (!ctx) return false;
     const id = String(ctx.event?.id || '');
     const disposable = ctx.kind === 'floating' && floatingEventIsDisposableDraft(ctx.event);
     return disposable || (!!app.eventEditorDraft && String(app.eventEditorDraft.id || '') === id && Object.keys(app.eventEditorDraft.patch || {}).length > 0);
@@ -1462,7 +1411,7 @@
   async function settleEditorAfterRouteChange(){
     if (!document.querySelector('.dash-event-popover')) return;
     const ctx = eventEditorContext();
-    if (!ctx || (ctx.kind !== 'floating' && !ctx.editorOnly)) return;
+    if (!ctx) return;
     const id = String(ctx.event?.id || '');
     const disposable = ctx.kind === 'floating' && floatingEventIsDisposableDraft(ctx.event);
     const unsaved = disposable || (!!app.eventEditorDraft && String(app.eventEditorDraft.id || '') === id && Object.keys(app.eventEditorDraft.patch || {}).length > 0);
@@ -1488,9 +1437,6 @@
    * browser Back does. The click is held and replayed only on Discard. */
   const EDITOR_GUARDED_CONTROLS = ['data-dash-nav', 'data-dash-today', 'data-dash-view', 'data-schedule-type-toggle'];
   function dismissEventEditor(target){
-    const draftChip = target?.closest?.('[data-prs-event-id],[data-item]');
-    if (draftChip && app.placementWaitingItem() && !app.eventEditorEventId && !app.eventDraftPopoverId
-      && app.placementDraftIds().has(clean(draftChip.getAttribute('data-prs-event-id') || draftChip.getAttribute('data-item')))) return;
     const control = target?.closest?.(EDITOR_GUARDED_CONTROLS.map((attr) => `[${attr}]`).join(','));
     const typedEdits = !!app.eventEditorDraft && Object.keys(app.eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits();
     if (!control || !typedEdits || !window.PlatformUI?.confirm) {
@@ -1784,7 +1730,7 @@
     const titleMissing = shownTitleInput && !shownTitleInput.disabled ? !clean(shownTitleInput.value) : !clean(ctx.event?.title);
     // A new event left untitled is saved with the default its field shows.
     const hasDefaultTitle = ctx.kind === 'floating' && floatingEventIsDisposableDraft(ctx.event);
-    if (titleMissing && !hasDefaultTitle && (ctx.kind === 'floating' || ctx.editorOnly)) {
+    if (titleMissing && !hasDefaultTitle) {
       const titleInput = shownTitleInput;
       titleInput?.classList.add('invalid');
       titleInput?.setAttribute('aria-invalid', 'true');
@@ -1994,41 +1940,6 @@
         setTimeout(() => renderEventDraftPopover(editorAnchorFor(next.id), { error }), 0);
       }
       return;
-    }
-    // A placement draft: Save commits exactly like the draft's ✓. The editor
-    // stays open with a busy Save until that finishes; a cancelled, failed or
-    // timed-out save leaves it open on the kept draft.
-    if (app.placementSaveBusy('save')) return;
-    const placementPop = document.querySelector('.dash-event-popover');
-    const placementSaveButton = placementPop?.querySelector('[data-event-save]');
-    const placementSaveLabel = placementSaveButton?.innerHTML || '';
-    if (placementSaveButton) {
-      placementSaveButton.disabled = true;
-      placementSaveButton.setAttribute('aria-busy', 'true');
-      placementSaveButton.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…")}`;
-    }
-    try {
-      if (ctx.kind === 'production') {
-        if (!app.productionScheduleDraft?.start && ctx.event?.start) app.productionScheduleDraft = { ...(app.productionScheduleDraft || {}), ...ctx.event };
-        // Same commit as the draft's ✓: a bundle places all of its items.
-        if (app.productionScheduleBundleKey) await app.confirmProductionBundleDraft(app.productionScheduleDraft);
-        else await app.confirmProductionDraft();
-      } else if (ctx.kind === 'materials') {
-        if (!app.materialScheduleDraft?.start && ctx.event?.start) app.materialScheduleDraft = { ...(app.materialScheduleDraft || {}), ...ctx.event };
-        await app.confirmMaterialDraft();
-      } else if (ctx.kind === 'sales') {
-        if (!app.appointmentScheduleDraft?.start && ctx.event?.start) app.appointmentScheduleDraft = { ...(app.appointmentScheduleDraft || {}), start: ctx.event.start };
-        await app.confirmDashboardDraft();
-      }
-    } finally {
-      if (placementPop?.isConnected) {
-        if (!app.placementWaitingItem()?.start) closeEventDraftPopover();
-        else if (placementSaveButton?.isConnected) {
-          placementSaveButton.disabled = false;
-          placementSaveButton.removeAttribute('aria-busy');
-          placementSaveButton.innerHTML = placementSaveLabel;
-        }
-      }
     }
   }
   /* Sections (schedule groups). Shared by the editor's Delete and the
@@ -2913,11 +2824,11 @@
   return {
     STALE_TOAST, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
-    editorAssignmentUserList, eventEditorContext, eventEditorFlow, floatingEventIsDisposableDraft,
-    formatEventDraftTime, groupMemberIds, isStaleSaveError, linkCreatedProject, normalizeScheduleRoute,
-    openQueuedScheduleEvents, openScheduleEventEditor, projectEventSavePayload, recurrencePayloadForEvent,
-    reloadAfterStaleChange, rememberScheduleNavDepth, renderEventDraftPopover, scheduleItemExists,
-    settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError, updateLocalCalendarEvent
+    editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
+    isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
+    projectEventSavePayload, recurrencePayloadForEvent, reloadAfterStaleChange, rememberScheduleNavDepth,
+    renderEventDraftPopover, scheduleItemExists, settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError,
+    updateLocalCalendarEvent
   };
   };
 })();

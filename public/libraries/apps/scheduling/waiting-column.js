@@ -9,19 +9,15 @@
   window.FirstMateSchedulingWaitingColumn = function FirstMateSchedulingWaitingColumn(app){
   // The calendar's own functions; its state is read and written as app.<name>.
   const {
-    addDays, assignedLabel, bind, canEditSchedule, clean, crewMode, currentAssignmentId, escapeHtml, eventIsLocked,
-    eventIsScheduled, eventMatchesBreakdown, eventProject, eventStart, fmtDayTime, isMaterialEvent,
+    T, assignedLabel, bind, canEditSchedule, clean, crewMode, currentAssignmentId, escapeHtml, eventIsLocked,
+    eventIsScheduled, eventMatchesBreakdown, eventProject, eventStart, fmtDayTime, focusRailControl, isMaterialEvent,
     isMobileScheduleLayout, isProductionEvent, isProjectSection, isSalesEvent, materialDeliveryTitle,
     materialEventIsOrdered, norm, orgId, persistSchedulePreference, placementDefaultDurationMs, placementWaitingItem,
     projectAddress, projectAddressValue, projectEventSavePayload, projectLifecycle, projectScheduleItems,
-    projectTitle, render, salesAssignmentLabel, salesDraftAssignment, scheduleBundleDrafts, scheduleInitialLoading,
-    schedulePatchKey, schedulePreferences, scheduleShellHtml, scheduleTypeActive, showToast, startOfDay,
-    updateLocalCalendarEvent, validDate, visibleProjects
+    projectTitle, railAttrSelector, render, scheduleInitialLoading, schedulePatchKey, schedulePreferences,
+    scheduleShellHtml, scheduleTypeActive, showToast, updateLocalCalendarEvent, visibleProjects, withScheduleUndo
   } = app;
 
-  function materialDeliveryQueueTitle(event = {}){
-    return (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"dash-appt-kind\">" + (globalThis.PlatformLanguage?.text("scheduling","m_6450c5cf07510a"," — delivery") ?? " — delivery") + "</span>");
-  }
   function projectSoldDate(project = {}){
     const direct = projectLifecycle(project).sold_at;
     if (direct) {
@@ -170,25 +166,8 @@
       persistSchedulePreference({ rail_collapsed:rail });
     } catch (error) {}
   }
-  function railGroupHeadHtml(id, label, count){
-    restoreRailCollapsed();
-    const key = `rail:${id}`;
-    const collapsed = app.collapsedGroups[key] === true;
-    return `<button type="button" class="dash-group-head" data-toggle-group="${escapeHtml(key)}" aria-expanded="${collapsed ? 'false' : 'true'}"><strong>${escapeHtml(label)}</strong><span>${escapeHtml(count)}<i class="fas fa-chevron-${collapsed ? 'down' : 'up'}" aria-hidden="true"></i></span></button>`;
-  }
-  function salesRailWhenHtml(item, selected){
-    const draftStart = selected && app.appointmentScheduleDraft?.start ? validDate(app.appointmentScheduleDraft.start) : null;
-    if (draftStart) return `<span class="dash-appt-draft-time">${escapeHtml(`Draft · ${fmtDayTime(draftStart)}`)}</span>`;
-    return item.scheduled ? escapeHtml(fmtDayTime(eventStart(item.event))) : 'Choose a date and time';
-  }
-  // The selected tile's pill follows the draft: the salesperson picked for
-  // it (not "Unassigned" once someone is chosen).
-  function salesRailPillText(item, selected){
-    if (selected && app.appointmentScheduleDraft) {
-      const assignment = salesDraftAssignment(app.appointmentScheduleDraft, item.event);
-      if (currentAssignmentId(assignment)) return salesAssignmentLabel(assignment);
-    }
-    return item.scheduled ? 'Unassigned' : 'Unscheduled';
+  function railGroupHeadHtml(id, label, count, open){
+    return `<button type="button" class="dash-group-head" data-toggle-group="${escapeHtml(`rail:${id}`)}" aria-expanded="${open ? 'true' : 'false'}"><strong>${escapeHtml(label)}</strong><span>${escapeHtml(count)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>`;
   }
   /* A rail item's name without its project's (the project heads its pile):
    * "Roof replacement — Kelly" reads "Roof replacement" there (GP-516). */
@@ -199,16 +178,9 @@
       .map(clean).filter(Boolean);
     return clean(window.PlatformScheduleView?.titleWithoutProject?.({ ...event, __project_names:names }) || event.title);
   }
-  /* How many days a waiting item runs: the staged draft's range while it is
-   * being placed, else its planned length. 0 for deliveries and work placed
-   * at a time of day (no days menu). */
+  /* How many days a waiting item is planned to run: 0 for deliveries and work placed at a time of day (no days menu). */
   function railItemDayCount(event = {}){
     if (isMaterialEvent(event) || event.all_day === false || clean(event.schedule_granularity).toLowerCase() === 'time') return 0;
-    const draft = app.productionScheduleDraft;
-    const start = validDate(draft?.start), end = validDate(draft?.end);
-    if (start && end && clean(draft.event_id || draft.id) === String(event.id || '')) {
-      return Math.max(1, Math.round((startOfDay(end).getTime() - startOfDay(start).getTime()) / 86400000));
-    }
     return Math.max(1, Math.round(placementDefaultDurationMs(event) / 86400000));
   }
   function railDayCountLabel(count){
@@ -216,23 +188,17 @@
       ? (globalThis.PlatformLanguage?.text("scheduling","m_8441977801a24a","1 day") ?? "1 day")
       : ((v1) => globalThis.PlatformLanguage?.text("scheduling","m_fae5f7b0e82d12",`${v1} days`,{v1}) ?? `${v1} days`)(count);
   }
-  /* The rail's days menu: the item is planned to run that many days, and a
-   * staged placement of it takes the new length at once (GP-516, as the
-   * project window's column). */
-  async function setRailItemDays(eventId = '', count = 0){
+  /* The days menu beside a job: how many days it is planned to run. */
+  function setRailItemDays(eventId = '', count = 0){
+    return withScheduleUndo(T('sch_undo_days', 'Days'), [eventId], () => saveRailItemDays(eventId, count));
+  }
+  async function saveRailItemDays(eventId = '', count = 0){
     const id = String(eventId || '');
     const event = app.allEvents.find((item) => String(item.id || '') === id);
     if (!event || !(count > 0) || !canEditSchedule()) return;
     if (eventIsLocked(event)) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_88e13d64071885","Schedule locked") ?? "Schedule locked"), (globalThis.PlatformLanguage?.text("scheduling","m_706382522db0c5","Unlock this item before changing how long it runs.") ?? "Unlock this item before changing how long it runs."), false);
+      showToast(T('sch_locked', 'Locked'), '', false);
       return;
-    }
-    const draft = app.productionScheduleDraft;
-    const draftStart = validDate(draft?.start);
-    if (draftStart && clean(draft.event_id || draft.id) === id) {
-      const start = startOfDay(draftStart);
-      app.productionScheduleDraft = { ...draft, start, end:addDays(start, count), all_day:true, schedule_granularity:'date' };
-      if (app.productionScheduleBundleKey) app.productionScheduleBundleDrafts = scheduleBundleDrafts(app.productionScheduleDraft);
     }
     const before = event.duration_minutes;
     if (Number(before || 0) === count * 1440) { render(); return; }
@@ -250,223 +216,145 @@
       render();
     }
   }
-  /* A rail chip dragged onto the calendar is placed where it is dropped, as
-   * choosing it and then clicking that day does (GP-516, as the project
-   * window's column): it is chosen as the drag starts, so the calendar shows
-   * it under the pointer, and the drop is that click. Mouse and pen only (a
-   * finger scrolls the rail); the drop is staged as a draft like any
-   * placement, saved with its ✓. */
-  let railDrag = null;
-  let railDragClickGuardUntil = 0;
-  /** The click a browser sends after a drag is not a click on the item. */
-  function railDragJustEnded(){ return Date.now() < railDragClickGuardUntil; }
+  /* Dragged onto the schedule, an item is placed and saved where it is dropped (a finger holds first, so the column
+   * still scrolls): it is picked as the drag starts, so the view shows it under the pointer. */
   function bindRailDrag(button){
     button.addEventListener('pointerdown', (down) => {
-      if (down.button !== 0 || down.pointerType === 'touch' || railDrag || !canEditSchedule() || isMobileScheduleLayout()) return;
-      down.preventDefault();
-      const drag = { pointerId:down.pointerId, x:down.clientX, y:down.clientY, started:false, ghost:null };
-      railDrag = drag;
-      const title = clean(button.querySelector('.dash-wait-title, :scope > span')?.textContent || button.textContent);
-      const begin = () => {
-        drag.started = true;
-        drag.ghost = document.createElement('div');
-        drag.ghost.className = 'dash-rail-drag-ghost';
-        drag.ghost.setAttribute('aria-hidden', 'true');
-        drag.ghost.innerHTML = `<span>${escapeHtml(title)}</span>`;
-        document.body.appendChild(drag.ghost);
-        document.documentElement.classList.add('dash-rail-dragging');
-        // Chosen now (unless it already is), so the calendar previews it.
-        if (button.getAttribute('aria-pressed') !== 'true') button.click();
-      };
-      const move = (event) => {
-        if (event.pointerId !== drag.pointerId) return;
-        drag.x = event.clientX;
-        drag.y = event.clientY;
-        if (!drag.started) {
-          if (Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 8) return;
-          begin();
-        }
-        drag.ghost.style.transform = `translate(${Math.round(drag.x)}px, ${Math.round(drag.y - 14)}px) translate(-50%, -100%)`;
-        if (app.isLibraryView()) app.libraryView?.handle?.target(drag, placementWaitingItem());
-      };
-      const key = (event) => { if (event.key === 'Escape') finish(null); };
-      const finish = (event) => {
-        if (event && event.pointerId !== drag.pointerId) return;
-        window.removeEventListener('pointermove', move, true);
-        window.removeEventListener('pointerup', finish, true);
-        window.removeEventListener('pointercancel', finish, true);
-        window.removeEventListener('keydown', key, true);
-        if (railDrag === drag) railDrag = null;
-        drag.ghost?.remove();
-        document.documentElement.classList.remove('dash-rail-dragging');
-        if (!drag.started) return;
-        if (event?.type !== 'pointerup') app.libraryView?.handle?.clearTarget();
-        railDragClickGuardUntil = Date.now() + 400;
-        if (event?.type !== 'pointerup' || !placementWaitingItem()) return;
-        if (app.isLibraryView()) {
-          const drop = app.libraryView?.handle?.target({ x:event.clientX, y:event.clientY }, placementWaitingItem(), false);
+      const drag = window.FirstMateScheduleViews?.drag;
+      if (down.button || !drag || !canEditSchedule() || isMobileScheduleLayout()) return;
+      const calendar = () => app.rootEl?.querySelector('#dashEventCalendarView');
+      let picked = null;
+      drag(down, {
+        ghost(){
+          const node = document.createElement('div');
+          node.className = 'dash-rail-drag-ghost';
+          node.innerHTML = `<span>${escapeHtml(clean(button.querySelector('.dash-wait-title')?.textContent || button.textContent))}</span>`;
+          return node;
+        },
+        start(){
+          document.documentElement.classList.add('dash-rail-dragging');
+          picked = Promise.resolve(app.selectWaiting(button.dataset.waiting, { toMove:true }));
+        },
+        move(point){
+          if (app.isLibraryView()) { app.libraryView?.handle?.target(point, placementWaitingItem()); return; }
+          // The finger's own events stay on the chip: the calendar is told where it is.
+          if (down.pointerType === 'touch') document.elementFromPoint(point.x, point.y)?.dispatchEvent(new PointerEvent('pointermove', { bubbles:true, pointerType:'mouse', clientX:point.x, clientY:point.y }));
+        },
+        async drop(point){
+          document.documentElement.classList.remove('dash-rail-dragging');
+          if (!(await picked) || !placementWaitingItem()) return;
+          if (app.isLibraryView()) {
+            const drop = app.libraryView?.handle?.target(point, placementWaitingItem(), false);
+            app.libraryView?.handle?.clearTarget();
+            if (drop) void app.scheduleSource.actions.place(drop);
+            else app.cancelPlacement();
+            return;
+          }
+          const mount = calendar();
+          if (!mount?.contains(document.elementFromPoint(point.x, point.y))) { app.cancelPlacement(); return; }
+          mount.__dashLastPointer = point;
+          if (!app.placeOnPointerDay(mount)) app.cancelPlacement();
+        },
+        cancel(){
+          document.documentElement.classList.remove('dash-rail-dragging');
           app.libraryView?.handle?.clearTarget();
-          if (drop) void app.scheduleSource.actions.place(drop);
-          return;
+          app.cancelPlacement();
         }
-        const mount = app.rootEl?.querySelector('#dashEventCalendarView');
-        const target = document.elementFromPoint(event.clientX, event.clientY);
-        if (!mount || !target || !mount.contains(target)) return;
-        mount.__dashLastPointer = { x:event.clientX, y:event.clientY };
-        target.dispatchEvent(new MouseEvent('click', { bubbles:true, cancelable:true, view:window, clientX:event.clientX, clientY:event.clientY, button:0 }));
-      };
-      window.addEventListener('pointermove', move, true);
-      window.addEventListener('pointerup', finish, true);
-      window.addEventListener('pointercancel', finish, true);
-      window.addEventListener('keydown', key, true);
+      });
     });
   }
-  /* An empty rail group while a person/filter is active says so: waiting
-   * items may be hidden by the filter, not absent. */
-  function railEmptyHtml(emptyHtml = ''){
-    if (app.breakdownValue === 'all') return emptyHtml;
-    return (globalThis.PlatformLanguage?.htmlText("scheduling","m_rail_empty_filtered","Nothing waiting matches the active filter. Clear the filter to see everything.") ?? "Nothing waiting matches the active filter. Clear the filter to see everything.");
+  /* ---- What it shows ----
+   * One row per thing to place, grouped by who places it: a visit, a job with the work under it on branches, a sold
+   * project nobody has planned yet. A row is { text, html }: `text` is what the search reads. */
+  const SEARCH_FROM = 10; // rows before a search box is worth its line
+  let query = '';
+  const columnName = () => window.PlatformScheduleHeader?.words?.column?.() || T('sch_column', 'To schedule');
+  /** One item. `waiting` is its id as waitingItems names it, `attrs` what else points at it. */
+  function itemHtml({ waiting, attrs = '', icon, title, sub = '', tag = '', ordered = false, selected = false, along = false, child = false, job = false, days = '', after = '', tip = '', name = '' }){
+    const state = selected ? 'is-active' : along ? 'is-along' : 'is-waiting';
+    return `<span class="dash-wait-entry"><button type="button" class="dash-wait-item ${child ? 'is-child' : 'is-top'} ${job ? 'is-job' : ''} ${state}${selected ? ' selected' : ''}${days ? ' has-days' : ''}" data-rail-drag data-waiting="${escapeHtml(waiting)}" ${attrs} aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(tip || title)}"${name ? ` aria-label="${escapeHtml(name)}"` : ''}><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span>${sub ? `<span class="dash-wait-sub">${sub}</span>` : ''}</span>${tag ? `<span class="dash-wait-tag ${ordered ? 'ordered' : ''}">${escapeHtml(tag)}</span>` : ''}</button>${days}${after}</span>`;
   }
-  function renderScheduleGroups(){
-    const items = scheduleAppointmentItems();
-    // Drawn like the project window's "to place" column (GP-516): one item
-    // per row, its icon, name and when, and its state as a tag.
-    const tile = (item) => {
-      const project = item.project || {};
-      const selected = String(item.event.id || '') === String(app.appointmentScheduleEventId || '');
-      const missingAddress = !projectAddressValue(project, item.event);
-      const title = projectTitle(project, item.event);
-      const address = projectAddress(project, item.event);
-      return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
-        <button type="button" class="dash-wait-item is-top is-appointment ${selected ? 'is-active' : 'is-waiting'} ${missingAddress ? 'missing-address' : ''}" data-schedule-event-id="${escapeHtml(item.event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(address && address !== title ? `${title} · ${address}` : title)}">
-          <i class="fas fa-handshake" aria-hidden="true"></i>
-          <span class="dash-wait-text"><span class="dash-wait-title">${escapeHtml(title)}</span><span class="dash-appt-sales dash-wait-sub">${salesRailWhenHtml(item, selected)}</span>${missingAddress ? `<span class="dash-wait-sub">${missingAddressLabel()}</span>` : ''}</span>
-          <span class="dash-stage-pill dash-wait-tag">${escapeHtml(salesRailPillText(item, selected))}</span>
-        </button>
-      </div>`;
+  const subLine = (project, event, text) => (projectAddressValue(project, event) ? escapeHtml(text) : missingAddressLabel());
+  function visitRow(item){
+    const project = item.project || {}, event = item.event;
+    const selected = String(event.id || '') === String(app.appointmentScheduleEventId || '');
+    const title = projectTitle(project, event), address = projectAddress(project, event);
+    return {
+      text:`${title} ${address} ${clean(event.title)}`,
+      html:`<div class="dash-wait-pile ${selected ? 'selected' : ''}">${itemHtml({
+        waiting:`event:${event.id || ''}`, attrs:`data-schedule-event-id="${escapeHtml(event.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}"`,
+        icon:'fa-handshake', title, tip:address && address !== title ? `${title} · ${address}` : title, selected,
+        sub:subLine(project, event, item.scheduled ? fmtDayTime(eventStart(event)) : railItemTitle(event, project)),
+        tag:item.scheduled ? T('sch_unassigned_tag', 'Unassigned') : ''
+      })}</div>`
     };
-    const group = (label, rows) => `<div class="dash-group ${rows.length ? '' : 'empty'}">
-      ${railGroupHeadHtml('sales', label, rows.length)}
-      <div class="dash-group-body">${rows.length ? rows.map(tile).join('') : `<div class="dash-empty" style="padding:16px;">${railEmptyHtml((globalThis.PlatformLanguage?.htmlText("scheduling","m_9edea1c187a128","No unscheduled sales appointments.") ?? "No unscheduled sales appointments."))}</div>`}</div>
-    </div>`;
-    return group('Sales', items);
+  }
+  const itemIcon = (event) => (isMaterialEvent(event) ? 'fa-truck-ramp-box' : isProjectSection(event) ? 'fa-layer-group' : (clean(event.icon) || 'fa-hammer'));
+  const orderTag = (event) => (materialEventIsOrdered(event) ? T('sch_ordered', 'Ordered') : T('sch_not_ordered', 'Not ordered'));
+  function daysHtml(event, state, child = false){
+    const days = isMaterialEvent(event) ? 0 : railItemDayCount(event);
+    if (!days) return '';
+    const label = railDayCountLabel(days), className = `dash-wait-days ${state} ${child ? 'is-child' : ''}`;
+    if (!canEditSchedule()) return `<span class="${className} readonly">${escapeHtml(label)}</span>`;
+    return `<button type="button" class="${className}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(`${railItemTitle(event)}, ${label}`)}">${escapeHtml(label)}</button>`;
+  }
+  /* A child keeps its real kind: work places as work and a delivery as a delivery. */
+  function childHtml(event, project, along){
+    const material = isMaterialEvent(event), selected = bundleChildIsSelected(event);
+    const title = material ? materialDeliveryTitle(event) : railItemTitle(event, project) || T('m_d0a9ffb325f8e6', 'Schedule item');
+    return `<span class="dash-wait-branch" aria-hidden="true"></span>${itemHtml({
+      waiting:`child:${event.id || ''}`, attrs:`data-production-bundle-child="${escapeHtml(event.id || '')}"`, icon:itemIcon(event), title, selected, along, child:true,
+      tag:material ? orderTag(event) : '', ordered:material && materialEventIsOrdered(event), days:daysHtml(event, selected ? 'is-active' : along ? 'is-along' : 'is-waiting', true)
+    })}`;
+  }
+  function pileRow(group){
+    const primary = group.primary, project = group.project || eventProject(primary);
+    const material = isMaterialEvent(primary);
+    const selected = group.key === app.productionScheduleBundleKey || String(primary.id || '') === String((material ? app.materialScheduleEventId : app.productionScheduleEventId) || '');
+    const open = !app.collapsedProductionBundles.has(group.key) || group.dependents.some(bundleChildIsSelected);
+    const name = projectTitle(project, primary), title = material ? materialDeliveryTitle(primary) : railItemTitle(primary, project) || name;
+    const under = group.dependents.length;
+    const fold = under ? `<button type="button" class="dash-wait-fold" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${escapeHtml(T('sch_under', '{count, plural, one {1 item} other {# items}} under {name}', { count:under, name:title }))}"><span>${under}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '';
+    return {
+      text:`${name} ${projectAddress(project, primary)} ${group.events.map((event) => clean(event.title)).join(' ')}`,
+      html:`<div class="dash-wait-pile dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}" role="group" aria-label="${escapeHtml(name)}">${itemHtml({
+        waiting:`bundle:${group.key}`, attrs:`data-production-bundle-primary="${escapeHtml(group.key)}" data-production-event-id="${escapeHtml(primary.id || '')}"`,
+        icon:itemIcon(primary), title, sub:subLine(project, primary, name), tip:title === name ? name : `${title} · ${name}`, selected, job:isProjectSection(primary) || !!under,
+        tag:material ? orderTag(primary) : '', ordered:material && materialEventIsOrdered(primary), days:daysHtml(primary, selected ? 'is-active' : 'is-waiting'), after:fold
+      })}${under ? `<div class="dash-wait-under"${open ? '' : ' hidden'}>${group.dependents.map((event) => childHtml(event, project, selected && !material)).join('')}</div>` : ''}</div>`
+    };
+  }
+  function projectRow(project){
+    const selected = String(project.id || '') === String(app.productionScheduleProjectId || '') && !app.productionScheduleEventId;
+    const title = projectTitle(project), address = projectAddress(project, {});
+    return {
+      text:`${title} ${address}`,
+      html:`<div class="dash-wait-pile ${selected ? 'selected' : ''}">${itemHtml({ waiting:`project:${project.id || ''}`, attrs:`data-production-project-id="${escapeHtml(project.id || '')}"`, icon:'fa-hammer', title, sub:subLine(project, {}, address === title ? '' : address), selected, job:true })}</div>`
+    };
   }
   function bundleChildIsSelected(event = {}){
     const id = String(event.id || '');
-    if (!id) return false;
-    return isMaterialEvent(event)
-      ? id === String(app.materialScheduleEventId || '')
-      : !app.productionScheduleBundleKey && id === String(app.productionScheduleEventId || '');
+    return !!id && id === String((isMaterialEvent(event) ? app.materialScheduleEventId : !app.productionScheduleBundleKey && app.productionScheduleEventId) || '');
   }
-  function renderProductionScheduleGroups(){
-    const canonical = unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event));
-    const materials = unscheduledEvents(isMaterialEvent);
-    const inferred = unscheduledProductionProjects();
-    const eventGroups = scheduleBundleGroups([...canonical, ...materials]);
-    const cancelLabel = (globalThis.PlatformLanguage?.htmlText("scheduling","m_3714e2e80f69ac","Cancel placement") ?? "Cancel placement");
-    const orderedPill = (event, className = 'dash-bundle-item-pill') => {
-      const ordered = materialEventIsOrdered(event);
-      return `<span class="${className} ${ordered ? 'ordered' : ''}">${ordered ? 'Ordered' : 'Not ordered'}</span>`;
-    };
-    // Drawn like the project window's "to place" column (GP-516): each item
-    // is a chip with its icon and name, the days it runs as a menu beside it
-    // (deliveries show whether they are ordered), and the work under a job on
-    // branches below it. A chip drags onto the calendar to place it there.
-    const itemIcon = (event) => isMaterialEvent(event) ? 'fa-truck-ramp-box' : isProjectSection(event) ? 'fa-layer-group' : (clean(event.icon) || 'fa-hammer');
-    // States in the primary colour (GP-516): waiting is light with a dashed
-    // edge, the item being placed is solid, and what is placed along with it
-    // is light with a solid edge.
-    const daysPill = (event, state, child = false) => {
-      const days = railItemDayCount(event);
-      if (!days) return '';
-      const title = railItemTitle(event);
-      const label = railDayCountLabel(days);
-      const aria = ((v1, v2) => globalThis.PlatformLanguage?.text("scheduling","m_8b01958ce966ea",`${v1} runs ${v2}. Change how many days`,{v1, v2}) ?? `${v1} runs ${v2}. Change how many days`)(title, label);
-      if (!canEditSchedule()) return `<span class="dash-wait-days readonly ${state} ${child ? 'is-child' : ''}">${escapeHtml(label)}</span>`;
-      return `<button type="button" class="dash-wait-days ${state} ${child ? 'is-child' : ''}" data-rail-days="${escapeHtml(event.id || '')}" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(aria)}" title="${escapeHtml(aria)}">${escapeHtml(label)}</button>`;
-    };
-    // Children keep their real kind: work items place as production work and
-    // deliveries as deliveries (a work child must never be saved as a delivery).
-    const childRow = (event, project, along = false) => {
-      const material = isMaterialEvent(event);
-      const selected = bundleChildIsSelected(event);
-      const state = selected ? 'is-active' : along ? 'is-along' : 'is-waiting';
-      const label = material
-        ? (String(escapeHtml(materialDeliveryTitle(event))) + "<span class=\"dash-appt-kind\">" + (globalThis.PlatformLanguage?.htmlText("scheduling","m_658f2deb4256b0"," &mdash; delivery") ?? " &mdash; delivery") + "</span>")
-        : escapeHtml(railItemTitle(event, project) || (globalThis.PlatformLanguage?.text("scheduling","m_d0a9ffb325f8e6","Schedule item") ?? "Schedule item"));
-      const days = material ? '' : daysPill(event, state, true);
-      return `<span class="dash-wait-branch" aria-hidden="true"></span><span class="dash-wait-entry dash-bundle-item-row"><button type="button" class="dash-wait-item is-child dash-bundle-item ${state} ${selected ? 'selected' : ''} ${days ? 'has-days' : ''}" data-rail-drag data-production-bundle-child="${escapeHtml(event.id || '')}" data-bundle-child-project-id="${escapeHtml(project.id || event.project_id || '')}" data-bundle-child-kind="${material ? 'materials' : 'production'}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery` : clean(event.title) || 'Schedule item')}" aria-label="${escapeHtml(material ? `${materialDeliveryTitle(event)} — delivery, ${materialEventIsOrdered(event) ? 'ordered' : 'not ordered'}` : clean(event.title) || 'Schedule item')}"><i class="fas ${itemIcon(event)}" aria-hidden="true"></i><span>${label}</span>${material ? orderedPill(event) : ''}</button>${days}${selected ? `<button type="button" class="dash-bundle-child-cancel" data-bundle-child-cancel aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>`;
-    };
-    // The project names the top item on a second line (no card around it):
-    // the item, then what is under it on branches, shown unless folded with
-    // the chevron beside it.
-    const projectLine = (project, event, missingAddress) => `<span class="dash-wait-sub">${missingAddress ? missingAddressLabel() : escapeHtml(projectTitle(project, event))}</span>`;
-    const eventPile = (group) => {
-      const primary = group.primary;
-      const project = group.project || eventProject(primary);
-      const primaryIsMaterial = isMaterialEvent(primary);
-      const selected = group.key === app.productionScheduleBundleKey
-        || (!primaryIsMaterial && String(primary.id || '') === String(app.productionScheduleEventId || ''))
-        || (primaryIsMaterial && String(primary.id || '') === String(app.materialScheduleEventId || ''));
-      const missingAddress = !projectAddressValue(project, primary);
-      const childSelected = group.dependents.some(bundleChildIsSelected);
-      const expanded = !app.collapsedProductionBundles.has(group.key) || childSelected;
-      const deliveryCount = group.dependents.filter(isMaterialEvent).length;
-      const dependentLabel = deliveryCount === group.dependents.length
-        ? `${deliveryCount} ${deliveryCount === 1 ? 'delivery' : 'deliveries'}`
-        : `${group.dependents.length} related item${group.dependents.length === 1 ? '' : 's'}`;
-      const state = selected ? 'is-active' : 'is-waiting';
-      const days = primaryIsMaterial ? '' : daysPill(primary, state);
-      const title = primaryIsMaterial ? materialDeliveryQueueTitle(primary) : escapeHtml(railItemTitle(primary, project) || projectTitle(project, primary));
-      const toggleLabel = `${expanded ? 'Hide' : 'Show'} ${dependentLabel}`;
-      const toggle = group.dependents.length
-        ? `<button type="button" class="dash-wait-fold" data-production-bundle-toggle="${escapeHtml(group.key)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-label="${escapeHtml(toggleLabel)}" title="${escapeHtml(toggleLabel)}"><i class="fas fa-chevron-${expanded ? 'up' : 'down'}" aria-hidden="true"></i>${expanded ? '' : `<span>${group.dependents.length}</span>`}</button>`
-        : '';
-      return `<div class="dash-wait-pile dash-schedule-pile ${selected ? 'selected' : ''}" data-production-bundle="${escapeHtml(group.key)}" role="group" aria-label="${escapeHtml(projectTitle(project, primary))}">
-        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-top ${state} ${isProjectSection(primary) || group.dependents.length ? 'is-job' : ''} ${days ? 'has-days' : ''} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-bundle-primary="${escapeHtml(group.key)}" data-production-project-id="${escapeHtml(project.id || primary.project_id || '')}" data-production-event-id="${escapeHtml(primary.id || '')}" aria-pressed="${selected ? 'true' : 'false'}" title="${escapeHtml(`${clean(primary.title) || projectTitle(project, primary)} · ${projectTitle(project, primary)}`)}"><i class="fas ${itemIcon(primary)}" aria-hidden="true"></i><span class="dash-wait-text"><span class="dash-wait-title">${title}</span>${projectLine(project, primary, missingAddress)}</span>${primaryIsMaterial ? orderedPill(primary, 'dash-stage-pill dash-wait-tag') : ''}</button>${days}${toggle}${selected ? `<button type="button" class="dash-bundle-cancel" data-production-bundle-cancel="${escapeHtml(group.key)}" aria-label="${cancelLabel}" title="${cancelLabel}"><i class="fas fa-xmark" aria-hidden="true"></i></button>` : ''}</span>
-        ${group.dependents.length && expanded ? group.dependents.map((event) => childRow(event, project, selected && !primaryIsMaterial)).join('') : ''}
-      </div>`;
-    };
-    const unscheduledTile = (project) => {
-      const selected = String(project.id || '') === String(app.productionScheduleProjectId || '') && !app.productionScheduleEventId;
-      const missingAddress = !projectAddressValue(project, {});
-      return `<div class="dash-wait-pile ${selected ? 'selected' : ''}">
-        <span class="dash-wait-entry"><button type="button" class="dash-wait-item is-top is-job ${selected ? 'is-active' : 'is-waiting'} ${missingAddress ? 'missing-address' : ''}" data-rail-drag data-production-project-id="${String(escapeHtml(project.id || ''))}" aria-pressed="${selected ? 'true' : 'false'}"><i class="fas fa-hammer" aria-hidden="true"></i><span class="dash-wait-text"><span class="dash-wait-title">${String(escapeHtml(projectTitle(project)))}</span><span class="dash-wait-sub">${missingAddress ? missingAddressLabel() : escapeHtml(projectAddress(project, {}))}</span></span><span class="dash-stage-pill dash-wait-tag">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b7432531aba4c","Unscheduled") ?? "Unscheduled")}</span></button></span>
-      </div>`;
-    };
-    // Decision (RAIL-27): the rail lists work that has no date yet. A
-    // production item leaves it once it is dated even without a crew — it then
-    // shows in Routing's "Unassigned" lane and flags "Unassigned" on its chip.
-    // A sales appointment only counts as scheduled once it has both a time and
-    // a salesperson, so dated-but-unassigned appointments stay in the rail.
-    const rows = [...eventGroups.map((group) => ({ kind:'bundle', value:group })), ...inferred.map((project) => ({ kind:'project', value:project }))];
-    const group = (label, items) => `<div class="dash-group ${items.length ? '' : 'empty'}">
-      ${railGroupHeadHtml('production', label, items.length)}
-      <div class="dash-group-body">${items.length ? items.map((item) => item.kind === 'bundle' ? eventPile(item.value) : unscheduledTile(item.value)).join('') : `<div class="dash-empty" style="padding:16px;">${railEmptyHtml((globalThis.PlatformLanguage?.htmlText("scheduling","m_75626addb77eff","No unscheduled production projects.") ?? "No unscheduled production projects."))}</div>`}</div>
-    </div>`;
-    return group('Production', rows);
+  /* The rows by group. An item leaves once it is dated, even with nobody on it; a visit counts as scheduled only with
+   * both a time and a person, so a dated one nobody goes to stays. */
+  function columnGroups(){
+    if (scheduleInitialLoading()) return [];
+    return [
+      ...(scheduleTypeActive('sales') ? [{ id:'sales', label:T('sch_group_sales', 'Sales'), rows:scheduleAppointmentItems().map((item) => () => visitRow(item)) }] : []),
+      ...(scheduleTypeActive('production') ? [{ id:'production', label:T('sch_group_production', 'Production'), rows:[
+        ...scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).map((group) => () => pileRow(group)),
+        ...unscheduledProductionProjects().map((project) => () => projectRow(project))
+      ] }] : [])
+    ];
   }
-  /* GP-354: nothing waits in any group the rail shows, so it folds to a
-   * small button. Loading and a placement in progress keep it open. */
-  function schedulingRailEmpty(){
-    if (scheduleInitialLoading() || placementWaitingItem()) return false;
-    if (scheduleTypeActive('sales') && scheduleAppointmentItems().length) return false;
-    if (scheduleTypeActive('production') && (unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event) || isMaterialEvent(event)).length || unscheduledProductionProjects().length)) return false;
-    return true;
-  }
-  // How many things the column lists (the header's count beside its toggle).
-  function schedulingRailCount(){
-    if (scheduleInitialLoading()) return 0;
-    let count = 0;
-    if (scheduleTypeActive('sales')) count += scheduleAppointmentItems().length;
-    if (scheduleTypeActive('production')) count += unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event) || isMaterialEvent(event)).length + unscheduledProductionProjects().length;
-    return count;
-  }
+  /** How many things the column lists (the count on the header's toggle). */
+  function schedulingRailCount(){ return columnGroups().reduce((count, group) => count + group.rows.length, 0); }
   // The column is folded when the person folded it, or (until they choose) when nothing waits.
   function schedulingRailFolded(){
     if (crewMode) return true;
     if (!app.dataLoaded || isMobileScheduleLayout()) return false;
-    return app.railChoice === null ? schedulingRailEmpty() : !app.railChoice;
+    return app.railChoice === null ? !placementWaitingItem() && !schedulingRailCount() : !app.railChoice;
   }
   /* The column comes or goes in the page as it stands: the calendar beside it is never drawn again, so nothing in it
    * jumps, reloads or loses its scroll (GP-733). */
@@ -519,24 +407,56 @@
     animation.onfinish = finish;
     window.setTimeout(finish, RAIL_MOTION.duration + 120);
   }
-  function renderSchedulingRail(){
-    const title = window.PlatformScheduleHeader?.columnHeadHtml?.({ className:'dash-rail-title', title:(globalThis.PlatformLanguage?.text("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled") })
-      || `<div class="dash-rail-title"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_428e8510d14f87","Waiting to be scheduled") ?? "Waiting to be scheduled")}</span></div>`;
-    if (scheduleInitialLoading()) return `<div class="dash-groups">${title}<div class="dash-rail-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f56e0b51fbba19","Loading waiting work…") ?? "Loading waiting work…")}</div></div>`;
-    const chunks = [];
-    if (scheduleTypeActive('sales')) chunks.push(renderScheduleGroups());
-    if (scheduleTypeActive('production')) chunks.push(renderProductionScheduleGroups());
-    if (!chunks.length) chunks.push(`<div class="dash-empty" style="padding:16px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f0efcaaf4e06b5","Turn on Sales or Production to see work waiting to be scheduled.") ?? "Turn on Sales or Production to see work waiting to be scheduled.")}</div>`);
-    // View-only sessions see what is waiting, but nothing here is actionable.
-    const viewOnly = !canEditSchedule();
-    const viewOnlyNote = viewOnly ? `<div class="dash-rail-viewonly" role="note"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a9b0d9bd44a601","View only — you can see waiting work but not schedule it.") ?? "View only — you can see waiting work but not schedule it.")}</span></div>` : '';
-    return `<div class="dash-groups ${viewOnly ? 'view-only' : ''}">${title}${viewOnlyNote}${String(chunks.join(''))}</div>`;
+  function renderSchedulingRail({ head = true } = {}){
+    const name = escapeHtml(columnName());
+    const title = head ? window.PlatformScheduleHeader?.columnHeadHtml?.({ className:'dash-rail-title' }) || `<div class="dash-rail-title"><span>${name}</span></div>` : '';
+    if (scheduleInitialLoading()) return `<div class="dash-groups">${title}<div class="dash-rail-loading" role="status" aria-label="${escapeHtml(T('m_loading_schedule', 'Loading schedule…'))}"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></div></div>`;
+    restoreRailCollapsed();
+    const groups = columnGroups(), total = groups.reduce((count, group) => count + group.rows.length, 0);
+    const wanted = total >= SEARCH_FROM ? query.trim().toLowerCase() : '';
+    const search = total >= SEARCH_FROM ? `<label class="dash-wait-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-wait-search value="${escapeHtml(query)}" placeholder="${escapeHtml(T('sch_search', 'Search'))}" aria-label="${escapeHtml(T('sch_search', 'Search'))}"></label>` : '';
+    let shown = 0;
+    const html = groups.map((group) => {
+      const rows = group.rows.map((row) => row()).filter((row) => !wanted || row.text.toLowerCase().includes(wanted));
+      if (!rows.length) return '';
+      shown += rows.length;
+      const open = app.collapsedGroups[`rail:${group.id}`] !== true || !!wanted;
+      return `<div class="dash-group">${groups.length > 1 ? railGroupHeadHtml(group.id, group.label, rows.length, open) : ''}<div class="dash-group-body"${open || groups.length < 2 ? '' : ' hidden'}>${rows.map((row) => row.html).join('')}</div></div>`;
+    }).join('');
+    const empty = shown ? '' : `<div class="dash-wait-empty">${escapeHtml(wanted ? T('sch_no_match', 'No match') : T('sch_nothing', 'Nothing to schedule'))}</div>`;
+    return `<div class="dash-groups ${canEditSchedule() ? '' : 'view-only'}">${title}${search}${html}${empty}</div>`;
+  }
+  /* Folding a group, or the work under a job: the block opens and closes by its height, then the page is drawn as it is. */
+  function foldColumnPart(button, isOpen, commit){
+    const block = button.closest('.dash-group,.dash-wait-pile')?.querySelector(':scope > .dash-group-body, :scope > .dash-wait-under');
+    commit();
+    button.setAttribute('aria-expanded', String(!isOpen));
+    void Promise.resolve(window.FirstMateScheduleViews?.motion?.height(block, !isOpen)).then(render);
+  }
+  function bindWaitingColumn(bound){
+    bound.all('[data-waiting]').forEach((node) => node.addEventListener('click', async () => {
+      const waiting = node.dataset.waiting;
+      if (await app.selectWaiting(waiting, { toggle:true }) !== null) focusRailControl(railAttrSelector('data-waiting', waiting));
+    }));
+    bound.all('[data-rail-drag]').forEach(bindRailDrag);
+    bound.all('[data-toggle-group]').forEach((node) => node.addEventListener('click', () => {
+      const open = node.getAttribute('aria-expanded') !== 'false';
+      foldColumnPart(node, open, () => { app.collapsedGroups[node.dataset.toggleGroup] = open; persistRailCollapsed(); });
+    }));
+    bound.all('[data-production-bundle-toggle]').forEach((node) => node.addEventListener('click', () => {
+      const open = node.getAttribute('aria-expanded') !== 'false', key = node.dataset.productionBundleToggle;
+      foldColumnPart(node, open, () => { app.collapsedProductionBundles[open ? 'add' : 'delete'](key); });
+    }));
+    bound.all('[data-rail-days]').forEach((pill) => pill.addEventListener('click', () => {
+      const id = String(pill.dataset.railDays || ''), item = app.allEvents.find((entry) => String(entry.id || '') === id);
+      if (item) window.PlatformScheduleView?.openDayCountMenu?.(pill, railItemDayCount(item), (count) => setRailItemDays(id, count));
+    }));
+    bound.all('[data-wait-search]').forEach((input) => input.addEventListener('input', () => { query = input.value; render(); }));
   }
 
   return {
-    bindRailDrag, bundleChildIsSelected, isWaitingWorkEvent, persistRailCollapsed, railDragJustEnded,
-    railItemDayCount, renderSchedulingRail, salesRailPillText, salesRailWhenHtml, scheduleAppointmentItems,
-    scheduleBundleGroups, schedulingRailCount, schedulingRailFolded, setRailItemDays, toggleSchedulingRail,
+    bindWaitingColumn, bundleChildIsSelected, isWaitingWorkEvent, railItemDayCount, renderSchedulingRail,
+    scheduleAppointmentItems, scheduleBundleGroups, schedulingRailCount, schedulingRailFolded, toggleSchedulingRail,
     unscheduledEvents, unscheduledProductionProjects
   };
   };

@@ -44,6 +44,20 @@
     return portalShowToast(title, message, { ...options, compact:true });
   }
   const SHOW_CALENDAR_STATS = false;
+  /** Words of this app: English here, translated by key, `{name}` filled from `values`. */
+  function T(key, fallback, values = {}){
+    return globalThis.PlatformLanguage?.text?.('scheduling', key, fallback, values) ?? fallback.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all);
+  }
+  /** When something is, as a message says it: "Wed 10 AM", "Thu, Jan 14" once it is not this coming week. */
+  function shortWhen(event = {}){
+    const start = eventStart(event);
+    if (!start) return '';
+    const days = Math.round(((startOfDay(start)?.getTime() || 0) - (startOfDay(new Date())?.getTime() || 0)) / 86400000);
+    const near = days > -2 && days < 7;
+    const day = start.toLocaleDateString([], near ? { weekday:'short' } : { weekday:'short', month:'short', day:'numeric' });
+    if (event.all_day === true || clean(event.schedule_granularity).toLowerCase() === 'date') return day;
+    return `${day} ${start.toLocaleTimeString([], { hour:'numeric', ...(start.getMinutes() ? { minute:'2-digit' } : {}) })}`;
+  }
 
   let rootEl = null;
   let viewMode = 'week';
@@ -122,7 +136,6 @@
   // GP-493: what the last render showed, so the banner and the selected rail
   // item animate in only when they first appear.
   let placementBannerEnterAt = { key:'', at:0 };
-  let railSelectedEnterAt = { key:'', at:0 };
   let productionScheduleProjectId = '';
   let productionScheduleEventId = '';
   let materialScheduleDraft = null;
@@ -172,11 +185,11 @@
   const {
     STALE_TOAST, assigneeSetPatch, changedElsewhereToast, checkStoredScheduleEvent, closeEventDraftPopover,
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
-    editorAssignmentUserList, eventEditorContext, eventEditorFlow, floatingEventIsDisposableDraft,
-    formatEventDraftTime, groupMemberIds, isStaleSaveError, linkCreatedProject, normalizeScheduleRoute,
-    openQueuedScheduleEvents, openScheduleEventEditor, projectEventSavePayload, recurrencePayloadForEvent,
-    reloadAfterStaleChange, rememberScheduleNavDepth, renderEventDraftPopover, scheduleItemExists,
-    settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError, updateLocalCalendarEvent
+    editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
+    isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
+    projectEventSavePayload, recurrencePayloadForEvent, reloadAfterStaleChange, rememberScheduleNavDepth,
+    renderEventDraftPopover, scheduleItemExists, settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError,
+    updateLocalCalendarEvent
   } = window.FirstMateSchedulingEventEditor({
     addDays, applyRelatedEvents, appointmentTypeTitle, appointmentTypes, assigneeConflictNote,
     assignmentResourcesForEvent, bindOutsidePointerDismiss, blockedChildrenNote, branchId, canEditSchedule, clean,
@@ -186,27 +199,22 @@
     eventTypeMeta, fmtTime, isEquipmentWindowEvent, isMaterialEvent, isMobileScheduleLayout, isProductionEvent,
     isProjectSection, isSalesEvent, isSalesFollowUpEvent, isVehicleBooking, loadData, materialEventIsOrdered,
     mergeEventChanges, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
-    parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle, projectWorkTitle,
+    parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
-    scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface,
-    startOfDay, syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate,
-    visibleEvents, visibleProjects, withTimeout,
+    scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
+    syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
+    visibleProjects, withTimeout,
     get CALENDAR_VIEWS(){ return CALENDAR_VIEWS; },
     get SALES_TEAM_SETUP_GUIDE(){ return SALES_TEAM_SETUP_GUIDE; },
     get VIEW_ONLY_TOAST(){ return VIEW_ONLY_TOAST; },
     get allEvents(){ return allEvents; }, set allEvents(value){ allEvents = value; },
     get anchorDate(){ return anchorDate; }, set anchorDate(value){ anchorDate = value; },
-    get appointmentScheduleDraft(){ return appointmentScheduleDraft; }, set appointmentScheduleDraft(value){ appointmentScheduleDraft = value; },
+    get appointmentScheduleDraft(){ return appointmentScheduleDraft; },
     get appointmentScheduleEventId(){ return appointmentScheduleEventId; },
     get clearPlacementSelection(){ return clearPlacementSelection; },
-    get confirmDashboardDraft(){ return confirmDashboardDraft; },
-    get confirmMaterialDraft(){ return confirmMaterialDraft; },
-    get confirmProductionBundleDraft(){ return confirmProductionBundleDraft; },
-    get confirmProductionDraft(){ return confirmProductionDraft; },
     get dataLoaded(){ return dataLoaded; },
     get dayListReturn(){ return dayListReturn; }, set dayListReturn(value){ dayListReturn = value; },
-    get draftWithIsoRange(){ return draftWithIsoRange; },
     get equipmentConflictMode(){ return equipmentConflictMode; },
     get equipmentTypes(){ return equipmentTypes; },
     get equipmentUnits(){ return equipmentUnits; },
@@ -219,62 +227,44 @@
     get eventEquipmentDetailsOpen(){ return eventEquipmentDetailsOpen; }, set eventEquipmentDetailsOpen(value){ eventEquipmentDetailsOpen = value; },
     get events(){ return events; }, set events(value){ events = value; },
     get floatingEvents(){ return floatingEvents; }, set floatingEvents(value){ floatingEvents = value; },
-    get materialScheduleDraft(){ return materialScheduleDraft; }, set materialScheduleDraft(value){ materialScheduleDraft = value; },
     get materialScheduleEventId(){ return materialScheduleEventId; },
-    get placementDraftEdited(){ return placementDraftEdited; },
-    get placementDraftIds(){ return placementDraftIds; },
-    get placementSaveBusy(){ return placementSaveBusy; },
-    get placementWaitingItem(){ return placementWaitingItem; },
-    get productionScheduleBundleKey(){ return productionScheduleBundleKey; },
-    get productionScheduleDraft(){ return productionScheduleDraft; }, set productionScheduleDraft(value){ productionScheduleDraft = value; },
+    get productionScheduleDraft(){ return productionScheduleDraft; },
     get productionScheduleEventId(){ return productionScheduleEventId; },
     get projects(){ return projects; }, set projects(value){ projects = value; },
     get rootEl(){ return rootEl; },
-    get scheduleMode(){ return scheduleMode; },
     get scheduleRefreshFailedAt(){ return scheduleRefreshFailedAt; },
     get schedulingConfig(){ return schedulingConfig; },
-    get selectedEventCalendarDraft(){ return selectedEventCalendarDraft; },
-    get selectedMaterialEvent(){ return selectedMaterialEvent; },
-    get selectedMaterialProject(){ return selectedMaterialProject; },
-    get selectedPlacementKind(){ return selectedPlacementKind; },
-    get selectedProductionEvent(){ return selectedProductionEvent; },
-    get selectedProductionProject(){ return selectedProductionProject; },
-    get selectedScheduleEvent(){ return selectedScheduleEvent; },
     get viewMode(){ return viewMode; },
     get workforceResources(){ return workforceResources; }
   });
   const {
-    applyEventCalendarDraft, bindPlacementBanner, cancelPlacement, clearPlacementSelection, confirmDashboardDraft,
-    confirmDiscardPendingPlacement, confirmMaterialDraft, confirmPastPlacement, confirmProductionBundleDraft,
-    confirmProductionDraft, draftWithIsoRange, enableKeyboardPlacement, eventCalendarDefaultDraftPayload,
-    isPlacementDraftEvent, openDraftAssignmentMenu, openPlacementDraftEditor, placeOnCalendarCell, placeOnPointerDay,
-    placementBannerHtml, placementDateIsPast, placementDefaultDurationMs, placementDraftEdited, placementDraftIds,
-    placementDrawnRange, placementEscapeHandler, placementNaturalRange, placementOverlayOpen, placementSaveBusy,
-    placementWaitingItem, refreshPlacementBanner, refreshPlacementEditor, refreshRailDraftLabel,
-    renderedPlacementDraft, requestCancelPlacement, salesAssignmentLabel, salesDraftAssignment, salesOverlapWarning,
-    scheduleBundleDrafts, selectWaiting, selectedEventCalendarDraft, selectedMaterialEvent, selectedMaterialProject,
-    selectedPlacementKind, selectedProductionEvent, selectedProductionProject, selectedScheduleEvent,
-    settlePlacementSelectionAfterSave
+    applyEventCalendarDraft, bindPlacementBanner, cancelPlacement, clearPlacementSelection, enableKeyboardPlacement,
+    eventCalendarDefaultDraftPayload, isPlacementDraftEvent, placeNow, placeOnCalendarCell, placeOnPointerDay,
+    placementBannerHtml, placementDefaultDurationMs, placementDrawnRange, placementEscapeHandler,
+    placementNaturalRange, placementSaveBusy, placementWaitingItem, renderedPlacementDraft, salesOverlapWarning,
+    savePicked, scheduleBundleDrafts, selectWaiting, selectedEventCalendarDraft, selectedMaterialEvent,
+    selectedMaterialProject, selectedPlacementKind, selectedProductionEvent, selectedProductionProject,
+    selectedScheduleEvent, settlePlacementSelectionAfterSave
   } = window.FirstMateSchedulingPlacement({
-    addDays, applyRelatedEvents, assignedLabel, assigneeConflictNote, assigneeSetPatch, assignmentPayloadForEvent,
+    T, addDays, applyRelatedEvents, assignedLabel, assigneeConflictNote, assigneeSetPatch, assignmentPayloadForEvent,
     blockedChildrenNote, canEditSchedule, changedElsewhereToast, childPreviewPatches, clean, closeAssignmentMenu,
     closeEventDraftPopover, combinedSaveReport, currentAssignmentId, decorateMaterialEvent, deletedElsewhereToast,
-    discardEventEditorDraft, editorAnchorFor, editorAssignmentUserList, escapeHtml, eventCalendarMode, eventCrewRefs,
-    eventEditorContext, eventEnd, eventIsLocked, eventIsScheduled, eventProject, eventStart, eventTypeId,
-    eventTypeMeta, floatingEventId, floatingEventIsDisposableDraft, fmtDayTime, fmtTime, focusRailControl,
-    isMaterialEvent, isMobileScheduleLayout, isProductionEvent, isSalesEvent, isStaleSaveError, loadData, markEnter,
-    materialDeliveryLabel, materialDeliveryTitle, materialEventIsOrdered, openAssignmentMenu, orgId, outOfOrderNote,
-    parseRouteDate, projectAddress, projectEventSavePayload, projectScheduleItems, projectTitle, projectWorkTitle,
-    railAttrSelector, refreshActiveScheduleSurface, render, renderEventDraftPopover, resolveRelatedReschedule,
-    routeDate, saveRelatedRescheduleChanges, scheduleFocusSelector, scheduleHaptic, scheduleInitialLoading,
+    editorAnchorFor, editorAssignmentUserList, escapeHtml, eventCalendarMode, eventCrewRefs, eventEnd, eventIsLocked,
+    eventIsScheduled, eventProject, eventStart, eventTypeId, eventTypeMeta, floatingEventId,
+    floatingEventIsDisposableDraft, fmtTime, focusRailControl, isMaterialEvent, isMobileScheduleLayout,
+    isProductionEvent, isSalesEvent, isStaleSaveError, loadData, markEnter, materialDeliveryLabel,
+    materialDeliveryTitle, orgId, outOfOrderNote, parseRouteDate, projectAddress, projectEventSavePayload,
+    projectScheduleItems, projectTitle, projectWorkTitle, railAttrSelector, refreshActiveScheduleSurface, render,
+    resolveRelatedReschedule, routeDate, saveRelatedRescheduleChanges, scheduleHaptic, scheduleInitialLoading,
     scheduleItemExists, scheduleItemNames, scheduleReadOnlyMessage, scheduleSaveErrorMessage, settleChildPreviews,
-    showToast, startOfDay, syncScheduleRoute, updateFloatingEvent, updateLocalCalendarEvent, validDate,
+    shortWhen, showToast, startOfDay, syncScheduleRoute, updateFloatingEvent, updateLocalCalendarEvent, validDate,
     visibleEvents, visibleProjects, withScheduleHistory, withScheduleUndo, withTimeout, workCrewId, workCrewName,
     workCrewRef,
     get STALE_TOAST(){ return STALE_TOAST; },
     get VIEW_ONLY_TOAST(){ return VIEW_ONLY_TOAST; },
     get allEvents(){ return allEvents; }, set allEvents(value){ allEvents = value; },
     get anchorDate(){ return anchorDate; }, set anchorDate(value){ anchorDate = value; },
+    appendToastAction,
     get appointmentScheduleDraft(){ return appointmentScheduleDraft; }, set appointmentScheduleDraft(value){ appointmentScheduleDraft = value; },
     get appointmentScheduleEventId(){ return appointmentScheduleEventId; }, set appointmentScheduleEventId(value){ appointmentScheduleEventId = value; },
     get appointmentScheduleProjectId(){ return appointmentScheduleProjectId; }, set appointmentScheduleProjectId(value){ appointmentScheduleProjectId = value; },
@@ -293,6 +283,7 @@
     get materialScheduleDraft(){ return materialScheduleDraft; }, set materialScheduleDraft(value){ materialScheduleDraft = value; },
     get materialScheduleEventId(){ return materialScheduleEventId; }, set materialScheduleEventId(value){ materialScheduleEventId = value; },
     get materialScheduleProjectId(){ return materialScheduleProjectId; }, set materialScheduleProjectId(value){ materialScheduleProjectId = value; },
+    openPlacedCalendarEvent,
     get placementBannerEnterAt(){ return placementBannerEnterAt; }, set placementBannerEnterAt(value){ placementBannerEnterAt = value; },
     get placementSaveInFlight(){ return placementSaveInFlight; }, set placementSaveInFlight(value){ placementSaveInFlight = value; },
     get productionScheduleBundleDrafts(){ return productionScheduleBundleDrafts; }, set productionScheduleBundleDrafts(value){ productionScheduleBundleDrafts = value; },
@@ -301,44 +292,36 @@
     get productionScheduleEventId(){ return productionScheduleEventId; }, set productionScheduleEventId(value){ productionScheduleEventId = value; },
     get productionScheduleProjectId(){ return productionScheduleProjectId; }, set productionScheduleProjectId(value){ productionScheduleProjectId = value; },
     get projects(){ return projects; },
-    get railSelectedEnterAt(){ return railSelectedEnterAt; }, set railSelectedEnterAt(value){ railSelectedEnterAt = value; },
     get rootEl(){ return rootEl; },
-    get salesRailPillText(){ return salesRailPillText; },
-    get salesRailWhenHtml(){ return salesRailWhenHtml; },
-    get scheduleAppointmentItems(){ return scheduleAppointmentItems; },
     get scheduleBundleGroups(){ return scheduleBundleGroups; },
     get scheduleMode(){ return scheduleMode; },
     get schedulingConfig(){ return schedulingConfig; },
     get unscheduledEvents(){ return unscheduledEvents; }
   });
   const {
-    bindRailDrag, bundleChildIsSelected, isWaitingWorkEvent, persistRailCollapsed, railDragJustEnded,
-    railItemDayCount, renderSchedulingRail, salesRailPillText, salesRailWhenHtml, scheduleAppointmentItems,
-    scheduleBundleGroups, schedulingRailCount, schedulingRailFolded, setRailItemDays, toggleSchedulingRail,
+    bindWaitingColumn, bundleChildIsSelected, isWaitingWorkEvent, railItemDayCount, renderSchedulingRail,
+    scheduleAppointmentItems, scheduleBundleGroups, schedulingRailCount, schedulingRailFolded, toggleSchedulingRail,
     unscheduledEvents, unscheduledProductionProjects
   } = window.FirstMateSchedulingWaitingColumn({
-    addDays, assignedLabel, bind, canEditSchedule, clean, crewMode, currentAssignmentId, escapeHtml, eventIsLocked,
-    eventIsScheduled, eventMatchesBreakdown, eventProject, eventStart, fmtDayTime, isMaterialEvent,
+    T, assignedLabel, bind, canEditSchedule, clean, crewMode, currentAssignmentId, escapeHtml, eventIsLocked,
+    eventIsScheduled, eventMatchesBreakdown, eventProject, eventStart, fmtDayTime, focusRailControl, isMaterialEvent,
     isMobileScheduleLayout, isProductionEvent, isProjectSection, isSalesEvent, materialDeliveryTitle,
     materialEventIsOrdered, norm, orgId, persistSchedulePreference, placementDefaultDurationMs, placementWaitingItem,
     projectAddress, projectAddressValue, projectEventSavePayload, projectLifecycle, projectScheduleItems,
-    projectTitle, render, salesAssignmentLabel, salesDraftAssignment, scheduleBundleDrafts, scheduleInitialLoading,
-    schedulePatchKey, schedulePreferences, scheduleShellHtml, scheduleTypeActive, showToast, startOfDay,
-    updateLocalCalendarEvent, validDate, visibleProjects,
+    projectTitle, railAttrSelector, render, scheduleInitialLoading, schedulePatchKey, schedulePreferences,
+    scheduleShellHtml, scheduleTypeActive, showToast, updateLocalCalendarEvent, visibleProjects, withScheduleUndo,
     get allEvents(){ return allEvents; },
     get appliedSchedule(){ return appliedSchedule; }, set appliedSchedule(value){ appliedSchedule = value; },
-    get appointmentScheduleDraft(){ return appointmentScheduleDraft; },
     get appointmentScheduleEventId(){ return appointmentScheduleEventId; },
-    get breakdownValue(){ return breakdownValue; },
+    get cancelPlacement(){ return cancelPlacement; },
     get collapsedGroups(){ return collapsedGroups; },
-    get collapsedProductionBundles(){ return collapsedProductionBundles; },
+    collapsedProductionBundles,
     get dataLoaded(){ return dataLoaded; },
     get isLibraryView(){ return isLibraryView; },
     get libraryView(){ return libraryView; },
     get materialScheduleEventId(){ return materialScheduleEventId; },
-    get productionScheduleBundleDrafts(){ return productionScheduleBundleDrafts; }, set productionScheduleBundleDrafts(value){ productionScheduleBundleDrafts = value; },
+    get placeOnPointerDay(){ return placeOnPointerDay; },
     get productionScheduleBundleKey(){ return productionScheduleBundleKey; },
-    get productionScheduleDraft(){ return productionScheduleDraft; }, set productionScheduleDraft(value){ productionScheduleDraft = value; },
     get productionScheduleEventId(){ return productionScheduleEventId; },
     get productionScheduleProjectId(){ return productionScheduleProjectId; },
     get railChoice(){ return railChoice; }, set railChoice(value){ railChoice = value; },
@@ -346,7 +329,8 @@
     get rootEl(){ return rootEl; },
     get scheduleSource(){ return scheduleSource; },
     get scheduleStateTouched(){ return scheduleStateTouched; }, set scheduleStateTouched(value){ scheduleStateTouched = value; },
-    get schedulingConfig(){ return schedulingConfig; }
+    get schedulingConfig(){ return schedulingConfig; },
+    get selectWaiting(){ return selectWaiting; }
   });
 
   /* A transient layer (date/time picker, assignee menu, confirm dialog) that
@@ -1744,19 +1728,6 @@
     });
     return { key, at };
   }
-  /* Moving a stored item onto an earlier day than today asks first, the
-   * same way placing a waiting item there does. Items already in the past
-   * that stay on their own day (a time tweak) don't ask. */
-  async function confirmPastMove(event = {}, range = {}){
-    const start = validDate(range.start);
-    if (!start || !placementDateIsPast(start)) return true;
-    const stored = allEvents.find((item) => String(item.id || '') === String(event.id || ''))
-      || floatingEvents.find((item) => String(item.id || '') === String(event.id || ''))
-      || event;
-    const before = eventStart(stored);
-    if (before && startOfDay(before)?.getTime() === startOfDay(start)?.getTime()) return true;
-    return confirmPastPlacement(start, clean(event.title || event.project_title) ? `“${clean(event.title || event.project_title)}”` : 'This item', { move:true });
-  }
   function focusRailControl(selector = ''){
     if (!selector) return;
     try { rootEl?.querySelector(selector)?.focus?.({ preventScroll:true }); } catch (error) {}
@@ -2196,33 +2167,21 @@
     if (String(eventEditorEventId || '') !== String(eventId || '') && String(eventDraftPopoverId || '') !== String(eventId || '')) return;
     renderEventDraftPopover(editorAnchorFor(eventId));
   }
-  /* Toast body for a finished move/resize. `report` is what the save answered
-   * (a project item): its overlaps are the ones named. */
-  function scheduleMoveMessage(before = {}, after = {}, report = null){
+  /* What a finished move, resize or lane change says: a few words, and a line only for what else it caused.
+   * `report` is what the save answered: the overlaps it names. */
+  function scheduleMoveMessage(before = {}, after = {}, report = null, { linked = 0, note = '' } = {}){
     const sameStart = eventStart(before)?.getTime() === eventStart(after)?.getTime();
     const sameEnd = eventEnd(before)?.getTime() === eventEnd(after)?.getTime();
-    // A drop into another lane (Routing) reassigns: say who has it now.
-    // Work items compare their whole crew/person set (a multi-crew item can
-    // change a non-primary crew).
-    const workSet = (item) => isProductionEvent(item) && !isMaterialEvent(item)
-      ? [...eventCrewRefs(item), ...editorAssignmentUserList(item)]
-      : null;
-    const setBefore = workSet(before);
-    const setAfter = workSet(after);
-    const assigned = setBefore && setAfter
-      ? (setBefore.map((item) => item.id).join('|') !== setAfter.map((item) => item.id).join('|')
-        ? (setAfter.length ? ` Assigned to ${setAfter.map((item) => clean(item.name) || item.id).join(', ')}.` : ' It is now unassigned.')
-        : '')
-      : (clean(currentAssignmentId(before)) !== clean(currentAssignmentId(after))
-        ? (clean(currentAssignmentId(after)) ? ` Assigned to ${workCrewName(after) || salesAssignmentLabel(assignmentPayloadForEvent(after))}.` : ' It is now unassigned.')
-        : '');
-    // Dropping onto a slot the same person/crew already holds is allowed but
-    // said out loud (the lane also marks both chips double-booked).
-    const overlap = report ? assigneeConflictNote(report) : scheduleOverlapNote(after);
-    if (sameStart && sameEnd && assigned) return `${assigned.trim()}${overlap}`;
-    // Either edge: a start-edge resize keeps the end and changes the length.
-    if (sameStart !== sameEnd) return `The calendar item was resized: ${formatEventDraftTime(after)}.${assigned}${overlap}`;
-    return `The calendar item was moved to ${formatEventDraftTime(after)}.${assigned}${overlap}`;
+    const holders = (item) => [...eventCrewRefs(item), ...editorAssignmentUserList(item)];
+    const now = holders(after), changed = holders(before).map((item) => item.id).join('|') !== now.map((item) => item.id).join('|');
+    const names = now.map((item) => clean(item.name) || userDisplayName(item.id)).join(', ');
+    const overlap = clean(report ? assigneeConflictNote(report) : scheduleOverlapNote(after));
+    const more = linked ? T('sch_linked_moved', '{count, plural, one {# linked item moved too} other {# linked items moved too}}', { count:linked }) : '';
+    const when = shortWhen(after), assigned = names ? T('sch_assigned_to', 'Assigned to {name}', { name:names }) : T('sch_unassigned', 'Unassigned');
+    const title = sameStart && sameEnd ? assigned
+      : sameStart !== sameEnd ? T('sch_now_when', 'Now {when}', { when:formatEventDraftTime(after) })
+        : changed && names ? T('sch_moved_to_with', 'Moved to {when}, {name}', { when, name:names }) : T('sch_moved_to', 'Moved to {when}', { when });
+    return { title, body:[more, overlap, clean(note)].filter(Boolean).join(' ') };
   }
   /* Moving an occurrence of a recurring series asks which occurrences move
    * (This event / This and following / All events) — same as the editor.
@@ -2258,7 +2217,17 @@
       await window.PlatformAPI.projects.updateRecurrenceSeries(orgId(), seriesId, recurrencePayloadForEvent(moved, { scope, hasRecurrenceFields:false }));
       await loadData({ force:true });
       window.dispatchEvent(new CustomEvent('fm:calendar:refresh'));
-      showToast(scope === 'following' ? 'This and following events moved' : 'All events moved', (globalThis.PlatformLanguage?.text("scheduling","m_27dda9a550dc57","Occurrences you changed on their own keep their own changes.") ?? "Occurrences you changed on their own keep their own changes."), true);
+      showToast(scope === 'following' ? T('sch_following_moved', 'This and following moved') : T('sch_all_moved', 'All moved'), '', true);
+      const back = (to) => async () => {
+        const held = floatingEvents.concat(allEvents).find((item) => String(item.id || '') === String(event.id || '')) || event;
+        // Moving "this and following" can leave them as a series of their own: going back takes that whole series.
+        const series = clean(held.recurrence_series_id) || seriesId;
+        await window.PlatformAPI.projects.updateRecurrenceSeries(orgId(), series, recurrencePayloadForEvent({ ...held, ...rangeFields(to) }, { scope:series === seriesId ? scope : 'all', hasRecurrenceFields:false }));
+        await loadData({ force:true });
+      };
+      const rangeFields = (item) => Object.fromEntries(['start', 'end', 'start_at', 'end_at', 'all_day', 'schedule_granularity'].map((key) => [key, item[key]]));
+      const was = { ...rangeFields(event), start:eventStart(event).toISOString(), end:eventEnd(event).toISOString(), start_at:eventStart(event).toISOString(), end_at:eventEnd(event).toISOString() };
+      recordScheduleUndo(T('sch_undo_series', 'Move series'), back(was), back(moved), event.id);
     } catch (error) {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, 'Could not move the recurring events.'), false);
       refreshActiveScheduleSurface();
@@ -2310,7 +2279,6 @@
       );
       return;
     }
-    if (!(await confirmPastMove(currentEvent, range))) { refreshActiveScheduleSurface(); return; }
     // An occurrence of a recurring series asks which occurrences move, the
     // same choice the editor offers.
     const recurrenceScope = await chooseRecurringMoveScope(currentEvent, range);
@@ -2355,7 +2323,8 @@
           refreshOpenEditorFor(event.id);
           if (persistedFloating) {
             refreshActiveScheduleSurface();
-            showToast((globalThis.PlatformLanguage?.text("scheduling","m_a1da9bcb050cbb","Schedule updated") ?? "Schedule updated"), scheduleMoveMessage(originalFloating, next), true);
+            const said = scheduleMoveMessage(originalFloating, next);
+            showToast(said.title, said.body, true);
           }
         }
       } catch (error) {
@@ -2461,7 +2430,8 @@
       const report = combinedSaveReport(saved, linked);
       const conflictNote = assigneeConflictNote(report);
       const stuckNote = blockedChildrenNote(report);
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_a1da9bcb050cbb","Schedule updated") ?? "Schedule updated"), `${relatedChanges.length ? `The calendar item and ${relatedChanges.length} linked item${relatedChanges.length === 1 ? '' : 's'} were moved.${conflictNote}` : scheduleMoveMessage(known || currentEvent, next, report)}${stuckNote}${outOfOrderNote(related.leftOutOfOrder)}`, !related.leftOutOfOrder && !conflictNote && !stuckNote);
+      const said = scheduleMoveMessage(known || currentEvent, next, report, { linked:relatedChanges.length, note:`${stuckNote}${outOfOrderNote(related.leftOutOfOrder)}` });
+      showToast(said.title, said.body, !related.leftOutOfOrder && !conflictNote && !stuckNote);
     } catch (error) {
       // A stale copy was refused before writing; the view already reloaded.
       if (error?.staleSchedule) return;
@@ -2831,7 +2801,7 @@
         events = visibleEvents();
         conflictNote = assigneeConflictNote(saved);
       }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_2926f24620d13c","Assignment updated") ?? "Assignment updated"), `${toggle ? `${resource.name} ${toggledOff ? 'was removed' : 'was added'}.` : (resource ? `${resource.name} is assigned.` : 'The item is unassigned.')}${conflictNote}`, !conflictNote);
+      showToast(!resource ? T('sch_unassigned', 'Unassigned') : toggledOff ? T('sch_removed_name', '{name} removed', { name:resource.name }) : T('sch_assigned_to', 'Assigned to {name}', { name:resource.name }), clean(conflictNote), !conflictNote);
     } catch (error) {
       revert();
       if (isStaleSaveError(error)) {
@@ -3119,17 +3089,6 @@
       }
     }
     if (!meta.action && eventEditorDraft && String(eventEditorDraft.id || '') !== String(event.id || '')) discardEventEditorDraft();
-    // A placed-but-unsaved rail item is a draft everywhere: its assignee is
-    // picked locally, a click opens the draft editor (✓ / Save commit it) and
-    // never the stored unscheduled item.
-    if (isPlacementDraftEvent(event)) {
-      if (meta.action === 'view') { openProjectFromEvent(event); return; }
-      if (meta.action === 'assignee' && meta.element && canEditSchedule()) {
-        openDraftAssignmentMenu(event, meta.element);
-        return;
-      }
-      if (openPlacementDraftEditor(event, meta.element?.closest?.('[data-prs-event-id]') || meta.element || null)) return;
-    }
     if (isMaterialEvent(event) && meta.action === 'lock') {
       toggleScheduleEventLock(event);
       return;
@@ -3152,18 +3111,8 @@
       renderEventDraftPopover(meta.element || editorAnchorFor(eventDraftPopoverId));
       return;
     }
-    // Opening another item ends the placement: an unsaved placed draft is
-    // only dropped after confirmation (as when switching rail items).
+    // Opening an item puts down what was picked to be placed.
     const pendingPlacement = placementWaitingItem();
-    if (pendingPlacement?.start && !meta.placementDiscardConfirmed) {
-      confirmDiscardPendingPlacement().then((discard) => {
-        if (!discard) return;
-        clearPlacementSelection();
-        render();
-        openPlacedCalendarEvent(event, { ...meta, element:editorAnchorFor(event.id) || null, placementDiscardConfirmed:true });
-      });
-      return;
-    }
     eventDraftPopoverId = '';
     eventEditorEventId = String(event.id || '');
     eventDraftProjectQuery = '';
@@ -3173,27 +3122,10 @@
       // Placing stopped: drop its banner and rail highlight in place (a full
       // render would detach the chip the editor is anchored to).
       rootEl?.querySelector('[data-placement-banner]')?.remove();
-      rootEl?.querySelectorAll('.dash-right .selected[aria-pressed]').forEach((node) => { node.classList.remove('selected'); node.setAttribute('aria-pressed', 'false'); });
+      rootEl?.querySelectorAll('.dash-right .is-active').forEach((node) => { node.classList.replace('is-active', 'is-waiting'); node.setAttribute('aria-pressed', 'false'); });
       placementBannerEnterAt = { key:'', at:0 };
-      railSelectedEnterAt = { key:'', at:0 };
     }
     clearPlacementSelection();
-    // A project section is edited, never placed: it selects nothing in the
-    // rail (no salesperson / crew placement banner).
-    if (isProjectSection(event)) {
-      // editor only
-    } else if (isProductionEvent(event)) {
-      productionScheduleProjectId = String(event.project_id || '');
-      productionScheduleEventId = String(event.id || '');
-    } else if (isMaterialEvent(event)) {
-      materialScheduleProjectId = String(event.project_id || '');
-      materialScheduleEventId = String(event.id || '');
-      productionScheduleProjectId = materialScheduleProjectId;
-      productionScheduleEventId = materialScheduleEventId;
-    } else {
-      appointmentScheduleProjectId = String(event.project_id || '');
-      appointmentScheduleEventId = String(event.id || '');
-    }
     renderEventDraftPopover(meta.element || editorAnchorFor(event.id));
   }
   /* Renderer callback (onLockedDragAttempt): a refused drag says why. Other
@@ -3228,35 +3160,11 @@
     const scheduleEditable = canEditSchedule();
     const allowCreate = scheduleEditable;
     const placementKind = selectedPlacementKind() || scheduleMode;
-    const clickPlacement = !!draft && !draft.start && ['materials','production'].includes(placementKind);
+    // While something is picked a click, a drop or a drawn range places it, saved at once.
+    const clickPlacement = !!placementWaitingItem();
     const bundleDrafts = placementKind === 'production' && productionScheduleBundleDrafts.length
       ? productionScheduleBundleDrafts
       : (activeDraft ? [activeDraft] : []);
-    // Moving a placement draft only restages it (nothing is saved until ✓ or
-    // the editor's Save). A dragged bundle item carries the whole bundle.
-    const handlePlacementDraftChange = (rawNext, meta = {}) => {
-      let next = meta?.drawn ? placementDrawnRange(rawNext) : placementNaturalRange(rawNext, { drag:true });
-      if (placementKind === 'production' && productionScheduleBundleKey && next?.start) {
-        const primaryId = clean(productionScheduleDraft?.id || productionScheduleEventId);
-        const nextId = clean(next.id || next.event_id);
-        if (nextId && primaryId && nextId !== primaryId && productionScheduleDraft?.start) {
-          const before = productionScheduleBundleDrafts.find((item) => clean(item.id || item.event_id) === nextId);
-          const delta = before?.start ? new Date(next.start).getTime() - new Date(before.start).getTime() : 0;
-          const primaryStart = new Date(new Date(productionScheduleDraft.start).getTime() + delta);
-          const primaryEnd = productionScheduleDraft.end ? new Date(new Date(productionScheduleDraft.end).getTime() + delta) : null;
-          next = { ...productionScheduleDraft, start:primaryStart, ...(primaryEnd ? { end:primaryEnd } : {}) };
-        }
-      }
-      applyEventCalendarDraft(next);
-      if (placementKind === 'production' && productionScheduleBundleKey) {
-        productionScheduleBundleDrafts = scheduleBundleDrafts(productionScheduleDraft || next);
-        // Related bundle items follow the moved primary draft.
-        setTimeout(() => refreshActiveScheduleSurface(), 0);
-      } else if (next !== rawNext) setTimeout(() => refreshActiveScheduleSurface(), 0);
-      refreshRailDraftLabel();
-      refreshPlacementBanner();
-      if (document.querySelector('.dash-event-popover')) setTimeout(() => renderEventDraftPopover(editorAnchorFor(next?.id || eventDraftPopoverId)), 0);
-    };
     window.PlatformScheduleView.renderProjectRangeScheduler(mount, {
       Scheduling: window.PlatformScheduling,
       config: schedulingConfig,
@@ -3277,7 +3185,8 @@
       placementMode: clickPlacement ? 'click' : 'drag',
       // While placing, a press dragged across days draws the item at that
       // length, previewed as the item (GP-516, as in the project window).
-      placementDragPreview: !!placementWaitingItem(),
+      placementDragPreview: clickPlacement,
+      confirmDrafts: false,
       touchHoldToPlace: isMobileScheduleLayout(),
       touchHoldDelayMs: 360,
       derivePlacementDrafts(primaryDraft, meta = {}){
@@ -3290,8 +3199,8 @@
       },
       onPlacementCancel(){
         // Escape inside an open popover or dialog closes only that layer.
-        if (placementOverlayOpen() || !placementWaitingItem()) return;
-        requestCancelPlacement();
+        if (!placementWaitingItem() || document.querySelector('.dash-event-popover,.dash-assignee-popover,.dash-modal-backdrop,.fm-dialog-backdrop') || placementSaveBusy()) return;
+        cancelPlacement();
       },
       mode: eventCalendarMode(),
       modes: [eventCalendarMode()],
@@ -3325,52 +3234,14 @@
       expandedMonthDates,
       onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
       onDayOpen(date, { element } = {}){ openDayModal(`${date}T12:00:00`, { opener:element }); },
-      onDraftChange(next, meta = {}){
-        if (next?.floating_event === true || String(next?.id || '').startsWith('floating_') || !placementWaitingItem()) {
-          applyEventCalendarDraft(next);
-          if (document.querySelector('.dash-event-popover')) setTimeout(() => renderEventDraftPopover(editorAnchorFor(next?.id || eventDraftPopoverId)), 0);
-          return;
-        }
-        handlePlacementDraftChange(next, meta);
-      },
-      onDraftConfirm(rawNext, meta = {}){
-        const next = meta?.drawn ? placementDrawnRange(rawNext) : meta?.sourceEvent ? placementNaturalRange(rawNext) : rawNext;
+      onDraftChange(next){
+        if (placementWaitingItem()) return;
         applyEventCalendarDraft(next);
-        const kind = selectedPlacementKind() || scheduleMode;
-        // A click in placement mode only stages the item as a draft; the ✓ on
-        // the draft saves it. Same draft + ✓ model as sales placement and
-        // Routing, so a stray click can never commit a placement.
-        if (meta?.sourceEvent) {
-          if (kind === 'production' && productionScheduleBundleKey) productionScheduleBundleDrafts = scheduleBundleDrafts(productionScheduleDraft || next);
-          render();
-          refreshPlacementEditor();
-          return;
-        }
-        if (kind === 'materials') confirmMaterialDraft();
-        else if (kind === 'production') {
-          if (productionScheduleBundleKey) confirmProductionBundleDraft(next);
-          else confirmProductionDraft(next);
-        }
-        else confirmDashboardDraft();
+        if (document.querySelector('.dash-event-popover')) setTimeout(() => renderEventDraftPopover(editorAnchorFor(next?.id || eventDraftPopoverId)), 0);
       },
+      onDraftConfirm(next, meta = {}){ if (placementWaitingItem()) void placeNow(meta?.drawn ? placementDrawnRange(next) : placementNaturalRange(next)); },
       onDraftCreateComplete(rawNext, meta = {}){
-        if (rawNext?.event_id || placementWaitingItem()) {
-          const next = meta?.drawn ? placementDrawnRange(rawNext) : placementNaturalRange(rawNext);
-          applyEventCalendarDraft(next);
-          if (next !== rawNext && !meta?.drafts) setTimeout(() => refreshActiveScheduleSurface(), 0);
-          refreshRailDraftLabel();
-          refreshPlacementBanner();
-          // A placed sales appointment opens its editor beside the draft (never
-          // over it) so a salesperson can be picked before saving.
-          if (selectedPlacementKind() === 'sales' && !isMobileScheduleLayout()) {
-            eventDraftPopoverId = '';
-            eventEditorEventId = '';
-            eventCustomerDetailsOpen = false;
-            eventEquipmentDetailsOpen = false;
-            setTimeout(() => renderEventDraftPopover(editorAnchorFor(next.id) || meta.element), 0);
-          }
-          return;
-        }
+        if (placementWaitingItem()) return;
         const draft = updateFloatingEvent({ ...rawNext, floating_event: true });
         eventDraftPopoverId = draft.id;
         eventEditorEventId = '';
@@ -3382,7 +3253,6 @@
       },
       onDraftSelect(draft, meta = {}){
         if (!draft?.id) return;
-        if (isPlacementDraftEvent(draft) && openPlacementDraftEditor(draft, meta.element || null)) return;
         eventDraftPopoverId = String(draft.id);
         eventEditorEventId = '';
         eventDraftProjectQuery = '';
@@ -3391,8 +3261,6 @@
         renderEventDraftPopover(meta.element || editorAnchorFor(draft.id));
       },
       onEventRangeChange(event, range){
-        // A placement draft is never saved by a drag, only restaged.
-        if (isPlacementDraftEvent(event)) { handlePlacementDraftChange({ ...event, ...range }); return; }
         saveEventCalendarRange(event, range);
       },
       onEventClick(event, meta = {}){
@@ -3407,21 +3275,8 @@
       mount.addEventListener('pointerdown', (pointerEvent) => { mount.__dashLastPointer = { x:pointerEvent.clientX, y:pointerEvent.clientY }; }, true);
     }
     markDependencyConflicts(mount);
-    labelDraftConfirms(mount);
     scrollMonthToToday(mount);
     enableKeyboardPlacement(mount);
-  }
-  /* A draft's ✓ names what it saves ("Save “Tear-off”") for screen readers
-   * and as its tooltip, instead of a generic "Confirm New Event". */
-  function labelDraftConfirms(mount){
-    mount?.querySelectorAll?.('[data-prs-confirm]').forEach((button) => {
-      const chip = button.closest('[data-prs-event-id]');
-      const title = clean(chip?.querySelector('.prs-title-text')?.textContent || chip?.querySelector('.prs-title')?.textContent || chip?.getAttribute('aria-label'));
-      if (!title) return;
-      const label = `Save “${title.slice(0, 80)}”`;
-      button.setAttribute('aria-label', label);
-      button.setAttribute('title', label);
-    });
   }
   /* Items that start before a dependency allows (left out of order) carry a
    * marker on the calendar too, not only on the Timeline. */
@@ -3519,7 +3374,10 @@
     if (typeof window.PlatformScheduleView?.haptic === 'function') window.PlatformScheduleView.haptic();
     else { try { navigator.vibrate?.(8); } catch (error) {} }
   }
-  async function toggleScheduleEventLock(event, requestedLocked = null){
+  function toggleScheduleEventLock(event, requestedLocked = null){
+    return withScheduleUndo(T('sch_undo_lock', 'Lock'), [event?.id], () => toggleScheduleEventLockNow(event, requestedLocked));
+  }
+  async function toggleScheduleEventLockNow(event, requestedLocked = null){
     const Scheduling = window.PlatformScheduling;
     const project = eventProject(event || {});
     const floating = event?.floating_event === true
@@ -3592,11 +3450,7 @@
       refreshActiveScheduleSurface();
       focusedScheduleEventId = knownEvent.id;
       loadData({ force: true }).catch(() => null);
-      showToast(
-        nextLocked ? (material ? 'Delivery locked' : 'Schedule locked') : (material ? 'Delivery unlocked' : 'Schedule unlocked'),
-        nextLocked ? 'The scheduled time is protected.' : 'You can move this item now.',
-        true
-      );
+      showToast(nextLocked ? T('sch_locked', 'Locked') : T('sch_unlocked', 'Unlocked'), '', true);
       return true;
     } catch (error) {
       revertLocal();
@@ -3631,7 +3485,6 @@
     }, { once:true });
     holder.appendChild(button);
   }
-  function renderGroups(){ return renderSchedulingRail(); }
   /* ---- Team and Timeline (GP-775) ----
    * docs/architecture/schedule-views.md. The views live in libraries/schedule-views and know nothing of this app: they
    * are given `scheduleSource` below and hand back what the shared header shows. */
@@ -3906,7 +3759,7 @@
       select:(waitingId) => selectWaiting(waitingId),
       /** Places the picked (or named) waiting item and saves it. target: { start, end, all_day, assignee } */
       async place(target = {}, waitingId = ''){
-        if (waitingId && !(await selectWaiting(waitingId))) return;
+        if (waitingId && !(await selectWaiting(waitingId, { toMove:true }))) return;
         if (!placementWaitingItem() || !canEditSchedule()) return;
         const allDay = target.all_day !== false;
         const start = validDate(target.start);
@@ -3918,10 +3771,7 @@
           const patch = reassignedPatch(kind === 'sales' ? selectedScheduleEvent() || {} : selectedProductionEvent() || {}, null, target.assignee);
           if (draft && kind !== 'materials') Object.assign(draft, patch);
         }
-        const kind = selectedPlacementKind();
-        if (kind === 'materials') return confirmMaterialDraft();
-        if (kind === 'production') return productionScheduleBundleKey ? confirmProductionBundleDraft(productionScheduleDraft) : confirmProductionDraft(productionScheduleDraft);
-        return confirmDashboardDraft();
+        return savePicked();
       },
       cancelPlacing:() => cancelPlacement(),
       unschedule:(id) => unscheduleItem(id),
@@ -3970,21 +3820,34 @@
   /* ---- Undo: every saved change to the schedule can be taken back (Ctrl+Z, or Undo in its message) ----
    * What an item held before is compared with what it holds after the save, for the items named and the ones that moved
    * with them; undoing writes the old values back through the same save, so a conflict is refused like any other. */
-  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on'];
-  let undoDepth = 0;
-  const heldKey = (event) => (event ? JSON.stringify([eventIsScheduled(event) ? [eventStart(event)?.getTime(), eventEnd(event)?.getTime(), event.all_day !== false] : null,
-    eventAssigneeIds(event).sort(), eventEquipRefs(event).map((ref) => clean(ref.id || ref.unit_id)).sort(), (window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => clean(link.event_id)).sort()]) : '');
+  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on',
+    'title', 'title_is_custom', 'description', 'notes', 'project_id', 'project_title', 'project_address', 'event_type_id', 'type_id', 'event_type_default_id', 'appointment_preset_id', 'department_ids',
+    'customer_visible', 'customer_show_title', 'customer_show_crew', 'customer_description', 'confirmation', 'customer_scheduling', 'locked', 'schedule_locked', 'schedule_lock'];
+  const undoing = new Set(); // the changes under way, each with the items it named
+  const heldKey = (event) => (event ? JSON.stringify([eventIsScheduled(event) ? [eventStart(event)?.getTime(), eventEnd(event)?.getTime(), event.all_day !== false] : [Number(event.duration_minutes || 0)],
+    eventAssigneeIds(event).sort(), eventEquipRefs(event).map((ref) => clean(ref.id || ref.unit_id)).sort(), (window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => clean(link.event_id)).sort(),
+    clean(event.title), clean(event.description || event.notes), clean(event.project_id), eventIsLocked(event), event.customer_visible === true, clean(event.customer_description), clean(event.appointment_preset_id || eventTypeId(event))]) : '');
   const heldFields = (event) => Object.fromEntries(UNDO_FIELDS.map((key) => [key, event[key] === undefined ? null : structuredClone(event[key])]));
+  /** Puts a change on the undo list and Undo in the message on screen. A task that records its own undo (a whole series
+   * moved) is not compared item by item as well. */
+  function recordScheduleUndo(label, undo, redo, id = ''){
+    undoing.forEach((change) => { if (change.named.has(String(id))) change.taken = true; });
+    window.PlatformUndo?.record?.({ label, scope:'scheduling', undo, redo });
+    appendToastAction(T('m_undo', 'Undo'), () => window.PlatformUndo.undo());
+  }
   const isStoredItem = (event) => !!event && !(event.floating_event === true && floatingEventIsDisposableDraft(event));
   async function withScheduleUndo(label, ids, task, projectId = ''){
-    if (undoDepth || !window.PlatformUndo?.record) return task();
-    const named = new Set([].concat(ids).map(String));
+    const named = new Set([].concat(ids).filter(Boolean).map(String));
+    // A step of a change already under way (many moves as one) belongs to that one.
+    if (!window.PlatformUndo?.record || [...undoing].some((change) => named.size && [...named].every((id) => change.named.has(id)))) return task();
     const projectIds = new Set([projectId, ...[...named].map((id) => clean(scheduleEventById(id)?.project_id))].filter(Boolean));
     const inScope = () => [...allEvents.filter((event) => named.has(String(event.id)) || projectIds.has(clean(event.project_id))), ...floatingEvents.filter((event) => named.has(String(event.id)))].filter(isStoredItem);
     const before = new Map(inScope().map((event) => [String(event.id), event]));
-    undoDepth += 1;
+    const change = { named, taken:false };
+    undoing.add(change);
     let result;
-    try { result = await task(); } finally { undoDepth -= 1; }
+    try { result = await task(); } finally { undoing.delete(change); }
+    if (change.taken) return result;
     const after = new Map(inScope().map((event) => [String(event.id), event]));
     const changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => heldKey(before.get(id)) !== heldKey(after.get(id)))
       // What only followed its parent goes back with it.
@@ -3992,8 +3855,7 @@
     if (!changed.length) return result;
     const side = (map) => changed.map((id) => { const event = map.get(id), any = event || before.get(id) || after.get(id); return { id, project_id:clean(any.project_id), floating:any.floating_event === true, fields:event ? heldFields(event) : null, event:any }; });
     const past = side(before), next = side(after);
-    window.PlatformUndo.record({ label, scope:'scheduling', undo:() => restoreScheduleItems(past), redo:() => restoreScheduleItems(next) });
-    appendToastAction((globalThis.PlatformLanguage?.text("scheduling","m_undo","Undo") ?? "Undo"), () => window.PlatformUndo.undo());
+    recordScheduleUndo(label, () => restoreScheduleItems(past), () => restoreScheduleItems(next));
     return result;
   }
   async function restoreScheduleItems(list){
@@ -4003,7 +3865,8 @@
       const swap = (all) => { const rest = all.filter((item) => String(item.id) !== entry.id); return event ? [...rest, event] : rest; };
       if (entry.floating) floatingEvents = swap(floatingEvents); else allEvents = swap(allEvents);
     };
-    const target = (entry) => (entry.fields ? { ...(shown.get(entry.id) || entry.event), ...entry.fields } : null);
+    // Taking a lock off again says it is meant (an ordered delivery asks for that).
+    const target = (entry) => (entry.fields ? { ...(shown.get(entry.id) || entry.event), ...entry.fields, ...(eventIsLocked(shown.get(entry.id) || {}) && !entry.fields.locked ? { unlock_confirmed:true } : {}) } : null);
     // Shown at once; a refused save puts the schedule back as it is stored.
     list.forEach((entry) => put(entry, target(entry)));
     events = visibleEvents();
@@ -4029,7 +3892,7 @@
     if (eventIsLocked(event)) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_88e13d64071885","Schedule locked") ?? "Schedule locked"), 'Unlock this item before moving it.', false); return; }
     await withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_unschedule","Take off the schedule") ?? "Take off the schedule"), [id], async () => {
       await restoreScheduleItems([{ id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), start:null, start_at:null, end:null, end_at:null, status:'unscheduled' } }]);
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_unscheduled_toast","Waiting to be scheduled again") ?? "Waiting to be scheduled again"), sourceItem(event).title, true);
+      showToast(T('sch_unscheduled', 'Back in {column}', { column:window.PlatformScheduleHeader?.words?.column?.() || 'To schedule' }), '', true);
     });
   }
   async function linkScheduleItems(id, afterId, on){
@@ -4635,14 +4498,12 @@
       syncScheduleRoute({ scheduleView:viewMode, date:routeDate() }, { history:'push', source:'schedule-view', ownedKeys:['scheduleView'] });
       render();
     }));
-    bound.all('[data-schedule-type-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
+    bound.all('[data-schedule-type-toggle]').forEach((btn) => btn.addEventListener('click', () => {
       const next = btn.dataset.scheduleTypeToggle || 'sales';
-      // Hiding the type being placed ends the placement: a placed draft is
-      // only discarded after confirmation (Keep it leaves the chip on).
+      // Hiding the kind that is being placed puts it down.
       const placing = placementWaitingItem();
       const turningOff = next === 'production' ? showProductionSchedule : next === 'other' ? showOtherSchedule : showSalesSchedule;
       const hidesPlacement = !!placing && turningOff && (next === 'sales' ? placing.kind === 'sales' : next === 'production' ? ['production', 'materials'].includes(placing.kind) : false);
-      if (hidesPlacement && !(await confirmDiscardPendingPlacement())) return;
       if (next === 'production') showProductionSchedule = !showProductionSchedule;
       else if (next === 'other') showOtherSchedule = !showOtherSchedule;
       else showSalesSchedule = !showSalesSchedule;
@@ -4683,58 +4544,7 @@
       if (event) openProjectFromEvent(event);
     }));
     bound.scopes.forEach((scope) => bindPlacementBanner(scope));
-    // Rail group heads collapse/expand their group.
-    bound.all('[data-toggle-group]').forEach((node) => node.addEventListener('click', () => {
-      const id = node.dataset.toggleGroup || '';
-      if (!id) return;
-      collapsedGroups[id] = node.getAttribute('aria-expanded') !== 'false';
-      persistRailCollapsed();
-      render();
-      focusRailControl(railAttrSelector('data-toggle-group', id));
-    }));
-    const picks = (selector, waitingId, focus) => bound.all(selector).forEach((node) => node.addEventListener('click', async () => {
-      if (await selectWaiting(waitingId(node), { toggle:true }) !== null) focusRailControl(focus(node));
-    }));
-    picks('[data-schedule-project-id]', (node) => `event:${node.dataset.scheduleEventId || ''}`, (node) => railAttrSelector('data-schedule-event-id', node.dataset.scheduleEventId || ''));
-    picks('[data-production-project-id]:not([data-production-event-id])', (node) => `project:${node.dataset.productionProjectId || ''}`, (node) => `${railAttrSelector('data-production-project-id', node.dataset.productionProjectId || '')}:not([data-production-event-id])`);
-    picks('[data-production-bundle-primary]', (node) => `bundle:${node.dataset.productionBundlePrimary || ''}`, (node) => railAttrSelector('data-production-bundle-primary', node.dataset.productionBundlePrimary || ''));
-    picks('[data-production-bundle-child]', (node) => `child:${node.dataset.productionBundleChild || ''}`, (node) => railAttrSelector('data-production-bundle-child', node.dataset.productionBundleChild || ''));
-    const cancelRailPlacement = (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (placementSaveBusy()) return;
-      cancelPlacement();
-    };
-    bound.all('[data-production-bundle-cancel]').forEach((node) => node.addEventListener('click', cancelRailPlacement));
-    bound.all('[data-bundle-child-cancel]').forEach((node) => node.addEventListener('click', cancelRailPlacement));
-    bound.all('[data-production-bundle-toggle]').forEach((node) => node.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const key = String(node.dataset.productionBundleToggle || '');
-      if (!key) return;
-      if (collapsedProductionBundles.has(key)) collapsedProductionBundles.delete(key);
-      else collapsedProductionBundles.add(key);
-      render();
-      focusRailControl(railAttrSelector('data-production-bundle-toggle', key));
-    }));
-    bound.all('[data-rail-days]').forEach((pill) => pill.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const id = String(pill.dataset.railDays || '');
-      const item = allEvents.find((entry) => String(entry.id || '') === id);
-      if (item) window.PlatformScheduleView?.openDayCountMenu?.(pill, railItemDayCount(item), (count) => setRailItemDays(id, count));
-    }));
-    bound.all('[data-rail-drag]').forEach(bindRailDrag);
-    // The click that ends a drag from the rail never toggles the item it started on.
-    if (rootEl && !rootEl.__railDragClickGuard) {
-      rootEl.__railDragClickGuard = true;
-      rootEl.addEventListener('click', (event) => {
-        if (railDragJustEnded() && event.isTrusted && event.target.closest?.('[data-rail-drag],[data-rail-days]')) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-        }
-      }, true);
-    }
+    bindWaitingColumn(bound);
     bound.all('[data-day]').forEach((node) => node.addEventListener('click', () => openDayModal(node.dataset.day)));
     bound.all('[data-stat-tip]').forEach((node) => {
       node.addEventListener('mouseenter', () => showStatTooltip(node));
@@ -4764,9 +4574,8 @@
     const hiddenHint = allTypesHidden && !showLoading
       ? `<div class="dash-empty-hint" role="status">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_all_types_hidden","Every schedule is hidden. Turn on Sales, Production or Other to see items here.") ?? "Every schedule is hidden. Turn on Sales, Production or Other to see items here.")}</div>`
       : '';
-    const railHtml = showLoading
-      ? `<div class="dash-groups"><div class="dash-rail-title">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_waiting_title","Waiting to be scheduled") ?? "Waiting to be scheduled")}</div><div class="dash-loading-rail" role="status">${firstLoadFailed ? `<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_schedule_load_error","Couldn't load the schedule") ?? "Couldn't load the schedule")}` : `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${loadingText}`}</div></div>`
-      : renderGroups();
+    const failedRail = `<div class="dash-groups"></div>`;
+    const railHtml = (options) => (firstLoadFailed ? failedRail : renderSchedulingRail(options));
     // Calendar views explain an empty grid when every Show chip is off
     // (Team and Timeline show their own).
     const calendarHint = isLibraryView() ? '' : hiddenHint;
@@ -4774,15 +4583,13 @@
     const mobileTray = mobileTrayOpen ? (window.PlatformScheduleHeader?.sheetHtml?.({
       closing:mobileTrayClosing,
       className:'dash-mobile-tray',
-      title:(globalThis.PlatformLanguage?.text("scheduling","m_e9f71e12236d72","Projects to Schedule") ?? "Projects to Schedule"),
-      label:(globalThis.PlatformLanguage?.text("scheduling","m_8f66eeaac51322","Projects to schedule") ?? "Projects to schedule"),
       backdropAttrs:'data-mobile-tray-backdrop',
       closeAttrs:'data-mobile-tray-close',
-      body:railHtml
+      body:railHtml({ head:false })
     }) || '') : '';
     // GP-479: a folded column takes no width; it opens again from the header's toggle.
     const railFolded = schedulingRailFolded();
-    const railAside = railFolded ? '' : `<aside class="dash-right">${railHtml}</aside>`;
+    const railAside = railFolded ? '' : `<aside class="dash-right" aria-label="${escapeHtml(window.PlatformScheduleHeader?.words?.column?.() || '')}">${railHtml()}</aside>`;
     return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${isLibraryView() ? 'schedule-mode' : ''} ${!isLibraryView() ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
   }
   /* The page's own state for rules outside the app (the compact toast's width): classes on <body>, not
@@ -5297,6 +5104,8 @@
   }
   function mount(el){
     rootEl = el;
+    // Its motion and its drag are the schedule's own, in every view.
+    void loadScheduleViews().then((Views) => Views.file('core.css')).catch(() => null);
     if (!crewMode) {
       // An appointment's editor opened from outside the calendar (the assistant's flows_play) opens here.
       window.FirstMateScheduleEvent = { open:(eventId, options = {}) => openScheduleEventEditor(eventId, options) };

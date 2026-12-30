@@ -31,9 +31,9 @@
   const icon = (name) => (name ? `<i class="fas ${esc(name)}" aria-hidden="true"></i>` : '');
   const words = {
     newEvent:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_b33a6c1de6132d","New event") ?? "New event",
-    toPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_09d2ce75222919","To place") ?? "To place",
-    showToPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_cdb081a86dd93c","Show what is waiting to be placed") ?? "Show what is waiting to be placed",
-    hideToPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_6804c109e7c6ba","Hide what is waiting to be placed") ?? "Hide what is waiting to be placed",
+    // The one name of the column of work with no date yet, here and in the project window.
+    column:() => globalThis.PlatformLanguage?.text("platform-schedule-view","column_name","To schedule") ?? "To schedule",
+    toPlace:() => words.column(),
     previous:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous",
     next:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next",
     today:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_23929ba4ba84dd","Today") ?? "Today",
@@ -42,7 +42,7 @@
     otherProjects:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_2cb5f708daae7f","Other projects") ?? "Other projects",
     showOtherProjects:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_c0c4660a17eb91","Show other projects") ?? "Show other projects",
     hideOtherProjects:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_a95b910c2fc5aa","Hide other projects") ?? "Hide other projects",
-    nothingToPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","m_c84f58ddcb713c","Nothing waiting to be placed") ?? "Nothing waiting to be placed"
+    nothingToPlace:() => globalThis.PlatformLanguage?.text("platform-schedule-view","column_empty","Nothing to schedule") ?? "Nothing to schedule"
   };
 
   const css = `
@@ -264,10 +264,10 @@
   }
   function columnToggleHtml(column, phone = false){
     if (!column) return '';
-    const tip = column.open ? words.hideToPlace() : words.showToPlace();
+    const tip = words.column();
     const count = Number(column.count) > 0 ? `<span class="psh-count">${esc(column.count)}</span>` : '';
     if (phone) return `<button type="button" class="psh-phone-btn psh-column-toggle" aria-pressed="${column.open ? 'true' : 'false'}" aria-label="${esc(tip)}" title="${esc(tip)}"${attrs(column.attrs)}><i class="fas fa-inbox" aria-hidden="true"></i>${count}</button>`;
-    return `<button type="button" class="psh-btn labelled psh-column-toggle" aria-pressed="${column.open ? 'true' : 'false'}" aria-label="${esc(tip)}" title="${esc(tip)}"${attrs(column.attrs)}><i class="fas fa-inbox" aria-hidden="true"></i><span class="psh-label">${esc(column.label || words.toPlace())}</span>${count}</button>`;
+    return `<button type="button" class="psh-btn labelled psh-column-toggle" aria-pressed="${column.open ? 'true' : 'false'}" aria-label="${esc(tip)}" title="${esc(tip)}"${attrs(column.attrs)}><i class="fas fa-inbox" aria-hidden="true"></i><span class="psh-label">${esc(column.label || words.column())}</span>${count}</button>`;
   }
   function newEventHtml(newEvent, phone = false){
     if (!newEvent) return '';
@@ -340,14 +340,14 @@
   function columnHeadHtml(options = {}){
     install(document);
     const count = Number(options.count) > 0 ? `<span class="psh-count">${esc(options.count)}</span>` : '';
-    const hide = options.hideAttrs ? `<button type="button" class="psh-column-hide"${attrs(options.hideAttrs)} aria-label="${esc(words.hideToPlace())}" title="${esc(words.hideToPlace())}"><i class="fas fa-angles-right" aria-hidden="true"></i></button>` : '';
-    return `<div class="psh-column-head${options.className ? ` ${esc(options.className)}` : ''}"><span>${esc(options.title || words.toPlace())}${count}</span>${hide}</div>`;
+    const hide = options.hideAttrs ? `<button type="button" class="psh-column-hide"${attrs(options.hideAttrs)} aria-label="${esc(words.column())}" title="${esc(words.column())}"><i class="fas fa-angles-right" aria-hidden="true"></i></button>` : '';
+    return `<div class="psh-column-head${options.className ? ` ${esc(options.className)}` : ''}"><span>${esc(options.title || words.column())}${count}</span>${hide}</div>`;
   }
 
   /* The phone's bottom sheet for what waits to be placed. */
   function sheetHtml(options = {}){
     install(document);
-    const title = options.title || words.toPlace();
+    const title = options.title || words.column();
     return `<div class="psh-sheet-backdrop${options.closing ? ' closing' : ''}"${attrs(options.backdropAttrs)}><section class="psh-sheet${options.className ? ` ${esc(options.className)}` : ''}" role="dialog" aria-label="${esc(options.label || title)}"${attrs(options.attributes)}><div class="psh-sheet-grip" aria-hidden="true"></div><div class="psh-sheet-head"><strong>${esc(title)}</strong><button type="button" class="psh-sheet-close"${attrs(options.closeAttrs)} aria-label="${esc(words.close())}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div><div class="psh-sheet-body">${options.body || `<p class="psh-empty">${esc(words.nothingToPlace())}</p>`}</div></section></div>`;
   }
 
