@@ -17,11 +17,14 @@ const parse = (value: unknown): JsonObject => { try { return JSON.parse(text(val
 export type DefaultView = CrmViewDefault & { key: string; sha256: string };
 /** The default views, in menu order; those of an industry pack only when it is named. */
 export function defaultViews(pack?: string): DefaultView[] {
-  return libraryEntries<CrmViewDefault>(CRM_VIEW_DEFAULT)
-    .filter(({ data }) => viewKind(data.collection) && (data.packs ? !!pack && data.packs.includes(pack) : true))
-    .map(({ id, sha256, data }) => ({ ...data, key: id, sha256 }))
-    .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
+  return entriesFor("view").filter(({ data }) => (data.packs ? !!pack && data.packs.includes(pack) : true))
+    .map(({ id, sha256, data }) => ({ ...data, key: id, sha256 }));
 }
+/** What New view offers to start from, in order. */
+export const viewIdeas = (): DefaultView[] => entriesFor("idea").map(({ id, sha256, data }) => ({ ...data, key: id, sha256 }));
+const entriesFor = (use: "view" | "idea") => libraryEntries<CrmViewDefault>(CRM_VIEW_DEFAULT)
+  .filter(({ data }) => (data.use || "view") === use && viewKind(data.collection))
+  .sort((a, b) => a.data.order - b.data.order || a.id.localeCompare(b.id));
 
 const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(",")}]`
   : value && typeof value === "object" ? `{${Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}` : JSON.stringify(value ?? null);
@@ -46,7 +49,7 @@ const libraryState = () => libraryEntries(CRM_VIEW_DEFAULT).map(entry => entry.s
 export async function syncDefaultViews(orgId: string, options: { pack?: string } = {}) {
   const state = libraryState();
   if (!options.pack && synced.get(orgId) === state) return { added: 0, updated: 0, removed: 0 };
-  const entries = libraryEntries<CrmViewDefault>(CRM_VIEW_DEFAULT);
+  const entries = libraryEntries<CrmViewDefault>(CRM_VIEW_DEFAULT).filter(({ data }) => data.use !== "idea");
   // A library with no default views (not loaded, or a store that lost them) never empties anyone's menu.
   if (!entries.length) return { added: 0, updated: 0, removed: 0 };
   const known = new Map(entries.map(entry => [entry.id, entry])), wanted = defaultViews(options.pack);

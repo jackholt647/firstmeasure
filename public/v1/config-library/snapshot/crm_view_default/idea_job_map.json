@@ -1,0 +1,46 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_job_map",
+  "revision": 1,
+  "sha256": "4c4360fc90a87cfead4f85526889dfe33147e3d626e111a9bf49e4afa176595a",
+  "title": "Every open job on a map",
+  "updated_at": "2026-12-30T06:27:14.149Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Every open job on a map",
+    "use": "idea",
+    "collection": "projects",
+    "order": 20,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-map-location-dot",
+      "layout": "map",
+      "layouts": [
+        "map",
+        "board",
+        "tiles"
+      ],
+      "group_by": "stage_id",
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "phase",
+            "operator": "in",
+            "value": [
+              "new_lead",
+              "sale",
+              "production"
+            ]
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "created_at",
+          "dir": "desc"
+        }
+      ]
+    }
+  }
+}

@@ -23,7 +23,8 @@
   const term = (key, fallback) => (key && globalThis.PlatformTerminology?.get?.(key, fallback)) || fallback;
   const api = () => window.PlatformAPI?.crm;
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
-  const money = (cents) => Number.isFinite(Number(cents)) && Number(cents) ? (Number(cents) / 100).toLocaleString(undefined, { style:'currency', currency:'USD', maximumFractionDigits:0 }) : '';
+  // Whole amounts are shown without cents, others with them; a row names its own currency.
+  const money = (cents, currency) => { const n = Number(cents); if (!Number.isFinite(n) || !n) return ''; const digits = n % 100 ? 2 : 0; return (n / 100).toLocaleString(undefined, { style:'currency', currency: /^[A-Za-z]{3}$/.test(currency || '') ? currency.toUpperCase() : 'USD', minimumFractionDigits:digits, maximumFractionDigits:digits }); };
   const initials = (name) => text(name).split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
   const DAY = 86400000;
   // The phone layout (crm.css, "Phone width"): sheets instead of popovers, icons instead of labels.
@@ -162,7 +163,8 @@
       const { open, ...options } = obj(pipeline?.options);
       return { ...rest, ...(Object.keys(options).length ? { pipeline: { options } } : {}) };
     };
-    const dirty = () => !!(state.saved && state.draft && (state.saved.collection !== state.draft.collection || identityChanged() || !same(editsOf(state.saved.definition), editsOf(state.draft.definition, state.draft.look, normalizedDefinition(state.saved.definition)))));
+    const whoOf = (view) => `${view?.visibility || 'private'}:${view?.visibility === 'roles' ? arr(view.role_ids).slice().sort().join(',') : ''}`;
+    const dirty = () => !!(state.saved && state.draft && (whoOf(state.saved) !== whoOf(state.draft) || state.saved.collection !== state.draft.collection || identityChanged() || !same(editsOf(state.saved.definition), editsOf(state.draft.definition, state.draft.look, normalizedDefinition(state.saved.definition)))));
     /** The saved view as a draft, on its primary layout, or on `layout` when it offers that one (GP-715). */
     const draftOf = (view, layout = '') => { const draft = clone(view), own = arr(draft.definition?.layouts); if (own.length) draft.definition.layout = own.includes(layout) ? layout : own[0]; return draft; };
     const toast = (message, ok = true) => {
@@ -222,13 +224,21 @@
       return picked.length ? { match:'all', rules:[filter, ...picked] } : filter;
     }
     /** The one filter a view is read with now: its own, the tapped one and what was picked. */
-    function readFilter(def, collection){
+    function readFilter(given, collection){
+      const def = finishedDefinition(given);
       const tapped = arr(def.segments).find((s) => s.id === segmentNow());
       return withPicks(tapped ? { match:'all', rules:[...(def.filter.match === 'any' ? [def.filter] : arr(def.filter.rules)), ...(tapped.filter?.match === 'any' ? [tapped.filter] : arr(tapped.filter?.rules))] } : def.filter, collection);
     }
+    /** A filter without the conditions still being written (no value yet): those neither hide rows nor are saved. */
+    function finished(filter){
+      const has = (value) => Array.isArray(value) ? value.length > 0 : text(value) !== '';
+      const rules = arr(filter?.rules).map((rule) => Array.isArray(rule.rules) ? finished(rule) : rule).filter((rule) => Array.isArray(rule.rules) ? rule.rules.length > 0 : ['is_present', 'is_missing'].includes(rule.operator) || has(rule.value));
+      return { ...obj(filter), match: filter?.match === 'any' ? 'any' : 'all', rules };
+    }
+    const finishedDefinition = (def) => ({ ...def, filter: finished(def.filter), ...(arr(def.segments).length ? { segments: def.segments.map((segment) => ({ ...segment, filter: finished(segment.filter) })) } : {}) });
     /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
     function queryDefinition(definition, collection){
-      const { overview, pipeline, quick, ...rest } = definition;
+      const { overview, pipeline, quick, ...rest } = finishedDefinition(definition);
       if (arr(rest.segments).length) rest.segment = segmentNow();
       rest.filter = withPicks(rest.filter, collection);
       // The map (GP-700) and the full-screen pipeline (GP-717) read them grouped too: the map's list has a header per group.
@@ -253,6 +263,7 @@
       }
       const route = navigation?.read?.() || {};
       const alone = aloneView(route);
+      if (!alone && text(route.crmView) === 'new') { const first = defaultView(); if (first) { state.saved = clone(first); state.draft = draftOf(first); } renderShell(); loadCounts(); void openNewView({ history:false }); return; }
       const initial = alone || viewById(text(route.crmView)) || defaultView();
       if (text(route.crmSettings)) state.settingsTab = text(route.crmSettings);
       if (!alone && ['reports', 'duplicates', 'sources'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
@@ -276,7 +287,7 @@
     let countsRun = 0;
     async function loadCounts(){
       const run = ++countsRun;
-      const pinned = state.views.filter((v) => v.pinned && !rowless(v.collection)).slice(0, 20);
+      const pinned = state.views.filter((v) => !v.hidden && !rowless(v.collection)).slice(0, 20);
       if (api().counts) {
         while (state.loading && state.pending) await state.pending;
         if (run !== countsRun || !pinned.length) return;
@@ -312,7 +323,8 @@
 
     function openView(id, options = {}){
       const view = viewById(id); if (!view) return;
-      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.segment = null; state.picks = {}; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
+      endFresh();
+      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.segment = null; state.picks = {}; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false); forget();
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:id, crmPanel:null }, { source:'crm-view', ownedKeys:['crmView', 'crmPanel'] });
       renderShell(); assistantFollowsView();
       return query();
@@ -340,7 +352,7 @@
 
     function openPanel(panel){
       if (panel === 'settings') return openSettings();
-      state.panel = panel; closeDrawer(false); state.selected.clear(); setRailOpen(false);
+      endFresh(); state.panel = panel; closeDrawer(false); state.selected.clear(); setRailOpen(false);
       if (!navigation?.applying) navigation?.push?.({ tab:'crm', crmPanel:panel, crmView:null }, { source:'crm-panel', ownedKeys:['crmView', 'crmPanel'] });
       renderShell(); renderPanel(); assistantFollowsView();
     }
@@ -409,7 +421,7 @@
     }
 
     async function query(options = {}){
-      const draft = state.draft; if (!draft) return;
+      const draft = state.draft; if (!draft || state.fresh?.picking) return;
       const ticket = ++state.sequence;
       if (isAssistant(draft.collection)) { state.loading = false; state.result = null; state.resultCollection = draft.collection; state.error = ''; renderView(); return; }
       let settled; state.pending = new Promise((resolve) => { settled = resolve; });
@@ -442,7 +454,6 @@
         const fieldsChanged = state.result?.fields?.length !== result.fields?.length || state.resultCollection !== draft.collection;
         state.result = result; state.resultCollection = draft.collection; state.resultKey = key; state.resultShape = shape; state.resultByGroup = !!body.per_group && !state.plainQueries; state.error = ''; state.moreFailed.clear();
         // Filter chips name fields by label, which arrive with the first result of a collection.
-        if (fieldsChanged) renderFilters();
         renderTaps();
         if (draft.id && !state.search && result.total != null && segmentNow() === text(definition.segment) && !Object.keys(state.picks).length && same(normalizedDefinition(state.saved?.definition), definition)) { state.counts[draft.id] = result.total; showCount(draft.id); }
       } catch (error) {
@@ -547,11 +558,26 @@
 
     const defaultGroup = (collection) => collectionInfo(collection).group_by;
 
+    /** What the draft was before each change, for Undo in Edit view: by hand or by the assistant. Typing in one field is one step. */
+    let past = { of:'', steps:[], typing:'' };
+    function remember(draft, typing = ''){
+      const of = text(draft.id);
+      if (past.of !== of) past = { of, steps:[], typing:'' };
+      if (typing && typing === past.typing) return;
+      past.typing = typing; past.steps = [...past.steps, draft].slice(-40);
+    }
+    const forget = () => { past = { of:text(state.draft?.id), steps:[], typing:'' }; };
+    function undoDraft(){
+      if (past.of !== text(state.draft?.id) || !past.steps.length) return;
+      state.draft = past.steps.at(-1); past.steps = past.steps.slice(0, -1); past.typing = '';
+      state.selected.clear(); renderHeader(); renderTaps(); renderSavebar(); query(); editPanel()?.refresh();
+    }
     function changeDraft(mutate, options = {}){
       if (!state.draft) return;
       const next = clone(state.draft); mutate(next.definition, next);
+      remember(state.draft, options.typing);
       state.draft = next; state.selected.clear();
-      renderHeader(); renderFilters(); renderTaps(); renderSavebar();
+      renderHeader(); renderTaps(); renderSavebar(); editPanel()?.refresh();
       if (options.query !== false) query(); else renderView();
     }
 
@@ -562,16 +588,18 @@
           <aside class="crm-rail" id="crm-views-menu" aria-label="${esc(L('crm_navigation', 'CRM views'))}"></aside>
           <section class="crm-main">
             <header class="crm-head" data-app-header></header>
-            <div class="crm-taps" hidden></div>
-            <div class="crm-savebar" hidden></div>
-            <div class="crm-content" tabindex="-1"></div>
-            <div class="crm-bulkbar" hidden></div>
+            <div class="crm-stage">
+              <div class="crm-taps" hidden></div>
+              <div class="crm-savebar" hidden></div>
+              <div class="crm-content" tabindex="-1"></div>
+              <div class="crm-bulkbar" hidden></div>
+            </div>
           </section>
           <aside class="crm-drawer" hidden aria-label="${esc(L('record', 'Record'))}"></aside>
           <div class="crm-worklist" hidden></div>`;
         bindShell();
       }
-      renderRail(); renderHeader(); renderFilters(); renderTaps(); renderSavebar();
+      renderRail(); renderHeader(); renderTaps(); renderSavebar(); editPanel()?.refresh();
     }
 
     /**
@@ -587,8 +615,7 @@
       const shown = state.views;
       // A view open alone (from its pin) lists only the views to go to: no New view, lists or Insights (GP-720).
       const alone = !!aloneView();
-      const pinned = shown.filter((v) => v.pinned);
-      const others = shown.filter((v) => !v.pinned && !v.hidden);
+      const hiddenViews = shown.filter((v) => v.hidden);
       const onLeft = new Set(arr(pins()?.pinnedKeys?.()));
       const pinHtml = (v) => {
         if (typeof pins()?.setPinned !== 'function') return '';
@@ -604,9 +631,9 @@
         <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'Views'))}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
         <div class="crm-rail-scroll">
           <div class="crm-rail-section"><span>${esc(term('crm.views', 'Views'))}</span></div>
-          ${pinned.map(viewItem).join('') || `<p class="crm-dim" style="padding:4px 10px">${esc(L('no_pinned', 'Pin a view to keep it here.'))}</p>`}
-          ${alone ? '' : `<button type="button" class="crm-rail-item crm-rail-add" data-new-view><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>`}
-          ${others.length ? `<div class="crm-rail-section"><span>${esc(L('more_views', 'More views'))}</span></div>${others.map(viewItem).join('')}` : ''}
+          ${shown.filter((v) => !v.hidden).map(viewItem).join('')}
+          ${alone ? '' : `<button type="button" class="crm-rail-item crm-rail-add" data-new-view aria-current="${!!state.fresh}"><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>`}
+          ${hiddenViews.length && !alone ? `<button type="button" class="crm-rail-item crm-rail-hidden" data-hidden-views aria-expanded="${!!state.showHidden}"><i class="fas fa-chevron-right" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('hidden', 'Hidden'))}</span><span class="crm-rail-count">${hiddenViews.length}</span></button><div class="crm-ev-fold${state.showHidden ? ' is-open' : ''}"><div>${hiddenViews.map(viewItem).join('')}</div></div>` : ''}
           ${alone ? '' : `${listsRailHtml()}
           <div class="crm-rail-section"><span>${esc(L('insights', 'Insights'))}</span></div>
           ${panelItem('reports', 'fa-chart-bar', term('crm.funnel', 'Funnel'), feature('funnel'))}
@@ -644,6 +671,10 @@
         return;
       }
       const draft = state.draft; if (!draft) return;
+      if (state.fresh?.picking) {
+        titleSlot.innerHTML = titleHtml('fa-plus', L('new_view', 'New view')); showTopBarTitle(head, titleSlot, 'fa-plus', L('new_view', 'New view'));
+        search.hidden = true; actions.className = 'crm-head-actions'; actions.innerHTML = closeNewHtml(); return;
+      }
       const def = normalizedDefinition(draft.definition);
       const info = collectionInfo(draft.collection);
       // The layouts the view offers (GP-715), in its order; a view drawn in one layout has no switch.
@@ -659,7 +690,7 @@
         actions.className = 'crm-head-actions';
         const button = (action, icon, label) => `<button type="button" class="crm-btn icon" data-agent-page="${action}" aria-label="${esc(label)}" title="${esc(label)}"><i class="${icon}" aria-hidden="true"></i></button>`;
         const html = `${button('new', 'fas fa-pen-to-square', L('ag_new', 'New conversation'))}${button('conversations', 'fas fa-clock-rotate-left', L('ag_conversations', 'Conversations'))}
-          <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>`;
+          ${editButtonHtml(true)}`;
         if (!actions.querySelector('[data-agent-page]')) actions.innerHTML = html;
         return;
       }
@@ -672,16 +703,15 @@
       // The size slider and a kind's own buttons keep their node: a slider being dragged is not drawn again under the finger.
       const tools = actions.querySelector('[data-kind-tools]');
       actions.innerHTML = `
-          ${viewButtonHtml()}
           ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
           ${sizes(def) || ownLayout(def.layout) ? '<span class="crm-kind-tools" data-kind-tools></span>' : ''}
           <span class="crm-head-listactions" data-crm-actions></span>
           <span class="crm-head-slot" data-crm-head-slot></span>
-          <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
-          ${settingsButton()}`;
+          ${editButtonHtml()}
+          ${state.fresh ? closeNewHtml() : settingsButton()}`;
       const place = actions.querySelector('[data-kind-tools]');
       if (place && tools?.dataset.of === `${draft.id}:${def.layout}`) place.replaceWith(tools);
-      else if (place) { place.dataset.of = `${draft.id}:${def.layout}`; if (sizes(def)) sizeSlider(place, def); }
+      else if (place) { place.dataset.of = `${draft.id}:${def.layout}`; if (sizes(def)) place.append(sizeControl(def)); }
       if (selectable()) listActions()?.header(actions.querySelector('[data-crm-actions]'));
       mountHeadSlot(actions.querySelector('[data-crm-head-slot]'), draft);
     }
@@ -742,18 +772,18 @@
     // ---- One-tap filters and tile size (crm/kinds.js) ------------------------------
     const sizes = (def) => !!window.FirstMateViewKinds && !!kinds() && (def.layout === 'tiles' || ownLayout(def.layout)?.sizes === true);
     /** Bigger or smaller tiles follow the slider; nothing is asked for again, and nothing needs saving. */
-    function sizeSlider(place, def){
+    function sizeControl(def){
       const id = state.draft?.id, live = (size) => {
         kinds().setTileSize(id, size);
         host.querySelector('.crm-content > .crm-tiles')?.style.setProperty('--tile-w', `${kinds().tileWidth(size)}px`);
         own?.handle?.update(); watchMore();
       };
-      place.append(window.FirstMateViewKinds.sizeControl(kinds().tileSize(id, def), { live }).node);
+      return window.FirstMateViewKinds.sizeControl(kinds().tileSize(id, def), { live }).node;
     }
     /** The chips over a view: its one-tap filters with how many each holds, then the fields to pick from. Only what changed is written. */
     function renderTaps(){
       const row = host.querySelector('.crm-taps'); if (!row) return;
-      const def = state.panel === 'view' && state.draft ? normalizedDefinition(state.draft.definition) : null, kind = def && collectionInfo(state.draft.collection);
+      const def = state.panel === 'view' && state.draft && !state.fresh?.picking ? normalizedDefinition(state.draft.definition) : null, kind = def && collectionInfo(state.draft.collection);
       const current = def && state.resultCollection === state.draft.collection ? state.result : null;
       const html = !def || kind.rowless || !kinds() ? '' : kinds().tapsHtml({ definition: def, segment: segmentNow(), counts: current?.segments, fields: current?.fields, kind, picks: state.picks, L, term });
       if (row.hidden !== !html) row.hidden = !html;
@@ -792,32 +822,22 @@
       return `<b>${esc(label)}</b> ${esc(op)} <b>${esc(values.join(', '))}</b>`;
     }
     function displayValue(field, value){
+      if (value === '' || value == null) return '…';
       if (value === '$me') return L('me', 'me');
       if (value === '$my_branches') return L('my_branches', 'my branches');
       if (value === '$my_departments') return L('my_departments', 'my departments');
       const rel = RELATIVE.find(([v]) => v === value); if (rel) return rel[1];
       if (field?.type === 'bool') return String(value) === 'true' ? L('yes', 'Yes') : L('no', 'No');
       const opt = arr(field?.options).find((o) => o.value === String(value)); if (opt) return opt.label;
-      if (field?.type === 'money') return money(Number(value) * 100) || String(value);
+      if (field?.type === 'money') return money(Number(value)) || '$0';
       return String(value);
     }
-    /**
-     * View: one header button for how the view looks (Filters, Display and, on an overview, its widgets). It carries
-     * the number of filters on; narrow, it is an icon with that number.
-     */
-    function viewButtonHtml(){
-      const rules = arr(normalizedDefinition(state.draft?.definition).filter.rules);
-      const label = L('ov_view', 'View');
-      return `<button type="button" class="crm-btn crm-filters-btn crm-view-btn${rules.length ? ' is-on' : ''}" data-view-pop aria-haspopup="menu" aria-expanded="${state.pop?.filters || state.pop?.viewPop ? 'true' : 'false'}" aria-label="${esc(rules.length ? (rules.length === 1 ? L('ov_view_filter_one', 'View, 1 filter on') : L('ov_view_filters_n', 'View, {n} filters on', { n: rules.length })) : label)}" title="${esc(label)}"><i class="fas fa-sliders" aria-hidden="true"></i><span>${esc(label)}</span>${rules.length ? `<b class="crm-filter-count">${rules.length}</b>` : ''}</button>`;
+    const closeNewHtml = () => `<button type="button" class="crm-btn icon ghost" data-leave-new aria-label="${esc(L('close', 'Close'))}" title="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`;
+    /** Edit view: the one button for everything this view is (apps/crm/edit-view.js). */
+    function editButtonHtml(small = false){
+      const label = L('edit_view', 'Edit view'), on = !!editPanel();
+      return `<button type="button" class="crm-btn crm-edit-btn${small ? ' icon' : ''}" data-edit-view aria-pressed="${on}" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-sliders" aria-hidden="true"></i>${small ? '' : `<span>${esc(label)}</span>`}</button>`;
     }
-    function renderFilters(){
-      const button = host.querySelector('.crm-head [data-view-pop]');
-      if (!button || state.panel !== 'view' || !state.draft) return;
-      button.outerHTML = viewButtonHtml();
-    }
-    /** The filters panel from the View button (F, the command menu, a new view). */
-    function openFilters(options){ const button = host.querySelector('.crm-head [data-view-pop]'); if (button) openFiltersPanel(button, options); }
-    /** The View menu: Filters, Display and (on an overview) Widgets › Edit layout and Add widget. */
     /** The view pinned from the menu while it was on screen: it stays on screen (onSubviews). */
     let keepOnScreen = '';
     /** Puts a view on the left column or takes it off (left-column-pins.js); the menu shows the change at once. */
@@ -834,40 +854,98 @@
       Promise.resolve(done).then(() => { if (host.isConnected) renderRail(); }, () => { if (host.isConnected) { renderRail(); toast(L('pin_failed', 'That could not be saved. Try again.'), false); } });
     }
 
-    function openViewPop(anchor){
-      if (state.pop?.viewPop || state.pop?.filters) { closePop(); renderFilters(); return; }
-      const def = normalizedDefinition(state.draft.definition), n = arr(def.filter.rules).length;
-      const widgets = def.layout === 'overview' && typeof overview?.handle?.edit === 'function';
-      const item = (action, icon, label, hint = '') => `<button type="button" class="crm-pop-item" role="menuitem" data-vp="${action}"><i class="fas ${icon}" aria-hidden="true"></i><span class="crm-vp-label">${esc(label)}</span>${hint ? `<span class="crm-pop-hint">${esc(hint)}</span>` : ''}</button>`;
-      const el = openPop(anchor, `<h5>${esc(L('ov_filters', 'Filters'))}</h5>
-        ${item('filters', 'fa-filter', n ? (n === 1 ? L('ov_filter_on_one', '1 filter on') : L('ov_filters_on_n', '{n} filters on', { n })) : L('ov_add_filters', 'Filter the rows'), 'F')}
-        <h5>${esc(L('display', 'Display'))}</h5>
-        ${item('display', 'fa-table-columns', def.layout === 'tiles' ? L('ov_display_tiles', 'Group, sort and tiles') : L('ov_display_options', 'Group, sort and columns'))}
-        ${widgets ? `<h5>${esc(L('ov_widgets', 'Widgets'))}</h5>${item('edit', 'fa-pen-ruler', L('dash_edit_layout', 'Edit layout'))}${item('add', 'fa-plus', L('dash_add_widget', 'Add widget'))}` : ''}
-        <h5>${esc(L('vp_this_view', 'This view'))}</h5>
-        ${item('details', 'fa-pen', L('vd_menu', 'Name, icon and description'))}
-        ${item('start_over', 'fa-wand-magic-sparkles', L('so_menu', 'Start over from a suggestion'))}`, { width: 260, alignRight: true, role: 'menu' });
-      state.pop.viewPop = true;
-      anchor.setAttribute('aria-expanded', 'true');
-      el.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-vp]'); if (!b) return;
-        const action = b.dataset.vp; closePop();
-        const button = host.querySelector('.crm-head [data-view-pop]') || anchor;
-        if (action === 'filters') return openFiltersPanel(button);
-        if (action === 'display') return openDisplay(button);
-        if (action === 'edit') return overview?.handle?.edit(true);
-        if (action === 'add') return overview?.handle?.openLibrary();
-        if (action === 'details') return openViewDetails(button);
-        if (action === 'start_over') return openStartOver(button);
-      });
+    // ---- Edit view (apps/crm/edit-view.js) ------------------------------------------------------------------------
+    const stage = () => host.querySelector('.crm-stage');
+    const editPanel = () => { const el = stage(); return el ? window.FirstMateCrmEditView?.of(el) || null : null; };
+    let shareRoles = null;
+    /** What the panel edits: the open draft, and the one way each thing about it changes. */
+    function editing(){
+      const definition = () => normalizedDefinition(state.draft.definition), kind = () => collectionInfo(state.draft.collection);
+      const layouts = () => window.FirstMateCrmLayouts;
+      return {
+        L, term, definition, kind, fields, field: fieldByKey,
+        kinds: () => arr(state.meta?.collections),
+        setKind: (id) => switchCollection(id),
+        groupOf: (field) => field.group === 'fields' ? L('project_fields', 'Fields') : field.group === 'funnel' ? term('crm.funnel', 'Funnel') : L('general', 'General'),
+        operators: (field) => opsFor(field?.type || 'text'), dates: () => RELATIVE, me: () => ME_VALUES.map(([value, label]) => ({ value, label })), today: () => isoDay(new Date()),
+        newRule: defaultRule, say: displayValue,
+        summary: (rule) => ruleSummary(rule),
+        change: changeDraft,
+        undo: undoDraft, canUndo: () => past.of === text(state.draft?.id) && past.steps.length > 0,
+        view: () => ({ name: state.draft.name, icon: text(state.draft.definition?.icon) || kind().icon || 'fa-list' }),
+        rename: ({ name, icon }) => { if (name !== undefined && state.fresh) state.fresh.named = true; changeDraft((def, draft) => { if (name !== undefined) draft.name = name; if (icon) def.icon = icon; }, { query: false, typing: name === undefined ? '' : 'name' }); },
+        saved: () => state.saved?.id ? state.saved : null, dirty,
+        quick: () => kinds()?.quickFields(definition(), kind(), fields()) || [],
+        layouts: () => collectionLayouts(state.draft.collection), offered: () => offeredLayouts(definition(), state.draft.collection), look: LAYOUT_LOOK,
+        setLayout: switchLayout,
+        dropLayout(id){
+          const left = offeredLayouts(definition(), state.draft.collection).filter((layout) => layout !== id); if (!left.length) return;
+          changeDraft((def) => { def.layouts = left; if (def.layout === id) { def.layout = left[0]; if (left[0] === 'board' && !def.group_by) def.group_by = defaultGroup(state.draft.collection); } }, { query: definition().layout === id });
+        },
+        columns: () => visibleColumns(definition()),
+        tiles(){
+          if (!layouts()?.tileSettings) return null;
+          const now = layouts().tileSettings(definition(), state.draft.collection, kind()), contact = state.draft.collection === 'contacts';
+          const names = { cover: L('tile_image_cover', 'Cover photo'), photo: L('ev_photo', 'Photo'), icon: L('tile_image_icon', 'Icon'), initials: contact ? L('ev_photo', 'Photo') : L('tile_image_initials', 'Initials') };
+          return { ...now, images: (layouts().TILE_IMAGES[state.draft.collection] || arr(kind().card?.images)).map((id) => [id, names[id] || id]) };
+        },
+        setTiles: (next) => changeDraft((def) => { def.tiles = { ...layouts().tileSettings(normalizedDefinition(def), state.draft.collection, kind()), ...next }; }, { query: false }),
+        // On a phone the header has no room for the size of the tiles: it is here.
+        sized: () => phone() && sizes(definition()), sizeControl: () => sizeControl(definition()),
+        get widgets(){ const edit = overview?.handle; return definition().layout === 'overview' && typeof edit?.edit === 'function' ? { edit: () => edit.edit(true), add: () => edit.openLibrary() } : null; },
+        assistant: () => state.meta?.assistant !== false && !isAssistant(),
+        // Off is saved as off when the view had the setting, so a default view's own is not put back.
+        setAssistant: (on) => changeDraft((def) => { if (on) def.assistant_open = true; else if (typeof state.saved?.definition?.assistant_open === 'boolean') def.assistant_open = false; else delete def.assistant_open; }, { query: false }),
+        who: () => ({ visibility: state.draft.visibility || 'private', role_ids: arr(state.draft.role_ids) }),
+        roles: () => arr(shareRoles),
+        async loadRoles(){
+          if (shareRoles) return;
+          try { const answer = await (window.PlatformAPI.workforce?.accessRoles || window.PlatformAPI.accessRoles)?.(orgId); shareRoles = arr(answer?.roles || answer?.access_roles || answer?.items).map((role) => ({ id: text(role.id), label: text(role.label || role.name || role.id) })).filter((role) => role.id); }
+          catch { /* only Only me and Everyone are offered */ }
+        },
+        // Shared with someone, a view is in their menu without them looking for it.
+        setWho: ({ visibility, role_ids }) => changeDraft((def, draft) => { draft.visibility = visibility; draft.role_ids = role_ids; draft.default_role_ids = visibility === 'private' ? [] : visibility === 'roles' ? role_ids : arr(shareRoles).map((role) => role.id); }, { query: false }),
+        can: () => { const own = !!state.saved?.id && state.saved.editable === true; return { save: own || !state.saved?.id, share: state.meta?.can_share_views === true && (own || !state.saved?.id), remove: own, pin: typeof pins()?.setPinned === 'function' }; },
+        save: () => state.saved?.id ? saveView() : saveNew(),
+        saveAs: (anchor, name) => saveAsNew(anchor, name),
+        discard: discardDraft,
+        pinned: () => !!pins()?.isPinned?.(`${APP_ID}:${text(state.saved?.id).toLowerCase()}`),
+        pin: () => { toggleLeftPin(state.saved.id); editPanel()?.refresh(); },
+        listed: () => viewById(state.saved?.id)?.hidden !== true,
+        async hide(){
+          const view = viewById(state.saved.id), hidden = view?.hidden !== true;
+          try { await api().setViewPreference(orgId, view.id, { pinned: !hidden, hidden }); await reloadViews(); toast(hidden ? L('hidden', 'Hidden') : L('ev_shown', 'Shown')); editPanel()?.refresh(); }
+          catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
+        },
+        async remove(){
+          const view = state.saved;
+          if (!(await confirmDialog(L('delete_confirm', 'Delete "{name}" for everyone who sees it?', { name: view.name }), { danger: true, okLabel: L('delete', 'Delete') }))) return;
+          try { await api().deleteView(orgId, view.id, view.revision); await reloadViews(); const next = defaultView(); if (next) openView(next.id); }
+          catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
+        },
+        opened(){ host.classList.add('crm-editing'); makeRoom(); renderSavebar(); syncEditButton(); },
+        closed(){ host.classList.remove('crm-editing'); makeRoom(); renderSavebar(); syncEditButton(); }
+      };
     }
-    /** The Filters panel: every condition of the view, in the one condition contract (the filter editor). */
-    function openFiltersPanel(anchor, options = {}){
-      if (state.pop?.filters) { closePop(); renderFilters(); return; }
-      openFilterEditor(anchor, -1, options);
-      if (state.pop) state.pop.filters = true;
-      anchor.setAttribute('aria-expanded', 'true');
+    /** Beside the view while the view keeps a width worth having; otherwise the panel lies over it. */
+    let roomObserver = null;
+    function makeRoom(){
+      const el = stage(); if (!el) return;
+      const editing = host.classList.contains('crm-editing');
+      host.classList.toggle('crm-beside', editing && el.clientWidth >= 860);
+      if (editing && !roomObserver && typeof ResizeObserver === 'function') { roomObserver = new ResizeObserver(() => makeRoom()); roomObserver.observe(el); }
+      else if (!editing) { roomObserver?.disconnect(); roomObserver = null; }
     }
+    function syncEditButton(){ host.querySelectorAll('[data-edit-view]').forEach((b) => b.setAttribute('aria-pressed', String(!!editPanel()))); }
+    /** Opens the panel beside the view, at a section when one is asked for; the button closes it again. */
+    async function openEdit(section = '', { toggle = false } = {}){
+      if (state.panel !== 'view' || !state.draft || !stage()) return;
+      if (toggle && editPanel()) { editPanel().close(); return; }
+      closePop(); closeDrawer(false);
+      await Promise.all([window.FirstMateCrmEditView ? null : loadScript('apps/crm/edit-view.js'), window.FirstMateSidePanel ? null : loadScript('side-panel/side-panel.js'), window.FirstMateSettingsKit?.menu ? null : loadScript('settings-kit/kit.js')]);
+      if (host.isConnected && state.draft) window.FirstMateCrmEditView.open(stage(), editing(), { section });
+    }
+    function discardDraft(){ state.draft = draftOf(state.saved, normalizedDefinition(state.draft.definition).layout); state.search = ''; forget(); renderShell(); query(); }
 
     /**
      * Save, floating small at the bottom right (GP-722), only while the view has a real edit (dirty(): not a layout
@@ -877,15 +955,15 @@
     function renderSavebar(){
       const bar = host.querySelector('.crm-savebar'); if (!bar) return;
       const view = state.saved;
-      const show = state.panel === 'view' && !!(dirty() || (!state.draft?.id && arr(normalizedDefinition(state.draft?.definition).filter.rules).length));
+      const show = state.panel === 'view' && !editPanel() && !state.fresh?.picking && !!(dirty() || state.fresh || (!state.draft?.id && arr(normalizedDefinition(state.draft?.definition).filter.rules).length));
       if (bar.hidden === show) bar.hidden = !show;
       if (!show) { if (state.pop?.savePop) closePop(); return; }
-      const canSaveHere = !!(view?.id && view.editable);
+      const canSaveHere = !!(view?.id && view.editable) || !!state.fresh;
       const note = view?.id ? L('changed_view', 'You changed this view. The change is only yours until you save it.') : L('unsaved_view', 'This view is not saved yet.');
       const primary = canSaveHere
-        ? `<button type="button" class="crm-btn small primary" data-save>${esc(view.visibility === 'private' ? L('save', 'Save') : L('save_for_everyone', 'Save for everyone'))}</button>`
+        ? `<button type="button" class="crm-btn small primary" data-save>${esc((view || state.draft).visibility !== 'everyone' && (view || state.draft).visibility !== 'roles' ? L('save', 'Save') : L('save_for_everyone', 'Save for everyone'))}</button>`
         : `<button type="button" class="crm-btn small primary" data-save-as>${esc(L('save_as_new', 'Save as new view'))}</button>`;
-      const menu = canSaveHere || view?.id ? `<button type="button" class="crm-btn small primary icon" data-save-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('more', 'More'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '';
+      const menu = view?.id ? `<button type="button" class="crm-btn small primary icon" data-save-menu aria-haspopup="menu" aria-expanded="false" aria-label="${esc(L('more', 'More'))}"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>` : '';
       const html = `<span class="crm-savebar-note" role="status" title="${esc(note)}"><i class="fas fa-pen" aria-hidden="true"></i><span>${esc(note)}</span></span>${primary}${menu}`;
       if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; }
     }
@@ -900,7 +978,7 @@
         const b = e.target.closest('[data-sm]'); if (!b) return;
         closePop(); anchor.setAttribute('aria-expanded', 'false');
         if (b.dataset.sm === 'as') return saveAsNew(host.querySelector('.crm-savebar [data-save-menu]') || anchor);
-        state.draft = draftOf(state.saved, normalizedDefinition(state.draft.definition).layout); state.search = ''; renderShell(); query();
+        discardDraft();
       });
     }
 
@@ -916,14 +994,16 @@
       if (state.panel !== 'view') return;
       renderHeader();
       const content = host.querySelector('.crm-content'); if (!content) return;
+      host.classList.toggle('crm-starting', !!state.fresh?.picking);
       content.classList.remove('crm-fill');
       content.querySelector('.crm-loading')?.remove();
       // Tiles and boards sit on the page's grey in the full view (GP-700); their widgets keep a background.
-      const isAgent = isAssistant();
+      const isAgent = isAssistant() && !state.fresh?.picking;
       if (!isAgent) destroyAgentPage();
       host.classList.toggle('crm-agent-on', isAgent);
       host.classList.toggle('crm-no-pick', !selectable());
       if (isAgent) { destroyOverview(); destroyMap(); content.classList.remove('crm-bare'); renderBulkbar(); renderAgentPage(content); return; }
+      if (state.fresh?.picking) { destroyOverview(); destroyMap(); destroyOwn(); content.classList.add('crm-bare'); renderBulkbar(); renderStarters(content); return; }
       const bare = !state.error && (['tiles', 'board', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout) || !!ownLayout(normalizedDefinition(state.draft.definition).layout));
       if (content.classList.contains('crm-bare') !== bare) content.classList.toggle('crm-bare', bare);
       // The full-screen pipeline (GP-717) is the overview with its one pipeline widget as the whole view.
@@ -941,8 +1021,8 @@
       const result = state.result; if (!result) { content.innerHTML = '<div class="crm-loading"></div>'; return; }
       const def = normalizedDefinition(state.draft.definition);
       if (!result.rows.length && !arr(result.groups).some((g) => g.count)) {
-        const filtered = arr(def.filter.rules).length || state.search;
-        content.innerHTML = `<div class="crm-empty"><h3>${esc(filtered ? L('nothing_matches', 'Nothing matches') : L('nothing_here', 'Nothing here yet'))}</h3><p>${esc(filtered ? L('nothing_matches_hint', 'Try removing a filter or clearing the search.') : L('nothing_here_hint', 'New records show up here as they arrive.'))}</p></div>`;
+        const narrowed = !!state.search || !!segmentNow() || Object.keys(state.picks).length > 0;
+        content.innerHTML = `<div class="crm-empty"><i class="fas ${esc(collectionInfo(state.draft.collection).icon || 'fa-list')}" aria-hidden="true"></i><h3>${esc(narrowed || arr(def.filter.rules).length ? L('nothing_matches', 'Nothing matches') : L('nothing_here', 'Nothing here yet'))}</h3>${narrowed ? `<button type="button" class="crm-btn" data-show-all>${esc(L('show_all', 'Show all'))}</button>` : ''}</div>`;
         renderBulkbar(); return;
       }
       // What is already shown is patched (GP-528, GP-772): cards and rows keep their nodes, lists and columns their scroll, a moved card flies.
@@ -983,7 +1063,7 @@
       const value = row[field.key];
       if (value == null || value === '' || (Array.isArray(value) && !value.length)) return '<span class="crm-dim">—</span>';
       switch (field.type) {
-        case 'money': return esc(money(value));
+        case 'money': return esc(money(value, row.currency) || '0');
         case 'number': return esc(Number(value).toLocaleString());
         case 'bool': return value === true ? '<i class="fas fa-check" aria-label="Yes"></i>' : '<span class="crm-dim">—</span>';
         case 'date': {
@@ -1134,8 +1214,13 @@
       const collection = state.draft?.collection;
       const movable = collectionInfo(collection).movable;
       if (movable === 'always') return true;
+      const key = normalizedDefinition(state.draft.definition).group_by;
+      if (movable === 'own') { // its browser file says which columns, and arrives with the first board
+        if (!window.FirstMateViewKinds?.has(collection)) { kindClient(collectionInfo(collection)).then(() => { if (state.draft?.collection === collection && boardMovable()) renderView(); }, () => {}); return false; }
+        return window.FirstMateViewKinds.movable(collection, key);
+      }
       if (movable !== 'writable_field') return false;
-      const field = fieldByKey(normalizedDefinition(state.draft.definition).group_by);
+      const field = fieldByKey(key);
       return field?.type === 'select' && field.writable === true;
     }
     function cardHtml(r, collection){
@@ -1208,7 +1293,8 @@
       const [templateId, stageId] = text(groupValue).split(':');
       let refusal = '', commitEnd = null;
       const contactField = state.draft.collection === 'contacts' && boardMovable();
-      if (contactField) { /* the contact's own field, written below */ }
+      const ownMove = collectionInfo(state.draft.collection).movable === 'own' && boardMovable();
+      if (contactField || ownMove) { /* the contact's own field, or the kind's own writer, below */ }
       else if (end) {
         // A lead that leaves a stage it can be cancelled from is a cancellation, whichever of the two it is dropped on.
         const cancelled = arr(state.result?.groups).find((g) => g.end === 'cancelled');
@@ -1240,6 +1326,7 @@
         commit: async () => {
           if (commitEnd) await commitEnd();
           else if (contactField) await writeContactField(row, key, groupValue);
+          else if (ownMove) await window.FirstMateViewKinds.move(state.draft.collection, { orgId, row, key, value: groupValue, from });
           else if (key === 'stage_id') {
             // A lost lead's scope was stopped: it starts again, at the stage it was dropped on.
             if (from.startsWith('end:') || !row.plan_id || row.scope_template_id !== templateId) {
@@ -1703,7 +1790,7 @@
       if (state.worklist) { worklistKey(event); return; }
       if (state.panel === 'view' && isAssistant() && ['/', 'f', 'j', 'k'].includes(event.key) && !(event.ctrlKey || event.metaKey)) { if (event.key === '/') { event.preventDefault(); agentPage?.surface?.focusInput?.(); } return; }
       if (event.key === '/') { event.preventDefault(); host.querySelector('[data-search]')?.focus(); }
-      else if (event.key === 'f') { event.preventDefault(); openFilters(); }
+      else if (event.key === 'f') { event.preventDefault(); openEdit('only'); }
       else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); stepRow(event.key === 'j' ? 1 : -1); }
       else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openCommand(); }
     }
@@ -1742,6 +1829,32 @@
       next.scrollIntoView({ block:'nearest' });
     }
 
+    /** Draws the view in another layout. */
+    function switchLayout(layout){
+      // The same view drawn another way shows what is here at once; when the layout wants other rows or fields of it,
+      // they are read quietly after (after the morph, which anything drawn would end).
+      // A grouping or order the switch picks by itself is the draft's `look` (GP-722): not a change to save, and taken
+      // back (to the saved view's) when a layout that does not need it is shown again.
+      const apply = (def, draft = null) => {
+        const look = { ...obj(draft?.look) }, saved = normalizedDefinition(state.saved?.definition);
+        drawAs(def, layout);
+        if (layout === 'board' || layout === 'pipeline') { if (!def.group_by) def.group_by = look.group_by = defaultGroup(state.draft.collection); }
+        else if (look.group_by != null) { if (def.group_by === look.group_by) def.group_by = saved.group_by; delete look.group_by; }
+        if (layout === 'calendar') def.sort = look.sort = [{ key:'start_at', dir:'asc' }];
+        else if (look.sort != null) { if (same(arr(def.sort), look.sort)) def.sort = saved.sort; delete look.sort; }
+        if (draft) { if (Object.keys(look).length) draft.look = look; else delete draft.look; }
+      };
+      const next = clone(state.draft.definition); apply(next, clone(state.draft));
+      const same = state.result && !state.error && state.resultKey === requestKey(viewRequest(state.draft, next));
+      // Overview ↔ Board on the same rows morphs (GP-698).
+      const m = same ? beginMorph(normalizedDefinition(state.draft.definition).layout, layout) : null;
+      if (m) m.rendering = true;
+      changeDraft(apply, { query: !same });
+      const readRest = () => { if (needsRows()) query({ quiet: true }); };
+      if (m) { m.rendering = false; m.after = readRest; void playMorph(m); }
+      else if (same) readRest();
+    }
+
     async function onClick(event){
       // The views menu closes on a click anywhere else (onOutside closes it for clicks outside the CRM).
       if (host.classList.contains('rail-open') && !event.target.closest('.crm-rail, [data-rail-toggle]')) setRailOpen(false);
@@ -1754,51 +1867,28 @@
       if (d.pinView) { event.preventDefault(); event.stopPropagation(); return toggleLeftPin(d.pinView); }
       if (d.openView) return aloneView() ? openFromAlone(d.openView) : openView(d.openView);
       if (d.openPanel) return openPanel(d.openPanel);
-      if (d.newView !== undefined) return openNewView(t);
-      if (d.layout) {
-        // The same view drawn another way shows what is here at once; when the layout wants other rows or fields of it,
-        // they are read quietly after (after the morph, which anything drawn would end).
-        // A grouping or order the switch picks by itself is the draft's `look` (GP-722): not a change to save, and taken
-        // back (to the saved view's) when a layout that does not need it is shown again.
-        const apply = (def, draft = null) => {
-          const look = { ...obj(draft?.look) }, saved = normalizedDefinition(state.saved?.definition);
-          drawAs(def, d.layout);
-          if (d.layout === 'board' || d.layout === 'pipeline') { if (!def.group_by) def.group_by = look.group_by = defaultGroup(state.draft.collection); }
-          else if (look.group_by != null) { if (def.group_by === look.group_by) def.group_by = saved.group_by; delete look.group_by; }
-          if (d.layout === 'calendar') def.sort = look.sort = [{ key:'start_at', dir:'asc' }];
-          else if (look.sort != null) { if (same(arr(def.sort), look.sort)) def.sort = saved.sort; delete look.sort; }
-          if (draft) { if (Object.keys(look).length) draft.look = look; else delete draft.look; }
-        };
-        const next = clone(state.draft.definition); apply(next, clone(state.draft));
-        const same = state.result && !state.error && state.resultKey === requestKey(viewRequest(state.draft, next));
-        // Overview ↔ Board on the same rows morphs (GP-698).
-        const m = same ? beginMorph(normalizedDefinition(state.draft.definition).layout, d.layout) : null;
-        if (m) m.rendering = true;
-        changeDraft(apply, { query: !same });
-        const readRest = () => { if (needsRows()) query({ quiet: true }); };
-        if (m) { m.rendering = false; m.after = readRest; void playMorph(m); }
-        else if (same) readRest();
-        return;
-      }
-      if (d.display !== undefined) return openDisplay(t);
-      if (d.viewPop !== undefined) return openViewPop(t);
+      if (d.hiddenViews !== undefined) { state.showHidden = !state.showHidden; t.setAttribute('aria-expanded', String(state.showHidden)); t.nextElementSibling?.classList.toggle('is-open', state.showHidden); return; }
+      if (d.newView !== undefined) return void openNewView();
+      if (d.nvIdea) { const idea = arr(renderStarters.ideas).find((x) => x.id === d.nvIdea); if (idea) startFrom({ collection: idea.collection, name: idea.name, definition: idea.definition }); return; }
+      if (d.nvKind) return startFrom({ collection: d.nvKind });
+      if (d.leaveNew !== undefined) return leaveFresh();
+      if (d.layout) return switchLayout(d.layout);
+      if (d.editView !== undefined) return openEdit('', { toggle: true });
       if (d.agentPage !== undefined) return agentPageAction(d.agentPage);
-      if (d.viewMenu !== undefined) return openViewMenu(t);
       if (d.worklist !== undefined) return openWorklist();
       if (d.openList) { setRailOpen(false); return openRunner({ listKey: d.openList }); }
-      if (d.addFilter !== undefined) return openFiltersPanel(t);
       if (d.removeFilter !== undefined) { event.stopPropagation(); return changeDraft((def) => { def.filter = { ...def.filter, rules: arr(def.filter?.rules).filter((_, i) => i !== Number(d.removeFilter)) }; }); }
-      if (d.editFilter !== undefined) return openFilterEditor(t, Number(d.editFilter));
       if (d.filterMatch !== undefined) return changeDraft((def) => { def.filter = { ...def.filter, match: def.filter?.match === 'any' ? 'all' : 'any' }; });
       if (d.sortBy) return changeDraft((def) => { const cur = def.sort[0]; def.sort = [{ key: d.sortBy, dir: cur?.key === d.sortBy && cur.dir === 'asc' ? 'desc' : 'asc' }]; });
       if (d.loadMore !== undefined) { state.moreFailed.delete(d.loadMore); return loadMore(d.loadMore); }
       if (d.foldGroup !== undefined) return pressGroup(d.foldGroup);
       if (d.foldAll !== undefined) return foldAll(d.foldAll === 'fold');
       if (d.requery !== undefined) return query();
+      if (d.showAll !== undefined) { state.search = ''; state.segment = ''; state.picks = {}; renderHeader(); renderTaps(); return query(); }
       if (d.saveMenu !== undefined) return openSaveMenu(t);
-      if (d.discard !== undefined) { state.draft = draftOf(state.saved, normalizedDefinition(state.draft.definition).layout); state.search = ''; renderShell(); return query(); }
+      if (d.discard !== undefined) return discardDraft();
       if (d.saveAs !== undefined) return saveAsNew(t);
-      if (d.save !== undefined) return saveView();
+      if (d.save !== undefined) return state.saved?.id ? saveView() : saveNew();
       if (d.closeDrawer !== undefined) return closeDrawer();
       if (d.drawerAction) return drawerAction(d.drawerAction, t);
       if (d.drawerTab) return showDrawerTab(d.drawerTab);
@@ -1835,7 +1925,7 @@
       else setTimeout(() => el.querySelector('[autofocus], input, select, button')?.focus(), 0);
       return el;
     }
-    function closePop(){ const filters = state.pop?.filters, viewPop = state.pop?.viewPop, savePop = state.pop?.savePop; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (filters || viewPop) host.querySelector('.crm-head [data-view-pop]')?.setAttribute('aria-expanded', 'false'); if (savePop) host.querySelector('.crm-savebar [data-save-menu]')?.setAttribute('aria-expanded', 'false'); }
+    function closePop(){ const savePop = state.pop?.savePop; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (savePop) host.querySelector('.crm-savebar [data-save-menu]')?.setAttribute('aria-expanded', 'false'); }
 
     function fieldOptionsHtml(selected, predicate = () => true){
       const groups = new Map();
@@ -1843,22 +1933,6 @@
       return [...groups].map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((f) => `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(term(f.term, f.label))}</option>`).join('')}</optgroup>`).join('');
     }
 
-    function openFieldPicker(anchor){
-      const list = fields();
-      const el = openPop(anchor, `<input type="search" data-pop-filter placeholder="${esc(L('filter_by', 'Filter by…'))}" aria-label="${esc(L('filter_by', 'Filter by…'))}" autofocus>
-        <div class="crm-options" style="margin-top:6px">${list.map((f) => `<button type="button" class="crm-pop-item" data-pick-field="${esc(f.key)}">${esc(term(f.term, f.label))}<span class="crm-pop-hint">${esc(f.group === 'funnel' ? term('crm.funnel', 'Funnel') : f.group === 'fields' ? L('field', 'Field') : '')}</span></button>`).join('')}</div>`, { width: 280 });
-      el.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-pick-field]'); if (!b) return;
-        const field = fieldByKey(b.dataset.pickField);
-        const rule = defaultRule(field);
-        const def = normalizedDefinition(state.draft.definition);
-        const index = arr(def.filter.rules).length;
-        state.draft.definition.filter = { match: def.filter.match || 'all', rules: [...arr(def.filter.rules), rule] };
-        closePop(); renderFilters();
-        const chip = host.querySelector(`[data-edit-filter="${index}"]`) || anchor;
-        openFilterEditor(chip, index, { fresh: true });
-      });
-    }
     function defaultRule(field){
       const type = field?.type || 'text';
       const op = opsFor(type)[0][0];
@@ -1884,7 +1958,7 @@
           const opts = [...(type === 'user' ? ME_VALUES.map(([value, label]) => ({ value, label })) : []), ...arr(field.options)];
           return `<details class="crm-multi"><summary class="crm-btn small" style="width:100%;justify-content:space-between">${esc(chosen.size ? [...chosen].map((v) => displayValue(field, v)).join(', ') : L('choose', 'Choose…'))}<i class="fas fa-caret-down"></i></summary><div class="crm-options">${opts.map((o) => `<label class="crm-option"><input type="checkbox" data-fopt="${path}" value="${esc(o.value)}" ${chosen.has(o.value) ? 'checked' : ''}>${esc(o.label)}</label>`).join('')}</div></details>`;
         }
-        return `<input type="${['number', 'money'].includes(type) ? 'number' : 'text'}" data-fval="${path}" value="${esc(Array.isArray(rule.value) ? rule.value.join(', ') : rule.value)}" placeholder="${esc(L('value', 'Value'))}">`;
+        return `<input type="${['number', 'money'].includes(type) ? 'number' : 'text'}" data-fval="${path}" ${type === 'money' ? 'data-money' : ''} value="${esc(Array.isArray(rule.value) ? rule.value.join(', ') : type === 'money' && text(rule.value) !== '' ? Number(rule.value) / 100 : rule.value)}" placeholder="${esc(L('value', 'Value'))}">`;
       };
       const rowHtml = (rule, path) => {
         const field = fieldByKey(rule.field);
@@ -1911,7 +1985,7 @@
         const t = e.target;
         if (t.dataset.ffield !== undefined) { const { parent, idx } = at(t.dataset.ffield); parent.rules[idx] = defaultRule(fieldByKey(t.value)); render(); }
         else if (t.dataset.fop !== undefined) { const { node } = at(t.dataset.fop); node.operator = t.value; const type = fieldByKey(node.field)?.type; if (['in', 'not_in'].includes(t.value) && !Array.isArray(node.value)) node.value = node.value ? [node.value] : []; if (!['in', 'not_in'].includes(t.value) && Array.isArray(node.value) && !['user', 'multi'].includes(type)) node.value = node.value[0] ?? ''; render(); }
-        else if (t.dataset.fval !== undefined) { const { node } = at(t.dataset.fval); if (t.value === '__date') { node.value = isoDay(new Date()); render(); } else node.value = t.type === 'number' ? (t.value === '' ? '' : Number(t.value)) : t.value; }
+        else if (t.dataset.fval !== undefined) { const { node } = at(t.dataset.fval); if (t.value === '__date') { node.value = isoDay(new Date()); render(); } else node.value = t.type === 'number' ? (t.value === '' ? '' : Number(t.value) * (t.dataset.money !== undefined ? 100 : 1)) : t.value; }
         else if (t.dataset.fdate !== undefined) { const { node } = at(t.dataset.fdate); node.value = t.value; }
         else if (t.dataset.fopt !== undefined) { const { node } = at(t.dataset.fopt); const values = new Set(Array.isArray(node.value) ? node.value : node.value ? [node.value] : []); t.checked ? values.add(t.value) : values.delete(t.value); node.value = [...values]; const summary = t.closest('details')?.querySelector('summary'); if (summary) summary.firstChild.textContent = node.value.length ? node.value.map((v) => displayValue(fieldByKey(node.field), v)).join(', ') : L('choose', 'Choose…'); }
         else if (t.dataset.fmatch !== undefined) { const target = t.dataset.fmatch === '' ? working : at(t.dataset.fmatch).node; target.match = t.value; }
@@ -1922,137 +1996,21 @@
         else if (b.dataset.fadd !== undefined) { const target = b.dataset.fadd === '' ? working : at(b.dataset.fadd).node; target.rules = [...arr(target.rules), defaultRule(fields()[0])]; render(); }
         else if (b.dataset.faddgroup !== undefined) { working.rules = [...arr(working.rules), { match:'any', rules:[defaultRule(fields()[0])] }]; render(); }
         else if (b.dataset.fcancel !== undefined && options.onApply) closePop();
-        else if (b.dataset.fcancel !== undefined) { if (options.fresh) changeDraft((def) => { def.filter = { ...def.filter, rules: arr(def.filter.rules).slice(0, -1) }; }, { query:false }); closePop(); renderFilters(); }
+        else if (b.dataset.fcancel !== undefined) { closePop(); }
         else if (b.dataset.fapply !== undefined) { const clean = (g) => ({ match: g.match === 'any' ? 'any' : 'all', rules: arr(g.rules).map((r) => Array.isArray(r.rules) ? clean(r) : r).filter((r) => Array.isArray(r.rules) ? r.rules.length : r.field) }); const next = clean(working); closePop(); if (options.onApply) options.onApply(next); else changeDraft((def) => { def.filter = next; }); }
-      });
-    }
-
-    function openDisplay(anchor){
-      const def = normalizedDefinition(state.draft.definition);
-      const cols = visibleColumns(def);
-      const el = openPop(anchor, '', { width: 320, alignRight: true });
-      let switchNote = '';
-      const collections = arr(state.meta?.collections).filter((c) => !isAssistant(c.id));
-      const render = () => {
-        const current = normalizedDefinition(state.draft.definition), columns = visibleColumns(current), sort = current.sort[0] || {};
-        // What it lists: changing it is an ordinary unsaved change (switchCollection).
-        const listsHtml = collections.length > 1 ? `<h5>${esc(L('dc_lists', 'What it lists'))}</h5>
-          <div class="crm-pop-row"><select data-dcollection aria-label="${esc(L('dc_lists', 'What it lists'))}">${collections.map((c) => `<option value="${esc(c.id)}" ${c.id === state.draft.collection ? 'selected' : ''}>${esc(term(c.term, c.label))}</option>`).join('')}</select></div>
-          ${switchNote ? `<p class="crm-dc-note" role="status">${esc(switchNote)}</p>` : ''}` : '';
-        // Whether the page's assistant opens with the view (GP-732).
-        const assistantHtml = `<h5>${esc(L('dc_assistant', 'Assistant'))}</h5>
-          <div class="crm-options"><div class="crm-option"><input type="checkbox" data-dassistant ${current.assistant_open === true ? 'checked' : ''} id="crm-assistant-open"><label for="crm-assistant-open" style="flex:1">${esc(L('dc_assistant_open', 'Open the assistant with this view'))}</label></div></div>`;
-        if (state.draft.collection === 'outreach') { el.innerHTML = `${listsHtml}${assistantHtml}`; return; }
-        el.innerHTML = `${listsHtml}
-          ${layoutsHtml(current)}
-          ${assistantHtml}
-          <h5>${esc(L('group_by', 'Group by'))}</h5>
-          <div class="crm-pop-row"><select data-dgroup aria-label="${esc(L('group_by', 'Group by'))}"><option value="">${esc(L('no_grouping', 'No grouping'))}</option>${fieldOptionsHtml(current.group_by, (f) => f.groupable !== false && ['select', 'bool', 'user', 'text'].includes(f.type))}</select></div>
-          <h5>${esc(L('sort_by', 'Sort by'))}</h5>
-          <div class="crm-pop-row"><select data-dsort aria-label="${esc(L('sort_by', 'Sort by'))}"><option value="">${esc(L('default', 'Default'))}</option>${fieldOptionsHtml(sort.key)}</select><select data-ddir aria-label="${esc(L('direction', 'Direction'))}" style="width:110px"><option value="asc" ${sort.dir !== 'desc' ? 'selected' : ''}>${esc(L('ascending', 'Ascending'))}</option><option value="desc" ${sort.dir === 'desc' ? 'selected' : ''}>${esc(L('descending', 'Descending'))}</option></select></div>
-          ${current.layout === 'tiles' && window.FirstMateCrmLayouts?.tileSettings ? tilesSettingsHtml(current) : `<h5>${esc(L('columns', 'Columns'))}</h5>
-          <div class="crm-options">${[...columns.map(fieldByKey), ...fields().filter((f) => !columns.includes(f.key))].filter(Boolean).map((f) => {
-            const on = columns.includes(f.key), i = columns.indexOf(f.key);
-            return `<div class="crm-option"><input type="checkbox" data-dcol="${esc(f.key)}" ${on ? 'checked' : ''} id="crm-col-${esc(f.key)}"><label for="crm-col-${esc(f.key)}" style="flex:1">${esc(term(f.term, f.label))}</label>${on ? `<button type="button" class="crm-btn icon ghost small" data-dup="${i}" aria-label="${esc(L('move_up', 'Move up'))}" ${i === 0 ? 'disabled' : ''}><i class="fas fa-chevron-up"></i></button>` : ''}</div>`;
-          }).join('')}</div>`}`;
-      };
-      // Layouts (GP-715): which layouts the view offers in its switch and in what order; the first is the one it opens on.
-      function layoutsHtml(current){
-        const all = collectionLayouts(state.draft.collection), look = LAYOUT_LOOK();
-        if (all.length < 2) return '';
-        const offered = offeredLayouts(current, state.draft.collection);
-        const ordered = [...offered, ...all.filter((id) => !offered.includes(id))];
-        return `<h5>${esc(L('dc_layouts', 'Layouts'))}</h5>
-          <p class="crm-dc-hint" style="margin:0 0 6px;color:var(--crm-muted,#667085);font-size:11.5px;line-height:1.4">${esc(L('dc_layouts_hint', 'The first is the one the view opens on. Leave one on and the view has no layout switch.'))}</p>
-          <div class="crm-options" data-dlayouts>${ordered.map((id) => {
-            const on = offered.includes(id), i = offered.indexOf(id);
-            return `<div class="crm-option"><input type="checkbox" data-dlayout="${id}" ${on ? 'checked' : ''} ${on && offered.length === 1 ? 'disabled' : ''} id="crm-dl-${id}"><label for="crm-dl-${id}" style="flex:1"><i class="fas ${look[id][0]}" aria-hidden="true" style="width:18px;color:var(--crm-muted,#667085)"></i> ${esc(look[id][1])}</label>${on ? `<button type="button" class="crm-btn icon ghost small" data-dlayout-up="${i}" aria-label="${esc(L('move_up', 'Move up'))}" ${i === 0 ? 'disabled' : ''}><i class="fas fa-chevron-up"></i></button>` : ''}</div>`;
-          }).join('')}</div>`;
-      }
-      const setLayouts = (list) => changeDraft((d) => {
-        d.layouts = list;
-        // Off is the layout it is drawn in: it is drawn in the first one left.
-        if (!list.includes(d.layout)) { d.layout = list[0]; if (list[0] === 'board' && !d.group_by) d.group_by = defaultGroup(state.draft.collection); }
-      }, { query: !list.includes(normalizedDefinition(state.draft.definition).layout) });
-      // Tiles (GP-700): the picture, up to four pills and one text value, saved as the view's `tiles` setting.
-      const tileNow = () => window.FirstMateCrmLayouts.tileSettings(normalizedDefinition(state.draft.definition), state.draft.collection, collectionInfo(state.draft.collection));
-      function tilesSettingsHtml(current){
-        const t = window.FirstMateCrmLayouts.tileSettings(current, state.draft.collection, collectionInfo(state.draft.collection));
-        const contact = state.draft.collection === 'contacts';
-        const imageLabel = { cover: L('tile_image_cover', 'Cover photo'), icon: L('tile_image_icon', 'Icon'), initials: contact ? L('tile_image_photo', 'Photo, else initials') : L('tile_image_initials', 'Initials') };
-        const images = window.FirstMateCrmLayouts.TILE_IMAGES[state.draft.collection] || ['icon'];
-        const pillFields = fields().filter((f) => ['select', 'multi'].includes(f.type));
-        const ordered = [...t.pills.map(fieldByKey).filter(Boolean), ...pillFields.filter((f) => !t.pills.includes(f.key))];
-        const full = t.pills.length >= 4;
-        return `<h5>${esc(L('tile_picture', 'Picture'))}</h5>
-          <div class="crm-pop-row"><select data-dtile-image aria-label="${esc(L('tile_picture', 'Picture'))}">${images.map((v) => `<option value="${v}" ${v === t.image ? 'selected' : ''}>${esc(imageLabel[v])}</option>`).join('')}</select></div>
-          <h5>${esc(L('tile_text', 'Text'))}</h5>
-          <div class="crm-pop-row"><select data-dtile-text aria-label="${esc(L('tile_text', 'Text'))}"><option value="">${esc(L('tile_text_none', 'None'))}</option>${fieldOptionsHtml(t.text)}</select></div>
-          <h5>${esc(L('tile_pills', 'Pills'))}</h5>
-          <div class="crm-options">${ordered.map((f) => { const on = t.pills.includes(f.key); return `<div class="crm-option"><input type="checkbox" data-dtile-pill="${esc(f.key)}" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''} id="crm-tp-${esc(f.key)}"><label for="crm-tp-${esc(f.key)}" style="flex:1">${esc(term(f.term, f.label))}</label></div>`; }).join('')}</div>`;
-      }
-      const setTiles = (patch) => changeDraft((d) => { d.tiles = { ...tileNow(), ...patch }; }, { query:false });
-      render();
-      el.addEventListener('change', async (e) => {
-        const t = e.target;
-        if (t.matches('[data-dcollection]')) { ensurePickerStyles(); t.disabled = true; switchNote = await switchCollection(t.value); await state.pending; if (el.isConnected) render(); return; }
-        if (t.matches('[data-dgroup]')) changeDraft((d) => { d.group_by = t.value; }); else if (t.matches('[data-dsort], [data-ddir]')) { const key = el.querySelector('[data-dsort]').value, dir = el.querySelector('[data-ddir]').value; changeDraft((d) => { d.sort = key ? [{ key, dir }] : []; }); }
-        else if (t.matches('[data-dcol]')) { const now = visibleColumns(normalizedDefinition(state.draft.definition)); changeDraft((d) => { d.columns = t.checked ? [...now, t.dataset.dcol] : now.filter((k) => k !== t.dataset.dcol); }, { query:false }); }
-        // Off is saved as off when the view had the setting, so a default view's own (the Dashboard's) is not put back.
-        else if (t.matches('[data-dassistant]')) changeDraft((d) => { if (t.checked) d.assistant_open = true; else if (typeof state.saved?.definition?.assistant_open === 'boolean') d.assistant_open = false; else delete d.assistant_open; }, { query:false });
-        else if (t.matches('[data-dtile-image]')) setTiles({ image: t.value });
-        else if (t.matches('[data-dtile-text]')) setTiles({ text: t.value });
-        else if (t.matches('[data-dlayout]')) { const now = offeredLayouts(normalizedDefinition(state.draft.definition), state.draft.collection); const next = t.checked ? [...now, t.dataset.dlayout] : now.filter((id) => id !== t.dataset.dlayout); if (next.length) setLayouts(next); }
-        else if (t.matches('[data-dtile-pill]')) { const now = tileNow().pills; setTiles({ pills: t.checked ? [...now, t.dataset.dtilePill].slice(0, 4) : now.filter((k) => k !== t.dataset.dtilePill) }); }
-        render();
-      });
-      el.addEventListener('click', (e) => {
-        const up = e.target.closest('[data-dlayout-up]'); if (!up) return;
-        const i = Number(up.dataset.dlayoutUp), now = offeredLayouts(normalizedDefinition(state.draft.definition), state.draft.collection);
-        if (i <= 0) return; [now[i - 1], now[i]] = [now[i], now[i - 1]]; setLayouts(now); render();
-      });
-      el.addEventListener('click', (e) => { const b = e.target.closest('[data-dup]'); if (!b) return; const i = Number(b.dataset.dup); const now = visibleColumns(normalizedDefinition(state.draft.definition)); if (i <= 0) return; [now[i - 1], now[i]] = [now[i], now[i - 1]]; changeDraft((d) => { d.columns = now; }, { query:false }); render(); });
-      void cols;
-    }
-
-    function openViewMenu(anchor){
-      const view = state.saved;
-      const can = view?.editable;
-      const el = openPop(anchor, `
-        ${isAssistant() ? '' : `<button type="button" class="crm-pop-item crm-phone-only" data-vm="display"><i class="fas fa-sliders"></i>${esc(L('display', 'Display'))}</button>`}
-        ${view?.id ? `<button type="button" class="crm-pop-item" data-vm="pin"><i class="fas fa-thumbtack"></i>${esc(viewById(view.id)?.pinned ? L('unpin_views', 'Unpin from the views menu') : L('pin_views', 'Pin to the views menu'))}</button>` : ''}
-        <button type="button" class="crm-pop-item" data-vm="details"><i class="fas fa-pen"></i>${esc(L('vd_menu', 'Name, icon and description'))}</button>
-        ${isAssistant() ? '' : `<button type="button" class="crm-pop-item" data-vm="start_over"><i class="fas fa-wand-magic-sparkles"></i>${esc(L('so_menu', 'Start over from a suggestion'))}</button>`}
-        <button type="button" class="crm-pop-item" data-vm="duplicate"><i class="fas fa-copy"></i>${esc(L('duplicate_view', 'Save a copy'))}</button>
-        ${view?.id && state.meta?.can_share_views ? `<button type="button" class="crm-pop-item" data-vm="share"><i class="fas fa-user-group"></i>${esc(L('who_sees', 'Who sees this view'))}</button>` : ''}
-        ${view?.id && !can ? `<button type="button" class="crm-pop-item" data-vm="hide"><i class="fas fa-eye-slash"></i>${esc(L('hide_view', 'Hide this view'))}</button>` : ''}
-        ${can ? `<button type="button" class="crm-pop-item" data-vm="delete" style="color:#b42318"><i class="fas fa-trash"></i>${esc(L('delete_view', 'Delete view'))}</button>` : ''}`, { width: 240, alignRight: true, role:'menu' });
-      el.addEventListener('click', async (e) => {
-        const b = e.target.closest('[data-vm]'); if (!b) return;
-        const action = b.dataset.vm; closePop();
-        if (action === 'display') return openDisplay(anchor);
-        if (action === 'details') return openViewDetails(anchor);
-        if (action === 'start_over') return openStartOver(anchor);
-        try {
-          if (action === 'pin') { const pinned = !viewById(view.id)?.pinned; await api().setViewPreference(orgId, view.id, { pinned, hidden: false }); await reloadViews(); toast(pinned ? L('pinned', 'Pinned') : L('unpinned', 'Unpinned')); }
-          else if (action === 'hide') { await api().setViewPreference(orgId, view.id, { pinned:false, hidden:true }); await reloadViews(); toast(L('hidden', 'Hidden')); }
-          else if (action === 'duplicate') saveAsNew(anchor, `${state.draft.name} ${L('copy', '(copy)')}`);
-          else if (action === 'share') openShare(anchor);
-          else if (action === 'delete') { if (!(await confirmDialog(L('delete_confirm', 'Delete "{name}" for everyone who sees it?', { name: view.name }), { danger:true, okLabel: L('delete', 'Delete') }))) return; await api().deleteView(orgId, view.id); await reloadViews(); const next = defaultView(); if (next) openView(next.id); }
-        } catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
       });
     }
 
     function payload(view, overrides = {}){
       const own = state.draft?.id === view.id ? state.draft : view;
-      return { name: text(own.name) || view.name, collection: state.draft?.collection || view.collection, definition: { ...comparable(state.draft.definition), ...identityOf(own) }, visibility: view.visibility || 'private', role_ids: arr(view.role_ids), default_role_ids: arr(view.default_role_ids), expected_revision: view.revision, ...overrides };
+      return { name: text(own.name) || view.name, collection: state.draft?.collection || view.collection, definition: { ...finishedDefinition(comparable(state.draft.definition)), ...identityOf(own) }, visibility: own.visibility || 'private', role_ids: arr(own.role_ids), default_role_ids: arr(own.default_role_ids), expected_revision: view.revision, ...overrides };
     }
     function identityOf(view){ return Object.fromEntries(IDENTITY_KEYS.map((k) => [k, text(view?.definition?.[k])]).filter(([k, v]) => v || k !== 'suggestion')); }
     async function reloadViews(){ state.views = arr((await api().views(orgId)).views); setPinnableViews(state.views); renderRail(); }
     function afterSave(view){
       const showing = normalizedDefinition(state.draft?.definition).layout;
       const assistantWas = state.saved?.id === view.id && state.saved.definition?.assistant_open === true;
-      state.saved = clone(view); state.draft = draftOf(view, showing);
+      state.saved = clone(view); state.draft = draftOf(view, showing); forget();
       assistantFollowsView(assistantWas !== (view.definition?.assistant_open === true));
       // The save's answer does not say what the person may do with the view; the list does (a second change saves in place).
       reloadViews().then(() => { const listed = viewById(view.id); if (listed && state.saved?.id === view.id) state.saved.editable = listed.editable === true; renderShell(); loadCounts(); });
@@ -2067,135 +2025,104 @@
       const name = await promptDialog(L('name_prompt', 'Name the new view'), suggested || (state.saved?.id ? `${state.draft.name} ${L('copy', '(copy)')}` : state.draft.name), { title: L('save_as_new', 'Save as new view') });
       if (!text(name)) return;
       const origin = !state.saved?.id && state.draft.definition?.origin === 'ai' ? { origin:'ai' } : {};
-      try { const saved = await api().createView(orgId, { name: text(name), collection: state.draft.collection, definition: { ...comparable(state.draft.definition), ...identityOf(state.draft), ...origin }, visibility:'private' }); afterSave(saved.view); }
+      try { const saved = await api().createView(orgId, { name: text(name), collection: state.draft.collection, definition: { ...finishedDefinition(comparable(state.draft.definition)), ...identityOf(state.draft), ...origin }, visibility:'private' }); afterSave(saved.view); }
       catch (error) { toast(error?.message || L('save_failed', 'The view could not be saved.'), false); }
     }
-    /**
-     * New view: start from a suggestion (crm/suggestions.ts, data on the server) or from scratch. A suggestion sets what
-     * the view lists and its filters; "Start from scratch" asks a plain question (people, projects, to-dos,
-     * appointments, outreach). Then the person names it and may go straight on to adjust its filters. Saving is
-     * createView, the same writer as Save as new view. Each suggestion can also be pinned into the views menu as it is.
-     */
-    async function openNewView(anchor){
-      if (!arr(state.meta?.collections).length) return;
-      // New view opens from the views menu, which closes: on a phone this sheet takes its place rather than opening
-      // under it (FM-492); on a desktop it hangs from the title the menu dropped down from (GP-360).
-      if (anchor?.closest?.('.crm-rail')) { setRailOpen(false); if (!phone()) anchor = host.querySelector('.crm-view-pick') || anchor; }
-      ensurePickerStyles();
-      const el = openPop(anchor, `<div class="crm-newview crm-nvp" data-nvp><h5>${esc(L('new_view', 'New view'))}</h5><p class="crm-dim"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(L('nvp_loading', 'Loading suggestions'))}</p></div>`, { width: 420, role:'dialog' });
-      el.setAttribute('aria-label', L('new_view', 'New view'));
-      let data = null;
-      try { data = await api().viewSuggestions(orgId); } catch { data = null; }
-      if (!el.isConnected) return;
-      // A server without suggestions yet: from scratch over the collections it has.
-      const scratch = arr(data?.scratch).length ? arr(data.scratch) : arr(state.meta.collections).map((c) => ({ id: c.id, collection: c.id, icon: c.icon, name: { key: '', text: term(c.term, c.label) }, hint: { key: '', text: '' } }));
-      const picker = { suggestions: arr(data?.suggestions), scratch, everyone: data?.can_pin_for_everyone === true, pinAsk: '' };
-      drawSuggestions(el, picker);
+    // ---- New view (apps/crm/new-view.js) -------------------------------------------------------------------------
+    // A view that is not saved yet, drawn from the first word: ideas and kinds to tap in its place, the assistant beside
+    // it. `state.fresh`: where to go back to, whether something was picked yet, and whether its name is already one.
+    let ideasRead = null, freshChat = null;
+    async function openNewView(options = {}){
+      if (!arr(state.meta?.collections).length || state.fresh?.picking) { setRailOpen(false); return; }
+      closePop(); closeDrawer(false); setRailOpen(false); editPanel()?.close();
+      const from = text(state.saved?.id);
+      if (!window.FirstMateCrmNewView) await loadScript('apps/crm/new-view.js');
+      if (!host.isConnected) return;
+      endFresh();
+      const kind = arr(state.meta.collections).find((c) => !c.rowless) || state.meta.collections[0];
+      fieldScope = null; state.sequence += 1; state.loading = false; state.error = '';
+      state.panel = 'view'; state.saved = null; state.result = null; state.resultCollection = ''; state.segment = null; state.picks = {}; state.search = ''; state.selected.clear();
+      state.draft = blankDraft(kind.id); state.fresh = { from, picking:true, named:false }; forget();
+      if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:'new', crmPanel:null }, { source:'crm-view-new', ownedKeys:['crmView', 'crmPanel'] });
+      renderShell(); renderView(); assistantFollowsView();
+      freshChat = state.meta?.assistant === false ? null : window.FirstMateCrmNewView.chat(host, { orgId, L, getContext: screenContext, onView: (render) => { if (render) showFromAssistant(render); else lastShown = ''; },
+        onRoom: (on) => host.classList.toggle('crm-chatting', on) });
+      ideasRead ??= api().viewSuggestions(orgId).then((answer) => arr(answer?.ideas), () => { ideasRead = null; return []; });
+      await ideasRead; if (state.fresh?.picking) renderView();
     }
-    /** A suggestion's words: its language key with each {placeholder} the organization's term. */
-    function suggestionText(copy){
-      const values = {};
-      for (const [name, entry] of Object.entries(obj(copy?.terms))) { const word = term(entry.term, entry.text); values[name] = entry.lower ? word.toLowerCase() : word; }
-      const fallback = text(copy?.text).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
-      return copy?.key ? L(copy.key, text(copy.text), values) : fallback;
+    function endFresh(){ state.fresh = null; freshChat?.close(); freshChat = null; }
+    function leaveFresh(){ const next = viewById(state.fresh?.from) || defaultView(); endFresh(); if (next) openView(next.id); }
+    function renderStarters(content){
+      const html = window.FirstMateCrmNewView.startersHtml({ ideas: arr(renderStarters.ideas), kinds: arr(state.meta.collections), L, term });
+      if (content.dataset.starters !== html || !content.querySelector('.crm-nv')) { content.dataset.starters = html; content.innerHTML = html; }
+      if (!renderStarters.ideas) void ideasRead?.then((ideas) => { renderStarters.ideas = ideas; if (state.fresh?.picking) renderView(); });
     }
-    function drawSuggestions(el, picker){
-      const pinAsk = picker.pinAsk;
-      el.innerHTML = `<div class="crm-newview crm-nvp" data-nvp>
-          <h5>${esc(L('new_view', 'New view'))}</h5>
-          ${picker.suggestions.length ? `<p class="crm-nvp-lead">${esc(L('nvp_start_from', 'Start from a suggestion'))}</p>
-          <ul class="crm-nvp-list">${picker.suggestions.map((s) => `<li class="crm-nvp-item">
-            <button type="button" class="crm-nvp-pick" data-nvp-pick="${esc(s.id)}"><i class="fas ${esc(s.icon)}" aria-hidden="true"></i><span><b>${esc(suggestionText(s.name))}</b><small>${esc(suggestionText(s.hint))}</small></span></button>
-            <button type="button" class="crm-btn icon ghost small crm-nvp-pin" data-nvp-pin="${esc(s.id)}" aria-pressed="${s.pinned ? 'true' : 'false'}" title="${esc(s.pinned ? L('nvp_unpin', 'Unpin from the views menu') : L('nvp_pin', 'Pin to the views menu'))}" aria-label="${esc(s.pinned ? L('nvp_unpin', 'Unpin from the views menu') : L('nvp_pin', 'Pin to the views menu'))}"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>
-            ${pinAsk === s.id ? `<div class="crm-nvp-pinask"><span>${esc(L('nvp_pin_for', 'Pin it for'))}</span><button type="button" class="crm-btn small" data-nvp-pin-me="${esc(s.id)}">${esc(L('nvp_pin_me', 'Me'))}</button><button type="button" class="crm-btn small" data-nvp-pin-all="${esc(s.id)}">${esc(L('nvp_pin_everyone', 'Everyone'))}</button></div>` : ''}
-          </li>`).join('')}</ul>` : ''}
-          <button type="button" class="crm-nvp-scratch" data-nvp-scratch><i class="fas fa-plus" aria-hidden="true"></i><span>${esc(L('nvp_scratch', 'Start from scratch'))}</span></button>
-          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nv-cancel>${esc(L('cancel', 'Cancel'))}</button></div>
-        </div>`;
-      el.onclick = async (e) => {
-        const t = e.target.closest('button'); if (!t) return;
-        if (t.matches('[data-nv-cancel]')) return closePop();
-        if (t.dataset.nvpScratch !== undefined) return drawScratch(el, picker);
-        if (t.dataset.nvpPick) { const s = picker.suggestions.find((x) => x.id === t.dataset.nvpPick); if (s) drawNaming(el, picker, { suggestion: s, collection: s.collection, name: suggestionText(s.name), definition: s.definition, icon: s.icon }); return; }
-        const pinId = t.dataset.nvpPin || t.dataset.nvpPinMe || t.dataset.nvpPinAll;
-        if (!pinId) return;
-        const s = picker.suggestions.find((x) => x.id === pinId); if (!s) return;
-        // Someone who may share views is asked whether the pin is theirs or everyone's, as a preset view is pinned for everyone.
-        if (t.dataset.nvpPin && !s.pinned && picker.everyone) { picker.pinAsk = picker.pinAsk === s.id ? '' : s.id; return drawSuggestions(el, picker); }
-        t.disabled = true;
-        try {
-          const done = await api().pinSuggestion(orgId, s.id, { name: suggestionText(s.name), pinned: !s.pinned, everyone: t.dataset.nvpPinAll !== undefined });
-          s.pinned = done.pinned === true; s.view_id = text(done.view_id) || s.view_id; picker.pinAsk = '';
-          await reloadViews(); loadCounts();
-          toast(s.pinned ? L('pinned', 'Pinned') : L('unpinned', 'Unpinned'));
-        } catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
-        if (el.isConnected) drawSuggestions(el, picker);
-      };
+    /** The new view as something picked, or said, makes it. */
+    function startFrom({ collection, name = '', definition = null }){
+      const blank = blankDraft(collection), info = collectionInfo(collection);
+      state.fresh = { ...state.fresh, picking:false, named: !!name };
+      state.draft = { ...blank, name: name || term(info.term, info.label), definition: { ...blank.definition, ...(definition ? clone(definition) : {}) } };
+      state.result = null; state.resultCollection = ''; state.segment = null; state.picks = {}; forget();
+      const content = host.querySelector('.crm-content'); content.classList.remove('is-fresh'); void content.offsetWidth; content.classList.add('is-fresh');
+      freshChat?.peek();
+      renderShell(); void query();
+      // With nobody to tell, what is left to say is in Edit view.
+      if (!freshChat && !definition) void openEdit('only');
     }
-    function drawScratch(el, picker){
-      let chosen = picker.scratch[0]?.id || '';
-      el.innerHTML = `<form class="crm-newview crm-nvp" novalidate>
-          <h5>${esc(L('nvp_scratch', 'Start from scratch'))}</h5>
-          <fieldset class="crm-nv-kinds"><legend>${esc(L('nvp_what', 'What should it list?'))}</legend>
-            ${picker.scratch.map((c) => `<label class="crm-option crm-nv-kind"><input type="radio" name="crm-nvp-kind" value="${esc(c.id)}" ${c.id === chosen ? 'checked' : ''}><i class="fas ${esc(c.icon)}" aria-hidden="true"></i><span><b>${esc(suggestionText(c.name))}</b>${text(c.hint?.text) ? `<small>${esc(suggestionText(c.hint))}</small>` : ''}</span></label>`).join('')}
-          </fieldset>
-          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nvp-back>${esc(L('back', 'Back'))}</button><button type="submit" class="crm-btn small primary">${esc(L('next', 'Next'))}</button></div>
-        </form>`;
-      const form = el.querySelector('form');
-      form.addEventListener('change', (e) => { if (e.target.name === 'crm-nvp-kind') chosen = e.target.value; });
-      el.onclick = (e) => { if (e.target.closest('[data-nvp-back]')) drawSuggestions(el, picker); };
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const c = picker.scratch.find((x) => x.id === chosen); if (!c) return;
-        drawNaming(el, picker, { collection: c.collection, name: '', definition: normalizedDefinition(blankDraft(c.collection).definition), icon: c.icon, scratch: true });
+    async function saveNew(){
+      const named = state.fresh?.named !== false && text(state.draft.name);
+      const name = named || text(await promptDialog(L('name_prompt', 'Name the new view'), state.draft.name, { title: L('new_view', 'New view') }));
+      if (!name) return;
+      const draft = state.draft;
+      try {
+        const saved = await api().createView(orgId, { name, collection: draft.collection, definition: { ...finishedDefinition(comparable(draft.definition)), ...identityOf(draft), ...(draft.definition?.origin === 'ai' ? { origin:'ai' } : {}) }, visibility: draft.visibility || 'private', role_ids: arr(draft.role_ids), default_role_ids: arr(draft.default_role_ids) });
+        endFresh(); editPanel()?.close(); afterSave(saved.view);
+      } catch (error) { toast(error?.message || L('save_failed', 'The view could not be saved.'), false); }
+    }
+
+    // ---- The assistant and the view on screen ----------------------------------------------------------------------
+    /** This page, so a view the assistant shows arrives on the one that asked. */
+    const PAGE_ID = uid().slice(0, 40);
+    let lastShown = '';
+    /** What is on screen, sent with every message to the assistant beside it (crm/assistant.ts). */
+    function screenContext(){
+      if (!host.isConnected || !host.getClientRects().length || !state.meta) return undefined;
+      if (state.panel !== 'view' || !state.draft) return { page: PAGE_ID, panel: state.panel };
+      if (state.fresh?.picking || isAssistant()) return { page: PAGE_ID, panel: state.fresh ? 'new' : 'assistant' };
+      const { search: _search, ...definition } = finishedDefinition(comparable(state.draft.definition)), about = { ...definition, layout: normalizedDefinition(state.draft.definition).layout };
+      return { page: PAGE_ID, panel: state.fresh ? 'new' : 'view', ...(state.draft.id ? { view_id: state.draft.id } : {}), view_name: text(state.draft.name).slice(0, 160), collection: state.draft.collection,
+        ...(JSON.stringify(about).length < 12000 ? { definition: about } : {}), ...(state.search ? { search: state.search.slice(0, 200) } : {}), ...(Number.isInteger(state.result?.total) ? { matching: state.result.total } : {}),
+        unsaved_changes: !state.saved?.id || dirty(), editable: state.saved?.editable === true };
+    }
+    /** A view the assistant shows: a saved one opens; anything else changes what is on screen, and Undo takes it back. */
+    async function showFromAssistant(render){
+      if (!host.isConnected || !state.meta) return;
+      const key = JSON.stringify([render.view_id, render.saved, render.collection, render.definition, render.title]);
+      if (key === lastShown) return;
+      lastShown = key;
+      if (render.view_id) { await reloadViews(); if (viewById(render.view_id)) { openView(render.view_id); loadCounts(); } return; }
+      const collection = text(render.collection), title = text(render.title), definition = obj(render.definition);
+      if (!arr(state.meta.collections).some((kind) => kind.id === collection)) return;
+      if (state.panel !== 'view') { const back = defaultView(); if (back) await openView(back.id); }
+      if (state.fresh?.picking || !state.draft) { startFrom({ collection, name: title, definition: { ...definition, origin:'ai' } }); return; }
+      if (state.fresh && title) state.fresh.named = true;
+      const other = collection !== state.draft.collection;
+      changeDraft((def, draft) => {
+        const keep = other ? {} : { icon: def.icon, description: def.description, suggestion: def.suggestion, pipeline: def.pipeline };
+        for (const k of Object.keys(def)) delete def[k];
+        Object.assign(def, { ...Object.fromEntries(Object.entries(keep).filter(([, v]) => v)), ...clone(definition), ...(state.fresh ? { origin:'ai' } : {}) });
+        draft.collection = collection;
+        if (title) draft.name = title;
       });
+      if (other) { state.segment = null; state.picks = {}; renderTaps(); }
+      freshChat?.peek();
     }
-    /** Name it, then create it; "Adjust filters" opens the filter editor on the new view. */
-    function drawNaming(el, picker, start){
-      const filterable = !rowless(start.collection);
-      el.innerHTML = `<form class="crm-newview crm-nvp" data-nv-form novalidate>
-          <h5><i class="fas ${esc(start.icon || 'fa-list')}" aria-hidden="true"></i> ${esc(L('nvp_name_it', 'Name the view'))}</h5>
-          <label class="crm-field"><span>${esc(L('nv_name', 'Name'))}</span><input type="text" data-nv-name maxlength="120" required autocomplete="off" value="${esc(start.name)}" placeholder="${esc(L('nv_name_placeholder', 'For example: Hot roofing leads'))}" aria-describedby="crm-nv-error"></label>
-          <p class="crm-nv-error" id="crm-nv-error" hidden>${esc(L('nv_name_needed', 'Give the view a name.'))}</p>
-          <p class="crm-nv-next"><i class="fas ${filterable ? 'fa-filter' : isAssistant(start.collection) ? 'fa-wand-magic-sparkles' : 'fa-bullhorn'}" aria-hidden="true"></i><span>${esc(isAssistant(start.collection) ? L('nvp_assistant_next', 'It opens on a new conversation each time.') : !filterable ? L('nvp_outreach_next', 'It lists no one: its overview shows what is scheduled to go out.') : start.suggestion ? L('nvp_suggestion_next', 'Its filters are set for you. Adjust them now or any time.') : L('nv_next', 'Next you add filters to choose which of them it shows. You can change them any time.'))}</span></p>
-          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-nvp-back>${esc(L('back', 'Back'))}</button>
-            ${filterable && start.suggestion ? `<button type="button" class="crm-btn small" data-nvp-adjust>${esc(L('nvp_adjust', 'Create and adjust filters'))}</button>` : ''}
-            <button type="submit" class="crm-btn small primary" data-nv-create>${esc(L('nv_create', 'Create view'))}</button></div>
-        </form>`;
-      const nameInput = el.querySelector('[data-nv-name]'), error = el.querySelector('.crm-nv-error');
-      setTimeout(() => { nameInput.focus(); nameInput.select(); }, 0);
-      nameInput.addEventListener('input', () => { error.hidden = true; nameInput.removeAttribute('aria-invalid'); });
-      const create = async (adjust) => {
-        const name = text(nameInput.value);
-        if (!name) { error.hidden = false; nameInput.setAttribute('aria-invalid', 'true'); nameInput.focus(); return; }
-        el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        let view;
-        const definition = { ...start.definition, icon: text(start.definition?.icon) || text(start.icon), ...(start.suggestion ? { suggestion: start.suggestion.id } : {}) };
-        try { view = (await api().createView(orgId, { name, collection: start.collection, definition, visibility:'private' })).view; }
-        catch (failure) { el.querySelectorAll('button').forEach((b) => { b.disabled = false; }); toast(failure?.message || L('save_failed', 'The view could not be saved.'), false); return; }
-        closePop();
-        await reloadViews();
-        await openView(view.id);
-        loadCounts();
-        if (adjust && filterable) openNewViewFilters(view);
-      };
-      el.onclick = (e) => {
-        if (e.target.closest('[data-nvp-back]')) return start.scratch ? drawScratch(el, picker) : drawSuggestions(el, picker);
-        if (e.target.closest('[data-nvp-adjust]')) create(true);
-      };
-      el.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); create(!!start.scratch); });
-    }
-    /** The filter editor on a view just made; applying saves the filters into it. */
-    function openNewViewFilters(view){
-      const filterButton = host.querySelector('.crm-head [data-view-pop]');
-      if (!filterButton || state.draft?.id !== view.id || !fields().length || state.pop) return;
-      const info = collectionInfo(view.collection);
-      openFiltersPanel(filterButton, {
-        title: L('nv_filters_title', 'Which {things} does {name} show?', { things: term(info.term, info.label).toLowerCase(), name: view.name }),
-        filter: normalizedDefinition(state.draft.definition).filter,
-        onApply: (filter) => { changeDraft((def) => { def.filter = filter; }); if (state.saved?.id === view.id) saveView(); }
-      });
-    }
+    const stopAssistant = [
+      window.PlatformAssistant?.provideContext?.('crm', screenContext),
+      window.PlatformAssistant?.watchTurns?.((phase, message) => { if (phase === 'sent') lastShown = ''; else if (phase === 'done') for (const render of arr(message?.data?.renders)) if (render?.type === 'crm_view') void showFromAssistant(render); }),
+      window.PlatformRealtime?.subscribe?.(orgId, 'crm.view.shown', (event) => { const { page, render } = obj(event?.payload); if (page === PAGE_ID && render) void showFromAssistant(obj(render)); })
+    ];
+
     /**
      * View › Display › What it lists: changes the open view's collection as an unsaved change. Filters, sort, grouping
      * and columns on fields the new collection has are kept; the rest are dropped and named in a note.
@@ -2232,185 +2159,18 @@
         if (!(kept.length ? kept : collectionLayouts(next)).includes(def.layout)) def.layout = kept[0] || (collectionLayouts(next).includes('list') ? 'list' : 'overview');
         def.layouts = kept.length ? kept : defaultLayouts(next, def.layout);
       });
-      const info = collectionInfo(next);
-      const note = dropped.length
-        ? L('dc_dropped', 'Now lists {what}. These filters do not apply and were dropped: {names}.', { what: term(info.term, info.label).toLowerCase(), names: [...new Set(dropped)].join(', ') })
-        : L('dc_kept', 'Now lists {what}. Save the view to keep it.', { what: term(info.term, info.label).toLowerCase() });
+      if (!dropped.length) return '';
+      const note = L('dc_filters_gone', 'Removed: {names}', { names: [...new Set(dropped)].join(', ') });
       toast(note);
       return note;
     }
-    /** Suggestions, read once per open of the CRM (they are server data and do not change while it is open). */
-    let suggestionsRead = null;
-    function readSuggestions(){ return suggestionsRead ??= api().viewSuggestions(orgId).catch((error) => { suggestionsRead = null; throw error; }); }
-    const VIEW_ICONS = ['fa-list', 'fa-filter', 'fa-bullseye', 'fa-users', 'fa-user-check', 'fa-clock-rotate-left', 'fa-helmet-safety', 'fa-handshake', 'fa-phone-volume', 'fa-calendar-check', 'fa-bullhorn', 'fa-star', 'fa-fire', 'fa-flag', 'fa-house', 'fa-dollar-sign'];
-    /**
-     * View › Name, icon and description. Everything New view set stays editable here: the name, icon and description,
-     * and the suggestion it started from (Start over). Like any change to a view it is unsaved until Save; Discard
-     * undoes it.
-     */
-    async function openViewDetails(anchor){
-      ensurePickerStyles();
-      const el = openPop(anchor, '', { width: 360, alignRight: true });
-      el.setAttribute('aria-label', L('vd_menu', 'Name, icon and description'));
-      let picked = text(state.draft.definition?.icon) || collectionInfo(state.draft.collection).icon || 'fa-list';
-      const icons = VIEW_ICONS.includes(picked) ? VIEW_ICONS : [picked, ...VIEW_ICONS];
-      const from = text(state.draft.definition?.suggestion);
-      let fromName = '';
-      const draw = () => {
-        el.innerHTML = `<form class="crm-newview crm-nvp crm-vd" novalidate>
-            <h5>${esc(L('vd_menu', 'Name, icon and description'))}</h5>
-            <label class="crm-field"><span>${esc(L('nv_name', 'Name'))}</span><input type="text" data-vd-name maxlength="120" required autocomplete="off" value="${esc(state.draft.name)}"></label>
-            <p class="crm-nv-error" data-vd-error hidden>${esc(L('nv_name_needed', 'Give the view a name.'))}</p>
-            <fieldset class="crm-vd-icons"><legend>${esc(L('vd_icon', 'Icon'))}</legend>${icons.map((icon) => `<label class="crm-vd-icon${icon === picked ? ' on' : ''}"><input type="radio" name="crm-vd-icon" value="${esc(icon)}" ${icon === picked ? 'checked' : ''}><i class="fas ${esc(icon)}" aria-hidden="true"></i><span class="crm-sr">${esc(icon.replace(/^fa-/, '').replace(/-/g, ' '))}</span></label>`).join('')}</fieldset>
-            <label class="crm-field"><span>${esc(L('vd_description', 'Description'))}</span><textarea data-vd-description rows="2" maxlength="1000">${esc(text(state.draft.definition?.description))}</textarea></label>
-            <p class="crm-vd-from" data-vd-from><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>${esc(from ? L('vd_from', 'Started from: {name}', { name: fromName || from }) : L('vd_from_scratch', 'Started from scratch'))}</span><button type="button" class="crm-btn small ghost" data-vd-start-over>${esc(L('so_menu', 'Start over from a suggestion'))}</button></p>
-            <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-vd-cancel>${esc(L('cancel', 'Cancel'))}</button><button type="submit" class="crm-btn small primary" data-vd-apply>${esc(L('apply', 'Apply'))}</button></div>
-          </form>`;
-        const form = el.querySelector('form');
-        form.addEventListener('change', (e) => {
-          if (e.target.name !== 'crm-vd-icon') return;
-          picked = e.target.value;
-          form.querySelectorAll('.crm-vd-icon').forEach((label) => label.classList.toggle('on', label.querySelector('input')?.value === picked));
-        });
-        form.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const name = text(el.querySelector('[data-vd-name]').value), description = text(el.querySelector('[data-vd-description]').value);
-          if (!name) { el.querySelector('[data-vd-error]').hidden = false; el.querySelector('[data-vd-name]').focus(); return; }
-          closePop();
-          changeDraft((def, draft) => { draft.name = name; def.icon = picked; def.description = description; }, { query:false });
-        });
-        el.onclick = (e) => {
-          if (e.target.closest('[data-vd-cancel]')) closePop();
-          else if (e.target.closest('[data-vd-start-over]')) openStartOver(anchor);
-        };
-      };
-      draw();
-      setTimeout(() => el.querySelector('[data-vd-name]')?.focus(), 0);
-      if (from) {
-        try { const s = arr((await readSuggestions()).suggestions).find((x) => x.id === from); fromName = s ? suggestionText(s.name) : ''; } catch { fromName = ''; }
-        const line = el.isConnected && el.querySelector('[data-vd-from] span');
-        if (line && fromName) line.textContent = L('vd_from', 'Started from: {name}', { name: fromName });
-      }
-    }
-    /**
-     * View › Start over from a suggestion: puts a suggestion's lists, filters, sort, grouping and layout on the open
-     * view as an unsaved change. The view keeps its id, sharing, pins, overview widgets (unless it moves to or from
-     * Outreach) and what is scheduled on it; Discard undoes it.
-     */
-    async function openStartOver(anchor){
-      ensurePickerStyles();
-      const el = openPop(anchor, `<div class="crm-newview crm-nvp"><h5>${esc(L('so_menu', 'Start over from a suggestion'))}</h5><p class="crm-dim"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${esc(L('nvp_loading', 'Loading suggestions'))}</p></div>`, { width: 400, alignRight: true });
-      el.setAttribute('aria-label', L('so_menu', 'Start over from a suggestion'));
-      let suggestions = [];
-      try { suggestions = arr((await readSuggestions()).suggestions); } catch (error) { if (el.isConnected) closePop(); toast(error?.message || L('failed', 'That did not work.'), false); return; }
-      if (!el.isConnected) return;
-      const current = text(state.draft.definition?.suggestion);
-      el.innerHTML = `<div class="crm-newview crm-nvp" data-start-over>
-          <h5>${esc(L('so_menu', 'Start over from a suggestion'))}</h5>
-          <p class="crm-nvp-lead crm-so-lead">${esc(L('so_lead', 'Its filters and layout are replaced. It keeps its name, who sees it and what is scheduled on it. Nothing is saved until you save.'))}</p>
-          <ul class="crm-nvp-list">${suggestions.map((s) => `<li class="crm-nvp-item"><button type="button" class="crm-nvp-pick" data-so-pick="${esc(s.id)}" ${s.id === current ? 'aria-current="true"' : ''}><i class="fas ${esc(s.icon)}" aria-hidden="true"></i><span><b>${esc(suggestionText(s.name))}${s.id === current ? ` <em class="crm-so-now">${esc(L('so_current', 'started from'))}</em>` : ''}</b><small>${esc(suggestionText(s.hint))}</small></span></button></li>`).join('')}</ul>
-          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-so-cancel>${esc(L('cancel', 'Cancel'))}</button></div>
-        </div>`;
-      el.onclick = (e) => {
-        if (e.target.closest('[data-so-cancel]')) return closePop();
-        const b = e.target.closest('[data-so-pick]'); if (!b) return;
-        const s = suggestions.find((x) => x.id === b.dataset.soPick); if (!s) return;
-        closePop();
-        applySuggestion(s, suggestions);
-      };
-    }
-    function applySuggestion(s, suggestions = []){
-      const before = state.draft, keep = before.definition || {};
-      const suggestionIcon = (x) => text(x?.definition?.icon) || text(x?.icon);
-      const old = suggestions.find((x) => x.id === text(keep.suggestion));
-      // An icon the person chose stays; one that came with the old suggestion (or none) follows the new one.
-      const icon = !text(keep.icon) || (old && text(keep.icon) === suggestionIcon(old)) ? suggestionIcon(s) : text(keep.icon);
-      changeDraft((def, draft) => {
-        // The overview's widgets are the person's arrangement: kept unless the view moves out of Outreach.
-        const overview = before.collection !== 'outreach' && keep.overview ? { overview: keep.overview } : {};
-        draft.collection = s.collection;
-        draft.definition = { ...normalizedDefinition(s.definition), ...overview, ...identityOf(before), icon, suggestion: s.id };
-        if (keep.origin) draft.definition.origin = keep.origin;
-      });
-      toast(L('so_done', 'Started over from {name}. Save to keep it, or Discard.', { name: suggestionText(s.name) }));
-    }
-    function ensurePickerStyles(){
-      if (document.getElementById('crm-nvp-css')) return;
-      const style = document.createElement('style');
-      style.id = 'crm-nvp-css';
-      style.textContent = `
-        .crm-nvp h5 i{color:var(--primary-readable,#d93025);margin-right:4px}
-        .crm-nvp-lead{margin:2px 0 6px;color:var(--crm-muted,#667085);font-size:12px;font-weight:700}
-        .crm-nvp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:min(420px,60vh);overflow:auto}
-        .crm-nvp-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px}
-        .crm-nvp-pick{display:flex;align-items:center;gap:10px;min-width:0;padding:7px 8px;border:0;border-radius:9px;background:transparent;font:inherit;text-align:left;cursor:pointer;color:inherit}
-        .crm-nvp-pick:hover,.crm-nvp-pick:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
-        .crm-nvp-pick>i{width:18px;text-align:center;color:var(--primary-readable,#d93025)}
-        .crm-nvp-pick>span{display:flex;flex-direction:column;min-width:0}
-        .crm-nvp-pick b{font-size:13px;font-weight:700}
-        .crm-nvp-pick small{color:var(--crm-muted,#667085);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .crm-nvp-pin{opacity:.45}.crm-nvp-item:hover .crm-nvp-pin,.crm-nvp-pin:focus-visible{opacity:1}
-        .crm-nvp-pin[aria-pressed="true"]{opacity:1;color:var(--primary-readable,#d93025)}
-        .crm-nvp-pinask{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:2px 8px 6px 36px;font-size:12px;color:var(--crm-muted,#667085)}
-        .crm-nvp-scratch{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:9px 8px;border:0;border-top:1px solid var(--crm-line,#eaecf0);background:transparent;font:inherit;font-weight:700;text-align:left;cursor:pointer;color:inherit}
-        .crm-nvp-scratch:hover,.crm-nvp-scratch:focus-visible{background:var(--crm-hover,#f2f4f7);outline:none}
-        .crm-nvp-scratch i{width:18px;text-align:center}
-        .crm-dc-note{margin:4px 0 0;color:var(--crm-muted,#667085);font-size:11.5px;line-height:1.4}
-        .crm-vd textarea{width:100%;box-sizing:border-box;font:inherit;padding:6px 8px;border:1px solid var(--crm-line,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:inherit;resize:vertical}
-        .crm-vd-icons{display:flex;flex-wrap:wrap;gap:4px;border:0;margin:6px 0;padding:0}
-        .crm-vd-icons legend{font-size:12px;font-weight:700;color:var(--crm-muted,#667085);margin-bottom:4px;padding:0}
-        .crm-vd-icon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--crm-line,#eaecf0);border-radius:8px;cursor:pointer}
-        .crm-vd-icon input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
-        .crm-vd-icon.on{border-color:var(--primary-readable,#d93025);color:var(--primary-readable,#d93025);background:var(--crm-hover,#f2f4f7)}
-        .crm-vd-icon:focus-within{outline:2px solid var(--primary-readable,#d93025);outline-offset:1px}
-        .crm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-        .crm-vd-from{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 0;font-size:12px;color:var(--crm-muted,#667085)}
-        .crm-vd-from i{color:var(--primary-readable,#d93025)}
-        .crm-vd-from span{flex:1 1 calc(100% - 24px);min-width:0}
-        .crm-vd-from button{margin-left:18px}
-        .crm-so-lead{font-weight:500;line-height:1.4}
-        [data-start-over] .crm-nvp-list{max-height:min(340px,calc(100vh - 260px))}
-        .crm-so-now{font-style:normal;font-weight:600;font-size:11px;color:var(--primary-readable,#d93025);margin-left:4px}
-        .crm-nvp-pick[aria-current="true"]{background:var(--crm-hover,#f2f4f7)}
-      `;
-      document.head.append(style);
-    }
-    async function openShare(anchor){
-      const view = state.saved;
-      let roles = [];
-      try { const r = await (window.PlatformAPI.workforce?.accessRoles || window.PlatformAPI.accessRoles)?.(orgId); roles = arr(r?.roles || r?.access_roles || r?.items).map((x) => ({ id: text(x.id), label: text(x.label || x.name || x.id) })).filter((x) => x.id); } catch { roles = []; }
-      const el = openPop(anchor, '', { width: 340, alignRight: true });
-      let draft = { visibility: view.visibility, role_ids: arr(view.role_ids), default_role_ids: arr(view.default_role_ids) };
-      const render = () => {
-        el.innerHTML = `<h5>${esc(L('who_sees', 'Who sees this view'))}</h5>
-          ${[['private', L('only_me', 'Only me')], ['roles', L('some_roles', 'People in some roles')], ['everyone', L('everyone', 'Everyone')]].map(([v, l]) => `<label class="crm-option"><input type="radio" name="crm-vis" value="${v}" ${draft.visibility === v ? 'checked' : ''}>${esc(l)}</label>`).join('')}
-          ${draft.visibility === 'roles' ? `<div class="crm-options" style="margin:4px 0 0 22px">${roles.map((r) => `<label class="crm-option"><input type="checkbox" data-role="${esc(r.id)}" ${draft.role_ids.includes(r.id) ? 'checked' : ''}>${esc(r.label)}</label>`).join('') || `<span class="crm-dim">${esc(L('no_roles', 'No roles found'))}</span>`}</div>` : ''}
-          ${draft.visibility !== 'private' ? `<h5>${esc(L('default_for', 'Pinned by default for'))}</h5><div class="crm-options">${roles.map((r) => `<label class="crm-option"><input type="checkbox" data-default-role="${esc(r.id)}" ${draft.default_role_ids.includes(r.id) ? 'checked' : ''}>${esc(r.label)}</label>`).join('')}</div>` : ''}
-          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-share-cancel>${esc(L('cancel', 'Cancel'))}</button><button type="button" class="crm-btn small primary" data-share-save>${esc(L('save', 'Save'))}</button></div>`;
-      };
-      render();
-      el.addEventListener('change', (e) => {
-        const t = e.target;
-        if (t.name === 'crm-vis') draft.visibility = t.value;
-        if (t.dataset.role) draft.role_ids = t.checked ? [...draft.role_ids, t.dataset.role] : draft.role_ids.filter((x) => x !== t.dataset.role);
-        if (t.dataset.defaultRole) draft.default_role_ids = t.checked ? [...draft.default_role_ids, t.dataset.defaultRole] : draft.default_role_ids.filter((x) => x !== t.dataset.defaultRole);
-        render();
-      });
-      el.addEventListener('click', async (e) => {
-        if (e.target.closest('[data-share-cancel]')) return closePop();
-        if (!e.target.closest('[data-share-save]')) return;
-        try { const saved = await api().saveView(orgId, view.id, payload(view, { visibility: draft.visibility, role_ids: draft.visibility === 'roles' ? draft.role_ids : [], default_role_ids: draft.visibility === 'private' ? [] : draft.default_role_ids })); closePop(); afterSave(saved.view); }
-        catch (error) { toast(error?.message || L('save_failed', 'The view could not be saved.'), false); }
-      });
-    }
-
     function openCommand(){
       const anchor = host.querySelector('.crm-head') || host;
       const items = [
         ...state.views.map((v) => ({ label: v.name, hint: term(collectionInfo(v.collection).term, collectionInfo(v.collection).label), run: () => openView(v.id) })),
         ...(feature('funnel') ? [{ label: term('crm.funnel', 'Funnel'), hint: L('insights', 'Insights'), run: () => openPanel('reports') }] : []),
         { label: L('duplicates', 'Duplicates'), hint: L('insights', 'Insights'), run: () => openPanel('duplicates') },
-        ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
+        ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openEdit('only') }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
       ];
       const el = openPop(anchor, `<input type="search" data-pop-filter placeholder="${esc(L('command', 'Go to a view or run a command'))}" aria-label="${esc(L('command', 'Go to a view or run a command'))}" autofocus><div class="crm-options" style="margin-top:6px">${items.map((it, i) => `<button type="button" class="crm-pop-item" data-pick-field="${i}" data-cmd="${i}">${esc(it.label)}<span class="crm-pop-hint">${esc(it.hint)}</span></button>`).join('')}</div>`, { width: 420 });
       el.style.left = `${Math.max(12, (host.clientWidth - 420) / 2)}px`; el.style.top = '64px';
@@ -3308,6 +3068,7 @@
         if (route.tab !== 'crm' || !state.meta) return;
         if (text(route.crmPanel) === 'settings') openSettingsFromRoute();
         else if (text(route.crmPanel) && text(route.crmPanel) !== state.panel) openPanel(text(route.crmPanel));
+        else if (text(route.crmView) === 'new') { if (!state.fresh) void openNewView({ history:false }); }
         else if (text(route.crmView) && text(route.crmView) !== state.draft?.id) openView(text(route.crmView), { history:false });
       }
     });
@@ -3330,7 +3091,7 @@
     // A contact made from the header's New contact (GP-718): a view of contacts shows it.
     const onContactMade = () => { if (host.isConnected && state.panel === 'view' && state.draft?.collection === 'contacts') query({ quiet: true }); };
     registerSlotHandlers(); contactMade.add(onContactMade);
-    return { destroy(){ moreObserver?.disconnect(); stackObserver?.disconnect(); contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyOwn(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ endFresh(); stopAssistant.forEach((stop) => stop?.()); roomObserver?.disconnect(); moreObserver?.disconnect(); stackObserver?.disconnect(); contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyOwn(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // ---- The view header's slot (GP-718) ------------------------------------------------------------------------
@@ -3358,7 +3119,7 @@
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261230-gp774a';
+  const STYLE_REV = '20261230-gp774c';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

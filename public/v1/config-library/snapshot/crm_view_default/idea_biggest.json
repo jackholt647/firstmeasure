@@ -1,0 +1,55 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_biggest",
+  "revision": 1,
+  "sha256": "096a01eb7e079ac90209339142975d1eb1acdbad5d5089f71a33ffc01d989288",
+  "title": "Biggest open deals",
+  "updated_at": "2026-12-30T06:27:14.108Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Biggest open deals",
+    "use": "idea",
+    "collection": "opportunities",
+    "order": 30,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-dollar-sign",
+      "layout": "list",
+      "layouts": [
+        "list",
+        "board"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "state",
+            "operator": "in",
+            "value": [
+              "new_lead",
+              "open"
+            ]
+          },
+          {
+            "field": "value_cents",
+            "operator": "greater_or_equal",
+            "value": 1
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "value_cents",
+          "dir": "desc"
+        }
+      ],
+      "columns": [
+        "contact_name",
+        "value_cents",
+        "stage_id",
+        "days_in_stage",
+        "last_touch_at"
+      ]
+    }
+  }
+}

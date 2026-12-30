@@ -79,7 +79,7 @@ export type ViewKind = {
   /** It has no rows of its own: such a view holds something else (what goes out, the assistant). */
   rowless?: boolean;
   /** Rows can be dragged between a board's columns: always, or only when grouped by a field that can be written. */
-  movable?: "always" | "writable_field";
+  movable?: "always" | "writable_field" | "own";
   /** What opens when a row is pressed: "record" is the project and contact drawer, "own" is what the kind's browser file
    *  registers (`open` beside `mount`), "" is nothing. */
   opens: string;

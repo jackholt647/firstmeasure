@@ -17,7 +17,6 @@ import { syncDefaultViews } from "./defaults.js";
 import { applyCrmPreset, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
 import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIELDS } from "./routing.js";
 import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
-import { ensureCrmConversation } from "./assistant.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
 import { upcomingContactDates } from "./scheduled-actions.js";
 import { createScheduleAction, deleteScheduleAction, listActionEvents, saveLayerDepartments, scheduleLayers, updateScheduleAction } from "../scheduling/actions.js";
@@ -149,18 +148,12 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     return { ok: true, ...(await setViewPreference(ctx, param(request, "viewId"), request.body)) };
   });
 
-  // ---- Suggestions: what New view starts from (crm/suggestions.ts) ----
+  /** Ideas: what New view starts from (crm/suggestions.ts). */
   app.get("/organizations/:orgId/view-suggestions", async request => {
     const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
-    const { listSuggestions } = await import("./suggestions.js");
-    return { ok: true, ...(await listSuggestions(ctx)) };
-  });
-  app.put("/organizations/:orgId/view-suggestions/:suggestionId/pin", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
-    const { pinSuggestion } = await import("./suggestions.js");
-    return { ok: true, ...(await pinSuggestion(ctx, param(request, "suggestionId"), request.body)) };
+    const ctx = await requirePlatformAuth(request, { app: VIEW_APPS, orgId, capability: "crm.views" });
+    const { listIdeas } = await import("./suggestions.js");
+    return { ok: true, ideas: await listIdeas(ctx) };
   });
 
   // ---- Scheduled actions: action events (docs/architecture/schedule-events.md, "Action events and layers") ----
@@ -202,13 +195,6 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings" });
     return { ok: true, layer: await saveLayerDepartments(ctx, param(request, "layerId"), request.body) };
-  });
-
-  /** The person's private assistant conversation the CRM tab's AI bar used (crm/assistant.ts; no longer opened since GP-362). */
-  app.post("/organizations/:orgId/assistant/conversation", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
-    return { ok: true, thread: await ensureCrmConversation(ctx) };
   });
 
   /** Rows of a collection through a saved view, a definition sent by the browser (an unsaved change), or both. */

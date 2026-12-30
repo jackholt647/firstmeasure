@@ -21,7 +21,8 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const safeColor = (v) => /^#[0-9a-f]{3,8}$/i.test(text(v)) ? text(v) : '';
   const initials = (name) => text(name).split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
-  const money = (cents) => Number.isFinite(Number(cents)) && Number(cents) ? (Number(cents) / 100).toLocaleString(undefined, { style:'currency', currency:'USD', maximumFractionDigits:0 }) : '';
+  // Whole amounts are shown without cents, others with them; a row names its own currency.
+  const money = (cents, currency) => { const n = Number(cents); if (!Number.isFinite(n) || !n) return ''; const digits = n % 100 ? 2 : 0; return (n / 100).toLocaleString(undefined, { style:'currency', currency: /^[A-Za-z]{3}$/.test(currency || '') ? currency.toUpperCase() : 'USD', minimumFractionDigits:digits, maximumFractionDigits:digits }); };
   const L0 = (key, fallback, values) => {
     const message = globalThis.PlatformLanguage?.text?.('crm', key, fallback, values) ?? fallback;
     return values ? String(message).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match) : message;
@@ -38,6 +39,11 @@
 .crm.crm-map-on .crm-head{position:absolute;z-index:6;top:12px;left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));min-height:0;padding:8px 10px 8px 8px;border-radius:16px;background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.07)}
 .crm.crm-map-on .crm-head-actions{margin-left:auto}
 .crm.crm-map-on .crm-bulkbar{display:none}
+.crm.crm-map-on.crm-beside .crm-content{right:calc(var(--crm-ev-w) + var(--fma-dock-inset-right,0px))!important;margin:0}
+.crm.crm-map-on.crm-beside .crm-taps{margin-right:0}
+.crm.crm-map-on.crm-beside :is(.crm-head,.crm-taps){right:calc(12px + var(--crm-ev-w) + var(--fma-dock-inset-right,0px))}
+.crm.crm-map-on .crm-head{transition:right .3s cubic-bezier(.22,.8,.3,1)}
+.crm.crm-map-on .crm-ev{right:var(--fma-dock-inset-right,0px);border-top:0;border-radius:0}
 /* Save (GP-722) floats left of the map's zoom buttons, not over them. */
 .crm.crm-map-on .crm-savebar{right:calc(64px + var(--fma-dock-inset-right,0px));bottom:22px}
 /* The one-tap filters float under the header, over the map; between them the map can be dragged. */
@@ -220,7 +226,7 @@
     if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '';
     const label = (x) => arr(field.options).find((o) => o.value === text(x))?.label || text(x);
     switch (field.type) {
-      case 'money': return money(v);
+      case 'money': return money(v, row.currency);
       case 'number': return Number.isFinite(Number(v)) ? Number(v).toLocaleString() : text(v);
       case 'date': return ctx.when ? ctx.when(v) : (Number.isFinite(Date.parse(v)) ? new Date(v).toLocaleDateString() : text(v));
       case 'bool': return v === true || v === 'true' ? (ctx.L || L0)('yes', 'Yes') : (ctx.L || L0)('no', 'No');

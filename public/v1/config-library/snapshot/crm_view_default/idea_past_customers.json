@@ -1,0 +1,45 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_past_customers",
+  "revision": 1,
+  "sha256": "c898e9d8240daf937b8e694498d1078a495f1596fdd6474eb955ab2600df7e79",
+  "title": "Past customers",
+  "updated_at": "2026-12-30T06:27:14.162Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Past customers",
+    "use": "idea",
+    "collection": "contacts",
+    "order": 40,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-user-check",
+      "layout": "tiles",
+      "layouts": [
+        "tiles",
+        "list"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "customer",
+            "operator": "equals",
+            "value": true
+          },
+          {
+            "field": "lead",
+            "operator": "equals",
+            "value": false
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "last_activity_at",
+          "dir": "desc"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_pipeline_numbers",
+  "revision": 1,
+  "sha256": "ffed2e3aadf5d56d7a4021eb05abca7e6f03567447eea8998aca74e5b09929ea",
+  "title": "Sales at a glance",
+  "updated_at": "2026-12-30T06:27:14.181Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Sales at a glance",
+    "use": "idea",
+    "collection": "opportunities",
+    "order": 70,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-chart-pie",
+      "layout": "overview",
+      "layouts": [
+        "overview",
+        "board"
+      ],
+      "group_by": "stage_id",
+      "overview": {
+        "widgets": [
+          {
+            "id": "w1",
+            "kind": "summary",
+            "style": "stats",
+            "span": 12
+          },
+          {
+            "id": "w2",
+            "kind": "pipeline",
+            "style": "flowchart",
+            "span": 12
+          },
+          {
+            "id": "w3",
+            "kind": "map",
+            "style": "tray",
+            "span": 6
+          },
+          {
+            "id": "w4",
+            "kind": "list",
+            "style": "compact",
+            "span": 6
+          }
+        ]
+      }
+    }
+  }
+}
