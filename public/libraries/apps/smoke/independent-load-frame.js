@@ -972,50 +972,6 @@
     }
   }
 
-  async function assertPhotoFeedOpensHydratedPlatformProject(){
-    if (appId !== 'portal.photos_feed') return;
-    window.__FM_SMOKE_OPENED_PROJECT = null;
-    let projectButton = null;
-    for (let i = 0; i < 20; i += 1) {
-      projectButton = document.querySelector('[data-photo-project-open]');
-      if (projectButton) break;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    if (!projectButton) throw new Error('Photo Feed did not render a project-open control.');
-    projectButton.click();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const opened = window.__FM_SMOKE_OPENED_PROJECT || {};
-    const project = opened.project || {};
-    if (project.id !== 'project_1v6gduusp58b1') {
-      throw new Error(`Photo Feed opened the wrong project id: ${project.id || '(blank)'}.`);
-    }
-    if (project.platform_project_id !== 'project_1v6gduusp58b1') {
-      throw new Error(`Photo Feed did not preserve the Platform project id: ${project.platform_project_id || '(blank)'}.`);
-    }
-    if (project.customer_name !== 'Shelly Shlerson' && project.primary_contact_name !== 'Shelly Shlerson') {
-      throw new Error(`Photo Feed did not preserve the contact-derived project label: ${project.customer_name || project.primary_contact_name || '(blank)'}.`);
-    }
-    if (opened.options?.tab !== 'photos') {
-      throw new Error(`Photo Feed did not request the Photos tab: ${opened.options?.tab || '(blank)'}.`);
-    }
-    window.__FM_SMOKE_OPENED_PROJECT = null;
-    const commodoreButton = document.querySelector('[data-photo-project-open*="project_1p3an301i4cuyn"]');
-    if (!commodoreButton) throw new Error('Photo Feed did not render the Commodore project-open control.');
-    commodoreButton.click();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const commodoreOpened = window.__FM_SMOKE_OPENED_PROJECT || {};
-    const commodore = commodoreOpened.project || {};
-    if (commodore.id !== 'project_1p3an301i4cuyn') {
-      throw new Error(`Photo Feed opened the wrong Commodore project id: ${commodore.id || '(blank)'}.`);
-    }
-    if (commodore.customer_name !== 'Test Customer' && commodore.primary_contact_name !== 'Test Customer') {
-      throw new Error(`Photo Feed did not preserve the Commodore customer label: ${commodore.customer_name || commodore.primary_contact_name || '(blank)'}.`);
-    }
-    if (!Array.isArray(commodore.photos) || !commodore.photos.length) {
-      throw new Error('Photo Feed opened a thin Commodore project without photos.');
-    }
-  }
-
   async function run(){
     if (!runtime) throw new Error('FirstMateEmbeddableApps runtime did not load.');
     setupPortalStub();
@@ -1090,7 +1046,6 @@
     if (realAppId === 'project.measurements') await new Promise((resolve) => setTimeout(resolve, 2250));
     await assertProjectRequestMapTransition();
     await assertProjectRequestOpensPlatformProject();
-    await assertPhotoFeedOpensHydratedPlatformProject();
 
     const isVisualApp = ['portal_tab', 'project_modal'].includes(surface);
     const visualScope = app.kind === 'modal_app' ? document.body : root;

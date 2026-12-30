@@ -17,7 +17,7 @@
 
   const STYLES = `
 .fmd-tile .fmd-body.fmv-tile{padding:0 12px 12px;display:flex;flex-direction:column;overflow:hidden}
-.fmv-tile>.fmvk{flex:1 1 auto;--vk-back:var(--fm-surface,#fff)}
+.fmv-tile>.fmvk{flex:1 1 auto;font-size:14px;--vk-back:var(--fm-surface,#fff)}
 .fmv-tile>.fmvk>.fmvk-scroll{padding:0}
 .fmv-tile>.fmvk-photos>.fmvk-scroll{overflow:hidden}
 .fmv-tile>.fmvk-photos .vkp-row:last-child{margin-bottom:0}

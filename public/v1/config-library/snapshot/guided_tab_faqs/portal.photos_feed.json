@@ -2,7 +2,7 @@
   "kind": "guided_tab_faqs",
   "id": "portal.photos_feed",
   "revision": 1,
-  "sha256": "1772d3e1c815a6bcde168b1a705bda6cfe021e3d91b3ce031bb5373a5a0a45ee",
+  "sha256": "416bc13be0e9dcaa114e56ecae120e73e2058753fea2742ce27a3906bc01e6d7",
   "title": "Questions on portal.photos_feed",
   "updated_at": "2026-12-30T12:00:00.000Z",
   "updated_by": "gp-800",
@@ -100,10 +100,10 @@
         }
       },
       {
-        "id": "photos_app.moved_forward",
+        "id": "photos_app.jobs_active",
         "text": {
-          "key": "gx_faq_place_moved_forward",
-          "text": "Which jobs moved forward this week?"
+          "key": "gx_faq_place_jobs_active",
+          "text": "Which jobs had activity this week?"
         },
         "action": "ask",
         "when": {
