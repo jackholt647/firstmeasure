@@ -124,7 +124,8 @@
         definition: () => definitionOf(ctx, person, view), search: () => text(options().search), change(){},
         ...(kind === 'photos' ? { fill: natural ? 'content' : 'box' } : {}),
         ...(draft ? { draft, only: 'composer' } : {}),
-        open: { project: openProject, photo: (id, items, more) => window.FirstMatePhotoViewer?.open?.({ orgId: orgId(), id, items: arr(items), more, scope: scopeOf(), route: false, changed: () => handle?.refresh() }) }
+        open: { project: openProject, photo: (id, items, more) => window.FirstMatePhotoViewer?.open?.({ orgId: orgId(), id, items: arr(items), more, scope: scopeOf(), route: false, changed: () => handle?.refresh(),
+          tile: (one) => { const at = body.querySelector(`[data-photo="${CSS.escape(String(one))}"]`); return at?.querySelector('.vkp-open') || at; }, openProject: (project) => openProject(project?.id, 'photos') }) }
       });
     }
     const asked = () => JSON.stringify([orgId(), scopeOf(), options().draft || null]);

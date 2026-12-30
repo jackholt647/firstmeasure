@@ -148,7 +148,9 @@
         ...(state.given || {}),
         open: {
           project: (id, tab) => openProject(id, tab),
-          photo: (id, items, more) => window.FirstMatePhotoViewer?.open?.({ orgId, id, items: arr(items), more, changed: () => own?.handle.refresh() })
+          // The photos view opens its own photos (it knows their tiles and keeps the address); this is for the other two.
+          ...(kind === 'photos' ? {} : { photo: (id, items, more) => window.FirstMatePhotoViewer?.open?.({ orgId, id, items: arr(items), more, changed: () => own?.handle.refresh(),
+            tile: (one) => content?.querySelector(`[data-photo="${CSS.escape(String(one))}"]`), openProject: (project) => openProject(project?.id, 'photos') }) })
         }
       };
     }
@@ -271,16 +273,15 @@
       open(view, { history, picks: known ? picks : {}, search: what.search === undefined ? '' : text(what.search), segment: text(what.segment), given });
       if (what.filter) { state.definition = { ...state.definition, filter: clone(what.filter) }; requery(); }
       if (what.size) { chips()?.setTileSize(view.id, Number(what.size)); own?.handle.update(); }
-      if (what.photo) window.FirstMatePhotoViewer?.open?.({ orgId, id: text(what.photo), items: [] });
       return true;
     }
     function usePending(){ if (!state.pending || !state.fields.length) return; const picks = state.pending; state.pending = null; setTimeout(() => { if (dead) return; state.picks = picks; requery(); }, 0); }
-    /** The address: this app's own parameters, and the links the Feed made before it (a person, a photo). */
+    /** The address: this app's own parameters, and the links the Feed made before it (a person, a photo: the view opens that one itself). */
     function fromRoute(route = {}){
       const kind = text(route.userTab) === 'activity' ? 'activity' : text(route.feedDensity) === 'posts' ? 'team' : '';
       if (route.feedPost) return { post: route.feedPost };
       if (route.user) return { kind: kind || byId(route.photosView)?.collection || 'photos', person: route.user };
-      if (route.photo && route.photoScope === 'feed' && !route.photosView) return { kind:'photos', photo: route.photo };
+      if (route.photo && route.photoScope === 'feed' && !route.photosView) return { kind:'photos' };
       return kind ? { kind } : null;
     }
     const OLD = ['feedDensity', 'feedShown', 'feedListOrganize', 'mediaTags', 'userTab'];
@@ -292,9 +293,10 @@
       followed = asks;
       if (!show({ ...(text(route.photosView) ? { view: route.photosView } : {}), ...what }, false)) return false;
       // The address then says the same in this app's own words, so Back and a reload keep it.
-      if (OLD.some((key) => text(route[key]))) {
+      const fromFeed = text(route.photoScope) === 'feed';
+      if (fromFeed || OLD.some((key) => text(route[key]))) {
         followed = JSON.stringify([{ ...what, kind: state.view.collection }, state.view.id]);
-        navigation()?.replace?.({ ...Object.fromEntries(OLD.map((key) => [key, null])), tab: TAB, photosView: state.view.id }, { source:'photos-link', ownedKeys: [...OLD, 'photosView'] });
+        navigation()?.replace?.({ ...Object.fromEntries(OLD.map((key) => [key, null])), ...(fromFeed ? { photoScope: null } : {}), tab: TAB, photosView: state.view.id }, { source:'photos-link', ownedKeys: [...OLD, 'photoScope', 'photosView'] });
       }
       return true;
     }
