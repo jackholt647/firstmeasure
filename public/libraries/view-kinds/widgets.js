@@ -77,7 +77,7 @@
     };
   }
 
-  function mountTile(body, first, [kind, person]){
+  function mountTile(body, first, [kind, person, title, icon]){
     let ctx = first, handle = null, natural = null, dead = false, view = null, timer = null;
     V.addStyles('widgets', STYLES);
     body.classList.add('fmv-tile');
@@ -93,7 +93,8 @@
       const what = { kind, view: text(options().view_id), filter: definitionOf(ctx, person, view).filter, search: text(options().search) };
       return window.FirstMatePhotosApp ? window.FirstMatePhotosApp.open(what) : window.FirstMateEmbeddableApps?.prepare?.(APP).then(() => window.FirstMatePhotosApp?.open(what));
     };
-    const canOpen = () => !options().draft && (kind === 'photos' && ctx.scope.project ? !!window.Portal?.modules?.request?.openProject : hasApp());
+    const gone = () => companyOf(orgId()).kinds?.has(kind) === false;
+    const canOpen = () => !gone() && !options().draft && (kind === 'photos' && ctx.scope.project ? !!window.Portal?.modules?.request?.openProject : hasApp());
     function drawHead(){
       if (!ctx.head) return;
       let button = ctx.head.querySelector('.fmv-open');
@@ -117,7 +118,13 @@
     }
     function draw(){
       if (dead) return;
-      handle?.destroy(); body.classList.toggle('is-natural', natural);
+      handle?.destroy(); handle = null; body.classList.toggle('is-natural', natural);
+      // The company turned it off, or it is not this person's: said once, with nothing to try again.
+      body.replaceChildren();
+      if (gone()) {
+        const note = V.el(`<div class="fmvk"><div class="fmvk-empty"><i class="fas ${icon}" aria-hidden="true"></i><span></span></div></div>`);
+        note.querySelector('span').textContent = L('place_off', '{name} is turned off', { name: title() }); body.append(note); return;
+      }
       const draft = kind === 'team' ? options().draft : null;
       handle = V.mount(body, {
         orgId: orgId(), kind, surface: 'widget', scope: scopeOf(), canChange: false, tools: null, settings: false,
@@ -138,6 +145,8 @@
     start();
     const refresh = () => handle?.refresh(), events = kind === 'photos' ? ['fm:media-uploaded', 'fm:photos:changed', 'fm:project-media-upload-resolved'] : [];
     for (const name of events) window.addEventListener(name, refresh);
+    const switched = () => { companies.delete(orgId()); if (natural !== null) start(); };
+    window.addEventListener('fm:team-settings-saved', switched);
     timer = window.PlatformAttention?.every?.(REFRESH_MS, () => { if (body.getClientRects().length) return refresh(); });
     const fits = new ResizeObserver(() => { if (dead || natural === null || !body.clientWidth) return; const now = isNatural(); if (now !== natural) { natural = now; draw(); } });
     fits.observe(body);
@@ -147,7 +156,7 @@
         view = viewFor(orgId(), kind, options());
         if (asked() !== mounted) { mounted = asked(); draw(); } else handle?.update();
       },
-      destroy(){ dead = true; fits.disconnect(); if (typeof timer === 'function') timer(); else timer?.stop?.(); for (const name of events) window.removeEventListener(name, refresh); handle?.destroy(); body.style.height = ''; ctx.head?.querySelector?.('.fmv-open')?.remove(); body.classList.remove('fmv-tile', 'is-natural'); }
+      destroy(){ dead = true; window.removeEventListener('fm:team-settings-saved', switched); fits.disconnect(); if (typeof timer === 'function') timer(); else timer?.stop?.(); for (const name of events) window.removeEventListener(name, refresh); handle?.destroy(); body.style.height = ''; ctx.head?.querySelector?.('.fmv-open')?.remove(); body.classList.remove('fmv-tile', 'is-natural'); }
     };
   }
 
