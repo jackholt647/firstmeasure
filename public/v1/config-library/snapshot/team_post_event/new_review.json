@@ -4,8 +4,8 @@
   "revision": 1,
   "sha256": "c91e0559040bd5f9cc0a1a1cc95d585781304239f3901926179372cef6db0595",
   "title": "New review",
-  "updated_at": "2026-12-30T07:00:00.000Z",
-  "updated_by": "agents:fm-agents-1 (GP-799)",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
   "data": {
     "label": {
       "key": "team_auto_new_review",

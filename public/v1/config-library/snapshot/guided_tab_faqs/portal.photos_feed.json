@@ -1,11 +1,11 @@
 {
   "kind": "guided_tab_faqs",
   "id": "portal.photos_feed",
-  "revision": 1,
+  "revision": 2,
   "sha256": "416bc13be0e9dcaa114e56ecae120e73e2058753fea2742ce27a3906bc01e6d7",
   "title": "Questions on portal.photos_feed",
-  "updated_at": "2026-12-30T12:00:00.000Z",
-  "updated_by": "gp-800",
+  "updated_at": "2026-12-30T09:04:36.898Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "tab": "portal.photos_feed",
     "questions": [

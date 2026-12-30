@@ -4,8 +4,8 @@
   "revision": 1,
   "sha256": "2f43a5dadbabd25db1981e9c073efb60b2259604aa69da3f0154d057064c4f8f",
   "title": "New teammate",
-  "updated_at": "2026-12-30T07:00:00.000Z",
-  "updated_by": "agents:fm-agents-1 (GP-799)",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
   "data": {
     "label": {
       "key": "team_auto_new_teammate",
