@@ -70,7 +70,8 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   const { drainWorkEvents } = await import("../work/engine.js");
 
   // A source catalog: a paid search source with a campaign that matches the form's UTM source.
-  await client.request("PUT", `${base}/sources`, { sources: [
+  const { saveSourceCatalog } = await import("../crm/sources.js");
+  await saveSourceCatalog(orgId, { sources: [
     { id: "paid", label: "Paid", channel: "paid" },
     { id: "google", label: "Google", parent_id: "paid", channel: "paid", rules: { match: "all", rules: [{ field: "lead_source.utm_source", operator: "equals", value: "google" }] } },
     { id: "calls", label: "Phone calls", channel: "phone", rules: { match: "all", rules: [{ field: "lead_source.kind", operator: "equals", value: "missed_call" }] } }

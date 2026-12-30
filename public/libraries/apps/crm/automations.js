@@ -1,4 +1,4 @@
-/* CRM settings › Automations: one place to see and change what happens automatically
+/* The CRM's automations: see and change what happens automatically
  * (docs/architecture/crm.md, "Automations"). For a chosen pipeline it lists what happens to new
  * leads before any pipeline, the automations of every stage, and each stage's own.
  *
@@ -11,7 +11,7 @@
  *     editor only: opens one automation (or a new one) and calls onClose({ saved }) instead of drawing the list. The
  *     Automations app (apps/automations/app.js, docs/architecture/automations-app.md) is where automations are listed;
  *     it opens this editor for the kinds the CRM makes.
- *   FirstMateCrmAutomations.open({ template_id, stage_id })      // set by the CRM app: goes to this screen
+ *   FirstMateCrmAutomations.open({ template_id, stage_id })      // set by the CRM app: goes to that stage in the Automations app
  *   FirstMateCrmAutomations.model                                // the pure functions, for tests
  *
  * An automation made here is a work item beside its stage's own work (`metadata.background`),
@@ -230,7 +230,7 @@
   function buildLeadRule(form, previous){
     const step = arr(form.steps)[0] || { actions: [] };
     return { ...(previous ? clone(previous) : {}), id: `${NEW_LEAD_PREFIX}${form.id}`, enabled: form.enabled !== false, title: text(form.title) || L('auto_untitled', 'Automation'),
-      explainer: L('auto_rule_explainer', 'Made in CRM settings › Automations.'), event: 'lead.received',
+      explainer: L('auto_rule_explainer', 'Made in Automations.'), event: 'lead.received',
       conditions: step.conditions && arr(step.conditions.rules).length ? clone(step.conditions) : {},
       actions: arr(step.actions).map((action, i) => actionBinding(action, i, arr(step.saved)[i])) };
   }

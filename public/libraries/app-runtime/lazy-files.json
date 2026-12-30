@@ -144,9 +144,6 @@
   "libraries/apps/canvassing/app.js": [
    "libraries/canvassing-api/canvassing-api.js"
   ],
-  "libraries/apps/crm/app.js": [
-   "libraries/apps/automations/app.js"
-  ],
   "libraries/apps/documents/document-editor.js": [
    "libraries/editor-frame/editor-frame.js",
    "libraries/doc-editor/firstmate-doc-editor.js",

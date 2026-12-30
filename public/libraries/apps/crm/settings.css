@@ -93,7 +93,7 @@
 .fmst .vws-date{height:34px;padding:0 8px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);font-size:13px}
 
 /* ---- Forms: the forms' own rows, drawn as this page's ---- */
-.fmst-view[data-page=forms]{padding:10px 26px 34px;overflow:hidden auto}
+.fmst .fmst-view.is-wide[data-page=forms]{padding:10px 26px 34px;overflow:hidden auto}
 .fmst-view[data-page=forms]>.vws-forms{max-width:800px}
 .vws-forms .fms-root,.vws-forms .fms-scroll{height:auto;padding:0;overflow:visible}
 
@@ -110,5 +110,5 @@
 .fmst[data-size=small] :is(.vws-source .vws-spend,.vws-head .fmst-btn){display:none}
 .fmst[data-size=small] .vws-head-count{width:auto;padding-right:46px}
 .fmst[data-size=small] :is(.vws-name,.vws-date){font-size:16px}
-.fmst[data-size=small] .fmst-view[data-page=forms]{padding:8px 14px 32px}
+.fmst[data-size=small] .fmst-view.is-wide[data-page=forms]{padding:8px 14px 32px}
 @media(prefers-reduced-motion:reduce){.vws-lines>*{animation:none!important;transition:none!important}}

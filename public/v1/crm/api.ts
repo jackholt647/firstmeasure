@@ -9,14 +9,14 @@ import { crmSources, type CrmCollection } from "./records.js";
 import { CrmTiming, collectionFor } from "./collections.js";
 import { describeKind, kindInReach, offeredKinds, VIEW_APPS, viewKind } from "./kinds/index.js";
 import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition } from "./views.js";
-import { mergeSources, readSourceCatalog, removeSource, saveSource, saveSourceCatalog, sourcesWithLeads, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
+import { mergeSources, readSourceCatalog, removeSource, saveSource, sourcesWithLeads, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
 import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
 import { cancelSaleInWindow, readRescissionRecord, saveRescission } from "./rescission.js";
 import { syncDefaultViews } from "./defaults.js";
 import { applyCrmPreset, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
 import { formRoutes, leadRouteOptions, readLeadRoutes, saveLeadRoute, saveLeadRoutes, tryLead } from "./lead-routes.js";
-import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
+import { contactRulesAsRules, readContactRules, removeContactRule, saveContactRule, saveContactRules } from "./contact-rules.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
 import { upcomingContactDates } from "./scheduled-actions.js";
 import { registerViewKindRoutes } from "./kinds/api.js";
@@ -470,13 +470,6 @@ export async function registerCrmAppApi(app: FastifyInstance) {
       return reply.code(status).send({ ok: false, statusCode: status, code: failure.code, message: failure.message, details: failure.details || {} });
     }
   });
-  app.put("/organizations/:orgId/sources", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
-    // The person is recorded on the version history (work/config-versions.ts).
-    const { withChangeSource } = await import("../history/source.js");
-    return { ok: true, sources: withPaths((await withChangeSource({ kind: "person", user_id: ctx.userId }, () => saveSourceCatalog(orgId, request.body))).sources) };
-  });
   app.get("/organizations/:orgId/spend", async request => {
     const orgId = param(request, "orgId");
     await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.source_spend" });
@@ -603,6 +596,9 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
     return { ok: true, contact_rules: await saveContactRules(orgId, request.body, ctx.userId) };
   });
+  const contactRuleAuth = (request: Parameters<typeof requirePlatformAuth>[0]) => requirePlatformAuth(request, { app: CRM_APP, orgId: param(request as never, "orgId"), csrf: true, permission: "manage_company_settings", capability: "crm.views" });
+  app.post("/organizations/:orgId/contact-rules/rule", async request => { const ctx = await contactRuleAuth(request); return { ok: true, ...(await saveContactRule(ctx.orgId, request.body, ctx.userId)) }; });
+  app.delete("/organizations/:orgId/contact-rules/:ruleId", async request => { const ctx = await contactRuleAuth(request); return { ok: true, ...(await removeContactRule(ctx.orgId, param(request, "ruleId"), ctx.userId)) }; });
 
   app.post("/organizations/:orgId/presets/apply", async request => {
     const orgId = param(request, "orgId");

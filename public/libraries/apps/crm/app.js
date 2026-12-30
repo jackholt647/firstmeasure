@@ -34,7 +34,7 @@
    * shows it on a desktop; a tap opens and closes it (onTip). It hangs from the left edge of its `.crm-tip-host`,
    * never centred on the icon, so it cannot run past the panel on a phone.
    */
-  /** A panel's intro (Sources, Duplicates): an (i) at the right under the title, its tip hanging from the right (FM-493). */
+  /** A panel's intro (Duplicates): an (i) at the right under the title, its tip hanging from the right (FM-493). */
   const introTip = (tip) => `<div class="crm-intro crm-tip-host">${infoTip(tip)}</div>`;
   const infoTip = (tip) => text(tip) ? `<button type="button" class="crm-hint" data-crm-tip aria-expanded="false" aria-label="${esc(tip)}"><i class="fas fa-circle-info" aria-hidden="true"></i><span class="crm-hint-tip" role="tooltip">${esc(tip)}</span></button>` : '';
   /** The magic tag on a view the assistant made (FM-551). */
@@ -137,9 +137,7 @@
     const NO_KIND = { label:'', term:'', one:{ label:'' }, icon:'fa-list', layouts:['list'], usual_layouts:['list'], own_layouts:[], group_by:'', quick:[], card:null, row_keys:null, rowless:false, paged:false, movable:'', opens:'', subject:'', client:'' };
     const collectionInfo = (id) => arr(state.meta?.collections).find((c) => c.id === id) || { ...NO_KIND, id, label: id };
     const kinds = () => window.FirstMateCrmKinds;
-    // A settings panel that edits conditions over leads (routing, scoring) sets fieldScope to the leads' fields.
-    let fieldScope = null;
-    const fields = () => fieldScope || arr(state.result?.fields);
+    const fields = () => arr(state.result?.fields);
     const fieldByKey = (key) => fields().find((f) => f.key === key) || null;
     const feature = (key) => state.meta?.features?.[key] === true;
     // What a view lists is part of it: a changed collection is an unsaved change like a changed filter.
@@ -170,7 +168,7 @@
     const toast = (message, ok = true) => {
       const ui = window.Portal?.ui || window.PlatformUI;
       if (ui?.showToast) { ui.showToast(ok ? L('done', 'Done') : L('not_done', 'Not done'), message, ok); return; }
-      const el = document.createElement('div'); el.className = 'crm-toast'; el.textContent = message; layer().appendChild(el); setTimeout(() => el.remove(), 2600);
+      const el = document.createElement('div'); el.className = 'crm-toast'; el.textContent = message; host.appendChild(el); setTimeout(() => el.remove(), 2600);
     };
     const confirmDialog = async (message, options = {}) => (window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : window.confirm(message));
     const promptDialog = async (message, value = '', options = {}) => (window.PlatformUI?.prompt ? window.PlatformUI.prompt(message, value, options) : window.prompt(message, value));
@@ -265,12 +263,10 @@
       const alone = aloneView(route);
       if (!alone && text(route.crmView) === 'new') { const first = defaultView(); if (first) { state.saved = clone(first); state.draft = draftOf(first); } renderShell(); loadCounts(); void openNewView({ history:false }); return; }
       const initial = alone || viewById(text(route.crmView)) || defaultView();
-      if (text(route.crmSettings)) state.settingsTab = text(route.crmSettings);
-      if (!alone && ['reports', 'duplicates', 'sources'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
+      if (!alone && ['reports', 'duplicates'].includes(text(route.crmPanel))) { state.panel = text(route.crmPanel); renderShell(); renderPanel(); }
       else if (initial) openView(initial.id, { history:false });
       else { state.panel = 'view'; state.saved = null; state.draft = blankDraft('opportunities'); renderShell(); query(); }
-      // A link to CRM settings (crmPanel=settings, the page it used to be) opens the settings window over the view.
-      if (!alone && text(route.crmPanel) === 'settings') openSettingsFromRoute();
+      if (!alone) settingsLink(route);
       loadCounts();
     }
 
@@ -324,7 +320,7 @@
     function openView(id, options = {}){
       const view = viewById(id); if (!view) return;
       endFresh();
-      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.segment = null; state.picks = {}; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false); forget();
+      state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.segment = null; state.picks = {}; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false); forget();
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:id, crmPanel:null }, { source:'crm-view', ownedKeys:['crmView', 'crmPanel'] });
       renderShell(); assistantFollowsView();
       return query();
@@ -638,8 +634,7 @@
           <div class="crm-rail-section"><span>${esc(L('insights', 'Insights'))}</span></div>
           ${panelItem('reports', 'fa-chart-bar', term('crm.funnel', 'Funnel'), feature('funnel'))}
           ${panelItem('duplicates', 'fa-clone', L('duplicates', 'Duplicates'))}
-          ${panelItem('sources', 'fa-sitemap', term('crm.sources', 'Sources'), feature('sources'))}
-          ${panelItem('settings', 'fa-gear', L('crm_settings', 'CRM settings'), state.meta?.can_share_views === true).replace('class="crm-rail-item"', 'class="crm-rail-item crm-rail-phone-only"')}`}
+          ${panelItem('settings', 'fa-gear', L('views_settings', '{views} settings', { views: term('crm.portal_tab', 'Views') }), state.meta?.can_share_views === true).replace('class="crm-rail-item"', 'class="crm-rail-item crm-rail-phone-only"')}`}
         </div>`;
       if (focusKey) rail.querySelector(focusKey)?.focus({ preventScroll:true });
     }
@@ -661,8 +656,8 @@
       head.classList.toggle('is-assistant', onAssistant);
       if (!onAssistant) head.querySelector(':scope > .fma-page-tabs')?.remove();
       if (state.panel !== 'view') {
-        const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates'), sources: term('crm.sources', 'Sources') };
-        const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone', sources: 'fa-sitemap' };
+        const titles = { reports: term('crm.funnel', 'Funnel'), duplicates: L('duplicates', 'Duplicates') };
+        const icons = { reports: 'fa-chart-bar', duplicates: 'fa-clone' };
         titleSlot.innerHTML = titleHtml(icons[state.panel] || 'fa-list', titles[state.panel] || '');
         showTopBarTitle(head, titleSlot, icons[state.panel] || 'fa-list', titles[state.panel] || '');
         search.hidden = true;
@@ -747,10 +742,10 @@
     /** The view picker on screen: the title, or on a phone the top bar's title (GP-710). */
     function pickerControl(){ const pick = host.querySelector('.crm-view-pick'); return pick?.getClientRects().length ? pick : document.querySelector('#mobTabHeading.is-menu') || pick; }
     function topBarMenu(){ if (host.isConnected) setRailOpen(!host.classList.contains('rail-open')); }
-    /** CRM settings, at the right end of the header like Financials' and Scheduling's (GP-508; on a phone, in the views menu); not on a pinned view. */
+    /** Its settings, at the right end of the header like Financials' and Scheduling's (GP-508; on a phone, in the views menu); not on a pinned view. */
     function settingsButton(){
       if (state.meta?.can_share_views !== true || aloneView()) return '';
-      const label = L('crm_settings', 'CRM settings');
+      const label = L('views_settings', '{views} settings', { views: term('crm.portal_tab', 'Views') });
       return `<button type="button" class="crm-btn icon crm-settings-btn" data-open-panel="settings" aria-haspopup="dialog" aria-label="${esc(label)}" title="${esc(label)}"><i class="fas fa-gear" aria-hidden="true"></i></button>`;
     }
     /**
@@ -1428,7 +1423,7 @@
         change: (widgets) => changeDraft((def) => { def.overview = { widgets }; }, { query: false }),
         changePipeline: (pipeline) => changeDraft((def) => { def.pipeline = pipeline; }, { query: false }),
         openDrawer: (rowId) => openDrawer(rowId),
-        openAutomations: (scope) => window.FirstMateCrmAutomations?.open?.(scope),
+        openAutomations: (scope) => openAutomations(scope),
         // A stage board's menu (FirstMateStageBoard.menu): the view's rows in that stage (its map id, "<template>:<stage>",
         // as the board groups by stage_id), every one of them, not only those loaded.
         stageMenu: (stageId) => {
@@ -1739,17 +1734,17 @@
       if (!host.contains(active) && active && active !== document.body && active !== document.documentElement) return;
       onKey(event);
     }
-    /** A tap on an (i) opens or closes it; settings sections stop their buttons' clicks, so this listens first. */
+    /** A tap on an (i) opens or closes it. */
     function onTip(event){
       const tip = event.target.closest('[data-crm-tip]');
-      if (!tip || !inCrm(tip)) return;
+      if (!tip || !host.contains(tip)) return;
       event.preventDefault(); event.stopPropagation();
       closeTips(tip);
       tip.setAttribute('aria-expanded', String(tip.getAttribute('aria-expanded') !== 'true'));
     }
     function closeTips(except){
       let closed = false;
-      [host, settingsWindow?.layer].filter(Boolean).flatMap((root) => [...root.querySelectorAll('[data-crm-tip][aria-expanded="true"]')]).forEach((tip) => { if (tip !== except) { tip.setAttribute('aria-expanded', 'false'); closed = true; } });
+      host.querySelectorAll('[data-crm-tip][aria-expanded="true"]').forEach((tip) => { if (tip !== except) { tip.setAttribute('aria-expanded', 'false'); closed = true; } });
       return closed;
     }
     function onOutside(event){
@@ -1904,7 +1899,7 @@
       el.className = 'crm-pop'; el.setAttribute('role', options.role || 'dialog'); el.innerHTML = html;
       // First in its layer: the docked assistant moves what follows the app's header over by its width, and a popover
       // placed against its anchor must not move with it. Its z-index keeps it on top.
-      const within = layer(); within.prepend(el);
+      const within = host; within.prepend(el);
       const a = anchor.getBoundingClientRect(), h = within.getBoundingClientRect();
       const width = Math.min(options.width || 300, h.width - 24);
       el.style.width = `${width}px`;
@@ -1927,78 +1922,12 @@
     }
     function closePop(){ const savePop = state.pop?.savePop; state.pop?.resize?.disconnect(); state.pop?.el.remove(); state.pop = null; if (savePop) host.querySelector('.crm-savebar [data-save-menu]')?.setAttribute('aria-expanded', 'false'); }
 
-    function fieldOptionsHtml(selected, predicate = () => true){
-      const groups = new Map();
-      for (const f of fields().filter(predicate)) { const g = f.group === 'fields' ? L('project_fields', 'Fields') : f.group === 'funnel' ? term('crm.funnel', 'Funnel') : L('general', 'General'); groups.set(g, [...(groups.get(g) || []), f]); }
-      return [...groups].map(([g, list]) => `<optgroup label="${esc(g)}">${list.map((f) => `<option value="${esc(f.key)}" ${f.key === selected ? 'selected' : ''}>${esc(term(f.term, f.label))}</option>`).join('')}</optgroup>`).join('');
-    }
 
     function defaultRule(field){
       const type = field?.type || 'text';
       const op = opsFor(type)[0][0];
       const value = type === 'bool' ? 'true' : ['select', 'user'].includes(type) || op === 'in' ? [] : type === 'date' ? 'now-7d' : '';
       return { field: field?.key || '', operator: op, value };
-    }
-
-    /** The filter editor: every condition of the view, with all-or-any groups one level deep; or any conditions, given options.filter and options.onApply. */
-    function openFilterEditor(anchor, focusIndex = -1, options = {}){
-      let working = clone(options.filter || normalizedDefinition(state.draft.definition).filter);
-      if (!arr(working.rules).length) working = { match:'all', rules:[defaultRule(fields()[0])] };
-      const valueControl = (rule, path) => {
-        const field = fieldByKey(rule.field), type = field?.type || 'text';
-        if (['is_present', 'is_missing'].includes(rule.operator)) return '<span class="crm-dim">—</span>';
-        if (type === 'bool') return `<select data-fval="${path}"><option value="true" ${String(rule.value) === 'true' ? 'selected' : ''}>${esc(L('yes', 'Yes'))}</option><option value="false" ${String(rule.value) === 'false' ? 'selected' : ''}>${esc(L('no', 'No'))}</option></select>`;
-        if (type === 'date') {
-          const rel = RELATIVE.some(([v]) => v === rule.value);
-          return `<select data-fval="${path}">${RELATIVE.map(([v, l]) => `<option value="${v}" ${v === rule.value ? 'selected' : ''}>${esc(l)}</option>`).join('')}<option value="__date" ${!rel ? 'selected' : ''}>${esc(L('a_date', 'A date…'))}</option></select>${!rel ? `<input type="date" data-fdate="${path}" value="${esc(text(rule.value).slice(0, 10))}" style="margin-top:4px">` : ''}`;
-        }
-        const listed = ['select', 'user', 'multi'].includes(type) && arr(field?.options).length;
-        if (listed) {
-          const chosen = new Set((Array.isArray(rule.value) ? rule.value : [rule.value]).map(String));
-          const opts = [...(type === 'user' ? ME_VALUES.map(([value, label]) => ({ value, label })) : []), ...arr(field.options)];
-          return `<details class="crm-multi"><summary class="crm-btn small" style="width:100%;justify-content:space-between">${esc(chosen.size ? [...chosen].map((v) => displayValue(field, v)).join(', ') : L('choose', 'Choose…'))}<i class="fas fa-caret-down"></i></summary><div class="crm-options">${opts.map((o) => `<label class="crm-option"><input type="checkbox" data-fopt="${path}" value="${esc(o.value)}" ${chosen.has(o.value) ? 'checked' : ''}>${esc(o.label)}</label>`).join('')}</div></details>`;
-        }
-        return `<input type="${['number', 'money'].includes(type) ? 'number' : 'text'}" data-fval="${path}" ${type === 'money' ? 'data-money' : ''} value="${esc(Array.isArray(rule.value) ? rule.value.join(', ') : type === 'money' && text(rule.value) !== '' ? Number(rule.value) / 100 : rule.value)}" placeholder="${esc(L('value', 'Value'))}">`;
-      };
-      const rowHtml = (rule, path) => {
-        const field = fieldByKey(rule.field);
-        return `<div class="crm-frow" data-frow="${path}"><select data-ffield="${path}" aria-label="${esc(L('field', 'Field'))}">${fieldOptionsHtml(rule.field)}</select><select data-fop="${path}" aria-label="${esc(L('operator', 'Condition'))}">${opsFor(field?.type || 'text').map(([id, l]) => `<option value="${id}" ${id === rule.operator ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><div>${valueControl(rule, path)}</div><button type="button" class="crm-btn icon ghost" data-fremove="${path}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>`;
-      };
-      const render = () => {
-        const groupHtml = (group, prefix) => `${arr(group.rules).map((rule, i) => {
-          const path = prefix ? `${prefix}.${i}` : String(i);
-          if (Array.isArray(rule.rules)) return `<div class="crm-fgroup"><div class="crm-pop-row"><select data-fmatch="${path}" aria-label="${esc(L('match', 'Match'))}"><option value="all" ${rule.match !== 'any' ? 'selected' : ''}>${esc(L('all_of', 'All of these'))}</option><option value="any" ${rule.match === 'any' ? 'selected' : ''}>${esc(L('any_of', 'Any of these'))}</option></select><button type="button" class="crm-btn icon ghost" data-fremove="${path}" aria-label="${esc(L('remove_group', 'Remove group'))}"><i class="fas fa-trash"></i></button></div>${groupHtml(rule, path)}<button type="button" class="crm-btn small ghost" data-fadd="${path}"><i class="fas fa-plus"></i>${esc(L('add_condition', 'Add condition'))}</button></div>`;
-          return rowHtml(rule, path);
-        }).join('')}`;
-        el.innerHTML = `<h5>${esc(options.title || L('filter_rows', 'Show rows that match'))}</h5>
-          <div class="crm-pop-row"><select data-fmatch="" aria-label="${esc(L('match', 'Match'))}"><option value="all" ${working.match !== 'any' ? 'selected' : ''}>${esc(L('all_of', 'All of these'))}</option><option value="any" ${working.match === 'any' ? 'selected' : ''}>${esc(L('any_of', 'Any of these'))}</option></select></div>
-          ${groupHtml(working, '')}
-          <div class="crm-pop-row"><button type="button" class="crm-btn small ghost" data-fadd=""><i class="fas fa-plus"></i>${esc(L('add_condition', 'Add condition'))}</button><button type="button" class="crm-btn small ghost" data-faddgroup><i class="fas fa-layer-group"></i>${esc(L('add_group', 'Add group'))}</button></div>
-          <div class="crm-pop-foot"><button type="button" class="crm-btn small ghost" data-fcancel>${esc(L('cancel', 'Cancel'))}</button><button type="button" class="crm-btn small primary" data-fapply>${esc(L('apply', 'Apply'))}</button></div>`;
-        if (focusIndex >= 0 && !phone()) el.querySelector(`[data-frow="${focusIndex}"] select[data-fop]`)?.focus();
-        focusIndex = -1;
-      };
-      const at = (path) => { const parts = text(path) === '' ? [] : String(path).split('.').map(Number); let node = working, parent = null, idx = -1; for (const p of parts) { parent = node; idx = p; node = arr(node.rules)[p]; } return { node, parent, idx }; };
-      const el = openPop(anchor, '', { width: Math.min(680, layer().clientWidth - 24) });
-      render();
-      el.addEventListener('change', (e) => {
-        const t = e.target;
-        if (t.dataset.ffield !== undefined) { const { parent, idx } = at(t.dataset.ffield); parent.rules[idx] = defaultRule(fieldByKey(t.value)); render(); }
-        else if (t.dataset.fop !== undefined) { const { node } = at(t.dataset.fop); node.operator = t.value; const type = fieldByKey(node.field)?.type; if (['in', 'not_in'].includes(t.value) && !Array.isArray(node.value)) node.value = node.value ? [node.value] : []; if (!['in', 'not_in'].includes(t.value) && Array.isArray(node.value) && !['user', 'multi'].includes(type)) node.value = node.value[0] ?? ''; render(); }
-        else if (t.dataset.fval !== undefined) { const { node } = at(t.dataset.fval); if (t.value === '__date') { node.value = isoDay(new Date()); render(); } else node.value = t.type === 'number' ? (t.value === '' ? '' : Number(t.value) * (t.dataset.money !== undefined ? 100 : 1)) : t.value; }
-        else if (t.dataset.fdate !== undefined) { const { node } = at(t.dataset.fdate); node.value = t.value; }
-        else if (t.dataset.fopt !== undefined) { const { node } = at(t.dataset.fopt); const values = new Set(Array.isArray(node.value) ? node.value : node.value ? [node.value] : []); t.checked ? values.add(t.value) : values.delete(t.value); node.value = [...values]; const summary = t.closest('details')?.querySelector('summary'); if (summary) summary.firstChild.textContent = node.value.length ? node.value.map((v) => displayValue(fieldByKey(node.field), v)).join(', ') : L('choose', 'Choose…'); }
-        else if (t.dataset.fmatch !== undefined) { const target = t.dataset.fmatch === '' ? working : at(t.dataset.fmatch).node; target.match = t.value; }
-      });
-      el.addEventListener('click', (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.fremove !== undefined) { const { parent, idx } = at(b.dataset.fremove); parent.rules.splice(idx, 1); render(); }
-        else if (b.dataset.fadd !== undefined) { const target = b.dataset.fadd === '' ? working : at(b.dataset.fadd).node; target.rules = [...arr(target.rules), defaultRule(fields()[0])]; render(); }
-        else if (b.dataset.faddgroup !== undefined) { working.rules = [...arr(working.rules), { match:'any', rules:[defaultRule(fields()[0])] }]; render(); }
-        else if (b.dataset.fcancel !== undefined && options.onApply) closePop();
-        else if (b.dataset.fcancel !== undefined) { closePop(); }
-        else if (b.dataset.fapply !== undefined) { const clean = (g) => ({ match: g.match === 'any' ? 'any' : 'all', rules: arr(g.rules).map((r) => Array.isArray(r.rules) ? clean(r) : r).filter((r) => Array.isArray(r.rules) ? r.rules.length : r.field) }); const next = clean(working); closePop(); if (options.onApply) options.onApply(next); else changeDraft((def) => { def.filter = next; }); }
-      });
     }
 
     function payload(view, overrides = {}){
@@ -2040,7 +1969,7 @@
       if (!host.isConnected) return;
       endFresh();
       const kind = arr(state.meta.collections).find((c) => !c.rowless) || state.meta.collections[0];
-      fieldScope = null; state.sequence += 1; state.loading = false; state.error = '';
+      state.sequence += 1; state.loading = false; state.error = '';
       state.panel = 'view'; state.saved = null; state.result = null; state.resultCollection = ''; state.segment = null; state.picks = {}; state.search = ''; state.selected.clear();
       state.draft = blankDraft(kind.id); state.fresh = { from, picking:true, named:false }; forget();
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:'new', crmPanel:null }, { source:'crm-view-new', ownedKeys:['crmView', 'crmPanel'] });
@@ -2463,17 +2392,15 @@
       return `<div class="crm-rail-section"><span>${esc(L('lists', 'Lists'))}</span></div>${lists.map((l) => `<button type="button" class="crm-rail-item" data-open-list="${esc(l.key)}" title="${esc(l.title)}"><i class="fas ${esc(icons[l.list_kind] || 'fa-list-check')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(l.title)}</span><span class="crm-rail-count">${Number(l.counts?.pending || 0)}</span></button>`).join('')}`;
     }
 
-    // ---- Panels: funnel, duplicates, sources, settings ------------------------------------
+    // ---- Panels: funnel, duplicates ------------------------------------
     function renderPanel(){
       destroyOverview(); destroyMap();
-      fieldScope = null;
       host.querySelector('.crm-savebar').hidden = true; host.querySelector('.crm-bulkbar').hidden = true;
       const content = host.querySelector('.crm-content');
       content.classList.remove('crm-fill', 'crm-bare');
       content.innerHTML = '<div class="crm-loading"></div>';
       if (state.panel === 'reports') return renderReports(content);
       if (state.panel === 'duplicates') return renderDuplicates(content);
-      if (state.panel === 'sources') return renderSources(content);
     }
 
     function periodRange(id){
@@ -2552,513 +2479,45 @@
       };
     }
 
-    const SOURCE_FIELDS = [['lead_source.kind', L('lead_type', 'How it arrived')], ['lead_source.provider', L('provider', 'Provider')], ['lead_source.utm_source', L('utm_source', 'UTM source')], ['lead_source.utm_medium', L('utm_medium', 'UTM medium')], ['lead_source.utm_campaign', L('utm_campaign', 'UTM campaign')], ['lead_source.gclid', L('gclid', 'Google ad click')], ['lead_source.fbclid', L('fbclid', 'Facebook ad click')], ['lead_source.page_url', L('page_url', 'Page address')], ['lead_source.form_id', L('form', 'Form')], ['lead_source.tracking_number', L('tracking_number', 'Tracking number')], ['lead_source.connection_id', L('connection', 'Connection')]];
-    const SOURCE_OPERATORS = { equals: L('is', 'is'), in: L('is_any_of', 'is any of'), contains: L('contains', 'contains'), not_equals: L('is_not', 'is not'), starts_with: L('starts_with', 'starts with'), is_present: L('is_set', 'is set'), is_missing: L('is_empty', 'is empty') };
-    async function renderSources(content){
-      let sources = [], channels = [], spend = [];
-      try { const r = await api().sources(orgId); sources = arr(r.sources); channels = arr(r.channels); if (feature('source_spend') && state.meta?.can_share_views) spend = arr((await api().spend(orgId)).spend); }
-      catch (error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('sources_failed', 'Sources could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; return; }
-      const canEdit = state.meta?.can_share_views === true;
-      const draft = sources.map(({ path_label: _p, depth: _d, ...s }) => clone(s));
-      const byId = new Map(sources.map((s) => [s.id, s]));
-      const ruleText = (s) => arr(s.rules?.rules).map((r) => {
-        const field = SOURCE_FIELDS.find(([k]) => k === r.field)?.[1] || text(r.field).replace(/^lead_source\./, '').replace(/_/g, ' ');
-        const value = ['is_present', 'is_missing'].includes(r.operator) ? '' : (Array.isArray(r.value) ? r.value : [r.value]).map((v) => text(v).replace(/_/g, ' ')).join(', ');
-        return [field, SOURCE_OPERATORS[r.operator] || text(r.operator).replace(/_/g, ' '), value].filter(Boolean).join(' ');
-      }).join(` ${s.rules?.match === 'any' ? L('or', 'or') : L('and', 'and')} `);
-      content.innerHTML = `<div class="crm-page">
-        ${introTip(L('sources_intro', 'Where leads come from. A new lead gets the most specific source whose rules match it; a person can correct it on the lead.'))}
-        ${canEdit ? `<div class="crm-toolbar"><button type="button" class="crm-btn" data-src-add><i class="fas fa-plus"></i>${esc(L('add_source', 'Add a source'))}</button></div>` : ''}
-        <ul class="crm-tree">${sources.map((s) => `<li style="padding-left:${10 + (s.depth || 0) * 22}px"><i class="fas ${s.depth ? 'fa-turn-up fa-rotate-90' : 'fa-circle-dot'} crm-dim"></i><div style="flex:1;min-width:0"><b>${esc(s.label)}</b> <span class="crm-tag">${esc(s.channel.replace(/_/g, ' '))}</span>${s.active ? '' : ` <span class="crm-tag">${esc(L('inactive', 'Off'))}</span>`}<div class="crm-dim" style="font-size:12px">${esc(ruleText(s) || L('no_rules', 'Matched by hand only'))}</div></div>${canEdit ? `<button type="button" class="crm-btn small" data-src-child="${esc(s.id)}">${esc(L('add_sub', 'Add under'))}</button><button type="button" class="crm-btn small" data-src-edit="${esc(s.id)}">${esc(L('edit', 'Edit'))}</button>` : ''}</li>`).join('') || `<li class="crm-dim">${esc(L('no_sources', 'No sources yet.'))}</li>`}</ul>
-        ${feature('source_spend') && canEdit ? `<h3 style="margin:24px 0 8px;font-size:14px">${esc(L('spend', 'Spend'))}</h3><div class="crm-toolbar"><button type="button" class="crm-btn" data-spend-add ${sources.length ? '' : 'disabled'}><i class="fas fa-plus"></i>${esc(L('add_spend', 'Add spend'))}</button></div><div class="crm-report"><table><thead><tr><th>${esc(term('crm.source', 'Source'))}</th><th>${esc(L('period', 'Period'))}</th><th>${esc(L('amount', 'Amount'))}</th><th></th></tr></thead><tbody>${spend.map((x) => `<tr><td>${esc(byId.get(x.source_id)?.path_label || x.source_id)}</td><td>${esc(x.period_start)} – ${esc(x.period_end)}</td><td>${esc(money(x.amount_cents))}</td><td><button type="button" class="crm-btn small ghost" data-spend-del="${esc(x.id)}" aria-label="${esc(L('delete', 'Delete'))}"><i class="fas fa-trash"></i></button></td></tr>`).join('') || `<tr><td colspan="4" class="crm-dim" style="text-align:left">${esc(L('no_spend', 'No spend entered yet.'))}</td></tr>`}</tbody></table></div>` : ''}
-      </div>`;
-      const editSource = (anchor, source) => {
-        const s = source || { id: '', label: '', parent_id: '', channel: 'other', rules: { match:'all', rules:[] }, active: true, position: draft.length };
-        const isNew = !source;
-        const rules = clone(arr(s.rules?.rules));
-        const el = openPop(anchor, '', { width: 460 });
-        const render = () => {
-          el.innerHTML = `<h5>${esc(isNew ? L('add_source', 'Add a source') : L('edit_source', 'Edit source'))}</h5>
-            <label class="crm-field" style="margin:6px 4px"><span>${esc(L('name', 'Name'))}</span><input type="text" data-sl value="${esc(s.label)}" autofocus></label>
-            <label class="crm-field" style="margin:6px 4px"><span>${esc(L('channel', 'Channel'))}</span><select data-sc>${channels.map((c) => `<option value="${c}" ${s.channel === c ? 'selected' : ''}>${esc(c.replace(/_/g, ' '))}</option>`).join('')}</select></label>
-            <label class="crm-field" style="margin:6px 4px"><span>${esc(L('under', 'Under'))}</span><select data-sp><option value="">${esc(L('top_level', 'Top level'))}</option>${draft.filter((x) => x.id !== s.id).map((x) => `<option value="${esc(x.id)}" ${s.parent_id === x.id ? 'selected' : ''}>${esc(byId.get(x.id)?.path_label || x.label)}</option>`).join('')}</select></label>
-            <h5>${esc(L('matches_when', 'A lead gets this source when'))}</h5>
-            ${rules.map((r, i) => `<div class="crm-frow" style="grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr) 28px"><select data-rf="${i}">${SOURCE_FIELDS.map(([k, l]) => `<option value="${k}" ${r.field === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><select data-ro="${i}">${[['equals', L('is', 'is')], ['contains', L('contains', 'contains')], ['in', L('is_any_of', 'is any of')]].map(([v, l]) => `<option value="${v}" ${r.operator === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><input type="text" data-rv="${i}" value="${esc(Array.isArray(r.value) ? r.value.join(', ') : r.value)}"><button type="button" class="crm-btn icon ghost" data-rx="${i}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>`).join('')}
-            <div class="crm-pop-row"><button type="button" class="crm-btn small ghost" data-radd><i class="fas fa-plus"></i>${esc(L('add_condition', 'Add condition'))}</button></div>
-            <label class="crm-option"><input type="checkbox" data-sa ${s.active ? 'checked' : ''}>${esc(L('active', 'On'))}</label>
-            <div class="crm-pop-foot">${isNew ? '' : `<button type="button" class="crm-btn small ghost" data-sdel style="color:#b42318;margin-right:auto">${esc(L('delete', 'Delete'))}</button>`}<button type="button" class="crm-btn small ghost" data-scancel>${esc(L('cancel', 'Cancel'))}</button><button type="button" class="crm-btn small primary" data-ssave>${esc(L('save', 'Save'))}</button></div>`;
-        };
-        render();
-        el.addEventListener('change', (e) => { const t = e.target; if (t.dataset.rf) rules[Number(t.dataset.rf)].field = t.value; if (t.dataset.ro) rules[Number(t.dataset.ro)].operator = t.value; });
-        el.addEventListener('input', (e) => { const t = e.target; if (t.dataset.rv) { const r = rules[Number(t.dataset.rv)]; r.value = r.operator === 'in' ? t.value.split(',').map(text).filter(Boolean) : t.value; } });
-        el.addEventListener('click', async (e) => {
-          const b = e.target.closest('button'); if (!b) return;
-          if (b.dataset.radd !== undefined) { rules.push({ field:'lead_source.kind', operator:'equals', value:'' }); s.label = el.querySelector('[data-sl]').value; render(); }
-          else if (b.dataset.rx !== undefined) { rules.splice(Number(b.dataset.rx), 1); render(); }
-          else if (b.dataset.scancel !== undefined) closePop();
-          else if (b.dataset.sdel !== undefined || b.dataset.ssave !== undefined) {
-            const label = text(el.querySelector('[data-sl]').value);
-            let next = draft.filter((x) => x.id !== s.id);
-            if (b.dataset.ssave !== undefined) {
-              if (!label) return toast(L('name_required', 'Give it a name.'), false);
-              const id = s.id || label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || `source_${Date.now().toString(36)}`;
-              const unique = s.id ? id : (draft.some((x) => x.id === id) ? `${id}_${Date.now().toString(36).slice(-4)}` : id);
-              next = [...next, { ...s, id: unique, label, channel: el.querySelector('[data-sc]').value, parent_id: el.querySelector('[data-sp]').value, active: el.querySelector('[data-sa]').checked, rules: { match:'all', rules: rules.map((r) => ({ ...r, value: r.operator === 'in' && !Array.isArray(r.value) ? text(r.value).split(',').map(text).filter(Boolean) : r.value })).filter((r) => text(Array.isArray(r.value) ? r.value.join('') : r.value)) } }];
-            } else next = next.map((x) => x.parent_id === s.id ? { ...x, parent_id: s.parent_id } : x);
-            try { await api().saveSources(orgId, next); closePop(); toast(L('saved', 'Saved')); renderSources(content); } catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); }
-          }
-        });
-      };
-      content.onclick = async (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.srcAdd !== undefined) editSource(b, null);
-        if (b.dataset.srcEdit) editSource(b, draft.find((x) => x.id === b.dataset.srcEdit));
-        if (b.dataset.srcChild) { editSource(b, null); const sel = state.pop?.el.querySelector('[data-sp]'); if (sel) sel.value = b.dataset.srcChild; }
-        if (b.dataset.spendDel) { if (!(await confirmDialog(L('delete_spend', 'Delete this spend entry?'), { danger:true }))) return; await api().deleteSpend(orgId, b.dataset.spendDel).catch((err) => toast(err.message, false)); renderSources(content); }
-        if (b.dataset.spendAdd !== undefined) {
-          const month = periodRange('this_month');
-          const el = openPop(b, `<h5>${esc(L('add_spend', 'Add spend'))}</h5><label class="crm-field" style="margin:6px 4px"><span>${esc(term('crm.source', 'Source'))}</span><select data-xs>${sources.map((s) => `<option value="${esc(s.id)}">${esc(s.path_label)}</option>`).join('')}</select></label><div class="crm-pop-row"><input type="date" data-xf value="${month.from}" aria-label="${esc(L('from', 'From'))}"><input type="date" data-xt value="${isoDay(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0))}" aria-label="${esc(L('to', 'To'))}"></div><label class="crm-field" style="margin:6px 4px"><span>${esc(L('amount', 'Amount'))}</span><input type="number" min="0" step="1" data-xa placeholder="0"></label><div class="crm-pop-foot"><button type="button" class="crm-btn small primary" data-xsave>${esc(L('save', 'Save'))}</button></div>`, { width: 320 });
-          el.querySelector('[data-xsave]').addEventListener('click', async () => {
-            try { await api().saveSpend(orgId, 'new', { source_id: el.querySelector('[data-xs]').value, period_start: el.querySelector('[data-xf]').value, period_end: el.querySelector('[data-xt]').value, amount_cents: Math.round(Number(el.querySelector('[data-xa]').value || 0) * 100) }); closePop(); renderSources(content); }
-            catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); }
-          });
-        }
-      };
-    }
-
-    /** Setting the CRM up for an industry and a team size: adds what the organization does not have yet. */
-    async function renderSetup(section){
-      if (!section) return;
-      let packs = [];
-      try { packs = arr((await api().presets(orgId)).packs); } catch { section.remove(); return; }
-      const pick = { industry: packs[0]?.id || 'general', employees: 5, capabilities: true };
-      const render = async () => {
-        let tier = null; try { tier = (await api().presets(orgId, pick.employees)).tier; } catch { /* shown without it */ }
-        section.innerHTML = `<h3 class="crm-h crm-tip-host">${esc(L('setup', 'Set up for your business'))}${infoTip(L('setup_intro', 'Adds the views, sources, funnel, cancellation rules and sales scopes that fit your kind of business. Nothing you already set is replaced.'))}</h3>
-          <div class="crm-packs" role="radiogroup" aria-label="${esc(L('kind_of_business', 'Kind of business'))}">${packs.map((p) => `<label class="crm-pack ${pick.industry === p.id ? 'on' : ''}"><input type="radio" name="crm-pack" value="${esc(p.id)}" ${pick.industry === p.id ? 'checked' : ''}><b>${esc(p.label)}</b><span class="crm-dim">${esc(p.description)}</span></label>`).join('')}</div>
-          <div class="crm-toolbar" style="margin-top:12px"><label class="crm-field" style="margin:0;max-width:200px"><span>${esc(L('team_size', 'People on the team'))}</span><input type="number" min="1" max="100000" data-su-size value="${esc(pick.employees)}"></label>
-          <span class="crm-tip-host" style="display:flex;align-items:center;align-self:flex-end"><label class="crm-option"><input type="checkbox" data-su-caps ${pick.capabilities ? 'checked' : ''}>${esc(L('setup_features', 'Turn features on or off to fit this size'))}</label>${tier && pick.capabilities ? infoTip(L('setup_tier', 'For this size: {on}.', { on: Object.entries(tier.capabilities).filter(([, v]) => v).map(([k]) => ({ 'crm.views': L('f_views', 'views'), 'crm.sources': L('f_sources', 'sources'), 'crm.worklists': L('f_worklists', 'worklists'), 'crm.funnel': L('f_funnel', 'the funnel'), 'crm.call_lists': L('f_call_lists', 'call lists'), 'crm.source_spend': L('f_spend', 'spend and cost per lead') }[k] || k)).join(', ') })) : ''}</span></div>
-          <div class="crm-toolbar" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="crm-btn primary" data-su-apply>${esc(L('setup_apply', 'Set it up'))}</button></div>`;
-      };
-      await render();
-      section.addEventListener('change', (e) => {
-        if (e.target.name === 'crm-pack') { pick.industry = e.target.value; render(); }
-        if (e.target.matches('[data-su-size]')) { pick.employees = Math.max(1, Number(e.target.value) || 1); render(); }
-        if (e.target.matches('[data-su-caps]')) { pick.capabilities = e.target.checked; render(); }
-      });
-      section.addEventListener('click', async (e) => {
-        const b = e.target.closest('[data-su-apply]'); if (!b) return;
-        b.disabled = true;
-        try {
-          const { applied } = await api().applyPreset(orgId, pick);
-          const parts = [applied.views ? L('n_views', '{n} views', { n: applied.views }) : '', applied.sources ? L('n_sources', '{n} sources', { n: applied.sources }) : '', applied.funnel ? L('a_funnel', 'a funnel') : '', applied.rescission ? L('a_rescission', 'cancellation rules') : '', ...arr(applied.scopes).map((id) => L('a_scope', 'the {id} scope', { id: id.replace(/_/g, ' ') }))].filter(Boolean);
-          toast(parts.length ? L('setup_added', 'Added {what}.', { what: parts.join(', ') }) : L('setup_nothing', 'You already had everything in this preset.'));
-          await boot();
-        } catch (error) { b.disabled = false; toast(error?.message || L('failed', 'That did not work.'), false); }
-      });
-    }
-
     /**
-     * CRM settings (GP-617): the shared settings window (AppChrome.settingsModal) over the view, as every app's gear
-     * opens its settings; closing it leaves the CRM as it was. Tabs: General (funnel, routing, rules, cancellation
-     * windows), Automations and Forms. Its content sits in a `.crm` layer of its own, which takes the CRM's events,
-     * popovers and tips the way the CRM itself does.
+     * The gear: Views' settings (settings.js, docs/architecture/crm.md, "Views settings"), the same pages as in the main
+     * Settings. Closing them leaves the view where it was, read again: a source or who gets a lead may have changed.
      */
     let settingsWindow = null;
-    const layer = () => settingsWindow?.layer?.isConnected ? settingsWindow.layer : host;
-    const inCrm = (node) => host.contains(node) || !!settingsWindow?.layer?.contains(node);
-    function openSettings(tab){
-      if (tab) state.settingsTab = tab;
-      if (aloneView() || state.meta?.can_share_views !== true) return;
-      const chrome = window.AppChrome;
-      if (typeof chrome?.settingsModal !== 'function') { toast(L('settings_missing', 'CRM settings could not be opened.'), false); return; }
+    function openSettings(page = ''){
+      if (aloneView() || settingsWindow || state.meta?.can_share_views !== true) return;
       closeDrawer(false); setRailOpen(false); closePop();
-      // Forms is the window's first tab and where it opens; a link to the old Flows tab lands there too.
-      const asked = state.settingsTab === 'flows' ? 'forms' : state.settingsTab;
-      const selected = ['forms', 'automations', 'general'].includes(asked) ? asked : 'forms';
-      const modal = chrome.settingsModal({
-        id: 'crm-settings', title: L('crm_settings', 'CRM settings'), selected,
-        tabs: [{ id: 'forms', icon: 'fa-clipboard-list', title: L('settings_forms', 'Forms') }, { id: 'general', icon: 'fa-sliders', title: L('settings_general', 'General') }, { id: 'automations', icon: 'fa-bolt', title: L('settings_automations', 'Automations') }],
-        render: (body, id) => {
-          closePop();
-          state.settingsTab = id;
-          // A form's editor covers all of the window under its tabs.
-          body.toggleAttribute('data-fms-space', id === 'forms');
-          body.classList.remove('fm-settings-fullscreen');
-          const root = document.createElement('div');
-          root.className = 'crm crm-settings-window';
-          root.addEventListener('click', onTip, true);
-          root.addEventListener('click', onClick);
-          root.addEventListener('change', onChange);
-          root.addEventListener('input', onInput);
-          const content = document.createElement('div');
-          root.append(content); body.append(root);
-          if (settingsWindow) settingsWindow.layer = root;
-          content.classList.toggle('crm-fill', id === 'automations' || id === 'forms');
-          if (id === 'automations') renderAutomations(content);
-          else if (id === 'forms') return renderFormsSettings(content);
-          else renderGeneralSettings(content);
-        },
-        // Escape closes an open tip or popover first; the window closes on the next one.
-        canClose: (reason) => { if (reason !== 'escape' || !(closeTips() || state.pop)) return true; closePop(); return false; },
-        onClose: () => { closePop(); settingsWindow = null; }
-      });
-      settingsWindow = { modal, layer: modal.body.querySelector('.crm-settings-window') };
+      const opened = settingsWindow = {}, closed = () => { if (settingsWindow === opened) settingsWindow = null; };
+      runtime.ensureFiles(['/libraries/apps/crm/settings.js']).then(() => window.FirstMateViewsSettingsLoad()).then((settings) => {
+        if (settingsWindow === opened) opened.modal = settings.open(page, { orgId, branchId: text(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default', onClose(){ closed(); if (host.isConnected && state.panel === 'view') query({ quiet: true }); } });
+      }).catch((error) => { closed(); toast(error?.message || L('settings_missing', 'Settings could not be opened.'), false); });
     }
-    /** A link to CRM settings (crmPanel=settings, the page it used to be) opens the window over the view; the link is spent. */
-    function openSettingsFromRoute(){
-      if (!settingsWindow) openSettings();
-      setTimeout(() => navigation?.replace?.({ tab:'crm', crmPanel:null, crmSettings:null }, { source:'crm-settings', ownedKeys:['crmPanel', 'crmSettings'] }), 0);
+    /** A link to a page of the settings opens them over the view; the link is spent. The old Automations tab is the Automations app. */
+    function settingsLink(route){
+      const page = text(route.crmSettings) || (text(route.crmPanel) === 'sources' ? 'sources' : '');
+      if (!page && text(route.crmPanel) !== 'settings') return false;
+      setTimeout(() => {
+        navigation?.replace?.({ tab:'crm', crmPanel:null, crmSettings:null }, { source:'crm-settings', ownedKeys:['crmPanel', 'crmSettings'] });
+        if (page === 'automations') openAutomations(); else openSettings(page);
+      }, 0);
+      return true;
     }
 
-    /**
-     * The automation screens live in their own files (automation-activity.js, automations.js), loaded when first
-     * needed. FirstMateCrmAutomations.open({ template_id, stage_id }) is how a stage's menu gets to its automations.
-     */
-    let automationLibraryPending = null;
-    function automationLibrary(){
-      if (window.FirstMateCrmAutomationActivity && window.FirstMateCrmAutomations?.mount && window.FirstMateAutomations?.mount) return Promise.resolve();
-      if (!automationLibraryPending) {
-        const from = (file) => SCRIPT_SRC ? SCRIPT_SRC.replace(/app\.js(\?.*)?$/, `${file}$1`) : `../libraries/apps/crm/${file}`;
-        const load = (file) => new Promise((resolve, reject) => { const tag = document.createElement('script'); tag.src = from(file); tag.onload = resolve; tag.onerror = () => reject(new Error(L('automations_missing', 'Automations could not be loaded.'))); document.head.appendChild(tag); });
-        // CRM settings › Automations is the Automations app (apps/automations, docs/architecture/automations-app.md) on the CRM's own groups.
-        automationLibraryPending = Promise.all([window.FirstMateCrmAutomationActivity ? null : load('automation-activity.js'), window.FirstMateCrmAutomations?.mount ? null : load('automations.js'), window.FirstMateAutomations?.mount ? null : load('../automations/app.js')]).catch((error) => { automationLibraryPending = null; throw error; });
-      }
-      return automationLibraryPending;
+    /** What a lead's drawer says automation did (automation-activity.js), loaded when first needed. */
+    let activityPending = null;
+    function activityLibrary(){
+      if (window.FirstMateCrmAutomationActivity) return Promise.resolve();
+      return activityPending ||= loadScript('apps/crm/automation-activity.js').catch((error) => { activityPending = null; throw error; });
     }
-    let automationTarget = null;
-    window.FirstMateCrmAutomations = Object.assign(window.FirstMateCrmAutomations || {}, {
-      // A stage may be named as the CRM rows name it ("<template id>:<stage id>") or by its own id.
-      open(target = {}){ const template = text(target.template_id), stage = text(target.stage_id); automationTarget = { template_id: template, stage_id: template && stage.startsWith(`${template}:`) ? stage.slice(template.length + 1) : stage }; openSettings('automations'); }
-    });
-    async function renderAutomations(body){
-      try { await automationLibrary(); } catch (error) { body.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3></div>`; return; }
-      const target = automationTarget; automationTarget = null;
-      body.classList.add('crm-automations-app');
-      window.FirstMateAutomations.mount(body, {
-        orgId, branchId: 'default', toast,
-        // The CRM's part of the organization's automations: new leads, its pipelines, contacts.
-        scope: { groups: ['new_leads', 'pipeline', 'contacts'] },
-        focus: target ? { template_id: target.template_id, stage_id: target.stage_id } : {},
-        conditionEditor: (anchor, options) => { fieldScope = options.fields; openFilterEditor(anchor, -1, { filter: options.filter, title: options.title, onApply: options.onApply }); },
-        openEditor: (entry) => { if (entry?.edit?.where !== 'lead_routing' && entry?.edit?.where !== 'contact_automations') return false; state.settingsTab = 'general'; settingsWindow?.modal?.select('general'); return true; }
-      });
+    /** A stage's automations: the Automations app (apps/automations/app.js), open where they are. A stage may be named as the rows name it ("<template id>:<stage id>") or by its own id. */
+    function openAutomations(target = {}){
+      const template = text(target.template_id), stage = text(target.stage_id), own = template && stage.startsWith(`${template}:`) ? stage.slice(template.length + 1) : stage;
+      navigation?.navigate?.({ tab:'company_settings', sub:'automations', settingsView:'', settingsEntity: template ? `pipeline:${template}${own ? `:${own}` : ''}` : '' }, { source:'crm-automations', ownedKeys:['sub', 'settingsView', 'settingsEntity'] });
     }
-    /**
-     * CRM settings › Forms: the organization's website forms, as Templates › Forms has them (settings/forms.js,
-     * FirstMateFormsSettings), mounted here with what the CRM knows. Its editor fills this tab's space
-     * (`data-fms-space`, on the window's body), not the page under the window.
-     */
-    async function renderFormsSettings(content){
-      content.classList.add('crm-forms-settings');
-      if (!window.FirstMateFormsSettings?.mount) {
-        try { await window.FirstMateEmbeddableApps?.need?.('FirstMateFormsSettings'); } catch (_) {}
-      }
-      if (!content.isConnected) return null;
-      if (!window.FirstMateFormsSettings?.mount) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('forms_not_loaded', 'Forms could not be loaded.'))}</h3></div>`; return null; }
-      const css = getComputedStyle(document.documentElement);
-      const primary = text(css.getPropertyValue('--primary-readable')) || text(css.getPropertyValue('--primary'));
-      const panel = document.createElement('div');
-      panel.className = 'crm-forms-panel';
-      content.replaceChildren(panel);
-      return window.FirstMateFormsSettings.mount(panel, {
-        orgId, branchId: text(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId) || 'default',
-        branding: { primary: /^#[0-9a-f]{6}$/i.test(primary) ? primary : '' },
-        showToast: (title, body, ok = true) => toast([title, body].filter(Boolean).join(' '), ok !== false),
-        confirm: (message, options) => window.PlatformUI?.confirm ? window.PlatformUI.confirm(message, options) : Promise.resolve(window.confirm(message)),
-        openProject: window.FirstMateProjectWindows?.open ? (projectId) => window.FirstMateProjectWindows.open(projectId) : null
-      });
-    }
+    window.FirstMateCrmAutomations = Object.assign(window.FirstMateCrmAutomations || {}, { open: openAutomations });
     function mountAutomationActivity(record){
       const slot = host.querySelector('.crm-drawer [data-automation-slot]'); if (!slot || !record.project) return;
-      automationLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true, templateId: text(record.row?.scope_template_id), stageId: text(record.row?.stage_id) }); }, () => {});
-    }
-
-    async function renderGeneralSettings(content){
-      let funnel = null, rescission = null;
-      try { [funnel, rescission] = await Promise.all([feature('funnel') ? api().funnel(orgId).then((r) => r.funnel) : null, feature('rescission') ? api().rescission(orgId).then((r) => r.rescission) : null]); }
-      catch (error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('settings_failed', 'Settings could not be loaded'))}</h3><p>${esc(error?.message || '')}</p></div>`; return; }
-      const EVENTS = [['lead.received', L('ev_lead', 'A lead arrives')], ['project.event_scheduled', L('ev_scheduled', 'An appointment is booked')], ['appointment.confirmed', L('ev_confirmed', 'An appointment is confirmed')], ['project.event.completed', L('ev_completed', 'An appointment is completed')], ['document.sent', L('ev_doc_sent', 'A document is sent')], ['document.signed', L('ev_doc_signed', 'A document is signed')], ['payment.received', L('ev_paid', 'A payment is received')], ['opportunity.won', L('ev_won', 'The sale is won')], ['opportunity.lost', L('ev_lost', 'The sale is lost')], ['work.node.completed', L('ev_step_done', 'A scope step is completed')], ['work.node.skipped', L('ev_step_skipped', 'A scope step is skipped')], ['crm.disposition.recorded', L('ev_result', 'A result is recorded')]];
-      content.innerHTML = `<div class="crm-page">
-        ${state.meta?.can_share_views ? `<section class="crm-panel" style="margin-bottom:16px" data-setup><div class="crm-loading"></div></section>` : ''}
-        ${state.meta?.can_share_views ? `<section class="crm-panel" style="margin-bottom:16px" data-routing><div class="crm-loading"></div></section>` : ''}
-        ${state.meta?.can_share_views ? `<section class="crm-panel" style="margin-bottom:16px" data-contact-rules><div class="crm-loading"></div></section>` : ''}
-        ${funnel ? `<section class="crm-panel" style="margin-bottom:16px"><h3 class="crm-h crm-tip-host">${esc(term('crm.funnel', 'Funnel'))}${infoTip(L('funnel_intro', 'Each step is reached when the first matching event happens on a lead. Reports count leads by the steps they reached.'))}</h3>
-          <div data-funnel></div>
-          <div class="crm-toolbar" style="margin-top:12px"><button type="button" class="crm-btn" data-fn-add><i class="fas fa-plus"></i>${esc(L('add_step', 'Add a step'))}</button><span style="flex:1"></span><button type="button" class="crm-btn primary" data-fn-save>${esc(L('save', 'Save'))}</button></div></section>` : ''}
-        ${rescission ? `<section class="crm-panel"><h3 class="crm-h crm-tip-host">${esc(L('rescission', 'Cancellation windows'))}${infoTip(L('rescission_intro', 'How long a customer may cancel a sale. A scope with a cancellation step uses the first rule that matches; without one, the sale has no window.'))}</h3>
-          <label class="crm-option"><input type="checkbox" data-rs-enabled ${rescission.enabled ? 'checked' : ''}>${esc(L('rescission_on', 'Use cancellation windows'))}</label>
-          <div data-rescission></div>
-          <div class="crm-toolbar" style="margin-top:12px"><button type="button" class="crm-btn" data-rs-add><i class="fas fa-plus"></i>${esc(L('add_rule', 'Add a rule'))}</button><span style="flex:1"></span><button type="button" class="crm-btn primary" data-rs-save>${esc(L('save', 'Save'))}</button></div></section>` : ''}
-        ${!funnel && !rescission && !state.meta?.can_share_views ? `<div class="crm-empty"><h3>${esc(L('no_settings', 'Nothing to set here'))}</h3><p>${esc(L('no_settings_hint', 'Turn on the funnel or cancellation windows in the CRM app settings.'))}</p></div>` : ''}
-      </div>`;
-      const steps = clone(arr(funnel?.milestones));
-      const rules = clone(arr(rescission?.rules));
-      const renderFunnel = () => {
-        const host2 = content.querySelector('[data-funnel]'); if (!host2) return;
-        host2.innerHTML = steps.map((m, i) => { const note = `${Object.keys(obj(m.when?.[0]?.conditions)).length || (m.when?.length > 1) ? L('with_conditions', 'with conditions') : ''}${m.unless?.length ? `${Object.keys(obj(m.when?.[0]?.conditions)).length || (m.when?.length > 1) ? ' · ' : ''}${L('unless', 'unless {steps}', { steps: m.unless.map((u) => steps.find((s) => s.id === u)?.label || u).join(', ') })}` : ''}`; return `<div class="crm-frow crm-step"><span class="crm-step-n" aria-hidden="true">${i + 1}</span><input type="text" data-fl="${i}" value="${esc(m.label)}" aria-label="${esc(L('step_name', 'Step name'))}"><select data-fe="${i}" aria-label="${esc(L('reached_when', 'Reached when'))}">${EVENTS.map(([v, l]) => `<option value="${v}" ${m.when?.[0]?.event === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}${m.when?.[0] && !EVENTS.some(([v]) => v === m.when[0].event) ? `<option value="${esc(m.when[0].event)}" selected>${esc(m.when[0].event)}</option>` : ''}</select>${note ? `<span class="crm-step-note"><i class="fas fa-filter" aria-hidden="true"></i>${esc(note)}</span>` : ''}<button type="button" class="crm-btn icon ghost" data-fx="${i}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>`; }).join('');
-      };
-      const renderRescission = () => {
-        const host2 = content.querySelector('[data-rescission]'); if (!host2) return;
-        host2.innerHTML = rules.map((r, i) => `<div class="crm-fgroup"><div class="crm-frow crm-rrow"><input type="text" data-rl="${i}" value="${esc(r.label)}" aria-label="${esc(L('rule_name', 'Rule name'))}"><input type="number" min="0" max="60" data-rdays="${i}" value="${esc(r.days)}" aria-label="${esc(L('days', 'Days'))}"><select data-rc="${i}" aria-label="${esc(L('counting', 'Counting'))}"><option value="business" ${r.count === 'business' ? 'selected' : ''}>${esc(L('business_days', 'Business days (not Sundays)'))}</option><option value="weekdays" ${r.count === 'weekdays' ? 'selected' : ''}>${esc(L('weekdays', 'Weekdays'))}</option><option value="calendar" ${r.count === 'calendar' ? 'selected' : ''}>${esc(L('calendar_days', 'Calendar days'))}</option></select><select data-rh="${i}" aria-label="${esc(L('holidays', 'Holidays'))}"><option value="us_federal" ${r.holidays !== 'none' ? 'selected' : ''}>${esc(L('no_federal_holidays', 'Skip federal holidays'))}</option><option value="none" ${r.holidays === 'none' ? 'selected' : ''}>${esc(L('count_holidays', 'Count holidays'))}</option></select><button type="button" class="crm-btn icon ghost" data-rx2="${i}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>
-          <div class="crm-pop-row crm-rwhen"><span class="crm-dim">${esc(L('applies_when', 'Applies when'))}</span><select data-rcf="${i}" aria-label="${esc(L('applies_when', 'Applies when'))}">${[['', L('always', 'Always')], ['address.state', L('state', 'State')], ['contact.age', L('customer_age', 'Customer age')], ['lead_source.kind', L('lead_type', 'How it arrived')]].map(([v, l]) => `<option value="${v}" ${(r.conditions?.rules?.[0]?.field || '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${r.conditions?.rules?.[0] ? `<select data-rco="${i}" aria-label="${esc(L('condition', 'Condition'))}">${[['in', L('is_any_of', 'is any of')], ['greater_or_equal', L('is_at_least', 'is at least')], ['equals', L('is', 'is')]].map(([v, l]) => `<option value="${v}" ${r.conditions.rules[0].operator === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><input type="text" data-rcv="${i}" value="${esc(Array.isArray(r.conditions.rules[0].value) ? r.conditions.rules[0].value.join(', ') : r.conditions.rules[0].value)}" placeholder="${esc(L('rule_value_hint', 'CA, NY  or  65'))}">` : ''}</div></div>`).join('') || `<p class="crm-dim">${esc(L('no_rules_yet', 'No rules yet. The federal cooling-off rule is three business days.'))}</p>`;
-      };
-      renderFunnel(); renderRescission(); renderSetup(content.querySelector('[data-setup]')); renderRouting(content.querySelector('[data-routing]')); renderContactRules(content.querySelector('[data-contact-rules]'));
-      content.oninput = (e) => {
-        const t = e.target;
-        if (t.dataset.fl) steps[Number(t.dataset.fl)].label = t.value;
-        if (t.dataset.rl) rules[Number(t.dataset.rl)].label = t.value;
-        if (t.dataset.rdays) rules[Number(t.dataset.rdays)].days = Number(t.value || 0);
-        if (t.dataset.rcv) { const c = rules[Number(t.dataset.rcv)].conditions.rules[0]; c.value = c.operator === 'in' ? t.value.split(',').map(text).filter(Boolean) : (c.field === 'contact.age' ? Number(t.value) : t.value); }
-      };
-      content.onchange = (e) => {
-        const t = e.target;
-        if (t.dataset.fe) { steps[Number(t.dataset.fe)].when = [{ event: t.value, conditions: {} }]; renderFunnel(); }
-        if (t.dataset.rc) rules[Number(t.dataset.rc)].count = t.value;
-        if (t.dataset.rh) rules[Number(t.dataset.rh)].holidays = t.value;
-        if (t.dataset.rcf !== undefined) { const r = rules[Number(t.dataset.rcf)]; r.conditions = t.value ? { match:'all', rules:[{ field: t.value, operator: t.value === 'contact.age' ? 'greater_or_equal' : 'in', value: t.value === 'contact.age' ? 65 : [] }] } : {}; renderRescission(); }
-        if (t.dataset.rco) { const c = rules[Number(t.dataset.rco)].conditions.rules[0]; c.operator = t.value; }
-      };
-      content.onclick = async (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.fnAdd !== undefined) { steps.push({ id: `step_${Date.now().toString(36)}`, label: L('new_step', 'New step'), when:[{ event:'opportunity.won', conditions:{} }], unless:[], credit:'', term:'', color:'' }); renderFunnel(); }
-        if (b.dataset.fx !== undefined) { const [gone] = steps.splice(Number(b.dataset.fx), 1); steps.forEach((s) => { s.unless = arr(s.unless).filter((u) => u !== gone.id); }); renderFunnel(); }
-        if (b.dataset.fnSave !== undefined) { try { await api().saveFunnel(orgId, { milestones: steps }); toast(L('saved', 'Saved')); } catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); } }
-        if (b.dataset.rsAdd !== undefined) { rules.push({ id: `rule_${Date.now().toString(36)}`, label: L('federal_rule', 'Federal cooling-off rule'), days: 3, count:'business', holidays:'us_federal', conditions:{}, note:'' }); renderRescission(); }
-        if (b.dataset.rx2 !== undefined) { rules.splice(Number(b.dataset.rx2), 1); renderRescission(); }
-        if (b.dataset.rsSave !== undefined) { try { await api().saveRescission(orgId, { enabled: content.querySelector('[data-rs-enabled]').checked, rules }); toast(L('saved', 'Saved')); } catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); } }
-      };
-    }
-
-    /**
-     * Lead routing and scoring (docs/architecture/crm.md, "Lead routing and scoring"). The settings are data:
-     * saving them writes organization rules whose action is a sandbox program that selects from the published
-     * CRM leads. The method, people, rules and points are the standard program's inputs; Custom code replaces
-     * the program itself and keeps the same inputs.
-     */
-    async function renderRouting(section){
-      if (!section) return;
-      let loaded, leadFields = [];
-      try {
-        [loaded, leadFields] = await Promise.all([api().routing(orgId), api().query(orgId, { collection:'opportunities', definition:{ filter:{ match:'all', rules:[] } }, limit:1 }).then((r) => arr(r.fields))]);
-      } catch (error) { section.innerHTML = `<p class="crm-dim">${esc(L('routing_failed', 'Lead routing could not be loaded.'))} ${esc(error?.message || '')}</p>`; return; }
-      const settings = clone(loaded.routing), presets = obj(loaded.presets);
-      const r = settings.routing, sc = settings.scoring, custom = settings.custom ||= { routing_source:'', scoring_source:'' };
-      const people = arr(leadFields.find((f) => f.key === 'cf.crm.owner')?.options || leadFields.find((f) => f.type === 'user')?.options);
-      const conditionFields = leadFields.filter((f) => !['cf.crm.routed_at', 'cf.crm.route_count'].includes(f.key));
-      const nameOf = (id) => people.find((p) => p.value === id)?.label || id;
-      const slug = (label, taken) => { let base = text(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'rule'; let id = base, n = 2; while (taken.includes(id)) id = `${base}_${n++}`; return id; };
-      const METHODS = [
-        ['rotation', L('m_rotation', 'Take turns'), L('m_rotation_hint', 'Each new lead goes to whoever has waited longest for one.')],
-        ['weighted', L('m_weighted', 'By share'), L('m_weighted_hint', 'Each person gets their share of new leads over the last 30 days.')],
-        ['balanced', L('m_balanced', 'Fewest open leads'), L('m_balanced_hint', 'Each new lead goes to whoever has the fewest open leads.')],
-        ['rules', L('m_rules', 'By rules'), L('m_rules_hint', 'The first rule the lead matches picks the people, who then take turns. A lead no rule matches goes to the people below.')]
-      ];
-      const peoplePicker = (key, chosen) => `<details class="crm-multi"><summary class="crm-btn small" style="width:100%;justify-content:space-between">${esc(arr(chosen).length ? arr(chosen).map(nameOf).join(', ') : L('choose_people', 'Choose people…'))}<i class="fas fa-caret-down"></i></summary><div class="crm-options">${people.map((p) => `<label class="crm-option"><input type="checkbox" data-rt-person="${esc(key)}" value="${esc(p.value)}" ${arr(chosen).includes(p.value) ? 'checked' : ''}>${esc(p.label)}</label>`).join('') || `<p class="crm-dim">${esc(L('no_people', 'Nobody to choose yet.'))}</p>`}</div></details>`;
-      const conditionsText = (c) => {
-        const rules = arr(obj(c).rules); if (!rules.length) return esc(L('every_lead', 'Every lead'));
-        return rules.map((x) => Array.isArray(x.rules) ? esc(L('a_group', '(a group of conditions)')) : ruleSummary(x)).join(` <span class="crm-dim">${esc(obj(c).match === 'any' ? L('or', 'or') : L('and', 'and'))}</span> `);
-      };
-      const conditionRow = (kind, i, conditions) => `<div class="crm-pop-row"><span class="crm-dim">${esc(L('when', 'When'))}</span><span style="flex:1;min-width:0">${conditionsText(conditions)}</span><button type="button" class="crm-btn small" data-rt-${kind}cond="${i}"><i class="fas fa-filter"></i>${esc(L('conditions', 'Conditions'))}</button></div>`;
-      const render = () => {
-        fieldScope = conditionFields;
-        const codeOpen = section.querySelector('details[data-rt-custom]')?.open || text(custom.routing_source) || text(custom.scoring_source);
-        const hint = METHODS.find(([v]) => v === r.method)?.[2] || '';
-        section.innerHTML = `<h3 class="crm-h crm-tip-host">${esc(L('routing', 'Lead routing'))}${infoTip(L('routing_intro', 'Who owns each new lead. The owner is the Lead owner field, so views, worklists and pay rules can use it.'))}</h3>
-          <label class="crm-option"><input type="checkbox" data-rt-enabled ${r.enabled ? 'checked' : ''}>${esc(L('routing_on', 'Route new leads automatically'))}</label>
-          <div ${r.enabled ? '' : 'hidden'} style="display:grid;gap:12px;margin-top:8px">
-            <div class="crm-field"><label class="crm-tip-host">${esc(L('routing_method', 'How leads are shared'))}${infoTip(hint)}</label><select data-rt-method>${METHODS.map(([v, l]) => `<option value="${v}" ${r.method === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-            ${r.method === 'rules' ? `<div><div class="crm-dim" style="font-weight:700;font-size:12px">${esc(L('routing_rules', 'Rules, first match wins'))}</div>${arr(r.rules).map((rule, i) => `<div class="crm-fgroup"><div class="crm-frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 28px"><input type="text" data-rt-rlabel="${i}" value="${esc(rule.label)}" placeholder="${esc(L('rule_name', 'Rule name'))}">${peoplePicker(`rule:${i}`, rule.user_ids)}<button type="button" class="crm-btn icon ghost" data-rt-rremove="${i}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>${conditionRow('r', i, rule.conditions)}</div>`).join('')}<button type="button" class="crm-btn small" data-rt-radd><i class="fas fa-plus"></i>${esc(L('add_rule', 'Add a rule'))}</button></div>` : ''}
-            <div class="crm-field"><label>${esc(r.method === 'rules' ? L('routing_people_else', 'Everyone else goes to') : L('routing_people', 'People who get leads'))}</label>${peoplePicker('pool', r.user_ids)}</div>
-            ${r.method === 'weighted' && arr(r.user_ids).length ? `<div class="crm-field"><label class="crm-tip-host">${esc(L('shares', 'Shares'))}${infoTip(L('shares_hint', 'Someone with 2 gets twice as many leads as someone with 1; 0 gets none.'))}</label>${arr(r.user_ids).map((id) => `<div class="crm-pop-row"><span style="flex:1">${esc(nameOf(id))}</span><input type="number" min="0" max="100" style="width:80px" data-rt-weight="${esc(id)}" value="${esc(r.weights?.[id] ?? 1)}" aria-label="${esc(L('share_of', 'Share for {name}', { name: nameOf(id) }))}"></div>`).join('')}</div>` : ''}
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
-              <div class="crm-field"><label>${esc(L('max_open', 'Most open leads per person'))}</label><input type="number" min="0" data-rt-max value="${esc(r.max_open_leads || '')}" placeholder="${esc(L('no_limit', 'No limit'))}"></div>
-              <div class="crm-field"><label>${esc(L('reassign_after', 'Pass on if untouched after (minutes)'))}</label><input type="number" min="0" max="10080" data-rt-reassign value="${esc(r.reassign_after_minutes || '')}" placeholder="${esc(L('never', 'Never'))}"></div>
-              <div class="crm-field"><label>${esc(L('reassign_limit', 'Times a lead may be passed on'))}</label><input type="number" min="0" max="20" data-rt-rlimit value="${esc(r.reassign_limit ?? 2)}"></div>
-            </div>
-            <div class="crm-field"><label>${esc(L('fallback', 'When nobody can take it'))}</label>${peoplePicker('fallback', r.fallback_user_ids)}</div>
-            <label class="crm-option"><input type="checkbox" data-rt-notify ${r.notify !== false ? 'checked' : ''}>${esc(L('routing_notify', 'Tell the owner when a lead is routed to them'))}</label>
-          </div>
-          <h3 class="crm-h crm-tip-host" style="margin-top:20px">${esc(L('scoring', 'Lead scoring'))}${infoTip(L('scoring_intro', 'Points for each rule a lead matches, added up into the Lead score field. The score is worked out again when a lead arrives, a result is recorded, an appointment is booked or held, and when the sale is won or lost.'))}</h3>
-          <label class="crm-option"><input type="checkbox" data-rt-scoring ${sc.enabled ? 'checked' : ''}>${esc(L('scoring_on', 'Score leads'))}</label>
-          <div ${sc.enabled ? '' : 'hidden'}>${arr(sc.rules).map((rule, i) => `<div class="crm-fgroup"><div class="crm-frow" style="grid-template-columns:minmax(0,1fr) 90px 28px"><input type="text" data-rt-slabel="${i}" value="${esc(rule.label)}" placeholder="${esc(L('rule_name', 'Rule name'))}"><input type="number" min="-1000" max="1000" data-rt-spoints="${i}" value="${esc(rule.points)}" aria-label="${esc(L('points', 'Points'))}"><button type="button" class="crm-btn icon ghost" data-rt-sremove="${i}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>${conditionRow('s', i, rule.conditions)}</div>`).join('')}<button type="button" class="crm-btn small" data-rt-sadd><i class="fas fa-plus"></i>${esc(L('add_points', 'Add points'))}</button></div>
-          <details data-rt-custom style="margin-top:16px" ${codeOpen ? 'open' : ''}><summary class="crm-tip-host" style="cursor:pointer;font-weight:700">${esc(L('custom_code', 'Custom code'))}${infoTip(L('custom_code_intro', 'The programs that do the routing and scoring. They run in the sandbox with the settings above as inputs, can select from any published data (api.data.select) and write through the lead update action. Edit one to change how it works; use the standard program to go back.'))}</summary>
-            ${[['routing_source', L('routing_program', 'Routing program')], ['scoring_source', L('scoring_program', 'Scoring program')]].map(([key, label]) => `<div class="crm-field" style="margin-bottom:10px"><label>${esc(label)}${text(custom[key]) ? ` <span class="crm-dim">· ${esc(L('customized', 'customized'))}</span>` : ''}</label><textarea data-rt-code="${key}" spellcheck="false" style="min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre">${esc(text(custom[key]) ? custom[key] : text(presets[key]))}</textarea><div class="crm-toolbar" style="margin:6px 0 0"><button type="button" class="crm-btn small ghost" data-rt-reset="${key}">${esc(L('use_standard', 'Use the standard program'))}</button></div></div>`).join('')}
-          </details>
-          <div class="crm-toolbar" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="crm-btn primary" data-rt-save>${esc(L('save', 'Save'))}</button></div>`;
-      };
-      const peopleOf = (key) => key === 'pool' ? (r.user_ids ||= []) : key === 'fallback' ? (r.fallback_user_ids ||= []) : (r.rules[Number(key.split(':')[1])].user_ids ||= []);
-      const editConditions = (anchor, target) => {
-        fieldScope = conditionFields;
-        const start = arr(obj(target.conditions).rules).length ? clone(target.conditions) : { match:'all', rules:[defaultRule(conditionFields[0])] };
-        openFilterEditor(anchor, -1, { filter: start, title: L('lead_matches', 'The lead matches'), onApply: (next) => { target.conditions = arr(next.rules).length ? next : {}; render(); } });
-        fieldScope = conditionFields;
-      };
-      render();
-      section.addEventListener('input', (e) => {
-        const t = e.target, d = t.dataset;
-        if (d.rtRlabel !== undefined) r.rules[Number(d.rtRlabel)].label = t.value;
-        if (d.rtSlabel !== undefined) sc.rules[Number(d.rtSlabel)].label = t.value;
-        if (d.rtSpoints !== undefined) sc.rules[Number(d.rtSpoints)].points = Math.round(Number(t.value || 0));
-        if (d.rtWeight !== undefined) (r.weights ||= {})[d.rtWeight] = Number(t.value || 0);
-        if (d.rtMax !== undefined) r.max_open_leads = Math.max(0, Math.round(Number(t.value || 0)));
-        if (d.rtReassign !== undefined) r.reassign_after_minutes = Math.max(0, Math.round(Number(t.value || 0)));
-        if (d.rtRlimit !== undefined) r.reassign_limit = Math.max(0, Math.round(Number(t.value || 0)));
-        if (d.rtCode !== undefined) custom[d.rtCode] = t.value.trim() === text(presets[d.rtCode]) ? '' : t.value;
-        e.stopPropagation();
-      });
-      section.addEventListener('change', (e) => {
-        const t = e.target, d = t.dataset;
-        if (d.rtEnabled !== undefined) { r.enabled = t.checked; render(); }
-        if (d.rtScoring !== undefined) { sc.enabled = t.checked; render(); }
-        if (d.rtNotify !== undefined) r.notify = t.checked;
-        if (d.rtMethod !== undefined) { r.method = t.value; render(); }
-        if (d.rtPerson !== undefined) {
-          const list = peopleOf(d.rtPerson), at = list.indexOf(t.value);
-          if (t.checked && at < 0) list.push(t.value);
-          if (!t.checked && at >= 0) list.splice(at, 1);
-          const summary = t.closest('details')?.querySelector('summary');
-          if (summary) summary.firstChild.textContent = list.length ? list.map(nameOf).join(', ') : L('choose_people', 'Choose people…');
-        }
-        e.stopPropagation();
-      });
-      // Shares are listed per person, so closing the people list redraws them.
-      section.addEventListener('toggle', (e) => { if (r.method === 'weighted' && !e.target.open && e.target.querySelector?.('[data-rt-person="pool"]')) render(); }, true);
-      section.addEventListener('click', async (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        e.stopPropagation();
-        const d = b.dataset;
-        if (d.rtRadd !== undefined) { r.rules = [...arr(r.rules), { id: slug('rule', arr(r.rules).map((x) => x.id)), label: L('new_rule', 'New rule'), conditions: {}, user_ids: [] }]; render(); }
-        if (d.rtRremove !== undefined) { r.rules.splice(Number(d.rtRremove), 1); render(); }
-        if (d.rtRcond !== undefined) editConditions(b, r.rules[Number(d.rtRcond)]);
-        if (d.rtSadd !== undefined) { sc.rules = [...arr(sc.rules), { id: slug('points', arr(sc.rules).map((x) => x.id)), label: '', conditions: {}, points: 10 }]; render(); }
-        if (d.rtSremove !== undefined) { sc.rules.splice(Number(d.rtSremove), 1); render(); }
-        if (d.rtScond !== undefined) editConditions(b, sc.rules[Number(d.rtScond)]);
-        if (d.rtReset !== undefined) { custom[d.rtReset] = ''; const area = section.querySelector(`[data-rt-code="${d.rtReset}"]`); if (area) area.value = text(presets[d.rtReset]); }
-        if (d.rtSave !== undefined) {
-          b.disabled = true;
-          try { const saved = await api().saveRouting(orgId, settings); const next = clone(saved.routing); Object.assign(r, next.routing); Object.assign(sc, next.scoring); Object.assign(custom, next.custom); toast(L('saved', 'Saved')); render(); }
-          catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); b.disabled = false; }
-        }
-      });
-    }
-
-    /**
-     * Contact automations (docs/architecture/crm.md, "Contact automations"): rules that start from a contact.
-     * Each is a trigger (created, updated, tagged, merged, or a date on the contact), conditions over the
-     * contact in the shared filter editor, and actions (text, email, a to-do, start a lead). Saving writes
-     * organization rules with ids starting contact_rule_; the engine runs them like any other rule.
-     */
-    async function renderContactRules(section){
-      if (!section) return;
-      let loaded, people = [];
-      try {
-        [loaded, people] = await Promise.all([
-          api().contactRules(orgId),
-          api().query(orgId, { collection:'opportunities', definition:{ filter:{ match:'all', rules:[] } }, limit:1 }).then((r) => arr(arr(r.fields).find((f) => f.type === 'user')?.options)).catch(() => [])
-        ]);
-      } catch (error) { section.innerHTML = `<p class="crm-dim">${esc(L('contact_rules_failed', 'Contact automations could not be loaded.'))} ${esc(error?.message || '')}</p>`; return; }
-      const settings = clone(loaded.contact_rules || { rules: [] });
-      const rules = settings.rules ||= [];
-      const fieldsList = arr(loaded.fields), dateFields = arr(loaded.date_fields), roles = arr(loaded.roles), tags = arr(loaded.tags);
-      const TRIGGERS = [['created', L('ct_created', 'A contact is created')], ['tagged', L('ct_tagged', 'A tag is added')], ['updated', L('ct_updated', 'A contact is changed')], ['merged', L('ct_merged', 'Two contacts are merged')], ['date', L('ct_date', 'A date on the contact')]];
-      const ACTIONS = [['text', L('ca_text', 'Text the contact')], ['email', L('ca_email', 'Email the contact')], ['todo', L('ca_todo', 'Create a to-do')], ['lead', L('ca_lead', 'Start a lead')], ['field', L('ca_field', 'Set a contact field')]];
-      // Choice fields on the contact: setting one moves the contact on a board grouped by it (docs/architecture/crm-overview.md).
-      const choiceFields = fieldsList.filter((f) => f.key.startsWith('contact.cf.') && f.type === 'select').map((f) => ({ key: f.key.slice('contact.'.length), label: f.label, options: arr(f.options) }));
-      const CHANGED = [['', L('any_field', 'Any field')], ['emails', L('email', 'Email')], ['phones', L('phone', 'Phone')], ['addresses', L('address', 'Address')], ['tags', L('tags', 'Tags')], ['name', L('name', 'Name')], ['company', L('company', 'Company')], ['birthday', L('birthday', 'Birthday')], ...fieldsList.filter((f) => f.key.startsWith('contact.cf.')).map((f) => [f.key.slice('contact.'.length), f.label])];
-      const slug = (label, taken) => { let base = text(label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'rule'; if (!/^[a-z0-9]/.test(base)) base = `r_${base}`; let id = base, n = 2; while (taken.includes(id)) id = `${base}_${n++}`; return id; };
-      const blankAction = (kind) => kind === 'text' ? { kind, text: L('ca_text_default', 'Hi {{contact.first_name}}, ') } : kind === 'email' ? { kind, subject: '', text: '' } : kind === 'todo' ? { kind, title: L('ca_todo_default', 'Call {{contact.name}}'), message: '', role_ids: [], user_ids: [], due_minutes: 0 } : kind === 'field' ? { kind, field: choiceFields[0]?.key || '', value: choiceFields[0]?.options[0]?.value || '' } : { kind, summary: '', source_kind: '', role: '' };
-      const picker = (key, options, chosen, empty) => `<details class="crm-multi"><summary class="crm-btn small" style="width:100%;justify-content:space-between">${esc(arr(chosen).length ? arr(chosen).map((id) => options.find((o) => o.value === id)?.label || id).join(', ') : empty)}<i class="fas fa-caret-down"></i></summary><div class="crm-options">${options.map((o) => `<label class="crm-option"><input type="checkbox" data-cr-pick="${esc(key)}" value="${esc(o.value)}" ${arr(chosen).includes(o.value) ? 'checked' : ''}>${esc(o.label)}</label>`).join('') || `<p class="crm-dim">${esc(L('none_yet', 'None yet.'))}</p>`}</div></details>`;
-      const conditionsText = (c) => { const list = arr(obj(c).rules); if (!list.length) return esc(L('every_contact', 'Every contact')); fieldScope = fieldsList; return list.map((x) => Array.isArray(x.rules) ? esc(L('a_group', '(a group of conditions)')) : ruleSummary(x)).join(` <span class="crm-dim">${esc(obj(c).match === 'any' ? L('or', 'or') : L('and', 'and'))}</span> `); };
-      const triggerHtml = (rule, i) => {
-        const t = rule.trigger;
-        const extra = t.kind === 'tagged' ? `<input type="text" list="cr-tags" data-cr-tag="${i}" value="${esc(t.tag)}" placeholder="${esc(L('any_tag', 'Any tag'))}" aria-label="${esc(L('tag', 'Tag'))}">`
-          : t.kind === 'updated' ? `<select data-cr-field="${i}" aria-label="${esc(L('field', 'Field'))}">${CHANGED.map(([v, l]) => `<option value="${esc(v)}" ${t.field === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
-          : t.kind === 'date' ? `<select data-cr-datefield="${i}" aria-label="${esc(L('date', 'Date'))}">${dateFields.map((f) => `<option value="${esc(f.key)}" ${t.date_field === f.key ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>` : '';
-        const when = t.kind === 'date' ? `<div class="crm-pop-row" style="flex-wrap:wrap"><input type="number" min="0" max="365" style="width:72px" data-cr-days="${i}" value="${esc(Math.abs(t.offset_days || 0))}" aria-label="${esc(L('days', 'Days'))}"><select data-cr-dir="${i}" aria-label="${esc(L('before_after', 'Before or after'))}"><option value="before" ${t.offset_days < 0 ? 'selected' : ''}>${esc(L('days_before', 'days before'))}</option><option value="after" ${t.offset_days >= 0 ? 'selected' : ''}>${esc(L('days_after', 'days after (0: on the day)'))}</option></select><span class="crm-dim">${esc(L('at', 'at'))}</span><input type="time" data-cr-time="${i}" value="${esc(t.time || '09:00')}" aria-label="${esc(L('time', 'Time'))}"><label class="crm-option"><input type="checkbox" data-cr-yearly="${i}" ${t.yearly !== false ? 'checked' : ''}>${esc(L('every_year', 'Every year'))}</label></div>` : '';
-        return `<div class="crm-frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><select data-cr-trigger="${i}" aria-label="${esc(L('when', 'When'))}">${TRIGGERS.map(([v, l]) => `<option value="${v}" ${t.kind === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>${extra || '<span></span>'}</div>${when}`;
-      };
-      const actionHtml = (a, i, j) => {
-        const head = `<div class="crm-pop-row"><b style="flex:1">${esc(ACTIONS.find(([v]) => v === a.kind)?.[1] || a.kind)}</b><button type="button" class="crm-btn icon ghost" data-cr-aremove="${i}.${j}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-xmark"></i></button></div>`;
-        const area = (key, value, ph) => `<textarea data-cr-a="${i}.${j}.${key}" rows="2" placeholder="${esc(ph)}" style="width:100%;border:1px solid var(--crm-line-strong);border-radius:8px;padding:6px 9px;font:inherit">${esc(value)}</textarea>`;
-        const input = (key, value, ph) => `<input type="text" data-cr-a="${i}.${j}.${key}" value="${esc(value)}" placeholder="${esc(ph)}" style="width:100%">`;
-        if (a.kind === 'text') return head + area('text', a.text, L('message', 'Message'));
-        if (a.kind === 'email') return head + input('subject', a.subject, L('subject', 'Subject')) + area('text', a.text, L('message', 'Message'));
-        if (a.kind === 'todo') return head + input('title', a.title, L('todo_title', 'What needs doing')) + `<div class="crm-frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 110px">${picker(`roles:${i}.${j}`, roles.map((r) => ({ value: r.id, label: r.label })), a.role_ids, L('roles', 'Roles…'))}${picker(`users:${i}.${j}`, people, a.user_ids, L('people', 'People…'))}<input type="number" min="0" data-cr-a="${i}.${j}.due_minutes" value="${esc(a.due_minutes || '')}" placeholder="${esc(L('due_minutes', 'Due in min'))}" aria-label="${esc(L('due_minutes', 'Due in minutes'))}"></div>`;
-        if (a.kind === 'field') {
-          if (!choiceFields.length) return head + `<p class="crm-dim">${esc(L('no_choice_fields', 'Add a choice field for contacts in Settings › Fields first.'))}</p>`;
-          const chosen = choiceFields.find((f) => f.key === a.field) || choiceFields[0];
-          return head + `<div class="crm-frow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><select data-cr-a="${i}.${j}.field" aria-label="${esc(L('field', 'Field'))}">${choiceFields.map((f) => `<option value="${esc(f.key)}" ${f.key === chosen.key ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select><select data-cr-a="${i}.${j}.value" aria-label="${esc(L('value', 'Value'))}"><option value="" ${!a.value ? 'selected' : ''}>${esc(L('clear_field', 'Clear it'))}</option>${chosen.options.map((o) => `<option value="${esc(o.value)}" ${o.value === a.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></div>`;
-        }
-        return head + input('summary', a.summary, L('lead_for', 'What the lead is for, such as Yearly service'));
-      };
-      const render = () => {
-        fieldScope = fieldsList;
-        section.innerHTML = `<h3 class="crm-h crm-tip-host">${esc(L('contact_rules', 'Contact automations'))}${infoTip(L('contact_rules_intro', 'Do something when a contact is created, changed, tagged or merged, or on a date on the contact such as a birthday. Messages can use {{contact.first_name}}, {{contact.name}} and other contact fields.'))}</h3>
-          <datalist id="cr-tags">${tags.map((t) => `<option value="${esc(t.value)}">`).join('')}</datalist>
-          ${rules.map((rule, i) => `<div class="crm-fgroup" data-cr-rule="${i}">
-            <div class="crm-pop-row"><input type="text" data-cr-title="${i}" value="${esc(rule.title)}" placeholder="${esc(L('rule_name', 'Rule name'))}" style="flex:1"><label class="crm-option"><input type="checkbox" data-cr-enabled="${i}" ${rule.enabled !== false ? 'checked' : ''}>${esc(L('on', 'On'))}</label><button type="button" class="crm-btn icon ghost" data-cr-remove="${i}" aria-label="${esc(L('remove', 'Remove'))}"><i class="fas fa-trash"></i></button></div>
-            ${triggerHtml(rule, i)}
-            <div class="crm-pop-row"><span class="crm-dim">${esc(L('only_if', 'Only if'))}</span><span style="flex:1;min-width:0">${conditionsText(rule.conditions)}</span><button type="button" class="crm-btn small" data-cr-cond="${i}"><i class="fas fa-filter"></i>${esc(L('conditions', 'Conditions'))}</button></div>
-            ${arr(rule.actions).map((a, j) => `<div style="border-top:1px solid var(--crm-line);padding:6px 4px;display:grid;gap:6px">${actionHtml(a, i, j)}</div>`).join('')}
-            <div class="crm-pop-row"><select data-cr-add-action="${i}" aria-label="${esc(L('add_action', 'Add an action'))}"><option value="">${esc(L('add_action', 'Add an action…'))}</option>${ACTIONS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></div>
-          </div>`).join('') || `<p class="crm-dim">${esc(L('no_contact_rules', 'No contact automations yet.'))}</p>`}
-          <div class="crm-toolbar" style="margin-top:12px"><button type="button" class="crm-btn" data-cr-add><i class="fas fa-plus"></i>${esc(L('add_contact_rule', 'Add a contact automation'))}</button><span style="flex:1"></span><button type="button" class="crm-btn primary" data-cr-save>${esc(L('save', 'Save'))}</button></div>`;
-      };
-      const at = (path) => { const [i, j, key] = String(path).split('.'); return { rule: rules[Number(i)], action: rules[Number(i)]?.actions?.[Number(j)], key }; };
-      render();
-      section.addEventListener('input', (e) => {
-        const t = e.target, d = t.dataset;
-        if (d.crTitle !== undefined) rules[Number(d.crTitle)].title = t.value;
-        if (d.crTag !== undefined) rules[Number(d.crTag)].trigger.tag = t.value.trim();
-        if (d.crDays !== undefined) { const tr = rules[Number(d.crDays)].trigger; const n = Math.max(0, Math.round(Number(t.value || 0))); tr.offset_days = tr.offset_days < 0 ? -n : n; }
-        if (d.crTime !== undefined) rules[Number(d.crTime)].trigger.time = t.value || '09:00';
-        if (d.crA !== undefined) { const { action, key } = at(d.crA); action[key] = key === 'due_minutes' ? Math.max(0, Math.round(Number(t.value || 0))) : t.value; }
-        e.stopPropagation();
-      });
-      section.addEventListener('change', (e) => {
-        const t = e.target, d = t.dataset;
-        if (d.crEnabled !== undefined) rules[Number(d.crEnabled)].enabled = t.checked;
-        if (d.crYearly !== undefined) rules[Number(d.crYearly)].trigger.yearly = t.checked;
-        if (d.crField !== undefined) rules[Number(d.crField)].trigger.field = t.value;
-        if (d.crDatefield !== undefined) rules[Number(d.crDatefield)].trigger.date_field = t.value;
-        if (d.crDir !== undefined) { const tr = rules[Number(d.crDir)].trigger; tr.offset_days = (t.value === 'before' ? -1 : 1) * Math.abs(tr.offset_days || 0); }
-        if (d.crTrigger !== undefined) { const tr = rules[Number(d.crTrigger)].trigger; tr.kind = t.value; if (t.value === 'date' && !tr.date_field) tr.date_field = dateFields[0]?.key || 'birthday'; render(); }
-        if (d.crAddAction !== undefined && t.value) { rules[Number(d.crAddAction)].actions.push(blankAction(t.value)); render(); }
-        if (d.crA !== undefined) {
-          const { action, key } = at(d.crA);
-          action[key] = t.value;
-          // A different field offers its own values: start from its first.
-          if (action.kind === 'field' && key === 'field') { action.value = choiceFields.find((f) => f.key === t.value)?.options[0]?.value || ''; render(); }
-        }
-        if (d.crPick !== undefined) {
-          const [kind, path] = d.crPick.split(':'); const { action } = at(`${path}.x`);
-          const list = action[kind === 'roles' ? 'role_ids' : 'user_ids'] ||= [];
-          const k = list.indexOf(t.value); if (t.checked && k < 0) list.push(t.value); if (!t.checked && k >= 0) list.splice(k, 1);
-        }
-        e.stopPropagation();
-      });
-      section.addEventListener('click', async (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        const d = b.dataset;
-        if (d.crAdd !== undefined) { e.stopPropagation(); rules.push({ id: slug('contact_rule', rules.map((r) => r.id)), title: L('new_contact_rule', 'New contact automation'), enabled: true, trigger: { kind: 'tagged', tag: '', field: '', date_field: '', offset_days: 0, yearly: true, time: '09:00' }, conditions: {}, actions: [blankAction('todo')] }); render(); }
-        if (d.crRemove !== undefined) { e.stopPropagation(); rules.splice(Number(d.crRemove), 1); render(); }
-        if (d.crAremove !== undefined) { e.stopPropagation(); const [i, j] = d.crAremove.split('.').map(Number); rules[i].actions.splice(j, 1); render(); }
-        if (d.crCond !== undefined) {
-          e.stopPropagation();
-          const rule = rules[Number(d.crCond)];
-          fieldScope = fieldsList;
-          const start = arr(obj(rule.conditions).rules).length ? clone(rule.conditions) : { match:'all', rules:[defaultRule(fieldsList[0])] };
-          openFilterEditor(b, -1, { filter: start, title: L('contact_matches', 'The contact matches'), onApply: (next) => { rule.conditions = arr(next.rules).length ? next : {}; render(); } });
-          fieldScope = fieldsList;
-        }
-        if (d.crSave !== undefined) {
-          e.stopPropagation();
-          b.disabled = true;
-          try { const saved = await api().saveContactRules(orgId, settings); rules.splice(0, rules.length, ...clone(saved.contact_rules.rules)); toast(L('saved', 'Saved')); render(); }
-          catch (error) { toast(error?.message || L('save_failed', 'Not saved.'), false); b.disabled = false; }
-        }
-      });
+      activityLibrary().then(() => { if (slot.isConnected) window.FirstMateCrmAutomationActivity.mount(slot, { orgId, projectId: record.project.id, canManage: state.meta?.can_share_views === true, templateId: text(record.row?.scope_template_id), stageId: text(record.row?.stage_id) }); }, () => {});
     }
 
     boot();
@@ -3066,8 +2525,8 @@
       priority: 400,
       apply: (route) => {
         if (route.tab !== 'crm' || !state.meta) return;
-        if (text(route.crmPanel) === 'settings') openSettingsFromRoute();
-        else if (text(route.crmPanel) && text(route.crmPanel) !== state.panel) openPanel(text(route.crmPanel));
+        if (settingsLink(route)) return;
+        if (text(route.crmPanel) && text(route.crmPanel) !== state.panel) openPanel(text(route.crmPanel));
         else if (text(route.crmView) === 'new') { if (!state.fresh) void openNewView({ history:false }); }
         else if (text(route.crmView) && text(route.crmView) !== state.draft?.id) openView(text(route.crmView), { history:false });
       }
@@ -3119,7 +2578,7 @@
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261230-gp774c';
+  const STYLE_REV = '20261230-gp792';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

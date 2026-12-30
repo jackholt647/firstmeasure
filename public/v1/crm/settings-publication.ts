@@ -5,6 +5,7 @@ import { backendImplementationDigest } from "../platform/publication/implementat
 import type { JsonSchema, PublicationContext } from "../platform/publication/contracts.js";
 import { forbidden } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
+import { contactRuleInput } from "./contact-rules.js";
 import { leadRouteInput, leadRoutesInput, sourceInput, spendInput, windowsInput } from "./settings-schemas.js";
 
 // The Views settings as published data and actions (docs/architecture/crm.md, "Views settings"): what a page there saves
@@ -36,7 +37,8 @@ export function crmSettingsExports(): JsonObject {
       return { ...(await readLeadRoutes(ctx.organizationId, branch)), options: await leadRouteOptions(ctx.organizationId, branch) };
     }),
     lead_sources: read("crm.sources", "The lead source catalog as a tree (parent_id, path_label): channel, what an arriving lead must match (rules), whether it is on and how many leads it brought; and how leads arrived that no source names (arrived).", async (ctx) => (await import("./sources.js")).sourcesWithLeads(ctx.organizationId)),
-    cancellation_windows: read("crm.rescission", "How long a customer may cancel a sale: the windows in order, each with its days, how they are counted and when it applies. The first that applies is used.", async (ctx) => (await import("./rescission.js")).readRescissionRecord(ctx.organizationId))
+    cancellation_windows: read("crm.rescission", "How long a customer may cancel a sale: the windows in order, each with its days, how they are counted and when it applies. The first that applies is used.", async (ctx) => (await import("./rescission.js")).readRescissionRecord(ctx.organizationId)),
+    contact_automations: read("crm.views", "Contact automations: what happens when a contact is created, changed, tagged or merged, or on a date of theirs such as a birthday.", async (ctx) => (await import("./contact-rules.js")).readContactRules(ctx.organizationId))
   };
 }
 
@@ -65,7 +67,13 @@ const MAKES: Make[] = [
     run: async (ctx, input) => (await import("./sources.js")).deleteSpend(ctx.organizationId, String(input.id)) },
   { id: "crm.cancellation-windows.save", capability: "crm.rescission", input: windowsInput,
     description: "Set how long a customer may cancel a sale: every window in order, by state, customer age or how the lead arrived. The first that applies is used. Read crm.cancellation_windows first and send back what should stay.",
-    run: async (ctx, input) => (await import("./rescission.js")).saveRescission(ctx.organizationId, input) }
+    run: async (ctx, input) => (await import("./rescission.js")).saveRescission(ctx.organizationId, input) },
+  { id: "crm.contact-automations.save", capability: "crm.views", input: contactRuleInput,
+    description: "Add or change one contact automation: when a contact is created, changed, tagged or merged, or on a date of theirs, and only if the conditions hold, text or email them, make a to-do, start a lead or set a field. Give the whole automation, with a title and a plain description; read crm.contact_automations first to change one. Texts and emails go out by themselves from then on, so agree the words with the person first.",
+    run: async (ctx, input) => (await import("./contact-rules.js")).saveContactRule(ctx.organizationId, input, await author(ctx)) },
+  { id: "crm.contact-automations.remove", capability: "crm.views", input: z.object({ id: z.string().trim().min(1).max(64) }).strict(),
+    description: "Remove a contact automation.",
+    run: async (ctx, input) => (await import("./contact-rules.js")).removeContactRule(ctx.organizationId, String(input.id), await author(ctx)) }
 ];
 
 export function registerCrmSettingsActions() {

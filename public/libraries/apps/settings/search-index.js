@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "fe6900840e42db34bc88d590620720a76fab909e012b03177d43d4eaf5a74db3"
+      "e346ef780f7a56c024439499a7544c5acbb27bae4c507c5361c6cb65298ce10d"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -148,7 +148,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "3a9fdd41a491a47ed02dad732deb4f60fc46b41b8ca4baa1b361b3bb7f25c859"
+      "b3c9cb0160eae7aa897e140392d051b3cfc5986bd8387f5b49743f49a9822263"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
@@ -196,7 +196,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-messages.js",
-      "0d804d4ac44d04477329ea7629b8ac08721977f6fb80d1ad49998a025f03ab23"
+      "904126be66dd6d4b68fdb2111aa27c0ffb17b102f9b2048ebf8c95f7a7581606"
     ],
     [
       "libraries/apps/comms/settings-phone.js",
@@ -205,6 +205,18 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/finance/settings.js",
       "3a38608cd36a5db4a1b49603c4f2a1926691862aa62aa2e562702b45da208e87"
+    ],
+    [
+      "libraries/apps/crm/settings-contacts.js",
+      "3166225448d05b0707f216afeda7cbcabb2f751a6ab8bececc40eacc2311a7a0"
+    ],
+    [
+      "libraries/apps/crm/settings-leads.js",
+      "a03ae11ca063feb24217520ad60b1913a4ca0ba74f82cb4f33b9ca53d93d0bff"
+    ],
+    [
+      "libraries/apps/crm/settings-sources.js",
+      "f6079f0c5e27ad159bad978d472407ab9b939f5a6e0633564916cfca7212e993"
     ]
   ],
   "entries": [
@@ -9555,16 +9567,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Project Scopes",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Match",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-rule-match=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Maximum customer changes",
       "description": "",
       "kind": "control",
@@ -9624,31 +9626,11 @@ window.FirstMateSettingsIndex = {
       "section": "project_scopes",
       "tab": "Project Scopes",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "New project entry behavior",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
       "source": "libraries/apps/settings/scope-artifacts.js",
       "title": "Only if (optional conditions)",
       "description": "",
       "kind": "control",
       "selector": "[data-sa-new-conditions=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Operator",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-condition-field=\"operator\"]"
     },
     {
       "section": "project_scopes",
@@ -9689,16 +9671,6 @@ window.FirstMateSettingsIndex = {
       "description": "Plumbing Plumbing",
       "kind": "control",
       "selector": "[data-scope-icon=\"fa-faucet\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Project field",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-condition-field=\"field\"]"
     },
     {
       "section": "project_scopes",
@@ -9748,16 +9720,6 @@ window.FirstMateSettingsIndex = {
       "description": "Off allows any eligible person or group to complete it.",
       "kind": "control",
       "selector": "[data-checklist-assignment-required=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Rule name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-rule-field=\"title\"]"
     },
     {
       "section": "project_scopes",
@@ -9838,16 +9800,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-scope-field=\"name\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Send to",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-rule-field=\"template_id\"]"
     },
     {
       "section": "project_scopes",
@@ -9943,16 +9895,6 @@ window.FirstMateSettingsIndex = {
       "section": "project_scopes",
       "tab": "Project Scopes",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Value",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-condition-field=\"value\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
       "source": "libraries/apps/settings/scope-artifacts.js",
       "title": "When",
       "description": "",
@@ -9965,6 +9907,16 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "source": "libraries/apps/settings/scope-artifacts.js",
       "title": "When & why",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Where new leads start",
       "description": "",
       "kind": "heading",
       "selector": ""
@@ -11144,6 +11096,109 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "heading",
       "selector": ""
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "leads",
+      "source": "libraries/apps/crm/settings-leads.js",
+      "title": "Calls and added by hand",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-go=\"leads|calls\"]",
+      "translation": [
+        "crm",
+        "set_calls_and_hand",
+        "Calls and added by hand"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "cancellations",
+      "source": "libraries/apps/crm/settings-sources.js",
+      "title": "Cancellations",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "rescission cooling off right to cancel three day window state law",
+      "translation": [
+        "crm",
+        "set_cancellations",
+        "Cancellations"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "sources",
+      "source": "libraries/apps/crm/settings-sources.js",
+      "title": "Lead sources",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "marketing channel campaign utm google facebook referral where leads come from ad spend cost",
+      "translation": [
+        "crm",
+        "set_sources",
+        "Lead sources"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "leads",
+      "source": "libraries/apps/crm/settings-leads.js",
+      "title": "Limits",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-go=\"leads|limits\"]",
+      "translation": [
+        "crm",
+        "set_limits",
+        "Limits"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "title": "Views",
+      "description": "Who gets leads, where they come from, forms and cancellations.",
+      "view": "",
+      "kind": "section",
+      "selector": ""
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "forms",
+      "source": "libraries/apps/crm/settings-sources.js",
+      "title": "Website forms",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "website form booking estimate embed lead capture",
+      "translation": [
+        "crm",
+        "set_forms_find",
+        "Website forms"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "leads",
+      "source": "libraries/apps/crm/settings-leads.js",
+      "title": "Who gets new leads",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "lead routing assign owner round robin rotation distribution territory new lead notification first call missed call lead score scoring pass on reassign",
+      "translation": [
+        "crm",
+        "set_leads_find",
+        "Who gets new leads"
+      ]
     }
   ]
 };

@@ -295,7 +295,7 @@
     };
   }
   S.define({
-    id:'leads', icon:'fa-user-check', title:() => L('set_leads', 'Who gets {leads}', { leads:leads() }), search:() => L('set_leads', 'Who gets {leads}', { leads:leads() }),
+    id:'leads', icon:'fa-user-check', title:() => L('set_leads', 'Who gets {leads}', { leads:leads() }), search:() => L('set_leads_find', 'Who gets new leads'),
     find:'lead routing assign owner round robin rotation distribution territory new lead notification first call missed call lead score scoring pass on reassign', allowed:(ctx) => ctx.manage(),
     load:(ctx) => ctx.loadRoutes(),
     draw(ctx, sub){

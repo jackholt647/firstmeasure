@@ -1095,7 +1095,8 @@
     formRoutes(orgId, branchId = 'default', formIds = []){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/lead-routes/forms?${new URLSearchParams({ branch_id:branchId, ids:formIds.join(',') })}`)); },
     /* Contact automations: rules that start from a contact (created, changed, tagged, merged, or a date on it). */
     contactRules(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules`)); },
-    saveContactRules(orgId, settings = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules`), { method:'PUT', body:settings }); },
+    saveContactRule(orgId, rule = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules/rule`), { method:'POST', body:rule }); },
+    removeContactRule(orgId, ruleId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules/${enc(ruleId)}`), { method:'DELETE' }); },
     /* The customer cancelled inside the cancellation window: the won sale becomes lost and production never starts. */
     /* Industry presets and the CRM features a team size starts with. */
     presets(orgId, employees = 0){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/presets${employees ? `?employees=${enc(employees)}` : ''}`)); },

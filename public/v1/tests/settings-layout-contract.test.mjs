@@ -90,7 +90,8 @@ test('Project Scopes owns scope selection, availability, and per-scope automatio
   assert.match(company, /data-scope-disable/);
   assert.match(company, /data-scope-advanced/);
   assert.match(company, /data-routing-default/);
-  assert.match(company, /data-routing-mode="formula"/);
+  assert.match(company, /data-scope-leads/);
+  assert.doesNotMatch(company, /data-routing-mode=/);
   assert.match(company, /data-scope-assignment/);
   assert.match(company, /PlatformAPI\.scopes\.saveRouting/);
   assert.match(company, /settingsView:'library'/);
