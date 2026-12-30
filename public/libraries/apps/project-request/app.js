@@ -3633,6 +3633,8 @@ window.PlatformCommerce.onReady(async function(){
   function autoSelectOnlyAction(availableActions = availableProjectActions()){
     if (!workflowWantsAction() || !addressSelected || !selectedType || reportSelection || availableActions.length !== 1) return false;
     const only = availableActions[0];
+    // Looking at a project that exists starts nothing: it stays on the tab that was asked for.
+    if (only === 'proposal' && viewingExistingProject && !workflowActionKey()) return false;
     reportSelection = only;
     if (only === 'roof') {
       locationConfirmed = false;
