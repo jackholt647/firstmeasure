@@ -40,8 +40,13 @@
 .crm.crm-map-on .crm-bulkbar{display:none}
 /* Save (GP-722) floats left of the map's zoom buttons, not over them. */
 .crm.crm-map-on .crm-savebar{right:calc(64px + var(--fma-dock-inset-right,0px));bottom:22px}
+/* The one-tap filters float under the header, over the map; between them the map can be dragged. */
+.crm.crm-map-on .crm-taps{position:absolute;z-index:5;top:var(--crm-taps-top,84px);left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));padding:0 0 6px;pointer-events:none}
+.crm.crm-map-on .crm-taps .crm-tap{pointer-events:auto;box-shadow:0 2px 8px rgba(15,23,42,.14)}
+.crm.crm-map-on .crm-taps .crm-tap[aria-pressed="true"]{background:color-mix(in srgb,var(--crm-accent,#d93025) 11%,var(--fm-surface,#fff))}
 .crm-map-mount{position:absolute;inset:0}
 @media (max-width:820px){
+  .crm.crm-map-on .crm-taps{left:8px;right:8px}
   .crm.crm-map-on .crm-head{top:8px;left:8px;right:8px;background:rgba(248,249,251,.96);-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 
@@ -314,14 +319,17 @@
     const head = host.querySelector('.crm-head'), content = host.querySelector('.crm-content');
     if (!on) {
       st.observer?.disconnect(); st.observer = null; st.top = null;
-      content?.style.removeProperty('--cmap-top');
+      content?.style.removeProperty('--cmap-top'); host.style.removeProperty('--crm-taps-top'); st.taps = null;
       return;
     }
     if (!head || !content) return;
     const place = () => {
       if (!host.classList.contains('crm-map-on')) return;
-      const box = content.getBoundingClientRect(), headBox = head.getBoundingClientRect();
-      const bottom = headBox.bottom - box.top;
+      const taps = host.querySelector('.crm-taps:not([hidden])');
+      const box = content.getBoundingClientRect(), headBox = head.getBoundingClientRect(), tapsHeight = taps?.offsetHeight || 0;
+      const under = `${Math.round(headBox.bottom - host.getBoundingClientRect().top) + 8}px`;
+      const bottom = headBox.bottom - box.top + (tapsHeight ? tapsHeight + 2 : 0);
+      if (st.taps !== under) { st.taps = under; host.style.setProperty('--crm-taps-top', under); }
       const value = `${Math.max(0, Math.round(bottom))}px`;
       if (st.top !== value) { st.top = value; content.style.setProperty('--cmap-top', value); }
     };

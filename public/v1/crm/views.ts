@@ -538,7 +538,7 @@ export const fieldsKey = (fields: CrmField[], labels: Record<string, string>) =>
 export type PageEnds = { of: (row: CrmRow) => string; groups: Omit<QueryGroup, "count" | "value_cents">[]; extra: CrmRow[] };
 
 /** How many rows each of a view's one-tap filters holds, and the whole view under "". */
-function segmentCounts(result: CollectionResult, definition: ViewDefinition, ctx: PlatformAuthContext | null) {
+export function segmentCounts(result: CollectionResult, definition: ViewDefinition, ctx: PlatformAuthContext | null) {
   if (!definition.segments.length) return undefined;
   const whole = result.rows.filter(rowMatcher(result, { ...definition, segment: "" }, ctx));
   const only = { ...definition, filter: { match: "all", rules: [] }, search: "" };
