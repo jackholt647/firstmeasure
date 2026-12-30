@@ -134,6 +134,8 @@
       const kind = state.view.collection;
       return {
         orgId, kind, surface:'app', scope:{}, canChange:true, term, tools,
+        // The view's own chips stand in the row of filters.
+        chips: { get node(){ return host.querySelector('[data-view-chips]'); }, changed: renderTaps },
         definition: definitionNow, search: () => state.search,
         change(mutate){
           const next = definitionNow(), before = clone(next); mutate(next);
@@ -179,7 +181,7 @@
             <label class="crm-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-search enterkeyhint="search"></label>
             <div class="crm-head-actions"><span class="crm-kind-tools" data-kind-tools></span><span class="crm-kind-tools" data-layouts></span></div>
           </header>
-          <div class="crm-taps" hidden></div>
+          <div class="crm-taps" hidden><div data-taps style="display:contents"></div><div data-view-chips style="display:contents"></div></div>
           <div class="crm-content crm-fill" tabindex="-1"></div>
         </section>`;
     }
@@ -204,9 +206,10 @@
       if (spot.dataset.html !== seg) { spot.dataset.html = seg; if (window.PlatformUI?.patchChildren && spot.childElementCount) window.PlatformUI.patchChildren(spot, seg); else spot.innerHTML = seg; }
     }
     function renderTaps(){
-      const row = host.querySelector('.crm-taps'); if (!row || !state.view) return;
+      const line = host.querySelector('.crm-taps'), row = line?.querySelector('[data-taps]'); if (!row || !state.view) return;
       const html = chips()?.tapsHtml({ definition: state.definition, segment: state.segment, counts: state.counts, fields: state.fields, kind: kindOf(), picks: state.picks, L: chipWords, term }) || '';
-      if (row.hidden !== !html) row.hidden = !html;
+      const none = !html && !line.querySelector('[data-view-chips]').childElementCount;
+      if (line.hidden !== none) line.hidden = none;
       if (row.dataset.html === html) return;
       row.dataset.html = html;
       if (row.childElementCount && window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(row, html); else row.innerHTML = html;

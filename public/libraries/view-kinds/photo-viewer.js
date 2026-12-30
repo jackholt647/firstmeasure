@@ -34,7 +34,7 @@
     if (item?.metadata || item?.src) return item;
     const row = obj(item), id = idOf(row), tags = arr(row.tags);
     return {
-      id, media_id: id, content_type: text(row.content_type) || (row.kind === 'video' ? 'video/mp4' : 'image/jpeg'), label: text(row.title), uploaded_at: text(row.at), tags,
+      id, media_id: id, content_type: text(row.content_type) || (row.kind === 'video' ? 'video/mp4' : 'image/jpeg'), label: text(row.title), uploaded_at: text(row.at), tags, ...(typeof row.marked_up === 'boolean' ? { marked_up: row.marked_up } : {}),
       metadata: { uploaded_by_user_id: text(row.person_id), uploaded_by_name: text(row.person_name), tags, project_id: text(row.project_id) },
       __project: row.project_id ? { id: text(row.project_id), title: text(row.project_title), address: text(row.project_address) } : {}, __row: row, __bare: !row.at
     };
@@ -61,6 +61,8 @@
     if (photo.__read || !photo.media_id) return photo.__read;
     return photo.__read = window.PlatformAPI?.media?.get?.(orgId, photo.media_id).then((result) => {
       const media = obj(result?.media), meta = obj(media.metadata);
+      // Someone drew on it after the list was read.
+      if (photo.marked_up === false && arr(obj(media.markup).layers).length) { photo.marked_up = true; photo.__drawn = true; }
       photo.__about = text(meta.ai_description || media.ai_description);
       photo.metadata = { ...meta, ...obj(photo.metadata), ...(photo.__bare ? meta : {}) };
       for (const key of ['file_name', 'size_bytes', 'content_type']) if (!photo[key] || (photo.__bare && media[key])) photo[key] = media[key];
@@ -156,19 +158,22 @@
       onChange: (detail) => {
         const id = idOf(detail.photo), first = !shownId;
         if (detail.comment) return given.onChange?.(detail);
-        if (id !== shownId) { shownId = id; if (!fromRoute) write(id, first ? 'push' : 'replace'); void read(orgId, detail.photo).then(() => { if (viewer && !viewer.closed && viewer.current() === detail.photo) { viewer.renderDetails(); viewer.renderTitles(); viewer.renderWho(); viewer.renderFacts(); viewer.renderTags(); viewer.refreshActions(); } }); }
+        if (id !== shownId) { shownId = id; if (!fromRoute) write(id, first ? 'push' : 'replace'); void read(orgId, detail.photo).then(() => { if (viewer && !viewer.closed && viewer.current() === detail.photo) { viewer.renderDetails(); viewer.renderTitles(); viewer.renderWho(); viewer.renderFacts(); viewer.renderTags(); viewer.refreshActions(); if (detail.photo.__drawn && !viewer.markup?.active) { detail.photo.__drawn = false; void markup.loadMarkup(orgId, id).then((drawn) => { if (!viewer.closed && viewer.current() === detail.photo) viewer.markup?.setItems(drawn); }); } } }); }
         given.onChange?.(detail);
         if (viewer) void further();
       },
       onClose: () => {
         current = null; unroute?.();
         window.removeEventListener('fm:media-renamed', renamed);
+        window.removeEventListener('fm:media-markup-saved', drawnOn);
         if (routed && !fromRoute && !leaving) nav()?.backOrClose?.(['photo'], { photo: null, photoScope: null }, { source: 'photo-close' });
         given.onClose?.(viewer);
       }
     };
     const renamed = (event) => say({ action: 'rename', ids: [text(event.detail?.mediaId)], title: text(event.detail?.name) });
     window.addEventListener('fm:media-renamed', renamed);
+    const drawnOn = (event) => { const photo = viewer?.photos.find((one) => idOf(one) === text(event.detail?.mediaId)); if (photo) photo.marked_up = event.detail.hasMarkup !== false; };
+    window.addEventListener('fm:media-markup-saved', drawnOn);
     if (routed && text(nav()?.read?.()?.photo) === o.id()) shownId = o.id();
     viewer = markup.openMediaViewer(options);
     if (shownId) void read(orgId, viewer.current()).then(() => { if (!viewer.closed) { viewer.renderDetails(); viewer.renderWho(); viewer.renderTitles(); viewer.renderFacts(); viewer.renderTags(); } });

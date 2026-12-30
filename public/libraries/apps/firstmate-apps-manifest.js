@@ -39,7 +39,7 @@
   const latestWriteBundle = versionedBundle('../platform-latest-write/platform-latest-write.js', '20261125-gp249');
   // The Photos view as a gallery (docs/architecture/feed-views.md, "Galleries"); its viewer, what can be done with photos
   // and adding them come when they are first needed (FirstMateViewKinds.library).
-  const photoGalleryBundles = ['view-kinds', 'photos', 'photo-gallery', 'photo-actions', 'photo-viewer', 'photo-add'].map((name) => versionedBundle(`../view-kinds/${name}.js`, '20261230-gp776b'));
+  const photoGalleryBundles = ['view-kinds', 'photos', 'photo-gallery', 'photo-actions', 'photo-viewer', 'photo-add'].map((name) => versionedBundle(`../view-kinds/${name}.js`, '20261230-gp776c'));
   const channelsLibBundles = [
     latestWriteBundle,
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
@@ -52,9 +52,9 @@
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
-    versionedBundle('photos/feed.js', '20261230-gp776b'), ...photoGalleryBundles,
-    versionedBundle('../markup/firstmate-markup.js', '20261230-gp776b'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp776b'),
+    versionedBundle('photos/feed.js', '20261230-gp776c'), ...photoGalleryBundles,
+    versionedBundle('../markup/firstmate-markup.js', '20261230-gp776c'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp776c'),
     versionedBundle('../project-notes/project-notes.js', '20261207-gp583'),
     versionedBundle('../project-trays/activity-presenter.js', '20261205-gp533-contact'),
     versionedBundle('../project-trays/project-trays.js', '20261227-gp743b')
@@ -133,7 +133,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261230-gp774'), versionedBundle('../view-kinds/view-kinds.js', '20261230-gp776b'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261230-gp776b')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261230-gp774'), versionedBundle('../view-kinds/view-kinds.js', '20261230-gp776c'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261230-gp776c')]
     },
     {
       id: 'portal.contacts',
@@ -144,7 +144,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), ...photoGalleryBundles, versionedBundle('contacts/modal.js', '20261230-gp776b'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('contacts/app.js', '20261205-gp572')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), ...photoGalleryBundles, versionedBundle('contacts/modal.js', '20261230-gp776c'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('contacts/app.js', '20261205-gp572')]
     },
     {
       // Photos, Activity and Team (GP-776, docs/architecture/feed-views.md "The Photos app"): the id is the old Feed's.
@@ -161,7 +161,7 @@
       // Its views are pinnable subviews, declared by photos/app.js.
       dynamicSubviews: true,
       access: { capability: 'platform.photos_feed' },
-      bundles: [versionedBundle('../view-kinds/view-kinds.js', '20261230-gp776b'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('photos/app.js', '20261230-gp776b')]
+      bundles: [versionedBundle('../view-kinds/view-kinds.js', '20261230-gp776c'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('photos/app.js', '20261230-gp776c')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -184,7 +184,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261229-gp750n'), ...photoGalleryBundles, versionedBundle('photos/project.js', '20261230-gp776b')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261229-gp750n'), ...photoGalleryBundles, versionedBundle('photos/project.js', '20261230-gp776c')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
@@ -211,7 +211,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [...photoGalleryBundles, versionedBundle('docs/project.js', '20261230-gp776b')]
+      bundles: [...photoGalleryBundles, versionedBundle('docs/project.js', '20261230-gp776c')]
     },
     {
       id: 'project.documents',
@@ -242,7 +242,7 @@
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
         versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
-        versionedBundle('photos/feed.js', '20261230-gp776b'), ...photoGalleryBundles,
+        versionedBundle('photos/feed.js', '20261230-gp776c'), ...photoGalleryBundles,
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
@@ -284,7 +284,7 @@
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
         versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
-        versionedBundle('photos/feed.js', '20261230-gp776b'), ...photoGalleryBundles,
+        versionedBundle('photos/feed.js', '20261230-gp776c'), ...photoGalleryBundles,
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
@@ -353,7 +353,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261230-gp776b')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261230-gp776c')]
     },
     {
       id: 'firstmeasure.order',
@@ -647,9 +647,9 @@
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
-        versionedBundle('photos/feed.js', '20261230-gp776b'), ...photoGalleryBundles,
-    versionedBundle('../markup/firstmate-markup.js', '20261230-gp776b'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp776b'),
+        versionedBundle('photos/feed.js', '20261230-gp776c'), ...photoGalleryBundles,
+    versionedBundle('../markup/firstmate-markup.js', '20261230-gp776c'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp776c'),
     versionedBundle('../project-notes/project-notes.js', '20261207-gp583'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')
