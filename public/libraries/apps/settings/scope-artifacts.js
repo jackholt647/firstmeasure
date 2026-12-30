@@ -1,105 +1,180 @@
+/* public/libraries/apps/settings/scope-artifacts.js
+ *
+ * What one project scope makes, kind by kind: its to-dos, documents, events, messages, materials and the rest, each a row
+ * that opens in place into what it says, when it happens and its fields. It reads the scope's own definition
+ * (v1/scopes/artifacts.ts), so what is changed here is the scope. Hosted by Settings › Project Scopes (scopes.js), in the
+ * settings kit's look. `shared` is what scope-events.js draws with too.
+ */
 (function (root) {
   'use strict';
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const words = (v) => String(v ?? '').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[._-]/g,' ').replace(/^./, c => c.toUpperCase());
+  const words = (v) => String(v ?? '').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[._-]+/g,' ').replace(/^./, c => c.toUpperCase());
   const array = (v) => Array.isArray(v) ? v : [];
   const json = (v) => JSON.stringify(v, null, 2);
+  const t = (key, english, values) => { const out = root.PlatformLanguage?.text?.('settings-scopes', key, english, values) ?? english; return values ? String(out).replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : String(out); };
+  const fa = (name) => `<i class="fa-solid ${name}" aria-hidden="true"></i>`;
   const TYPES = {
-    todos:['To-dos','fa-list-check','Every work item, including the ones an automation adds later.','#177e75'],
-    checklists:['Checklists','fa-clipboard-check','Preset checks, quality reviews, and customer punch lists.','#7e5bb5'],
-    documents:['Documents','fa-file-signature','Only the documents this scope explicitly issues, references, or waits for.','#4367a8'],
-    materials:['Materials','fa-boxes-stacked','How selected scope items become material lists and delivery requirements.','#b47725'],
-    events:['Events','fa-calendar-days','Calendar requirements and the workflow moments that create them.','#377bac'],
-    notifications:['Notifications','fa-bell','The updates, reminders, and celebrations this scope sends to the team.','#b16a48'],
-    communications:['Communications','fa-comments','Email, text messages, forwarding, and customer feedback requests.','#6979aa'],
-    resources:['Labor & equipment','fa-helmet-safety','Generated work orders, equipment lists and quantities.','#568371'],
-    fields:['Project fields','fa-sliders','The project data and assignment fields this scope contributes.','#67728c'],
-    calls:['Calls','fa-phone','Call queues, the work that enters them, and when it leaves.','#6c80aa'],
-    transitions:['Scope transitions','fa-code-branch','Other scopes this workflow brings into the project.','#7671b4'],
-    portal:['Customer Portal','fa-window-maximize','Customer access and portal behavior.','#397f8a'],
-    workflows:['Visit workflows','fa-route','Guided appointment steps and the actions a field user takes.','#8a719b'],
-    payments:['Payments','fa-coins','Payment obligations and commission milestones created by this scope.','#47856d'],
-    other:['Other outputs','fa-cubes','Additional functions and effects that need their own source inspection.','#77828d']
+    todos:['To-dos','fa-list-check'], checklists:['Checklists','fa-clipboard-check'], documents:['Documents','fa-file-signature'],
+    materials:['Materials','fa-boxes-stacked'], events:['Events','fa-calendar-days'], notifications:['Notifications','fa-bell'],
+    communications:['Communications','fa-comments'], resources:['Labor & equipment','fa-helmet-safety'], fields:['Project fields','fa-sliders'],
+    calls:['Calls','fa-phone'], transitions:['Scope transitions','fa-code-branch'], portal:['Customer Portal','fa-window-maximize'],
+    workflows:['Visit workflows','fa-route'], payments:['Payments','fa-coins'], other:['Other outputs','fa-cubes']
   };
-  const createDefaults = {
-    todos:{title:(globalThis.PlatformLanguage?.text("settings","m_16fe02df6543be","New to-do") ?? "New to-do"),message:'',assigned_role_ids:[],priority:0}, checklists:{title:(globalThis.PlatformLanguage?.text("settings","m_3a077b21b681d7","New checklist") ?? "New checklist"),kind:'todo',audience:'crew',items:[]},
-    documents:{title:(globalThis.PlatformLanguage?.text("settings","m_4e93753901b18e","New document") ?? "New document"),template_id:'',deliver:'none'}, events:{title:(globalThis.PlatformLanguage?.text("settings","m_e75b69bfa2e17a","New calendar event") ?? "New calendar event"),event_type_default_id:'',kind:'project_work'},
-    notifications:{title:(globalThis.PlatformLanguage?.text("settings","m_94246f1822aa64","New notification") ?? "New notification"),body:'',target_role_ids:[]}, communications:{subject:'',to:'',text:''},
-    calls:{title:(globalThis.PlatformLanguage?.text("settings","m_7cf42392a179bc","New call") ?? "New call"),list:{key:'',title:''}}, transitions:{template_id:'',instance_key:''}
-  };
+  const createDefaults = () => ({
+    todos:{title:t('new_todo', 'New to-do'),message:'',assigned_role_ids:[],priority:0}, checklists:{title:t('new_checklist', 'New checklist'),kind:'todo',audience:'crew',items:[]},
+    documents:{title:t('new_document', 'New document'),template_id:'',deliver:'none'}, events:{title:t('new_event', 'New calendar event'),event_type_default_id:'',kind:'project_work'},
+    notifications:{title:t('new_notification', 'New notification'),body:'',target_role_ids:[]}, communications:{subject:'',to:'',text:''},
+    calls:{title:t('new_call', 'New call'),list:{key:'',title:''}}, transitions:{template_id:'',instance_key:''}
+  });
   const listFields = ['assigned_role_ids','assigned_user_ids','assigned_resource_group_ids','target_role_ids','target_user_ids','order_source_ids'];
   const jsonFields = ['selector','placement','items','steps','values','params','ui','default_from','default_value','controls','customer_access','customer_scheduling','confirmation','assignment_policy','celebration','defaults','frontend_action','recipients','list','target','config','labels','depends_on'];
-  function styles() {
-    if (document.getElementById('scope-artifact-style')) return;
-    const style = document.createElement('style'); style.id='scope-artifact-style';
-    style.textContent=`
-      .sa-root{color:#263b43;font-size:13px;line-height:1.5;min-width:0;--sa-accent:#177e75}.sa-root *{box-sizing:border-box}.sa-root button,.sa-root input,.sa-root textarea,.sa-root select{font:inherit}.sa-root button{cursor:pointer}.sa-root button:focus-visible,.sa-root summary:focus-visible{outline:3px solid var(--sa-accent);outline-offset:3px}
-      .sa-btn{border:1px solid #d6e1e4;border-radius:9px;background:white;padding:9px 12px;color:#38525c;font-size:11px!important;white-space:nowrap}.sa-btn.primary{background:var(--sa-accent);border-color:var(--sa-accent);color:white}.sa-btn:disabled{opacity:.5;cursor:default}.sa-toolbar{display:flex;gap:10px;margin:0 0 14px;align-items:center;flex-wrap:wrap}.sa-search{min-width:180px;flex:1;border:1px solid #d9e3e6;border-radius:10px;padding:10px 13px;background:white}.sa-filter{padding:9px;border-radius:9px;border:1px solid #d9e3e6;background:white;color:#526b75}.sa-count{font-size:11px;font-weight:650;color:#526b75;white-space:nowrap}.sa-layout{display:grid;grid-template-columns:minmax(235px,.85fr) minmax(0,1.6fr);gap:18px;align-items:start}.sa-list{display:grid;gap:10px;max-height:780px;overflow:auto;padding:2px 5px 4px 0}.sa-card{position:relative;border:1px solid #dce6e8;background:white;border-radius:12px;padding:15px;text-align:left;width:100%;color:#27434c;transition:transform .18s,border-color .18s,box-shadow .18s}.sa-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px #1d455310}.sa-card[aria-pressed=true]{border-color:var(--sa-accent);box-shadow:inset 3px 0 var(--sa-accent);background:#f8fbfb}.sa-card strong{display:block;font-size:12px;margin:7px 0;overflow-wrap:anywhere}.sa-card p{font-size:10px;line-height:1.6;color:#6e828b;margin:6px 0}.sa-card small{display:block;font-size:9px;color:#7d8d95}.sa-chip{display:inline-flex;align-items:center;gap:5px;border-radius:5px;border:1px solid #e0e9e9;background:#f3f7f7;padding:2px 6px;color:#5a747c;font-size:9px;max-width:100%;overflow-wrap:anywhere;margin:0 4px 4px 0}.sa-chip.conditional{background:#fff9ed;border-color:#eadab8;color:#8b6e34}.sa-chip.inactive{background:#f7f7f7;color:#8b8b8b}.sa-card-line{display:flex;justify-content:space-between;gap:8px;align-items:center}.sa-card-line i{color:var(--sa-accent)}.sa-detail{border:1px solid #dce6e8;border-radius:14px;padding:23px;background:white;min-width:0;animation:sa-in .22s ease}.sa-detail:focus{outline:none}.sa-detail h4{font-size:20px;letter-spacing:-.4px;margin:7px 0 10px;overflow-wrap:anywhere}.sa-detail p{color:#6c8189;font-size:11px;line-height:1.7}.sa-detail-head{display:flex;align-items:start;justify-content:space-between;gap:12px}.sa-section{border-top:1px solid #e5eded;padding-top:17px;margin-top:19px}.sa-section h5{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#6c7e87;margin:0 0 12px}.sa-properties{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.sa-property{padding:10px;background:#f6f9fa;border-radius:8px;overflow-wrap:anywhere;font-size:11px}.sa-property b{display:block;font-size:9px;color:#71868e;margin-bottom:5px}.sa-preview{border:1px solid #e1e9eb;border-radius:11px;padding:16px;margin:15px 0;background:#f9fbfb}.sa-preview.document{border-radius:2px 14px 14px 2px;border-left:5px solid #d7e4f4;box-shadow:3px 3px 0 #f0f4f8}.sa-preview.notification{display:grid;grid-template-columns:32px 1fr;gap:10px;background:#fffaf2}.sa-preview.notification i{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#f3e6cc;color:#aa7847}.sa-preview strong{font-size:12px;overflow-wrap:anywhere}.sa-preview.notification>div,.sa-detail-head>div{min-width:0}.sa-preview p{margin:5px 0;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}.sa-checks{display:grid;gap:0}.sa-check{padding:10px 0;border-bottom:1px solid #eaf0f1;display:flex;align-items:start;gap:9px;font-size:11px}.sa-check:before{content:'';display:block;width:14px;height:14px;border:1.5px solid #b8cacc;border-radius:4px;flex:none;margin-top:2px}.sa-check.quality:before{border-radius:50%;background:linear-gradient(90deg,#cbe5ce 33%,#f4e7b4 33%,#f4e7b4 66%,#efc9c7 66%)}.sa-check small{display:block;color:#78909a}.sa-rule{border:1px solid #e1e9eb;border-radius:9px;padding:12px;margin-bottom:9px;font-size:11px}.sa-rule strong{display:block;margin-bottom:4px}.sa-rule p{margin:3px 0}.sa-rule button,.sa-link{border:0;background:#eef6f4;color:#217c6f;padding:6px 8px;border-radius:6px;font-size:10px!important;margin-top:7px}.sa-conditions{border-left:2px solid #e1c384;padding-left:9px;margin-top:8px;font-size:10px;color:#8a7040}.sa-root details{margin-top:10px}.sa-root summary{font-size:11px;color:#6a828d;cursor:pointer}.sa-root pre{background:#f3f6f7;border:1px solid #e4ebed;padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:10px/1.65 Consolas,monospace;max-height:260px;overflow:auto}.sa-empty{border:1px dashed #cedce0;border-radius:14px;text-align:center;padding:48px 24px;color:#71858e}.sa-empty i{display:block;color:var(--sa-accent);font-size:25px;margin-bottom:13px}.sa-empty strong{display:block;color:#405e69;margin-bottom:8px}.sa-footer{font-size:10px;color:#7b8c93;margin:14px 0}.sa-warning{border:1px solid #ead5a3;background:#fff9ea;border-radius:10px;padding:12px;color:#806323;font-size:11px;margin:12px 0}
-      .sa-root[data-kind=events] .sa-list{background:linear-gradient(#d6e5ee,#d6e5ee) 7px 0/2px 100% no-repeat;margin-left:0;padding-left:24px;overflow:visible;max-height:none}.sa-root[data-kind=events] .sa-card:before{content:'';position:absolute;left:-23px;top:22px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--sa-accent)}.sa-root[data-kind=documents] .sa-card{border-radius:2px 12px 12px 2px;border-top:3px solid #d9e4f5}.sa-root[data-kind=notifications] .sa-card{border-top:3px solid #edddc3}.sa-root[data-kind=checklists] .sa-card{border-top:3px solid #dfd4ef}.sa-mini-items{display:flex;gap:4px;margin-top:9px}.sa-mini-items span{height:5px;flex:1;max-width:20px;border-radius:3px;background:#d8e7e4}.sa-form{display:grid;gap:13px}.sa-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sa-field{display:grid;gap:6px;font-size:10px;font-weight:700;color:#5a737e}.sa-field.wide{grid-column:1/-1}.sa-field input,.sa-field select,.sa-field textarea{width:100%;border:1px solid #ccdce0;border-radius:8px;padding:10px;color:#294953;background:white;min-width:0;font-size:12px}.sa-field textarea{min-height:85px;resize:vertical}.sa-field input[type=checkbox]{width:17px;height:17px}.sa-form-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}.sa-form-error{font-size:11px;color:#667085;white-space:pre-wrap}.sa-item-editor{display:grid;grid-template-columns:1fr 100px auto;gap:8px;margin-bottom:8px}.sa-item-editor input,.sa-item-editor select{border:1px solid #d6e2e5;padding:9px;border-radius:7px;min-width:0;width:100%;font-size:11px}
-      @keyframes sa-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}.sa-root.restoring .sa-detail{animation:none}@media(prefers-reduced-motion:reduce){.sa-root *{animation:none!important;transition:none!important}}@media(max-width:820px){.sa-layout{grid-template-columns:1fr}.sa-list{max-height:300px}.sa-root[data-kind=events] .sa-list{max-height:350px;overflow:auto}}@media(max-width:460px){.sa-detail{padding:17px}.sa-properties,.sa-form-grid{grid-template-columns:1fr}.sa-field.wide{grid-column:auto}.sa-item-editor{grid-template-columns:minmax(0,1fr) 78px auto}}
-    `; document.head.appendChild(style);
+  // Named as they are stored: under More, for who knows them.
+  const rareFields = ['event_type_default_id','kind','workflow_id','document_type','instance_key','html','order_source_ids','assigned_resource_group_ids'];
+  const roleFields = ['assigned_role_ids','target_role_ids'], personFields = ['assigned_user_ids','target_user_ids'];
+  const FIELD = () => ({ title:t('f_name', 'Name'), label:t('f_name', 'Name'), message:t('f_details', 'Details'), description:t('f_details', 'Details'), body:t('f_message', 'Message'), text:t('f_message', 'Message'), subject:t('f_subject', 'Subject'), to:t('f_to', 'To'),
+    assigned_role_ids:t('f_roles', 'Roles'), target_role_ids:t('f_tell_roles', 'Tell these roles'), assigned_user_ids:t('f_people', 'People'), target_user_ids:t('f_tell_people', 'Tell these people'), priority:t('f_priority', 'Priority, 0 to 9'), due_offset_minutes:t('f_due', 'Due after, in minutes'),
+    template_id:t('f_template', 'Template'), deliver:t('f_deliver', 'Send it by'), audience:t('f_audience', 'For'), items:t('f_items', 'Items'), required:t('f_required', 'Required'), enabled:t('f_on', 'On'), crew_editable:t('f_crew_edit', 'The crew can change it'), show_in_todo_list:t('f_show_todo', 'Show in to-do lists'), color:t('f_color', 'Color') });
+
+  // ---- Shared with what sets a scope off (scope-events.js) ------------------------------------------------------------
+  const CSS = `
+.sa-root{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.fmst .sa-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sa-tools:not(:has(>:not([hidden]))){display:none}
+.fmst .sa-tools>.fmst-input{flex:1 1 200px}
+.fmst .sa-tools>.fmst-btn{margin-left:auto}
+.sa-list>.fmst-row{border-radius:0;text-align:left}
+.sa-list>.fmst-row:first-child{border-radius:11px 11px 0 0}.sa-list>.fmst-row:last-child{border-radius:0 0 11px 11px}.sa-list>.fmst-row:only-child{border-radius:11px}
+.sa-list>.fmst-row .fmst-go i{transition:transform .2s var(--fmst-ease)}
+.sa-list>.fmst-row[aria-expanded=true] .fmst-go i{transform:rotate(180deg)}
+.sa-list>.fmst-row.is-off{color:var(--fmst-muted)}
+.fmst-card>.sa-detail.sa-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:2px 14px 18px 46px;border-top:0;animation:sa-in .2s var(--fmst-ease)}
+.fmst-card>.sa-detail:only-child,.fmst-card>.sa-detail.is-new{padding:14px}
+.fmst-card>.sa-detail.is-new+.fmst-row{border-top:1px solid var(--fmst-line)}
+@keyframes sa-in{from{opacity:0;transform:translateY(-5px)}}
+.sa-detail p{margin:0;color:var(--fmst-text-2);overflow-wrap:anywhere;white-space:pre-line}
+.sa-detail .sa-quiet{color:var(--fmst-muted);font-size:12.5px}
+.sa-top{display:flex;align-items:flex-start;gap:12px}.sa-top>div{flex:1;min-width:0;display:grid;gap:8px}
+.sa-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px 22px;margin:0}
+.sa-facts div{min-width:0}.sa-facts dt{color:var(--fmst-muted);font-size:12.5px}.sa-facts dd{margin:1px 0 0;overflow-wrap:anywhere}
+.sa-lines{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.sa-lines li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:9px;overflow-wrap:anywhere}
+.sa-lines li>i{margin-top:3px;color:var(--fmst-faint);font-size:12px;text-align:center}
+.sa-lines small{display:block;color:var(--fmst-muted);font-size:12.5px}
+.sa-part{display:grid;gap:9px}
+.sa-part>h4{margin:0;color:var(--fmst-text-2);font-size:13px;font-weight:650}
+.sa-rule{display:grid;justify-items:start;gap:5px;padding:11px 13px;border-radius:10px;background:var(--fmst-soft)}
+.sa-rule b{font-weight:600;overflow-wrap:anywhere}
+.sa-rule.is-linked{box-shadow:0 0 0 2px var(--fmst-ink)}
+.sa-rule>*{max-width:100%}
+.sa-chips{display:flex;flex-wrap:wrap;gap:6px}
+.fmst .sa-link{display:inline-flex;align-items:center;gap:7px;min-height:30px;color:var(--fmst-ink);font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.fmst .sa-link:hover{text-decoration:underline}.sa-link i{font-size:11px}
+.sa-links{display:flex;flex-wrap:wrap;gap:2px 18px}
+.sa-root details{min-width:0;width:100%}
+.sa-root summary{width:fit-content;min-height:26px;color:var(--fmst-muted);font-size:12.5px;cursor:pointer}
+.sa-root details[open]>summary{margin-bottom:8px}
+.sa-root pre{max-height:300px;margin:0;padding:11px 12px;border-radius:9px;background:var(--fmst-soft);color:var(--fmst-text-2);font:11.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+.sa-rule pre{background:var(--fmst-surface)}
+.sa-form{display:grid;gap:14px}
+.sa-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.sa-field{display:grid;align-content:start;gap:5px;min-width:0;color:var(--fmst-muted);font-size:12.5px;font-weight:550}
+.sa-field.wide{grid-column:1/-1}
+.sa-field :is(input,select,textarea,.fmst-pick){color:var(--fmst-text);font-size:13.5px;font-weight:400}
+.sa-field .fmst-input,.fmst .sa-field .fmst-pick{width:100%}.fmst .sa-field .fmst-pick>i{margin-left:auto}
+.fmst .sa-field select{width:100%;min-height:36px;padding:0 9px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);font-family:inherit}
+.fmst .sa-field select[multiple]{padding:5px}
+.sa-field.is-json textarea{font:11.5px/1.6 ui-monospace,Consolas,monospace!important}
+.sa-check{display:flex;align-items:center;gap:9px;color:var(--fmst-text);font-size:13.5px;font-weight:400;cursor:pointer}.sa-check input{width:16px;height:16px;margin:0!important;accent-color:var(--fmst-brand)}
+.sa-item{display:flex;align-items:center;gap:7px;margin-bottom:7px}.sa-item .fmst-input{flex:1}.fmst .sa-item select{width:auto}
+.sa-wrong:empty{display:none}
+.sa-actions{display:flex;gap:8px}
+@container(max-width:520px){.fmst-card>.sa-detail.sa-detail{padding-left:14px}.sa-fields{grid-template-columns:minmax(0,1fr)}.fmst .sa-field :is(input,select,textarea){font-size:16px}}
+@media(prefers-reduced-motion:reduce){.sa-root *{animation:none!important;transition:none!important}}
+`;
+  function styles() { if (document.getElementById('scope-artifact-style')) return; const style = document.createElement('style'); style.id='scope-artifact-style'; style.textContent=CSS; document.head.appendChild(style); }
+  const facts = (entries) => { const shown = entries.filter(([,v]) => v !== undefined && v !== '' && v !== null && !(Array.isArray(v) && !v.length)); return shown.length ? `<dl class="sa-facts">${shown.map(([label,value]) => `<div><dt>${esc(label)}</dt><dd>${esc(Array.isArray(value) ? value.join(', ') : value)}</dd></div>`).join('')}</dl>` : ''; };
+  const raw = (title, value) => Object.keys(value || {}).length ? `<details><summary>${esc(title)}</summary><pre>${esc(json(value))}</pre></details>` : '';
+  /** Conditions as sentences: the one condition contract's rules, or a map of what has to be equal. */
+  function conditions(value) {
+    const rules = array(value?.rules).length ? array(value.rules) : Object.entries(value || {}).filter(([key]) => !['match','rules'].includes(key)).map(([field, is]) => ({ field, operator:Array.isArray(is) ? 'in' : is === '' ? 'is_missing' : 'equals', value:is }));
+    const say = { equals:t('c_is', 'is'), not_equals:t('c_is_not', 'is not'), in:t('c_any', 'is any of'), not_in:t('c_none', 'is none of'), contains:t('c_contains', 'contains'), is_present:t('c_there', 'is there'), is_missing:t('c_missing', 'is empty') };
+    const line = (one) => array(one.rules).length ? array(one.rules).map(line).join(one.match === 'any' ? t('or_line', ' or ') : t('and_line', ' and ')) : `${words(String(one.field || '').replace(/^payload\./,''))} ${say[one.operator || 'equals'] || words(one.operator).toLowerCase()}${['is_present','is_missing'].includes(one.operator) ? '' : ` ${array(one.value).length ? one.value.join(', ') : typeof one.value === 'object' ? json(one.value) : one.value}`}`;
+    return rules.length ? `<p class="sa-quiet">${esc(value?.match === 'any' ? t('only_any', 'Only if one of these:') : t('only_if', 'Only if'))} ${rules.map(line).map(esc).join(value?.match === 'any' ? t('or_line', ' or ') : t('and_line', ' and '))}</p>` : '';
   }
+
   function mount(host, options) {
     styles();
-    const type = options.type;
-    const restoring = !!root.Portal?.navigation?.applying;
-    const meta = TYPES[type] || TYPES.other;
-    let data, selected=options.selected || '', query='', filter=options.filter || 'all', editing=false, itemDraft=[];
-    let leaveEditor = async () => true;
-    const conditional = (item) => item.config.portal_kind==='page' || Object.keys(item.config.conditions || {}).length > 0 || item.origin === 'Created by automation' || item.triggers.some(t => Object.keys(t.conditions || {}).length) || array(item.config.depends_on).length;
-    const properties = (values) => `<div class="sa-properties">${Object.entries(values).filter(([,v]) => v !== undefined && v !== '' && v !== null).map(([label,value]) => `<div class="sa-property"><b>${esc(label)}</b>${esc(Array.isArray(value) ? value.join(', ') || 'Not specified' : value)}</div>`).join('')}</div>`;
-    const configuration = (title, value) => Object.keys(value || {}).length ? `<details><summary>${esc(title)}</summary><pre>${esc(json(value))}</pre></details>` : '';
+    const type = options.type, label = options.label || TYPES[type]?.[0] || '', glyph = (TYPES[type] || TYPES.other)[1];
+    let data, selected=options.selected || '', query='', filter='all', editing=false, making=false, itemDraft=[];
+    let leaveEditor = async () => true, keepNow = async () => true;
+    const named = (ids, list) => array(ids).map(id => array(list).find(one => one.id===id)?.name || id);
+    const roleNames = (ids) => named(ids, options.roles), personNames = (ids) => named(ids, options.people);
+    const conditional = (item) => item.config.portal_kind==='page' || Object.keys(item.config.conditions || {}).length > 0 || item.triggers.some(one => !one.potential && Object.keys(one.conditions || {}).length);
+    const bold = (title, small = '', icon = 'fa-circle') => `<li>${fa(icon)}<span>${esc(title)}${small ? `<small>${esc(small)}</small>` : ''}</span></li>`;
     function formula(value) {
-      if (value == null) return 'calculated';
+      if (value == null) return t('worked_out', 'worked out');
       if (typeof value !== 'object') return String(value);
       if (value.ref) return words(value.ref).toLowerCase();
       const op={divide:'÷',multiply:'×',add:'+',subtract:'−'}[value.operator];
       if (op) return `${formula(value.left)} ${op} ${formula(value.right)}`;
-      if (['ceil','floor'].includes(value.operator)) return `round ${value.operator==='ceil' ? 'up' : 'down'} (${formula(value.value)})`;
-      return 'custom calculation';
+      if (['ceil','floor'].includes(value.operator)) return formula(value.value);
+      return t('worked_out', 'worked out');
     }
     function calendarTiming(c) {
-      const placement=c.placement || {}, offset=placement.offset, parent=c.group_title || 'the work it belongs to', edge=placement.anchor==='end' ? 'ends' : 'starts';
-      if (placement.anchor==='span') return `For as long as ${parent}`;
-      if (!placement.anchor) return 'Dates selected in project scheduling';
-      if (!offset || (!offset.expression && !Number(offset.value || 0))) return `When ${parent} ${edge}`;
-      const amount=offset.expression ? formula(offset.expression) : Math.abs(Number(offset.value || 0));
-      return `${amount} ${words(offset.unit || 'minute').toLowerCase()}${Number(offset.value)<0 ? ' before' : ' after'} ${parent} ${edge}`;
+      const placement=c.placement || {}, offset=placement.offset, name=c.group_title || t('its_work', 'the work it belongs to'), ends=placement.anchor==='end';
+      if (placement.anchor==='span') return t('as_long_as', 'For as long as {name}', { name });
+      if (!placement.anchor) return t('dates_on_project', 'Its date is chosen on the project');
+      if (!offset || (!offset.expression && !Number(offset.value || 0))) return ends ? t('when_ends', 'When {name} ends', { name }) : t('when_starts', 'When {name} starts', { name });
+      const amount=`${offset.expression ? formula(offset.expression) : Math.abs(Number(offset.value || 0))} ${words(offset.unit || 'minute').toLowerCase()}`, before=Number(offset.value)<0;
+      return ends ? before ? t('before_end', '{amount} before {name} ends', { amount, name }) : t('after_end', '{amount} after {name} ends', { amount, name }) : before ? t('before_start', '{amount} before {name} starts', { amount, name }) : t('after_start', '{amount} after {name} starts', { amount, name });
     }
+    const yes = (value) => value===true ? t('yes', 'Yes') : value===false ? t('no', 'No') : t('as_company', 'Same as the company');
+    /** What it says or holds, in its own words. */
     function preview(item) {
       const c=item.config;
       if (type==='portal') {
-        const yes=value=>value===true?'Allowed':value===false?'Not allowed':'Inherited';
         let content='';
-        if(c.portal_kind==='checklist')content=properties({'Customer visibility':c.access?.visible===true?'Visible':'Hidden','Complete items':yes(c.access?.can_complete),'Edit items':yes(c.access?.can_edit_items),'Voice access':words(c.access?.voice_mode || 'off')});
-        if(c.portal_kind==='document')content=properties({'Delivery':words(c.document?.deliver || 'Controlled by workflow'),'Document template':c.document?.template_id,'Workflow':c.document?.workflow_id});
-        if(c.portal_kind==='scheduling')content=properties({'Customer rescheduling':yes(c.policy?.enabled),'Minimum notice (minutes)':c.policy?.min_notice_minutes ?? 'Inherited','Booking horizon (days)':c.policy?.booking_horizon_days ?? 'Inherited','Maximum changes':c.policy?.max_reschedules ?? 'Inherited','Review':words(c.policy?.reschedule_approval || 'Inherited')});
-        if(c.portal_kind==='handoff')content=properties({'Visit step':c.step,'Workflow scope':c.effect?.scope_template_id})+configuration('Availability conditions',c.conditions);
-        if(c.portal_kind==='page')content=properties({'Publication':c.published_version?`Version ${c.published_version}`:'Unpublished','Page path':c.path,'Matching':c.audience?.match==='all'?'All configured dimensions':'Any configured dimension','Portal navigation':c.in_navigation?'Shown as a tab':'Not listed as a tab'})+configuration('Page audience',c.audience)+`<button type="button" class="sa-btn" data-sa-page>${(globalThis.PlatformLanguage?.htmlText("settings","m_d8dd4dbd521b69","Open page settings ") ?? "Open page settings ")}<i class="fas fa-arrow-up-right-from-square"></i></button>`;
-        if(c.source_view && !item.related_ids.length)content+=("<button type=\"button\" class=\"sa-btn\" data-sa-source=\"" + String(esc(c.source_view)) + "\">" + ((v1) => globalThis.PlatformLanguage?.text("settings","m_ab0d5cb8a59853",`Open ${v1}`,{v1}) ?? `Open ${v1}`)(esc(c.source_view==='scheduling'?'Customer Scheduling':c.source_view==='details'?'scope defaults':TYPES[c.source_view]?.[0] || c.source_view)) + "</button>");
+        if(c.portal_kind==='checklist')content=facts([[t('p_sees', 'The customer sees it'),yes(c.access?.visible===true)],[t('p_checks', 'Can check items off'),yes(c.access?.can_complete)],[t('p_edits', 'Can change items'),yes(c.access?.can_edit_items)]]);
+        if(c.portal_kind==='document')content=facts([[t('f_template', 'Template'),c.document?.template_id]]);
+        if(c.portal_kind==='scheduling')content=facts([[t('p_reschedule', 'Customers can reschedule'),yes(c.policy?.enabled)]]);
+        if(c.portal_kind==='handoff')content=facts([[t('p_step', 'Visit step'),c.step],[t('p_starts', 'Starts'),c.effect?.scope_template_id]])+conditions(c.conditions);
+        if(c.portal_kind==='page')content=facts([[t('p_published', 'Published'),yes(!!c.published_version)],[t('p_path', 'Address'),c.path],[t('p_tab', 'Has a tab'),yes(!!c.in_navigation)]])+`<button type="button" class="sa-link" data-sa-page>${esc(t('open_page', 'Open the page'))}${fa('fa-arrow-right')}</button>`;
+        if(c.source_view && !item.related_ids.length)content+=`<button type="button" class="sa-link" data-sa-source="${esc(c.source_view)}">${esc(t('change_it', 'Change it'))}${fa('fa-arrow-right')}</button>`;
         return content;
       }
-      if (type==='todos') return `<div class="sa-preview"><div class="sa-check"><div><strong>${esc(item.title)}</strong><p>${esc(item.description)}</p></div></div></div>${properties({'Assigned roles':array(c.assigned_role_ids),'Assigned people':array(c.assigned_user_ids),'Assigned crews':array(c.assigned_resource_group_ids),'Due after':c.due_offset_minutes != null ? `${c.due_offset_minutes} minutes` : 'No fixed offset','Priority':c.priority ?? 0})}`;
-      if (type==='checklists') return `${properties({'Audience':words(c.audience || (item.origin==='Scope definition' ? 'crew' : 'customer')),'Style':c.kind==='quality' ? 'Quality review' : 'Checklist','Crew can edit':c.crew_editable === true ? 'Yes' : 'No'})}<div class="sa-checks">${array(c.items).map(entry => `<div class="sa-check ${entry.item_type==='rating' || c.kind==='quality' ? 'quality' : ''}"><div>${esc(entry.title || entry.label || entry.text)}${entry.required ? `<small>${(globalThis.PlatformLanguage?.htmlText("settings","m_db97f048cd99aa","Required") ?? "Required")}</small>` : ''}</div></div>`).join('') || `<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_74bb836ac400f4","Items are supplied later or this checklist has no preset items.") ?? "Items are supplied later or this checklist has no preset items.")}</p>`}</div>${configuration('Customer access',c.customer_access)}`;
-      if (type==='documents') return `<div class="sa-preview document"><i class="fas fa-file-signature"></i><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_234ca0ee8bd8cc","REFERENCED DOCUMENT") ?? "REFERENCED DOCUMENT")}</p><strong>${String(esc(item.title))}</strong><p>${String(esc(c.template_id || c.document_type || c.document_id))}</p></div>${String(properties({'Delivery':c.deliver || 'Defined by the source','Workflow':c.workflow_id,'Document type':c.document_type}))}${String(configuration('Document parameters',c.params))}`;
-      if (type==='notifications') return `<div class="sa-preview notification"><i class="fas fa-bell"></i><div><strong>${String(esc(c.title || item.title))}</strong><p>${String(esc(c.body || 'No message body configured.'))}</p><small>${(globalThis.PlatformLanguage?.htmlText("settings","m_278d56b5ba196c","Message preview · values resolve on the project") ?? "Message preview · values resolve on the project")}</small></div></div>${String(properties({'Audience roles':array(c.target_role_ids),'Specific people':array(c.target_user_ids),'Presentation':c.kind || 'Notification'}))}${String(configuration('Celebration presentation',c.celebration))}`;
-      if (type==='materials' || type==='resources') return `${properties({'Resource type':c.resource_type || 'Material','Preset line items':array(c.items).length,'Order sources':array(c.order_source_ids),'Selector mode':c.selector?.match || 'any'})}${Object.entries(c.selector || {}).map(([k,v]) => `<div class="sa-property" style="margin-top:8px"><b>${esc(words(k))}</b>${esc(Array.isArray(v) ? v.map(words).join(', ') : v)}</div>`).join('')}<div class="sa-checks">${array(c.items).map(entry => `<div class="sa-check"><div>${esc(entry.name || entry.title || entry.id)}<small>${esc(entry.metadata?.quantity_measurement ? `Calculated from ${words(entry.metadata.quantity_measurement)}` : `${entry.quantity ?? 'Calculated'} ${entry.unit || ''}`)}${entry.metadata?.omit_when_zero ? ' · Omitted when zero' : ''}</small></div></div>`).join('')}</div>${configuration('Compensation',c.compensation)}`;
-      if (type==='events') return `<div class="sa-preview"><i class="fas fa-calendar-days"></i> <strong>${esc(words(c.event_type_default_id || 'Calendar event'))}</strong><p>${esc(calendarTiming(c))}</p></div>${properties({'Calendar group':c.group_title || c.group_id,'Schedule type':words(c.kind || ''),'Booking':item.origin==='Referenced calendar event' ? 'Created elsewhere' : 'Initially unscheduled','Duration':c.placement?.duration ? `${formula(c.placement.duration.expression ?? c.placement.duration.value)} ${words(c.placement.duration.unit || 'minute').toLowerCase()}` : 'Set when scheduled','After':array(c.depends_on).map(d => typeof d==='string' ? d : `${d.list_id} (${words(d.type || 'finish_to_start')}${d.lag_days ? `, ${d.lag_days} days` : ''})`)})}${configuration('Placement',c.placement)}${configuration('Confirmation policy',c.confirmation)}`;
-      if (type==='communications') return `<div class="sa-preview notification"><i class="fas fa-envelope"></i><div><strong>${esc(c.subject || item.title)}</strong><p>${esc(c.text || c.message || item.description)}</p></div></div>${properties({'To':typeof c.to==='object' ? json(c.to) : c.to,'Channels':array(c.channels)})}${configuration('Forwarding target',c.target)}`;
-      if (type==='fields') return c.values ? properties(Object.fromEntries(Object.entries(c.values).map(([k,v])=>[words(k),typeof v==='object' ? json(v) : v]))) : `${properties({'Project path':c.path,'Field type':words(c.type),'Required':c.required ? 'Yes' : 'No','Default':c.default_value == null ? 'None' : json(c.default_value)})}${configuration('Default assignment source',c.default_from)}${configuration('Field options',c.ui)}`;
-      if (type==='calls') return `${properties({'Queue':c.list?.title || c.list_key,'Stable key':c.list?.key,'Assigned roles':array(c.list?.assigned_role_ids),'Priority':c.priority})}`;
-      if (type==='transitions') return `<div class="sa-preview"><i class="fas fa-code-branch"></i> ${esc(c.template_id || 'Scopes selected in the signed proposal')}</div>`;
-      if (type==='workflows') return `<div class="sa-checks">${array(c.steps).map((step,i)=>`<div class="sa-check"><div><strong>${i+1}. ${esc(step.title)}</strong><p>${esc(step.description)}</p>${step.when ? `<span class="sa-chip conditional">${(globalThis.PlatformLanguage?.htmlText("settings","m_ec9611769c174b","Conditional step") ?? "Conditional step")}</span>${String(configuration('Step conditions',step.when))}` : ''}${step.action ? `<small>${esc(step.action.label)}</small>` : ''}</div></div>`).join('')}</div>`;
-      return `<p>${esc(item.description)}</p>${configuration('Function parameters',c)}`;
+      if (type==='todos') return `${item.description ? `<p>${esc(item.description)}</p>` : ''}${facts([[t('f_roles', 'Roles'),roleNames(c.assigned_role_ids)],[t('f_people', 'People'),personNames(c.assigned_user_ids)],[t('due', 'Due after'),c.due_offset_minutes ? t('minutes_count', '{count} minutes', { count:c.due_offset_minutes }) : '']])}`;
+      if (type==='checklists') return `${item.description ? `<p>${esc(item.description)}</p>` : ''}${facts([[t('f_audience', 'For'),words(c.audience || (item.origin==='Scope definition' ? 'crew' : 'customer'))],[t('f_crew_edit', 'The crew can change it'),yes(c.crew_editable===true)]])}${array(c.items).length ? `<ul class="sa-lines">${array(c.items).map(entry=>bold(entry.title || entry.label || entry.text,entry.required ? t('f_required', 'Required') : '',entry.item_type==='rating' || c.kind==='quality' ? 'fa-star' : 'fa-check')).join('')}</ul>` : ''}`;
+      if (type==='documents') return facts([[t('f_template', 'Template'),c.template_id || c.document_type || c.document_id],[t('f_deliver', 'Send it by'),c.deliver && c.deliver!=='none' ? words(c.deliver) : t('not_sent', 'Not sent')]]);
+      if (type==='notifications') return `${c.body ? `<p>${esc(c.body)}</p>` : ''}${facts([[t('f_tell_roles', 'Tell these roles'),roleNames(c.target_role_ids)],[t('f_tell_people', 'Tell these people'),personNames(c.target_user_ids)]])}`;
+      if (type==='materials' || type==='resources') return `${facts([[t('order_from', 'Ordered from'),c.order_source_ids],...Object.entries(c.selector || {}).filter(([k,v])=>k!=='match' && array(v).length).map(([k,v])=>[words(k).replace(/ ids$/,''),v.map(words)])])}${array(c.items).length ? `<ul class="sa-lines">${array(c.items).map(entry=>bold(entry.name || entry.title || entry.id,entry.metadata?.quantity_measurement ? t('from_measurement', 'From {name}', { name:words(entry.metadata.quantity_measurement).toLowerCase() }) : `${entry.quantity ?? ''} ${entry.unit || ''}`.trim(),'fa-box')).join('')}</ul>` : ''}${raw(t('pay', 'Pay'),c.compensation)}`;
+      if (type==='events') return `<p>${esc(calendarTiming(c))}</p>${facts([[t('lasts', 'Lasts'),c.placement?.duration ? `${formula(c.placement.duration.expression ?? c.placement.duration.value)} ${words(c.placement.duration.unit || 'minute').toLowerCase()}` : ''],[t('comes_after', 'After'),array(c.depends_on).map(d => words(typeof d==='string' ? d : d.list_id))]])}`;
+      if (type==='communications') return `${c.subject ? `<b>${esc(c.subject)}</b>` : ''}${c.text || c.message || item.description ? `<p>${esc(c.text || c.message || item.description)}</p>` : ''}${facts([[t('f_to', 'To'),typeof c.to==='object' ? json(c.to) : c.to],[t('goes_to', 'Goes to'),c.target ? words(c.target.custom_field_path || c.target.user_id || c.target.kind) : '']])}`;
+      if (type==='fields') return c.values ? facts(Object.entries(c.values).map(([k,v])=>[words(k),typeof v==='object' ? json(v) : v])) : `${item.description ? `<p>${esc(item.description)}</p>` : ''}${facts([[t('kind_of_field', 'Kind'),words(c.type)],[t('f_required', 'Required'),yes(!!c.required)],[t('usual_answer', 'Starts as'),c.default_value == null ? '' : typeof c.default_value==='object' ? json(c.default_value) : c.default_value]])}`;
+      if (type==='calls') return facts([[t('call_list', 'Call list'),c.list?.title || c.list_key],[t('f_roles', 'Roles'),roleNames(c.list?.assigned_role_ids)]]);
+      if (type==='transitions') return facts([[t('starts_scope', 'Starts'),c.template_id || t('signed_scopes', 'The scopes in the signed proposal')]]);
+      if (type==='workflows') return `<ul class="sa-lines">${array(c.steps).map(step=>bold(step.title,[step.description,step.action?.label].filter(Boolean).join(' · '),'fa-circle-dot')).join('')}</ul>`;
+      return item.description ? `<p>${esc(item.description)}</p>` : '';
     }
-    const ruleMarkup = (t) => `<article class="sa-rule"><strong>${String(esc(t.label))}</strong><p>${String(esc(t.when))}</p>${String(type==='documents' ? configuration('Parameters at this use',t.input) : '')}${String(!t.enabled ? `<span class="sa-chip inactive">${(globalThis.PlatformLanguage?.htmlText("settings","m_bd7f019058c519","Inactive rule") ?? "Inactive rule")}</span>` : '')}${String(t.potential ? `<span class="sa-chip conditional">${(globalThis.PlatformLanguage?.htmlText("settings","m_db3ddffe021438","Requires explicit work-item targeting") ?? "Requires explicit work-item targeting")}</span>` : '')}${String(Object.keys(t.conditions || {}).length ? `<div class="sa-conditions">${Object.entries(t.conditions).map(([path,value]) => `<div>${esc(words(path))} ${value==='' ? 'is empty or missing' : Array.isArray(value) ? `is one of ${esc(value.join(', '))}` : `equals ${esc(value)}`}</div>`).join('')}</div>` : '')}<button type="button" data-sa-rule="${String(esc(t.rule_id))}" data-sa-event="${String(esc(t.event))}">${(globalThis.PlatformLanguage?.htmlText("settings","m_bed1287b733486","View automation ") ?? "View automation ")}<i class="fas fa-arrow-right"></i></button></article>`;
+    const ruleMarkup = (one) => `<article class="sa-rule"><b>${esc(one.label)}</b><p class="sa-quiet">${esc(one.when)}</p>${one.enabled ? '' : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`}${conditions(one.conditions)}<button type="button" class="sa-link" data-sa-rule="${esc(one.rule_id)}" data-sa-event="${esc(one.event)}">${esc(t('see_automation', 'See the automation'))}${fa('fa-arrow-right')}</button></article>`;
+    const tools = (on) => { const search=host.querySelector('.sa-search'), sieve=host.querySelector('.sa-filter'), add=host.querySelector('[data-sa-create]'); search.disabled=!on; sieve.disabled=!on; if(add)add.disabled=!on; };
+    /** The open row's own part, under it. */
+    function place(after, fresh = false) {
+      host.querySelector('[data-sa-detail]')?.remove();
+      const el=document.createElement('div'); el.className=`sa-detail${fresh ? ' is-new' : ''}`; el.dataset.saDetail='';
+      if (after) after.after(el); else host.querySelector('[data-sa-list]').prepend(el);
+      return el;
+    }
     function detail() {
-      host.querySelector('.sa-search').disabled=false;host.querySelector('.sa-filter').disabled=false;
-      const item=data.artifacts.find(a=>a.id===selected);
-      const el=host.querySelector('[data-sa-detail]');
-      if (!item) { el.innerHTML=`<div class="sa-empty"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_f4d2b7c49d8ce4","No item selected") ?? "No item selected")}</strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_bc3b35cefb4201","Select an artifact to explore how it is used.") ?? "Select an artifact to explore how it is used.")}</div>`; return; }
-      const primary=item.triggers.filter(t=>!t.potential), potential=item.triggers.filter(t=>t.potential);
-      el.innerHTML=`<div class="sa-detail-head"><div><span class="sa-chip">${String(esc(item.origin))}</span>${String(conditional(item) ? `<span class="sa-chip conditional">${(globalThis.PlatformLanguage?.htmlText("settings","m_90736de1905cef","Conditional") ?? "Conditional")}</span>` : '')}${String(!item.enabled ? `<span class="sa-chip inactive">${(globalThis.PlatformLanguage?.htmlText("settings","m_425a653d4590da","Inactive") ?? "Inactive")}</span>` : '')}<h4>${String(esc(item.title))}</h4></div>${String(item.editable_fields.length ? `<button type="button" class="sa-btn" data-sa-edit ${options.dirty ? 'disabled' : ''}><i class="fas fa-pen"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_b4cc6d9b173a93"," Edit") ?? " Edit")}</button>` : '')}</div><p>${String(esc(item.timing))}</p>${String(preview(item))}<section class="sa-section"><h5>${(globalThis.PlatformLanguage?.htmlText("settings","m_1dcc9f87ef6b39","When & why") ?? "When & why")}</h5>${String(primary.map(ruleMarkup).join('') || (type==='portal' ? `<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_4ca2373c8d6084","Availability follows the settings above.") ?? "Availability follows the settings above.")}</p>` : `<p>${(globalThis.PlatformLanguage?.htmlText("settings","m_00b155d51e1628","No explicit automation binding is attached. See the creation timing above.") ?? "No explicit automation binding is attached. See the creation timing above.")}</p>`))}${String(potential.length ? `<details><summary>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_3c297368e87c27",`${v0} additional events can match with explicit targeting`,{v0}) ?? `${v0} additional events can match with explicit targeting`)(potential.length)}</summary>${potential.map(ruleMarkup).join('')}</details>` : '')}</section>${String(item.related_ids.length ? `<section class="sa-section"><h5>${(globalThis.PlatformLanguage?.htmlText("settings","m_a2485d21b9fb36","Connected artifacts") ?? "Connected artifacts")}</h5>${item.related_ids.map(id=>data.artifacts.find(a=>a.id===id)).filter(Boolean).map(a=>`<button type="button" class="sa-link" data-sa-related="${esc(a.id)}" data-sa-type="${esc(a.type)}">${esc(TYPES[a.type]?.[0] || a.type)} · ${esc(a.title)}</button>`).join('')}</section>` : '')}${String(item.notes.length ? `<section class="sa-section">${item.notes.map(note=>`<p>${esc(note)}</p>`).join('')}</section>` : '')}${String(configuration('Source configuration',item.config))}`;
+      tools(true);
+      host.querySelectorAll('[data-sa-select]').forEach(row=>row.setAttribute('aria-expanded',String(row.dataset.saSelect===selected)));
+      const item=data.artifacts.find(a=>a.id===selected), row=[...host.querySelectorAll('[data-sa-select]')].find(one=>one.dataset.saSelect===selected);
+      if (!item || !row) { host.querySelector('[data-sa-detail]')?.remove(); return; }
+      const el=place(row), primary=item.triggers.filter(one=>!one.potential), potential=item.triggers.filter(one=>one.potential), related=item.related_ids.map(id=>data.artifacts.find(a=>a.id===id)).filter(Boolean);
+      el.innerHTML=`<div class="sa-top"><div>${preview(item)}</div>${item.editable_fields.length ? `<button type="button" class="fmst-btn" data-sa-edit>${fa('fa-pen')}${esc(t('change', 'Change'))}</button>` : ''}</div>
+        ${primary.length ? `<section class="sa-part"><h4>${esc(t('when_it_happens', 'When it happens'))}</h4>${primary.map(ruleMarkup).join('')}</section>` : ''}
+        ${related.length ? `<section class="sa-part"><h4>${esc(t('goes_with', 'Goes with'))}</h4><div class="sa-links">${related.map(a=>`<button type="button" class="sa-link" data-sa-related="${esc(a.id)}" data-sa-type="${esc(a.type)}">${fa((TYPES[a.type] || TYPES.other)[1])}${esc(a.title)}</button>`).join('')}</div></section>` : ''}
+        ${item.notes.map(note=>`<p class="sa-quiet">${esc(note)}</p>`).join('')}
+        <details><summary>${esc(t('behind', 'Behind it'))}</summary><div class="sa-part">${potential.map(ruleMarkup).join('')}<pre>${esc(json(item.config))}</pre></div></details>`;
       el.querySelector('[data-sa-page]')?.addEventListener('click',()=>root.Portal?.navigation?.push({tab:'web-editor',site:item.config.site_id,page:item.config.page_id}));
       el.querySelector('[data-sa-source]')?.addEventListener('click',event=>options.onNavigate?.(event.currentTarget.dataset.saSource));
       el.querySelector('[data-sa-edit]')?.addEventListener('click',()=>edit(item));
@@ -107,47 +182,62 @@
       el.querySelectorAll('[data-sa-related]').forEach(btn=>btn.addEventListener('click',()=>options.onNavigate?.(btn.dataset.saType,{artifact:btn.dataset.saRelated})));
     }
     function renderResults() {
-      const items=data.artifacts.filter(a=>a.type===type && (!query || `${json(a)} ${words(json(a))}`.toLowerCase().includes(query.toLowerCase())) && (filter==='all' || filter==='conditional' && conditional(a) || filter==='inactive' && !a.enabled));
-      if (!items.some(a=>a.id===selected)) selected=items[0]?.id || '';
-      host.querySelector('[data-sa-count]').textContent=((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_aeeb0759969383",`${v0} ${v1} in this scope`,{v0,v1}) ?? `${v0} ${v1} in this scope`)(items.length,type==='portal' ? 'portal connections' : meta[0].toLowerCase());
-      host.querySelector('[data-sa-list]').innerHTML=items.map(item=>`<button type="button" class="sa-card" data-sa-select="${String(esc(item.id))}" aria-pressed="${String(selected===item.id)}"><div class="sa-card-line"><span class="sa-chip ${String(conditional(item) ? 'conditional' : '')}">${String(esc(!item.enabled ? 'Inactive' : item.origin))}</span><i class="fas ${String(meta[1])}"></i></div><strong>${String(esc(item.title))}</strong><p>${String(esc(item.timing))}</p><small>${((v7,v8) => globalThis.PlatformLanguage?.htmlText("settings","m_dec56bcb463372",`${v7} automation connections${v8}`,{v7,v8}) ?? `${v7} automation connections${v8}`)(item.triggers.filter(t=>!t.potential).length,type==='checklists' ? ` · ${array(item.config.items).length} preset items` : '')}</small>${String(type==='checklists' ? `<div class="sa-mini-items">${array(item.config.items).slice(0,12).map(()=>'<span></span>').join('')}</div>` : '')}</button>`).join('') || `<div class="sa-empty"><i class="fas ${meta[1]}"></i><strong>${query || filter!=='all' ? 'No matching artifacts' : `No ${meta[0].toLowerCase()} defined`}</strong>${query || filter!=='all' ? 'Try another search or filter.' : 'Nothing in this scope explicitly creates or references this kind of artifact.'}</div>`;
-      host.querySelectorAll('[data-sa-select]').forEach(btn=>btn.addEventListener('click',async()=>{ if(!await leaveEditor()) return; editing=false;selected=btn.dataset.saSelect;renderResults();options.onSelect?.(selected); }));
+      const all=data.artifacts.filter(a=>a.type===type), items=all.filter(a=>(!query || `${json(a)} ${words(json(a))}`.toLowerCase().includes(query.toLowerCase())) && (filter==='all' || filter==='conditional' && conditional(a) || filter==='inactive' && !a.enabled));
+      host.querySelector('.sa-search').closest('label').hidden=host.querySelector('.sa-filter').hidden=all.length<9;
+      host.querySelector('[data-sa-list]').innerHTML=items.map(item=>`<button type="button" class="fmst-row ${item.enabled ? '' : 'is-off'}" data-sa-select="${esc(item.id)}" aria-expanded="false"><span class="fmst-row-icon">${fa(glyph)}</span><span class="fmst-row-text"><b>${esc(item.title)}</b>${item.timing && item.timing!=='Defined by this scope' ? `<small>${esc(item.timing)}</small>` : ''}</span>${item.enabled ? conditional(item) ? `<span class="fmst-chip">${esc(t('sometimes', 'Sometimes'))}</span>` : '' : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`}<span class="fmst-go">${fa('fa-chevron-down')}</span></button>`).join('') || `<div class="fmst-empty">${fa(glyph)}<b>${esc(all.length ? t('nothing_found', 'Nothing found') : t('nothing_yet', 'Nothing yet'))}</b></div>`;
+      host.querySelectorAll('[data-sa-select]').forEach(btn=>btn.addEventListener('click',async()=>{ if(!await leaveEditor()) return; editing=false;selected=btn.dataset.saSelect===selected ? '' : btn.dataset.saSelect;detail();options.onSelect?.(selected); }));
       detail();
     }
     function fieldMarkup(field,value) {
-      if (field === 'department_ids' || field === 'target_department_ids') return array(options.departments).length > 1 ? `<label class="sa-field">${esc(field === 'target_department_ids' ? 'Notify ' + (options.departmentsLabel || 'departments') : (options.departmentsLabel || 'Departments'))}<select multiple data-sa-field="${field}" data-sa-format="departments" aria-label="${esc(options.departmentsLabel || 'Departments')}">${array(options.departments).map(department=>`<option value="${esc(department.id)}" ${array(value).includes(department.id) ? 'selected' : ''}>${esc(department.label)}</option>`).join('')}</select><small>${field === 'department_ids' ? 'Leave empty for shared work.' : 'Current department members receive the notification.'}</small></label>` : '';
-
-      if (field==='items' && type==='checklists') return `<div class="sa-field wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_1bcbf143288703","Preset items") ?? "Preset items")}<div data-sa-items></div><button class="sa-btn" type="button" data-sa-add-item>${(globalThis.PlatformLanguage?.htmlText("settings","m_e279d378d2d5fb","Add checklist item") ?? "Add checklist item")}</button></div>`;
-      const bool=['enabled','required','crew_editable','show_in_todo_list'].includes(field);
-      const choices=field==='deliver' ? ['none','portal','email'] : field==='audience' ? ['crew','supervisor'] : field==='kind' && type==='checklists' ? ['todo','quality'] : null;
-      const isJson=jsonFields.includes(field), list=listFields.includes(field), multiline=isJson || ['message','description','body','text','html'].includes(field);
+      const name=FIELD()[field] || words(field).replace(/ ids$/,'');
+      if (field === 'department_ids' || field === 'target_department_ids') return array(options.departments).length > 1 ? `<label class="sa-field">${esc(field === 'target_department_ids' ? t('tell_departments', 'Tell {name}', { name:options.departmentsLabel || '' }) : options.departmentsLabel)}<select multiple data-sa-field="${field}" data-sa-format="departments">${array(options.departments).map(department=>`<option value="${esc(department.id)}" ${array(value).includes(department.id) ? 'selected' : ''}>${esc(department.label)}</option>`).join('')}</select></label>` : '';
+      if (field==='items' && type==='checklists') return `<div class="sa-field wide">${esc(name)}<div data-sa-items></div><div><button class="fmst-btn" type="button" data-sa-add-item>${fa('fa-plus')}${esc(t('add', 'Add'))}</button></div></div>`;
+      if (field==='color') return `<label class="sa-field">${esc(name)}<span class="fmst-input"><input type="color" data-sa-field="color" data-sa-format="text" value="${esc(/^#[0-9a-f]{6}$/i.test(value) ? value : '#667085')}"></span></label>`;
+      if (['enabled','required','crew_editable','show_in_todo_list'].includes(field)) return `<label class="sa-field"><span class="sa-check"><input type="checkbox" data-sa-field="${field}" data-sa-format="boolean" ${value ? 'checked' : ''}>${esc(name)}</span></label>`;
+      const choices=field==='deliver' ? [['none',t('not_sent', 'Not sent')],['portal',t('d_portal', 'Customer portal')],['email',t('d_email', 'Email')]] : field==='audience' ? [['crew',t('a_crew', 'Crew')],['supervisor',t('a_supervisor', 'Supervisor')]] : field==='kind' && type==='checklists' ? [['todo',t('k_checklist', 'Checklist')],['quality',t('k_quality', 'Quality review')]] : null;
+      if (choices) return `<label class="sa-field">${esc(name)}<select data-sa-field="${field}" data-sa-format="text">${choices.map(([v,say])=>`<option value="${v}" ${v===value ? 'selected' : ''}>${esc(say)}</option>`).join('')}</select></label>`;
+      const who=roleFields.includes(field) ? options.roles : personFields.includes(field) ? options.people : null;
+      if (who && options.menu) return `<div class="sa-field">${esc(name)}<input type="hidden" data-sa-field="${field}" data-sa-format="list" value="${esc(array(value).join(', '))}"><button type="button" class="fmst-pick" data-sa-who="${field}" aria-label="${esc(name)}"><span>${esc(named(value,who).join(', ') || t('nobody', 'Nobody chosen'))}</span>${fa('fa-chevron-down')}</button></div>`;
+      const isJson=jsonFields.includes(field), list=listFields.includes(field), multiline=isJson || ['message','description','body','text','html'].includes(field), number=['priority','due_offset_minutes'].includes(field);
       const content=isJson ? json(value ?? (field==='items' || field==='depends_on' ? [] : {})) : list ? array(value).join(', ') : value ?? '';
-      return `<label class="sa-field ${multiline ? 'wide' : ''}">${esc(words(field))}${choices ? `<select data-sa-field="${field}" data-sa-format="text">${choices.map(v=>`<option value="${v}" ${v===value ? 'selected' : ''}>${esc(words(v))}</option>`).join('')}</select>` : bool ? `<input type="checkbox" data-sa-field="${field}" data-sa-format="boolean" ${value ? 'checked' : ''}>` : multiline ? `<textarea data-sa-field="${field}" data-sa-format="${isJson ? 'json' : 'text'}" spellcheck="${!isJson}">${esc(content)}</textarea>` : `<input data-sa-field="${field}" data-sa-format="${list ? 'list' : ['priority','due_offset_minutes'].includes(field) ? 'number' : 'text'}" value="${esc(content)}" ${['priority','due_offset_minutes'].includes(field) ? 'type="number" min="0" step="1"' : ''}>`}${list ? `<small>${(globalThis.PlatformLanguage?.htmlText("settings","m_1ff1f90c636e63","Comma-separated stable IDs") ?? "Comma-separated stable IDs")}</small>` : isJson ? `<small>${(globalThis.PlatformLanguage?.htmlText("settings","m_87f31cde5ea6b8","Structured settings (JSON); existing properties are preserved.") ?? "Structured settings (JSON); existing properties are preserved.")}</small>` : ''}</label>`;
+      return `<label class="sa-field ${multiline ? 'wide' : ''}${isJson ? ' is-json' : ''}">${esc(name)}${multiline ? `<textarea class="fmst-words" rows="${isJson ? 5 : 3}" data-sa-field="${field}" data-sa-format="${isJson ? 'json' : 'text'}" spellcheck="${!isJson}">${esc(content)}</textarea>` : `<span class="fmst-input"><input data-sa-field="${field}" data-sa-format="${list ? 'list' : number ? 'number' : 'text'}" value="${esc(content)}" ${number ? 'type="number" min="0" step="1"' : 'type="text"'}></span>`}</label>`;
     }
     function edit(item, creating=false, usageId) {
-      editing=true;
-      host.querySelector('.sa-search').disabled=true;host.querySelector('.sa-filter').disabled=true;
+      editing=true; making=creating;
       const usage = item?.edit_targets?.find(entry=>entry.id===usageId) || item?.edit_targets?.[0];
-      const config=structuredClone(creating ? createDefaults[type] : usage?.config || item.config);
+      const config=structuredClone(creating ? createDefaults()[type] : usage?.config || item.config);
       let saveTimer, saving, revision=0, savedRevision=0;
-      const scheduleSave=()=>{ revision++; clearTimeout(saveTimer); if(!creating){ host.querySelector('[data-sa-error]').textContent=(globalThis.PlatformLanguage?.text("settings","m_bde4e782e58e1e","Saving changes…") ?? "Saving changes…"); saveTimer=setTimeout(()=>void save(),700); } };
+      const scheduleSave=()=>{ revision++; clearTimeout(saveTimer); if(!creating) saveTimer=setTimeout(()=>void save(),700); };
       const fields=creating ? Object.keys(config) : item.editable_fields.filter(field=>field in config || ['title','description','message','due_offset_minutes','assigned_role_ids','department_ids','target_department_ids'].includes(field));
+      const rare=field=>rareFields.includes(field) && !(field==='kind' && type==='checklists') && !(creating && field==='event_type_default_id') || jsonFields.includes(field) && !(field==='items' && type==='checklists') && !creating;
       itemDraft=structuredClone(array(config.items));
       const nodes=[...new Map(data.artifacts.filter(a=>a.node_id && a.node_id!=='plan').map(a=>[a.node_id,a])).values()];
-      host.querySelector('[data-sa-detail]').innerHTML=`<form class="sa-form"><h4>${String(creating ? 'Add' : 'Edit')} ${String(esc(meta[0].toLowerCase()))}</h4>${String(item?.edit_targets?.length > 1 ? `<label class="sa-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_0282992bcb8c61","Document use to edit") ?? "Document use to edit")}<select data-sa-usage>${item.edit_targets.map(entry=>`<option value="${esc(entry.id)}" ${entry.id===usage?.id ? 'selected' : ''}>${esc(entry.location)}</option>`).join('')}</select></label>` : '')}<div class="sa-form-grid">${String(fields.map(field=>fieldMarkup(field,config[field])).join(''))}${String(creating && type!=='checklists' ? `<label class="sa-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_6951dc634f0b13","At this work item") ?? "At this work item")}<select data-sa-new-node><option value="plan">${(globalThis.PlatformLanguage?.htmlText("settings","m_2e76779b05955d","Whole scope") ?? "Whole scope")}</option>${nodes.map(n=>`<option value="${esc(n.node_id)}">${esc(n.title)}</option>`).join('')}</select></label><label class="sa-field">${(globalThis.PlatformLanguage?.htmlText("settings","m_493159f7771ebc","When") ?? "When")}<select data-sa-new-hook><option value="onStarted">${(globalThis.PlatformLanguage?.htmlText("settings","m_7839757fa5e4ee","Starts") ?? "Starts")}</option><option value="onCompleted">${(globalThis.PlatformLanguage?.htmlText("settings","m_9a840e1cebc7e8","Completes") ?? "Completes")}</option><option value="onReady">${(globalThis.PlatformLanguage?.htmlText("settings","m_3c3a8c8bc7c229","Becomes ready (work item only)") ?? "Becomes ready (work item only)")}</option></select></label><label class="sa-field wide">${(globalThis.PlatformLanguage?.htmlText("settings","m_fd4c83cd4f03a4","Only if (optional conditions)") ?? "Only if (optional conditions)")}<textarea data-sa-new-conditions>{}</textarea></label>` : '')}</div><div class="sa-form-error" role="status" aria-live="polite" data-sa-error></div><div class="sa-form-actions"><button type="button" class="sa-btn" data-sa-close aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_cdbd04c8f56159","Back to artifact") ?? "Back to artifact")}"><i class="fas fa-arrow-left"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_206d31a7c795c4"," Back") ?? " Back")}</button>${String(creating ? `<button type="submit" class="sa-btn primary">${(globalThis.PlatformLanguage?.htmlText("settings","m_c807a71e1c06f5","Add") ?? "Add")}</button>` : '')}</div></form>`;
-      host.querySelector('[data-sa-usage]')?.addEventListener('change', async event=>{ const value=event.target.value; if(await leaveEditor()) edit(item,false,value); else event.target.value=usage.id; });
+      const more=fields.filter(rare).map(field=>fieldMarkup(field,config[field])).join('')+(creating && type!=='checklists' ? `<label class="sa-field wide is-json">${esc(t('f_only_if', 'Only if'))}<textarea class="fmst-words" rows="3" spellcheck="false" data-sa-new-conditions>{}</textarea></label>` : '');
+      const row=creating ? null : [...host.querySelectorAll('[data-sa-select]')].find(one=>one.dataset.saSelect===item.id);
+      if (creating) { selected=''; host.querySelectorAll('[data-sa-select]').forEach(one=>one.setAttribute('aria-expanded','false')); host.querySelector('.fmst-empty')?.remove(); }
+      place(row,creating).innerHTML=`<form class="sa-form">${item?.edit_targets?.length > 1 ? `<label class="sa-field">${esc(t('which_use', 'Where it is used'))}<select data-sa-usage>${item.edit_targets.map(entry=>`<option value="${esc(entry.id)}" ${entry.id===usage?.id ? 'selected' : ''}>${esc(entry.location)}</option>`).join('')}</select></label>` : ''}
+        <div class="sa-fields">${fields.filter(field=>!rare(field)).map(field=>fieldMarkup(field,config[field])).join('')}${creating && type!=='checklists' ? `<label class="sa-field">${esc(t('f_at', 'At'))}<select data-sa-new-node><option value="plan">${esc(t('whole_scope', 'The whole scope'))}</option>${nodes.map(n=>`<option value="${esc(n.node_id)}">${esc(n.title)}</option>`).join('')}</select></label><label class="sa-field">${esc(t('f_when', 'When it'))}<select data-sa-new-hook><option value="onStarted">${esc(t('h_starts', 'Starts'))}</option><option value="onCompleted">${esc(t('h_done', 'Is done'))}</option><option value="onReady">${esc(t('h_ready', 'Can be started (one step only)'))}</option></select></label>` : ''}</div>
+        ${more ? `<details><summary>${esc(t('more', 'More'))}</summary><div class="sa-fields">${more}</div></details>` : ''}<em class="fmst-wrong sa-wrong" role="alert" data-sa-error></em>
+        <div class="sa-actions">${creating ? `<button type="submit" class="fmst-btn primary">${esc(t('add', 'Add'))}</button>` : ''}<button type="button" class="fmst-btn" data-sa-close>${esc(creating ? t('cancel', 'Cancel') : t('done', 'Done'))}</button></div></form>`;
+      tools(false);
+      host.querySelector('[data-sa-usage]')?.addEventListener('change', async event=>{ event.stopPropagation(); const value=event.target.value; if(await leaveEditor()) edit(item,false,value); else event.target.value=usage.id; });
       const renderItems=()=>{
         const target=host.querySelector('[data-sa-items]'); if(!target)return;
-        target.innerHTML=itemDraft.map((entry,i)=>`<div class="sa-item-editor"><input aria-label="${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_cfa4f0274c291d",`Checklist item ${v0}`,{v0}) ?? `Checklist item ${v0}`)(i+1)}" data-sa-item-title="${String(i)}" value="${String(esc(entry.title || entry.label || entry.text))}"><select aria-label="${((v3) => globalThis.PlatformLanguage?.htmlText("settings","m_57141635da656c",`Item ${v3} type`,{v3}) ?? `Item ${v3} type`)(i+1)}" data-sa-item-type="${String(i)}"><option value="todo" ${String(entry.item_type!=='rating' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_cc74e4e6c905ec","Check") ?? "Check")}</option><option value="rating" ${String(entry.item_type==='rating' ? 'selected' : '')}>${(globalThis.PlatformLanguage?.htmlText("settings","m_ff908def5f42c6","Rating") ?? "Rating")}</option></select><button class="sa-btn" type="button" data-sa-remove-item="${String(i)}" aria-label="${((v8) => globalThis.PlatformLanguage?.htmlText("settings","m_62f45710a90c7e",`Remove item ${v8}`,{v8}) ?? `Remove item ${v8}`)(i+1)}">×</button></div>`).join('');
+        target.innerHTML=itemDraft.map((entry,i)=>`<div class="sa-item"><span class="fmst-input"><input type="text" aria-label="${esc(t('f_items', 'Items'))} ${i+1}" data-sa-item-title="${i}" value="${esc(entry.title || entry.label || entry.text)}"></span><select aria-label="${esc(t('item_kind', 'Kind'))}" data-sa-item-type="${i}"><option value="todo" ${entry.item_type!=='rating' ? 'selected' : ''}>${esc(t('i_check', 'Check'))}</option><option value="rating" ${entry.item_type==='rating' ? 'selected' : ''}>${esc(t('i_rating', 'Rating'))}</option></select><button class="fmst-x" type="button" data-sa-remove-item="${i}" aria-label="${esc(t('remove', 'Remove'))}">${fa('fa-xmark')}</button></div>`).join('');
         target.querySelectorAll('[data-sa-item-title]').forEach(el=>el.addEventListener('input',()=>{itemDraft[Number(el.dataset.saItemTitle)].title=el.value;}));
         target.querySelectorAll('[data-sa-item-type]').forEach(el=>el.addEventListener('change',()=>{itemDraft[Number(el.dataset.saItemType)].item_type=el.value;}));
-        target.querySelectorAll('[data-sa-remove-item]').forEach(btn=>btn.addEventListener('click',()=>{itemDraft.splice(Number(btn.dataset.saRemoveItem),1);renderItems();}));
+        target.querySelectorAll('[data-sa-remove-item]').forEach(btn=>btn.addEventListener('click',()=>{itemDraft.splice(Number(btn.dataset.saRemoveItem),1);renderItems();scheduleSave();}));
       };renderItems();
-      host.querySelector('[data-sa-add-item]')?.addEventListener('click',()=>{itemDraft.push({id:`item_${root.crypto.randomUUID().slice(0,8)}`,title:(globalThis.PlatformLanguage?.text("settings","m_175f2e90e79dc0","New item") ?? "New item"),item_type:'todo'});renderItems();});
+      host.querySelector('[data-sa-add-item]')?.addEventListener('click',()=>{itemDraft.push({id:`item_${root.crypto.randomUUID().slice(0,8)}`,title:t('new_item', 'New item'),item_type:'todo'});renderItems();scheduleSave();const last=[...host.querySelectorAll('[data-sa-item-title]')].at(-1);last?.focus();last?.select();});
       const form=host.querySelector('form');
       form.addEventListener('input',scheduleSave);
       form.addEventListener('change',scheduleSave);
-      form.addEventListener('click',event=>{ if(event.target.closest('[data-sa-add-item],[data-sa-remove-item]')) scheduleSave(); });
+      form.querySelectorAll('[data-sa-who]').forEach(btn=>btn.addEventListener('click',()=>{
+        const field=btn.dataset.saWho,input=form.querySelector(`[data-sa-field="${field}"]`),list=roleFields.includes(field) ? options.roles : options.people,chosen=()=>input.value.split(',').map(v=>v.trim()).filter(Boolean);
+        const items=array(list).map(one=>({id:one.id,label:one.name,on:chosen().includes(one.id)}));
+        options.menu(btn,items,one=>{input.value=(one.on ? chosen().filter(id=>id!==one.id) : [...chosen(),one.id]).join(', ');one.on=!one.on;btn.firstElementChild.textContent=named(chosen(),list).join(', ') || t('nobody', 'Nobody chosen');scheduleSave();return false;});
+      }));
+      form.querySelectorAll('details').forEach(one=>one.addEventListener('toggle',()=>form.querySelectorAll('details[open] textarea').forEach(area=>{area.style.height='auto';area.style.height=`${Math.min(320,area.scrollHeight+2)}px`;})));
       const save=async()=>{
         clearTimeout(saveTimer);
         if(saving){if(!await saving)return false;return savedRevision===revision || save();}
@@ -162,9 +252,9 @@
             if(creating || json(value)!==json(config[field]))changes[field]=value;
           });
           if(fields.includes('items') && type==='checklists' && (creating || json(itemDraft)!==json(config.items)))changes.items=structuredClone(itemDraft);
-          if(!creating && !Object.keys(changes).length){savedRevision=captured;error.textContent=(globalThis.PlatformLanguage?.text("settings","m_b1d0ab735535c5","All changes saved") ?? "All changes saved");return true;}
+          if(!creating && !Object.keys(changes).length){savedRevision=captured;error.textContent='';return true;}
           const payload={expected_version:data.template.version,changes,...(creating?{type,trigger:{node_id:form.querySelector('[data-sa-new-node]')?.value,hook:form.querySelector('[data-sa-new-hook]')?.value,conditions:JSON.parse(form.querySelector('[data-sa-new-conditions]')?.value || '{}')}}:{artifact_id:item.id,...(usage?{usage_id:usage.id}:{})})};
-          error.textContent=(globalThis.PlatformLanguage?.text("settings","m_ea600c018fb36c","Saving…") ?? "Saving…");options.onSaving?.();
+          error.textContent='';options.onSaving?.();
           saving=(async()=>{
             try {
               const result=await root.PlatformAPI.scopes.saveArtifact(options.orgId,options.branchId,options.templateId,payload);
@@ -175,44 +265,45 @@
               if(item){ item.id=selected; Object.assign(item.config,structuredClone(changes)); if(changes.title)item.title=changes.title; }
               if(usage)Object.assign(usage.config,structuredClone(changes));
               options.onSaved?.(result.template);
-              error.textContent=savedRevision===revision?'All changes saved':'Saving changes…';
+              error.textContent='';
               return true;
-            }catch(e){error.textContent=((v0) => globalThis.PlatformLanguage?.text("settings","m_0f411505806c72",`Not saved: ${v0}`,{v0}) ?? `Not saved: ${v0}`)(e?.message || 'Could not save this artifact.');options.onSaveError?.(e);return false;}
+            }catch(e){error.textContent=e?.message || 'Not saved';options.onSaveError?.(e);return false;}
             finally{saving=null;}
           })();
           const success=await saving;
           if(success && !creating && savedRevision!==revision)return save();
           return success;
-        }catch(e){error.textContent=((v0) => globalThis.PlatformLanguage?.text("settings","m_0f411505806c72",`Not saved: ${v0}`,{v0}) ?? `Not saved: ${v0}`)(e?.message || 'Check your changes.');options.onSaveError?.(e);return false;}
+        }catch(e){error.textContent=e?.message || 'Not saved';options.onSaveError?.(e);return false;}
       };
+      keepNow=save;
       leaveEditor=async()=>{
         if(!editing)return true;
-        if(creating){if(!root.confirm((globalThis.PlatformLanguage?.text("settings","m_89e3bbff96cb9d","Discard this unfinished new artifact?") ?? "Discard this unfinished new artifact?")))return false;}
-        else if(!await save())return false;
-        clearTimeout(saveTimer);editing=false;return true;
+        if(!creating && !await save())return false;
+        clearTimeout(saveTimer);editing=false;making=false;return true;
       };
       host.querySelector('[data-sa-close]').addEventListener('click',async()=>{if(await leaveEditor())await load();});
       form.addEventListener('submit',async event=>{
         event.preventDefault();
         const button=form.querySelector('[type=submit]');if(button)button.disabled=true;
-        if(await save()){if(creating){editing=false;query='';filter='all';await load();}}else if(button)button.disabled=false;
+        if(await save()){if(creating){editing=false;making=false;query='';filter='all';await load();options.onSelect?.(selected);}}else if(button)button.disabled=false;
       });
+      if(creating){const first=form.querySelector('input[type=text],textarea');first?.focus({preventScroll:true});first?.select?.();}
     }
     async function load() {
-      host.innerHTML=`<div class="sa-root"><div class="sa-empty" role="status">${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_be9d536e280edc",`Loading ${v0}…`,{v0}) ?? `Loading ${v0}…`)(esc(meta[0].toLowerCase()))}</div></div>`;
+      const again=!!data;
+      if(!again)host.innerHTML=`<div class="fmst-wait" role="status">${fa('fa-circle-notch fa-spin')}</div>`;
       try {
         data=await root.PlatformAPI.scopes.artifacts(options.orgId,options.branchId,options.templateId);if(!host.isConnected)return;
-        options.onCounts?.(data.counts);
-        host.innerHTML=`<div class="sa-root ${String(restoring ? 'restoring' : '')}" data-kind="${String(type)}" style="--sa-accent:${String(meta[3])}">${String(options.dirty ? `<div class="sa-warning">${(globalThis.PlatformLanguage?.htmlText("settings","m_603ba7cef2a943","Finish the pending scope changes before editing artifacts.") ?? "Finish the pending scope changes before editing artifacts.")}</div>` : '')}<div class="sa-toolbar"><span class="sa-count" data-sa-count role="status"></span><input type="search" class="sa-search" placeholder="${((v4) => globalThis.PlatformLanguage?.htmlText("settings","m_e606733ff7782c",`Search ${v4}, triggers, and conditions…`,{v4}) ?? `Search ${v4}, triggers, and conditions…`)(meta[0].toLowerCase())}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_cddc24b4ccb507","Search scope artifacts") ?? "Search scope artifacts")}"><select class="sa-filter" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_04b09e7cf2218f","Filter artifacts") ?? "Filter artifacts")}"><option value="all">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ebbbb15524121","All items") ?? "All items")}</option><option value="conditional">${(globalThis.PlatformLanguage?.htmlText("settings","m_90736de1905cef","Conditional") ?? "Conditional")}</option><option value="inactive">${(globalThis.PlatformLanguage?.htmlText("settings","m_425a653d4590da","Inactive") ?? "Inactive")}</option></select>${String(createDefaults[type] ? `<button type="button" class="sa-btn primary" data-sa-create ${options.dirty ? 'disabled' : ''}><i class="fas fa-plus"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_2fb1c704eabe82",` Add ${v1}`,{v1}) ?? ` Add ${v1}`)(type==='todos' ? 'to-do' : type==='checklists' ? 'checklist' : type==='events' ? 'calendar event' : type==='documents' ? 'document' : type==='notifications' ? 'notification' : type==='communications' ? 'email' : type==='calls' ? 'call' : 'transition')}</button>` : '')}</div><div class="sa-layout"><div class="sa-list" data-sa-list></div><section class="sa-detail" data-sa-detail aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_f5bf9967a9a343","Artifact details") ?? "Artifact details")}"></section></div><p class="sa-footer">${((v6) => globalThis.PlatformLanguage?.htmlText("settings","m_63f289c74df746",`Version ${v6}`,{v6}) ?? `Version ${v6}`)(esc(data.template.version))}</p></div>`;
-        host.querySelector('.sa-search').addEventListener('input',e=>{if(editing)return;query=e.target.value;renderResults();});
-        host.querySelector('.sa-filter').addEventListener('change',e=>{if(editing)return;filter=e.target.value;renderResults();options.onFilter?.(filter);});
+        host.innerHTML=`<div class="sa-root" data-kind="${esc(type)}"><div class="sa-tools"><label class="fmst-input">${fa('fa-magnifying-glass')}<input type="search" class="sa-search" placeholder="${esc(t('find_here', 'Search'))}" aria-label="${esc(t('find_here', 'Search'))}"></label><select class="fmst-pick sa-filter" aria-label="${esc(t('show', 'Show'))}"><option value="all">${esc(t('show_all', 'All'))}</option><option value="conditional">${esc(t('sometimes', 'Sometimes'))}</option><option value="inactive">${esc(t('off', 'Off'))}</option></select>${type in createDefaults() ? `<button type="button" class="fmst-btn" data-sa-create>${fa('fa-plus')}${esc(t('add', 'Add'))}</button>` : ''}</div><div class="fmst-card sa-list" data-sa-list aria-label="${esc(label)}"></div></div>`;
+        host.querySelector('.sa-search').addEventListener('input',e=>{e.stopPropagation();if(editing)return;query=e.target.value;renderResults();});
+        host.querySelector('.sa-filter').addEventListener('change',e=>{e.stopPropagation();if(editing)return;filter=e.target.value;renderResults();});
         host.querySelector('[data-sa-create]')?.addEventListener('click',async()=>{if(await leaveEditor())edit(null,true);});host.querySelector('.sa-filter').value=filter;renderResults();
-      }catch(e){if(host.isConnected){host.innerHTML=`<div class="sa-empty" role="alert"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_4bd88fbee76e2f","Could not load scope artifacts") ?? "Could not load scope artifacts")}</strong>${String(esc(e?.message))}<p><button class="sa-btn" type="button">${(globalThis.PlatformLanguage?.htmlText("settings","m_ef39ad5e614a24","Try again") ?? "Try again")}</button></p></div>`;host.querySelector('button').addEventListener('click',load);}}
+        if(!again && selected)[...host.querySelectorAll('[data-sa-select]')].find(row=>row.dataset.saSelect===selected)?.scrollIntoView({block:'nearest'});
+      }catch(e){if(host.isConnected){host.innerHTML=`<div class="fmst-empty" role="alert">${fa('fa-triangle-exclamation')}<b>${esc(e?.message || t('not_loaded', 'This could not be loaded.'))}</b><button class="fmst-btn" type="button">${esc(t('try_again', 'Try again'))}</button></div>`;host.querySelector('button').addEventListener('click',load);}}
     }
-    root.Portal?.navigation?.registerHandler?.(`scope-artifacts-${options.templateId}-${type}`,{priority:1310,match:route=>host.isConnected && route.scopeTemplateView===type,apply:route=>{
-      if(!data || editing)return;const next=route.scopeArtifact || '',nextFilter=['all','conditional','inactive'].includes(route.scopeArtifactFilter) ? route.scopeArtifactFilter : 'all';if(next && next!==selected || nextFilter!==filter){selected=next;filter=nextFilter;host.querySelector('.sa-filter').value=filter;renderResults();}
-    }});
-    load();return { canLeave:()=>leaveEditor() };
+    load();
+    /* canLeave: what is typed is saved first, and false keeps the person here. leave: the page is going, so it is only sent. */
+    return { canLeave:() => leaveEditor(), leave:async () => { if (editing && !making) await keepNow(); } };
   }
-  root.FirstMateScopeArtifacts={mount,TYPES};
+  root.FirstMateScopeArtifacts={mount,TYPES,shared:{ esc, words, array, json, t, fa, facts, raw, conditions, styles }};
 })(window);

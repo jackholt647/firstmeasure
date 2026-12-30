@@ -261,9 +261,11 @@
    *   title     words, or a function giving them
    *   old       what older links call its pages: { oldId: id }
    *   context   adds what its pages share to ctx (reads, names)
-   * define({ id, title, icon, mine?, alone?, allowed(ctx), load(ctx), draw(ctx, page), act(ctx, name, button, view), changed(ctx, doc, path, view), back(ctx) })
+   * define({ id, title, icon, mine?, alone?, allowed(ctx), load(ctx), draw(ctx, page), act(ctx, name, button, view), changed(ctx, doc, path, view), back(ctx), up(page) })
    *   draw returns html, or { html, title, tools, wide, ready(view) }. A page that draws itself has mount(view, ctx, page)
    *   instead, returning { destroy }; ctx.say('saving' | 'saved' | 'failed' | 'wait', words) is how it says it is saved.
+   *   A page inside a page of a section names the one it was opened from with up(page) ('scope:a/todos' -> 'scope:a'):
+   *   Back goes there. ctx.at(page) says what is open on the page, so a link leads to it, without drawing it again.
    *   Search in Settings finds a page by its title, or `search` where that says more, and the words in `find`
    *   (v1/scripts/settings-search-index.mjs). A page may be there for who may use it (`allowed`); `mine` is about the person.
    *   An `alone` page is in no list: it is drawn by itself with mount({ only:id }), as a project's own settings are.
@@ -291,7 +293,7 @@
       personName:(id) => ctx.people().find((one) => one.id === id)?.name || t('set_gone_person', 'Former user'),
       roleName:(id) => ctx.roles().find((one) => one.id === id)?.name || clean(id).replace(/[_-]+/g, ' ').replace(/^./, (ch) => ch.toUpperCase()),
       teamName:(id) => ctx.teams().find((one) => one.id === id)?.label || t('set_gone_team', 'Deleted team'),
-      say, told, go, refresh:() => show('none'), confirm:ask, close:options.close || null, project:clean(options.projectId), options
+      say, told, go, at(sub){ page = clean(sub); options.onView?.(section, page, { replace:true }); }, refresh:() => show('none'), confirm:ask, close:options.close || null, project:clean(options.projectId), options
     };
     app.context?.(ctx, options);
     host.innerHTML = `<div class="fmst" data-size="large" data-at="list"${options.only ? ' data-alone' : ''}${options.rail === false ? ' data-rail="out"' : ''}><nav class="fmst-nav" aria-label="${esc(name())}"><h2>${esc(t('set_title', 'Settings'))}</h2><div data-nav></div></nav>
@@ -379,7 +381,7 @@
       const hit = event.target.closest('button,[data-go]');
       if (!hit || !frame.contains(hit)) return;
       if (hit.dataset.again !== undefined) { void last?.flush(); return; }
-      if (hit.dataset.back !== undefined) { if (page) go(section, ''); else if (options.rail === false) options.onBack?.(); else { frame.dataset.at = 'list'; section = ''; drawNav(); options.onView?.('', ''); } return; }
+      if (hit.dataset.back !== undefined) { if (page) go(section, parent()); else if (options.rail === false) options.onBack?.(); else { frame.dataset.at = 'list'; section = ''; drawNav(); options.onView?.('', ''); } return; }
       if (hit.dataset.go) { const [to, sub = ''] = hit.dataset.go.split('|'); if (to !== section || sub !== page) go(to, sub); return; }
       const choice = hit.closest('[data-seg]');
       if (choice && hit.dataset.value !== undefined) { const which = docOf(choice), next = hit.dataset.value.split('|')[0]; if (!which || hit.getAttribute('aria-checked') === 'true') return; which.set(choice.dataset.seg, next); fill(stage); which.redraws?.forEach((run) => run()); sections.find((one) => one.id === section)?.changed?.(ctx, which, choice.dataset.seg, stage.lastElementChild); return; }
@@ -393,10 +395,11 @@
     });
 
     // ---- Going from page to page ----
+    const parent = () => clean(sections.find((one) => one.id === section)?.up?.(page));
     function go(id, sub = '', { quiet = false } = {}){
       const to = allowed().find((one) => one.id === (OLD[id] || id)) || allowed()[0];
       if (!to) { stage.innerHTML = empty('fa-lock', t('set_nothing', 'There is nothing here for you to set.')); return; }
-      const order = allowed(), forward = to.id === section ? !!sub : order.indexOf(to) >= order.findIndex((one) => one.id === section);
+      const order = allowed(), forward = to.id === section ? !!sub && !page.startsWith(`${sub}/`) : order.indexOf(to) >= order.findIndex((one) => one.id === section);
       const first = !section;
       section = to.id; page = clean(sub);
       frame.dataset.at = 'page';
@@ -449,7 +452,7 @@
       pages:() => allowed().map((one) => ({ id:one.id, title:one.title(), icon:one.icon, mine:!!one.mine })),
       go, get section(){ return section; }, get page(){ return page; },
       /** Escape: the page a page was opened from, or false. */
-      back(){ if (openMenu) { openMenu.close(true); return true; } if (page) { go(section, ''); return true; } return !!sections.find((one) => one.id === section)?.back?.(ctx); },
+      back(){ if (openMenu) { openMenu.close(true); return true; } if (page) { go(section, parent()); return true; } return !!sections.find((one) => one.id === section)?.back?.(ctx); },
       /** Presses a page's button once the page is there: a link that opens something in it. */
       press:(act) => shown.then(() => stage.querySelector(`[data-act="${act}"]`)?.click()),
       flush:() => Promise.all([...docs.values()].map((one) => one.flush())),
