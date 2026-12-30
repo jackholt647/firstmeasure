@@ -9,7 +9,7 @@
    * Schedule tab (portal.crew_schedule, crew/app.js) makes its own with { crew:true } through
    * FirstMateScheduling.mountCrew: the same calendar, read-only, showing only the person's own assigned work as
    * /crew/me/projects returns it (the server checks crew.schedule.view and keeps it to their assignments). Crew mode
-   * offers no creating, no waiting column or tray, no settings, no schedule filters and no Routing or Timeline.
+   * offers no creating, no waiting column or tray, no settings, no schedule filters and no Team or Timeline.
    * The body below keeps its original indentation. */
   function createSchedulingApp(appOptions = {}){
   const crewMode = appOptions.crew === true;
@@ -39,15 +39,10 @@
     return portalShowToast(title, message, { ...options, compact:true });
   }
   const SHOW_CALENDAR_STATS = false;
-  const SHOW_CALENDAR_STAT_SUMMARIES = false;
-  const ENABLE_CALENDAR_DISPLAY_SWITCH = false;
 
   let rootEl = null;
   let viewMode = 'week';
   let anchorDate = new Date();
-  // "scope:YYYY-MM-DD" -> unassigned count from the last auto-route run, so
-  // the pane can flag an overbooked day until a later run clears it.
-  const routingOverbooked = {};
   let activeDayModal = null;
   let activeCrewSettingsModal = null;
   let pendingRouteDay = '';
@@ -61,7 +56,6 @@
   let eventEditorDraft = null;
   let equipmentConflictMode = '';
   let lastDataRefreshAt = 0;
-  let pendingGanttScrollDate = null;
   let schedulingConfig = null;
   let dashboardConfig = null;
   let branchProjectConfig = { title_mode:'all_contacts' };
@@ -77,8 +71,6 @@
   let showSalesSchedule = true;
   let showProductionSchedule = true;
   let showOtherSchedule = true;
-  let showMaterialSchedule = true;
-  let calendarDisplayMode = 'events';
   let mobileViewMenuOpen = false;
   let mobileMonthMenuOpen = false;
   let mobilePickerYear = new Date().getFullYear();
@@ -93,7 +85,9 @@
   let railChoice = null;
   // GP-539: the column slides out before the calendar takes its room.
   let railMoving = false;
-  // The calendar range the Calendar button goes back to from Routing or Timeline.
+  // Team or Timeline on screen: { id, mount, handle } (schedule-views).
+  let libraryView = null;
+  // The calendar range the Calendar button goes back to from Team or Timeline.
   let lastCalendarView = 'week';
   // GP-354: the app's own width (px), measured from the page, not the window.
   let appWidth = 0;
@@ -103,26 +97,6 @@
   let appointmentScheduleDraft = null;
   let appointmentScheduleProjectId = '';
   let appointmentScheduleEventId = '';
-  let appointmentScheduleMenuEventId = '';
-  let appointmentScheduleLiveTravel = true;
-  let appointmentScheduleScrollLeft = null;
-  let appointmentScheduleScrollTop = null;
-  let salesRoutingScale = 'hourly';
-  let productionRoutingScale = 'daily';
-  let productionVehiclesVisible = false;
-  let vehiclePlacementUnitId = '';
-  let vehiclePlacementDraft = null;
-  let productionLiveTravel = false;
-  let ganttZoomPxPerDay = 0;
-  let ganttGroupBy = 'project';
-  let ganttCollapsedGroups = [];
-  // Production detail filter inside Timeline; Sales/Production/Other come
-  // from the shared header toggles like every other view.
-  let ganttVisibleKinds = new Set(['labor', 'equipment', 'deliveries']);
-  let ganttVisibleRange = null;
-  // GP-645: Fit pressed in the header's zoom (the scale is the one Fit chose).
-  let ganttFitActive = false;
-  let ganttZoomPersistTimer = null;
   let schedulePrefsApplied = false;
   // GP-494: the link named the view / Show chips, or the person changed
   // view, chips or the waiting column since the tab opened; the account copy
@@ -132,17 +106,11 @@
   let scheduleStateTouched = false;
   let routeSpecifiedView = false;
   let defaultViewApplied = false;
-  let mobileRoutingPane = 'sales';
-  let scheduleScrollPositions = {};
-  let scheduleScrollResetPending = false;
   let productionScheduleDraft = null;
   let productionScheduleBundleKey = '';
   let productionScheduleBundleDrafts = [];
   // Jobs whose items the person folded in the rail (shown by default, GP-516).
   const collapsedProductionBundles = new Set();
-  const placementUndoStack = [];
-  const placementRedoStack = [];
-  let placementHistoryApplying = false;
   // One placement commit at a time (see runPlacementSave); the banner keeps
   // "Saving…" through re-renders while it runs.
   let placementSaveInFlight = false;
@@ -246,10 +214,6 @@
   function appWidthCss(token, media, rules){
     return `@media(${media}){${rules}}\n${mapCssSelectors(rules, (selector) => `:where([data-dash-width~="${token}"]) ${selector}`)}`;
   }
-  // Wide-window rules the app's own phone layout must not get.
-  function notPhoneCss(media, rules){
-    return `@media(${media}){${mapCssSelectors(rules, (selector) => `${selector}:not(:where([data-dash-width~="phone"] *))`)}}`;
-  }
 
   const css = `
     .dash-shell{height:100%;min-height:0;display:flex;flex-direction:column;background:#eef2f6;color:#101828}
@@ -348,7 +312,6 @@
     .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group.empty{flex:0 0 auto}
     .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group.empty,.dash-body.schedule-mode .dash-right>.dash-groups>.dash-group:has(>.dash-rail-loading){min-height:0}
     .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group:has(>.dash-group-head[aria-expanded="false"]){flex:0 0 auto;min-height:0}
-    .dash-body.schedule-mode .dash-right>.dash-groups>.dash-vehicle-bank{flex:0 1 auto;min-height:min(96px,100%);overflow-y:auto;overscroll-behavior:contain}
     .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group.empty>.dash-group-body{flex:0 0 auto;overflow:visible}
     .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group.empty>.dash-group-body>.dash-empty{padding:2px 0 10px!important;font-size:12px}
     .dash-body.schedule-mode .dash-right>.dash-groups>.dash-group>.dash-group-head{flex:0 0 auto}
@@ -394,21 +357,7 @@
     .dash-schedule-pane-title{flex:0 0 auto;min-height:30px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;font-weight:1000;text-transform:uppercase;letter-spacing:.06em;color:#667085;padding:10px 12px 8px;box-sizing:border-box;flex-wrap:wrap;row-gap:6px}
     /* GP-637: panes in the Routing split are divided by a rule, and their lane labels line up with the pane title. */
     .dash-schedule-split>.dash-schedule-pane+.dash-schedule-pane{border-top:1px solid rgba(15,23,42,.10)}
-    .dash-schedule-split:not(.mobile-routing) :is(.prs-resource-corner,.prs-resource-label,.psv-person){padding-left:12px}
     .dash-schedule-pane-heading{display:flex;align-items:baseline;gap:8px;min-width:0}
-    .dash-routing-date{color:#101828;font-size:12px;font-weight:1000;letter-spacing:0;text-transform:none;white-space:nowrap}
-    .dash-routing-scale{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid rgba(15,23,42,.10);border-radius:9px;background:#fff;text-transform:none;letter-spacing:0}
-    .dash-routing-pane-controls{display:inline-flex;align-items:center;gap:8px}
-    .dash-routing-flag{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:1000;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
-    .dash-routing-flag.conflict{background:#fee2e2;color:#b42318;border:1px solid #fca5a5}
-    .dash-routing-flag.overbooked{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
-    .dash-routing-travel{height:26px;border:1px solid rgba(15,23,42,.10);border-radius:9px;background:#fff;color:#667085;padding:0 9px;display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:10px;font-weight:1000;text-transform:none;letter-spacing:0;cursor:pointer}
-    .dash-routing-travel:hover{background:#f8fafc}
-    .dash-routing-travel.active{border-color:rgba(var(--primary-rgb,217,48,37),.35);background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--primary-readable,var(--primary,#d93025))}
-    .dash-gantt-view{display:flex;flex-direction:column;min-height:0}
-    .dash-gantt-view .psv-gantt-wrap{flex:1;min-height:0}
-    .dash-routing-scale button{height:24px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:#667085;font:inherit;font-size:10px;cursor:pointer}
-    .dash-routing-scale button.active{background:var(--primary,#d93025);color:var(--on-primary,#fff)}
     .dash-schedule-view .psv-wrap,.dash-schedule-view .prs-wrap{min-height:0;min-width:0}
     .dash-schedule-view .psv-grid,.dash-schedule-view .prs-resource-grid,.dash-schedule-view .prs-resource-time-grid{min-height:0}
     .dash-schedule-view .psv-surface,.dash-schedule-view .prs-resource-scroll{min-width:0}
@@ -575,14 +524,14 @@
     html.dash-rail-dragging,html.dash-rail-dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
     .dash-group-head .fa-chevron-up,.dash-group-head .fa-chevron-down{margin-left:6px;font-size:9px}
     .dash-group-head[aria-expanded="false"]+.dash-group-body{display:none}
-    .dash-group-head:focus-visible,.dash-appt-tile:focus-visible,.dash-bundle-item:focus-visible,.dash-bundle-summary:focus-visible,.dash-bundle-cancel:focus-visible,.dash-bundle-child-cancel:focus-visible,.dash-vehicle-bank-item:focus-visible,.dash-placement-cancel:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
+    .dash-group-head:focus-visible,.dash-appt-tile:focus-visible,.dash-bundle-item:focus-visible,.dash-bundle-summary:focus-visible,.dash-bundle-cancel:focus-visible,.dash-bundle-child-cancel:focus-visible,.dash-placement-cancel:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
     .dash-appt-draft-time{color:var(--primary-readable,var(--primary,#d93025))}
     .dash-rail-loading,.dash-schedule-loading{display:flex;align-items:center;justify-content:center;gap:9px;min-height:120px;border:1px dashed rgba(15,23,42,.14);border-radius:14px;background:#fff;color:#667085;font-size:12px;font-weight:900}
     .dash-placement-banner{flex:0 0 auto;display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:7px 8px 7px 12px;border:1px solid rgba(var(--primary-rgb,217,48,37),.28);border-radius:11px;background:rgba(var(--primary-rgb,217,48,37),.06);color:#344054;font-size:12px;font-weight:850;line-height:1.35}
     .dash-placement-banner>i{color:var(--primary-readable,var(--primary,#d93025))}.dash-placement-banner>span{flex:1;min-width:0}.dash-placement-banner strong{color:#101828;font-weight:1000}
     .dash-placement-banner.past{border-color:#f5c26b;background:#fffbeb}.dash-placement-banner-warn{color:#b45309;font-weight:950;white-space:nowrap}
     .dash-rail-viewonly{display:flex;align-items:center;gap:7px;margin:0 0 8px;padding:7px 10px;border:1px dashed rgba(15,23,42,.18);border-radius:10px;background:#fff;color:#667085;font-size:11px;font-weight:900;line-height:1.35}
-    .dash-groups.view-only .dash-appt-tile,.dash-groups.view-only .dash-bundle-item,.dash-groups.view-only .dash-vehicle-bank-item{cursor:default}
+    .dash-groups.view-only .dash-appt-tile,.dash-groups.view-only .dash-bundle-item{cursor:default}
     .dash-groups.view-only .dash-appt-tile:hover,.dash-groups.view-only .dash-bundle-item:hover{transform:none;box-shadow:none;border-color:rgba(15,23,42,.08)}
     .dash-groups .dash-group-body>.dash-empty{padding:9px 12px!important;font-size:12px;font-weight:850;color:#667085}
     /* GP-493: the placement banner floats over the calendar on every width and never takes height from it.
@@ -598,25 +547,23 @@
     ${appWidthCss('phone', 'max-width:720px', `.dash-placement-banner:has(>.dash-placement-save){flex-wrap:wrap;row-gap:6px}.dash-placement-banner:has(>.dash-placement-save)>span:nth-child(2){flex:1 1 calc(100% - 30px)}.dash-placement-banner>.dash-placement-save{margin-left:auto}`)}
     /* GP-493: a waiting item eases into its selected look when it is picked (.select-enter, once per selection);
      * one unselected in place fades back. */
-    .dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
+    .dash-appt-tile,.dash-bundle-item,.dash-schedule-pile{transition:background-color .2s ease,color .2s ease,border-color .2s ease}
     .dash-appt-tile.selected.select-enter{animation:dash-select-tile .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
     .dash-appt-tile.selected.select-enter:before{animation:dash-select-bar .24s cubic-bezier(.2,.8,.2,1) var(--dash-enter-delay,0ms) both}
     .dash-appt-tile.selected.select-enter .dash-appt-title{animation:dash-select-title .24s ease var(--dash-enter-delay,0ms) both}
-    :is(.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile).selected.select-enter{animation:dash-select-fill .24s ease var(--dash-enter-delay,0ms) both}
+    :is(.dash-bundle-item,.dash-schedule-pile).selected.select-enter{animation:dash-select-fill .24s ease var(--dash-enter-delay,0ms) both}
     @keyframes dash-select-tile{from{background-color:rgba(var(--primary-rgb),0);padding-left:0;padding-right:0;border-radius:0}}
     @keyframes dash-select-bar{from{transform:scaleY(0);opacity:0}}
     @keyframes dash-select-title{from{color:#101828}}
     @keyframes dash-select-fill{from{background-color:transparent}}
-    @media(prefers-reduced-motion:reduce){.dash-schedule-card>.dash-placement-banner.enter,.select-enter,.select-enter:before,.select-enter .dash-appt-title{animation:none!important}.dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile{transition:none}}
+    @media(prefers-reduced-motion:reduce){.dash-schedule-card>.dash-placement-banner.enter,.select-enter,.select-enter:before,.select-enter .dash-appt-title{animation:none!important}.dash-appt-tile,.dash-bundle-item,.dash-schedule-pile{transition:none}}
     ${appWidthCss('phone', 'max-width:720px', `#dashEventCalendarView .prs-month-bar .prs-work-chip.has-confirm .prs-confirm{top:-10px;right:-6px;transform:none;width:24px;height:24px;z-index:3}#dashEventCalendarView .prs-work-chip.has-confirm .prs-confirm::after{content:"";position:absolute;inset:-5px;border-radius:999px}`)}
     .dash-placement-busy [data-prs-confirm],.dash-placement-busy .prs-draft-confirm{pointer-events:none;opacity:.5;cursor:progress}
     .dash-key-place:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:-2px}
     .dash-placement-banner[data-saving]>span{color:#475467}.dash-placement-banner[data-saving]>span i{margin-right:4px}
     /* GP-639: the Timeline's banner saves the staged draft (its bars have no ✓). */
     .dash-placement-save{height:28px;flex:0 0 auto;border:1px solid transparent;border-radius:8px;background:var(--primary,#d93025);color:var(--on-primary,#fff);padding:0 11px;font:inherit;font-size:11px;font-weight:950;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}.dash-placement-save:hover{filter:brightness(.95)}.dash-placement-save:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
-    .dash-schedule-card:has(>.dash-placement-banner) .dash-gantt-view .psv-gantt-scroll{padding-bottom:var(--dash-banner-space,68px);scroll-padding-bottom:var(--dash-banner-space,68px);box-sizing:border-box}
     .dash-placement-cancel{height:28px;flex:0 0 auto;border:1px solid rgba(15,23,42,.14);border-radius:8px;background:#fff;color:#344054;padding:0 10px;font:inherit;font-size:11px;font-weight:950;cursor:pointer;white-space:nowrap}.dash-placement-cancel:hover{background:#f8fafc}.dash-placement-cancel:disabled{opacity:.5;cursor:not-allowed;background:#fff}
-    .dash-routing-flag.double-booked{background:#fee2e2;color:#b42318;border:1px solid #fca5a5}
     .dash-schedule-view .prs-work-chip.dash-double-booked{outline:2px solid #f04438;outline-offset:-2px}
     .dash-schedule-view .prs-work-chip.compact-resource-item{display:flex;align-items:center;gap:6px}.dash-schedule-view .prs-work-chip.compact-resource-item>.prs-chip-top{flex:1 1 auto;min-width:0}.dash-schedule-view .prs-work-chip.compact-resource-item>.prs-chip-bottom{flex:0 1 auto;min-width:0;max-width:45%;margin:0}.dash-schedule-view .prs-work-chip.compact-resource-item>.prs-chip-bottom>.prs-project-title,.dash-schedule-view .prs-work-chip.compact-resource-item>.prs-chip-bottom>.prs-time{display:none}
     .dash-appt-title{font-size:13px;font-weight:1000;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -674,7 +621,7 @@
     .dash-equipment-option.down,.dash-event-equipment-chip.down{color:#b42318;background:#fef3f2}.dash-equipment-option.down small{color:#b42318}.dash-equipment-option.down strong,.dash-event-equipment-chip.down .dash-equipment-name{text-decoration:line-through}
     .dash-equipment-confirm{padding:10px;border:1px solid #fda29b;border-radius:8px;background:#fef3f2;color:#b42318;font-size:12px}.dash-equipment-confirm p{margin:0 0 8px}.dash-equipment-confirm button{padding:7px 10px;border:1px solid #fda29b;border-radius:6px;background:#fff;color:#b42318;font:inherit;cursor:pointer}.dash-equipment-confirm button+button{margin-left:6px}.dash-equipment-confirm [data-equipment-confirm]{background:#b42318;color:#fff}
     .dash-event-equipment-require{display:grid;grid-template-columns:minmax(0,1fr) 72px 34px;gap:6px;align-items:end}.dash-event-equipment-require input{height:34px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:8px;padding:0 8px;font:850 11px/1 inherit}.dash-event-equipment-require button{height:34px;border:1px solid rgba(15,23,42,.12);border-radius:8px;background:#fff;color:#475467;cursor:pointer}.dash-event-advanced-note{font-size:10px;font-weight:800;color:#667085;line-height:1.4}
-    .dash-event-equipment-allocation{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:7px;border-radius:9px;background:#f8fafc}.dash-event-equipment-allocation strong{grid-column:1/-1;font-size:10px;color:#475467}.dash-event-equipment-allocation label{display:grid;gap:3px;font-size:8px;font-weight:950;color:#667085;text-transform:uppercase}.dash-event-equipment-allocation input{width:100%;min-width:0;height:30px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:7px;padding:0 6px;font:800 11px/1 inherit;color:#344054}.dash-event-requirement-alert{display:flex;gap:8px;align-items:flex-start;border:1px solid #fda29b;border-radius:10px;background:#fef3f2;color:#b42318;padding:9px 10px;font-size:11px;font-weight:850;line-height:1.35}.dash-event-requirement-lines{display:grid;gap:4px;min-width:0}.dash-event-requirement-lines p{margin:0}.dash-event-teams-setup{margin-left:6px;height:22px;padding:0 9px;border:1px solid #b42318;border-radius:999px;background:#fff;color:#b42318;font:inherit;font-size:11px;font-weight:700;cursor:pointer}.dash-event-teams-setup:hover{background:#b42318;color:#fff}.dash-event-teams-setup:disabled{opacity:.55;cursor:default}.dash-routing-vehicles{height:30px;border:1px solid rgba(15,23,42,.12);border-radius:8px;background:#fff;color:#667085;padding:0 9px;cursor:pointer}.dash-routing-vehicles.active{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb),.07);color:var(--primary,#d93025)}.dash-vehicle-bank{display:grid;gap:7px;padding:10px 12px;border-top:1px solid rgba(15,23,42,.08)}.dash-vehicle-bank-title{font-size:10px;font-weight:1000;letter-spacing:.06em;text-transform:uppercase;color:#667085}.dash-vehicle-bank-items{display:grid;gap:6px}.dash-vehicle-bank-item{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;padding:8px;color:#344054;font-size:11px;font-weight:900;cursor:pointer}.dash-vehicle-bank-item>span{min-width:0;display:grid;gap:1px}.dash-vehicle-bank-item small{font-size:10px;font-weight:800;color:#667085}.dash-vehicle-bank-item.reserved{border-style:dashed;background:#fffbeb}.dash-vehicle-bank-flag{margin-left:auto;flex:0 0 auto;border-radius:999px;padding:2px 6px;background:#fef3c7;color:#b45309;font-size:9.5px;font-weight:1000}.dash-routing-vehicles{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:10px;font-weight:1000;text-transform:none;letter-spacing:0}.dash-vehicle-bank-item.active{border-color:var(--primary,#d93025);box-shadow:0 0 0 2px rgba(var(--primary-rgb),.08)}
+    .dash-event-equipment-allocation{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:7px;border-radius:9px;background:#f8fafc}.dash-event-equipment-allocation strong{grid-column:1/-1;font-size:10px;color:#475467}.dash-event-equipment-allocation label{display:grid;gap:3px;font-size:8px;font-weight:950;color:#667085;text-transform:uppercase}.dash-event-equipment-allocation input{width:100%;min-width:0;height:30px;box-sizing:border-box;border:1px solid rgba(15,23,42,.12);border-radius:7px;padding:0 6px;font:800 11px/1 inherit;color:#344054}.dash-event-requirement-alert{display:flex;gap:8px;align-items:flex-start;border:1px solid #fda29b;border-radius:10px;background:#fef3f2;color:#b42318;padding:9px 10px;font-size:11px;font-weight:850;line-height:1.35}.dash-event-requirement-lines{display:grid;gap:4px;min-width:0}.dash-event-requirement-lines p{margin:0}.dash-event-teams-setup{margin-left:6px;height:22px;padding:0 9px;border:1px solid #b42318;border-radius:999px;background:#fff;color:#b42318;font:inherit;font-size:11px;font-weight:700;cursor:pointer}.dash-event-teams-setup:hover{background:#b42318;color:#fff}.dash-event-teams-setup:disabled{opacity:.55;cursor:default}
     .dash-event-customer-panel{display:grid;border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#fbfcfe;overflow:hidden}.dash-event-customer-head{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;padding-right:6px}.dash-event-customer-share{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:10px;align-items:center;min-height:28px;padding:8px 4px 8px 10px;cursor:pointer}
     .dash-event-customer-details-toggle{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}.dash-event-customer-details-toggle:hover{background:#eaecf0;color:#344054}
     .dash-event-customer-share input{position:absolute;opacity:0;pointer-events:none}.dash-event-share-switch{position:relative;width:34px;height:20px;border-radius:999px;background:#d0d5dd;transition:.18s ease}.dash-event-share-switch:after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.22);transition:.18s ease}.dash-event-customer-share input:checked+.dash-event-share-switch{background:var(--primary,#d93025)}.dash-event-customer-share input:checked+.dash-event-share-switch:after{transform:translateX(14px)}
@@ -883,42 +830,6 @@
       .dash-schedule-view .prs-slot{height:48px}
       .dash-schedule-view .prs-work-chip.timed{border-left-width:2px;border-radius:6px;padding:3px;font-size:8px;box-shadow:none}
       .dash-schedule-view .prs-work-chip.timed .prs-chip-bottom,.dash-schedule-view .prs-work-chip.timed .prs-assignee,.dash-schedule-view .prs-work-chip.timed .prs-address{display:none}
-      .dash-routing-tabs{display:flex;align-items:stretch;gap:2px;min-height:40px;padding:4px 6px;background:#fff;border-bottom:1px solid rgba(15,23,42,.08)}
-      .dash-routing-tab{flex:1;min-width:0;border:0;border-radius:8px;background:transparent;color:#667085;font:inherit;font-size:12px;font-weight:1000;cursor:pointer}
-      .dash-routing-tab.active{background:rgba(var(--primary-rgb),.10);color:var(--primary-readable,var(--primary,#d93025))}
-      .dash-schedule-split.mobile-routing{gap:0;height:100%}
-      .dash-schedule-split.mobile-routing .dash-schedule-pane{flex:1 1 auto;height:0;min-height:0}
-      .dash-schedule-split.mobile-routing .dash-schedule-pane-title{min-height:30px;padding:3px 6px 4px;align-items:center;justify-content:flex-end}
-      .dash-schedule-split.mobile-routing .dash-schedule-pane-title>span:first-child{display:none}
-      .dash-schedule-split.mobile-routing .dash-schedule-pane-title.plain{display:none}
-      .dash-schedule-split.mobile-routing .dash-routing-scale{border-radius:8px}
-      .dash-schedule-split.mobile-routing .dash-routing-scale button{height:23px;padding:0 7px}
-      .dash-schedule-split.mobile-routing .prs-resource-scroll{touch-action:pan-x;overscroll-behavior-x:contain}
-      .dash-schedule-split.mobile-routing .psv-grid.psv-resource-grid{grid-template-columns:78px repeat(var(--slot-count,16),minmax(42px,1fr));min-width:calc(78px + var(--slot-count,16) * 42px)}
-      .dash-schedule-split.mobile-routing .prs-resource-grid.mobile-resource-rows{grid-template-columns:repeat(var(--prs-days,56),minmax(44px,1fr));min-width:calc(var(--prs-days,56) * 44px)}
-      .dash-schedule-split.mobile-routing .prs-resource-grid.mobile-resource-rows:before{display:none}
-      .dash-schedule-split.mobile-routing .prs-resource-time-grid{grid-template-columns:82px repeat(var(--prs-slots,24),minmax(42px,1fr));min-width:calc(82px + var(--prs-slots,24) * 42px)}
-      .dash-schedule-split.mobile-routing .psv-person,.dash-schedule-split.mobile-routing .prs-resource-label{padding:4px;font-size:10px}
-      .dash-schedule-split.mobile-routing .psv-person small,.dash-schedule-split.mobile-routing .prs-resource-label small{display:none}
-      .dash-schedule-split.mobile-routing .psv-resource-settings-btn{width:18px;height:18px;font-size:10px}
-      .dash-schedule-split.mobile-routing .psv-hour{min-height:38px;padding:3px 1px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;line-height:1}
-      .dash-schedule-split.mobile-routing .psv-hour span{display:block}
-      .dash-schedule-split.mobile-routing .prs-resource-day-head{padding:2px;font-size:9px;line-height:1.05}
-      .dash-schedule-split.mobile-routing .prs-resource-day-head.today span:last-child:after{display:none}
-      .dash-schedule-split.mobile-routing .prs-resource-label{position:sticky;left:0;z-index:6;min-height:34px;height:34px;padding:0 4px 0 6px;flex-direction:row;align-items:center;justify-content:space-between;font-size:12px;border-bottom:1px solid rgba(15,23,42,.08)}
-      .dash-schedule-split.mobile-routing .prs-resource-label .psv-resource-label-main{max-width:100%}
-      .dash-schedule-split.mobile-routing .prs-resource-cell{min-height:0}
-      .dash-routing-placement-dock{flex:0 0 auto;position:relative;z-index:12;min-height:94px;padding:7px 8px 9px;background:#fff;border-top:1px solid rgba(15,23,42,.10);box-shadow:0 -8px 22px rgba(15,23,42,.07)}
-      .dash-routing-placement-dock>strong{display:block;margin:0 0 6px;font-size:10px;font-weight:1000;letter-spacing:.06em;text-transform:uppercase;color:#667085}
-      .dash-routing-placement-track{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:2px}
-      .dash-routing-placement-tile{flex:0 0 108px;min-height:58px;border:1px solid rgba(15,23,42,.10);border-radius:9px;background:#f8fafc;color:#101828;padding:7px;text-align:left;cursor:pointer}
-      .dash-routing-placement-tile.selected{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb),.08);color:var(--primary-readable,var(--primary,#d93025))}
-      .dash-routing-placement-tile.missing-address{border-color:#eaaa35;background:#fff8e8}
-      .dash-routing-placement-tile strong,.dash-routing-placement-tile span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .dash-routing-placement-tile strong{font-size:10px;font-weight:1000}
-      .dash-routing-placement-tile span{margin-top:4px;font-size:9px;font-weight:850;color:#667085}
-      .dash-routing-placement-empty{font-size:11px;font-weight:850;color:#98a2b3;padding:14px 3px}
-      .dash-schedule-split.mobile-routing .prs-resource-time-head{font-size:9px;line-height:1.05}
       .dash-event-popover:not(.prs-event-tray){z-index:2147483000!important;top:0!important;right:0!important;bottom:0!important;left:0!important;width:100%!important;height:100dvh!important;max-width:none!important;max-height:none!important;border:0;border-radius:0;box-shadow:none;padding:16px;padding-top:max(16px,env(safe-area-inset-top));gap:12px}
       .dash-event-time-options{gap:10px 14px}.dash-event-switch{white-space:normal;min-width:0}
       .dash-event-pop-head .dash-event-time-fields,.dash-event-pop-head .dash-event-time-options,.dash-event-pop-head .dash-event-recurrence-fields{grid-column:1/-1}
@@ -1159,20 +1070,14 @@
     if (!me && !Object.keys(local).length) return;
     schedulePrefsApplied = true;
     const prefs = schedulePreferences();
-    if (typeof prefs.live_travel === 'boolean') appointmentScheduleLiveTravel = prefs.live_travel;
-    if (typeof prefs.production_live_travel === 'boolean') productionLiveTravel = prefs.production_live_travel;
-    if (typeof prefs.production_vehicles === 'boolean') productionVehiclesVisible = prefs.production_vehicles;
-    if (Number(prefs.gantt_zoom) > 0) ganttZoomPxPerDay = Number(prefs.gantt_zoom);
-    if (['project', 'resource'].includes(clean(prefs.gantt_group_by))) ganttGroupBy = clean(prefs.gantt_group_by);
     // View and Show chips were chosen at mount from what was known then; the
     // account copy read since (another device's choice) replaces them unless
     // the link named them or the person has already changed them here.
     if (!scheduleStateTouched) {
-      const view = clean(prefs.view);
+      const view = scheduleViewFromRoute(prefs.view);
       if (!routeNamedView && scheduleViewAllowed(view) && view !== viewMode) {
         viewMode = view;
         routeSpecifiedView = true;
-        if (viewMode === 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
         syncScheduleRoute({ scheduleView:viewMode, date:routeDate() }, { history:'replace', source:'schedule-preferences', ownedKeys:['scheduleView','date'] });
       }
       const types = routeNamedTypes ? null : rememberedScheduleTypes(prefs);
@@ -1208,17 +1113,12 @@
       console.warn('Could not save scheduling preference', error);
     }
   }
-  function ganttViewEnabled(){
+  const viewSwitchOn = (key) => {
     if (crewMode) return false;
     const has = window.Portal?.appFlags?.has;
-    return typeof has === 'function' ? has('scheduling', 'gantt') !== false : true;
-  }
-  function routingViewEnabled(){
-    if (crewMode) return false;
-    const has = window.Portal?.appFlags?.has;
-    return typeof has === 'function' ? has('scheduling', 'routing') !== false : true;
-  }
-  /* GP-638: Calendar, Routing and Gantt (Timeline) are Scheduling's sub-tabs (docs/architecture/app-groups-and-headers.md):
+    return typeof has === 'function' ? has('scheduling', key) !== false : true;
+  };
+  /* GP-638: Calendar, Team and Timeline are Scheduling's sub-tabs (docs/architecture/app-groups-and-headers.md):
    * More apps lists them under Scheduling, to open or pin each to the left column. A sub-tab's id is its scheduleView
    * value; `calendar` opens the calendar at the person's last range (day, 4 day, week or month). A view pinned on its
    * own is its own app (left-column-pins.js, GP-474): opened from its pin Scheduling shows it alone, titled with its
@@ -1226,27 +1126,26 @@
    * view until it is unpinned. Crew's Schedule tab has no sub-tabs. */
   const SCHEDULING_APP_ID = 'portal.scheduling';
   const CALENDAR_VIEWS = ['day', '4day', 'week', 'month'];
-  const SCHEDULE_SURFACES = ['calendar', 'appointment_schedule', 'gantt'];
+  // GP-775: Team and Timeline are schedule views (libraries/schedule-views, docs/architecture/schedule-views.md): this
+  // app is their source and draws the header; they draw themselves. `flag` is the organization's switch.
+  const LIBRARY_VIEWS = {
+    team:{ flag:'routing', icon:'fa-user-group', title:() => scheduleTerm('scheduling.team_view', 'Team') },
+    jobs:{ flag:'gantt', icon:'fa-chart-gantt', title:() => scheduleTerm('scheduling.gantt_view', 'Timeline') }
+  };
+  // What the views were called in links and remembered choices.
+  const VIEW_ALIASES = { appointment_schedule:'team', routing:'team', gantt:'jobs', timeline:'jobs' };
+  const isLibraryView = (view = viewMode) => Object.prototype.hasOwnProperty.call(LIBRARY_VIEWS, view);
+  const SCHEDULE_SURFACES = ['calendar', ...Object.keys(LIBRARY_VIEWS)];
   let calendarRangeSeen = false;
   const leftColumnPins = () => window.FirstMateLeftColumnPins;
   const scheduleTerm = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
-  function routingViewLabel(){
-    return scheduleTerm('scheduling.routing_view', window.PlatformScheduling?.labelFor?.(schedulingConfig, 'ui', 'routing_mode') || 'Routing');
-  }
-  function scheduleSurfaceOf(view){
-    return view === 'appointment_schedule' || view === 'gantt' ? view : 'calendar';
-  }
-  function scheduleSurfaceEnabled(surface){
-    if (surface === 'appointment_schedule') return routingViewEnabled();
-    if (surface === 'gantt') return ganttViewEnabled();
-    return surface === 'calendar';
-  }
+  function scheduleSurfaceOf(view){ return isLibraryView(view) ? view : 'calendar'; }
+  function scheduleSurfaceEnabled(surface){ return surface === 'calendar' || (isLibraryView(surface) && viewSwitchOn(LIBRARY_VIEWS[surface].flag)); }
   // Scheduling's views as sub-tabs, in the order the person gave them in More apps.
   function scheduleSurfaceItems(){
     const items = [
       { id:'calendar', title:scheduleTerm('scheduling.calendar_view', 'Calendar'), icon:'fa-calendar-days' },
-      { id:'appointment_schedule', title:routingViewLabel(), icon:'fa-route' },
-      { id:'gantt', title:scheduleTerm('scheduling.gantt_view', 'Timeline'), icon:'fa-chart-gantt' }
+      ...Object.entries(LIBRARY_VIEWS).map(([id, view]) => ({ id, title:view.title(), icon:view.icon }))
     ].filter((item) => scheduleSurfaceEnabled(item.id));
     return leftColumnPins()?.orderSubviews ? leftColumnPins().orderSubviews(SCHEDULING_APP_ID, items) : items;
   }
@@ -1276,7 +1175,7 @@
   }
   // A scheduleView value as a view: `calendar` is the calendar at its range.
   function scheduleViewFromRoute(value){
-    const view = clean(value);
+    const view = VIEW_ALIASES[clean(value)] || clean(value);
     return view === 'calendar' ? calendarRange() : view;
   }
   // The view to show when the one asked for is not offered here: the standalone view, else the remembered view, else
@@ -1284,14 +1183,10 @@
   function fallbackScheduleView(){
     const alone = standaloneScheduleSurface();
     if (alone) return alone === 'calendar' ? calendarRange() : alone;
-    const remembered = clean(schedulePreferences().view);
+    const remembered = scheduleViewFromRoute(schedulePreferences().view);
     if (scheduleViewAllowed(remembered)) return remembered;
     const first = scheduleSurfaceItems().find((item) => scheduleSurfaceShown(item.id))?.id || 'calendar';
     return first === 'calendar' ? calendarRange() : first;
-  }
-  function travelTimeEnabled(){
-    const has = window.Portal?.appFlags?.has;
-    return typeof has === 'function' ? has('scheduling', 'travel_time') !== false : true;
   }
   function branchId(){ return window.Portal.branchModules?.currentBranchId?.() || cfg.userBranchId || cfg.branchId || 'default'; }
   function normalizeProjectConfig(config = {}){
@@ -1363,9 +1258,7 @@
     try { return window.localStorage?.getItem(key) || ''; } catch (error) { return ''; }
   }
   function scheduleViewAllowed(view = ''){
-    return ['day','4day','week','month','appointment_schedule','gantt'].includes(view)
-      && (view !== 'gantt' || ganttViewEnabled())
-      && (view !== 'appointment_schedule' || routingViewEnabled())
+    return (CALENDAR_VIEWS.includes(view) || (isLibraryView(view) && scheduleSurfaceEnabled(view)))
       && scheduleSurfaceShown(scheduleSurfaceOf(view));
   }
   /* GP-354: the layout follows the app's own width, not the window's: the
@@ -1445,9 +1338,6 @@
       mobileTrayCloseTimer = null;
       render();
     }, 210);
-  }
-  function mobileMonthChoices(){
-    return Array.from({ length:25 }, (_, index) => new Date(anchorDate.getFullYear(), anchorDate.getMonth() + index - 12, 1));
   }
   function mobileYearChoices(){
     return Array.from({ length:25 }, (_, index) => mobilePickerYear + index - 12);
@@ -1609,11 +1499,6 @@
     return clean(window.PlatformScheduling?.materialListId?.(event)
       || event.source_ref?.id
       || event.source?.id);
-  }
-  function materialScheduleAvailable(){
-    return allEvents.some(isMaterialEvent)
-      || !!clean(materialScheduleEventId)
-      || !!clean(pendingScheduleFocus?.material_list_id || pendingScheduleFocus?.materialListId);
   }
   function activeScheduleTypes(){
     const types = [];
@@ -1829,18 +1714,6 @@
       };
     }).filter((resource) => resource.id && clean(resource.status || 'active') !== 'archived');
   }
-  function workforceTerm(kind, form = 'singular'){
-    const defaults = {
-      resource_group:{ singular:'Crew', plural:'Crews' },
-      organization_connection:{ singular:'Subcontractor', plural:'Subcontractors' }
-    };
-    const configured = workforceTerminology?.[kind] || {};
-    const fallback=clean(configured?.[form] || configured?.singular || defaults[kind]?.[form] || defaults[kind]?.singular || 'Team');
-    return window.PlatformTerminology?.get?.(`workforce.${kind}_${form}`, fallback) || fallback;
-  }
-  function workResourceLabel(form = 'singular'){
-    return `${workforceTerm('resource_group', form)} / ${workforceTerm('organization_connection', form)}`;
-  }
   function productionWorkResources(scopeTemplateId = '', historical = null){
     const normalizedScopeId = clean(scopeTemplateId);
     const Scheduling = window.PlatformScheduling;
@@ -2002,28 +1875,6 @@
       assignee_label: assignedLabel(event)
     };
   }
-  /* Routing lanes under a person filter: that person's lane plus any lane
-   * (e.g. their crew) that holds one of the filtered items. */
-  function routingLanesForFilter(resources = [], items = [], resourceIdFn = currentAssignmentId){
-    if (breakdownValue === 'all' || breakdownMode !== 'user') return resources;
-    const used = new Set(items.map((item) => norm(resourceIdFn(item))).filter(Boolean));
-    const kept = new Set(resources.filter((resource) => norm(resource.id) === norm(breakdownValue) || used.has(norm(resource.id))).map((resource) => norm(resource.id)));
-    return resources.filter((resource) => kept.has(norm(resource.id))
-      || clean(resource.resource_kind) === 'materials'
-      || (clean(resource.resource_kind) === 'vehicle_lane' && kept.has(norm(resource.vehicle_crew_id))));
-  }
-  function salesRoutingEvents(){
-    const byId = new Map();
-    [...allEvents, ...floatingEvents].forEach((event, index) => {
-      // Routing honours the header's person/lead-source/city filter too.
-      if (!isSalesEvent(event) || !eventIsScheduled(event) || !eventMatchesBreakdown(event)) return;
-      const key = clean(event.id || event.event_id) || `sales_routing_${index}`;
-      byId.set(key, decorateSalesEvent(event));
-    });
-    return Array.from(byId.values()).sort((left, right) => {
-      return (eventStart(left)?.getTime() ?? Number.MAX_SAFE_INTEGER) - (eventStart(right)?.getTime() ?? Number.MAX_SAFE_INTEGER);
-    });
-  }
   function decorateMaterialEvent(event = {}){
     const project = eventProject(event);
     const ordered = materialEventIsOrdered(event);
@@ -2045,25 +1896,6 @@
       ordered
     };
   }
-  function addressKey(value){
-    return clean(value).toLowerCase().replace(/\s+/g, ' ').replace(/[^\w\s#-]/g, '').trim();
-  }
-  function travelKey(origin, destination){
-    return `${addressKey(origin)}=>${addressKey(destination)}`;
-  }
-  function projectTravelTimes(project){
-    return (project && typeof project.travel_times === 'object' && project.travel_times) || {};
-  }
-  function dashboardTravelTimeCache(){
-    const cache = {};
-    projects.forEach((project) => {
-      Object.entries(projectTravelTimes(project)).forEach(([key, value]) => {
-        const minutes = Number(typeof value === 'object' && value ? value.minutes : value);
-        if (key && Number.isFinite(minutes) && minutes > 0) cache[key] = minutes;
-      });
-    });
-    return cache;
-  }
   /* Availability is one model (v1/assignees/availability.ts) read through FirstMateAvailability: working hours,
    * days off, holds and recurring time off for a person, group, type, role, department, branch or everyone. A
    * resource row is off for a day when nothing of that day is available to it. */
@@ -2083,12 +1915,6 @@
     if (!id || !date || !window.FirstMateAvailability || !orgId()) return null;
     return window.FirstMateAvailability.rowOn(orgId(), id, date, renderWhenAvailabilityLands) || null;
   }
-  function subjectUnavailableOn(subjectId, dateValue){
-    return subjectAvailabilityRow(subjectId, dateValue)?.status === 'off';
-  }
-  function schedulerResourcesForDay(resources, dateValue){
-    return (resources || []).map((resource) => ({ ...resource, unavailable: subjectUnavailableOn(resource.id, dateValue) }));
-  }
   async function toggleSubjectAvailability(subjectId, dateValue){
     const id = clean(subjectId);
     const date = clean(dateValue);
@@ -2103,36 +1929,6 @@
     } catch (error) {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_6ac7483c379968","Availability update failed") ?? "Availability update failed"), error?.message || 'Could not save the availability change.', false);
     }
-  }
-  function projectMatchesAddress(project, address){
-    return addressKey(project?.address || project?.project_address || '') === addressKey(address);
-  }
-  async function persistTravelTime({ key, origin, destination, minutes } = {}){
-    const id = orgId();
-    const mins = Math.max(1, Math.ceil(Number(minutes) || 0));
-    if (!id || !key || !mins) return;
-    const entry = {
-      key,
-      origin: clean(origin),
-      destination: clean(destination),
-      minutes: mins,
-      source: 'google_distance_matrix',
-      updated_at: new Date().toISOString(),
-    };
-    const candidates = projects.filter((project) => projectMatchesAddress(project, origin) || projectMatchesAddress(project, destination));
-    const targetProjects = candidates.length ? candidates : (selectedScheduleProject() ? [selectedScheduleProject()] : []);
-    await Promise.all(targetProjects.filter((project) => project?.id).map(async (project) => {
-      const next = { ...projectTravelTimes(project), [key]: entry };
-      project.travel_times = next;
-      try {
-        await window.PlatformAPI?.documents?.setField?.(id, 'projects', project.id, 'travel_times', next, {
-          kind: 'project_travel_times',
-          updated_by: 'dashboard_schedule',
-        });
-      } catch (error) {
-        console.warn('Could not persist travel time cache', error);
-      }
-    }));
   }
   function userById(id){
     const key = norm(id);
@@ -2232,21 +2028,12 @@
   function visibleTitle(){
     // Compact formats keep the title on one line so the toolbar height (and
     // the calendar under it) never jumps between views.
-    if (viewMode === 'appointment_schedule') return `${window.Portal?.terminology?.get?.('scheduling.routing_view', 'Routing') || 'Routing'} · ${anchorDate.toLocaleDateString([], anchorDate.getFullYear() === new Date().getFullYear() ? { weekday:'short', month:'short', day:'numeric' } : { weekday:'short', month:'short', day:'numeric', year:'numeric' })}`;
-    if (viewMode === 'gantt') return ganttRangeTitle() || window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline';
+    if (isLibraryView()) return libraryView?.handle?.title?.() || LIBRARY_VIEWS[viewMode].title();
     if (viewMode === 'day') return anchorDate.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', year:'numeric' });
     if (viewMode === 'month') return anchorDate.toLocaleDateString([], { month:'long', year:'numeric' });
     const start = viewMode === '4day' ? startOfDay(anchorDate) : weekStart(anchorDate);
     const end = addDays(start, viewMode === '4day' ? 3 : 6);
     return `${start.toLocaleDateString([], { month:'short', day:'numeric' })} - ${end.toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' })}`;
-  }
-  function ganttRangeTitle(range = ganttVisibleRange){
-    const start = validDate(range?.start);
-    const end = validDate(range?.end);
-    if (!start || !end) return '';
-    const sameYear = start.getFullYear() === end.getFullYear();
-    if (sameYear && start.getMonth() === end.getMonth()) return start.toLocaleDateString([], { month:'long', year:'numeric' });
-    return `${start.toLocaleDateString([], sameYear ? { month:'short' } : { month:'short', year:'numeric' })} – ${end.toLocaleDateString([], { month:'short', year:'numeric' })}`;
   }
   function productionStatDefs(){
     return [
@@ -2259,23 +2046,6 @@
     const projection = project.work_projection && typeof project.work_projection === 'object' ? project.work_projection : {};
     if (projection.lifecycle && typeof projection.lifecycle === 'object') return projection.lifecycle;
     return (project.lifecycle && typeof project.lifecycle === 'object') ? project.lifecycle : {};
-  }
-  function projectActiveInstances(project = {}){
-    const projection = project.work_projection && typeof project.work_projection === 'object' ? project.work_projection : {};
-    if (Array.isArray(projection.active_instances)) return projection.active_instances.filter((instance) => instance && typeof instance === 'object');
-    const instances = Array.isArray(projection.instances) ? projection.instances : [];
-    return instances.filter((instance) => instance && typeof instance === 'object' && (instance.status === 'active' || instance.status === 'pending'));
-  }
-  function projectStagePillLabel(project = {}){
-    const instances = projectActiveInstances(project);
-    const primary = instances.find((instance) => instance.sales === true) || instances[0] || null;
-    const label = String(primary?.stage_title || primary?.title || '').trim();
-    if (label) return label;
-    const status = norm(projectLifecycle(project).status);
-    if (status === 'lost') return 'Lost';
-    if (status === 'completed') return 'Completed';
-    if (status === 'canceled' || status === 'cancelled') return 'Cancelled';
-    return '';
   }
   function projectCompletedDate(project = {}){
     const direct = projectLifecycle(project).completed_at;
@@ -2353,9 +2123,6 @@
     if (breakdownMode === 'city') return 'All Cities';
     return 'All Users';
   }
-  function dimensionIcon(){
-    return FILTER_TYPES[breakdownMode]?.icon || 'fa-user';
-  }
   function statValueText(stat, stats){
     if (scheduleMode === 'production') return Number(stats[stat.id] || 0).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.());
     return window.PlatformAPI.dashboard.formatStatValue(stat.id, stats[stat.id]);
@@ -2429,82 +2196,22 @@
     `;
   }
   function rangeForView(){
-    if (viewMode === 'appointment_schedule') return [startOfDay(anchorDate), addDays(anchorDate, 1)];
     if (viewMode === 'month') return [monthStart(anchorDate), monthEnd(anchorDate)];
     if (viewMode === 'day') return [startOfDay(anchorDate), addDays(anchorDate, 1)];
     if (viewMode === '4day') return [startOfDay(anchorDate), addDays(startOfDay(anchorDate), 4)];
     const start = weekStart(anchorDate);
     return [start, addDays(start, 7)];
   }
-  function ganttControls(){
-    return window.PlatformScheduleView?.ganttControls?.(rootEl?.querySelector('#dashGanttView')) || null;
-  }
-  /* Timeline paging scrolls smoothly; once it settles, date= follows the
-   * middle of what is on screen so reloads and shared links land there. */
-  function syncGanttRouteDate(options = {}){
-    // Back/Forward just scrolled the Timeline to the entry's date: that
-    // scroll must not rewrite the entry it came from.
-    if (options.history !== 'push' && !syncGanttRouteDate._push && Date.now() < ganttRouteSyncHoldUntil) return;
-    clearTimeout(syncGanttRouteDate._timer);
-    syncGanttRouteDate._timer = setTimeout(() => {
-      if (viewMode !== 'gantt') return;
-      const range = ganttControls()?.visibleRange?.() || ganttVisibleRange;
-      const start = validDate(range?.start);
-      const end = validDate(range?.end);
-      if (!start || !end) return;
-      // The left edge of the visible range; a reload scrolls it back there.
-      // A manual scroll only records it in the link (the date other views
-      // open on stays the one picked with the header).
-      const leftEdge = startOfDay(start) || anchorDate;
-      // A header page keeps moving the anchor (and its "push") even when the
-      // smooth scroll's viewport callbacks re-arm the timer.
-      if (syncGanttRouteDate._moveAnchor === true) anchorDate = leftEdge;
-      syncGanttRouteDate._moveAnchor = false;
-      // Prev/Next/Today are their own history entries (like the other
-      // views); plain scrolling only updates the current one.
-      const push = syncGanttRouteDate._push === true;
-      syncGanttRouteDate._push = false;
-      syncScheduleRoute({ date:routeDate(leftEdge) }, { history:push ? 'push' : 'replace', source:'scheduling-date', ownedKeys:['date'] });
-    }, 450);
-    if (options.history === 'push') syncGanttRouteDate._push = true;
-    if (options.moveAnchor !== false) syncGanttRouteDate._moveAnchor = true;
-  }
-  let ganttRouteSyncHoldUntil = 0;
-  /* Rapid Prev/Next clicks add up: each page moves on from where the
-   * previous (still animating) page is heading, not from the current
-   * scroll position. */
-  let ganttPageTarget = null;
-  function pageGantt(delta){
-    const controls = ganttControls();
-    if (!controls) return;
-    const range = controls.visibleRange?.();
-    const start = validDate(range?.start);
-    const end = validDate(range?.end);
-    if (!start || !end || typeof controls.scrollToTime !== 'function') {
-      controls.page?.(delta);
-      return;
-    }
-    const span = (end.getTime() - start.getTime()) * 0.8;
-    const base = ganttPageTarget && Date.now() - ganttPageTarget.at < 900 ? ganttPageTarget.time : start.getTime();
-    const target = base + (delta < 0 ? -1 : 1) * span;
-    ganttPageTarget = { time:target, at:Date.now() };
-    // The page's date is known now; Back/Forward compare against it even
-    // before the smooth scroll settles.
-    anchorDate = startOfDay(new Date(target)) || anchorDate;
-    controls.scrollToTime(target, 0, 'smooth');
-  }
   function nav(delta){
-    if (viewMode === 'gantt') {
-      pageGantt(delta);
-      syncGanttRouteDate({ history:'push' });
+    if (isLibraryView()) {
+      const next = libraryView?.handle?.step(delta);
+      if (next) showLibraryDate(next, { direction:delta });
       return;
     }
     if (viewMode === 'month') anchorDate = new Date(anchorDate.getFullYear(), anchorDate.getMonth() + delta, 1);
     else anchorDate = addDays(anchorDate, viewMode === 'week' ? delta * 7 : (viewMode === '4day' ? delta * 4 : delta));
-    if (viewMode === 'appointment_schedule') resetScheduleScrollPersistence();
     // Paging keeps a rail selection (and its staged draft) like production
     // placement does; the banner keeps saying where the draft sits.
-    appointmentScheduleMenuEventId = '';
     // Each page is its own history entry: Back returns to the previous
     // range instead of leaving Scheduling.
     syncScheduleRoute({ date:routeDate() }, { history:'push', source:'scheduling-date', ownedKeys:['date'] });
@@ -2512,14 +2219,7 @@
   }
   function goToToday(){
     anchorDate = startOfDay(new Date()) || new Date();
-    if (viewMode === 'gantt' && ganttControls()) {
-      ganttPageTarget = null;
-      ganttControls().today();
-      syncScheduleRoute({ date:routeDate() }, { history:'push', source:'scheduling-today', ownedKeys:['date'] });
-      return;
-    }
-    resetScheduleScrollPersistence();
-    appointmentScheduleMenuEventId = '';
+    if (isLibraryView() && libraryView) { showLibraryDate(anchorDate, { direction:0 }); return; }
     // Today always brings today's week back into view, also in the month
     // already shown.
     scrollMonthToToday._key = '';
@@ -2615,25 +2315,6 @@
   function missingAddressLabel(){
     return `<span class="dash-missing-address-label"><i class="fas fa-location-dot"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d2a739fd3d6c7f"," Missing address") ?? " Missing address")}</span>`;
   }
-  function appointmentTile(item){
-    const project = item.project || eventProject(item.event);
-    const event = item.event || {};
-    const confirmation = window.PlatformScheduling?.visibleConfirmationState?.(event) || null;
-    const confirmClass = confirmation
-      ? `${confirmation.awaiting ? 'unconfirmed' : ''} ${confirmation.declined ? 'confirmation-declined' : ''}`
-      : '';
-    const confirmMarker = confirmation && (confirmation.awaiting || confirmation.declined)
-      ? `<i class="fas ${escapeHtml(confirmation.icon)} dash-appt-confirm-marker ${confirmation.declined ? 'bad' : ''}" title="${escapeHtml(confirmation.label)}"></i>`
-      : '';
-    return `
-      <button type="button" class="dash-appt-tile ${confirmClass}" data-event-id="${escapeHtml(event.id)}">
-        <div class="dash-appt-title">${confirmMarker}${escapeHtml(projectTitle(project, event))}</div>
-        <div class="dash-appt-sales">${escapeHtml(item.salesperson || assignedLabel(event))}</div>
-        <div class="dash-appt-address">${escapeHtml(projectAddress(project, event))}</div>
-        <div class="dash-stage-pill">${escapeHtml(projectStagePillLabel(project) || 'Stage')}</div>
-      </button>
-    `;
-  }
   function topStatsHtml(){
     if (!SHOW_CALENDAR_STATS) return '';
     const [start, end] = rangeForView();
@@ -2645,162 +2326,6 @@
         <div><small>${escapeHtml(stat.label || stat.id)}</small><strong>${statValueHtml(stat, stats)}</strong></div>
       </div>
     `).join('')}</div></div>`;
-  }
-  function miniStatsHtml(stats, start, end){
-    if (!SHOW_CALENDAR_STAT_SUMMARIES) return '';
-    return statDefs().map((stat) => `<div class="dash-mini-stat" data-stat-tip="${escapeHtml(stat.label || stat.id)}" data-stat-id="${escapeHtml(stat.id)}" data-stat-start="${start.toISOString()}" data-stat-end="${end.toISOString()}" tabindex="0"><i class="fas ${escapeHtml(stat.icon || 'fa-chart-simple')}"></i><span>${statValueHtml(stat, stats)}</span></div>`).join('');
-  }
-  function dayStatsHtml(day){
-    if (!SHOW_CALENDAR_STAT_SUMMARIES) return '';
-    const start = startOfDay(day);
-    const end = addDays(day, 1);
-    const stats = statsFor(start, end);
-    return `<div class="dash-day-stats">${statDefs().map((stat) => `<div class="dash-day-stat" data-stat-tip="${escapeHtml(stat.label || stat.id)}" data-stat-id="${escapeHtml(stat.id)}" data-stat-start="${start.toISOString()}" data-stat-end="${end.toISOString()}" tabindex="0"><span>${escapeHtml(stat.label || stat.id)}</span><b>${statValueHtml(stat, stats)}</b></div>`).join('')}</div>`;
-  }
-  function compactDayEventsHtml(day, limit = 3){
-    const dayEvents = events.filter((event) => sameDay(eventStart(event), day)).sort((a, b) => eventStart(a) - eventStart(b));
-    const visible = dayEvents.slice(0, limit);
-    const more = dayEvents.length - visible.length;
-    return `<div class="dash-day-events">${visible.map((event) => `<div class="dash-month-event" data-event-id="${escapeHtml(event.id)}">${escapeHtml(fmtTime(eventStart(event)))} ${escapeHtml(projectTitle(eventProject(event), event))}</div>`).join('')}${more > 0 ? `<div class="dash-month-more">+${more}</div>` : ''}</div>`;
-  }
-  function headerStatsHtml(day){
-    if (!SHOW_CALENDAR_STAT_SUMMARIES) return '';
-    const start = startOfDay(day);
-    const end = addDays(day, 1);
-    const stats = statsFor(start, end);
-    const defs = statDefs();
-    return `<div class="dash-head-stats">${defs.map((stat) => `<span class="dash-head-stat" data-stat-tip="${escapeHtml(stat.label || stat.id)}" data-stat-id="${escapeHtml(stat.id)}" data-stat-start="${start.toISOString()}" data-stat-end="${end.toISOString()}" tabindex="0"><i class="fas ${escapeHtml(stat.icon || 'fa-chart-simple')}"></i><span>${statValueHtml(stat, stats)}</span></span>`).join('')}</div>`;
-  }
-  function dayAppointmentCount(day){
-    return visibleEvents().filter((event) => sameDay(eventStart(event), day)).length;
-  }
-  function weekEventLayout(day, hours){
-    const firstHour = hours[0] || 8;
-    const lastHour = hours[hours.length - 1] || 18;
-    const visibleStart = firstHour * 60;
-    const visibleEnd = (lastHour + 1) * 60;
-    const items = events
-      .filter((event) => sameDay(eventStart(event), day))
-      .map((event) => {
-        const start = eventStart(event);
-        const end = eventEnd(event);
-        const startMinute = start.getHours() * 60 + start.getMinutes();
-        const fallbackEndMinute = startMinute + Math.max(15, Number(event.duration_minutes || 60));
-        const endMinute = Number.isFinite(end.getTime()) && end > start
-          ? end.getHours() * 60 + end.getMinutes()
-          : fallbackEndMinute;
-        return {
-          event,
-          startMinute,
-          endMinute: Math.max(startMinute + 15, endMinute)
-        };
-      })
-      .filter((item) => item.endMinute > visibleStart && item.startMinute < visibleEnd)
-      .sort((a, b) => a.startMinute - b.startMinute || b.endMinute - a.endMinute);
-    const layout = new Map();
-    const flushCluster = (cluster) => {
-      if (!cluster.length) return;
-      const columns = [];
-      cluster.forEach((item) => {
-        let column = columns.findIndex((endMinute) => endMinute <= item.startMinute);
-        if (column < 0) {
-          column = columns.length;
-          columns.push(0);
-        }
-        columns[column] = item.endMinute;
-        item.column = column;
-      });
-      const columnCount = Math.max(1, columns.length);
-      cluster.forEach((item) => layout.set(String(item.event.id || ''), { ...item, columnCount }));
-    };
-    let cluster = [];
-    let clusterEnd = 0;
-    items.forEach((item) => {
-      if (!cluster.length || item.startMinute < clusterEnd) {
-        cluster.push(item);
-        clusterEnd = Math.max(clusterEnd, item.endMinute);
-      } else {
-        flushCluster(cluster);
-        cluster = [item];
-        clusterEnd = item.endMinute;
-      }
-    });
-    flushCluster(cluster);
-    return layout;
-  }
-  function renderMonth(){
-    const first = monthStart(anchorDate);
-    const gridStart = addDays(first, -first.getDay());
-    const weeks = Array.from({ length: 6 }, (_, week) => Array.from({ length: 7 }, (_, day) => addDays(gridStart, week * 7 + day)));
-    let html = `<div class="dash-card"><div class="dash-month ${SHOW_CALENDAR_STAT_SUMMARIES ? '' : 'no-stats'}">${SHOW_CALENDAR_STAT_SUMMARIES ? '<div class="dash-week-stat-head"></div>' : ''}${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((day) => `<div class="dash-month-head">${day}</div>`).join('')}`;
-    weeks.forEach((weekDays) => {
-      if (SHOW_CALENDAR_STAT_SUMMARIES) {
-        const weekEnd = addDays(weekDays[0], 7);
-        const weekStats = statsFor(weekDays[0], weekEnd);
-        html += `<div class="dash-week-stat">${miniStatsHtml(weekStats, weekDays[0], weekEnd)}</div>`;
-      }
-      weekDays.forEach((day) => {
-        const active = day.getMonth() === anchorDate.getMonth();
-        const future = startOfDay(day) > startOfDay(new Date());
-        const count = dayAppointmentCount(day);
-        html += `<div class="dash-month-day ${active ? '' : 'muted'}" ${active ? `data-day="${day.toISOString()}"` : ''}>
-          <div class="dash-month-num">${day.getDate()}</div>
-          ${active && calendarDisplayMode === 'events' ? compactDayEventsHtml(day, 4) : ''}
-          ${active && calendarDisplayMode === 'summary' && !future ? dayStatsHtml(day) : ''}
-          ${active && calendarDisplayMode === 'summary' && future && count ? `<div class="dash-future-count">${scheduleMode === 'production' ? 'work' : 'appointments'} ${count}</div>` : ''}
-        </div>`;
-      });
-    });
-    return `${html}</div></div>`;
-  }
-  function renderWeek(){
-    const dayCount = viewMode === '4day' ? 4 : 7;
-    const start = viewMode === '4day' ? startOfDay(anchorDate) : weekStart(anchorDate);
-    const days = Array.from({ length: dayCount }, (_, i) => addDays(start, i));
-    const hours = Array.from({ length: 11 }, (_, i) => i + 8);
-    const layouts = new Map(days.map((day) => [day.toDateString(), weekEventLayout(day, hours)]));
-    let html = `<div class="dash-card"><div class="dash-week" style="grid-template-columns:58px repeat(${dayCount},minmax(82px,1fr))"><div class="dash-time-head"></div>`;
-    html += days.map((day) => `<div class="dash-week-head"><div class="dash-day-head"><div class="dash-day-head-title">${escapeHtml(day.toLocaleDateString([], { weekday:'short' }))} - ${escapeHtml(day.toLocaleDateString([], { month:'short', day:'numeric' }))}</div>${calendarDisplayMode === 'summary' ? headerStatsHtml(day) : compactDayEventsHtml(day, 2)}</div></div>`).join('');
-    hours.forEach((hour) => {
-      html += `<div class="dash-time-cell">${hour > 12 ? hour - 12 : hour}${hour >= 12 ? 'p' : 'a'}</div>`;
-      days.forEach((day) => {
-        const layout = layouts.get(day.toDateString()) || new Map();
-        const dayEvents = events.filter((event) => sameDay(eventStart(event), day) && eventStart(event).getHours() === hour);
-        html += `<div class="dash-day-cell">${dayEvents.map((event) => {
-          const startTime = eventStart(event);
-          const details = layout.get(String(event.id || '')) || {};
-          const top = Math.max(0, Math.min(70, startTime.getMinutes() * 1.2));
-          const startMinute = details.startMinute ?? (startTime.getHours() * 60 + startTime.getMinutes());
-          const endMinute = details.endMinute ?? (startMinute + Math.max(15, Number(event.duration_minutes || 60)));
-          const height = Math.max(28, ((endMinute - startMinute) / 60) * 72 - 4);
-          const columnCount = Math.max(1, Number(details.columnCount || 1));
-          const column = Math.max(0, Number(details.column || 0));
-          const left = (column / columnCount) * 100;
-          const width = 100 / columnCount;
-          const project = eventProject(event);
-          return `<div class="dash-event" style="top:${top}px;height:${height}px;left:calc(${left}% + 5px);width:calc(${width}% - 10px);right:auto" data-event-id="${escapeHtml(event.id)}">
-            <span class="dash-event-title">${escapeHtml(projectTitle(project, event))}</span>
-            <span class="dash-event-assigned">${escapeHtml(assignedLabel(event))}</span>
-            <span class="dash-event-address">${escapeHtml(projectAddress(project, event))}</span>
-          </div>`;
-        }).join('')}</div>`;
-      });
-    });
-    return `${html}</div></div>`;
-  }
-  function renderDay(){
-    const dayEvents = events.filter((event) => sameDay(eventStart(event), anchorDate));
-    if (!dayEvents.length) return `<div class="dash-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_42c2c08b6a9c94","No events scheduled for this day.") ?? "No events scheduled for this day.")}</div>`;
-    return `<div class="dash-day-list">${dayEvents.map((event) => `
-      <div class="dash-list-event" data-event-id="${escapeHtml(event.id)}">
-        <div class="dash-list-time">${escapeHtml(fmtTime(eventStart(event)))}<br>${escapeHtml(fmtTime(eventEnd(event)))}</div>
-        <div><div class="dash-list-title">${escapeHtml(projectTitle(eventProject(event), event))}</div><div class="dash-list-meta">${escapeHtml(event.project_address || eventProject(event).address || 'Project')} - ${escapeHtml(assignedLabel(event))}</div></div>
-        <div class="r-viewer-type-tag">${escapeHtml((event.mapped_roles || []).map((role) => role.label).join(', ') || 'Event')}</div>
-      </div>
-    `).join('')}</div>`;
-  }
-  function projectHasSalesAppointment(project){
-    return allEvents.some((event) => String(event.project_id) === String(project.id) && String(event.event_type_id || event.type_id || '').includes('sales_appointment'));
   }
   function unscheduledProductionProjects(){
     const projectIdsWithWork = new Set(allEvents.filter((event) => isProductionEvent(event) || isMaterialEvent(event)).map((event) => String(event.project_id || '')).filter(Boolean));
@@ -3078,7 +2603,6 @@
   function bindRailDrag(button){
     button.addEventListener('pointerdown', (down) => {
       if (down.button !== 0 || down.pointerType === 'touch' || railDrag || !canEditSchedule() || isMobileScheduleLayout()) return;
-      if (!['day','4day','week','month'].includes(viewMode)) return;
       down.preventDefault();
       const drag = { pointerId:down.pointerId, x:down.clientX, y:down.clientY, started:false, ghost:null };
       railDrag = drag;
@@ -3103,6 +2627,7 @@
           begin();
         }
         drag.ghost.style.transform = `translate(${Math.round(drag.x)}px, ${Math.round(drag.y - 14)}px) translate(-50%, -100%)`;
+        if (isLibraryView()) libraryView?.handle?.target(drag, placementWaitingItem());
       };
       const key = (event) => { if (event.key === 'Escape') finish(null); };
       const finish = (event) => {
@@ -3115,8 +2640,15 @@
         drag.ghost?.remove();
         document.documentElement.classList.remove('dash-rail-dragging');
         if (!drag.started) return;
+        if (event?.type !== 'pointerup') libraryView?.handle?.clearTarget();
         railDragClickGuardUntil = Date.now() + 400;
         if (event?.type !== 'pointerup' || !placementWaitingItem()) return;
+        if (isLibraryView()) {
+          const drop = libraryView?.handle?.target({ x:event.clientX, y:event.clientY }, placementWaitingItem(), false);
+          libraryView?.handle?.clearTarget();
+          if (drop) void scheduleSource.actions.place(drop);
+          return;
+        }
         const mount = rootEl?.querySelector('#dashEventCalendarView');
         const target = document.elementFromPoint(event.clientX, event.clientY);
         if (!mount || !target || !mount.contains(target)) return;
@@ -3311,20 +2843,8 @@
       materialScheduleEventId
     });
   }
-  function placementStateKey(state = {}){
-    return JSON.stringify(state, (_key, value) => value instanceof Date ? value.toISOString() : value);
-  }
-  function recordPlacementHistory(){
-    if (placementHistoryApplying || viewMode !== 'appointment_schedule') return;
-    const snapshot = placementStateSnapshot();
-    if (placementStateKey(placementUndoStack[placementUndoStack.length - 1]) === placementStateKey(snapshot)) return;
-    placementUndoStack.push(snapshot);
-    if (placementUndoStack.length > 50) placementUndoStack.shift();
-    placementRedoStack.length = 0;
-  }
   function applyPlacementHistory(state){
     if (!state) return;
-    placementHistoryApplying = true;
     appointmentScheduleDraft = clonePlacementValue(state.appointmentScheduleDraft);
     appointmentScheduleProjectId = state.appointmentScheduleProjectId || '';
     appointmentScheduleEventId = state.appointmentScheduleEventId || '';
@@ -3337,19 +2857,82 @@
     materialScheduleProjectId = state.materialScheduleProjectId || '';
     materialScheduleEventId = state.materialScheduleEventId || '';
     render();
-    placementHistoryApplying = false;
   }
-  function undoPlacement(){
-    const previous = placementUndoStack.pop();
-    if (!previous) return;
-    placementRedoStack.push(placementStateSnapshot());
-    applyPlacementHistory(previous);
-  }
-  function redoPlacement(){
-    const next = placementRedoStack.pop();
-    if (!next) return;
-    placementUndoStack.push(placementStateSnapshot());
-    applyPlacementHistory(next);
+  /* Picks a waiting item to be placed (its id as waitingItems names it) and shows the placing state. An unsaved draft is
+   * only dropped after confirmation. -> true when picked, false when `toggle` put it back down, null when refused. */
+  async function selectWaiting(waitingId = '', { toggle = false } = {}){
+    const at = String(waitingId).indexOf(':');
+    const type = waitingId.slice(0, at), id = waitingId.slice(at + 1);
+    const event = ['event', 'child'].includes(type) ? allEvents.find((item) => String(item.id || '') === id) : null;
+    const bundle = type === 'bundle' ? scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).find((item) => item.key === id) : null;
+    if (type === 'project' ? !projects.some((project) => String(project.id) === id) : !event && !bundle?.primary) return null;
+    // A lone delivery is placed as a delivery, not as a work bundle.
+    const delivery = type === 'child' && isMaterialEvent(event) ? event : bundle && isMaterialEvent(bundle.primary) && !bundle.dependents.length ? bundle.primary : null;
+    const kind = selectedPlacementKind();
+    const picked = type === 'event' ? kind === 'sales' && String(appointmentScheduleEventId || '') === id
+      : type === 'project' ? kind === 'production' && productionScheduleProjectId === id && !productionScheduleEventId
+        : type === 'child' ? bundleChildIsSelected(event)
+          : delivery ? materialScheduleEventId === String(delivery.id) : productionScheduleBundleKey === id;
+    if (picked && !toggle) return true;
+    if (!canEditSchedule()) {
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_4bf3626be3cad1","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST);
+      return null;
+    }
+    // A placement being saved can't be switched away from mid-save.
+    if (placementSaveBusy() || !(await confirmDiscardPendingPlacement()) || placementSaveBusy()) return null;
+    closeAssignmentMenu();
+    if (!eventEditorEventId) closeEventDraftPopover();
+    clearPlacementSelection();
+    eventDraftPopoverId = '';
+    eventEditorEventId = '';
+    eventDraftProjectQuery = '';
+    eventCustomerDetailsOpen = false;
+    eventEquipmentDetailsOpen = false;
+    if (picked) { render(); return false; }
+    if (delivery) {
+      materialScheduleProjectId = String(delivery.project_id || '');
+      materialScheduleEventId = String(delivery.id || '');
+      focusedScheduleEventId = materialScheduleEventId;
+    } else if (type === 'event') {
+      appointmentScheduleProjectId = String(event.project_id || eventProject(event).id || '');
+      appointmentScheduleEventId = id;
+      appointmentScheduleDraft = { description:event.description || event.notes || '' };
+      // Already dated: its day is brought on screen, with its editor beside it to pick a salesperson (a phone's
+      // full-screen editor would cover the day).
+      const start = eventIsScheduled(event) ? eventStart(event) : null;
+      if (start) anchorDate = startOfDay(start) || anchorDate;
+      if (start && !isLibraryView() && !isMobileScheduleLayout()) setTimeout(() => { const anchor = editorAnchorFor(id); if (anchor) renderEventDraftPopover(anchor); }, 0);
+    } else if (type === 'project') {
+      productionScheduleProjectId = id;
+      const project = selectedProductionProject() || {};
+      productionScheduleDraft = {
+        id:'__production_event_draft', event_id:'', event_type_default_id:'project_work', type_id:'project_work',
+        title:projectWorkTitle(project), project_id:project.id || id, project_title:projectTitle(project),
+        project_address:projectAddress(project, {}), description:''
+      };
+    } else if (type === 'bundle') {
+      const primary = bundle.primary;
+      productionScheduleBundleKey = id;
+      productionScheduleProjectId = String(primary.project_id || bundle.project?.id || '');
+      productionScheduleEventId = String(primary.id || '');
+      productionScheduleDraft = {
+        ...primary, event_id:primary.id, title:primary.title || projectTitle(bundle.project, primary),
+        project_title:projectTitle(bundle.project, primary), project_address:projectAddress(bundle.project, primary),
+        start:null, end:null, all_day:true, schedule_granularity:'date'
+      };
+    } else {
+      productionScheduleProjectId = String(event.project_id || '');
+      productionScheduleEventId = id;
+      productionScheduleDraft = {
+        id:event.id, event_id:event.id, event_type_default_id:eventTypeId(event) || 'project_work', type_id:eventTypeId(event) || 'project_work',
+        title:event.title || (globalThis.PlatformLanguage?.text("scheduling","m_2ac9ecd66d638b","New Event") ?? "New Event"),
+        start:null, end:null, all_day:event.all_day !== false,
+        schedule_granularity:event.schedule_granularity || (event.all_day === false ? 'time' : 'date'),
+        resource_refs:window.PlatformScheduling?.eventResources?.(event) || []
+      };
+    }
+    render();
+    return true;
   }
   function clearPlacementSelection(){
     // The placement's own draft editor (no stored/floating id behind it) has
@@ -3361,7 +2944,6 @@
     appointmentScheduleDraft = null;
     appointmentScheduleProjectId = '';
     appointmentScheduleEventId = '';
-    appointmentScheduleMenuEventId = '';
     productionScheduleDraft = null;
     productionScheduleBundleKey = '';
     productionScheduleBundleDrafts = [];
@@ -3387,7 +2969,6 @@
     productionScheduleBundleDrafts.forEach((draft) => { if (draft?.start) { add(draft.id); add(draft.event_id); } });
     if (materialScheduleDraft?.start) { add(materialScheduleDraft.id); add(materialScheduleDraft.event_id); }
     if (appointmentScheduleDraft?.start) add(appointmentScheduleEventId);
-    if (vehiclePlacementDraft?.start) add(vehiclePlacementDraft.id || '__vehicle_draft');
     return ids;
   }
   /* A waiting item moved straight on the calendar (e.g. an unassigned
@@ -3481,12 +3062,6 @@
    * null. An already-placed event that is merely open in the editor is not a
    * placement. */
   function placementWaitingItem(){
-    // Vehicle lanes only exist in Routing; elsewhere a vehicle pick waits.
-    if (vehiclePlacementUnitId && viewMode !== 'appointment_schedule') return null;
-    if (vehiclePlacementUnitId) {
-      const unit = equipmentUnits.find((item) => clean(item.id) === vehiclePlacementUnitId);
-      return unit ? { kind:'vehicle', label:clean(unit.name || unit.id), start:vehiclePlacementDraft?.start || null } : null;
-    }
     const kind = selectedPlacementKind();
     if (kind === 'materials') {
       const event = selectedMaterialEvent();
@@ -3534,7 +3109,7 @@
     const projectId = clean(draft.floating_event === true ? '' : draft.project_id);
     return roster.previewSlotHtml(draft, { range:{ start:draft.start, end:draft.end }, projectId });
   }
-  function placementBannerHtml(surface = 'calendar'){
+  function placementBannerHtml(){
     if (scheduleInitialLoading()) return '';
     const item = placementWaitingItem();
     if (!item) return '';
@@ -3544,29 +3119,18 @@
     // Phones: touch wording, and no keyboard hint on Cancel.
     const touch = isMobileScheduleLayout();
     const confirmVerb = touch ? 'tap' : 'click';
-    if (item.kind === 'vehicle') {
-      text = start ? `${name} is booked as a draft. Drag it to adjust, then ${confirmVerb} ✓ to save.` : `${touch ? 'Touch and hold' : 'Click'} a crew's vehicle lane to book ${name}.`;
-    } else if (start && surface === 'gantt') {
-      text = `${name} is placed as a draft on ${escapeHtml(start.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}${ganttPlacementAssigneeNote()}. ${touch ? 'Tap' : 'Click'} another day${ganttGroupBy === 'resource' ? ' or row' : ''} to move it, then Save.`;
+    if (isLibraryView()) {
+      text = `${touch ? 'Tap' : 'Click'} where ${name} goes, or drag it there.`;
     } else if (start) {
       text = `${name} is placed as a draft on ${escapeHtml(start.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}. Drag it to adjust, then ${confirmVerb} ✓ on it to save.`;
-    } else if (surface === 'gantt') {
-      // GP-639: one click (tap) on a day places it; in Group by Resource the row picks who does it.
-      text = item.kind === 'sales' && item.scheduled
-        ? `${name} has no salesperson. ${touch ? 'Tap' : 'Click'} a day in a person's row (Group by Resource) to assign it.`
-        : `${touch ? 'Tap' : 'Click'} a day on the timeline to place ${name}${ganttGroupBy === 'resource' ? ' (a crew or person’s row assigns it to them)' : ''}.`;
     } else if (item.kind === 'sales' && item.scheduled && placementHasUnsavedEdits(item)) {
       const who = draftAssigneeNames(appointmentScheduleDraft);
       text = `${name} has unsaved changes${who ? ` (assigned to ${escapeHtml(who)})` : ''}. ${touch ? 'Tap' : 'Click'} ✓ on it to save, or drag it to a new time.`;
     } else if (item.kind === 'sales' && item.scheduled) {
-      text = surface === 'routing'
-        ? `${name} has no salesperson. Drag it into a salesperson's row to assign it (or to a new time), then ${confirmVerb} ✓ to save.`
-        : `${name} has no salesperson. ${touch ? 'Tap' : 'Click'} it on the calendar to assign someone, or drag it to a new time.`;
+      text = `${name} has no salesperson. ${touch ? 'Tap' : 'Click'} it on the calendar to assign someone, or drag it to a new time.`;
     } else if (isMobileScheduleLayout()) {
       // Phones place with a touch-and-hold (a tap scrolls or opens items).
-      text = surface === 'routing' ? `Touch and hold a cell in a row to place ${name}.` : `Touch and hold a day to place ${name}.`;
-    } else if (surface === 'routing') {
-      text = `Click a cell in a row to place ${name}.`;
+      text = `Touch and hold a day to place ${name}.`;
     } else if (item.click) {
       text = `Click a day to place ${name}. Other items can't be moved until you finish or cancel.`;
     } else {
@@ -3578,10 +3142,7 @@
       return `<div class="dash-placement-banner" data-placement-banner data-saving="1" role="status" aria-busy="true"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…")}</span><button type="button" class="dash-placement-cancel" data-placement-cancel disabled title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving_no_cancel_short","Saving — can’t cancel now") ?? "Saving — can’t cancel now")}">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button></div>`;
     }
     const past = !!start && placementDateIsPast(start);
-    const saveButton = surface === 'gantt' && start && item.kind !== 'vehicle'
-      ? `<button type="button" class="dash-placement-save" data-placement-save title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_9e7e19c9e64a14","Save this placement") ?? "Save this placement")}"><i class="fas fa-check" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5bab3e72de1ebf","Save") ?? "Save")}</button>`
-      : '';
-    return `<div class="dash-placement-banner ${past ? 'past' : ''}" data-placement-banner role="status"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span>${text}</span>${start ? placementRosterSlotHtml(item) : ''}${past ? `<span class="dash-placement-banner-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_74a7e43c28372e"," Date is in the past") ?? " Date is in the past")}</span>` : ''}${saveButton}<button type="button" class="dash-placement-cancel" data-placement-cancel title="${touch ? 'Stop placing' : 'Stop placing (Esc)'}">Cancel${touch ? '' : ` <span aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f69f05e2099da1","· Esc") ?? "· Esc")}</span>`}</button></div>`;
+    return `<div class="dash-placement-banner ${past ? 'past' : ''}" data-placement-banner role="status"><i class="fas fa-location-crosshairs" aria-hidden="true"></i><span>${text}</span>${start ? placementRosterSlotHtml(item) : ''}${past ? `<span class="dash-placement-banner-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_74a7e43c28372e"," Date is in the past") ?? " Date is in the past")}</span>` : ''}<button type="button" class="dash-placement-cancel" data-placement-cancel title="${touch ? 'Stop placing' : 'Stop placing (Esc)'}">Cancel${touch ? '' : ` <span aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f69f05e2099da1","· Esc") ?? "· Esc")}</span>`}</button></div>`;
   }
   function bindPlacementBanner(scope = rootEl){
     scope?.querySelectorAll?.('[data-placement-cancel]').forEach((btn) => btn.addEventListener('click', (event) => {
@@ -3589,21 +3150,13 @@
       event.stopPropagation();
       cancelPlacement();
     }));
-    scope?.querySelectorAll?.('[data-placement-save]').forEach((btn) => btn.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      confirmGanttPlacement();
-    }));
     // The floating banner must not cover the calendar's last row: the
-    // calendar scrollers get that much room at the bottom (CSS var). On a
-    // phone's routing view it floats above the "Projects to place" dock.
+    // calendar scrollers get that much room at the bottom (CSS var).
     const banner = (scope?.matches?.('[data-placement-banner]') ? scope : scope?.querySelector?.('.dash-schedule-card>[data-placement-banner]')) || null;
     const card = banner?.closest?.('.dash-schedule-card');
     if (card && banner) requestAnimationFrame(() => {
       if (!banner.isConnected) return;
       card.style.setProperty('--dash-banner-space', `${Math.ceil(banner.offsetHeight + 24)}px`);
-      const dock = card.querySelector(':scope>.dash-routing-placement-dock');
-      card.style.setProperty('--dash-banner-bottom', `${dock ? Math.ceil(dock.offsetHeight) : 0}px`);
     });
     // GP-493: it slides in when placing starts, not on every re-render.
     const shown = rootEl?.querySelector?.('.dash-schedule-card>[data-placement-banner]') || null;
@@ -3627,7 +3180,7 @@
   // GP-493: a waiting item eases into its selected look once, when it
   // becomes selected (renders while it stays selected don't replay it).
   function markRailSelectionEnter(){
-    const selected = [...(rootEl?.querySelectorAll?.(':is(.dash-appt-tile,.dash-bundle-item,.dash-routing-placement-tile,.dash-schedule-pile).selected') || [])];
+    const selected = [...(rootEl?.querySelectorAll?.(':is(.dash-appt-tile,.dash-bundle-item,.dash-schedule-pile).selected') || [])];
     const first = selected[0];
     const key = first ? (first.dataset.scheduleEventId || first.dataset.productionBundleChild || first.dataset.productionBundle || first.dataset.productionBundlePrimary || first.dataset.productionProjectId || '') : '';
     railSelectedEnterAt = markEnter(selected, 'select-enter', key, railSelectedEnterAt);
@@ -3635,7 +3188,7 @@
   // Updates the banner in place after a draft changes without a full render.
   function refreshPlacementBanner(){
     const current = rootEl?.querySelector('[data-placement-banner]');
-    const html = placementBannerHtml(viewMode === 'appointment_schedule' ? 'routing' : viewMode === 'gantt' ? 'gantt' : 'calendar');
+    const html = placementBannerHtml();
     if (!current || !html) return;
     const holder = document.createElement('div');
     holder.innerHTML = html;
@@ -3647,7 +3200,6 @@
   // The rail control of the item being placed, so focus can go back to it
   // when placing ends (instead of dropping to <body>).
   function placementRailFocusSelector(){
-    if (vehiclePlacementUnitId) return railAttrSelector('data-vehicle-bank-unit', vehiclePlacementUnitId);
     if (productionScheduleBundleKey) return railAttrSelector('data-production-bundle-primary', productionScheduleBundleKey);
     const kind = selectedPlacementKind();
     if (kind === 'materials' && materialScheduleEventId) return `${railAttrSelector('data-production-bundle-child', materialScheduleEventId)},${railAttrSelector('data-production-event-id', materialScheduleEventId)}`;
@@ -3659,8 +3211,6 @@
   function cancelPlacement(){
     const focusSelector = placementRailFocusSelector();
     clearPlacementSelection();
-    vehiclePlacementUnitId = '';
-    vehiclePlacementDraft = null;
     if (!eventEditorEventId && !eventDraftPopoverId) closeEventDraftPopover();
     render();
     if (focusSelector) focusRailControl(`.dash-right ${focusSelector.split(',').join(',.dash-right ')}`);
@@ -3812,40 +3362,6 @@
     });
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
-  function doubleBookedEventIds(items = [], resourceIdFn = currentAssignmentId){
-    const ids = new Set();
-    const byResource = new Map();
-    items.forEach((item) => {
-      if (item?.__draft === true || ['cancelled','canceled'].includes(clean(item?.status).toLowerCase())) return;
-      const resourceId = clean(resourceIdFn(item));
-      const start = eventStart(item);
-      const end = eventEnd(item);
-      if (!resourceId || !start || !end) return;
-      if (!byResource.has(resourceId)) byResource.set(resourceId, []);
-      byResource.get(resourceId).push({ id:String(item.id || ''), start:start.getTime(), end:end.getTime(), item });
-    });
-    // An item never overlaps its own parents or the items under it.
-    const familyOf = (entry) => entry.family || (entry.family = window.PlatformScheduling?.eventFamilyIds?.(items, entry.item) || new Set([entry.id]));
-    byResource.forEach((list) => {
-      list.sort((a, b) => a.start - b.start);
-      for (let i = 0; i < list.length; i += 1) {
-        for (let j = i + 1; j < list.length && list[j].start < list[i].end; j += 1) {
-          if (list[j].id === list[i].id || familyOf(list[i]).has(list[j].id)) continue;
-          ids.add(list[i].id);
-          ids.add(list[j].id);
-        }
-      }
-    });
-    return ids;
-  }
-  function markDoubleBookedChips(mount, ids = new Set(), message = 'Double-booked: this person has another appointment at the same time'){
-    if (!mount) return;
-    mount.querySelectorAll('[data-prs-event-id]').forEach((chip) => {
-      const booked = ids.has(String(chip.dataset.prsEventId || ''));
-      chip.classList.toggle('dash-double-booked', booked);
-      if (booked) chip.setAttribute('title', message);
-    });
-  }
   /* " X is double-booked with Y." when a moved/placed item now overlaps
    * another item of the same salesperson or crew; '' otherwise. */
   function scheduleOverlapNote(event = {}){
@@ -3918,58 +3434,10 @@
     if (!blocked.length) return '';
     return ` ${scheduleItemNames(blocked)} ${blocked.length === 1 ? 'is' : 'are'} locked or completed and did not move with ${blocked.length === 1 ? 'its' : 'their'} parent.`;
   }
-  function equipmentTypeKind(unit = {}){
-    const type = equipmentTypes.find((entry) => clean(entry?.id) === clean(unit.type_id));
-    return clean(type?.kind || unit.type_kind).toLowerCase();
-  }
-  // The vehicle bank offers vehicle-type units only; units that are down or
-  // retired are left out and reserved/in-use units are marked.
-  // The Routing day the vehicle bank describes (flags are for that day, not
-  // for "right now").
-  function vehicleBankDayRange(){
-    const start = startOfDay(anchorDate) || startOfDay(new Date());
-    return { id:'__vehicle_bank_day', start, end:addDays(start, 1), all_day:true };
-  }
-  function vehicleBankUnits(){
-    const day = vehicleBankDayRange();
-    // Retired units never; a unit that is down is left out only when its
-    // maintenance window covers the Routing day.
-    const usable = equipmentUnits.filter((unit) => {
-      const status = clean(unit.status).toLowerCase();
-      if (status === 'retired') return false;
-      if (status !== 'down') return true;
-      return !equipmentDownDetail(unit, day);
-    });
-    const kindsKnown = usable.some((unit) => equipmentTypeKind(unit));
-    // The type list can be missing (slow load) or kind-less; fetch the kinds
-    // once so trailers, tools and dumpsters stay out of the vehicle bank.
-    if (!kindsKnown && usable.length && !vehicleBankUnits.requested && window.EquipmentAPI?.types) {
-      vehicleBankUnits.requested = true;
-      Promise.resolve(window.EquipmentAPI.types(orgId())).then((result) => {
-        const types = Array.isArray(result?.types) ? result.types : [];
-        if (!types.some((type) => clean(type?.kind))) return;
-        const byId = new Map(types.map((type) => [clean(type.id), type]));
-        equipmentTypes = equipmentTypes.length
-          ? equipmentTypes.map((type) => ({ ...(byId.get(clean(type.id)) || {}), ...type, kind:clean(type.kind || byId.get(clean(type.id))?.kind) }))
-          : types;
-        if (rootEl?.querySelector('.dash-vehicle-bank')) render();
-      }).catch(() => { vehicleBankUnits.requested = false; });
-    }
-    return usable
-      .filter((unit) => !kindsKnown || equipmentTypeKind(unit) === 'vehicle')
-      .sort((a, b) => clean(a.name || a.id).localeCompare(clean(b.name || b.id)));
-  }
-  // Vehicles are booked into crews' vehicle lanes, which only Routing's
-  // Production pane shows. Booking one needs schedule edit, and view-only
-  // sessions can't read the equipment types that tell vehicles apart from
-  // trailers and tools, so they get no bank.
-  function vehicleBankShown(){
-    return scheduleTypeActive('production') && productionVehiclesVisible && equipmentSchedulingOn() && viewMode === 'appointment_schedule' && showProductionSchedule && canEditSchedule();
-  }
   /* GP-354: nothing waits in any group the rail shows, so it folds to a
    * small button. Loading and a placement in progress keep it open. */
   function schedulingRailEmpty(){
-    if (scheduleInitialLoading() || placementWaitingItem() || vehicleBankShown()) return false;
+    if (scheduleInitialLoading() || placementWaitingItem()) return false;
     if (scheduleTypeActive('sales') && scheduleAppointmentItems().length) return false;
     if (scheduleTypeActive('production') && (unscheduledEvents((event) => isProductionEvent(event) || isProjectSection(event) || isMaterialEvent(event)).length || unscheduledProductionProjects().length)) return false;
     return true;
@@ -4001,7 +3469,7 @@
     appliedSchedule = { ...appliedSchedule, html };
     if (added.length) bind(added);
   }
-  /* GP-733: the column and the calendar (Calendar, Routing and Timeline) move together, both ways: the grid's right
+  /* GP-733: the column and the calendar (Calendar, Team and Timeline) move together, both ways: the grid's right
    * column goes between 0 and the column's width while the column itself keeps its width, clipped by .dash-body. */
   const RAIL_MOTION = { duration:240, easing:'cubic-bezier(.4,0,.2,1)' };
   function toggleSchedulingRail(){
@@ -4013,17 +3481,12 @@
       persistSchedulePreference({ rail_open:railChoice });
       patchSchedulingRail();
     };
-    const settle = () => {
-      if (viewMode === 'appointment_schedule') fitRoutingScheduleHeights();
-      // The Timeline remembers the middle of what it shows, which moved with its width.
-      if (viewMode === 'gantt') rootEl?.querySelector('.psv-gantt-scroll')?.dispatchEvent(new Event('scroll'));
-    };
     if (opening) commit();
     const body = rootEl?.querySelector(':scope > .dash-shell > .dash-body');
     const rail = body?.querySelector(':scope > .dash-right');
     const width = rail?.offsetWidth || 0;
     const motion = width > 0 && typeof body.animate === 'function' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
-    if (!motion) { if (!opening) commit(); settle(); return; }
+    if (!motion) { if (!opening) commit(); return; }
     railMoving = true;
     rail.style.width = `${width}px`;
     body.classList.add('rail-moving');
@@ -4040,7 +3503,6 @@
       body.classList.remove('rail-moving');
       if (!opening) commit();
       animation.cancel();
-      settle();
     };
     animation.onfinish = finish;
     window.setTimeout(finish, RAIL_MOTION.duration + 120);
@@ -4052,112 +3514,15 @@
     const chunks = [];
     if (scheduleTypeActive('sales')) chunks.push(renderScheduleGroups());
     if (scheduleTypeActive('production')) chunks.push(renderProductionScheduleGroups());
-    if (vehicleBankShown()) chunks.push(renderVehicleBank());
     if (!chunks.length) chunks.push(`<div class="dash-empty" style="padding:16px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_f0efcaaf4e06b5","Turn on Sales or Production to see work waiting to be scheduled.") ?? "Turn on Sales or Production to see work waiting to be scheduled.")}</div>`);
     // View-only sessions see what is waiting, but nothing here is actionable.
     const viewOnly = !canEditSchedule();
     const viewOnlyNote = viewOnly ? `<div class="dash-rail-viewonly" role="note"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_a9b0d9bd44a601","View only — you can see waiting work but not schedule it.") ?? "View only — you can see waiting work but not schedule it.")}</span></div>` : '';
     return `<div class="dash-groups ${viewOnly ? 'view-only' : ''}">${title}${viewOnlyNote}${String(chunks.join(''))}</div>`;
   }
-  // Scrolls Routing's Production pane so the first crew vehicle lane shows.
-  function revealVehicleLanes(){
-    const mount = rootEl?.querySelector('#dashScheduleViewProduction');
-    const lane = mount?.querySelector('[data-prs-resource^="__vehicle__:"]');
-    if (!lane) return;
-    mount.closest('.dash-schedule-pane')?.scrollIntoView?.({ block:'nearest' });
-    const scroller = lane.closest('.prs-resource-scroll,.psv-scroll,.prs-surface');
-    if (!scroller) return;
-    const laneRect = lane.getBoundingClientRect();
-    const scrollerRect = scroller.getBoundingClientRect();
-    const header = scroller.querySelector('.prs-resource-head,.prs-resource-header,thead')?.getBoundingClientRect?.().height || 40;
-    if (laneRect.top < scrollerRect.top + header || laneRect.bottom > scrollerRect.bottom) {
-      scroller.scrollTop += laneRect.top - scrollerRect.top - header - 8;
-    }
-    // The bank button's tooltip would stay where the button was.
-    window.PlatformUI?.hideTooltip?.();
-  }
-  function renderVehicleBank(){
-    const units = vehicleBankUnits();
-    const day = vehicleBankDayRange();
-    const dayLabel = day.start.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' });
-    const unitButton = (unit) => {
-      const active = clean(unit.id) === vehiclePlacementUnitId;
-      // Flags describe the Routing day shown: booked (job, reservation or
-      // another booking) or partly out of service that day.
-      const down = equipmentDownDetail(unit, day);
-      const booked = !down && equipmentUnitConflict(day, unit.id);
-      const flag = down ? 'Down' : booked ? 'Booked' : '';
-      const flagTitle = down ? down.reason : booked ? `${clean(unit.name) || 'This vehicle'} already has a booking on ${dayLabel} — check its schedule before booking.` : '';
-      return `<button type="button" class="dash-vehicle-bank-item ${active ? 'active' : ''} ${flag ? 'reserved' : ''}" data-vehicle-bank-unit="${escapeHtml(unit.id)}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(flagTitle || `${clean(unit.name) || 'Vehicle'} — free on ${dayLabel}. Pick it, then click a crew's vehicle lane.`)}"><i class="fas ${escapeHtml(equipmentIconClass(unit))}" aria-hidden="true"></i><span>${escapeHtml(unit.name || unit.id)}${unit.type_name ? `<small>${escapeHtml(unit.type_name)}</small>` : ''}</span>${flag ? `<span class="dash-vehicle-bank-flag">${escapeHtml(flag)}</span>` : ''}</button>`;
-    };
-    return `<div class="dash-vehicle-bank"><div class="dash-vehicle-bank-title">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_fc1b55cfc4dfbc","Vehicles") ?? "Vehicles")}</div><div class="dash-vehicle-bank-items">${String(units.map(unitButton).join('') || `<span class="dash-event-equipment-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_788928fd084fda","No available vehicles.") ?? "No available vehicles.")}</span>`)}</div></div>`;
-  }
-  function scheduleScrollNodes(){
-    return Array.from(rootEl?.querySelectorAll([
-      '#dashScheduleView .psv-scroll',
-      '#dashScheduleView .prs-resource-scroll',
-      '#dashScheduleViewSales .psv-scroll',
-      '#dashScheduleViewSales .prs-resource-scroll',
-      '#dashScheduleViewProduction .psv-scroll',
-      '#dashScheduleViewProduction .prs-resource-scroll',
-      '#dashScheduleViewMaterials .psv-scroll',
-      '#dashScheduleViewMaterials .prs-resource-scroll'
-    ].join(',')) || []);
-  }
-  function scheduleScrollKey(scroll){
-    const host = scroll?.closest?.('.dash-schedule-view');
-    const hostId = host?.id || 'dashScheduleView';
-    const kind = scroll?.classList?.contains('prs-resource-scroll') ? 'resource' : 'slot';
-    return `${hostId}:${kind}`;
-  }
-  function captureScheduleScroll(){
-    scheduleScrollNodes().forEach((scroll) => {
-      const key = scheduleScrollKey(scroll);
-      scheduleScrollPositions[key] = {
-        left: scroll.scrollLeft || 0,
-        top: scroll.scrollTop || 0
-      };
-      appointmentScheduleScrollLeft = scroll.scrollLeft || 0;
-      appointmentScheduleScrollTop = scroll.scrollTop || 0;
-    });
-  }
-  function restoreScheduleScroll(){
-    scheduleScrollNodes().forEach((scroll) => {
-      const saved = scheduleScrollPositions[scheduleScrollKey(scroll)] || null;
-      if (saved) {
-        scroll.scrollLeft = saved.left || 0;
-        scroll.scrollTop = saved.top || 0;
-        return;
-      }
-      if (scroll.classList?.contains('prs-resource-scroll')) return;
-      if (Number.isFinite(appointmentScheduleScrollLeft)) scroll.scrollLeft = appointmentScheduleScrollLeft || 0;
-      if (Number.isFinite(appointmentScheduleScrollTop)) scroll.scrollTop = appointmentScheduleScrollTop || 0;
-    });
-  }
-  function resetScheduleScrollPersistence(){
-    scheduleScrollPositions = {};
-    appointmentScheduleScrollLeft = null;
-    appointmentScheduleScrollTop = null;
-    scheduleScrollResetPending = true;
-  }
-  function bindScheduleScrollPersistence(){
-    restoreScheduleScroll();
-    scheduleScrollNodes().forEach((scroll) => {
-      if (scroll.dataset.dashScrollBound === '1') return;
-      scroll.dataset.dashScrollBound = '1';
-      scroll.addEventListener('scroll', captureScheduleScroll, { passive: true });
-    });
-  }
-  function renderScheduleLibraryViewPreserveScroll(){
-    captureScheduleScroll();
-    renderScheduleLibraryView();
-  }
-  /* Re-render whichever scheduling surface is on screen. Event saves happen
-   * from the calendar views AND the routing view; refreshing only the
-   * calendar mount leaves routing rows with stale lanes and travel bars. */
+  /* Re-render whichever scheduling surface is on screen.  */
   function refreshActiveScheduleSurface(){
-    if (viewMode === 'appointment_schedule') renderScheduleLibraryViewPreserveScroll();
-    else if (viewMode === 'gantt') renderGanttScheduleView();
+    if (isLibraryView()) renderLibraryView();
     else renderEventCalendarView();
   }
   function eventCalendarMode(){
@@ -4544,7 +3909,7 @@
   }
   function placementNaturalRange(next = null, { drag = false } = {}){
     const start = validDate(next?.start);
-    if (!start || !placementWaitingItem() || vehiclePlacementUnitId) return next;
+    if (!start || !placementWaitingItem()) return next;
     const clickedAllDay = next.all_day !== false && clean(next.schedule_granularity).toLowerCase() !== 'time';
     const kind = selectedPlacementKind();
     const unchanged = (result) => {
@@ -4568,7 +3933,6 @@
     // A drag of a staged draft is the user's explicit choice of day/time.
     if (drag || !['production', 'materials'].includes(kind)) return next;
     const source = kind === 'materials' ? selectedMaterialEvent() : selectedProductionEvent();
-    const project = kind === 'materials' ? (selectedMaterialProject() || eventProject(source || {})) : (selectedProductionProject() || eventProject(source || {}));
     const sourceTimed = source && (source.all_day === false || clean(source.schedule_granularity).toLowerCase() === 'time');
     const naturalAllDay = !sourceTimed;
     const durationMs = placementDefaultDurationMs(source);
@@ -4597,7 +3961,7 @@
    * placed as a click there. */
   function placementDrawnRange(next = null){
     const start = validDate(next?.start), end = validDate(next?.end);
-    if (!start || !end || end <= start || !placementWaitingItem() || vehiclePlacementUnitId) return next;
+    if (!start || !end || end <= start || !placementWaitingItem()) return next;
     const kind = selectedPlacementKind();
     const drawnAllDay = next.all_day !== false && clean(next.schedule_granularity).toLowerCase() !== 'time';
     if (kind === 'sales') return drawnAllDay ? placementNaturalRange(next) : next;
@@ -5002,7 +4366,7 @@
     const onDialogClosed = () => { asked = true; };
     window.addEventListener('fm:dialog:closed', onDialogClosed);
     try {
-      return await saveEventCalendarRangeNow(event, range);
+      return await withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_move","Move") ?? "Move"), [event?.id], () => saveEventCalendarRangeNow(event, range));
     } finally {
       window.removeEventListener('fm:dialog:closed', onDialogClosed);
       const active = document.activeElement;
@@ -5254,6 +4618,8 @@
    *   (resource_refs included) so the save writes exactly that set. */
   function rangeKeepingLaneAssignment(event = {}, range = {}, dragged = event){
     if (!range || !rangeCarriesAssignment(range)) return range;
+    // A schedule view hands over the whole new assignee set.
+    if (range.__exact) { const { __exact, ...exact } = range; return exact; }
     const stripAssignment = () => Object.fromEntries(Object.entries(range).filter(([key]) => ![
       'assigned_user_id', 'assigned_user_ids', 'assigned_users', 'assigned_user_name', 'resource_refs'
     ].includes(key)));
@@ -5300,66 +4666,6 @@
       const name = clean(ref.name) !== clean(ref.id) ? clean(ref.name) : '';
       return { ...ref, name:name || clean(workforceResources.find((resource) => clean(resource.id) === clean(ref.id))?.name) || ref.id };
     });
-  }
-  function closeScheduleSettingsModal(){
-    document.querySelector('.dash-modal-backdrop[data-schedule-settings-modal]')?.remove();
-  }
-  function openScheduleSettingsModal({ title = 'Settings', body = '', onSave = null, fullSettingsEvent = '' } = {}){
-    closeScheduleSettingsModal();
-    const modal = document.createElement('div');
-    modal.className = 'dash-modal-backdrop';
-    modal.dataset.scheduleSettingsModal = '1';
-    modal.innerHTML = `
-      <div class="dash-modal dash-settings-modal" role="dialog" aria-modal="true" aria-label="${String(escapeHtml(title))}">
-        <div class="dash-modal-head">
-          <h3>${String(escapeHtml(title))}</h3>
-          <button type="button" class="dash-modal-close" data-modal-close aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button>
-        </div>
-        <div class="dash-modal-body">
-          ${String(body)}
-          <div class="dash-modal-actions">
-            <button type="button" class="dash-btn" data-full-settings><i class="fas fa-up-right-from-square"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2e1b55e87cf6b3"," Full Settings") ?? " Full Settings")}</button>
-            <div class="dash-modal-actions-right">
-              <span class="dash-modal-status" data-settings-status></span>
-              <button type="button" class="dash-btn" data-modal-close>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-              <button type="button" class="dash-btn active" data-settings-save><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_13fcb6ceae139c"," Save") ?? " Save")}</button>
-            </div>
-          </div>
-        </div>
-      </div>`;
-    const close = () => modal.remove();
-    modal.addEventListener('click', (event) => {
-      if (event.target === modal) close();
-    });
-    modal.querySelectorAll('[data-modal-close]').forEach((btn) => btn.addEventListener('click', close));
-    modal.querySelector('[data-full-settings]')?.addEventListener('click', () => {
-      if (fullSettingsEvent) window.dispatchEvent(new CustomEvent(fullSettingsEvent));
-      close();
-    });
-    modal.querySelector('[data-settings-save]')?.addEventListener('click', async () => {
-      if (typeof onSave !== 'function') return;
-      const btn = modal.querySelector('[data-settings-save]');
-      const status = modal.querySelector('[data-settings-status]');
-      btn.disabled = true;
-      if (status) status.textContent = (globalThis.PlatformLanguage?.text("scheduling","m_b82c4e12389843","Saving...") ?? "Saving...");
-      try {
-        await onSave(modal);
-        if (status) status.textContent = (globalThis.PlatformLanguage?.text("scheduling","m_47bbabb50774cf","Saved.") ?? "Saved.");
-        setTimeout(close, 350);
-      } catch (error) {
-        btn.disabled = false;
-        if (status) status.textContent = error?.message || 'Could not save.';
-      }
-    });
-    document.body.appendChild(modal);
-    window.Portal?.modals?.register?.(modal, { id: 'schedule-settings', closeOnEscape: true, closeOnBackdrop: true, onClose: close });
-    modal.querySelector('input,select,textarea')?.focus?.();
-  }
-  /* A resource row's button opens that assignee in People: a person, a crew or an outside company, each in the same
-   * entity window with its left column (GP-701: people opened People › Groups, or the Photos user modal, which is
-   * missing until Photos has loaded, so the button did nothing). */
-  function openScheduleResourceSettings(resource = {}){
-    openScheduleWorkResourceSettings(resource);
   }
   function openScheduleWorkResourceSettings(resource = {}){
     const resourceId = clean(resource?.id);
@@ -5525,13 +4831,13 @@
   function eventAssigneeIds(event = {}){
     return [...new Set([...eventCrewRefs(event).map((ref) => ref.id), ...eventAssignedPeople(event).map((user) => user.id)].filter(Boolean))];
   }
-  async function saveAssignment(event, resourceId = ''){
-    return saveAssignmentChange(event, resourceId);
-  }
   // options.toggle: add/remove this one crew or person and keep the others
   // (the picker of an item with several assignees); otherwise the pick
   // replaces the whole assignment.
-  async function saveAssignmentChange(event, resourceId = '', options = {}){
+  function saveAssignmentChange(event, resourceId = '', options = {}){
+    return withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_assign","Assignment") ?? "Assignment"), [event?.id], () => saveAssignmentChangeNow(event, resourceId, options));
+  }
+  async function saveAssignmentChangeNow(event, resourceId = '', options = {}){
     const Scheduling = window.PlatformScheduling;
     if (!event?.id || isMaterialEvent(event)) return;
     closeAssignmentMenu();
@@ -5886,28 +5192,6 @@
     // against the event's own window by equipmentDownDetail().
     return availability.units.some((unit) => Array.isArray(unit.bookings) ? unit.bookings.length > 0 : !unit.available);
   }
-  async function saveEventEquipment(event, nextRefs){
-    const Scheduling = window.PlatformScheduling;
-    const project = eventProject(event);
-    if (!Scheduling || !project?.id || !event?.id) return;
-    const otherRefs = (Array.isArray(event.resource_refs) ? event.resource_refs : [])
-      .filter((ref) => !['equipment_unit', 'equipment_type'].includes(clean(ref?.kind)));
-    const next = { ...event, resource_refs: [...otherRefs, ...nextRefs], updated_at: new Date().toISOString() };
-    allEvents = allEvents.map((item) => String(item.id || '') === String(event.id || '') ? { ...item, ...next } : item);
-    events = visibleEvents();
-    try {
-      const saved = await Scheduling.saveProjectEvent(orgId(), project, next, schedulingConfig);
-      const conflicts = Array.isArray(saved?.equipment_conflicts) ? saved.equipment_conflicts : [];
-      if (conflicts.length) showToast((globalThis.PlatformLanguage?.text("scheduling","m_7ccde50eeb747e","Equipment conflict") ?? "Equipment conflict"), conflicts[0]?.message || 'This equipment is booked elsewhere in that window.', false);
-      else showToast((globalThis.PlatformLanguage?.text("scheduling","m_317eee5dd93496","Equipment updated") ?? "Equipment updated"), (globalThis.PlatformLanguage?.text("scheduling","m_2b01dd410f8b30","The equipment assignment is saved.") ?? "The equipment assignment is saved."), true);
-    } catch (error) {
-      allEvents = allEvents.map((item) => String(item.id || '') === String(event.id || '') ? { ...item, ...event } : item);
-      events = visibleEvents();
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_9b1cfa178d2fa4","Equipment update failed") ?? "Equipment update failed"), error?.message || 'Could not update the equipment assignment.', false);
-    }
-    render();
-    setTimeout(() => renderEventDraftPopover(editorAnchorFor(event.id)), 0);
-  }
   function equipmentUnitDown(unit){
     return ['down', 'retired'].includes(clean(unit?.status).toLowerCase());
   }
@@ -5930,9 +5214,6 @@
       .map((item) => ({ start:eventStart(item), end:eventEnd(item), title:clean(item.title) }))
       .filter((item) => item.end)
       .sort((a, b) => b.end - a.end);
-  }
-  function equipmentUnitMaintenanceWindow(unit){
-    return equipmentUnitMaintenanceWindows(unit)[0] || null;
   }
   /* Down/retired units for the event's own window. A unit that is down
    * because of a scheduled maintenance window is only out of service during
@@ -6398,8 +5679,7 @@
   function editorAnchorFor(id = ''){
     const escaped = window.CSS?.escape ? window.CSS.escape(String(id || '')) : String(id || '').replace(/["\\]/g, '\\$&');
     return rootEl?.querySelector(`[data-prs-event-id="${escaped}"]`)
-      || rootEl?.querySelector(`[data-psv-gantt-bar="${escaped}"]`)
-      || rootEl?.querySelector(`[data-psv-gantt-open="${escaped}"]`);
+      || rootEl?.querySelector(`[data-item="${escaped}"]`);
   }
   function updateLocalCalendarEvent(eventId = '', patch = {}){
     const id = String(eventId || '');
@@ -6444,16 +5724,6 @@
     }
     events = visibleEvents();
     return true;
-  }
-  function ownValue(source = {}, key = ''){
-    return Object.prototype.hasOwnProperty.call(source || {}, key) ? source[key] : undefined;
-  }
-  function firstOwnedClean(source = {}, keys = [], fallback = ''){
-    for (const key of keys) {
-      const value = ownValue(source, key);
-      if (value !== undefined) return clean(value);
-    }
-    return clean(fallback);
   }
   function updateEditorDescription(value = ''){
     const ctx = eventEditorContext();
@@ -6630,10 +5900,6 @@
   }
   function editorAssignmentUserList(event = {}){
     return (window.PlatformScheduling?.eventWorkAssignees?.(event || {}, { membersOf:groupMemberIds })?.people || []).map((person) => ({ id:person.id, name:clean(person.name) || userDisplayName(person.id) }));
-  }
-  function updateEditorAssignees(list = []){
-    const current = eventEditorContext()?.event || {};
-    applyEditorPatch(assigneeSetPatch(current, eventCrewRefs(current), list));
   }
   /* The editor's explicit assignee set: every crew/team reference plus every
    * person. Saving writes exactly this set — crews as crew-role
@@ -7052,9 +6318,6 @@
     const code = clean(error.code || error.data?.code || error.data?.error || error.name).toLowerCase();
     return (Number(error.status) === 409 || code.includes('stale')) && /stale|revision|version|changed_elsewhere|concurrent|modified/.test(code);
   }
-  function scheduleEventFingerprint(event = {}){
-    return ['time', 'assignment', 'equipment', 'lock', 'title', 'status', 'description', 'notes'].map((group) => eventGroupValue(event, group)).join('|');
-  }
   /* Read the stored copy of a schedule item straight from the server. */
   // With reportGone, a project read that no longer holds the item returns
   // STORED_EVENT_GONE (deleted elsewhere) instead of null (couldn't tell).
@@ -7149,16 +6412,6 @@
       STALE_TOAST
     );
   }
-  /* Before writing, make sure nobody else changed what this save changes
-   * since this view loaded the item. On a conflict the calendar reloads and
-   * the caller aborts, so a stale copy never overwrites a newer change. */
-  async function eventChangedElsewhere(edited, stored){
-    if (!stored?.id) return false;
-    const check = await checkStoredScheduleEvent(stored, eventChangeGroups(stored, edited || stored));
-    if (!check.conflict) return false;
-    await reloadAfterStaleChange();
-    return true;
-  }
   function staleScheduleError(){
     const error = new Error('This item was changed in another window.');
     error.staleSchedule = true;
@@ -7250,7 +6503,6 @@
   /* The date on screen: the Timeline's left edge (it scrolls freely), else
    * the anchor. */
   function shownScheduleDate(){
-    if (viewMode === 'gantt') return startOfDay(validDate(ganttVisibleRange?.start)) || anchorDate;
     return anchorDate;
   }
   /* History depth of the entry on screen, so a Back/Forward can be undone
@@ -7360,9 +6612,9 @@
    * browser Back does. The click is held and replayed only on Discard. */
   const EDITOR_GUARDED_CONTROLS = ['data-dash-nav', 'data-dash-today', 'data-dash-view', 'data-schedule-type-toggle'];
   function dismissEventEditor(target){
-    const draftChip = target?.closest?.('[data-prs-event-id],[data-psv-gantt-bar]');
+    const draftChip = target?.closest?.('[data-prs-event-id],[data-item]');
     if (draftChip && placementWaitingItem() && !eventEditorEventId && !eventDraftPopoverId
-      && placementDraftIds().has(clean(draftChip.getAttribute('data-prs-event-id') || draftChip.getAttribute('data-psv-gantt-bar')))) return;
+      && placementDraftIds().has(clean(draftChip.getAttribute('data-prs-event-id') || draftChip.getAttribute('data-item')))) return;
     const control = target?.closest?.(EDITOR_GUARDED_CONTROLS.map((attr) => `[${attr}]`).join(','));
     const typedEdits = !!eventEditorDraft && Object.keys(eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits();
     if (!control || !typedEdits || !window.PlatformUI?.confirm) {
@@ -8301,17 +7553,12 @@
       && clean(draft.status).toLowerCase() === 'scheduled'
       && draft.__draft !== true;
     // A never-saved event has nothing to delete (Close discards it).
-    // A work item/section just added from the Timeline is not stored until
-    // Save: nothing to delete or lock yet (Close discards it).
-    const unsavedTimelineItem = !!ganttPendingNewItem && ganttPendingNewItem.id === String(draft.id || '');
     const canDelete = !!clean(draft.id)
       && !clean(draft.id).startsWith('__')
-      && !unsavedTimelineItem
       && (ctx.kind === 'floating' ? persistedFloatingEvent : (!!project?.id && !placementContext));
     // Equipment reservation/maintenance windows are not locked like work.
     const canToggleLock = (!!project?.id || persistedFloatingEvent)
       && !placementContext
-      && !unsavedTimelineItem
       && !equipmentWindow
       && !!clean(draft.id)
       && !clean(draft.id).startsWith('__')
@@ -8720,7 +7967,6 @@
     }
     pop.querySelector('[data-event-recurring]')?.addEventListener('change', (event) => {
       const enabled = event.target.checked === true;
-      const current = eventEditorContext()?.event || draft;
       if (ctx.kind === 'floating') stageEditorEdit(eventEditorContext() || ctx, { __recurrence_enabled:enabled });
       pop.querySelector('[data-event-recurrence-fields]')?.classList.toggle('open', enabled);
     });
@@ -8847,8 +8093,6 @@
     if (pendingPlacement?.start && !meta.placementDiscardConfirmed) {
       confirmDiscardPendingPlacement().then((discard) => {
         if (!discard) return;
-        vehiclePlacementUnitId = '';
-        vehiclePlacementDraft = null;
         clearPlacementSelection();
         render();
         openPlacedCalendarEvent(event, { ...meta, element:editorAnchorFor(event.id) || null, placementDiscardConfirmed:true });
@@ -8867,8 +8111,6 @@
       rootEl?.querySelectorAll('.dash-right .selected[aria-pressed]').forEach((node) => { node.classList.remove('selected'); node.setAttribute('aria-pressed', 'false'); });
       placementBannerEnterAt = { key:'', at:0 };
       railSelectedEnterAt = { key:'', at:0 };
-      vehiclePlacementUnitId = '';
-      vehiclePlacementDraft = null;
     }
     clearPlacementSelection();
     // A project section is edited, never placed: it selects nothing in the
@@ -8970,7 +8212,7 @@
       placementMode: clickPlacement ? 'click' : 'drag',
       // While placing, a press dragged across days draws the item at that
       // length, previewed as the item (GP-516, as in the project window).
-      placementDragPreview: !!placementWaitingItem() && !vehiclePlacementUnitId,
+      placementDragPreview: !!placementWaitingItem(),
       touchHoldToPlace: isMobileScheduleLayout(),
       touchHoldDelayMs: 360,
       derivePlacementDrafts(primaryDraft, meta = {}){
@@ -9239,7 +8481,6 @@
     const draftStart = new Date(appointmentScheduleDraft.start);
     const timeChanged = !wasScheduled || eventStart(existing)?.getTime() !== draftStart.getTime();
     if (timeChanged && !(await confirmPastPlacement(draftStart, projectTitle(project, existing || {})))) return;
-    captureScheduleScroll();
     const eventType = schedulingConfig?.event_types?.sales_appointment || {};
     // Lane/menu/popover choice, else the appointment keeps its salesperson.
     const assignment = salesDraftAssignment(appointmentScheduleDraft, existing);
@@ -9326,7 +8567,12 @@
   // A placement drawn before its save answers has nothing left to guard:
   // releasePlacementSave lets the next placement start while it saves.
   let placementSaveRun = 0;
-  async function runPlacementSave(task){
+  function runPlacementSave(task){
+    const ids = [appointmentScheduleEventId, productionScheduleEventId, materialScheduleEventId, ...productionScheduleBundleDrafts.map((draft) => draft.id)].map(clean).filter(Boolean);
+    const projectId = clean(productionScheduleProjectId || appointmentScheduleProjectId || materialScheduleProjectId);
+    return withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_place","Placement") ?? "Placement"), ids, () => savePlacement(task), projectId);
+  }
+  async function savePlacement(task){
     if (placementSaveInFlight) { placementSaveBusy('save'); return undefined; }
     placementSaveInFlight = true;
     const run = ++placementSaveRun;
@@ -9343,21 +8589,6 @@
     placementSavingShown = false;
     rootEl?.classList.remove('dash-placement-busy');
     if (rootEl?.querySelector('[data-placement-banner][data-saving]')) refreshPlacementBanner();
-  }
-  function showPlacementSaving(){
-    placementSavingShown = true;
-    const banner = rootEl?.querySelector('[data-placement-banner]');
-    const text = banner?.querySelector(':scope > span');
-    if (!banner || !text) return;
-    banner.dataset.saving = '1';
-    banner.setAttribute('aria-busy', 'true');
-    text.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_placement_saving","Saving…") ?? "Saving…")}`;
-    const cancel = banner.querySelector('[data-placement-cancel]');
-    if (cancel) {
-      cancel.setAttribute('disabled', '');
-      cancel.title = (globalThis.PlatformLanguage?.text("scheduling","m_e76e4878d86c79","Saving — can’t cancel now") ?? "Saving — can’t cancel now");
-      cancel.textContent = (globalThis.PlatformLanguage?.text("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel");
-    }
   }
   /* The second click of a double-click on ✓ lands on whatever replaced the
    * draft (the saved chip, a "+N" button after the banner went): swallow it
@@ -9481,7 +8712,6 @@
     if (!Scheduling || !project?.id || !draft?.start) return;
     const placing = !selectedProductionEvent() || !eventIsScheduled(selectedProductionEvent());
     if (placing && !(await confirmPastPlacement(draft.start, clean(draft.title) || projectTitle(project, draft)))) return;
-    captureScheduleScroll();
     const title = draft.title || draft.project_title || projectTitle(project, draft);
     const address = draft.project_address || projectAddress(project, draft);
     const payload = {
@@ -9632,7 +8862,6 @@
     const placedDraft = drafts.find((draft) => String(draft.id || draft.event_id || '') === primaryId);
     if (!placedDraft) return;
     if (!(await confirmPastPlacement(primaryDraft.start, clean(primary.title) || projectTitle(project, primary)))) return;
-    captureScheduleScroll();
     if (eventIsLocked(primary)) {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_84d1c4fbb42b86","Bundle scheduling failed") ?? "Bundle scheduling failed"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_9223fd1d01ad28",`${v0} is locked and could not be placed. Nothing was placed.`,{v0}) ?? `${v0} is locked and could not be placed. Nothing was placed.`)(primary.title || (globalThis.PlatformLanguage?.text("scheduling","m_ab2a08d55b6265","A schedule item") ?? "A schedule item")), false);
       return;
@@ -9939,1345 +9168,8 @@
       return false;
     }
   }
-  function routingScaleButtons(scope, active){
-    return ("<span class=\"dash-routing-scale\" aria-label=\"" + ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_c2bba87bee1a16",`${v0} schedule detail`,{v0}) ?? `${v0} schedule detail`)(escapeHtml(scope)) + "\">\n      " + String(['daily','hourly'].map((scale) => `<button type="button" class="${active === scale ? 'active' : ''}" data-routing-scale="${scale}" data-routing-scale-scope="${scope.toLowerCase()}">${scale[0].toUpperCase() + scale.slice(1)}</button>`).join('')) + "\n    </span>");
-  }
-  function routingDateValue(date = anchorDate){
-    const value = new Date(date);
-    const pad = (part) => String(part).padStart(2, '0');
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-  }
-  function routingDateLabel(date = anchorDate){
-    return new Date(date).toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', year:'numeric' });
-  }
-  function routingDayConflicts(scopeId){
-    const date = routingDateValue();
-    const sameDay = (event) => {
-      const start = eventStart(event);
-      return start && routingDateValue(start) === date;
-    };
-    const source = scopeId === 'production'
-      ? allEvents.filter((event) => isProductionEvent(event))
-      : allEvents.filter(isSalesEvent);
-    return source
-      .filter((event) => eventIsScheduled(event) && sameDay(event))
-      .filter((event) => {
-        const assigneeId = currentAssignmentId(event);
-        return assigneeId && subjectUnavailableOn(assigneeId, date);
-      });
-  }
-  function routingPane(scope, id, scale){
-    const scopeId = scope.toLowerCase();
-    const travelOn = scopeId === 'production' ? productionLiveTravel : appointmentScheduleLiveTravel;
-    const travelBtn = scale === 'hourly' && travelTimeEnabled()
-      ? `<button type="button" class="dash-routing-travel ${String(travelOn ? 'active' : '')}" data-routing-travel="${String(scopeId)}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_b5b71930035fd1","Show live travel time between stops") ?? "Show live travel time between stops")}" aria-pressed="${String(travelOn ? 'true' : 'false')}"><i class="fas fa-route"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4f79c5c52d9990"," Travel") ?? " Travel")}</button>`
-      : '';
-    // Auto-route changes assignments, so view-only sessions don't get it. In
-    // Production it only orders timed single-crew jobs by travel (crews stay).
-    const autoRouteTitle = scopeId === 'production'
-      ? 'Order this day’s timed single-crew jobs by travel time. Crews stay as assigned; all-day, multi-crew and unassigned work is left alone.'
-      : (globalThis.PlatformLanguage?.text("scheduling","m_de861b5028f734","Assign this day's appointments to the best people by travel time") ?? "Assign this day's appointments to the best people by travel time");
-    const autoRouteBtn = scale === 'hourly' && canEditSchedule()
-      ? `<button type="button" class="dash-routing-travel" data-routing-optimize="${String(scopeId)}" title="${escapeHtml(autoRouteTitle)}"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_d9a77d0e85805b"," Auto-route") ?? " Auto-route")}</button>`
-      : '';
-    const conflictCount = scale === 'hourly' ? routingDayConflicts(scopeId).length : 0;
-    const overbookedCount = scale === 'hourly' ? Number(routingOverbooked[`${scopeId}:${routingDateValue()}`] || 0) : 0;
-    const doubleBookedCount = scale === 'hourly' && scopeId === 'sales' ? routingDoubleBookedIds().size : 0;
-    const flagHtml = [
-      doubleBookedCount ? `<span class="dash-routing-flag double-booked" title="${escapeHtml(`${doubleBookedCount} appointments overlap another appointment for the same salesperson`)}"><i class="fas fa-user-clock" aria-hidden="true"></i> ${escapeHtml(`${doubleBookedCount} double-booked`)}</span>` : '',
-      conflictCount ? `<span class="dash-routing-flag conflict" title="${((v0,v1,v2) => globalThis.PlatformLanguage?.htmlText("scheduling","m_1e000bf8e3efa8",`${v0} appointment${v1} assigned to an unavailable team member and need${v2} rescheduling`,{v0,v1,v2}) ?? `${v0} appointment${v1} assigned to an unavailable team member and need${v2} rescheduling`)(conflictCount,conflictCount === 1 ? ' is' : 's are',conflictCount === 1 ? 's' : '')}"><i class="fas fa-triangle-exclamation"></i>${((v3,v4) => globalThis.PlatformLanguage?.htmlText("scheduling","m_f2fd2f6805fe78",` ${v3} conflict${v4}`,{v3,v4}) ?? ` ${v3} conflict${v4}`)(conflictCount,conflictCount === 1 ? '' : 's')}</span>` : '',
-      overbookedCount ? `<span class="dash-routing-flag overbooked" title="${((v0,v1) => globalThis.PlatformLanguage?.htmlText("scheduling","m_6085bc21c921bf",`The day is overbooked: ${v0} appointment${v1} could not be assigned to anyone`,{v0,v1}) ?? `The day is overbooked: ${v0} appointment${v1} could not be assigned to anyone`)(overbookedCount,overbookedCount === 1 ? '' : 's')}"><i class="fas fa-calendar-xmark"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_86a7bd113ad386"," Overbooked") ?? " Overbooked")}</span>` : ''
-    ].join('');
-    const dateLabel = scale === 'hourly'
-      ? `<time class="dash-routing-date" datetime="${routingDateValue()}">${escapeHtml(routingDateLabel())}</time>`
-      : '';
-    const vehicleButton = scopeId === 'production' && equipmentSchedulingOn()
-      ? `<button type="button" class="dash-routing-vehicles ${String(productionVehiclesVisible ? 'active' : '')}" data-routing-vehicles aria-pressed="${String(productionVehiclesVisible ? 'true' : 'false')}" title="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_266a463e7e8cbd","Show vehicle assignment lanes") ?? "Show vehicle assignment lanes")}"><i class="fas fa-truck-pickup" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_fc1b55cfc4dfbc","Vehicles") ?? "Vehicles")}</span></button>`
-      : '';
-    return `<div class="dash-schedule-pane" data-routing-pane="${scopeId}">
-      <div class="dash-schedule-pane-title"><span class="dash-schedule-pane-heading"><span>${escapeHtml(scope)}</span>${dateLabel}</span><span class="dash-routing-pane-controls">${flagHtml}${autoRouteBtn}${travelBtn}${vehicleButton}${routingScaleButtons(scope, scale)}</span></div>
-      <div id="${id}" class="dash-schedule-view" data-patch-opaque></div>
-    </div>`;
-  }
-  function renderMobileRoutingPlacementDock(scope, hint = 'Tap, then hold a date'){
-    const tiles = [];
-    if (scope === 'sales') {
-      scheduleAppointmentItems().forEach((item) => {
-        const project = item.project || {};
-        const selected = String(item.event?.id || '') === String(appointmentScheduleEventId || '');
-        const missingAddress = !projectAddressValue(project, item.event);
-        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-schedule-event-id="${escapeHtml(item.event?.id || '')}" data-schedule-project-id="${escapeHtml(project.id || '')}"><strong>${escapeHtml(projectTitle(project, item.event))}</strong><span>${missingAddress ? 'Missing address' : escapeHtml(hint)}</span></button>`);
-      });
-    } else {
-      scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).forEach((bundle) => {
-        const primary = bundle.primary;
-        const project = bundle.project || eventProject(primary);
-        const selected = bundle.key === productionScheduleBundleKey || String(primary?.id || '') === String(productionScheduleEventId || '');
-        const missingAddress = !projectAddressValue(project, primary);
-        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-production-bundle-primary="${escapeHtml(bundle.key)}" data-production-project-id="${escapeHtml(project.id || primary?.project_id || '')}" data-production-event-id="${escapeHtml(primary?.id || '')}"><strong>${escapeHtml(primary?.title || projectTitle(project, primary))}</strong><span>${missingAddress ? 'Missing address' : escapeHtml(hint)}</span></button>`);
-      });
-      unscheduledProductionProjects().forEach((project) => {
-        const selected = String(project.id || '') === String(productionScheduleProjectId || '') && !productionScheduleEventId;
-        const missingAddress = !projectAddressValue(project, {});
-        tiles.push(`<button type="button" class="dash-routing-placement-tile ${missingAddress ? 'missing-address' : ''} ${selected ? 'selected' : ''}" data-routing-dock-tile data-production-project-id="${escapeHtml(project.id || '')}"><strong>${escapeHtml(projectTitle(project))}</strong><span>${missingAddress ? 'Missing address' : escapeHtml(hint)}</span></button>`);
-      });
-    }
-    return `<div class="dash-routing-placement-dock"><strong>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2e5bd1a487b333","Projects to place") ?? "Projects to place")}</strong><div class="dash-routing-placement-track">${String(tiles.length ? tiles.join('') : `<div class="dash-routing-placement-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_8b9aa12deed5b3","No projects waiting to be placed.") ?? "No projects waiting to be placed.")}</div>`)}</div></div>`;
-  }
-  // GP-637: departments other than Sales and Production (and work with no
-  // department) get a pane of their own in the Routing split, drawn like the
-  // Production pane (one lane per assignee, by day), only while they have
-  // scheduled work from the Routing date on (what the pane opens on; it also
-  // draws the week before). A department with nothing there draws nothing: no
-  // empty calendar under the split.
-  const DEPARTMENT_ROUTING_PAST_DAYS = 7;
-  const DEPARTMENT_ROUTING_DAYS = 30;
-  function departmentRoutingEvents(department, { shownFrom = false } = {}){
-    const start = startOfDay(addDays(anchorDate, shownFrom ? 0 : -DEPARTMENT_ROUTING_PAST_DAYS));
-    const end = addDays(startOfDay(addDays(anchorDate, -DEPARTMENT_ROUTING_PAST_DAYS)), DEPARTMENT_ROUTING_DAYS);
-    return allEvents.filter((event) => {
-      if (!eventIsScheduled(event)) return false;
-      const departments = eventDepartments(event);
-      if (department === 'other' ? departments.length : !departments.includes(department)) return false;
-      const from = validDate(eventStart(event));
-      const to = validDate(eventEnd(event)) || from;
-      return !!from && from < end && to >= start;
-    });
-  }
-  function departmentRoutingPanes(){
-    if (crewMode) return [];
-    const otherLabel = departmentFiltersOffered() ? (globalThis.PlatformLanguage?.text("scheduling","m_1219b46c201c34","No department") ?? "No department") : (globalThis.PlatformLanguage?.text("scheduling","m_4a04382820d2e1","Other") ?? "Other");
-    return [...schedulingDepartments().filter((d) => !['sales','production'].includes(d.id)), { id:'other', label:otherLabel }]
-      .filter((d) => departmentVisible(d.id) && departmentRoutingEvents(d.id, { shownFrom:true }).length)
-      .map((d) => ({ id:`department:${d.id}`, department:d.id, label:d.label }));
-  }
-  function departmentRoutingPane(pane){
-    return `<div class="dash-schedule-pane" data-routing-pane="${escapeHtml(pane.id)}">
-      <div class="dash-schedule-pane-title plain"><span class="dash-schedule-pane-heading"><span>${escapeHtml(pane.label)}</span></span></div>
-      <div class="dash-schedule-view" data-department-routing="${escapeHtml(pane.department)}" data-patch-opaque></div>
-    </div>`;
-  }
-  function mountDepartmentRouting(){
-    rootEl.querySelectorAll('[data-department-routing]').forEach(mount=>{
-      const department=mount.dataset.departmentRouting;
-      const events=departmentRoutingEvents(department);
-      const resources=new Map();const lanes=[];
-      events.forEach(event=>{
-        const refs=Array.isArray(event.resource_refs)&&event.resource_refs.length?event.resource_refs:((event.assigned_user_ids||[]).map(id=>({kind:'organization_user',id,name:id})));
-        const fallback=currentAssignmentId(event);const assignments=refs.length?refs:fallback?[{kind:'resource',id:fallback,name:clean(event.assigned_user_name)||fallback}]:[];
-        if(!assignments.length)lanes.push(event);
-        assignments.forEach(ref=>{const id=`${ref.kind}:${ref.id}`;resources.set(id,{id,name:ref.name||ref.id});lanes.push({...event,__departmentLane:id});});
-      });
-      const render=window.PlatformScheduleView?.renderResourceDayScheduler||window.PlatformScheduleView?.renderProjectRangeScheduler;
-      render?.(mount,{Scheduling:window.PlatformScheduling,config:schedulingConfig,events:lanes,resources:[...resources.values()],date:anchorDate,mode:'week',dayCount:DEPARTMENT_ROUTING_DAYS,pastDays:DEPARTMENT_ROUTING_PAST_DAYS,smartScroll:false,showToolbar:false,allowCreate:false,allowEdit:false,resourceIdForItem:event=>event.__departmentLane||'',resourceLabel:workResourceLabel(),resourceHeader:workResourceLabel(),unassignedLabel:'Unassigned',mobileResourceRows:isMobileScheduleLayout(),mobileCompactResourceHeaders:isMobileScheduleLayout(),onEventClick:(event,meta)=>openPlacedCalendarEvent(allEvents.find(e=>e.id===event.id)||event,meta)});
-    });
-  }
-  function renderAppointmentSchedule(){
-    const departmentPanes = departmentRoutingPanes();
-    const availablePanes = [
-      showSalesSchedule ? { id:'sales', label:(globalThis.PlatformLanguage?.text("scheduling","m_2680c31facb03d","Sales") ?? "Sales"), mount:'dashScheduleViewSales', scale:salesRoutingScale } : null,
-      showProductionSchedule ? { id:'production', label:(globalThis.PlatformLanguage?.text("scheduling","m_c2e6380e130020","Production") ?? "Production"), mount:'dashScheduleViewProduction', scale:productionRoutingScale } : null,
-      ...departmentPanes
-    ].filter(Boolean);
-    const paneHtml = (pane) => pane.department ? departmentRoutingPane(pane) : routingPane(pane.label, pane.mount, pane.scale);
-    if (!availablePanes.length) {
-      return '<div class="dash-card dash-schedule-card"></div>';
-    }
-    if (!isMobileScheduleLayout()) {
-      return `<div class="dash-card dash-schedule-card">${placementBannerHtml('routing')}<div class="dash-schedule-split">${availablePanes.map(paneHtml).join('')}</div></div>`;
-    }
-    if (!availablePanes.some((pane) => pane.id === mobileRoutingPane)) {
-      mobileRoutingPane = availablePanes.some((pane) => pane.id === scheduleMode) ? scheduleMode : availablePanes[0].id;
-    }
-    const activePane = availablePanes.find((pane) => pane.id === mobileRoutingPane) || availablePanes[0];
-    const tabs = ("<div class=\"dash-routing-tabs\" role=\"tablist\" aria-label=\"" + (globalThis.PlatformLanguage?.text("scheduling","m_584e2a4849003b","Routing schedule") ?? "Routing schedule") + "\">" + String(availablePanes.map((pane) => `<button type="button" class="dash-routing-tab ${pane.id === activePane.id ? 'active' : ''}" data-mobile-routing-pane="${escapeHtml(pane.id)}" role="tab" aria-selected="${pane.id === activePane.id ? 'true' : 'false'}">${escapeHtml(pane.label)}</button>`).join('')) + "</div>");
-    const dock = activePane.department ? '' : renderMobileRoutingPlacementDock(activePane.id);
-    return `<div class="dash-card dash-schedule-card">${tabs}${placementBannerHtml('routing')}<div class="dash-schedule-split mobile-routing">${paneHtml(activePane)}</div>${dock}</div>`;
-  }
   function renderEventCalendarShell(){
     return `<div class="dash-card dash-schedule-card">${placementBannerHtml('calendar')}<div id="dashEventCalendarView" class="dash-schedule-view" data-patch-opaque></div></div>`;
-  }
-  // Sales appointments on the Routing day that overlap another appointment
-  // of the same salesperson.
-  function routingDoubleBookedIds(){
-    const day = routingDateValue();
-    return doubleBookedEventIds(salesRoutingEvents().filter((event) => {
-      const start = eventStart(event);
-      return start && routingDateValue(start) === day;
-    }));
-  }
-  // Brings a selected, already-dated appointment into view in the Sales pane.
-  function scrollRoutingToEvent(eventId = ''){
-    const pane = rootEl?.querySelector('#dashScheduleViewSales');
-    const chip = pane?.querySelector(`[data-prs-event-id="${window.CSS?.escape ? window.CSS.escape(String(eventId)) : String(eventId)}"]`);
-    const scroll = chip?.closest('.prs-resource-scroll');
-    if (!chip || !scroll) return;
-    const chipRect = chip.getBoundingClientRect();
-    const scrollRect = scroll.getBoundingClientRect();
-    const label = scroll.querySelector('.prs-resource-label');
-    const labelWidth = label?.getBoundingClientRect?.().width || 0;
-    const visibleLeft = scrollRect.left + labelWidth;
-    if (chipRect.left < visibleLeft + 8 || chipRect.right > scrollRect.right - 8) {
-      scroll.scrollLeft += Math.round(chipRect.left - visibleLeft - Math.max(24, (scrollRect.width - labelWidth - chipRect.width) / 2));
-    }
-    if (chipRect.top < scrollRect.top || chipRect.bottom > scrollRect.bottom) {
-      scroll.scrollTop += Math.round(chipRect.top - scrollRect.top - 40);
-    }
-    captureScheduleScroll();
-  }
-  function stackMobileRoutingTimeHeaders(mount){
-    if (!isMobileScheduleLayout() || !mount) return;
-    mount.querySelectorAll('.psv-hour').forEach((header) => {
-      if (header.dataset.mobileTimeStacked === '1') return;
-      const parts = clean(header.textContent).split(/\s+/).filter(Boolean);
-      if (parts.length !== 2) return;
-      header.dataset.mobileTimeStacked = '1';
-      header.replaceChildren();
-      const time = document.createElement('span');
-      time.textContent = parts[0];
-      const meridiem = document.createElement('span');
-      meridiem.textContent = parts[1];
-      header.append(time, meridiem);
-    });
-  }
-  function renderSalesScheduleView(mount){
-    if (!mount || !window.PlatformScheduleView || !schedulingConfig) return;
-    const selected = selectedScheduleProject();
-    const selectedEvent = selectedScheduleEvent();
-    const scheduleEditable = canEditSchedule();
-    const placementEnabled = scheduleEditable && !!(selected?.id && selectedEvent && (!eventIsScheduled(selectedEvent) || !currentAssignmentId(selectedEvent)));
-    const creationEnabled = scheduleEditable && !!(selected?.id && selectedEvent && !eventIsScheduled(selectedEvent));
-    // A waiting appointment that is being placed shows as its draft only (the
-    // stored copy in "Unassigned" steps aside while the draft is staged).
-    const stagedSalesId = placementEnabled && appointmentScheduleDraft?.start ? String(selectedEvent?.id || '') : '';
-    const routingEvents = salesRoutingEvents();
-    if (stagedSalesId) routingEvents.splice(0, routingEvents.length, ...routingEvents.filter((event) => String(event.id || '') !== stagedSalesId));
-    // Dragging the waiting appointment itself (dated but unassigned) stages a
-    // draft + ✓ as in Week/Month instead of saving at once.
-    const isWaitingSalesItem = (event = {}) => placementEnabled && !!selectedEvent && String(event?.id || '') === String(selectedEvent.id || '') && event?.__draft !== true;
-    const stageWaitingSalesMove = (range = {}) => {
-      if (!range?.start) return;
-      recordPlacementHistory();
-      const user = assignableResources.find((resource) => clean(resource.id) === clean(currentAssignmentId(range))) || null;
-      const assignment = user ? assignmentPayloadForSubject(user, selectedEvent) : assignmentPayloadForEvent({ ...selectedEvent, ...range });
-      appointmentScheduleEventId = String(selectedEvent.id || '');
-      appointmentScheduleProjectId = String(selectedEvent.project_id || selected?.id || '');
-      appointmentScheduleDraft = { ...salesDraftAtStart(range.start, range.all_day === false ? range.end : null), user, assignment };
-      render();
-      refreshPlacementEditor();
-    };
-    const assignableResources = salesResources(selectedEvent || { event_type_default_id:'sales_appointment' });
-    const salesResourceId = (event = {}) => currentAssignmentId(event);
-    const resourcePayload = (resource = {}, item = null) => assignmentPayloadForSubject(resource, item || selectedEvent || {});
-    // Row the draft sits in: a lane chosen for it, else the appointment's own
-    // salesperson (never silently "Unassigned").
-    const draftAssignment = salesDraftAssignment(appointmentScheduleDraft, selectedEvent);
-    const laneAssignment = (next = {}) => {
-      const user = assignableResources.find((resource) => clean(resource.id) === clean(currentAssignmentId(next))) || null;
-      return { user, assignment:user ? assignmentPayloadForSubject(user, next) : assignmentPayloadForEvent(next) };
-    };
-    // Lane settings (profile, crew settings) are for schedule managers only.
-    const openAssignmentResourceSettings = scheduleEditable ? openScheduleResourceSettings : undefined;
-    if (salesRoutingScale === 'daily' && window.PlatformScheduleView.renderResourceDayScheduler) {
-      const duration = Number(selectedEvent?.duration_minutes || schedulingConfig?.event_types?.sales_appointment?.duration_minutes || 60);
-      const draftStart = appointmentScheduleDraft?.start ? new Date(appointmentScheduleDraft.start) : null;
-      // Before it has a day the draft is still passed (without a start) so the
-      // hover preview and first placement look like this appointment, not a
-      // grey untyped "New Event".
-      const draft = draftStart || placementEnabled ? {
-        ...(selectedEvent || {}),
-        ...(appointmentScheduleDraft || {}),
-        id:appointmentScheduleEventId || '__sales_routing_draft',
-        event_id:appointmentScheduleEventId || '',
-        event_type_default_id:eventTypeId(selectedEvent || {}) || 'sales_appointment',
-        type_id:eventTypeId(selectedEvent || {}) || 'sales_appointment',
-        title:appointmentScheduleDraft?.title || selectedEvent?.title || (globalThis.PlatformLanguage?.text("scheduling","m_600f41e7dca79d","Sales Appointment") ?? "Sales Appointment"),
-        project_title:projectTitle(selected || {}, selectedEvent || {}),
-        start:draftStart,
-        end:draftStart ? new Date(draftStart.getTime() + duration * 60000) : null,
-        all_day:false,
-        schedule_granularity:'time',
-        ...draftAssignment
-      } : null;
-      const applyDailyDraft = (next = {}) => {
-        if (!next?.start) return;
-        const start = new Date(next.start);
-        // A day cell only carries the date: keep the draft's (or the
-        // appointment's) time of day, else start of the booking window.
-        if (next.all_day !== false && next.schedule_granularity !== 'time') {
-          const originalStart = appointmentScheduleDraft?.start ? new Date(appointmentScheduleDraft.start) : eventStart(selectedEvent);
-          const fallbackMinutes = minutesForClock(appointmentWindowForDate(routeDate(start)).start, 9 * 60);
-          start.setHours(originalStart ? originalStart.getHours() : Math.floor(fallbackMinutes / 60), originalStart ? originalStart.getMinutes() : fallbackMinutes % 60, 0, 0);
-        }
-        const { user, assignment } = laneAssignment(next);
-        appointmentScheduleDraft = { ...salesDraftAtStart(start), user, assignment };
-        refreshRailDraftLabel();
-        refreshPlacementBanner();
-        refreshPlacementEditor();
-      };
-      window.PlatformScheduleView.renderResourceDayScheduler(mount, {
-        Scheduling:window.PlatformScheduling,
-        config:schedulingConfig,
-        project:selected || null,
-        events:routingEvents,
-        draft:renderedPlacementDraft(draft),
-        activeDraftId:draft?.id || '',
-        resources:routingLanesForFilter(assignableResources, routingEvents, salesResourceId),
-        allowCreate:placementEnabled,
-        // View-only sessions can look but not move appointments; every chip
-        // (locked ones too) still opens its read-only/locked editor, and the
-        // renderer refuses drags of locked chips.
-        allowEdit:scheduleEditable,
-        canEditEvent:() => true,
-        onLockedDragAttempt:scheduleLockedDragAttempt,
-        onReadOnlyDragAttempt:scheduleReadOnlyDragAttempt,
-        date:anchorDate,
-        mode:'week',
-        dayCount:180,
-        pastDays:14,
-        mobileResourceRows:isMobileScheduleLayout(),
-        mobileCompactResourceHeaders:isMobileScheduleLayout(),
-        smartScroll:false,
-        showToolbar:false,
-        modeLabel:'Sales daily view',
-        resourceHeader:'Assignee',
-        unassignedLabel:'Unassigned',
-        resourceIdForItem:salesResourceId,
-        resourcePayload,
-        onResourceSettings:openAssignmentResourceSettings,
-        // Paging the lanes keeps date= (and the title) in step.
-        onNavigate(nextDate){ anchorDate = validDate(nextDate) || anchorDate; syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'sales-routing-date', ownedKeys:['date'] }); render(); },
-        onDraftChange(next){ recordPlacementHistory(); applyDailyDraft(next); },
-        // Clicking the staged draft opens its editor beside it (Save = ✓).
-        onDraftSelect(draft){ if (isPlacementDraftEvent(draft)) openPlacementDraftEditor(draft); },
-        onDraftConfirm(next){ applyDailyDraft(next); return confirmDashboardDraft(); },
-        // Moving a placed appointment saves right away like every other view;
-        // the renderer keeps its time of day on a day-to-day move. The waiting
-        // appointment being placed is staged as a draft instead.
-        onEventRangeChange(event, range){
-          if (isWaitingSalesItem(event)) { stageWaitingSalesMove(range); return; }
-          saveEventCalendarRange(event, range);
-        },
-        onEventClick(event, meta = {}){ openPlacedCalendarEvent(event, meta); }
-      });
-      markDoubleBookedChips(mount, doubleBookedEventIds(routingEvents));
-      labelDraftConfirms(mount);
-      return;
-    }
-    if (!window.PlatformScheduleView.renderResourceTimeScheduler) return;
-    const eventType = schedulingConfig?.event_types?.sales_appointment || {};
-    const duration = Number(selectedEvent?.duration_minutes || eventType.duration_minutes || 60);
-    const windowForDay = appointmentWindowForDate(anchorDate);
-    const workStartMinutes = minutesForClock(windowForDay.start, 8 * 60);
-    const workEndMinutes = Math.max(workStartMinutes + 30, minutesForClock(windowForDay.end, 18 * 60));
-    const draftStart = appointmentScheduleDraft?.start ? new Date(appointmentScheduleDraft.start) : null;
-    const draft = creationEnabled || (placementEnabled && draftStart) ? {
-      ...(selectedEvent || {}),
-      ...(appointmentScheduleDraft || {}),
-      id:appointmentScheduleEventId || selectedEvent?.id || '__sales_routing_draft',
-      event_id:selectedEvent?.id || '',
-      event_type_default_id:eventTypeId(selectedEvent || {}) || 'sales_appointment',
-      title:appointmentScheduleDraft?.title || selectedEvent?.title || (globalThis.PlatformLanguage?.text("scheduling","m_600f41e7dca79d","Sales Appointment") ?? "Sales Appointment"),
-      start:draftStart,
-      end:draftStart ? salesDraftEnd(selectedEvent || {}) : null,
-      all_day:false,
-      schedule_granularity:'time',
-      ...draftAssignment
-    } : null;
-    window.PlatformScheduleView.renderResourceTimeScheduler(mount, {
-      Scheduling:window.PlatformScheduling,
-      config:schedulingConfig,
-      project:selected || null,
-      events:routingEvents,
-      draft:renderedPlacementDraft(draft),
-      activeDraftId:draft?.id || '',
-      resources:schedulerResourcesForDay(routingLanesForFilter(assignableResources, routingEvents, salesResourceId), routingDateValue()),
-      // View-only sessions see availability but can't change it.
-      ...(scheduleEditable ? { onResourceAvailabilityToggle(resource, meta = {}){ toggleSubjectAvailability(resource?.id, meta.date || routingDateValue()); } } : {}),
-      allowCreate:creationEnabled,
-      allowEdit:scheduleEditable,
-      canEditEvent:() => true,
-      onLockedDragAttempt:scheduleLockedDragAttempt,
-      onReadOnlyDragAttempt:scheduleReadOnlyDragAttempt,
-      date:anchorDate,
-      slotMinutes:30,
-      fixedDurationMinutes:creationEnabled ? duration : 0,
-      workStartMinutes,
-      workEndMinutes,
-      liveTravel:appointmentScheduleLiveTravel && travelTimeEnabled(),
-      travelTimeCache:dashboardTravelTimeCache(),
-      smartScroll:false,
-      showToolbar:false,
-      modeLabel:'Sales hourly view',
-      resourceHeader:'Assignee',
-      unassignedLabel:'Unassigned',
-      resourceIdForItem:salesResourceId,
-      resourcePayload,
-      onResourceSettings:openAssignmentResourceSettings,
-      onNavigate(nextDate){
-        anchorDate = startOfDay(nextDate) || new Date();
-        // Paging days keeps the rail selection; a staged draft stays on its day.
-        appointmentScheduleMenuEventId = '';
-        resetScheduleScrollPersistence();
-        syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'sales-routing-date', ownedKeys:['date'] });
-        render();
-      },
-      onEventRangeChange(event, range){
-        // The waiting appointment being placed is staged (draft + ✓), as in
-        // Week/Month; other appointments save right away.
-        if (isWaitingSalesItem(event)) { stageWaitingSalesMove(range); return; }
-        saveEventCalendarRange(event, range);
-      },
-      onEventClick(event, meta = {}){ openPlacedCalendarEvent(event, meta); },
-      onTravelTimeResolved(result){ persistTravelTime(result); },
-      onDraftSelect(draft){ if (isPlacementDraftEvent(draft)) openPlacementDraftEditor(draft); },
-      onDraftChange(selection){
-        if (!placementEnabled || !selection?.start) return;
-        recordPlacementHistory();
-        appointmentScheduleMenuEventId = '';
-        const { user, assignment } = laneAssignment(selection);
-        appointmentScheduleDraft = { ...(appointmentScheduleDraft || {}), ...selection, start:selection.start, user, assignment };
-        refreshRailDraftLabel();
-        refreshPlacementBanner();
-        refreshPlacementEditor();
-      },
-      onDraftConfirm(draft){
-        if (!placementEnabled || !draft?.start) return;
-        const { user, assignment } = laneAssignment(draft);
-        appointmentScheduleDraft = { ...(appointmentScheduleDraft || {}), ...draft, user, assignment };
-        return confirmDashboardDraft();
-      }
-    });
-    markDoubleBookedChips(mount, routingDoubleBookedIds());
-    labelDraftConfirms(mount);
-  }
-  function fitRoutingScheduleHeights(){
-    const split = rootEl?.querySelector('.dash-schedule-split');
-    // GP-696: only the panes on screen. A pane just turned off in Show leaves a fading copy of itself in the split
-    // (PlatformScheduleView.animateRowChange, .psv-motion-ghost) for the length of the motion; counted, it kept its
-    // share and the panes left stayed short, with blank space below them, until something else fitted again.
-    const panes = split ? [...split.children].filter((node) => node.matches('.dash-schedule-pane') && !node.classList.contains('psv-motion-ghost')) : [];
-    if (!split || !panes.length) return;
-    panes.forEach((pane) => { pane.style.height = ''; });
-    if (isMobileScheduleLayout() && split.classList.contains('mobile-routing')) return;
-    const available = split.clientHeight;
-    if (!available) return;
-    const gap = panes.length > 1 ? (parseFloat(getComputedStyle(split).rowGap) || 0) * (panes.length - 1) : 0;
-    const usableHeight = Math.max(0, available - gap);
-    const desiredHeights = panes.map((pane) => {
-      const title = pane.querySelector('.dash-schedule-pane-title');
-      const grid = pane.querySelector('.psv-grid,.prs-resource-grid,.prs-resource-time-grid');
-      const scroller = pane.querySelector('.psv-scroll,.prs-resource-scroll');
-      const scrollbarHeight = scroller ? Math.max(14, scroller.offsetHeight - scroller.clientHeight) : 16;
-      return Math.max(120, (title?.offsetHeight || 0) + (grid?.scrollHeight || 0) + scrollbarHeight + 2);
-    });
-    const heights = Array(panes.length).fill(0);
-    let remainingHeight = usableHeight;
-    const ordered = desiredHeights.map((height, index) => ({ height, index })).sort((a, b) => a.height - b.height);
-    ordered.forEach((item, position) => {
-      const remainingPanes = ordered.length - position;
-      const height = Math.min(item.height, remainingHeight / remainingPanes);
-      heights[item.index] = Math.max(0, height);
-      remainingHeight -= height;
-    });
-    panes.forEach((pane, index) => { pane.style.height = `${Math.floor(heights[index])}px`; });
-  }
-  function renderScheduleLibraryView(){
-    mountDepartmentRouting();
-    const splitSales = rootEl?.querySelector('#dashScheduleViewSales');
-    const splitProduction = rootEl?.querySelector('#dashScheduleViewProduction');
-    // First load: show a loading state rather than empty lanes.
-    if (scheduleInitialLoading()) {
-      [splitSales, splitProduction].filter(Boolean).forEach((mount) => {
-        mount.innerHTML = `<div class="dash-schedule-loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2f05ff9564e552","Loading schedule…") ?? "Loading schedule…")}</div>`;
-      });
-      requestAnimationFrame(fitRoutingScheduleHeights);
-      return;
-    }
-    if (splitSales) renderSalesScheduleView(splitSales);
-    if (splitProduction) renderProductionScheduleView(splitProduction);
-    bindScheduleScrollPersistence();
-    requestAnimationFrame(fitRoutingScheduleHeights);
-  }
-  function renderMaterialScheduleView(mount){
-    if (!mount || !window.PlatformScheduleView?.renderProjectRangeScheduler || !schedulingConfig) return;
-    const selectedEvent = selectedMaterialEvent();
-    const selectedProject = selectedMaterialProject() || eventProject(selectedEvent || {});
-    const draft = materialScheduleDraft?.start ? {
-      ...(selectedEvent || {}),
-      ...materialScheduleDraft,
-      id: selectedEvent?.id || materialScheduleDraft.id,
-      event_id: selectedEvent?.id || materialScheduleDraft.event_id
-    } : null;
-    window.PlatformScheduleView.renderProjectRangeScheduler(mount, {
-      Scheduling: window.PlatformScheduling,
-      config: schedulingConfig,
-      project: selectedProject || null,
-      events: allEvents.filter(isMaterialEvent).filter(eventIsScheduled).map(decorateMaterialEvent),
-      draft: renderedPlacementDraft(draft),
-      activeDraftId: draft?.id || '',
-      allowCreate: !!selectedEvent && !eventIsScheduled(selectedEvent),
-      allowEdit: true,
-      canEditEvent: (event) => !eventIsLocked(event),
-      eventIsEditable: (event) => !eventIsLocked(event),
-      onEventLockToggle: (event, nextLocked) => toggleScheduleEventLock(event, nextLocked),
-      mode: 'month',
-      modes: ['month'],
-      showModeSwitch: false,
-      showToolbar: false,
-      date: anchorDate,
-      defaultDraftPayload: (range) => eventCalendarDefaultDraftPayload(range, 'materials'),
-      placementMode: selectedEvent && !eventIsScheduled(selectedEvent) ? 'click' : 'drag',
-      onPlacementCancel(){ if (!placementOverlayOpen() && placementWaitingItem()) requestCancelPlacement(); },
-      onNavigate(nextDate){ anchorDate = nextDate; expandedMonthDates = []; render(); },
-      expandedMonthDates,
-      onMonthExpansionChange(nextDates){ expandedMonthDates = Array.isArray(nextDates) ? nextDates : []; },
-      onDraftChange(next){ applyMaterialScheduleDraft(next); },
-      onDraftCreateComplete(next){ applyMaterialScheduleDraft(next); },
-      onDraftConfirm(next){ applyMaterialScheduleDraft(next); confirmMaterialDraft(); },
-      onEventRangeChange(event, range){ saveEventCalendarRange(event, range); },
-      onEventClick(event, meta = {}){ openPlacedCalendarEvent(event, meta); }
-    });
-    if (focusedScheduleEventId) {
-      const escaped = window.CSS?.escape ? window.CSS.escape(String(focusedScheduleEventId)) : String(focusedScheduleEventId).replace(/["\\]/g, '\\$&');
-      mount.querySelectorAll(`[data-prs-event-id="${escaped}"]`).forEach((node) => node.classList.add('focused'));
-    }
-    bindScheduleScrollPersistence();
-  }
-  function renderProductionScheduleView(mount){
-    const Scheduling = window.PlatformScheduling;
-    const scheduleEditable = canEditSchedule();
-    const selectedProject = selectedProductionProject();
-    const selectedEventCandidate = selectedProductionEvent();
-    const selectedEvent = isProductionEvent(selectedEventCandidate) || isProjectSection(selectedEventCandidate) ? selectedEventCandidate : null;
-    // A delivery picked in the rail is placed into the Materials lane.
-    const selectedMaterial = selectedPlacementKind() === 'materials' ? selectedMaterialEvent() : null;
-    const placingMaterial = !!selectedMaterial && !eventIsScheduled(selectedMaterial);
-    const materialsResourceId = '__materials__';
-    const materialsResource = { id:materialsResourceId, name:'Materials', resource_kind:'materials', settings_disabled:true, availability_disabled:true };
-    // Crews and teams first, then individual people, each alphabetical.
-    const personLane = (resource) => clean(resource?.subject_type || resource?.resource_kind) === 'organization_user' ? 1 : 0;
-    const crews = productionWorkResources(productionScheduleDraft?.scope_template_id || selectedEvent?.scope_template_id, productionScheduleDraft || selectedEvent)
-      .slice()
-      .sort((a, b) => personLane(a) - personLane(b) || clean(a.name).localeCompare(clean(b.name)));
-    const vehicleLaneId = (crewId) => `__vehicle__:${clean(crewId)}`;
-    // A booking stores the crew it travels with (id + name) and the unit as an
-    // equipment ref; the lane's internal "__vehicle__:<crew>" id is only a
-    // renderer row id and never saved on the booking.
-    const vehicleBookingFields = (item = {}) => {
-      const crewId = clean(item?.vehicle_crew_id);
-      const crew = crews.find((resource) => clean(resource.id) === crewId) || workforceResources.find((resource) => clean(resource.id) === crewId);
-      return { ...(item || {}), vehicle_crew_id:crewId, vehicle_crew_name:clean(crew?.name) || clean(item?.vehicle_crew_name) || crewId };
-    };
-    // Vehicles travel with crews/teams, so only they get a vehicle lane.
-    const vehicleLanes = productionVehiclesVisible && equipmentSchedulingOn()
-      ? crews.filter((crew) => !personLane(crew)).map((crew) => ({ id:vehicleLaneId(crew.id), name:`${crew.name || workResourceLabel()} vehicles`, resource_kind:'vehicle_lane', vehicle_crew_id:clean(crew.id), settings_disabled:true, availability_disabled:true }))
-      : [];
-    const resources = productionVehiclesVisible && equipmentSchedulingOn()
-      ? [...crews.flatMap((crew) => [crew, vehicleLanes.find((lane) => lane.vehicle_crew_id === clean(crew.id))].filter(Boolean)), materialsResource]
-      : [...crews, materialsResource];
-    const vehicleBookings = productionVehiclesVisible && equipmentSchedulingOn()
-      ? floatingEvents.filter(isVehicleBooking).filter(eventIsScheduled).map((event) => ({ ...vehicleBookingFields(decorateFloatingEvent(event)), __draft:false, __activeDraft:false }))
-      : [];
-    // A job worked by several crews shows in each crew's lane.
-    const workItems = allEvents.filter(isProductionEvent).filter(eventIsScheduled).map(decorateWorkEvent).flatMap((item) => {
-      const refs = eventCrewRefs(item);
-      if (refs.length < 2) return [item];
-      const label = refs.map((ref) => ref.name).join(' + ');
-      // Each copy leads with its own lane's assignee. __lane_crew_id remembers
-      // which copy this is (a drop rewrites the copy's assignees to the lane
-      // it lands in).
-      return refs.map((ref) => ({ ...item, ...workResourcePayload(ref, item), assignee_label:label, __lane_crew_id:ref.id }));
-    });
-    // The header's person/lead-source/city filter applies here as in Week.
-    const productionEvents = [
-      ...workItems,
-      ...allEvents.filter(isMaterialEvent).filter(eventIsScheduled).map(decorateMaterialEvent),
-      ...vehicleBookings
-    ].filter(eventMatchesBreakdown);
-    const projectForEvent = selectedEvent ? eventProject(selectedEvent) : null;
-    const selectedVehicle = equipmentUnits.find((unit) => clean(unit.id) === vehiclePlacementUnitId) || null;
-    const vehicleDraft = selectedVehicle ? (vehiclePlacementDraft || {
-      id:'__vehicle_draft',
-      event_type_default_id:'equipment_booking',
-      kind:'equipment_booking',
-      vehicle_booking:true,
-      title:selectedVehicle.name || selectedVehicle.id,
-      all_day:productionRoutingScale !== 'hourly',
-      schedule_granularity:productionRoutingScale === 'hourly' ? 'time' : 'date',
-      resource_refs:[{ kind:'equipment_unit', id:clean(selectedVehicle.id), name:clean(selectedVehicle.name) || clean(selectedVehicle.id), role:'equipment' }]
-    }) : null;
-    const materialDraft = placingMaterial ? {
-      ...decorateMaterialEvent(selectedMaterial),
-      id:selectedMaterial.id,
-      event_id:selectedMaterial.id,
-      start:materialScheduleDraft?.start || null,
-      end:materialScheduleDraft?.end || null,
-      all_day:materialScheduleDraft?.all_day ?? selectedMaterial.all_day ?? true,
-      schedule_granularity:materialScheduleDraft?.schedule_granularity || selectedMaterial.schedule_granularity || 'date'
-    } : null;
-    const draft = vehicleDraft || materialDraft || productionScheduleDraft || (selectedEvent ? {
-      id: selectedEvent.id,
-      event_id: selectedEvent.id,
-      event_type_default_id: eventTypeId(selectedEvent) || 'project_work',
-      title: selectedEvent.title || (globalThis.PlatformLanguage?.text("scheduling","m_2ac9ecd66d638b","New Event") ?? "New Event"),
-      project_title: projectTitle(projectForEvent || {}, selectedEvent),
-      project_address: projectAddress(projectForEvent || {}, selectedEvent),
-      start: eventStart(selectedEvent),
-      end: eventEnd(selectedEvent),
-      all_day: selectedEvent.all_day !== false,
-      schedule_granularity: selectedEvent.schedule_granularity || (selectedEvent.all_day === false ? 'time' : 'date'),
-      ...assignmentPayloadForEvent(selectedEvent)
-    } : null);
-    // What a drop into a lane changes on the dropped item: a vehicle lane
-    // names the crew the vehicle travels with, the Materials row changes
-    // nothing, and any other lane becomes the item's primary assignee (its
-    // other assignees and its equipment stay).
-    const resourcePayload = (resource, item = null) => clean(resource?.resource_kind) === 'vehicle_lane'
-      ? { vehicle_crew_id:clean(resource.vehicle_crew_id) }
-      : clean(resource?.id) === materialsResourceId ? {} : assignmentPayloadForSubject(resource || {}, item || {});
-    const resourceIdForItem = (event) => isVehicleBooking(event)
-      ? vehicleLaneId(event.vehicle_crew_id)
-      : isMaterialEvent(event) ? materialsResourceId : workCrewId(event || {}) || clean(event?.assigned_user_id || event?.assigned_user_ids?.[0] || event?.assigned_users?.[0]?.id);
-    const canPlaceItemInResource = (event, resource) => isVehicleBooking(event) || vehiclePlacementUnitId
-      ? clean(resource?.resource_kind) === 'vehicle_lane'
-      : isMaterialEvent(event)
-      ? clean(resource?.id) === materialsResourceId
-      : clean(resource?.id) !== materialsResourceId && clean(resource?.resource_kind) !== 'vehicle_lane';
-    const applyDraft = (next) => {
-      if (vehiclePlacementUnitId) {
-        vehiclePlacementDraft = next?.start ? { ...(vehicleDraft || {}), ...next, vehicle_booking:true, kind:'equipment_booking', event_type_default_id:'equipment_booking', vehicle_crew_id:clean(next.vehicle_crew_id) } : null;
-        return;
-      }
-      if (placingMaterial) {
-        if (!next?.start) { materialScheduleDraft = null; return; }
-        applyMaterialScheduleDraft({ ...next, id:selectedMaterial.id, event_id:selectedMaterial.id });
-        return;
-      }
-      if (!next?.start) {
-        productionScheduleDraft = null;
-        return;
-      }
-      // Moving one item of a staged bundle carries the whole bundle (by the
-      // same shift, into the lane it was dropped in): the primary draft moves.
-      if (productionScheduleBundleKey && productionScheduleDraft?.start) {
-        const primaryId = clean(productionScheduleDraft.id || productionScheduleEventId);
-        const nextId = clean(next.id || next.event_id);
-        if (nextId && primaryId && nextId !== primaryId) {
-          const before = productionScheduleBundleDrafts.find((item) => clean(item.id || item.event_id) === nextId);
-          const delta = before?.start ? new Date(next.start).getTime() - new Date(before.start).getTime() : 0;
-          const droppedLane = resources.find((resource) => clean(resource.id) === currentAssignmentId(next)) || null;
-          next = {
-            ...productionScheduleDraft,
-            ...(droppedLane || !currentAssignmentId(next) ? assignmentPayloadForSubject(droppedLane, productionScheduleDraft) : {}),
-            start:new Date(new Date(productionScheduleDraft.start).getTime() + delta),
-            end:productionScheduleDraft.end ? new Date(new Date(productionScheduleDraft.end).getTime() + delta) : null
-          };
-        }
-      }
-      const project = selectedProject || eventProject(selectedEvent || {});
-      productionScheduleProjectId = String(project?.id || productionScheduleProjectId || '');
-      productionScheduleEventId = String(next.event_id || productionScheduleEventId || '');
-      const title = projectTitle(project || {}, next);
-      const address = projectAddress(project || {}, next);
-      const draftResourceId = currentAssignmentId(next);
-      const draftResource = resources.find((resource) => clean(resource.id) === draftResourceId);
-      const typedAssignment = draftResource ? assignmentPayloadForSubject(draftResource, next) : assignmentPayloadForEvent(next);
-      // Notes and customer sharing typed in the draft editor survive a move.
-      const { title:_editedTitle, ...editedFields } = clean(productionScheduleDraft?.event_id || productionScheduleDraft?.id) === clean(next.event_id || next.id) ? editorFieldsFromDraft(productionScheduleDraft) : {};
-      productionScheduleDraft = {
-        ...editedFields,
-        ...(productionScheduleDraft?.__new_event_id ? { __new_event_id:productionScheduleDraft.__new_event_id } : {}),
-        id: next.id || next.event_id || '__production_draft',
-        event_id: next.event_id || productionScheduleEventId || '',
-        // Typed like the item it places so the draft keeps its category color.
-        event_type_default_id: eventTypeId(selectedEvent || next) || 'project_work',
-        // New work for a project with nothing scheduled is titled from the job.
-        title: (clean(next.title) && !(!selectedEvent && ['New Event', title].includes(clean(next.title))) ? next.title : '') || (selectedEvent ? (selectedEvent.title || title) : projectWorkTitle(project || {})) || 'New Event',
-        project_title: next.project_title || title,
-        project_address: next.project_address || address,
-        start: next.start,
-        end: next.end || addDays(new Date(next.start), 1),
-        all_day: next.all_day !== false,
-        schedule_granularity: next.schedule_granularity || (next.all_day === false ? 'time' : 'date'),
-        ...typedAssignment
-      };
-    };
-    const common = {
-      Scheduling,
-      config: schedulingConfig,
-      project: selectedProject || (selectedMaterial ? eventProject(selectedMaterial) : null) || null,
-      events: productionEvents,
-      // Only a waiting item being placed is a draft (✓ saves it); an already
-      // scheduled item that is merely selected moves and saves directly.
-      draft: placementWaitingItem() ? renderedPlacementDraft(draft) : draft,
-      drafts:(productionScheduleBundleDrafts.length ? productionScheduleBundleDrafts : (draft ? [draft] : [])).map((item) => placementWaitingItem() ? renderedPlacementDraft(item) : item),
-      activeDraftId: draft?.id || '',
-      resources:routingLanesForFilter(resources, productionEvents, resourceIdForItem),
-      allowCreate: scheduleEditable && (!!vehiclePlacementUnitId || placingMaterial || (!!selectedProject && (!selectedEvent || !eventIsScheduled(selectedEvent)))),
-      placementMode: (selectedEvent && !eventIsScheduled(selectedEvent)) || placingMaterial ? 'click' : 'drag',
-      derivePlacementDrafts(primaryDraft){ return placingMaterial || vehiclePlacementUnitId ? [primaryDraft] : scheduleBundleDrafts(primaryDraft); },
-      onPlacementCancel(){ if (!placementOverlayOpen() && placementWaitingItem()) requestCancelPlacement(); },
-      // Clicking a staged draft opens its editor beside it (Save = ✓).
-      onDraftSelect(draft){ if (isPlacementDraftEvent(draft) && !vehiclePlacementUnitId) openPlacementDraftEditor(draft); },
-      // View-only sessions and locked items still open (read-only / locked
-      // editor); moves are refused by allowEdit / the renderer's lock check.
-      allowEdit: scheduleEditable,
-      canEditEvent:() => true,
-      onLockedDragAttempt:scheduleLockedDragAttempt,
-      onReadOnlyDragAttempt:scheduleReadOnlyDragAttempt,
-      date: anchorDate,
-      smartScroll: false,
-      showToolbar: false,
-      modeLabel: productionRoutingScale === 'hourly' ? 'Production hourly view' : 'Production daily view',
-      resourceLabel: workResourceLabel(),
-      resourceHeader: workResourceLabel(),
-      unassignedLabel: 'Unassigned',
-      resourcePayload,
-      resourceIdForItem,
-      compactResourceIds:[materialsResourceId, ...vehicleLanes.map((lane) => lane.id)],
-      mobileResourceRows:isMobileScheduleLayout(),
-      mobileCompactResourceHeaders:isMobileScheduleLayout(),
-      canPlaceItemInResource,
-      // Why a drop into a row is refused, in that row's own terms.
-      placementRefusalReason(item = {}, resource = null){
-        const laneKind = clean(resource?.resource_kind);
-        const intoMaterials = clean(resource?.id) === materialsResourceId;
-        if (isVehicleBooking(item) || (vehiclePlacementUnitId && (item?.__draft === true || clean(item?.id) === '__vehicle_draft'))) return 'Vehicles go in a crew’s vehicle lane (the row under the crew).';
-        if (isMaterialEvent(item)) return 'Deliveries go in the Materials row.';
-        if (intoMaterials) return 'Only deliveries go in the Materials row. Drop work in a crew or person row.';
-        if (laneKind === 'vehicle_lane') return 'Vehicle lanes hold vehicle bookings only. Drop work in the crew’s own row.';
-        return '';
-      },
-      ...(scheduleEditable ? { onResourceSettings(resource, meta){ if (clean(resource?.id) !== materialsResourceId) openScheduleResourceSettings(resource, meta); } } : {}),
-      onNavigate(nextDate){ anchorDate = validDate(nextDate) || anchorDate; syncScheduleRoute({ date:routeDate() }, { history:'replace', source:'production-routing-date', ownedKeys:['date'] }); render(); },
-      onDraftChange(next){
-        recordPlacementHistory();
-        // A daily-lane cell always stages a whole day. The first placement
-        // takes the item's natural span (a timed job keeps its hours, as in
-        // Week/Month); a later daily move of a timed draft only changes its day.
-        let incoming = next;
-        if (next?.start && !vehiclePlacementUnitId && !placingMaterial) {
-          const staged = productionScheduleDraft?.start ? productionScheduleDraft : null;
-          if (!staged) incoming = placementNaturalRange(next);
-          else if (next.all_day !== false && staged.all_day === false) {
-            const stagedStart = new Date(staged.start);
-            const stagedEnd = new Date(staged.end || stagedStart.getTime() + 60 * 60000);
-            const movedStart = startOfDay(new Date(next.start));
-            movedStart.setHours(stagedStart.getHours(), stagedStart.getMinutes(), 0, 0);
-            incoming = { ...next, start:movedStart, end:new Date(movedStart.getTime() + Math.max(15 * 60000, stagedEnd - stagedStart)), all_day:false, schedule_granularity:'time' };
-          }
-        }
-        applyDraft(incoming);
-        if (vehiclePlacementUnitId || placingMaterial) {
-          renderScheduleLibraryViewPreserveScroll();
-          refreshPlacementBanner();
-          // A vehicle that is already booked (or out of service) then is
-          // flagged as soon as it is staged, not only at ✓.
-          const unit = vehiclePlacementUnitId ? equipmentUnits.find((item) => clean(item.id) === vehiclePlacementUnitId) : null;
-          const staged = vehiclePlacementDraft?.start ? { id:'__vehicle_draft', start:new Date(vehiclePlacementDraft.start), end:new Date(vehiclePlacementDraft.end || addDays(new Date(vehiclePlacementDraft.start), 1)) } : null;
-          if (unit && staged) {
-            const down = typeof equipmentDownDetail === 'function' ? equipmentDownDetail(unit, staged) : null;
-            const booked = equipmentUnitConflict(staged, unit.id);
-            if (down || booked) showToast((globalThis.PlatformLanguage?.text("scheduling","m_bb8ee09b13e870","Vehicle not free then") ?? "Vehicle not free then"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_7503e4e8892296",`${v0} is ${v1} at that time. Pick another time or vehicle.`,{v0,v1}) ?? `${v0} is ${v1} at that time. Pick another time or vehicle.`)(clean(unit.name) || 'This vehicle',down ? 'out of service' : 'already booked'), { tone:'warning', duration:6000 });
-          }
-          return;
-        }
-        productionScheduleBundleDrafts = scheduleBundleDrafts(productionScheduleDraft || next);
-        renderScheduleLibraryViewPreserveScroll();
-        refreshPlacementBanner();
-        refreshPlacementEditor();
-      },
-      async onDraftConfirm(next){
-        if (vehiclePlacementUnitId) {
-          if (next) applyDraft(next);
-          const pending = vehiclePlacementDraft;
-          const unit = equipmentUnits.find((item) => clean(item.id) === vehiclePlacementUnitId);
-          if (!pending?.start || !unit) return;
-          // A vehicle is equipment: it can't be booked over another booking,
-          // reservation or maintenance window (conflict mode "block"), and
-          // otherwise only after confirming the double booking.
-          const pendingRange = { id:'__vehicle_draft', start:new Date(pending.start), end:new Date(pending.end || addDays(new Date(pending.start), 1)) };
-          const downDetail = typeof equipmentDownDetail === 'function' ? equipmentDownDetail(unit, pendingRange) : null;
-          const unitType = equipmentTypes.find((type) => clean(type?.id) === clean(unit.type_id)) || null;
-          const conflicted = equipmentUnitConflict(pendingRange, unit.id);
-          if ((downDetail && downDetail.blocked) || (conflicted && equipmentConflictMode === 'block' && unitType?.allow_double_booking !== true)) {
-            showToast((globalThis.PlatformLanguage?.text("scheduling","m_f9ef6bab2b4dce","Vehicle not scheduled") ?? "Vehicle not scheduled"), downDetail?.blocked ? `${downDetail.reason || `${clean(unit.name) || 'This vehicle'} is out of service then.`} Pick another time or vehicle.` : `${clean(unit.name) || 'This vehicle'} is already booked at that time. Pick another time or vehicle.`, false);
-            return;
-          }
-          if (conflicted || downDetail) {
-            const confirmBooking = window.Portal?.ui?.confirm || window.PlatformUI?.confirm;
-            if (typeof confirmBooking === 'function' && !(await confirmBooking(`${clean(unit.name) || 'This vehicle'} is ${conflicted ? 'already booked' : 'marked unavailable'} at that time. Book it anyway?`, { title:(globalThis.PlatformLanguage?.text("scheduling","m_d4e0a2cef4011f","Vehicle double-booked") ?? "Vehicle double-booked"), okLabel:'Book anyway', cancelLabel:'Keep editing' }))) return;
-          }
-          const booking = updateFloatingEvent({
-            ...vehicleBookingFields(pending),
-            id:floatingEventId(),
-            title:unit.name || unit.id,
-            kind:'equipment_booking',
-            event_type_default_id:'equipment_booking',
-            vehicle_booking:true,
-            resource_refs:[{ kind:'equipment_unit', id:clean(unit.id), name:clean(unit.name) || clean(unit.id), role:'equipment' }],
-            // The staged draft's renderer flags must not be stored with the
-            // booking (a stored "__draft" booking is ignored by conflicts).
-            __draft:false,
-            __activeDraft:false,
-            status:'scheduled'
-          });
-          vehiclePlacementDraft = null;
-          vehiclePlacementUnitId = '';
-          render();
-          try {
-            await persistFloatingEvent(booking);
-            await loadData({ force:true });
-            showToast((globalThis.PlatformLanguage?.text("scheduling","m_b2d1b5ccb88ec2","Vehicle scheduled") ?? "Vehicle scheduled"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_db094a7481e01d",`${v0} was added to the crew lane.`,{v0}) ?? `${v0} was added to the crew lane.`)(unit.name || 'Vehicle'), true);
-          } catch (error) {
-            // Nothing was stored: drop the optimistic booking from the lane.
-            floatingEvents = floatingEvents.filter((item) => String(item.id || '') !== String(booking.id || ''));
-            renderScheduleLibraryViewPreserveScroll();
-            if (isStaleSaveError(error)) { await reloadAfterStaleChange(); return; }
-            showToast((globalThis.PlatformLanguage?.text("scheduling","m_f9ef6bab2b4dce","Vehicle not scheduled") ?? "Vehicle not scheduled"), scheduleSaveErrorMessage(error, 'Could not save the vehicle assignment.'), false);
-          }
-          return;
-        }
-        if (placingMaterial) {
-          if (next) applyDraft(next);
-          return confirmMaterialDraft();
-        }
-        // A bundle is committed from its primary draft whichever item's ✓
-        // was clicked.
-        if (productionScheduleBundleKey && productionScheduleDraft?.start) return confirmProductionBundleDraft(productionScheduleDraft);
-        // The chip copy still carries the stored title; a title typed in the
-        // draft editor wins on confirm (drags keep it the same way).
-        // The staged draft already holds what the editor set (End, times,
-        // title); ✓ confirms it as staged rather than the chip's copy.
-        const sameDraft = !!next && !!productionScheduleDraft?.start && clean(productionScheduleDraft?.event_id || productionScheduleDraft?.id) === clean(next.event_id || next.id);
-        if (next && !sameDraft) applyDraft(next);
-        return productionScheduleBundleKey ? confirmProductionBundleDraft(productionScheduleDraft || next) : confirmProductionDraft(productionScheduleDraft || next);
-      },
-      // Moving an already-placed item saves right away (as in every other
-      // view); only waiting items from the rail are staged as ✓ drafts.
-      onEventRangeChange(event, range){
-        if (isVehicleBooking(event)) {
-          const rangeStart = validDate(range.start || range.start_at);
-          const rangeEnd = validDate(range.end || range.end_at);
-          // A changed length is a resize; word the toasts to match. The
-          // renderer hands over the booking with the new range already on it,
-          // so the length is compared with the stored copy.
-          const storedBooking = floatingEvents.find((item) => String(item.id || '') === String(event.id || '')) || event;
-          const bookedStart = eventStart(storedBooking), bookedEnd = eventEnd(storedBooking);
-          const resized = !!(rangeStart && rangeEnd && bookedStart && bookedEnd && Math.abs((rangeEnd - rangeStart) - (bookedEnd - bookedStart)) > 60000);
-          const vehicleNotChanged = resized ? 'Vehicle booking not resized' : (globalThis.PlatformLanguage?.text("scheduling","m_fed89027106fe3","Vehicle not moved") ?? "Vehicle not moved");
-          // Moving a booking onto a time the vehicle is already booked is
-          // refused in "block" mode, like booking it there would be.
-          const movedUnitId = clean(eventEquipRefs(event).find((ref) => clean(ref?.kind) === 'equipment_unit')?.id);
-          const movedUnit = equipmentUnits.find((item) => clean(item.id) === movedUnitId);
-          const movedType = equipmentTypes.find((type) => clean(type?.id) === clean(movedUnit?.type_id)) || null;
-          if (movedUnitId && rangeStart && rangeEnd && equipmentConflictMode === 'block' && movedType?.allow_double_booking !== true
-            && equipmentUnitConflict({ id:event.id, start:rangeStart, end:rangeEnd }, movedUnitId)) {
-            showToast(vehicleNotChanged, ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_31bcae20c663ab",`${v0} is already booked at that time.`,{v0}) ?? `${v0} is already booked at that time.`)(clean(event.title) || 'This vehicle'), false);
-            renderScheduleLibraryViewPreserveScroll();
-            return;
-          }
-          const previousBooking = floatingEvents.find((item) => String(item.id || '') === String(event.id || '')) || null;
-          const next = updateFloatingEvent(vehicleBookingFields({ ...event, ...range, resource_refs:eventEquipRefs(storedBooking), vehicle_crew_id:clean(range.vehicle_crew_id) || event.vehicle_crew_id, status:'scheduled' }));
-          renderScheduleLibraryViewPreserveScroll();
-          void persistFloatingEvent(next)
-            .then(() => showToast(resized ? 'Vehicle booking resized' : 'Vehicle moved', ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_69878b6870022c",`${v0} booking was updated.`,{v0}) ?? `${v0} booking was updated.`)(clean(next.title) || 'The vehicle'), true))
-            .catch(async (error) => {
-              // A refused move puts the booking back where it was at once.
-              if (previousBooking) floatingEvents = floatingEvents.map((item) => String(item.id || '') === String(previousBooking.id || '') ? previousBooking : item);
-              renderScheduleLibraryViewPreserveScroll();
-              // Deleted / changed elsewhere: reload and use the same wording
-              // as every other surface ("Deleted by someone else").
-              const gone = error?.deleted === true || Number(error?.status) === 404 || /not[_\s-]?found/i.test(clean(error?.code || error?.error));
-              if (gone) { await reloadAfterStaleChange({ deleted:true }); return; }
-              if (isStaleSaveError(error)) { await reloadAfterStaleChange(error); return; }
-              showToast(vehicleNotChanged, scheduleSaveErrorMessage(error, 'Could not update the vehicle assignment.'), false);
-            });
-          return;
-        }
-        // Timed deliveries keep their time; all-day ones stay all-day. A
-        // multi-crew job's drop replaces the crew of the lane it was dragged
-        // from (the lane under the pointer when the drag started).
-        const startLane = clean(mount.__dashPointerLane);
-        const stored = allEvents.find((item) => String(item.id || '') === String(event?.id || '')) || event;
-        const dragged = startLane && isProductionEvent(stored) && eventCrewRefs(stored).some((ref) => ref.id === startLane) ? { ...event, __lane_crew_id:startLane } : event;
-        saveEventCalendarRange(dragged, range);
-      },
-      onEventClick(event, meta = {}){
-        if (placeIntoOccupiedCell(event)) return;
-        openPlacedCalendarEvent(event, meta);
-      }
-    };
-    // While placing, a click on a cell that already holds a job places the
-    // waiting item in that cell (as an empty cell would) instead of opening
-    // the job that happens to sit there.
-    const placeIntoOccupiedCell = (event) => {
-      const placing = !!vehiclePlacementUnitId || placingMaterial || (!!placementWaitingItem() && !!selectedProject && (!selectedEvent || !eventIsScheduled(selectedEvent)));
-      const pointer = mount.__dashLastPointer;
-      if (!placing || !pointer || event?.__draft === true) return false;
-      const cell = [...mount.querySelectorAll('.prs-resource-cell[data-prs-resource],.prs-resource-time-cell[data-prs-resource]')].find((node) => {
-        const rect = node.getBoundingClientRect();
-        return pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
-      });
-      if (!cell) return false;
-      const resource = resources.find((item) => clean(item.id) === clean(cell.dataset.prsResource)) || { id:'', name:'Unassigned', unassigned:true };
-      const base = draft || {};
-      if (!canPlaceItemInResource(base, resource)) return false;
-      const baseStart = validDate(base.start);
-      const baseEnd = validDate(base.end);
-      let start;
-      let end;
-      let allDay = true;
-      if (cell.dataset.prsDate) {
-        start = new Date(`${cell.dataset.prsDate}T00:00:00`);
-        end = addDays(start, baseStart && baseEnd ? Math.max(1, Math.round((baseEnd - baseStart) / 86400000)) : 1);
-      } else {
-        start = startOfDay(anchorDate) || new Date();
-        start.setMinutes(Number(cell.dataset.prsMinute || 0));
-        const timedSpan = baseStart && baseEnd && base.all_day === false ? Math.max(30 * 60000, baseEnd - baseStart) : 60 * 60000;
-        end = new Date(start.getTime() + timedSpan);
-        allDay = false;
-      }
-      common.onDraftChange({ ...base, ...resourcePayload(resource, base), id:base.id || '__draft', start, end, all_day:allDay, schedule_granularity:allDay ? 'date' : 'time' });
-      return true;
-    };
-    if (!mount.__dashPointerTracked) {
-      mount.__dashPointerTracked = true;
-      mount.addEventListener('pointerdown', (pointerEvent) => {
-        mount.__dashLastPointer = { x:pointerEvent.clientX, y:pointerEvent.clientY };
-        // The lane (row) a drag starts in: a multi-crew job is drawn once per
-        // crew, and a drop replaces only the crew whose copy was dragged.
-        const x = pointerEvent.clientX;
-        const y = pointerEvent.clientY;
-        const cell = [...mount.querySelectorAll('.prs-resource-cell[data-prs-resource],.prs-resource-time-cell[data-prs-resource]')].find((node) => {
-          const rect = node.getBoundingClientRect();
-          return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-        });
-        mount.__dashPointerLane = cell ? clean(cell.dataset.prsResource) : null;
-      }, true);
-    }
-    if (viewMode === 'appointment_schedule' && productionRoutingScale === 'hourly' && window.PlatformScheduleView.renderResourceTimeScheduler) {
-      window.PlatformScheduleView.renderResourceTimeScheduler(mount, {
-        ...common,
-        resources: schedulerResourcesForDay(resources, routingDateValue()),
-        // Materials and vehicle lanes are not people or crews: no availability.
-        ...(scheduleEditable ? { onResourceAvailabilityToggle(resource, meta = {}){ if (resource?.availability_disabled !== true) toggleSubjectAvailability(resource?.id, meta.date || routingDateValue()); } } : {}),
-        slotMinutes:30,
-        liveTravel: productionLiveTravel && travelTimeEnabled(),
-        travelTimeCache: dashboardTravelTimeCache(),
-        onLiveTravelToggle(next){ productionLiveTravel = !!next; persistSchedulePreference({ production_live_travel: !!next }); renderScheduleLibraryViewPreserveScroll(); },
-        onTravelTimeResolved(result){ persistTravelTime(result); }
-      });
-    } else if (viewMode === 'appointment_schedule' && window.PlatformScheduleView.renderResourceDayScheduler) {
-      window.PlatformScheduleView.renderResourceDayScheduler(mount, { ...common, mode:'week', dayCount:180, pastDays:14 });
-    }
-    // Flag lanes that are double-booked: a crew/person on two overlapping
-    // jobs, or one vehicle booked twice at the same time.
-    const vehicleUnitId = (event) => clean(eventEquipRefs(event).find((ref) => clean(ref?.kind) === 'equipment_unit')?.id);
-    const crewBooked = doubleBookedEventIds(workItems.filter((item) => !['completed', 'complete', 'done'].includes(clean(item.status).toLowerCase())), (item) => workCrewId(item) || clean(item?.assigned_user_id || item?.assigned_user_ids?.[0]));
-    const vehicleBooked = doubleBookedEventIds(vehicleBookings, vehicleUnitId);
-    markDoubleBookedChips(mount, new Set([...crewBooked, ...vehicleBooked]), 'Double-booked: this crew or vehicle has another booking at the same time');
-    labelDraftConfirms(mount);
-    // A staged vehicle draft on a time its unit is already taken stays
-    // flagged (not only by the passing toast): marked chip, and its ✓ says why.
-    if (selectedVehicle && vehiclePlacementDraft?.start) {
-      const staged = { id:'__vehicle_draft', start:new Date(vehiclePlacementDraft.start), end:new Date(vehiclePlacementDraft.end || addDays(new Date(vehiclePlacementDraft.start), 1)) };
-      const down = equipmentDownDetail(selectedVehicle, staged);
-      const booked = equipmentUnitConflict(staged, selectedVehicle.id);
-      if (down || booked) {
-        const reason = `${clean(selectedVehicle.name) || 'This vehicle'} is ${down ? 'out of service' : 'already booked'} then. Drag the draft to a free time or pick another vehicle.`;
-        mount.querySelectorAll(railAttrSelector('data-prs-event-id', vehiclePlacementDraft.id || '__vehicle_draft')).forEach((chip) => {
-          chip.classList.add('dash-double-booked', 'dash-vehicle-draft-conflict');
-          chip.setAttribute('title', reason);
-          chip.querySelectorAll('[data-prs-confirm]').forEach((check) => { check.setAttribute('title', reason); check.setAttribute('aria-label', ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_ff7a9cdc44bd95",`Can't book: ${v0}`,{v0}) ?? `Can't book: ${v0}`)(reason)); });
-        });
-      }
-    }
-    bindScheduleScrollPersistence();
-  }
-  // Timeline collapse state is remembered per viewer and organization.
-  let ganttCollapsedRestored = false;
-  // A work item/section added from the Timeline stays local until the editor
-  // saves it; closing the editor any other way discards it.
-  let ganttPendingNewItem = null;
-  function ganttCollapseStorageKey(){
-    return `fm.scheduling.timeline.collapsed:${orgId() || 'org'}`;
-  }
-  function restoreGanttCollapsed(){
-    if (ganttCollapsedRestored) return;
-    ganttCollapsedRestored = true;
-    try {
-      const saved = JSON.parse(window.localStorage?.getItem(ganttCollapseStorageKey()) || '[]');
-      if (Array.isArray(saved)) ganttCollapsedGroups = [...new Set([...ganttCollapsedGroups, ...saved.map((id) => String(id || '')).filter(Boolean)])];
-    } catch (error) {}
-  }
-  function persistGanttCollapsed(){
-    try { window.localStorage?.setItem(ganttCollapseStorageKey(), JSON.stringify(ganttCollapsedGroups.slice(-300))); } catch (error) {}
-  }
-  function ganttCanEdit(){
-    return typeof canEditSchedule === 'function' ? canEditSchedule() : true;
-  }
-  // Legacy items without an all_day flag: an off-midnight start lasting
-  // under a day is timed (same inference as the calendar renderers).
-  function ganttItemIsTimed(event = {}){
-    const granularity = clean(event.schedule_granularity).toLowerCase();
-    if (typeof event.all_day === 'boolean' || granularity) return event.all_day === false || granularity === 'time';
-    const start = eventStart(event);
-    if (!start) return false;
-    const end = eventEnd(event);
-    const minutes = end && end > start ? (end.getTime() - start.getTime()) / 60000 : Number(event.duration_minutes || 0);
-    return (start.getHours() !== 0 || start.getMinutes() !== 0) && minutes > 0 && minutes < 1440;
-  }
-  // Rows keep a stable order across saves and reloads: projects by name,
-  // items in creation order (the server may re-append a saved item).
-  function ganttStableOrder(list = []){
-    const position = new Map(list.map((event, index) => [String(event.id || ''), index]));
-    const created = (event) => Date.parse(event.created_at || '') || 0;
-    return [...list].sort((a, b) => (created(a) - created(b)) || (position.get(String(a.id || '')) - position.get(String(b.id || ''))));
-  }
-  function ganttVisibleEvents(){
-    const Scheduling = window.PlatformScheduling;
-    const kindFor = (event) => {
-      if (isMaterialEvent(event) || productionResourceType(event) === 'material') return 'deliveries';
-      if (productionResourceType(event) === 'equipment' || eventKind(event) === 'equipment') return 'equipment';
-      if (isProductionEvent(event) || productionResourceType(event) === 'labor') return 'labor';
-      if (isSalesEvent(event) || isSalesFollowUpEvent(event)) return 'sales';
-      return 'other';
-    };
-    const visibleItems = allEvents.filter((event) => {
-      if (Scheduling?.eventIsSpan?.(event) || !eventMatchesMode(event) || !eventMatchesBreakdown(event)) return false;
-      const kind = kindFor(event);
-      return !['labor', 'equipment', 'deliveries'].includes(kind) || ganttVisibleKinds.has(kind);
-    });
-    const visibleIds = new Set(visibleItems.map((event) => String(event.id || '')));
-    const visibleParentIds = new Set(visibleItems.map((event) => String(Scheduling?.eventParentId?.(event) || event.parent_event_id || '')).filter(Boolean));
-    // A section with nothing in it yet (e.g. just added) still shows, so work
-    // can be added to it; sections whose items are all filtered out do not.
-    const parentIds = new Set(allEvents.map((event) => String(Scheduling?.eventParentId?.(event) || event.parent_event_id || '')).filter(Boolean));
-    const emptySection = (event) => !parentIds.has(String(event.id || ''))
-      && !['cancelled', 'canceled'].includes(clean(event.status).toLowerCase())
-      && eventMatchesBreakdown(event)
-      && (scheduleTypeActive('production') || eventMatchesMode(event));
-    const projectItems = allEvents.filter((event) => visibleIds.has(String(event.id || '')) || (Scheduling?.eventIsSpan?.(event) && (visibleParentIds.has(String(event.id || '')) || emptySection(event))));
-    // Company and equipment calendar events (no project) share the board, as
-    // they do in the calendar views.
-    const calendarItems = floatingEvents
-      .filter((event) => !isVehicleBooking(event) && eventIsScheduled(event) && eventMatchesMode(event) && eventMatchesBreakdown(event))
-      .map(decorateFloatingEvent)
-      .sort((a, b) => (eventStart(a)?.getTime() || 0) - (eventStart(b)?.getTime() || 0) || String(a.id || '').localeCompare(String(b.id || '')));
-    return [...ganttStableOrder(projectItems), ...calendarItems];
-  }
-  function ganttResourceLanes(){
-    const workforceKeys = new Set(workforceResources.map((resource) => `${clean(resource.subject_type || resource.resource_kind) || 'resource_group'}:${clean(resource.id)}`));
-    // People who hold visible appointments get their own lane even when they
-    // are not workforce resources (sales reps), instead of piling into Unassigned.
-    const assignedUserIds = new Set(ganttVisibleEvents().flatMap((event) => (Array.isArray(event.assigned_user_ids) ? event.assigned_user_ids : []).map(clean)).filter(Boolean));
-    const peopleLanes = users
-      .filter((user) => assignedUserIds.has(clean(user.id)) && !workforceKeys.has(`organization_user:${clean(user.id)}`))
-      .map((user) => ({ kind:'organization_user', id:clean(user.id), name:clean(user.name || user.email) || clean(user.id), icon:'fa-user' }));
-    return [
-      ...workforceResources.map((resource) => ({
-        kind: clean(resource.subject_type || resource.resource_kind) || 'resource_group',
-        id: resource.id,
-        name: resource.name,
-        icon: clean(resource.icon)
-      })),
-      ...peopleLanes,
-      ...equipmentUnits.map((unit) => ({
-        kind: 'equipment_unit',
-        id: clean(unit.id),
-        name: clean(unit.name),
-        icon: clean(unit.icon) || 'fa-truck-pickup'
-      }))
-    ];
-  }
-  function renderGanttShell(){
-    // GP-639: placing from the To place column (or, on a phone, the same dock Routing has) shows the banner here.
-    return `<div class="dash-card dash-schedule-card">${placementBannerHtml('gantt')}<div id="dashGanttView" class="dash-schedule-view dash-gantt-view" data-patch-opaque></div>${ganttMobilePlacementDock()}</div>`;
-  }
-  function ganttMobilePlacementDock(){
-    if (!isMobileScheduleLayout() || crewMode || !canEditSchedule()) return '';
-    const scope = selectedPlacementKind() === 'sales' ? 'sales' : scheduleTypeActive('production') ? 'production' : scheduleTypeActive('sales') ? 'sales' : '';
-    return scope ? renderMobileRoutingPlacementDock(scope, 'Tap, then tap a day') : '';
-  }
-  /* GP-639: placing on the Timeline. The To place selection, its staged drafts and the writers are the ones
-   * Calendar and Routing use (applyEventCalendarDraft, confirmProductionDraft, confirmDashboardDraft, ...): a click
-   * on a day stages the draft there, the banner's Save commits it. */
-  function ganttPlacementActive(){
-    const item = placementWaitingItem();
-    return !!item && item.kind !== 'vehicle' && canEditSchedule() && !scheduleInitialLoading();
-  }
-  // The staged drafts drawn on the Timeline, as bars flagged __draft.
-  function ganttPlacementDrafts(){
-    if (!ganttPlacementActive()) return [];
-    const ids = placementDraftIds();
-    const kind = selectedPlacementKind();
-    const draft = selectedEventCalendarDraft();
-    const list = kind === 'production' && productionScheduleBundleDrafts.length
-      ? productionScheduleBundleDrafts
-      : (draft?.start ? [draft] : []);
-    return list
-      .filter((entry) => entry?.start && (ids.has(clean(entry.id)) || ids.has(clean(entry.event_id))))
-      .map((entry) => {
-        const stored = allEvents.find((event) => String(event.id || '') === String(entry.id || entry.event_id || ''));
-        const project = eventProject(stored || entry);
-        return { ...(stored || {}), ...draftWithIsoRange(entry), project_id:clean(entry.project_id || stored?.project_id || project?.id), status:'scheduled', __draft:true };
-      });
-  }
-  // How many days the ghost under the pointer spans: the waiting item's natural length.
-  function ganttPlacementDays(){
-    const today = startOfDay(new Date());
-    const placed = placementNaturalRange({ ...eventCalendarDefaultDraftPayload({ start:today, end:addDays(today, 1), allDay:true }), start:today, end:addDays(today, 1), all_day:true, schedule_granularity:'date' });
-    const start = validDate(placed?.start), end = validDate(placed?.end);
-    if (!start || !end || placed.all_day === false) return 1;
-    return Math.max(1, Math.round((startOfDay(end).getTime() - startOfDay(start).getTime()) / 86400000));
-  }
-  // The resource a Timeline row stands for, as the subject the assignment writers take (null: keep the draft's own).
-  function ganttRowSubject(resource = null){
-    const kind = clean(resource?.kind);
-    const id = clean(resource?.id);
-    if (!kind || !id || kind === 'equipment_unit') return null;
-    if (kind === 'organization_user') {
-      const user = users.find((entry) => clean(entry.id) === id);
-      return { ...(user || {}), id, name:clean(user?.name || user?.email || resource.name) || id, subject_type:'organization_user' };
-    }
-    const workforce = workforceResources.find((entry) => clean(entry.id) === id && clean(entry.subject_type || entry.resource_kind || 'resource_group') === kind);
-    return workforce ? { ...workforce, subject_type:kind } : null;
-  }
-  function ganttPlacementAssigneeNote(){
-    const kind = selectedPlacementKind();
-    if (ganttGroupBy !== 'resource') return '';
-    const label = kind === 'sales'
-      ? clean(salesAssignmentLabel(salesDraftAssignment(appointmentScheduleDraft, selectedScheduleEvent())))
-      : kind === 'production' ? clean(workCrewName(productionScheduleDraft || {})) : '';
-    return label && label !== 'Unassigned' ? ` for ${escapeHtml(label)}` : '';
-  }
-  function placeOnGanttDay(day, meta = {}){
-    if (!ganttPlacementActive()) return false;
-    if (placementSaveInFlight) { placementSaveBusy('save'); return false; }
-    const start = startOfDay(validDate(day));
-    if (!start) return false;
-    const end = addDays(start, 1);
-    const base = eventCalendarDefaultDraftPayload({ start, end, allDay:true });
-    const next = placementNaturalRange({ ...base, start, end, all_day:true, schedule_granularity:'date' });
-    applyEventCalendarDraft(next);
-    const kind = selectedPlacementKind();
-    const subject = ganttRowSubject(meta?.resource);
-    if (subject && kind === 'production' && productionScheduleDraft) {
-      productionScheduleDraft = { ...productionScheduleDraft, ...assignmentPayloadForSubject(subject, productionScheduleDraft) };
-      const label = workCrewName(productionScheduleDraft);
-      if (label) productionScheduleDraft.assignee_label = label;
-    } else if (subject && kind === 'sales' && subject.subject_type === 'organization_user') {
-      const event = selectedScheduleEvent();
-      appointmentScheduleDraft = { ...(appointmentScheduleDraft || {}), assignment:assignmentPayloadForSubject(subject, event || {}), user:subject };
-    }
-    if (kind === 'production' && productionScheduleBundleKey) productionScheduleBundleDrafts = scheduleBundleDrafts(productionScheduleDraft || next);
-    render();
-    refreshPlacementEditor();
-    return true;
-  }
-  // The banner's Save: the same writers as the calendar draft's ✓.
-  function confirmGanttPlacement(){
-    const item = placementWaitingItem();
-    if (!item?.start || item.kind === 'vehicle') return;
-    const kind = selectedPlacementKind() || scheduleMode;
-    if (kind === 'materials') return confirmMaterialDraft();
-    if (kind === 'production') return productionScheduleBundleKey ? confirmProductionBundleDraft() : confirmProductionDraft();
-    return confirmDashboardDraft();
-  }
-  function renderGanttScheduleView(){
-    const mount = rootEl?.querySelector('#dashGanttView');
-    if (!mount || !window.PlatformScheduleView?.renderGanttScheduler || !schedulingConfig) return;
-    restoreGanttCollapsed();
-    const canEdit = ganttCanEdit();
-    // GP-639: staged placement drafts replace their stored (unscheduled) item, or add a row (new project work).
-    const placementDrafts = ganttPlacementDrafts();
-    const draftById = new Map(placementDrafts.map((draft) => [String(draft.id || ''), draft]));
-    const shownEvents = ganttVisibleEvents();
-    const ganttEvents = [
-      ...shownEvents.map((event) => draftById.get(String(event.id || '')) || event),
-      ...placementDrafts.filter((draft) => !shownEvents.some((event) => String(event.id || '') === String(draft.id || '')))
-    ];
-    const placingItem = ganttPlacementActive() ? placementWaitingItem() : null;
-    const projectIds = new Set(ganttEvents.map((event) => String(event.project_id || '')));
-    const ganttProjects = projects
-      .filter((project) => projectIds.has(String(project.id || '')))
-      .map((project) => ({ ...project, display_name:projectTitle(project) }))
-      .sort((a, b) => String(a.display_name || '').localeCompare(String(b.display_name || ''), undefined, { sensitivity:'base' }) || String(a.id || '').localeCompare(String(b.id || '')));
-    window.PlatformScheduleView.renderGanttScheduler(mount, {
-      Scheduling: window.PlatformScheduling,
-      config: schedulingConfig,
-      projects: ganttProjects,
-      groupBy: ganttGroupBy === 'resource' ? 'resource' : '',
-      resources: ganttGroupBy === 'resource' ? ganttResourceLanes() : undefined,
-      // GP-639: while placing, every crew, person and unit has a row to place onto (empty ones included).
-      showEmptyResources: ganttGroupBy === 'resource' && !!placingItem,
-      resourceHeader: ganttGroupBy === 'resource' ? 'Resource' : 'Work Item',
-      events: ganttEvents,
-      date: anchorDate,
-      pxPerDay: ganttZoomPxPerDay || undefined,
-      collapsedGroupIds: ganttCollapsedGroups,
-      modeLabel: window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline',
-      // GP-645: zoom, Group by and Items shown live in the Scheduling header; the timeline runs edge to edge under it.
-      showToolbar:false,
-      surface:'flush',
-      stateKey:`scheduling:${ganttGroupBy}`,
-      showTodayButton:false,
-      readOnly: !canEdit,
-      onReadOnlyDragAttempt: scheduleReadOnlyDragAttempt,
-      // GP-639: placing the To place selection: a click (tap) on a day stages it; nothing else moves meanwhile.
-      placement: placingItem ? { title:placingItem.label, days:ganttPlacementDays(), lockItems:true, onPlace:(day, meta) => placeOnGanttDay(day, meta) } : null,
-      otherEventsLabel: (globalThis.PlatformLanguage?.text("scheduling","m_timeline_other_events","Company & equipment events") ?? "Company & equipment events"),
-      emptyLabel: activeScheduleTypes().length ? 'Nothing matches the schedules shown. Turn on more schedule types above.' : 'Turn on Sales, Production, or Other above to see the timeline.',
-      onViewportChange(range){
-        ganttVisibleRange = range;
-        const title = rootEl?.querySelector('.dash-toolbar .dash-title');
-        if (title && viewMode === 'gantt') { title.textContent = visibleTitle(); title.title = title.textContent; }
-        // The phone header's month button follows the scrolled Timeline too.
-        const phoneMonth = rootEl?.querySelector('[data-mobile-month-menu] > span');
-        const rangeStart = validDate(range?.start);
-        const rangeEnd = validDate(range?.end);
-        if (phoneMonth && viewMode === 'gantt' && rangeStart && rangeEnd) {
-          phoneMonth.textContent = new Date((rangeStart.getTime() + rangeEnd.getTime()) / 2).toLocaleDateString([], { month:'long', year:'numeric' });
-        }
-        // Wheel/scrollbar scrolling keeps date= in step like Prev/Next.
-        if (viewMode === 'gantt') syncGanttRouteDate({ moveAnchor:false });
-      },
-      onZoomChange(next){
-        ganttZoomPxPerDay = Number(next) || 0;
-        ganttFitActive = ganttControls()?.fitActive?.() === true;
-        syncGanttZoomControls();
-        clearTimeout(ganttZoomPersistTimer);
-        ganttZoomPersistTimer = setTimeout(() => persistSchedulePreference({ gantt_zoom:ganttZoomPxPerDay }), 350);
-      },
-      onGroupToggle(groupId, isCollapsed){
-        ganttCollapsedGroups = isCollapsed
-          ? [...new Set([...ganttCollapsedGroups, String(groupId)])]
-          : ganttCollapsedGroups.filter((id) => id !== String(groupId));
-        persistGanttCollapsed();
-      },
-      onEventClick(event, meta = {}){
-        if (isPlacementDraftEvent(event) && event.__draft === true) { openPlacementDraftEditor(event, meta.element || null); return; }
-        if (event.__project_rollup === true) openGanttProject(event);
-        // A section is named and filled in its own dialog; its bar sets its
-        // dates.
-        else if (window.PlatformScheduling?.eventIsSpan?.(event) && event.floating_event !== true) openGanttSectionEditor(event, meta);
-        else {
-          openPlacedCalendarEvent(event, meta);
-          returnFocusAfterEditor(event.id);
-        }
-      },
-      onEventRangeChange(event, range, meta = {}){
-        if (event.__project_rollup === true) saveGanttProjectRange(event, range, meta);
-        else saveGanttEventRange(event, range, meta);
-      },
-      onEventSchedule(event, range){ saveGanttEventRange(event, range, { action:'schedule' }); },
-      // A click/drag on a waiting item's lane: past days ask first, linked
-      // work is checked, and the toast offers Undo (saveGanttEventRange).
-      onUnscheduledLaneSchedule(event, range, meta = {}){ saveGanttEventRange(event, range, { action:'schedule', source:meta.source || '' }); },
-      onDependencyCreate(fromEvent, toEvent){ createGanttDependency(fromEvent, toEvent); },
-      onDependencyRemove(event, dependency){ removeGanttDependency(event, dependency); },
-      ...(canEdit ? {
-        onProjectAddItem(project, meta){ createGanttProjectItem(project, meta, false); },
-        onProjectAddGroup(project, meta){ createGanttSection(project, meta); }
-      } : {})
-    });
-  }
-  /* GP-645: the Timeline's settings in the Scheduling header. */
-  const GANTT_SHOWN_OPTIONS = [['labor', 'Labor', 'fa-helmet-safety'], ['equipment', 'Equipment', 'fa-truck-pickup'], ['deliveries', 'Deliveries', 'fa-truck-ramp-box']];
-  function ganttZoomControlHtml(){
-    const view = window.PlatformScheduleView;
-    if (!window.PlatformScheduleHeader?.zoomHtml || !view?.ganttSliderFromZoom) return '';
-    return window.PlatformScheduleHeader.zoomHtml({
-      value:view.ganttSliderFromZoom(ganttZoomPxPerDay || 60),
-      label:globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom",
-      sliderAttrs:'data-gantt-zoom-slider',
-      fit:{ label:(globalThis.PlatformLanguage?.text("scheduling","m_2d8510904d5879","Fit") ?? "Fit"), title:(globalThis.PlatformLanguage?.text("scheduling","m_99c5499a328704","Fit all scheduled work") ?? "Fit all scheduled work"), on:ganttFitActive, attrs:'data-gantt-fit' }
-    });
-  }
-  // Group by and Items shown, one dropdown; on a phone or a narrow header the zoom goes in it too.
-  function ganttOptionsMenuHtml(phone = false){
-    const header = window.PlatformScheduleHeader;
-    if (!header?.menuHtml) return '';
-    const groupTitle = globalThis.PlatformLanguage?.text("scheduling","m_8b0eeec3c3b8c8","Group by") ?? "Group by";
-    const shownTitle = globalThis.PlatformLanguage?.text("scheduling","m_80fdf3a3a8501b","Items shown") ?? "Items shown";
-    const productionDetailAvailable = scheduleTypeActive('production');
-    const shownFiltered = productionDetailAvailable && ganttVisibleKinds.size !== GANTT_SHOWN_OPTIONS.length;
-    const body = [
-      `<div${phone ? '' : ' class="psh-when-narrow"'}><div class="psh-pop-head">${escapeHtml(globalThis.PlatformLanguage?.text("platform-schedule-view","m_2e8f0246df6a69","Timeline zoom") ?? "Timeline zoom")}</div><div class="psh-pop-row">${ganttZoomControlHtml()}</div></div>`,
-      header.menuSectionHtml({ title:groupTitle, radio:true, items:[
-        { label:(globalThis.PlatformLanguage?.text("scheduling","m_aaebd7ccba0b30","Project") ?? "Project"), icon:'fa-folder', on:ganttGroupBy !== 'resource', attrs:'data-gantt-group-by="project"' },
-        { label:(globalThis.PlatformLanguage?.text("scheduling","m_3b6f930315dd91","Resource") ?? "Resource"), icon:'fa-users', on:ganttGroupBy === 'resource', attrs:'data-gantt-group-by="resource"', title:(globalThis.PlatformLanguage?.text("scheduling","m_b1ff370fe0ed2e","One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.") ?? "One row per crew, person or unit. Dragging a bar changes its dates; open the item to change who it is assigned to.") }
-      ] }),
-      productionDetailAvailable ? header.menuSectionHtml({ title:shownTitle, items:GANTT_SHOWN_OPTIONS.map(([id, label, icon]) => ({ label, icon, on:ganttVisibleKinds.has(id), attrs:`data-gantt-kind="${id}"` })) }) : ''
-    ].join('');
-    const groupLabel = ganttGroupBy === 'resource' ? 'By resource' : 'By project';
-    return header.menuHtml({
-      key:'scheduling-timeline-options',
-      label:`${groupTitle} · ${shownTitle}`,
-      summary:shownFiltered ? `${groupLabel} · ${ganttVisibleKinds.size}/${GANTT_SHOWN_OPTIONS.length}` : groupLabel,
-      icon:'fa-bars-staggered',
-      active:shownFiltered,
-      phone,
-      body
-    });
-  }
-  // A zoom from the timeline itself (pinch, Ctrl+wheel, Fit) moves the header's slider with it, without a redraw.
-  function syncGanttZoomControls(){
-    const view = window.PlatformScheduleView;
-    rootEl?.querySelectorAll('[data-gantt-zoom-slider]').forEach((slider) => {
-      if (document.activeElement !== slider && view?.ganttSliderFromZoom) slider.value = String(view.ganttSliderFromZoom(ganttZoomPxPerDay || 60));
-    });
-    rootEl?.querySelectorAll('[data-gantt-fit]').forEach((button) => button.setAttribute('aria-pressed', ganttFitActive ? 'true' : 'false'));
-  }
-  function bindGanttHeaderControls(bound){
-    bound.all('[data-gantt-zoom-slider]').forEach((slider) => {
-      let frame = 0;
-      slider.addEventListener('input', () => {
-        if (frame) cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => {
-          frame = 0;
-          const view = window.PlatformScheduleView;
-          if (view?.ganttZoomFromSlider) ganttControls()?.setZoom?.(view.ganttZoomFromSlider(slider.value));
-        });
-      });
-    });
-    bound.all('[data-gantt-fit]').forEach((button) => button.addEventListener('click', () => ganttControls()?.fit?.()));
-    bound.all('[data-gantt-group-by]').forEach((button) => button.addEventListener('click', () => {
-      const next = clean(button.dataset.ganttGroupBy) === 'resource' ? 'resource' : 'project';
-      if (next === ganttGroupBy) return;
-      ganttGroupBy = next;
-      persistSchedulePreference({ gantt_group_by:ganttGroupBy });
-      render();
-    }));
-    bound.all('[data-gantt-kind]').forEach((button) => button.addEventListener('click', () => {
-      const kind = clean(button.dataset.ganttKind);
-      if (ganttVisibleKinds.has(kind)) ganttVisibleKinds.delete(kind);
-      else ganttVisibleKinds.add(kind);
-      render();
-    }));
-  }
-  /* When the editor opened from a Timeline bar closes (Save, Cancel, Esc,
-   * outside click), keyboard focus goes back to that bar instead of <body>. */
-  function returnFocusAfterEditor(eventId = ''){
-    const id = String(eventId || '');
-    if (!id || !document.querySelector('.dash-event-popover')) return;
-    const escaped = window.CSS?.escape ? window.CSS.escape(id) : id.replace(/["\\]/g, '\\$&');
-    const observer = new MutationObserver(() => {
-      if (document.querySelector('.dash-event-popover')) return;
-      observer.disconnect();
-      setTimeout(() => {
-        // Re-rendered (not closed): keep watching.
-        if (document.querySelector('.dash-event-popover')) { returnFocusAfterEditor(id); return; }
-        const active = document.activeElement;
-        if (active && active !== document.body && active.isConnected) return;
-        const target = rootEl?.querySelector(`[data-psv-gantt-open="${escaped}"],[data-psv-gantt-bar="${escaped}"],[data-prs-event-id="${escaped}"]`);
-        try { target?.focus?.({ preventScroll:true }); } catch (error) {}
-      }, 60);
-    });
-    observer.observe(document.body, { childList:true });
-    setTimeout(() => observer.disconnect(), 10 * 60 * 1000);
   }
   /* Adds one action button (e.g. Undo) to the toast that was just shown; the
    * next toast replaces the text and with it the button. */
@@ -11299,712 +9191,430 @@
     }, { once:true });
     holder.appendChild(button);
   }
-  /* The project title bar opens the project on its own Timeline, at its next
-   * upcoming work (or its first item when everything is in the past). */
-  function openGanttProject(rollup = {}){
-    const project = projects.find((candidate) => String(candidate.id || '') === String(rollup.project_id || '')) || eventProject(rollup);
-    if (!project?.id) return;
-    const Scheduling = window.PlatformScheduling;
-    const today = startOfDay(new Date());
-    const items = allEvents
-      .filter((item) => String(item.project_id || '') === String(project.id) && eventIsScheduled(item) && !Scheduling?.eventIsSpan?.(item))
-      .sort((a, b) => (eventStart(a)?.getTime() || 0) - (eventStart(b)?.getTime() || 0));
-    const next = items.find((item) => (eventEnd(item) || eventStart(item)) > today) || items[0] || null;
-    const start = next ? eventStart(next) : today;
-    const pad = (value) => String(value).padStart(2, '0');
-    const options = { tab:'schedule', projectScheduleView:'gantt', projectScheduleDate:`${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}` };
-    if (window.Portal.modules?.request?.openProject) window.Portal.modules.request.openProject(project, options);
-    else window.dispatchEvent(new CustomEvent('fm:projects:open', { detail: { project, ...options } }));
+  function renderGroups(){ return renderSchedulingRail(); }
+  /* ---- Team and Timeline (GP-775) ----
+   * docs/architecture/schedule-views.md. The views live in libraries/schedule-views and know nothing of this app: they
+   * are given `scheduleSource` below and hand back what the shared header shows. */
+  const VIEW_FILES = '/libraries/schedule-views/core.js?v=20261230-gp775';
+  let libraryLoading = null;
+  function loadScheduleViews(){
+    if (window.FirstMateScheduleViews) return Promise.resolve(window.FirstMateScheduleViews);
+    return libraryLoading ||= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = VIEW_FILES;
+      script.onload = () => resolve(window.FirstMateScheduleViews);
+      script.onerror = () => { libraryLoading = null; script.remove(); reject(new Error('Could not load the view.')); };
+      document.head.append(script);
+    });
   }
-  /* A section (a span) is a named item with other items under it. Its dates
-   * are its own, set on the Timeline; this dialog names it and chooses what
-   * sits under it. */
-  async function openGanttSectionEditor(group = {}, meta = {}){
-    const Scheduling = window.PlatformScheduling;
-    const stored = allEvents.find((item) => String(item.id || '') === String(group.id || '')) || group;
-    const project = eventProject(stored);
-    const focusBack = () => focusGanttRow(stored.id, meta.element);
-    const members = allEvents.filter((item) => String(Scheduling?.eventParentId?.(item) || item.parent_event_id || '') === String(stored.id || ''));
-    const itemCount = members.length;
-    const scheduledCount = members.filter(eventIsScheduled).length;
-    // The section's own bar sets its dates; the items under it move with it.
-    const datesNote = eventIsScheduled(stored)
-      ? (itemCount
-        ? `Drag or resize the section bar to change its dates; its ${itemCount} item${itemCount === 1 ? '' : 's'} move${itemCount === 1 ? 's' : ''} with it.`
-        : 'Drag or resize the section bar to change its dates. It has no items yet.')
-      : (itemCount
-        ? `It has no dates yet. Click its row on the Timeline to schedule it; its ${itemCount} item${itemCount === 1 ? '' : 's'}${scheduledCount ? '' : ' with a set place in it'} ${itemCount === 1 ? 'is' : 'are'} placed with it.`
-        : 'It has no dates and no items yet. Click its row on the Timeline to schedule it.');
-    if (!ganttCanEdit() || !project?.id) {
-      showToast(clean(stored.title) || 'Section', `${datesNote}${ganttCanEdit() ? '' : ` ${typeof scheduleReadOnlyMessage === 'function' ? scheduleReadOnlyMessage() : 'View only.'}`}`, { tone:'info' });
-      focusBack();
+  const viewMemory = (id) => schedulePreferences().views?.[id] || {};
+  function rememberView(id, patch){
+    const saved = schedulePreferences().views || {};
+    persistSchedulePreference({ views:{ ...saved, [id]:{ ...saved[id], ...patch } } });
+  }
+  function libraryShellHtml(){
+    return `<div class="dash-card dash-schedule-card">${placementBannerHtml()}<div id="dashLibraryView" class="dash-library-view" data-schedule-view="${escapeHtml(viewMode)}" data-patch-opaque></div></div>`;
+  }
+  function closeLibraryView(){
+    libraryView?.handle?.destroy();
+    libraryView = null;
+  }
+  function renderLibraryView(){
+    const mount = rootEl?.querySelector('#dashLibraryView');
+    if (!mount || !dataLoaded) return;
+    if (libraryView?.id === viewMode && libraryView.mount === mount) {
+      if (libraryView.handle && !sameDay(libraryView.handle.date, anchorDate)) libraryView.handle.set({ date:anchorDate });
+      notifyScheduleSource();
       return;
     }
-    const result = await openGanttSectionDialog(stored, project, datesNote);
-    focusGanttRow(stored.id, meta.element);
-    if (!result) return;
-    if (result.action === 'delete') {
-      // Focus goes to the row that takes the deleted section's place (the
-      // next row, else the one before it), not to <body>.
-      const rowIds = [...(rootEl?.querySelectorAll('#dashGanttView [data-psv-gantt-open]') || [])].map((node) => String(node.dataset.psvGanttOpen || ''));
-      const index = rowIds.indexOf(String(stored.id));
-      const neighborId = index >= 0 ? (rowIds.slice(index + 1).find((id) => id && id !== String(stored.id)) || rowIds.slice(0, index).reverse().find(Boolean) || '') : '';
-      const deleted = typeof deleteScheduleSection === 'function' && await deleteScheduleSection(stored, project, { confirmed:result.confirmed === true });
-      if (deleted) {
-        renderGanttScheduleView();
-        focusGanttRow(neighborId);
-      } else focusGanttRow(stored.id);
-      return;
-    }
-    const title = clean(result.title);
-    const renamed = title && title !== clean(stored.title);
-    // Items put into (or taken out of) this section: parent_event_id links
-    // them. An item put in goes without a placement, so the server stores
-    // where it sits relative to the section and it moves with it from then
-    // on; an item taken out no longer follows anything.
-    const moved = result.changes.map(({ item, inSection }) => {
-      const { placement, ...rest } = item;
+    closeLibraryView();
+    const entry = libraryView = { id:viewMode, mount, handle:null };
+    const memory = viewMemory(entry.id);
+    loadScheduleViews().then(async (Views) => {
+      await Views.load(entry.id);
+      if (libraryView !== entry || !mount.isConnected) return;
+      entry.handle = Views.mount(entry.id, mount, {
+        source:scheduleSource,
+        date:anchorDate,
+        range:memory.range,
+        state:memory.state,
+        phone:isMobileScheduleLayout,
+        onChange:(patch) => {
+          if (patch.range || patch.state) rememberView(entry.id, { range:entry.handle.range, state:entry.handle.state });
+          if (patch.date) { anchorDate = startOfDay(patch.date) || anchorDate; syncScheduleRoute({ date:routeDate() }, { history:'push', source:'scheduling-date', ownedKeys:['date'] }); }
+          render();
+        },
+        onHeader:() => { if (libraryView === entry) render(); }
+      });
+      render();
+      if (focusedScheduleEventId) entry.handle.reveal(focusedScheduleEventId);
+    }).catch((error) => {
+      if (libraryView !== entry) return;
+      libraryView = null;
+      mount.innerHTML = `<div class="dash-empty" role="alert">${escapeHtml(error.message)}</div>`;
+    });
+  }
+  function showLibraryDate(next, { direction = 0 } = {}){
+    anchorDate = startOfDay(next) || anchorDate;
+    syncScheduleRoute({ date:routeDate() }, { history:'push', source:'scheduling-date', ownedKeys:['date'] });
+    libraryView?.handle?.set({ date:anchorDate }, { direction });
+    render();
+  }
+  function libraryRanges(){
+    return (libraryView?.handle?.ranges() || []).map((range) => ({ ...range, attrs:`data-library-range="${escapeHtml(range.id)}"` }));
+  }
+  /* What the view adds to the header: its action buttons and one menu of its own options. On a phone the ranges go into
+   * that menu. */
+  function libraryOptionsHtml(phone = false){
+    const Header = window.PlatformScheduleHeader;
+    if (!isLibraryView() || !libraryView?.handle || !Header) return '';
+    const { actions = [], options = [] } = libraryView.handle.header();
+    const button = (action) => {
+      const label = escapeHtml(action.label), title = escapeHtml(action.title || action.label);
+      const icon = `<i class="fas ${action.busy ? 'fa-spinner fa-spin' : escapeHtml(action.icon || 'fa-bolt')}" aria-hidden="true"></i>`;
+      const common = `data-library-action="${escapeHtml(action.id)}" aria-label="${title}" title="${title}"${action.busy || action.disabled ? ' disabled' : ''}${action.on === undefined ? '' : ` aria-pressed="${action.on ? 'true' : 'false'}"`}`;
+      return phone ? `<button type="button" class="psh-phone-btn" ${common}>${icon}</button>` : `<button type="button" class="${action.primary ? 'psh-new' : 'psh-btn labelled'}" ${common}>${icon}<span class="${action.primary ? 'psh-new-label' : 'psh-label'}">${label}</span></button>`;
+    };
+    const ranges = phone ? libraryRanges() : [];
+    const sections = [
+      ...(ranges.length > 1 ? [{ radio:true, items:ranges.map((range) => ({ label:range.label, on:range.active, attrs:range.attrs })) }] : []),
+      ...options.map((section, index) => ({ ...section, items:section.items.map((item, position) => ({ ...item, attrs:`data-library-option="${index}:${position}"` })) }))
+    ].filter((section) => section.items.length);
+    const menu = sections.length ? Header.menuHtml({
+      key:'scheduling-view-options', phone, icon:'fa-sliders',
+      label:(globalThis.PlatformLanguage?.text("scheduling","m_view_options","View options") ?? "View options"),
+      summary:(globalThis.PlatformLanguage?.text("scheduling","m_view_options_short","View") ?? "View"),
+      body:sections.map((section) => Header.menuSectionHtml(section)).join('')
+    }) : '';
+    return `${menu}${actions.map(button).join('')}`;
+  }
+  function bindLibraryHeader(bound){
+    bound.all('[data-library-range]').forEach((button) => button.addEventListener('click', () => {
+      libraryView?.handle?.set({ range:button.dataset.libraryRange });
+      if (libraryView?.handle) rememberView(libraryView.id, { range:libraryView.handle.range });
+      render();
+    }));
+    bound.all('[data-library-action]').forEach((button) => button.addEventListener('click', () => {
+      libraryView?.handle?.header().actions?.find((action) => action.id === button.dataset.libraryAction)?.run?.();
+    }));
+    bound.all('[data-library-option]').forEach((button) => button.addEventListener('click', () => {
+      const [section, item] = button.dataset.libraryOption.split(':').map(Number);
+      libraryView?.handle?.header().options?.[section]?.items?.[item]?.run?.();
+    }));
+  }
+
+  /* ---- The source: this app's schedule in the shape every schedule view reads ---- */
+  const LANE_KINDS = { organization_user:'person', resource_group:'group', organization_connection:'company' };
+  const laneKey = (kind, id) => `${kind || 'resource_group'}:${id}`;
+  let sourceItems = new WeakMap();
+  let sourceLanes = null;
+  const sourceListeners = new Set();
+  // Everything derived is made again after a load; until then an unchanged event is the same item object.
+  function resetScheduleSource(){ sourceItems = new WeakMap(); sourceLanes = null; }
+  function itemKindOf(event){
+    if (isMaterialEvent(event)) return 'delivery';
+    if (isVehicleBooking(event) || isEquipmentWindowEvent(event)) return 'equipment';
+    if (isProductionEvent(event) || isProjectSection(event)) return 'job';
+    return isSalesEvent(event) || isSalesFollowUpEvent(event) || clean(event.project_id) ? 'visit' : 'other';
+  }
+  function sourceItem(event){
+    if (sourceItems.has(event)) return sourceItems.get(event);
+    const floating = event.floating_event === true;
+    const kind = itemKindOf(event);
+    const shown = floating ? event : kind === 'delivery' ? decorateMaterialEvent(event) : kind === 'job' ? decorateWorkEvent(event) : decorateSalesEvent(event);
+    const project = eventProject(event);
+    const look = window.PlatformScheduling?.eventPresentation?.(shown) || {};
+    const start = eventStart(event), end = eventEnd(event);
+    const allDay = window.PlatformScheduling?.eventIsAllDay?.(event) ?? event.all_day !== false;
+    const people = kind === 'delivery' ? [] : [...eventCrewRefs(event), ...eventAssignedPeople(event).map((user) => ({ ...user, kind:'organization_user' }))];
+    const item = {
+      // `span`: a job other items sit under; its dates hold theirs.
+      id:String(event.id), kind, span:isProjectSection(event), type_id:eventTypeId(event),
+      type:eventTypeMeta(eventTypeId(event)).label,
+      title:kind === 'delivery' ? materialDeliveryLabel(event) : clean(shown.title) || clean(shown.project_title),
+      project_id:clean(event.project_id), project_title:clean(event.project_id) ? projectTitle(project, event) : '',
+      address:clean(event.project_id) ? projectAddressValue(project, event) : clean(event.location || event.project_address),
+      place:projectPlace(project),
+      department_ids:eventDepartments(event),
+      start:eventIsScheduled(event) ? start : null, end:eventIsScheduled(event) ? end : null, all_day:allDay,
+      minutes:Number(event.duration_minutes) || (start && end ? Math.round((end - start) / 60000) : 0),
+      parent_id:clean(window.PlatformScheduling?.eventParentId?.(event)),
+      depends_on:(window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => ({ id:String(link.event_id || ''), type:link.type || '', lag:Number(link.lag_days || link.lag || 0) })),
+      assignees:people.map((ref) => ({ key:laneKey(ref.kind, ref.id), kind:ref.kind, id:ref.id, name:ref.name, unit_id:ref.unit_id || '' })),
+      equipment:eventEquipRefs(event).map((ref) => ({ key:laneKey('equipment', ref.id || ref.unit_id), id:clean(ref.id || ref.unit_id), name:clean(ref.name) })),
+      color:look.color || (kind === 'delivery' ? '#0f766e' : ''), icon:look.icon || '',
+      locked:eventIsLocked(event), floating,
+      done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()),
+      cancelled:['cancelled', 'canceled'].includes(clean(event.status).toLowerCase()),
+      confirmation:window.PlatformScheduling?.visibleConfirmationState?.(event) || null,
+      warnings:requirementWarningsForEvent(event),
+      raw:event
+    };
+    sourceItems.set(event, item);
+    return item;
+  }
+  // The project's own map point, when it has one.
+  function projectPlace(project = {}){
+    const point = project.location || project.coordinates || project.address_location || {};
+    const lat = Number(point.lat ?? point.latitude ?? project.latitude ?? project.lat), lng = Number(point.lng ?? point.longitude ?? project.longitude ?? project.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? { lat, lng } : null;
+  }
+  function shownScheduleItems(){
+    return [...allEvents, ...floatingEvents].filter((event) => event?.id && eventMatchesMode(event) && eventMatchesBreakdown(event)
+      && !['cancelled', 'canceled'].includes(clean(event.status).toLowerCase()));
+  }
+  function buildLanes(){
+    const sales = new Set(salesResources().map((subject) => clean(subject.id)));
+    const production = new Set(productionWorkResources().map((subject) => clean(subject.id)));
+    const people = users.filter((user) => user?.id && clean(user.status || 'active') !== 'disabled').map((user) => ({
+      key:laneKey('organization_user', user.id), kind:'person', id:clean(user.id), name:clean(user.name || user.email),
+      photo:clean(user.photo_url || user.avatar_url || user.picture), color:clean(user.color), department_ids:(user.department_ids || []).map(clean),
+      member_ids:[], raw:user
+    }));
+    const teams = workforceResources.filter((subject) => clean(subject.resource_kind || subject.subject_type) !== 'organization_user').map((subject) => {
+      const kind = clean(subject.resource_kind || subject.subject_type) || 'resource_group';
       return {
-        ...rest,
-        ...(inSection ? {} : { placement:null }),
-        parent_event_id:inSection ? String(stored.id) : '',
-        updated_at:new Date().toISOString()
+        key:laneKey(kind, subject.id), kind:LANE_KINDS[kind] || 'group', id:clean(subject.id), name:clean(subject.name),
+        photo:clean(subject.logo_url || subject.photo_url), color:clean(subject.color), icon:subject.icon || subject.group_kind_icon || '',
+        type:subject.group_kind_name || '', department_ids:(subject.department_ids || []).map(clean),
+        member_ids:groupMemberIds(subject.id), raw:subject
       };
     });
-    if (!renamed && !moved.length) return;
-    const next = renamed ? { ...stored, title, title_is_custom:true, updated_at:new Date().toISOString() } : stored;
-    const previous = new Map([stored, ...result.changes.map(({ item }) => item)].map((item) => [String(item.id || ''), item]));
-    const applied = new Map([next, ...moved].map((item) => [String(item.id || ''), item]));
-    allEvents = allEvents.map((item) => applied.get(String(item.id || '')) || item);
-    events = visibleEvents();
-    renderGanttScheduleView();
-    focusGanttRow(stored.id);
-    const saveKeepingRevision = async (item) => {
-      const version = beginEventRangeSave(item.id);
-      const saved = await Scheduling.saveProjectEvent(orgId(), project, item, schedulingConfig);
-      mergeSavedCalendarEvent(saved, item, version);
-    };
-    try {
-      if (renamed) await saveKeepingRevision(next);
-      for (const item of moved) await saveKeepingRevision(item);
-      renderGanttScheduleView();
-      focusGanttRow(stored.id);
-      const added = result.changes.filter((change) => change.inSection).length;
-      const removed = result.changes.length - added;
-      const parts = [
-        renamed ? `The section is now “${title}”.` : '',
-        added ? `${added} item${added === 1 ? '' : 's'} moved into it.` : '',
-        removed ? `${removed} item${removed === 1 ? '' : 's'} taken out of it.` : ''
-      ].filter(Boolean);
-      showToast(renamed && !moved.length ? 'Section renamed' : 'Section updated', parts.join(' '), true);
-    } catch (error) {
-      allEvents = allEvents.map((item) => previous.get(String(item.id || '')) || item);
-      events = visibleEvents();
-      renderGanttScheduleView();
-      if (isStaleSaveError(error)) { await reloadAfterStaleChange(); return; }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_53ae351f59cfcf","Section not saved") ?? "Section not saved"), scheduleSaveErrorMessage(error, 'Could not save the section.'), false);
-      scheduleLoad();
-    }
+    return [...people, ...teams].filter((lane) => lane.name).map((lane) => ({ ...lane, works:{ sales:sales.has(lane.id), production:production.has(lane.id) } }));
   }
-  /* Keyboard focus goes back to a Timeline row after its dialog closes (the
-   * row is looked up again: a re-render replaces the element). */
-  function focusGanttRow(eventId = '', fallback = null){
-    const id = String(eventId || '');
-    const find = () => {
-      const escaped = window.CSS?.escape ? window.CSS.escape(id) : id.replace(/["\\]/g, '\\$&');
-      return id ? rootEl?.querySelector(`[data-psv-gantt-open="${escaped}"],[data-psv-gantt-bar="${escaped}"]`) : null;
-    };
-    const focus = () => { try { (find() || (fallback?.isConnected ? fallback : null))?.focus?.({ preventScroll:true }); } catch (error) {} };
-    focus();
-    requestAnimationFrame(focus);
+  function equipmentLanes(){
+    if (!equipmentSchedulingOn()) return [];
+    return equipmentUnits.filter((unit) => clean(unit.status).toLowerCase() !== 'retired').map((unit) => ({
+      key:laneKey('equipment', unit.id), kind:'equipment', id:clean(unit.id), name:clean(unit.name || unit.id), photo:clean(unit.photo_url),
+      icon:equipmentIconClass(unit), type:equipmentTypeLabel(unit), department_ids:[], member_ids:[], works:{ sales:false, production:true }, raw:unit
+    }));
   }
-  /* The Timeline section dialog: name, which of the project's work items are
-   * in the section, and Delete section.
-   * -> null (cancel) | { action:'delete' } | { action:'save', title, changes:[{ item, inSection }] } */
-  function openGanttSectionDialog(section = {}, project = {}, datesNote = ''){
-    const Scheduling = window.PlatformScheduling;
-    const sectionId = String(section.id || '');
-    const parentOf = (item) => String(Scheduling?.eventParentId?.(item) || item.parent_event_id || '');
-    const candidates = projectScheduleItems(project.id)
-      // Sections group production work (and its deliveries), not appointments.
-      .filter((item) => !Scheduling?.eventIsSpan?.(item) && (isProductionEvent(item) || isMaterialEvent(item)) && String(item.id || '') !== sectionId && !['cancelled', 'canceled'].includes(clean(item.status).toLowerCase()))
-      .sort((a, b) => (eventStart(a)?.getTime() ?? Number.MAX_SAFE_INTEGER) - (eventStart(b)?.getTime() ?? Number.MAX_SAFE_INTEGER) || clean(a.title).localeCompare(clean(b.title)));
-    const sectionTitle = (id) => clean(allEvents.find((item) => String(item.id || '') === id)?.title) || 'another section';
-    const when = (item) => eventIsScheduled(item) ? formatEventDraftTime(item) : 'Unscheduled';
-    const rows = candidates.map((item) => {
-      const parent = parentOf(item);
-      const elsewhere = parent && parent !== sectionId ? ` · now in “${escapeHtml(sectionTitle(parent))}”` : '';
-      return `<label class="dash-section-item"><input type="checkbox" value="${escapeHtml(item.id)}" ${parent === sectionId ? 'checked' : ''}><span><strong>${escapeHtml(clean(item.title) || 'Untitled item')}</strong><small>${escapeHtml(when(item))}${elsewhere}</small></span></label>`;
-    }).join('');
-    return new Promise((resolve) => {
-      const backdrop = document.createElement('div');
-      backdrop.className = 'dash-modal-backdrop';
-      backdrop.dataset.ganttSectionDialog = '1';
-      backdrop.innerHTML = `
-        <div class="dash-modal dash-section-modal" role="dialog" aria-modal="true" aria-labelledby="dashSectionDialogTitle">
-          <div class="dash-modal-head"><h3 id="dashSectionDialogTitle">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_373593db262784","Edit section") ?? "Edit section")}</h3><button type="button" class="dash-modal-close" data-section-cancel aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_3742924668fb10","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button></div>
-          <div class="dash-modal-body">
-            <label class="dash-section-name"><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_59ef362ab40231","Section name") ?? "Section name")}</span><input type="text" data-section-name value="${escapeHtml(clean(section.title))}" autocomplete="off"></label>
-            <p class="dash-section-note">${escapeHtml(datesNote)}</p>
-            <div class="dash-section-items-head">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_02e5d73573e1b7","Work items in this section") ?? "Work items in this section")}</div>
-            <div class="dash-section-items" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_02e5d73573e1b7","Work items in this section") ?? "Work items in this section")}">${rows || '<div class="dash-section-empty">This project has no work items yet. Add work items to the project first.</div>'}</div>
-            <div class="dash-modal-status" data-section-status role="alert"></div>
-            <div class="dash-modal-actions">
-              <button type="button" class="dash-btn dash-section-delete" data-section-delete><i class="fas fa-trash"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_97ea26e2b745cd"," Delete section") ?? " Delete section")}</button>
-              <div class="dash-modal-actions-right">
-                <button type="button" class="dash-btn" data-section-cancel>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-                <button type="button" class="dash-btn active" data-section-save>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_5bab3e72de1ebf","Save") ?? "Save")}</button>
-              </div>
-            </div>
-          </div>
-        </div>`;
-      const finish = (value) => {
-        document.removeEventListener('keydown', onKey, true);
-        backdrop.remove();
-        resolve(value);
-      };
-      const save = () => {
-        const title = clean(backdrop.querySelector('[data-section-name]')?.value);
-        if (!title) {
-          const status = backdrop.querySelector('[data-section-status]');
-          if (status) status.textContent = (globalThis.PlatformLanguage?.text("scheduling","m_05a530a278e186","A section needs a name.") ?? "A section needs a name.");
-          backdrop.querySelector('[data-section-name]')?.focus();
-          return;
-        }
-        const checked = new Set([...backdrop.querySelectorAll('.dash-section-items input[type="checkbox"]')].filter((box) => box.checked).map((box) => box.value));
-        const changes = candidates
-          .filter((item) => (parentOf(item) === sectionId) !== checked.has(String(item.id || '')))
-          .map((item) => ({ item, inSection:checked.has(String(item.id || '')) }));
-        finish({ action:'save', title, changes });
-      };
-      const onKey = (keyEvent) => {
-        if (!backdrop.isConnected || document.querySelector('.fm-dialog-backdrop')) return;
-        if (keyEvent.key === 'Escape') { keyEvent.preventDefault(); keyEvent.stopPropagation(); finish(null); return; }
-        if (keyEvent.key === 'Enter' && keyEvent.target?.matches?.('[data-section-name]')) { keyEvent.preventDefault(); save(); return; }
-        if (keyEvent.key === 'Tab') {
-          const focusable = [...backdrop.querySelectorAll('button,input')].filter((node) => !node.disabled && node.getClientRects().length);
-          if (!focusable.length) return;
-          const first = focusable[0];
-          const last = focusable[focusable.length - 1];
-          if (keyEvent.shiftKey && document.activeElement === first) { keyEvent.preventDefault(); last.focus(); }
-          else if (!keyEvent.shiftKey && document.activeElement === last) { keyEvent.preventDefault(); first.focus(); }
-        }
-      };
-      backdrop.addEventListener('click', (clickEvent) => {
-        if (clickEvent.target === backdrop || clickEvent.target.closest('[data-section-cancel]')) { finish(null); return; }
-        if (clickEvent.target.closest('[data-section-save]')) { save(); return; }
-        const deleteButton = clickEvent.target.closest('[data-section-delete]');
-        if (deleteButton) {
-          // Asked over this dialog: "Keep section" returns to it with the
-          // edits intact; only a confirmed delete closes it.
-          const confirmDelete = window.PlatformUI?.confirm || window.Portal?.ui?.confirm;
-          if (typeof confirmDelete !== 'function') { finish({ action:'delete' }); return; }
-          deleteButton.disabled = true;
-          Promise.resolve(confirmDelete(sectionDeleteMessage(section), { title:(globalThis.PlatformLanguage?.text("scheduling","m_7b78fd90e05b38","Delete section") ?? "Delete section"), okLabel:'Delete section', cancelLabel:'Keep section', danger:true, defaultFocus:'cancel' }))
-            .then((approved) => {
-              if (!backdrop.isConnected) return;
-              if (approved) { finish({ action:'delete', confirmed:true }); return; }
-              deleteButton.disabled = false;
-              try { deleteButton.focus({ preventScroll:true }); } catch (error) {}
-            });
-        }
-      });
-      document.addEventListener('keydown', onKey, true);
-      document.body.appendChild(backdrop);
-      const input = backdrop.querySelector('[data-section-name]');
-      input?.focus();
-      input?.select?.();
+  /* What waits for a date or a person, as the column beside the views lists it. */
+  function waitingItems(){
+    const rows = [];
+    const add = (id, event, project, extra = {}) => rows.push({
+      id, event_id:clean(event?.id), project_id:clean(project?.id), kind:event ? itemKindOf(event) : 'job',
+      title:event ? sourceItem(event).title : projectWorkTitle(project), project_title:projectTitle(project || {}, event || {}),
+      days:event ? railItemDayCount(event) : 1, start:event && eventIsScheduled(event) ? eventStart(event) : null, children:[], ...extra
     });
-  }
-  async function createGanttSection(project, meta = {}){
-    const Scheduling = window.PlatformScheduling;
-    if (!Scheduling?.createScheduleGroupEvent || !Scheduling?.saveProjectEvent || !project?.id) return;
-    if (!ganttCanEdit()) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), typeof scheduleReadOnlyMessage === 'function' ? scheduleReadOnlyMessage() : 'You do not have permission to change the schedule.', VIEW_ONLY_TOAST);
-      return;
+    if (scheduleTypeActive('sales')) scheduleAppointmentItems().forEach(({ event, project }) => add(`event:${event.id}`, event, project));
+    if (scheduleTypeActive('production')) {
+      scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).forEach((bundle) => add(`bundle:${bundle.key}`, bundle.primary, bundle.project, { children:bundle.dependents.map((event) => ({ id:`child:${event.id}`, event_id:clean(event.id), kind:itemKindOf(event), title:sourceItem(event).title })) }));
+      unscheduledProductionProjects().forEach((project) => add(`project:${project.id}`, null, project));
     }
-    const prompt = window.PlatformUI?.prompt || window.Portal?.ui?.prompt;
-    const name = typeof prompt === 'function'
-      ? await prompt((globalThis.PlatformLanguage?.text("scheduling","m_135d97ee2b122e","Name the new section. Put work items in it, then set its dates on the Timeline: the items move with it.") ?? "Name the new section. Put work items in it, then set its dates on the Timeline: the items move with it."), 'New Section', { title:(globalThis.PlatformLanguage?.text("scheduling","m_29c41c89d5fb81","Add section") ?? "Add section"), okLabel:'Add section', cancelLabel:'Cancel' })
-      : 'New Section';
-    try { meta.element?.focus?.({ preventScroll:true }); } catch (error) {}
-    if (name == null) return;
-    const title = clean(name) || 'New Section';
-    const item = Scheduling.createScheduleGroupEvent(project, { title, title_is_custom:true, status:'unscheduled', all_day:true, schedule_granularity:'date' }, schedulingConfig);
-    allEvents = [...allEvents, item];
-    projects = projects.map((candidate) => String(candidate.id || '') === String(project.id || '')
-      ? { ...candidate, events:[...(Array.isArray(candidate.events) ? candidate.events : []), item] }
-      : candidate);
-    events = visibleEvents();
-    renderGanttScheduleView();
-    // Keyboard focus lands on the new section's row.
-    try { rootEl?.querySelector(`[data-psv-gantt-open="${window.CSS?.escape ? window.CSS.escape(String(item.id)) : item.id}"]`)?.focus?.({ preventScroll:false }); } catch (error) {}
-    try {
-      // Keep the stored copy (with its revision) so the next edit of the new
-      // section is not refused as stale.
-      const version = beginEventRangeSave(item.id);
-      const saved = await Scheduling.saveProjectEvent(orgId(), project, item, schedulingConfig);
-      mergeSavedCalendarEvent(saved, item, version);
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_7e40041cb4b04d","Section added") ?? "Section added"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_33c913b12ba42f",`“${v0}” was added to ${v1}.`,{v0,v1}) ?? `“${v0}” was added to ${v1}.`)(title,projectTitle(project)), true);
-    } catch (error) {
-      removeLocalGanttItem(item.id, project.id);
-      renderGanttScheduleView();
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_8f7bd25fc8e34c","Section not added") ?? "Section not added"), scheduleSaveErrorMessage(error, 'Could not save the section.'), false);
+    return rows;
+  }
+  const scheduleEventById = (id) => allEvents.find((event) => String(event.id || '') === String(id)) || floatingEvents.find((event) => String(event.id || '') === String(id)) || null;
+  const laneByKey = (key) => scheduleSource.lanes({ equipment:true }).find((lane) => lane.key === key) || null;
+  /* An item's assignees after `from` hands over to `to` (either may be null): the others stay. */
+  function reassignedPatch(event, from, to){
+    const refOf = (key) => { const at = String(key).indexOf(':'); return { kind:String(key).slice(0, at), id:String(key).slice(at + 1), name:laneByKey(key)?.name || '' }; };
+    let crews = eventCrewRefs(event), people = eventAssignedPeople(event);
+    if (from) { const { id } = refOf(from); crews = crews.filter((ref) => ref.id !== id); people = people.filter((user) => user.id !== id); }
+    if (to) {
+      const ref = refOf(to);
+      if (ref.kind === 'organization_user') { if (!people.some((user) => user.id === ref.id)) people = [...people, { id:ref.id, name:ref.name }]; }
+      else if (!crews.some((crew) => crew.id === ref.id)) crews = [...crews, ref];
     }
+    return assigneeSetPatch(event, crews, people);
   }
-  function removeLocalGanttItem(itemId = '', projectId = ''){
-    const id = String(itemId || '');
-    allEvents = allEvents.filter((event) => String(event.id || '') !== id);
-    projects = projects.map((candidate) => String(candidate.id || '') === String(projectId || '')
-      ? { ...candidate, events:(Array.isArray(candidate.events) ? candidate.events : []).filter((event) => String(event.id || '') !== id) }
-      : candidate);
-    events = visibleEvents();
-  }
-  function settleGanttPendingItem({ discard = false } = {}){
-    const pending = ganttPendingNewItem;
-    if (!pending) return;
-    ganttPendingNewItem = null;
-    pending.stop();
-    if (!discard) return;
-    removeLocalGanttItem(pending.id, pending.projectId);
-    if (String(eventEditorEventId || '') === pending.id && !document.querySelector('.dash-event-popover')) eventEditorEventId = '';
-    renderGanttScheduleView();
-  }
-  // Watches the editor opened for a Timeline-added item: Save persists it
-  // (the editor's own save), any other close discards the local draft.
-  function watchGanttPendingItem(pending){
-    const editorOpen = () => !!document.querySelector(`.dash-event-popover[data-event-id="${window.CSS?.escape ? window.CSS.escape(pending.id) : pending.id}"]`);
-    let seen = false;
-    let timer = 0;
-    const onClick = (clickEvent) => {
-      if (clickEvent.target?.closest?.('.dash-event-popover [data-event-save]') && editorOpen()) pending.saving = true;
-    };
-    const check = () => {
-      if (ganttPendingNewItem !== pending) return;
-      if (editorOpen()) { seen = true; pending.saving = false; return; }
-      if (!seen) return;
-      settleGanttPendingItem({ discard:!pending.saving });
-    };
-    const observer = new MutationObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(check, 80);
-    });
-    observer.observe(document.body, { childList:true });
-    document.addEventListener('click', onClick, true);
-    pending.stop = () => {
-      clearTimeout(timer);
-      observer.disconnect();
-      document.removeEventListener('click', onClick, true);
-    };
-    setTimeout(check, 0);
-  }
-  function createGanttProjectItem(project, meta = {}, group = false){
-    const Scheduling = window.PlatformScheduling;
-    if (!Scheduling?.createProjectWorkEvent || !Scheduling?.saveProjectEvent || !project?.id) return;
-    if (!ganttCanEdit()) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), typeof scheduleReadOnlyMessage === 'function' ? scheduleReadOnlyMessage() : 'You do not have permission to change the schedule.', VIEW_ONLY_TOAST);
-      return;
+  const scheduleSource = {
+    orgId, canEdit:canEditSchedule,
+    escape:escapeHtml,
+    subscribe(listener){ sourceListeners.add(listener); return () => sourceListeners.delete(listener); },
+    /** One day's weather where a job is, or null: off (`weather.forecast`), too far ahead, or not read yet (`weather` says when it is).
+     *  { condition, high_f, low_f, rain_chance, rain_in, gust_mph, night, alerts, limits } */
+    forecast(place, day){ return null; }, // filled when the forecast read (GP-777) is live
+    /** Scheduled items that touch [from, until), under the header's filters. */
+    items({ from, until } = {}){
+      return shownScheduleItems().filter(eventIsScheduled).map(sourceItem)
+        .filter((item) => item.start && (!until || item.start < until) && (!from || (item.end || item.start) > from || +item.start === +from))
+        .sort((a, b) => a.start - b.start);
+    },
+    item:(id) => { const event = scheduleEventById(id); return event ? sourceItem(event) : null; },
+    /** Everything on a project, dated or not, whatever the filters say. */
+    projectItems:(projectId) => allEvents.filter((event) => clean(event.project_id) === clean(projectId)).map(sourceItem).filter((item) => !item.cancelled),
+    project:(id) => { const project = projects.find((entry) => clean(entry.id) === clean(id)); return project ? { id:clean(id), title:projectTitle(project), address:projectAddressValue(project), place:projectPlace(project), raw:project } : null; },
+    /** Who (and with `equipment`, what) can hold work. `works` says for which side; departments are the record's own. */
+    lanes({ equipment = false } = {}){ sourceLanes ||= buildLanes(); return equipment ? [...sourceLanes, ...equipmentLanes()] : sourceLanes; },
+    departments:() => schedulingDepartments().map((department) => ({ id:clean(department.id), name:clean(department.name || department.label), shown:departmentVisible(department.id) })),
+    typesShown:() => ({ sales:showSalesSchedule, production:showProductionSchedule, other:showOtherSchedule }),
+    /** An assignee's day: the availability row, null when nothing limits it, undefined while it loads. */
+    availability:(key, day) => (window.FirstMateAvailability && orgId() ? window.FirstMateAvailability.rowOn(orgId(), key, day, renderWhenAvailabilityLands) : null),
+    waiting:waitingItems,
+    /** What is picked to be placed: { label, start } or null. A click in a view then calls actions.place(). */
+    placing:() => placementWaitingItem(),
+    /** Two of one assignee's things at the same time: a Set of item ids. */
+    doubleBooked:doubleBookedItems,
+    warnings:(item) => scheduleOverlapNote(item.raw),
+    actions:{
+      /** change: { start, end, all_day, from, to } — new times, and who hands over to whom (assignee keys). */
+      move(id, change = {}){
+        const event = scheduleEventById(id);
+        if (!event) return Promise.resolve();
+        const start = validDate(change.start) || eventStart(event), end = validDate(change.end) || eventEnd(event);
+        const allDay = change.all_day ?? (window.PlatformScheduling?.eventIsAllDay?.(event) ?? true);
+        const assign = 'from' in change || 'to' in change ? { ...reassignedPatch(event, change.from, change.to), __exact:true } : {};
+        return saveEventCalendarRange(event, { start, end, all_day:allDay, schedule_granularity:allDay ? 'date' : 'time', ...assign });
+      },
+      /** Many moves as one: saved one after the other, undone together. */
+      async moveAll(changes, label){
+        return withScheduleUndo(label || (globalThis.PlatformLanguage?.text("scheduling","m_undo_many","Schedule change") ?? "Schedule change"), changes.map((change) => change.id), async () => {
+          for (const { id, ...change } of changes) await scheduleSource.actions.move(id, change);
+        });
+      },
+      select:(waitingId) => selectWaiting(waitingId),
+      /** Places the picked (or named) waiting item and saves it. target: { start, end, all_day, assignee } */
+      async place(target = {}, waitingId = ''){
+        if (waitingId && !(await selectWaiting(waitingId))) return;
+        if (!placementWaitingItem() || !canEditSchedule()) return;
+        const allDay = target.all_day !== false;
+        const start = validDate(target.start);
+        const next = placementNaturalRange({ ...(selectedEventCalendarDraft() || {}), start, end:validDate(target.end) || addDays(start, 1), all_day:allDay, schedule_granularity:allDay ? 'date' : 'time' });
+        applyEventCalendarDraft(next);
+        if (target.assignee) {
+          const kind = selectedPlacementKind();
+          const draft = kind === 'sales' ? appointmentScheduleDraft : productionScheduleDraft;
+          const patch = reassignedPatch(kind === 'sales' ? selectedScheduleEvent() || {} : selectedProductionEvent() || {}, null, target.assignee);
+          if (draft && kind !== 'materials') Object.assign(draft, patch);
+        }
+        const kind = selectedPlacementKind();
+        if (kind === 'materials') return confirmMaterialDraft();
+        if (kind === 'production') return productionScheduleBundleKey ? confirmProductionBundleDraft(productionScheduleDraft) : confirmProductionDraft(productionScheduleDraft);
+        return confirmDashboardDraft();
+      },
+      cancelPlacing:() => cancelPlacement(),
+      unschedule:(id) => unscheduleItem(id),
+      open:(id, element = null) => { const event = scheduleEventById(id); if (event) openPlacedCalendarEvent(event, { element }); },
+      openAssignees:(id, element) => { const event = scheduleEventById(id); if (event) openPlacedCalendarEvent(event, { action:'assignee', element }); },
+      openProject:(id) => { const project = projects.find((entry) => clean(entry.id) === clean(id)); if (project) openProjectFromEvent({ project_id:project.id }); },
+      openDay:(day, element) => openDayModal(`${day}T12:00:00`, { opener:element }),
+      /** A new event at a time (and for an assignee), opened in the editor. */
+      create(target = {}, element = null){
+        if (!canEditSchedule()) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
+        const allDay = target.all_day !== false;
+        const range = { start:validDate(target.start), end:validDate(target.end) || addDays(target.start, 1), all_day:allDay, schedule_granularity:allDay ? 'date' : 'time' };
+        const payload = eventCalendarDefaultDraftPayload(range) || {};
+        const draft = updateFloatingEvent({ ...payload, ...range, id:payload.id || floatingEventId(), ...(target.assignee ? reassignedPatch(payload, null, target.assignee) : {}), floating_event:true });
+        eventDraftPopoverId = draft.id;
+        eventEditorEventId = '';
+        eventDraftProjectQuery = '';
+        eventCustomerDetailsOpen = false;
+        eventEquipmentDetailsOpen = false;
+        render();
+        renderEventDraftPopover(editorAnchorFor(draft.id) || element);
+      },
+      lock:(id, locked) => { const event = scheduleEventById(id); return event ? toggleScheduleEventLock(event, locked) : null; },
+      toggleAvailability:(key, day) => toggleSubjectAvailability(key, day),
+      /** Links two items of one project: `id` starts after `afterId`; or takes the link off. */
+      link:(id, afterId, on = true) => linkScheduleItems(id, afterId, on),
+      reload:() => loadData({ force:true, background:true })
     }
-    settleGanttPendingItem({ discard:true });
-    const factory = group && Scheduling.createScheduleGroupEvent ? Scheduling.createScheduleGroupEvent : Scheduling.createProjectWorkEvent;
-    const item = factory(project, {
-      title:group ? 'New Section' : 'New Work Item',
-      status:'unscheduled',
-      all_day:true,
-      schedule_granularity:'date'
-    }, schedulingConfig);
-    // Local draft only: the editor's Save persists it, Cancel/close drops it.
-    allEvents = [...allEvents, item];
-    projects = projects.map((candidate) => String(candidate.id || '') === String(project.id || '')
-      ? { ...candidate, events:[...(Array.isArray(candidate.events) ? candidate.events : []), item] }
-      : candidate);
-    events = visibleEvents();
-    const pending = { id:String(item.id || ''), projectId:String(project.id || ''), saving:false, stop(){} };
-    ganttPendingNewItem = pending;
-    renderGanttScheduleView();
-    const escapedId = window.CSS?.escape ? window.CSS.escape(String(item.id)) : String(item.id);
-    const anchor = rootEl?.querySelector?.(`[data-psv-gantt-open="${escapedId}"]`);
-    anchor?.scrollIntoView?.({ block:'nearest' });
-    openPlacedCalendarEvent(item, { element:anchor || meta.element });
-    watchGanttPendingItem(pending);
-  }
-  async function saveGanttProjectRange(rollup, range, meta = {}){
-    const Scheduling = window.PlatformScheduling;
-    if (!ganttCanEdit()) { renderGanttScheduleView(); return; }
-    const previousStart = eventStart(rollup);
-    const nextStart = validDate(range?.start);
-    if (!Scheduling?.updateProjectEventRange || !previousStart || !nextStart) return;
-    // Whole calendar days (DST-safe): every item keeps its time of day.
-    const days = Math.round(Number(meta?.dayDelta) || ((nextStart.getTime() - previousStart.getTime()) / 86400000));
-    if (!days) { renderGanttScheduleView(); return; }
-    const childIds = new Set((rollup.__project_child_ids || []).map(String));
-    const fixed = (event) => eventIsLocked(event) || Scheduling.eventIsFixed?.(event) === true || ['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase());
-    const placed = allEvents.filter((event) => childIds.has(String(event.id || '')) && eventIsScheduled(event));
-    const children = placed.filter((event) => !fixed(event));
-    const stayed = placed.length - children.length;
-    // An item placed against a parent that is moving too follows it: the
-    // parent's save places it, so it is shown moved and not saved itself.
-    const movingIds = new Set(children.map((event) => String(event.id || '')));
-    const followsParent = (event) => !!Scheduling.normalizePlacement?.(event.placement) && movingIds.has(clean(Scheduling.eventParentId?.(event)));
-    if (!children.length) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_520e15b9c887fd","Project not moved") ?? "Project not moved"), (globalThis.PlatformLanguage?.text("scheduling","m_d7e76eafafa320","Every scheduled item in this project is locked or completed.") ?? "Every scheduled item in this project is locked or completed."), false);
-      renderGanttScheduleView();
-      return;
-    }
-    const changes = children.map((event) => {
-      const start = eventStart(event);
-      const end = eventEnd(event) && eventEnd(event) > start ? eventEnd(event) : addDays(start, 1);
-      const timed = ganttItemIsTimed(event);
-      return Scheduling.updateProjectEventRange(event, {
-        start:addDays(start, days),
-        end:addDays(end, days),
-        all_day:!timed,
-        schedule_granularity:timed ? 'time' : 'date'
+  };
+  const notifyScheduleSource = () => sourceListeners.forEach((listener) => { try { listener(); } catch (error) { console.error(error); } });
+
+  function doubleBookedItems(items = []){
+    const ids = new Set(), byLane = new Map();
+    items.forEach((item) => { if (item.start) item.assignees.forEach(({ key }) => { if (!byLane.has(key)) byLane.set(key, []); byLane.get(key).push(item); }); });
+    // An item never overlaps its own parent or the items under it.
+    const family = (a, b) => a.parent_id === b.id || b.parent_id === a.id || (!!a.parent_id && a.parent_id === b.parent_id && a.all_day !== b.all_day);
+    byLane.forEach((list) => {
+      list.sort((a, b) => a.start - b.start);
+      list.forEach((item, index) => {
+        for (let at = index + 1; at < list.length && list[at].start < item.end; at += 1) if (!family(item, list[at])) { ids.add(item.id); ids.add(list[at].id); }
       });
     });
-    const previousById = new Map(children.map((event) => [String(event.id || ''), event]));
-    const byId = new Map(changes.map((event) => [String(event.id || ''), event]));
-    allEvents = allEvents.map((event) => byId.get(String(event.id || '')) || event);
-    events = visibleEvents();
-    renderGanttScheduleView();
-    const project = projects.find((candidate) => String(candidate.id || '') === String(rollup.project_id || '')) || eventProject(changes[0]);
-    const stayedNote = stayed ? ` ${stayed} locked or completed item${stayed === 1 ? '' : 's'} stayed in place.` : '';
-    try {
-      const toSave = changes.filter((change) => !followsParent(previousById.get(String(change.id || '')) || change));
-      if (toSave.length > 1) showToast((globalThis.PlatformLanguage?.text("scheduling","m_aeee8bdaefab0d","Moving project") ?? "Moving project"), ((v0) => globalThis.PlatformLanguage?.text("scheduling","m_e905f3d5f84abc",`Saving ${v0} work items…`,{v0}) ?? `Saving ${v0} work items…`)(toSave.length), true);
-      const reports = [];
-      for (const change of toSave) {
-        const changeProject = eventProject(change)?.id ? eventProject(change) : project;
-        if (!changeProject?.id) continue;
-        const version = beginEventRangeSave(change.id);
-        const saved = await queueEventRangeSave(change.id, () => Scheduling.saveProjectEvent(orgId(), changeProject, projectEventSavePayload(change), schedulingConfig));
-        mergeSavedCalendarEvent(saved, change, version);
-        reports.push(saved);
-      }
-      const report = combinedSaveReport(...reports);
-      const reportNote = `${assigneeConflictNote(report)}${blockedChildrenNote(report)}`;
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_77017e64d76f74","Project moved") ?? "Project moved"), `${((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_c2ee34769a4c38",`${v0} work item${v1} moved together.`,{v0,v1}) ?? `${v0} work item${v1} moved together.`)(changes.length,changes.length === 1 ? '' : 's')}${stayedNote}${reportNote}`, !reportNote);
-      renderGanttScheduleView();
-    } catch (error) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_520e15b9c887fd","Project not moved") ?? "Project not moved"), scheduleSaveErrorMessage(error, 'Could not move all project work items.'), false);
-      allEvents = allEvents.map((event) => previousById.get(String(event.id || '')) || event);
-      events = visibleEvents();
-      renderGanttScheduleView();
-      scheduleLoad();
-    }
+    return ids;
   }
-  async function saveGanttEventRange(event, range, meta = {}){
+
+  /* ---- Undo: every saved change to the schedule can be taken back (Ctrl+Z, or Undo in its message) ----
+   * What an item held before is compared with what it holds after the save, for the items named and the ones that moved
+   * with them; undoing writes the old values back through the same save, so a conflict is refused like any other. */
+  const UNDO_FIELDS = ['start', 'start_at', 'end', 'end_at', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'resource_refs', 'assigned_user_ids', 'assigned_users', 'assigned_user_id', 'assigned_user_name', 'depends_on'];
+  let undoDepth = 0;
+  const heldKey = (event) => (event ? JSON.stringify([eventIsScheduled(event) ? [eventStart(event)?.getTime(), eventEnd(event)?.getTime(), event.all_day !== false] : null,
+    eventAssigneeIds(event).sort(), eventEquipRefs(event).map((ref) => clean(ref.id || ref.unit_id)).sort(), (window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => clean(link.event_id)).sort()]) : '');
+  const heldFields = (event) => Object.fromEntries(UNDO_FIELDS.map((key) => [key, event[key] === undefined ? null : structuredClone(event[key])]));
+  const isStoredItem = (event) => !!event && !(event.floating_event === true && floatingEventIsDisposableDraft(event));
+  async function withScheduleUndo(label, ids, task, projectId = ''){
+    if (undoDepth || !window.PlatformUndo?.record) return task();
+    const named = new Set([].concat(ids).map(String));
+    const projectIds = new Set([projectId, ...[...named].map((id) => clean(scheduleEventById(id)?.project_id))].filter(Boolean));
+    const inScope = () => [...allEvents.filter((event) => named.has(String(event.id)) || projectIds.has(clean(event.project_id))), ...floatingEvents.filter((event) => named.has(String(event.id)))].filter(isStoredItem);
+    const before = new Map(inScope().map((event) => [String(event.id), event]));
+    undoDepth += 1;
+    let result;
+    try { result = await task(); } finally { undoDepth -= 1; }
+    const after = new Map(inScope().map((event) => [String(event.id), event]));
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => heldKey(before.get(id)) !== heldKey(after.get(id)))
+      // What only followed its parent goes back with it.
+      .filter((id, _, all) => !all.includes(clean(window.PlatformScheduling?.eventParentId?.(after.get(id) || before.get(id) || {}))));
+    if (!changed.length) return result;
+    const side = (map) => changed.map((id) => { const event = map.get(id), any = event || before.get(id) || after.get(id); return { id, project_id:clean(any.project_id), floating:any.floating_event === true, fields:event ? heldFields(event) : null, event:any }; });
+    const past = side(before), next = side(after);
+    window.PlatformUndo.record({ label, scope:'scheduling', undo:() => restoreScheduleItems(past), redo:() => restoreScheduleItems(next) });
+    appendToastAction((globalThis.PlatformLanguage?.text("scheduling","m_undo","Undo") ?? "Undo"), () => window.PlatformUndo.undo());
+    return result;
+  }
+  async function restoreScheduleItems(list){
     const Scheduling = window.PlatformScheduling;
-    const floating = event?.floating_event === true || String(event?.id || '').startsWith('floating_');
-    const currentEvent = floating ? event : (allEvents.find((item) => String(item.id || '') === String(event?.id || '')) || event);
-    if (!ganttCanEdit()) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only"), typeof scheduleReadOnlyMessage === 'function' ? scheduleReadOnlyMessage() : 'You do not have permission to change the schedule.', VIEW_ONLY_TOAST);
-      renderGanttScheduleView();
-      return;
-    }
-    if (eventIsLocked(currentEvent)) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_88e13d64071885","Schedule locked") ?? "Schedule locked"), (globalThis.PlatformLanguage?.text("scheduling","m_0233f74e9faf1e","Unlock this item before moving it.") ?? "Unlock this item before moving it."), false);
-      renderGanttScheduleView();
-      return;
-    }
-    if (!currentEvent?.id || !range?.start || ['cancelled', 'canceled'].includes(clean(currentEvent.status).toLowerCase())) return;
-    // Placed items and company events take the shared reschedule path, so
-    // the items under them, linked items and locked successors behave
-    // exactly as in the calendar views.
-    if (floating) {
-      const saving = saveEventCalendarRange(currentEvent, range);
-      renderGanttScheduleView();
-      await saving;
-      renderGanttScheduleView();
-      return;
-    }
-    if (eventIsScheduled(currentEvent)) {
-      await saveEventCalendarRange(currentEvent, range);
-      return;
-    }
-    // Scheduling an unplaced item from its lane.
-    const project = eventProject(currentEvent);
-    if (!Scheduling?.updateProjectEventRange || !project?.id) return;
-    // Same protections as placing from the rail: a past day asks first, and
-    // linked work the placement puts out of order is flagged before saving.
-    const itemLabel = clean(currentEvent.title) || 'This item';
-    // A single click books an all-day item for its planned length (a 2-day
-    // job, or a section whose scope template gave it a length, gets those
-    // days), not just the clicked day; a drag keeps the days it covered.
-    if (meta.source === 'lane-click' && range.all_day !== false) {
-      const days = Math.round(Number(currentEvent.duration_minutes || 0) / 1440);
-      if (days > 1) {
-        const dayStart = startOfDay(range.start);
-        range = { ...range, start:dayStart, end:addDays(dayStart, days), all_day:true, schedule_granularity:'date' };
-      }
-    }
-    // (On touch the renderer only schedules a lane after a touch-and-hold.)
-    const quotedLabel = clean(currentEvent.title) ? `“${clean(currentEvent.title)}”` : 'This item';
-    if (!(await confirmPastPlacement(range.start, quotedLabel))) { renderGanttScheduleView(); return; }
-    const next = { ...Scheduling.updateProjectEventRange(currentEvent, range), status:'scheduled' };
-    // The items under it are placed with it (previews until the save answers).
-    const placedChildren = childPreviewPatches(scheduledRelationshipRescheduleImpact(currentEvent, { start:eventStart(next), end:eventEnd(next), all_day:next.all_day === true }).children);
-    const conflicts = await resolvePlacementDependencyConflicts(project, [next, ...placedChildren], itemLabel);
-    if (conflicts.cancelled) { renderGanttScheduleView(); return; }
-    // Linked items "Move it too" pushes later: Undo puts them back as well.
-    const linkedBefore = conflicts.changes
-      .map((change) => ({ change, original:allEvents.find((item) => String(item.id || '') === String(change.id || '')) }))
-      .filter((entry) => entry.original);
-    if (ganttPendingNewItem?.id === String(currentEvent.id || '')) settleGanttPendingItem();
-    const previous = currentEvent;
-    const shownById = new Map([next, ...placedChildren].map((item) => [String(item.id || ''), item]));
-    const previousById = new Map(allEvents.filter((item) => shownById.has(String(item.id || ''))).map((item) => [String(item.id || ''), item]));
-    const putBack = () => {
-      allEvents = allEvents.map((item) => previousById.get(String(item.id || '')) || item);
-      events = visibleEvents();
+    const shown = new Map(list.map((entry) => [entry.id, scheduleEventById(entry.id)]));
+    const put = (entry, event) => {
+      const swap = (all) => { const rest = all.filter((item) => String(item.id) !== entry.id); return event ? [...rest, event] : rest; };
+      if (entry.floating) floatingEvents = swap(floatingEvents); else allEvents = swap(allEvents);
     };
-    allEvents = allEvents.map((item) => shownById.has(String(item.id || '')) ? { ...item, ...shownById.get(String(item.id || '')) } : item);
+    const target = (entry) => (entry.fields ? { ...(shown.get(entry.id) || entry.event), ...entry.fields } : null);
+    // Shown at once; a refused save puts the schedule back as it is stored.
+    list.forEach((entry) => put(entry, target(entry)));
     events = visibleEvents();
-    renderGanttScheduleView();
-    const version = beginEventRangeSave(next.id);
+    refreshActiveScheduleSurface();
     try {
-      const saved = await queueEventRangeSave(next.id, () => Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(next), schedulingConfig));
-      mergeSavedCalendarEvent(saved, next, version);
-      settleChildPreviews(placedChildren, saved, previousById);
-      const linked = conflicts.changes.length ? await saveRelatedRescheduleChanges(project, conflicts.changes) : null;
-      const report = combinedSaveReport(saved, linked);
-      const reportNote = `${assigneeConflictNote(report)}${blockedChildrenNote(report)}`;
-      const followed = Array.isArray(saved?.related_events) ? saved.related_events.length : 0;
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_a1da9bcb050cbb","Schedule updated") ?? "Schedule updated"), ((v0,v1,v2,v3,v4,v5) => globalThis.PlatformLanguage?.text("scheduling","m_19b0fb98166c35",`“${v0}” is scheduled for ${v1}.${v2}${v3}${v4}${v5}`,{v0,v1,v2,v3,v4,v5}) ?? `“${v0}” is scheduled for ${v1}.${v2}${v3}${v4}${v5}`)(clean(next.title) || 'Item',formatEventDraftTime(next),followed ? ` ${followed} item${followed === 1 ? '' : 's'} under it ${followed === 1 ? 'was' : 'were'} placed with it.` : '',conflicts.changes.length ? ` ${conflicts.changes.length} linked item${conflicts.changes.length === 1 ? ' was' : 's were'} moved too.` : '',outOfOrderNote(conflicts.leftOutOfOrder),reportNote), !conflicts.leftOutOfOrder && !reportNote);
-      // A single click placed it: offer a one-click undo in the toast.
-      appendToastAction('Undo', async () => {
-        const stored = allEvents.find((item) => String(item.id || '') === String(next.id || ''));
-        if (!stored || eventStart(stored)?.getTime() !== eventStart(next)?.getTime()) return;
-        // Back to exactly how it was: no date (every start/end alias
-        // cleared, or the scheduler re-derives a date from a leftover one).
-        // Built on the copy just saved (its current revision), with the
-        // schedule fields put back.
-        const restored = {
-          ...stored,
-          all_day:previous.all_day,
-          schedule_granularity:previous.schedule_granularity || '',
-          start:previous.start || '', end:previous.end || '',
-          start_at:previous.start_at || '', end_at:previous.end_at || '',
-          status:clean(previous.status) || 'unscheduled',
-          updated_at:new Date().toISOString()
-        };
-        allEvents = allEvents.map((item) => String(item.id || '') === String(restored.id || '') ? restored : item);
-        events = visibleEvents();
-        renderGanttScheduleView();
-        // Linked items moved with it go back to where they were (only those
-        // still where this placement put them).
-        const linkedRestores = linkedBefore.map(({ change, original }) => {
-          const current = allEvents.find((item) => String(item.id || '') === String(change.id || ''));
-          if (!current || eventStart(current)?.getTime() !== eventStart(change)?.getTime()) return null;
-          return {
-            ...current,
-            all_day:original.all_day,
-            schedule_granularity:original.schedule_granularity || '',
-            start:original.start || '', end:original.end || '',
-            start_at:original.start_at || '', end_at:original.end_at || '',
-            duration_minutes:original.duration_minutes,
-            status:original.status,
-            updated_at:new Date().toISOString()
-          };
-        }).filter(Boolean);
-        linkedRestores.forEach((item) => { allEvents = allEvents.map((event) => String(event.id || '') === String(item.id || '') ? item : event); });
-        events = visibleEvents();
-        renderGanttScheduleView();
-        try {
-          const undoVersion = beginEventRangeSave(restored.id);
-          const undone = await queueEventRangeSave(restored.id, () => Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(restored), schedulingConfig));
-          mergeSavedCalendarEvent(undone, restored, undoVersion);
-          for (const item of linkedRestores) {
-            const linkedVersion = beginEventRangeSave(item.id);
-            const saved = await queueEventRangeSave(item.id, () => Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(item), schedulingConfig));
-            mergeSavedCalendarEvent(saved, item, linkedVersion);
-          }
-          showToast((globalThis.PlatformLanguage?.text("scheduling","m_bfdc1fdb3f0455","Scheduling undone") ?? "Scheduling undone"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_8efc96f3923e56",`“${v0}” is waiting to be scheduled again.${v1}`,{v0,v1}) ?? `“${v0}” is waiting to be scheduled again.${v1}`)(clean(restored.title) || 'Item',linkedRestores.length ? ` ${linkedRestores.length} linked item${linkedRestores.length === 1 ? ' was' : 's were'} moved back.` : ''), true);
-        } catch (undoError) {
-          if (isStaleSaveError(undoError)) changedElsewhereToast(undoError);
-          else showToast((globalThis.PlatformLanguage?.text("scheduling","m_08791bb06c9b3b","Undo failed") ?? "Undo failed"), scheduleSaveErrorMessage(undoError, 'Could not undo the scheduling.'), false);
-          scheduleLoad();
-        }
-        renderGanttScheduleView();
-      });
-      renderGanttScheduleView();
-    } catch (error) {
-      if (isStaleSaveError(error)) {
-        putBack();
-        await reloadAfterStaleChange();
-        return;
+      for (const entry of list) {
+        const next = target(entry);
+        const project = projects.find((item) => clean(item.id) === entry.project_id);
+        if (entry.floating) {
+          if (next) put(entry, { ...next, ...(await persistFloatingEvent(next) || {}) });
+          else await window.PlatformAPI.calendarEvents.remove(orgId(), entry.id);
+        } else if (next) put(entry, (await Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(next), schedulingConfig))?.event || next);
+        else await Scheduling.removeProjectEvent(orgId(), project, entry.id, schedulingConfig);
       }
-      if (error?.relatedFailures) {
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_55fc0d3f9b2c46","Some linked items were not moved") ?? "Some linked items were not moved"), error.message, false);
-        return;
-      }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, 'Could not update this schedule item.'), false);
-      if (eventRangeSaveVersions.get(String(next.id || '')) === version) {
-        putBack();
-        renderGanttScheduleView();
-      }
+    } finally {
+      await loadData({ force:true, background:true }).catch(() => null);
+      render();
     }
   }
-  function ganttDependencyWouldCycle(fromEvent, toEvent){
-    const Scheduling = window.PlatformScheduling;
-    if (!Scheduling?.scheduleGraph) return false;
-    const graph = Scheduling.scheduleGraph(allEvents);
-    const visited = new Set();
-    const queue = [String(toEvent.id || '')];
-    while (queue.length) {
-      const currentId = queue.shift();
-      if (currentId === String(fromEvent.id || '')) return true;
-      (graph.dependentsOf.get(currentId) || []).forEach((edge) => {
-        if (!visited.has(edge.to)) { visited.add(edge.to); queue.push(edge.to); }
-      });
-    }
-    return false;
+  async function unscheduleItem(id){
+    const event = scheduleEventById(id);
+    if (!event || !canEditSchedule()) return;
+    if (eventIsLocked(event)) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_88e13d64071885","Schedule locked") ?? "Schedule locked"), 'Unlock this item before moving it.', false); return; }
+    await withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_unschedule","Take off the schedule") ?? "Take off the schedule"), [id], async () => {
+      await restoreScheduleItems([{ id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), start:null, start_at:null, end:null, end_at:null, status:'unscheduled' } }]);
+      showToast((globalThis.PlatformLanguage?.text("scheduling","m_unscheduled_toast","Waiting to be scheduled again") ?? "Waiting to be scheduled again"), sourceItem(event).title, true);
+    });
   }
-  async function createGanttDependency(fromEvent, toEvent){
-    const Scheduling = window.PlatformScheduling;
-    const scheduledChildren = (rollup) => allEvents.filter((item) => (rollup?.__project_child_ids || []).map(String).includes(String(item.id || '')) && !Scheduling?.eventIsSpan?.(item) && eventIsScheduled(item));
-    const source = fromEvent?.__project_rollup === true
-      ? scheduledChildren(fromEvent).sort((a, b) => (eventEnd(b)?.getTime() || 0) - (eventEnd(a)?.getTime() || 0))[0]
-      : fromEvent;
-    // A project bar as the target resolves to its first item that can still
-    // move (not a completed or locked one).
-    const fixedItem = (item) => eventIsLocked(item) || Scheduling?.eventIsFixed?.(item) === true || ['completed', 'complete', 'done'].includes(clean(item?.status).toLowerCase());
-    const targetCandidates = toEvent?.__project_rollup === true
-      ? scheduledChildren(toEvent).sort((a, b) => (eventStart(a)?.getTime() || Number.MAX_SAFE_INTEGER) - (eventStart(b)?.getTime() || Number.MAX_SAFE_INTEGER))
-      : [];
-    const resolvedTarget = toEvent?.__project_rollup === true
-      ? (targetCandidates.find((item) => !fixedItem(item)) || targetCandidates[0])
-      : toEvent;
-    const target = allEvents.find((item) => String(item.id || '') === String(resolvedTarget?.id || '')) || resolvedTarget;
-    if (!Scheduling || !target?.id || !source?.id || !ganttCanEdit()) return;
-    const existing = Scheduling.eventDependencies ? Scheduling.eventDependencies(target) : [];
-    if (existing.some((dep) => dep.event_id === String(source.id || ''))) return;
-    if (ganttDependencyWouldCycle(source, target)) {
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_574bea457bf625","Circular link") ?? "Circular link"), (globalThis.PlatformLanguage?.text("scheduling","m_1fda2b3dbe4011","That link would make these items depend on each other.") ?? "That link would make these items depend on each other."), false);
-      return;
+  async function linkScheduleItems(id, afterId, on){
+    const event = scheduleEventById(id), Scheduling = window.PlatformScheduling;
+    if (!event?.project_id || !canEditSchedule() || String(id) === String(afterId)) return false;
+    const links = Scheduling.eventDependencies(event).filter((link) => String(link.event_id) !== String(afterId));
+    if (on) {
+      const reaches = (from, seen = new Set()) => String(from) === String(id) || (!seen.has(from) && !!seen.add(from) && Scheduling.eventDependencies(scheduleEventById(from) || {}).some((link) => reaches(String(link.event_id), seen)));
+      if (reaches(String(afterId))) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_link_circle","These would wait on each other") ?? "These would wait on each other"), '', false); return false; }
+      links.push({ event_id:String(afterId), type:'finish_to_start' });
     }
-    const nextDeps = [...existing, {
-      id:`dep_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-      event_id:String(source.id),
-      type:'finish_to_start',
-      lag_minutes:0
-    }];
-    // A link that is already out of order (the later item starts before the
-    // earlier one finishes) is flagged before it is saved.
-    const sourceEnd = eventEnd(source) || eventStart(source);
-    const targetStart = eventStart(target);
-    const targetEnd = eventEnd(target) || targetStart;
-    const outOfOrder = eventIsScheduled(source) && eventIsScheduled(target) && sourceEnd && targetStart && targetStart < sourceEnd;
-    let moveTarget = null;
-    if (outOfOrder) {
-      const sourceLabel = `“${clean(source.title) || 'the first item'}”`;
-      const targetLabel = `“${clean(target.title) || 'the second item'}”`;
-      const canMove = !fixedItem(target);
-      const crossProject = String(source.project_id || '') !== String(target.project_id || '');
-      const message = `${targetLabel} starts before ${sourceLabel} finishes, so this link would be out of order right away.${fixedItem(target) ? ` ${targetLabel} is locked or completed and can't move.` : ''}${crossProject ? ' The two items belong to different projects.' : ''}`;
-      const choice = window.Portal?.ui?.choose
-        ? await window.Portal.ui.choose(message, [
-          { value:'cancel', label:(globalThis.PlatformLanguage?.text("scheduling","m_cbef679b21abb4","Cancel") ?? "Cancel") },
-          { value:'link', label:(globalThis.PlatformLanguage?.text("scheduling","m_d8055d301e18f0","Link anyway") ?? "Link anyway"), primary:!canMove },
-          ...(canMove ? [{ value:'move', label:((v0) => globalThis.PlatformLanguage?.text("scheduling","m_6251178cdf890f",`Link and move ${v0} later`,{v0}) ?? `Link and move ${v0} later`)(clean(target.title) || 'it'), primary:true }] : [])
-        ], { title:(globalThis.PlatformLanguage?.text("scheduling","m_392c706a57bff2","Link out of order") ?? "Link out of order") })
-        : ((await window.PlatformUI?.confirm?.(message, { title:(globalThis.PlatformLanguage?.text("scheduling","m_392c706a57bff2","Link out of order") ?? "Link out of order"), okLabel:'Link anyway', cancelLabel:'Cancel' })) ? 'link' : 'cancel');
-      if (!choice || choice === 'cancel') { renderGanttScheduleView(); return; }
-      if (choice === 'move' && targetStart && targetEnd) {
-        const allDay = !ganttItemIsTimed(target);
-        // The shared dependency layout: whole days start on the next free
-        // day, timed work keeps its own time of day (never midnight).
-        const span = Scheduling.scheduleItemSpan?.(target) || null;
-        const laidOut = span && Scheduling.dependencyEarliestStart
-          ? validDate(Scheduling.dependencyEarliestStart({ type:'finish_to_start', lag_minutes:0 }, { start:eventStart(source), end:sourceEnd }, span, { config:schedulingConfig }))
-          : null;
-        const nextStart = laidOut || (allDay && (sourceEnd.getHours() || sourceEnd.getMinutes()) ? addDays(startOfDay(sourceEnd), 1) : new Date(sourceEnd));
-        const nextEnd = span?.allDay ? addDays(nextStart, Math.max(1, span.days)) : new Date(nextStart.getTime() + (targetEnd.getTime() - targetStart.getTime()));
-        moveTarget = { start:nextStart, end:nextEnd, all_day:allDay, schedule_granularity:allDay ? 'date' : 'time' };
-      }
-    }
-    await saveGanttDependencies(target, nextDeps, 'Items linked', outOfOrder && !moveTarget);
-    if (moveTarget) {
-      const linked = allEvents.find((item) => String(item.id || '') === String(target.id || '')) || { ...target, depends_on:nextDeps };
-      await saveEventCalendarRange(linked, moveTarget);
-      renderGanttScheduleView();
-    }
-  }
-  async function removeGanttDependency(event, dependency){
-    const Scheduling = window.PlatformScheduling;
-    const target = allEvents.find((item) => String(item.id || '') === String(event?.id || '')) || event;
-    if (!Scheduling || !target?.id) return;
-    if (!ganttCanEdit()) return;
-    const existing = Scheduling.eventDependencies ? Scheduling.eventDependencies(target) : [];
-    // Unlinking is explicit: a stray click on a connector must not drop it.
-    const source = allEvents.find((item) => String(item.id || '') === String(dependency?.event_id || ''));
-    const message = `Remove the link so “${clean(target.title) || 'this item'}” no longer follows “${clean(source?.title) || 'its predecessor'}”?`;
-    const approved = window.PlatformUI?.confirm
-      ? await window.PlatformUI.confirm(message, { title:(globalThis.PlatformLanguage?.text("scheduling","m_20e20e12123c05","Remove dependency") ?? "Remove dependency"), okLabel:'Unlink', cancelLabel:'Keep link', danger:true })
-      : (await window.Portal?.ui?.choose?.(message, [{ value:'cancel', label:(globalThis.PlatformLanguage?.text("scheduling","m_e4eb7cc1c4acdc","Keep link") ?? "Keep link") }, { value:'unlink', label:(globalThis.PlatformLanguage?.text("scheduling","m_9fcf53a8fbd1f1","Unlink") ?? "Unlink"), primary:true }], { title:(globalThis.PlatformLanguage?.text("scheduling","m_20e20e12123c05","Remove dependency") ?? "Remove dependency") })) === 'unlink';
-    if (!approved) return;
-    await saveGanttDependencies(target, existing.filter((dep) => dep.id !== dependency?.id), 'Items unlinked');
-  }
-  async function saveGanttDependencies(target, dependsOn, label, outOfOrder = false){
-    const project = eventProject(target);
-    if (!project?.id || !window.PlatformScheduling?.saveProjectEvent) return;
-    const next = { ...target, depends_on: dependsOn, updated_at: new Date().toISOString() };
-    allEvents = allEvents.map((item) => String(item.id || '') === String(next.id || '') ? { ...item, depends_on: dependsOn } : item);
-    renderGanttScheduleView();
-    try {
-      await window.PlatformScheduling.saveProjectEvent(orgId(), project, next, schedulingConfig);
-      showToast(label, label === 'Items linked' ? `The item now follows the one you connected it to.${outOfOrder ? ' The link is out of order until one of them moves.' : ''}` : 'The dependency was removed.', !outOfOrder);
-    } catch (error) {
-      if (isStaleSaveError(error)) { await reloadAfterStaleChange(); return; }
-      showToast((globalThis.PlatformLanguage?.text("scheduling","m_250f0841a2c9ea","Link not saved") ?? "Link not saved"), error?.message || 'Could not update the dependency.', false);
-      scheduleLoad();
-    }
-  }
-  function renderGroups(){
-    return renderSchedulingRail();
-    const groups = window.PlatformAPI.dashboard.getDashboardProjectGroups({ projects, events, dashboardConfig, schedulingConfig, now: new Date() })
-      .map((group) => {
-        if (Array.isArray(group.items) && group.items.length) return group;
-        const key = String(group.preset || group.id || group.label || '').toLowerCase();
-        const targetDay = key.includes('today') ? new Date() : key.includes('tomorrow') ? addDays(new Date(), 1) : null;
-        if (!targetDay) return group;
-        const items = events
-          .filter((event) => sameDay(eventStart(event), targetDay))
-          .sort((a, b) => eventStart(a) - eventStart(b))
-          .map((event) => {
-            const project = eventProject(event);
-            return { event, project, salesperson: assignedLabel(event), start_at: eventStart(event)?.toISOString() || '' };
-          });
-        return items.length ? { ...group, items } : group;
-      });
-    return `<div class="dash-groups">${groups.map((group) => {
-      const collapsed = collapsedGroups[group.id] ?? group.collapsed_by_default;
-      return `<div class="dash-group ${collapsed ? 'collapsed' : ''}" data-group-id="${escapeHtml(group.id)}" data-collapsed="${collapsed ? '1' : '0'}">
-        <button type="button" class="dash-group-head" data-toggle-group="${escapeHtml(group.id)}">
-          <strong>${escapeHtml(group.label || 'Appointments')}</strong>
-          <span>${group.items.length} <i class="fas fa-chevron-${collapsed ? 'down' : 'up'}"></i></span>
-        </button>
-        <div class="dash-group-body">${group.items.length ? group.items.map(appointmentTile).join('') : `<div class="dash-empty" style="padding:16px;">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2c20082e994482","No appointments.") ?? "No appointments.")}</div>`}</div>
-      </div>`;
-    }).join('')}</div>`;
+    await withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_link","Link") ?? "Link"), [id], async () => {
+      await restoreScheduleItems([{ id:String(id), project_id:clean(event.project_id), floating:false, event, fields:{ ...heldFields(event), depends_on:links } }]);
+      showToast(on ? (globalThis.PlatformLanguage?.text("scheduling","m_linked","Linked") ?? "Linked") : (globalThis.PlatformLanguage?.text("scheduling","m_unlinked","Link removed") ?? "Link removed"), '', true);
+    });
+    return true;
   }
   function toolbarHtml(){
-    const routingLabel = routingViewLabel();
     // GP-638: the views offered here (a view pinned on its own is left out; one standing alone is the only one).
     const calendarShown = scheduleSurfaceShown('calendar');
     // Category filters are checkable chips, visually distinct from the view
     // switch, and shown in every view so the header never shifts.
-    const typeChip = (type, label, on) => `<button type="button" class="dash-type-chip ${type} ${on ? 'active' : ''}" data-schedule-type-toggle="${type}" aria-pressed="${on ? 'true' : 'false'}"><span class="dash-type-chip-box" aria-hidden="true"><i class="fas fa-check"></i></span>${escapeHtml(label)}</button>`;
     const departmentChips=departmentFiltersHtml();
-    const displayButtons = ENABLE_CALENDAR_DISPLAY_SWITCH ? `
-      <span class="dash-control-group">
-        <span class="dash-control-label">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2b8e4c9b866e80","View") ?? "View")}</span>
-        ${String([['summary','Summary'], ['events','Events']].map(([id, label]) => `<button class="dash-btn segment ${calendarDisplayMode === id ? 'active' : ''}" data-calendar-display="${id}">${escapeHtml(label)}</button>`).join(''))}
-      </span>` : '';
-    const today = new Date();
     const mobileViewChoices = [
-      ...(scheduleSurfaceShown('appointment_schedule') ? [['appointment_schedule', routingLabel, 'fa-route']] : []),
-      ...(scheduleSurfaceShown('gantt') ? [['gantt', window.Portal?.terminology?.get?.('scheduling.gantt_view', 'Timeline') || 'Timeline', 'fa-chart-gantt']] : []),
+      ...scheduleSurfaceItems().filter((item) => item.id !== 'calendar' && scheduleSurfaceShown(item.id)).map((item) => [item.id, item.title, item.icon]),
       ...(calendarShown ? [
         ['day', window.Portal?.terminology?.get?.('scheduling.day_view', 'Day') || 'Day', 'fa-calendar-day'],
         ['4day', isMobileScheduleLayout() ? '3 Day' : (window.Portal?.terminology?.get?.('scheduling.four_day_view', '4 Day') || '4 Day'), 'fa-calendar-week'],
@@ -12015,13 +9625,12 @@
     const setupPending = appointmentSetupPending();
     const appointmentButton = canEditSchedule() && window.Portal?.appFlags?.has?.('scheduling', 'appointment_slots') !== false;
     const settingsLabel = escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings");
-    const settingsButton = canOpenSchedulingSettings() ? `<span class="dash-segmented dash-settings-group"><button type="button" class="has-icon" data-schedule-settings aria-label="${settingsLabel}" title="${settingsLabel}"><i class="fas fa-gear" aria-hidden="true"></i></button></span>` : '';
     // GP-479: the phone form of the shared header: the same controls after the phone toolbar, in the same order.
     const mobileViewOnly = `${canEditSchedule() || crewMode ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
     const mobileDepartments = `${departmentChips || scheduleLayerToggles().length || appointmentTypeFilterItems().length ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
     const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
       departmentsHtml:mobileDepartments,
-      extraHtml:`${mobileViewOnly}${viewMode === 'gantt' ? ganttOptionsMenuHtml(true) : ''}`,
+      extraHtml:`${mobileViewOnly}${libraryOptionsHtml(true)}`,
       column:crewMode ? null : { open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
       newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null
@@ -12072,13 +9681,13 @@
     if (CALENDAR_VIEWS.includes(viewMode)) { lastCalendarView = viewMode; calendarRangeSeen = true; }
     // The view switch is Scheduling's sub-tabs (GP-638), in the person's order; it is drawn with more than one.
     const surfaces = scheduleSurfaceItems().filter((item) => scheduleSurfaceShown(item.id)).map((item) => ({
-      id:item.id === 'appointment_schedule' ? 'routing' : item.id,
+      id:item.id,
       label:item.title,
       icon:item.icon,
       active:scheduleSurfaceOf(viewMode) === item.id,
       attrs:`data-dash-view="${escapeHtml(item.id === 'calendar' ? lastCalendarView : item.id)}"`
     }));
-    // Standing alone from its pin, the view is titled with its name (Routing's title already starts with it).
+    // Standing alone from its pin, the view is titled with its name (unless its title already starts with it).
     const alone = standaloneScheduleSurface();
     const aloneItem = alone ? scheduleSurfaceItems().find((item) => item.id === alone) : null;
     const shownTitle = visibleTitle();
@@ -12089,15 +9698,14 @@
       title:aloneItem && !shownTitle.startsWith(aloneItem.title) ? `${aloneItem.title} · ${shownTitle}` : shownTitle,
       titleClass:'dash-title',
       statusHtml:`${viewOnlyNote}${filterIndicator}${refreshingNote}`,
-      headingHtml:viewMode === 'gantt' ? ganttZoomControlHtml() : '',
       nav:{ prev:'data-dash-nav="-1"', today:'data-dash-today', next:'data-dash-nav="1"' },
-      views:(calendarShown ? [
+      views:isLibraryView() ? libraryRanges() : (calendarShown ? [
         ['day', terminology('scheduling.day_view', 'Day'), 'D'],
         ['4day', terminology('scheduling.four_day_view', '4 Day'), '4D'],
         ['week', terminology('scheduling.week_view', 'Week'), 'W'],
         ['month', terminology('scheduling.month_view', 'Month'), 'M']
       ] : []).map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
-      extraHtml:viewMode === 'gantt' ? ganttOptionsMenuHtml() : viewMode !== 'appointment_schedule' ? displayButtons : '',
+      extraHtml:libraryOptionsHtml(),
       surfaces,
       filters:{
         key:'scheduling-show',
@@ -12408,12 +10016,12 @@
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
       toggleScheduleParent(`department:${button.dataset.appointmentDepartment}`);
       rememberScheduleVisibility();
-      renderWithRowMotion();
+      render();
     });
     bound.all('[data-schedule-layer]').forEach(button=>button.onclick=()=>toggleScheduleLayer(button.dataset.scheduleLayer));
     bound.all('[data-schedule-type]').forEach(button=>button.onclick=()=>{
       toggleScheduleType(button.dataset.scheduleType,button.dataset.scheduleTypeParent||'');
-      renderWithRowMotion();
+      render();
     });
     bound.all('[data-department-group]').forEach(button=>button.onclick=()=>{
       const members=schedulingDepartments().filter(d=>d.group_id===button.dataset.departmentGroup);const hide=members.every(d=>departmentVisible(d.id));
@@ -12541,139 +10149,7 @@
       }
     };
     document.addEventListener('pointerdown', bind._mobileControlsDocHandler, true);
-    bound.all('[data-mobile-routing-pane]').forEach((btn) => btn.addEventListener('click', () => {
-      const nextPane = clean(btn.dataset.mobileRoutingPane) || 'sales';
-      if (nextPane === mobileRoutingPane) return;
-      mobileRoutingPane = nextPane;
-      resetScheduleScrollPersistence();
-      render();
-    }));
-    bound.all('[data-routing-travel]').forEach((btn) => btn.addEventListener('click', () => {
-      const scope = btn.dataset.routingTravel === 'production' ? 'production' : 'sales';
-      if (scope === 'production') {
-        productionLiveTravel = !productionLiveTravel;
-        persistSchedulePreference({ production_live_travel: productionLiveTravel });
-      } else {
-        appointmentScheduleLiveTravel = !appointmentScheduleLiveTravel;
-        persistSchedulePreference({ live_travel: appointmentScheduleLiveTravel });
-      }
-      render();
-    }));
-    bound.all('[data-routing-optimize]').forEach((btn) => btn.addEventListener('click', async () => {
-      const scope = btn.dataset.routingOptimize === 'production' ? 'production' : 'sales';
-      const eventTypeId = scope === 'production' ? 'project_work' : 'sales_appointment';
-      const id = orgId();
-      if (!id || btn.disabled) return;
-      if (!canEditSchedule()) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_4bf3626be3cad1","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
-      // Sales auto-route reassigns the day's appointments (including ones
-      // already assigned), so it asks first.
-      if (scope === 'sales') {
-        const ask = window.Portal?.ui?.confirm || window.PlatformUI?.confirm;
-        const go = typeof ask === 'function'
-          ? await ask(`Reassign the sales appointments on ${routingDateLabel()} to cut travel? Appointments that are already assigned can move to another salesperson.`, { title:(globalThis.PlatformLanguage?.text("scheduling","m_6ec55d8773a9d1","Auto-route sales appointments?") ?? "Auto-route sales appointments?"), okLabel:'Auto-route', cancelLabel:'Cancel', defaultFocus:'cancel' })
-          : true;
-        if (!go || btn.disabled) return;
-      }
-      btn.disabled = true;
-      const originalHtml = btn.innerHTML;
-      const salesOwnersBefore = new Map(allEvents.filter((item) => !isProductionEvent(item) && !isMaterialEvent(item)).map((item) => [String(item.id || ''), clean(currentAssignmentId(item))]));
-      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Routing…';
-      const startsBefore = new Map(allEvents.filter(isProductionEvent).map((item) => [String(item.id || ''), eventStart(item)?.getTime() || 0]));
-      try {
-        const result = await window.PlatformAPI.routing.optimize(id, {
-          event_type_id: eventTypeId,
-          date: routingDateValue(),
-          apply: true
-        });
-        let routed = Number(result?.applied_count || 0);
-        const unrouted = Array.isArray(result?.unassigned) ? result.unassigned.length : 0;
-        const missingAddress = Number(result?.skipped_missing_address_count || result?.skipped_missing_address?.length || 0);
-        const travelTotal = Number(result?.total_travel_minutes || 0);
-        const cleared = Number(result?.cleared_count || 0);
-        const clearedNote = cleared ? ` ${cleared} previously assigned appointment${cleared === 1 ? ' was' : 's were'} moved back to Unassigned.` : '';
-        const missingAddressNote = missingAddress ? ` ${missingAddress} project${missingAddress === 1 ? ' was' : 's were'} skipped because ${missingAddress === 1 ? 'it has' : 'they have'} no address.` : '';
-        if (scope === 'production' || clean(result?.mode) === 'sequence_only') {
-          // Production only re-orders timed single-crew jobs; crews stay put.
-          const skipped = Array.isArray(result?.skipped_production) ? result.skipped_production.length : 0;
-          const skippedNote = skipped ? ` ${skipped} item${skipped === 1 ? ' was' : 's were'} left as scheduled (all-day, several crews, no crew, or assigned to a person).` : '';
-          // Say what actually moved: the server counts every job it sequenced,
-          // including ones already in the best order.
-          await loadData({ force: true });
-          const moved = allEvents.filter((item) => isProductionEvent(item) && startsBefore.has(String(item.id || '')) && startsBefore.get(String(item.id || '')) !== (eventStart(item)?.getTime() || 0));
-          const movedNames = moved.slice(0, 3).map((item) => clean(item.title) || 'Job').join(', ') + (moved.length > 3 ? ` +${moved.length - 3} more` : '');
-          showToast(
-            moved.length ? 'Jobs re-timed by travel' : 'Nothing to reorder',
-            `${moved.length ? `${moved.length} job${moved.length === 1 ? '' : 's'} re-timed to cut travel (${movedNames}); crews unchanged.` : (routed ? 'Timed jobs are already in the best order; nothing moved.' : 'No timed single-crew jobs needed reordering.')}${skippedNote}${missingAddressNote}`,
-            true
-          );
-          return;
-        }
-        // Count what actually changed hands: the server counts every
-        // appointment it routed, including ones that kept their salesperson.
-        await loadData({ force: true });
-        routed = allEvents.filter((item) => salesOwnersBefore.has(String(item.id || '')) && clean(currentAssignmentId(item)) && salesOwnersBefore.get(String(item.id || '')) !== clean(currentAssignmentId(item))).length;
-        const overbookedKey = `${scope}:${routingDateValue()}`;
-        if (unrouted) routingOverbooked[overbookedKey] = unrouted; else delete routingOverbooked[overbookedKey];
-        if (unrouted) {
-          showToast(
-            (globalThis.PlatformLanguage?.text("scheduling","m_1a3086087f3e32","Auto-route: day is overbooked") ?? "Auto-route: day is overbooked"),
-            ((v0,v1,v2,v3,v4,v5) => globalThis.PlatformLanguage?.text("scheduling","m_968883a1455a5e",`${v0} appointment${v1} assigned (${v2} min total travel), but the day is overbooked — ${v3} could not fit anyone's schedule.${v4}${v5}`,{v0,v1,v2,v3,v4,v5}) ?? `${v0} appointment${v1} assigned (${v2} min total travel), but the day is overbooked — ${v3} could not fit anyone's schedule.${v4}${v5}`)(routed,routed === 1 ? '' : 's',travelTotal,unrouted,missingAddressNote,clearedNote).replace(travelTotal > 0 ? '' : ' (0 min total travel)', travelTotal > 0 ? '' : ' (no travel times available)'),
-            false
-          );
-        } else if (!routed && !cleared) {
-          showToast((globalThis.PlatformLanguage?.text("scheduling","m_bf4010451a9318","Already routed") ?? "Already routed"), ((v0,v1) => globalThis.PlatformLanguage?.text("scheduling","m_16a303a7c9343f",`Every appointment on ${v0} already has the salesperson with the least travel; nothing changed.${v1}`,{v0,v1}) ?? `Every appointment on ${v0} already has the salesperson with the least travel; nothing changed.${v1}`)(routingDateLabel(),missingAddressNote), !missingAddress);
-        } else {
-          showToast(
-            missingAddress ? 'Auto-route complete with skipped projects' : 'Auto-route complete',
-            ((v0,v1,v2,v3) => globalThis.PlatformLanguage?.text("scheduling","m_bcfe6241b8a874",`${v0} appointment${v1} assigned (${v2} min total travel).${v3}`,{v0,v1,v2,v3}) ?? `${v0} appointment${v1} assigned (${v2} min total travel).${v3}`)(routed,routed === 1 ? '' : 's',travelTotal,missingAddressNote).replace(travelTotal > 0 ? '' : ' (0 min total travel)', travelTotal > 0 ? '' : ' (no travel times available)'),
-            !missingAddress
-          );
-        }
-      } catch (error) {
-        const message = error?.data?.error === 'routing_no_events'
-          ? (scope === 'production'
-            ? `No timed single-crew jobs are scheduled on ${routingDateLabel()}, so there is nothing to order. All-day and multi-crew work is never re-routed.`
-            : `No ${scope} appointments are scheduled on ${routingDateLabel()}. Use the pane's arrows to move to the day you want to route.`)
-          : (error?.message || 'Could not optimize this day.');
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_7e3392260e8172","Auto-route failed") ?? "Auto-route failed"), message, false);
-        btn.disabled = false;
-        btn.innerHTML = originalHtml;
-      }
-    }));
-    bound.all('[data-routing-scale]').forEach((btn) => btn.addEventListener('click', () => {
-      const scale = btn.dataset.routingScale === 'daily' ? 'daily' : 'hourly';
-      if (btn.dataset.routingScaleScope === 'production') productionRoutingScale = scale;
-      else salesRoutingScale = scale;
-      resetScheduleScrollPersistence();
-      render();
-    }));
-    bound.one('[data-routing-vehicles]')?.addEventListener('click', () => {
-      productionVehiclesVisible = !productionVehiclesVisible;
-      persistSchedulePreference({ production_vehicles: productionVehiclesVisible });
-      if (!productionVehiclesVisible) {
-        vehiclePlacementUnitId = '';
-        vehiclePlacementDraft = null;
-      }
-      resetScheduleScrollPersistence();
-      render();
-    });
-    bound.all('[data-vehicle-bank-unit]').forEach((btn) => btn.addEventListener('click', async () => {
-      const unitId = clean(btn.dataset.vehicleBankUnit);
-      const deselecting = vehiclePlacementUnitId === unitId;
-      if (!canEditSchedule()) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_4bf3626be3cad1","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST); return; }
-      if (!(await confirmDiscardPendingPlacement())) return;
-      if (placementSaveBusy()) return;
-      clearPlacementSelection();
-      vehiclePlacementUnitId = deselecting ? '' : unitId;
-      vehiclePlacementDraft = null;
-      // The bank's hover tooltip must not stay behind after the re-render.
-      window.PlatformUI?.hideTooltip?.();
-      render();
-      focusRailControl(railAttrSelector('data-vehicle-bank-unit', unitId));
-      // Picking a vehicle brings the crews' vehicle lanes into view (on short
-      // screens the Production pane may be scrolled to the people rows).
-      if (!deselecting) requestAnimationFrame(() => revealVehicleLanes());
-    }));
+    bindLibraryHeader(bound);
     bound.all('[data-breakdown-mode]').forEach((btn) => btn.addEventListener('click', () => {
       breakdownMode = btn.dataset.breakdownMode || 'user';
       breakdownValue = 'all';
@@ -12703,15 +10179,10 @@
       render();
     }));
     bound.all('[data-schedule-settings]').forEach((btn) => btn.addEventListener('click', () => openSchedulingSettings()));
-    bindGanttHeaderControls(bound);
     bound.all('[data-dash-view]').forEach((btn) => btn.addEventListener('click', () => {
       const nextView = scheduleViewFromRoute(btn.dataset.dashView || 'week');
       if (!scheduleViewAllowed(nextView)) return;
-      const enteringSchedule = viewMode !== 'appointment_schedule' && nextView === 'appointment_schedule';
       viewMode = nextView;
-      // Every view (Routing included) keeps the date being looked at.
-      if (enteringSchedule) resetScheduleScrollPersistence();
-      if (viewMode === 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
       // Entering Month shows today's week again (a fresh Month view).
       if (nextView === 'month') scrollMonthToToday._key = '';
       scheduleStateTouched = true;
@@ -12730,7 +10201,7 @@
       // only discarded after confirmation (Keep it leaves the chip on).
       const placing = placementWaitingItem();
       const turningOff = next === 'production' ? showProductionSchedule : next === 'other' ? showOtherSchedule : showSalesSchedule;
-      const hidesPlacement = !!placing && turningOff && (next === 'sales' ? placing.kind === 'sales' : next === 'production' ? ['production', 'materials', 'vehicle'].includes(placing.kind) : false);
+      const hidesPlacement = !!placing && turningOff && (next === 'sales' ? placing.kind === 'sales' : next === 'production' ? ['production', 'materials'].includes(placing.kind) : false);
       if (hidesPlacement && !(await confirmDiscardPendingPlacement())) return;
       if (next === 'production') showProductionSchedule = !showProductionSchedule;
       else if (next === 'other') showOtherSchedule = !showOtherSchedule;
@@ -12740,11 +10211,8 @@
       scheduleStateTouched = true;
       // '' = every chip on; 'none' = all off.
       persistSchedulePreference({ types:typesValue || '' });
-      appointmentScheduleMenuEventId = '';
-      if (hidesPlacement || !placing) {
+        if (hidesPlacement || !placing) {
         clearPlacementSelection();
-        vehiclePlacementUnitId = '';
-        vehiclePlacementDraft = null;
         if (hidesPlacement) closeEventDraftPopover();
       }
       eventEditorEventId = '';
@@ -12754,16 +10222,12 @@
       // The URL records exactly which chips are on (and survives reloads);
       // toggling a filter replaces the entry instead of stacking history.
       syncScheduleRoute({ scheduleType:typesValue }, { history:'replace', source:'schedule-type', ownedKeys:['scheduleType'] });
-      renderWithRowMotion();
+      render();
     }));
     bound.all('[data-new-appointment]').forEach(button => button.addEventListener('click', async (event) => {
       if (!canEditSchedule()) return;
       try { await startNewAppointment(event); }
       catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_5d03d08c601e54","Appointment booking") ?? "Appointment booking"), error.message, false); }
-    }));
-    bound.all('[data-calendar-display]').forEach((btn) => btn.addEventListener('click', () => {
-      calendarDisplayMode = ENABLE_CALENDAR_DISPLAY_SWITCH ? (btn.dataset.calendarDisplay || 'events') : 'events';
-      render();
     }));
     bound.all('[data-dash-nav]').forEach((btn) => btn.addEventListener('click', () => nav(Number(btn.dataset.dashNav) || 0)));
     bound.all('[data-dash-today]').forEach((btn) => btn.addEventListener('click', goToToday));
@@ -12788,85 +10252,13 @@
       render();
       focusRailControl(railAttrSelector('data-toggle-group', id));
     }));
-    /* Selecting a waiting item starts placement mode (banner + previews). The
-     * editor is not opened over the calendar: it opens beside the placed
-     * draft, or beside the appointment when it already has a time. An unsaved
-     * draft is only discarded after confirmation. */
-    const beginRailSelection = async () => {
-      if (!canEditSchedule()) {
-        showToast((globalThis.PlatformLanguage?.text("scheduling","m_4bf3626be3cad1","View only") ?? "View only"), scheduleReadOnlyMessage(), VIEW_ONLY_TOAST);
-        return false;
-      }
-      // A placement being saved can't be switched away from mid-save.
-      if (placementSaveBusy()) return false;
-      if (!(await confirmDiscardPendingPlacement())) return false;
-      if (placementSaveBusy()) return false;
-      closeAssignmentMenu();
-      if (!eventEditorEventId) closeEventDraftPopover();
-      clearPlacementSelection();
-      vehiclePlacementUnitId = '';
-      vehiclePlacementDraft = null;
-      eventDraftPopoverId = '';
-      eventEditorEventId = '';
-      eventDraftProjectQuery = '';
-      eventCustomerDetailsOpen = false;
-      eventEquipmentDetailsOpen = false;
-      return true;
-    };
-    bound.all('[data-schedule-project-id]').forEach((node) => node.addEventListener('click', async () => {
-      const event = events.find((item) => String(item.id || '') === String(node.dataset.scheduleEventId || ''));
-      if (!event) return;
-      const focusSelector = railAttrSelector('data-schedule-event-id', event.id);
-      const deselecting = String(appointmentScheduleEventId || '') === String(event.id || '') && selectedPlacementKind() === 'sales';
-      if (!(await beginRailSelection())) return;
-      if (deselecting) { render(); focusRailControl(focusSelector); return; }
-      appointmentScheduleProjectId = String(event.project_id || eventProject(event).id || '');
-      appointmentScheduleEventId = String(event.id || '');
-      appointmentScheduleDraft = { description: event.description || event.notes || '' };
-      // Jump to the appointment's day so the selection is visible.
-      const scheduledStart = eventIsScheduled(event) ? eventStart(event) : null;
-      if (scheduledStart) anchorDate = startOfDay(scheduledStart) || anchorDate;
-      render();
-      if (node.closest('.dash-routing-placement-dock')) return;
-      focusRailControl(focusSelector);
-      if (viewMode === 'appointment_schedule') {
-        if (scheduledStart) requestAnimationFrame(() => scrollRoutingToEvent(event.id));
-        return;
-      }
-      // Already dated but unassigned: nothing to place, so open its editor
-      // beside it on the calendar to pick a salesperson.
-      // (Not on phones: the full-screen editor would cover the calendar and
-      // the banner; the chip there can be dragged or tapped instead.)
-      if (scheduledStart && viewMode !== 'gantt' && !isMobileScheduleLayout()) {
-        setTimeout(() => {
-          const anchor = editorAnchorFor(event.id);
-          if (anchor) renderEventDraftPopover(anchor);
-        }, 0);
-      }
+    const picks = (selector, waitingId, focus) => bound.all(selector).forEach((node) => node.addEventListener('click', async () => {
+      if (await selectWaiting(waitingId(node), { toggle:true }) !== null) focusRailControl(focus(node));
     }));
-    bound.all('[data-production-project-id]:not([data-production-event-id])').forEach((node) => node.addEventListener('click', async () => {
-      const projectId = String(node.dataset.productionProjectId || '');
-      const focusSelector = `[data-production-project-id="${window.CSS?.escape ? window.CSS.escape(projectId) : projectId}"]:not([data-production-event-id])`;
-      const deselecting = productionScheduleProjectId === projectId && !productionScheduleEventId && selectedPlacementKind() === 'production';
-      if (!(await beginRailSelection())) return;
-      if (deselecting) { render(); focusRailControl(focusSelector); return; }
-      productionScheduleProjectId = projectId;
-      productionScheduleEventId = '';
-      const project = selectedProductionProject();
-      productionScheduleDraft = {
-        id: '__production_event_draft',
-        event_id: '',
-        event_type_default_id: 'project_work',
-        type_id: 'project_work',
-        title: projectWorkTitle(project || {}),
-        project_id: project?.id || productionScheduleProjectId || '',
-        project_title: projectTitle(project || {}),
-        project_address: projectAddress(project || {}, {}),
-        description: ''
-      };
-      render();
-      if (!node.closest('.dash-routing-placement-dock')) focusRailControl(focusSelector);
-    }));
+    picks('[data-schedule-project-id]', (node) => `event:${node.dataset.scheduleEventId || ''}`, (node) => railAttrSelector('data-schedule-event-id', node.dataset.scheduleEventId || ''));
+    picks('[data-production-project-id]:not([data-production-event-id])', (node) => `project:${node.dataset.productionProjectId || ''}`, (node) => `${railAttrSelector('data-production-project-id', node.dataset.productionProjectId || '')}:not([data-production-event-id])`);
+    picks('[data-production-bundle-primary]', (node) => `bundle:${node.dataset.productionBundlePrimary || ''}`, (node) => railAttrSelector('data-production-bundle-primary', node.dataset.productionBundlePrimary || ''));
+    picks('[data-production-bundle-child]', (node) => `child:${node.dataset.productionBundleChild || ''}`, (node) => railAttrSelector('data-production-bundle-child', node.dataset.productionBundleChild || ''));
     const cancelRailPlacement = (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -12885,13 +10277,6 @@
       render();
       focusRailControl(railAttrSelector('data-production-bundle-toggle', key));
     }));
-    const selectMaterialForPlacement = (event) => {
-      materialScheduleProjectId = String(event.project_id || '');
-      materialScheduleEventId = String(event.id || '');
-      materialScheduleDraft = null;
-      productionScheduleDraft = null;
-      focusedScheduleEventId = String(event.id || '');
-    };
     bound.all('[data-rail-days]').forEach((pill) => pill.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -12910,71 +10295,6 @@
         }
       }, true);
     }
-    bound.all('[data-production-bundle-primary]').forEach((node) => node.addEventListener('click', async () => {
-      const bundleKey = String(node.dataset.productionBundlePrimary || '');
-      const bundle = scheduleBundleGroups(unscheduledEvents(isWaitingWorkEvent)).find((item) => item.key === bundleKey);
-      if (!bundle?.primary) return;
-      const primary = bundle.primary;
-      // A lone delivery is placed as a delivery, not as a work bundle.
-      const loneDelivery = isMaterialEvent(primary) && !bundle.dependents.length;
-      const deselecting = loneDelivery ? materialScheduleEventId === String(primary.id || '') : productionScheduleBundleKey === bundleKey;
-      if (!(await beginRailSelection())) return;
-      const focusSelector = railAttrSelector('data-production-bundle-primary', bundleKey);
-      if (deselecting) { render(); focusRailControl(focusSelector); return; }
-      if (loneDelivery) {
-        selectMaterialForPlacement(primary);
-      } else {
-        productionScheduleBundleKey = bundleKey;
-        productionScheduleProjectId = String(primary.project_id || bundle.project?.id || '');
-        productionScheduleEventId = String(primary.id || '');
-        productionScheduleDraft = {
-          ...primary,
-          id:primary.id,
-          event_id:primary.id,
-          title:primary.title || projectTitle(bundle.project, primary),
-          project_title:projectTitle(bundle.project, primary),
-          project_address:projectAddress(bundle.project, primary),
-          start:null,
-          end:null,
-          all_day:true,
-          schedule_granularity:'date'
-        };
-        productionScheduleBundleDrafts = [];
-      }
-      render();
-      if (!node.closest('.dash-routing-placement-dock')) focusRailControl(focusSelector);
-    }));
-    // Bundle children place by their real kind: work as production work,
-    // deliveries as deliveries.
-    bound.all('[data-production-bundle-child]').forEach((node) => node.addEventListener('click', async () => {
-      const eventId = String(node.dataset.productionBundleChild || '');
-      const event = allEvents.find((item) => String(item.id || '') === eventId);
-      if (!event) return;
-      const deselecting = bundleChildIsSelected(event);
-      if (!(await beginRailSelection())) return;
-      const focusSelector = railAttrSelector('data-production-bundle-child', eventId);
-      if (deselecting) { render(); focusRailControl(focusSelector); return; }
-      if (isMaterialEvent(event)) {
-        selectMaterialForPlacement(event);
-      } else {
-        productionScheduleProjectId = String(node.dataset.bundleChildProjectId || event.project_id || '');
-        productionScheduleEventId = eventId;
-        productionScheduleDraft = {
-          id: event.id,
-          event_id: event.id,
-          event_type_default_id: eventTypeId(event) || 'project_work',
-          type_id: eventTypeId(event) || 'project_work',
-          title: event.title || (globalThis.PlatformLanguage?.text("scheduling","m_2ac9ecd66d638b","New Event") ?? "New Event"),
-          start: null,
-          end: null,
-          all_day: event.all_day !== false,
-          schedule_granularity: event.schedule_granularity || (event.all_day === false ? 'time' : 'date'),
-          resource_refs: window.PlatformScheduling?.eventResources?.(event) || []
-        };
-      }
-      render();
-      focusRailControl(focusSelector);
-    }));
     bound.all('[data-day]').forEach((node) => node.addEventListener('click', () => openDayModal(node.dataset.day)));
     bound.all('[data-stat-tip]').forEach((node) => {
       node.addEventListener('mouseenter', () => showStatTooltip(node));
@@ -12997,11 +10317,9 @@
       ? loadNotice
       : showLoading
       ? `<div class="dash-loading-state" role="status" aria-live="polite"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${loadingText}</div>`
-      : viewMode === 'appointment_schedule'
-        ? renderAppointmentSchedule()
-        : viewMode === 'gantt'
-          ? renderGanttShell()
-          : (calendarDisplayMode === 'events' ? renderEventCalendarShell() : viewMode === 'month' ? renderMonth() : viewMode === 'day' ? renderDay() : renderWeek());
+      : isLibraryView()
+        ? libraryShellHtml()
+        : renderEventCalendarShell();
     const allTypesHidden = !activeScheduleTypes().length;
     const hiddenHint = allTypesHidden && !showLoading
       ? `<div class="dash-empty-hint" role="status">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_all_types_hidden","Every schedule is hidden. Turn on Sales, Production or Other to see items here.") ?? "Every schedule is hidden. Turn on Sales, Production or Other to see items here.")}</div>`
@@ -13010,8 +10328,8 @@
       ? `<div class="dash-groups"><div class="dash-rail-title">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_waiting_title","Waiting to be scheduled") ?? "Waiting to be scheduled")}</div><div class="dash-loading-rail" role="status">${firstLoadFailed ? `<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_schedule_load_error","Couldn't load the schedule") ?? "Couldn't load the schedule")}` : `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${loadingText}`}</div></div>`
       : renderGroups();
     // Calendar views explain an empty grid when every Show chip is off
-    // (Routing and Timeline render their own empty messages).
-    const calendarHint = ['appointment_schedule', 'gantt'].includes(viewMode) ? '' : hiddenHint;
+    // (Team and Timeline show their own).
+    const calendarHint = isLibraryView() ? '' : hiddenHint;
     // GP-479: the phone's waiting list is the shared bottom sheet (the project window's Schedule tab uses it too).
     const mobileTray = mobileTrayOpen ? (window.PlatformScheduleHeader?.sheetHtml?.({
       closing:mobileTrayClosing,
@@ -13025,7 +10343,7 @@
     // GP-479: a folded column takes no width; it opens again from the header's toggle.
     const railFolded = schedulingRailFolded();
     const railAside = railFolded ? '' : `<aside class="dash-right">${railHtml}</aside>`;
-    return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${['appointment_schedule','gantt'].includes(viewMode) ? 'schedule-mode' : ''} ${viewMode === 'gantt' ? 'gantt-mode' : ''} ${!['appointment_schedule','gantt'].includes(viewMode) && calendarDisplayMode === 'events' ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
+    return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${isLibraryView() ? 'schedule-mode' : ''} ${!isLibraryView() ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
   }
   /* The page's own state for rules outside the app (the compact toast's width): classes on <body>, not
    * body:has(.dash-body), which makes every style recalculation in the document slower (GP-440). */
@@ -13035,47 +10353,32 @@
     page.classList.toggle('dash-open', !!body);
     page.classList.toggle('dash-schedule-mode', !!body?.classList.contains('schedule-mode'));
   }
-  /* GP-645: turning Sales, Production or a department off or on in the Timeline or Routing: the rows that go fade and
-   * fold away, the rest slide into place and new rows fade in (PlatformScheduleView.animateRowChange). */
-  function renderWithRowMotion(){
-    const animate = window.PlatformScheduleView?.animateRowChange;
-    if (!['gantt', 'appointment_schedule'].includes(viewMode) || typeof animate !== 'function' || !dataLoaded) { render(); return; }
-    if (viewMode === 'gantt') { animate(() => rootEl?.querySelector('#dashGanttView'), () => render()); return; }
-    // Routing: one pane per schedule (Sales, Production, each department).
-    animate(() => rootEl?.querySelector('.dash-schedule-split'), () => render(), {
-      units:(split) => split ? { content:split, units:[...split.children].filter((node) => node.dataset.routingPane).map((node) => ({ key:node.dataset.routingPane, node })) } : null
-    });
-  }
+  const SHELL_PATCH = { key:(node) => schedulePatchKey(node), preserve:['style'] };
+  const shellMode = () => `${viewMode}|${isMobileScheduleLayout()}|${dataLoaded}|${scheduleLoadError}`;
+  /* Draws the app. While the same view stays on screen its markup is patched, so open menus, scroll, focus and anything
+   * still moving stay as they are; another view is drawn new. */
   function render(){
     if (!rootEl) return;
     syncAppWidth();
-    if (!ENABLE_CALENDAR_DISPLAY_SWITCH) calendarDisplayMode = 'events';
-    const skipScheduleScrollCapture = scheduleScrollResetPending;
-    if (viewMode === 'appointment_schedule' && !skipScheduleScrollCapture) captureScheduleScroll();
     events = visibleEvents();
     // Keyboard users keep their place: the control that had focus is found
     // again (by its data attribute) after the markup is rebuilt.
     const focusSelector = scheduleFocusSelector(document.activeElement);
-    const showLoading = !dataLoaded;
-    const shellHtml = scheduleShellHtml();
-    rootEl.innerHTML = shellHtml;
-    appliedSchedule = { html:shellHtml, data:loadedScheduleKey, view:scheduleViewKey() };
+    if (libraryView && !isLibraryView()) closeLibraryView();
+    const mode = shellMode();
+    const html = scheduleShellHtml();
+    const patched = appliedSchedule.mode === mode && appliedSchedule.root === rootEl && !!rootEl.firstElementChild && !!window.PlatformUI?.patchChildren;
+    const mounts = () => [...rootEl.querySelectorAll('[data-patch-opaque]')];
+    const mountsBefore = patched ? new Set(mounts()) : null;
+    let added = [];
+    if (patched) { if (html !== appliedSchedule.html) added = window.PlatformUI.patchChildren(rootEl, html, SHELL_PATCH).added; }
+    else { closeLibraryView(); rootEl.innerHTML = html; }
+    appliedSchedule = { html, data:loadedScheduleKey, view:scheduleViewKey(), mode, root:rootEl };
     syncDocumentClasses();
     watchAppWidth();
-    if (!showLoading) {
-      if (viewMode === 'appointment_schedule') renderScheduleLibraryView();
-      else if (viewMode === 'gantt') {
-        renderGanttScheduleView();
-        if (pendingGanttScrollDate && ganttControls()?.scrollToTime) {
-          const target = pendingGanttScrollDate;
-          pendingGanttScrollDate = null;
-          ganttControls().scrollToTime(target.date.getTime(), target.fraction);
-        }
-      }
-      else if (calendarDisplayMode === 'events') renderEventCalendarView();
-    }
-    bind();
-    if (skipScheduleScrollCapture) scheduleScrollResetPending = false;
+    if (dataLoaded) refreshActiveScheduleSurface();
+    if (patched) bindOutermost([...added, ...mounts().filter((mount) => !mountsBefore.has(mount))]);
+    else bind();
     if (focusSelector) {
       const target = rootEl.querySelector(focusSelector);
       if (target && typeof target.focus === 'function') target.focus({ preventScroll:true });
@@ -13168,10 +10471,8 @@
     focusedScheduleEventId = String(event.id || '');
     clearPlacementSelection();
     if (isMaterialEvent(event)) {
-      showMaterialSchedule = false;
       showSalesSchedule = false;
       showProductionSchedule = true;
-      scheduleMode = 'production';
       materialScheduleProjectId = String(event.project_id || projectId || '');
       materialScheduleEventId = String(event.id || '');
       productionScheduleProjectId = materialScheduleProjectId;
@@ -13250,9 +10551,8 @@
   }
   // What the calendars show besides the data; a load can move it (a focus request).
   function scheduleViewKey(){
-    return [viewMode, calendarDisplayMode, routeDate(anchorDate), scheduleTypeRouteValue(), breakdownMode, breakdownValue, scheduleMode,
-      focusedScheduleEventId, isMobileScheduleLayout(), ganttGroupBy, ganttZoomPxPerDay, productionVehiclesVisible,
-      appointmentScheduleLiveTravel, productionLiveTravel].join('|');
+    return [viewMode, routeDate(anchorDate), scheduleTypeRouteValue(), breakdownMode, breakdownValue, scheduleMode,
+      focusedScheduleEventId, isMobileScheduleLayout()].join('|');
   }
   // Rows are matched by their id wherever they moved; the calendar mounts by element id.
   function schedulePatchKey(node){
@@ -13262,7 +10562,7 @@
   }
   // A menu, a placement in progress or a save: the patch waits for it.
   function schedulingInUse(){
-    return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('details[data-psh-menu="scheduling-timeline-options"][open]') || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
+    return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
       || mobileTrayClosing || railMoving || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM
@@ -13288,13 +10588,15 @@
     }
     const mounts = () => [...rootEl.querySelectorAll('[data-patch-opaque]')];
     const mountsBefore = new Set(mounts());
-    const { added } = window.PlatformUI.patchChildren(rootEl, html, { key:schedulePatchKey });
-    appliedSchedule = { html, data:loadedScheduleKey, view };
+    const { added } = window.PlatformUI.patchChildren(rootEl, html, SHELL_PATCH);
+    appliedSchedule = { ...appliedSchedule, html, data:loadedScheduleKey, view };
     syncDocumentClasses();
     const redraw = surfaceChanged || mounts().some((mount) => !mountsBefore.has(mount));
     if (redraw) refreshActiveScheduleSurface();
-    else if (viewMode === 'appointment_schedule') fitRoutingScheduleHeights();
-    const scopes = [...new Set([...added, ...(redraw ? mounts() : [])])];
+    bindOutermost([...added, ...(redraw ? mounts() : [])]);
+  }
+  function bindOutermost(nodes){
+    const scopes = [...new Set(nodes)];
     const outermost = scopes.filter((node) => !scopes.some((other) => other !== node && other.contains(node)));
     if (outermost.length) bind(outermost);
   }
@@ -13526,6 +10828,7 @@
         }
       }
       applyScheduleFocus();
+      resetScheduleSource();
       loadedScheduleKey = scheduleDataKey();
       lastLoadFailedAt = scheduleSourceFailure ? Date.now() : 0;
       if (!scheduleSourceFailure) lastDataRefreshAt = Date.now();
@@ -13562,22 +10865,6 @@
     void loadAppointmentSetupStatus(true);
     syncAppWidth();
     mobileLayout = isMobileScheduleLayout();
-    if (mount._placementKeyHandler) document.removeEventListener('keydown', mount._placementKeyHandler);
-    mount._placementKeyHandler = (event) => {
-      if (viewMode !== 'appointment_schedule' || !(event.ctrlKey || event.metaKey) || event.altKey) return;
-      const panel = rootEl?.closest?.('.fm-tabpanel');
-      if (panel && !panel.classList.contains('active')) return;
-      if (event.target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
-      const key = String(event.key || '').toLowerCase();
-      const redo = key === 'y' || (key === 'z' && event.shiftKey);
-      if (key !== 'z' && key !== 'y') return;
-      if (redo ? !placementRedoStack.length : !placementUndoStack.length) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (redo) redoPlacement();
-      else undoPlacement();
-    };
-    document.addEventListener('keydown', mount._placementKeyHandler);
     if (mount._escapeHandler) document.removeEventListener('keydown', mount._escapeHandler);
     // Escape closes the topmost scheduling layer that has no handler of its
     // own: a quick assignee menu, the phone menus, then the phone tray.
@@ -13604,7 +10891,7 @@
     if (!rootEl.__dayListBound) {
       // Month view: the date number opens that day's full list (day modal).
       rootEl.__dayListBound = true;
-      const dayNumberFrom = (target) => eventCalendarMode() === 'month' && !['appointment_schedule','gantt'].includes(viewMode)
+      const dayNumberFrom = (target) => eventCalendarMode() === 'month' && !isLibraryView()
         ? target?.closest?.('#dashEventCalendarView .prs-day-num')
         : null;
       const openFromDayNumber = (event) => {
@@ -13645,7 +10932,7 @@
       routeSpecifiedView = true;
     } else {
       // No view in the link: reopen the view this person used last.
-      const remembered = clean(prefs.view);
+      const remembered = scheduleViewFromRoute(prefs.view);
       if (scheduleViewAllowed(remembered)) {
         viewMode = remembered;
         routeSpecifiedView = true;
@@ -13663,7 +10950,6 @@
     const routeDateValue = parseRouteDate(route.date);
     if (routeDateValue) {
       anchorDate = routeDateValue;
-      if (viewMode === 'gantt') pendingGanttScrollDate = { date:routeDateValue, fraction:0 };
     }
     const routeTypes = scheduleTypesFromRoute(route.scheduleType);
     routeNamedTypes = !!routeTypes;
@@ -13741,7 +11027,7 @@
       }
       const shownBefore = `${viewMode}|${routeDate(shownScheduleDate())}`;
       const routeNamed = scheduleViewFromRoute(route.scheduleView);
-      const routeViewValid = ['day','4day','week','month','appointment_schedule','gantt'].includes(routeNamed) && scheduleViewAllowed(routeNamed);
+      const routeViewValid = scheduleViewAllowed(routeNamed);
       const routeView = routeViewValid ? routeNamed : (clean(route.scheduleView) ? (scheduleViewAllowed('week') ? 'week' : fallbackScheduleView()) : (scheduleViewAllowed(viewMode) ? viewMode : fallbackScheduleView()));
       const nextRouteDate = parseRouteDate(route.date);
       // Back/Forward with unsaved edits in the editor asks BEFORE the
@@ -13751,12 +11037,6 @@
       viewMode = routeView;
       if (routeViewValid) routeSpecifiedView = true;
       if (nextRouteDate) {
-        // Back/Forward always scroll the Timeline to the entry's date (the
-        // anchor alone can't tell whether the Timeline was scrolled since).
-        if (viewMode === 'gantt' && (context?.source === 'popstate' || routeDate(nextRouteDate) !== routeDate(anchorDate))) {
-          pendingGanttScrollDate = { date:nextRouteDate, fraction:0 };
-          ganttRouteSyncHoldUntil = Date.now() + 1200;
-        }
         anchorDate = nextRouteDate;
       }
       // An entry without scheduleType shows the remembered chips, exactly as
@@ -13854,7 +11134,6 @@
       mobileTrayCloseTimer = null;
       render();
     }
-    if (viewMode === 'appointment_schedule') requestAnimationFrame(fitRoutingScheduleHeights);
     // A Month view made shorter keeps today's week in view (the reveal
     // leaves the scroll alone when that row already shows).
     if (rootEl && eventCalendarMode() === 'month') {
@@ -13885,7 +11164,6 @@
     if (!rootEl?.isConnected || window.Portal?.navigation?.read?.()?.tab !== SCHEDULE_TAB) return;
     const before = viewMode;
     if (!scheduleViewAllowed(viewMode)) viewMode = fallbackScheduleView();
-    if (viewMode === 'gantt' && before !== 'gantt') pendingGanttScrollDate = { date:anchorDate, fraction:0.25 };
     if (viewMode !== before || standaloneScheduleSurface() === 'calendar') syncScheduleRoute({ scheduleView:viewMode }, { history:'replace', source:'schedule-pins', ownedKeys:['scheduleView'] });
     render();
   });
@@ -13893,14 +11171,16 @@
   window.addEventListener('fm:capabilities:updated', () => syncSchedulingTab().catch(() => null));
   document.addEventListener('DOMContentLoaded', () => syncSchedulingTab().catch(() => null));
   syncSchedulingTab().catch(() => null);
-  return { mount };
+  return { mount, source:scheduleSource };
   }
 
-  createSchedulingApp();
+  const officeSchedulingApp = createSchedulingApp();
   // Crew's Schedule tab: one crew instance for the page, made when the tab is first opened.
   let crewSchedulingApp = null;
   let crewSchedulingOpenProject = (project) => window.Portal?.modules?.request?.openProject?.(project, { tab:'crew_overview' });
   window.FirstMateScheduling = {
+    /** The Scheduling tab's schedule as schedule views read it (docs/architecture/schedule-views.md). */
+    source:officeSchedulingApp?.source || null,
     mountCrew(root, options = {}){
       if (typeof options.openProject === 'function') crewSchedulingOpenProject = options.openProject;
       crewSchedulingApp ||= createSchedulingApp({ crew:true, openProject:(project) => crewSchedulingOpenProject(project) });

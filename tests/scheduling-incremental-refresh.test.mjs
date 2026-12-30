@@ -18,8 +18,8 @@ test('the background patch never redraws the app', () => {
   assert.doesNotMatch(apply, /innerHTML/, 'no innerHTML');
   assert.match(apply, /if \(html === appliedSchedule\.html && !surfaceChanged\) return;/, 'nothing changed, nothing touched');
   assert.match(apply, /schedulingInUse\(\) \|\| !schedulingSurfaceIdle\(\)/, 'waits while a menu, editor or placement is in use');
-  assert.match(apply, /PlatformUI\.patchChildren\(rootEl, html, \{ key:schedulePatchKey \}\)/, 'patches the markup in place');
-  assert.match(apply, /bind\(outermost\)/, 'binds only inserted nodes');
+  assert.match(apply, /PlatformUI\.patchChildren\(rootEl, html, SHELL_PATCH\)/, 'patches the markup in place');
+  assert.match(apply, /bindOutermost\(/, 'binds only inserted nodes');
 });
 
 test('a background load shows no loading state and patches instead of rendering', () => {
@@ -50,7 +50,7 @@ test('the data key leaves out URL signatures and read times', () => {
 });
 
 test('the calendars draw themselves: their mounts are opaque to the patch', () => {
-  for (const mount of ['id="dashEventCalendarView" class="dash-schedule-view" data-patch-opaque', 'id="dashGanttView" class="dash-schedule-view dash-gantt-view" data-patch-opaque', 'id="${id}" class="dash-schedule-view" data-patch-opaque', 'data-department-routing="${escapeHtml(pane.department)}" data-patch-opaque']) {
+  for (const mount of ['id="dashEventCalendarView" class="dash-schedule-view" data-patch-opaque', 'data-schedule-view="${escapeHtml(viewMode)}" data-patch-opaque']) {
     assert.ok(app.includes(mount), mount);
   }
 });
