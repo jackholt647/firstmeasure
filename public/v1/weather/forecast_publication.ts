@@ -25,7 +25,7 @@ const DAY = object({
   night: object({ condition, rain_chance: maybe }),
   alerts: list(object({ id: str, event: str, severity: str, starts_at: str, ends_at: str })),
   limits: list(object({ id: str, reason: str, metric: str, value: num })),
-  hours: list(object({ at: str, temp_f: maybe, rain_chance: maybe, gust_mph: maybe, condition }))
+  hours: list(object({ at: str, hour: num, temp_f: maybe, rain_chance: maybe, gust_mph: maybe, condition }))
 }, ["date", "condition", "high_f", "low_f", "rain_chance", "rain_in", "wind_mph", "gust_mph", "night", "alerts", "limits"]);
 const LIMIT = object({ id: str, label: str, icon: str, metric: str, when: { type: "string", enum: ["at_least", "at_most"] }, value: num, on: bool, min: num, max: num, step: num, default: object({ on: bool, value: num }), changed: bool });
 const LIMITS = object({ limits: list(LIMIT) });

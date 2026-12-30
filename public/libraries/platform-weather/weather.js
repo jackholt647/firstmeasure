@@ -95,7 +95,12 @@
     }
     return answers;
   }
-  const forecast = (orgId, body) => read(JSON.stringify([orgId, 'forecast', body]), LIVE_MS, () => send(orgId, '/forecast', { body }));
+  /** An answer that is still being read for some places (`partial`) is not kept: asked again, it is whole. */
+  function forecast(orgId, body){
+    const key = JSON.stringify([orgId, 'forecast', body]), answer = read(key, LIVE_MS, () => send(orgId, '/forecast', { body }));
+    answer.then((data) => { if (data.partial && kept.get(key)?.answer === answer) kept.delete(key); }, () => {});
+    return answer;
+  }
 
   /* ---------- Sizes, colours and words ---------- */
   let hail = { bands: [], show_from_in: 0.75, damage_from_in: 1, near_miles: 1.5 };

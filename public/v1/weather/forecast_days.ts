@@ -32,7 +32,8 @@ export type ForecastDay = {
   date: string; condition: Condition | null; high_f: number | null; low_f: number | null; rain_chance: number | null; rain_in: number | null;
   wind_mph: number | null; gust_mph: number | null; night: { condition: Condition | null; rain_chance: number | null };
   alerts: ForecastAlert[]; limits: LimitReached[];
-  hours?: { at: string; temp_f: number | null; rain_chance: number | null; gust_mph: number | null; condition: Condition | null }[];
+  /** `hour` is the hour of the day at the place, 0 to 23. */
+  hours?: { at: string; hour: number; temp_f: number | null; rain_chance: number | null; gust_mph: number | null; condition: Condition | null }[];
 };
 
 export const HOUR = 3_600_000;
@@ -131,7 +132,7 @@ export function forecastDays(input: { hours: ForecastHour[]; alerts: ForecastAle
       ...day,
       alerts: input.alerts.filter((alert) => Date.parse(alert.starts_at) < ends && Date.parse(alert.ends_at) > Math.max(starts, date === today ? input.now : 0)),
       limits: limitsReached(day, input.limits),
-      ...(date === today || date === tomorrow ? { hours: hours.map((one) => ({ at: new Date(one.at).toISOString(), temp_f: whole(one.temp), rain_chance: whole(one.rain_chance), gust_mph: whole(one.gust), condition: hourCondition(one) })) } : {})
+      ...(date === today || date === tomorrow ? { hours: hours.map((one) => ({ at: new Date(one.at).toISOString(), hour: one.hour, temp_f: whole(one.temp), rain_chance: whole(one.rain_chance), gust_mph: whole(one.gust), condition: hourCondition(one) })) } : {})
     });
   }
   return found;

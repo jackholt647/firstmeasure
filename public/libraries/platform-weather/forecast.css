@@ -1,0 +1,142 @@
+/* libraries/platform-weather/forecast.css: the forecast pieces (docs/architecture/weather.md, "Forecast pieces").
+ * Text and surfaces are the portal's --fm-* tokens. A piece takes the width it is given and leaves out what does not fit.
+ * Bump STYLE_REV in forecast.js with every edit. */
+.fmf{--fmf-sun:#f08c00;--fmf-wet:#2563eb;--fmf-cloud:var(--fm-text-3,#667085);--fmf-mark:var(--fm-warning,#b54708);min-width:0;box-sizing:border-box;color:var(--fm-text,#101828);font-size:13px;font-weight:600;line-height:1.3}
+:is([data-fm-theme="dark"]) .fmf{--fmf-sun:#fdb022;--fmf-wet:#7ab0ff}
+.fmf[hidden]{display:none!important}
+.fmf *{box-sizing:border-box}
+.fmf .is-in{animation:fmf-in .26s ease both}
+@keyframes fmf-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* Glyphs */
+.fmf-glyph{display:block;flex:none;width:var(--fmf-glyph,16px);height:var(--fmf-glyph,16px);overflow:visible;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.fmf-sun{stroke:var(--fmf-sun)}
+.fmf-moon{stroke:var(--fmf-cloud)}
+.fmf-cloud{stroke:var(--fmf-cloud)}
+.fmf-wet,.fmf-glyph:is([data-sky="rain"],[data-sky="storms"],[data-sky="snow"],[data-sky="ice"]) .fmf-cloud{stroke:var(--fmf-wet)}
+.fmf-soft{stroke-width:2.6}
+.fmf-rays,.fmf-rays-few,.fmf-bolt,.fmf-drift>*,.fmf-fall>*{transform-box:view-box;transform-origin:12px 12px}
+.fmf-sky{position:relative;display:block;flex:none}
+.fmf-dot{position:absolute;right:-2px;top:-1px;width:7px;height:7px;border-radius:50%;background:var(--fmf-mark);box-shadow:0 0 0 1.5px var(--fm-surface,#fff)}
+@media (hover:hover){
+  .fmf-day:hover .fmf-rays{animation:fmf-turn 7s linear infinite}
+  .fmf-day:hover .fmf-rays-few{animation:fmf-breathe 1.8s ease-in-out infinite}
+  .fmf-day:hover .fmf-fall>*{animation:fmf-fall 1.1s ease-in infinite}
+  .fmf-day:hover .fmf-fall>:nth-child(2){animation-delay:.32s}
+  .fmf-day:hover .fmf-fall>:nth-child(3){animation-delay:.64s}
+  .fmf-day:hover .fmf-soft>*{animation-duration:2.2s;animation-timing-function:linear}
+  .fmf-day:hover .fmf-bolt{animation:fmf-bolt 1.9s ease-in-out infinite}
+  .fmf-day:hover .fmf-drift>*{animation:fmf-drift 2.4s ease-in-out infinite}
+  .fmf-day:hover .fmf-drift>:nth-child(2){animation-direction:reverse}
+}
+@keyframes fmf-turn{to{transform:rotate(360deg)}}
+@keyframes fmf-breathe{50%{opacity:.35}}
+@keyframes fmf-fall{0%{opacity:0;transform:translateY(-2px)}35%{opacity:1}100%{opacity:0;transform:translateY(2.5px)}}
+@keyframes fmf-bolt{0%,48%,62%,100%{opacity:1}55%{opacity:.15}}
+@keyframes fmf-drift{50%{transform:translateX(1.8px)}}
+
+/* Values */
+.fmf-fact{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--fm-text-3,#667085)}
+.fmf-fact i{font-size:.82em}
+.fmf-fact.is-wet{color:var(--fmf-wet)}
+.fmf-temps{white-space:nowrap}
+.fmf-temps b{font-weight:700}
+.fmf-temps small{margin-left:6px;color:var(--fm-text-3,#667085);font-size:1em;font-weight:500}
+.fmf-facts{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-width:0;overflow:hidden}
+.fmf-mark{display:flex;align-items:center;gap:6px;min-width:0;color:var(--fmf-mark)}
+.fmf-mark i{flex:none;font-size:12px}
+.fmf-mark>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* icon */
+.fmf-day.is-icon{display:inline-block;vertical-align:middle;line-height:0}
+
+/* chip: one line; what does not fit wraps out of sight, the last first */
+.fmf-day.is-chip{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:inherit;gap:0 6px;max-width:100%;height:22px;padding:0 3px;overflow:hidden;vertical-align:middle;font-size:12px}
+.is-chip>*{display:flex;align-items:center;height:22px}
+.is-chip .fmf-dot{top:2px}
+.is-chip .fmf-fact{gap:3px}
+
+/* row: a line for a day's panel or a list */
+.fmf-day.is-row{container:fmf-row/inline-size;width:100%}
+.fmf-day.is-row{--fmf-glyph:20px;display:flex;align-items:center;gap:0 12px;min-height:32px}
+.is-row>*{flex:none}
+.is-row>.fmf-label{width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.is-row>.fmf-temps{min-width:62px}
+.is-row>.fmf-mark{flex:0 1 auto}
+.is-row>.fmf-mark:has(+.fmf-facts:empty){flex:1 1 auto}
+.is-row>.fmf-facts{flex:1 1 0;height:20px;margin-left:-12px}
+/* A first item of no width, so that a fact with too little room wraps out of sight and is never cut. */
+.is-row>.fmf-facts::before{content:"";width:0;height:20px}
+.is-row .fmf-dot{display:none}
+.is-row>.fmf-more{color:var(--fm-text-4,#98a2b3);font-size:11px}
+.fmf-more i{transition:transform .28s cubic-bezier(.22,.8,.24,1)}
+@container fmf-row (max-width:240px){.is-row>.fmf-temps{min-width:0}.is-row .fmf-temps small{display:none}.is-row>.fmf-label{width:46px}.is-row>.fmf-sky~*{margin-left:-4px}}
+@container fmf-row (max-width:180px){.is-row>:is(.fmf-label,.fmf-facts){display:none}}
+@container fmf-row (max-width:130px){.is-row>.fmf-mark>span{display:none}}
+@container fmf-row (max-width:84px){.is-row>:is(.fmf-mark,.fmf-more){display:none}.is-row .fmf-dot{display:block}}
+@container fmf-row (max-width:52px){.is-row>:not(.fmf-sky){display:none}}
+
+/* full */
+.fmf-day.is-full{container:fmf-full/inline-size;width:100%;display:grid;gap:10px}
+.fmf-head{--fmf-glyph:40px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-width:0}
+.fmf-head .fmf-temps{font-size:22px;line-height:1.1}
+.fmf-head .fmf-temps small{font-size:15px}
+.fmf-word{flex:1 1 auto;min-width:0}
+.fmf-word>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmf-word small{color:var(--fm-text-3,#667085);font-size:12px;font-weight:500}
+.fmf-head .fmf-facts{flex:none;max-width:100%;overflow:visible}
+.is-full>.fmf-mark>span{white-space:normal}
+.is-full>[class^="fmf-alert"]{display:flex;align-items:baseline;gap:7px;min-width:0;color:var(--fm-text-3,#667085);font-weight:500}
+.is-full>[class^="fmf-alert"] i{flex:none;font-size:11px;color:var(--fmf-mark)}
+.is-full>[class^="fmf-alert"] b{color:var(--fm-text,#101828);font-weight:600}
+.fmf-credit{display:block;color:var(--fm-text-4,#98a2b3);font-size:11px;font-weight:500}
+
+/* The hours */
+.fmf-hours{display:block;min-width:0}
+.fmf-chart{position:relative;padding-top:16px;outline:0;touch-action:pan-y;cursor:default}
+.fmf-plot{position:relative;height:46px}
+.fmf-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fmf-line{fill:none;stroke:var(--fmf-sun);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.fmf-area{fill:var(--fmf-sun);opacity:.1}
+.fmf-peak{position:absolute;transform:translate(-50%,calc(-100% - 3px));font-size:11px;font-weight:700;line-height:1.1;pointer-events:none}
+.fmf-peak.is-bottom{transform:translate(-50%,5px);color:var(--fm-text-3,#667085)}
+.fmf-rains{display:flex;align-items:flex-end;gap:2px;height:30px;margin:18px 0 -1px}
+.fmf-rains i{flex:1 1 0;min-width:0;height:var(--h);border-radius:3px 3px 0 0;background:var(--fmf-wet);opacity:.75;transform-origin:50% 100%;animation:fmf-grow .42s cubic-bezier(.22,.8,.24,1) both;transition:opacity .15s ease}
+.fmf-rains i.is-hot{opacity:1}
+@keyframes fmf-grow{from{transform:scaleY(0)}}
+.fmf-chart.is-dry .fmf-plot{margin-bottom:16px;height:52px}
+.fmf-axis{position:relative;height:18px;border-top:1px solid var(--fm-border,#e4e7ec);color:var(--fm-text-3,#667085);font-size:10px;font-weight:600}
+.fmf-axis s{position:absolute;top:4px;transform:translateX(-50%);text-decoration:none;white-space:nowrap}
+/* Hours gone by are there, and quiet. */
+.fmf-plot svg,.fmf-rains{-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.35) var(--past),#000 var(--past)) no-clip;mask:linear-gradient(90deg,rgba(0,0,0,.35) var(--past),#000 var(--past)) no-clip}
+.fmf-hair{position:absolute;top:12px;bottom:17px;width:1px;background:var(--fm-text-4,#98a2b3);pointer-events:none}
+.fmf-read{position:absolute;z-index:2;top:-20px;display:flex;align-items:center;gap:9px;height:30px;padding:0 10px;transform:translateX(-50%);border-radius:9px;background:var(--fm-surface,#fff);box-shadow:0 8px 24px rgba(15,23,42,.18),0 0 0 1px var(--fm-border,#e4e7ec);font-size:12px;white-space:nowrap;pointer-events:none;animation:fmf-read .14s ease both}
+.fmf-read[hidden],.fmf-hair[hidden]{display:none}
+@keyframes fmf-read{from{opacity:0}}
+.fmf-chart:focus-visible{border-radius:8px;box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.5)}
+
+/* week */
+.fmf-week{display:flex;width:100%}
+.fmf-cell{display:flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;height:22px;container:fmf-cell/inline-size}
+/* Every column says as much as the next. */
+@container fmf-cell (max-width:122px){.is-chip>.fmf-rain{display:none}}
+@container fmf-cell (max-width:62px){.is-chip>.fmf-high{display:none}}
+
+/* days */
+.fmf-days{width:100%}
+.fmf-item+.fmf-item{border-top:1px solid var(--fm-border,#e4e7ec)}
+.fmf-press{display:block;width:100%;padding:4px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.fmf-press:disabled{color:inherit;cursor:default}
+.fmf-press:focus-visible{outline:2px solid rgba(var(--primary-rgb,217,48,37),.5);outline-offset:-2px;border-radius:8px}
+.fmf-press[aria-expanded="true"] .fmf-more i{transform:rotate(180deg)}
+.fmf-press:not(:disabled):hover .fmf-more{color:var(--fm-text,#101828)}
+.fmf-fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s cubic-bezier(.22,.8,.24,1)}
+.fmf-fold.is-open{grid-template-rows:1fr}
+.fmf-fold>div{min-height:0;overflow:hidden;visibility:hidden;transition:visibility .3s}
+.fmf-fold.is-open>div{visibility:visible}
+.fmf-fold .is-full{padding:6px 0 10px}
+.fmf-days>.fmf-credit{padding-top:6px}
+
+@media (prefers-reduced-motion: reduce){
+  .fmf *,.fmf{animation:none!important;transition:none!important}
+}
