@@ -129,8 +129,9 @@ test("team: on by default, pages with pinned posts first, and gone everywhere wh
   for (let i = 0; i < 5; i++) { await request("POST", `${feed}/posts/manual`, { text: `Post ${i}` }); texts.unshift(`Post ${i}`); await new Promise(done => setTimeout(done, 3)); }
   assert.deepEqual((await all("team", { limit: 2 })).map(item => item.post.text), texts);
   const views = async () => (await request("GET", `/v1/crm/organizations/${org}/views`)).views.map((view: any) => view.collection);
-  assert.ok(["photos", "activity", "team"].every(async kind => (await views()).includes(kind)));
-  assert.ok((await views()).includes("team"));
+  await (await import("../crm/views.js")).installPresetViews(org, (await import("../crm/presets.js")).KIND_VIEWS);
+  const listed = await views();
+  for (const kind of ["photos", "activity", "team"]) assert.ok(listed.includes(kind), kind);
   const { settings } = await request("GET", `${feed}/settings`);
   assert.equal(settings.enabled, true);
   await request("PUT", `${feed}/settings`, { ...settings, enabled: false });

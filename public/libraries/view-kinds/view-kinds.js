@@ -37,6 +37,7 @@
 .fmvk-empty{display:grid;place-items:center;align-content:center;gap:10px;min-height:min(320px,60cqh);padding:32px;text-align:center;color:var(--vk-muted);font-weight:600}
 .fmvk-empty i{font-size:30px;opacity:.5}
 .fmvk-size{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-radius:9px;color:var(--fm-text-3,#667085)}
+.fmvk-size[hidden]{display:none}
 .fmvk-size i:first-child{font-size:11px}
 .fmvk-size i:last-child{font-size:16px}
 .fmvk-size input{-webkit-appearance:none;appearance:none;width:96px;height:20px;margin:0;background:none;cursor:pointer}
