@@ -1210,10 +1210,12 @@ export async function listProjectNoteAuthorPolicies(orgId:string,channelId:strin
   return rows.map(row=>({author_id:String(row.author_id),audience:parseJson(row.audience_json,[]) as string[],metadata:parseJson(row.metadata_json,{}) as JsonObject,mention_users:parseJson(row.mention_users_json,[]) as JsonObject[],deleted_at:row.deleted_at})) as MessageRow[];
 }
 
-export async function listFeedManualMessageRecords(orgId: string, channelId: string, limit = 100) {
-  const sql = "SELECT * FROM messages WHERE organization_id = ? AND channel_id = ? AND parent_id IS NULL AND deleted_at IS NULL AND json_extract(metadata_json, '$.feed_manual') = 1 ORDER BY seq DESC LIMIT ?";
+/** Posts people wrote in the company feed, newest first: a page of them after `after`, or only the pinned ones. */
+export async function listFeedManualMessageRecords(orgId: string, channelId: string, limit = 100, options: { after?: { at: string; id: string } | null; pinned?: boolean; authors?: string[] } = {}) {
+  const extra = `${options.after ? " AND (created_at < ? OR (created_at = ? AND id < ?))" : ""}${options.pinned === true ? " AND pinned_at IS NOT NULL" : options.pinned === false ? " AND pinned_at IS NULL" : ""}${options.authors?.length ? ` AND author_id IN (${options.authors.map(() => "?").join(", ")})` : ""}`;
+  const sql = `SELECT * FROM messages WHERE organization_id = ? AND channel_id = ? AND parent_id IS NULL AND deleted_at IS NULL AND json_extract(metadata_json, '$.feed_manual') = 1${extra} ORDER BY created_at DESC, id DESC LIMIT ?`;
   const postgres = sql.replace("json_extract(metadata_json, '$.feed_manual') = 1", "metadata_json::jsonb ->> 'feed_manual' = 'true'");
-  const rows = await getChannelsDatabase().prepare(sql, postgres).all(orgId, channelId, Math.min(Math.max(limit, 1), 200)) as JsonObject[];
+  const rows = await getChannelsDatabase().prepare(sql, postgres).all(orgId, channelId, ...(options.after ? [options.after.at, options.after.at, options.after.id] : []), ...(options.authors || []), Math.min(Math.max(limit, 1), 200)) as JsonObject[];
   return rows.map(messageFromRow);
 }
 
