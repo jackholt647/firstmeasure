@@ -41,6 +41,7 @@ public/libraries/apps/scheduling/
 Multiple app variants can live in the same package when they share domain code:
 
 ```text
+public/libraries/apps/photos/app.js
 public/libraries/apps/photos/feed.js
 public/libraries/apps/photos/project.js
 ```
@@ -60,7 +61,8 @@ Do not add new app bodies to `public/portal/scripts`. Put them in this directory
 ## Current Packages
 
 - `projects/viewer.js`: My Projects portal tab.
-- `photos/feed.js`: global/project-filtered photo feed tab.
+- `photos/app.js`: the Photos app (Photos, Activity, Team; docs/architecture/feed-views.md).
+- `photos/feed.js`: the shared gallery older screens still mount.
 - `photos/project.js`: project modal photos app.
 - `proposals/project.js`: project modal proposals app.
 - `materials/project.js`: project modal materials app and left workflow panel.
