@@ -37,7 +37,7 @@
       if (one) return { title:one.name, wide:true, html:'<div class="fmst-fill" data-own-look data-supplier></div>', ready:async (view) => {
         await root.FirstMateEmbeddableApps.ensureFiles(['/libraries/apps/settings/suppliers.js']);
         const mine = { error:'', flush:() => handle.flush() }, title = view.closest('.fmst-main').querySelector('[data-title]');
-        const handle = root.FirstMateSupplierSettings.mount(view.querySelector('[data-supplier]'), { orgId:() => ctx.org, pricebook:library(), layout:'page', selectedId:sub, toast:ctx.options.toast,
+        const handle = root.FirstMateSupplierSettings.mount(view.querySelector('[data-supplier]'), { orgId:() => ctx.org, pricebook:library(), selectedId:sub, toast:ctx.options.toast,
           onStatus(state, error){ mine.error = error; if (error) ctx.told(mine, 'failed', error); else if (['saving', 'saved'].includes(state)) ctx.told(mine, state); },
           onSaved(saved){ if (!saved) return; const at = all.findIndex((entry) => entry.id === saved.id); if (at >= 0) all[at] = saved; if (view.isConnected && title.textContent !== saved.name) title.textContent = saved.name; },
           onGone(){ ctx.again('suppliers'); ctx.go(id, ''); } });

@@ -64,6 +64,9 @@
     return state;
   }
 
+  // Settings search: Reports › Default materials and labor is found only where it is shown, with the Materials app (company.js
+  // canReportDefaults, FM-394).
+  root.FirstMateSettingsSearch?.registerExclusion?.((entry) => entry.section === 'reports' && entry.view === 'defaults' && !flag('platform', 'materials'));
   // Settings search reads every page of these files; Settings has only calculations and categories (the price book and
   // suppliers are Settings › Pricebook, equipment the Equipment app, crews People › Groups).
   root.FirstMateSettingsSearch?.registerExclusion?.((entry) => entry.section === 'materials' && String(entry.source || '').endsWith('materials/settings-operations.js'));

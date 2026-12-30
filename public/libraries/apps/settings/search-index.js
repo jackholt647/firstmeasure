@@ -4,15 +4,11 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "2c46d0294450807f5448122ae4ccda5e24e80b24eac14f38060025221a55cdb4"
+      "63f48b1cd6f9ab2a0fd23cf65f7e6743d15cda984daa53d58acc367d4610ccfb"
     ],
     [
       "libraries/appointment-booking/settings.js",
       "6702d695ef082506f796f9e1361c84584c812d06f92c4d46a44182df6a249d2a"
-    ],
-    [
-      "libraries/apps/materials/settings.js",
-      "b55e79100cac233f62ece6397b6e648cb5d6d9e3f8726086ad6b8772d22ebab5"
     ],
     [
       "libraries/apps/people/app-grid.js",
@@ -143,16 +139,16 @@ window.FirstMateSettingsIndex = {
       "58d233030d510d71c6a51379e6ecba0aae89d3137b98ae763e088d28d969c8ca"
     ],
     [
-      "libraries/apps/settings/measurement-defaults.js",
-      "39c8e1e3779274b7f90be2fad926572e8c070ff93fd0797b0a840c410edc409c"
-    ],
-    [
       "libraries/apps/settings/payroll.js",
       "3a9fdd41a491a47ed02dad732deb4f60fc46b41b8ca4baa1b361b3bb7f25c859"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
       "9175ac80080f60908f257594153404b45accd4bb2587821409ae9b54f11fba92"
+    ],
+    [
+      "libraries/apps/settings/pricebook.js",
+      "635ed770192d8221ac6fadc3c708b9315430035320ae2e4ec599db0bf49fd9eb"
     ],
     [
       "libraries/apps/settings/report-preview.js",
@@ -165,10 +161,6 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/settings/scope-events.js",
       "484959706fa3c3017e903e0f6f70c09a9efa55f865f0b55dd1bd1dc5e7473096"
-    ],
-    [
-      "libraries/apps/settings/suppliers.js",
-      "a82fb3d8e7773226390c885123328cb3bbbd128d4caca49402641e473b530860"
     ],
     [
       "libraries/brand-kit/brand-kit.js",
@@ -205,6 +197,10 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/finance/settings.js",
       "3a38608cd36a5db4a1b49603c4f2a1926691862aa62aa2e562702b45da208e87"
+    ],
+    [
+      "libraries/apps/materials/settings-pages.js",
+      "acbd1565b466216d570b5f46e00f442c4e834e7e67758f346d93d0c79cede977"
     ]
   ],
   "entries": [
@@ -4917,44 +4913,182 @@ window.FirstMateSettingsIndex = {
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Added on every roof",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_every_roof_too",
+        "Added on every roof"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Added on every roof",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_every_roof_too",
+        "Added on every roof"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Bought as",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_bought_as",
+        "Bought as"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Bought as",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_bought_as",
+        "Bought as"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
       "title": "Calculations",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_calculations",
+        "Calculations"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Category name",
-      "description": "Icon and color Where this column’s suggested lines come from Remove from every project",
-      "kind": "control",
-      "selector": "[data-mts-cat-name=\"\"]"
-    },
-    {
-      "section": "materials",
-      "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Crews and Subcontractors",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Changes with the roof",
       "description": "",
       "kind": "control",
       "selector": "",
-      "terminology": "workforce.settings_tab"
+      "translation": [
+        "materials",
+        "set_changes_with_roof_row",
+        "Changes with the roof"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Equipment",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Changes with the roof",
       "description": "",
       "kind": "control",
       "selector": "",
-      "terminology": "equipment.portal_tab"
+      "translation": [
+        "materials",
+        "set_changes_with_roof_row",
+        "Changes with the roof"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Heading on the list",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_heading",
+        "Heading on the list"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Heading on the list",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_heading",
+        "Heading on the list"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Item type",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_item_type",
+        "Item type"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Item type",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_item_type",
+        "Item type"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Labor from the roof report",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"labor.enabled\"]",
+      "translation": [
+        "materials",
+        "set_labor",
+        "Labor from the roof report"
+      ]
     },
     {
       "section": "materials",
@@ -4968,63 +5102,152 @@ window.FirstMateSettingsIndex = {
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "New category",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Materials from the roof report",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"name\"]"
+      "selector": "[data-path=\"materials.enabled\"]",
+      "translation": [
+        "materials",
+        "set_materials",
+        "Materials from the roof report"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Operations settings",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Measured from",
       "description": "",
       "kind": "heading",
-      "selector": "[id=\"mtsTitle\"]"
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_measured_from",
+        "Measured from"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Price book",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Measured from",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_measured_from",
+        "Measured from"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Name",
       "description": "",
       "kind": "control",
       "selector": "",
-      "terminology": "pricebook.pricebook"
+      "translation": [
+        "materials",
+        "set_name",
+        "Name"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_name",
+        "Name"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Price book item",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_product",
+        "Price book item"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Price book item",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_product",
+        "Price book item"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
       "title": "Resource categories",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "materials",
+        "materials_settings_tab_categories",
+        "Resource categories"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "SKU only",
-      "description": "Leave out price book items kept only for estimating, which have no SKU to order.",
-      "kind": "control",
-      "selector": "[data-mts-cat-sku=\"\"]"
-    },
-    {
-      "section": "materials",
-      "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Suppliers",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Waste",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_waste",
+        "Waste"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Waste",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_waste",
+        "Waste"
+      ]
     },
     {
       "section": "money",
@@ -8665,188 +8888,8 @@ window.FirstMateSettingsIndex = {
       "section": "pricebook",
       "tab": "Pricebook",
       "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Add a product Close",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Address $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"address\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Build from proposal samples",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Carried ({n})",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-filter=\"carried\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Carries {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-carried=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Category",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"category\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Choose proposal files",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-pb-files=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Cost $",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"cost\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Cost per {unit} for {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-price=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Delivery",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Delivery fee $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"fee\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Details",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Find an item it carries…",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-addsearch=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Free delivery on orders over $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"freeAbove\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "generate",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Generate from proposals",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-pb-view=\"generate\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Location name $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"name\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Locations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Logo",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-logo=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Name",
+      "source": "libraries/apps/settings/pricebook.js",
+      "title": "New supplier",
       "description": "",
       "kind": "control",
       "selector": "[name=\"name\"]"
@@ -8855,71 +8898,21 @@ window.FirstMateSettingsIndex = {
       "section": "pricebook",
       "tab": "Pricebook",
       "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Order email $",
-      "description": "",
+      "source": "libraries/apps/settings/pricebook.js",
+      "title": "Or paste one here",
+      "description": "Up to 20 files, 10 MB each",
       "kind": "control",
-      "selector": "[data-sup-field=\"order_email\"]"
+      "selector": "[data-text=\"\"]"
     },
     {
       "section": "pricebook",
       "tab": "Pricebook",
       "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Ordering",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Ordering and delivery",
+      "source": "libraries/apps/settings/pricebook.js",
+      "title": "Price of {name}",
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "editor",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Organization Price Book",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-pb-view=\"editor\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Per",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"unit\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Phone $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"phone\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Price book item for {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-ruse=\"\"]"
     },
     {
       "section": "pricebook",
@@ -8929,136 +8922,6 @@ window.FirstMateSettingsIndex = {
       "view": "",
       "kind": "section",
       "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "products",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Products and costs",
-      "description": "",
-      "kind": "view",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Review {file} Cancel",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Review generated items",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Showing",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-scope=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"name\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier name $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"name\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier SKU",
-      "description": "optional",
-      "kind": "control",
-      "selector": "[name=\"sku\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier SKU for {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-sku=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "suppliers",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Suppliers",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-pb-view=\"suppliers\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Suppliers",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Unit",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Unit price",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Whole price book",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-filter=\"all\"]"
     },
     {
       "section": "project_scopes",
@@ -10023,16 +9886,6 @@ window.FirstMateSettingsIndex = {
       "section": "reports",
       "tab": "Reports",
       "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Base %",
-      "description": "Every roof gets at least this much",
-      "kind": "control",
-      "selector": "[data-md-waste=\"base_percent\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Breakdown",
       "description": "Show line lengths (eave, ridge, valley and the rest) on the cover.",
@@ -10087,42 +9940,12 @@ window.FirstMateSettingsIndex = {
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Default labor",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-switch=\"labor\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Default materials",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-switch=\"materials\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
       "view": "defaults",
       "source": "libraries/apps/settings/company.js",
       "title": "Default materials and labor",
       "description": "",
       "kind": "view",
       "selector": "[data-rp-subtab=\"defaults\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Default materials and labor",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "reports",
@@ -10188,26 +10011,6 @@ window.FirstMateSettingsIndex = {
       "section": "reports",
       "tab": "Reports",
       "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Factor",
-      "description": "Times this much. 1 is the measurement as it is. Times this much. 1 is the measurement as it is. Remove this measurement",
-      "kind": "control",
-      "selector": "[data-md-term-field=\"factor\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Find",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Full Exterior reports",
       "description": "Page orientation of Full Exterior reports. Landscape unless you choose portrait.",
@@ -10223,51 +10026,11 @@ window.FirstMateSettingsIndex = {
       "section": "reports",
       "tab": "Reports",
       "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Generate {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"enabled\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Group",
-      "description": "The heading this line sits under on the materials list.",
-      "kind": "control",
-      "selector": "[data-md-field=\"group\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
       "source": "libraries/apps/settings/report-preview.js",
       "title": "Gutters",
       "description": "",
       "kind": "control",
       "selector": "[data-key=\"gutters\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Highest %",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-waste=\"max_percent\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Hips and valleys %",
-      "description": "+ % per ft of hip and valley per square",
-      "kind": "control",
-      "selector": "[data-md-waste=\"per_cut_foot_percent\"]"
     },
     {
       "section": "reports",
@@ -10303,16 +10066,6 @@ window.FirstMateSettingsIndex = {
       "section": "reports",
       "tab": "Reports",
       "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Item type",
-      "description": "With no item chosen, the line uses the first price book item of this type. Not found, it uses this rule’s name.",
-      "kind": "control",
-      "selector": "[data-md-field=\"product_type\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Layers Page",
       "description": "One page per drawing layer, for roofs measured in layers.",
@@ -10323,16 +10076,6 @@ window.FirstMateSettingsIndex = {
         "m_432bc7ebc20bc1",
         "Layers Page"
       ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Lowest %",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-waste=\"min_percent\"]"
     },
     {
       "section": "reports",
@@ -10368,26 +10111,6 @@ window.FirstMateSettingsIndex = {
       "section": "reports",
       "tab": "Reports",
       "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Measured from",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"label\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
       "source": "libraries/apps/settings/company.js",
       "title": "Opening Schedule",
       "description": "Every window, door and garage door with its size and trim.",
@@ -10398,16 +10121,6 @@ window.FirstMateSettingsIndex = {
         "rp_ext_page_openings",
         "Opening Schedule"
       ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Package",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"package_unit\"]"
     },
     {
       "section": "reports",
@@ -10438,16 +10151,6 @@ window.FirstMateSettingsIndex = {
         "m_1d44898cb67354",
         "Pitch Page"
       ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Price book item",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"product_id\"]"
     },
     {
       "section": "reports",
@@ -10502,16 +10205,6 @@ window.FirstMateSettingsIndex = {
         "rp_layout_roof",
         "Roof reports"
       ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Steep %",
-      "description": "+ % for a roof all over 8/12",
-      "kind": "control",
-      "selector": "[data-md-waste=\"steep_percent\"]"
     },
     {
       "section": "reports",
@@ -10617,26 +10310,6 @@ window.FirstMateSettingsIndex = {
         "m_c9111123c18496",
         "Waste"
       ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Waste percent",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"waste\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "What one package covers",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"package_coverage\"]"
     },
     {
       "section": "scheduling",

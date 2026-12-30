@@ -10502,6 +10502,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canMySettings && activeTab === 'my_settings') renderMySettings();
       if (activeTab === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});
       if (activeTab === 'offline') mountOfflineSettings();
+      if (KIT_FILES[activeTab]) void openKitFile(activeTab);
       if (canPayments && activeTab === 'money') renderMoneySettings();
       if (canDocuments && activeTab === 'documents') renderDocumentSettings();
       if (canCallWorkflows && activeTab === 'calls') renderCallsSettings();

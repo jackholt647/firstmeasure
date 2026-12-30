@@ -100,16 +100,17 @@
       const all = array(now.assignees).filter((one) => array(one.service_ids).length || one.pay);
       const line = (one) => { const crew = one.kind === 'resource_group'; return row({ icon:crew ? 'fa-users' : 'fa-handshake', label:one.name, note:[array(one.service_ids).map((id) => does.get(id) || id).join(', '), crew && one.members ? t('set_people_count', '{count} people', { count:one.members }) : ''].filter(Boolean).join(' · '), control:`<span class="fmst-value">${esc(pay(one.pay))}</span>` }); };
       return { html:all.length ? group('', all.map(line).join('')) : empty('fa-users', t('materials_settings_workforce_empty', 'Nobody is set up to do the work yet.')),
-        tools:button(t('set_change', 'Change'), 'data-act="setup"', { icon:'fa-pen' }) };
+        tools:button(t('set_change', 'Change'), 'data-act="setup"', { icon:'fa-pen' }),
+        // Leaving the page, or closing the window, ends the setup that Change plays in it.
+        ready:() => () => ctx.data.changing?.abort() };
     },
     async act(ctx, name, hit, view){
       if (name !== 'setup' || ctx.data.changing) return;
-      const stop = new AbortController(), left = new MutationObserver(() => { if (!view.isConnected) stop.abort(); });
-      ctx.data.changing = true; left.observe(view.parentElement, { childList:true });
+      const stop = ctx.data.changing = new AbortController();
       view.classList.add('is-wide'); view.innerHTML = `<div class="mts-setup">${wait}</div>`;
       let ended = null;
       try { await startWorkforce(ctx); ended = await play('operations.workforce.setup', view.firstElementChild, stop.signal); } catch (error) { ended = { status:'failed', error }; }
-      left.disconnect(); ctx.data.changing = false; ctx.fresh('setups', 'workforce');
+      if (ctx.data.changing === stop) ctx.data.changing = null; ctx.fresh('setups', 'workforce');
       if (stop.signal.aborted) return;
       await ctx.refresh();
       if (['unavailable', 'failed'].includes(ended?.status)) ctx.say('failed', clean(ended.error?.message) || t('materials_settings_workforce_unavailable', 'The setup is not available here.'));

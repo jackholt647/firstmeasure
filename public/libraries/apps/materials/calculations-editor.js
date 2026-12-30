@@ -33,7 +33,7 @@
  *   FirstMateCalculationsEditor.fromRoute(route, options)   opened again where the page's address says it was (GP-305)
  *   FirstMateCalculationsEditor.close()
  *
- * Openers: Settings > Reports > Default materials and labor (settings/measurement-defaults.js) and the Ops tab's
+ * Openers: Settings > Reports > Default materials and labor (materials/settings-pages.js) and the Ops tab's
  * Materials header (materials/project.js), for people who can manage company settings.
  */
 (function(root){
