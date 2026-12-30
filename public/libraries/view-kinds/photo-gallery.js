@@ -206,8 +206,8 @@
       const now = JSON.stringify([given(), tools().map((tool) => !!tool.active), !!me.upload()]);
       if (slot) { if (now !== drawnTools) slot.update({ gallery: { key, tools: given() } }); }
       else if (plain && now !== drawnTools) {
-        plain.replaceChildren(find, looks, tagged, ...tools().map((tool) => { const button = el(`<button type="button" class="vkg-tool" aria-label="${esc(tool.label)}" data-fm-tooltip="${esc(tool.tooltip || tool.label)}"><i class="fas ${esc(tool.icon)}" aria-hidden="true"></i></button>`); button.classList.toggle('on', !!tool.active); button.addEventListener('click', () => me.tool(tool.id)?.run(button)); return button; }));
-        if (me.upload()) { const add = el(`<button type="button" class="vkg-tool" aria-label="${esc(L('photos_upload', 'Upload'))}" data-fm-tooltip="${esc(L('photos_upload', 'Upload'))}"><i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i></button>`); add.addEventListener('click', () => me.upload()?.()); plain.append(add); }
+        plain.replaceChildren(find, looks, tagged, ...tools().map((tool) => { const button = el(`<button type="button" class="vkg-tool" data-slot-item="${esc(tool.id)}" aria-label="${esc(tool.label)}" data-fm-tooltip="${esc(tool.tooltip || tool.label)}"><i class="fas ${esc(tool.icon)}" aria-hidden="true"></i></button>`); button.classList.toggle('on', !!tool.active); button.addEventListener('click', () => me.tool(tool.id)?.run(button)); return button; }));
+        if (me.upload()) { const add = el(`<button type="button" class="vkg-tool" data-slot-item="upload" aria-label="${esc(L('photos_upload', 'Upload'))}" data-fm-tooltip="${esc(L('photos_upload', 'Upload'))}"><i class="fas fa-arrow-up-from-bracket" aria-hidden="true"></i></button>`); add.addEventListener('click', () => me.upload()?.()); plain.append(add); }
       }
       drawnTools = now;
     }

@@ -1,7 +1,7 @@
 // GP-69: the company document viewer (libraries/doc-viewer) shows a document in a modal with what can be done with it
 // in a column on the right. The company Documents app lists every document and opens each one in it; the Invoices
 // app opens each invoice in it with the invoice's actions. GP-112: the Documents app is the project Docs tab's gallery
-// (apps/docs/project.js mountDocumentGallery over photos/feed.js: densities, Tags, the Shown menu), with the
+// (apps/docs/project.js mountDocumentGallery over the one gallery: tiles or a list, Tags, the Shown menu), with the
 // company's uploaded receipts as its Receipts category. The page itself is the project Documents engine's own
 // viewer (project.documents' embed API), so it is stubbed here: the test checks what the viewer asks of it.
 // Runs the real files in Chromium with Portal, the APIs and the app runtime stubbed.
@@ -16,6 +16,7 @@ const read = (path) => readFileSync(new URL(`../public/libraries/${path}`, impor
 const viewerJs = read('doc-viewer/firstmate-doc-viewer.js');
 const companyJs = read('apps/documents/company.js');
 const feedJs = read('apps/photos/feed.js');
+const galleryJs = ['view-kinds', 'photo-actions', 'photos', 'photo-gallery'].map((file) => read(`view-kinds/${file}.js`));
 const docsTabJs = read('apps/docs/project.js');
 
 const DOCS = [
@@ -100,7 +101,7 @@ async function setup(page, { invoices = false, receipts = RECEIPTS } = {}) {
     } };
   }, { docs: DOCS, invoice: INVOICE, receipts });
   await page.addScriptTag({ content: viewerJs });
-  if (!invoices) for (const content of [feedJs, docsTabJs]) await page.addScriptTag({ content });
+  if (!invoices) for (const content of [feedJs, ...galleryJs, docsTabJs]) await page.addScriptTag({ content });
   await page.addScriptTag({ content: companyJs });
 }
 
@@ -163,51 +164,48 @@ test('the company document viewer and the apps that open documents in it', async
     await page.close();
   });
 
-  await t.test('the Documents app shows every company document and receipt in the Docs gallery and opens each', async () => {
+  await t.test('the Documents app shows the company documents in the Docs gallery and opens each', async () => {
     const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await setup(page);
     await page.evaluate(() => window.__mounted = window.__apps['portal.documents'].mount({ root: document.getElementById('root'), orgId: 'org_1' }));
-    await page.waitForSelector('.fm-document-tile');
-    const tiles = () => page.$$eval('.fm-document-tile', (nodes) => nodes.map((node) => node.dataset.photoFeedId.replace(/^documents::/, '')));
-    const tile = (id) => `.fm-document-tile[data-photo-feed-id="documents::${id}"]`;
-    assert.deepEqual(await tiles(), ['engine:doc_proposal_1', 'engine:doc_contract_1', 'engine:doc_invoice_inv_1', 'receipt:rcpt_1'], 'newest first; voided documents and receipts are left out');
-    // Every receipt of the company is read, and its project named from the project list.
-    assert.deepEqual(await calls(page, 'receiptsListFor'), [[{ kind: 'organization', id: 'org_1' }]]);
-    assert.match(await page.$eval(tile('receipt:rcpt_1'), (node) => node.textContent), /Lumber yard[\s\S]*Receipt[\s\S]*\$43\.21[\s\S]*Cedar deck/);
+    await page.waitForSelector('.vkp-photo');
+    const tiles = () => page.$$eval('.vkp-photo:not(.leaving)', (nodes) => nodes.map((node) => ({ id: node.dataset.photo, box: node.getBoundingClientRect() })).sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left).map((tile) => tile.id));
+    const tile = (id) => `.vkp-photo[data-photo="${id}"]`;
+    assert.deepEqual(await tiles(), ['engine:doc_proposal_1', 'engine:doc_contract_1'], 'newest first; voided documents are left out, and receipts and invoices are in Financials (GP-532)');
     assert.match(await page.$eval(tile('engine:doc_proposal_1'), (node) => node.textContent), /Roof proposal[\s\S]*Proposal[\s\S]*Bluewater roof/, 'a tile names its project');
 
-    // The project Docs tab's densities, with List.
-    assert.deepEqual(await page.$$eval('.pf-density [data-density]', (nodes) => nodes.map((node) => node.dataset.density)).then((modes) => ['loose', 'comfortable', 'list'].every((mode) => modes.includes(mode))), true);
-    await page.click('.pf-density [data-density="list"]');
-    await page.waitForSelector('.pf-wrap[data-density="list"] .fm-document-tile');
-    assert.equal(await page.evaluate(() => localStorage.getItem('firstmate.documents.density.org_1.')), 'list', 'the density is the one the Docs tab keeps');
-    await page.click('.pf-density [data-density="loose"]');
+    // Tiles or a list, kept where the project's Docs tab keeps it.
+    await page.click('.vkg-look [aria-label="List"]');
+    await page.waitForSelector('.vkp-photo.is-line');
+    assert.match(await page.evaluate(() => localStorage.getItem('firstmate.documents.density.org_1.')), /^list:/);
+    await page.click('.vkg-look [aria-label="Tiles"]');
+    await page.waitForSelector('.vkp-photo.is-card');
 
     // Tags: one per kind of document.
-    await page.click('[data-local-tags]');
-    await page.waitForSelector('[data-local-tag-menu]');
-    assert.match(await page.$eval('[data-local-tag-menu]', (node) => node.textContent), /#receipt[\s\S]*/i);
-    await page.click('[data-local-tags-close]');
+    await page.click('.vkg-tool[aria-label="Filter"]');
+    await page.waitForSelector('.vkg-chip[data-tag]');
+    await page.keyboard.press('Escape');
 
-    // Shown: receipts are a category that can be turned off and on, and the choice is kept.
-    await page.click('[data-gallery-toolbar-action="shown"]');
+    // Shown: a category can be turned off and on, and the choice is kept.
+    await page.click('[data-slot-item="shown"]');
     await page.waitForSelector('[data-doc-filter-menu]');
-    assert.match(await page.$eval('[data-doc-filter-menu]', (node) => node.textContent), /Receipts1/);
-    await page.click('[data-doc-category-toggle="receipt"]');
-    assert.deepEqual(await tiles(), ['engine:doc_proposal_1', 'engine:doc_contract_1', 'engine:doc_invoice_inv_1']);
-    assert.ok(!JSON.parse(await page.evaluate(() => localStorage.getItem('firstmate.documents.company.shown.org_1.'))).includes('receipt'));
-    await page.click('[data-doc-category-toggle="receipt"]');
-    await page.click('[data-doc-category-close]');
-    assert.equal((await tiles()).length, 4);
+    assert.match(await page.$eval('[data-doc-filter-menu]', (node) => node.textContent), /Other1/);
+    await page.click('[data-doc-category-toggle="other"]');
+    await page.waitForFunction(() => document.querySelectorAll('.vkp-photo:not(.leaving)').length === 1);
+    assert.deepEqual(await tiles(), ['engine:doc_proposal_1']);
+    assert.ok(!JSON.parse(await page.evaluate(() => localStorage.getItem('firstmate.documents.company.shown.org_1.'))).includes('other'));
+    await page.click('[data-doc-category-toggle="other"]');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelectorAll('.vkp-photo:not(.leaving)').length === 2);
 
     // Search reaches the project.
-    await page.fill('.pf-search input', 'harbor');
-    await page.waitForFunction(() => document.querySelectorAll('.fm-document-tile').length === 1);
+    await page.fill('.vkg-find input', 'harbor');
+    await page.waitForFunction(() => document.querySelectorAll('.vkp-photo:not(.leaving)').length === 1);
     assert.deepEqual(await tiles(), ['engine:doc_contract_1']);
-    await page.fill('.pf-search input', '');
-    await page.waitForFunction(() => document.querySelectorAll('.fm-document-tile').length === 4);
+    await page.fill('.vkg-find input', '');
+    await page.waitForFunction(() => document.querySelectorAll('.vkp-photo:not(.leaving)').length === 2);
 
     await page.click(tile('engine:doc_proposal_1'));
     await page.waitForSelector('[data-fm-doc-viewer] [data-test-page]');
@@ -221,19 +219,8 @@ test('the company document viewer and the apps that open documents in it', async
     assert.deepEqual(await page.$$eval('[data-fmdv-action]', (nodes) => nodes.map((node) => node.dataset.fmdvAction)), ['doc-edit', 'doc-pdf', 'doc-project']);
     await page.click('[data-fmdv-close]');
 
-    // A receipt opens in the shared file viewer.
-    await page.click(tile('receipt:rcpt_1'));
-    assert.deepEqual(await calls(page, 'openMediaViewer'), [[['receipt:rcpt_1'], 0]]);
-
-    // An invoice opens in Financials.
-    await page.click(tile('engine:doc_invoice_inv_1'));
-    const last = (await page.evaluate(() => window.__routes)).at(-1);
-    assert.deepEqual(last.patch, { tab: 'financials', financeView: 'in', financeRecord: 'invoice:inv_1' });
-    assert.equal(await page.$('[data-fm-doc-viewer]'), null);
-
     // A refresh that changed nothing leaves the gallery as it was.
     await page.evaluate(() => { document.querySelector('.fm-docs-gallery').dataset.kept = '1'; window.dispatchEvent(new Event('fm:documents:changed')); });
-    await page.waitForFunction(() => window.__calls.filter((entry) => entry.name === 'receiptsListFor').length === 2);
     await page.waitForTimeout(100);
     assert.equal(await page.$eval('.fm-docs-gallery', (node) => node.dataset.kept), '1');
     assert.deepEqual(errors, []);

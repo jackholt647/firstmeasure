@@ -511,6 +511,7 @@
       return out;
     }
     async function perform(id, items, from){
+      if (id === 'select_all') { order.forEach((item) => picked.set(item.id, item)); marks(); return; }
       const A = await actions(), given = arr(G.actions?.(items)).find((action) => action.id === id);
       if (given) { await given.run(items, { clear, redraw }); return; }
       const files = items.filter((item) => item.media_id);
@@ -532,6 +533,8 @@
       root.closest('.fmc-host')?.classList.toggle('vkp-hides-camera', open);
       if (!open) { if (bar && !bar.node.classList.contains('off')) { bar.node.classList.add('off'); bar.node.inert = true; root.dispatchEvent(new CustomEvent('photos:selecting', { bubbles: true, detail: { count: 0 } })); } return; }
       const A = withActions(), list = choices(items, A), S = slots(); registerParts();
+      // All of a record's own photos are here; the Photos view may have thousands still to come.
+      if (host.gallery && items.length < order.length) list.push({ id: 'select_all', icon: 'fa-check-double', label: L('photos_select_all', 'Select all'), last: true });
       const label = items.length === 1 ? L('photos_selected_one', '1 selected') : L('photos_selected', '{count} selected', { count: items.length });
       if (!bar) {
         const node = el(`<div class="vkp-bar off" role="toolbar" aria-label="${esc(L('photos_selected_actions', 'Selected photos'))}"></div>`), count = el(`<span class="vkp-count"><button type="button" class="vkp-act" aria-label="${esc(L('photos_clear', 'Clear selection'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button><span></span></span>`);
@@ -577,7 +580,7 @@
     root.addEventListener('focusin', (event) => { const id = tileOf(event.target); if (id && event.target.matches(':focus-visible') && window.matchMedia('(hover:hover)').matches) enter(id); });
 
     // ---- Click, drag, shift, long press -----------------------------------------------------------------------------------
-    let press = null, quiet = 0, edge = 0;
+    let press = null, quiet = -1000, edge = 0;
     const under = (x, y) => tileOf(document.elementFromPoint(x, y));
     /** The range from where the drag began to `id`, on top of what was selected before it. */
     function reach(id){
