@@ -16,13 +16,8 @@ import { templateLook } from "./map.js";
 // events) and never written. Building them reads every record of a collection; that is
 // in docs/optimization-backlog.md ("CRM views").
 
-// `projects` is every project in any stage of any scope, done and closed ones included. `outreach` lists no rows: such a
-// view holds what goes out (scheduled posts, campaigns, announcements), each reaching a view of people or no one.
-// `assistant` lists no rows either: such a view is the assistant itself, with what it shows beside it (GP-770).
-export type CrmCollection = "opportunities" | "contacts" | "follow_ups" | "appointments" | "projects" | "outreach" | "assistant";
-export const CRM_COLLECTIONS: CrmCollection[] = ["opportunities", "contacts", "follow_ups", "appointments", "projects", "outreach", "assistant"];
-/** Collections with no rows of their own. */
-export const ROWLESS_COLLECTIONS: CrmCollection[] = ["outreach", "assistant"];
+/** What a view is about: the id of a kind (crm/kinds). */
+export type CrmCollection = string;
 export type FieldType = "text" | "number" | "money" | "date" | "bool" | "select" | "multi" | "user" | "contact";
 export type CrmField = {
   key: string; label: string; term?: string; type: FieldType; group?: string;

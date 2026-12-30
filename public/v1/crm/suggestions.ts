@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { hasPermission } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import type { CrmCollection } from "./records.js";
-import { canManageSharedViews, collectionOffered, collectionPermission, listViews, saveView, setViewPreference, viewDefinitionSchema, type ViewDefinition } from "./views.js";
+import { offeredKinds } from "./kinds/index.js";
+import { canManageSharedViews, collectionOffered, listViews, saveView, setViewPreference, viewDefinitionSchema, type ViewDefinition } from "./views.js";
 
 // View suggestions (docs/architecture/crm.md, "Starting a view"): what New view offers to start from. Each sets what a
 // view lists and its filters; the person names it and can change anything after. They are data here, next to the
@@ -86,8 +86,7 @@ export async function listSuggestions(ctx: PlatformAuthContext) {
   const views = await listViews(ctx);
   const mine = (id: string) => views.find(view => view.definition.suggestion === id && view.owner_user_id === ctx.userId)
     || views.find(view => view.definition.suggestion === id);
-  const assistant = await collectionOffered(ctx, "assistant");
-  const allowed = (collection: CrmCollection) => collection === "assistant" ? assistant : hasPermission(ctx, collectionPermission(collection));
+  const offered = new Set((await offeredKinds(ctx)).map(kind => kind.id)), allowed = (collection: CrmCollection) => offered.has(collection);
   return {
     suggestions: VIEW_SUGGESTIONS.filter(s => allowed(s.collection)).map(s => {
       const view = mine(s.id);
@@ -115,7 +114,7 @@ export async function pinSuggestion(ctx: PlatformAuthContext, suggestionId: stri
   const input = pinSchema.parse(value ?? {});
   const suggestion = VIEW_SUGGESTIONS.find(s => s.id === suggestionId);
   if (!suggestion) throw badRequest("crm_suggestion_unknown", "That suggestion does not exist.");
-  if (!hasPermission(ctx, collectionPermission(suggestion.collection))) throw forbidden("crm_collection_denied", "You cannot see that collection.");
+  if (!await collectionOffered(ctx, suggestion.collection)) throw forbidden("crm_collection_denied", "You cannot see that collection.");
   if (input.everyone && !canManageSharedViews(ctx)) throw forbidden("crm_view_share_denied", "Only someone who manages company settings can share a view.");
   const views = await listViews(ctx);
   const existing = views.find(view => view.definition.suggestion === suggestion.id && (input.everyone ? view.visibility === "everyone" : true));
