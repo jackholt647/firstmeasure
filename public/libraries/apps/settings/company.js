@@ -3852,7 +3852,19 @@
       } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
       return frame;
     }
-    const KIT_SECTIONS = new Set(['comms', 'money']);
+    /**
+     * Categories whose pages are a kit app in a file of their own (docs/architecture/settings.md): category -> the file
+     * under /libraries/apps, read when the category is first opened. It makes FirstMateSettingsKit.create({ id }) with the
+     * category's id.
+     */
+    const KIT_FILES = {
+    };
+    const openKitFile = (which) => hostKitSettings(which, panel.querySelector(`[data-settings-pane="${which}"]`), async () => {
+      const kit = window.FirstMateSettingsKit;
+      if (!kit.app(which)) await window.FirstMateEmbeddableApps.ensureFiles([`/libraries/apps/${KIT_FILES[which]}`]);
+      return kit.app(which);
+    }, settingsText('page_failed', 'These settings could not be loaded.'), { toast:showToast });
+    const KIT_SECTIONS = new Set(['comms', 'money', ...Object.keys(KIT_FILES)]);
     /** Pages that fill the space under the title and scroll in their own parts. */
     const FILL_SECTIONS = new Set(['pricebook', 'materials', 'notifications', 'automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
@@ -7218,6 +7230,7 @@
       panel.querySelectorAll('[data-settings-pane]').forEach((pane) => pane.classList.toggle('active', pane.dataset.settingsPane === which));
       markActivePane();
       syncSettingsSubtabs();
+      if (KIT_FILES[which]) void openKitFile(which);
       if (which === 'my_settings' && canMySettings) renderMySettings();
       if (which === 'notifications') renderNotificationSettings();
       if (which === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});

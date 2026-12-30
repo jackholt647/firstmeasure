@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "fe6900840e42db34bc88d590620720a76fab909e012b03177d43d4eaf5a74db3"
+      "2c46d0294450807f5448122ae4ccda5e24e80b24eac14f38060025221a55cdb4"
     ],
     [
       "libraries/appointment-booking/settings.js",

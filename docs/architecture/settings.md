@@ -20,8 +20,10 @@ category with several pages (`many:true`) opens in the list first.
 
 A category gets its content in one of three ways:
 
-- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`): Communications and Financials. The kit draws the title, the status and
-  the page.
+- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`). The kit draws the title, the status and the page. A category whose
+  pages are in a file of their own is one line in `KIT_FILES` (category -> file): the file is read when the category is first
+  opened and makes `FirstMateSettingsKit.create({ id:'<category>' })`; the shell needs nothing else, and settings search
+  reads the pages from the file.
 - **A page that fills the space** and scrolls in its own parts (`FILL_SECTIONS`): the price book, material calculations,
   payroll, automations, connections, lead import.
 - **An older pane.** Its own row of tabs is hidden and fed to the list on the left (`syncSettingsSubtabs`), its saving is
