@@ -130,7 +130,7 @@
     const asked = () => JSON.stringify([orgId(), scopeOf(), options().draft || null]);
     let mounted = asked();
     async function start(){
-      await companyOf(orgId()).ready;
+      await Promise.all([companyOf(orgId()).ready, window.PlatformLanguage?.ensure?.(['feed_views'])]);
       if (dead) return;
       view = viewFor(orgId(), kind, options()); natural = isNatural(); drawHead(); draw();
     }

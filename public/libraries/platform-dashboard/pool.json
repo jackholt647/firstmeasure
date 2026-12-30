@@ -449,7 +449,8 @@
       "own": {},
       "hosts": [
         "crm",
-        "stats"
+        "stats",
+        "schedule_day"
       ],
       "about": "The newest photos and videos as a mosaic that fills the tile, pressed to look through them. options: view_id (a saved Photos view, or none for all), size (1 to 5), and filter and search exactly as photos.find gives them in show. The project, contact, period or person of the dashboard narrows it."
     },
@@ -468,7 +469,8 @@
       "own": {},
       "hosts": [
         "crm",
-        "stats"
+        "stats",
+        "schedule_day"
       ],
       "about": "What happened, newest first, by day. options: view_id (a saved Activity view, or none for all), and filter and search exactly as activity.find gives them in show. The project, contact, period or person of the dashboard narrows it."
     },
@@ -487,7 +489,8 @@
       "own": {},
       "hosts": [
         "crm",
-        "stats"
+        "stats",
+        "schedule_day"
       ],
       "about": "The team's posts, pinned ones first. options: view_id; or draft { text, project_id?, media_ids? } in a conversation: a post ready to send, which only the person sends by pressing Post."
     },

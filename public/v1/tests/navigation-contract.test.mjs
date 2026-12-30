@@ -294,7 +294,7 @@ test('shared packages scope nested routes to the app that actually owns them', a
   const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
   assert.match(manifest, /salesScheduleView:\{[^}]*apps:\['portal\.sales_schedule'\]/);
   assert.match(manifest, /crew: \{ scheduleView:\{[^}]*apps:\['portal\.crew_schedule'\]/);
-  assert.match(manifest, /feedDensity:\{[^}]*apps:\['portal\.photos_feed'\]/);
+  assert.match(manifest, /photosView:\{[^}]*apps:\['portal\.photos_feed'\]/);
   assert.match(manifest, /if \(allowedApps\.length && !allowedApps\.includes\(app\.id\)\) return;/);
   assert.match(manifest, /const \{ apps: _apps, \.\.\.schema \} = definition \|\| \{\};/);
   assert.match(manifest, /!definition\.history\) return;\s*params\[key\] = \{ \.\.\.definition \};/);
@@ -524,22 +524,15 @@ test('Photo Feed merges real media with generated project thumbnails', async () 
   assert.doesNotMatch(photoFeed, /\['contacts', 'photos', 'proposals', 'events'\]\.forEach\(keepArray\)/);
 });
 
-test('Feed combines media, curated activity, and opt-in documents with replace-only preferences', async () => {
-  const photoFeed = await readFile(path.join(publicRoot, 'libraries/apps/photos/feed.js'), 'utf8');
+test('the Photos app keeps the view and the person in the address, and reads the links the Feed made (GP-800)', async () => {
+  const app = await readFile(path.join(publicRoot, 'libraries/apps/photos/app.js'), 'utf8');
   const manifest = await readFile(path.join(publicRoot, 'libraries/apps/firstmate-apps-manifest.js'), 'utf8');
-  const platformApi = await readFile(path.join(publicRoot, 'libraries/platform-api/platform-api.js'), 'utf8');
-  assert.match(photoFeed, /DEFAULT_MEDIA_FILTERS = \['photo', 'video'\]/);
-  assert.match(photoFeed, /visibleDocuments: new Set\(\)/);
-  assert.match(photoFeed, /visibleActivity: new Set\(DEFAULT_ACTIVITY_FILTERS\)/);
-  assert.match(photoFeed, /function assetEventMatch\(/);
-  assert.match(photoFeed, /asset\.pairedEvent = match\.event/);
-  assert.match(photoFeed, /data-feed-shown/);
-  assert.match(photoFeed, /\{ id: 'list', label: 'List', icon: 'list' \}/);
-  assert.match(photoFeed, /navigation\?\.replace\?\.\(\{\s*feedDensity:state\.density,\s*feedShown:serializeFeedShown\(\)/);
-  assert.match(manifest, /feedDensity:\{ default:'comfortable', values:\['loose','comfortable','compact','list'\], history:'replace', apps:\['portal\.photos_feed'\] \}/);
-  assert.match(manifest, /feedShown:\{ history:'replace', apps:\['portal\.photos_feed'\] \}/);
-  assert.match(platformApi, /activity\(orgId, options = \{\}\)\{/);
-  assert.match(platformApi, /\/organizations\/\$\{enc\(orgId\)\}\/activity/);
+  assert.match(manifest, /photosView:\{ history:'push', apps:\['portal\.photos_feed'\], about:/);
+  assert.match(manifest, /user:\{ history:'push', apps:\['portal\.photos_feed'\], who:'user', about:/);
+  assert.doesNotMatch(manifest, /feedDensity|feedShown|feedListOrganize/);
+  assert.match(app, /text\(route\.feedDensity\) === 'posts' \? 'team'/);
+  assert.match(app, /text\(route\.userTab\) === 'activity' \? 'activity'/);
+  assert.doesNotMatch(app, /new EventSource|setInterval/);
 });
 
 test('Photo Feed hands a focused photo project to the Photos tab without clearing its route', async () => {

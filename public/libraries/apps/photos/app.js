@@ -74,13 +74,13 @@
   window.AppChrome?.registerSubtabs?.(APP_ID, { param:'photosView', icon:'fa-images', items: () => pinnable });
 
   /**
-   * The views this person has here: the saved views of the kinds that live in this app, and for a kind with none, the
-   * kind itself as it starts (its id is the kind's). Views read rows through the kind, so what each shows is checked there.
+   * The views this person has here: the saved views of the kinds that live in this app, and for a kind with none but
+   * their own, the kind itself as it starts (its id is the kind's). Views read rows through the kind, so what each shows is checked there.
    */
   function listViews(meta, saved){
     const kinds = arr(meta?.collections).filter((c) => c.app === APP_ID), rank = new Map(kinds.map((kind, i) => [kind.id, i]));
     const list = arr(saved).filter((v) => rank.has(v.collection) && !v.hidden);
-    for (const kind of kinds) if (!list.some((v) => v.collection === kind.id)) list.push({ id: kind.id, name: term(kind.term, kind.label), collection: kind.id, definition: { layout: arr(kind.usual_layouts)[0], ...clone(kind.start || {}) }, start: true });
+    for (const kind of kinds) if (!list.some((v) => v.collection === kind.id && (v.preset_key || v.visibility !== 'private'))) list.push({ id: kind.id, name: term(kind.term, kind.label), collection: kind.id, definition: { layout: arr(kind.usual_layouts)[0], ...clone(kind.start || {}) }, start: true });
     const place = (v) => rank.get(v.collection);
     return { kinds, views: list.map((v, i) => [v, i]).sort(([a, i], [b, j]) => (a.start || a.preset_key ? 0 : 1) - (b.start || b.preset_key ? 0 : 1) || place(a) - place(b) || i - j).map(([v]) => v) };
   }
@@ -412,7 +412,7 @@
     async function boot(){
       host.innerHTML = '<div class="crm-loading"></div>';
       try {
-        const [meta] = await Promise.all([api().meta(orgId), views() ? null : loadScript('view-kinds/view-kinds.js'), chips() ? null : loadScript('apps/crm/kinds.js')]);
+        const [meta] = await Promise.all([api().meta(orgId), views() ? null : loadScript('view-kinds/view-kinds.js'), chips() ? null : loadScript('apps/crm/kinds.js'), window.PlatformLanguage?.ensure?.(['feed_views', 'crm'])]);
         state.meta = meta; await readViews();
       } catch (error) { if (!dead) failed(host, error); return; }
       if (dead) return;

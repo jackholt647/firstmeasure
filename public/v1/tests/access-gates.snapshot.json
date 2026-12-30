@@ -47,10 +47,10 @@
       }
     },
     "actions": {
-      "total": 497,
+      "total": 499,
       "by_kind": {
         "any:membership_only": 35,
-        "any:permission": 453,
+        "any:permission": 455,
         "app(portal.canvassing):membership_only": 3,
         "app(portal.canvassing):permission": 1,
         "app(portal.crm):permission": 5
@@ -2908,6 +2908,7 @@
     "workforce.records@1": {"app":"any","permissions":["manage_company_users"],"scopes":["organization"],"kind":"any:permission"}
   },
   "actions": {
+    "activity.find@1": {"app":"any","permissions":["view_projects"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","agent"]},
     "appointments.kinds.save@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.scheduling"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module"]},
     "appointments.setup.apply@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["platform.scheduling"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module"]},
     "assignees.availability.remove@1": {"app":"any","permissions":["manage_schedule"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
@@ -3274,6 +3275,7 @@
     "phone-settings.personal.save@1": {"app":"any","permissions":[],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:membership_only","effect":"write","execution_kinds":["api","agent","module","work"]},
     "phone-settings.port.draft@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "phone-settings.voicemail.handle@1": {"app":"any","permissions":["view_call_recordings|manage_communications|manage_company_settings"],"scoped":true,"capabilities":["apps.comms"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
+    "photos.find@1": {"app":"any","permissions":["view_projects"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","agent"]},
     "platform-phones.branch.assignment.set@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scopes":["organization"],"system_kinds":["work","module","agent"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "platform-phones.company.assignment.set@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scopes":["organization"],"system_kinds":["work","module","agent"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
     "platform-phones.contact.assignment.set@1": {"app":"any","permissions":["manage_communications|manage_company_settings"],"scopes":["project","organization"],"system_kinds":["work","module","agent"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent","module","work"]},
