@@ -15,7 +15,7 @@ import { recordResult, resultOutcomes, lastResults, projectResults } from "./res
 import { cancelSaleInWindow, readRescissionRecord, saveRescission } from "./rescission.js";
 import { syncDefaultViews } from "./defaults.js";
 import { applyCrmPreset, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
-import { leadRouteOptions, readLeadRoutes, saveLeadRoute, saveLeadRoutes, tryLead } from "./lead-routes.js";
+import { formRoutes, leadRouteOptions, readLeadRoutes, saveLeadRoute, saveLeadRoutes, tryLead } from "./lead-routes.js";
 import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
 import { upcomingContactDates } from "./scheduled-actions.js";
@@ -563,6 +563,11 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   app.get("/organizations/:orgId/lead-routes/try", async request => {
     const ctx = await leadRoutes(request), query = object(request.query);
     return { ok: true, lead: await tryLead(ctx.orgId, branchOf(request), { source_id: text(query.source_id), kind: text(query.kind), city: text(query.city), state: text(query.state) }) };
+  });
+
+  app.get("/organizations/:orgId/lead-routes/forms", async request => {
+    const ctx = await leadRoutes(request);
+    return { ok: true, forms: await formRoutes(ctx.orgId, branchOf(request), text(object(request.query).ids).split(",").map(text).filter(Boolean).slice(0, 200)) };
   });
 
   // ---- Contact automations: settings that generate organization rules on contact events and dates ----

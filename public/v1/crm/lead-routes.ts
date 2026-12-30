@@ -201,3 +201,15 @@ export async function tryLead(orgId: string, branchId: string, lead: { source_id
   const to = row || now.everyone;
   return { route_id: row?.id || "", user_id: rows.length || settings.routing.enabled ? nextOwner(settings.routing, key, rows as JsonObject[]) : "", entry: to.entry, template_id: to.entry === "scope" ? to.template_id : "", stage_id: to.stage_id };
 }
+
+/** Which row each website form's leads take: what the Forms page says beside it. */
+export async function formRoutes(orgId: string, branchId: string, formIds: string[]) {
+  const { matchSource, readSourceCatalog } = await import("./sources.js"), branch = text(branchId) || "default";
+  const [now, intake, catalog] = await Promise.all([readLeadRoutes(orgId, branch), readIntakeRouting(orgId, branch), readSourceCatalog(orgId)]);
+  return Object.fromEntries(formIds.map((id) => {
+    const lead: JsonObject = { kind: "web_form", provider: "Web form", form_id: id }, source = matchSource(catalog.sources, { lead_source: lead });
+    const rule = matchIntakeRule(intake as unknown as JsonObject, { branch_id: branch, lead_source: { ...lead, source_id: source?.id || "" } }), to = (rule && now.routes.find((one) => one.id === text(rule.id))) || now.everyone;
+    const people = to.user_ids.length || to.method === "none" ? to.user_ids : now.everyone.user_ids;
+    return [id, { route_id: rule ? text(rule.id) : "", source_id: source?.id || "", template_id: to.entry === "scope" ? to.template_id : "", user_ids: people }];
+  }));
+}

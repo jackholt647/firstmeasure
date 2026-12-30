@@ -25,13 +25,7 @@
     ctx.again('voice'); ctx.fresh('phone', 'channels', 'comms');
     return status;
   }
-  const people = (ctx) => ctx.read('people', async () => {
-    const [users, roles] = await Promise.all([root.PlatformAPI.workforce.users(ctx.org, ctx.branch).catch(() => ({})), root.PlatformAPI.workforce.accessRoles(ctx.org).catch(() => ({}))]);
-    const nameOf = (one) => clean(one.display_name || one.name || [one.first_name, one.last_name].filter(Boolean).join(' ') || object(one.profile).display_name) || clean(one.email);
-    ctx.data.roles = array(roles.roles).filter((one) => one.status !== 'archived').map((one) => ({ id:clean(one.id), name:clean(one.name) }));
-    ctx.data.everyone = array(users.users || users.items).filter((one) => !['disabled', 'inactive', 'archived'].includes(clean(one.status)) && one.disabled !== true).map((one) => ({ id:clean(one.id || one.user_id), name:nameOf(one) })).filter((one) => one.id).sort((a, b) => a.name.localeCompare(b.name));
-    return true;
-  });
+  const people = (ctx) => ctx.loadPeople();
   const copyButton = (value, label = t('kit_copy', 'Copy')) => `<button type="button" class="fmst-btn" data-copy="${esc(value)}">${fa('fa-copy', 'fa-regular')}<span>${esc(label)}</span></button>`;
   const copies = (view) => view.addEventListener('click', (event) => { const hit = event.target.closest('[data-copy]'); if (!hit) return; void root.navigator.clipboard?.writeText(hit.dataset.copy).then(() => { const icon = hit.querySelector('i'); icon.className = 'fa-solid fa-check'; setTimeout(() => { icon.className = 'fa-regular fa-copy'; }, 1600); }); });
   /** The message editor in a page: places holding data-message="path" of their record. */

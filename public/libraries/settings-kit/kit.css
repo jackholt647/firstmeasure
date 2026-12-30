@@ -212,6 +212,7 @@ label.fmst-row{cursor:pointer}
 .fmst-menu-list{min-height:0;padding:5px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
 .fmst-menu-list p{margin:0;padding:8px 9px 4px;color:var(--fmst-muted);font-size:12px;font-weight:600}
 .fmst-menu .fmst-menu-list button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:5px 9px;border-radius:8px}
+.fmst-menu .fmst-menu-list button[style]{padding-left:calc(9px + var(--depth,0)*18px)}
 .fmst-menu .fmst-menu-list button:hover,.fmst-menu .fmst-menu-list button:focus-visible{background:var(--fmst-hover);outline:0}
 .fmst-menu-icon{flex:none;width:24px;color:var(--fmst-muted);text-align:center}
 .fmst-menu-list button>span:not(.fmst-avatar,.fmst-menu-icon){flex:1;min-width:0;display:grid}
@@ -219,6 +220,26 @@ label.fmst-row{cursor:pointer}
 .fmst-menu-list small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fmst-muted);font-size:12px}
 .fmst-menu-list button>i{flex:none;color:var(--fmst-ink);font-size:11px;opacity:0}
 .fmst-menu-list button[aria-selected=true]>i{opacity:1}
+
+/* ---- Conditions (conditions.js): one line for each, in words that are picked ---- */
+.fmst-conds{display:grid;gap:7px;min-width:0;width:100%}
+.fmst-cond{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;animation:fmst-menu .18s var(--fmst-ease)}
+.fmst .fmst-cond .fmst-pick{min-height:32px;padding:0 10px;font-size:13px}
+.fmst .fmst-cond .fmst-pick.plain{border-color:transparent;background:none;padding:0 4px;color:var(--fmst-muted)}
+.fmst .fmst-cond .fmst-pick.plain:hover,.fmst .fmst-cond .fmst-pick.plain[aria-expanded]{background:var(--fmst-hover)}
+.fmst .fmst-cond .fmst-pick.need{border-style:dashed;color:var(--fmst-muted)}
+.fmst-cond .fmst-input{min-height:32px;width:170px}
+.fmst .fmst-cond .fmst-input>input{height:30px;font-size:13px}
+.fmst-cond>.fmst-x{margin-left:auto}
+.fmst-cond.is-group{align-items:flex-start;flex-wrap:nowrap;padding-left:10px;border-left:2px solid var(--fmst-line-2)}
+.fmst-cond-foot{display:flex;align-items:center;gap:8px;min-height:30px;margin-left:-8px}
+.fmst-cond-foot .fmst-seg{margin-left:auto}
+.fmst-cond-foot .fmst-seg>button{min-height:24px!important;font-size:12.5px!important}
+.fmst-pop{position:fixed;z-index:2590;display:flex;flex-direction:column;width:min(460px,calc(100vw - 16px));border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 14px 40px rgba(16,24,40,.18);animation:fmst-menu .16s cubic-bezier(.2,.8,.2,1)}
+.fmst-pop.is-leaving{opacity:0;transform:scale(.97);transition:opacity .13s,transform .13s;pointer-events:none}
+.fmst-pop>.fmst{display:block;height:auto;max-height:inherit;padding:12px 14px;border-radius:inherit;overflow:hidden auto}
+.fmst-pop h3{margin:0 0 9px;font-size:13px;font-weight:650;color:var(--fmst-text-2)}
+@media(prefers-reduced-motion:reduce){.fmst-pop{animation:none;transition:none}}
 
 /* ---- Without its own list of pages: one page only, or the main Settings lists them ---- */
 .fmst:is([data-single],[data-rail=out])[data-size] :is(.fmst-nav){display:none}
