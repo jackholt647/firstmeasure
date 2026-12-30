@@ -425,6 +425,14 @@ export async function readPlanRecord(orgId: string, planId: string) {
   return row ? planFromRow(row) : null;
 }
 
+/** Several scopes, and several steps, by id in one query each: for a page of lines that names many. */
+export async function readPlanRecords(orgId: string, ids: string[]) {
+  return ids.length ? (await getWorkDatabase().prepare(`SELECT * FROM work_plans WHERE organization_id = ? AND id IN (${ids.map(() => "?").join(", ")})`).all(orgId, ...ids)).map(planFromRow) : [];
+}
+export async function readNodeRecords(orgId: string, ids: string[]) {
+  return ids.length ? (await getWorkDatabase().prepare(`SELECT * FROM work_nodes WHERE organization_id = ? AND id IN (${ids.map(() => "?").join(", ")})`).all(orgId, ...ids)).map(nodeFromRow) : [];
+}
+
 /** Open plans (pending, active, paused) per template in one branch: the instances a template push could reach. */
 export async function countOpenPlansByTemplate(orgId: string, branchId = "default") {
   const rows = await getWorkDatabase().prepare(`SELECT template_id, COUNT(*) AS n FROM work_plans WHERE organization_id = ? AND status IN ('pending','active','paused')

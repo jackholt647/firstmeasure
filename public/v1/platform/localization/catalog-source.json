@@ -30477,6 +30477,18 @@
     "photos_again": "Try again",
     "photos_as_list": "List",
     "photos_as_tiles": "Tiles",
+    "photos_ask_delete": {
+      "message": "{count, plural, one {Delete it?} other {Delete # items?}}",
+      "format": "icu"
+    },
+    "photos_ask_delete_why": "You can restore from the trash.",
+    "photos_ask_forever": {
+      "message": "{count, plural, one {Delete it forever?} other {Delete # items forever?}}",
+      "format": "icu"
+    },
+    "photos_ask_forever_why": "This cannot be undone.",
+    "photos_ask_no": "Cancel",
+    "photos_ask_yes": "Delete",
     "photos_clear": "Clear selection",
     "photos_count": {
       "message": "{count} photos",
@@ -30489,8 +30501,15 @@
     "photos_download_failed": "The download did not work",
     "photos_download_markup": "With markup",
     "photos_download_plain": "Without markup",
+    "photos_empty_trash": "Empty the trash?",
     "photos_filter": "Filter",
+    "photos_gone_forever": "Deleted forever",
     "photos_here": "Here",
+    "photos_in_trash": "Moved to the trash",
+    "photos_items": {
+      "message": "{count, plural, one {# item} other {# items}}",
+      "format": "icu"
+    },
     "photos_kind_audio": "Audio",
     "photos_kind_file": "Files",
     "photos_kind_photo": "Photos",
@@ -30524,6 +30543,8 @@
     "photos_open_project": "Open the project",
     "photos_pinned": "Pinned",
     "photos_restore": "Restore",
+    "photos_restored": "Restored",
+    "photos_satellite": "Satellite",
     "photos_search": "Search",
     "photos_select": "Select",
     "photos_select_all": "Select all",
@@ -30539,6 +30560,7 @@
     "photos_tag": "Tag",
     "photos_tag_failed": "Not every tag was saved",
     "photos_take": "Take photos",
+    "photos_trash": "Trash",
     "photos_trash_empty": "The trash is empty",
     "photos_unread": "The photos could not be loaded",
     "photos_upload": "Upload",

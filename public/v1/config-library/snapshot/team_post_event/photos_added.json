@@ -4,8 +4,8 @@
   "revision": 1,
   "sha256": "e4e76866dc69ce5af8730e41afc1eb40881a13e8c1072a6f6a6064d63bdde6a4",
   "title": "Photos added to a job",
-  "updated_at": "2026-12-30T07:00:00.000Z",
-  "updated_by": "agents:fm-agents-1 (GP-799)",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
   "data": {
     "label": {
       "key": "team_auto_photos_added",

@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "docs.tab_tutorial",
-  "revision": 2,
-  "sha256": "a53e560acc38a3f5ec2f509c018a122a6867ae0d07b745c4833a947aab703960",
+  "revision": 3,
+  "sha256": "e3d5b31db74f6f9d516b8179940826a694f1f82d1d6b62ba8fb9267ff54846b5",
   "title": "Docs tour",
-  "updated_at": "2026-11-19T18:04:22.288Z",
+  "updated_at": "2026-12-30T09:04:37.587Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "docs.tab_tutorial",
@@ -66,7 +66,7 @@
           "text": "When a measurement report is delivered, it appears here by itself. Click any document to open it."
         },
         "targets": [
-          "[data-docs-root] [data-photo-feed-dynamic]"
+          "[data-docs-root] .vkg-body"
         ],
         "placement": "auto",
         "advance": "next",
@@ -83,7 +83,7 @@
           "text": "Show or hide proposals and reports, invoices, receipts and other files."
         },
         "targets": [
-          "[data-docs-root] [data-gallery-toolbar-action=\"shown\"]"
+          "[data-docs-root] [data-slot-item=shown]"
         ],
         "placement": "auto",
         "advance": "next",
@@ -100,7 +100,8 @@
           "text": "Add PDFs, spreadsheets or photos of paper documents you already have."
         },
         "targets": [
-          "[data-docs-root] [data-photo-feed-upload]"
+          "[data-docs-root] [data-slot-item=upload]",
+          "[data-docs-root] .vkp-go"
         ],
         "placement": "auto",
         "advance": "next",
@@ -117,7 +118,7 @@
           "text": "Press New to start a proposal, contract, change order, invoice or work order from a template, or from a blank page."
         },
         "targets": [
-          "[data-docs-root] [data-gallery-toolbar-action=\"new_document\"]"
+          "[data-docs-root] [data-slot-item=new_document]"
         ],
         "placement": "auto",
         "advance": "next",

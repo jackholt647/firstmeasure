@@ -4,8 +4,8 @@
   "revision": 1,
   "sha256": "cfbd8b0e5e2e604088f12a1a0c0ed1f374b9c421deb7fee455912be2ea134ca0",
   "title": "Team",
-  "updated_at": "2026-12-30T12:00:00.000Z",
-  "updated_by": "gp-800",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
   "data": {
     "name": "Team",
     "collection": "team",

@@ -4,8 +4,8 @@
   "revision": 1,
   "sha256": "2c405d3ec7a5a0f08672618cb5e218dcf4ffc89cad1448c81466d03dbea3f5f5",
   "title": "Photos",
-  "updated_at": "2026-12-30T12:00:00.000Z",
-  "updated_by": "gp-800",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
   "data": {
     "name": "Photos",
     "collection": "photos",

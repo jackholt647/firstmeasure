@@ -4,8 +4,8 @@
   "revision": 1,
   "sha256": "e2eb14aa9d1a23e4af576e46108ca37fcae8032e14bf5ff372ccd143b83926fa",
   "title": "Activity",
-  "updated_at": "2026-12-30T12:00:00.000Z",
-  "updated_by": "gp-800",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
   "data": {
     "name": "Activity",
     "collection": "activity",
