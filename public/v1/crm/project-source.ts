@@ -1,4 +1,5 @@
 import { listDocumentFields, listDocumentStamps, readDocumentFieldsStamped, type JsonObject } from "../platform/storage.js";
+import { keptByStamp } from "./kept.js";
 
 // The projects the CRM's collections are built from (crm/records.ts `crmSources`), read once per change rather than
 // once per request (docs/architecture/crm.md, "Views"; docs/optimization-backlog.md, "CRM views build every row on
@@ -30,22 +31,10 @@ export const CRM_PROJECT_FIELDS = [
   "organization_id", "department_ids", "department_id", "region_id", "branch_ids", "department_access"
 ];
 
-const KEPT = 8;
-type Kept = Map<string, { stamp: string; document: { id: string; data: JsonObject } }>;
-const cache = new Map<string, Kept>();
+const kept = keptByStamp(async (org, ids) => (await readDocumentFieldsStamped(org, "projects", ids, CRM_PROJECT_FIELDS))
+  .map(row => ({ id: row.key, stamp: row.stamp, value: row.document as { id: string; data: JsonObject } })));
 
 export async function crmProjectDocuments(org: string) {
   const stamps = await listDocumentStamps(org, "projects");
-  if (stamps === null) return listDocumentFields(org, "projects", CRM_PROJECT_FIELDS);
-  const kept: Kept = cache.get(org) || new Map();
-  cache.delete(org); cache.set(org, kept);
-  while (cache.size > KEPT) cache.delete(cache.keys().next().value!);
-  const changed = stamps.filter(entry => kept.get(entry.id)?.stamp !== entry.stamp).map(entry => entry.id);
-  for (let i = 0; i < changed.length; i += 500) {
-    for (const row of await readDocumentFieldsStamped(org, "projects", changed.slice(i, i + 500), CRM_PROJECT_FIELDS)) kept.set(row.key, { stamp: row.stamp, document: row.document });
-  }
-  const present = new Set(stamps.map(entry => entry.id));
-  for (const id of kept.keys()) if (!present.has(id)) kept.delete(id);
-  // A project removed between the two reads has no document: it is left out, as a fresh read would.
-  return stamps.flatMap(entry => { const hit = kept.get(entry.id); return hit ? [hit.document] : []; });
+  return stamps === null ? listDocumentFields(org, "projects", CRM_PROJECT_FIELDS) : kept(org, stamps);
 }

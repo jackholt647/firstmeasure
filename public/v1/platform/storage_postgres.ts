@@ -679,9 +679,11 @@ export async function listDocumentsAcrossOrganizations(collectionValue: string, 
 export async function listDocumentStamps(orgId: string, collectionValue: string) {
   await ensurePostgresPlatformStorage();
   const collection = assertCollection(collectionValue);
-  const result = await queryPostgres<{ id: string; stamp: string }>(`SELECT d.id, (extract(epoch FROM d.updated_at) * 1000000)::bigint::text AS stamp
-    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2 ORDER BY d.updated_at DESC`, [sanitizeId(orgId, "organization_id"), collection]);
-  return result.rows.map((row) => ({ id: String(row.id), stamp: String(row.stamp) }));
+  // One value, an "<id> <stamp>" line each (ids hold no spaces): thousands of rows cost the driver far more than one text.
+  const result = await queryPostgres<{ stamps: string | null }>(`SELECT string_agg(d.id || ' ' || (extract(epoch FROM d.updated_at) * 1000000)::bigint::text, E'\\n' ORDER BY d.updated_at DESC) AS stamps
+    FROM platform_documents d WHERE d.organization_id = $1 AND d.collection = $2`, [sanitizeId(orgId, "organization_id"), collection]);
+  const lines = result.rows[0]?.stamps;
+  return lines ? lines.split("\n").map((line) => { const at = line.lastIndexOf(" "); return { id: line.slice(0, at), stamp: line.slice(at + 1) }; }) : [];
 }
 /** Named documents with only `id` and the named top-level `data` fields (as listDocumentFields), each with its stamp. */
 export async function readDocumentFieldsStamped(orgId: string, collectionValue: string, documentIds: string[], fields: string[]) {

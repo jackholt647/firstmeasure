@@ -166,7 +166,12 @@ export function explainConditions(conditions: unknown, context: ConditionContext
   return { matched: rules.every((rule) => rule.matched), kind: "group", match: "all", rules };
 }
 
-export function evaluateConditions(conditions: unknown, context: ConditionContext, options: ConditionOptions = {}) {
+export function evaluateConditions(conditions: unknown, context: ConditionContext, options: ConditionOptions = {}): boolean {
+  // explainConditions' answer without its trace: a group stops at the first member that settles it.
+  if (isConditionGroup(conditions)) {
+    const holds = (member: unknown) => evaluateConditions(member, context, options);
+    return text(conditions.match).toLowerCase() === "any" ? groupMembers(conditions).some(holds) : groupMembers(conditions).every(holds);
+  }
   return explainConditions(conditions, context, options).matched;
 }
 

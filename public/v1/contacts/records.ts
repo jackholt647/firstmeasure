@@ -66,31 +66,38 @@ function inputPoints(input: JsonObject): Partial<Record<ContactPointKind, Contac
   return result;
 }
 
+const groupedBy = (rows: JsonObject[], key: string) => {
+  const out = new Map<string, JsonObject[]>();
+  for (const row of rows) { const id = text(row[key]), own = out.get(id); if (own) own.push(row); else out.set(id, [row]); }
+  return out;
+};
+
+/** A contact from its row, its points in position order and its branches. */
+function recordFrom(row: JsonObject, points: JsonObject[], branches: JsonObject[]): ContactRecord {
+  const own = points.map(p => ({ kind: text(p.kind) as ContactPointKind, value: text(p.value), normalized: text(p.normalized), label: text(p.label), primary: Number(p.is_primary) === 1 }));
+  const of = (kind: ContactPointKind) => own.filter(p => p.kind === kind);
+  const primary = (kind: ContactPointKind) => (of(kind).find(p => p.primary) || of(kind)[0])?.value || "";
+  const extra = asObject(parse(row.extra_json, {}));
+  const values = asObject(parse(row.custom_field_values_json, {}));
+  return {
+    id: text(row.id), contact_kind: text(row.kind) === "org" ? "org" : "human", name: text(row.name), first_name: text(row.first_name), last_name: text(row.last_name),
+    email: primary("email"), phone: primary("phone"), address: primary("address"), emails: of("email"), phones: of("phone"), addresses: of("address"),
+    branch_ids: branches.map(b => text(b.branch_id)),
+    tags: strings(parse(row.tags_json, [])), time_zone: text(row.time_zone), custom_field_values: values,
+    profile_media_id: text(asObject(values.profile_photo).media_id),
+    ...Object.fromEntries(EXTRA_KEYS.map(k => [k, text(extra[k])])) as Record<typeof EXTRA_KEYS[number], string>,
+    merged_into: text(row.merged_into), revision: Number(row.revision || 1), created_at: text(row.created_at), updated_at: text(row.updated_at)
+  } satisfies ContactRecord;
+}
+
 async function loadRecords(store: SqlStore, org: string, ids: string[]): Promise<ContactRecord[]> {
   if (!ids.length) return [];
   const marks = ids.map(() => "?").join(",");
   const rows = await store.prepare(`SELECT * FROM contacts WHERE organization_id=? AND id IN (${marks})`).all(org, ...ids);
-  const points = await store.prepare(`SELECT * FROM contact_points WHERE organization_id=? AND contact_id IN (${marks}) ORDER BY position`).all(org, ...ids);
-  const branches = await store.prepare(`SELECT * FROM contact_branches WHERE organization_id=? AND contact_id IN (${marks}) ORDER BY branch_id`).all(org, ...ids);
+  const points = groupedBy(await store.prepare(`SELECT * FROM contact_points WHERE organization_id=? AND contact_id IN (${marks}) ORDER BY position`).all(org, ...ids), "contact_id");
+  const branches = groupedBy(await store.prepare(`SELECT * FROM contact_branches WHERE organization_id=? AND contact_id IN (${marks}) ORDER BY branch_id`).all(org, ...ids), "contact_id");
   const byId = new Map(rows.map(row => [text(row.id), row]));
-  return ids.flatMap(id => {
-    const row = byId.get(id);
-    if (!row) return [];
-    const own = points.filter(p => text(p.contact_id) === id).map(p => ({ kind: text(p.kind) as ContactPointKind, value: text(p.value), normalized: text(p.normalized), label: text(p.label), primary: Number(p.is_primary) === 1 }));
-    const of = (kind: ContactPointKind) => own.filter(p => p.kind === kind);
-    const primary = (kind: ContactPointKind) => (of(kind).find(p => p.primary) || of(kind)[0])?.value || "";
-    const extra = asObject(parse(row.extra_json, {}));
-    const values = asObject(parse(row.custom_field_values_json, {}));
-    return [{
-      id, contact_kind: text(row.kind) === "org" ? "org" : "human", name: text(row.name), first_name: text(row.first_name), last_name: text(row.last_name),
-      email: primary("email"), phone: primary("phone"), address: primary("address"), emails: of("email"), phones: of("phone"), addresses: of("address"),
-      branch_ids: branches.filter(b => text(b.contact_id) === id).map(b => text(b.branch_id)),
-      tags: strings(parse(row.tags_json, [])), time_zone: text(row.time_zone), custom_field_values: values,
-      profile_media_id: text(asObject(values.profile_photo).media_id),
-      ...Object.fromEntries(EXTRA_KEYS.map(k => [k, text(extra[k])])) as Record<typeof EXTRA_KEYS[number], string>,
-      merged_into: text(row.merged_into), revision: Number(row.revision || 1), created_at: text(row.created_at), updated_at: text(row.updated_at)
-    } satisfies ContactRecord];
-  });
+  return ids.flatMap(id => { const row = byId.get(id); return row ? [recordFrom(row, points.get(id) || [], branches.get(id) || [])] : []; });
 }
 
 /** Follows merges. A merged contact resolves to the contact it was merged into. */
@@ -199,6 +206,12 @@ export async function updateContact(org: string, id: string, patch: JsonObject, 
   return record;
 }
 
+/** Contacts `c` some branches can see. A contact with no branches is visible in every branch. */
+function inBranches(branchIds: string[]) {
+  const values = strings(branchIds);
+  return { values, sql: `(NOT EXISTS (SELECT 1 FROM contact_branches b WHERE b.organization_id=c.organization_id AND b.contact_id=c.id)${values.length ? ` OR EXISTS (SELECT 1 FROM contact_branches b WHERE b.organization_id=c.organization_id AND b.contact_id=c.id AND b.branch_id IN (${values.map(() => "?").join(",")}))` : ""})` };
+}
+
 export async function listContacts(org: string, query: { q?: string; kind?: string; tag?: string; branch_ids?: string[] | null; ids?: string[]; after?: string; limit?: number } = {}) {
   const limit = Math.min(200, Math.max(1, Number(query.limit) || 50));
   const where = ["c.organization_id=?", "c.merged_into=''"], values: (string | number)[] = [org];
@@ -211,12 +224,7 @@ export async function listContacts(org: string, query: { q?: string; kind?: stri
   if (query.kind === "human" || query.kind === "org") { where.push("c.kind=?"); values.push(query.kind); }
   if (text(query.tag)) { where.push("c.tags_json LIKE ?"); values.push(`%${JSON.stringify(text(query.tag))}%`); }
   if (query.ids) { const ids = strings(query.ids); if (!ids.length) return { items: [], next: null }; where.push(`c.id IN (${ids.map(() => "?").join(",")})`); values.push(...ids); }
-  if (Array.isArray(query.branch_ids)) {
-    // A contact with no branches is visible in every branch.
-    const branches = strings(query.branch_ids);
-    where.push(`(NOT EXISTS (SELECT 1 FROM contact_branches b WHERE b.organization_id=c.organization_id AND b.contact_id=c.id)${branches.length ? ` OR EXISTS (SELECT 1 FROM contact_branches b WHERE b.organization_id=c.organization_id AND b.contact_id=c.id AND b.branch_id IN (${branches.map(() => "?").join(",")}))` : ""})`);
-    values.push(...branches);
-  }
+  if (Array.isArray(query.branch_ids)) { const visible = inBranches(query.branch_ids); where.push(visible.sql); values.push(...visible.values); }
   const [afterKey = "", afterId = ""] = text(query.after).split("~");
   if (query.after) { where.push("(c.name_key>? OR (c.name_key=? AND c.id>?))"); values.push(afterKey, afterKey, afterId); }
   const rows = await db().prepare(`SELECT c.id,c.name_key FROM contacts c WHERE ${where.join(" AND ")} ORDER BY c.name_key,c.id LIMIT ?`).all(...values, limit + 1);
@@ -269,15 +277,15 @@ export async function contactRoles(org: string, limit = 30) {
   return (await db().prepare("SELECT role, COUNT(*) AS uses FROM contact_links WHERE organization_id=? AND role<>'' GROUP BY role ORDER BY uses DESC, role LIMIT ?").all(org, limit)).map(row => text(row.role));
 }
 
-/** Every unmerged contact the branches can see (null: every branch), page by page. */
-export async function listAllContacts(org: string, branchIds: string[] | null = null) {
-  const items: ContactRecord[] = [];
-  let after = "";
-  do {
-    const page = await listContacts(org, { branch_ids: branchIds, after, limit: 200 });
-    items.push(...page.items); after = page.next || "";
-  } while (after);
-  return items;
+/** Every unmerged contact the branches can see (null: every branch), by name: three reads however many there are. */
+export async function listAllContacts(org: string, branchIds: string[] | null = null): Promise<ContactRecord[]> {
+  const visible = Array.isArray(branchIds) ? inBranches(branchIds) : { sql: "", values: [] as string[] };
+  const [rows, points, branches] = await Promise.all([
+    db().prepare(`SELECT c.* FROM contacts c WHERE c.organization_id=? AND c.merged_into=''${visible.sql ? ` AND ${visible.sql}` : ""} ORDER BY c.name_key,c.id`).all(org, ...visible.values),
+    db().prepare("SELECT contact_id,kind,value,normalized,label,is_primary FROM contact_points WHERE organization_id=? ORDER BY position").all(org).then(found => groupedBy(found, "contact_id")),
+    db().prepare("SELECT contact_id,branch_id FROM contact_branches WHERE organization_id=? ORDER BY branch_id").all(org).then(found => groupedBy(found, "contact_id"))
+  ]);
+  return rows.map(row => recordFrom(row, points.get(text(row.id)) || [], branches.get(text(row.id)) || []));
 }
 
 export async function contactProjectIds(org: string, contactId: string) {

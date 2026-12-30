@@ -50,7 +50,7 @@ export function getWorkDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeWorkDatabase();
-  database = openSqlStore({ id: "work", schemaVersion: 10, filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "work", schemaVersion: 11, filename: nextPath, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -304,6 +304,11 @@ async function initializeSchema(db: SqlStore) {
   (await db.exec("CREATE INDEX IF NOT EXISTS work_events_org_type_idx ON work_events(organization_id, type, created_at)"));
   // A pipeline's open leads are counted by template (crm/api.ts, "apply to the N leads already in this pipeline?").
   (await db.exec("CREATE INDEX IF NOT EXISTS work_plans_template_idx ON work_plans(organization_id, template_id, status)"));
+  // The stage each open plan is in and the next to-do of each project (crm/work-source.ts): a small part of a company's
+  // nodes, which grow with every scope ever started. The predicate is the query's own text.
+  (await db.exec(`CREATE INDEX IF NOT EXISTS work_nodes_active_stage_idx ON work_nodes(organization_id, plan_id)
+    WHERE status = 'active' AND terminology_key LIKE '%stage'`));
+  (await db.exec("CREATE INDEX IF NOT EXISTS work_plans_source_idx ON work_plans(organization_id, source_type)"));
   // Append-only history of settings kept as one branch module (work/config-versions.ts).
   (await db.exec(`CREATE TABLE IF NOT EXISTS config_versions (organization_id TEXT NOT NULL, branch_id TEXT NOT NULL, module_id TEXT NOT NULL,
     version INTEGER NOT NULL, data_json TEXT NOT NULL, checksum TEXT NOT NULL DEFAULT '', author_user_id TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '',
