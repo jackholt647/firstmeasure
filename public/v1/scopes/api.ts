@@ -10,7 +10,8 @@ import { applyExplainerPatch, extractAutomationInventory } from "./inventory.js"
 import { registerScopeAgentRoutes } from "./agent/api.js";
 import { readIntakeRouting, saveIntakeRouting, startEntryScope } from "./router.js";
 import { registerBuiltinWorkAutomations } from "../work/automations/builtins.js";
-import { buildScopeArtifactMap, patchScopeArtifact, createScopeArtifact } from "./artifacts.js";
+import { buildScopeArtifactMap } from "./artifacts.js";
+import { writeScopeArtifact } from "./artifact-writes.js";
 import { automationCatalog } from "../work/catalog.js";
 import { dryRunAutomations } from "./dry-run.js";
 import { updateScopeInstances } from "./instances.js";
@@ -278,20 +279,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const author = await requirePlatformAuth(request, { orgId, csrf:true, permission:"manage_company_settings" });
     const branchId = getParam(request.params, "branchId");
     const templateId = getParam(request.params, "templateId");
-    const template = (await readScopeTemplate(orgId, branchId, templateId)) as Record<string, unknown>;
-    const body = artifactWriteSchema.parse(request.body);
-    if (body.expected_version !== Number(template.version)) throw new PlatformError("scope_template_version_conflict", 409, "This scope changed. Reload before saving your edit.");
-    const before = buildScopeArtifactMap(template.definition as Record<string, unknown>).artifacts;
-    const definition = body.artifact_id
-      ? patchScopeArtifact(template.definition as Record<string, unknown>, body.artifact_id, body.changes, body.usage_id)
-      : createScopeArtifact(template.definition as Record<string, unknown>, body.type || "", body.changes, body.trigger);
-    const saved = (await saveScopeTemplate(orgId, branchId, { ...definition, expected_version:body.expected_version }, { publicationAuthorId: author.userId }));
-    const after = buildScopeArtifactMap(definition).artifacts;
-    const original = before.find(item => item.id === body.artifact_id);
-    const sourcePath = original?.edit_targets?.find(item => item.id === body.usage_id)?.path || original?.source_path;
-    const changed = original ? after.find(item => JSON.stringify(item.source_path) === JSON.stringify(sourcePath) && item.type === original.type)
-      : after.find(item => item.type === body.type && !before.some(old => old.id === item.id));
-    return { ok:true, template:saved, artifact_id:changed?.id };
+    return { ok:true, ...(await writeScopeArtifact(orgId, branchId, templateId, artifactWriteSchema.parse(request.body), author.userId)) };
   });
 
   // Natural-language automation inventory: what customers see instead of raw
