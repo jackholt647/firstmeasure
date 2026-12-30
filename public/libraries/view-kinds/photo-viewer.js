@@ -178,6 +178,7 @@
       last = idOf(viewer.current());
       try { shrink(viewer, leaving ? null : o.tile?.(last)); } catch { /* it closes without the way back */ }
       close();
+      if (!leaving) (o.tile?.(last)?.querySelector?.('button') || o.tile?.(last))?.focus?.({ preventScroll: true });
     };
     mine.viewer = viewer;
     mine.close = () => viewer.close();
@@ -192,6 +193,8 @@
       fromRoute = true;
       try { if (!asked || !viewer.select(asked)) viewer.close(); } finally { fromRoute = viewer.closed; }
     } }) || null;
+    // The keys are the viewer's now, and go back to the photo's tile when it closes.
+    if (viewer.el && !viewer.el.contains(document.activeElement)) { viewer.el.tabIndex = -1; viewer.el.style.outline = 'none'; viewer.el.focus({ preventScroll: true }); }
     void further();
     given.onOpen?.(viewer);
     return mine;
