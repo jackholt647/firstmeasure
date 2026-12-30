@@ -84,6 +84,8 @@ export const TABLE_RULES: Record<string, TableRule> = {
   platform_realtime_heads: { copy: "skip", why: "The source's live event stream; the copy starts its own." },
   platform_view_presence: { copy: "skip", why: WHY.sessions },
   platform_presence_activity: { copy: "skip", why: WHY.sessions },
+  product_requests: { copy: "skip", why: "What the source asked FirstMate for (docs/architecture/product-requests.md); a copy asked for nothing, and copying would count the same request as another company's." },
+  ...group({ copy: "skip", why: "How FirstMate staff sort requests across every organization, and their access keys; no organization's data." }, ["product_request_topics", "product_request_events", "product_request_keys"]),
   platform_ai_usage_events: { copy: "skip", why: WHY.usage },
   platform_media_index_state: { copy: "global", why: "Where the photo search indexer is up to, for every organization." },
   platform_slot_overlays: copy(),
