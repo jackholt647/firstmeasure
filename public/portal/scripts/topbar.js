@@ -1316,6 +1316,15 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     return true;
   }
 
+  // A Team post (channels/team-posts.ts): someone was mentioned in it, or their post was commented on.
+  function openTeamPostNotification(item = {}){
+    const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
+    const postId = String(action.kind || '').trim() === 'open_team_post' ? String(action.post_id || '').trim() : '';
+    if (!postId) return false;
+    window.Portal?.navigation?.navigate?.({ tab:'photos_feed', feedPost:postId }, { source:'notification-team', ownedKeys:['feedPost'] });
+    return true;
+  }
+
   function openAssistantNotification(item = {}){
     const action = item?.frontend_action && typeof item.frontend_action === 'object' ? item.frontend_action : {};
     if (String(action.kind || '').trim() !== 'open_assistant' || !window.PlatformAssistant?.openConversation) return false;
@@ -2052,7 +2061,7 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   async function openNotificationItem(item){
     if (!item) return;
     window.PlatformNotifications?.markSeen(orgId(), item.id, notificationLoadOptions({ reload:true })).catch(() => null);
-    if (openPortalTabNotification(item) || openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openMoneyRecordNotification(item) || openAssistantNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
+    if (openPortalTabNotification(item) || openSmsRegistrationNotification(item) || openPaymentSettingsNotification(item) || openMoneyRecordNotification(item) || openAssistantNotification(item) || openTeamPostNotification(item) || openChatNotification(item) || openMerchantPortalNotification(item) || openContactNotification(item) || await openCommsNotification(item) || openChannelMessageNotification(item) || openMentionNotification(item) || await openMeasurementReportNotification(item)) {
       closeNotificationMenus();
     } else if (notificationOpensProject(item) || (!item.frontend_action?.kind && (item.context?.project_id || item.data?.project_id))) {
       await openNotificationProject(item);

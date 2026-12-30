@@ -59,6 +59,11 @@ export async function loginPlatformVerifiedIdentity(input: VerifiedLoginInput) {
     },
     metadata: { login_touched_at: new Date().toISOString() }
   }, { replace: false }).catch(() => null);
+  // Someone invited has signed in for the first time.
+  if (["invited", "pending"].includes(cleanText(user.status))) {
+    const orgId = String(organization.id || ""), userId = String(userDocument.id || "");
+    await (await import("../work/engine.js")).emitWorkEvent({ organization_id: orgId, type: "organization.user.joined", actor_user_id: userId, idempotency_key: `organization.user.joined:${userId}`, payload: { user_id: userId } }).catch(() => null);
+  }
   return await buildAuthContext(sessionId, session);
 }
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";

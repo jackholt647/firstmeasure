@@ -250,7 +250,7 @@ test("team: on by default, pages with pinned posts first, and gone everywhere wh
   for (const kind of ["photos", "activity", "team"]) assert.ok(listed.includes(kind), kind);
   const { settings } = await request("GET", `${feed}/settings`);
   assert.equal(settings.enabled, true);
-  await request("PUT", `${feed}/settings`, { ...settings, enabled: false });
+  await request("PUT", `${feed}/settings`, { revision: settings.revision, enabled: false });
   assert.ok(!(await views()).includes("team")); assert.ok((await views()).includes("photos"));
   await page("team", {}, 403);
   await request("POST", `${feed}/posts/manual`, { text: "Too late" }, 403);

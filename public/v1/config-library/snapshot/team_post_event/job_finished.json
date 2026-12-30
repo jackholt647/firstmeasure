@@ -1,0 +1,50 @@
+{
+  "kind": "team_post_event",
+  "id": "job_finished",
+  "revision": 1,
+  "sha256": "b46bc4309e9bf1a03af5cfa8c41984a3a67d5d0ef616554fafad245a31bb809f",
+  "title": "Job finished",
+  "updated_at": "2026-12-30T07:00:00.000Z",
+  "updated_by": "agents:fm-agents-1 (GP-799)",
+  "data": {
+    "label": {
+      "key": "team_auto_job_finished",
+      "text": "Job finished"
+    },
+    "icon": "fa-flag-checkered",
+    "order": 20,
+    "on": true,
+    "event": "work.plan.completed",
+    "conditions": {
+      "match": "all",
+      "rules": [
+        {
+          "field": "plan.sales",
+          "operator": "equals",
+          "value": false
+        },
+        {
+          "field": "plan.intake",
+          "operator": "equals",
+          "value": false
+        },
+        {
+          "field": "project.open_scopes",
+          "operator": "equals",
+          "value": 0
+        },
+        {
+          "field": "payload.status_counts.completed",
+          "operator": "greater_than",
+          "value": 0
+        }
+      ]
+    },
+    "once_per": "project",
+    "said": {
+      "key": "team_auto_job_finished_said",
+      "text": "{project} is finished"
+    },
+    "shows": ""
+  }
+}

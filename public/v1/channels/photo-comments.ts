@@ -12,6 +12,9 @@ const clean=(v:unknown)=>String(v??'').trim();
 const object=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
 export async function authorizePhotoDiscussion(ctx:PlatformAuthContext,mediaId:string,write=false){
  const media=await readMediaMetadata(ctx.orgId,mediaId);
+ // A picture that came with a Team post is only for who sees the post, as its file is.
+ const post=clean(object(media.metadata).feed_root_id);
+ if(post&&object(media.owner).type==='channel')await (await import('./feed.js')).authorizeFeedAttachment(ctx,post);
  if(!canReadReceiptMedia(media,ctx)||!canAccessDepartmentResource(ctx,object(media.metadata))||(write&&!canWriteReceiptMedia(media,ctx)))throw forbidden('photo_comments_denied','This media discussion is not available to you.');
  return media;
 }
