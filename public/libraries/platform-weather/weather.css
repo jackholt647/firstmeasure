@@ -1,0 +1,94 @@
+/* libraries/platform-weather/weather.css: every weather piece (docs/architecture/weather.md, "In the browser").
+ * Surfaces and text are the portal's --fm-* tokens; hail colours arrive as --c from data. A piece measures its own width.
+ * Bump STYLE_REV in weather.js with every edit. */
+.fmw-layer{--fmw-strength:.55;position:absolute;left:0;top:0;opacity:var(--fmw-strength);transition:opacity .25s ease;pointer-events:none}
+.fmw-hail{position:absolute;left:0;top:0;transform-origin:0 0;opacity:0;transition:opacity .32s ease;will-change:transform}
+.fmw-hail.is-on{opacity:1}
+.fmw-hail.is-still{transition:none}
+
+.fmw-strip{position:relative;display:flex;align-items:center;gap:14px;min-width:0;height:58px;padding:0 12px 0 16px;box-sizing:border-box;color:var(--fm-text,#101828);font-size:12px;font-weight:600;-webkit-user-select:none;user-select:none}
+.fmw-strip>*{flex:none}
+.fmw-strip-facts{width:148px;min-width:0;line-height:1.35;color:var(--fm-text-3,#667085);white-space:nowrap}
+.fmw-strip-facts>*{display:block;overflow:hidden;text-overflow:ellipsis}
+.fmw-strip-facts b{font-size:14px;font-weight:700;color:var(--fm-text,#101828)}
+.fmw-strip-facts.is-in{animation:fmw-in .24s ease both}
+.fmw-count::before{content:"\00b7";margin:0 5px}
+.fmw-count{color:var(--fm-text,#101828)}
+.fmw-live{display:inline-block;margin-left:7px;padding:2px 6px;border-radius:6px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font-size:10px;font-style:normal;font-weight:700;line-height:1.2;vertical-align:2px}
+@keyframes fmw-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.fmw-line{flex:1 1 0!important;display:flex;align-items:center;gap:10px;min-width:0;height:100%}
+.fmw-all{flex:none;height:28px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--fm-text-3,#667085);font:inherit;font-weight:700;cursor:pointer;transition:background .18s ease,color .18s ease}
+.fmw-all:hover{color:var(--fm-text,#101828)}
+.fmw-all.is-on{background:color-mix(in srgb,var(--fm-text,#101828) 9%,transparent);color:var(--fm-text,#101828)}
+.fmw-track{position:relative;flex:1;min-width:0;height:100%;cursor:pointer;touch-action:none;outline:0}
+.fmw-bars{position:absolute;left:0;right:0;top:8px;bottom:19px;border-bottom:1px solid color-mix(in srgb,var(--fm-text,#101828) 14%,transparent)}
+.fmw-bars i{position:absolute;bottom:0;width:6px;height:var(--h);margin-left:-3px;border-radius:3px 3px 0 0;background:var(--c);transform-origin:50% 100%;transition:left .35s cubic-bezier(.22,.8,.24,1),height .35s cubic-bezier(.22,.8,.24,1),opacity .22s ease,transform .22s ease}
+:is([data-fm-theme="dark"]) .fmw-bars i{box-shadow:0 0 0 1px rgba(255,255,255,.28)}
+.fmw-bars.has-pick i{opacity:.4}
+.fmw-bars i.is-on{opacity:1;transform:scaleX(1.5)}
+.fmw-bars i.is-hot{opacity:1;transform:scaleX(1.5)}
+.fmw-bars i.is-off{opacity:.12}
+.fmw-bars i.is-new{height:0;opacity:0}
+.fmw-bars i.is-on::after{content:"";position:absolute;left:50%;bottom:-6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--fm-text,#101828)}
+.fmw-bars i.is-live{animation:fmw-live 2.2s ease-in-out infinite}
+@keyframes fmw-live{50%{filter:brightness(1.35)}}
+.fmw-ticks s{position:absolute;bottom:3px;transform:translateX(-50%);color:var(--fm-text-3,#667085);font-size:10px;font-weight:600;text-decoration:none;white-space:nowrap;pointer-events:none}
+.fmw-ticks s.is-year{color:var(--fm-text,#101828);font-weight:700}
+.fmw-tip{position:absolute;z-index:2;bottom:calc(100% + 2px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;background:var(--fm-surface,#fff);box-shadow:0 8px 24px rgba(15,23,42,.2),0 0 0 1px var(--fm-border,#e4e7ec);white-space:nowrap;pointer-events:none;animation:fmw-tip .14s ease both}
+.fmw-tip[hidden]{display:none}
+.fmw-tip span{display:inline-flex;align-items:center;gap:5px;color:var(--fm-text-2,#475467)}
+.fmw-tip span::before,.fmw-dot{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
+@keyframes fmw-tip{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
+.fmw-track:focus-visible .fmw-bars{border-bottom-color:var(--primary,#d93025);box-shadow:0 1px 0 var(--primary,#d93025)}
+.fmw-key{display:flex;border-radius:9px;overflow:hidden}
+.fmw-key button{min-width:32px;height:28px;padding:0 7px;border:0;background:var(--c);color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:opacity .22s ease,filter .16s ease}
+.fmw-key button:hover{filter:brightness(1.1)}
+.fmw-key button.is-off{opacity:.25}
+.fmw-key button:focus-visible,.fmw-all:focus-visible,.fmw-row:focus-visible,.fmw-house-head:focus-visible{outline:2px solid rgba(var(--primary-rgb,217,48,37),.5);outline-offset:-2px}
+.fmw-strip-act{display:grid;grid-template-columns:0fr;transition:grid-template-columns .28s cubic-bezier(.22,.8,.24,1);margin-left:-14px}
+.fmw-strip-act>*{min-width:0;overflow:hidden}
+.fmw-strip.has-act .fmw-strip-act{grid-template-columns:1fr;margin-left:0}
+.fmw-hair{position:absolute;left:16px;right:16px;bottom:0;height:2px;border-radius:2px;overflow:hidden;opacity:0;transition:opacity .3s ease}
+.fmw-hair::after{content:"";position:absolute;inset:0;width:30%;border-radius:2px;background:var(--primary,#d93025);animation:fmw-run 1.5s ease-in-out infinite}
+.fmw-strip.is-loading .fmw-hair{opacity:.7}
+@keyframes fmw-run{from{transform:translateX(-110%)}to{transform:translateX(440%)}}
+.fmw-strip.is-empty .fmw-line{opacity:.55}
+
+/* Narrow: facts, sizes and the action on one row, the time line under them. */
+.fmw-strip.is-narrow{height:auto;flex-wrap:wrap;gap:6px 10px;padding:10px 12px 8px}
+.fmw-strip.is-narrow .fmw-strip-facts{flex:1 1 90px;width:auto}
+.fmw-strip.is-narrow .fmw-line{order:5;flex:1 0 100%!important;height:46px}
+.fmw-strip.is-narrow .fmw-bars{top:2px}
+.fmw-strip.is-narrow .fmw-strip-act{margin-left:-10px}
+.fmw-strip.is-narrow.has-act .fmw-strip-act{margin-left:0}
+
+.fmw-house{container:fmw-house/inline-size;font-size:13px;color:var(--fm-text,#101828)}
+.fmw-house-head{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.fmw-house-head:disabled{cursor:default;color:inherit}
+.fmw-house-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fm-text-2,#475467)}
+.fmw-house-main b{font-weight:700;color:var(--fm-text,#101828)}
+.fmw-wait{height:12px;border-radius:6px;background:color-mix(in srgb,var(--fm-text,#101828) 9%,transparent);animation:fmw-wait 1.2s ease-in-out infinite}
+@keyframes fmw-wait{50%{opacity:.45}}
+.fmw-house-more{flex:none;display:inline-flex;align-items:center;gap:7px;color:var(--fm-text-3,#667085);font-size:12px;font-weight:600}
+.fmw-house-more i{font-size:10px;transition:transform .25s ease}
+.fmw-house-head[aria-expanded="true"] .fmw-house-more i{transform:rotate(180deg)}
+.fmw-fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s cubic-bezier(.22,.8,.24,1)}
+.fmw-fold.is-open{grid-template-rows:1fr}
+.fmw-fold>div{min-height:0;overflow:hidden;visibility:hidden;transition:visibility .28s}
+.fmw-fold.is-open>div{visibility:visible}
+.fmw-row{display:grid;grid-template-columns:86px 1fr 40px;align-items:center;gap:0 10px;width:100%;min-height:32px;padding:4px 0;border:0;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left;box-sizing:border-box}
+button.fmw-row{cursor:pointer;border-radius:8px;transition:background .16s ease}
+button.fmw-row:hover{background:color-mix(in srgb,var(--fm-text,#101828) 5%,transparent)}
+.fmw-row-day{color:var(--fm-text-2,#475467);white-space:nowrap}
+.fmw-row-bar{position:relative;height:8px;border-radius:4px;background:color-mix(in srgb,var(--fm-text,#101828) 7%,transparent);overflow:hidden}
+.fmw-row-bar i{position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:4px;background:var(--c)}
+.fmw-row-bar::after{content:none}
+.fmw-row-size{text-align:right;font-weight:700}
+.fmw-row-size small{color:var(--fm-text-3,#667085)}
+.fmw-row-note{grid-column:2/-1;color:var(--fm-text-3,#667085);font-size:12px;font-weight:500}
+@container fmw-house (max-width: 260px){.fmw-row{grid-template-columns:78px 1fr 34px}}
+
+@media (prefers-reduced-motion: reduce){
+  .fmw-hail,.fmw-layer,.fmw-bars i,.fmw-fold,.fmw-strip-act,.fmw-house-more i{transition:none}
+  .fmw-strip-facts.is-in,.fmw-tip,.fmw-bars i.is-live,.fmw-wait{animation:none}
+}
