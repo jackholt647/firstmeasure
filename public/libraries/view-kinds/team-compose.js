@@ -284,7 +284,7 @@
     function insert(value){ editor.focus({ preventScroll:true }); if (editor.insertText) editor.insertText(value); else editor.value += value; editor.dispatchEvent(new Event('input', { bubbles:true })); }
     function emoji(anchor){
       editor.saveSelection?.();
-      V.popover(anchor, { label:L('team_emoji', 'Emoji'), className:'is-form', build(pop, close){ pop.style.width = 'auto'; const place = el('<div class="vkc-emoji"></div>'); pop.append(place); window.FirstMateChannels.mountEmojiPicker(place, (value) => { close(false); insert(typeof value === 'string' ? value : value?.native || value?.emoji || ''); }); } });
+      V.popover(anchor, { label:L('team_emoji', 'Emoji'), className:'is-form', onClose:() => setTimeout(() => { if (!dead && document.activeElement === anchor) editor.focus({ preventScroll:true }); }), build(pop, close){ pop.style.width = 'auto'; const place = el('<div class="vkc-emoji"></div>'); pop.append(place); window.FirstMateChannels.mountEmojiPicker(place, (value) => { close(false); insert(typeof value === 'string' ? value : value?.native || value?.emoji || ''); }); } });
     }
     async function gif(anchor){
       await need(() => window.FirstMateGifWidgets, '/libraries/platform-widgets/gifs.js').catch(() => null);
@@ -298,13 +298,13 @@
       const gone = () => { message.audio = null; sync(); keep(); };
       voicing = {}; sync(); fail('');
       try {
-        await need(() => window.FirstMateAudioNotes, '/libraries/audio-notes/audio-notes.js');
+        await need(() => window.FirstMateAudioNotes && window.FirstMateAudioPlayer, '/libraries/audio-player/audio-player.js', '/libraries/audio-notes/audio-notes.js');
         const made = await window.FirstMateAudioNotes.prepareInline(orgId, '', { mount:place, mode:'record', onRemove:gone, upload:async (blob) => { file = blob; return { url:URL.createObjectURL(blob) }; }, onRecordingState:(control) => { voicing = control || {}; button?.setAttribute('aria-pressed', String(!!control)); } });
         if (!dead && file) { message.audio = { key:newId(), name:file.name, type:file.type, blob:file, note:made.metadata }; keep(); }
       } catch (error) { if (!/cancel/i.test(text(error?.message))) fail(error); }
       voicing = null; button?.setAttribute('aria-pressed', 'false'); if (!dead) sync();
     }
-    function drawVoice(){ if (message.audio) need(() => window.FirstMateAudioNotes, '/libraries/audio-notes/audio-notes.js').then(() => { if (!dead && message.audio) window.FirstMateAudioNotes.mountPrepared($('.vkc-voice'), { url:URL.createObjectURL(message.audio.blob), duration:message.audio.note?.duration_seconds, peaks:message.audio.note?.peaks, onRemove:() => { message.audio = null; sync(); keep(); } }); }); }
+    function drawVoice(){ if (message.audio) need(() => window.FirstMateAudioNotes && window.FirstMateAudioPlayer, '/libraries/audio-player/audio-player.js', '/libraries/audio-notes/audio-notes.js').then(() => { if (!dead && message.audio) window.FirstMateAudioNotes.mountPrepared($('.vkc-voice'), { url:URL.createObjectURL(message.audio.blob), duration:message.audio.note?.duration_seconds, peaks:message.audio.note?.peaks, onRemove:() => { message.audio = null; sync(); keep(); } }); }); }
 
     // ---- Pressing
     function go(){

@@ -12,7 +12,7 @@ import { house, HOUSE, openTeam, type Person } from "./helpers/team-page.js";
 let browser: Browser;
 before(async () => {
   await listen();
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 });
 after(() => browser?.close());
 const open = (who: Person, org: string, options: Json = {}) => openTeam(browser, origin, who, org, { shots: process.env.TEAM_SHOTS || "", ...options });
@@ -64,6 +64,22 @@ test("writing: a post shows at once, says when it could not be sent, and what is
   await page.locator(".fm-photo-modal").waitFor(); 
   assert.deepEqual(errors, []);
   await context.close();
+});
+
+test("a voice note with words, the caret back in them after the emoji are closed", async () => {
+  const { org, employee, rows } = await company(), sam = await employee("Sam");
+  const { page, context, errors, post } = await open(sam, org);
+  await page.click("[data-write]"); await page.locator(".vkc-words").waitFor();
+  await page.click('[data-tool="emoji"]'); await page.locator(".vkc-emoji input").waitFor(); await page.waitForTimeout(100);
+  await page.keyboard.press("Escape"); await page.waitForFunction(() => document.activeElement?.closest(".vkc-words"));
+  await page.keyboard.type("Listen to this");
+  await page.click('[data-tool="voice"]'); await page.locator('[data-tool="voice"][aria-pressed="true"]').waitFor();
+  assert.equal(await page.locator(".vkc-send").isDisabled(), true, "not while it is still recording");
+  await page.waitForTimeout(1200); await page.click('[data-tool="voice"]'); await page.waitForFunction(() => !(document.querySelector(".vkc-send") as HTMLButtonElement).disabled);
+  await page.click(".vkc-send"); await post("Listen to this").locator("vkt-audio > *").waitFor();
+  await page.waitForFunction(() => !document.querySelector(".is-sending"));
+  const [row] = await rows(sam); assert.ok(row!.post.metadata.audio_note.duration_seconds > 0); assert.match(row!.post.attachments[0].content_type, /^audio\//);
+  assert.deepEqual(errors, []); await context.close();
 });
 
 /** The menu of a post or a comment, then one of its choices. */

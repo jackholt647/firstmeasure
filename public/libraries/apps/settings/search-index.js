@@ -140,7 +140,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/feed.js",
-      "ef1105dc15c14f77043981ceb4455c67a1cae369b40bf896871c82532093eaa5"
+      "bf986e171a7c79250c5358d05a08a8a1ecd0481ab7a041ee73b3b8315e43833f"
     ],
     [
       "libraries/apps/settings/measurement-defaults.js",

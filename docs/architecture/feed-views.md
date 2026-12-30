@@ -52,8 +52,30 @@ documents, schedule and work; only the fields listed there leave the server.
 
 ## Team
 
-Posts are the messages people wrote in the feed channel (`readFeedPosts`), pinned ones first. With
-`enabled` off in `organization_feed_settings/posts` the kind is not offered, its views are not listed and a post is refused (`team_posts_off`),
-the assistant's included; nothing is deleted.
+What people write for each other, and a few posts made by themselves. A post is a root message of the company's hidden feed
+channel, so comments, reactions, mentions and files are the ones Channels has (`channels/team-posts.ts`; what a post is about is
+on its metadata, listed there). Pinned ones come first. `GET /channels/feed/team` says what this person may do; the page
+(`view-kinds/team.js`) and its one box to write in (`team-compose.js`, loaded with the first press) ask nothing else.
 
-Run `tests/view-kinds.test.ts`, `tests/crm-view-kinds.test.ts`, `tests/feed-api.test.ts` and `tests/crm-views.test.ts` in `public/v1` for changes here.
+**Who.** `view_feed_posts` reads, `comment_feed` writes a post and a comment (every employee by default), `manage_feed` pins,
+removes other people's posts and changes the settings. A post about a project is only for people who see that project: every
+read, answer, mention and notification asks `teamPostVisible`, a file of a post included (`requirePostOfMedia`), and someone
+who may not see it gets the 404 of a post that does not exist. The live event (`feed.post.changed`) carries an id and nothing
+of the post. A post whose files are still being sent is only its writer's.
+
+**Posts made by themselves** (`channels/team-automatic.ts`) are config library entries, kind `team_post_event`: the work event,
+the conditions that make it count, icon, words and whether a new company has it on. A work event makes at most one post. A post
+holds who and which project, never a copy of the event. To offer another, add an entry; there is no code per event. Feed
+messages of the older activity feed are kept and not shown.
+
+**Settings** are one page, Settings › Team posts, the same behind the gear (`apps/settings/feed.js`): on or off, who can post,
+what is posted by itself. With `enabled` off in `organization_feed_settings/posts` the kind, its views and its widget are not
+offered, the routes and the assistant are refused (`team_posts_off`) and nothing is posted by itself; nothing is deleted, and
+turning it on brings everything back.
+
+**Hosts** may also give `post` (show this one first, comments open), `draft` (`{ text, project_id, media_ids,
+mention_user_ids }`), `only: 'composer'` (the box alone, for what the assistant wrote: the person sends it) and
+`settings: false`.
+
+Run `tests/team-posts.test.ts`, `tests/team-view-browser.test.ts`, `tests/view-kinds.test.ts`, `tests/crm-view-kinds.test.ts`,
+`tests/feed-api.test.ts` and `tests/crm-views.test.ts` in `public/v1` for changes here.

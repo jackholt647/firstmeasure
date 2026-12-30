@@ -21,7 +21,6 @@
   S.open = (_section, options = {}) => open('posts', { only:'posts', title:L('team_settings', 'Team posts'), ...options });
   S.define({
     id:'posts', title:() => L('team_settings', 'Team posts'), icon:'fa-users', find:'feed announcements automatic posts sale won job finished new review new teammate photos added',
-    allowed:(ctx) => ctx.can('manage_feed'),
     async load(ctx){
       const answer = await ctx.read('team', () => api().settings(ctx.org));
       ctx.data.automatic = array(answer.automatic);
@@ -43,7 +42,7 @@
     },
     draw(ctx){
       const line = (path, label, icon = '') => `<label class="fmst-row">${icon ? `<span class="fmst-row-icon">${fa(icon)}</span>` : ''}<span class="fmst-row-text"><b>${esc(label)}</b></span><span class="fmst-switch"><input type="checkbox" role="switch" data-path="${esc(path)}" data-as="bool"><span></span></span></label>`;
-      return `<div data-doc="team">${group('', line('enabled', L('team_settings', 'Team posts')))}${fold('enabled', `${group('', row({ label:L('team_who_can_post', 'Who can post'), control:seg('who_can_post', [['everyone', L('team_everyone', 'Everyone')], ['managers', L('team_managers', 'Managers')]], who) }))}${
+      return `<div data-doc="team">${group('', line('enabled', L('team_settings', 'Team posts')))}${fold('enabled', `${group('', row({ label:L('team_who_can_post', 'Who can post'), control:seg('who_can_post', [['everyone', L('team_everyone', 'Everyone')], ['managers', L('team_managers', 'Managers')]], L('team_who_can_post', 'Who can post')) }))}${
         group(L('team_by_itself', 'Post by itself when'), ctx.data.automatic.map((one) => line(`automatic.${one.id}`, L(one.label.key, one.label.text), one.icon)).join(''))}`)}</div>`;
     }
   });

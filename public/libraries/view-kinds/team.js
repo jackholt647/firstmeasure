@@ -127,7 +127,7 @@ vkt-gif,vkt-audio{display:block;margin-top:10px;max-width:360px}
 .fmvk-team[data-surface=widget] :is(.vkt-post,.vkt-write){border-width:0 0 1px;border-radius:0;background:none;padding-inline:4px}
 .fmvk-team[data-surface=widget] .vkt-list>.vkt-post:last-child,.fmvk-team[data-only] .vkt-write{border-bottom:0}
 @container vk (max-width:430px){.vkt-post{padding:12px 12px 8px;border-radius:14px}.vkt-write{padding:8px 10px}.vkt-page,.vkt-list{gap:9px}.vkt-page{padding-top:9px}.vkt-text{font-size:15px}}
-@container vk (max-width:340px){.vkt-face{width:32px;height:32px}.vkt-pinned span{display:none}}
+@container vk (max-width:340px){.vkt-post .vkt-face{width:32px;height:32px}.vkt-pinned span{display:none}}
 @media (pointer:coarse){.vkt-btn{width:40px;height:40px}.vkt-reply{height:40px}.vkt-pill{height:32px}.vkt-line{height:42px}.vkt-comment .vkt-btn{width:36px;height:36px}}
 @media (prefers-reduced-motion:reduce){.vkt-fold,.vkt-post{transition:none!important;animation:none!important}}
 `;
@@ -210,7 +210,7 @@ vkt-gif,vkt-audio{display:block;margin-top:10px;max-width:360px}
     /** GIFs and voice notes are drawn by the pieces Channels has, once their files are here. */
     function sounds(node){
       for (const place of node.querySelectorAll('vkt-gif')) need(() => window.FirstMateGifWidgets, '/libraries/platform-widgets/gifs.js').then(() => { const gif = window.FirstMateGifWidgets?.createCard(JSON.parse(place.dataset.gif)); if (gif) place.replaceChildren(gif); }).catch(() => null);
-      for (const place of node.querySelectorAll('vkt-audio')) need(() => window.FirstMateAudioNotes, '/libraries/audio-notes/audio-notes.js').then(() => { const { url, note } = JSON.parse(place.dataset.audio); place.replaceChildren(window.FirstMateAudioNotes.createPlayer({ url, duration:note.duration_seconds, peaks:note.peaks })); }).catch(() => null);
+      for (const place of node.querySelectorAll('vkt-audio')) need(() => window.FirstMateAudioNotes && window.FirstMateAudioPlayer, '/libraries/audio-player/audio-player.js', '/libraries/audio-notes/audio-notes.js').then(() => { const { url, note } = JSON.parse(place.dataset.audio); place.replaceChildren(window.FirstMateAudioNotes.createPlayer({ url, duration:note.duration_seconds, peaks:note.peaks })); }).catch(() => null);
       for (const img of node.querySelectorAll('.vkt-tile img')) img.onerror = () => { if (img.dataset.whole) { img.remove(); return; } img.dataset.whole = '1'; img.src = media().fileUrl(orgId, img.closest('.vkt-tile').dataset.photo, 'thumb_640'); };
     }
     function extras(message){
@@ -248,7 +248,7 @@ vkt-gif,vkt-audio{display:block;margin-top:10px;max-width:360px}
       card.message = message; card.row = row;
       const { auto } = message, person = auto ? auto.person : message.author, at = row?.at || message.created_at;
       part(card, 'face', JSON.stringify([auto?.icon, person?.name, person?.avatar?.split?.('?')[0]]), auto ? `<span class="vkt-face is-auto">${fa(esc(auto.icon))}</span>` : face(person));
-      const about = !auto && message.about?.id !== scope.project_id ? projectLink(message.about) : '', time = `<time datetime="${esc(at)}" title="${esc(whole(at))}">${esc(when(at))}</time>`, edited = message.edited_at ? `\u00a0· ${esc(L('team_edited', 'edited'))}` : '';
+      const about = !auto && message.about?.id !== scope.project_id ? projectLink(message.about) : '', time = `<time datetime="${esc(at)}" title="${esc(whole(at))}">${esc(when(at))}</time>`, edited = message.edited_at ? ` ·\u00a0${esc(L('team_edited', 'edited'))}` : '';
       const line = card.comment ? `<b>${esc(person?.name)}</b><small>${time}${edited}</small>` : `${auto ? `<span class="vkt-said">${saidHtml(message)}</span>` : `<b>${esc(person?.name)}</b>`}<small>${about ? `${about} · ` : ''}${time}${edited}</small>`;
       part(card, 'who', line, line);
       const words = text(message.text), long = isLong(words) && card.long !== false;
