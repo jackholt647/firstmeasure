@@ -52,7 +52,7 @@ async function start(t, { width = 1200, answers = {}, load = true } = {}) {
   if (load) { await page.addScriptTag({ url: `${FORM}js` }); }
   const open = (options = {}) => page.evaluate((given) => { window.result = 'waiting'; FirstMateRequests.open({ anchor: document.getElementById('opener'), place: 'settings', ...given }).then((value) => { window.result = value; }); }, options)
     .then(() => page.locator('.fmrq-panel.is-open textarea').waitFor()).then(() => page.locator('.fmrq [data-type]').first().waitFor());
-  const mount = (options = {}) => page.evaluate((given) => { window.changes = []; window.form = FirstMateRequests.mount(document.getElementById('place'), { place: 'help', onChange: (value) => changes.push(value), ...given }); }, options).then(() => page.locator('.fmrq [data-type]').first().waitFor());
+  const mount = (options = {}) => page.evaluate((given) => { window.changes = []; window.told = []; window.form = FirstMateRequests.mount(document.getElementById('place'), { place: 'help', onChange: (value) => changes.push(value), onSent: (value) => told.push([value, !!document.querySelector('.fmrq.is-sent')]), ...given }); }, options).then(() => page.locator('.fmrq [data-type]').first().waitFor());
   return { page, sent, uploads, loaded, errors, open, mount, box: page.locator('.fmrq textarea'), send: page.locator('.fmrq-send'), note: page.locator('.fmrq-note.is-on'), files: page.locator('.fmrq-file:not([data-leaving])') };
 }
 const gone = (page) => page.waitForFunction(() => !document.querySelector('.fmrq'));
@@ -209,7 +209,7 @@ test('closing it keeps the words, the kind and the files; each place has its own
 
 test('a card in a conversation is its own request: filled in, reported as it changes, and it stays on Sent', async (t) => {
   const { page, sent, mount, box, send } = await start(t);
-  await mount({ place: 'assistant', type: inOrder[1].id, text: 'Invoices skip tax', title: 'Tax on invoices', media_ids: ['media_7'], context: { app: 'portal.financials' } });
+  await mount({ place: 'assistant', type: inOrder[1].id, text: 'Invoices skip tax', title: 'Tax on invoices', media_ids: ['media_7'], context: { app: 'portal.financials', draft_id: 'draft_4' } });
   assert.deepEqual(await page.evaluate(() => form.value()), { type: inOrder[1].id, text: 'Invoices skip tax', title: 'Tax on invoices', media_ids: ['media_7'] });
   await box.fill('Invoices skip tax on labor');
   assert.equal((await page.evaluate(() => changes.at(-1))).text, 'Invoices skip tax on labor');
@@ -218,6 +218,8 @@ test('a card in a conversation is its own request: filled in, reported as it cha
   const { context, ...says } = sent[0].input;
   assert.deepEqual(says, { type: inOrder[1].id, text: 'Invoices skip tax on labor', title: 'Tax on invoices', media_ids: ['media_7'] });
   assert.equal(context.app, 'portal.financials'); assert.equal(context.place, 'assistant');
+  assert.equal(context.draft_id, 'draft_4', 'what the host adds goes along');
+  assert.deepEqual(await page.evaluate(() => told), [[{ id: 'req_1', type: inOrder[1].id }, true]], 'told at once, with what the server answered');
 });
 
 test('the keyboard alone: focus goes in, round and back out', async (t) => {
