@@ -20,6 +20,8 @@
 
   const recordOf = (photo) => obj(photo?.photo && typeof photo.photo === 'object' ? photo.photo : photo);
   const idOf = (photo) => text(recordOf(photo).media_id || recordOf(photo).id || photo?.id);
+  /** The company's own, on no project yet (not a contact's or a channel's, which name no project either). */
+  const isLoose = (photo) => !!idOf(photo) && !projectOf(photo) && ((photo?.__row || photo)?.on_project === false || recordOf(photo).owner?.type === 'organization');
   const projectOf = (photo) => text(photo?.project_id || photo?.__project?.id || photo?.project?.id || photo?.projectId || recordOf(photo).metadata?.project_id || recordOf(photo).__row?.project_id);
   const tagsOf = (photo) => [...new Set([...arr(recordOf(photo).tags), ...arr(recordOf(photo).metadata?.tags)].map(text).filter(Boolean))];
   const isPicture = (photo) => !/^(video|audio|application)\//.test(text(recordOf(photo).content_type || recordOf(photo).mime_type)) && photo?.kind !== 'video';
@@ -28,11 +30,13 @@
 
   // ---- Trash: kept on the project's photo list, so a row's project is read first -----------------------------------------
   async function mutate(orgId, photos, action, { confirm = true, project, onList } = {}){
-    const on = photos.filter((photo) => projectOf(photo) || project);
+    const on = photos.filter((photo) => idOf(photo) && (projectOf(photo) || project || isLoose(photo) || action !== 'trash'));
     if (!on.length || (confirm && action !== 'restore' && !await feed().confirmPhotoMutation(action, on.length))) return none;
     const held = new Map(), items = [];
     for (const photo of on) {
       const id = text(project?.id) || projectOf(photo);
+      // On no project: its own record is what is trashed.
+      if (!id) { items.push({ photo: recordOf(photo), project: {}, projectId: '' }); continue; }
       if (!held.has(id)) held.set(id, project || arr(photo.project?.photos).length ? project || photo.project : { id, photos: await window.PlatformAPI.projectMedia.listPhotos(orgId, id) });
       const data = held.get(id), record = arr(data.photos).find((entry) => text(entry.media_id || entry.id) === idOf(photo)) || recordOf(photo);
       items.push({ photo: record, project: data, projectId: id });
@@ -168,7 +172,9 @@
     catch (error) { say(L('photos_share_failed', 'This could not be shared'), error?.message || '', false); return none; }
   }
 
-  const canTrash = (photo) => !!projectOf(photo) && can('manage_projects');
+  const mine = (photo) => { const me = text(window.__APP?.userId || window.__APP?.user?.id); return !!me && me === text(photo?.person_id || photo?.metadata?.uploaded_by_user_id || recordOf(photo).metadata?.uploaded_by_user_id || recordOf(photo).__row?.person_id); };
+  /** A photo on no project can be deleted by whoever took it, too. */
+  const canTrash = (photo) => projectOf(photo) ? can('manage_projects') : isLoose(photo) && (can('manage_projects') || mine(photo));
   const canMove = (photo) => can('manage_projects') && !/^satellite_/.test(idOf(photo));
   /** The viewer's own menu: share and move; tags, downloads and trash are its own buttons. */
   function viewerActions({ orgId, scope, say: tell, drop }){

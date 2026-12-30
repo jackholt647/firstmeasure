@@ -2014,6 +2014,19 @@ export async function updateMediaTags(orgId: string, mediaId: string, tagsValue:
 /* Pins a media item to the top of its project's Photos tab, or unpins it. `metadata.pinned` is always written
  * (false when unpinned) so a copy of the photo kept in the project's `photos[]` cannot outlive an unpin;
  * `pinned_at` orders the pinned items, the latest first. */
+/**
+ * A photo with no project has no project list to be trashed in: its own record says so. `delete` leaves the record,
+ * out of the trash and out of every list, as deleting a project's photo for good does. `guard` is asked inside the lock.
+ */
+export async function setMediaTrash(orgId: string, mediaId: string, state: "trash" | "restore" | "delete", options: { by?: string; guard?: (media: JsonObject) => void } = {}) {
+  return await mutateMediaMetadata(sanitizeId(orgId, "organization_id"), sanitizeId(mediaId, "media_id"), (media) => {
+    options.guard?.(media);
+    const { trashed_at: trashedAt, trashed_by: trashedBy, deleted_at: _deletedAt, ...kept } = media, now = nowIso();
+    if (state === "restore") return { ...kept, updated_at: now };
+    return { ...kept, trashed_at: trashedAt || now, trashed_by: trashedBy || options.by || "", ...(state === "delete" ? { deleted_at: now } : {}), updated_at: now };
+  });
+}
+
 export async function setMediaPinned(orgId: string, mediaId: string, pinned: boolean) {
   const normalizedOrgId = sanitizeId(orgId, "organization_id");
   const normalizedMediaId = sanitizeId(mediaId, "media_id");

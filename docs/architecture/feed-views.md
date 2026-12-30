@@ -179,3 +179,9 @@ It has no button here; the page's assistant is told what is open and changes it.
 - Its suggested questions are `guided_tab_faqs/portal.photos_feed`, chosen by the kind on screen (`when` on `kind`).
 
 Run `tests/view-kinds.test.ts`, `tests/photos-app-browser.test.mjs`, `tests/crm-view-kinds.test.ts`, `tests/feed-api.test.ts` and `tests/crm-views.test.ts` in `public/v1` for changes here.
+
+## The trash
+
+A project's photo is trashed in the project's own list of photos. A photo on no project has no such list, so its own
+record says it (`trashed_at`, `deleted_at`), written only by `POST /media/:id/trash` (`setMediaTrash`): by whoever took it,
+or anyone with `manage_projects` who may see it. One trash shows both.

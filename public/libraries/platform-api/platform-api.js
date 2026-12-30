@@ -1965,6 +1965,10 @@
     setPinned(orgId, mediaId, pinned){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ pinned: pinned === true } });
     },
+    // A photo with no project: `state` is trash, restore or delete. One on a project is trashed in the project's list.
+    trash(orgId, mediaId, state){
+      return request(orgPath(orgId, `/media/${enc(mediaId)}/trash`), { method:'POST', body:{ state } });
+    },
     rename(orgId, mediaId, name){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ name: cleanText(name) } });
     },

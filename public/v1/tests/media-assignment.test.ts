@@ -359,3 +359,32 @@ test("a photo moves from one project to another, and a stale copy of the first c
   assert.deepEqual((await client.request("GET", `${media}/projects-near?lat=40.001&lng=-75`)).projects.map((entry: Json) => entry.id), [from, to]);
   assert.ok((await other.client.raw("POST", `${media}/move`, { project_id: to, media_ids: [porch.id] })).statusCode >= 400);
 });
+
+test("a photo on no project goes to the trash, comes back, and is deleted for good (GP-776)", async () => {
+  const { client, orgId, media, feed, setPermissions } = await registerOwner();
+  const { storeMediaUpload, readMediaMetadata, upsertDocument } = await import("../platform/storage.js");
+  const mine = (await client.request("POST", media, upload({ owner_type: "organization", slot: "photos" }))).media;
+  const theirs = await storeMediaUpload(orgId, { ownerType: "organization", ownerId: orgId, slot: "photos", fileName: "theirs.png", contentType: "image/png", bytes: Buffer.from(PNG, "base64"), metadata: { uploaded_by_user_id: "other_user", branch_id: "default" } }) as Json;
+  await upsertDocument(orgId, "projects", { id: "trash_project", data: { title: "Has photos", branch_id: "default" } });
+  const paired = (await client.request("POST", media, upload({ owner_type: "project", owner_id: "trash_project", slot: "photos" }))).media;
+  const put = (id: string, state: string) => client.raw("POST", `${media}/${id}/trash`, { state });
+  const shown = async () => { const catalog = await client.request("GET", `${feed}/catalog`); return { here: catalog.unassigned_media.map((m: Json) => m.id).sort(), trash: catalog.trashed_media.map((m: Json) => m.id).sort() }; };
+
+  assert.equal((await put(mine.id, "gone")).statusCode, 400);
+  assert.equal((await put(paired.id, "trash")).statusCode, 403, "a project's photo is trashed in the project's list");
+  assert.equal((await put(mine.id, "trash")).statusCode, 200);
+  assert.deepEqual(await shown(), { here: [theirs.id], trash: [mine.id] });
+  assert.equal((await client.raw("GET", `${media}/${mine.id}`)).statusCode, 403, "it is in no list and opens nowhere but the trash");
+  assert.equal((await client.raw("GET", `${media}/${mine.id}/file`)).statusCode, 200, "the trash can draw it");
+  assert.equal((await put(mine.id, "restore")).statusCode, 200);
+  assert.deepEqual(await shown(), { here: [mine.id, theirs.id].sort(), trash: [] });
+  assert.equal((await readMediaMetadata(orgId, mine.id) as Json).trashed_at, undefined);
+
+  // Without manage_projects: your own, and nobody else's.
+  await setPermissions({ manage_projects: false });
+  assert.equal((await put(theirs.id, "trash")).statusCode, 403);
+  assert.equal((await put(mine.id, "trash")).statusCode, 200);
+  assert.equal((await put(mine.id, "delete")).statusCode, 200);
+  assert.deepEqual((await shown()).trash, []);
+  assert.equal((await put(mine.id, "restore")).statusCode, 403, "deleted for good");
+});

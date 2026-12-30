@@ -23,7 +23,7 @@ import { countryRecord, organizationCountry, profileCountrySource } from "./orga
 import { registerSignupEmbed } from "../commerce/signup-embed.js";
 import { signupCommercialProfile, profileFromGlobal, organizationProfile, currentProfile, customerCommercialView, creditLabel, creditMinorAmount, reportPrice, assertCommercialRevision } from "../commerce/profile.js";
 import { exchangeEstimate } from "../commerce/exchange.js";
-import { isReceiptMedia, canReadReceiptMedia, canWriteReceiptMedia, publicMediaMetadata } from "./media_access.js";
+import { isReceiptMedia, canReadReceiptMedia, canTrashUnassignedPhoto, canWriteReceiptMedia, publicMediaMetadata } from "./media_access.js";
 import { reportPreferencesSchema, resolveOrderReportPreferences } from "../firstmeasure/report_preferences.js";
 import { exteriorQuote, exteriorVideoFormat, EXTERIOR_MAX_STRUCTURES, EXTERIOR_VIDEO_MAX_BYTES, requireExteriorAccess, validateExteriorOrder } from "../firstmeasure/exteriors.js";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
@@ -209,6 +209,7 @@ import {
   updateMediaTags,
   setMediaPinned,
   renameMedia,
+  setMediaTrash,
   upsertDocument,
   queryDocuments
 } from "./storage.js";
@@ -2020,6 +2021,19 @@ app.get("/auth/google/config", async () => ({
     return { ok: true, media: publicMediaMetadata(media) };
   });
 
+  // The trash of photos that have no project. One on a project is trashed in the project's own list of photos.
+  app.post("/organizations/:orgId/media/:mediaId/trash", async (request) => {
+    const orgId = getParam(request.params, "orgId");
+    const mediaId = getParam(request.params, "mediaId");
+    const ctx = await requirePlatformAuth(request, { app: ["portal.photos_feed", "project.photos", "contact.media", "portal.viewer"], orgId, csrf: true });
+    const state = cleanText(objectBodySchema.parse(request.body ?? {}).state);
+    if (state !== "trash" && state !== "restore" && state !== "delete") throw badRequest("media_trash_state_invalid", "state must be trash, restore or delete.");
+    const media = await setMediaTrash(orgId, mediaId, state, { by: ctx.userId, guard: (record) => {
+      if (!canTrashUnassignedPhoto(ctx, record)) throw forbidden("media_trash_forbidden", "This photo cannot be deleted here.");
+    } });
+    return { ok: true, media: publicMediaMetadata(media) };
+  });
+
   app.get("/organizations/:orgId/media/:mediaId/logo", async (request, reply) => {
     const orgId = getParam(request.params, "orgId");
     const mediaId = getParam(request.params, "mediaId");
@@ -2057,7 +2071,7 @@ app.get("/auth/google/config", async () => ({
     // Photos and receipt images belong to the apps that show them.
     const ctx = !isOrganizationBrandingMedia ? await requirePlatformAuth(request, { orgId, app: ["portal.photos_feed", "project.photos", "contact.media", "portal.viewer", "portal.financials", "portal.crew_receipts", "project.crew_materials"] }) : null;
     await requirePostOfMedia(ctx, metadata);
-    if (!canReadReceiptMedia(metadata, ctx)) {
+    if (!canReadReceiptMedia(metadata, ctx) && !canTrashUnassignedPhoto(ctx, metadata)) {
       throw forbidden("receipt_media_forbidden", "This receipt media is not available to this user.");
     }
     const query = request.query && typeof request.query === "object" ? request.query as Record<string, unknown> : {};
