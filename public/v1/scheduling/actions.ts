@@ -13,7 +13,7 @@ import { deleteDocument, readDocument, type JsonObject } from "../platform/stora
 import { resolveOrganizationTimezone, safeTimezone } from "../platform/timezone.js";
 import { libraryEntries } from "../config-library/library.js";
 import { SCHEDULE_LAYER, type ScheduleLayer, type ScheduleLayerType } from "../config-library/kinds/schedule_layer.js";
-import { collectionPermission, crmViewStore, readView, type CrmView } from "../crm/views.js";
+import { collectionOffered, crmViewStore, readView, type CrmView } from "../crm/views.js";
 import { bodyOf, isShared, schedulable, viewSubjects, type Runner, type Subject } from "../crm/scheduled-actions.js";
 
 /**
@@ -177,7 +177,7 @@ async function assertMayPlan(ctx: PlatformAuthContext, type: ScheduleLayerType, 
   if (audience.kind === "view") {
     if (!await can(ctx, "crm.views").catch(() => false)) throw forbidden("schedule_action_crm_disabled", "The CRM is not available.");
     view = await readView(ctx, audience.view_id);
-    if (!hasPermission(ctx, collectionPermission(view.collection))) throw forbidden("crm_collection_denied", "You cannot see that collection.");
+    if (!await collectionOffered(ctx, view.collection)) throw forbidden("crm_collection_denied", "You cannot see that collection.");
     if (isShared(view) && !hasPermission(ctx, "manage_company_settings")) throw forbidden("schedule_action_shared_denied", "Only someone who manages company settings can schedule an action on a shared view.");
   }
   if (audience.kind === "project") {

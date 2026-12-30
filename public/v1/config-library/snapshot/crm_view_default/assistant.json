@@ -1,0 +1,22 @@
+{
+  "kind": "crm_view_default",
+  "id": "assistant",
+  "revision": 1,
+  "sha256": "07f33926baea0eee4d1bcdaef224d0051b32c9b242391d61eff217cbb45dda53",
+  "title": "Assistant",
+  "updated_at": "2026-12-30T05:29:26.536Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Assistant",
+    "collection": "assistant",
+    "order": 90,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-wand-magic-sparkles",
+      "layout": "assistant",
+      "layouts": [
+        "assistant"
+      ]
+    }
+  }
+}

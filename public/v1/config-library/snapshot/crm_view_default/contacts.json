@@ -1,0 +1,77 @@
+{
+  "kind": "crm_view_default",
+  "id": "contacts",
+  "revision": 1,
+  "sha256": "dd3d62242a22a732f5ac9dcb682708a4980c5f4e63b5f504c7ffc20fe6d2013d",
+  "title": "Contacts",
+  "updated_at": "2026-12-30T05:29:26.541Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Contacts",
+    "collection": "contacts",
+    "order": 40,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-address-book",
+      "layout": "tiles",
+      "layouts": [
+        "tiles",
+        "list"
+      ],
+      "sort": [
+        {
+          "key": "name",
+          "dir": "asc"
+        }
+      ],
+      "quick": [
+        "tags"
+      ],
+      "segments": [
+        {
+          "id": "leads",
+          "name": "Leads",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "lead",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "customers",
+          "name": "Customers",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "customer",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "referrers",
+          "name": "Sent you leads",
+          "optional": true,
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "leads_referred",
+                "operator": "greater_or_equal",
+                "value": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

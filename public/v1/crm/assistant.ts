@@ -13,8 +13,9 @@ import { can, hasPermission, requireCapability, type PlatformAuthContext } from 
 import { forbidden } from "../platform/errors.js";
 import { resolveOrganizationTimezone, zonedParts } from "../platform/timezone.js";
 import { validateConditions } from "../work/conditions.js";
-import { CRM_COLLECTIONS, type CollectionResult, type CrmCollection, type CrmField, type CrmRow } from "./records.js";
-import { collectionPermission, COLLECTION_LAYOUTS, listViews, OVERVIEW_WIDGET_STYLES, readView, runQuery, saveView, settleLayout, viewDefinitionSchema, type ViewDefinition } from "./views.js";
+import type { CollectionResult, CrmCollection, CrmField, CrmRow } from "./records.js";
+import { viewKind, viewKindIds, viewKinds } from "./kinds/index.js";
+import { collectionOffered, layoutsOf, listViews, OVERVIEW_WIDGET_STYLES, readView, runQuery, saveView, settleLayout, viewDefinitionSchema, type ViewDefinition } from "./views.js";
 
 export const CRM_SUBJECT = "crm";
 const READ_PERMISSION = "view_projects|view_contacts";
@@ -59,8 +60,8 @@ async function readable(run: AgentRun, collection: unknown) {
   const ctx = auth(run);
   if (!(await can(ctx, "crm.views").catch(() => false))) throw forbidden("crm_views_off", "CRM views are turned off for this company.");
   const id = cleanText(collection) as CrmCollection;
-  if (!CRM_COLLECTIONS.includes(id)) throw forbidden("crm_collection_unknown", `Choose one of: ${CRM_COLLECTIONS.join(", ")}.`);
-  if (!hasPermission(ctx, collectionPermission(id))) throw forbidden("crm_collection_denied", "You cannot see that collection.");
+  if (!viewKind(id)) throw forbidden("crm_collection_unknown", `Choose one of: ${viewKindIds().join(", ")}.`);
+  if (!await collectionOffered(ctx, id)) throw forbidden("crm_collection_denied", "You cannot see that collection.");
   return { ctx, collection: id };
 }
 
@@ -84,7 +85,7 @@ function fieldKeys(filter: unknown, out: string[] = []) {
   return out;
 }
 
-const defaultGroup = (collection: CrmCollection) => collection === "opportunities" || collection === "projects" ? "stage_id" : collection === "contacts" ? "state" : collection === "follow_ups" ? "list_key" : "type";
+const defaultGroup = (collection: CrmCollection) => viewKind(collection)?.group_by || "";
 
 /**
  * A definition from the model: checked against the view schema, the condition contract and the
@@ -111,14 +112,10 @@ function definitionFrom(value: unknown, collection: CrmCollection, fields: CrmFi
   }
   const dropped = definition.columns.filter(key => !known.has(key));
   if (dropped.length) { definition.columns = definition.columns.filter(key => known.has(key)); warnings.push(`Left out unknown columns: ${dropped.join(", ")}.`); }
-  if (definition.layout === "calendar" && collection !== "appointments") errors.push("layout: the agenda (calendar) is only for appointments.");
   if (definition.layout === "board" && !definition.group_by) definition.group_by = defaultGroup(collection);
-  if (definition.layout === "map" && collection !== "projects" && collection !== "opportunities") errors.push("layout: the map is only for projects and opportunities.");
-  if (definition.layout === "tiles" && !["projects", "opportunities", "contacts"].includes(collection)) errors.push("layout: tiles are only for projects, opportunities and contacts.");
-  const drawable = COLLECTION_LAYOUTS[collection] || [];
-  const undrawable = definition.layouts.filter(layout => !drawable.includes(layout));
+  const drawable = layoutsOf(collection);
+  const undrawable = [...new Set([definition.layout, ...definition.layouts])].filter(layout => !drawable.includes(layout));
   if (undrawable.length) errors.push(`layouts: ${collection} cannot be drawn as ${undrawable.map(layout => `"${layout}"`).join(", ")}; it can be ${drawable.map(layout => `"${layout}"`).join(", ")}.`);
-  if (definition.layout === "pipeline" && !["projects", "opportunities", "contacts"].includes(collection)) errors.push("layout: the pipeline is only for projects, opportunities and contacts.");
   if (definition.layout === "pipeline" && collection === "contacts" && known.get(definition.group_by)?.type !== "select") warnings.push("The pipeline shows nothing until the view is grouped by a contact choice field (group_by).");
   for (const widget of definition.overview.widgets) {
     // Another family's kind (a stats chart) has its own fields; its style is checked where that family draws it.
@@ -332,7 +329,7 @@ function tool(name: string, description: string, properties: JsonObject, require
 }
 
 const string = { type: "string" };
-const collectionArg = { type: "string", enum: CRM_COLLECTIONS, description: "opportunities (leads and sales), contacts, follow_ups (to-dos and calls to make), appointments, projects (every project at any stage, done ones too) outreach (no rows; holds scheduled posts and campaigns) or assistant (no rows; the view is this assistant, full size, with what it shows beside it; its only layout is assistant)." };
+const collectionArg = { type: "string", enum: viewKindIds(), description: `What the view lists. ${viewKinds().map(kind => `${kind.id}: ${kind.about}`).join(" ")}` };
 const definitionArg = { type: "string", description: "The view as a JSON object string: { filter, sort, group_by, layout, columns, overview, assistant_open }. See crm_fields for the format." };
 
 async function viewSummary(run: AgentRun, collection: CrmCollection, definition: ViewDefinition) {
@@ -360,7 +357,7 @@ export const crmTools: AgentTool[] = [
   tool("crm_views", "The user's saved CRM views: id, name, collection, whether they are pinned, editable or were made by the assistant, and each one's definition.", {}, [], "read", async (run) => {
     const ctx = auth(run);
     if (!(await can(ctx, "crm.views").catch(() => false))) return toolError("CRM views are turned off for this company.");
-    const views = (await listViews(ctx)).filter(view => hasPermission(ctx, collectionPermission(view.collection)));
+    const views = await listViews(ctx);
     return { views: views.map(view => ({ view_id: view.id, name: view.name, collection: view.collection, pinned: view.pinned, hidden: view.hidden, editable: view.editable, shared: view.visibility !== "private", ai_generated: view.definition.origin === "ai", definition: { filter: view.definition.filter, sort: view.definition.sort, group_by: view.definition.group_by, layout: view.definition.layout, layouts: view.definition.layouts, columns: view.definition.columns, overview: view.definition.overview, assistant_open: view.definition.assistant_open === true } })) };
   }),
   tool("crm_rows", "Fetch the rows of a collection that match a view definition (or a saved view), with the fields you ask for, to look at the data and decide. Returns the total, the summed value and up to 200 rows.", {

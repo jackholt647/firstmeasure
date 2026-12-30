@@ -30,7 +30,8 @@
     const scroll = root.querySelector('.fmvk-scroll'), days = root.querySelector('[data-days]'), wait = root.querySelector('[data-wait]');
     let size = V.sizeOf(host.definition()), width = 0, asked = '', dead = false, frame = 0;
     const layout = () => host.definition().layout === 'list' ? 'list' : 'mosaic';
-    const slider = host.tools ? V.sizeControl(size, { live: (n) => { size = n; draw(); }, done: (n) => host.change((d) => V.setSize(d, n)) }) : null;
+    // In the Views app the header's slider is the app's (crm/kinds.js); elsewhere it is drawn here.
+    const slider = host.tools && host.surface !== 'view' ? V.sizeControl(size, { live: (n) => { size = n; draw(); }, done: (n) => host.change((d) => V.setSize(d, n)) }) : null;
     if (slider) host.tools.replaceChildren(slider.node);
 
     const photoHtml = (item, w, h) => `<button type="button" class="vkp-photo" data-key="${esc(item.id)}" data-photo="${esc(item.id)}" style="width:${w}px;height:${h}px" aria-label="${esc(nameOf(item))}"><img src="${esc(pictureUrl(host.orgId, item, Math.max(w, h)))}" alt="" loading="lazy" decoding="async">${item.kind === 'video' ? '<i class="fas fa-play vkp-play" aria-hidden="true"></i>' : ''}</button>`;
@@ -45,7 +46,7 @@
       if (patch && days.childElementCount) patch(days, html, { key: (node) => node.dataset?.key ?? null }); else days.innerHTML = html;
       wait.hidden = pager.done || !!pager.error;
       if (!pager.items.length && !pager.loading) days.innerHTML = `<div class="fmvk-empty"><i class="fas ${pager.error ? 'fa-triangle-exclamation' : 'fa-images'}" aria-hidden="true"></i><span>${esc(pager.error ? L('load_failed', 'This could not be loaded.') : L('no_photos', 'No photos'))}</span></div>`;
-      if (host.tools && slider) slider.node.hidden = list;
+      if (slider) slider.node.hidden = list;
     }
     const question = () => JSON.stringify([host.definition().filter || null, host.search(), host.scope]);
     async function load(){ asked = question(); wait.hidden = false; if (await pager.load() && !dead) { scroll.scrollTop = 0; draw(); near.again(); } }
@@ -61,5 +62,7 @@
       destroy(){ dead = true; near.stop(); resize.disconnect(); cancelAnimationFrame(frame); }
     };
   }
-  V.register('photos', { styles: STYLES, mount });
+  /** A photo pressed where the host draws the rows. */
+  const open = (row, host) => host.open?.photo?.(row.id, [row]);
+  V.register('photos', { styles: STYLES, mount, open });
 })();

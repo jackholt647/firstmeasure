@@ -29,8 +29,6 @@
   const schedulingAppBundle = versionedBundle('scheduling/app.js', '20261221-day8');
   const priorityFieldsBundle = versionedBundle('../priority-fields/priority-fields.js', '20261015-ready-event');
   const gifDisplayBundle=versionedBundle('../platform-widgets/gifs.js','20261012-composer-media-fixes-v1');
-  // Photos, Activity and Team: views that read and draw themselves (GP-776, docs/architecture/feed-views.md).
-  const viewKindBundles = ['view-kinds', 'photos', 'activity', 'team'].map((name) => versionedBundle('../view-kinds/' + name + '.js', '20261230-gp776'));
   const quickbooksMarksBundle = versionedBundle('../platform-widgets/quickbooks-marks.js', '20261227-gp744b');
   // Financials, the company's and a project's (GP-750): what it stands on. Its screens load themselves when they are shown (finance/core.js).
   const financeForms = ['payment','invoice','statement','bill','expense','receipt','send','remind','refund','apply','credit','schedule','pay_bill','respond','invoice_many','receipt_many','payment_edit'];
@@ -132,7 +130,7 @@
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), ...viewKindBundles, versionedBundle('crm/layouts.js', '20261230-gp776'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261230-gp776')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261230-gp774'), versionedBundle('../view-kinds/view-kinds.js', '20261230-gp774'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261230-gp774')]
     },
     {
       id: 'portal.contacts',

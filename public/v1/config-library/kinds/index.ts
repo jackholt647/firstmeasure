@@ -7,6 +7,7 @@ import { tabPromoKind } from "./tab_promo.js";
 import { feedViewPresetKind } from "./feed_view_preset.js";
 import { commsViewKind } from "./comms_view.js";
 import { editorKindKind } from "./editor_kind.js";
+import { crmViewDefaultKind } from "./crm_view_default.js";
 import { appWelcomeKind } from "./app_welcome.js";
 import { scopeTemplateKind } from "./scope_template.js";
 import { formTemplateKind } from "./form_template.js";
@@ -71,6 +72,7 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(feedViewPresetKind);
   registerLibraryKind(commsViewKind);
   registerLibraryKind(editorKindKind);
+  registerLibraryKind(crmViewDefaultKind);
   registerLibraryKind(appWelcomeKind);
   registerLibraryKind(scopeTemplateKind);
   registerLibraryKind(formTemplateKind);

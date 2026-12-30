@@ -41,9 +41,9 @@ async function organization() {
   const data = await request("POST", "/v1/platform/auth/register", { phone: nextTestPhone(), email: `kinds-${suffix}@example.test`, password: "correct horse battery staple", name: "Owner User", company: "Kinds Test", organization_id: `org_kinds_${suffix}` });
   const org = String(data.organization.id), user = String(data.user.id);
   await enableExpandedPlatformFixture(org, { "platform.photos_feed": true, "platform.project_photos": true, "crm.views": true });
-  const page = (kind: string, body: unknown = {}, expected = 0) => request("POST", `/v1/crm/organizations/${org}/kinds/${kind}/page`, body, expected);
+  const page = (kind: string, body: unknown = {}, expected = 0) => request("POST", `/v1/crm/organizations/${org}/kinds/${kind}/query`, body, expected);
   /** Every page of a kind, `limit` at a time. */
-  const all = async (kind: string, body: Record<string, unknown> = {}) => { const items: any[] = []; let next = ""; do { const answer = await page(kind, { ...body, ...(next ? { after: next } : {}) }); items.push(...answer.items); next = answer.next; } while (next); return items; };
+  const all = async (kind: string, body: Record<string, unknown> = {}) => { const items: any[] = []; let next = ""; do { const answer = await page(kind, { ...body, ...(next ? { cursor: next } : {}) }); items.push(...answer.rows); next = answer.next; } while (next); return items; };
   return { org, user, request, page, all };
 }
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 1) - minutes * 60_000).toISOString();
@@ -81,10 +81,15 @@ test("photos: pages in order with nothing skipped or repeated, filtered, and wit
   assert.deepEqual(await only([], { search: "oak" }), [ids[0], ids[2], ids[4], ids[8], satellite].sort());
   assert.deepEqual(await only([], { scope: { project_id: "elm" } }), ids.filter((_, i) => i % 2).sort());
 
-  const facets = await request("POST", `/v1/crm/organizations/${org}/kinds/photos/facets`, {});
-  assert.equal(facets.satellites, 1); assert.equal(facets.unassigned, 1);
-  assert.deepEqual(facets.tags, [{ value: "before", count: 1 }]);
-  await page("photos", { after: "nonsense" }, 400);
+  // The choices of the one-tap filters, and a person picked there ("any of these").
+  const { fields } = await page("photos"), field = (key: string) => fields.find((item: any) => item.key === key);
+  assert.deepEqual(field("tags").options, [{ value: "before", label: "before" }]);
+  assert.ok(field("person_id").options.some((option: any) => option.value === user));
+  assert.deepEqual(await only([{ match: "any", rules: [{ field: "person_id", operator: "contains", value: user }] }]), ids.slice(0, 5).sort());
+  // The Views app's own query gives the same rows.
+  const query = await request("POST", `/v1/crm/organizations/${org}/query`, { collection: "photos", limit: 200 });
+  assert.deepEqual(query.rows.map((row: any) => row.id), shown.map(item => item.id));
+  await page("photos", { cursor: "nonsense" }, 400);
   await page("nothing", {}, 400);
 });
 
@@ -114,7 +119,7 @@ test("activity: repeats are one line, and every event is in exactly one line acr
   await insertWorkEvent(org, "payment.received", "a", 3.5);
   await insertWorkEvent(org, "work.node.completed", "a", 3 * 24 * 60, { actor_user_id: user });
   const mine = (items: any[]) => items.filter(item => item.project_id);
-  const whole = mine((await page("activity", { limit: 100 })).items);
+  const whole = mine((await page("activity", { limit: 100 })).rows);
   assert.deepEqual(whole.map(item => [item.type, item.project_id, item.count]), [["work.node.completed", "b", 4], ["work.node.completed", "a", 4], ["payment.received", "a", 1], ["work.node.completed", "a", 1]]);
   for (const limit of [1, 2, 3]) {
     const events = mine(await all("activity", { limit })).flatMap(item => item.items.map((event: any) => event.id));
@@ -129,7 +134,7 @@ test("team: on by default, pages with pinned posts first, and gone everywhere wh
   for (let i = 0; i < 5; i++) { await request("POST", `${feed}/posts/manual`, { text: `Post ${i}` }); texts.unshift(`Post ${i}`); await new Promise(done => setTimeout(done, 3)); }
   assert.deepEqual((await all("team", { limit: 2 })).map(item => item.post.text), texts);
   const views = async () => (await request("GET", `/v1/crm/organizations/${org}/views`)).views.map((view: any) => view.collection);
-  await (await import("../crm/views.js")).installPresetViews(org, (await import("../crm/presets.js")).KIND_VIEWS);
+  for (const kind of ["photos", "activity", "team"]) await request("POST", `/v1/crm/organizations/${org}/views`, { name: kind, collection: kind, definition: {} });
   const listed = await views();
   for (const kind of ["photos", "activity", "team"]) assert.ok(listed.includes(kind), kind);
   const { settings } = await request("GET", `${feed}/settings`);

@@ -58,39 +58,35 @@ picker, View, the layout switch (when the view offers another layout), Actions, 
 search.
 The same map is the overview's `map` widget kind (no header, a smaller list). Rows of `projects` and `opportunities`
 carry `lat`/`lng` (`projectPoint` in `crm/records.ts`); a row with only an address is geocoded in the browser. The map
-is a prototype of the one that will replace My Projects' map (`libraries/apps/projects/map-view.js`, unchanged). Every
-organization gets the pinned views My Projects (map, board, tiles, list) and My Contacts (tiles, list) with those apps'
-icons (`BASE_VIEWS`). The one-layout Project map, Project stages, Project tiles, Contact list and Contact tiles (GP-700)
-are no longer installed (GP-720, `RETIRED_BASE_VIEWS`); an organization that has them keeps them until someone deletes them.
+is a prototype of the one that will replace My Projects' map (`libraries/apps/projects/map-view.js`, unchanged).
 
 **Layouts a view offers** (GP-715). `layouts` lists the layouts in the view's layout switch, in order; the first is its
 primary; one layout shows no switch. No view offers every layout by default (GP-735): one that lists none (stored empty)
-is read with the layout it opens on and its collection's usual ones (`offeredLayouts` in `crm/views.ts`,
-`defaultLayouts` in `app.js`), a new view starts with those, and offering all of them (`COLLECTION_LAYOUTS`) is saved as
-the whole list. **Every preset view and suggestion lists the layouts that suit it**, in `crm/presets.ts` and
-`crm/suggestions.ts`; a new one must (`tests/crm-views.test.ts` checks). Pipeline is the pipeline alone, work lists (New
-leads, To-dos due, Gone quiet, Won, Lost) the list alone, Upcoming appointments the agenda and the list, contact
-views the list and tiles, Referral partners the overview, board and list, a pipeline's own view the board and pipeline.
-A view that lists them opens on the first, and switching between them is not an unsaved change; `layout` is saved as the first. Display › Layouts picks them and
-their order. Switching to a layout the view does not offer (an overview's Show these rows) adds it, an ordinary unsaved
-change. Preset views that gained `layouts` after organizations had them get it through `ADDED_TO_BASE_VIEWS`, unless
-someone left the view on another layout or saved it with layouts of their own. A default that changed later (My Contacts
-opens on tiles, GP-734; Pipeline is the pipeline, GP-735) goes through `REPLACED_BASE_DEFAULTS`, which moves only copies
-nobody has saved. The roofing Dashboard is the overview only (GP-730).
+is read with the layout it opens on and its kind's usual ones (`offeredLayouts` in `crm/views.ts`, `defaultLayouts` in
+`app.js`), and a new view starts with those. **Every default view and suggestion lists the layouts that suit it**
+(`tests/crm-views.test.ts` checks). A view opens on the first, and switching between them is not an unsaved change;
+`layout` is saved as the first. Switching to a layout the view does not offer (an overview's Show these rows) adds it,
+an ordinary unsaved change. A layout the kind cannot be drawn in is refused on save.
+
+**One-tap filters** (GP-774, `libraries/apps/crm/kinds.js`). `segments` are named parts of a view (`{ id, name, icon?,
+optional?, filter }`: New, Gone quiet, Won), shown as chips over it with how many each holds; `segment` is the one it
+opens on, and none is the whole view. `optional` hides one while it holds nothing. `quick` names fields shown as pickers
+beside them (left out: the kind's own). Tapping narrows what is read and is never an unsaved change. The server reads a
+view through `viewFilter` (its filter and the active segment's) and a page answers `segments: { "": all, <id>: n }`.
+Prefer one view with segments to several views of the same thing.
+
+**Tile size** (GP-774, GP-776). `tiles.size` (1 to 5) is the view's; the slider in the header changes it for the person,
+on their device, and is never an unsaved change.
 
 **The assistant with a view** (GP-732). `assistant_open: true` opens the page's assistant whenever the view is opened,
 until the person closes it on that view (kept in their browser per view; `PlatformAssistant.dock.setView`,
-[assistant dock](assistant-dock.md)). Left out or false, the assistant is as the person left it in the CRM. Display ›
-Assistant sets it, and so can the assistant (`crm_save_view`). The Dashboard has it; dashboards installed before it get
-it through `ADDED_TO_BASE_VIEWS`, and one someone turned off is saved as `false`, so it stays off.
+[assistant dock](assistant-dock.md)). Left out or false, the assistant is as the person left it in the CRM. Leads has it.
 
 The `pipeline` layout (GP-717) is the overview's pipeline widget over the whole view (projects, leads, and contacts
 grouped by a choice field): the overview mounted with `only: 'pipeline'`, one widget the dashboard draws with `single`
 (no card, title, size, minimize, move, remove or edit mode; its ⋯ menu keeps Style, Open hand-offs, Edit pipeline and
 the legend). Its style and options are the view's own `definition.pipeline` (`{ style, options }`), apart from any
-pipeline widget on its overview, and kept when the layout changes; Pipeline ↔ Board morphs like Overview ↔ Board. Every
-organization gets the pinned view **Lead pipeline** (`lead_pipeline`: open leads and new leads by stage), installed by
-`ensureBaseViews` the next time its views are listed, so existing organizations and copied master companies get it too.
+pipeline widget on its overview, and kept when the layout changes; Pipeline ↔ Board morphs like Overview ↔ Board.
 
 What a tile shows is the view's `tiles` setting (`{ image, pills, text }`, Display › Group, sort and tiles): the
 picture (`cover`, the project's cover photo from `cover_photo`, carried on rows as `cover_media_id`; `icon`; `initials`,
@@ -101,8 +97,35 @@ sit on the page's grey (`crm-bare`); as widgets they keep their card. Every layo
 overview widget kind: `list`, `board` (`columns`, read-only, empty columns left out past six), `tiles` (`cards`) and
 `map`.
 
-**Collections** (`crm/records.ts`). Each is a list of flat rows built from the
-records, with a field catalog the browser shows as filters, columns and groups:
+### Kinds
+
+What a view can be about is a **kind** (GP-774): one declaration in `public/v1/crm/kinds/` (`ViewKind` in
+`contracts.ts`), stored on views as `collection`. The query, the counts, New view, Edit view, the assistant's tools and
+the browser (`GET …/meta`) read everything from it. **Never branch on a kind's id outside its own files.** To add one:
+
+1. **Server**: a file in `crm/kinds/` exporting the declaration, and its name in `KINDS` (`kinds/index.ts`). Words, icon,
+   `offered(ctx)` (who may have it), `layouts` and `usual_layouts`, `group_by`, `quick`, `card` (what a tile shows),
+   `subject` (for actions on many rows), `about` (a sentence for the assistant). A mistake here stops startup.
+2. **Its rows**, one of two ways. `rows()` builds them whole and the shared query filters, sorts, groups and pages them:
+   for what fits in memory. `page()` with `fields()` is the kind's own query, for what does not (photos, activity): it
+   gets the whole checked filter (one-tap filters and `$me` resolved), sort, limit and a `cursor`, and answers `{ rows,
+   next, total | null, segments? }`. Both get `range` (the days a layout shows) and `scope` (one project's or contact's
+   part) when a caller sends them. Statistics and scheduled actions, which need every row, refuse a paged kind.
+3. **A drawing of its own**, if a list, board or tiles will not do: name it in `own_layouts` and the kind's browser file
+   in `client`. That file registers with `FirstMateViewKinds.register(<kind id>, { mount(node, host), open?(row, host) })`
+   (`libraries/view-kinds/view-kinds.js`) and is loaded with the first view that needs it. It reads its own rows
+   (`host.read({ range, cursor })`); `host.definition()` is the view as it is read now, with what is tapped in its filter
+   and the person's tile size; the header, the chips, search, saving and sharing stay the app's. Naming a shared layout
+   (`list`, `calendar`) in `own_layouts` replaces the CRM's drawing of it.
+4. **Default view**, if everyone should have one: a `crm_view_default` entry (below).
+
+`home: { app, capability }` puts a kind in another app as well: someone with that app has its views without the CRM
+(the app is added to `VIEW_APPS`). `options` is a schema for settings only that kind has, kept in `definition.options`
+and checked on save. `opens` is what a pressed row opens: `record` (the project and contact drawer), `own` (the browser
+file's `open`) or nothing. Tests: `tests/crm-view-kinds.test.ts`, `tests/crm-view-kinds-browser.test.mjs`.
+
+The CRM's own kinds are `crm/kinds/core.ts`, their rows `crm/records.ts` through `crm/collections.ts`: flat rows built
+from the records, with a field catalog the browser shows as filters, columns and groups:
 
 - `opportunities`: one row per project that arrived as a lead or has a sales scope:
   the project, its primary contact, lead source (catalog source with its path,
@@ -181,9 +204,17 @@ or **Discard**. Pins are per person; a person can hide a shared view without del
 it. The view and panel are in the URL (`crmView`, `crmPanel`).
 
 Saved views live in the `crm` SQL store (`crm/views.ts`, `crm.sqlite`), with
-preferences, source spend and results. Every organization gets the base views
-(`crm/presets.ts`, `BASE_VIEWS`) on first load; presets install views by a stable
-`preset_key`, never overwrite one, and a preset view someone deleted stays deleted.
+preferences, source spend and results.
+
+### Default views
+
+The views a company starts with are [config library](config-library.md) entries of kind `crm_view_default` (GP-774):
+`{ name, collection, order, pinned, packs?, definition }`, edited on dev with the CLI and never in code. One per thing
+people look at; what used to be more views are one-tap filters of these. `packs` keeps an entry for industries that
+apply that pack. `syncDefaultViews` (`crm/defaults.ts`) copies them when a company's views are read and keeps the hash
+of the entry each copy came from: a copy nobody saved follows its entry (an entry taken out takes it away), one somebody
+saved is theirs, and a deleted one stays deleted. The defaults from before the library are recognised by what they
+listed (`crm/retired-views.ts`): untouched ones went, changed ones stay. The CRM opens on the first pinned view.
 
 **Reading views.** `POST .../query` answers one view (rows, groups, total); `POST .../counts` with `{ view_ids }`
 answers `{ counts: { <view id>: total } }` for the rail, building each collection once for all of them (the same
@@ -206,7 +237,7 @@ answers as it always did, whole rows as one list (`runQuery`; the assistant uses
 - `row_fields`: only these fields of a row. `@columns` is the columns the collection shows by itself. What is asked for
   also decides what is read: funnel milestones, last touch, next to-do and stage dates are only read when a field,
   filter, sort or group names them (`readsFor`). **A card, tile, drawer or action that reads a new row field adds it to
-  `ROW_KEYS` in `app.js`**, or it is blank.
+  its kind's `row_keys`**, or it is blank.
 - `fields_key`: the field list the browser already has, so it is not sent again unless it changed.
 - `summary`: the overview's numbers, over every row.
 
@@ -269,16 +300,6 @@ subjects are (`libraries/apps/crm/actions.js`):
 A lead row is a project subject with its contact; a contact row is a contact
 subject, and only actions that can act on a contact are offered there. The CRM has
 no list of actions of its own: adding one is a `list_action` entry and a handler.
-
-### A board per pipeline
-
-With one sales pipeline, the base **Pipeline** view shows it. When an
-organization has more than one scope template in the `sales` category, each gets its
-own view named after the pipeline, a board that also offers the Pipeline layout (`ensurePipelineViews`, preset key
-`pipeline_<template id>`): open leads in that pipeline, by stage, pinned. Pipeline
-stays and still shows every pipeline's stages side by side. Like every preset this
-only adds: a board someone renamed, changed or deleted is left as they left it. The
-check runs when views are listed, at most once a minute per organization in a process.
 
 ## Worklists
 
@@ -463,28 +484,21 @@ second pack adds its scopes and views only.
 
 | Pack | Adds |
 |---|---|
-| Roofing and exteriors | Insurance roof sale scope; canvassing, storm, lead vendors, yard signs, insurance agent sources; Lead, Inspection set, Inspected, Contingency signed, Won, Sale stands; federal cooling-off rule; Dashboard and Open claims views; referral partners (below) |
-| In-home sales | In-home sale scope (production after the window); events, canvassing, lead vendors, direct mail, TV and radio; Lead, Appointment set, Sat, Sold, Net sale; federal cooling-off rule; In the cancellation window view |
+| Roofing and exteriors | Insurance roof sale scope; canvassing, storm, lead vendors, yard signs, insurance agent sources; Lead, Inspection set, Inspected, Contingency signed, Won, Sale stands; federal cooling-off rule; referral partners (below) |
+| In-home sales | In-home sale scope (production after the window); events, canvassing, lead vendors, direct mail, TV and radio; Lead, Appointment set, Sat, Sold, Net sale; federal cooling-off rule |
 | Home services and repair | Lead vendor, local services and yard sign sources; the default funnel |
-| Appointment businesses | Walk-in, online booking, social sources; New client, Booked, Visited; Due to rebook view |
+| Appointment businesses | Walk-in, online booking, social sources; New client, Booked, Visited; Due to rebook view (`rebook`) |
 | Something else | The base views and sources |
-
-**Dashboard** (`DASHBOARD_VIEW`, preset key `dashboard`, roofing and exteriors, and the Signup Suite's fully set up
-demo roofing company, GP-716): open leads as an overview with the pipeline board, the week's schedule and four summary
-numbers (in this view, value, new and won in 30 days). It is pinned at position -1, before every base view, so it is
-the view the CRM opens on (`defaultView()`, the first pinned view) until a person moves or hides it. An organization
-that already exists gets it by applying the pack again.
 
 **Referral partners** (`installReferralPartners`, roofing and exteriors, and the Signup Suite's fully set up demo
 roofing company with five synthetic partners from `development/demo-company/crm.ts`): the contact choice field
 *Partner stage* (`partner_stage`: New partner, Introduced, Referring, Top partner, Dormant), the pinned contacts view
 **Referral partners** (key `referral_partner_board`: tag `referral_partner`, the default contact tag shown as
-Referral Partner; grouped by Partner stage; layout `overview`) and three contact automations, each with a title and
+Referral Partner; grouped by Partner stage; a board) and three contact automations, each with a title and
 description: *Start new referral partners* (tagged, no stage yet: set New partner and a welcome to-do), *Thank a
 partner for an introduction* and *Reconnect with a dormant partner* (to-dos when the stage changes to those). The
 field and the automations go in once, when the organization has no Partner stage field; the view by its key; the tag
-is put back in contact settings if it was removed. The base view that lists everyone who sent a lead (key
-`referral_partners`) is called **Who sent you leads** in new organizations; organizations that have it keep its name.
+is put back in contact settings if it was removed.
 
 Every pack also adds the common sources (Website with Google Ads and Facebook and
 Instagram under it, Phone call, Referral, Repeat customer). The industry scopes are
