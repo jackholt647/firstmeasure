@@ -197,8 +197,8 @@
   let settingsFiles=null;
   function settings(){
     const runtime=window.FirstMateEmbeddableApps;
-    settingsFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/settings.css?v=20261229-gp745',{id:'comms-settings-css'}),
-      runtime.ensureFiles(['/libraries/apps/comms/resubscribe.js','/libraries/apps/comms/settings.js']).then(()=>runtime.ensureFiles(['/libraries/apps/comms/settings-phone.js','/libraries/apps/comms/settings-messages.js']))]).then(()=>window.FirstMateCommsSettings).catch(error=>{settingsFiles=null;throw error;});
+    settingsFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/settings.css?v=20261230-gp750',{id:'comms-settings-css'}),
+      runtime.ensureFiles(['/libraries/settings-kit/kit.js']).then(()=>window.FirstMateSettingsKit.styled()).then(()=>runtime.ensureFiles(['/libraries/apps/comms/resubscribe.js','/libraries/apps/comms/settings.js'])).then(()=>runtime.ensureFiles(['/libraries/apps/comms/settings-phone.js','/libraries/apps/comms/settings-messages.js']))]).then(()=>window.FirstMateCommsSettings).catch(error=>{settingsFiles=null;throw error;});
     return settingsFiles;
   }
   Portal.CommunicationsUI={inbox,settings,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};

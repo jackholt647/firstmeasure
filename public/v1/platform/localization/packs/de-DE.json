@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Vorherige Telefonieroute für {v0} wiederherstellen? SMS und Nummerninhaberschaft bleiben erhalten.",
       "format": "icu"
-    }
+    },
+    "app_title": "Kommunikation"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8170,7 +8171,8 @@
     "contacts_settings_save": "Speichern",
     "contacts_settings_title": "Kontakteinstellungen",
     "contacts_settings_saved": "Gespeichert.",
-    "contacts_tag_new": "Neues Tag"
+    "contacts_tag_new": "Neues Tag",
+    "financials": "Finanzen"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Arbeit hinzufügen",
@@ -13098,10 +13100,34 @@
     "insert_customer": "Kunde",
     "insert_amount": "Betrag ",
     "add": "Hinzufügen",
-    "m_1d5ea39cc421fc": "Rechnung"
+    "m_1d5ea39cc421fc": "Rechnung",
+    "app_title": "Finanzen",
+    "accounting": "Buchhaltung",
+    "ways_online": "Online-Zahlungsarten",
+    "method_terminals": "Kartenleser",
+    "online_answer": "Ihre Antwort",
+    "link_bank": "Verknüpfen",
+    "show": "Anzeigen",
+    "hide": "Ausblenden"
   },
   "app-screens": {
     "try_again": " Erneut versuchen",
     "not_done": "Das hat nicht funktioniert"
+  },
+  "settings-kit": {
+    "group_company": "Unternehmen",
+    "group_apps": "Apps",
+    "group_work": "Arbeit",
+    "app_settings": "{app}: Einstellungen",
+    "kit_search": "Suchen",
+    "set_remove": "Entfernen",
+    "set_roles": "Rollen",
+    "set_people": "Personen",
+    "set_title": "Einstellungen",
+    "kit_back": "Zurück",
+    "set_saving": "Wird gespeichert",
+    "set_saved": "Gespeichert",
+    "kit_try_again": "Erneut versuchen",
+    "group_you": "Sie"
   }
 }

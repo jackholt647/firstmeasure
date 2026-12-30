@@ -2249,7 +2249,8 @@
     "set_title": "Settings",
     "set_saving": "Saving",
     "set_saved": "Saved",
-    "set_nothing": "There is nothing here for you to set."
+    "set_nothing": "There is nothing here for you to set.",
+    "app_title": "Communications"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -16851,7 +16852,43 @@
     "m_8c5c129d863f11": "Write out what was said",
     "m_4386581f767dc8": "Your own domain",
     "m_ca478edb32727a": "Arrival time",
-    "m_c04830cbaaa8d1": "Who is coming"
+    "m_c04830cbaaa8d1": "Who is coming",
+    "financials": "Financials",
+    "financials_note": "Online payments, invoices, reminders, costs and accounting.",
+    "financials_failed": "Financials settings failed to load.",
+    "payroll_failed": "Payroll settings failed to load.",
+    "m_b9a1bd0d0afc55": "Accounting",
+    "m_7eada3f496c0fd": "Apple Pay and Google Pay",
+    "m_358bdd420eab94": "Bank balance",
+    "m_cbee52f472a222": "Bank transfer",
+    "m_dd2dde7989cd96": "Card",
+    "m_3a34b60a951fc1": "Card reader",
+    "m_7cbb96fdbd7892": "Cash ahead",
+    "m_cce28e47e9efb8": "Costs",
+    "m_7752bfc0140260": "Customer financing",
+    "m_7f4b22df4c478e": "Due after",
+    "m_376b12f9857965": "Email customers automatically",
+    "m_f21c01043c3fb7": "Emails with a document",
+    "m_8b0e137c7ea350": "Expense categories",
+    "m_187b087cb700ce": "Financials",
+    "m_79f4dbd285d154": "Online payments, invoices, reminders, costs and accounting.",
+    "m_c3163817560494": "Last sync",
+    "m_08424df46054d7": "New projects",
+    "m_990058ac7fb168": "Next number",
+    "m_9fcfa20f91b853": "Not sent",
+    "m_b64bd30c5e8a7d": "Note on every invoice",
+    "m_a6e74fae947d36": "Number starts with",
+    "m_9682be2d9701cc": "Payment details needed",
+    "m_cd54ecab19b4a3": "Payment reminders",
+    "m_2e93c754ecb564": "Payments clear after",
+    "m_600eaeb9a6edb1": "Purchase date needed",
+    "m_5ede2ae0b76d0a": "Purchase time needed",
+    "m_fc54001a0cc000": "Receipts",
+    "m_ae515f0d6e6421": "Retainage",
+    "m_468e6e642acc83": "Sort into categories automatically",
+    "m_7d64e0f6996d9a": "Terms shown when paying online",
+    "m_e4386777d77ffe": "This project",
+    "m_4eb2637b27ec95": "Ways to pay online"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -29250,7 +29287,23 @@
       "message": "Send the customer an invoice for the retained {amount}?",
       "format": "icu"
     },
-    "step_twice": "Two reminders on the same day"
+    "step_twice": "Two reminders on the same day",
+    "online_answer": "Your answer",
+    "online_send": "Send and add documents",
+    "link_bank": "Link",
+    "ways_online": "Ways to pay online",
+    "method_wallets": "Apple Pay and Google Pay",
+    "method_terminals": "Card reader",
+    "simulator": "Simulator",
+    "sim_approve": "Approve",
+    "sim_ask": "Ask for information",
+    "sim_decline": "Decline",
+    "sim_settle": "Pay out",
+    "sim_dispute": "Dispute a payment",
+    "online_failed": "Could not be sent",
+    "sim_no_payment": "Take a payment first.",
+    "app_title": "Financials",
+    "accounting": "Accounting"
   },
   "app-screens": {
     "search": "Search",
@@ -29259,5 +29312,60 @@
     "discard": "Discard",
     "unavailable": "This could not be loaded.",
     "not_done": "That did not work"
+  },
+  "settings-kit": {
+    "set_not_saved": "Not saved",
+    "kit_search": "Search",
+    "set_none_found": "Nothing found",
+    "set_closed_always": "Always closed",
+    "set_every_day": {
+      "message": "Every day {hours}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} from",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} to",
+      "format": "icu"
+    },
+    "set_remove": "Remove",
+    "set_closed": "Closed",
+    "set_more_hours": "More hours",
+    "set_hours_wrong": {
+      "message": "{day}: the end has to be after the start.",
+      "format": "icu"
+    },
+    "set_own_hours": "Other hours",
+    "set_closed_on": "Closed on",
+    "set_time_zone": "Time zone",
+    "set_add_person": "Add person",
+    "set_remove_name": {
+      "message": "Remove {name}",
+      "format": "icu"
+    },
+    "set_roles": "Roles",
+    "set_people": "People",
+    "set_gone_person": "Former user",
+    "set_gone_team": "Deleted team",
+    "set_title": "Settings",
+    "kit_back": "Back",
+    "set_saving": "Saving",
+    "set_saved": "Saved",
+    "kit_try_again": "Try again",
+    "set_number_wrong": "Enter the whole phone number.",
+    "set_needed": "This cannot be empty.",
+    "set_nothing": "There is nothing here for you to set.",
+    "set_not_loaded": "This could not be loaded.",
+    "app_settings": {
+      "message": "{app} settings",
+      "format": "icu"
+    },
+    "group_you": "You",
+    "group_company": "Company",
+    "group_apps": "Apps",
+    "group_work": "Work",
+    "m_284282feca65db": "function"
   }
 }

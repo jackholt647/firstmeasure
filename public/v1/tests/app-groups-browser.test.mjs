@@ -116,8 +116,8 @@ test('Communications renders its declared tabs, and its layout is set in its set
     assert.equal(await page.evaluate(()=>window.__route.communicationsView),undefined);
     // The gear opens Communications' settings; Layout is one of their pages.
     await page.getByRole('button',{name:'Communications settings'}).click();
-    await page.locator('.fm-settings-modal .cks-nav [data-go=layout]').click();
-    await page.locator('.cks-view[data-page=layout] [data-path="at.lists.tab"]').waitFor({state:'attached'});
+    await page.locator('.fm-settings-modal .fmst-nav [data-go=layout]').click();
+    await page.locator('.fmst-view[data-page=layout] [data-path="at.lists.tab"]').waitFor({state:'attached'});
     await page.keyboard.press('Escape');
     await page.locator('.fm-settings-modal').waitFor({state:'detached'});
     // An older link to the Call center lands on Call lists.

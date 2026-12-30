@@ -82,7 +82,7 @@ There is one set of settings, drawn by `Portal.CommunicationsUI.settings()` → 
 | Settings › Communications | `mount(host, …)`: the same pages in the company settings, for as long as the company has Communications |
 | The gear in a project's Comms tab | `open('', { only:'project', projectId })`: one page, who is told about this project |
 
-`comms/settings.js` is the frame, saving and the controls; `settings-phone.js` has My phone, Numbers and Calls;
+The frame, saving and the controls are [the settings kit](settings.md) every app uses; `comms/settings.js` has what only calls need; `settings-phone.js` has My phone, Numbers and Calls;
 `settings-messages.js` has Inbox, Texts, Website chat, Templates, Call scripts, Call lists and Layout. A page is
 registered with `S.define({ id, title, icon, allowed, load, draw })`. An older address (`sub=sms`, `calls`, `live_chat`)
 lands on the page that took it over (`OLD` in settings.js, `normalizeSettingsLocation` in company.js).

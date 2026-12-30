@@ -554,7 +554,8 @@
     "m_fce6f5da417d22": {
       "message": "Obnovit předchozí hlasové směrování čísla {v0}? SMS a vlastnictví čísla zůstanou zachovány.",
       "format": "icu"
-    }
+    },
+    "app_title": "Komunikace"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -7826,7 +7827,8 @@
     "contacts_settings_save": "Uložit",
     "contacts_settings_title": "Nastavení kontaktů",
     "contacts_settings_saved": "Uloženo.",
-    "contacts_tag_new": "Nový štítek"
+    "contacts_tag_new": "Nový štítek",
+    "financials": "Finance"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Přidat práci",
@@ -12615,10 +12617,34 @@
     "insert_customer": "Zákazník",
     "insert_amount": "Částka ",
     "add": "Přidat",
-    "m_1d5ea39cc421fc": "Faktura"
+    "m_1d5ea39cc421fc": "Faktura",
+    "app_title": "Finance",
+    "accounting": "Účetnictví",
+    "ways_online": "Způsoby online platby",
+    "method_terminals": "Čtečka karet",
+    "online_answer": "Vaše odpověď",
+    "link_bank": "Propojit",
+    "show": "Zobrazit",
+    "hide": "Skrýt"
   },
   "app-screens": {
     "try_again": " Zkusit znovu",
     "not_done": "To se nepodařilo"
+  },
+  "settings-kit": {
+    "group_company": "Společnost",
+    "group_apps": "Aplikace",
+    "group_work": "Práce",
+    "app_settings": "{app}: nastavení",
+    "kit_search": "Hledat",
+    "set_remove": "Odebrat",
+    "set_roles": "Role",
+    "set_people": "Osoby",
+    "set_title": "Nastavení",
+    "kit_back": "Zpět",
+    "set_saving": "Ukládání",
+    "set_saved": "Uloženo",
+    "kit_try_again": "Zkusit znovu",
+    "group_you": "Vy"
   }
 }

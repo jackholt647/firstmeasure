@@ -23,5 +23,6 @@ test('Operations settings open in the shared settings window wherever AppChrome 
 });
 
 test('the project Financials tab opens its settings in the shared settings window', () => {
-  assert.match(read('apps/finance/app.js'), /window\.AppChrome\?\.settingsModal\?\.\(\{ id:'finance-settings'/);
+  assert.match(read('apps/finance/app.js'), /core\.openSettings\(context, scope, \{ section/);
+  assert.match(read('settings-kit/kit.js'), /AppChrome\?*\.settingsModal/);
 });

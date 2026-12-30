@@ -1,7 +1,7 @@
 {
   "files": 523,
-  "namespaces": 137,
-  "messages": 23377,
+  "namespaces": 138,
+  "messages": 23465,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1308,7 +1308,7 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1229,
+      "references": 1064,
       "candidates": 56,
       "edits": 81
     },
@@ -1383,13 +1383,6 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/apps/settings/money-overlay-enforcer.js",
-      "namespace": "settings",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
       "file": "public/libraries/apps/settings/notification-registration.js",
       "namespace": "settings",
       "references": 0,
@@ -1435,8 +1428,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1158,
-      "edits": 1158
+      "candidates": 1137,
+      "edits": 1137
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -3446,6 +3439,13 @@
       "references": 0,
       "candidates": 34,
       "edits": 29
+    },
+    {
+      "file": "public/libraries/settings-kit/kit.js",
+      "namespace": "settings-kit",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/settings-pages/firstmate-settings-pages.js",
