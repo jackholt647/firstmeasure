@@ -52,6 +52,7 @@
 .vkg-tool.on::after{content:'';position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--primary,#d93025);box-shadow:0 0 0 2px var(--fm-surface,#fff)}
 .vkg-look{display:inline-flex;align-items:center}
 .vkg-top:empty{display:none}
+.vkg.is-bare [data-slot-item=upload]{display:none}
 .vkg-top{padding:2px 0 14px}
 .vkg-file{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:9px;padding:12px;background:var(--fm-hover,#f2f4f7);color:var(--fm-text-2,#475467);text-align:center}
 .vkg-file i{font-size:clamp(20px,22cqw,40px);opacity:.75}
@@ -239,7 +240,7 @@
       },
       saveTags: o.saveTags, addFiles: me.upload() && o.addFiles, tagged: (id, next) => { const row = rows.find((one) => one.id === id); if (row) o.onTags?.(row.photo, next); },
       open: o.open ? (row, order, tile) => o.open(row.photo, order.map((one) => one.photo), tile) : undefined, viewer: () => ({ viewer: typeof o.viewer === 'function' ? o.viewer() : o.viewer, project: o.project }),
-      drag: o.drag ? (row, event, chosen) => o.drag(row.photo, event, chosen.map((one) => one.photo)) : undefined, add: me.upload() ? () => me.upload()?.() : undefined, empty: o.empty,
+      drag: o.drag ? (row, event, chosen) => o.drag(row.photo, event, chosen.map((one) => one.photo)) : undefined, add: me.upload() ? () => me.upload()?.() : undefined, empty: o.empty, bare: (is) => root.classList.toggle('is-bare', is),
       changed: () => o.changed?.(), ready(given){
         api = given; api.top.append(top); drawTop();
         if (o.openId && !opened) { const wanted = text(o.openId), row = rows.find((one) => [one.id, text(one.photo.id)].includes(wanted)); if (row) { opened = true; setTimeout(() => { if (!dead) api.open(row.id); }); } }

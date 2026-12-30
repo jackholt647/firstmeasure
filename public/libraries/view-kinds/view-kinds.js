@@ -143,15 +143,18 @@
   // ---- Words for times -------------------------------------------------------------------------------------------
   const dayKey = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const locale = () => globalThis.PlatformLanguage?.locale?.() || undefined;
+  /** Times are written on every tile that scrolls in: one formatter for each way of writing them. */
+  const formats = new Map();
+  const format = (options) => { const key = `${locale() || ''}|${JSON.stringify(options)}`; let one = formats.get(key); if (!one) formats.set(key, one = new Intl.DateTimeFormat(locale(), options)); return one; };
   function dayLabel(key){
     const today = new Date(), yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
     if (key === dayKey(today)) return L('today', 'Today');
     if (key === dayKey(yesterday)) return L('yesterday', 'Yesterday');
     const [y, m, d] = key.split('-').map(Number), date = new Date(y, m - 1, d);
     if (!y) return L('no_date', 'No date');
-    return date.toLocaleDateString(locale(), { weekday:'long', month:'long', day:'numeric', ...(y === today.getFullYear() ? {} : { year:'numeric' }) });
+    return format({ weekday:'long', month:'long', day:'numeric', ...(y === today.getFullYear() ? {} : { year:'numeric' }) }).format(date);
   }
-  const clock = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(locale(), { hour:'numeric', minute:'2-digit' }); };
+  const clock = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : format({ hour:'numeric', minute:'2-digit' }).format(d); };
   /** Items under their day, in order. */
   function byDay(items){
     const days = [];

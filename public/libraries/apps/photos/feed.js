@@ -1206,12 +1206,12 @@
     return { count: affectedPhotos, bytes: affectedBytes };
   }
   // Asks before a trash or a permanent delete (restore needs no question).
-  async function confirmPhotoMutation(action, count){
+  async function confirmPhotoMutation(action, count, empty = false){
     if (action === 'trash') return !!(await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_25d73fd9f0ab17",`Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`)(count,count === 1 ? '' : 's'), {
       title: (globalThis.PlatformLanguage?.text("photos","m_f46cc145599314","Delete Media") ?? "Delete Media"), okLabel: 'Move to Trash', cancelLabel: 'Cancel', danger: true
     }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_816965d2c9412c",`Move ${v0} media item${v1} to trash?`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash?`)(count,count === 1 ? '' : 's')))));
     if (action === 'hard_delete') return !!(await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_9b90c1a8e966ac",`Permanently delete ${v0} media item${v1}? This cannot be undone.`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}? This cannot be undone.`)(count,count === 1 ? '' : 's'), {
-      title: (globalThis.PlatformLanguage?.text("photos","m_b46b81caf87da4","Empty Trash") ?? "Empty Trash"), okLabel: 'Delete Forever', cancelLabel: 'Cancel', danger: true
+      title: empty ? (globalThis.PlatformLanguage?.text("photos","m_b46b81caf87da4","Empty Trash") ?? "Empty Trash") : (globalThis.PlatformLanguage?.text("feed_views","photos_delete_forever","Delete forever") ?? "Delete forever"), okLabel: 'Delete Forever', cancelLabel: 'Cancel', danger: true
     }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_f2c5d6c4baea41",`Permanently delete ${v0} media item${v1}?`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}?`)(count,count === 1 ? '' : 's')))));
     return true;
   }
@@ -1223,7 +1223,7 @@
   }
   async function hardDeleteItems(items = [], options = {}){
     if (!items.length) return { count: 0, bytes: 0 };
-    if (!(await confirmPhotoMutation('hard_delete', items.length))) return { count: 0, bytes: 0 };
+    if (!(await confirmPhotoMutation('hard_delete', items.length, options.empty))) return { count: 0, bytes: 0 };
     const result = await mutatePhotoItems(items, 'hard_delete', options);
     photoMutationToast('hard_delete', result.count);
     return result;
@@ -1367,7 +1367,7 @@
   }
   async function emptyTrash(){
     await ensureLoaded();
-    return hardDeleteItems(allTrashItems());
+    return hardDeleteItems(allTrashItems(), { empty: true });
   }
   async function openTrash(){
     injectStyles();

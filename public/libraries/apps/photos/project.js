@@ -1418,8 +1418,9 @@
       .r-photo-pin-chip i{font-size:9px}
       @keyframes rPinnedIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
       @media(prefers-reduced-motion:reduce){.r-photo-pin-chip{animation:none}.r-pinned-face img{transition:none}}
+      #rPhotoGallery.r-photo-wrap{background:var(--fm-surface-2,#f8fafc)}
       @media(max-width:760px){
-        #rPhotoGallery.r-photo-wrap{padding:0;background:#fff}
+        #rPhotoGallery.r-photo-wrap{padding:0;background:var(--fm-surface,#fff)}
         .fm-project-content:has(~ * > [data-tray-camera]) .fmc-host>.fmc-bar{display:none}
         .fm-project-content:has(~ * > [data-tray-camera]) .fmc-host>#rPhotoGallery .fmvk-photos .fmvk-scroll{padding-bottom:12px}
         .r-pinned-strip{flex-wrap:nowrap;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}

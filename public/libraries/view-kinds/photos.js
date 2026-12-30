@@ -24,15 +24,16 @@
 .fmc-host.vkp-hides-camera>.fmc-bar{transform:translateY(calc(100% + 20px));opacity:0;pointer-events:none}
 .fmc-host:not(.fmc-host-desktop) .fmvk-photos .fmvk-scroll,.fmvk-photos.fmc-host:not(.fmc-host-desktop) .fmvk-scroll{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .vkp-days{position:relative}
-.vkp-day{position:absolute}
-.vkp-day>.fmvk-day{display:flex;align-items:center;gap:8px;height:${HEAD}px;margin:0 -4px;padding:0 4px;white-space:nowrap;overflow:hidden}
+.vkp-day{position:absolute;contain:size layout style}
+.vkp-day>.fmvk-day{position:relative;display:flex;align-items:center;gap:8px;height:${HEAD}px;margin:0 -4px;padding:0 4px;white-space:nowrap;overflow:hidden}
+.vkp-day.is-top>.fmvk-day{position:sticky}
 .vkp-day>.fmvk-day b{font-weight:800;flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .vkp-day .vkp-n{flex:none;color:var(--vk-muted);font-weight:600}
 .vkp-day .vkp-where{display:flex;gap:2px;min-width:0;margin-left:4px;overflow:hidden}
 .vkp-where button,.vkp-where span{min-width:0;max-width:240px;padding:3px 7px;border:0;border-radius:6px;background:none;color:var(--vk-muted);font:inherit;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vkp-where button{cursor:pointer}.vkp-where button:hover{background:var(--vk-hover);color:var(--vk-text)}
 .vkp-tiles{position:relative}
-.vkp-photo{position:absolute;border-radius:8px;transform-origin:0 0}
+.vkp-photo{position:absolute;border-radius:8px;transform-origin:0 0;contain:size layout style}
 .vkp-photo.leaving{opacity:0;scale:.8;transition:opacity .18s ease-in,scale .18s ease-in;transform-origin:center;pointer-events:none}
 .vkp-open{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:inherit;overflow:hidden;background:var(--fm-surface-3,#e4e7ec);color:var(--vk-muted);font:inherit;cursor:pointer;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;transition:transform .18s ${EASE},border-radius .18s}
 .vkp-open:focus-visible{outline:3px solid var(--primary,#d93025);outline-offset:2px}
@@ -43,9 +44,9 @@
 .vkp-photo.is-off[data-kind=video] .vkp-open::before{content:'\\f03d'}
 .vkp-video{position:absolute;right:7px;bottom:7px;display:flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:999px;background:rgba(16,24,40,.62);color:#fff;font-size:11px;font-weight:600;pointer-events:none;transition:opacity .15s}
 .vkp-video i{font-size:8px}
-.vkp-tick{position:absolute;left:0;top:0;width:38px;height:38px;display:grid;place-items:center;opacity:0;cursor:pointer;transition:opacity .15s}
+.vkp-tick{position:absolute;left:0;top:0;width:38px;height:38px;display:none;place-items:center;opacity:0;cursor:pointer;transition:opacity .15s,display .15s allow-discrete}
 .vkp-tick::before{content:'\\f00c';display:grid;place-items:center;width:22px;height:22px;box-sizing:border-box;border:2px solid #fff;border-radius:50%;background:rgba(16,24,40,.28);box-shadow:0 0 0 .5px rgba(16,24,40,.25);color:transparent;font:900 10px/1 'Font Awesome 6 Free';transition:background .15s,color .15s,transform .18s ${EASE}}
-.is-picking .vkp-tick,.vkp-photo.is-picked .vkp-tick{opacity:1}
+.is-picking .vkp-tick,.vkp-photo.is-picked .vkp-tick{display:grid;opacity:1}
 .vkp-photo.is-picked .vkp-tick::before{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff);transform:scale(1.04)}
 .vkp-photo.is-picked .vkp-open{transform:scale(.9);border-radius:10px}
 .vkp-over{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;animation:vkpIn .16s ease-out}
@@ -64,7 +65,9 @@
 .vkp-wait{position:absolute;left:7px;bottom:7px}
 .vkp-photo.is-sending .vkp-open::after{content:'';position:absolute;right:9px;top:9px;width:15px;height:15px;box-sizing:border-box;border:2px solid rgba(255,255,255,.95);border-right-color:transparent;border-radius:50%;filter:drop-shadow(0 0 2px rgba(0,0,0,.6));animation:vkpTurn .8s linear infinite}
 .vkp-photo.is-sending img{filter:brightness(.82)}
-@media (hover:hover){.vkp-photo:hover .vkp-tick{opacity:1}}
+@media (hover:hover){.vkp-photo:hover .vkp-tick{display:grid;opacity:1}}
+@starting-style{.is-picking .vkp-tick,.vkp-photo.is-picked .vkp-tick{opacity:0}}
+@media (hover:hover){@starting-style{.vkp-photo:hover .vkp-tick{opacity:0}}}
 .vkp-photo.is-line{border-radius:10px;transition:background .12s}
 .vkp-photo.is-line:hover{background:var(--vk-hover)}
 .is-line .vkp-open{display:grid;grid-template-columns:64px minmax(0,1.4fr) minmax(0,1fr) auto;align-items:center;gap:14px;padding:6px 14px 6px 6px;background:none!important;color:var(--vk-text);font-size:14px;text-align:left;transform:none!important}
@@ -306,6 +309,12 @@
         if (box.head) { const html = headHtml(group); if (box.html !== html) box.head.innerHTML = box.html = html; }
       }
       if (days.tall !== total) days.style.height = `${days.tall = total}px`;
+      stick();
+    }
+    /** Only a day at the top edge, or about to reach it, has a heading that stays there: each one that does is a layer of its own. */
+    function stick(){
+      const at = scroll.scrollTop - topped;
+      for (const group of groups) { const box = boxes.get(group.key), is = group.top < at + 240 && group.top + group.height > at - 40; if (box && box.top !== is) { box.top = is; box.node.classList.toggle('is-top', is); } }
     }
     /** G.keep: what a host drew on a tile (a document's cover) is not drawn again when it scrolls past or a search brings it back. */
     function fill(force){
@@ -365,6 +374,7 @@
     function furniture(){
       wait.hidden = pager.done || !!pager.error || !!host.fill;
       const none = !order.length && !pager.loading && loaded, old = root.querySelector('.fmvk-empty');
+      G.bare?.(none && !pager.error && !filteredBy() && canAdd());
       if (!none) old?.remove();
       else {
         const state = pager.error ? ['fa-triangle-exclamation', L('load_failed', 'This could not be loaded.'), L('photos_again', 'Try again'), 'again']
@@ -460,7 +470,7 @@
       openProject: host.open?.project ? (project) => host.open.project(project.id, 'photos') : undefined, ...(G.viewer?.() || {}) });
     function openPhoto(id){
       const item = place.get(id)?.item; if (!item || item.sending && !host.gallery) return;
-      if (G.open) return G.open(item, order, tiles.get(id)?.node);
+      if (G.open) { const opened = G.open(item, order, tiles.get(id)?.node); if (opened !== false) return opened; }
       if (host.open?.photo) return host.open.photo(id, rows(), async () => pager.done ? [] : further());
       return window.FirstMatePhotoViewer.open(viewing(id));
     }
@@ -684,7 +694,7 @@
       if (frame) return;
       frame = requestAnimationFrame((now) => {
         frame = 0; const at = scroll.scrollTop; fast = Math.abs(at - lastTop) / Math.max(1, tall) * 16 / Math.max(8, now - (scroll.at || now - 16)) * 4; scroll.at = now; lastTop = at;
-        fill(); if (at < 8) news(0);
+        stick(); fill(); if (at < 8) news(0);
         clearTimeout(settled); settled = setTimeout(() => { if (dead) return; fast = 0; for (const tile of tiles.values()) if (tile.owed) { tile.owed = false; if (tile.cell) picture(tile, tile.item, tile.cell); } fill(true); }, 90);
       });
     }, { passive: true });

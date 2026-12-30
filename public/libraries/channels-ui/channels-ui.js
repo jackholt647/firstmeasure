@@ -2800,7 +2800,7 @@
         const panel=el('div','fm-ch-files-gallery');list.append(panel);
         const gallery=root.FirstMatePhotoGallery.mount(panel,{
           orgId,photos,scope:{channel_id:state.activeChannelId},project:{id:'',title:state.activeChannel.display_name || state.activeChannel.name},
-          types:true,receipts:true,select:false,layouts:['mosaic','list'],
+          types:true,receipts:true,select:false,layouts:['mosaic','list'],viewer:()=>({route:false}),quiet:true,counted:n=>n===1?(globalThis.PlatformLanguage?.text("feed_views","files_one","1 file") ?? "1 file"):(globalThis.PlatformLanguage?.text("feed_views","files_many","{count} files",{count:n.toLocaleString()}) ?? `${n.toLocaleString()} files`),
           empty:{icon:'fa-folder-open',title:globalThis.PlatformLanguage?.text("feed_views","photos_no_files","No files yet") ?? "No files yet"},
           open:(photo)=>{
             const metadata=photo.metadata || {};

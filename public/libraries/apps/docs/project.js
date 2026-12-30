@@ -1086,8 +1086,8 @@
 
   function injectStyles(){
     util.injectCSS?.('project_docs_tab', `
-      .fm-docs-wrap{position:relative;height:100%;min-height:0;background:#f8fafc;border-radius:0;padding:18px;box-sizing:border-box;display:flex;flex-direction:column;color:#111827;overflow:hidden}
-      .fm-docs-wrap.shared-media{padding:18px;background:#f8fafc}
+      .fm-docs-wrap{position:relative;height:100%;min-height:0;background:var(--fm-surface-2,#f8fafc);border-radius:0;padding:18px;box-sizing:border-box;display:flex;flex-direction:column;color:var(--fm-text,#111827);overflow:hidden}
+      .fm-docs-wrap.shared-media{padding:18px;background:var(--fm-surface-2,#f8fafc)}
       .fm-docs-gallery{flex:1 1 auto;min-height:0}
       .fm-docs-gallery .vkp-photo{container-type:inline-size;isolation:isolate}
       .fm-docs-gallery .is-card .vkp-open{border-radius:12px}
@@ -1103,7 +1103,7 @@
       .fm-doc-symbol{position:relative;display:inline-block;line-height:1}
       .fm-doc-symbol-badge{position:absolute;right:-.3em;top:-.2em;font-size:.36em;background:#f8fafc;border-radius:50%;padding:.2em;box-shadow:0 0 0 .08em #f8fafc}
       .fm-doc-card-body{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0}
-      .fm-doc-card-title{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:#101828;font-size:clamp(11px,6.4cqw,14px);font-weight:800;line-height:1.28}
+      .fm-doc-card-title{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--fm-text,#101828);font-size:clamp(11px,6.4cqw,14px);font-weight:800;line-height:1.28}
       .fm-doc-card-primary{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#101828;font-size:clamp(14px,10cqw,23px);font-weight:900;letter-spacing:-.015em;line-height:1.15}
       .fm-doc-card-facts{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#667085;font-size:clamp(9.5px,5.2cqw,11.5px);font-weight:700;line-height:1.35}
       .fm-doc-badges{position:absolute;left:7px;right:7px;top:7px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:5px;pointer-events:none}
@@ -1130,11 +1130,11 @@
         .fm-doc-card-title{font-size:10.5px;line-height:1.22}
         .fm-doc-card-mark{top:auto;bottom:34%;right:50%;transform:translateX(50%);font-size:34px}
       }
-      .fm-docs-gallery .fm-doc-card{padding:0;background:#fff;justify-content:flex-start}
+      .fm-docs-gallery .fm-doc-card{padding:0;background:var(--fm-surface,#fff);justify-content:flex-start}
       .fm-doc-preview{position:relative;display:block;flex:1;min-height:0;overflow:hidden;background:#edf0f4;pointer-events:none}
       .fm-doc-preview>img,.fm-doc-preview>canvas{position:absolute;top:0;left:0;width:100%;height:auto;min-height:100%;object-fit:cover;object-position:top center;background:#fff}
       .fm-docs-gallery .fm-doc-card-mark{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);font-size:clamp(28px,30cqw,70px);opacity:1}
-      .fm-docs-gallery .fm-doc-card-body{flex:none;height:54px;box-sizing:border-box;padding:8px 9px;background:#fff;border-top:1px solid #e4e7ec;display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:18px 14px;gap:3px 8px;align-content:center}
+      .fm-docs-gallery .fm-doc-card-body{flex:none;height:54px;box-sizing:border-box;padding:8px 9px;background:var(--fm-surface,#fff);border-top:1px solid var(--fm-border,#e4e7ec);display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:18px 14px;gap:3px 8px;align-content:center}
       .fm-doc-badges .fm-doc-type-badge{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .fm-doc-badges .fm-doc-status-badge{background:#667085;border-color:#667085;color:#fff}
       /* An agentic flow still at work on the document (GP-372): the organization's colour and a turning ring. */
