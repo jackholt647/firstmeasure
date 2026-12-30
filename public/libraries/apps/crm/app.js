@@ -121,7 +121,8 @@
 
     const state = {
       meta: null, views: [], viewId: '', saved: null, draft: null, panel: 'view',
-      result: null, offset: 0, loading: false, error: '', search: '',
+      result: null, resultKey: '', resultShape: '', pending: null, plainQueries: false, loading: false, error: '', search: '',
+      picked: new Map(), folds: {}, foldsAt: null, moreBusy: new Set(), moreFailed: new Set(),
       selected: new Set(), openRow: '', drawer: null, worklist: null, pop: null, sequence: 0, counts: {}, report: null, reportInput: null
     };
     const viewById = (id) => state.views.find((v) => v.id === id) || state.views.find((v) => v.id.toLowerCase() === text(id).toLowerCase()) || null;
@@ -173,7 +174,7 @@
     const listActions = () => listActionSurfaces === undefined ? (listActionSurfaces = window.FirstMateCrmActions?.mount({
       orgId, draft: () => state.draft, result: () => state.result, search: () => state.search, meta: () => state.meta, fields: () => fields(), selected: state.selected,
       definition: () => normalizedDefinition(state.draft.definition), groupKey: () => normalizedDefinition(state.draft.definition).group_by || defaultGroup(state.draft.collection),
-      text: L, query: (body) => api().query(orgId, body), refresh: () => query(), redraw: () => renderView(), openWorklist: (rows) => openWorklist(rows)
+      text: L, everyRow: (group) => everyRow(group), groupCount: (value) => groupCount(state.result, value), pipelines: () => pipelineIds(), pickedRows: () => pickedRows(), refresh: () => query(), redraw: () => renderView(), openWorklist: (rows) => openWorklist(rows)
     }) || null) : listActionSurfaces;
 
     function normalizedDefinition(def = {}){
@@ -299,7 +300,7 @@
 
     function openView(id, options = {}){
       const view = viewById(id); if (!view) return;
-      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.offset = 0; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
+      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:id, crmPanel:null }, { source:'crm-view', ownedKeys:['crmView', 'crmPanel'] });
       renderShell(); assistantFollowsView();
       return query();
@@ -332,6 +333,71 @@
       renderShell(); renderPanel(); assistantFollowsView();
     }
 
+    // ---- What is asked for (docs/architecture/crm.md, "What a query sends"; GP-772) -----------------------------
+    // A layout asks for the first rows of each group, with every group's true count and sum, and only the fields it
+    // draws; the rest is fetched as the person scrolls to it (loadMore) or acts on it (everyRow).
+    const GROUP_ROWS = 30, MORE_ROWS = 60, LIST_ROWS = 100, OVERVIEW_ROWS = 200, EVERY_ROWS = 1000;
+    /** What cards, tiles, the default columns, the drawer and the actions read of a row, besides what the view names. */
+    const ROW_KEYS = {
+      opportunities: ['project_id', 'contact_id', 'contact_name', 'contact_phone', 'contact_email', 'title', 'address', 'state', 'new_lead', 'scope_template_id', 'scope_name', 'stage_id', 'stage_title', 'plan_id', 'stage_entered_at', 'days_in_stage', 'age_days', 'source_id', 'value_cents', 'next_appointment_at', 'next_follow_up_at', 'created_at', 'updated_at', 'won_at', 'lost_at', 'lost_reason', 'rescission_until', 'feedback_rating', 'cover_media_id', 'lat', 'lng'],
+      projects: ['project_id', 'contact_id', 'contact_name', 'contact_phone', 'contact_email', 'title', 'address', 'phase', 'lead_state', 'scope_template_id', 'scope_name', 'stage_id', 'stage_title', 'plan_id', 'stage_entered_at', 'days_in_stage', 'age_days', 'value_cents', 'next_appointment_at', 'next_follow_up_at', 'created_at', 'updated_at', 'won_at', 'cover_media_id', 'lat', 'lng'],
+      contacts: ['contact_id', 'name', 'kind', 'email', 'phone', 'address', 'company', 'tags', 'state', 'project_count', 'next_appointment_at', 'last_activity_at', 'value_won_cents', 'profile_media_id', 'created_at', 'updated_at', 'revision']
+    };
+    /** The row fields a view needs: the ones above and every field its own settings name. Null: whole rows. */
+    function rowFields(definition, collection){
+      const base = ROW_KEYS[collection]; if (!base) return null;
+      const keys = new Set(base);
+      const walk = (node) => {
+        if (typeof node === 'string') { if (/^[a-z][\w-]*(\.[\w-]+)*$/i.test(node) && node.length <= 200) keys.add(node); }
+        else if (Array.isArray(node)) node.forEach(walk);
+        else if (node && typeof node === 'object') Object.values(node).forEach(walk);
+      };
+      // Its own columns, or (none picked) the ones the collection shows by itself, which the server knows.
+      if (!definition.columns.length) { keys.add('@columns'); for (const f of arr(state.resultCollection === collection ? state.result?.fields : null)) if (f.column) keys.add(f.key); }
+      walk([definition.group_by, definition.columns, arr(definition.sort).map((s) => s.key), definition.tiles, definition.overview, definition.pipeline]);
+      for (const key of [...keys]) { const sub = arr(state.resultCollection === collection ? state.result?.fields : null).find((f) => f.key === key)?.sub; if (sub) keys.add(sub); }
+      return keys.size > 80 ? null : [...keys].sort();
+    }
+    /** Layouts that draw rows by group and load more of one as it is scrolled. The pipeline and the overview draw no such
+     *  groups: they share the board's request, so switching between the three reads nothing again. */
+    const byGroup = (layout) => ['list', 'board', 'tiles', 'pipeline', 'overview'].includes(layout);
+    /** The request behind the view as it is drawn now. */
+    function viewRequest(draft = state.draft, inDefinition = draft.definition){
+      const definition = normalizedDefinition(inDefinition), collection = draft.collection, layout = definition.layout;
+      const body = { collection, definition: queryDefinition(definition, collection), search: state.search };
+      // A server that does not know these yet (a release being rolled out) is asked for whole rows, as before.
+      if (state.plainQueries) return { ...body, limit: EVERY_ROWS };
+      const keys = rowFields(definition, collection); if (keys) body.row_fields = keys;
+      if (byGroup(layout) && body.definition.group_by) {
+        body.per_group = GROUP_ROWS;
+        if (collection === 'opportunities' && layout !== 'tiles' && body.definition.group_by === 'stage_id') body.ends = true;
+      } else body.limit = byGroup(layout) ? LIST_ROWS : EVERY_ROWS;
+      return body;
+    }
+    /** Which rows a request is about, whatever it asks to see of them. */
+    const requestKey = (body) => { const { layout, layouts, tiles, columns, assistant_open, ...about } = body.definition; void layout; void layouts; void tiles; void columns; void assistant_open; return JSON.stringify([body.collection, body.search, about]); };
+    /** What a request asks to see: a layout with the same shape needs nothing new. */
+    const requestShape = (body) => JSON.stringify([body.row_fields || null, body.per_group || 0, !!body.ends, body.limit || 0]);
+
+    /** The group a row is drawn in: an end of the pipeline (Lost, Cancelled), else its value. */
+    const groupOfRow = (r, key) => { if (r._end) return r._end; const v = r[key]; return Array.isArray(v) ? text(v[0]) : typeof v === 'boolean' ? String(v) : text(v); };
+    const groupKeyNow = () => normalizedDefinition(state.draft?.definition).group_by || defaultGroup(state.draft?.collection);
+    const rowsOfGroup = (result, value, key = groupKeyNow()) => arr(result?.rows).filter((r) => groupOfRow(r, key) === value);
+    const groupCount = (result, value) => Number(arr(result?.groups).find((g) => text(g.value) === value)?.count) || 0;
+    /** The result as a layout without ends reads it: the view's own rows and stages. */
+    function withoutEnds(result){
+      if (!result || !arr(result.groups).some((g) => g.end)) return result;
+      if (withoutEnds.of !== result || withoutEnds.size !== result.rows.length) { withoutEnds.of = result; withoutEnds.size = result.rows.length; withoutEnds.is = { ...result, rows: result.rows.filter((r) => !r._end), groups: result.groups.filter((g) => !g.end) }; }
+      return withoutEnds.is;
+    }
+    /** The pipelines the view's rows are in ('' for rows in none). */
+    function pipelineIds(){
+      const result = state.result, ids = new Set();
+      if (groupKeyNow() === 'stage_id' && arr(result?.groups).length) { for (const g of result.groups) if (g.count && !g.end) ids.add(text(g.value).split(':')[0]); }
+      for (const r of arr(result?.rows)) if (!r._end) ids.add(text(r.scope_template_id));
+      return [...ids];
+    }
+
     async function query(options = {}){
       const draft = state.draft; if (!draft) return;
       const ticket = ++state.sequence;
@@ -339,16 +405,29 @@
       let settled; state.pending = new Promise((resolve) => { settled = resolve; });
       state.loading = true; state.quietLoading = !!options.quiet; if (!options.quiet) renderLoading();
       const definition = normalizedDefinition(draft.definition);
-      const layout = definition.layout;
+      const body = viewRequest(), key = requestKey(body), shape = requestShape(body);
+      const held = state.result && state.resultCollection === draft.collection ? state.result : null;
+      if (held?.fields_key && !state.plainQueries) body.fields_key = held.fields_key;
+      // Asked again, a view keeps the depth it was scrolled to; a folded group sends nothing until it is opened.
+      const again = held && state.resultKey === key;
+      if (body.per_group) {
+        const groupKey = body.definition.group_by, loaded = new Map(), limits = {};
+        if (again && state.resultByGroup) for (const r of held.rows) { const v = groupOfRow(r, groupKey); loaded.set(v, (loaded.get(v) || 0) + 1); }
+        for (const [value, n] of loaded) if (n > GROUP_ROWS && value.length <= 400) limits[value] = Math.min(EVERY_ROWS, n);
+        if (definition.layout === 'list') for (const value of foldedGroups(groupKey, arr(held?.groups))) limits[value] = 0;
+        if (Object.keys(limits).length) body.group_limits = limits;
+      } else if (again && shape === state.resultShape && byGroup(definition.layout) && !state.plainQueries) body.limit = Math.min(EVERY_ROWS, Math.max(LIST_ROWS, held.rows.length));
       try {
-        const result = await api().query(orgId, {
-          collection: draft.collection, definition: queryDefinition(definition, draft.collection),
-          search: state.search, offset: options.append ? state.offset : 0, limit: layout === 'list' || layout === 'tiles' ? 100 : layout === 'map' ? 1000 : 500
-        });
+        let result;
+        try { result = await api().query(orgId, body); if (state.plainQueries === 'trying') state.plainQueries = true; }
+        catch (error) {
+          if (error?.status !== 400 || state.plainQueries || ticket !== state.sequence) { if (state.plainQueries === 'trying') state.plainQueries = false; throw error; }
+          state.plainQueries = 'trying'; settled(); return query(options);
+        }
         if (ticket !== state.sequence) return;
-        if (options.append && state.result) { result.rows = [...state.result.rows, ...result.rows]; }
+        if (!result.fields && held) { result.fields = held.fields; result.labels = held.labels; }
         const fieldsChanged = state.result?.fields?.length !== result.fields?.length || state.resultCollection !== draft.collection;
-        state.result = result; state.resultCollection = draft.collection; state.error = '';
+        state.result = result; state.resultCollection = draft.collection; state.resultKey = key; state.resultShape = shape; state.resultByGroup = !!body.per_group && !state.plainQueries; state.error = ''; state.moreFailed.clear();
         // Filter chips name fields by label, which arrive with the first result of a collection.
         if (fieldsChanged) renderFilters();
         if (draft.id && !state.search && same(normalizedDefinition(state.saved?.definition), definition)) { state.counts[draft.id] = result.total; showCount(draft.id); }
@@ -356,16 +435,105 @@
         if (ticket !== state.sequence) return;
         state.error = error?.message || L('query_failed', 'This view could not be loaded.');
       } finally {
-        if (ticket === state.sequence) { state.loading = false; renderView(); }
+        if (ticket === state.sequence && !(state.plainQueries === 'trying' && !state.result && !state.error)) { state.loading = false; renderView(); }
         settled();
       }
     }
+    /** Whether the rows shown came from a request with another shape than this layout's (drawn at once, then read again). */
+    const needsRows = () => { if (!state.draft || !state.result || isAssistant()) return false; const body = viewRequest(); return requestKey(body) !== state.resultKey || requestShape(body) !== state.resultShape; };
+
+    // ---- More rows as they are reached ----------------------------------------------------------------------------
+    const ALL_ROWS = '*';
+    /** How many rows of a group (or of a list with no groups) are not here yet. */
+    function rowsLeft(result, value){
+      if (state.plainQueries || result.done?.has(value)) return 0;
+      const n = value === ALL_ROWS ? result.total - result.rows.length : groupCount(result, value) - rowsOfGroup(result, value).length;
+      return Math.max(0, n);
+    }
+    /** The end of what is loaded: seen (or nearly), it loads the next rows; a button when that failed. */
+    function moreHtml(value, left){
+      if (!left) return '';
+      const label = L('load_more', 'Show more ({n} left)', { n: left.toLocaleString() });
+      return `<div class="crm-more-rows" data-more="${esc(value)}"><i class="crm-more-probe" aria-hidden="true"></i>${state.moreFailed.has(value) ? `<button type="button" class="crm-btn small" data-load-more="${esc(value)}">${esc(label)}</button>` : `<span class="crm-more-wait" role="status"><i class="crm-more-spin" aria-hidden="true"></i>${esc(L('loading_more', 'Loading {n} more', { n: left.toLocaleString() }))}</span>`}</div>`;
+    }
+    let moreObserver = null, moreTop = -1;
+    function watchMore(){
+      const content = host.querySelector('.crm-content'); if (!content || typeof IntersectionObserver !== 'function') return;
+      // The end of a group that is hidden under the list's headers is not reached: loading it would push down what is read.
+      const table = content.querySelector(':scope > .crm-grouped'), heads = !table ? 0 : table.classList.contains('is-stacked') ? table.querySelectorAll('.crm-group-head').length : 1;
+      const top = table ? Math.round((table.querySelector('thead')?.offsetHeight || 0) + heads * (table.querySelector('.crm-group-head td')?.offsetHeight || 0)) : 0;
+      if (moreObserver && moreTop !== top) { moreObserver.disconnect(); moreObserver = null; }
+      moreTop = top;
+      moreObserver ||= new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) { const more = e.target.closest('[data-more]'); if (more && host.contains(more) && !state.moreFailed.has(more.dataset.more)) void loadMore(more.dataset.more); } }, { root: content, rootMargin: `${-top}px 0px 0px 0px` });
+      moreObserver.disconnect();
+      content.querySelectorAll('.crm-more-probe').forEach((el) => moreObserver.observe(el));
+    }
+    /** Draws rows into the list without moving what the person is looking at: rows that arrive above it do not push it down. */
+    function keepPlace(content, draw){
+      const top = content.getBoundingClientRect().top + Math.max(0, moreTop);
+      const held = content.scrollTop ? [...content.querySelectorAll('tr[data-row]')].find((el) => el.getBoundingClientRect().top >= top) : null, was = held?.getBoundingClientRect().top;
+      draw();
+      if (held?.isConnected) { const by = held.getBoundingClientRect().top - was; if (Math.abs(by) >= 1) content.scrollTop += by; }
+    }
+    async function loadMore(value){
+      const result = state.result; if (!result || state.loading || state.moreBusy.has(value) || !rowsLeft(result, value)) return;
+      const key = groupKeyNow(), body = viewRequest();
+      delete body.per_group;
+      const have = value === ALL_ROWS ? result.rows.length : rowsOfGroup(result, value, key).length;
+      Object.assign(body, { offset: have, limit: value === ALL_ROWS ? LIST_ROWS : MORE_ROWS, ...(value === ALL_ROWS ? {} : { group: value }), ...(result.fields_key ? { fields_key: result.fields_key } : {}) });
+      state.moreBusy.add(value); state.moreFailed.delete(value);
+      let fresh = [];
+      try {
+        const page = await api().query(orgId, body);
+        // A newer answer took this one's place: it has its own ends to reach.
+        if (state.result !== result) return;
+        const known = new Set(result.rows.map((r) => r.id));
+        fresh = arr(page.rows).filter((r) => !known.has(r.id));
+        result.rows.push(...fresh);
+        for (const g of arr(page.groups)) { const own = result.groups.find((x) => text(x.value) === text(g.value)); if (own) { own.count = g.count; own.value_cents = g.value_cents; } }
+        // Nothing new where more was expected: the view changed meanwhile, and the next refresh sorts it out.
+        if (!fresh.length) (result.done ||= new Set()).add(value);
+      } catch { if (state.result !== result) return; state.moreFailed.add(value); }
+      finally { state.moreBusy.delete(value); if (state.result === result) drawMore(value, fresh); }
+    }
+    /** Puts rows that arrived where their group ends, leaving everything drawn as it is. */
+    function drawMore(value, fresh){
+      const content = host.querySelector('.crm-content'), more = content?.querySelector(`[data-more="${CSS.escape(value)}"]`);
+      if (state.panel !== 'view' || !more) return;
+      const def = normalizedDefinition(state.draft.definition), at = def.layout === 'list' ? more.closest('tr') : more;
+      if (!at || !['list', 'board'].includes(def.layout)) { renderView(); return; }
+      const left = rowsLeft(state.result, value);
+      const board = def.layout === 'board', cols = board ? [] : listColumns(def);
+      const draw = () => {
+        at.insertAdjacentHTML('beforebegin', fresh.map((r) => board ? cardHtml(r, state.draft.collection) : rowHtml(r, cols)).join(''));
+        if (left) at.outerHTML = board ? moreHtml(value, left) : moreRowHtml(value, left, cols.length + 1); else at.remove();
+      };
+      if (board) draw(); else keepPlace(content, draw);
+      if (board) bindBoard(content); else syncChecks();
+      watchMore();
+    }
+    /** Every row of the view, or of one of its groups, not only those loaded: what an action or Select all is about. */
+    async function everyRow(group){
+      if (group != null) group = text(group);
+      const result = state.result; if (!result) return [];
+      const key = groupKeyNow(), loaded = group == null ? result.rows.filter((r) => !r._end) : rowsOfGroup(result, group, key);
+      if (loaded.length >= (group == null ? result.total : groupCount(result, group))) return loaded;
+      const body = viewRequest(); delete body.per_group; if (group == null) delete body.ends;
+      const rows = new Map();
+      for (let offset = 0; ; offset += EVERY_ROWS) {
+        const page = await api().query(orgId, { ...body, offset, limit: EVERY_ROWS, ...(group == null || state.plainQueries ? {} : { group }), ...(result.fields_key && !state.plainQueries ? { fields_key: result.fields_key } : {}) });
+        for (const r of arr(page.rows)) rows.set(r.id, r);
+        if (arr(page.rows).length < EVERY_ROWS) break;
+      }
+      return group != null && state.plainQueries ? [...rows.values()].filter((r) => groupOfRow(r, key) === group) : [...rows.values()];
+    }
+
     const defaultGroup = (collection) => collection === 'opportunities' || collection === 'projects' ? 'stage_id' : collection === 'contacts' ? 'state' : collection === 'follow_ups' ? 'list_key' : rowless(collection) ? '' : 'type';
 
     function changeDraft(mutate, options = {}){
       if (!state.draft) return;
       const next = clone(state.draft); mutate(next.definition, next);
-      state.draft = next; state.offset = 0; state.selected.clear();
+      state.draft = next; state.selected.clear();
       renderHeader(); renderFilters(); renderSavebar();
       if (options.query !== false) query(); else renderView();
     }
@@ -701,23 +869,26 @@
       if (state.error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('query_failed_title', 'This view could not be loaded'))}</h3><p>${esc(state.error)}</p><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; return; }
       const result = state.result; if (!result) { content.innerHTML = '<div class="crm-loading"></div>'; return; }
       const def = normalizedDefinition(state.draft.definition);
-      if (!result.rows.length) {
+      if (!result.rows.length && !arr(result.groups).some((g) => g.count)) {
         const filtered = arr(def.filter.rules).length || state.search;
         content.innerHTML = `<div class="crm-empty"><h3>${esc(filtered ? L('nothing_matches', 'Nothing matches') : L('nothing_here', 'Nothing here yet'))}</h3><p>${esc(filtered ? L('nothing_matches_hint', 'Try removing a filter or clearing the search.') : L('nothing_here_hint', 'New records show up here as they arrive.'))}</p></div>`;
         renderBulkbar(); return;
       }
-      // A board already shown is patched (GP-528): cards keep their nodes, columns their scroll, a moved card flies.
+      // What is already shown is patched (GP-528, GP-772): cards and rows keep their nodes, lists and columns their scroll, a moved card flies.
       const patch = window.PlatformUI?.patchChildren;
       if (def.layout === 'board' && patch && content.querySelector(':scope > .crm-board')) patch(content, boardHtml(result, def), { key: (node) => node.dataset?.row ?? node.dataset?.col ?? null });
       else if (def.layout === 'board') content.innerHTML = boardHtml(result, def);
       else if (def.layout === 'calendar') content.innerHTML = agendaHtml(result);
       else if (def.layout === 'tiles' && window.FirstMateCrmLayouts) {
-        const html = window.FirstMateCrmLayouts.tilesHtml({ result, def, collection: state.draft.collection, orgId, selected: state.selected, openRow: state.openRow, when, fullDate, emptyLabel: emptyGroupLabel, L });
+        const html = window.FirstMateCrmLayouts.tilesHtml({ result, def, collection: state.draft.collection, orgId, selected: state.selected, openRow: state.openRow, count: (value) => groupCount(result, value), more: (value) => moreHtml(value, rowsLeft(result, value)), when, fullDate, emptyLabel: emptyGroupLabel, L });
         // Patched, not redrawn, when it is already there (incremental-refresh.md): tiles keep their nodes and the scroll.
         if (patch && content.querySelector(':scope > .crm-tiles')) patch(content, html, { key: (node) => node.dataset?.row ?? (node.classList?.contains('crm-tiles') ? 'tiles' : null) });
         else content.innerHTML = html;
       }
+      else if (patch && content.querySelector(':scope > .crm-table')) keepPlace(content, () => patch(content, listHtml(result, def), { key: (node) => node.dataset?.row ?? (node.dataset?.groupHead !== undefined ? `head:${node.dataset.groupHead}` : node.dataset?.rowsOf !== undefined ? `rows:${node.dataset.rowsOf}` : null) }));
       else content.innerHTML = listHtml(result, def);
+      if (def.layout === 'list') { watchStack(content); syncChecks(); }
+      watchMore();
       if (state.loading && !state.quietLoading) renderLoading();
       renderBulkbar();
       if (def.layout === 'board') { bindBoard(content); listActions()?.board(content); }
@@ -761,24 +932,129 @@
         default: return esc(Array.isArray(value) ? value.join(', ') : value);
       }
     }
+    const listColumns = (def) => visibleColumns(def).map(fieldByKey).filter(Boolean);
+    const isNumber = (f) => ['number', 'money'].includes(f.type);
+    function rowHtml(r, cols){
+      const on = state.selected.has(r.id);
+      return `<tr data-row="${esc(r.id)}" aria-selected="${on}" class="${state.openRow === r.id ? 'crm-row-open' : ''}"><td class="crm-check"><input type="checkbox" data-select="${esc(r.id)}" aria-label="${esc(L('select', 'Select'))}" ${on ? 'checked' : ''}></td>${cols.map((f, i) => `<td data-label="${esc(term(f.term, f.label))}" class="${i === 0 ? 'crm-primary-cell' : ''} ${isNumber(f) ? 'crm-num' : ''}">${cellHtml(f, r)}${i === 0 && f.sub && text(r[f.sub]) && text(r[f.sub]) !== text(r[f.key]) ? `<div class="crm-cell-sub">${esc(r[f.sub])}</div>` : ''}</td>`).join('')}</tr>`;
+    }
+    const moreRowHtml = (value, left, span) => left ? `<tr class="crm-more-line"><td colspan="${span}">${moreHtml(value, left)}</td></tr>` : '';
+    const safeColor = (color) => /^#[0-9a-f]{3,8}$/i.test(text(color)) ? text(color) : '#667085';
+    /** What a group is called; an end that holds only the last days says so. */
+    const groupLabel = (g, key) => g.end ? (g.end === 'lost' ? term('crm.lost', 'Lost') : L('cancelled_end', 'Cancelled')) : g.value ? g.label : emptyGroupLabel(key);
+    const windowLabel = (g) => g.window_days ? L('last_days', 'Last {n} days', { n: g.window_days }) : '';
+    /**
+     * The list (GP-772): one table whose groups fold. A group's header stays in reach while its rows scroll, stacked with
+     * the others at the top and the bottom when they fit (crm.css, "Groups that fold"), and says how many rows and how
+     * much money the whole group has, loaded or not.
+     */
     function listHtml(result, def){
-      const cols = visibleColumns(def).map(fieldByKey).filter(Boolean);
-      const sort = def.sort[0];
-      const head = `<tr><th class="crm-check"><input type="checkbox" data-select-all aria-label="${esc(L('select_all', 'Select all'))}" ${result.rows.length && result.rows.every((r) => state.selected.has(r.id)) ? 'checked' : ''}></th>${cols.map((f) => `<th class="${['number', 'money'].includes(f.type) ? 'crm-num' : ''}"><button type="button" data-sort-by="${esc(f.key)}">${esc(term(f.term, f.label))}${sort?.key === f.key ? `<i class="fas fa-arrow-${sort.dir === 'desc' ? 'down' : 'up'}" aria-hidden="true"></i>` : ''}</button></th>`).join('')}</tr>`;
-      const row = (r) => `<tr data-row="${esc(r.id)}" aria-selected="${state.selected.has(r.id)}" class="${state.openRow === r.id ? 'crm-row-open' : ''}"><td class="crm-check"><input type="checkbox" data-select="${esc(r.id)}" aria-label="${esc(L('select', 'Select'))}" ${state.selected.has(r.id) ? 'checked' : ''}></td>${cols.map((f, i) => `<td data-label="${esc(term(f.term, f.label))}" class="${i === 0 ? 'crm-primary-cell' : ''} ${['number', 'money'].includes(f.type) ? 'crm-num' : ''}">${cellHtml(f, r)}${i === 0 && f.sub && text(r[f.sub]) && text(r[f.sub]) !== text(r[f.key]) ? `<div class="crm-cell-sub">${esc(r[f.sub])}</div>` : ''}</td>`).join('')}</tr>`;
-      let body = '';
-      if (def.group_by && arr(result.groups).length) {
-        const groupField = fieldByKey(def.group_by);
-        const value = (r) => { const v = r[def.group_by]; return Array.isArray(v) ? text(v[0]) : typeof v === 'boolean' ? String(v) : text(v); };
-        for (const g of result.groups.filter((g) => g.count)) {
-          const rows = result.rows.filter((r) => value(r) === g.value);
-          if (!rows.length) continue;
-          body += `<tr class="crm-group-row"><td colspan="${cols.length + 1}">${esc(g.value ? g.label : emptyGroupLabel(def.group_by))}<span class="crm-group-meta">${g.count}${g.value_cents ? ` · ${esc(money(g.value_cents))}` : ''}</span></td></tr>${rows.map(row).join('')}`;
-        }
-        void groupField;
-      } else body = result.rows.map(row).join('');
-      const more = result.total > result.rows.length ? `<div class="crm-more"><button type="button" class="crm-btn" data-load-more>${esc(L('load_more', 'Show more ({n} left)', { n: (result.total - result.rows.length).toLocaleString() }))}</button></div>` : '';
-      return `<table class="crm-table"><thead>${head}</thead><tbody>${body}</tbody></table>${more}`;
+      const cols = listColumns(def), span = cols.length + 1, sort = def.sort[0];
+      const groups = def.group_by ? arr(result.groups).filter((g) => g.count) : [];
+      const folded = new Set(groups.length ? foldedGroups(def.group_by, groups) : []);
+      const allFolded = groups.length > 0 && folded.size === groups.length;
+      const foldButton = groups.length > 1 ? `<button type="button" class="crm-fold-all" data-fold-all="${allFolded ? 'open' : 'fold'}" aria-label="${esc(allFolded ? L('expand_all', 'Expand all') : L('collapse_all', 'Collapse all'))}" title="${esc(allFolded ? L('expand_all', 'Expand all') : L('collapse_all', 'Collapse all'))}"><i class="fas ${allFolded ? 'fa-angles-down' : 'fa-angles-up'}" aria-hidden="true"></i></button>` : '';
+      const head = `<tr><th class="crm-check"><input type="checkbox" data-select-all aria-label="${esc(L('select_all', 'Select all'))}"></th>${cols.map((f, i) => `<th class="${isNumber(f) ? 'crm-num' : ''}"><button type="button" data-sort-by="${esc(f.key)}">${esc(term(f.term, f.label))}${sort?.key === f.key ? `<i class="fas fa-arrow-${sort.dir === 'desc' ? 'down' : 'up'}" aria-hidden="true"></i>` : ''}</button>${i === cols.length - 1 ? foldButton : ''}</th>`).join('')}</tr>`;
+      if (!groups.length) return `<table class="crm-table"><thead>${head}</thead><tbody data-rows-of="${ALL_ROWS}">${result.rows.map((r) => rowHtml(r, cols)).join('')}${moreRowHtml(ALL_ROWS, rowsLeft(result, ALL_ROWS), span)}</tbody></table>`;
+      const rows = new Map(groups.map((g) => [text(g.value), []]));
+      // Two pipelines may each have an Appointment stage: those say which pipeline theirs is.
+      const names = groups.map((g) => text(g.label)), scopeNames = new Map(arr(fieldByKey('scope_template_id')?.options).map((o) => [o.value, o.label]));
+      const pipelineOf = (g) => def.group_by === 'stage_id' && !g.end && names.filter((n) => n === text(g.label)).length > 1 ? text(scopeNames.get(text(g.value).split(':')[0])) : '';
+      for (const r of result.rows) rows.get(groupOfRow(r, def.group_by))?.push(r);
+      const body = groups.map((g, i) => {
+        const value = text(g.value), open = !folded.has(value), label = groupLabel(g, def.group_by), days = windowLabel(g) || pipelineOf(g);
+        return `<tbody class="crm-group-head${open ? ' is-open' : ''}${g.end ? ' is-end' : ''}" data-group-head="${esc(value)}" style="--i:${i};--stage-color:${esc(safeColor(g.color))}"><tr><td colspan="${span}"><div class="crm-group-bar"><input type="checkbox" data-select-group="${esc(value)}" aria-label="${esc(L('select_group', 'Select all in {name}', { name: label }))}"><button type="button" class="crm-group-fold" data-fold-group="${esc(value)}" aria-expanded="${open}"><i class="fas fa-chevron-right crm-group-chev" aria-hidden="true"></i><span class="crm-group-dot" aria-hidden="true"></span><span class="crm-group-name">${esc(label)}</span><span class="crm-group-count">${Number(g.count).toLocaleString()}</span>${days ? `<span class="crm-group-note">${esc(days)}</span>` : ''}${g.value_cents ? `<span class="crm-group-sum">${esc(money(g.value_cents))}</span>` : ''}</button></div></td></tr></tbody>`
+          + `<tbody class="crm-group-rows" data-rows-of="${esc(value)}" style="--i:${i}">${open ? rows.get(value).map((r) => rowHtml(r, cols)).join('') + moreRowHtml(value, rowsLeft(result, value), span) : ''}</tbody>`;
+      }).join('');
+      return `<table class="crm-table crm-grouped" style="--n:${groups.length}"><thead>${head}</thead>${body}</table>`;
+    }
+
+    // Which groups are folded: a person's own, kept in this browser for each view. Lost and Cancelled start folded.
+    const foldStore = () => `fm.crm.folds.${orgId}.${state.draft?.id || state.draft?.collection || ''}`;
+    function folds(){
+      const at = foldStore();
+      if (state.foldsAt !== at) { state.foldsAt = at; try { state.folds = obj(JSON.parse(localStorage.getItem(at) || '{}')); } catch { state.folds = {}; } }
+      return state.folds;
+    }
+    const isFolded = (key, value) => { const own = folds()[`${key}|${value}`]; return own === undefined ? value.startsWith('end:') : own === 1; };
+    /** The folded ones of these groups, and the ends, which a first request does not know of yet. */
+    const foldedGroups = (key, groups) => (groups.length ? groups.map((g) => text(g.value)) : [...new Set([...Object.keys(folds()).filter((k) => k.startsWith(`${key}|`)).map((k) => k.slice(key.length + 1)), 'end:lost', 'end:cancelled'])]).filter((value) => value.length <= 400 && isFolded(key, value));
+    function setFolded(values, fold){
+      const key = groupKeyNow(), own = folds();
+      for (const value of values) own[`${key}|${value}`] = fold ? 1 : 0;
+      try { localStorage.setItem(foldStore(), JSON.stringify(own)); } catch { /* private browsing: kept until the page closes */ }
+    }
+    function foldAll(fold){ setFolded(arr(state.result?.groups).map((g) => text(g.value)), fold); renderView(); host.querySelector('.crm-content').scrollTop = 0; }
+    /**
+     * A press on a group's header folds or opens it. One whose rows are out of sight (its header waits in the stack at
+     * the top or the bottom) goes to them instead.
+     */
+    function pressGroup(value){
+      const content = host.querySelector('.crm-content');
+      const head = content?.querySelector(`[data-group-head="${CSS.escape(value)}"]`), rows = content?.querySelector(`[data-rows-of="${CSS.escape(value)}"]`); if (!head || !rows) return;
+      const bar = () => (head.querySelector('td') || head).getBoundingClientRect(), box = content.getBoundingClientRect();
+      const stacked = content.querySelector('.crm-grouped')?.classList.contains('is-stacked');
+      const heads = [...content.querySelectorAll('.crm-group-head')], at = heads.indexOf(head), high = bar().height;
+      const thead = content.querySelector('thead')?.getBoundingClientRect().height || 0;
+      // Where the group's rows start under the headers above them, and where the headers below begin.
+      const top = box.top + thead + (stacked ? at + 1 : 1) * high, bottom = box.bottom - (stacked ? (heads.length - 1 - at) * high : 0);
+      const place = () => rows.getBoundingClientRect();
+      // A long way is jumped: gliding past the groups between would load each of them, and push this one further off.
+      const go = () => { const by = place().top - top; content.scrollBy({ top: by, behavior: reducedMotion() || Math.abs(by) > box.height ? 'auto' : 'smooth' }); };
+      const fold = !isFolded(groupKeyNow(), value), r = place();
+      if (fold && r.height && Math.min(r.bottom, bottom) - Math.max(r.top, top) < 20) { go(); return; }
+      const above = r.top - top, was = content.scrollTop;
+      setFolded([value], fold); renderView();
+      content.scrollTop = was;
+      const showOpened = () => { if (!fold && rows.isConnected && place().top > bottom - 90) go(); };
+      if (!fold && !rowsOfGroup(state.result, value).length) void loadMore(value).then(showOpened);
+      // Folding a group read half way leaves its header where it was; opening one at the bottom brings its rows up.
+      if (fold && above < 0) content.scrollTop += above;
+      else showOpened();
+    }
+    /** Headers stack while they take at most two fifths of the list; more than that and only the current one stays. */
+    function stackGroups(){
+      const content = host.querySelector('.crm-content'), table = content?.querySelector(':scope > .crm-grouped'); if (!table) return;
+      const high = table.querySelector('.crm-group-head td')?.offsetHeight || 40, thead = table.querySelector('thead')?.offsetHeight || 0;
+      const n = table.querySelectorAll('.crm-group-head').length, stacked = n * high <= content.clientHeight * .42;
+      if (table.classList.contains('is-stacked') !== stacked) table.classList.toggle('is-stacked', stacked);
+      const wanted = [`${high}px`, `${thead}px`];
+      ['--group-h', '--thead-h'].forEach((name, i) => { if (content.style.getPropertyValue(name) !== wanted[i]) content.style.setProperty(name, wanted[i]); });
+    }
+    let stackObserver = null;
+    function watchStack(content){
+      if (!stackObserver && typeof ResizeObserver === 'function') { stackObserver = new ResizeObserver(() => stackGroups()); stackObserver.observe(content); }
+      stackGroups();
+    }
+
+    // ---- Checked rows -----------------------------------------------------------------------------------------------
+    /** Checked rows, those a group's or the whole list's box checked without loading them included. */
+    function pickedRows(){
+      const out = new Map([...state.picked].filter(([id]) => state.selected.has(id)));
+      for (const r of arr(state.result?.rows)) if (state.selected.has(r.id)) out.set(r.id, r);
+      return [...out.values()];
+    }
+    async function selectRows(box, group){
+      const on = box.checked;
+      if (!on) { for (const r of pickedRows()) if (group === undefined ? !r._end : groupOfRow(r, groupKeyNow()) === group) state.selected.delete(r.id); }
+      else {
+        const result = state.result; box.disabled = true;
+        const key = state.resultKey;
+        // Another view, filter or search came up meanwhile: what was asked for is not on the screen any more.
+        try { const rows = await everyRow(group); if (result && state.resultKey === key) for (const r of rows) { state.picked.set(r.id, r); state.selected.add(r.id); } }
+        catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
+        box.disabled = false;
+      }
+      renderView();
+    }
+    /** The boxes over the rows: checked when every row under them is, half when some are. */
+    function syncChecks(){
+      const content = host.querySelector('.crm-content'), result = state.result; if (!content || !result || !content.querySelector('.crm-table')) return;
+      const key = groupKeyNow(), counts = new Map(); let own = 0;
+      for (const r of state.selected.size ? pickedRows() : []) { const v = groupOfRow(r, key); counts.set(v, (counts.get(v) || 0) + 1); if (!r._end) own += 1; }
+      const set = (box, n, total) => { if (!box) return; box.checked = total > 0 && n >= total; box.indeterminate = n > 0 && n < total; };
+      set(content.querySelector('[data-select-all]'), own, result.rows.some((r) => r._end) ? withoutEnds(result).groups.reduce((n, g) => n + g.count, 0) : result.total);
+      content.querySelectorAll('[data-select-group]').forEach((box) => set(box, counts.get(box.dataset.selectGroup) || 0, groupCount(result, box.dataset.selectGroup)));
     }
 
     // Board cards and columns are the shared stage board (GP-528, libraries/stage-board/stage-board.js, .fm-stage-*), the
@@ -813,20 +1089,21 @@
     }
     function boardHtml(result, def){
       const groupKey = def.group_by || defaultGroup(state.draft.collection);
-      const value = (r) => { const v = r[groupKey]; return Array.isArray(v) ? text(v[0]) : typeof v === 'boolean' ? String(v) : text(v); };
       let groups = arr(result.groups);
-      // A board of stages shows only the stages of the scopes its rows are in, plus the rows with no scope yet.
+      // A board of stages shows only the stages of the scopes its rows are in, plus the rows with no scope yet, then the
+      // pipeline's ends (GP-772): Cancelled and Lost.
       if (groupKey === 'stage_id') {
-        const scopes = new Set(result.rows.map((r) => text(r.scope_template_id)).filter(Boolean));
-        groups = groups.filter((g) => !g.value || scopes.has(g.value.split(':')[0]));
-        if (!groups.some((g) => !g.value) && result.rows.some((r) => !text(r.stage_id))) groups = [{ value:'', label:'', count:0, value_cents:0 }, ...groups];
+        const staying = result.rows.filter((r) => !r._end), scopes = new Set([...pipelineIds(), ...(staying.length ? [] : result.rows.map((r) => text(r.scope_template_id)))].filter(Boolean));
+        groups = groups.filter((g) => !g.value || g.end || scopes.has(g.value.split(':')[0]));
+        if (!groups.some((g) => !g.value) && staying.some((r) => !text(r.stage_id))) groups = [{ value:'', label:'', count:staying.filter((r) => !text(r.stage_id)).length, value_cents:0 }, ...groups];
       }
       const movable = boardMovable();
+      const byValue = new Map(groups.map((g) => [text(g.value), []]));
+      for (const r of result.rows) byValue.get(groupOfRow(r, groupKey))?.push(r);
       const cols = groups.map((g) => {
-        const rows = result.rows.filter((r) => value(r) === g.value);
-        const label = g.value ? g.label : emptyGroupLabel(groupKey);
-        const color = /^#[0-9a-f]{3,8}$/i.test(text(g.color)) ? g.color : '#667085';
-        return `<section class="crm-col fm-stage-col" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(color)}">${window.FirstMateStageBoard.headHtml({ name: label, icon: g.icon, count: rows.length, classes: { head: 'crm-col-head' }, dropLabel: movable ? L('drop_here', 'Drop to move here') : '', below: g.value_cents ? `<div class="crm-col-sum"><b>${esc(money(g.value_cents))}</b></div>` : '' })}<div class="crm-col-body fm-stage-list">${rows.length ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') : `<div class="crm-col-empty fm-stage-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
+        const rows = byValue.get(text(g.value)), label = groupLabel(g, groupKey), days = windowLabel(g);
+        const below = [g.value_cents ? `<b>${esc(money(g.value_cents))}</b>` : '', days ? `<span>${esc(days)}</span>` : ''].join('');
+        return `<section class="crm-col fm-stage-col${g.end ? ' is-end' : ''}" data-col="${esc(g.value)}" aria-label="${esc(label)}" style="--stage-color:${esc(safeColor(g.color))}">${window.FirstMateStageBoard.headHtml({ name: label, icon: g.icon, count: g.count, classes: { head: 'crm-col-head' }, dropLabel: movable ? L('drop_here', 'Drop to move here') : '', below: below ? `<div class="crm-col-sum">${below}</div>` : '' })}<div class="crm-col-body fm-stage-list">${rows.length || g.count ? rows.map((r) => cardHtml(r, state.draft.collection)).join('') + moreHtml(text(g.value), rowsLeft(result, text(g.value))) : `<div class="crm-col-empty fm-stage-empty"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(L('board_column_empty', 'Nothing here'))}</div>`}</div></section>`;
       }).join('');
       return `<div class="crm-board">${cols}</div>`;
     }
@@ -855,27 +1132,50 @@
     async function moveCard(rowId, groupValue){
       const row = arr(state.result?.rows).find((r) => r.id === rowId); if (!row) return;
       const def = normalizedDefinition(state.draft.definition), key = def.group_by || defaultGroup(state.draft.collection);
-      if (text(row[key]) === text(groupValue)) return;
+      const from = groupOfRow(row, key);
+      let end = arr(state.result?.groups).find((g) => g.end && g.value === groupValue) || null;
+      if (from === text(groupValue)) return;
       const [templateId, stageId] = text(groupValue).split(':');
-      let refusal = '';
+      let refusal = '', commitEnd = null;
       const contactField = state.draft.collection === 'contacts' && boardMovable();
       if (contactField) { /* the contact's own field, written below */ }
-      else if (key === 'stage_id') { if (!templateId) refusal = L('cannot_unscope', 'A lead cannot be moved back to having no scope.'); }
+      else if (end) {
+        // A lead that leaves a stage it can be cancelled from is a cancellation, whichever of the two it is dropped on.
+        const cancelled = arr(state.result?.groups).find((g) => g.end === 'cancelled');
+        const inWindow = Date.parse(row.rescission_until) > Date.now();
+        if (end.end === 'lost' && cancelled && (inWindow || arr(cancelled.from).includes(from))) { end = cancelled; groupValue = cancelled.value; }
+        if (row._end) refusal = L('end_to_end', 'This lead is already closed. Drop it on a stage to start it again.');
+        else if (row.state === 'won' && !inWindow) refusal = L('won_not_lost', 'This one is sold, so it cannot be marked lost here.');
+        else if (end.end === 'cancelled' && !inWindow && !arr(end.from).includes(from)) {
+          const stages = arr(state.result?.groups).filter((g) => arr(end.from).includes(g.value)).map((g) => g.label);
+          refusal = stages.length ? L('cancel_from', 'Only leads in {stages} can be cancelled. Drop it on Lost instead.', { stages: stages.join(', ') }) : L('cancel_not_here', 'This lead cannot be cancelled from here. Drop it on Lost instead.');
+        }
+        if (!refusal) {
+          const reason = end.end === 'cancelled'
+            ? await promptDialog(L('cancel_reason', 'What did the customer say?'), '', { title: L('customer_cancelled', 'Customer cancelled') })
+            : await promptDialog(L('lost_reason_one', 'Why was it lost?'), '', { title: L('mark_lost', 'Mark lost') });
+          if (reason === null || reason === undefined) return;
+          commitEnd = () => inWindow ? api().cancelSale(orgId, row.project_id, text(reason)) : window.PlatformAPI.work.markProjectLost(orgId, row.project_id, { reason: text(reason) || 'lost' });
+        }
+      }
+      else if (key === 'stage_id') { if (!templateId) refusal = row._end ? L('reopen_on_stage', 'Drop it on a stage to start it again.') : L('cannot_unscope', 'A lead cannot be moved back to having no scope.'); }
       else if (!(key.startsWith('cf.') && fieldByKey(key)?.type === 'user')) refusal = L('cannot_move', 'Cards on this board cannot be moved.');
       if (refusal) { toast(refusal, false); return; }
       const content = host.querySelector('.crm-content');
       state.moving = true;
       const moved = await window.FirstMateStageBoard?.move({
         root: content, selector: '.crm-card[data-row]', idOf: (node) => node.dataset.row, id: rowId,
-        apply: () => moveRowLocally(row, key, groupValue),
+        apply: () => moveRowLocally(row, key, groupValue, end),
         render: () => renderView(),
         commit: async () => {
-          if (contactField) await writeContactField(row, key, groupValue);
+          if (commitEnd) await commitEnd();
+          else if (contactField) await writeContactField(row, key, groupValue);
           else if (key === 'stage_id') {
-            if (!row.plan_id || row.scope_template_id !== templateId) {
+            // A lost lead's scope was stopped: it starts again, at the stage it was dropped on.
+            if (from.startsWith('end:') || !row.plan_id || row.scope_template_id !== templateId) {
               const started = await window.PlatformAPI.scopes.startOnProject(orgId, row.project_id, templateId);
               const planId = text(started?.plan?.id);
-              if (planId && stageId) await window.PlatformAPI.work.setManualStage(orgId, planId, stageId).catch(() => null);
+              if (planId && stageId) await window.PlatformAPI.work.setManualStage(orgId, planId, stageId).catch((error) => toast(error?.message || L('started_first_stage', 'It started at the first stage.'), false));
             } else await window.PlatformAPI.work.setManualStage(orgId, row.plan_id, stageId);
           } else await writeProjectField(row.project_id, key.slice(3), groupValue ? { subject_type:'organization_user', subject_id: groupValue } : null);
         },
@@ -885,23 +1185,17 @@
       // What the server now says (time in stage, sums, a filter the card no longer matches) is patched in, never redrawn.
       if (moved) query({ quiet: true });
     }
-    /** Moves a row to another group in the result shown, with the group sums; returns the undo. */
-    function moveRowLocally(row, key, groupValue){
-      const before = { value: row[key], scope: row.scope_template_id, days: row.days_in_stage, entered: row.stage_entered_at };
-      const groups = arr(state.result?.groups);
-      const groupOf = (value) => groups.find((g) => text(g.value) === text(value));
-      const from = groupOf(Array.isArray(row[key]) ? row[key][0] : row[key]), to = groupOf(groupValue);
-      const cents = Number(row.value_cents) || 0;
-      row[key] = groupValue;
-      if (key === 'stage_id') { row.scope_template_id = text(groupValue).split(':')[0]; row.days_in_stage = 0; row.stage_entered_at = new Date().toISOString(); }
-      if (cents && from) from.value_cents = (Number(from.value_cents) || 0) - cents;
-      if (cents && to) to.value_cents = (Number(to.value_cents) || 0) + cents;
-      return () => {
-        row[key] = before.value;
-        if (key === 'stage_id') { row.scope_template_id = before.scope; row.days_in_stage = before.days; row.stage_entered_at = before.entered; }
-        if (cents && from) from.value_cents = (Number(from.value_cents) || 0) + cents;
-        if (cents && to) to.value_cents = (Number(to.value_cents) || 0) - cents;
-      };
+    /** Moves a row to another group in the result shown, with the groups' counts and sums; returns the undo. */
+    function moveRowLocally(row, key, groupValue, end){
+      const before = { ...row }, result = state.result, total = result.total;
+      const groupOf = (value) => arr(result.groups).find((g) => text(g.value) === text(value));
+      const from = groupOf(groupOfRow(row, key)), to = groupOf(groupValue), cents = Number(row.value_cents) || 0;
+      const shift = (group, by) => { if (!group) return; group.count = Math.max(0, (Number(group.count) || 0) + by); group.value_cents = (Number(group.value_cents) || 0) + by * cents; };
+      if (end) row._end = groupValue; else { delete row._end; row[key] = groupValue; }
+      if (key === 'stage_id' && !end) { row.scope_template_id = text(groupValue).split(':')[0]; row.days_in_stage = 0; row.stage_entered_at = new Date().toISOString(); }
+      if (end && !before._end) result.total -= 1; else if (!end && before._end) result.total += 1;
+      withoutEnds.of = null; shift(from, -1); shift(to, 1);
+      return () => { for (const name of Object.keys(row)) if (!(name in before)) delete row[name]; Object.assign(row, before); result.total = total; withoutEnds.of = null; shift(from, 1); shift(to, -1); };
     }
     /** A contact's select field, through the published contact field writer with the row's revision (crm-overview.md, "Contact boards"). */
     async function writeContactField(row, key, value){
@@ -973,7 +1267,7 @@
       node.className = 'crm-ov-mount';
       content.replaceChildren(node);
       const handle = window.FirstMateCrmOverview.mount(node, {
-        orgId, L, view: () => state.draft, result: () => state.result, search: () => state.search, only,
+        orgId, L, view: () => state.draft, result: () => withoutEnds(state.result), search: () => state.search, only,
         change: (widgets) => changeDraft((def) => { def.overview = { widgets }; }, { query: false }),
         changePipeline: (pipeline) => changeDraft((def) => { def.pipeline = pipeline; }, { query: false }),
         openDrawer: (rowId) => openDrawer(rowId),
@@ -985,15 +1279,21 @@
           const pick = (rows) => arr(rows).filter((row) => of(row) === stageId).map((row) => window.FirstMateCrmActions?.subjectOf?.(row, collection)).filter(Boolean);
           return {
             subjects: async () => {
-              const result = state.result, loaded = arr(result?.rows);
-              if (!result || (result.total || 0) <= loaded.length) return pick(loaded);
-              try { return pick((await api().query(orgId, { collection, definition: normalizedDefinition(state.draft.definition), search: state.search, limit: 1000 })).rows); }
-              catch { return pick(loaded); }
+              try { return pick(await everyRow(groupKeyNow() === 'stage_id' ? stageId : undefined)); }
+              catch { return pick(state.result?.rows); }
             },
             subjectTypes: collection === 'contacts' ? ['contact'] : undefined,
             context: { collection, fields: arr(fields()), meta: state.meta || {}, openWorklist: (rows) => openWorklist(rows) },
             onDone: () => { state.selected.clear(); query(); }
           };
+        },
+        // What the overview's list shows: the view's first rows in order, or those of the stage it is narrowed to.
+        stageRows: async (focus) => {
+          const result = state.result; if (!result || state.plainQueries || (focus && text(focus.field) !== groupKeyNow())) return null;
+          const { ends, per_group, ...body } = viewRequest(); void ends; void per_group;
+          const rows = arr((await api().query(orgId, { ...body, limit: OVERVIEW_ROWS, ...(focus ? { group: text(focus.value) } : {}), ...(result.fields_key ? { fields_key: result.fields_key } : {}) })).rows);
+          for (const r of rows) state.picked.set(r.id, r);
+          return rows;
         },
         // With no list widget, Show these rows shows the view as a list filtered to them (an unsaved change).
         showRows: (patch) => changeDraft((def) => {
@@ -1039,7 +1339,7 @@
       content.querySelector(':scope > .crm-loading')?.remove();
       if (state.result) {
         const def = normalizedDefinition(state.draft.definition);
-        mapView.handle.update(layouts.mapModel({ result: state.result, collection: state.draft.collection, groupBy: def.group_by || defaultGroup(state.draft.collection), viewId: state.draft.id, filtered: !!(arr(def.filter.rules).length || state.search), emptyLabel: emptyGroupLabel('stage_id'), open: (project) => openProjectWindow(project) }));
+        mapView.handle.update(layouts.mapModel({ result: withoutEnds(state.result), collection: state.draft.collection, groupBy: def.group_by || defaultGroup(state.draft.collection), viewId: state.draft.id, filtered: !!(arr(def.filter.rules).length || state.search), emptyLabel: emptyGroupLabel('stage_id'), open: (project) => openProjectWindow(project) }));
       }
       if (state.loading && !state.quietLoading) renderLoading();
     }
@@ -1127,6 +1427,7 @@
       morph = null; m.done = true;
       for (const a of m.anims) { try { a.cancel(); } catch (_) { /* gone */ } }
       m.layer.remove(); m.content.style.opacity = '';
+      if (m.after) setTimeout(m.after, 0);
     }
     /** Before the switch: copy what is on screen into a layer over the content. Returns null when this switch does not morph. */
     function beginMorph(from, to){
@@ -1272,8 +1573,9 @@
     function onChange(event){
       const t = event.target;
       if (t.closest?.('.crm-drawer-pane')) return;
-      if (t.matches('[data-select]')) { t.checked ? state.selected.add(t.dataset.select) : state.selected.delete(t.dataset.select); t.closest('tr')?.setAttribute('aria-selected', String(t.checked)); renderBulkbar(); return; }
-      if (t.matches('[data-select-all]')) { for (const r of arr(state.result?.rows)) t.checked ? state.selected.add(r.id) : state.selected.delete(r.id); renderView(); return; }
+      if (t.matches('[data-select]')) { t.checked ? state.selected.add(t.dataset.select) : state.selected.delete(t.dataset.select); t.closest('tr')?.setAttribute('aria-selected', String(t.checked)); syncChecks(); renderBulkbar(); return; }
+      if (t.matches('[data-select-all]')) { void selectRows(t, undefined); return; }
+      if (t.matches('[data-select-group]')) { void selectRows(t, t.dataset.selectGroup); return; }
     }
     function onKey(event){
       const t = event.target;
@@ -1321,11 +1623,12 @@
       items[next].focus();
     }
     function stepRow(delta){
-      const rows = arr(state.result?.rows); if (!rows.length) return;
-      const i = Math.max(0, rows.findIndex((r) => r.id === state.openRow));
+      // In the order they are drawn: a list's groups, a board's columns.
+      const rows = [...host.querySelectorAll('.crm-content [data-row]')]; if (!rows.length) return;
+      const i = Math.max(0, rows.findIndex((el) => el.dataset.row === state.openRow));
       const next = rows[Math.min(rows.length - 1, Math.max(0, state.openRow ? i + delta : 0))];
-      openDrawer(next.id);
-      host.querySelector(`[data-row="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block:'nearest' });
+      openDrawer(next.dataset.row);
+      next.scrollIntoView({ block:'nearest' });
     }
 
     async function onClick(event){
@@ -1342,8 +1645,8 @@
       if (d.openPanel) return openPanel(d.openPanel);
       if (d.newView !== undefined) return openNewView(t);
       if (d.layout) {
-        // Board and overview read the same rows (queryDefinition): switching between them reuses the result.
-        const before = JSON.stringify(queryDefinition(normalizedDefinition(state.draft.definition), state.draft.collection));
+        // The same view drawn another way shows what is here at once; when the layout wants other rows or fields of it,
+        // they are read quietly after (after the morph, which anything drawn would end).
         // A grouping or order the switch picks by itself is the draft's `look` (GP-722): not a change to save, and taken
         // back (to the saved view's) when a layout that does not need it is shown again.
         const apply = (def, draft = null) => {
@@ -1356,12 +1659,14 @@
           if (draft) { if (Object.keys(look).length) draft.look = look; else delete draft.look; }
         };
         const next = clone(state.draft.definition); apply(next, clone(state.draft));
-        const same = state.result && !state.error && before === JSON.stringify(queryDefinition(normalizedDefinition(next), state.draft.collection));
+        const same = state.result && !state.error && state.resultKey === requestKey(viewRequest(state.draft, next));
         // Overview ↔ Board on the same rows morphs (GP-698).
         const m = same ? beginMorph(normalizedDefinition(state.draft.definition).layout, d.layout) : null;
         if (m) m.rendering = true;
         changeDraft(apply, { query: !same });
-        if (m) { m.rendering = false; void playMorph(m); }
+        const readRest = () => { if (needsRows()) query({ quiet: true }); };
+        if (m) { m.rendering = false; m.after = readRest; void playMorph(m); }
+        else if (same) readRest();
         return;
       }
       if (d.display !== undefined) return openDisplay(t);
@@ -1375,7 +1680,9 @@
       if (d.editFilter !== undefined) return openFilterEditor(t, Number(d.editFilter));
       if (d.filterMatch !== undefined) return changeDraft((def) => { def.filter = { ...def.filter, match: def.filter?.match === 'any' ? 'all' : 'any' }; });
       if (d.sortBy) return changeDraft((def) => { const cur = def.sort[0]; def.sort = [{ key: d.sortBy, dir: cur?.key === d.sortBy && cur.dir === 'asc' ? 'desc' : 'asc' }]; });
-      if (d.loadMore !== undefined) { state.offset = arr(state.result?.rows).length; return query({ append:true }); }
+      if (d.loadMore !== undefined) { state.moreFailed.delete(d.loadMore); return loadMore(d.loadMore); }
+      if (d.foldGroup !== undefined) return pressGroup(d.foldGroup);
+      if (d.foldAll !== undefined) return foldAll(d.foldAll === 'fold');
       if (d.requery !== undefined) return query();
       if (d.saveMenu !== undefined) return openSaveMenu(t);
       if (d.discard !== undefined) { state.draft = draftOf(state.saved, normalizedDefinition(state.draft.definition).layout); state.search = ''; renderShell(); return query(); }
@@ -2009,7 +2316,7 @@
     }
 
     // ---- The lead drawer -----------------------------------------------------------
-    function rowById(id){ return arr(state.result?.rows).find((r) => r.id === id) || arr(state.worklist?.rows).find((r) => r.id === id) || null; }
+    function rowById(id){ return arr(state.result?.rows).find((r) => r.id === id) || arr(state.worklist?.rows).find((r) => r.id === id) || state.picked.get(id) || null; }
     async function loadRecord(row){
       const projectId = text(row.project_id || (state.draft?.collection === 'opportunities' ? row.id : ''));
       const contactId = text(row.contact_id || (state.draft?.collection === 'contacts' ? row.id : ''));
@@ -2210,7 +2517,7 @@
         el.addEventListener('click', async (e) => {
           const b = e.target.closest('[data-dm]'); if (!b) return; closePop();
           if (b.dataset.dm === 'scope') return bulkStartScope(anchor, [row], () => { query(); openDrawer(row.id); });
-          const reason = await promptDialog(L('lost_reason_one', 'Why was it lost?'), L('lost', 'Lost'), { title: L('mark_lost', 'Mark lost') });
+          const reason = await promptDialog(L('lost_reason_one', 'Why was it lost?'), '', { title: L('mark_lost', 'Mark lost') });
           if (reason === null || reason === undefined) return;
           try { await window.PlatformAPI.work.markProjectLost(orgId, project.id, { reason: text(reason) || 'lost' }); toast(L('marked_lost', 'Marked lost')); query(); openDrawer(row.id); } catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
         });
@@ -2261,11 +2568,7 @@
     }
     async function openWorklist(rows){
       if (!rows) {
-        const total = state.result?.total || 0;
-        rows = arr(state.result?.rows);
-        if (total > rows.length) {
-          try { const all = await api().query(orgId, { collection: state.draft.collection, definition: normalizedDefinition(state.draft.definition), search: state.search, limit: 1000 }); rows = arr(all.rows); } catch { /* the loaded rows */ }
-        }
+        try { rows = await everyRow(); } catch { rows = arr(state.result?.rows).filter((r) => !r._end); }
       }
       if (!rows.length) return;
       // Rows as the runner and a saved list need them: each names its project or contact.
@@ -2914,7 +3217,7 @@
     // A contact made from the header's New contact (GP-718): a view of contacts shows it.
     const onContactMade = () => { if (host.isConnected && state.panel === 'view' && state.draft?.collection === 'contacts') query({ quiet: true }); };
     registerSlotHandlers(); contactMade.add(onContactMade);
-    return { destroy(){ contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ moreObserver?.disconnect(); stackObserver?.disconnect(); contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // ---- The view header's slot (GP-718) ------------------------------------------------------------------------
@@ -2942,7 +3245,7 @@
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261229-gp770';
+  const STYLE_REV = '20261230-gp772';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

@@ -169,9 +169,10 @@ export function leadState(project: JsonObject) {
   const lifecycle = object(project.lifecycle), opp = object(lifecycle.opportunities);
   if (lifecycle.new_lead === true) return "new_lead";
   if (Number(opp.won || 0) > 0 || text(lifecycle.sold_at) || text(project.won_at)) return "won";
-  if (text(lifecycle.status) === "lost" || text(project.lost_at)) return "lost";
+  if (text(lifecycle.status) === "lost") return "lost";
+  // Lost before it had a sales scope, then started on one: the scope says where it is now, not the old date.
   if (Number(opp.open || 0) > 0) return "open";
-  return "closed";
+  return text(project.lost_at) ? "lost" : "closed";
 }
 
 export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext | null, extras: { milestones?: Map<string, JsonObject>; sources?: Map<string, JsonObject>; followUps?: Map<string, string>; touches?: Map<string, string>; stageEntered?: Map<string, string> } = {}): Promise<CollectionResult> {

@@ -932,8 +932,9 @@ event types are config library data (kind `schedule_layer`); Scheduling shows th
 
 - **summary** (`stats`): rows in the view, value, new in the last 30 days, won/lost in the last 30
   days (opportunities), average days in stage, and the view's automation count. Reads `/query`
-  (the same result the list uses) and the map; no new endpoint.
-- **list** (`compact`): the view's rows with its columns, clicking a row opens the drawer.
+  (its `summary`, `groups` and `total`, never a count of the rows sent) and the map; no new endpoint.
+- **list** (`compact`): the view's first 200 rows, or those of the stage it is narrowed to (`stageRows`), clicking a row
+  opens the drawer.
 - **automations** (`words`): every automation that touches the view's pipeline(s) and its scheduled
   actions, in plain English, grouped by stage; opens the Automations app on a row.
 - **map** (`tray`, GP-700): the rows on a map with a collapsible list by stage beside it, the CRM map
