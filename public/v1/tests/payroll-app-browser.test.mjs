@@ -193,6 +193,7 @@ test('payroll app: with approval turned off a pay run goes draft, submitted, pai
   const settings = page.getByRole('dialog', { name:'Payroll settings' });
   assert.equal(await page.locator('[data-app-header] [data-payroll-view="settings"]').count(), 0, 'Settings is not a Payroll tab');
   await page.locator('[data-app-header]').getByRole('button', { name:'Payroll settings' }).click();
+  await settings.locator('[data-pay-section="days"]').click();
   const toggle = settings.locator('[data-approval-required]');
   await toggle.waitFor({ state:'attached' });
   assert.equal(await toggle.isChecked(), false);
@@ -232,7 +233,8 @@ test('payroll app: links from before open the same things, and Back finds them',
     await called(page, 'payroll.artifact.generate', { type:'commissions', from:'2026-11-16', through:'2026-12-16', format:'pdf' });
     await closePanel(page);
     // Settings opens its window over Pay runs, and the route names Pay runs again, so Back does not open it twice.
-    await go({ payrollView:'settings' });
+    // A link says what to open there (settingsEntity): a place, or one thing.
+    await go({ payrollView:'settings', settingsEntity:'days' });
     const settings = page.getByRole('dialog', { name:'Payroll settings' });
     await settings.locator('[data-select-schedule]').first().waitFor();
     assert.equal((await where()).payrollView, 'upcoming');

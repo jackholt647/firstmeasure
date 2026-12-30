@@ -59,6 +59,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
         }
       };
     });
+    await page.addScriptTag({ path:lib('platform-ui', 'platform-ui.js') });
     for (const file of ['people-kit.js', 'slots.js', 'compensation-panel.js']) await page.addScriptTag({ path:lib('apps', 'people', file) });
     const last = (op) => page.evaluate((name) => calls.filter((call) => call.op === name).at(-1)?.payload, op);
     const mountSlot = (host, entity) => page.evaluate(({ host, entity }) => {
@@ -70,8 +71,10 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     await mountSlot('user', { kind:'organization_user', id:'ada', key:'organization_user:ada', name:'Ada' });
     const user = page.locator('#user');
     await user.locator('[data-comp-rule="hourly"]').waitFor();
-    assert.match(await user.locator('[data-comp-rule="hourly"]').innerText(), /Hourly\s+Hourly rate: 25\.00 · Hours before overtime: 40\s+Everyone/);
-    assert.match(await user.locator('[data-comp-rule="commission"]').innerText(), /Commission\s+Share: 5%\s+Sales role/);
+    assert.match(await user.locator('[data-comp-rule="hourly"]').innerText(), /Hourly\s+Hourly rate · Everyone/);
+    assert.equal(await user.locator('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]').inputValue(), '25', 'an amount is there to type over, in whole units');
+    assert.equal(await user.locator('[data-comp-rule="hourly"] [data-comp-param="overtime_after_hours"]').getAttribute('placeholder'), '40');
+    assert.match(await user.locator('[data-comp-rule="commission"]').innerText(), /Commission\s+Share · Sales role/);
     assert.equal(await user.locator('[data-comp-rule="hourly"]').getAttribute('data-comp-state'), 'inherit');
     const warning = await user.locator('[data-comp-unresolved]').innerText();
     assert.match(warning, /^\s*1 earning could not be worked out\s*Why\s*$/, 'an unresolved earning is a one-line warning with a way to the reason');
@@ -84,10 +87,8 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     assert.equal(await user.locator('[data-comp-preview-run]').innerText(), 'Preview changes');
     // Descriptions are tooltips, not copy on the screen.
     assert.equal((await user.innerText()).includes('Approved hours each week'), false);
-    assert.equal(await user.locator('[data-comp-rule="hourly"] .pp-comp-name').getAttribute('data-fm-tooltip'), 'Approved hours each week.');
+    assert.equal(await user.locator('[data-comp-rule="hourly"] .pp-comp-name b').getAttribute('data-fm-tooltip'), 'Approved hours each week.');
 
-    await user.locator('[data-comp-rule="hourly"] [data-comp-mode="override"]').click();
-    assert.equal(await user.locator('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]').inputValue(), '25', 'money is typed in whole units');
     await user.locator('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]').fill('30');
     await user.locator('[data-comp-rule="hourly"] [data-comp-param="rate_cents"]').blur();
     await user.locator('[data-comp-rule="commission"] [data-comp-mode="remove"]').click();
@@ -102,7 +103,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     const preview = await user.locator('[data-comp-preview]').innerText();
     assert.match(preview, /1 earning would change, paid Jun 5\s*\+200\.00[\s\S]*Hourly · May 25: 1,000\.00 → 1,200\.00\s*\+200\.00[\s\S]*Could not be worked out: No amount set\./);
     const userPayload = { payee:{ type:'organization_user', id:'ada' }, expected_revision:3,
-      entries:[{ kind:'override', rule_id:'hourly', params:{ rate_cents:3000, overtime_after_hours:40 }, effective_from:'2026-06-01' }, { kind:'remove', rule_id:'commission', effective_from:'2026-06-01' }, { kind:'add', rule_id:'bonus', effective_from:'2026-06-01' }],
+      entries:[{ kind:'override', rule_id:'hourly', params:{ rate_cents:3000 }, effective_from:'2026-06-01' }, { kind:'remove', rule_id:'commission', effective_from:'2026-06-01' }, { kind:'add', rule_id:'bonus', effective_from:'2026-06-01' }],
       schedules:[{ effective_from:'2026-06-01', earning_kind:'*', schedule_id:'monthly' }] };
     assert.deepEqual(await last('setup.preview'), userPayload);
     assert.equal(await page.evaluate(() => calls.filter((call) => call.op === 'setup.save').length), 0);
@@ -115,7 +116,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     await user.locator('[data-comp-rule="hourly"] [data-comp-mode="inherit"]').click();
     await user.locator('[data-comp-preview-run]').click();
     await user.locator('[data-comp-preview]').waitFor();
-    assert.deepEqual((await last('setup.preview')).entries[0], { kind:'override', rule_id:'hourly', params:{ rate_cents:3000, overtime_after_hours:40 }, effective_from:'2026-06-01', effective_through:'2026-06-30' });
+    assert.deepEqual((await last('setup.preview')).entries[0], { kind:'override', rule_id:'hourly', params:{ rate_cents:3000 }, effective_from:'2026-06-01', effective_through:'2026-06-30' });
 
     // ---- A group: the same editor, and how its pay is divided, because payroll says its pay can be ----
     await mountSlot('group', { kind:'resource_group', id:'g1', key:'resource_group:g1', name:'Install team' });
@@ -149,8 +150,7 @@ test('the compensation slot edits a payee\'s own layer and a default, previews b
     assert.equal(await role.locator('[data-comp-covers]').innerText(), '4 people');
     assert.equal(await role.locator('[data-comp-distribution]').count(), 0, 'only a type of group says how pay is divided');
     assert.match(await role.locator('[data-comp-plans]').innerText(), /Sales plan/);
-    await role.locator('[data-comp-rule="commission"] [data-comp-mode="override"]').click();
-    assert.equal(await role.locator('[data-comp-param="rate_bps"]').inputValue(), '5', 'a percentage is typed as a percentage');
+    assert.equal(await role.locator('[data-comp-param="rate_bps"]').getAttribute('placeholder'), '5', 'the rule\'s own amount is shown until another is typed, a percentage as a percentage');
     await role.locator('[data-comp-param="rate_bps"]').fill('7.5');
     await role.locator('[data-comp-param="rate_bps"]').blur();
     const first = await page.evaluate(() => handles.role.save().then(() => 'saved', (error) => error.message));

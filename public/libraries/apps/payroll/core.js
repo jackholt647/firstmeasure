@@ -854,7 +854,8 @@
     if (here && ctx.routed) return ctx.openView('timesheets', { week, worker });
     return travel({ tab:here ? 'payroll' : 'timesheets', ...(here ? { payrollView:'timesheets' } : {}), payrollWeek:week || null, payrollPerson:worker || null });
   }
-  const openSettings = (ctx) => ctx.routed ? ctx.openView('settings') : travel({ tab:'payroll', payrollView:'settings' });
+  /** Payroll settings, at a place or one thing in them (settings/payroll.js, `at`). */
+  const openSettings = (ctx, at = '') => travel({ tab:'payroll', payrollView:'settings', settingsEntity:clean(at) || null });
 
   // ---- Timesheets extensions -------------------------------------------------------------------------------
   // Another library adds buttons to each shift's actions and layouts beside the week, without editing Timesheets

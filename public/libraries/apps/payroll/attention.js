@@ -33,7 +33,7 @@
     fix:{ label:() => t('fix', 'Fix'), needs:'earnings.why', run:(ctx, item, anchor, settled, setup) => setup ? setup() : ctx.openPerson(item.payee, { tab:'change' }) },
     person:{ label:() => t('open', 'Open'), needs:'earnings.why', run:(ctx, item) => ctx.openPerson(item.payee) },
     shifts:{ label:() => t('review_shifts', 'Review'), needs:'timesheets.all', run:(ctx, item) => core.openTimesheets(ctx, item.payee?.id, item.kind === 'end_time' ? { day:item.clocked_in_at || item.at } : { at:item.at }) },
-    schedule:{ label:() => t('choose_schedule', 'Choose schedule'), needs:'view.settings', run:(ctx, item, anchor, settled, setup) => setup ? setup() : core.openSettings(ctx) },
+    schedule:{ label:() => t('choose_schedule', 'Choose schedule'), needs:'view.settings', run:(ctx, item, anchor, settled, setup) => setup ? setup() : core.openSettings(ctx, clean(item.payee?.id) ? `pay:${clean(item.payee.type)}:${clean(item.payee.id)}` : 'days') },
     approve:{ label:(item) => num(item.count) > 1 ? t('approve_count', 'Approve {count}', { count:num(item.count) }) : t('approve', 'Approve'), needs:'timesheets.approve', run:(ctx, item, anchor, settled) => ctx.perform(async () => {
       const found = await api().timesheets.list(ctx.orgId, { from:item.from, through:item.through, user_id:item.payee.id, limit:1000 });
       // One whose end time nobody settled is not approved with the rest (the server refuses it too).

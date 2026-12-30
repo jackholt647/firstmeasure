@@ -99,7 +99,7 @@ test('payroll settings write, preview, version and archive split rules with the 
 
     // The list names each split; what it reads and its formula are in its editor, the formula behind Advanced.
     const openFold = async (id) => { const head = page.locator(`[data-fold="${id}"]`).first(); if (await head.getAttribute('aria-expanded') !== 'true') await head.click(); };
-    await page.locator('[data-pay-section="splits"]').click();
+    await page.locator('[data-pay-section="plans"]').click();
     const card = page.locator('[data-pay-card="split:by_hours_on_the_job"]');
     await card.waitFor();
     assert.match(await card.innerText(), /By hours on the job/);
@@ -127,7 +127,7 @@ test('payroll settings write, preview, version and archive split rules with the 
 
     // Preview: who it reaches, the pay date each changed earning lands on, and how the group's latest earning divides.
     const result = form.locator('[data-pay-preview-result]:not(.stale)');
-    await result.locator('[data-split-sample="p7:main"]').waitFor();
+    await result.locator('[data-pay-preview-payee]').waitFor();
     const previewText = await result.innerText();
     assert.match(previewText, /North Install[\s\S]*Ana Ames[\s\S]*300\.00[\s\S]*315\.00[\s\S]*Paid Jun 5[\s\S]*Ben Bell[\s\S]*300\.00[\s\S]*285\.00[\s\S]*Paid Jun 5/);
     assert.match(await result.locator('[data-pay-preview-payee] [data-fm-tooltip]').first().getAttribute('data-fm-tooltip'), /p7: \$300\.00 to \$315\.00, paid Jun 5, 2026 on Weekly/);
