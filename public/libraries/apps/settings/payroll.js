@@ -1628,7 +1628,7 @@
     const SECTIONS = () => [{ id:'who', icon:'fa-user-group', label:t('cfg_who', 'Who\u2019s paid'), count:array(state.overview?.people).filter((row) => array(row.gaps).length).length }, { id:'plans', icon:'fa-layer-group', label:t('cfg_pay_plans', 'Pay plans') }, { id:'days', icon:'fa-calendar-day', label:t('cfg_pay_days', 'Pay days') }, { id:'hours', icon:'fa-clock', label:t('cfg_hours', 'Hours') }];
     const PLACES = { who:() => whoMarkupAll(), plans:() => plansMarkup(), days:() => schedulesMarkup(), hours:() => hoursPlace() };
     /* What is on screen, said to whoever asked (the assistant's suggestions follow it). */
-    let placed = '';
+    let placed = '', filling = false;
     function tellPlace(){
       // Someone by their first name, as people speak of them; a role, a type or a plan by its whole one.
       const person = editor?.kind === 'pay' && /^organization_user:/.test(editor.item.id), at = !editor ? state.section : editor.kind === 'pay' && !person ? 'role' : text(editor.kind);
@@ -1636,7 +1636,7 @@
       if (key === placed) return;
       const first = !placed;
       placed = key;
-      if (!first) options.onPlace?.({ at:editor && !editor.item ? `new_${at}` : at, name });
+      if (!first) options.onPlace?.({ at:editor && !editor.item ? `new_${at}` : at, name, filled:filling || !!editor?.filled });
     }
     function draw(){
       if (destroyed) return;
@@ -2141,9 +2141,11 @@
       once(() => !state.loading && state.pay.loaded && state.words && (open !== 'pay' || !!state.overview || !!state.overviewError), () => {
         const same = editor && text(editor.kind) === open && text(editor.item?.id) === id;
         if (!same) {
+          filling = Object.keys(object(asked.values)).length > 0;
           if (editor && (editor.filled || !changed(editor))) close();
           if (!editor) goTo(placeOf[open]);
           if (open === 'schedule') openSchedule(id); else if (open === 'pay') openPayOf(id, ''); else openPay(open, id);
+          filling = false;
         }
         const ed = editor;
         if (!ed || text(ed.kind) !== open) return;
@@ -2318,8 +2320,9 @@
     box.append(pane);
     body.append(box);
     // What the assistant offers follows what is open: the flow's own words for it (its widget's config, config library).
-    let offers = {};
-    const onPlace = ({ at, name }) => { const words = array(offers[at]).map((line) => fill(text(line), { name })); flow?.suggest?.(words); };
+    let offers = {}, answered = false;
+    // Of what the assistant filled in itself, its own reply says what could be next (save it).
+    const onPlace = ({ at, name, filled }) => { if (filled && answered) return; const words = array((filled && offers.filled) || offers[at]).map((line) => fill(text(line), { name })); flow?.suggest?.(words); };
     const settings = mount(pane, { ...options, onPlace });
     // On a phone the player's own header is the window's: it also switches between the conversation and the settings.
     const headed = (on) => body.closest('.fm-settings-modal')?.classList.toggle('fmp-set-phone', on);
@@ -2334,6 +2337,7 @@
         // What it filled in is shown first; then everything is read again, Payroll itself under the window too.
         onReply:(message) => {
           const draft = array(object(message?.data).renders).filter((render) => render?.type === 'payroll_settings_draft').at(-1);
+          answered = array(object(message?.data).suggested_replies).length > 0;
           if (draft) { flow?.show?.('settings'); settings.fill(draft); }
           root.dispatchEvent(new Event('fm:payroll:updated'));
         },
