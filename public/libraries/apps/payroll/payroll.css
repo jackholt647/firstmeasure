@@ -1091,7 +1091,7 @@ button.fmp-set-row{cursor:pointer}
 .fmp-set-who .tile{width:26px;height:26px;border-radius:8px;font-size:11px}
 .fmp-set-who>li>:is(button,div)>span:nth-child(2){display:grid;flex:1;gap:2px;color:var(--fm-text-2,#475467);font-variant-numeric:tabular-nums;text-align:right}
 .fmp-set-working .fmp-skel{padding-inline:0}
-.fmp-set-working i.fas{margin-right:8px}
+.fmp-set-working i.fas,.fmp-set-said i.fas{margin-right:8px}
 .fmp-set-figures{display:flex;gap:28px}
 .fmp-set-still{margin-top:20px}
 .fmp-set-flags{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px}

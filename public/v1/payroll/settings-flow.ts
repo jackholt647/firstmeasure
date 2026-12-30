@@ -70,7 +70,7 @@ export function settingsFacts(overview: Overview) {
   const gap = (row: Overview["people"][number]) => row.gaps.map((entry) => entry.kind === "amount" ? `no ${lower(entry.what || "amount")}` : entry.kind === "schedule" ? "no pay schedule" : `${entry.count} not worked out (${cleanText(entry.reason).slice(0, 120)})`).join(", ");
   const gaps = people.filter((row) => row.gaps.length);
   // Amounts as stored, as payroll_settings_fill takes them.
-  const pay = (lines: Overview["people"][number]["pay"]) => lines.map((line) => `${line.rule_id} ${JSON.stringify(line.params)}${line.own ? " their own" : ""}`).join(" + ") || "nothing";
+  const pay = (lines: { rule_id: string; params: JsonObject; own?: boolean }[]) => lines.map((line) => `${line.rule_id} ${JSON.stringify(line.params)}${line.own ? " their own" : ""}`).join(" + ") || "nothing";
   const paid = people.filter((row) => row.pay.length).sort((a, b) => b.earned_cents - a.earned_cents), shown = paid.slice(0, 40);
   return [
     `Today is ${overview.as_of}. ${counts.paid} are paid through payroll, ${counts.not_paid} are not.`,
