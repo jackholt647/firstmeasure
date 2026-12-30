@@ -166,3 +166,35 @@ test("everything a page saves is an action the assistant can run, for someone wh
   assert.equal((await client.request("GET", `${base}/rescission`)).rescission.rules[0].days, 5);
   await assert.rejects(run("crm.lead-routes.save", { limits: { max_open_leads: 1 } }, { ...auth, role: "member", permissions: { view_projects: true } }));
 });
+
+test("contact automations are saved one at a time, so two people's changes are both kept", async () => {
+  const { invokeAction } = await import("../platform/publication/actions.js") as any;
+  const { userPublicationContext } = await import("../platform/publication/context.js") as any;
+  const auth = { orgId, userId: ownerId, role: "owner", permissions: { "*": true }, branchId: "default", capabilities: { effectiveByKey: {} } };
+  const run = (action: string, input: unknown, as: unknown = auth) => invokeAction(userPublicationContext(as, { mode: "command" }), { action, target: { scope: "organization", organizationId: orgId } }, input, { idempotencyKey: `${action}-${Math.random()}` });
+  const stored = async () => (await client.request("GET", `${base}/contact-rules`)).contact_rules.rules as any[];
+  const rule = (title: string) => ({ title, trigger: { kind: "created" }, actions: [{ kind: "todo", title: "Say hello" }] });
+  const first = (await client.request("POST", `${base}/contact-rules/rule`, rule("Say hello"))).rule;
+  const [same, other] = await Promise.all([client.request("POST", `${base}/contact-rules/rule`, rule("Say hello")), run("crm.contact-automations.save", rule("Call them"))]);
+  assert.notEqual(same.rule.id, first.id, "the same words twice are two automations");
+  assert.deepEqual((await stored()).map((one) => one.id).sort(), [first.id, same.rule.id, other.value.rule.id].sort());
+  const rules = (await client.request("GET", `/v1/work/organizations/${orgId}/branches/default/automation-rules`)).rules as any[];
+  assert.equal(rules.filter((one) => one.id.startsWith("contact_rule_")).length, 3, "and each runs");
+  await run("crm.contact-automations.save", { ...first, title: "Say hello twice", enabled: false });
+  assert.deepEqual((await stored()).filter((one) => one.id === first.id).map((one) => [one.title, one.enabled]), [["Say hello twice", false]]);
+  assert.equal((await run("crm.contact-automations.remove", { id: other.value.rule.id })).value.removed, true);
+  await client.request("DELETE", `${base}/contact-rules/${same.rule.id}`);
+  assert.deepEqual((await stored()).map((one) => one.id), [first.id]);
+  assert.equal((await refused("POST", `${base}/contact-rules/rule`, { ...first, id: "gone" })).status, 404, "one somebody removed does not come back");
+  assert.equal((await refused("POST", `${base}/contact-rules/rule`, { title: "Nothing to do", trigger: { kind: "created" }, actions: [] })).status, 400);
+  await assert.rejects(run("crm.contact-automations.save", rule("Not mine"), { ...auth, role: "member", permissions: { view_projects: true } }));
+});
+
+test("the Forms page says where each form's leads go", async () => {
+  await client.request("POST", `${base}/sources`, { label: "Website", rules: { match: "all", rules: [{ field: "lead_source.kind", operator: "equals", value: "web_form" }] } });
+  assert.equal((await client.request("GET", `${base}/lead-routes/forms?ids=contact_form`)).forms.contact_form.source_id, "website");
+  const now = await row({ source_ids: ["website"], user_ids: [bo], template_id: "sales_pipeline" });
+  const after = (await client.request("GET", `${base}/lead-routes/forms?ids=contact_form,other`)).forms;
+  assert.deepEqual([after.contact_form.route_id, after.contact_form.template_id, after.contact_form.user_ids], [now.routes.at(-1).id, "sales_pipeline", [bo]]);
+  assert.deepEqual(Object.keys(after), ["contact_form", "other"]);
+});

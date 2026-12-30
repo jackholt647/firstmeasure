@@ -1175,8 +1175,8 @@ not change. See [list actions](architecture/list-actions.md).
 
 ## Automation totals and counts read plans and work items per request
 
-**Today.** `automationTotals` (`crm/automation-activity.ts`, the "n texts in the last 30 days" on CRM settings ›
-Automations and the `crm.automation_totals` export) reads up to 20,000 executions of the period joined to their
+**Today.** `automationTotals` (`crm/automation-activity.ts`, the "n texts in the last 30 days" in the pipeline automation
+list and the `crm.automation_totals` export) reads up to 20,000 executions of the period joined to their
 events, every plan of the organization to name the pipeline, the work items of each plan that sent something to find
 its stage, and every project to apply the viewer's access. `leadAutomationActivity` reads one project's plans, work
 items and executions plus the events of each cadence's work item, on every open of a lead. The `opportunities` rows

@@ -363,7 +363,7 @@ Removed work items are kept unless `removed_work` is `skip`, which skips open on
 and runs their skip automations. Finished and canceled instances are never
 changed. Each update is recorded on the plan (`metadata.template_updates`).
 
-CRM settings › Automations asks on every save ([CRM](crm.md#automations)): the save
+The pipeline automation editor asks on every save ([CRM](crm.md#automations)): the save
 says it applies to leads that enter the stage from now on, with a checkbox, off by
 default, to also apply it to leads already on the pipeline (`apply_to_instances:
 "open"`). The push carries every saved change to that pipeline since each lead's

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { can, hasPermission, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
@@ -106,6 +106,10 @@ async function offeredCollection(ctx: PlatformAuthContext, value: unknown): Prom
 }
 
 export async function registerCrmAppApi(app: FastifyInstance) {
+  // Something typed that does not fit is said as such, never as a failure of the server's. Everything else is answered as before.
+  app.setErrorHandler((error, _request, reply) => error instanceof ZodError
+    ? reply.code(400).send({ statusCode: 400, code: "validation_error", error: "Bad Request", message: error.issues[0]?.message || "Something in it is not valid.", issues: error.issues })
+    : reply.send(error));
   app.get("/", async () => ({ ok: true, api: "crm" }));
 
   app.get("/organizations/:orgId/meta", async request => {

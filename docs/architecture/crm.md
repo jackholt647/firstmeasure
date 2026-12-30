@@ -54,7 +54,7 @@ they move through, scheduled actions, a summary, the rows) stored as `overview.w
 Two more layouts (GP-700, `libraries/apps/crm/layouts.js`): `tiles`, a card per row (projects, leads, contacts), and
 `map`, projects or leads on a map drawn by `libraries/apps/crm/map-widget.js` (`FirstMateCrmMap`), with a collapsible
 list by stage beside it. On the map the CRM header floats over it, translucent (as on My Projects' map), with the view
-picker, View, the layout switch (when the view offers another layout), Actions, the view menu and CRM settings, and no
+picker, View, the layout switch (when the view offers another layout), Actions, the view menu and the settings gear, and no
 search.
 The same map is the overview's `map` widget kind (no header, a smaller list). Rows of `projects` and `opportunities`
 carry `lat`/`lng` (`projectPoint` in `crm/records.ts`); a row with only an address is geocoded in the browser. The map
@@ -380,6 +380,12 @@ days a report's period overlaps it. A funnel row carries the spend entered on it
 own source; a source that was paid for and brought no leads still shows. Spend and
 cost are shown only with `crm.source_spend` and `manage_company_settings`.
 
+Sources are changed on their settings page ([Views settings](#views-settings)), one at a time: `saveSource`, `mergeSources`
+and `removeSource` in `crm/sources.ts`. A source added inside one that a lead rule names is in that rule too. Merging moves the
+source's leads, spend, matching, sub-sources, lead rules and saved views to the other one. A source with leads, spend or
+sub-sources is not removed (`crm_source_in_use`): it is merged or turned off. `saveSourceCatalog` writes the whole
+list and is for presets only; no route has it.
+
 A **referral partner** is a contact whose leads name them
 (`lead_source.referrer_contact_id`); the contact row counts the leads they sent and
 the value won. Setters and reps are credited by the funnel; who is paid for a role
@@ -475,8 +481,8 @@ do. Nothing in the CRM needs to change for it.
 
 ## Presets and size
 
-`crm/presets.ts`. The CRM settings panel's **Set up for your business** (and
-`POST .../presets/apply`, needs `manage_company_settings`) applies an industry pack
+`crm/presets.ts`. `POST .../presets/apply` (needs `manage_company_settings`; no screen, setups and
+agents call it) applies an industry pack
 and, when asked, the features for the team size. Applying only adds: views a company
 lacks, a source catalog when it has none, a funnel and cancellation rules when it has
 never saved them, and the pack's scopes when they are not installed. Applying a
@@ -532,11 +538,27 @@ across many leads (routing, a reassignment sweep, a score) changes one of them.
 
 ## Lead routing and scoring
 
-Routing and scoring are programs, not features. CRM settings › Lead routing saves the
-`crm_routing` branch module (`crm/routing.ts`) and turns it into organization rules, every
-one with an id starting `crm_routing_`, whose action is `scope.code.run.v1`: a sandbox
-program with the settings as its inputs. Saving replaces only those rules; a company's own
-rules are left alone.
+Who gets a lead is **one ordered list** (`crm/lead-routes.ts`): the first row that fits wins, and the last is always
+Everyone else. A row says which leads (conditions: source, city, state, anything a lead has), who gets them and how they take
+turns, the pipeline and stage they start on, who is told, and whether they go on the call list. People change it in
+Views › Settings › Who gets leads ([Views settings](#views-settings)); the assistant with `crm.lead-routes.route.save` (one
+row) and `crm.lead-routes.save` (order, everyone else, limits, score).
+
+The list has no store of its own. `readLeadRoutes` puts together what three places hold, and `saveLeadRoutes` writes them
+under one revision (`lead_routes_revision_conflict` when any of them moved on):
+
+| Part of a row | Kept in |
+| --- | --- |
+| Which leads, the pipeline and stage | intake routing (`scopes/router.ts`), one rule per row |
+| Who gets them, how they take turns, limits, score | the `crm_routing` branch module (`crm/routing.ts`), by the row's id |
+| Who is told, the first call | the organization rules on `lead.received` |
+
+A row that names nobody takes Everyone else's people. `GET .../lead-routes/try?source_id&city&state` says which row a lead would
+take and who is next, and changes nothing. `GET .../lead-routes/forms?ids=` says the same for each website form.
+
+Giving a lead to somebody and scoring it are programs. The module becomes organization rules, every one with an id
+starting `crm_routing_`, whose action is `scope.code.run.v1`: a sandbox program with the settings as its inputs. Saving
+replaces only those rules; a company's own rules are left alone.
 
 | Rule | Trigger | Program |
 | --- | --- | --- |
@@ -546,10 +568,8 @@ rules are left alone.
 
 The settings:
 
-- **Method**: take turns (whoever has waited longest for a lead), by share (each person's
-  share of leads routed in the last 30 days, from their weight), fewest open leads, or by
-  rules (the first rule whose conditions the lead matches picks the people, who take turns;
-  no match falls through to the people list).
+- **Method**, of each row: take turns (whoever has waited longest for a lead), by share (each person's
+  share of leads routed in the last 30 days, from their weight), fewest open leads, or nobody.
 - **Most open leads per person** skips anyone at the limit; **When nobody can take it**
   names the fallback people.
 - **Pass on if untouched after** moves a lead whose owner has not touched it since it was
@@ -558,8 +578,8 @@ The settings:
 - **Lead scoring**: rules of conditions and points; the score is the sum of the points of
   the rules the lead matches, and is written only when it changes.
 - Conditions are the one condition contract over the lead's row (any opportunities field:
-  source, scope, stage, value, custom fields, funnel milestones), edited with the same
-  filter editor as views.
+  source, scope, stage, value, custom fields, funnel milestones), picked with the settings kit's
+  conditions ([settings](settings.md#conditions)).
 
 The programs write four declared project fields, added to every branch when routing or
 scoring is turned on: `crm.owner` (Lead owner, a person), `crm.score` (Lead score),
@@ -578,17 +598,19 @@ leads and leads routed in the last 30 days to count each person's load, and sele
 single lead with a rule's conditions to test whether it matches. The trigger is
 `state.trigger` (`type`, `project_id`, `payload`, `at`).
 
-**Custom code.** CRM settings › Custom code shows both programs. Editing one stores it in
+**Custom code.** A company may replace either program: `crm.lead-routes.save` with `custom: { routing, scoring }` stores it in
 `custom.routing_source` or `custom.scoring_source`, and the rules run it instead of the
-standard program, with the same inputs, bindings and outputs; *Use the standard program*
-clears it. A program in an organization rule must be the one saved in the rules (its hash
+standard program, with the same inputs, bindings and outputs; an empty string goes back to the
+standard one. The page only says that a program is in use and offers to drop it. A program in an organization rule must be the one saved in the rules (its hash
 is checked) and runs with the access of whoever last saved the rules.
 
 ## Contact automations
 
-Rules that start from a contact instead of a project. CRM settings › Contact automations
-saves the `crm_contact_rules` module (`crm/contact-rules.ts`) and turns each automation into
-one organization rule with an id starting `contact_rule_`; saving replaces only those.
+Rules that start from a contact instead of a project. They are listed, made and changed in the Automations app (New › For a
+contact); the editor is a settings kit page, `apps/crm/settings-contacts.js`, that saves itself. They are kept in the
+`crm_contact_rules` module (`crm/contact-rules.ts`), and each is one organization rule with an id starting `contact_rule_`;
+saving replaces only those. One is saved or removed at a time (`POST .../contact-rules/rule`, `DELETE .../contact-rules/:id`,
+actions `crm.contact-automations.save` and `.remove`), on the list as it is then, so two people's changes are both kept.
 
 - **Trigger**: a contact is created; a tag is added (any tag, or one); a contact is changed
   (any field, or one: email, phone, address, tags, name, company, birthday, a custom field);
@@ -596,8 +618,8 @@ one organization rule with an id starting `contact_rule_`; saving replaces only 
   number of days before or after it, at a time of day in the organization's time zone, every
   year or once.
 - **Conditions**: the one condition contract over `contact.<field>` (name, email, phone,
-  address, company, kind, tags, birthday, `contact.cf.<field>`), in the same filter editor
-  as views.
+  address, company, kind, tags, birthday, `contact.cf.<field>`), with the settings kit's
+  conditions.
 - **Actions**, in order: text the contact (`{{contact.phone}}`; skipped when it has none),
   email the contact, create a to-do for roles or people (it opens the contact), or start a
   lead for the contact (`contacts.startLead.v1`: a new project through `receiveLead` with
@@ -640,10 +662,9 @@ The `opportunities` rows carry no automation counts
 
 ## Automations
 
-CRM settings › **Automations** is the Automations app ([automations app](automations-app.md))
-opened on the CRM's groups (new leads, the pipelines, contacts): the list, each entry opening
-in place, and the assistant beside them. `FirstMateCrmAutomations.open({ template_id, stage_id })` goes there from
-anywhere in the CRM (a stage's menu on the board, a cadence in the drawer) and marks that stage.
+Everything that runs by itself is in the Automations app ([automations app](automations-app.md)); the Views app has no list
+of its own. `FirstMateCrmAutomations.open({ template_id, stage_id })` goes there from anywhere in Views (a stage's menu on
+the board, a cadence in the drawer) and opens that stage (`settingsEntity=pipeline:<template>:<stage>`).
 `public/libraries/apps/crm/automations.js` is the editor the app opens for the kinds the CRM
 makes (`mount(host, { editor, onClose })` opens one automation, or a new one, alone); its list,
 described below, is no longer mounted by the CRM. It has no engine and no store: it reads the scope templates, intake routing,
@@ -656,7 +677,7 @@ For the chosen pipeline it lists, each row in words (when it runs, what it does)
   order, then the default: stays a new lead, or straight onto a pipeline) and what happens
   when one arrives (every organization rule on `lead.received`: the platform's defaults,
   the call list and the flow its call plays, lead routing, and the organization's own).
-  A default can be switched off; lead routing is changed in its own section. **New
+  A default can be switched off; who gets leads is changed in Views settings. **New
   automation** here saves an organization rule `crm_new_lead_<id>` on `lead.received`; it
   has no waits, because nothing holds a timer before a pipeline.
 - **All stages**: automations on every stage of the pipeline, and the pipeline's own
@@ -710,11 +731,11 @@ consumer outside the CRM tab reads the module or a published provider, not these
 The tab:
 
 - **Views menu** (GP-360): pinned views with live counts, more views, New view, then
-  Funnel, Duplicates and Sources. It drops down from the view picker (the header's
+  Funnel and Duplicates. It drops down from the view picker (the header's
   title: the view's icon, name and a caret); at phone width it is a sheet from the
-  bottom and also holds CRM settings.
-- **CRM settings** is the gear at the right end of the header (GP-508), like Financials'
-  and Scheduling's, for people who may share views (`can_share_views`).
+  bottom and also holds the settings.
+- **Settings** are the gear at the right end of the header, for people who may share views
+  (`can_share_views`): [Views settings](#views-settings).
 - **Views as tabs** (GP-508): every saved view is a pinnable subview of `portal.crm`
   (`AppChrome.registerSubtabs` with `crmView`; the manifest marks `dynamicSubviews`, so a
   pin loads the CRM bundle and the list is kept on the device). Dragged from the views
@@ -751,15 +772,6 @@ The tab:
   focused full panel.
 - **Funnel**: period and grouping, bars and the table, each cell a link to its leads.
 - **Duplicates**: suggested contacts and projects side by side; keep one or dismiss.
-- **Sources**: the tree with rules, and spend.
-- **CRM settings**: three tabs, Forms (where it opens), General and Automations. Forms is
-  the list Templates › Forms has (`settings/forms.js`, `FirstMateFormsSettings.mount`); its editor
-  fills the window under its tabs (`data-fms-space`). A link to the old Flows tab lands on it. General: setup, lead
-  routing and scoring with their custom code, contact
-  automations, the funnel steps, cancellation rules. What a section or field does is an
-  (i) beside its heading (`infoTip`), not a paragraph under it: hover shows it on a
-  desktop, a tap opens and closes it on a phone. A business kind's description shows
-  on the chosen kind only.
 - **At phone width** (820px or narrower) the CRM follows the other phone apps (My
   Contacts, Feed): the title is a view picker (icon, name, count) beside icon-only
   controls (layout, Worklist, the view menu, which also holds Display); the view's own
@@ -772,6 +784,31 @@ The tab:
   icon left of More while the CRM is open ([the mobile top bar](app-experience.md#the-mobile-top-bar)).
 - Keyboard while the CRM is on screen: `/` search, `f` filter, `j`/`k` next and
   previous row, `Esc` close, `Ctrl+K` command menu, `S` skip in a worklist.
+
+## Views settings
+
+Four pages on the [settings kit](settings.md) (GP-792), the same behind the gear and in Settings › Apps › Views (the category
+has the app's own name, `crm.portal_tab`). `apps/crm/settings.js` is the kit app (`FirstMateViewsSettings`), with one file per
+page; every page saves itself, and everything it saves is a published action (`crm/settings-publication.ts`, needing
+`manage_company_settings`).
+
+| Page | What | Actions |
+| --- | --- | --- |
+| **Who gets leads** (`leads`, `settings-leads.js`) | The ordered rows, changed on the row, dragged by the grip or moved with its arrow keys, and a line to try a lead. Limits, calls and leads added by hand, and lead score are pages inside it | `crm.lead-routes.route.save`, `crm.lead-routes.save` |
+| **Lead sources** (`sources`, `settings-sources.js`) | The tree with how many leads each brought, and this month's spend where it is recorded; matching and every spend entry on the source's own page | `crm.lead-sources.save`, `.merge`, `.remove`, `crm.source-spend.save`, `.remove` |
+| **Forms** (`forms`) | Website forms as Templates › Forms has them (`settings/forms.js`), each with where its leads go | the `forms_*` tools |
+| **Cancellations** (`cancellations`, `settings-sources.js`) | The windows by state or rule, in rows | `crm.cancellation-windows.save` |
+
+A list people may change at the same time is one record of `{ order, by }` (`keyed` in `settings.js`), so adding a row, changing
+another and moving a third are different places in it and all are kept.
+
+What the older settings had: contact automations are in the Automations app, funnel steps are set in the funnel widget, a
+business pack is applied through `presets/apply`, and routing rules by source in Settings › Project Scopes are these rows (that
+page links here). Older addresses open the page that has it now (`old` in `settings.js`): `routing` and `general` open Who gets
+leads, `flows` Forms, `rescission` Cancellations, `automations` the Automations app, and `crmPanel=sources` Lead sources.
+
+Tests: `tests/crm-settings-browser.test.mjs` (every page, two people at once, a phone) and `tests/crm-views-settings.test.ts`
+(the routes, the revisions and the actions).
 
 ## The assistant
 
@@ -835,6 +872,7 @@ contacts) and
 `tests/crm-assistant.test.ts` (the assistant's CRM tools and the AI-made mark) and
 `tests/crm-automation-activity.test.ts` (a cadence part-way, held, stopped by a reply, ended
 by its stage, finished; totals; the exports), `tests/crm-automations-browser.test.mjs` (the
-drawer section and CRM settings › Automations in a browser) and
+drawer section and the pipeline automation editor in a browser), `tests/crm-settings-browser.test.mjs` and
+`tests/crm-views-settings.test.ts` (Views settings) and
 `tests/crm-app-browser.test.mjs` (the app in a browser against the server; set `CRM_SCREENSHOTS` to keep a screenshot of each screen and
 `CORS_ALLOWED_ORIGINS=http://crm.test` to run it outside the regression server).

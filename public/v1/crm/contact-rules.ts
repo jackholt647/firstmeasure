@@ -115,9 +115,13 @@ export async function saveContactRules(orgId: string, value: unknown, authorUser
   await saveBranchModule(orgId, "default", CONTACT_RULES_MODULE, { data: settings, metadata: { kind: "crm_contact_rules" },
     ...(options.expectedRevision !== undefined ? { expected_revision: options.expectedRevision } : {}) }, { replace: true });
   const { readAutomationRules, saveAutomationRules } = await import("../work/rules.js");
-  const current = await readAutomationRules(orgId, "default");
-  const kept = current.rules.filter((rule) => !text(rule.id).startsWith(CONTACT_RULE_PREFIX));
-  await saveAutomationRules(orgId, "default", { expected_revision: current.revision, rules: [...kept, ...contactRulesAsRules(settings)] }, { authorUserId });
+  // Made from the settings as they are by then, and again when the rules changed meanwhile: two people saving at once end with both.
+  for (let attempt = 0; ; attempt++) {
+    const current = await readAutomationRules(orgId, "default"), now = await readContactRules(orgId);
+    const kept = current.rules.filter((rule) => !text(rule.id).startsWith(CONTACT_RULE_PREFIX));
+    try { await saveAutomationRules(orgId, "default", { expected_revision: current.revision, rules: [...kept, ...contactRulesAsRules(now)] }, { authorUserId }); break; }
+    catch (error) { if (error instanceof PlatformError && error.code === "revision_conflict" && attempt < 4) continue; throw error; }
+  }
   return settings;
 }
 

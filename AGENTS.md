@@ -598,8 +598,10 @@ reuse the existing writers. Funnel steps are read from work events and never
 stored. A cancellation window is a scope step; production starts when it ends.
 Presets only add what an organization lacks. What automation did on a lead is
 read from the engine's own records (`crm/automation-activity.ts`), never stored;
-CRM settings › Automations saves through the scope template, intake routing and
-rules routes and adds no editor engine. Run `tests/crm-views.test.ts`,
+the pipeline automation editor saves through the scope template, intake routing and
+rules routes and adds no editor engine. Settings are four pages on the settings kit (`apps/crm/settings*.js`): who gets leads
+is one ordered list over the existing stores (`crm/lead-routes.ts`), never a store of its own, and whatever a page saves is a
+published action. Run `tests/crm-views.test.ts`, `tests/crm-views-settings.test.ts`, `tests/crm-settings-browser.test.mjs`,
 `tests/crm-rescission.test.ts`, `tests/crm-automation-activity.test.ts`,
 `tests/crm-automations-browser.test.mjs`, `tests/crm-query-pages.test.ts`,
 `tests/crm-groups-browser.test.mjs` and `tests/crm-app-browser.test.mjs` for changes here.

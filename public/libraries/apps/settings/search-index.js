@@ -208,7 +208,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/crm/settings-contacts.js",
-      "3166225448d05b0707f216afeda7cbcabb2f751a6ab8bececc40eacc2311a7a0"
+      "60e5b4626592354509fa17e4a2ff7558547ff3f734fa9028870aeab3876f4991"
     ],
     [
       "libraries/apps/crm/settings-leads.js",
@@ -216,7 +216,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/crm/settings-sources.js",
-      "f6079f0c5e27ad159bad978d472407ab9b939f5a6e0633564916cfca7212e993"
+      "8b087f7e11e439895d15b9cd21fa1b17859fe07a1e0fdc0b7cd5f48b7443b10a"
     ]
   ],
   "entries": [

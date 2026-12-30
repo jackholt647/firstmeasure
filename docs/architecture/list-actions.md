@@ -405,12 +405,11 @@ owns the drawer section and its CRM settings section.
 
 - **From a stage's menu to its automations:** call
   `window.FirstMateCrmAutomations.open({ template_id, stage_id })`. It exists as soon as the CRM app has mounted
-  (the screen's files load on first use) and goes to CRM settings › Automations with that pipeline chosen and that
-  stage marked. `stage_id` is the stage's template node id (the part of a row's `stage_id` after `<template_id>:`).
+  (the screen's files load on first use) and opens that stage of that pipeline in the Automations app. `stage_id` is the stage's template node id (the part of a row's `stage_id` after `<template_id>:`).
 - **Which actions have an unattended twin today** (the automation catalog, `work/automations/catalog.ts`): `text`
   (`communications.sendSms.v1`), `email` (`communications.sendEmail.v1`), `call_list` (`crm.callLists.add.v1`),
   `todo` (`work.createTodo.v1`). `move_stage` has none: no registered automation moves a lead to another stage, so
-  CRM settings › Automations does not offer it. The screen's list is `FirstMateCrmAutomations.model.ACTIONS`, cut
+  the automation editor does not offer it. The screen's list is `FirstMateCrmAutomations.model.ACTIONS`, cut
   down to the automations the catalog returns; when the registry carries `automation` on its entries it should be
   read from there instead.
 - **Counting what went out:** `GET /v1/crm/organizations/:orgId/automation-totals` and the lead read
