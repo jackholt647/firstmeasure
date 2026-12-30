@@ -41,15 +41,15 @@
     content:(_ctx, _item, { label, icon, state }) => ui.icon(icon) + (id === 'settings' || id === 'export' ? '' : `<span>${esc(label)}</span>`) + (state.badge ? `<b class="fms-count">${esc(state.badge)}</b>` : '')
   });
 
-  /** Financials' settings in a window, from the toolbar or a figure that needs one (`section`: cash, reminders, ...). */
+  /** Financials' settings, the same pages in this window and in the main menu's Settings (settings.js, on the settings kit). */
+  let settingsPages = null;
+  core.settings = () => (settingsPages ||= runtime.ensureFiles(['/libraries/settings-kit/kit.js']).then(() => Promise.all([core.load('settings.js'), core.ensureStyles?.(), window.FirstMateSettingsKit.styled()])).then(() => window.FirstMateFinanceSettings).catch((error) => { settingsPages = null; throw error; }));
+  /** In a window, from the toolbar or a figure that needs one (`section`: cash, reminders, ...). */
   core.openSettings = (context, scope = {}, { section = '', onClose } = {}) => {
     if (!allows('settings', context)) return null;
-    return window.AppChrome?.settingsModal?.({ id:'finance-settings', title:BUTTONS.settings.label(), icon:'fa-gear', animated:true, onClose,
-      render(body, _tab, modal){
-        const screen = core.mountView('settings', body, context, { scope, params:{ close:modal.close } });
-        if (section) screen.show({ section });
-        return { destroy:() => screen.destroy() };
-      } }) || null;
+    let modal = null, closed = false;
+    void core.settings().then((pages) => { if (!closed) modal = pages.open(section, { context, scope, orgId:orgOf(context), projectId:clean(scope.project_id), focus:section, onClose }); }).catch((error) => { onClose?.(); core.toast(BUTTONS.settings.label(), clean(error?.message), false); });
+    return { close(){ closed = true; modal?.close(); } };
   };
 
   /** What has an address of its own besides records and forms (record.js, PLACE): how each is opened. */

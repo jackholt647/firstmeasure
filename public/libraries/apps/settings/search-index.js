@@ -4,15 +4,11 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "1de5d7485831fdaafbd9bc46da9b0f1386c7a63c9911c76bc6923873422ad76d"
+      "fe6900840e42db34bc88d590620720a76fab909e012b03177d43d4eaf5a74db3"
     ],
     [
       "libraries/appointment-booking/settings.js",
       "6702d695ef082506f796f9e1361c84584c812d06f92c4d46a44182df6a249d2a"
-    ],
-    [
-      "libraries/apps/finance/core.js",
-      "207f554e68bb1a082ce723948cb55ec9933245dfaa3b236c38378e5db24c3a75"
     ],
     [
       "libraries/apps/materials/settings.js",
@@ -32,7 +28,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/compensation-panel.js",
-      "e69b5bf43ae12856f6f7301563fc632e02a79be42d665da17680e5a698e3784d"
+      "1401dc28f6847ab6bc691317ae01def2baec4952ecddb048aa82cc0bfe25c792"
     ],
     [
       "libraries/apps/people/departments-page.js",
@@ -92,7 +88,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "ea007255081eb057c0cc3e3e72522f5d5cacb62929ba5fc0101fb7cec8e95dfa"
+      "5d8195489123150c4a41486642540d62ce07675bdb07725c92b7b38d8807b992"
     ],
     [
       "libraries/apps/people/people-lists.js",
@@ -124,7 +120,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/connections.js",
-      "b4a39d0434f7ace592dc1a20794ad7b703c93670117c4d6327dec9fc62125561"
+      "80986c60c8bc2571b6a915b98b99f1c7392b5391558b986bbc05d8d7e9d7d0c7"
     ],
     [
       "libraries/apps/settings/contacts.js",
@@ -132,11 +128,11 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/crm.js",
-      "ed55aec4033b2dee16c8b1f6b7b831ae35e3a5cbbc0bf7371141706affc14082"
+      "f8f554bed8c1707c5c61fb42efd7f309a87cf15986eedf97830bb3cba1e9211a"
     ],
     [
       "libraries/apps/settings/domains.js",
-      "d33254904b4f8574d26d54834891f3938e39b23f20e76d52354c92781e63fdff"
+      "3ed3c01bedaab60508322c2cc56b8c049ef2705d4f4a28c8b09c61469010f367"
     ],
     [
       "libraries/apps/settings/equipment.js",
@@ -152,11 +148,11 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "68f53f4ed5d1eed07ec64b0f23c64042542dd67aee1f6c53253a883e81c0ba49"
+      "3a9fdd41a491a47ed02dad732deb4f60fc46b41b8ca4baa1b361b3bb7f25c859"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
-      "8ad40995341d3deda6bada6ec2581e19a71fa2f1719b81a47f1d0341732049d2"
+      "9175ac80080f60908f257594153404b45accd4bb2587821409ae9b54f11fba92"
     ],
     [
       "libraries/apps/settings/report-preview.js",
@@ -200,11 +196,15 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-messages.js",
-      "a44938aa41c826ac06b38f4f6ab5e1ca72cc0644b9f696562db0b35a16513238"
+      "0d804d4ac44d04477329ea7629b8ac08721977f6fb80d1ad49998a025f03ab23"
     ],
     [
       "libraries/apps/comms/settings-phone.js",
-      "7efa1c4addcab9f9793f45ba2e05ccc70ac9cb5f41f33c71e7269b32fc5a91b5"
+      "3d5516d154b0cdfcf4ac0ed2727ee5a7c71a17f449beeee1773cf71091318bf2"
+    ],
+    [
+      "libraries/apps/finance/settings.js",
+      "3a38608cd36a5db4a1b49603c4f2a1926691862aa62aa2e562702b45da208e87"
     ]
   ],
   "entries": [
@@ -5028,532 +5028,582 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Account holder name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_holder_name\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Account number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_number\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Account type",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_type\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "accounts",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Accounts",
+      "tab": "Financials",
+      "view": "accounting",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Accounting",
       "description": "",
       "kind": "view",
-      "selector": "[data-money-view=\"accounts\"]"
+      "selector": "",
+      "translation": [
+        "finance",
+        "accounting",
+        "Accounting"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Address line 1",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Apple Pay and Google Pay",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"address\\.address1\"]"
+      "selector": "[data-set=\"ways.wallets\"]",
+      "translation": [
+        "finance",
+        "method_wallets",
+        "Apple Pay and Google Pay"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Address line 2",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Bank account",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"address\\.address2\"]"
+      "selector": "",
+      "translation": [
+        "finance",
+        "open_bank",
+        "Bank account"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Average ticket ($)",
+      "tab": "Financials",
+      "view": "accounting",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Bank balance",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"volumes\\.avg_ticket\"]"
+      "selector": "[data-set=\"cash.opening_balance_cents\"]",
+      "translation": [
+        "finance",
+        "bank_balance",
+        "Bank balance"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Bank account i",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Bank transfer",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"ways.bank\"]",
+      "translation": [
+        "finance",
+        "method_ach",
+        "Bank transfer"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Card",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"ways.card\"]",
+      "translation": [
+        "finance",
+        "method_card",
+        "Card"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Card reader",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"ways.terminals\"]",
+      "translation": [
+        "finance",
+        "method_terminals",
+        "Card reader"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "accounting",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Cash ahead",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "[data-section=\"cash\"]",
+      "translation": [
+        "finance",
+        "cash_ahead",
+        "Cash ahead"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Bank Accounts",
+      "tab": "Financials",
+      "view": "costs",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Costs",
       "description": "",
       "kind": "view",
-      "selector": "[data-money-accounts-bank-tab=\"\"]"
+      "selector": "",
+      "translation": [
+        "finance",
+        "costs",
+        "Costs"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Bank payments (ACH) i",
-      "description": "Payments straight from a bank account. They take a few business days to clear. Payments straight from a bank account. They take a few business days to clear.",
-      "kind": "control",
-      "selector": "[data-mp-rail=\"bank\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Banking overview",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Customer financing",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "[data-section=\"financing\"]",
+      "translation": [
+        "finance",
+        "customer_financing",
+        "Customer financing"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Business description",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Customer portal",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"company\\.description\"]"
+      "selector": "[data-set=\"financing.portal\"]",
+      "translation": [
+        "finance",
+        "financing_portal",
+        "Customer portal"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Business email",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Documents",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"company\\.email\"]"
+      "selector": "[data-set=\"financing.documents\"]",
+      "translation": [
+        "finance",
+        "financing_documents",
+        "Documents"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Business phone",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Due after",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"company\\.phone\"]"
+      "selector": "[data-set=\"invoices.default_due_days\"]",
+      "translation": [
+        "finance",
+        "due_after",
+        "Due after"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Business start date",
+      "tab": "Financials",
+      "view": "reminders",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Email customers automatically",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"company\\.business_start_date\"]"
+      "selector": "[data-set=\"reminders.enabled\"]",
+      "translation": [
+        "finance",
+        "reminders_on",
+        "Email customers automatically"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Card payments i",
-      "description": "Credit and debit cards. Credit and debit cards.",
-      "kind": "control",
-      "selector": "[data-mp-rail=\"card\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "City",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Emails with a document",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"address\\.city\"]"
+      "selector": "[data-set=\"financing.email\"]",
+      "translation": [
+        "finance",
+        "financing_email",
+        "Emails with a document"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Confirm account number",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"account_number_confirmation\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Connected accounts",
+      "tab": "Financials",
+      "view": "costs",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Expense categories",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "[data-section=\"categories\"]",
+      "translation": [
+        "finance",
+        "expense_categories",
+        "Expense categories"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Control signer",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Country",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"address\\.country\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Date of birth",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Digital wallets i",
-      "description": "Apple Pay and Google Pay, where the processor offers them. Apple Pay and Google Pay, where the processor offers them.",
-      "kind": "control",
-      "selector": "[data-mp-rail=\"wallets\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Doing business as (optional)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"company\\.dba\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "EIN",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"company\\.ein\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Email",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Enabled payment rails i",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Expected annual card volume ($)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"volumes\\.annual_volume\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Full name",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Highest ticket ($)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"volumes\\.high_ticket\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Home address",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "In-person share (%)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"volumes\\.card_present_percent\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "In-person terminals i",
-      "description": "Card readers for taking payments in person. Card readers for taking payments in person.",
-      "kind": "control",
-      "selector": "[data-mp-rail=\"terminals\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Legal business name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"company\\.legal_name\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Link a bank account",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Link an account manually",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "manage",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Manage",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-money-view=\"manage\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Merchant category (MCC)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"company\\.mcc\"]"
-    },
-    {
-      "section": "money",
-      "tab": "Money",
-      "title": "Money",
-      "description": "Payment defaults, payouts, disputes, and accounts.",
+      "tab": "Financials",
+      "title": "Financials",
+      "description": "Online payments, invoices, reminders, costs and accounting.",
       "view": "",
       "kind": "section",
       "selector": ""
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Overview",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Invoices",
       "description": "",
       "kind": "view",
-      "selector": "[data-money-accounts-overview-tab=\"\"]"
+      "selector": "",
+      "translation": [
+        "finance",
+        "invoices",
+        "Invoices"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Ownership %",
+      "tab": "Financials",
+      "view": "accounting",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Last sync",
       "description": "",
       "kind": "control",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "finance",
+        "last_sync",
+        "Last sync"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Ownership type",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "New projects",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"company\\.ownership_type\"]"
+      "selector": "[data-set=\"retainage.percent\"]",
+      "translation": [
+        "finance",
+        "retainage_new",
+        "New projects"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Payment processing",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Next number",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "control",
+      "selector": "[data-set=\"invoices.next_number\"]",
+      "translation": [
+        "finance",
+        "next_number",
+        "Next number"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Payment processing is active",
+      "tab": "Financials",
+      "view": "accounting",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Not sent",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "finance",
+        "qb_not_sent",
+        "Not sent"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "payments",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Payments",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Note on every invoice",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"invoices.note\"]",
+      "translation": [
+        "finance",
+        "invoice_note",
+        "Note on every invoice"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Number starts with",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"invoices.number_prefix\"]",
+      "translation": [
+        "finance",
+        "number_prefix",
+        "Number starts with"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Online payments",
       "description": "",
       "kind": "view",
-      "selector": "[data-money-view=\"payments\"]"
+      "selector": "",
+      "translation": [
+        "finance",
+        "online_payments",
+        "Online payments"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Phone",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Payment details needed",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "heading",
+      "selector": "[data-section=\"record\"]",
+      "translation": [
+        "finance",
+        "payment_details",
+        "Payment details needed"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Postal code",
+      "tab": "Financials",
+      "view": "reminders",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Payment reminders",
       "description": "",
-      "kind": "control",
-      "selector": "[data-mp-field=\"address\\.postal_code\"]"
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "finance",
+        "reminders",
+        "Payment reminders"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Routing number",
+      "tab": "Financials",
+      "view": "accounting",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Payments clear after",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"routing_number\"]"
+      "selector": "[data-set=\"cash.clearing_hours\"]",
+      "translation": [
+        "finance",
+        "clears_after",
+        "Payments clear after"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "SSN",
+      "tab": "Financials",
+      "view": "costs",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Purchase date needed",
       "description": "",
       "kind": "control",
-      "selector": ""
+      "selector": "[data-set=\"receipts.require_date\"]",
+      "translation": [
+        "finance",
+        "receipt_date",
+        "Purchase date needed"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "State",
+      "tab": "Financials",
+      "view": "costs",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Purchase time needed",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"address\\.state\"]"
+      "selector": "[data-set=\"receipts.require_time\"]",
+      "translation": [
+        "finance",
+        "receipt_time",
+        "Purchase time needed"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Title",
+      "tab": "Financials",
+      "view": "accounting",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "QuickBooks",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "heading",
+      "selector": "[data-section=\"quickbooks\"]",
+      "translation": [
+        "finance",
+        "quickbooks",
+        "QuickBooks"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Website (optional)",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Rate",
       "description": "",
       "kind": "control",
-      "selector": "[data-mp-field=\"company\\.website\"]"
+      "selector": "[data-set=\"invoices.default_sales_tax_percent\"]",
+      "translation": [
+        "finance",
+        "tax_rate",
+        "Rate"
+      ]
     },
     {
       "section": "money",
-      "tab": "Money",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Your response",
+      "tab": "Financials",
+      "view": "costs",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Receipts",
+      "description": "",
+      "kind": "heading",
+      "selector": "[data-section=\"receipts\"]",
+      "translation": [
+        "finance",
+        "receipts",
+        "Receipts"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Retainage",
+      "description": "",
+      "kind": "heading",
+      "selector": "[data-section=\"retainage\"]",
+      "translation": [
+        "finance",
+        "retainage",
+        "Retainage"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Sales tax",
       "description": "",
       "kind": "control",
-      "selector": "[id=\"mpInfoResponse\"]"
+      "selector": "[data-set=\"invoices.sales_tax_enabled\"]",
+      "translation": [
+        "finance",
+        "sales_tax",
+        "Sales tax"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "costs",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Sort into categories automatically",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"receipts.auto_categorize\"]",
+      "translation": [
+        "finance",
+        "receipt_sort",
+        "Sort into categories automatically"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Terms shown when paying online",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"invoices.refund_policy\"]",
+      "translation": [
+        "finance",
+        "refund_policy",
+        "Terms shown when paying online"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "invoices",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "This project",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-set=\"retainage.project\"]",
+      "translation": [
+        "finance",
+        "retainage_project",
+        "This project"
+      ]
+    },
+    {
+      "section": "money",
+      "tab": "Financials",
+      "view": "online",
+      "source": "libraries/apps/finance/settings.js",
+      "title": "Ways to pay online",
+      "description": "",
+      "kind": "heading",
+      "selector": "[data-section=\"ways\"]",
+      "translation": [
+        "finance",
+        "ways_online",
+        "Ways to pay online"
+      ]
     },
     {
       "section": "my_settings",
@@ -6100,7 +6150,7 @@ window.FirstMateSettingsIndex = {
       "title": "Formula",
       "description": "",
       "kind": "control",
-      "selector": "[data-split=\"code\"]"
+      "selector": "[data-rule=\"code\"]"
     },
     {
       "section": "payroll",
@@ -6117,10 +6167,20 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "From",
+      "title": "Had it been so for the last 30 days",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Hours",
       "description": "",
       "kind": "control",
-      "selector": "[data-when-from=\"\"]"
+      "selector": ""
     },
     {
       "section": "payroll",
@@ -6130,6 +6190,16 @@ window.FirstMateSettingsIndex = {
       "title": "How many",
       "description": "",
       "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Its latest",
+      "description": "",
+      "kind": "heading",
       "selector": ""
     },
     {
@@ -6237,6 +6307,26 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
+      "title": "Options",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Overtime",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
       "title": "Pay days",
       "description": "",
       "kind": "control",
@@ -6316,16 +6406,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Splits",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "payroll",
-      "tab": "Payroll",
-      "view": "",
-      "source": "libraries/apps/settings/payroll.js",
       "title": "Starts",
       "description": "",
       "kind": "control",
@@ -6346,10 +6426,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
+      "title": "The stop time they give",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-time-rule=\"auto_accept\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
       "title": "Twice a month",
       "description": "",
       "kind": "control",
       "selector": "[data-cadence-preset=\"twice_monthly\"]"
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Usual pay",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "payroll",
@@ -6376,6 +6476,16 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
+      "title": "When someone forgets to clock out",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
       "title": "Which rows",
       "description": "",
       "kind": "control",
@@ -6386,10 +6496,30 @@ window.FirstMateSettingsIndex = {
       "tab": "Payroll",
       "view": "",
       "source": "libraries/apps/settings/payroll.js",
-      "title": "Who is paid when",
+      "title": "Who it pays",
       "description": "",
       "kind": "heading",
       "selector": ""
+    },
+    {
+      "section": "payroll",
+      "tab": "Payroll",
+      "view": "",
+      "source": "libraries/apps/settings/payroll.js",
+      "title": "Who’s paid",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "%",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-param=\"\"]"
     },
     {
       "section": "people",
@@ -6994,16 +7124,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "people",
       "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Custom",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"override\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
       "view": "subcontractors",
       "source": "libraries/apps/people/companies-page.js",
       "title": "Days",
@@ -7020,16 +7140,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-worker-days=\"\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Default",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"inherit\"]"
     },
     {
       "section": "people",
@@ -7250,16 +7360,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "From",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-date=\"\"]"
     },
     {
       "section": "people",
@@ -7755,16 +7855,6 @@ window.FirstMateSettingsIndex = {
       "section": "people",
       "tab": "People",
       "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Not paid",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"remove\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "",
       "source": "libraries/apps/people/pay-sheets-editor.js",
       "title": "Not set",
       "description": "",
@@ -8163,16 +8253,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "people",
       "tab": "People",
-      "view": "",
-      "source": "libraries/apps/people/compensation-panel.js",
-      "title": "Remove",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-comp-mode=\"remove\"]"
-    },
-    {
-      "section": "people",
-      "tab": "People",
       "view": "departments",
       "source": "libraries/apps/people/departments-page.js",
       "title": "Remove {name}’s roles in {place}",
@@ -8349,6 +8429,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
+    },
+    {
+      "section": "people",
+      "tab": "People",
+      "view": "",
+      "source": "libraries/apps/people/compensation-panel.js",
+      "title": "Starts",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-comp-date=\"\"]"
     },
     {
       "section": "people",
@@ -10563,16 +10653,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Scheduling",
       "view": "",
       "source": "libraries/apps/settings/company.js",
-      "title": "Address",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"project.address\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
       "title": "Always visible to these permission sets",
       "description": "",
       "kind": "heading",
@@ -10617,16 +10697,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Arrival time",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"arrival.eta\"]"
     },
     {
       "section": "scheduling",
@@ -11016,16 +11086,6 @@ window.FirstMateSettingsIndex = {
       "description": "How many jobs an assignee can hold at once comes from its units.",
       "kind": "control",
       "selector": "[data-ss-assignee-overlap=\"\"]"
-    },
-    {
-      "section": "scheduling",
-      "tab": "Scheduling",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Who is coming",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"technician.name\"]"
     },
     {
       "section": "scheduling",

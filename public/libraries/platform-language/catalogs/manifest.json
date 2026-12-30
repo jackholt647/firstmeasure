@@ -111,7 +111,8 @@
     "api-oauth",
     "editor-frame",
     "message-editor",
-    "app-screens"
+    "app-screens",
+    "settings-kit"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -120,7 +121,7 @@
     "channels": "channels.0a1e8c8a958a3b23.json",
     "chat": "chat.2acef255fb0f3ac9.json",
     "checklists": "checklists.fe1775dce9c3fe0c.json",
-    "comms": "comms.a21713a6c9d2089b.json",
+    "comms": "comms.09236a0144f3fdb4.json",
     "contacts": "contacts.954d69035730e671.json",
     "crew": "crew.a2d1f59527eca152.json",
     "customer-portal": "customer-portal.fa50cb26d3e1d811.json",
@@ -145,7 +146,7 @@
     "referrals": "referrals.d093660bb005ba64.json",
     "sales": "sales.df3dec6ccc1a9c21.json",
     "scheduling": "scheduling.0b74efb1902378cf.json",
-    "settings": "settings.1625974e4259d727.json",
+    "settings": "settings.51797b3374d40f70.json",
     "signatures": "signatures.2aa557c430ac213e.json",
     "smoke": "smoke.a63d2948402476c8.json",
     "stats": "stats.dbb04b9ddd1da6d1.json",
@@ -249,7 +250,8 @@
     "api-oauth": "api-oauth.112c526e16fc3a76.json",
     "editor-frame": "editor-frame.ccd99cb1a4d399a5.json",
     "message-editor": "message-editor.1358197b23a0c60e.json",
-    "finance": "finance.c98f6cb13c34bd00.json",
-    "app-screens": "app-screens.e19ec5810ee97fce.json"
+    "finance": "finance.5b2bcbf4ac49938a.json",
+    "app-screens": "app-screens.e19ec5810ee97fce.json",
+    "settings-kit": "settings-kit.68791be74635504a.json"
   }
 }

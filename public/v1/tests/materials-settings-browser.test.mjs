@@ -425,7 +425,7 @@ test('Settings › Material calculations mounts only Calculations and Resource c
   const company = await readFile(new URL('../../libraries/apps/settings/company.js', import.meta.url), 'utf8');
   // The section is declared once, gated by the same checks, and mounts the shared shell.
   assert.match(company, /const canMaterials = \(window\.FirstMateMaterialsSettings\?\.sections\?\.\(\{ surface:'settings' \}\) \|\| \[\]\)\.length > 0;/);
-  assert.match(company, /\{ id:'materials', allowed:canMaterials, icon:'fas fa-boxes-stacked', title:\(globalThis\.PlatformLanguage\?\.text\("settings","material_calculations_section","Material calculations"\)/, 'GP-73: the section is Material calculations');
+  assert.match(company, /\{ id:'materials', group:'work', many:true, allowed:canMaterials, icon:'fas fa-boxes-stacked', title:\(globalThis\.PlatformLanguage\?\.text\("settings","material_calculations_section","Material calculations"\)/, 'GP-73: the section is Material calculations');
   assert.match(company, /FirstMateMaterialsSettings\?\.mountInline\?\.\(host, \{ orgId:\(\) => currentOrgId\(\)/);
   assert.match(company, /FirstMateSupplierSettings\.mount\(suppliersPane, \{ orgId:\(\) => currentOrgId\(\),/, 'Settings › Pricebook › Suppliers passes the organization id, not the function');
   // GP-73: Equipment is not a Settings section (it is the Equipment app), and Crews links land on People › Groups.

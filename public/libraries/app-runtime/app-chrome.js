@@ -134,9 +134,10 @@
     await window.PlatformAPI.request(`/organizations/${encodeURIComponent(org())}/app-groups/${encodeURIComponent(groupId)}`,{method:'PUT',body:{default:inside.includes(next.default) ? next.default : inside[0] || '',members}});
     await load();
   }
-  // GP-617: every app's settings open in this one window, from a gear at the right end of the app's header: the title
-  // and the tabs in one bar, the X at its end; Escape and the backdrop close it, and the app stays as it was under it.
-  // Either Settings itself on one category (settingsTab and params: Settings draws its title and tabs in the bar), or
+  // GP-617: every app's settings open in this one window, from a gear at the right end of the app's header; Escape, the
+  // backdrop and the X close it, and the app stays as it was under it. What is in it is settings pages on the shared kit
+  // (libraries/settings-kit, docs/architecture/settings.md): the app's own (render, frameless), or
+  // Settings itself on one category (settingsTab and params, which draws the same list of pages on the left); or
   // the app's own settings: tabs [{ id, title, icon? }] and render(body, tabId, modal), which may return { destroy }.
   // size 'small' is a form (a view's settings); 'large' (the default) is a whole app's settings. canClose(reason) may
   // return false to keep it open (Escape closing a popover inside it first, or a question about unsaved changes);
@@ -163,23 +164,14 @@
     .fm-settings-modal-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 22px}
     .fm-settings-modal.is-small .fm-settings-modal-body{flex:0 1 auto}
     .fm-settings-modal-bare .fm-settings-modal-body{display:flex;flex-direction:column;overflow:hidden;padding:0}
-    .fm-settings-modal-bare .fm-settings-modal-close{top:14px}
     .fm-settings-modal-bare [data-settings-modal-host]{flex:1;min-height:0}
-    .fm-settings-modal-bare .cs-wrap.embedded-tab-only{height:100%;padding:0}
-    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout{display:grid;height:100%;min-height:0;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'content content';column-gap:18px;row-gap:0;overflow:hidden}
-    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-heading{display:block;align-self:center;padding:14px 0 14px 22px}
-    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-title{font-size:18px;letter-spacing:-.2px;color:var(--fm-text,#101828)}
-    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-subtabs-slot{align-self:center;padding:12px 64px 12px 0}
-    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main{grid-area:content;grid-row:2;min-height:0;height:auto;overflow:hidden;border-top:1px solid var(--fm-border,#e4e7ec)}
-    .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main>.cs-card{height:100%;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:0;box-shadow:none;padding:20px 22px}
-    .fm-settings-modal-bare .fm-settings-autosave-status{margin:0 64px 0 0}
     .fm-settings-modal-backdrop.is-animated{animation:fm-settings-modal-fade .2s ease backwards}
     .fm-settings-modal-backdrop.is-animated>.fm-settings-modal{animation:fm-settings-modal-rise .24s cubic-bezier(.22,.8,.24,1) backwards}
     .fm-settings-modal-backdrop.is-leaving{pointer-events:none;opacity:0;transition:opacity .17s ease}
     .fm-settings-modal-backdrop.is-leaving>.fm-settings-modal{transform:translateY(12px) scale(.985);transition:transform .17s ease}
     @keyframes fm-settings-modal-fade{from{opacity:0}}
     @keyframes fm-settings-modal-rise{from{transform:translateY(14px) scale(.985)}}
-    .fm-settings-modal.is-frameless{width:min(1060px,94vw);height:min(780px,90vh)}
+    .fm-settings-modal.is-frameless{width:min(1120px,94vw);height:min(800px,90vh)}
     .fm-settings-modal.is-small.is-frameless{width:min(560px,96vw);height:auto}
     .fm-settings-modal.is-frameless>.fm-settings-modal-body{overflow:hidden;padding:0}
     .fm-settings-modal.is-small.is-frameless>.fm-settings-modal-body{overflow:hidden auto}
@@ -195,12 +187,6 @@
       .fm-settings-modal-bar.has-mark{min-height:54px;padding:10px 60px 8px 14px}
       .has-mark~.fm-settings-modal-close{top:10px;right:10px}
       .fm-settings-modal-body{padding:16px}
-      .fm-settings-modal-bare .fm-settings-modal-close{top:10px}
-      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:'title' 'subtabs' 'content'}
-      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-heading{padding:18px 64px 10px 16px}
-      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-subtabs-slot{padding:4px 16px 12px}
-      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main{grid-row:3}
-      .fm-settings-modal-bare .cs-wrap.embedded-tab-only .cs-layout .cs-main>.cs-card{padding:16px}
     }`;
   let settingsModalOpen = null;
   function settingsModal(options={}){
@@ -209,17 +195,17 @@
     const text=(key,fallback)=>globalThis.PlatformLanguage?.text?.('app-chrome',key,fallback) ?? fallback;
     const escape=esc || (value=>String(value ?? '').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`));
     const title=String(options.title || text('settings','Settings'));
-    const embedded=!!options.settingsTab;
+    const embedded=!!options.settingsTab, frameless=embedded || options.frameless===true;
     const tabs=embedded ? [] : (Array.isArray(options.tabs) ? options.tabs : []);
     let selected=tabs.some(tab=>tab.id===options.selected) ? options.selected : (tabs[0]?.id || '');
     const back=document.createElement('div');
-    const animated=options.animated===true && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const animated=(embedded || options.animated===true) && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     back.className=`fm-settings-modal-backdrop${animated ? ' is-animated' : ''}`;
     back.dataset.settingsModal=String(options.id || 'settings');
     const mark=/^fa-[a-z0-9-]+$/.test(String(options.icon || '')) ? `<span class="fm-settings-modal-mark" aria-hidden="true"><i class="fas ${options.icon}"></i></span>` : '';
     const tabsHtml=()=>tabs.length>1 ? `<nav class="fm-settings-modal-tabs" role="tablist" aria-label="${escape(title)}">${tabs.map(tab=>`<button type="button" role="tab" data-settings-modal-tab="${escape(tab.id)}" aria-selected="${tab.id===selected}">${tab.icon ? `<i class="fas ${escape(tab.icon)}" aria-hidden="true"></i>` : ''}${escape(tab.title)}</button>`).join('')}</nav>` : '';
-    back.innerHTML=`<div class="fm-settings-modal${embedded ? ' fm-settings-modal-bare' : ''}${options.size==='small' ? ' is-small' : ''}${options.frameless===true ? ' is-frameless' : ''}" role="dialog" aria-modal="true" aria-label="${escape(title)}">
-      ${embedded || options.frameless===true ? '' : `<div class="fm-settings-modal-bar${mark ? ' has-mark' : ''}">${mark}<h2 class="fm-settings-modal-title">${escape(title)}</h2>${tabsHtml()}</div>`}
+    back.innerHTML=`<div class="fm-settings-modal${embedded ? ' fm-settings-modal-bare' : ''}${options.size==='small' ? ' is-small' : ''}${frameless ? ' is-frameless' : ''}" role="dialog" aria-modal="true" aria-label="${escape(title)}">
+      ${frameless ? '' : `<div class="fm-settings-modal-bar${mark ? ' has-mark' : ''}">${mark}<h2 class="fm-settings-modal-title">${escape(title)}</h2>${tabsHtml()}</div>`}
       <button type="button" class="fm-settings-modal-close" data-settings-modal-close aria-label="${escape(text('close','Close'))}" title="${escape(text('close','Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       <div class="fm-settings-modal-body" data-settings-modal-host></div>
     </div>`;

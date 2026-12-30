@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "De vorige telefonieroute voor {v0} herstellen? Sms en nummereigendom blijven behouden.",
       "format": "icu"
-    }
+    },
+    "app_title": "Communicatie"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8182,7 +8183,8 @@
     "contacts_settings_save": "Opslaan",
     "contacts_settings_title": "Contactinstellingen",
     "contacts_settings_saved": "Opgeslagen.",
-    "contacts_tag_new": "Nieuwe tag"
+    "contacts_tag_new": "Nieuwe tag",
+    "financials": "Financiën"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Werk toevoegen",
@@ -13118,10 +13120,34 @@
     "insert_customer": "Klant",
     "insert_amount": "Bedrag ",
     "add": "Toevoegen",
-    "m_1d5ea39cc421fc": "Factuur"
+    "m_1d5ea39cc421fc": "Factuur",
+    "app_title": "Financiën",
+    "accounting": "Boekhouding",
+    "ways_online": "Online betaalmethoden",
+    "method_terminals": "Kaartlezer",
+    "online_answer": "Je antwoord",
+    "link_bank": "Koppelen",
+    "show": "Weergeven",
+    "hide": "Verbergen"
   },
   "app-screens": {
     "try_again": " Opnieuw proberen",
     "not_done": "Dat is niet gelukt"
+  },
+  "settings-kit": {
+    "group_company": "Bedrijf",
+    "group_apps": "Apps",
+    "group_work": "Werk",
+    "app_settings": "{app}: instellingen",
+    "kit_search": "Zoeken",
+    "set_remove": "Verwijderen",
+    "set_roles": "Rollen",
+    "set_people": "Personen",
+    "set_title": "Instellingen",
+    "kit_back": "Terug",
+    "set_saving": "Bezig met opslaan",
+    "set_saved": "Opgeslagen",
+    "kit_try_again": "Opnieuw proberen",
+    "group_you": "U"
   }
 }

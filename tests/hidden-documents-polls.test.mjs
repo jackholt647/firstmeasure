@@ -30,7 +30,6 @@ const ALLOWED = {
   "libraries/apps/proposals/project.js": 1,
   "libraries/apps/settings/company.js": 1,
   "libraries/apps/settings/domains.js": 1,
-  "libraries/apps/settings/money-overlay-enforcer.js": 1,
   "libraries/apps/settings/sms-registration.js": 1,
   "libraries/audio-notes/audio-notes.js": 2,
   "libraries/camera-capture/camera-capture.js": 2,

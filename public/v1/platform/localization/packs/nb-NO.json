@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Gjenopprette den forrige taleruten for {v0}? SMS og eierskapet til nummeret beholdes.",
       "format": "icu"
-    }
+    },
+    "app_title": "Kommunikasjon"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8178,7 +8179,8 @@
     "contacts_settings_save": "Lagre",
     "contacts_settings_title": "Kontaktinnstillinger",
     "contacts_settings_saved": "Lagret.",
-    "contacts_tag_new": "Ny tagg"
+    "contacts_tag_new": "Ny tagg",
+    "financials": "Økonomi"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Legg til arbeid",
@@ -13114,10 +13116,34 @@
     "insert_customer": "Kunde",
     "insert_amount": "Beløp ",
     "add": "Legg til",
-    "m_1d5ea39cc421fc": "Faktura"
+    "m_1d5ea39cc421fc": "Faktura",
+    "app_title": "Økonomi",
+    "accounting": "Regnskap",
+    "ways_online": "Måter å betale på nett",
+    "method_terminals": "Kortleser",
+    "online_answer": "Svaret ditt",
+    "link_bank": "Koble til",
+    "show": "Vis",
+    "hide": "Skjul"
   },
   "app-screens": {
     "try_again": " Prøv igjen",
     "not_done": "Det fungerte ikke"
+  },
+  "settings-kit": {
+    "group_company": "Bedrift",
+    "group_apps": "Apper",
+    "group_work": "Arbeid",
+    "app_settings": "{app}: innstillinger",
+    "kit_search": "Søk",
+    "set_remove": "Fjern",
+    "set_roles": "Roller",
+    "set_people": "Personer",
+    "set_title": "Innstillinger",
+    "kit_back": "Tilbake",
+    "set_saving": "Lagrer",
+    "set_saved": "Lagret",
+    "kit_try_again": "Prøv igjen",
+    "group_you": "Deg"
   }
 }
