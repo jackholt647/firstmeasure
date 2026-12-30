@@ -50,6 +50,23 @@ export async function scheduleSources(orgId: string, query?: ScheduleRangeQuery 
   return (await import("./event-index-postgres.js")).readScheduleIndex(orgId, query);
 }
 
+/**
+ * Events as a plan would leave them: a project's whole list, or a calendar event (null when it goes). Checks run over
+ * several planned moves at once read the schedule with these in place of what is stored (scheduling/changes.ts).
+ */
+export type ScheduleOverlay = { projects: Map<string, { title: string; data: Record<string, unknown>; events: Record<string, unknown>[] }>; calendar: Map<string, Record<string, unknown> | null> };
+export function overlaySources(sources: ScheduleSources, overlay?: ScheduleOverlay | null): ScheduleSources {
+  if (!overlay || (!overlay.projects.size && !overlay.calendar.size)) return sources;
+  const known = new Set(sources.projects.map((document) => document.id));
+  return {
+    projects: [
+      ...sources.projects.map((document) => (overlay.projects.has(document.id) ? { ...document, data: { ...document.data, events: overlay.projects.get(document.id)!.events } } : document)),
+      ...[...overlay.projects].filter(([id]) => !known.has(id)).map(([id, planned]) => ({ id, data: { title: planned.title, events: planned.events } }))
+    ],
+    calendar: [...sources.calendar.filter((document) => !overlay.calendar.has(document.id)), ...[...overlay.calendar].flatMap(([id, data]) => (data ? [{ id, data }] : []))]
+  };
+}
+
 /** The longest range one calendar read may ask for. */
 export const MAX_SCHEDULE_RANGE_DAYS = 400;
 

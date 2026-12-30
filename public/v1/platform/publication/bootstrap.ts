@@ -69,6 +69,7 @@ import { registerQuickBooksPublication } from "../../integrations/quickbooks/pub
 import { registerGroupMmsPublication } from "../../messaging/publication.js";
 import { registerConferencePublication } from '../../comms/calls/conference-publication.js';
 import { registerAssigneePublication } from "../../assignees/publication.js";
+import { registerScheduleChangesPublication } from "../../scheduling/schedule-publication.js";
 import { registerSchedulePublication } from "../../scheduling/publication.js";
 import { registerCloseoutPublication } from "../../closeout/publication.js";
 import { registerAutomationsPublication } from "../../automations/publication.js";
@@ -123,6 +124,7 @@ export function initializePublication() {
   registerDepartmentPublication();
   registerAssigneePublication();
   registerSchedulePublication();
+  registerScheduleChangesPublication();
   registerDatasetActions();
   registerModuleDataProvider();
   registerMaterialsCalculusPublication();
