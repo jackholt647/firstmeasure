@@ -666,6 +666,8 @@ test('the pipeline boards: stage boards and their automations, stacked outcomes,
     }, TILE);
     assert.ok(ends.won[0] && ends.lost[0], `outcome boards with counts: ${JSON.stringify(ends)}`);
     assert.deepEqual([ends.won[1], ends.lost[1]], [ends.won[0], ends.lost[0]], `Summary matches the outcome boards: ${JSON.stringify(ends)}`);
+    // The arrows are drawn a frame after the boards.
+    await page.waitForSelector(`${TILE} .crm-ov-arrows .crm-ov-bedge`, { state: 'attached', timeout: 5000 });
     // The end of the line: exactly the boards no drawn arrow leaves (a hand-off whose ends are not shown says where it continues).
     const stops = await page.locator(TILE).evaluate((tile) => {
       const from = new Set([...tile.querySelectorAll('.crm-ov-arrows .crm-ov-bedge')].flatMap((p) => String(p.dataset.from || '').split(' ')));
@@ -1684,6 +1686,72 @@ const fillState = (page) => page.evaluate(() => {
   const summary = sum ? { inner: sum.scrollHeight - sum.clientHeight, compact: !!sum.querySelector('.crm-ov-stats.is-compact'), hidden: [...sum.querySelectorAll('.crm-ov-stat')].filter((s) => s.getBoundingClientRect().bottom > sum.getBoundingClientRect().bottom + 1).length } : null;
   const listRows = listBody ? [...listBody.querySelectorAll('.crm-ov-row')].filter((r) => r.getBoundingClientRect().bottom <= listBody.getBoundingClientRect().bottom + 1).length : 0;
   return { summary, listRows, fill: root.classList.contains('is-fill'), scroll: content.scrollHeight - content.clientHeight, page: document.documentElement.scrollHeight - innerHeight, band: Math.round(c.bottom - foot.bottom), tiles };
+});
+
+// GP-773: three open pipelines. Neither one long row nor a stack too low to read: the first keeps the full height and the
+// ones opened from it stand on top of each other to its right, with a mini map under them while they scroll sideways.
+test('the pipeline boards: three open pipelines stand beside and below, with a mini map (GP-773)', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const TILE = '.fmd-tile[data-kind="pipeline"]', MINI = `${TILE} .crm-ov-mini`;
+  try {
+    const def = { filter: { match: 'all', rules: [] }, sort: [{ key: 'created_at', dir: 'desc' }], group_by: 'stage_id', layout: 'overview', columns: [], search: '', description: '', overview: { widgets: [{ id: 'w1', kind: 'pipeline', style: 'board', span: 12 }] } };
+    await inject('POST', `/v1/crm/organizations/${orgId}/views`, { collection: 'opportunities', name: 'GP-773 pipelines', visibility: 'private', definition: def });
+    const { page, errors } = await openPage(browser, { width: 1300, height: 760 }, HARNESS, { boards: true });
+    await pickView(page, 'GP-773 pipelines');
+    await page.waitForSelector(`${TILE} .crm-ov-bd`, { timeout: 20000 });
+    await settle(page);
+    const press = async (at) => { await page.locator(`${TILE} [data-ov-expand="${at}"]`).click(); await page.mouse.move(2, 2); await page.waitForTimeout(900); };
+    const read = () => page.evaluate((T) => {
+      const tile = document.querySelector(T), sc = tile.querySelector('.crm-ov-boards-scroll'), map = tile.querySelector('.crm-ov-mini'), o = tile.querySelector('.crm-ov-arrows').getBoundingClientRect();
+      const boards = [...tile.querySelectorAll('.crm-ov-bseg [data-ov-board]')].map((el) => { const r = el.getBoundingClientRect(); return { id: el.dataset.ovBoard, l: r.left - o.left + 2, r: r.right - o.left - 2, t: r.top - o.top + 2, b: r.bottom - o.top - 2 }; });
+      // The opened hand-offs' lines, sampled along their length: never inside a board.
+      const through = [...tile.querySelectorAll('.crm-ov-bedge.is-carry')].flatMap((p) => { const n = p.getTotalLength(); return Array.from({ length: Math.ceil(n / 4) }, (_, i) => p.getPointAtLength(i * 4)).flatMap((pt) => boards.filter((b) => pt.x > b.l && pt.x < b.r && pt.y > b.t && pt.y < b.b).map((b) => `${p.dataset.from}>${p.dataset.to} in ${b.id}`)); });
+      const segs = [...tile.querySelectorAll('.crm-ov-bseg')].map((el) => ({ l: el.offsetLeft, t: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
+      return { mode: tile.querySelector('[data-ov-open]').dataset.ovOpen, segs, left: Math.round(sc.scrollLeft), max: sc.scrollWidth - sc.clientWidth, inner: sc.scrollHeight - sc.clientHeight, page: document.documentElement.scrollHeight - innerHeight,
+        carry: tile.querySelectorAll('.crm-ov-bedge.is-carry').length, through: [...new Set(through)], map: !!map && !map.hidden, names: map ? [...map.querySelectorAll('[data-ov-mini] > span')].map((x) => x.textContent) : [], now: Number(map?.getAttribute('aria-valuenow')) };
+    }, TILE);
+    await press('0|pipeline:test_install');
+    await press('1|pipeline:test_warranty');
+    const three = await read(), [first, second, third] = three.segs;
+    await shotTile(page, 'boards-three-beside');
+    assert.deepEqual([three.mode, three.segs.length, three.inner <= 1, three.page <= 0, three.through, three.carry >= 2], ['beside', 3, true, true, [], true], `three levels: ${JSON.stringify(three)}`);
+    assert.ok(second.l > first.l + first.w && third.l === second.l && third.t > second.t + second.h, `the first alone, the others stacked to its right: ${JSON.stringify(three.segs)}`);
+    assert.ok(Math.abs(first.t + first.h - third.t - third.h) <= 2, `both columns the full height: ${JSON.stringify(three.segs)}`);
+    assert.ok(three.max > 0 && three.left > 0 && three.map, `scrolled to what opened, with the map: ${JSON.stringify(three)}`);
+    assert.deepEqual(three.names.slice(1), ['Install', 'Warranty'], 'the map names every open pipeline');
+    assert.equal((await pickOpen(page, TILE, 'auto'))[0][1], 'now: to the right, stacked', 'the menu says what Auto is doing');
+
+    // The map: drag its frame, press beside it, the keys. The boards follow and no arrow is routed again.
+    const lines = () => page.locator(`${TILE} .crm-ov-arrows`).evaluate((svg) => svg.innerHTML);
+    const arrows = await lines(), view = await page.locator(`${MINI} .crm-ov-mini-view`).boundingBox(), map = await page.locator(MINI).boundingBox();
+    await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(view.x - map.width, view.y + 4, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    assert.deepEqual([(await read()).left, (await read()).now], [0, 0], 'the frame dragged to the start');
+    await page.mouse.click(map.x + map.width - 6, map.y + map.height / 2);
+    await page.waitForTimeout(700);
+    const end = await read();
+    assert.ok(Math.abs(end.left - end.max) <= 1 && end.now === 100, `pressed at its end: ${JSON.stringify(end)}`);
+    await page.locator(MINI).focus();
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(700);
+    assert.equal((await read()).left, 0, 'Home');
+    assert.equal(await lines(), arrows, 'scrolling routes nothing again');
+
+    // Tall enough for all three to be read: one stack, nothing sideways and no map.
+    await page.setViewportSize({ width: 1300, height: 1300 });
+    await page.waitForTimeout(1200);
+    const tall = await read();
+    await shotTile(page, 'boards-three-tall');
+    assert.deepEqual([tall.mode, tall.max <= 0, tall.map, tall.inner <= 1, tall.through], ['below', true, false, true, []], `tall: ${JSON.stringify(tall)}`);
+    // Always to the right is still one row, now with the map.
+    await pickOpen(page, TILE, 'right');
+    const row = await read();
+    assert.deepEqual([row.mode, new Set(row.segs.map((x) => x.t)).size, row.map, row.through], ['right', 1, true, []], `to the right: ${JSON.stringify(row)}`);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });
 
 test('the pipeline boards: sources placed under a stage unfold there, and the column counts only its own (BBB Roofing 2)', async () => {
