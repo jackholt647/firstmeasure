@@ -9,14 +9,15 @@ const FIRST_READ = 200;
 export type Stamp = { id: string; stamp: string };
 export type Stamped<T> = Stamp & { value: T };
 
-export function keptByStamp<T>(read: (org: string, ids: string[]) => Promise<Stamped<T>[]>) {
+/** `organizations`: how many are kept at once; more than the default only for records as small as a line. */
+export function keptByStamp<T>(read: (org: string, ids: string[]) => Promise<Stamped<T>[]>, organizations = KEPT_ORGANIZATIONS) {
   const cache = new Map<string, Map<string, { stamp: string; value: T }>>();
   const filling = new Map<string, Promise<unknown>>();
   /** The records behind `stamps`, in their order. One removed between the two reads is left out, as a fresh read would. */
   return async (org: string, stamps: Stamp[]): Promise<T[]> => {
     const kept = cache.get(org) || new Map<string, { stamp: string; value: T }>();
     cache.delete(org); cache.set(org, kept);
-    while (cache.size > KEPT_ORGANIZATIONS) cache.delete(cache.keys().next().value!);
+    while (cache.size > organizations) cache.delete(cache.keys().next().value!);
     const stale = () => stamps.filter(entry => kept.get(entry.id)?.stamp !== entry.stamp).map(entry => entry.id);
     const fill = async (ids: string[]) => {
       for (let i = 0; i < ids.length; i += 500) for (const row of await read(org, ids.slice(i, i + 500))) kept.set(row.id, { stamp: row.stamp, value: row.value });

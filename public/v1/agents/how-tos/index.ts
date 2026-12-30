@@ -2,6 +2,7 @@
 // here. Bodies are served by platform_how_to_search / platform_how_to_read in
 // ../platform_tools.ts and never placed in a system prompt.
 
+import { isCapabilityEnabled } from "../../platform/capabilities.js";
 import type { HowToEntry, HowToStep } from "./types.js";
 import { payForProjectRole } from "./entries/pay_for_project_role.js";
 import { improveGenerationFromHistory } from "./entries/improve_generation_from_history.js";
@@ -22,6 +23,7 @@ import { connectOutsideAgent } from "./entries/connect_outside_agent.js";
 import { makeMarketing } from "./entries/make_marketing.js";
 import { marketingDesignLooks } from "./entries/marketing_design_looks.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
+import { workHailStorm } from "./entries/work_hail_storm.js";
 import { setAvailability } from "./entries/set_availability.js";
 import { payrollRun } from "./entries/payroll_run.js";
 import { getPaid } from "./entries/get_paid.js";
@@ -58,6 +60,7 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   fileReceiptsFromChat,
   connectOutsideAgent,
   workCanvassing,
+  workHailStorm,
   makeMarketing,
   marketingDesignLooks,
   setAvailability,
@@ -78,6 +81,12 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
 ];
 
 const PLANNED_WARNING = "NOT BUILT YET. Do not attempt this step, do not substitute another feature for it, and tell the user it is not available yet.";
+
+/** The entries for one organization: without those of features it has off. */
+export async function howTosFor(orgId: string, entries: HowToEntry[] = HOW_TO_ENTRIES) {
+  const on = await Promise.all(entries.map((entry) => !entry.capability || isCapabilityEnabled(orgId, entry.capability).catch(() => false)));
+  return entries.filter((_entry, index) => on[index]);
+}
 
 const searchText = (entry: HowToEntry) => [entry.id, entry.title, entry.use_when, ...(entry.keywords || []), ...entry.steps.map((step) => step.title)].join(" ").toLowerCase();
 

@@ -28,4 +28,6 @@ export function ensureGuidedSources() {
   registerGuidedSource("operations.workforce", async (ctx) => laborSetupOptionsFor(ctx));
   // Which Communications channels are on and set up, for the assistant's suggested questions (GP-748).
   registerGuidedFacts("comms", async (ctx) => (await import("../comms/setup.js")).commsChannelFacts(ctx.orgId));
+  // Whether storms hit this person's doors and customers (GP-796): a storm question is offered only when it has an answer.
+  registerGuidedFacts("storms", async (ctx) => (await import("../weather/storm_publication.js")).stormFacts(ctx));
 }

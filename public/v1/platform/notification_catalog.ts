@@ -3,6 +3,7 @@ import { listRules } from "./notifications/store.js";
 import { createHash } from "node:crypto";
 import { listWorkEventDefinitions, workEventNotification, notificationEventGroups, notificationEventSources } from "../work/events.js";
 import { isAppFlagEnabled } from "./app_flags.js";
+import { eventsTurnedOff } from "../work/events-off.js";
 import { readAutomationRules } from "../work/rules.js";
 import { getWorkDatabase } from "../work/storage.js";
 import { hasPermission, type PlatformAuthContext } from "./auth.js";
@@ -26,7 +27,7 @@ export function notificationMetadata(event:string) {
 const words = (s:string) => s.replace(/[._-]+/g," ").replace(/^./,c=>c.toUpperCase());
 export const eventGroups:Record<string,{label:string;app?:string;category:string;permission:string}> = {
  channels:{label:"Channels",app:"channels",category:"messages",permission:"view_projects"}, chat:{label:"Chat",app:"chat",category:"messages",permission:"view_projects"},
- canvassing:{label:"Canvassing",app:"canvassing",category:"leads",permission:"view_projects"}, lead:{label:"Leads",app:"crm",category:"leads",permission:"view_projects"},
+ canvassing:{label:"Canvassing",app:"canvassing",category:"leads",permission:"view_projects"}, weather:{label:"Storms",category:"leads",permission:"view_projects"}, lead:{label:"Leads",app:"crm",category:"leads",permission:"view_projects"},
  measurement:{label:"Measurements",app:"firstmeasure",category:"measurements",permission:"view_projects"}, media:{label:"Media",app:"projects",category:"tasks",permission:"view_projects"}, note:{label:"Notes",app:"projects",category:"tasks",permission:"view_projects"},portal:{label:"Customer portal",app:"projects",category:"messages",permission:"view_projects"},
  project:{label:"Projects",app:"projects",category:"tasks",permission:"view_projects"}, work:{label:"Tasks & scopes",app:"projects",category:"tasks",permission:"view_projects"},
  document:{label:"Documents",app:"projects",category:"tasks",permission:"view_documents"}, proposal:{label:"Proposals",app:"projects",category:"tasks",permission:"view_projects"},
@@ -78,7 +79,9 @@ export async function notificationSourceCatalog(orgId:string,branch='default',au
  ].map(([id,label,description])=>({key:`measurements.${id}`,label:label!,description:description!,category:'measurements',defaults:{in_app:true,push:id!=='report_status'}}))});
  if(!await isAppFlagEnabled(orgId,'platform','expanded_access'))return groups;
  const flags=new Map<string,boolean>();
+ const off=await eventsTurnedOff(orgId);
  for(const d of builtInEventDefinitions()){
+  if(off.has(d.event!))continue;
   const prefix=d.event!.split('.')[0]!, meta=eventGroups[prefix]||eventGroups.project!;
   if(auth&&!hasPermission(auth,meta.permission))continue;
   if(meta.app){if(!flags.has(meta.app))flags.set(meta.app,await isAppFlagEnabled(orgId,'apps',meta.app));if(!flags.get(meta.app))continue;}
