@@ -575,9 +575,9 @@ vkt-gif,vkt-audio{display:block;margin-top:10px;max-width:360px}
       for (const card of cards.values()) redraw(card); }
     let stop = null;
     need(() => window.PlatformRealtime?.subscribe, '/libraries/platform-realtime/platform-realtime.js').then(() => { if (!dead) stop = window.PlatformRealtime?.subscribe(orgId, 'feed.', (event) => { if (event?.topic === 'feed.settings.changed') void rules(); else if (event?.topic === 'feed.post.changed') changed(text(event?.payload?.post_id)); }, { onResync:() => changed('') }); }).catch(() => null);
-    /** The gear, for who manages the page. */
+    /** The gear, for who manages the page. The Views app has its own at the end of that row, so there Team has none. */
     function gear(){
-      if (!host.tools || host.settings === false || widget || only || !access?.can_manage) { host.tools?.querySelector('[data-team-gear]')?.remove(); return; }
+      if (!host.tools || host.settings === false || host.surface === 'view' || widget || only || !access?.can_manage) { host.tools?.querySelector('[data-team-gear]')?.remove(); return; }
       if (host.tools.querySelector('[data-team-gear]')) return;
       const button = el(`<button type="button" class="vkt-btn" data-team-gear title="${esc(L('team_settings', 'Team posts'))}" aria-label="${esc(L('team_settings', 'Team posts'))}">${fa('fa-gear')}</button>`);
       button.onclick = () => openSettings().catch((error) => say(text(error?.message), false)); host.tools.append(button);
