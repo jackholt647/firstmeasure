@@ -984,7 +984,10 @@
       async function putBack(){
         const detail = me.detail, status = detail && await resubscribe(detail.sms_status, detail.people.map((person) => clean(person.address)).filter(Boolean));
         if (!status) return;
+        const row = rowFor(target);
         detail.sms_status = status; focus = true;
+        if (row) row.sms_status = status;
+        paintRows();
         if (!gone) { paintFoot(); void load(); }
       }
       /** A message that was not sent goes back where it was typed. */

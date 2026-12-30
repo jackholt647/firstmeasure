@@ -178,6 +178,8 @@ test('somebody who never agreed to texts: They agreed records it once and the re
 test('somebody who texted STOP is put back only once everything is confirmed', inbox({}, async ({ page, server }) => {
   const talk = server.conversations.find((item) => item.channel === 'sms'), number = talk.metadata.remote_address;
   talk.sms_status = stop([number]); server.stopped.add(number);
+  await page.evaluate(() => window.kit.refresh());
+  await page.locator('.ck-row .ck-mark.danger').waitFor({ state:'attached' });
   await page.evaluate((id) => window.kit.open(id, 'sms'), talk.id);
   await pane(page).getByRole('button', { name:'Resubscribe' }).click();
   const dialog = page.getByRole('dialog', { name:'Resubscribe to texts' }), go = dialog.getByRole('button', { name:'Resubscribe' });
@@ -191,9 +193,11 @@ test('somebody who texted STOP is put back only once everything is confirmed', i
   await dialog.getByRole('checkbox').first().uncheck();
   assert.equal(await go.isDisabled(), true);
   await dialog.getByRole('checkbox').first().check();
+  assert.equal(await page.locator('.ck-row .ck-mark.danger').count(), 1);
   await go.click();
   await dialog.waitFor({ state:'detached' });
   await box(page).waitFor();
+  assert.equal(await page.locator('.ck-row .ck-mark.danger').count(), 0, 'its row is not marked any more');
   const sent = server.requests(/POST sms\/resubscribe/);
   assert.equal(sent.length, 1);
   assert.deepEqual([sent[0].body.phone_numbers, sent[0].body.method, sent[0].body.confirmed], [[number], 'phone', ['permission', 'service_only', 'responsible']]);
