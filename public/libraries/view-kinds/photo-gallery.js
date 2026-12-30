@@ -54,6 +54,7 @@
 .vkg-top:empty{display:none}
 .vkg.is-bare [data-slot-item=upload]{display:none}
 .vkg-top{padding:2px 0 14px}
+.vkp-top.is-filled~.fmvk-empty{display:none}
 .vkg-file{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:9px;padding:12px;background:var(--fm-hover,#f2f4f7);color:var(--fm-text-2,#475467);text-align:center}
 .vkg-file i{font-size:clamp(20px,22cqw,40px);opacity:.75}
 .vkg-file b{max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;font-weight:600;overflow-wrap:anywhere}
@@ -221,7 +222,9 @@
     const FILE = { audio: 'fa-headphones', document: 'fa-file-lines' };
     const file = (row) => `<span class="vkg-file"><i class="fas ${/pdf/.test(row.content_type) ? 'fa-file-pdf' : FILE[row.kind]}" aria-hidden="true"></i><b>${esc(row.title)}</b></span>`;
     const top = el('<div class="vkg-top"></div>');
-    function drawTop(){ const html = o.top?.() || ''; if (top.html === html) return; top.html = html; top.innerHTML = html; api?.top_changed(); }
+    function drawTop(){ const html = o.top?.() || ''; if (top.html === html) return; top.html = html; top.innerHTML = html; filled(); api?.top_changed(); }
+    /** Folders are something to see: no "nothing here" under them. */
+    function filled(){ api?.top.classList.toggle('is-filled', !!top.querySelector('[data-fills]')); }
     const lose = (ids) => { const gone = new Set(ids); raw = raw.filter((photo) => !gone.has(idOf(photo))); rows = rows.filter((row) => !gone.has(row.id)); };
     const gallery = {
       pinned: o.pinned ? (row) => o.pinned(row.photo) : undefined, days: () => typeof o.days === 'function' ? o.days(view.layout) : o.days, quiet: o.quiet, over: o.over, keep: o.keep,
@@ -242,7 +245,7 @@
       open: o.open ? (row, order, tile) => o.open(row.photo, order.map((one) => one.photo), tile) : undefined, viewer: () => ({ viewer: typeof o.viewer === 'function' ? o.viewer() : o.viewer, project: o.project }),
       drag: o.drag ? (row, event, chosen) => o.drag(row.photo, event, chosen.map((one) => one.photo)) : undefined, add: me.upload() ? () => me.upload()?.() : undefined, empty: o.empty, bare: (is) => root.classList.toggle('is-bare', is),
       changed: () => o.changed?.(), ready(given){
-        api = given; api.top.append(top); drawTop();
+        api = given; api.top.append(top); filled(); drawTop();
         if (o.openId && !opened) { const wanted = text(o.openId), row = rows.find((one) => [one.id, text(one.photo.id)].includes(wanted)); if (row) { opened = true; setTimeout(() => { if (!dead) api.open(row.id); }); } }
       }
     };

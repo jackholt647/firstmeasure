@@ -96,7 +96,7 @@
 .vkc-chip{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;height:30px;padding:0 4px 0 10px;border-radius:15px;background:var(--fm-surface-3,#f2f4f7);font-size:13px;font-weight:600}
 .vkc-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vkc-chip>i{font-size:11px;color:var(--vk-muted)}
-.vkc-chip:not(:has(button)){padding-right:12px}
+.vkc-chip.is-fixed{padding-right:12px}
 .vkc-x{display:grid;place-items:center;flex:none;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:none;color:var(--vk-muted);font-size:11px;cursor:pointer}
 .vkc-x:hover{background:var(--vk-hover);color:var(--vk-text)}
 .vkc-tray{flex-wrap:wrap;margin:4px 0 8px}
@@ -253,7 +253,7 @@
     function drawAbout(fresh = false){
       const about = $('.vkc-about'); about.replaceChildren();
       if (!post || !message.project || (fixed && options.surface === 'project')) return;
-      const chip = el(`<span class="vkc-chip">${fa('fa-house')}<span>${esc(message.project.title)}</span>${fixed ? '' : `<button type="button" class="vkc-x" data-unproject title="${esc(L('team_remove', 'Remove'))}" aria-label="${esc(L('team_remove', 'Remove'))}">${fa('fa-xmark')}</button>`}</span>`);
+      const chip = el(`<span class="vkc-chip${fixed ? ' is-fixed' : ''}">${fa('fa-house')}<span>${esc(message.project.title)}</span>${fixed ? '' : `<button type="button" class="vkc-x" data-unproject title="${esc(L('team_remove', 'Remove'))}" aria-label="${esc(L('team_remove', 'Remove'))}">${fa('fa-xmark')}</button>`}</span>`);
       about.append(chip); if (fresh) arrive(chip);
     }
     function hideStrip(){ strip = false; $('.vkc-strip').replaceChildren(); }

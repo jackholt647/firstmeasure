@@ -498,7 +498,7 @@
     </nav>` : '';
     const children = childFolders(folders.current);
     const fine = finePointer();
-    const cards = children.length ? `<div class="fm-doc-folder-grid">${children.map((folder) => {
+    const cards = children.length ? `<div class="fm-doc-folder-grid" data-fills>${children.map((folder) => {
       const count = folderCount(folder.id);
       return `<div class="fm-doc-folder" role="button" tabindex="0" data-doc-folder-open="${escapeHtml(folder.id)}" data-doc-drop="${escapeHtml(folder.id)}" data-doc-folder="${escapeHtml(folder.id)}"${fine ? ' draggable="true"' : ''}>
         <i class="fas fa-folder fm-doc-folder-icon" aria-hidden="true"></i>
@@ -1197,7 +1197,6 @@
       .fm-doc-folder-more{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}
       .fm-doc-folder-more:hover{background:#f2f4f7;color:#101828}
       :is(.fm-doc-folder,.fm-doc-crumb,.fm-doc-crumb-back).drop-over{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.25)}
-      .fm-docs-gallery .fmvk-scroll:has(.fm-doc-folder-grid)>.fmvk-empty{display:none}
       .fm-doc-menu{position:absolute;z-index:45;min-width:180px;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 50px rgba(15,23,42,.2)}
       .fm-doc-menu-item{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
       .fm-doc-menu-item i{width:18px;text-align:center;color:#667085}
