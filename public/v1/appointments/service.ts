@@ -28,7 +28,9 @@ import {
   asObject,
   awaitingConfirmationRows,
   cancelConfirmationsForEvent,
+  cancelReminder,
   claimDueConfirmationGroups,
+  claimDueReminders,
   cleanText,
   deleteConfirmationsForEvent,
   expiredConfirmationRows,
@@ -36,11 +38,14 @@ import {
   normalizeConfirmationSchedule,
   normalizeEventConfirmation,
   patchConfirmationRow,
+  planReminder,
   readConfirmationByEvent,
   readConfirmationSettings,
   readConfirmationsByToken,
+  settleReminder,
   upsertConfirmationRow,
-  type ConfirmationRow
+  type ConfirmationRow,
+  type ReminderRow
 } from "./storage.js";
 
 export { readConfirmationSettings, writeConfirmationSettings } from "./storage.js";
@@ -135,8 +140,7 @@ export async function resolveConfirmationContext(orgId: string, branchId: string
     readGlobal(orgId).catch(() => null)
   ]);
   const globalData = asObject(global?.data);
-  let timezone = safeTimezone(settings.timezone, "");
-  if (!timezone) timezone = await resolveOrganizationTimezone(orgId, normalizedBranch);
+  const timezone = await resolveOrganizationTimezone(orgId, normalizedBranch);
   return {
     settings,
     timezone,
@@ -168,34 +172,24 @@ export function isAppointmentEvent(event: JsonObject) {
 
 /**
  * The effective confirmation config for one appointment: what the event itself
- * declares, falling back to a matching company auto-rule, falling back to the
- * company default. Scope templates set the event block, so a scope-generated
+ * declares, falling back to its type (`customer_texts.confirm`), falling back to
+ * the company default. Scope templates set the event block, so a scope-generated
  * appointment arrives already configured.
  */
 export function resolveEventConfirmationConfig(event: JsonObject, settings: JsonObject) {
   const declared = asObject(event.confirmation);
   const hasDeclaration = Object.keys(declared).length > 0 && declared.required !== undefined;
-  const typeId = cleanText(event.event_type_default_id || event.type_id).toLowerCase();
-  const rule = asArray(settings.auto_rules).map(asObject)
-    .find((entry) => cleanText(entry.event_type_default_id).toLowerCase() === typeId && entry.enabled !== false);
-  const defaults = rule
-    ? {
-      channels: asObject(rule.channels),
-      include_portal_link: rule.include_portal_link === true,
-      schedule: asObject(rule.schedule),
-      no_response_action: cleanText(rule.no_response_action || settings.no_response_action),
-      confirmation_deadline_minutes_before: Number(rule.confirmation_deadline_minutes_before ?? settings.confirmation_deadline_minutes_before) || 0
-    }
-    : {
-      channels: asObject(settings.channels),
-      include_portal_link: settings.include_portal_link === true,
-      schedule: asObject(settings.schedule),
-      no_response_action: cleanText(settings.no_response_action),
-      confirmation_deadline_minutes_before: Number(settings.confirmation_deadline_minutes_before) || 0
-    };
+  const asks = asObject(asObject(event.appointment_configuration).customer_texts).confirm;
+  const defaults = {
+    channels: asObject(settings.channels),
+    include_portal_link: settings.include_portal_link === true,
+    schedule: asObject(settings.schedule),
+    no_response_action: cleanText(settings.no_response_action),
+    confirmation_deadline_minutes_before: Number(settings.confirmation_deadline_minutes_before) || 0
+  };
   const normalized = normalizeEventConfirmation(declared, defaults);
   if (!hasDeclaration) {
-    normalized.required = settings.enabled === true && (!!rule || settings.default_required === true);
+    normalized.required = settings.enabled === true && (typeof asks === "boolean" ? asks : settings.default_required === true);
   }
   if (settings.enabled !== true) normalized.required = false;
   return normalized;
@@ -224,6 +218,7 @@ export async function syncAppointmentConfirmation(
   const scheduled = !!cleanText(event.start_at)
     && Number.isFinite(startAt.getTime())
     && !["unscheduled", "canceled", "cancelled"].includes(status);
+  await syncReminder(orgId, context, projectId, event, scheduled ? startAt : null);
 
   if (!config.required || !scheduled) {
     (await cancelConfirmationsForEvent(orgId, projectId, eventId, config.required ? "unscheduled" : "not_required"));
@@ -333,7 +328,62 @@ export async function syncAppointmentConfirmation(
   };
 }
 
+// ── Visit reminders (GP-786) ─────────────────────────────────────────────────
+
+/** Whether this visit gets the reminder: it is on, and neither its type leaves it out nor is it a delivery nobody meets. */
+function wantsReminder(event: JsonObject, settings: JsonObject) {
+  const type = asObject(event.appointment_configuration);
+  return asObject(settings.reminder).enabled === true && asObject(type.customer_texts).reminder !== false && event.delivery !== true && type.delivery !== true && isAppointmentEvent(event);
+}
+
+/** Plans, moves or withdraws the reminder of one visit. One booked after its reminder's time has passed gets none. */
+async function syncReminder(orgId: string, context: { settings: JsonObject; timezone: string; branchId: string }, projectId: string, event: JsonObject, startAt: Date | null) {
+  const eventId = cleanText(event.id);
+  const sendAt = startAt && wantsReminder(event, context.settings) ? computeSendAt(startAt, asObject(asObject(context.settings.reminder).schedule), context.timezone) : null;
+  if (!startAt || !sendAt || sendAt.getTime() <= Date.now()) return cancelReminder(orgId, projectId, eventId);
+  await planReminder({ organization_id: orgId, branch_id: context.branchId, project_id: projectId, event_id: eventId, send_at: sendAt.toISOString(), starts_at: startAt.toISOString() });
+}
+
+/** Sends one due reminder, as the visit and the settings are now: a visit moved, canceled or declined since gets none. */
+async function sendReminder(row: ReminderRow, now: Date) {
+  const { organization_id: orgId, branch_id: branchId, project_id: projectId } = row;
+  const [context, project] = await Promise.all([resolveConfirmationContext(orgId, branchId), readDocument(orgId, "projects", projectId).catch(() => null)]);
+  const data = asObject(project?.data), event = asArray(data.events).map(asObject).find((entry) => cleanText(entry.id) === row.event_id);
+  const start = Date.parse(cleanText(event?.start_at));
+  const over = !event || new Date(start || 0).toISOString() !== row.starts_at || start <= now.getTime()
+    || ["unscheduled", "canceled", "cancelled", "completed", "complete", "done"].includes(cleanText(event.status).toLowerCase())
+    || cleanText(asObject(event.confirmation).status) === "declined" || !wantsReminder(event, context.settings);
+  if (over) { await settleReminder(row.id, "canceled"); return false; }
+  const contact = projectPrimaryContact(data), wants = asObject(asObject(context.settings.reminder).channels), messages = asObject(context.settings.messages);
+  const visit = { event: { title: event.title, start_at: event.start_at }, timezone: context.timezone } as unknown as ConfirmationRow;
+  const people = asArray(event.resource_refs).map((ref) => cleanText(asObject(ref).name)).filter(Boolean);
+  const vars: Record<string, string> = {
+    customer_name: contact.name || "there", customer_first_name: firstName(contact.name) || "there", company_name: context.companyName,
+    appointment_summary: appointmentSummary([visit], context.timezone), appointment_time: formatAppointmentTime(cleanText(event.start_at), context.timezone, event.all_day === true),
+    technician_name: people.join(", ") || context.companyName, project_address: cleanText(event.project_address || data.address)
+  };
+  const { sendProjectSms, sendProjectEmail } = await import("../comms/service.js");
+  const source = { type: "automation", id: "appointment_reminder", automation_id: "appointments.remind.v1" }, sent: string[] = [], errors: string[] = [];
+  // No text until the business has written one, as with every text it sends (messaging/own_words.ts).
+  if (wants.sms === true && contact.phone && cleanText(messages.reminder_sms_text)) {
+    try {
+      await sendProjectSms(orgId, branchId, projectId, { to: contact.phone, text: mergeFields(cleanText(messages.reminder_sms_text), vars), source, idempotency_key: `appointment_reminder_sms:${row.id}:${row.starts_at}` }, { branchId } as never);
+      sent.push("sms");
+    } catch (error) { errors.push(`sms: ${(error as Error).message}`); }
+  }
+  if (wants.email === true && contact.email) {
+    try {
+      const { messageEmail, messageLook, messageValues } = await import("../email/message-html.js");
+      await sendProjectEmail(orgId, branchId, projectId, { to: contact.email, subject: mergeFields(cleanText(messages.reminder_email_subject), vars), ...messageEmail(mergeFields(cleanText(messages.reminder_email_body), messageValues(vars)), await messageLook(orgId, branchId)), source, idempotency_key: `appointment_reminder_email:${row.id}:${row.starts_at}` }, { branchId } as never);
+      sent.push("email");
+    } catch (error) { errors.push(`email: ${(error as Error).message}`); }
+  }
+  await settleReminder(row.id, sent.length ? "sent" : "failed", { channels: sent, error: errors.join("; ") || (sent.length ? "" : "no_message") });
+  return sent.length > 0;
+}
+
 export async function withdrawAppointmentConfirmation(orgId: string, projectId: string, eventId: string) {
+  await cancelReminder(orgId, projectId, eventId);
   return (await cancelConfirmationsForEvent(orgId, projectId, eventId, "event_deleted"));
 }
 
@@ -731,7 +781,7 @@ export async function handleInboundConfirmationResponse(orgId: string, message: 
 let running = false;
 
 export async function runConfirmationTick(options: { now?: Date; base_url?: string } = {}) {
-  if (running) return { sent: 0, expired: 0, skipped: true };
+  if (running) return { sent: 0, reminded: 0, expired: 0, skipped: true };
   running = true;
   try {
     const now = options.now || new Date();
@@ -750,6 +800,11 @@ export async function runConfirmationTick(options: { now?: Date; base_url?: stri
         }
       }
     }
+    let reminded = 0;
+    for (const row of await claimDueReminders(now)) {
+      try { if (await sendReminder(row, now)) reminded += 1; }
+      catch (error) { await settleReminder(row.id, Number(row.attempts) >= 3 ? "failed" : "pending", { error: (error as Error).message }); }
+    }
     let expired = 0;
     for (const row of (await expiredConfirmationRows(now))) {
       (await patchConfirmationRow(cleanText(row.id), { status: "sent", resolution: "no_response", lease_until: null }));
@@ -763,7 +818,7 @@ export async function runConfirmationTick(options: { now?: Date; base_url?: stri
       }
       expired += 1;
     }
-    return { sent, expired, skipped: false };
+    return { sent, reminded, expired, skipped: false };
   } finally {
     running = false;
   }

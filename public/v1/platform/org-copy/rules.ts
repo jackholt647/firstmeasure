@@ -178,7 +178,7 @@ export const TABLE_RULES: Record<string, TableRule> = {
   ...group({ copy: "skip", why: "Delivered notifications and how they were grouped: what reached the source's people." } as TableRule, ["notification_deliveries", "notification_groups", "notification_group_members"]),
 
   // Appointments: customer-facing links and holds.
-  ...group({ copy: "skip", why: WHY.tokens } as TableRule, ["appointment_confirmations", "appointment_reschedule_sessions", "appointment_slot_holds"]),
+  ...group({ copy: "skip", why: WHY.tokens } as TableRule, ["appointment_confirmations", "appointment_reminders", "appointment_reschedule_sessions", "appointment_slot_holds"]),
 
   // Integrations, collaboration, offline, setup tests.
   ...group({ copy: "skip", why: "Connections to outside accounts: the copy would sync the source's accounts, and their secrets are never copied." } as TableRule, ["integration_objects", "integration_rows", "integration_runs", "integration_changes", "integration_secrets"]),

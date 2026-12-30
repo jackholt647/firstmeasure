@@ -13,6 +13,8 @@ import type { SQLInputValue } from "node:sqlite";
 import { openSqlStore, ensureSqlColumn, type SqlStore } from "../platform/sql_store.js";
 
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
+import { conflict } from "../platform/errors.js";
+import { withProjectDocumentLock } from "../platform/project_document_mutation.js";
 import { env } from "../src/config/env.js";
 import { wordsFor } from "../messaging/own_words.js";
 
@@ -72,7 +74,7 @@ export function getAppointmentsDatabase() {
   const nextPath = resolvedDatabasePath();
   if (database && databasePath === nextPath) return database;
   void closeAppointmentsDatabase();
-  database = openSqlStore({ id: "appointments", filename: nextPath, initialize: initializeSchema });
+  database = openSqlStore({ id: "appointments", filename: nextPath, schemaVersion: 2, initialize: initializeSchema });
   databasePath = nextPath;
   return database;
 }
@@ -125,6 +127,29 @@ async function initializeSchema(db: SqlStore) {
       ON appointment_confirmations (token);
     CREATE INDEX IF NOT EXISTS idx_appointment_confirmations_awaiting
       ON appointment_confirmations (organization_id, contact_key, status);
+
+    -- The text or email before a visit (GP-786): one row a visit, sent once for the time it has.
+    CREATE TABLE IF NOT EXISTS appointment_reminders (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL,
+      branch_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      send_at TEXT NOT NULL,
+      starts_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      lease_until TEXT,
+      sent_at TEXT,
+      channels_json TEXT NOT NULL DEFAULT '[]',
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_appointment_reminders_event
+      ON appointment_reminders (organization_id, project_id, event_id);
+    CREATE INDEX IF NOT EXISTS idx_appointment_reminders_due
+      ON appointment_reminders (status, send_at);
 
     CREATE TABLE IF NOT EXISTS appointment_slot_holds (
       id TEXT PRIMARY KEY,
@@ -285,6 +310,10 @@ export async function patchRescheduleSession(id: string, patch: JsonObject) {
 export const DEFAULT_EMAIL_SUBJECT = "Please confirm your appointment with {{company_name}}";
 export const DEFAULT_EMAIL_BODY = "Hi {{customer_first_name}},\n\nWe're looking forward to seeing you for your {{appointment_summary}}.\n\nPlease confirm this appointment works for you:\n{{confirm_link}}\n\nYou can also just reply YES to this email to confirm, or NO if you need to reschedule.\n\nThank you,\n{{company_name}}";
 
+export const DEFAULT_REMINDER_SUBJECT = "Your appointment with {{company_name}}";
+export const DEFAULT_REMINDER_BODY = "Hi {{customer_first_name}},\n\nA reminder of your {{appointment_summary}}.\n\nThank you,\n{{company_name}}";
+const DEFAULT_REMINDER_SCHEDULE: JsonObject = { mode: "before_offset", offset_minutes: 120 };
+
 const SCHEDULE_MODES = new Set(["morning_of", "time_of_day", "before_offset", "days_before"]);
 
 /** Normalizes the per-appointment or per-company send-timing rule. */
@@ -364,19 +393,7 @@ export function normalizeConfirmationSettings(value: unknown): JsonObject {
   const channels = asObject(raw.channels);
   const messages = asObject(raw.messages);
   const visibility = asObject(raw.visibility);
-  const autoRules = asArray(raw.auto_rules).map((entry) => {
-    const rule = asObject(entry);
-    return {
-      event_type_default_id: cleanText(rule.event_type_default_id),
-      enabled: rule.enabled !== false,
-      schedule: normalizeConfirmationSchedule(rule.schedule),
-      channels: {
-        email: asObject(rule.channels).email !== false,
-        sms: asObject(rule.channels).sms !== false
-      },
-      include_portal_link: asObject(rule).include_portal_link === true
-    };
-  }).filter((rule) => !!rule.event_type_default_id).slice(0, 40);
+  const reminder = asObject(raw.reminder);
   return {
     enabled: raw.enabled === true,
     // Applied to appointments that do not carry their own confirmation block.
@@ -391,26 +408,30 @@ export function normalizeConfirmationSettings(value: unknown): JsonObject {
       : "keep_reserved",
     confirmation_deadline_minutes_before: clampInt(raw.confirmation_deadline_minutes_before, 0, 43_200, 0),
     schedule: normalizeConfirmationSchedule(raw.schedule),
-    timezone: cleanText(raw.timezone),
     // How long after sending we keep listening for a reply before giving up.
     response_window_hours: clampInt(raw.response_window_hours, 1, 168, 24),
-    auto_rules: autoRules,
     messages: {
       // The business writes its own texts; empty means none is sent (messaging/own_words.ts).
       sms_text: cleanText(messages.sms_text),
       on_my_way_text: cleanText(messages.on_my_way_text),
       email_subject: cleanText(messages.email_subject) || DEFAULT_EMAIL_SUBJECT,
-      email_body: cleanText(messages.email_body) || DEFAULT_EMAIL_BODY
+      email_body: cleanText(messages.email_body) || DEFAULT_EMAIL_BODY,
+      reminder_sms_text: cleanText(messages.reminder_sms_text),
+      reminder_email_subject: cleanText(messages.reminder_email_subject) || DEFAULT_REMINDER_SUBJECT,
+      reminder_email_body: cleanText(messages.reminder_email_body) || DEFAULT_REMINDER_BODY
+    },
+    // The message before a visit, apart from the request to confirm it. A type can leave it out (customer_texts.reminder).
+    reminder: {
+      enabled: reminder.enabled === true,
+      channels: { email: asObject(reminder.channels).email === true, sms: asObject(reminder.channels).sms !== false },
+      schedule: normalizeConfirmationSchedule(Object.keys(asObject(reminder.schedule)).length ? reminder.schedule : DEFAULT_REMINDER_SCHEDULE)
     },
     visibility: {
       // "everyone" — anyone who can see the schedule sees confirmation state.
       // "permission" — only users holding view_appointment_confirmation.
       mode: cleanText(visibility.mode).toLowerCase() === "permission" ? "permission" : "everyone",
       // Roles listed here always see it regardless of mode.
-      role_ids: asArray(visibility.role_ids).map((entry) => cleanText(entry)).filter(Boolean).slice(0, 60),
-      // When hidden, the appointment simply renders as normal (no dashed
-      // border, no status) rather than showing a redacted placeholder.
-      hide_style: cleanText(visibility.hide_style).toLowerCase() === "muted" ? "muted" : "none"
+      role_ids: asArray(visibility.role_ids).map((entry) => cleanText(entry)).filter(Boolean).slice(0, 60)
     }
   };
 }
@@ -425,14 +446,37 @@ export async function readConfirmationSettings(orgId: string, branchId: string) 
   return { settings: { ...settings, messages: { ...asObject(settings.messages), sms_text, on_my_way_text } } as JsonObject, revision: Number(module?.revision ?? 0) };
 }
 
+/** A change over what is saved: objects are merged key by key, everything else (lists too) is replaced. */
+function mergeSettings(base: JsonObject, change: JsonObject): JsonObject {
+  const next: JsonObject = { ...base };
+  for (const [key, value] of Object.entries(change)) {
+    if (value === undefined) continue;
+    const plain = value && typeof value === "object" && !Array.isArray(value);
+    next[key] = plain ? mergeSettings(asObject(base[key]), value as JsonObject) : value;
+  }
+  return next;
+}
+
+/**
+ * Saves a change to the messages around a visit. What the call leaves out keeps what is saved (GP-786: a screen that
+ * does not show `earliest_hour` no longer resets it), and a stale `expected_revision` is refused, never written over.
+ */
 export async function writeConfirmationSettings(orgId: string, branchId: string, input: JsonObject) {
-  const settings = normalizeConfirmationSettings(input);
-  const saved = await saveBranchModule(orgId, cleanText(branchId) || "default", CONFIRMATION_MODULE_ID, {
-    data: settings,
-    metadata: { kind: "appointment_confirmations", source: cleanText(input.source) || "company_settings" },
-    ...(input.expected_revision ? { expected_revision: input.expected_revision } : {})
-  }, { replace: true });
-  return { settings: normalizeConfirmationSettings(asObject(saved.data)), revision: Number(saved.revision ?? 0) };
+  const branch = cleanText(branchId) || "default";
+  const { expected_revision, source, revision: _revision, ...change } = input;
+  return withProjectDocumentLock(orgId, "appointment_confirmations", async () => {
+    const [own, current] = await Promise.all([readBranchModule(orgId, branch, CONFIRMATION_MODULE_ID).catch(() => null), readConfirmationSettings(orgId, branch)]);
+    // A branch without its own yet starts from the company's, whose revision is what the screen read.
+    if (expected_revision !== undefined && expected_revision !== null && Number(expected_revision) !== current.revision) {
+      throw conflict("confirmation_settings_stale", "These settings were changed by someone else. Reload them and try again.", { revision: current.revision });
+    }
+    const saved = await saveBranchModule(orgId, branch, CONFIRMATION_MODULE_ID, {
+      data: normalizeConfirmationSettings(mergeSettings(current.settings, change)),
+      metadata: { kind: "appointment_confirmations", source: cleanText(source) || "company_settings" },
+      ...(own ? { expected_revision: Number(own.revision || 0) } : {})
+    }, { replace: true });
+    return { settings: normalizeConfirmationSettings(asObject(saved.data)), revision: Number(saved.revision ?? 0) };
+  });
 }
 
 // ── Queue rows ──────────────────────────────────────────────────────────────
@@ -779,4 +823,55 @@ export async function expiredConfirmationRows(now = new Date(), windowHoursDefau
     );
     return now.getTime() >= deadline;
   });
+}
+
+// ── Visit reminders ─────────────────────────────────────────────────────────
+
+export type ReminderRow = { id: string; organization_id: string; branch_id: string; project_id: string; event_id: string; status: string; send_at: string; starts_at: string; attempts: number; sent_at: string | null; last_error: string | null };
+
+export async function readReminderByEvent(orgId: string, projectId: string, eventId: string) {
+  return ((await getAppointmentsDatabase().prepare("SELECT * FROM appointment_reminders WHERE organization_id=? AND project_id=? AND event_id=?").get(orgId, projectId, eventId)) as ReminderRow | undefined) || null;
+}
+
+/** Plans the reminder of one visit, again when it moves; one already sent (or tried) for this start is left alone. */
+export async function planReminder(input: { organization_id: string; branch_id: string; project_id: string; event_id: string; send_at: string; starts_at: string }) {
+  return getAppointmentsDatabase().transaction(async () => {
+    const db = getAppointmentsDatabase(), now = nowIso();
+    const current = await readReminderByEvent(input.organization_id, input.project_id, input.event_id);
+    if (!current) {
+      await db.prepare(`INSERT INTO appointment_reminders (id, organization_id, branch_id, project_id, event_id, status, send_at, starts_at, created_at, updated_at) VALUES (?,?,?,?,?,'pending',?,?,?,?)`)
+        .run(`apptrem_${randomUUID().replace(/-/g, "").slice(0, 20)}`, input.organization_id, input.branch_id, input.project_id, input.event_id, input.send_at, input.starts_at, now, now);
+    } else if (!(current.starts_at === input.starts_at && ["sent", "failed"].includes(current.status))) {
+      await db.prepare(`UPDATE appointment_reminders SET branch_id=?, status='pending', send_at=?, starts_at=?, attempts=0, lease_until=NULL, sent_at=NULL, last_error=NULL, updated_at=? WHERE id=?`)
+        .run(input.branch_id, input.send_at, input.starts_at, now, current.id);
+    }
+  }, input.organization_id);
+}
+
+/** Withdraws a reminder not sent yet. */
+export async function cancelReminder(orgId: string, projectId: string, eventId: string) {
+  await getAppointmentsDatabase().prepare("UPDATE appointment_reminders SET status='canceled', lease_until=NULL, updated_at=? WHERE organization_id=? AND project_id=? AND event_id=? AND status='pending'").run(nowIso(), orgId, projectId, eventId);
+}
+
+/** Leases the reminders due now, each under its own organization's key, as the confirmation groups are. */
+export async function claimDueReminders(now = new Date(), leaseSeconds = 120, limit = 50) {
+  const db = getAppointmentsDatabase(), at = now.toISOString(), lease = new Date(now.getTime() + leaseSeconds * 1000).toISOString();
+  const due = "status='pending' AND send_at<=? AND (lease_until IS NULL OR lease_until<?)";
+  const rows = (await db.prepare(`SELECT id, organization_id FROM appointment_reminders WHERE ${due} ORDER BY send_at ASC LIMIT ?`).all(at, at, limit)) as { id: string; organization_id: string }[];
+  const claimed: ReminderRow[] = [];
+  for (const row of rows) {
+    const mine = await db.transaction(async () => {
+      if (!(await db.prepare(`SELECT 1 AS due FROM appointment_reminders WHERE id=? AND ${due}`).get(row.id, at, at))) return null;
+      await db.prepare("UPDATE appointment_reminders SET lease_until=?, attempts=attempts+1, updated_at=? WHERE id=?").run(lease, at, row.id);
+      return (await db.prepare("SELECT * FROM appointment_reminders WHERE id=?").get(row.id)) as ReminderRow;
+    }, row.organization_id);
+    if (mine) claimed.push(mine);
+  }
+  return claimed;
+}
+
+export async function settleReminder(id: string, status: "pending" | "sent" | "failed" | "canceled", patch: { channels?: string[]; error?: string } = {}) {
+  const now = nowIso();
+  await getAppointmentsDatabase().prepare("UPDATE appointment_reminders SET status=?, lease_until=NULL, sent_at=?, channels_json=?, last_error=?, updated_at=? WHERE id=?")
+    .run(status, status === "sent" ? now : null, json(patch.channels || []), cleanText(patch.error).slice(0, 500), now, id);
 }

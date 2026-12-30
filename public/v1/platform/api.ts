@@ -56,10 +56,13 @@ import { enqueueTiktokPurchase, startTiktokEventsOutbox, tiktokCheckoutAttributi
 import { clearMaterialListScheduleEvent, syncMaterialListFromScheduleEvent } from "../materials/storage.js";
 import {
   appointmentAvailability,
+  cancelAppointmentByCustomer,
   cancelAppointmentRescheduleRequest,
   commitAppointmentReschedule,
   holdAppointmentSlot,
-  publicSchedulingPolicy
+  normalizeSchedulingAvailabilitySettings,
+  publicSchedulingPolicy,
+  readSchedulingAvailabilitySettings
 } from "../appointments/availability.js";
 import { readSlotHold } from "../appointments/storage.js";
 import { withoutUserFieldValues } from "../custom_fields/user-view.js";
@@ -2597,6 +2600,12 @@ app.get("/auth/google/config", async () => ({
   app.post("/customer-portals/:portalUuid/appointments/:eventId/reschedule-request/cancel", async (request) => {
     const context = await customerSchedulingContext(getParam(request.params, "portalUuid"), true);
     return await cancelAppointmentRescheduleRequest(context.orgId, context.projectId, getParam(request.params, "eventId"), { source:"customer_portal", actor:"customer", branch_id:context.branchId });
+  });
+
+  app.post("/customer-portals/:portalUuid/appointments/:eventId/cancel", async (request) => {
+    const context = await customerSchedulingContext(getParam(request.params, "portalUuid"), true);
+    const canceled = await cancelAppointmentByCustomer(context.orgId, context.projectId, getParam(request.params, "eventId"), { source: "customer_portal", actor: "customer", branch_id: context.branchId });
+    return { ok: true, status: canceled.status };
   });
 
   app.get("/customer-portals/:portalUuid/shares", async (request) => {
@@ -7392,7 +7401,8 @@ async function publicPortalResources(orgId: string, project: JsonObject, preview
       .map((document): JsonObject => ({ ...asObject(document.data), id: cleanText(document.id) }))
       .filter((event) => cleanText(event.project_id || event.projectId) === projectId)
     : [];
-  const scheduleEvents = (await publicProjectSchedule(project, calendarEvents, scheduling, companyCustomerSchedulingEnabled && portalCustomerSchedulingEnabled, orgId));
+  const changesInPortal = normalizeSchedulingAvailabilitySettings(scheduling).self_service.portal_enabled;
+  const scheduleEvents = (await publicProjectSchedule(project, calendarEvents, scheduling, companyCustomerSchedulingEnabled && portalCustomerSchedulingEnabled && changesInPortal, orgId));
   const engineDocuments = await publicProjectEngineDocuments(orgId, projectId, preview, sharedItems);
   return {
     // Keep public serializers narrow: never expose raw project documents or private internal project fields.
@@ -8395,14 +8405,11 @@ async function customerSchedulingContext(portalUuid: string, spendWriteToken = f
   if (!settings.scheduling.enabled || !settings.scheduling.reschedule) {
     throw forbidden("portal_rescheduling_disabled", "Online rescheduling is not enabled for this project portal.");
   }
-  return {
-    orgId: found.orgId,
-    branchId: cleanText(project.branch_id || "default") || "default",
-    projectId,
-    project,
-    portalData,
-    settings
-  };
+  const branchId = cleanText(project.branch_id || "default") || "default";
+  if (!(await readSchedulingAvailabilitySettings(found.orgId, branchId)).settings.self_service.portal_enabled) {
+    throw forbidden("portal_rescheduling_disabled", "Online changes are turned off. Please contact the team.");
+  }
+  return { orgId: found.orgId, branchId, projectId, project, portalData, settings };
 }
 
 /** Org-level portal defaults from the customer_portal site; {} when unavailable. */

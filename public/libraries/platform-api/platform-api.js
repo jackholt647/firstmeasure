@@ -3778,6 +3778,9 @@
     publicCommitAppointment(portalUuid, eventId, holdId){
       return request(`/customer-portals/${enc(portalUuid)}/appointments/${enc(eventId)}/holds/${enc(holdId)}/commit`, { method:'POST', credentials:'same-origin', body:{} });
     },
+    publicCancelAppointment(portalUuid, eventId){
+      return request(`/customer-portals/${enc(portalUuid)}/appointments/${enc(eventId)}/cancel`, { method:'POST', credentials:'same-origin', body:{} });
+    },
     publicCancelAppointmentRequest(portalUuid, eventId){
       return request(`/customer-portals/${enc(portalUuid)}/appointments/${enc(eventId)}/reschedule-request/cancel`, { method:'POST', credentials:'same-origin', body:{} });
     },

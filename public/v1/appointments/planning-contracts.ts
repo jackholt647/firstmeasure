@@ -11,8 +11,8 @@ export const appointmentConfigurationSchema=z.object({
   location:z.object({mode:z.enum(['project','company_office','custom','none']).default('project'),address:z.string().trim().max(1000).default('')}).strict().default({mode:'project',address:''}),
   duration_minutes:z.number().int().min(5).max(1440).default(60),window_minutes:z.number().int().min(5).max(1440).default(60),slot_minutes:z.number().int().min(5).max(240).default(30),
   requirements:z.array(staffingSchema).max(12).default([]),
-  // What the customer is texted (FM-515, set by the appointment setup): before it starts, and when someone is on the way. Absent is the old behaviour (no reminder; the on-my-way step texts).
-  customer_texts:z.object({reminder:z.boolean().default(false),on_my_way:z.boolean().default(true)}).strict().optional(),
+  // What the customer is texted (FM-515, set by the appointment setup): before it starts, and when someone is on the way. `confirm` asks the customer to confirm (or not) whatever the company does by default (GP-786). Absent, a type gets what the company sends.
+  customer_texts:z.object({confirm:z.boolean().optional(),reminder:z.boolean().default(false),on_my_way:z.boolean().default(true)}).strict().optional(),
   // Whether a booking of this type must name a project (FM-557): No project and a bare address are not offered. Absent: requiresProject decides.
   requires_project:z.boolean().optional(),
   // How a visit of this type is timed (docs/architecture/assignee-tracking.md, "Visit timers"): `manual` (the person presses
@@ -35,7 +35,10 @@ export function requiresProject(config:Pick<AppointmentConfiguration,'requires_p
 // Departments are the organization's (docs/architecture/branches.md). A copy saved with the older category and unit fields reads without them.
 const catalogDepartmentSchema=z.preprocess(value=>{if(!value||typeof value!=='object'||Array.isArray(value))return value;const {group_id:_group,division_id:_division,...rest}=value as Record<string,unknown>;return rest;},departmentSchema);
 // `groups` held department categories, which no longer exist: it is accepted and always empty.
-export const appointmentCatalogSchema=z.object({departments:z.array(catalogDepartmentSchema).max(500),groups:z.array(z.object({id,label:z.string().trim().min(1).max(100)}).strict()).max(100).transform(()=>[] as Array<{id:string;label:string}>).default([]),presets:z.array(z.object({id,label:z.string().trim().min(1).max(100),configuration:appointmentConfigurationSchema}).strict()).max(200)}).strict();
+/** An appointment type. Its colour and icon are what the calendar and the type cards show it with; absent is the look of its department. */
+export const appointmentPresetSchema=z.object({id,label:z.string().trim().min(1).max(100),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),icon:z.string().regex(/^fa-[a-z0-9-]{1,40}$/).optional(),configuration:appointmentConfigurationSchema}).strict();
+// `presets` are the types on offer, in their order; `archived` the ones put away, which nothing offers and Settings can bring back.
+export const appointmentCatalogSchema=z.object({departments:z.array(catalogDepartmentSchema).max(500),groups:z.array(z.object({id,label:z.string().trim().min(1).max(100)}).strict()).max(100).transform(()=>[] as Array<{id:string;label:string}>).default([]),presets:z.array(appointmentPresetSchema).max(200),archived:z.array(appointmentPresetSchema).max(200).optional()}).strict();
 // The person's device zone; used only when the organization has none of its own (FM-504).
 const deviceTimezone=z.string().trim().max(80).optional();
 export const previewSchema=z.object({project_id:id.optional(),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),configuration:appointmentConfigurationSchema,timezone:deviceTimezone}).strict();

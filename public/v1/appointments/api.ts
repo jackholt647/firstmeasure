@@ -115,7 +115,7 @@ export const registerAppointmentsApi: FastifyPluginAsync = async (app) => {
   app.get("/organizations/:orgId/availability", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_schedule|view_projects", capability: "scheduling.appointment_slots" });
-    return await appointmentAvailability(orgId, ctx.branchId || "default", asObject(request.query));
+    return await appointmentAvailability(orgId, ctx.branchId || "default", asObject(request.query), { staff: true });
   });
 
   app.get('/organizations/:orgId/catalog', async request => {
@@ -150,7 +150,7 @@ export const registerAppointmentsApi: FastifyPluginAsync = async (app) => {
   app.post("/organizations/:orgId/availability/holds", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { orgId, permission: "manage_schedule|manage_projects", capability: "scheduling.appointment_slots", csrf: true });
-    return await holdAppointmentSlot(orgId, ctx.branchId || "default", objectBodySchema.parse(request.body ?? {}));
+    return await holdAppointmentSlot(orgId, ctx.branchId || "default", { ...objectBodySchema.parse(request.body ?? {}), source: "staff_booking" });
   });
 
   app.post("/organizations/:orgId/availability/holds/:holdId/commit", async (request) => {

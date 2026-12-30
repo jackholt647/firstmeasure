@@ -1873,7 +1873,7 @@
     const dateValue = localDate(date);
     const duration = Number(eventType.duration_minutes || options.durationMinutes || 60);
     const slotMinutes = Number(eventType.slot_minutes || config?.availability?.sales_appointment_slot_minutes || options.slotMinutes || 30);
-    const bufferMinutes = Number(eventType.buffer_minutes || config?.availability?.sales_appointment_buffer_minutes || options.bufferMinutes || 30);
+    const bufferMinutes = Number(eventType.buffer_minutes ?? config?.availability?.sales_appointment_buffer_minutes ?? options.bufferMinutes ?? 30);
     const span = Math.max(1, Math.ceil(duration / Math.max(1, slotMinutes)));
     const windowForDay = typeof options.windowForDate === 'function'
       ? options.windowForDate(dateValue)

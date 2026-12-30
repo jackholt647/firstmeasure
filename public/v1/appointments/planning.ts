@@ -59,7 +59,7 @@ export async function readAppointmentCatalog(ctx:PlatformAuthContext){
   const branchPresets=stored?presetsForBranch(branchCatalog.presets,organizationDepartments.departments,branchId):branchCatalog.presets.map(p=>({...p,configuration:{...p.configuration,department_ids:p.configuration.department_ids.filter(id=>departmentIds.has(id)),requirements:p.configuration.requirements.map(r=>r.department_id&&!departmentIds.has(r.department_id)?{...r,department_id:undefined}:r)}}));
   // Every type says whether it needs a project, so Settings shows and booking obeys the value the server enforces (FM-557).
   const presets:typeof branchPresets=branchPresets.map(p=>({...p,configuration:{...p.configuration,requires_project:requiresProject(p.configuration)}}));
-  const catalog={...branchCatalog,presets,departments:branchDepartments,groups:[]};
+  const catalog={...branchCatalog,presets,archived:presetsForBranch(branchCatalog.archived||[],organizationDepartments.departments,branchId),departments:branchDepartments,groups:[]};
   const branchDepartmentIds=new Set(branchDepartments.map(d=>d.id));
   const resources=await resolveAssignableSubjects(ctx.orgId,ctx.branchId||'default',{allow_unassigned:true,rules:[]},{lean_users:true});
   const visible=resources.subjects.map((r:JsonObject)=>({id:r.id,key:key(r),name:r.name||r.label||r.id,subject_type:r.subject_type,role_ids:r.role_ids,group_kind_id:r.group_kind_id,department_ids:departmentIdsForSubject(structure,String(r.subject_type),String(r.id)).filter(id=>branchDepartmentIds.has(id)),member_user_ids:subjectMemberIds(r)})).filter(r=>hasResourcePermission({...ctx,organizationStructure:structure},SCHEDULE_VIEW,{department_ids:r.department_ids,branch_id:ctx.branchId})&&matchesDepartmentFilter({...ctx,organizationStructure:structure},{department_ids:r.department_ids}));
@@ -103,7 +103,9 @@ export async function saveAppointmentCatalog(ctx:PlatformAuthContext,input:unkno
   return withProjectDocumentLock(ctx.orgId,'appointment_catalog',async()=>{
     const current=await readBranchModule(ctx.orgId,ctx.branchId||'default','scheduling').catch((error)=>{if(error.statusCode===404)return null;throw error;});
     if(Number(current?.revision||0)!==revision)throw conflict('stale_catalog','Settings changed. Reopen the editor before saving.');
-    await saveBranchModule(ctx.orgId,ctx.branchId||'default','scheduling',{data:{...object(current?.data),appointment_catalog:catalog},expected_revision:revision},{replace:true});
+    // Whoever saves the types without the archived ones (the booking dialog, a setup) does not lose them; a type is in one of the two.
+    const kept=(catalog.archived||appointmentCatalogSchema.shape.archived.parse(object(object(current?.data).appointment_catalog).archived)||[]).filter(p=>!catalog.presets.some(one=>one.id===p.id));
+    await saveBranchModule(ctx.orgId,ctx.branchId||'default','scheduling',{data:{...object(current?.data),appointment_catalog:{...catalog,archived:kept}},expected_revision:revision},{replace:true});
     return readAppointmentCatalog(ctx);
   });
 }
@@ -193,9 +195,9 @@ export async function previewAppointment(ctx:PlatformAuthContext,input:z.infer<t
 export async function previewAppointmentDays(ctx:PlatformAuthContext,input:z.infer<typeof previewDaysSchema>,options:{unstaffed?:'allow'|'block'}={}){
   assertAppointmentDepartmentPermission(ctx,input.configuration,SCHEDULE_VIEW);
   await projectAccess(ctx,input.project_id);
-  const base=input.configuration;
+  const base=input.configuration,staff=options.unstaffed==='allow';
   const zoneRead=resolveOrganizationTimezone(ctx.orgId,ctx.branchId||'default',input.timezone);
-  const preparing=Promise.all([zoneRead,bookingLocation(ctx,base,input.project_id)]).then(([zone,location])=>prepareAppointmentAvailability(ctx.orgId,ctx.branchId||'default',{project_id:input.project_id,event_type_id:'appointment',duration_minutes:base.duration_minutes,address:location,limit:500},{assignmentPolicy:{allow_unassigned:true,rules:[]},slotMinutes:base.slot_minutes,fullDay:base.timing_mode==='days',timezone:zone}));
+  const preparing=Promise.all([zoneRead,bookingLocation(ctx,base,input.project_id)]).then(([zone,location])=>prepareAppointmentAvailability(ctx.orgId,ctx.branchId||'default',{project_id:input.project_id,event_type_id:'appointment',duration_minutes:base.duration_minutes,address:location,limit:500},{assignmentPolicy:{allow_unassigned:true,rules:[]},slotMinutes:base.slot_minutes,fullDay:base.timing_mode==='days',timezone:zone,staff}));
   const [bundle,zone,prepared]=await Promise.all([readAppointmentCatalog(ctx),zoneRead,preparing]);
   const catalog=bundle.catalog;
   const resources=bundle.resources.filter(r=>hasResourcePermission(ctx,hasResourcePermission(ctx,'manage_schedule',base)?'manage_schedule':SCHEDULE_VIEW,{department_ids:r.department_ids,branch_id:ctx.branchId}));
@@ -208,13 +210,15 @@ export async function previewAppointmentDays(ctx:PlatformAuthContext,input:z.inf
     if(!cache.has(date))cache.set(date,evaluateAppointmentAvailability(prepared,{start_date:date,end_date:date,limit:500}));
     return cache.get(date)!;
   };
-  const days=input.requests.map(request=>({date:request.date,...(base.timing_mode==='days'?{duration_days:request.duration_days??base.duration_days}:{}),slots:previewSlots({...base,...(request.duration_days?{duration_days:request.duration_days}:{})},request.date,zone,daily,catalog.departments,resources,options)}));
+  const days=input.requests.map(request=>({date:request.date,...(base.timing_mode==='days'?{duration_days:request.duration_days??base.duration_days}:{}),slots:previewSlots({...base,...(request.duration_days?{duration_days:request.duration_days}:{})},request.date,zone,daily,catalog.departments,resources,options,prepared.settings.redundancy)}));
   return {ok:true,timezone:zone,staffing:await staffingWithRoles(ctx.orgId,base,catalog.departments,catalog.presets,resources),teams,sales_department_ids:await salesDepartments(catalog.departments,catalog.presets),days};
 }
 /** One date's preview slots from evaluated days (`daily`). */
-function previewSlots(config:AppointmentConfiguration,date:string,zone:string,daily:(date:string)=>ReturnType<typeof evaluateAppointmentAvailability>,departments:ReturnType<typeof defaults>['departments'],resources:JsonObject[],options:{unstaffed?:'allow'|'block'}):JsonObject[]{
+function previewSlots(config:AppointmentConfiguration,date:string,zone:string,daily:(date:string)=>ReturnType<typeof evaluateAppointmentAvailability>,departments:ReturnType<typeof defaults>['departments'],resources:JsonObject[],options:{unstaffed?:'allow'|'block'},redundancy:{reserve_count:number;reserve_percent:number}):JsonObject[]{
   const day=daily(date),slots:JsonObject[]=[];
   const rule=config.recurrence?{...config.recurrence,end_at:''}:null;
+  /** What the company holds back is never offered to a customer: of those free who could go, that many stay. */
+  const heldBack=(free:number|null)=>options.unstaffed!=='allow'&&free!==null&&free-Math.max(redundancy.reserve_count,Math.ceil(free*redundancy.reserve_percent/100))<1;
   if(config.timing_mode==='days'){
     const [y,m,d]=date.split('-').map(Number),anchor=zonedInstant(y!,m!,d!,0,0,zone);
     let available:Set<string>|null=null,valid=true;
@@ -234,7 +238,7 @@ function previewSlots(config:AppointmentConfiguration,date:string,zone:string,da
       }
       if(!valid)break;
     }
-    const assigned=valid?selectAppointmentResources(config,departments,resources,available||new Set(),options):null;
+    const assigned=valid&&!heldBack(freeCount(config,departments,resources,available||new Set()))?selectAppointmentResources(config,departments,resources,available||new Set(),options):null;
     const end=zonedInstant(y!,m!,d!+config.duration_days,0,0,zone);
     return [{start_at:anchor.toISOString(),window_end_at:end.toISOString(),available:!!assigned,free:valid?freeCount(config,departments,resources,available||new Set()):0,label:`${config.duration_days} full day${config.duration_days===1?'':'s'} · ${date}`,plan:assigned?{start_at:anchor.toISOString(),end_at:end.toISOString(),resources:assigned}:null}];
   }
@@ -256,8 +260,8 @@ function previewSlots(config:AppointmentConfiguration,date:string,zone:string,da
         available=available===null?keys:new Set(Array.from(available as Set<string>).filter((k:string)=>keys.has(k)));
       }
       if(!valid)continue;
-      const assigned=selectAppointmentResources(config,departments,resources,available||new Set(),options);
       const here=freeCount(config,departments,resources,available||new Set());
+      const assigned=heldBack(here)?null:selectAppointmentResources(config,departments,resources,available||new Set(),options);
       if(here!==null)free=Math.max(free??0,here);
       if(assigned){plan={start_at:starts[0]!.toISOString(),end_at:new Date(starts[0]!.getTime()+config.duration_minutes*60000).toISOString(),resources:assigned};break;}
     }
