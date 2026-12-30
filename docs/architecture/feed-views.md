@@ -44,6 +44,40 @@ out by its own width (container queries), and a background refresh patches (`pag
 view leaves them out with an ordinary rule. Picture addresses are signed with their page
 ([images read straight from storage](media-direct.md)). Search is the content search ([photo search](media-search.md)).
 
+`view-kinds/photos.js` is the only drawing of photos. It works out where each photo goes from its shape, so only the
+tiles near the window are on the page and a day out of sight is one empty box. A size, a new photo or a deleted one moves
+the tiles that stay; what the person looks at holds its place. Never draw it again to change a tile, and never measure a
+tile while scrolling.
+
+Beside the usual host options it takes `fill` ('box': whole rows in exactly that box; 'content': as tall as its rows, three at most),
+`sizes: true` (the host has the size slider), `clear()` (takes its filters off, offered when nothing matches) and `gallery` (below).
+
+**What can be done with photos** is `view-kinds/photo-actions.js` (`FirstMatePhotoActions`), for the selection bar, a photo's own menu and the
+viewer alike: share, tag, move, download, trash. Each goes through the writer that existed. A photo moves between
+projects through `POST …/media/move` (`projects/media-assignment.ts`), checked for the project it leaves and the one it
+joins; `GET …/media/projects-near` lists the projects around the person. A change is announced once, as the window event
+`fm:photos:changed` with `{ action, ids }`: listen to it rather than reading the list again.
+
+### The viewer
+
+A photo or video opens with `FirstMatePhotoViewer.open({ orgId, id, items, more, scope, changed, tile })` everywhere
+(`view-kinds/photo-viewer.js`). It adds the address (`photo`, with `photoScope`), Back, the photos after the last one and growing out of the
+tile to the markup library's screen; `route: false` leaves the address alone. Never open the markup viewer for a photo
+directly.
+
+### Galleries
+
+A list one record already has (a project's Photos, a contact's media, Docs, the company Documents, a channel's files, the trash) is
+`FirstMatePhotoGallery.mount(node, options)` (`view-kinds/photo-gallery.js`, options in its header): the Photos view with
+`host.gallery`, under one short header (search, size, tags, the host's buttons, Upload). The header is the slot
+`photos.gallery.toolbar`, the selection bar `photos.gallery.dock`. Hand a new list to `set(photos)`; after a change of what the
+host itself draws call `draw()`. Neither mounts again. What a record adds (pins, covers, folders, badges, sharing with the
+customer portal, a tile drawn as a document) is an option its host gives, never a branch in the gallery. There is no other
+gallery: do not write one.
+
+For changes to Photos also run `tests/photo-gallery-browser.test.mjs`, `tests/media-assignment.test.ts`, `tests/project-cover-browser.test.mjs`,
+`tests/document-folders-browser.test.mjs` and `tests/project-tab-keep-alive-browser.test.mjs`.
+
 ## Activity
 
 Read from `work_events`. Events of one kind, by one person, on one project, within six hours are one line with a `count`.

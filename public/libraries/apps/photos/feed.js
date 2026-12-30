@@ -539,7 +539,6 @@
       img.addEventListener('load', markLoaded, { once: true });
       img.addEventListener('error', markError);
     });
-    decorateTiles(root);
     root.querySelectorAll?.('.pf-thumb .pf-video-placeholder[data-video-poster-src]').forEach((slot) => {
       if (slot.dataset.videoPosterStarted) return;
       slot.dataset.videoPosterStarted = 'true';
@@ -557,30 +556,6 @@
       video.addEventListener('error', () => tile.classList.add('error'), { once: true });
     });
   }
-  // GP-262: tiles that appear (an upload, a restore, a filter showing more) grow in; the first render of a gallery
-  // does not animate. A tile whose upload just finished here shows a tick.
-  const seenTiles = new Set();
-  function decorateTiles(root){
-    const tiles = [...(root.querySelectorAll?.('.pf-thumb[data-photo-feed-id]') || [])];
-    if (!tiles.length) return;
-    const fresh = tiles.filter((tile) => !seenTiles.has(tile.dataset.photoFeedId));
-    const animate = fresh.length < tiles.length && !prefersReducedMotion();
-    tiles.forEach((tile) => seenTiles.add(tile.dataset.photoFeedId));
-    const now = Date.now();
-    tiles.forEach((tile) => {
-      const mediaId = cleanText(tile.dataset.photoFeedId.split('::').pop());
-      const done = justUploaded.get(mediaId);
-      if (done && now - done < 1600) { tile.classList.add('pf-just-done'); return; }
-      if (done) justUploaded.delete(mediaId);
-    });
-    if (animate) fresh.forEach((tile, index) => {
-      if (tile.classList.contains('pf-just-done')) return;
-      tile.style.animationDelay = `${Math.min(index, 8) * 24}ms`;
-      tile.classList.add('pf-enter');
-      tile.addEventListener('animationend', () => { tile.classList.remove('pf-enter'); tile.style.animationDelay = ''; }, { once:true });
-    });
-  }
-  function prefersReducedMotion(){ try { return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true; } catch (_) { return false; } }
   // iOS paints :active (the pressed look) only when the page listens for touches.
   document.addEventListener('touchstart', () => {}, { passive:true });
   // The variant names a photo lists (`thumb_320`, `display_2400`, ...), or null when it lists none.
@@ -662,7 +637,6 @@
   const videoThumbMissing = new Set();   // media ids whose thumbnail the server does not have (yet)
   const videoUploadSources = new Map();  // upload placeholder id, then media id -> the uploading file's blob URL
   const imageUploadSources = new Map();  // the same for photos: a just-uploaded photo keeps showing its file
-  const justUploaded = new Map();        // media id -> when its upload finished here (the tile's "done" tick)
   const videoPosterQueue = [];
   let videoPosterActive = 0;
   function videoPosterKey(item){ return cleanText(item?.photo?.media_id); }
@@ -793,7 +767,6 @@
   window.addEventListener('fm:project-media-upload-resolved', (event) => {
     const detail = event?.detail || {};
     const mediaId = cleanText(detail.mediaId || detail.photo?.media_id);
-    if (mediaId) justUploaded.set(mediaId, Date.now());
     const image = imageUploadSources.get(cleanText(detail.placeholderId));
     if (image && mediaId) { imageUploadSources.delete(cleanText(detail.placeholderId)); imageUploadSources.set(mediaId, image); }
     const local = videoUploadSources.get(cleanText(detail.placeholderId));
@@ -1301,12 +1274,8 @@
       .pf-thumb.uploading img,.pf-thumb.uploading .pf-video-placeholder{filter:saturate(.7) brightness(.82)}
       .pf-thumb.uploading::after{animation:pfUploadPulse 1.3s ease-in-out infinite}
       @keyframes pfUploadPulse{50%{opacity:.55}}
-      .pf-thumb.pf-enter{animation:pfTileIn .28s cubic-bezier(.2,.8,.2,1) both}
-      @keyframes pfTileIn{from{opacity:0;transform:scale(.84)}}
-      .pf-thumb.pf-just-done::after{content:'\\f00c';font-family:'Font Awesome 6 Free';font-weight:900;position:absolute;left:50%;top:50%;z-index:4;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:999px;background:rgba(22,163,74,.92);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 6px 16px rgba(15,23,42,.2);pointer-events:none;animation:pfDoneTick 1.5s ease forwards}
-      @keyframes pfDoneTick{0%{opacity:0;transform:scale(.5)}16%{opacity:1;transform:scale(1.1)}28%{transform:scale(1)}72%{opacity:1}100%{opacity:0;transform:scale(.92)}}
       .pf-action:active{transform:scale(.94)}
-      @media(prefers-reduced-motion:reduce){.pf-thumb.pf-enter,.pf-thumb.uploading::after,.pf-video-placeholder{animation:none!important}.pf-thumb.pf-just-done::after{display:none}.pf-thumb:active{transform:none}}
+      @media(prefers-reduced-motion:reduce){.pf-thumb.uploading::after,.pf-video-placeholder{animation:none!important}.pf-thumb:active{transform:none}}
       .pf-empty{margin:56px auto;max-width:420px;text-align:center;color:#667085}
       .pf-empty i{font-size:34px;color:#98a2b3;margin-bottom:12px}
       .pf-empty strong{display:block;color:#344054;margin-bottom:5px}
