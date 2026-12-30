@@ -19,6 +19,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Notifications — per-app in-app and phone push preferences, including Measurements report events
 - [x] Company
 - [x] Financials — Online payments (with Payment account), Invoices, Payment reminders, Costs, Accounting ([Financials](architecture/financials-app.md)); drawn by `apps/finance/settings.js`, the same pages as the gear in Financials
+- [x] Views — Who gets leads, Lead sources, Forms, Cancellations ([CRM](architecture/crm.md)); drawn by `apps/crm/settings.js`, the same pages as the gear in Views
 - [x] Calls — call queues, assignments, follow-up cadence, and outcomes, for an organization without Communications
 - [x] Contacts — Import contacts, Import history
 - [x] Equipment

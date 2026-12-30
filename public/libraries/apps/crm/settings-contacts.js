@@ -50,10 +50,13 @@
         view:(rule) => ({ ...rule, days:Math.abs(rule.trigger.offset_days || 0), side:rule.side || (rule.trigger.offset_days < 0 ? 'before' : 'after') }),
         before(draft, path){ if (path === 'days' || path === 'side') { draft.side ||= draft.trigger.offset_days < 0 ? 'before' : 'after'; draft.days ??= Math.abs(draft.trigger.offset_days || 0); } },
         write:async (now) => {
+          // Removed while a last change was still waiting to be saved.
+          if (ctx.data.removed) return now;
           const { named, side, days, ...rule } = now;
           if (side) rule.trigger = { ...rule.trigger, offset_days:(side === 'before' ? -1 : 1) * Math.min(365, Math.max(0, Math.round(Number(days) || 0))) };
           const saved = (await api().saveContactRule(ctx.org, { ...rule, id:rule.id || undefined, title:(clean(named) || words(ctx, rule)).slice(0, 160) })).rule;
           ctx.options.onSaved?.(saved);
+          ctx.host.querySelector('[data-remove]')?.removeAttribute('hidden');
           return { ...now, id:saved.id, trigger:saved.trigger };
         }
       };
@@ -63,10 +66,10 @@
     const [icon, name] = ACTIONS()[one.kind] || ['fa-bolt', one.kind], path = `actions.${at}`;
     const fields = choiceFields(ctx), field = fields.find((had) => had.key === one.field);
     const body = one.kind === 'text' || one.kind === 'email' ? `<div class="fmst-block"><div data-write="${at}"></div></div>`
-      : one.kind === 'todo' ? `<div class="fmst-block">${input(`${path}.title`, { label:L('ca_todo_title', 'What needs doing'), placeholder:L('ca_todo_example', 'Call them'), width:'100%', attrs:'maxlength="300"' })}</div><div class="fmst-block">${part('people', `${path}.user_ids`, { roles:true, rolePath:`${path}.role_ids`, add:L('set_add_person', 'Add person'), everyone:L('set_nobody', 'Nobody') })}</div>${row({ label:L('ca_due', 'Due'), control:pick('due', '', dueWords(one.due_minutes), `data-at="${at}"`) })}`
+      : one.kind === 'todo' ? `<div class="fmst-block"><div data-write="${at}"></div></div><div class="fmst-block">${part('people', `${path}.user_ids`, { roles:true, rolePath:`${path}.role_ids`, add:L('set_add_person', 'Add person'), everyone:L('set_nobody', 'Nobody') })}</div>${row({ label:L('ca_due', 'Due'), control:pick('due', '', dueWords(one.due_minutes), `data-at="${at}"`) })}`
       : one.kind === 'lead' ? `<div class="fmst-block">${input(`${path}.summary`, { label:L('ca_lead_for', 'What it is for'), placeholder:L('ca_lead_example', 'Yearly service'), width:'100%', attrs:'maxlength="2000"' })}</div>`
       : fields.length ? `${row({ label:L('field', 'Field'), control:pick('field', '', field?.label || L('choose', 'Choose'), `data-at="${at}"`) })}${field ? row({ label:L('value', 'Value'), control:pick('value', '', array(field.options).find((had) => had.value === one.value)?.label || L('clear_field', 'Clear it'), `data-at="${at}"`) }) : ''}` : `<div class="fmst-block fmst-note">${esc(L('no_choice_fields', 'Contacts have no choice field yet.'))}</div>`;
-    return `<section class="fmst-group vws-action"><div class="fmst-card">${row({ icon, label:name, control:`<button type="button" class="fmst-x" data-act="action-off" data-at="${at}" aria-label="${esc(L('remove', 'Remove'))}">${fa('fa-xmark')}</button>` })}${body}</div></section>`;
+    return `<div class="vws-action fmst-card">${row({ icon, label:name, control:`<button type="button" class="fmst-x" data-act="action-off" data-at="${at}" aria-label="${esc(L('remove', 'Remove'))}">${fa('fa-xmark')}</button>` })}${body}</div>`;
   }
   const DUE = [0, 60, 240, 1440, 2880, 4320, 10080];
   const dueWords = (minutes) => !minutes ? L('ca_due_none', 'No due time') : minutes % 1440 === 0 ? (minutes === 1440 ? L('ca_due_day', 'After a day') : L('ca_due_days', 'After {n} days', { n:minutes / 1440 })) : minutes % 60 === 0 ? (minutes === 60 ? L('ca_due_hour', 'After an hour') : L('ca_due_hours', 'After {n} hours', { n:minutes / 60 })) : L('ca_due_minutes', 'After {n} minutes', { n:minutes });
@@ -93,9 +96,9 @@
         title:clean(rule.named) || words(ctx, rule),
         html:`<div data-doc="contact:${esc(page || 'new')}">${group(L('set_when', 'When'), `<div data-when-part>${whenHtml(ctx, which)}</div>`)}
           ${group(L('only_if', 'Only if'), '<div class="fmst-block"><div data-conditions></div></div>')}
-          <div data-actions></div><div class="fmst-foot">${button(L('add_action', 'Add an action'), 'data-act="action-add" aria-haspopup="listbox"', { icon:'fa-plus' })}</div>
+          <section class="fmst-group"><header><h3>${esc(L('set_then', 'Then'))}</h3></header><div data-actions></div>${button(L('add_action', 'Add an action'), 'data-act="action-add" aria-haspopup="listbox"', { icon:'fa-plus' })}</section>
           ${group('', `${toggle('enabled', L('set_on', 'On'))}${row({ label:L('name', 'Name'), control:input('named', { label:L('name', 'Name'), placeholder:words(ctx, rule), width:'min(320px,100%)', attrs:'maxlength="160"' }) })}${row({ label:L('set_what_for', 'What it is for'), control:input('description', { label:L('set_what_for', 'What it is for'), width:'min(320px,100%)', attrs:'maxlength="4000"' }) })}`)}
-          <div class="fmst-foot">${button(L('remove', 'Remove'), 'data-act="rule-off"', { icon:'fa-trash', tone:'danger' })}</div></div>`,
+          <div class="fmst-foot" data-remove ${known ? '' : 'hidden'}>${button(L('remove', 'Remove'), 'data-act="rule-off"', { icon:'fa-trash', tone:'danger' })}</div></div>`,
         ready(view){
           C.edit(view.querySelector('[data-conditions]'), { fields:array(ctx.data.contact.fields).map((one) => ({ ...one, group:'' })), value:rule.conditions, onChange(value){ which.set('conditions', value.rules.length ? value : {}); } });
           const host = view.querySelector('[data-actions]'), when = view.querySelector('[data-when-part]');
@@ -110,9 +113,9 @@
             const library = root.FirstMateMessageEditor || await root.FirstMateEmbeddableApps.need('FirstMateMessageEditor');
             for (const place of places) {
               if (!place.isConnected) continue;
-              const at = place.dataset.write, one = which.get(`actions.${at}`), mail = one.kind === 'email';
-              messages.push(library.mount(place, { channels:[mail ? 'email' : 'sms'], value:mail ? { subject:one.subject, body:one.text } : { body:one.text }, variables:VALUES(), label:ACTIONS()[one.kind][1], key:`contact_automation.${which.get('id') || 'new'}.${at}`, placeholder:{ body:L('ct_write_message', 'Write the message') },
-                onChange:(value) => { if (mail) which.set(`actions.${at}.subject`, value.subject, { soon:true }); which.set(`actions.${at}.text`, value.body, { soon:true }); } }));
+              const at = place.dataset.write, one = which.get(`actions.${at}`), mail = one.kind === 'email', todo = one.kind === 'todo';
+              messages.push(library.mount(place, { channels:[mail ? 'email' : todo ? 'line' : 'sms'], ...(todo ? { compact:false, max:300 } : {}), value:mail ? { subject:one.subject, body:one.text } : todo ? { title:one.title } : { body:one.text }, variables:VALUES(), label:todo ? L('ca_todo_title', 'What needs doing') : ACTIONS()[one.kind][1], key:`contact_automation.${which.get('id') || 'new'}.${at}`, placeholder:{ body:L('ct_write_message', 'Write the message'), title:L('ca_todo_example', 'Call them') },
+                onChange:(value) => { if (todo) return which.set(`actions.${at}.title`, value.title, { soon:true }); if (mail) which.set(`actions.${at}.subject`, value.subject, { soon:true }); which.set(`actions.${at}.text`, value.body, { soon:true }); } }));
             }
           }
           ctx.redrawActions();
@@ -130,7 +133,7 @@
       if (name === 'due') return menu(hit, DUE.map((minutes) => ({ id:String(minutes), minutes, label:dueWords(minutes), on:which.get(`actions.${at}.due_minutes`) === minutes })), (item) => { which.set(`actions.${at}.due_minutes`, item.minutes); hit.querySelector('span').textContent = item.label; }, { label:L('ca_due', 'Due') });
       if (name === 'field') return menu(hit, choiceFields(ctx).map((one) => ({ id:one.key, label:one.label, first:array(one.options)[0]?.value || '', on:which.get(`actions.${at}.field`) === one.key })), (item) => { which.set(`actions.${at}`, { kind:'field', field:item.id, value:item.first }); ctx.redrawActions(); }, { label:L('field', 'Field') });
       if (name === 'value') return menu(hit, [{ id:'', label:L('clear_field', 'Clear it') }, ...array(choiceFields(ctx).find((one) => one.key === which.get(`actions.${at}.field`))?.options).map((one) => ({ id:one.value, label:one.label }))].map((one) => ({ ...one, on:which.get(`actions.${at}.value`) === one.id })), (item) => { which.set(`actions.${at}.value`, item.id); hit.querySelector('span').textContent = item.label; }, { label:L('value', 'Value') });
-      if (name === 'rule-off') return ctx.confirm(hit, L('ct_remove', 'Remove this automation'), async () => { const id = which.get('id'); if (id) await ctx.once(() => api().removeContactRule(ctx.org, id)); ctx.options.onClosed?.({ removed:true }); });
+      if (name === 'rule-off') return ctx.confirm(hit, L('ct_remove', 'Remove this automation'), async () => { const id = which.get('id'); ctx.data.removed = true; if (id) await ctx.once(() => api().removeContactRule(ctx.org, id)); ctx.options.onClosed?.({ removed:true }); });
       return undefined;
     }
   });

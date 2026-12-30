@@ -93,7 +93,7 @@
         host.addEventListener('click', (event) => {
           const hit = event.target.closest('[data-do]'), key = hit?.closest('[data-key]').dataset.key, one = ctx.data.sources.find((other) => other.id === key);
           if (!one) return;
-          if (hit.dataset.do === 'more') moreMenu(ctx, hit, one, act); else if (hit.dataset.do === 'detail') ctx.go('sources', key); else act(hit.dataset.do, one, hit);
+          if (hit.dataset.do === 'more') moreMenu(ctx, hit, one, act); else if (hit.dataset.do === 'detail' || (hit.classList.contains('vws-title') && hit.closest('.fmst').dataset.size === 'small')) ctx.go('sources', key); else act(hit.dataset.do, one, hit);
         });
         const done = (field, keep) => {
           const words = clean(field.value);

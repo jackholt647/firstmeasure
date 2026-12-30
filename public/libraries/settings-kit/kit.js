@@ -317,6 +317,8 @@
     const only = clean(options.only), allowed = () => sections.filter((one) => (only ? one.id === only : !one.alone) && one.allowed?.(ctx) !== false);
 
     // Phone: the list of pages, then the page. Wider: both.
+    // Everything here saves itself: the older autosave of the page around it, which presses Save buttons, keeps out.
+    frame.dataset.settingsAutosave = 'off';
     const size = () => { const wide = frame.clientWidth; if (!wide) return; const next = wide < 640 ? 'small' : wide < 860 ? 'medium' : 'large'; if (frame.dataset.size !== next) { frame.dataset.size = next; if ((next !== 'small' || options.rail === false) && !section) go(allowed()[0]?.id, '', { quiet:true }); } };
     const watch = new ResizeObserver(size); watch.observe(frame);
 

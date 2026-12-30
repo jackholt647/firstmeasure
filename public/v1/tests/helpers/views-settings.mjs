@@ -23,14 +23,14 @@ window.FirstMateEmbeddableApps={registerApp(){},ensureFiles:async(files)=>{for(c
 <script src="/libraries/platform-api/platform-api.js"></script><script src="/libraries/forms-api/forms-api.js"></script><script src="/libraries/app-runtime/app-chrome.js"></script>
 <script src="/libraries/apps/crm/settings.js"></script></head><body><div id="main"></div></body></html>`;
 
-export async function startServer(){
+export async function startServer({ org = '' } = {}){
   const storage = await mkdtemp(path.join(os.tmpdir(), 'firstmate-views-settings-'));
   Object.assign(process.env, { NODE_ENV:'test', PLATFORM_HEARTBEAT_DISABLED:'1', WORK_SCHEDULER_DISABLED:'1', FIRSTMEASURE_JOB_WORKERS:'0', PLATFORM_STORAGE_ROOT:path.join(storage, 'platform'), CRM_STORAGE_ROOT:path.join(storage, 'crm'), FIRSTMEASURE_STORAGE_ROOT:path.join(storage, 'firstmeasure'), FIRSTMEASURE_INDEX_DB_PATH:path.join(storage, 'firstmeasure', 'projects_index.sqlite'), PRICEBOOK_STORAGE_ROOT:path.join(storage, 'pricebook'), EMAIL_OUTBOUND_DISABLED:'1', V1_LOG_LEVEL:'error', CORS_ALLOWED_ORIGINS:ORIGIN });
   const { buildApp } = await import('../../src/app.js'), app = await buildApp();
   await app.ready();
   const { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStores } = await import('./platform-fixture.js');
   const suffix = Math.random().toString(36).slice(2, 8);
-  const made = await app.inject({ method:'POST', url:'/v1/platform/auth/register', payload:{ phone:nextTestPhone(), email:`owner-${suffix}@example.test`, password:'correct horse battery staple', name:'Dana Owner', company:'Summit Roofing', organization_id:`org_views_${suffix}` } });
+  const made = await app.inject({ method:'POST', url:'/v1/platform/auth/register', payload:{ phone:nextTestPhone(), email:`owner-${suffix}@example.test`, password:'correct horse battery staple', name:'Dana Owner', company:'Summit Roofing', organization_id:org || `org_views_${suffix}` } });
   assert.ok(made.statusCode < 400, made.body);
   const orgId = JSON.parse(made.body).organization.id, userId = JSON.parse(made.body).user?.id || '';
   const session = { session:cookieValue(made.headers['set-cookie'], 'fm_platform_session'), csrf:cookieValue(made.headers['set-cookie'], 'fm_platform_session_csrf') };

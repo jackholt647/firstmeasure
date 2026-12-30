@@ -122,11 +122,16 @@ async function seed() {
   await inject('PUT', `${base}/spend/new`, { source_id: 'meta_ads', period_start: `${month}01`, period_end: `${month}28`, amount_cents: 150000 });
 }
 
+// The page's file loader, which the gear asks for Views' settings (apps/crm/settings.js).
+const FILES = `(()=>{const got=new Map(),add=(make,at)=>{if(!got.has(at))got.set(at,new Promise((ok,no)=>{const tag=make();tag.onload=ok;tag.onerror=()=>no(new Error(at));document.head.append(tag);}));return got.get(at);};
+Object.assign(window.FirstMateEmbeddableApps,{ensureFiles:async(files)=>{for(const one of files)await add(()=>Object.assign(document.createElement('script'),{src:one}),one.split('?')[0]);},stylesheet:(href)=>add(()=>Object.assign(document.createElement('link'),{rel:'stylesheet',href}),href),need:async()=>null});})();`;
+
 const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <link rel="stylesheet" href="/libraries/settings-kit/kit.css">
 <style>:root{--primary:#d93025;--primary-rgb:217,48,37}html,body{margin:0;height:100%;font-family:Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#fff}#main{height:100vh}</style>
 <script>window.__APP={orgId:'__ORG__'};window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};</script>
+<script src="/__files.js"></script>
 <script src="/libraries/platform-language/platform-language.js"></script>
 <script src="/libraries/platform-terminology/platform-terminology.js"></script>
 <script src="/libraries/platform-api/platform-api.js"></script>
@@ -155,6 +160,7 @@ async function openPage(browser, viewport, harness = HARNESS) {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== ORIGIN) return url.hostname.endsWith('cdnjs.cloudflare.com') ? route.continue().catch(() => route.abort()) : route.abort();
     if (url.pathname === '/harness.html') return route.fulfill({ status: 200, contentType: 'text/html', body: harness.replaceAll('__ORG__', orgId) });
+    if (url.pathname === '/__files.js') return route.fulfill({ status: 200, contentType: TYPES['.js'], body: FILES });
     if (url.pathname.startsWith('/v1/')) {
       const started = Date.now();
       const response = await app.inject({ method: request.method(), url: url.pathname + url.search, payload: request.postData() || undefined, headers: { ...request.headers(), host: 'crm.test' } });
@@ -360,105 +366,24 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     assert.ok(report.includes('Google Ads') && /spend/i.test(report), 'the funnel groups by source with spend');
     await shot(page, '06-reports');
 
-    // Sources, Duplicates and Settings with the setup.
+    // Duplicates, and the settings behind the gear (Lead sources is a page of them, tests/crm-settings-browser.test.mjs).
     await openMenu(page);
-    await page.locator('[data-open-panel="sources"]').first().click();
-    await page.waitForSelector('.crm-tree');
-    await shot(page, '07-sources');
-    assert.equal(await page.locator('.crm-intro [data-crm-tip]').isVisible(), true, 'the sources intro is an (i) (FM-493)');
-    assert.equal(await page.locator('.crm-intro .crm-hint-tip').isVisible(), false, 'not a paragraph');
-    await openMenu(page);
+    assert.equal(await page.locator('.crm-rail [data-open-panel="sources"]').count(), 0, 'sources are in the settings');
     await page.locator('[data-open-panel="duplicates"]').first().click();
     await page.waitForSelector('.crm-content .crm-empty, .crm-content .crm-dup');
     await shot(page, '08-duplicates');
     // CRM settings is the gear at the right end of the header (GP-508), not an item of the views menu.
     assert.equal(await page.locator('.crm-rail [data-open-panel="settings"]').isVisible(), false, 'no settings in the desktop views menu');
-    // GP-617: the gear opens the shared settings window (AppChrome.settingsModal) over the view, never a page in place
-    // of it: General / Automations / Flows are the window's tabs, and closing it leaves the CRM as it was.
+    // GP-792: the gear opens Views' settings, four pages on the settings kit, in a window over the view (their own test is
+    // tests/crm-settings-browser.test.mjs); closing it leaves the view as it was.
     const viewBefore = await page.locator('.crm-pick-name').textContent();
     await page.locator('.crm-head [data-open-panel="settings"]').click();
-    await page.waitForSelector('.fm-settings-modal [data-setup] .crm-packs');
-    assert.deepEqual(await page.locator('.fm-settings-modal [data-settings-modal-tab]').evaluateAll((tabs) => tabs.map((t) => [t.dataset.settingsModalTab, t.getAttribute('aria-selected')])), [['general', 'true'], ['automations', 'false'], ['flows', 'false']], 'the window\'s tabs');
-    assert.equal(await page.locator('.crm-content .crm-subtabs, .crm-content [data-setup]').count(), 0, 'settings are not drawn into the view');
-    assert.equal(await page.locator('.fm-settings-modal-title').textContent(), 'CRM settings');
-    await page.waitForSelector('.fm-settings-modal [data-routing] h3');
+    await page.waitForSelector('#views-settings .fmst-view .vws-line, .fm-settings-modal .fmst-view .vws-line', { timeout: 20000 });
     await shot(page, '09-settings');
-    // FM-494: each section's explanation is an (i) beside its heading, not a paragraph under it; hover shows it.
-    assert.equal(await page.locator('.crm-page p.crm-dim', { hasText: /Adds the views|Who owns each new lead|Points for each rule|Do something when a contact/ }).count(), 0, 'no intro paragraphs under the settings headings');
-    const routingTip = page.locator('[data-routing] h3 [data-crm-tip]').first();
-    assert.equal(await routingTip.locator('.crm-hint-tip').isVisible(), false, 'the tip is hidden until asked for');
-    await routingTip.hover();
-    assert.match(await routingTip.locator('.crm-hint-tip').innerText(), /Who owns each new lead/, 'hovering the (i) shows the routing explanation');
-    await page.mouse.move(0, 0);
-    // Escape closes an open tip first, then the window; the view under it is the one that was open.
-    await routingTip.click();
+    assert.equal(await page.locator('.crm-content .fmst').count(), 0, 'settings are not drawn into the view');
     await page.keyboard.press('Escape');
-    assert.equal(await routingTip.getAttribute('aria-expanded'), 'false', 'Escape closes the tip');
-    assert.equal(await page.locator('.fm-settings-modal').count(), 1, 'and leaves the window open');
-    await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.fm-settings-modal').count(), 0, 'the next Escape closes the window');
+    await page.waitForSelector('.fm-settings-modal', { state: 'detached' });
     assert.equal(await page.locator('.crm-pick-name').textContent(), viewBefore, 'the view is the one that was open');
-    await page.locator('.crm-head [data-open-panel="settings"]').click();
-    await page.locator('.fm-settings-modal [data-settings-modal-tab="flows"]').click();
-    await page.waitForSelector('.fm-settings-modal .crm-page');
-    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
-    assert.equal(await page.locator('.fm-settings-modal').count(), 0, 'the X closes it');
-    await page.locator('.crm-head [data-open-panel="settings"]').click();
-    await page.locator('.fm-settings-modal [data-settings-modal-tab="general"]').click();
-    await page.waitForSelector('.fm-settings-modal [data-routing] h3');
-
-    // Lead routing: by rules, a rule with conditions edited in the filter editor, people, saved as organization rules.
-    const routing = page.locator('[data-routing]');
-    await routing.locator('[data-rt-enabled]').check();
-    await routing.locator('[data-rt-method]').selectOption('rules');
-    await routing.locator('[data-rt-radd]').click();
-    await routing.locator('[data-rt-rlabel="0"]').fill('Referrals');
-    await routing.locator('[data-rt-rcond="0"]').click();
-    await page.locator('.crm-pop select[data-ffield]').first().selectOption('source_kind');
-    await page.locator('.crm-pop [data-fapply]').click();
-    await routing.locator('summary').filter({ hasText: 'Choose people' }).first().click();
-    await routing.locator('[data-rt-person="rule:0"]').first().check();
-    await routing.locator('summary').filter({ hasText: 'Choose people' }).first().click();
-    await routing.locator('[data-rt-person="pool"]').first().check();
-    await routing.locator('[data-rt-scoring]').check();
-    await routing.locator('[data-rt-sadd]').click();
-    await routing.locator('[data-rt-slabel="0"]').fill('Any lead');
-    await routing.locator('[data-rt-save]').click();
-    await page.waitForFunction(() => !document.querySelector('[data-routing] [data-rt-save]')?.disabled);
-    await routing.scrollIntoViewIfNeeded();
-    await shot(page, '09b-routing');
-    const saved = await inject('GET', `/v1/crm/organizations/${orgId}/routing`);
-    assert.equal(saved.routing.routing.method, 'rules');
-    assert.equal(saved.routing.routing.rules[0].label, 'Referrals');
-    assert.equal(saved.routing.routing.rules[0].conditions.rules[0].field, 'source_kind');
-    assert.equal(saved.routing.routing.rules[0].user_ids.length, 1);
-    assert.equal(saved.routing.scoring.rules[0].points, 10);
-    const orgRules = (await inject('GET', `/v1/work/organizations/${orgId}/branches/default/automation-rules`)).rules.map((r) => r.id);
-    assert.ok(orgRules.includes('crm_routing_assign') && orgRules.includes('crm_routing_score_lead_received'), orgRules.join(', '));
-
-    // Contact automations: a birthday call, saved as a rule on the contact date.
-    const contactRules = page.locator('[data-contact-rules]');
-    await contactRules.locator('[data-cr-add]').click();
-    await contactRules.locator('[data-cr-title="0"]').fill('Birthday call');
-    await contactRules.locator('[data-cr-trigger="0"]').selectOption('date');
-    await contactRules.locator('[data-cr-days="0"]').fill('2');
-    await contactRules.locator('[data-cr-dir="0"]').selectOption('before');
-    await contactRules.locator('[data-cr-a="0.0.title"]').fill('Call {{contact.first_name}} before their birthday');
-    await contactRules.locator('[data-cr-add-action="0"]').selectOption('text');
-    await contactRules.locator('[data-cr-save]').click();
-    await page.waitForFunction(() => !document.querySelector('[data-contact-rules] [data-cr-save]')?.disabled);
-    await contactRules.scrollIntoViewIfNeeded();
-    await shot(page, '09c-contact-automations');
-    const savedContactRules = await inject('GET', `/v1/crm/organizations/${orgId}/contact-rules`);
-    const birthday = savedContactRules.contact_rules.rules[0];
-    assert.equal(birthday.trigger.kind, 'date');
-    assert.equal(birthday.trigger.date_field, 'birthday');
-    assert.equal(birthday.trigger.offset_days, -2);
-    assert.deepEqual(birthday.actions.map((a) => a.kind), ['todo', 'text']);
-    const contactRuleIds = (await inject('GET', `/v1/work/organizations/${orgId}/branches/default/automation-rules`)).rules.map((r) => r.id);
-    assert.ok(contactRuleIds.includes(`contact_rule_${birthday.id}`) && contactRuleIds.includes('crm_routing_assign'), 'contact automations and routing keep the rules of the other');
-
-    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
 
     // Appointments as an agenda.
     await pickView(page, 'Upcoming appointments');
@@ -529,62 +454,14 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
     await phone.page.locator('.crm-content [data-row]').first().click();
     await phone.page.waitForSelector('.crm-drawer:not([hidden]) .crm-drawer-actions');
     await shot(phone.page, '12-phone-drawer');
-    // CRM settings on a phone (FM-494): a tap opens an (i) tip inside the panel and a tap elsewhere closes it.
+    // The settings on a phone, from the views menu.
     await phone.page.keyboard.press('Escape');
     await phone.page.locator('.crm-view-pick').click();
     await phone.page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open'));
     await phone.page.locator('.crm-rail [data-open-panel="settings"]').first().click();
-    await phone.page.waitForSelector('[data-routing] h3 [data-crm-tip]');
-    const phoneTip = phone.page.locator('[data-routing] h3 [data-crm-tip]').first();
-    await phoneTip.click();
-    assert.equal(await phoneTip.getAttribute('aria-expanded'), 'true', 'a tap opens the tip');
-    const tipBox = await phoneTip.locator('.crm-hint-tip').evaluate((el) => { const r = el.getBoundingClientRect(), p = el.closest('.crm-panel').getBoundingClientRect(); return { left: r.left, right: r.right, panelLeft: p.left, panelRight: p.right }; });
-    assert.ok(tipBox.left >= tipBox.panelLeft && tipBox.right <= tipBox.panelRight, `the tip stays inside the panel: ${JSON.stringify(tipBox)}`);
-    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'an open tip does not widen the page');
-    await shot(phone.page, '13-phone-settings-tip');
-    const customTip = phone.page.locator('details[data-rt-custom] summary [data-crm-tip]');
-    await customTip.click();
-    assert.equal(await phoneTip.getAttribute('aria-expanded'), 'false', 'opening another tip closes the first');
-    assert.equal(await phone.page.locator('details[data-rt-custom]').evaluate((el) => el.open), false, 'the (i) in Custom code does not open the code');
-    await phone.page.locator('[data-routing] h3').first().click({ position: { x: 2, y: 2 } });
-    assert.equal(await phone.page.locator('[data-crm-tip][aria-expanded="true"]').count(), 0, 'a tap elsewhere closes it');
-    // Settings on a phone (FM-495): every dropdown is drawn with its own chevron at a finger's height, nothing is
-    // wider than the phone, and a funnel step stacks its event under its name.
-    await phone.page.waitForSelector('[data-funnel] .crm-step');
-    if (await phone.page.locator('[data-rs-add]').count()) await phone.page.locator('[data-rs-add]').click();
-    const controls = await phone.page.evaluate(() => [...document.querySelectorAll('.crm-page select:not(.crm-btn), .crm-page input[type=text]:not(.crm-btn)')].filter((el) => el.offsetParent).map((el) => { const s = getComputedStyle(el); return { name: el.outerHTML.slice(0, 60), select: el.tagName === 'SELECT', appearance: s.appearance, chevron: s.backgroundImage.includes('svg'), border: s.borderTopWidth, height: el.getBoundingClientRect().height, right: el.getBoundingClientRect().right }; }));
-    assert.ok(controls.some((c) => c.select), 'settings has dropdowns');
-    for (const c of controls) {
-      assert.equal(c.border, '1px', `${c.name} has a border`);
-      assert.ok(c.height >= 44, `${c.name} is ${c.height}px high`);
-      assert.ok(c.right <= 390, `${c.name} fits the phone`);
-      if (c.select) assert.ok(c.appearance === 'none' && c.chevron, `${c.name} is a drawn dropdown`);
-    }
-    assert.equal(await phone.page.evaluate(() => document.querySelector('.fm-settings-modal .crm-page').scrollWidth <= document.querySelector('.fm-settings-modal .crm-page').clientWidth), true, 'nothing wider than the phone in settings');
-    const step = await phone.page.locator('[data-funnel] .crm-step').first().evaluate((row) => { const r = (el) => el.getBoundingClientRect(); return { name: r(row.querySelector('[data-fl]')), event: r(row.querySelector('[data-fe]')), remove: r(row.querySelector('[data-fx]')) }; });
-    assert.ok(step.event.top >= step.name.bottom - 1, 'the event sits under the step name');
-    assert.ok(Math.abs(step.remove.top + step.remove.height / 2 - (step.name.top + step.name.height / 2)) < 4, 'remove is on the name row');
-    await phone.page.locator('[data-funnel]').scrollIntoViewIfNeeded();
-    await shot(phone.page, '13b-phone-settings-funnel');
-    await phone.page.locator('.fm-settings-modal [data-settings-modal-close]').click();
-    // On a phone the Sources intro is an (i) at the right under the picker, beside the toolbar, and its tip hangs from it (FM-493).
-    await phone.page.locator('.crm-view-pick').click();
-    await phone.page.waitForFunction(() => document.querySelector('.crm').classList.contains('rail-open'));
-    await phone.page.locator('.crm-rail [data-open-panel="sources"]').click();
-    await phone.page.waitForSelector('.crm-tree');
-    const info = phone.page.locator('.crm-intro [data-crm-tip]');
-    assert.equal(await phone.page.locator('.crm-intro .crm-hint-tip').isVisible(), false, 'the sources intro is hidden until asked for');
-    const pick = await box('.crm-view-pick'), icon = await box('.crm-intro [data-crm-tip]'), add = await box('[data-src-add]');
-    assert.ok(icon.top >= pick.bottom && Math.abs(icon.right - pick.right) < 2, `the (i) is under the picker, at its right: ${JSON.stringify({ pick, icon })}`);
-    assert.ok(Math.abs(add.top - icon.top) < 2, 'beside the toolbar, taking no row of its own');
-    await info.click();
-    assert.equal(await info.getAttribute('aria-expanded'), 'true', 'a tap opens the tip');
-    const tip = await box('.crm-intro .crm-hint-tip');
-    assert.ok(tip.top >= icon.bottom && Math.abs(tip.right - icon.right) < 2 && tip.left >= 0 && tip.right - tip.left > 200, `the tip hangs under the (i), right-aligned, inside the screen: ${JSON.stringify({ icon, tip })}`);
-    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the tip does not widen the page');
-    await shot(phone.page, '14-phone-sources-tip');
-    await phone.page.mouse.click(20, 800);
-    assert.equal(await info.getAttribute('aria-expanded'), 'false', 'a tap elsewhere closes it');
+    await phone.page.waitForSelector('.fm-settings-modal .fmst');
+    await shot(phone.page, '13-phone-settings');
+    assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'nothing wider than the phone in settings');
     assert.deepEqual(phone.errors, [], 'no page errors on a phone');
   } catch (error) {
     if (current) await shot(current, 'failure').catch(() => null);

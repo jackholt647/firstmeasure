@@ -14,7 +14,7 @@
   root.FirstMateViewsSettingsLoad = () => {
     const runtime = root.FirstMateEmbeddableApps;
     return loading ||= Promise.all([
-      runtime.stylesheet('/libraries/apps/crm/settings.css?v=20261230-gp792', { id:'views-settings-css' }),
+      runtime.stylesheet('/libraries/apps/crm/settings.css?v=20261230-gp792b', { id:'views-settings-css' }),
       runtime.ensureFiles(['/libraries/settings-kit/kit.js']).then(() => Promise.all([root.FirstMateSettingsKit.styled(), runtime.ensureFiles(['/libraries/settings-kit/conditions.js'])]))
         .then(() => { build(); return runtime.ensureFiles(['/libraries/apps/crm/settings-leads.js', '/libraries/apps/crm/settings-sources.js', '/libraries/apps/crm/settings-contacts.js']); })
     ]).then(() => root.FirstMateViewsSettings).catch((error) => { loading = null; throw error; });
