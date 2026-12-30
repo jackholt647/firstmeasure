@@ -134,3 +134,48 @@ mention_user_ids }`), `only: 'composer'` (the box alone, for what the assistant 
 
 Run `tests/team-posts.test.ts`, `tests/team-view-browser.test.ts`, `tests/view-kinds.test.ts`, `tests/crm-view-kinds.test.ts`,
 `tests/feed-api.test.ts` and `tests/crm-views.test.ts` in `public/v1` for changes here.
+
+## The Photos app
+
+`apps/photos/app.js` (app `portal.photos_feed`, named Photos; the tab that was the Feed) is a thin host for people with or
+without the Views app: the saved views of the kinds whose `home` it is (`GET /views`), in the look and with the pieces of
+the Views app (`crm.css`, the chips and size of `apps/crm/kinds.js`), and the renderer. It has no list, gallery or composer
+of its own. A kind nobody shared a view of is there as it starts; someone's own view is beside it, never in its place. The
+default views are `crm_view_default` entries (`photos`, `activity`, `team`). Tapped chips, picked people and a search are
+looking, not editing: "Save as a view" (in the menu, only then) keeps them as a private view.
+
+- **Address**: `photosView` (a view's id, or its kind), `user` (one person), `photo` and `photoScope` (the viewer's), `feedPost`
+  (one post). The Feed's old links (`feedDensity=posts`, `userTab=activity`, `user`) open the view that shows the same.
+- **Left column**: every view can be pinned (`AppChrome.registerSubtabs`, param `photosView`).
+- **From elsewhere**: `FirstMatePhotosApp.open({ kind, view, person, search, filter, size, post, draft })` opens the app showing
+  that. Prepare `portal.photos_feed` first when it is not loaded.
+
+## Widgets
+
+`view-kinds/widgets.js` registers the pool family `feed` ([dashboards](dashboards.md#the-pool-and-scope)): `photos`, `activity`
+and `team_posts`, the kinds' own renderers with `surface: 'widget'`. They take project, contact, period and assignee from the
+dashboard; `options` are `view_id` (a saved view; none is the kind as it starts), `size`, and `filter` and `search` (what the
+assistant found). Without the company switch Team is not offered.
+
+A Photos widget passes `host.fill`: `'box'` fills exactly the height the dashboard gave it with whole rows (`fillRows` in
+`photos.js`; pictures are cropped a little, rows never are), `'content'` is as tall as its rows, three at most (a chat
+message). A tile that may only grow to a height is given that height. The project Overview's own `photos` tile already
+shows a project's newest photos by default ([project overview](project-overview.md)), so no default dashboard was changed.
+
+## The assistant
+
+It has no button here; the page's assistant is told what is open and changes it.
+
+- **Finding** is two published reads, `photos.find` and `activity.find` (`kinds/publication.ts`, domain `photos`), for the assistant,
+  apps and connected agents alike. They read the kinds as the person asking (`readKindPage`), take a job and a person by the
+  name someone says (two that match are named, not guessed), days in the company's time zone, and answer with counts, by
+  whom and where, and `show`: the widget that draws exactly what was found.
+- **Showing** is that widget in the conversation (`showPoolWidget`): real pictures, pressed to open. The assistant's own tools
+  `photos_find` and `activity_find` (`kinds/assistant.ts`) do both in one step.
+- **The open view**: the app gives the Views app's own contract, `ui_context.crm` and `crm.view.shown`
+  ([crm.md](crm.md)), so `crm_show` changes what is on screen and `crm_save_view` saves it. Never add a second tool for it.
+- **A post** is `team_post_draft`: it opens the composer with the words, job and photos in it, and the person presses Post.
+  The assistant posts nothing.
+- Its suggested questions are `guided_tab_faqs/portal.photos_feed`, chosen by the kind on screen (`when` on `kind`).
+
+Run `tests/view-kinds.test.ts`, `tests/photos-app-browser.test.mjs`, `tests/crm-view-kinds.test.ts`, `tests/feed-api.test.ts` and `tests/crm-views.test.ts` in `public/v1` for changes here.

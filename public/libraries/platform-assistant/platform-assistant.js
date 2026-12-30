@@ -1985,7 +1985,7 @@
     const displayed_widgets=window.FirstMateWidgets?.visibleInstances?.()||[];
     let navigation=null;try{navigation=navigatorNow()?.context?.()||null;}catch(_){}
     // What else plays in this conversation adds its part (an agentic tutorial's `tutorial`, GP-326): provideContext.
-    const provided={};for(const [key,read] of contextProviders){try{const value=read();if(value!==undefined&&value!==null)provided[key]=value;}catch(_){}}
+    const provided={};for(const [key,reads] of contextProviders)for(const read of [...reads].reverse()){try{const value=read();if(value!==undefined&&value!==null){provided[key]=value;break;}}catch(_){}}
     return {...surface.getContext?.(),...(commsThread&&commsThread===state.threadId?window.PlatformCommsRenders?.context?.():{}),...provided,displayed_widgets:displayed_widgets.slice(0,32),...(navigation?{navigation}:{})};
   }
   const refreshedWidgets=new Set();
@@ -4665,13 +4665,15 @@
     renderMessages();
     return true;
   }
-  /** A part of ui_context read at every send (`read()` returns it, or nothing); returns the removal. */
+  /** A part of ui_context read at every send (`read()` returns it, or nothing); returns the removal. Several apps may say the
+   *  same part (the Views and Photos apps both say which view is open): the one on screen answers, the newest first. */
   const contextProviders = new Map();
   function provideContext(key, read){
     const name = clean(key);
     if (!name || typeof read !== 'function') return () => {};
-    contextProviders.set(name, read);
-    return () => { if (contextProviders.get(name) === read) contextProviders.delete(name); };
+    const reads = contextProviders.get(name) || new Set();
+    contextProviders.set(name, reads); reads.add(read);
+    return () => { reads.delete(read); };
   }
   /** Listeners told of each turn the person sends here ('sent', then 'done' with the reply) and 'closed' when it goes; returns the unsubscribe. */
   const turnWatchers = new Set();

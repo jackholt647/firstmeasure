@@ -148,8 +148,8 @@ welcome (the advertisement) is a config library entry of kind `app_welcome`, key
 (`config-library/kinds/app_welcome.ts`), edited on dev and read live into the entitlements. An offered app with no
 entry yet shows `placeholderWelcome` (theme `generic`, the app's title, generic copy, no price pill, marked
 `placeholder: true`); the sandbox Apps tab says which offers show it. Write an `app_welcome` entry to replace it.
-Feed (`platform.photos_feed`) is an independent app: an offered project Photos
-app never disables the organization Feed.
+Photos (`platform.photos_feed`, Photos, Activity and Team) is an independent app: an offered project Photos
+app never disables it.
 
 Money (its project tab `project.money` and its Financials page
 `portal.financials`), Scheduling (its project tab `project.schedule` and its

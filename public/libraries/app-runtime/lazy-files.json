@@ -343,6 +343,7 @@
   "libraries/apps/people/permissions-panel.js",
   "libraries/apps/people/slots.js",
   "libraries/apps/people/users-page.js",
+  "libraries/apps/photos/app.js",
   "libraries/apps/photos/feed.js",
   "libraries/apps/photos/project.js",
   "libraries/apps/pricebook/app.js",

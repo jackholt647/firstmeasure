@@ -42,7 +42,7 @@
       return docs(result, 'users').filter((user) => !user.deleted).map((user) => row(
         'user', user.id, clean(user.name, user.display_name, user.email), clean(user.email, user.title, user.role),
         [user.phone, user.org_permission_level, user.status],
-        { tab:'photos_feed', user:user.id, userTab:'activity' }, user
+        { tab:'photos_feed', photosView:'activity', user:user.id }, user
       ));
     },
     equipment: async ({ orgId, branchId }) => {
@@ -198,7 +198,7 @@
   }
 
   // Photos found by what is in them (v1/media-search): asked of the server for each search, not matched here.
-  // A project photo opens in its project's Photos tab, an unpaired one in the Feed.
+  // A project photo opens in its project's Photos tab, an unpaired one in the Photos app.
   async function searchPhotos(query, options = {}){
     const orgId = clean(options.orgId);
     if (!orgId || !offer.sources.has('photo') || typeof root.PlatformAPI?.search?.photos !== 'function') return [];
