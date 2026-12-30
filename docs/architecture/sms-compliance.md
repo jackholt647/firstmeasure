@@ -24,11 +24,33 @@ Toll-free numbers also have a carrier-level opt-out; what happens in a group tex
 - Every text goes through `sendCommunication`, then the delivery worker. Both ask `opt_out.ts`, in every delivery mode.
   A refusal is always `sms_opted_out`; an automation skips the person and records that code as the reason. Never send a
   text another way.
-- An inbound STOP also stops texts already waiting for that number. START, texted by the customer, is the only way back:
-  staff turning it on themselves gets `sms_start_required`.
+- An inbound STOP also stops texts already waiting for that number. START, texted by the customer, is the way back.
+  The other one is a person here confirming their permission (below). Anything else that says they agreed (a form, an
+  import, They agreed) does not lift a STOP: `sms_resubscribe_required`, or `sms_start_required` where that is off.
 - Every conversation carries `sms_status` (`state`, `changed_at`, `source`, `first_text_notice`, `can_text`,
-  `opted_out_numbers`), and `GET /v1/messaging/organizations/:orgId/sms/status?phone_number=` answers the same for a
+  `opted_out_numbers`, `can_resubscribe`, `carrier_block`, `resubscribed_by`), and `GET /v1/messaging/organizations/:orgId/sms/status?phone_number=` answers the same for a
   number nobody has texted yet. The inbound message carries `metadata.keyword`.
+
+## Resubscribing
+
+A person may put back someone who opted out, by confirming that they gave permission (`messaging/resubscribe.ts`, GP-745).
+
+- **The switch** is `comms.sms_resubscribe`, on by default (config library). Off, every STOP is final until START, on the
+  server too. To end it everywhere at once: Off for everyone in the flag console ([feature flags](feature-flags.md)).
+- `GET …/sms/resubscribe?phone_numbers=` answers what has to be confirmed: three statements, how the customer said it, the
+  numbers with their opt-outs, and a hash of all of it. `POST` with that hash, every statement and the way they said it
+  puts them back. A STOP that comes in meanwhile makes the hash another one (`sms_resubscribe_changed`), and wins.
+- The words are the server's and are shown as they are stored. Changing one is a new `SMS_RESUBSCRIBE_VERSION`.
+- **The record** is the consent event with source `staff_resubscribe`: the statements, who confirmed them, when, from
+  which address, how, a note, and the opt-out it answers. Consent events are only ever added to, so the STOP stays there.
+- It allows `customer_care` only, never marketing, and the next text says how to stop again.
+- **It cannot lift the carrier's block.** Telnyx blocks a number that texted STOP by itself and documents only START and
+  UNSTOP, from the customer, as lifting that (read 2026-12-30: its opt-out API only lists them, `GET /v2/messaging_optouts`).
+  `carrier_block` on a status says so and the dialog shows it. A text sent anyway comes back as 40300 and puts the number
+  on the list again (`provider_block`). What a person can lift for good is what only FirstMate stopped: plain words such as
+  "please stop texting me", and numbers the company listed itself.
+- Only a person does this. It is not a published action, and the assistant is told it cannot.
+- One dialog, `libraries/apps/comms/resubscribe.js`, opened from a conversation, a new text and the Do not text list.
 
 ## Who may be texted
 

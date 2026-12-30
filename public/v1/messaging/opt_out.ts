@@ -10,10 +10,11 @@
 
 import { badRequest } from "../platform/errors.js";
 import { env } from "../src/config/env.js";
+import { isCapabilityEnabled } from "../platform/capabilities.js";
 import { smsConsentPurposesAllow } from "./compliance_rules.js";
 import { FIRST_TEXT_NOTICE } from "./registration_wording.js";
 import {
-  createCommunicationEvent, listDeliveryRecords, readFirstNotices, readMessageRecord, readSmsConsent, readSmsConsentsFor, suppressPendingSmsDeliveries,
+  RESUBSCRIBE_SOURCE, createCommunicationEvent, listDeliveryRecords, readFirstNotices, readMessageRecord, readSmsConsent, readSmsConsentsFor, suppressPendingSmsDeliveries,
   updateMessageText, upsertSmsConsent, withCommunicationsTransaction, writeFirstNotice, type CommunicationsJson as Json
 } from "./communications_storage.js";
 
@@ -47,7 +48,7 @@ export function inboundSmsKeyword(textValue: unknown, autoresponseType: unknown 
 }
 
 /** Records what an inbound text means for texting that number: STOP, START, or a first text, which may be answered. */
-export async function applyInboundKeyword(input: { organization_id: string; phone_number: string; keyword: SmsKeyword; text: unknown; event_id: string; occurred_at: string; provider: string }) {
+export async function applyInboundKeyword(input: { organization_id: string; phone_number: string; keyword: SmsKeyword; text: unknown; event_id: string; occurred_at: string; provider: string; /** The provider answered the keyword itself, and so blocks the number itself. */ provider_handled?: boolean }) {
   const { organization_id, phone_number, keyword, event_id, occurred_at, provider } = input;
   // Someone who texts the business first agreed to be answered. What is already recorded about a number is left alone.
   if (!keyword) {
@@ -58,7 +59,7 @@ export async function applyInboundKeyword(input: { organization_id: string; phon
     return;
   }
   if (keyword !== "STOP" && keyword !== "START") return;
-  const evidence = { provider_event_id: event_id, keyword, text: clean(input.text).slice(0, 200) };
+  const evidence = { provider_event_id: event_id, keyword, text: clean(input.text).slice(0, 200), ...(input.provider_handled ? { provider_handled: true } : {}) };
   if (keyword === "START") {
     await upsertSmsConsent({ organization_id, phone_number, status: "opted_in", source: "inbound_start", consent_id: `${provider}_${event_id}`, occurred_at, evidence: { ...evidence, purposes: ["customer_care"] } });
     return;
@@ -87,6 +88,18 @@ export async function optedOutNumbers(organizationId: string, phoneNumbers: stri
 export async function assertNotOptedOut(organizationId: string, phoneNumbers: string[]) {
   const recipients = await optedOutNumbers(organizationId, phoneNumbers);
   if (recipients.length) throw badRequest(SMS_OPTED_OUT, SMS_OPTED_OUT_MESSAGE, { recipients });
+}
+
+// ---- The way back that is not START (resubscribe.ts).
+
+/** On by default. Off makes every opt-out final until the customer texts START. */
+export const RESUBSCRIBE_CAPABILITY = "comms.sms_resubscribe";
+
+/** Whether the carrier side refuses texts to this number as well, which only START from the customer lifts. */
+export function carrierBlocks(consent: Json) {
+  if (clean(consent.status) !== "opted_out") return false;
+  const evidence = object(consent.evidence), source = clean(consent.source);
+  return source === "telnyx_provider_block" || (source === "inbound_stop" && (evidence.provider_handled === true || STOP_KEYWORDS.has(clean(evidence.text).toUpperCase())));
 }
 
 // ---- The line on a first text.
@@ -154,10 +167,17 @@ export type SmsStatus = {
   can_text: boolean;
   /** On a text with several people: who opted out. A group text goes to everyone or no one. */
   opted_out_numbers: string[];
+  /** Whether a person here may put them back by confirming their permission (resubscribe.ts). */
+  can_resubscribe: boolean;
+  /** The carrier refuses texts to one of them too, until that person texts START. */
+  carrier_block: boolean;
+  /** Who put them back, while that is what texting them rests on. */
+  resubscribed_by: string;
 };
 
 const SOURCES: Record<string, SmsStatus["source"]> = { inbound_stop: "inbound_stop", telnyx_provider_block: "provider_block" };
-function statusOf(phoneNumbers: string[], consents: Map<string, Json>, notices: Map<string, unknown>): SmsStatus {
+export const optOutSource = (consent: Json | undefined): SmsStatus["source"] => SOURCES[clean(consent?.source)] || "staff";
+function statusOf(phoneNumbers: string[], consents: Map<string, Json>, notices: Map<string, unknown>, resubscribes = false): SmsStatus {
   const optedOut = phoneNumbers.filter((phoneNumber) => clean(consents.get(phoneNumber)?.status) === "opted_out");
   const agreed = phoneNumbers.length > 0 && phoneNumbers.every((phoneNumber) => { const consent = consents.get(phoneNumber); return consent?.status === "opted_in" && smsConsentPurposesAllow(object(consent.evidence).purposes, "customer_care"); });
   const state = optedOut.length ? "opted_out" as const : agreed ? "ok" as const : "no_consent" as const;
@@ -165,10 +185,13 @@ function statusOf(phoneNumbers: string[], consents: Map<string, Json>, notices: 
   return {
     state,
     changed_at: clean(state === "opted_out" ? told?.opted_out_at : state === "ok" ? told?.opted_in_at : ""),
-    source: state === "opted_out" ? SOURCES[clean(told?.source)] || "staff" : "",
+    source: state === "opted_out" ? optOutSource(told) : "",
     first_text_notice: state !== "opted_out" && phoneNumbers.some((phoneNumber) => !notices.has(phoneNumber)) ? FIRST_TEXT_NOTICE : "",
     can_text: state === "ok" || (state === "no_consent" && !(env.communicationsDeliveryMode === "live" && env.smsRequireConsent)),
-    opted_out_numbers: optedOut
+    opted_out_numbers: optedOut,
+    can_resubscribe: optedOut.length > 0 && resubscribes,
+    carrier_block: optedOut.some((phoneNumber) => carrierBlocks(object(consents.get(phoneNumber)))),
+    resubscribed_by: state === "ok" && clean(told?.source) === RESUBSCRIBE_SOURCE ? clean(object(object(told?.evidence).confirmed_by).name) : ""
   };
 }
 
@@ -177,7 +200,8 @@ export async function smsStatuses(organizationId: string, groups: string[][]): P
   const all = [...new Set(groups.flat())];
   if (!all.length) return groups.map(() => statusOf([], new Map(), new Map()));
   const [consents, notices] = await Promise.all([readSmsConsentsFor(organizationId, all), readFirstNotices(organizationId, all)]);
-  return groups.map((phoneNumbers) => statusOf(phoneNumbers, consents, notices));
+  const resubscribes = [...consents.values()].some((consent) => consent.status === "opted_out") && await isCapabilityEnabled(organizationId, RESUBSCRIBE_CAPABILITY);
+  return groups.map((phoneNumbers) => statusOf(phoneNumbers, consents, notices, resubscribes));
 }
 export async function smsStatus(organizationId: string, phoneNumbers: string[]) {
   return (await smsStatuses(organizationId, [phoneNumbers]))[0]!;

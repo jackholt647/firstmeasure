@@ -41,6 +41,7 @@ import {
   createConversationSchema,
   sendCommunicationSchema,
   smsConsentSchema,
+  smsResubscribeSchema,
   simulateCommunicationStatusSchema,
   simulateInboundCommunicationSchema
 } from "./schemas.js";
@@ -60,7 +61,8 @@ import {
   type JsonObject,
   type SmsComplianceProfile
 } from "./storage.js";
-import { contactChannelStatus, smsStatus, stopWaitingTexts } from "./opt_out.js";
+import { RESUBSCRIBE_CAPABILITY, contactChannelStatus, smsStatus, stopWaitingTexts } from "./opt_out.js";
+import { resubscribe, resubscribeDocument } from "./resubscribe.js";
 import { refreshParentMessageStatus, startSmsDeliveryWorker, stopSmsDeliveryWorker } from "./delivery_worker.js";
 import { isTelnyxWebhookPublicKeyValid, startTelnyxWebhookInbox, storeTelnyxWebhook, verifyTelnyxWebhook } from "./telnyx_webhooks.js";
 
@@ -1635,8 +1637,11 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
         throw badRequest("marketing_consent_disclosure_required", "Marketing consent evidence must include the disclosure text, consent timestamp, and confirmation that consent was not a condition of purchase.");
       }
     }
-    // Someone who texted STOP comes back only by texting START: the provider keeps blocking them until then.
-    if (input.status === "opted_in" && ["inbound_stop", "provider_block"].includes((await smsStatus(orgId, [phoneNumber])).source)) {
+    // Someone who opted out comes back through the confirmation below (…/sms/resubscribe), never by just saying so here.
+    // Where that is off, a STOP is final until they text START; a number this company listed itself can be taken off again.
+    const known = input.status === "opted_in" ? await smsStatus(orgId, [phoneNumber]) : null;
+    if (known?.can_resubscribe) throw conflict("sms_resubscribe_required", "This person opted out of texts. Confirm that they gave permission first.");
+    if (known && ["inbound_stop", "provider_block"].includes(known.source)) {
       throw conflict("sms_start_required", "This person opted out by text. They can get texts again after they text START to your number.");
     }
     const consent = (await upsertSmsConsent({
@@ -1657,6 +1662,26 @@ export const registerMessagingApi: FastifyPluginAsync = async (app) => {
     if (input.status === "opted_out") await stopWaitingTexts(orgId, phoneNumber, "firstmate");
     reply.code(201);
     return { ok: true, consent };
+  });
+
+  // Putting back someone who opted out (resubscribe.ts): what has to be confirmed, and the confirmation.
+  const resubscribing = (value: unknown[]) => {
+    const phoneNumbers = [...new Set(value.map((entry) => normalizePhone(entry)))];
+    if (!phoneNumbers.length || phoneNumbers.length > 20 || phoneNumbers.some((entry) => !entry)) throw badRequest("invalid_phone_number", "Enter valid phone numbers.");
+    return phoneNumbers;
+  };
+  app.get("/organizations/:orgId/sms/resubscribe", async (request) => {
+    const orgId = param(request.params, "orgId");
+    await requirePlatformAuth(request, { orgId, permission: "manage_company_settings|send_communications", capability: RESUBSCRIBE_CAPABILITY });
+    return { ok: true, confirmation: await resubscribeDocument(orgId, resubscribing(cleanText(asObject(request.query).phone_numbers).split(",").filter((value) => value.trim()))) };
+  });
+  app.post("/organizations/:orgId/sms/resubscribe", async (request) => {
+    const orgId = param(request.params, "orgId");
+    const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: "manage_company_settings|send_communications", capability: RESUBSCRIBE_CAPABILITY });
+    const input = smsResubscribeSchema.parse(request.body ?? {}), phoneNumbers = resubscribing(input.phone_numbers);
+    await resubscribe({ organization_id: orgId, phone_numbers: phoneNumbers, hash: input.hash, confirmed: input.confirmed, method: input.method, note: input.note,
+      by: { user_id: ctx.userId, name: cleanText(ctx.user?.name) || cleanText(ctx.user?.email), email: cleanText(ctx.user?.email), ip: request.ip } });
+    return { ok: true, sms_status: await smsStatus(orgId, phoneNumbers) };
   });
 
   // Whether these numbers can be texted, before there is a conversation: `sms_status` for all of them together (the

@@ -1,7 +1,7 @@
 {
-  "files": 516,
+  "files": 523,
   "namespaces": 137,
-  "messages": 23021,
+  "messages": 23377,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -326,6 +326,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/comms/resubscribe.js",
+      "namespace": "comms",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/comms/settings-messages.js",
       "namespace": "comms",
       "references": 0,
@@ -501,9 +508,23 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/documents/messages.js",
+      "namespace": "documents",
+      "references": 1,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/documents/presentation-editor.js",
       "namespace": "documents",
       "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/documents/presentations.js",
+      "namespace": "documents",
+      "references": 1,
       "candidates": 0,
       "edits": 0
     },
@@ -524,9 +545,9 @@
     {
       "file": "public/libraries/apps/documents/studio.js",
       "namespace": "documents",
-      "references": 157,
-      "candidates": 1,
-      "edits": 3
+      "references": 143,
+      "candidates": 2,
+      "edits": 2
     },
     {
       "file": "public/libraries/apps/documents/style-picker.js",
@@ -2078,7 +2099,7 @@
     {
       "file": "public/libraries/doc-workflow/firstmate-workflow-editor.js",
       "namespace": "doc-workflow",
-      "references": 66,
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -2086,8 +2107,15 @@
       "file": "public/libraries/doc-workflow/workflow-graph.js",
       "namespace": "doc-workflow",
       "references": 0,
-      "candidates": 0,
-      "edits": 0
+      "candidates": 2,
+      "edits": 2
+    },
+    {
+      "file": "public/libraries/doc-workflow/workflow-lines.js",
+      "namespace": "doc-workflow",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/doc-workflow/workflow-map.js",
@@ -2317,8 +2345,8 @@
       "file": "public/libraries/flows/document-plan.js",
       "namespace": "flows",
       "references": 0,
-      "candidates": 0,
-      "edits": 0
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/flows/flow-editor-kit.js",
@@ -2331,8 +2359,8 @@
       "file": "public/libraries/flows/flow-editor.js",
       "namespace": "flows",
       "references": 0,
-      "candidates": 3,
-      "edits": 3
+      "candidates": 4,
+      "edits": 4
     },
     {
       "file": "public/libraries/flows/flow-player.js",
@@ -2371,6 +2399,13 @@
     },
     {
       "file": "public/libraries/flows/sms-agreement.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/stage.js",
       "namespace": "flows",
       "references": 0,
       "candidates": 0,
@@ -2438,6 +2473,20 @@
       "references": 0,
       "candidates": 1,
       "edits": 1
+    },
+    {
+      "file": "public/libraries/flows/styles/stage.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/flows/workflow-canvas.js",
+      "namespace": "flows",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/forms-api/forms-api.js",
@@ -2848,7 +2897,7 @@
     {
       "file": "public/libraries/platform-assistant/platform-assistant.js",
       "namespace": "platform-assistant",
-      "references": 85,
+      "references": 86,
       "candidates": 63,
       "edits": 29
     },

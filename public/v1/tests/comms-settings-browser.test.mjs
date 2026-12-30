@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 
 const LIBRARIES = new URL('../../libraries/', import.meta.url);
 const read = (file) => readFile(new URL(file, LIBRARIES), 'utf8');
-const files = await Promise.all(['comms-api/comms-api.js', 'editor-frame/editor-frame.js', 'message-editor/message-format.js', 'message-editor/message-editor.js', 'communications-templates/communications-templates.js', 'apps/comms/settings.js', 'apps/comms/settings-phone.js', 'apps/comms/settings-messages.js'].map(read));
+const files = await Promise.all(['comms-api/comms-api.js', 'editor-frame/editor-frame.js', 'message-editor/message-format.js', 'message-editor/message-editor.js', 'communications-templates/communications-templates.js', 'apps/comms/resubscribe.js', 'apps/comms/settings.js', 'apps/comms/settings-phone.js', 'apps/comms/settings-messages.js'].map(read));
 const css = await read('apps/comms/settings.css');
 const WEEK = [1, 2, 3, 4, 5].map((day) => ({ day, open:'08:00', close:'17:00' }));
 let browser;
@@ -49,6 +49,11 @@ async function openPage({ width = 1100, height = 860, off = [], options = {}, st
     if (pathname.endsWith('/projects/p1/overview')) return json({ ok:true, overview:{}, org_inbox_address:'office@firstmatemail.test' });
     if (pathname.endsWith('/comms/organizations/org/settings')) { if (body) state.comms = body.settings || body; return json({ ok:true, settings:state.comms }); }
     if (pathname.endsWith('/call-lists')) { if (body) { const at = state.lists.findIndex((one) => one.key === body.key), list = { list_kind:'call', ...body }; if (at < 0) state.lists.push(list); else state.lists[at] = list; return json({ ok:true, call_list:list }, 201); } return json({ ok:true, call_lists:state.lists }); }
+    if (pathname.endsWith('/sms/consents')) return json({ ok:true, consents:state.stopped || [] });
+    if (pathname.endsWith('/sms/resubscribe')) {
+      if (method === 'GET') return json({ ok:true, confirmation:{ hash:'b'.repeat(64), methods:['phone', 'written'], statements:[{ id:'permission', text:'They want texts again.' }], numbers:[{ phone_number:new URL(request.url()).searchParams.get('phone_numbers'), source:'inbound_stop', opted_out_at:'2026-12-20T10:00:00Z', carrier_block:false }] } });
+      state.stopped = state.stopped.filter((one) => !body.phone_numbers.includes(one.phone_number)); return json({ ok:true, sms_status:{ state:'ok' } });
+    }
     if (pathname.endsWith('/config')) return json({ ok:true, configuration:{ follow_ups:{} } });
     return json({ ok:true });
   });
@@ -238,4 +243,28 @@ test('layout: each part is a tab, a line in the main menu, both or neither', asy
   await page.locator('[data-path="at.lists.tab"]').locator('xpath=..').click();
   await saved({ inbox:'group', lists:'hidden', manager:'standalone' }, 'inbox');
   await done();
+});
+
+test('the Do not text list: a person puts a number back by confirming, and nobody can where STOP is final', async () => {
+  const stopped = () => ({ ...start(), stopped:[{ phone_number:'+12065550123', source:'inbound_stop', evidence:{ keyword:'STOP' }, opted_out_at:'2026-12-20T10:00:00Z' }, { phone_number:'+12065550124', source:'manual_admin', evidence:{}, opted_out_at:'2026-12-21T10:00:00Z' }] });
+  const { page, go, writes, wrote, done } = await openPage({ state:stopped(), width:390, height:780 });
+  await page.evaluate(() => window.settings.go?.('texts'));
+  if (!await page.locator('.cks-view[data-page=texts]').count()) await go('texts');
+  const list = page.locator('[data-stopped]');
+  assert.equal(await list.getByRole('button', { name:'Resubscribe' }).count(), 2);
+  await list.getByRole('button', { name:'Resubscribe' }).first().click();
+  const dialog = page.getByRole('dialog', { name:'Resubscribe to texts' });
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('radio', { name:'In writing' }).check();
+  assert.ok(await fits(page));
+  await dialog.getByRole('button', { name:'Resubscribe' }).click();
+  await wrote(1);
+  assert.deepEqual([writes[0].body.phone_numbers, writes[0].body.method], [['+12065550123'], 'written']);
+  await page.waitForFunction(() => document.querySelectorAll('[data-stopped] [data-act=resubscribe]').length === 1);
+  await done();
+  const final = await openPage({ state:stopped(), off:['comms.sms_resubscribe'] });
+  await final.go('texts');
+  await final.page.locator('[data-stopped]').getByText('Replied STOP').waitFor();
+  assert.equal(await final.page.locator('[data-act=resubscribe]').count(), 0);
+  await final.done();
 });
