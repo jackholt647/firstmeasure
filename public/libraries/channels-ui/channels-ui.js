@@ -2746,11 +2746,11 @@
         const resources = data.resources || [];
         if (unsignedKey(resources) === unsignedKey(state.resources || [])) return;
         state.resources = resources;
-        // GP-411: files still showing are updated in the gallery in place (setItems swaps only the changed tiles), so
-        // its search, filters, scroll and density stay; the gallery is mounted again only from or to the empty state.
+        // GP-411: what differs is drawn, so its search, filters, scroll and size stay; the gallery is mounted again only
+        // from or to the empty state.
         const files = state.filesGallery;
-        if (resources.length && files?.gallery?.setItems && files.panel.parentNode === list && list.childElementCount === 1) {
-          files.gallery.setItems(channelFilePhotos(resources));
+        if (resources.length && files && files.panel.parentNode === list && list.childElementCount === 1) {
+          files.gallery.set(channelFilePhotos(resources));
           return;
         }
         const scrollTop = list.scrollTop;
@@ -2787,23 +2787,28 @@
         return;
       }
       if (tabKind === 'files') {
-        if (!root.Portal?.PhotoFeed?.mountProjectGallery) {list.append(el('div','fm-ch-empty','The shared Files viewer could not load. Reload FirstMate to try again.'));return;}
+        if (!root.FirstMatePhotoGallery) {
+          const channelId = state.activeChannelId;
+          Promise.resolve(root.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/view-kinds/view-kinds.js','/libraries/view-kinds/photos.js','/libraries/view-kinds/photo-gallery.js'])).catch(()=>null).then(()=>{
+            if (state.destroyed || state.activeChannelId !== channelId || state.activeTab !== 'files' || state.filesGallery) return;
+            if (root.FirstMatePhotoGallery) renderResources(state.resources || resources, 'files');
+            else list.replaceChildren(el('div','fm-ch-empty','The shared Files viewer could not load. Reload FirstMate to try again.'));
+          });
+          return;
+        }
         const photos=channelFilePhotos(resources);
         const panel=el('div','fm-ch-files-gallery');list.append(panel);
-        const gallery=root.Portal.PhotoFeed.mountProjectGallery(panel,{
-          title:'Files',itemNoun:'file',project:{id:state.activeChannelId,title:state.activeChannel.display_name || state.activeChannel.name,photos},photos,
-          typeFilters:true,includeReceipts:true,selectionEnabled:false,enableProjectLinks:false,projectLinkEnabled:false,
-          searchPlaceholder:'Search files, dates and uploaders',
-          renderTileMeta:item=>esc(item.photo.label || item.photo.file_name || 'File'),
-          onOpenItem:({items,index,item})=>{
-            const metadata=item.photo.metadata || {};
-            if(metadata.channel_resource_type==='document' && !item.photo.src){
-              const projectId=item.photo.project_id || state.activeChannel.project_id;
-              if(projectId) return root.Portal?.navigation?.navigate?.({project:projectId,projectTab:'docs',document:metadata.channel_resource_id});
-              if(item.photo.folder_id) return root.Portal?.navigation?.navigate?.({tab:'documents_studio',studioSection:'folder',studioFolder:item.photo.folder_id,studioDocument:metadata.channel_resource_id});
-              return showError(new Error('This document has no preview link. Open its original message to access the document.'));
-            }
-            return root.FirstMateMarkup?.openMediaViewer?.({photos:items.map(entry=>entry.photo),index,project:{},itemNoun:'file',projectLinkEnabled:false});
+        const gallery=root.FirstMatePhotoGallery.mount(panel,{
+          orgId,photos,scope:{channel_id:state.activeChannelId},project:{id:'',title:state.activeChannel.display_name || state.activeChannel.name},
+          types:true,receipts:true,select:false,layouts:['mosaic','list'],
+          empty:{icon:'fa-folder-open',title:globalThis.PlatformLanguage?.text("feed_views","photos_no_files","No files yet") ?? "No files yet"},
+          open:(photo)=>{
+            const metadata=photo.metadata || {};
+            if(metadata.channel_resource_type!=='document' || photo.src) return false;
+            const projectId=photo.project_id || state.activeChannel.project_id;
+            if(projectId) return root.Portal?.navigation?.navigate?.({project:projectId,projectTab:'docs',document:metadata.channel_resource_id});
+            if(photo.folder_id) return root.Portal?.navigation?.navigate?.({tab:'documents_studio',studioSection:'folder',studioFolder:photo.folder_id,studioDocument:metadata.channel_resource_id});
+            return showError(new Error('This document has no preview link. Open its original message to access the document.'));
           }
         });
         state.filesGallery=gallery ? {gallery,panel} : null;

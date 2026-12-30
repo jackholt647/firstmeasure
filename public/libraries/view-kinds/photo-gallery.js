@@ -18,6 +18,7 @@
  *   open(photo, photos, node), openId, viewer     opening it in another way; one to open at once; options of the viewer
  *   onList(photos, project), onTags(photo, tags)  the record's list as it now is, and its tags; saveTags(photo, tags) saves them another way
  *   addFiles(files)     files dropped here
+ *   key(photo), keep    what a photo is known by, when not its media id; tiles once drawn stay while they are in the list
  *   empty               { icon, title, none }
  */
 (function(){
@@ -76,7 +77,6 @@
 `;
 
   // ---- A photo record as a row of the view -------------------------------------------------------------------------------
-  const idOf = (photo) => text(photo.media_id || photo.id || photo.src || photo.thumb);
   const trashed = (photo) => { const meta = obj(photo.metadata); return !!(photo.trashed_at || photo.deleted_at || photo.in_trash || meta.trashed_at || meta.deleted_at || meta.in_trash); };
   const tagsOf = (photo) => [...new Set([...arr(photo.tags), ...arr(obj(photo.metadata).tags)].map((tag) => text(tag).replace(/^#+/, '').toLowerCase().replace(/\s+/g, '_')).filter(Boolean))];
   function kindOf(photo){
@@ -88,8 +88,8 @@
   /** Pictures taken on this page keep showing their own file once they are uploaded: no grey while the server's arrives. */
   const local = new Map();
   window.addEventListener('fm:project-media-upload-resolved', (event) => { const { placeholderId, mediaId } = obj(event.detail), src = local.get(text(placeholderId)); if (src && mediaId) local.set(text(mediaId), src); });
-  function rowOf(photo, project, facts){
-    const meta = obj(photo.metadata), id = idOf(photo), more = obj(facts.get(id)), kind = kindOf(photo), names = arr(photo.variants).length ? photo.variants : Object.keys(obj(photo.variants));
+  function rowOf(photo, project, facts, id){
+    const meta = obj(photo.metadata), more = obj(facts.get(id)), kind = kindOf(photo), names = arr(photo.variants).length ? photo.variants : Object.keys(obj(photo.variants));
     if (photo.uploading && /^blob:/.test(text(photo.src)) && kind === 'photo') local.set(id, text(photo.src));
     const drawn = text(photo.markup_thumbnail?.revision) || (names.some((name) => /^thumb_\d+_markup$/.test(name)) ? text(photo.updated_at) || '1' : '') || (Object.keys(obj(more.variants)).concat(arr(more.variants)).some((name) => /^thumb_\d+_markup$/.test(name)) ? text(more.updated_at) || '1' : '');
     const added = text(photo.uploaded_at || meta.uploaded_at || photo.created_at || meta.created_at || photo.updated_at), size = Number(photo.width || more.width) ? { width: Number(photo.width || more.width), height: Number(photo.height || more.height) } : ['audio', 'document'].includes(kind) ? { width: 5, height: 6 } : {};
@@ -120,6 +120,7 @@
     node.__vkg?.destroy();
     V.addStyles('photo-gallery', STYLES);
     const o = { ...options }, orgId = text(o.orgId) || org(), key = `g${++seq}`, facts = new Map(), scope = obj(o.scope), projectId = text(scope.project_id);
+    const idOf = (photo) => text(o.key?.(photo) || photo.media_id || photo.id || photo.src || photo.thumb);
     const layouts = arr(o.layouts).length ? o.layouts : ['mosaic'];
     let saved = 0; try { saved = Number(localStorage.getItem(SIZE_KEY)); } catch { /* a browser that keeps nothing */ }
     const view = { filter: { match: 'all', rules: [] }, layout: layouts.includes(o.look?.layout) ? o.look.layout : layouts[0], tiles: { size: o.look?.size || (V.TILE_WIDTH[saved] ? saved : 3) } };
@@ -130,7 +131,7 @@
     // ---- What there is, and which of it is shown ----------------------------------------------------------------------
     function build(){
       const from = arr(o.projects).length ? o.projects : [{ ...obj(o.project), photos: raw }], known = new Set();
-      rows = from.flatMap((project) => arr(project.photos).filter((photo) => photo && trashed(photo) === !!o.trash && (o.receipts || !receipt(photo))).map((photo) => rowOf(photo, o.projects ? project : { id: projectId, title: text(o.project?.title), photos: raw }, facts)))
+      rows = from.flatMap((project) => arr(project.photos).filter((photo) => photo && trashed(photo) === !!o.trash && (o.receipts || !receipt(photo))).map((photo) => rowOf(photo, o.projects ? project : { id: projectId, title: text(o.project?.title), photos: raw }, facts, idOf(photo))))
         .filter((row) => row.id && !known.has(row.id) && known.add(row.id)).sort((a, b) => b.at.localeCompare(a.at));
       window.PlatformAPI?.media?.noteDirect?.(orgId, rows.map((row) => row.photo));
     }
@@ -217,7 +218,7 @@
     function drawTop(){ const html = o.top?.() || ''; if (top.html === html) return; top.html = html; top.innerHTML = html; api?.top_changed(); }
     const lose = (ids) => { const gone = new Set(ids); raw = raw.filter((photo) => !gone.has(idOf(photo))); rows = rows.filter((row) => !gone.has(row.id)); };
     const gallery = {
-      pinned: o.pinned ? (row) => o.pinned(row.photo) : undefined, days: () => typeof o.days === 'function' ? o.days(view.layout) : o.days, quiet: o.quiet, over: o.over,
+      pinned: o.pinned ? (row) => o.pinned(row.photo) : undefined, days: () => typeof o.days === 'function' ? o.days(view.layout) : o.days, quiet: o.quiet, over: o.over, keep: o.keep,
       thumb: (row) => o.thumb?.(row.photo) || (row.kind === 'audio' || row.kind === 'document' ? file(row) : ''), card: o.card ? (row) => o.card(row.photo) : undefined, line: o.line ? (row) => o.line(row.photo) : undefined, ratio: o.ratio,
       badge: o.badge ? (row) => o.badge(row.photo) : undefined, face: (row) => [o.badge?.(row.photo), o.face?.(row.photo), o.card && !o.face ? o.card(row.photo) : ''].join(''),
       select: o.select, trash: o.trash, basics: o.basics, download: o.download, remove: o.remove,
@@ -261,6 +262,12 @@
       /** What the host draws on the tiles, above them or in the header changed, not which photos there are. */
       draw(){ drawTop(); drawHead(); api?.redraw(); },
       tools: drawHead,
+      /** Tiles or a list, and the size, when the host's address says so. */
+      look(next = {}){
+        const size = Number(next.size) || view.tiles.size, layout = layouts.includes(next.layout) ? next.layout : view.layout;
+        if (size === view.tiles.size && layout === view.layout) return;
+        view.layout = layout; V.setSize(view, size); slider.set(size); drawLook(); handle.update();
+      },
       /** Opens one: false when it is not here. */
       show(id){ const row = rows.find((one) => [one.id, text(one.photo.id)].includes(text(id))); if (!row) return false; api?.open(row.id); return true; },
       destroy(){ if (dead) return; dead = true; heads.delete(key); window.removeEventListener('fm:photos:changed', heard); window.removeEventListener('fm:project-media-upload-resolved', sent); slot?.destroy(); handle?.destroy(); root.remove(); if (node.__vkg === self) node.__vkg = null; }

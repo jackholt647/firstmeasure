@@ -423,8 +423,6 @@
       .fm-contact-rel-pop .fm-contact-input.invalid{border-color:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.12)}
       @media(prefers-reduced-motion:reduce){.fm-contact-rel-pop,.fm-contact-rel-pop.closing{animation:none}}
       .fm-contact-right [data-contact-pane="media"]{position:relative;--fm-safe-bottom:0px}
-      .fm-contact-right .fmc-host>#fmContactGallery .pf-scroll{padding-bottom:68px}
-      .fm-contact-right .fmc-host:is(:has(>.pf-has-seldock),:has(>*>:where(.pf-wrap)>:where(.pf-toolbar).pf-menu-open))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
       .fm-contact-docs.fm-docs-wrap{display:flex;flex:1 1 auto;min-height:0;height:100%;gap:0}.fm-contact-right .fm-shell-pane[data-contact-pane="docs"]:has(>.fm-docs-wrap){padding:0}
       .fm-contact-docs{display:grid;align-content:start;gap:12px;min-height:100%;padding-bottom:20px}.fm-contact-docs-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.fm-contact-docs-head h3{font-size:15px;margin:0}.fm-contact-doc-list{display:grid;align-content:start;gap:8px}.fm-contact-doc{display:flex;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:12px;color:#344054;text-decoration:none}.fm-contact-doc:hover{border-color:var(--primary,#d93025)}.fm-contact-doc span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-contact-doc small{margin-left:auto;color:#667085;white-space:nowrap}
       #fmContactBackContact[hidden]{display:none!important}
@@ -1668,22 +1666,28 @@
       }
     });
   }
-  /** Photos & Media: the project Photos tab's gallery (same options), over the contact's media. Contact media has
-   *  no trash yet, so nothing here deletes. */
+  function photoInAddress(){ const route=window.Portal?.navigation?.read?.() || {}; return route.photoScope==='contact' ? cleanText(route.photo) : ''; }
+  /** Photos & Media: the photo gallery (libraries/view-kinds/photo-gallery.js) over the contact's media. Contact media has
+   *  no trash yet, so nothing here deletes. Read again, it draws only what differs. */
   async function mountContactGallery(){
     const mount=$('#fmContactGallery');
-    if(!window.Portal.PhotoFeed?.mountProjectGallery){mount.innerHTML='<div class="fm-contact-empty">The media gallery is loading.</div>';return;}
+    if(!window.FirstMatePhotoGallery)await window.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/view-kinds/view-kinds.js','/libraries/view-kinds/photos.js','/libraries/view-kinds/photo-gallery.js']);
+    if(!window.FirstMatePhotoGallery||!mount.isConnected)return;
     state.contact.id=ensureContactId(state.contact);
     const identity=state.contact.id;
     try {
       const rows=await contactMediaRows(identity);
       if(!state.open || state.contact.id!==identity)return;
-      const photos=rows.filter(row=>!isContactDoc(row)).map(row=>({id:row.id,media_id:row.id,content_type:row.content_type,label:row.file_name,uploaded_at:row.uploaded_at || row.created_at,updated_at:row.updated_at,metadata:row.metadata,tags:row.tags || row.metadata?.tags,src:window.PlatformAPI.media.fileUrl(orgId(),row.id),thumb:window.PlatformAPI.media.fileUrl(orgId(),row.id,row.variants?.thumb_320?'thumb_320':'original')}));
-      const scrollTop=mount.querySelector('.pf-scroll')?.scrollTop || 0;
-      window.Portal.PhotoFeed.mountProjectGallery(mount,{project:{id:identity,title:contactTitle(state.contact),photos},photos,title:'',uploadLabel:'Upload',mobileGrid:'dense',enableProjectLinks:false,projectLinkEnabled:false,deleteEnabled:false,boundsTarget:mount.closest('.fm-contact-right') || mount,routeScope:'contact',onUpload:()=>$('#fmContactMediaUpload').click()});
-      if(scrollTop){const scroller=mount.querySelector('.pf-scroll');if(scroller)scroller.scrollTop=scrollTop;}
+      const photos=rows.filter(row=>!isContactDoc(row)).map(row=>({...row,media_id:row.id,label:row.file_name,uploaded_at:row.uploaded_at || row.created_at,tags:row.tags || row.metadata?.tags,src:window.PlatformAPI.media.fileUrl(orgId(),row.id)}));
+      const open=window.FirstMatePhotoGallery.of(mount);
+      if(open&&open.contact===identity)open.set(photos);
+      else window.FirstMatePhotoGallery.mount(mount,{
+        orgId:orgId(),photos,scope:{contact_id:identity},project:{id:identity,title:contactTitle(state.contact)},remove:false,
+        upload:()=>$('#fmContactMediaUpload').click(),addFiles:files=>uploadContactFiles(files),openId:photoInAddress(),
+        empty:{icon:'fa-images',title:globalThis.PlatformLanguage?.text("feed_views","photos_none_yet","No photos yet") ?? "No photos yet"}
+      }).contact=identity;
       mountContactCamera(mount);
-    }catch(error){mount.textContent=error.message || 'Could not load contact media.';}
+    }catch(error){window.FirstMatePhotoGallery.of(mount)?.destroy();mount.textContent=error.message || 'Could not load contact media.';}
   }
   /** The contact service's fields of a contact; only what the window edits. */
   function contactChanges(contact = {}){

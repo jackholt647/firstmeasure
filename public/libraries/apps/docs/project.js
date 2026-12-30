@@ -1087,26 +1087,18 @@
     util.injectCSS?.('project_docs_tab', `
       .fm-docs-wrap{position:relative;height:100%;min-height:0;background:#f8fafc;border-radius:0;padding:18px;box-sizing:border-box;display:flex;flex-direction:column;color:#111827;overflow:hidden}
       .fm-docs-wrap.shared-media{padding:18px;background:#f8fafc}
-      .fm-docs-gallery{flex:1 1 auto;min-height:0}.fm-docs-gallery>.pf-wrap{height:100%;min-height:0}
-      .fm-docs-gallery [data-photo-feed-dynamic]{min-height:0;flex:1;display:flex;flex-direction:column}
-      .fm-docs-gallery .pf-wrap{max-width:none}
+      .fm-docs-gallery{flex:1 1 auto;min-height:0}
+      .fm-docs-gallery .vkp-photo{container-type:inline-size;isolation:isolate}
+      .fm-docs-gallery .is-card .vkp-open{border-radius:12px}
+      .fm-docs-gallery .is-line .fm-doc-preview{position:absolute;inset:0}
+      .fm-docs-gallery .is-line .fm-doc-card-mark{font-size:22px}
+      .fm-docs-gallery .is-line .fm-doc-status-badge{display:inline-block;font-style:normal}
       .fm-doc-requirements{flex:0 0 auto;margin:0 0 12px;padding:11px 12px;border:1px solid #fecaca;border-radius:8px;background:#fff7f7;display:flex;align-items:center;gap:10px;overflow-x:auto}
       .fm-doc-requirements>i{color:#b42318}.fm-doc-requirements>strong{font-size:11px;white-space:nowrap}.fm-doc-requirement{border:1px solid #fecaca;border-radius:999px;background:#fff;color:#991b1b;padding:5px 8px;font-size:10px;font-weight:1000;white-space:nowrap}
-      .fm-doc-filter-menu{position:absolute;z-index:30;right:18px;top:66px;width:min(430px,calc(100% - 36px));max-height:min(620px,calc(100% - 84px));overflow:auto;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.22);padding:8px}
-      .fm-doc-filter-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 10px 12px}.fm-doc-filter-head strong{display:block;font-size:15px;color:#101828}.fm-doc-filter-head span{display:block;margin-top:2px;color:#667085;font-size:12px}.fm-doc-filter-head button{width:32px;height:32px;border:0;border-radius:9px;background:#f2f4f7;color:#475467;cursor:pointer}
-      .fm-doc-filter-section{padding:12px 10px;border-top:1px solid #f2f4f7}.fm-doc-filter-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}.fm-doc-filter-section-head>span{display:flex;align-items:center;gap:7px;color:#344054}.fm-doc-filter-section-head>span>i{width:20px;color:#667085;text-align:center}.fm-doc-filter-section-head strong{font-size:12px}.fm-doc-filter-section-head em{font-size:10px;color:#98a2b3;font-style:normal;font-weight:900}.fm-doc-filter-section-head button{border:0;background:transparent;color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:1000;cursor:pointer;padding:4px}
-      .fm-doc-filter-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.fm-doc-filter-option{min-width:0;height:38px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;padding:0 9px;display:grid;grid-template-columns:18px 18px minmax(0,1fr) auto;align-items:center;gap:7px;text-align:left;font:inherit;font-size:11px;font-weight:900;cursor:pointer}.fm-doc-filter-option:hover{background:#f8fafc}.fm-doc-filter-option.active{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}.fm-doc-filter-check{width:16px;height:16px;border:1px solid #d0d5dd;border-radius:5px;background:#fff;display:flex;align-items:center;justify-content:center}.fm-doc-filter-check i{font-size:8px;opacity:0;color:#fff}.fm-doc-filter-option.active .fm-doc-filter-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.fm-doc-filter-option.active .fm-doc-filter-check i{opacity:1}.fm-doc-filter-count{color:#98a2b3;font-size:9px}.fm-doc-filter-option.active .fm-doc-filter-count{color:inherit}
-      @media(max-width:700px){.fm-doc-filter-menu{left:12px;right:12px;top:62px;width:auto;max-height:calc(100% - 74px)}.fm-doc-filter-options{grid-template-columns:1fr}}
-      .fm-docs-gallery [data-gallery-toolbar-action="new_document"]{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      .fm-docs-gallery [data-gallery-toolbar-action="new_document"]:hover{filter:brightness(.95)}
-      .pf-thumb.fm-document-tile{background:#eef2f6}
-      .pf-thumb.fm-document-tile.loaded::before{display:none}
       /* Document tiles: one card for every kind. Each tile is a size container,
          so the card rearranges with the tile's own width in every density. */
-      .fm-docs-gallery .pf-thumb{container-type:inline-size;isolation:isolate}
       .fm-doc-card{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;padding:36px 12px 11px;background:linear-gradient(165deg,#fff 0%,color-mix(in srgb,var(--doc-color,#64748b) 8%,#f8fafc) 100%);text-align:left}
       .fm-doc-card-mark{position:absolute;right:9%;top:20%;font-size:clamp(30px,34cqw,96px);color:var(--doc-color,#64748b);opacity:1;pointer-events:none}
-      .pf-thumb:hover .fm-doc-card-mark{opacity:1}
       .fm-doc-symbol{position:relative;display:inline-block;line-height:1}
       .fm-doc-symbol-badge{position:absolute;right:-.3em;top:-.2em;font-size:.36em;background:#f8fafc;border-radius:50%;padding:.2em;box-shadow:0 0 0 .08em #f8fafc}
       .fm-doc-card-body{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -1122,8 +1114,6 @@
       .fm-doc-status-badge.tone-good{background:#d7f5e3;color:#0c5f36}
       .fm-doc-status-badge.tone-bad{background:#fee4e2;color:#b42318}
       .fm-doc-amount-pill{position:absolute;left:7px;bottom:7px;z-index:2;border-radius:999px;padding:4px 8px;background:rgba(16,24,40,.78);color:#fff;font-size:11px;font-weight:900}
-      /* The card already says what the hover caption would. */
-      .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-thumb:has(>.fm-doc-card) .pf-thumb-meta{display:none}
       /* Narrow tiles (compact): the status speaks for the type, details drop. */
       @container (max-width: 170px){
         .fm-doc-badges .fm-doc-status-badge ~ *,.fm-doc-badges:has(>.fm-doc-status-badge) .fm-doc-type-badge{display:none}
@@ -1139,17 +1129,6 @@
         .fm-doc-card-title{font-size:10.5px;line-height:1.22}
         .fm-doc-card-mark{top:auto;bottom:34%;right:50%;transform:translateX(50%);font-size:34px}
       }
-      /* List: a row with the icon on the left, text beside it, status on the right. */
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-grid{grid-template-columns:1fr!important}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb{height:68px;aspect-ratio:auto}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb>img{width:68px;height:68px;object-fit:cover}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card{right:auto;width:68px;padding:0;align-items:center;justify-content:center;background:color-mix(in srgb,var(--doc-color,#64748b) 9%,#f8fafc)}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card-body{display:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card-mark{position:static;transform:none;font-size:24px;opacity:1}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-badges{left:78px;right:10px;top:9px}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-amount-pill{display:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb-meta{left:68px;top:0;bottom:0;padding:30px 10px 6px;background:#fff;color:#344054;opacity:1}
-      .fm-docs-gallery .pf-wrap[data-density="loose"] .pf-grid{grid-template-columns:repeat(auto-fill,minmax(185px,1fr))}
       .fm-docs-gallery .fm-doc-card{padding:0;background:#fff;justify-content:flex-start}
       .fm-doc-preview{position:relative;display:block;flex:1;min-height:0;overflow:hidden;background:#edf0f4;pointer-events:none}
       .fm-doc-preview>img,.fm-doc-preview>canvas{position:absolute;top:0;left:0;width:100%;height:auto;min-height:100%;object-fit:cover;object-position:top center;background:#fff}
@@ -1164,7 +1143,6 @@
       @media (prefers-reduced-motion: reduce){.fm-doc-agentic-spin{animation:none;border-top-color:rgba(var(--on-primary-rgb,255,255,255),.38);border-right-color:var(--on-primary,#fff)}}
       .fm-doc-detail-pills{position:absolute;bottom:61px;left:6px;right:6px;display:flex;flex-wrap:wrap;gap:4px;pointer-events:none;max-height:48px;overflow:hidden}
       .fm-doc-detail-pills>span{border-radius:999px;padding:3px 7px;background:#667085;border:1px solid #667085;color:#fff;font-size:10px;font-weight:800;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-detail-pills{display:none}
       .fm-doc-card-heading{display:contents}
       .fm-doc-title-icon{flex:none;color:var(--doc-color,#64748b);font-size:15px;width:20px;text-align:center;grid-column:1;grid-row:1 / 3;align-self:center}
       .fm-doc-card-heading .fm-doc-card-title{display:block;grid-column:2;grid-row:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1173,84 +1151,11 @@
       .fm-docs-gallery .fm-doc-badges{top:5px;left:5px;right:5px}
       .fm-doc-page-stage{position:absolute;top:0;left:0;pointer-events:none;background:#fff;overflow:hidden}
       .fm-doc-preview.has-preview>.fm-doc-card-mark{display:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-preview{width:68px;height:68px;flex:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card-mark{position:absolute;transform:translate(-50%,-50%);font-size:24px}
-      /* Toolbar: the search narrows first, then labels give way to icons, and
-         only on a phone-width panel does it take its own row. */
-      .fm-docs-gallery{container:fm-docs / inline-size}
-      .fm-docs-gallery .pf-toolbar{flex-wrap:nowrap;gap:12px}
-      .fm-docs-gallery .pf-title{flex:none;min-width:0}
-      .fm-docs-gallery .pf-title strong{white-space:nowrap}
-      .fm-docs-gallery .pf-tools{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap}
-      .fm-docs-gallery .pf-search{flex:1 1 220px;width:auto;min-width:120px;max-width:380px}
-      .fm-docs-gallery .pf-toolbar-action,.fm-docs-gallery .pf-upload{flex:none;white-space:nowrap}
-      @container fm-docs (max-width: 1060px){
-        .fm-docs-gallery .pf-toolbar-action:not([data-gallery-toolbar-action="new_document"]) span{display:none}
-        .fm-docs-gallery .pf-toolbar-action:not([data-gallery-toolbar-action="new_document"]){padding:0 11px}
-        .fm-docs-gallery .pf-upload{font-size:0;gap:0;padding:0 12px}
-        .fm-docs-gallery .pf-upload i{font-size:13px}
-      }
-      @container fm-docs (max-width: 640px){
-        .fm-docs-gallery .pf-toolbar{flex-wrap:wrap}
-        .fm-docs-gallery .pf-tools{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}
-        .fm-docs-gallery .pf-search{flex:1 1 100%;max-width:none;order:-1}
-      }
-      .fm-docs-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-      .fm-docs-title{min-width:0;display:flex;flex-direction:column;gap:2px}
-      .fm-docs-title strong{font-size:16px;font-weight:1000}
-      .fm-docs-title span{font-size:11px;font-weight:850;color:#667085}
-      .fm-docs-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-      .fm-docs-controls button,.fm-doc-upload{height:36px;border:1px solid rgba(15,23,42,.12);border-radius:11px;background:#fff;color:#344054;padding:0 11px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:1000;text-decoration:none;cursor:pointer}
-      .fm-docs-controls button.active{background:#111827;border-color:#111827;color:#fff}
-      .fm-doc-upload{position:relative;background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      .fm-doc-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
-      .fm-doc-size{height:36px;border:1px solid rgba(15,23,42,.12);border-radius:11px;background:#fff;display:inline-flex;align-items:center;gap:8px;padding:0 10px;color:#667085}
-      .fm-doc-size input{width:84px;accent-color:var(--primary,#d93025)}
-      .fm-doc-special-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(118px,144px);gap:10px;overflow-x:auto;padding:2px 0 12px;margin-bottom:2px;flex:0 0 auto}
-      .fm-doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--doc-tile,128px),1fr));grid-auto-rows:minmax(118px,auto);gap:10px;overflow:auto;padding:2px 4px 4px 0;min-height:0}
-      .fm-doc-tile{position:relative;min-width:0;border:1px solid rgba(15,23,42,.09);border-top:4px solid var(--doc-color,#64748b);border-radius:8px;background:#fff;padding:12px 10px 10px;text-align:left;display:flex;flex-direction:column;gap:7px;cursor:pointer;box-shadow:0 12px 26px rgba(15,23,42,.055);transition:.14s ease;overflow:hidden}
-      .fm-doc-tile:hover{transform:translateY(-1px);box-shadow:0 16px 30px rgba(15,23,42,.09)}
-      .fm-doc-tile[aria-disabled="true"]{cursor:default;opacity:.72}
-      .fm-doc-icon{width:34px;height:34px;border-radius:8px;background:color-mix(in srgb,var(--doc-color,#64748b) 13%,#fff);color:var(--doc-color,#64748b);display:inline-flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 auto}
-      .fm-doc-title{font-size:12px;line-height:1.25;font-weight:1000;color:#111827;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-      .fm-doc-meta{font-size:10px;line-height:1.25;font-weight:850;color:#667085;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-      .fm-doc-required{position:absolute;right:8px;top:8px;border-radius:999px;background:#fee2e2;color:#991b1b;padding:3px 6px;font-size:9px;font-weight:1000}
-      .fm-doc-remove{position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:8px;background:#fff;color:#b42318;border:1px solid rgba(180,35,24,.18);display:flex;align-items:center;justify-content:center;opacity:0;transition:.14s ease}
-      .fm-doc-tile:hover .fm-doc-remove{opacity:1}
-      .fm-doc-list{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0;padding-right:4px}
-      .fm-doc-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border:1px solid rgba(15,23,42,.08);border-left:4px solid var(--doc-color,#64748b);border-radius:8px;background:#fff;padding:8px}
-      .fm-doc-row-main{border:0;background:transparent;display:flex;align-items:center;gap:10px;min-width:0;text-align:left;cursor:pointer}
-      .fm-doc-row-main strong{display:block;font-size:13px;font-weight:1000;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .fm-doc-row-main em{display:block;font-style:normal;font-size:11px;font-weight:850;color:#667085;margin-top:2px}
-      .fm-doc-row-action{height:32px;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;color:#344054;font-size:11px;font-weight:1000;padding:0 10px;cursor:pointer}
-      .fm-doc-row-action.danger{color:#b42318}
       .fm-doc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed rgba(15,23,42,.16);border-radius:18px;background:#fff;color:#667085;text-align:center;font-weight:850}
       .fm-doc-empty i{font-size:26px;color:#98a2b3}
       .fm-doc-empty strong{color:#111827}
-      @media(max-width:760px){.fm-docs-toolbar{display:flex;align-items:stretch;flex-direction:column}.fm-docs-controls{justify-content:flex-start}.fm-doc-special-row{grid-auto-columns:minmax(112px,132px)}}
       @media(max-width:720px){.fm-docs-wrap,.fm-docs-wrap.shared-media{padding:20px}}
-      /* Phone (html[data-fm-doc-phone]): the header is one row like Photos —
-         the tab icon, a flexible search that opens over the row, Tags, Shown
-         and one New (its dialog holds Upload). */
       html[data-fm-doc-phone] .fm-docs-wrap,html[data-fm-doc-phone] .fm-docs-wrap.shared-media{padding:0 12px 12px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar{flex-wrap:nowrap;gap:8px;margin:0 -12px 12px;padding:10px 12px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-title{flex:0 0 32px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-title>div{display:none}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-title i{width:32px;height:32px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-tools{position:static;flex:1 1 auto;flex-wrap:nowrap;justify-content:flex-end;gap:6px;min-width:0}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-density,html[data-fm-doc-phone] .fm-docs-gallery .pf-tools:has(>[data-gallery-toolbar-action="new_document"]) .pf-upload{display:none}
-      /* Search sizing and expansion are shared with Photos in photos/feed.js. */
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar-action{height:36px;min-width:36px;padding:0 10px;justify-content:center}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar-action:not([data-gallery-toolbar-action="new_document"]) span{display:none}
-      html[data-fm-doc-phone] .fm-docs-gallery [data-gallery-toolbar-action="new_document"]{padding:0 14px;gap:6px}
-      html[data-fm-doc-phone] .fm-docs-gallery [data-gallery-toolbar-action="new_document"] span{display:inline}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-upload{height:36px;font-size:0;gap:0;padding:0 11px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-upload i{font-size:13px}
-      /* Phone covers use the same tile structure as desktop; never squeeze the
-         preview into the former 118px full-width document row. */
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-group-head .pf-uploaders{display:none}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-grid:has(>.fm-document-tile){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px;padding:8px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-thumb.fm-document-tile{width:100%;height:auto;aspect-ratio:1;border-radius:12px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-card{padding:0}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-card-body{padding:7px 8px;grid-template-columns:18px minmax(0,1fr);column-gap:6px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-card-title{font-size:12px}
@@ -1261,13 +1166,9 @@
       html[data-fm-doc-phone] .fm-docs-gallery :is(.fm-doc-type-badge,.fm-doc-status-badge){font-size:9px;padding:4px 6px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-detail-pills{bottom:60px;max-height:22px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-detail-pills>span{font-size:9px;padding:3px 6px}
-      /* Selecting (GP-21): the tick box floats in the tile's bottom-right corner, over the end of the title, shown on
-         hover and on every tile once anything is ticked. */
-      .fm-docs-gallery .pf-thumb.fm-document-tile .pf-select{top:auto;left:auto;right:9px;bottom:15px;box-sizing:border-box;width:24px;height:24px;border-radius:7px;border:1.5px solid #98a2b3;background:#fff;color:#fff;backdrop-filter:none;box-shadow:-10px 0 8px 2px #fff;transition:opacity .12s ease}
-      .fm-docs-gallery .pf-thumb.fm-document-tile .pf-select:hover{border-color:var(--primary,#d93025)}
-      .fm-docs-gallery .pf-thumb.fm-document-tile:focus-visible .pf-select{opacity:1}
-      .fm-docs-gallery .pf-thumb.fm-document-tile.selected .pf-select{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb.fm-document-tile .pf-select{right:10px;bottom:10px}
+      /* Selecting (GP-21): the tick sits in the card's bottom-right corner, over the end of the title. */
+      .fm-docs-gallery .is-card .vkp-tick{top:auto;left:auto;right:2px;bottom:8px}
+      .fm-docs-gallery .is-card:not(.is-picked) .vkp-tick::before{border-color:var(--fm-text-3,#98a2b3);background:var(--fm-surface,#fff);box-shadow:-10px 0 8px 2px var(--fm-surface,#fff)}
       /* Folders (GP-272): where you are, then this folder's folders as small cards above its documents. */
       .fm-doc-folders{display:flex;flex-direction:column;gap:12px;margin:0 0 14px}
       .fm-doc-crumbs{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px 6px 6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff}
@@ -1295,7 +1196,7 @@
       .fm-doc-folder-more{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}
       .fm-doc-folder-more:hover{background:#f2f4f7;color:#101828}
       :is(.fm-doc-folder,.fm-doc-crumb,.fm-doc-crumb-back).drop-over{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.25)}
-      .fm-docs-gallery .pf-scroll:has(>.fm-doc-folders>.fm-doc-folder-grid)>.pf-empty{display:none}
+      .fm-docs-gallery .fmvk-scroll:has(.fm-doc-folder-grid)>.fmvk-empty{display:none}
       .fm-doc-menu{position:absolute;z-index:45;min-width:180px;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 50px rgba(15,23,42,.2)}
       .fm-doc-menu-item{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
       .fm-doc-menu-item i{width:18px;text-align:center;color:#667085}
@@ -2060,33 +1961,6 @@
     if (changed && !window.Portal?.navigation?.applying) window.Portal?.navigation?.replace?.({ documentView:state.viewMode }, { source:'document-view', ownedKeys:['documentView'] });
     if (options.render !== false) render();
   }
-  function tileHtml(doc, index){
-    const meta = typeMeta(doc.document_type);
-    const viewIndex = viewableDocs().findIndex((item) => docId(item) === docId(doc));
-    const disabled = doc.interactive === false || (!doc.url && !doc.media_id);
-    return `
-      <button type="button" class="fm-doc-tile ${doc.special ? 'special' : ''} ${doc.required ? 'required' : ''}" data-doc-index="${index}" ${disabled ? 'aria-disabled="true"' : ''} style="--doc-color:${escapeHtml(doc.color || meta.color)}">
-        ${documentIconHtml(doc,'fm-doc-icon')}
-        <span class="fm-doc-title">${escapeHtml(doc.title)}</span>
-        <span class="fm-doc-meta">${escapeHtml(doc.type_label || meta.label)}${doc.size_bytes ? ` · ${escapeHtml(formatBytes(doc.size_bytes))}` : ''}</span>
-        ${doc.required && disabled ? `<span class="fm-doc-required">${(globalThis.PlatformLanguage?.htmlText("docs","m_a9849df346c95d","Needed") ?? "Needed")}</span>` : ''}
-        ${!doc.special && doc.media_id ? `<span class="fm-doc-remove" data-doc-remove="${String(escapeHtml(docId(doc)))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_f643f568915438","Remove") ?? "Remove")}"><i class="fas fa-trash"></i></span>` : ''}
-        <span hidden data-doc-view-index="${viewIndex}"></span>
-      </button>`;
-  }
-  function listRowHtml(doc, index){
-    const meta = typeMeta(doc.document_type);
-    const relatedLabel = relatedActionLabel(doc);
-    return `
-      <div class="fm-doc-row" data-doc-index="${index}" style="--doc-color:${escapeHtml(doc.color || meta.color)}">
-        <button type="button" class="fm-doc-row-main">
-          ${documentIconHtml(doc,'fm-doc-icon')}
-          <span><strong>${escapeHtml(doc.title)}</strong><em>${escapeHtml(doc.type_label || meta.label)}${doc.size_bytes ? ` · ${escapeHtml(formatBytes(doc.size_bytes))}` : ''}</em></span>
-        </button>
-        ${doc.related ? `<button type="button" class="fm-doc-row-action" data-doc-related>${escapeHtml(relatedLabel)}</button>` : ''}
-        ${!doc.special && doc.media_id ? `<button type="button" class="fm-doc-row-action danger" data-doc-remove="${escapeHtml(docId(doc))}"><i class="fas fa-trash"></i></button>` : ''}
-      </div>`;
-  }
   // ---- Shown and Filter: a small menu of chips at its button --------------------------------------------------------
   function chipHtml(attributes, label, count, on, icon = ''){
     return `<button type="button" class="vkg-chip" ${attributes} aria-pressed="${on ? 'true' : 'false'}">${icon ? `<i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i>` : ''}${escapeHtml(label)}<span>${count}</span></button>`;
@@ -2212,23 +2086,6 @@
       addFiles(event.target.files);
       event.target.value = '';
     });
-    root.querySelector('.fm-doc-size input')?.addEventListener('input', (event) => {
-      state.tileSize = Number(event.target.value || 128) || 128;
-      render();
-    });
-    root.querySelectorAll('[data-doc-view]').forEach((button) => {
-      button.addEventListener('click', () => setDocumentView(button.dataset.docView));
-    });
-    root.querySelectorAll('[data-doc-index]').forEach((el) => {
-      el.addEventListener('click', (event) => {
-        const remove = event.target.closest('[data-doc-remove]');
-        if (remove) return removeDoc(state.docs.find((doc) => docId(doc) === remove.dataset.docRemove));
-        const doc = state.docs[Number(el.dataset.docIndex || 0)];
-        if (event.target.closest('[data-doc-related]')) return openRelated(doc);
-        const index = viewableDocs().findIndex((item) => docId(item) === docId(doc));
-        if (index >= 0) openViewer(index);
-      });
-    });
   }
   function render(){
     if (!state.active && !state.viewerOpen && !state.loading) return;
@@ -2258,9 +2115,8 @@
   function galleryKey(){
     return `${galleryFrameKey()}\u0000${galleryEntries().map((doc) => drawnDocumentKey(doc, state)).join('\u0000')}`;
   }
-  // A read that changed nothing leaves the gallery alone. One that changed only documents patches the gallery in place
-  // (setItems swaps the tiles that changed), so its scroll, search, previews and selection stay; anything else that
-  // frames it (view, Shown, folders, required documents) draws it again. docs/architecture/incremental-refresh.md
+  // A read that changed nothing leaves the gallery alone; one that changed only documents, what is shown or how patches
+  // it in place (render), so its scroll, search, previews and selection stay. docs/architecture/incremental-refresh.md
   function renderIfChanged(){
     const root = resolveRoot();
     const gallery = root?.querySelector('[data-doc-gallery]');

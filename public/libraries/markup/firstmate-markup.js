@@ -3973,12 +3973,12 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         event.stopPropagation();
         const btn = event.currentTarget;
         if (btn.classList.contains('is-source')) return;
-        root.Portal?.PhotoFeed?.openUserModal?.({
+        void root.Portal?.PhotoFeed?.openPerson?.({
           id: btn.dataset.photoUserId || '',
           name: btn.dataset.photoUserName || '',
           email: btn.dataset.photoUserEmail || '',
           avatar: btn.dataset.photoUserAvatar || ''
-        }, []);
+        });
       });
 
       this.keyHandler = (event) => {
@@ -4488,7 +4488,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     openMentionUser(chip){
       const user = this.mentionUserFromChip(chip);
       if (!user.id && !user.email && !user.name) return;
-      root.Portal?.PhotoFeed?.openUserModal?.(user, []);
+      void root.Portal?.PhotoFeed?.openPerson?.(user);
     }
     bindMentionInteractions(rootEl){
       rootEl.querySelectorAll('[data-photo-mention-user]').forEach((chip) => {

@@ -306,6 +306,7 @@
       }
       if (days.tall !== total) days.style.height = `${days.tall = total}px`;
     }
+    /** G.keep: what a host drew on a tile (a document's cover) is not drawn again each time it scrolls past. */
     function fill(force){
       if (!width) return;
       const at = scroll.scrollTop - topped, room = loaded === 'first' ? 120 : Math.max(500, tall * .9);
@@ -317,7 +318,7 @@
         const box = boxes.get(group.key); if (!box) continue;
         for (const cell of group.cells) if (cell.top + cell.h >= from && cell.top <= to) { near.add(cell.item.id); put(cell, box); }
       }
-      for (const [id, tile] of tiles) if (!near.has(id) && !(place.has(id) && tile.node.contains(document.activeElement))) { tile.node.remove(); tiles.delete(id); }
+      for (const [id, tile] of tiles) if (!near.has(id) && !(place.has(id) && (G.keep || tile.node.contains(document.activeElement)))) { tile.node.remove(); tiles.delete(id); }
     }
     function redraw(){ plan(); frameDays(); fill(true); furniture(); }
 
