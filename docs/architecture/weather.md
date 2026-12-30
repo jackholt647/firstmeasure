@@ -107,3 +107,19 @@ work limits. Never write a hail size, colour or limit into code: the server send
 shown as nothing. Days past the forecast are left out: no forecast is never shown as good weather. `hours` come with today
 and tomorrow. `limits` are the work limits that day reaches, with a reason a person can read ("Gusts 38 mph"). A limit
 warns; it never blocks, moves or cancels anything.
+
+## In the browser
+
+`public/libraries/platform-weather/`, loaded when first needed (never at page start). Everything hangs on
+`window.FirstMateWeather`; a place that shows weather mounts a piece and passes data, it never draws its own.
+
+| Piece | File | Use |
+| --- | --- | --- |
+| Reading, sizes and words | `weather.js` | `on(feature)`; `storms(orgId, { bbox, ... })`, `tiles`, `outline`, `reports`, `history(orgId, points)`, `forecast(orgId, ...)`: one request for the same question asked twice, with the last answers kept; `band(inches)` `{ name, color, from_in }`; `size(inches)` "1.4 in" in the person's units; `dayLabel(day)` |
+| The hail on a map | `storm-layer.js` | `stormLayer({ map, orgId, onStorms, onLoading })` gives `{ show(day or "all" or null), setMinimum(inches), storms(), hailAt(latLng), setInsets, destroy }`. One canvas under the pins, smooth between cells, faded in and out, redrawn from what it already has while the map moves. Fainter at street zoom, where the houses matter |
+| Every storm in view | `storm-strip.js` | `stormStrip(host, { storms, coverage, selected, minimum, count, onSelect, onMinimum, actions })`: a time line of the storms, their sizes, the legend, and what the host can do with the picked one |
+| What fell on a house | `house-storms.js` | `houseStorms(host, { orgId, point or history, limit })`: the largest, then the others by date |
+| A day's forecast | `forecast.js` | `day(host, day, { density: "icon" or "chip" or "row" or "full" })`, `week(host, days)` |
+
+Pieces lay themselves out by their own width (container queries), take colour from the `--fm-*` tokens and hail colour from
+the bands, animate every appearance and change, and respect `prefers-reduced-motion`.
