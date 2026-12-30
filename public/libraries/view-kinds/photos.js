@@ -177,7 +177,7 @@
     root.innerHTML = '<div class="fmvk-scroll" tabindex="-1"><div class="vkp-top" data-top></div><div class="vkp-days" data-days></div><div class="fmvk-wait" data-wait><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div><div class="fmvk-end" data-end></div></div>';
     const scroll = root.querySelector('.fmvk-scroll'), top = root.querySelector('[data-top]'), days = root.querySelector('[data-days]'), wait = root.querySelector('[data-wait]');
     let size = V.sizeOf(host.definition()), width = 0, tall = 0, topped = 0, asked = '', dead = false, loaded = false, frame = 0, groups = [], total = 0, order = [], place = new Map(), filled = -1e9, over = null, fast = 0, lastTop = 0;
-    const tiles = new Map(), boxes = new Map(), picked = new Map();
+    const tiles = new Map(), parked = new Map(), boxes = new Map(), picked = new Map();
     const scoped = () => !!(host.scope?.project_id || host.scope?.contact_id);
     const look = () => { const layout = host.definition().layout; return layout === 'list' ? 'line' : layout === 'cards' ? 'card' : 'tile'; };
     let shape = look();
@@ -279,6 +279,7 @@
     }
     function put(cell, box){
       const { item } = cell; let tile = tiles.get(item.id);
+      if (!tile && parked.has(item.id)) { tile = parked.get(item.id); parked.delete(item.id); tiles.set(item.id, tile); }
       if (!tile) { tile = { node: document.createElement('div') }; tile.node.dataset.photo = tile.node.dataset.key = item.id; tiles.set(item.id, tile); }
       if (tile.node.parentNode !== box.tiles) box.tiles.append(tile.node);
       if (tile.cell !== cell) { const s = tile.node.style, c = tile.cell; if (!c || c.x !== cell.x) s.left = `${cell.x}px`; if (!c || c.y !== cell.y) s.top = `${cell.y}px`; if (!c || c.w !== cell.w) s.width = `${cell.w}px`; if (!c || c.h !== cell.h) s.height = `${cell.h}px`; tile.cell = cell; }
@@ -306,7 +307,7 @@
       }
       if (days.tall !== total) days.style.height = `${days.tall = total}px`;
     }
-    /** G.keep: what a host drew on a tile (a document's cover) is not drawn again each time it scrolls past. */
+    /** G.keep: what a host drew on a tile (a document's cover) is not drawn again when it scrolls past or a search brings it back. */
     function fill(force){
       if (!width) return;
       const at = scroll.scrollTop - topped, room = loaded === 'first' ? 120 : Math.max(500, tall * .9);
@@ -318,7 +319,7 @@
         const box = boxes.get(group.key); if (!box) continue;
         for (const cell of group.cells) if (cell.top + cell.h >= from && cell.top <= to) { near.add(cell.item.id); put(cell, box); }
       }
-      for (const [id, tile] of tiles) if (!near.has(id) && !(place.has(id) && (G.keep || tile.node.contains(document.activeElement)))) { tile.node.remove(); tiles.delete(id); }
+      for (const [id, tile] of tiles) if (!near.has(id) && !(place.has(id) && (G.keep || tile.node.contains(document.activeElement)))) { tile.node.remove(); tiles.delete(id); if (G.keep) parked.set(id, tile); }
     }
     function redraw(){ plan(); frameDays(); fill(true); furniture(); }
 
@@ -528,8 +529,9 @@
         get.addEventListener('click', () => bar.run('download', get));
         bar = { node, count, get, list: [], busy: '',
           part: (id) => id === 'selection' ? count : id === 'download' ? get : null,
-          state: (id) => { const at = bar.list.find((action) => action.id === id); return at ? { label: at.label, busy: bar.busy === id } : { hidden: true }; },
-          run: async (id, from) => { if (bar.busy) return; bar.busy = id; bar.slot?.refresh(); try { await perform(id, [...picked.values()], from); } finally { bar.busy = ''; if (!dead) bar.slot?.refresh(); } } };
+          state: (id) => { const at = bar.list.find((action) => action.id === id); return at ? { label: at.label, busy: bar.busy === id && !['tag', 'move'].includes(id) } : { hidden: true }; },
+          // Tag and Move open at their button, so it is not drawn again under them.
+          run: async (id, from) => { if (bar.busy) return; bar.busy = id; if (!['tag', 'move'].includes(id)) bar.slot?.refresh(); try { await perform(id, [...picked.values()], from); } finally { bar.busy = ''; if (!dead) bar.slot?.refresh(); } } };
         bars.set(key, bar); root.append(node);
         if (S) bar.slot = S.mount(node, 'photos.gallery.dock', { context: { gallery: { key, actions: [] } } }); else { node.append(count, bar.rest = document.createElement('span')); bar.rest.addEventListener('click', (event) => { const id = event.target.closest('[data-id]')?.dataset.id; if (id) bar.run(id, event.target.closest('[data-id]')); }); }
         void node.offsetWidth;

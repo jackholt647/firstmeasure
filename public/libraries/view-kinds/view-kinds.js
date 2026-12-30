@@ -243,7 +243,7 @@
     node.className = `fmvk-pop ${className}`; node.setAttribute('role', className === 'is-form' ? 'dialog' : 'menu'); node.setAttribute('aria-label', label); node.style.fontFamily = getComputedStyle(anchor).fontFamily;
     if (sheet) node.dataset.sheet = '';
     const close = (focus = true) => {
-      if (popped?.node !== node) return; popped = null;
+      if (popped?.node !== node) return; popped = null; sized?.disconnect();
       removeEventListener('keydown', key, true); removeEventListener('pointerdown', down, true); removeEventListener('resize', away);
       anchor.setAttribute?.('aria-expanded', 'false'); onClose?.();
       for (const part of [node, shade]) if (part) { part.classList.add('leaving'); setTimeout(() => part.remove(), reduced() ? 0 : 130); }
@@ -260,11 +260,14 @@
     popped = { anchor, node, close };
     if (shade) document.body.append(shade);
     document.body.append(node); build?.(node, close);
-    if (!sheet) {
-      const at = anchor.getBoundingClientRect(), box = node.getBoundingClientRect(), under = at.bottom + 6 + box.height <= innerHeight - 8 || at.top < box.height + 14;
-      node.style.left = `${Math.max(8, Math.min(at.left + box.width > innerWidth - 8 ? at.right - box.width : at.left, innerWidth - box.width - 8))}px`;
-      node.style.top = `${under ? Math.max(8, Math.min(at.bottom + 6, innerHeight - box.height - 8)) : at.top - box.height - 6}px`; node.style.transformOrigin = under ? 'top' : 'bottom';
-    }
+    // Under its button, or above it where there is no room; again when what is in it changes its height.
+    const place = () => {
+      const at = anchor.getBoundingClientRect(), wide = node.offsetWidth, tall = node.offsetHeight; if (!at.width && !at.height) return;
+      const under = at.bottom + 6 + tall <= innerHeight - 8 || at.top < tall + 14 && innerHeight - at.bottom >= at.top;
+      node.style.left = `${Math.max(8, Math.min(at.left + wide > innerWidth - 8 ? at.right - wide : at.left, innerWidth - wide - 8))}px`;
+      node.style.top = `${under ? Math.max(8, Math.min(at.bottom + 6, innerHeight - tall - 8)) : Math.max(8, at.top - tall - 6)}px`; node.style.transformOrigin = under ? 'top' : 'bottom';
+    };
+    const sized = sheet ? null : new ResizeObserver(place); if (!sheet) { place(); sized.observe(node); }
     anchor.setAttribute?.('aria-expanded', 'true');
     // The press that opened it is over by the next task.
     setTimeout(() => { if (popped?.node !== node) return; addEventListener('keydown', key, true); addEventListener('pointerdown', down, true); addEventListener('resize', away); });

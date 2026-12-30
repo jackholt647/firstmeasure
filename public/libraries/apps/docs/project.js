@@ -144,6 +144,7 @@
       days:(layout) => layout === 'list',
       key:(photo) => docId(photo),
       card, line:(photo) => documentLineHtml({ photo }, ctx()), face:(photo) => unsignedMarkup(card(photo)),
+      counted:(n) => n === 1 ? docsText('docs_count_one', '1 document') : docsText('docs_count_many', `${n.toLocaleString()} documents`, { count:n.toLocaleString() }),
       basics:false, download:false, remove:false
     };
   }
@@ -1677,7 +1678,7 @@
         const lib=await loadPdfPreviewLibrary();
         if(disposed || !node.isConnected)return;
         const task=lib.getDocument({url,withCredentials:true,isEvalSupported:false});
-        cleanups.set(node,()=>task.destroy());
+        cleanups.set(node,()=>Promise.resolve(task.destroy()).catch(()=>{}));
         try {
           const pdf=await task.promise, page=await pdf.getPage(1), natural=page.getViewport({scale:1});
           const viewport=page.getViewport({scale:Math.min(640/natural.width,640/natural.height)});

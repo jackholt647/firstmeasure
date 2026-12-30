@@ -7,6 +7,7 @@
  *
  *   photos | projects   photo records as a project keeps them, or projects with theirs
  *   scope, project      { project_id } | { contact_id }, and { id, title } of the record
+ *   counted(n)          the words for how many there are, when not photos
  *   upload()            adds files; without it nothing is added here
  *   tools               the host's own header buttons: [{ id, label, icon, tooltip, active, run(button) }] or a function
  *   layouts, look, onLook(look)   which of 'mosaic' | 'cards' | 'list' there are, { layout, size } to start with, and to keep
@@ -70,6 +71,8 @@
   .vkg-find:not(.open) i{left:0;width:100%;text-align:center;font-size:15px}
   .vkg-find.open{position:absolute;left:10px;right:10px;top:7px;z-index:3;width:auto;background:var(--fm-elevated,#fff);box-shadow:0 0 0 1.5px var(--primary,#d93025);animation:vkgFind .22s cubic-bezier(.2,.8,.2,1)}
   .vkg-look .fmvk-size{display:none}
+  /* One button that adds things: the host's own (New), which offers Upload too. */
+  .vkg.has-main [data-slot-item=upload]{display:none!important}
 }
 @keyframes vkgFind{from{clip-path:inset(0 0 0 60%);opacity:.3}}
 @media (pointer:coarse){.vkg-tool,.vkg-find{height:44px}.vkg-tool{width:44px}.vkg-find:not(.open){min-width:44px}.vkg-chip{height:38px}.vkg-find input{font-size:16px}}
@@ -195,6 +198,7 @@
     const given = () => tools().map(({ id, label, icon, tooltip, main }) => ({ id, label, icon, tooltip, main: !!main }));
     let drawnTools = '';
     function drawHead(){
+      root.classList.toggle('has-main', tools().some((tool) => tool.main));
       const some = rows.some((row) => row.tags.length) || tags.size > 0;
       tagged.hidden = !some && !(o.types && tally((row) => [row.kind]).size > 1); tagged.classList.toggle('on', tags.size + types.size > 0);
       find.hidden = !rows.length; looks.hidden = !rows.length;
@@ -206,9 +210,10 @@
       }
       drawnTools = now;
     }
+    const counted = (n) => o.counted ? o.counted(n) : n === 1 ? L('photos_one', '1 photo') : L('photos_many', '{count} photos', { count: n.toLocaleString() });
     function count(){
       const all = rows.length, now = tags.size || types.size || query ? shown().length : all;
-      name.firstChild.textContent = text(o.title); name.firstChild.hidden = !text(o.title); name.lastChild.textContent = all ? now === all ? all.toLocaleString() : `${now.toLocaleString()} / ${all.toLocaleString()}` : ''; drawHead();
+      name.firstChild.textContent = text(o.title); name.firstChild.hidden = !text(o.title); name.lastChild.textContent = !all ? '' : now !== all ? `${now.toLocaleString()} / ${all.toLocaleString()}` : text(o.title) ? all.toLocaleString() : counted(all); drawHead();
     }
 
     // ---- The view ------------------------------------------------------------------------------------------------------
