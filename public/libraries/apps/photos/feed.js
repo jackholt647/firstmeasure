@@ -9,7 +9,7 @@
   const { showToast } = window.Portal.ui;
   const APP = window.Portal.cfg || window.__APP || {};
   const PROJECT_CONFIG_MODULE_ID = 'project_configuration';
-  const state = { projects:[], loaded:false, thumbnailStatus:new Map() };
+  const state = { projects:[], loose:[], loaded:false, thumbnailStatus:new Map() };
   let branchProjectConfig = { title_mode: 'all_contacts' };
   const markupThumbnailRevisions = new Map();
   const markupPresence = new Map();
@@ -448,7 +448,9 @@
     })).map((item) => ({ ...item, search: searchableText(item) }))
       .sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
   }
-  function allTrashItems(projects = state.projects){
+  /** What the trash is read from: every project, and the trashed photos on none. */
+  const trashProjects = () => state.loose.length ? [...state.projects, { id:'', title:feedWord('photos_no_project', 'On no project'), photos:state.loose }] : state.projects;
+  function allTrashItems(projects = trashProjects()){
     return buildItems(projects || []).filter((item) => isPhotoTrashed(item.photo));
   }
   function trashStatsFromItems(items = []){
@@ -1147,6 +1149,18 @@
     let affectedPhotos = 0;
     let affectedBytes = 0;
     const updated = [];
+    // On no project: the photo's own record is trashed. One still on this device takes back its upload.
+    const loose = items.filter((item) => !cleanText(item.projectId || item.project?.id) && offlineMediaId(item.photo));
+    const unsent = loose.length && action !== 'restore' ? await uploadsWaiting(loose.map((item) => offlineMediaId(item.photo))) : new Set();
+    for (const { photo } of loose) {
+      const id = offlineMediaId(photo);
+      if (unsent.has(id)) await discardWaitingMedia(id);
+      else await window.PlatformAPI.media.trash(orgId(), id, action === 'hard_delete' ? 'delete' : action);
+      affectedPhotos += 1;
+      if (!unsent.has(id)) affectedBytes += photoSizeBytes(photo);
+      state.loose = state.loose.filter((entry) => offlineMediaId(entry) !== id);
+      if (action === 'trash' && !unsent.has(id)) state.loose = [withTrashState(photo, true), ...state.loose];
+    }
     for (const { project, items: projectItems } of byProject.values()) {
       const targets = new Set(projectItems.map((item) => photoIdentity(item.photo)).filter(Boolean));
       const sourcePhotos = projectPhotosRaw(project).length ? projectPhotosRaw(project) : normalizePhotos(project);
@@ -1317,6 +1331,7 @@
       const projects = (Array.isArray(catalog?.projects) ? catalog.projects : []).filter((doc) => doc && typeof doc === 'object').map(hydrateProject)
         .filter((project) => project && (project.id || project.address || project.title || Array.isArray(project.photos)));
       state.projects = attachOwnedMedia(projects, Array.isArray(catalog?.media) ? catalog.media : []);
+      state.loose = (Array.isArray(catalog?.trashed_media) ? catalog.trashed_media : []).map(mediaReferenceFromItem).filter(Boolean).map((photo) => withTrashState(photo, true));
       state.loaded = true;
     })().finally(() => { reading = null; });
   }
@@ -1352,7 +1367,7 @@
     let gallery = null, handle = null;
     const shut = () => { handle?.unregister?.(); handle = null; window.removeEventListener('fm:photos:changed', redraw); gallery?.destroy(); gallery = null; modal.remove(); };
     const titled = () => { const stats = trashStatsFromItems(allTrashItems()); return stats.count ? `${label} · ${formatBytes(stats.bytes)}` : label; };
-    const redraw = () => gallery?.set(null, { projects:state.projects, title:titled() });
+    const redraw = () => gallery?.set(null, { projects:trashProjects(), title:titled() });
     modal.querySelector('.pf-trash-close').addEventListener('click', shut);
     handle = window.Portal?.modals?.register?.(modal, { id:'photo-trash', closeOnEscape:true, closeOnBackdrop:true, onClose:shut });
     try {
@@ -1360,7 +1375,7 @@
       await ensureLoaded();
       if (!modal.isConnected) return;
       gallery = window.FirstMatePhotoGallery.mount(spot, {
-        orgId:orgId(), projects:state.projects, trash:true, title:titled(), empty:{ icon:'fa-trash', title:globalThis.PlatformLanguage?.text("feed_views","photos_trash_empty","The trash is empty") ?? "The trash is empty" },
+        orgId:orgId(), projects:trashProjects(), trash:true, title:titled(), empty:{ icon:'fa-trash', title:globalThis.PlatformLanguage?.text("feed_views","photos_trash_empty","The trash is empty") ?? "The trash is empty" },
         tools:() => allTrashItems().length ? [{ id:'empty_trash', label:globalThis.PlatformLanguage?.text("photos","m_b46b81caf87da4","Empty Trash") ?? "Empty Trash", icon:'fa-trash-can', run:async () => { await emptyTrash(); redraw(); } }] : []
       });
       window.addEventListener('fm:photos:changed', redraw);

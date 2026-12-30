@@ -5,7 +5,7 @@ import { requirePlatformAuth, hasPermission, can, type PlatformAuthContext } fro
 import { badRequest, forbidden, notFound } from "../platform/errors.js";
 import { listDocuments, listMedia, readDocument, readMediaMetadata, storeMediaUpload } from "../platform/storage.js";
 import { queueMissingMediaDescriptions } from "../platform/media_descriptions.js";
-import { canReadReceiptMedia, canSeeUnassignedPhoto, isUnassignedPhoto } from "../platform/media_access.js";
+import { canReadReceiptMedia, canSeeUnassignedPhoto, canTrashUnassignedPhoto, isUnassignedPhoto } from "../platform/media_access.js";
 // Signed picture URLs for the records this catalog has just allowed (platform/media_direct.ts).
 import { withDirectUrls } from "../platform/media_direct.js";
 import { readEventRecord, listEventRecords } from "../work/storage.js";
@@ -295,6 +295,8 @@ export function registerFeedRoutes(app:FastifyInstance) {
     // Photos that belong to no project yet: the Feed's "Unassigned" group. Each is checked like a post source.
     const unassignedMedia:Obj[]=[];
     for(const item of allMedia){if(!isUnassignedPhoto(item))continue;try{const d=obj(item);const source=await resolveFeedSource(ctx,{kind:'media',id:str(d.id),project_id:''});if(relevant(source))unassignedMedia.push(withDirectUrls(ctx.orgId,{...d,project_id:'',branch_id:str(obj(d.metadata).branch_id)||'default',department_ids:source.department_ids},ctx));}catch{}}
+    // Those of them in the trash, for whoever may take them out again.
+    const trashedMedia=allMedia.filter(item=>{const d=obj(item);return !!d.trashed_at && isUnassignedPhoto(d) && canTrashUnassignedPhoto(ctx,d);}).map(item=>withDirectUrls(ctx.orgId,obj(item),ctx));
     for (const event of events) {try {const source=await resolveFeedSource(ctx,{kind:"activity",id:str(event.id),project_id:str(event.project_id)});if(relevant(source))permittedEvents.push({...event,department_ids:source.department_ids,feed_presentation:await feedEventPresentation(ctx,event)});}catch{}}
     const memberDepartments=allowedFeedDepartments(groups,ctx.userId);
     const visibleDepartmentIds=canViewAllFeedDepartments(ctx) ? groups.departments.map(department=>department.id) : memberDepartments;
@@ -306,7 +308,7 @@ export function registerFeedRoutes(app:FastifyInstance) {
     const visibleDepartments=groups.departments.filter(department=>visibleDepartmentIds.includes(department.id));
     // GP-267: describe a few listed photos that have no description yet (platform/media_descriptions.ts).
     queueMissingMediaDescriptions(ctx.orgId,[...permittedMedia,...unassignedMedia]);
-    return {ok:true,projects,media:permittedMedia,unassigned_media:unassignedMedia,can_assign_media:canUseScopedPermission(ctx,"manage_projects"),events:permittedEvents,department_context:feedDepartmentContext(ctx),users:[...directory.values()],views:allowedViews,can_comment:feedPermission(ctx,"comment_feed"),can_react:feedPermission(ctx,"react_feed"),can_post:feedPermission(ctx,"comment_feed"),manual_posts:manualPosts,departments:visibleDepartments,user_departments:groups.user_departments,member_department_ids:memberDepartments,post_settings:{enabled:settings.enabled,company_activity_types:null,department_activity_types:{}},activity_options:await configuredFeedActivityOptions(ctx,permittedEvents.map(event=>str(event.type))),can_manage_post_settings:canManageFeed(ctx),can_manage_feed:canManageFeed(ctx),can_view_all_departments:canViewAllFeedDepartments(ctx),post_departments:groups.departments.filter(department=>memberDepartments.includes(department.id))};
+    return {ok:true,projects,media:permittedMedia,unassigned_media:unassignedMedia,trashed_media:trashedMedia,can_assign_media:canUseScopedPermission(ctx,"manage_projects"),events:permittedEvents,department_context:feedDepartmentContext(ctx),users:[...directory.values()],views:allowedViews,can_comment:feedPermission(ctx,"comment_feed"),can_react:feedPermission(ctx,"react_feed"),can_post:feedPermission(ctx,"comment_feed"),manual_posts:manualPosts,departments:visibleDepartments,user_departments:groups.user_departments,member_department_ids:memberDepartments,post_settings:{enabled:settings.enabled,company_activity_types:null,department_activity_types:{}},activity_options:await configuredFeedActivityOptions(ctx,permittedEvents.map(event=>str(event.type))),can_manage_post_settings:canManageFeed(ctx),can_manage_feed:canManageFeed(ctx),can_view_all_departments:canViewAllFeedDepartments(ctx),post_departments:groups.departments.filter(department=>memberDepartments.includes(department.id))};
   });
   app.get(prefix+"/settings",async request=>{
     const ctx=await auth(request);
