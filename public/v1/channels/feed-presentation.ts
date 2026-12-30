@@ -19,7 +19,7 @@ export async function feedEventPresentation(ctx: PlatformAuthContext, event: Obj
   return {
     description: definition.description,
     group: definition.notification.group,
-    ...(permitted(plan) ? { scope_title: String(plan!.title || "") } : {}),
-    ...(permitted(node) ? { node_title: String(node!.title || "") } : {})
+    ...(permitted(plan) ? { scope_title: String(plan!.title || ""), ...(plan!.sales ? { scope_kind: "sales" } : {}) } : {}),
+    ...(permitted(node) ? { node_title: String(node!.title || ""), ...(node!.terminology_key === "work.stage" ? { node_kind: "stage" } : {}) } : {})
   };
 }
