@@ -6,7 +6,8 @@ place; staff read them all in one list that says how many companies asked for th
 This is not the Feedback app (homeowners rating the company's work), not a to-do, and not "Request Support" on a
 report, which starts paid rework.
 
-Code: `public/v1/product-requests/`. Tests: `tests/product-requests.test.ts`, `tests/product-requests-postgres.test.ts`.
+Code: `public/v1/product-requests/`. Tests: `tests/product-requests.test.ts`, `tests/product-requests-postgres.test.ts`,
+`tests/product-requests-staff-browser.test.mjs`.
 
 ## The two records
 
@@ -52,6 +53,30 @@ when the person has no real address. On development the subject starts with `[De
 type, note, `merge`, `unmerge`), `requests` (every request, oldest first, with a cursor for indexing),
 `requests/:id/split`, `requests/:id/attachments/:mediaId`, `keys`. Platform administrators only. Every change is an event
 with who made it.
+
+### The staff page
+
+"Requests" in the staff portal's sidebar, for platform administrators. `measure/internal/portal_scripts/requests.js` (the
+measure-internal lane) is the sidebar item and the address, and loads `/libraries/product-requests/staff.js` (platform)
+when it is first opened. The page can be mounted anywhere:
+
+`FirstMateStaffRequests.mount(host, { basePath, route, onRoute })` returns `{ ready, show(route), refresh(), destroy() }`.
+
+- `#requests/<topic id>?q=…&type=…&sort=…` is a topic open over a list. Opening a topic is a step Back undoes; a filter
+  replaces the address.
+- One row is one topic, with how many companies asked as its figure. Which columns there are, in what order and which
+  leave first is the `collection_view` entry `product_requests.topics`; types, statuses, sources and companies come from
+  `options`. The page names none of them.
+- Dropping a row on another, or Merge on the rows selected, moves requests to the topic that stays. Undo is in the notice
+  and, for any older merge, in the topic's history.
+- Every change sends the revision it was made on. When someone else changed the same field first, theirs is shown beside
+  what was typed, to keep either; a change to another field is sent again by itself.
+- A refresh compares and patches; it never draws the list again.
+
+The staff portal has neither `Portal.ui.showToast` nor the apps runtime, so the page loads the shared files itself and
+shows notices with `PlatformUI.showToast`. `platform-ui.js` replaces `confirm`, `alert` and `prompt` with ones that answer
+later; the portal's own pages read `if (confirm(…))`, so the page puts the browser's own back as soon as it is loaded.
+Never load `platform-ui.js` in the staff portal without doing that.
 
 ### Staff keys
 
