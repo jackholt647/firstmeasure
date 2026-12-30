@@ -79,6 +79,7 @@
 .fmst button.fmst-row{transition:background .12s}
 @media(hover:hover){.fmst button.fmst-row:hover,.fmst label.fmst-row:hover{background:color-mix(in srgb,var(--fmst-hover) 60%,transparent)}}
 label.fmst-row{cursor:pointer}
+a.fmst-row{color:inherit;text-decoration:none}
 .fmst-card>.fmst-row:not(:first-child){border-top-left-radius:0;border-top-right-radius:0}
 .fmst-card>.fmst-row:not(:last-child){border-bottom-left-radius:0;border-bottom-right-radius:0}
 .fmst-row-icon{flex:none;display:grid;place-items:center;width:20px;color:var(--fmst-muted);font-size:14px}
@@ -108,6 +109,9 @@ label.fmst-row{cursor:pointer}
 .fmst .fmst-choice{min-height:30px;padding:0 11px;border:1px solid var(--fmst-line-2);border-radius:99px;color:var(--fmst-muted);font-size:12.5px;font-weight:550;transition:background .14s,border-color .14s,color .14s}
 .fmst .fmst-choice:hover{background:var(--fmst-hover)}
 .fmst .fmst-choice[aria-pressed=true]{border-color:transparent;background:var(--fmst-tint);color:var(--fmst-ink)}
+.fmst-flips{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.fmst-row>.fmst-part{flex:none;max-width:62%}
+.fmst .fmst-range{flex:none;width:170px;height:22px;margin:0;accent-color:var(--fmst-brand);cursor:pointer}
 /* ---- What folds away ---- */
 .fmst-fold{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows .24s var(--fmst-ease),opacity .18s,visibility 0s .24s}
 .fmst-fold>div{min-height:0;overflow:hidden}
@@ -246,6 +250,8 @@ label.fmst-row{cursor:pointer}
 .fmst[data-size=small] .fmst-row>.fmst-seg{flex:none}
 .fmst[data-size=small] .fmst-card>.fmst-fold>div>.fmst-row>.fmst-row-text:first-child{margin-left:0}
 .fmst[data-size=small] .fmst-meta em{display:none}
+.fmst[data-size=small] .fmst-flips{justify-content:flex-start}
+.fmst[data-size=small] .fmst-row>.fmst-part{max-width:100%}
 .fmst[data-size=small] :is(.fmst-input>input,.fmst-words,.fmst-span input){font-size:16px}
 .fmst[data-size=small] .fmst-grid{grid-template-columns:minmax(0,1fr)}
 .fmst[data-size=small] .fmst-seg>button{min-height:34px}
@@ -348,3 +354,52 @@ label.fmst-row{cursor:pointer}
 .cs-wrap:is([data-kit],[data-fill]) .cs-pane.active:empty::before,.cs-wrap:is([data-kit],[data-fill]) .cs-pane.active>div:only-child:empty::before{margin:20px 26px;width:auto;max-width:780px}
 @keyframes cs-soon{from{opacity:.35}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.cs-pane.active:empty::before,.cs-pane.active>div:only-child:empty::before{animation:none}}
+
+/* An older pane drawn in the kit's look: its own frame, title and saving stay the shell's. */
+.fmst.is-pane{display:block;height:auto;overflow:visible;background:none}
+.fmst.is-pane>*{max-width:800px}
+.fmst.is-pane .fmst-group>header>h3{margin-right:auto}
+.fmst-row>.fmst-input:not([style]){flex:0 1 auto;width:260px}
+/* A phone number: its country, then the number (company.js attachCompanyPhone draws the two inside the field). */
+.fmst .fmst-input.company-phone{padding:0;border:0;background:none;box-shadow:none}
+.fmst .company-phone .company-phone-row{display:flex;align-items:stretch;gap:6px;width:100%}
+.fmst .company-phone .company-phone-row>input{flex:1;min-width:0;height:36px;padding:0 10px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);color:inherit;font:inherit;outline:0}
+.fmst .company-phone .company-phone-row>input:focus{border-color:var(--fmst-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmst-brand) 14%,transparent)}
+.fmst .company-phone .fm-select-list-trigger{height:36px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface)}
+.fmst .fmst-input>select{flex:1;width:100%;min-width:0;height:34px;margin:0;padding:0;border:0;background:none;outline:0;color:inherit;font:inherit;text-overflow:ellipsis;cursor:pointer}
+.fmst .fmst-input>select>option{background:var(--fmst-surface);color:var(--fmst-text)}
+.fmst[data-size=small] .fmst-row>.fmst-input:not([style]){flex:1 1 200px;width:auto}
+
+/* ---- You: notifications, the assistant (apps/settings/notifications.js, personal.js) ---- */
+.nts-bar{position:sticky;top:-10px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-10px 0 12px;padding:10px 0;background:var(--fmst-surface)}
+.nts-find{flex:1 1 160px;color:var(--fmst-faint);font-size:12px}
+.nts-group>header{display:grid;grid-template-columns:minmax(0,1fr) 114px 38px 24px;gap:12px;padding:0 14px}
+.nts-group>header>h3{margin-left:-14px}
+.nts-group>header>span{color:var(--fmst-faint);font-size:12px;text-align:center}
+.nts-row{display:grid;grid-template-columns:minmax(0,1fr) 114px 38px 24px;align-items:center;gap:0 12px;min-height:50px;padding:7px 14px}
+.nts-row .fmst-seg{flex-wrap:nowrap}
+.nts-row .fmst-seg>button:disabled{opacity:.55;cursor:default}
+.nts-row>.fmst-fold{grid-column:1/-1}
+.nts-more i{transition:transform .2s var(--fmst-ease)}
+.nts-row.open .nts-more i{transform:rotate(180deg)}
+.nts-ways{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px 16px;padding:8px 0 6px}
+.nts-ways .fmst-flips{justify-content:flex-start}
+.nts-ways>.fmst-btn{margin-left:auto}
+.nts-lock{margin-left:4px;color:var(--fmst-faint);font-size:10px}
+.fmst .fmst-choice:disabled{opacity:.45;cursor:default}
+.fmst[data-size=small] .nts-row,.fmst[data-size=small] .nts-group>header{grid-template-columns:minmax(0,1fr) 96px 38px 24px;gap:0 9px}
+.fmst[data-size=small] .nts-row .fmst-seg.is-icons>button{width:30px}
+.fmst[data-size=small] .nts-bar>.fmst-seg{flex-wrap:nowrap;overflow:auto hidden;scrollbar-width:none}
+.fmst[data-size=small] .nts-bar>.fmst-seg>button{flex:none}
+.fmst .fmst-open{display:grid;align-self:stretch;align-content:center;min-height:34px}
+.fmst .fmst-open:hover b{color:var(--fmst-ink)}
+.fmst .fmst-words.is-plain{flex:1;min-height:34px;padding:6px 8px;margin-left:-8px;border-color:transparent;background:none}
+.fmst .fmst-words.is-plain:hover{background:var(--fmst-hover)}
+.fmst[data-size=small] .fmst-kept{flex-wrap:nowrap}
+/* ---- Domains (settings/domains.js) ---- */
+.dm-top{display:flex;align-items:center;gap:8px;margin:0 0 16px -8px}.dm-top h3{margin:0;font-size:16px;font-weight:650;overflow-wrap:anywhere}
+.fmst .dm-said{margin:0 0 14px}
+.fmst .dm-records-wrap{overflow:auto}.fmst .dm-records{width:100%;min-width:560px;border-collapse:collapse;font-size:13px;table-layout:auto}
+.fmst .dm-records :is(td,th){padding:9px 14px;border-bottom:1px solid var(--fmst-line);text-align:left;overflow-wrap:anywhere}.fmst .dm-records tbody tr:last-child td{border-bottom:0}
+.fmst .dm-records th{color:var(--fmst-muted);font-size:12px;font-weight:550;letter-spacing:0;text-transform:none;white-space:nowrap}
+.fmst .dm-ns{display:grid}.fmst code{font:500 12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}

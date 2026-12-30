@@ -465,10 +465,13 @@
 .fmo-set{container:fmo-set/inline-size;font-size:13px;font-weight:500;line-height:1.45;color:#101828}
 .fmo-set *{box-sizing:border-box}
 .fmo-set-intro{margin:0 0 12px;font-size:12.5px;color:#667085}
-.fmo-set-group{margin:0 0 14px;padding:14px;border:1px solid var(--border,#dadce0);border-radius:var(--radius-lg,12px);background:#fff}
+.fmo-set{max-width:800px}
+.fmo-set-group{margin:0 0 22px}
+.fmo-set-card{padding:4px 14px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff)}
+.fmo-set-card>.fmo-meter{margin-top:12px}
 .fmo-tray .fmo-set{padding:12px 14px 2px}
-.fmo-tray .fmo-set-group{padding:12px;border-color:rgba(15,23,42,.10)}
-.fmo-set-group h4{margin:0 0 10px;font-size:13px;font-weight:800;color:#101828}
+.fmo-tray .fmo-set-group{margin-bottom:14px}
+.fmo-set-group h4{margin:0 0 7px;font-size:13px;font-weight:650;color:var(--fm-text-2,#344054)}
 .fmo-meter{display:flex;height:10px;border-radius:5px;background:#eaecf0;overflow:hidden}
 .fmo-meter>span{min-width:3px;height:100%}
 .fmo-meter>span+span{margin-left:1px}
@@ -483,11 +486,11 @@
 .fmo-legend b{font-weight:650}
 .fmo-legend small{font-size:11.5px;color:#667085;font-weight:500}
 .fmo-legend span{font-variant-numeric:tabular-nums;color:#344054;font-weight:650}
-.fmo-set-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:10px 0;border-top:1px solid rgba(15,23,42,.06)}
-.fmo-set-row:first-of-type{border-top:0;padding-top:0}
-.fmo-set-row:last-child{padding-bottom:0}
-.fmo-set-row strong{display:block;font-size:13px;font-weight:700}
-.fmo-set-row small{display:block;margin-top:2px;font-size:12px;color:#667085;font-weight:500}
+.fmo-set-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;min-height:50px;padding:7px 0;border-top:1px solid var(--fm-border,#e4e7ec)}
+.fmo-set-row:first-child{border-top:0}
+
+.fmo-set-row strong{display:block;font-size:13.5px;font-weight:550}
+
 @container fmo-set (max-width:520px){.fmo-set-row{grid-template-columns:minmax(0,1fr)}.fmo-set-row.inline{grid-template-columns:minmax(0,1fr) auto}}
 .fmo-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .fmo-seg label{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:86px;min-height:40px;padding:5px 10px;border:1px solid rgba(15,23,42,.14);border-radius:10px;background:#fff;color:#344054;font-size:12px;cursor:pointer;white-space:nowrap}
@@ -1426,7 +1429,7 @@
       input.checked = !!PO.settings.get(name);
       return e('span', { class: 'fmo-switch' }, input, e('span'));
     };
-    const row = (labelKey, helpKey, control, inline) => e('div', { class: 'fmo-set-row' + (inline ? ' inline' : '') }, e('div', null, e('strong', { text: T(labelKey) }), e('small', { text: T(helpKey) })), control);
+    const row = (labelKey, helpKey, control, inline) => e('div', { class: 'fmo-set-row' + (inline ? ' inline' : '') }, e('div', { 'data-fm-tooltip': T(helpKey) }, e('strong', { text: T(labelKey) })), control);
 
     let shown = false;
     function draw() {
@@ -1486,7 +1489,10 @@
       remove.append(actions);
       if (local.note) remove.append(e('p', { class: 'fmo-note', 'data-tone': local.noteTone, role: 'status', style: 'margin:10px 0 0', text: local.note }));
 
-      root.replaceChildren(e('p', { class: 'fmo-set-intro', text: T('set_intro') }), space, keep, remove);
+      // As every settings page: the group's name, then one card with its rows (docs/architecture/settings.md).
+      for (const part of [space, keep, remove]) { const [head, ...rest] = part.children; part.replaceChildren(head, e('div', { class: 'fmo-set-card' }, ...rest)); }
+      space.firstChild.dataset.fmTooltip = T('set_intro');
+      root.replaceChildren(space, keep, remove);
       const again = key && [...root.querySelectorAll('[data-fk]')].find((node) => node.dataset.fk === key);
       if (again) again.focus({ preventScroll: true });
     }
