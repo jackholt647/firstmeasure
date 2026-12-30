@@ -60,9 +60,8 @@
   }
 
   // ---- The server ------------------------------------------------------------------------------------------------
-  const request = (path, options) => window.PlatformAPI.request(path, options);
   /** A page of a kind where the Views app is not its host (crm/kinds/api.ts); in Views, `host.read` asks. */
-  const api = { query: (orgId, kind, body) => request(`/v1/crm/organizations/${encodeURIComponent(orgId)}/kinds/${encodeURIComponent(kind)}/query`, { method:'POST', body }) };
+  const api = { query: (orgId, kind, body) => window.PlatformAPI.crm.kindQuery(orgId, kind, body) };
 
   /**
    * The items of a view, a page at a time. `load()` starts again from the newest, `more()` reads the next page, and
