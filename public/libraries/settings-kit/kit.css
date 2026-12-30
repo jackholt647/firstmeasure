@@ -58,7 +58,7 @@
 .fmst-view[data-come=back]{animation:fmst-back .22s var(--fmst-ease)}
 /* A page by itself (mount({ only })): as high as what is on it. */
 .fmst[data-alone]{height:auto}
-.fmst[data-alone][data-size] :is(.fmst-nav,.fmst-back){display:none}
+.fmst[data-alone][data-size] .fmst-nav,.fmst[data-alone][data-size]:not([data-sub]) .fmst-back{display:none}
 .fmst[data-alone][data-size] .fmst-main{position:static;flex:1;transform:none;visibility:visible}
 .fmst[data-alone] .fmst-view{position:static;min-height:150px;padding-bottom:8px}
 @keyframes fmst-on{from{opacity:0;transform:translateX(16px)}}

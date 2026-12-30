@@ -1532,24 +1532,7 @@
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Lato:wght@400;700;900&family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;700;800&family=Poppins:wght@400;600;700;800;900&family=Roboto:wght@400;700;900&family=Source+Sans+3:wght@400;700;900&display=swap');
       /* The shell (.cs-wrap, .cs-layout, .cs-sidebar, .cs-main, the list on the left) is libraries/settings-kit/kit.css. */
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
-      #csPanePricebook.active{overflow:hidden}
       .cs-wrap #csPaneNotifications.active{box-sizing:border-box;padding:6px 26px 20px}.cs-wrap[data-size=small] #csPaneNotifications.active{padding:6px 14px 14px}
-      .cs-wrap #csPanePricebook .cs-pb-tabs{flex:0 0 auto;margin:12px 14px}
-      .cs-wrap #csPanePricebook [data-pb-pane="generate"]{padding:0 14px 14px;overflow:auto}
-      .cs-pb-tabs{display:flex;gap:6px;margin-bottom:14px;padding:5px;border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#f7f8fa;width:max-content}
-      .cs-pb-tab{border:0;border-radius:9px;background:transparent;color:#667085;padding:9px 13px;font-size:12px;font-weight:900;cursor:pointer}
-      .cs-pb-tab.active{background:#fff;color:#101828;box-shadow:0 1px 4px rgba(15,23,42,.12)}
-      .cs-pb-generator{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:16px;align-items:start}
-      .cs-pb-gen-card{border:1px solid rgba(15,23,42,.09);border-radius:14px;background:#fff;padding:18px;box-shadow:0 2px 8px rgba(15,23,42,.04)}
-      .cs-pb-gen-card h3{margin:0 0 6px;font-size:16px;color:#101828}.cs-pb-gen-card p{margin:0 0 14px;color:#667085;font-size:12px;line-height:1.55}
-      .cs-pb-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;padding:18px;border:1px dashed #b8c0cc;border-radius:12px;background:#fafbfc;text-align:center;cursor:pointer}
-      .cs-pb-drop i{font-size:23px;color:var(--primary,#d93025)}.cs-pb-drop strong{font-size:13px}.cs-pb-drop span{font-size:11px;color:#667085}
-      .cs-pb-file-list{display:flex;flex-direction:column;gap:6px;margin:10px 0}.cs-pb-file{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:9px;background:#f7f8fa;font-size:11px;font-weight:800;color:#344054}
-      .cs-pb-raw{width:100%;min-height:130px;resize:vertical;border:1px solid rgba(15,23,42,.12);border-radius:10px;padding:11px;font:12px/1.45 inherit;box-sizing:border-box}
-      .cs-pb-gen-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.cs-pb-gen-btn{border:1px solid rgba(15,23,42,.12);border-radius:10px;background:#fff;padding:10px 13px;font-size:11px;font-weight:900;cursor:pointer}.cs-pb-gen-btn.primary{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.cs-pb-gen-btn:disabled{opacity:.55;cursor:not-allowed}
-      .cs-pb-results{display:flex;flex-direction:column;gap:8px}.cs-pb-result{display:grid;grid-template-columns:24px minmax(0,1fr) 90px 72px;gap:10px;align-items:center;padding:11px;border:1px solid rgba(15,23,42,.08);border-radius:11px}.cs-pb-result strong{display:block;font-size:12px;color:#101828}.cs-pb-result span{display:block;font-size:10px;color:#667085;margin-top:3px}.cs-pb-result input[type=number],.cs-pb-result select{width:100%;border:1px solid rgba(15,23,42,.12);border-radius:8px;padding:7px;font-size:11px;box-sizing:border-box}
-      .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
-      @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
       [data-settings-subtabs-source]{display:none!important}
       .my-settings-shell{width:100%;max-width:none;display:grid;gap:16px}.my-settings-hero{display:flex;align-items:center;gap:13px;padding:4px 0 10px}.my-settings-icon{width:42px;height:42px;border-radius:12px;background:var(--ch-accent-soft,rgba(var(--primary-rgb,217,48,37),.08));color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-size:17px}.my-settings-hero h3{margin:0;font-size:18px}.my-settings-hero p{margin:3px 0 0;color:#667085;font-size:12px;font-weight:750}.my-settings-group{width:100%;border:1px solid #e4e7ec;border-radius:13px;padding:15px;display:grid;gap:14px}.my-settings-group h4{margin:0;font-size:13px}.my-settings-row{display:grid;grid-template-columns:minmax(0,1fr) 280px;column-gap:32px;align-items:center}.my-settings-row>span:first-child{text-align:left}.my-settings-row>.cs-in,.my-settings-row>span:last-child{width:280px;justify-self:end}.my-settings-row strong{display:block;font-size:12px;color:#344054}.my-settings-row small{display:block;margin-top:3px;color:#667085;font-size:10.5px;line-height:1.4;font-weight:700}.my-settings-range{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:10px;align-items:center}.my-settings-range input{width:100%;accent-color:var(--primary-readable,var(--primary,#d93025));cursor:pointer}.my-settings-range output{color:#475467;font-size:11px;font-weight:950;text-align:right;font-variant-numeric:tabular-nums}.my-settings-status{min-height:18px;color:#667085;font-size:11px;font-weight:800}@media(max-width:700px){.my-settings-row{grid-template-columns:1fr;row-gap:10px}.my-settings-row>.cs-in,.my-settings-row>span:last-child{width:100%}}
       .cs-settings-search>i{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:12px;color:#98a2b3;pointer-events:none}
@@ -1801,9 +1784,9 @@
       @media(max-width:900px){.li-split,.li-schedule-settings,.li-schedule-window,.li-preview-body,.li-preview-contact,.li-preview-booking,.li-style-custom,.li-embed-row{grid-template-columns:1fr}.li-preview{position:static}.li-formgrid{grid-template-columns:1fr}.li-preview-head h3{font-size:24px}}
       /* GP-617: this stylesheet stays on the page after Settings closes; scoped to the settings shell so the pill row
        * never restyles an app's own row that shares a class (the CRM app's settings tabs, the Contacts header). */
-      :where(.cs-wrap) .fm-settings-subtabs,:where(.cs-wrap) .crm-subtabs,:where(.cs-wrap) .cti-subtabs,:where(.cs-wrap) .fb-subtabs,:where(.cs-wrap) .lc-subtabs,:where(.cs-wrap) .fmcos-tabs,:where(.cs-wrap) .cu-subnav,:where(.cs-wrap) .wf-subtabs,:where(.cs-wrap) .cs-pb-tabs,:where(.cs-wrap) .li-subtabs,:where(.cs-wrap) .cap-views{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 0 18px;padding:4px;border:1px solid #e4e7ec;border-radius:999px;background:#f5f7fa;overflow-x:auto;box-sizing:border-box}
-      :where(.cs-wrap) .fm-settings-subtab,:where(.cs-wrap) .crm-subtab,:where(.cs-wrap) .cti-subtab,:where(.cs-wrap) .fb-subtabs>button,:where(.cs-wrap) .lc-subtabs>button,:where(.cs-wrap) .fmcos-tab,:where(.cs-wrap) .cu-subtab,:where(.cs-wrap) .wf-subtab,:where(.cs-wrap) .cs-pb-tab,:where(.cs-wrap) .li-subtab,:where(.cs-wrap) .cap-views>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;margin:0!important;padding:8px 13px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:#667085!important;box-shadow:none!important;font:850 11.5px/1 inherit!important;white-space:nowrap;cursor:pointer}
-      :where(.cs-wrap) .fm-settings-subtab.active,:where(.cs-wrap) .crm-subtab.active,:where(.cs-wrap) .cti-subtab.active,:where(.cs-wrap) .fb-subtabs>button.on,:where(.cs-wrap) .lc-subtabs>button.on,:where(.cs-wrap) .fmcos-tab.active,:where(.cs-wrap) .cu-subtab.active,:where(.cs-wrap) .wf-subtab.active,:where(.cs-wrap) .cs-pb-tab.active,:where(.cs-wrap) .li-subtab.active,:where(.cs-wrap) .cap-views>button.active{background:#fff!important;color:#101828!important;box-shadow:0 1px 4px rgba(16,24,40,.13)!important}
+      :where(.cs-wrap) .fm-settings-subtabs,:where(.cs-wrap) .crm-subtabs,:where(.cs-wrap) .cti-subtabs,:where(.cs-wrap) .fb-subtabs,:where(.cs-wrap) .lc-subtabs,:where(.cs-wrap) .fmcos-tabs,:where(.cs-wrap) .cu-subnav,:where(.cs-wrap) .wf-subtabs,:where(.cs-wrap) .li-subtabs,:where(.cs-wrap) .cap-views{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 0 18px;padding:4px;border:1px solid #e4e7ec;border-radius:999px;background:#f5f7fa;overflow-x:auto;box-sizing:border-box}
+      :where(.cs-wrap) .fm-settings-subtab,:where(.cs-wrap) .crm-subtab,:where(.cs-wrap) .cti-subtab,:where(.cs-wrap) .fb-subtabs>button,:where(.cs-wrap) .lc-subtabs>button,:where(.cs-wrap) .fmcos-tab,:where(.cs-wrap) .cu-subtab,:where(.cs-wrap) .wf-subtab,:where(.cs-wrap) .li-subtab,:where(.cs-wrap) .cap-views>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;margin:0!important;padding:8px 13px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:#667085!important;box-shadow:none!important;font:850 11.5px/1 inherit!important;white-space:nowrap;cursor:pointer}
+      :where(.cs-wrap) .fm-settings-subtab.active,:where(.cs-wrap) .crm-subtab.active,:where(.cs-wrap) .cti-subtab.active,:where(.cs-wrap) .fb-subtabs>button.on,:where(.cs-wrap) .lc-subtabs>button.on,:where(.cs-wrap) .fmcos-tab.active,:where(.cs-wrap) .cu-subtab.active,:where(.cs-wrap) .wf-subtab.active,:where(.cs-wrap) .li-subtab.active,:where(.cs-wrap) .cap-views>button.active{background:#fff!important;color:#101828!important;box-shadow:0 1px 4px rgba(16,24,40,.13)!important}
       .fm-settings-subtab-badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#eaecf0;color:#475467;font-size:9px;font-weight:950}
       /* The shared shell owns page titles. Keep controls in legacy headers,
          but remove their duplicate category/view heading copy. */
@@ -3559,7 +3542,6 @@
     const paneSms = $('#csPaneSms', panel);
     const paneDomains = $('#csPaneDomains', panel);
     const paneAppFlags = $('#csPaneAppFlags', panel);
-    const panePricebook = $('#csPanePricebook', panel);
     const paneLeadImport = $('#csPaneLeadImport', panel);
     // Billing has two views: Overview (credits, subscriptions, statement) and Storage (what is stored and what it costs).
     const billingRoot = $('#csPaneBilling', panel);
@@ -3779,7 +3761,7 @@
       }
     });
     panel.__settingsSearchCleanup = () => { settingsSearchAttachment?.destroy(); unsubscribeSettingsSearch?.(); releaseSettingsPhoneSearch?.(); };
-    const SETTINGS_SUBTAB_SELECTOR = '.fm-settings-subtabs,.crm-subtabs,.cti-subtabs,.fb-subtabs,.lc-subtabs,.fmcos-tabs,.cu-subnav,.wf-subtabs,.cs-pb-tabs,.li-subtabs,.cap-views,.fmp-set-pages>:first-child>.fmp-set-bar';
+    const SETTINGS_SUBTAB_SELECTOR = '.fm-settings-subtabs,.crm-subtabs,.cti-subtabs,.fb-subtabs,.lc-subtabs,.fmcos-tabs,.cu-subnav,.wf-subtabs,.li-subtabs,.cap-views,.fmp-set-pages>:first-child>.fmp-set-bar';
     let settingsSubtabsSyncQueued = false;
     /*
      * The list on the left is one component (settings-kit rail) for every category. A category's pages come from the kit
@@ -3858,6 +3840,8 @@
      * category's id.
      */
     const KIT_FILES = {
+      pricebook:'settings/pricebook.js',
+      materials:'materials/settings-pages.js'
     };
     const openKitFile = (which) => hostKitSettings(which, panel.querySelector(`[data-settings-pane="${which}"]`), async () => {
       const kit = window.FirstMateSettingsKit;
@@ -3866,7 +3850,7 @@
     }, settingsText('page_failed', 'These settings could not be loaded.'), { toast:showToast });
     const KIT_SECTIONS = new Set(['comms', 'money', ...Object.keys(KIT_FILES)]);
     /** Pages that fill the space under the title and scroll in their own parts. */
-    const FILL_SECTIONS = new Set(['pricebook', 'materials', 'notifications', 'automations', 'connections', 'lead_import', 'payroll']);
+    const FILL_SECTIONS = new Set(['notifications', 'automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
       settingsSubtabsSyncQueued = false;
       settingsWrap.toggleAttribute('data-kit', KIT_SECTIONS.has(activeTab));
@@ -3999,135 +3983,6 @@
     });
     function formatPhoneUS(raw){ return smsRegistration().formatPhoneUS(raw); }
     function renderSmsSettings(){ return smsRegistration().renderSmsSettings(); }
-    let pricebookAgent = null;
-    function renderPricebook(){
-      if (!panePricebook) return;
-      const pricebook = window.FirstMatePricebook || window.Portal?.modules?.pricebook;
-      if (!pricebook?.mount) {
-        panePricebook.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_49b96a955fa1c6","Pricebook library is unavailable.") ?? "Pricebook library is unavailable.")}</div>`;
-        return;
-      }
-      pricebook.configure?.({ currentOrganizationId:currentOrgId });
-      // The price book agent (pricebook-agent.js): docked beside the open item when the organization has the assistant.
-      try { pricebookAgent?.destroy(); } catch (error) {}
-      pricebookAgent = window.FirstMatePricebookAgent?.prepare?.({ orgId:currentOrgId }) || null;
-      const pricebookHandle = pricebook.mount(panePricebook, { ...(pricebookAgent?.options || {}), dockIcon:'fa-wand-magic-sparkles', dockHideLabel:(globalThis.PlatformLanguage?.text("settings","pb_dock_hide_assistant","Hide assistant") ?? "Hide assistant"), dockShowLabel:(globalThis.PlatformLanguage?.text("settings","pb_dock_show_assistant","Show assistant") ?? "Show assistant"), title:(globalThis.PlatformLanguage?.text("settings","m_5bdcd2418294b6","Organization Price Book") ?? "Organization Price Book"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4648c0ba4fc09e","Company pricing linked to the global market book. Artifact lines snapshot by default.") ?? "Company pricing linked to the global market book. Artifact lines snapshot by default.") });
-      pricebookAgent?.attach(pricebookHandle);
-      panePricebook.insertAdjacentHTML('afterbegin', `
-        <div class="cs-pb-tabs">
-          <button type="button" class="cs-pb-tab active" data-pb-view="editor"><i class="fas fa-list"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_2e3cdf6cfab114"," Organization Price Book") ?? " Organization Price Book")}</button>
-          <button type="button" class="cs-pb-tab" data-pb-view="generate"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_859223eac49af9"," Generate from proposals") ?? " Generate from proposals")}</button>
-          <button type="button" class="cs-pb-tab" data-pb-view="suppliers"><i class="fas fa-truck"></i> Suppliers</button>
-          <button type="button" class="cs-pb-tab" data-pb-reset style="margin-left:auto"><i class="fas fa-rotate-left"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_7c7b14aaccaafb"," Reset to global") ?? " Reset to global")}</button>
-        </div>`);
-      panePricebook.insertAdjacentHTML('beforeend', '<div data-pb-pane="generate" hidden></div><div data-pb-pane="suppliers" hidden style="flex:1 1 auto;min-height:0"></div>');
-      const editorPane = panePricebook.querySelector(':scope > .pb-win');
-      const generatorPane = panePricebook.querySelector('[data-pb-pane="generate"]');
-      const suppliersPane = panePricebook.querySelector('[data-pb-pane="suppliers"]');
-      // The supplier editor is its own script, loaded the first time its tab is opened.
-      let suppliersRequested = false;
-      const openSuppliers = () => {
-        if (suppliersRequested) return;
-        suppliersRequested = true;
-        const start = () => window.FirstMateSupplierSettings.mount(suppliersPane, { orgId:() => currentOrgId(), pricebook, toast:showToast });
-        if (window.FirstMateSupplierSettings) { start(); return; }
-        suppliersPane.textContent = 'Loading suppliers…';
-        const base = document.querySelector('script[src*="apps/settings/company.js"]')?.src || `${location.origin}/libraries/apps/settings/company.js`;
-        const script = document.createElement('script');
-        script.src = new URL('./suppliers.js?v=20261125-gp246', base).href;
-        script.onload = start;
-        script.onerror = () => { suppliersRequested = false; suppliersPane.textContent = 'The supplier editor could not load.'; };
-        document.head.append(script);
-      };
-      panePricebook.querySelector('[data-pb-reset]')?.addEventListener('click', async (event) => {
-        if (!window.confirm((globalThis.PlatformLanguage?.text("settings","m_697dab6fe9bc16","Reset this organization price book to the current global market catalog? All company overrides will be permanently removed.") ?? "Reset this organization price book to the current global market catalog? All company overrides will be permanently removed."))) return;
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-          await pricebook.resetToDefaults();
-          showToast((globalThis.PlatformLanguage?.text("settings","m_8466a8eb4c2a5a","Pricebook reset") ?? "Pricebook reset"), (globalThis.PlatformLanguage?.text("settings","m_5fe873a2024b45","The pricebook now matches the global defaults.") ?? "The pricebook now matches the global defaults."), true);
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_e03fbe1d9dc22d","Reset failed") ?? "Reset failed"), error?.message || 'Could not reset the pricebook.', false);
-        } finally {
-          button.disabled = false;
-        }
-      });
-      const files = [];
-      let generatedItems = [];
-      const renderGenerator = (message = '') => {
-        generatorPane.innerHTML = `
-          <div class="cs-pb-generator">
-            <section class="cs-pb-gen-card">
-              <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_8092a6379302a4","Build from proposal samples") ?? "Build from proposal samples")}</h3>
-              <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_1b998c4057bfb6","Add completed proposals in any of the supported formats. More samples help the model distinguish repeatable pricebook items from one-off charges.") ?? "Add completed proposals in any of the supported formats. More samples help the model distinguish repeatable pricebook items from one-off charges.")}</p>
-              <label class="cs-pb-drop"><input type="file" data-pb-files multiple accept=".pdf,.txt,.csv,.json,.doc,.docx,.rtf,image/*" hidden><i class="fas fa-cloud-arrow-up"></i><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_68af89bfe43398","Choose proposal files") ?? "Choose proposal files")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_3952c4b137a2d0","Up to 20 files, 10 MB each · PDF, documents, images, CSV or text") ?? "Up to 20 files, 10 MB each · PDF, documents, images, CSV or text")}</span></label>
-              <div class="cs-pb-file-list">${String(files.map((file) => `<div class="cs-pb-file"><span>${escapeHtml(file.name)}</span><span>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_d544a95aa33846",`${v1} KB`,{v1}) ?? `${v1} KB`)((file.size/1024).toFixed(0))}</span></div>`).join(''))}</div>
-              <textarea class="cs-pb-raw" data-pb-raw placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_b39fe8ec7a55e2","Or paste raw proposal text, CSV, JSON, or exported line items here...") ?? "Or paste raw proposal text, CSV, JSON, or exported line items here...")}"></textarea>
-              <div class="cs-pb-gen-actions"><button type="button" class="cs-pb-gen-btn primary" data-pb-generate><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4371cab2d1a460"," Generate draft") ?? " Generate draft")}</button></div>
-              ${String(message ? `<div class="cs-pb-warning">${escapeHtml(message)}</div>` : '')}
-            </section>
-            <section class="cs-pb-gen-card">
-              <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_638d894d8b0bda","Review generated items") ?? "Review generated items")}</h3>
-              <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_91582f48d05802","Nothing is saved until you approve the selected rows. Adjust price and unit before applying.") ?? "Nothing is saved until you approve the selected rows. Adjust price and unit before applying.")}</p>
-              <div class="cs-pb-results">${String(generatedItems.length ? generatedItems.map((item, index) => `
-                <div class="cs-pb-result">
-                  <input type="checkbox" data-pb-select="${index}" checked>
-                  <div><strong>${escapeHtml(item.name)}</strong><span>${((v2,v3,v4) => globalThis.PlatformLanguage?.htmlText("settings","m_0150f0a441f9d7",`${v2} · ${v3}% confidence${v4}`,{v2,v3,v4}) ?? `${v2} · ${v3}% confidence${v4}`)(escapeHtml(item.category.replaceAll('_',' ')),Math.round(Number(item.generation?.confidence || 0)*100),item.generation?.evidence ? ` · ${escapeHtml(item.generation.evidence)}` : '')}</span></div>
-                  <input type="number" min="0" step="0.01" value="${Number(item.unitPrice || 0).toFixed(2)}" data-pb-price="${index}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_bc7b189271d609","Unit price") ?? "Unit price")}">
-                  <select data-pb-unit="${index}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_4b91b73dae1ff3","Unit") ?? "Unit")}">${['sq','lf','ea','bundle','hour'].map((unit) => `<option value="${unit}" ${item.unit===unit?'selected':''}>${unit}</option>`).join('')}</select>
-                </div>`).join('') : `<div class="cs-pb-empty"><i class="fas fa-wand-magic-sparkles"></i><br><br>${(globalThis.PlatformLanguage?.htmlText("settings","m_74e64bea0a67c7","Your generated draft will appear here.") ?? "Your generated draft will appear here.")}</div>`)}</div>
-              ${String(generatedItems.length ? `<div class="cs-pb-gen-actions"><button type="button" class="cs-pb-gen-btn primary" data-pb-apply="merge">${(globalThis.PlatformLanguage?.htmlText("settings","m_79ae271f1578cf","Merge selected") ?? "Merge selected")}</button><button type="button" class="cs-pb-gen-btn" data-pb-apply="replace">${(globalThis.PlatformLanguage?.htmlText("settings","m_1d0dc4b718bcdb","Replace pricebook") ?? "Replace pricebook")}</button></div>` : '')}
-            </section>
-          </div>`;
-        generatorPane.querySelector('[data-pb-files]')?.addEventListener('change', (event) => {
-          files.splice(0, files.length, ...Array.from(event.target.files || []).slice(0, 20));
-          renderGenerator();
-        });
-        generatorPane.querySelector('[data-pb-generate]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          const raw = String(generatorPane.querySelector('[data-pb-raw]')?.value || '').trim();
-          if (!files.length && !raw) return renderGenerator('Add at least one proposal file or paste proposal data first.');
-          button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyzing samples...';
-          try {
-            const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve({ name:file.name, content_type:file.type, data_base64:String(reader.result || '').split(',')[1] || '' });
-              reader.onerror = () => reject(reader.error || new Error(`Could not read ${file.name}`));
-              reader.readAsDataURL(file);
-            })));
-            if (raw) encoded.push({ name:'pasted-proposal.txt', content_type:'text/plain', text:raw });
-            const result = await window.PlatformAPI.request(`/organizations/${encodeURIComponent(currentOrgId())}/branches/${encodeURIComponent(currentBranchId())}/pricebook/generate`, { method:'POST', body:{ samples:encoded } });
-            generatedItems = Array.isArray(result?.generation?.items) ? result.generation.items : [];
-            renderGenerator((result?.generation?.warnings || []).join(' '));
-          } catch (error) { renderGenerator(error?.message || 'Pricebook generation failed.'); }
-        });
-        generatorPane.querySelectorAll('[data-pb-apply]').forEach((button) => button.addEventListener('click', () => {
-          const selected = generatedItems.filter((item, index) => generatorPane.querySelector(`[data-pb-select="${index}"]`)?.checked).map((item, index) => {
-            const originalIndex = generatedItems.indexOf(item);
-            return { ...item, unitPrice:Number(generatorPane.querySelector(`[data-pb-price="${originalIndex}"]`)?.value || 0), unit:String(generatorPane.querySelector(`[data-pb-unit="${originalIndex}"]`)?.value || item.unit) };
-          });
-          if (!selected.length) return showToast((globalThis.PlatformLanguage?.text("settings","m_d0dd7cc24f327a","Nothing selected") ?? "Nothing selected"), (globalThis.PlatformLanguage?.text("settings","m_d9f7b47906f0ef","Select at least one generated item.") ?? "Select at least one generated item."), false);
-          if (button.dataset.pbApply === 'replace' && !window.confirm(((v0) => globalThis.PlatformLanguage?.text("settings","m_78c4dd3e97fa66",`Replace the current pricebook with ${v0} selected item(s)?`,{v0}) ?? `Replace the current pricebook with ${v0} selected item(s)?`)(selected.length))) return;
-          pricebook.importItems(selected, { mode:button.dataset.pbApply });
-          showToast((globalThis.PlatformLanguage?.text("settings","m_ded485f8d09977","Pricebook updated") ?? "Pricebook updated"), ((v0,v1) => globalThis.PlatformLanguage?.text("settings","m_999bdb7a14425e",`${v0} generated item(s) were ${v1}.`,{v0,v1}) ?? `${v0} generated item(s) were ${v1}.`)(selected.length,button.dataset.pbApply === 'replace' ? 'applied' : 'merged'), true);
-          panePricebook.querySelector('[data-pb-view="editor"]')?.click();
-        }));
-      };
-      renderGenerator();
-      panePricebook.querySelectorAll('[data-pb-view]').forEach((button) => button.addEventListener('click', () => {
-        const view = button.dataset.pbView;
-        if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'pricebook', settingsView:view, settingsEntity:'' }, { history:'push', source:'pricebook-settings-view' });
-        panePricebook.querySelectorAll('[data-pb-view]').forEach((entry) => entry.classList.toggle('active', entry === button));
-        editorPane.hidden = view !== 'editor'; generatorPane.hidden = view !== 'generate'; suppliersPane.hidden = view !== 'suppliers';
-        if (view === 'suppliers') openSuppliers();
-      }));
-      const routedView = ['generate', 'suppliers'].includes(readSettingsRoute().settingsView) ? readSettingsRoute().settingsView : 'editor';
-      panePricebook.querySelectorAll('[data-pb-view]').forEach((entry) => entry.classList.toggle('active', entry.dataset.pbView === routedView));
-      editorPane.hidden = routedView !== 'editor';
-      generatorPane.hidden = routedView !== 'generate';
-      suppliersPane.hidden = routedView !== 'suppliers';
-      if (routedView === 'suppliers') openSuppliers();
-    }
     // The Financials app's own settings (apps/finance/settings.js). Links to the page that used to be here keep working:
     // payments and accounts were its two tabs, manage the processor's portal.
     async function renderMoneySettings(){
@@ -7255,8 +7110,6 @@
       if (which === 'sms' && canSmsSettings) renderSmsSettings();
       if (which === 'domains' && canDomains) renderDomainsSettings();
       if (which === 'app_flags' && canAppFlags) renderAppFlags();
-      if (which === 'pricebook' && canPricebook) renderPricebook();
-      if (which === 'materials' && canMaterials) renderMaterialsSettings();
       if (which === 'automations' && canCompany) void renderAutomationsApp();
       if (which === 'lead_import' && canLeadImport) renderLeadImport();
       if (which === 'billing' && canBilling) renderBilling();
@@ -8294,15 +8147,6 @@
         host.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || '')}</div>`;
       }
     }
-    // Settings › Material calculations: its Operations settings sub-tabs, mounted once into the page (materials/settings.js).
-    let materialsSettingsHandle = null;
-    function renderMaterialsSettings(){
-      const host = panel.querySelector('#csPaneMaterials');
-      if (!host) return;
-      if (materialsSettingsHandle && host.firstElementChild) { materialsSettingsHandle.refit?.(); return; }
-      materialsSettingsHandle = window.FirstMateMaterialsSettings?.mountInline?.(host, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : undefined }) || null;
-      if (!materialsSettingsHandle) host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","materials_settings_unavailable","Materials settings are unavailable.") ?? "Materials settings are unavailable.")}</div>`;
-    }
     async function renderFeedSettings(){
       if (!paneFeed || paneFeed.dataset.feedMounted === '1') return;
       paneFeed.dataset.feedMounted = '1';
@@ -8552,15 +8396,12 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       const openDefaults = () => {
         if (defaultsRequested || !defaultsPane) return;
         defaultsRequested = true;
-        const start = () => window.FirstMateMeasurementDefaults.mount(defaultsPane, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : null });
-        if (window.FirstMateMeasurementDefaults) { start(); return; }
-        defaultsPane.textContent = settingsText("rp_defaults_loading", "Loading default materials and labor…");
-        const base = document.querySelector('script[src*="apps/settings/company.js"]')?.src || `${location.origin}/libraries/apps/settings/company.js`;
-        const script = document.createElement('script');
-        script.src = new URL('./measurement-defaults.js?v=20261128-gp310', base).href;
-        script.onload = start;
-        script.onerror = () => { defaultsRequested = false; defaultsPane.textContent = settingsText("rp_defaults_failed", "Default materials and labor could not load."); };
-        document.head.append(script);
+        // The same page as Settings › Material calculations, by itself.
+        defaultsPane.dataset.settingsAutosave = 'off';
+        const kit = window.FirstMateSettingsKit;
+        Promise.resolve(kit.app('materials') || window.FirstMateEmbeddableApps.ensureFiles(['/libraries/apps/materials/settings-pages.js']))
+          .then(() => kit.app('materials').mount(defaultsPane, { orgId:currentOrgId(), branchId:currentBranchId(), only:'calculations', toast:showToast }))
+          .catch((error) => { console.error(error); defaultsRequested = false; defaultsPane.textContent = settingsText("rp_defaults_failed", "Default materials and labor could not load."); });
       };
       paneReports.querySelectorAll('[data-rp-subtab]').forEach((button) => button.addEventListener('click', () => {
         const which = button.dataset.rpSubtab;
@@ -10679,8 +10520,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       if (canSmsSettings && activeTab === 'sms') renderSmsSettings();
       if (canDomains && activeTab === 'domains') renderDomainsSettings();
       if (canAppFlags && activeTab === 'app_flags') renderAppFlags();
-      if (canPricebook && activeTab === 'pricebook') renderPricebook();
-      if (canMaterials && activeTab === 'materials') renderMaterialsSettings();
       if (canCompany && activeTab === 'automations') void renderAutomationsApp();
       if (canLeadImport && activeTab === 'lead_import') renderLeadImport();
       if (canBilling) renderBilling();
