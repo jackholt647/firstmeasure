@@ -1,0 +1,15 @@
+{
+  "kind": "request_status",
+  "id": "planned",
+  "revision": 1,
+  "sha256": "016518f60c1521994104733e38faaaf777c697ce0eb015836e93df2a68d840dd",
+  "title": "Planned",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "Planned",
+    "tone": "progress",
+    "order": 20,
+    "closed": false
+  }
+}

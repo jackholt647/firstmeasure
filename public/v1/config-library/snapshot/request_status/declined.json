@@ -1,0 +1,15 @@
+{
+  "kind": "request_status",
+  "id": "declined",
+  "revision": 1,
+  "sha256": "504bbad26d51e804a77b1141b7e37ea5077112c7ebb43f6aeb91eea5b887aa87",
+  "title": "Not planned",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "Not planned",
+    "tone": "muted",
+    "order": 50,
+    "closed": true
+  }
+}

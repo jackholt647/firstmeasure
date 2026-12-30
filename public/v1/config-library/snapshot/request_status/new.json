@@ -1,0 +1,15 @@
+{
+  "kind": "request_status",
+  "id": "new",
+  "revision": 1,
+  "sha256": "932658c5f2372adfbb445f388a63d16365d5f6fd9f8fd2b6e6f6d3e2bb10c86b",
+  "title": "New",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "New",
+    "tone": "info",
+    "order": 10,
+    "closed": false
+  }
+}

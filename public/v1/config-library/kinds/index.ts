@@ -44,6 +44,8 @@ import { visitWorkflowKind } from "./visit_workflow.js";
 import { aiModelPriceKind } from "./ai_model_price.js";
 import { leadSourceKind } from "./lead_source.js";
 import { expenseCategoryKind } from "./expense_category.js";
+import { requestTypeKind } from "./request_type.js";
+import { requestStatusKind } from "./request_status.js";
 import { financingOfferKind } from "./financing_offer.js";
 import { financingPlacementKind } from "./financing_placement.js";
 import { quickbooksDefaultsKind } from "./quickbooks_defaults.js";
@@ -105,6 +107,8 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(visitWorkflowKind);
   registerLibraryKind(aiModelPriceKind);
   registerLibraryKind(leadSourceKind);
+  registerLibraryKind(requestTypeKind);
+  registerLibraryKind(requestStatusKind);
   registerLibraryKind(expenseCategoryKind);
   registerLibraryKind(financingOfferKind);
   registerLibraryKind(financingPlacementKind);

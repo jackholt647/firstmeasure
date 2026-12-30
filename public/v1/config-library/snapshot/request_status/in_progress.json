@@ -1,0 +1,15 @@
+{
+  "kind": "request_status",
+  "id": "in_progress",
+  "revision": 1,
+  "sha256": "52eec5c8c892ce6e5fc17281b46991c25c451e09d9f5b0c25247958e8225f59d",
+  "title": "In progress",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "In progress",
+    "tone": "progress",
+    "order": 30,
+    "closed": false
+  }
+}

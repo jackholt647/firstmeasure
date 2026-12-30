@@ -11,6 +11,7 @@ const any: RouteAccess = { staff: "any" };
 const manager: RouteAccess = { staff: "manager" };
 const admin: RouteAccess = { staff: "admin" };
 const flagConsole: RouteAccess = { public: "feature flag console: the plugin's preHandler requires an administrator session, a staff reader or a live access key" };
+const productRequests: RouteAccess = { public: "requests to FirstMate: the plugin's preHandler requires an administrator session or a live staff key" };
 
 registerRouteAccessTable({
   "GET /v1/internal": any,
@@ -23,6 +24,21 @@ registerRouteAccessTable({
   "GET /v1/internal/ai-usage": admin,
   "GET /v1/internal/ai-usage/calls": admin,
   "GET /v1/internal/ai-usage/report": admin,
+  // Requests every organization sent FirstMate (docs/architecture/product-requests.md). A staff key is its own proof, so
+  // these are public here and the plugin's preHandler requires an administrator session or a live key.
+  "GET /v1/internal/product-requests/options": productRequests,
+  "GET /v1/internal/product-requests/topics": productRequests,
+  "GET /v1/internal/product-requests/topics/:topicId": productRequests,
+  "PATCH /v1/internal/product-requests/topics/:topicId": productRequests,
+  "POST /v1/internal/product-requests/topics/:topicId/merge": productRequests,
+  "POST /v1/internal/product-requests/topics/:topicId/unmerge": productRequests,
+  "GET /v1/internal/product-requests/requests": productRequests,
+  "POST /v1/internal/product-requests/requests/:requestId/split": productRequests,
+  "GET /v1/internal/product-requests/requests/:requestId/attachments/:mediaId": productRequests,
+  "POST /v1/internal/product-requests/keys/enroll": { public: "agent machine enrollment: the handler requires a signature by a listed SSH key, development only" },
+  "GET /v1/internal/product-requests/keys": admin,
+  "POST /v1/internal/product-requests/keys": admin,
+  "DELETE /v1/internal/product-requests/keys/:keyId": admin,
   // Answers "is this session staff" for the staff console sign-in.
   "GET /v1/internal/me": "customer_or_staff",
   "GET /v1/internal/users": any,

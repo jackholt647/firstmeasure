@@ -1139,6 +1139,16 @@ reports is `firstmeasure.exteriors`, not the `FIRSTMEASURE_FULL_HOUSE_*` env,
 which gates staff drafts and training. Run `tests/feature-flags.test.ts` for
 changes here.
 
+## Requests to FirstMate
+
+Read [requests to FirstMate](docs/architecture/product-requests.md) before changing how people send FirstMate an idea, a
+problem or a question, the staff Requests page, or its API. Sending is one published action (`product-requests.submit`)
+from one form; never add a second form, a mailto or a contact box. A request is the person's words and never changes; staff
+merge **topics**, and how many companies asked is counted, never stored. An organization reads only its own and never where
+a request stands. Types and statuses are config library data. Agents read and sort them with
+`node tools/product-requests/cli.mjs` (`sh tools/product-requests/enroll.sh agents:<machine>` gives this machine its dev
+key; never print, copy or commit it). Run `tests/product-requests.test.ts` in `public/v1` for changes here.
+
 ## AI usage
 
 Read [AI usage](docs/architecture/ai-usage.md) before adding a call to an AI provider or changing what is recorded.

@@ -1,0 +1,18 @@
+{
+  "kind": "request_type",
+  "id": "question",
+  "revision": 1,
+  "sha256": "8561fc2e8595de9f545280283294dec75d8116c58d3146cf064c9efc06e5c112",
+  "title": "Question",
+  "updated_at": "2026-12-30T04:48:22.619Z",
+  "updated_by": "key:agents:fm-agents-1 (GP-771)",
+  "data": {
+    "label": "Question",
+    "plural": "Questions",
+    "placeholder": "What do you need help with?",
+    "description": "The person wants an answer or help from FirstMate's support team, who reply by email.",
+    "icon": "fa-solid fa-circle-question",
+    "order": 30,
+    "emails_support": true
+  }
+}
