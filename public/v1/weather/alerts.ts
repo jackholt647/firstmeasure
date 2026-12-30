@@ -7,7 +7,10 @@
  * once, and once more when a day still going grows by half again.
  */
 import { isCapabilityEnabled, listExpandedPlatformOrgIds } from "../platform/capabilities.js";
+import { backgroundAuthContext, hasPermission } from "../platform/auth.js";
+import { branchScope } from "../workforce/branch-scope.js";
 import { companyLocalization } from "../platform/localization/settings.js";
+import { listDocuments } from "../platform/storage.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { pointInPolygon } from "../canvassing/service.js";
 import type { Territory } from "../canvassing/store.js";
@@ -130,20 +133,35 @@ export function stormWords(branch: BranchHit, grew: boolean, metric: boolean) {
   };
 }
 
+/** Who may manage canvassing, whatever their role is called: for a branch, the people whose branches include it. */
+async function canvassingManagers(orgId: string) {
+  const managers: { id: string; sees: (branchId: string) => boolean }[] = [];
+  for (const { id, data } of await listDocuments(orgId, "users") as { id: string; data: Record<string, unknown> }[]) {
+    if (data?.disabled === true || data?.deleted === true) continue;
+    const auth = await backgroundAuthContext(orgId, id).catch(() => null);
+    if (!auth || !hasPermission(auth, "manage_canvassing")) continue;
+    const scope = branchScope(auth);
+    managers.push({ id, sees: (branchId) => !scope.restricted_view || scope.visible_branch_ids.includes(branchId) });
+  }
+  return managers;
+}
+
 type Storm = { day: StormDay; tiles: StormTiles; fromIn: number; before: Map<string, StormAlert>; reports: StormReport[]; near: Awaited<ReturnType<typeof companiesNear>> };
 async function tellCompany(orgId: string, { day: storm, tiles, fromIn, before, reports, near }: Storm, now: number) {
   const [doors, territories, jobs] = await Promise.all([near.doors.has(orgId) ? placedDoors(orgId, [...tiles.values()]) : [], near.territories.has(orgId) ? knockedTerritories(orgId) : [], soldJobs(orgId)]);
   const live = storm.hail_state === "live";
-  let told = 0;
+  let told = 0, managers: Awaited<ReturnType<typeof canvassingManagers>> | undefined;
   for (const branch of branchHits(storm.day, tiles, fromIn, { doors, territories, jobs }, reports)) {
     const last = before.get(`${orgId}/${branch.branch_id}`), time = telling(last, branch.peak_in, live);
     if (!time) continue;
+    managers ??= await canvassingManagers(orgId);
     const { context } = await companyLocalization(orgId, branch.branch_id);
     await emitWorkEvent({
       organization_id: orgId, branch_id: branch.branch_id, type: STORM_HIT_EVENT, idempotency_key: `${STORM_HIT_EVENT}:${branch.branch_id}:${storm.day}:${time}`,
       payload: {
         day: storm.day, live, peak_in: branch.peak_in, doors_hit: branch.doors_hit, customers_hit: branch.customers_hit,
         territories: branch.territories.map(({ id, name }) => ({ id, name })), place: branch.place, branch_id: branch.branch_id,
+        manager_ids: managers.filter((person) => person.sees(branch.branch_id)).map((person) => person.id),
         times_told: time, before_in: last?.peak_in ?? null, ...stormWords(branch, time > 1, context.measurement_system === "metric")
       }
     });

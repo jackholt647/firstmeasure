@@ -2,7 +2,7 @@
   "kind": "automation_rule_default",
   "id": "platform_tell_storm_hit",
   "revision": 1,
-  "sha256": "b303ecbea6605aa247d475f6ff10bf5d4b5f652f986c58a5a5a88b62f6293ba1",
+  "sha256": "207c91a5e47c1fd25c36fbc72e3ed242936b7974737052a44bd1d3457d8ac76a",
   "title": "Tell canvassing managers when hail hits",
   "updated_at": "2026-12-30T06:56:19.865Z",
   "updated_by": "snapshot",
@@ -21,6 +21,10 @@
           "field": "payload.peak_in",
           "operator": "greater_or_equal",
           "value": 1
+        },
+        {
+          "field": "payload.manager_ids",
+          "operator": "is_present"
         }
       ]
     },
@@ -29,11 +33,7 @@
       "id": "storm_{{event.payload.branch_id}}_{{event.payload.day}}_{{event.payload.times_told}}",
       "title": "{{event.payload.headline}}",
       "body": "{{event.payload.summary}}",
-      "target_role_ids": [
-        "manager",
-        "admin",
-        "super_admin"
-      ],
+      "target_user_ids": "{{event.payload.manager_ids}}",
       "push": true,
       "category": "leads",
       "source": "canvassing",

@@ -51,10 +51,10 @@ before(async () => {
   await storage.createOrganization({ id: orgId, name: "Storm Test Co" });
   await enableExpandedPlatformFixture(orgId);
   await flags(orgId, true);
-  for (const [id, role] of [[owner, "super_admin"], ["rep", "canvasser"], ["boss", "manager"]] as const) {
+  for (const [id, role] of [[owner, "sales_appointments"], ["rep", "canvasser"], ["boss", ""]] as const) {
     const identity = await storage.createIdentity({ email: `${id}@example.test`, name: id });
     await storage.addIdentityMembership(String(identity.id), orgId, id, id === owner ? "owner" : "user");
-    await storage.upsertDocument(orgId, "users", { id, data: { name: id, identity_id: identity.id, status: "active", roles: [role], org_permissions: { level: id === owner ? "owner" : "user", items: {} } } } as never);
+    await storage.upsertDocument(orgId, "users", { id, data: { name: id, identity_id: identity.id, status: "active", roles: role ? [role] : [], org_permissions: { level: id === owner ? "owner" : "user", items: id === "boss" ? { manage_canvassing: true, view_projects: true } : {} } } } as never);
   }
   ctx = await (await import("../platform/auth.js")).backgroundAuthContext(orgId, owner);
   await door("middle", "1 Middle St, Fort Worth, TX 76107, USA", 32.7, -97.4);
@@ -115,15 +115,17 @@ test("the notice goes to whoever manages canvassing and opens the storm; a chang
   const notes = await notices();
   assert.equal(notes.length, 2);
   assert.deepEqual(notes[0].frontend_action, { kind: "open_portal_tab", tab: "canvassing", storm: today });
-  assert.deepEqual(notes[0].target_role_ids, ["manager", "admin", "super_admin"]);
+  assert.ok(notes[0].target_user_ids.length && notes.every((note: any) => !note.broadcast), "named people, never everybody");
   assert.match(notes.map((note: any) => note.title).join("|"), /hail about/);
   const { notificationStore } = await import("../platform/notifications/store.js");
   const audience = JSON.parse(String((await notificationStore().prepare("SELECT audience_json FROM notification_occurrences WHERE organization_id=? AND note_json LIKE '%\"storm_%' LIMIT 1").get(orgId) as any).audience_json));
-  assert.ok(audience.includes("boss") && !audience.includes("rep"), JSON.stringify(audience));
+  assert.deepEqual([...audience].sort(), ["boss", owner], "by what they may do, not by what their role is called: the owner here is only a salesperson by role");
 
   const rules = await import("../work/rules.js"), id = "platform_tell_storm_hit";
   const on = await rules.readAutomationRules(orgId), rule = on.rules.find((row) => row.id === id)!;
   assert.ok(rule.title && rule.description);
+  const { evaluateConditions } = await import("../work/conditions.js"), fires = (manager_ids: string[]) => evaluateConditions(rule.conditions, { event: { payload: { peak_in: 1.6, manager_ids } }, payload: { peak_in: 1.6, manager_ids } } as never);
+  assert.deepEqual([fires(["boss"]), fires([])], [true, false], "with nobody to tell it does not fire: an empty audience would be everybody");
   await rules.saveAutomationRules(orgId, "default", { expected_revision: on.revision, rules: on.rules.map((row) => row.id === id ? { ...row, conditions: { match: "all", rules: [{ field: "payload.peak_in", operator: "greater_or_equal", value: 2 }] } } : row) });
   await flags(orgId, false);
   const off = await rules.readAutomationRules(orgId);

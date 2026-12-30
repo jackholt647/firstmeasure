@@ -80,13 +80,15 @@ of its past customers (`company_places.ts`: sold projects whose place is known; 
 fell on the old roof and does not count). Telling is one work event per branch and
 storm day, `weather.storm.hit`:
 
-`{ day, live, peak_in, doors_hit, customers_hit, territories: [{ id, name }], place, branch_id, times_told, before_in }`
-and the words a notice uses, `size`, `headline` and `summary`, in the company's units.
+`{ day, live, peak_in, doors_hit, customers_hit, territories: [{ id, name }], place, branch_id, times_told, before_in,
+manager_ids }` and the words a notice uses, `size`, `headline` and `summary`, in the company's units.
 
 - A day going on may tell a branch once more, when its hail has grown by half again. A finished day never repeats itself.
 - Only the storm days of the last 48 hours are looked at, so loading history tells nobody.
 - Who is told, how and from what size is the organization rule "Tell canvassing managers when hail hits" (config library
   `automation_rule_default/platform_tell_storm_hit`), changed in Settings › Automations. There is no other setting. The
+  notice goes to `manager_ids`, everybody with `manage_canvassing` who sees the branch: roles are a company's own words, and
+  an owner may have none that says manager. With nobody there it does not fire (an empty audience would be everyone). The
   notice opens Canvassing with the storm picked (`?storm=<day>`). Nothing goes to a homeowner. The rule is judged when a
   branch is told: one raised to 1.5 in misses a storm first told at 1.1 in that ends at 1.6, since that is not half again.
 - With storms off the event, the rule and the notification setting are not listed (`capability` on the event definition).
