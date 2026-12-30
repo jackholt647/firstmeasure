@@ -1,0 +1,109 @@
+# Weather
+
+Two things, each with its own switch: **storms** (which houses hail fell on, on the canvassing map and wherever a house is
+shown) and the **forecast** (what the weather will be at each job, for Scheduling). A third, older thing lives in the same
+folder: the paid historical weather report a customer orders for one address (`weather/reports.ts`, `weather/pdf.ts`,
+`weather/README.md`). It shares only the reader of NOAA's files.
+
+Server: `public/v1/weather/`. Browser: `public/libraries/platform-weather/`.
+
+## Switches
+
+| Flag | Parent | Turns on |
+| --- | --- | --- |
+| `weather.storms` | `canvassing.app` | The storm layer and strip, hail on doors, storm alerts, the storm data, actions and widgets |
+| `weather.forecast` | `platform.scheduling` | The forecast in Scheduling, work limits, the forecast data and widget |
+
+Both are off until somebody turns them on for a company. Off means gone: no button, no setting, no widget in a picker, no
+suggestion, no automation offered, no data or action listed for the assistant, and the routes answer `weather_disabled`.
+Ask `weatherOn(orgId, "storms" | "forecast")` or `requireWeather` (`weather/access.ts`); never read the flag another way.
+In the browser, ask `FirstMateWeather.on("storms")`.
+
+Within a view a person can also put the storm layer away; that is a view preference, not a switch.
+
+## The hail grid
+
+NOAA publishes, every two minutes, the largest hail its radars saw in the last 24 hours, for every 0.01 degree (about 0.6
+mile) of the country (MRMS "MESH"). Public, free, every day since 2020-10-14.
+
+- A **storm day** runs from 12:00 UTC to 12:00 UTC (early morning in the United States) and is named by the date it starts
+  on. One evening's storm is one day, not two.
+- `grid.ts` cuts the country into one-degree **tiles** named by their south-west corner: 102 x 102 cells, one byte each,
+  0.02 inch a step, row 0 the northernmost. The extra row and column on each side mean a tile is drawn smoothly and read
+  between cells without its neighbours. Each also has a 10 x 10 summary for a view of a whole state.
+- `removeSpecks` drops radar mistakes: patches too small for their own peak, or small with no smaller hail around them.
+  Checked against four storm days of April 2026: of 447 reports of one inch or more, radar shows hail within 1.5 miles of
+  389, and removing specks lost none of them.
+- **Hail at a house is an estimate.** At the exact spot radar and reports agree about two times in three; within 1.5 miles
+  nine times in ten. So a house always carries both `hail_in` (on it) and `near_in` (within `near_miles`), and the largest
+  hail somebody reported nearby. Copy says "about 1.4 in", never that a roof is damaged.
+- NOAA's files are 16-bit pictures. Read them with `decodeMrmsGrib2`; the plain greyscale conversion keeps 8 bits and turns
+  every size into 0.89, 1.9 or 2.91 inches (the bug the paid report had until GP-777).
+
+Reports of hail, wind and tornadoes are what people on the ground sent the National Weather Service, and warnings are its
+own; both come from the Iowa Environmental Mesonet's archive. Wind and tornadoes are pins and outlines, never painted:
+nobody measures them house by house.
+
+## Stored data
+
+`storm_store.ts` (`weather_days`, `weather_hail_tiles`, `weather_storm_reports`, `weather_warnings`, `weather_forecasts`).
+It is public data, the same for every company, and names none. What a storm means to a company (doors, customers) is worked
+out when it is read, never stored. Six years are under 250 MB.
+
+## Daily update
+
+`ingest.ts`, run by the platform worker's `weather-storms` job once a minute: the day that is going on is read again every
+half hour, a finished day once, reports hourly, and history fills in from the newest day back (about an hour and a half for
+all of it, once). One download at a time per source. `dueWork` decides and is pure. It runs where the platform has its
+database; `WEATHER_INGEST=on|off` overrides, `WEATHER_HISTORY_START` shortens the history. No key is needed, nothing about
+any company is ever sent, and the `User-Agent` stays generic.
+
+## Reading storms
+
+Every place reads through `weather/storms.ts`, so the same house has the same hail everywhere:
+
+- `stormsInArea({ box, from, until, min_in, kinds })`: the storms over an area, newest first.
+- `stormTiles({ box, day | "all" })`: the picture. `stormOutline`: what becomes a territory. `stormReports`: the pins.
+- `hailHistory(points, window)`: what fell on each of up to a thousand houses. Houses in the same square degree share
+  their tiles, so a street costs what one house costs. Never ask house by house in a loop.
+- `stormCoverage()`: how far back storms are known. While history is still filling in, say so.
+
+## Routes
+
+Under `/v1/weather/organizations/:orgId`, for a signed-in person of that company with the switch on. They only read.
+`bbox` is `west,south,east,north`; `from`/`until` are storm days (default: the last 24 months).
+
+| Route | Answer |
+| --- | --- |
+| `GET /storms?bbox&min_in&kinds&from&until` | `{ storms: [{ day, live, version, peak_in, square_miles, reports: { hail, wind, tornado }, largest_report_in, strongest_gust_mph }], coverage: { from, until, complete, updated_at }, hail: { bands, show_from_in, damage_from_in, near_miles } }` |
+| `GET /storms/tiles?bbox&day&v` | `{ day, detail: "fine" or "coarse", size, inches_per_step, tiles: [{ lat, lng, max_in, cells }] }`. `day` may be `all`; `cells` is base64 of gzip of `size * size` bytes. Pass the storm's `version` as `v` and the browser keeps it. |
+| `GET /storms/outline?bbox&day&min_in` | `{ outlines: [{ polygon: [{ lat, lng }], square_miles, peak_in }] }`, largest first |
+| `GET /storms/reports?bbox&day&kinds` | `{ reports: [{ id, at, kind, magnitude, lat, lng, place, reporter, remark }], warnings: [{ id, kind, issued_at, expires_at, hail_in, wind_mph, polygons }] }` |
+| `POST /storms/history { points: [{ id, lat, lng }], min_in, from, until }` | `{ places: [{ id, storms: [{ day, live, hail_in, near_in, report }], worst }] }` |
+| `POST /forecast { places, from, until }` | See "Forecast" |
+
+Access is declared in `weather/route-access.ts`; nothing under `/v1/weather` but `/ping` answers a stranger. A paid report
+opens for the company whose project it was ordered for, and is "not found" to any other.
+
+## Defaults are data
+
+Config library `weather_defaults/default` (`weather/defaults.ts`): the hail bands (size, name, colour), from what size a
+storm is shown, from what size it counts as damaging (outlines, counts and alerts start there), how near is near, and the
+work limits. Never write a hail size, colour or limit into code: the server sends the bands with the storms.
+
+## Forecast
+
+`POST /v1/weather/organizations/:orgId/forecast` with `{ places: [{ id, project_id } | { id, lat, lng }], from, until }`
+(up to 100 places) answers:
+
+```
+{ updated_at, attribution, places: [{ id, time_zone, days: [{
+  date, condition, high_f, low_f, rain_chance, rain_in, wind_mph, gust_mph,
+  night: { condition, rain_chance }, alerts: [{ id, event, severity, starts_at, ends_at }],
+  limits: [{ id, reason }], hours: [{ at, temp_f, rain_chance, gust_mph, condition }] }] }] }
+```
+
+`condition` is one of `clear partly_cloudy cloudy fog rain storms snow ice wind`. A value a provider does not give is null and
+shown as nothing. Days past the forecast are left out: no forecast is never shown as good weather. `hours` come with today
+and tomorrow. `limits` are the work limits that day reaches, with a reason a person can read ("Gusts 38 mph"). A limit
+warns; it never blocks, moves or cancels anything.

@@ -4,7 +4,7 @@ import { pointInPolygon } from "./geo.js";
 import { distanceMiles, round } from "./math.js";
 import type { GeoPoint, WeatherRecord, WeatherSource, WeatherStormArea } from "./types.js";
 
-const MRMS_BUCKET_URL = "https://noaa-mrms-pds.s3.amazonaws.com";
+export const MRMS_BUCKET_URL = "https://noaa-mrms-pds.s3.amazonaws.com";
 const MRMS_ARCHIVE_START = Date.UTC(2020, 9, 14);
 const MAX_EVENT_FRAMES = 12;
 const MAX_DAILY_FRAMES = 5;
@@ -12,15 +12,15 @@ const MAX_CONTOUR_AREAS = 24;
 const MESH_THRESHOLDS_IN = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 let sharpFactoryPromise: Promise<any> | null = null;
 
-type MrmsProduct = "MESH_Max_60min_00.50" | "MESH_Max_1440min_00.50";
+export type MrmsProduct = "MESH_Max_60min_00.50" | "MESH_Max_360min_00.50" | "MESH_Max_1440min_00.50";
 
-type MrmsFrame = {
+export type MrmsFrame = {
   product: MrmsProduct;
   key: string;
   observed_at: string;
 };
 
-type MrmsGrid = {
+export type MrmsGrid = {
   product: MrmsProduct;
   key: string;
   observed_at: string;
@@ -146,26 +146,28 @@ export async function decodeMrmsGrib2(buffer: Buffer, frame: MrmsFrame): Promise
   const binaryScale = unzipped.readInt16BE(section5 + 15);
   const decimalScale = unzipped.readInt16BE(section5 + 17);
   const bitsPerValue = unzipped.readUInt8(section5 + 19);
-  if (bitsPerValue !== 16) throw new Error(`Unsupported MRMS PNG bit depth ${bitsPerValue}.`);
+  const frameGrid = (data: Buffer): MrmsGrid => ({ ...grid, product: frame.product, key: frame.key, observed_at: frame.observed_at, referenceValue, binaryScale, decimalScale, data });
+  // A quiet hour is written with fewer bits, and one with nothing in it with none at all.
+  if (bitsPerValue === 0) return frameGrid(Buffer.alloc(grid.width * grid.height * 2));
+  if (![1, 2, 4, 8, 16].includes(bitsPerValue)) throw new Error(`Unsupported MRMS PNG bit depth ${bitsPerValue}.`);
 
   const section7Length = unzipped.readUInt32BE(section7);
   const png = unzipped.subarray(section7 + 5, section7 + section7Length);
   const sharp = await loadSharp();
-  const decoded = await sharp(png).greyscale().raw({ depth: "ushort" }).toBuffer({ resolveWithObject: true });
-  if (decoded.info.width !== grid.width || decoded.info.height !== grid.height || decoded.data.length !== grid.width * grid.height * 2) {
+  // `greyscale()` keeps 8 of the 16 bits (sizes came out in 1" steps: 0.89, 1.9, 2.91). grey16 keeps all of them, in
+  // the machine's own byte order, which is little-endian everywhere this runs.
+  const decoded = bitsPerValue === 16
+    ? await sharp(png).toColourspace("grey16").raw({ depth: "ushort" }).toBuffer({ resolveWithObject: true })
+    : await sharp(png).toColourspace("b-w").raw().toBuffer({ resolveWithObject: true });
+  if (decoded.info.width !== grid.width || decoded.info.height !== grid.height || decoded.data.length !== grid.width * grid.height * (bitsPerValue === 16 ? 2 : 1)) {
     throw new Error(`Decoded MRMS raster dimensions ${decoded.info.width}x${decoded.info.height} did not match GRIB grid ${grid.width}x${grid.height}.`);
   }
 
-  return {
-    ...grid,
-    product: frame.product,
-    key: frame.key,
-    observed_at: frame.observed_at,
-    referenceValue,
-    binaryScale,
-    decimalScale,
-    data: decoded.data
-  };
+  if (bitsPerValue === 16) return frameGrid(decoded.data);
+  // Pictures of fewer than 8 bits are stretched to 0..255 when they are read.
+  const most = 2 ** bitsPerValue - 1, values = new Uint16Array(decoded.data.length);
+  for (let index = 0; index < values.length; index += 1) values[index] = bitsPerValue === 8 ? decoded.data[index]! : Math.round(decoded.data[index]! * most / 255);
+  return frameGrid(Buffer.from(values.buffer));
 }
 
 async function loadSharp() {
@@ -249,7 +251,7 @@ async function framesForDailySwaths(days: string[], end: Date, timeoutMs: number
   return frames;
 }
 
-async function listMrmsKeys(product: MrmsProduct, day: string, timeoutMs: number) {
+export async function listMrmsKeys(product: MrmsProduct, day: string, timeoutMs: number) {
   const prefix = `CONUS/${product}/${day.replace(/-/g, "")}/`;
   const keys: string[] = [];
   let continuation: string | null = null;
@@ -265,7 +267,7 @@ async function listMrmsKeys(product: MrmsProduct, day: string, timeoutMs: number
   return keys;
 }
 
-async function fetchMrmsGrid(frame: MrmsFrame, timeoutMs: number) {
+export async function fetchMrmsGrid(frame: MrmsFrame, timeoutMs: number) {
   const response = await fetchWithTimeout(`${MRMS_BUCKET_URL}/${frame.key}`, timeoutMs);
   if (!response.ok) throw new Error(`MRMS S3 download failed ${response.status} for ${frame.key}.`);
   return decodeMrmsGrib2(Buffer.from(await response.arrayBuffer()), frame);
@@ -282,7 +284,7 @@ function nearestFrame(product: MrmsProduct, keys: string[], target: Date, tolera
   return best ? { product, key: best.key, observed_at: best.observedAt.toISOString() } : null;
 }
 
-function parseMrmsKeyTime(key: string) {
+export function parseMrmsKeyTime(key: string) {
   const match = key.match(/_(\d{8})-(\d{6})\.grib2\.gz$/);
   if (!match?.[1] || !match[2]) return null;
   const date = match[1];
@@ -487,7 +489,7 @@ function pointForCell(grid: MrmsGrid, x: number, y: number): GeoPoint {
 function valueAtCellIn(grid: MrmsGrid, x: number, y: number) {
   const offset = (y * grid.width + x) * 2;
   if (offset < 0 || offset + 2 > grid.data.length) return null;
-  const packed = grid.data.readUInt16BE(offset);
+  const packed = grid.data.readUInt16LE(offset);
   const meshMm = (grid.referenceValue + packed * 2 ** grid.binaryScale) / 10 ** grid.decimalScale;
   if (!Number.isFinite(meshMm) || meshMm < 0) return null;
   return meshMm / 25.4;

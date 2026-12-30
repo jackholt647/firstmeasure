@@ -387,3 +387,34 @@ test("photo tests keep the page, project imagery, saved photos and paid calls pr
     assert.ok([401, 403].includes(response.statusCode));
   }
 });
+
+test("weather: a report opens for the company that ordered it, storms only with their switch on, and nothing for a stranger (GP-777)", async () => {
+  const { saveWeatherReport } = await import("../weather/storage.js");
+  const { saveGlobal } = await import("../platform/storage.js");
+  const owner = await customer("weatherowner"), other = await customer("weatherother");
+  const id = await project(owner.orgId, "8 Hail Rd, Mobile, AL"), report = randomUUID();
+  await saveWeatherReport({ id: report, tier: "history", request: { claim_reference: id }, records: [], findings: [], sources: [], property: { lat: 1, lon: 1 }, artifacts: {}, summary: { headline: "", narrative: "", limitations: [] } } as never);
+  const url = `/v1/weather/reports/${report}`;
+  assert.equal((await inject("GET", url)).statusCode, 401);
+  assert.equal((await inject("GET", `${url}/pdf`)).statusCode, 401);
+  assert.equal((await inject("GET", url, { cookie: owner.cookie })).statusCode, 200);
+  assert.equal((await inject("GET", url, { cookie: other.cookie })).statusCode, 404);
+  assert.equal((await inject("GET", `${url}/pdf`, { cookie: other.cookie })).statusCode, 404);
+  // Building one is money and hours of NOAA's archive: customers order through their project.
+  for (const path of ["/v1/weather/reports", "/v1/weather/reports/history", "/v1/weather/data/pull"]) {
+    assert.equal((await inject("POST", path, {}, {})).statusCode, 401, path);
+    assert.equal((await inject("POST", path, { cookie: owner.cookie, "x-fm-csrf": owner.csrf }, {})).statusCode, 403, path);
+  }
+  assert.equal((await inject("GET", "/v1/weather/ping")).statusCode, 200);
+
+  const storms = `/v1/weather/organizations/${owner.orgId}/storms?bbox=-97.5,32.6,-97.3,32.8`;
+  assert.equal((await inject("GET", storms)).statusCode, 401);
+  const off = await inject("GET", storms, { cookie: owner.cookie });
+  assert.deepEqual([off.statusCode, off.json().error], [403, "weather_disabled"], "off until somebody turns it on");
+  await saveGlobal(owner.orgId, { data: { app_flags: { platform: { expanded_access: true }, canvassing: { app: true }, weather: { storms: true } } } } as never, { replace: false });
+  const on = await inject("GET", storms, { cookie: owner.cookie });
+  assert.equal(on.statusCode, 200, on.body);
+  assert.deepEqual(on.json().storms, []);
+  assert.equal((await inject("GET", storms, { cookie: other.cookie })).statusCode, 403, "another company's address");
+  assert.equal((await inject("GET", storms.replace(/bbox=.*/, "bbox=1,2"), { cookie: owner.cookie })).statusCode, 400);
+});
