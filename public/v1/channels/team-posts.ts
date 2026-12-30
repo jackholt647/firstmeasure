@@ -56,7 +56,8 @@ export async function authorizeTeamPost(ctx: PlatformAuthContext, root: Row) {
 /** What this person may do on the Team page: the buttons it draws. The routes check the same again. */
 export async function teamAccess(ctx: PlatformAuthContext) {
   const settings = await readFeedPostSettings(ctx.orgId), manage = canManageFeed(ctx);
-  return { enabled: settings.enabled, can_post: canPostToTeam(ctx, settings), can_comment: feedPermission(ctx, "comment_feed"), can_react: feedPermission(ctx, "react_feed"), can_pin: manage, can_manage: manage };
+  const { id, name, avatar } = (await channels.userDirectory(ctx.orgId)).get(ctx.userId) || { id: ctx.userId, name: "", avatar: "" };
+  return { enabled: settings.enabled, can_post: canPostToTeam(ctx, settings), can_comment: feedPermission(ctx, "comment_feed"), can_react: feedPermission(ctx, "react_feed"), can_pin: manage, can_manage: manage, me: { id, name, avatar } };
 }
 
 // ---- Reading -----------------------------------------------------------------------------------------------------

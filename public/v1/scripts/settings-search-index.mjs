@@ -190,16 +190,18 @@ for(const [file,section]of fileSections){
  });
 }
 // Communications' pages (apps/comms/settings-*.js) are registered with define({ id, title, ... }) on the shared settings frame:
-// a page is a view of the comms section, and its groups, switches and rows are found by their words.
-if(sections.some(s=>s.id==='comms'))for(const [file,sf]of sources){
- if(!/apps[\\/]comms[\\/]settings-/.test(file)||!sf.text.includes('FirstMateCommsSettings'))continue;
- inputs.push([path.relative(root,file).replaceAll('\\','/'),createHash('sha256').update(sf.text.replaceAll('\r\n','\n')).digest('hex')]);
- const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!=='t')return;const [key,english]=c.arguments;if(ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=['comms',key.text,english.text];});return found;};
+// a page is a view of the comms section, and its groups, switches and rows are found by their words. Team posts' is the same.
+const DEFINED=[{section:'comms',files:/apps[\\/]comms[\\/]settings-/,marker:'FirstMateCommsSettings',call:'t',namespace:'comms'},{section:'feed',files:/apps[\\/]settings[\\/]feed\.js$/,marker:'FirstMateTeamSettings',call:'L',namespace:'feed_views'}];
+for(const own of DEFINED)if(sections.some(s=>s.id===own.section))for(const [file,sf]of sources){
+ if(!own.files.test(file)||!sf.text.includes(own.marker))continue;
+ const source=path.relative(root,file).replaceAll('\\','/');
+ if(!inputs.some(([one])=>one===source))inputs.push([source,createHash('sha256').update(sf.text.replaceAll('\r\n','\n')).digest('hex')]);
+ const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!==own.call)return;const [key,english]=c.arguments;if(ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=[own.namespace,key.text,english.text];});return found;};
  visit(sf,n=>{
   if(!ts.isCallExpression(n)||n.expression.getText()!=='S.define'||!ts.isObjectLiteralExpression(n.arguments[0]))return;
   const page=n.arguments[0],props=new Map(page.properties.filter(ts.isPropertyAssignment).map(p=>[p.name.text,p.initializer]));
   if(props.has('alone')||!props.has('id'))return;
-  const id=props.get('id').text,context={section:'comms',tab:sections.find(s=>s.id==='comms').title,view:id,source:path.relative(root,file).replaceAll('\\','/')};
+  const id=props.get('id').text,context={section:own.section,tab:sections.find(s=>s.id===own.section).title,view:id,source};
   const add=(words,kind,selector='',keywords='')=>{if(words&&words[2].length>2&&!words[1].startsWith('set_no_'))objects.push({...context,title:words[2],description:'',kind,selector,...(keywords?{keywords}:{}),translation:words});};
   add(said(props.get('search')||props.get('title')),'view','',props.get('find')?.text||'');
   // What a page shows when it is empty (set_no_...) is nothing to look for, nor is a page inside it (one number, one list).

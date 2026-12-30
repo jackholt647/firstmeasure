@@ -787,6 +787,8 @@ function hydrateMessage(
 
   const base: JsonObject = {
     id: message.id,
+    // Only to who sent it, whose page knows by it that what it shows as on its way has arrived.
+    ...(isAuthor && message.client_msg_id ? { client_msg_id: message.client_msg_id } : {}),
     channel_id: message.channel_id,
     seq: message.seq,
     parent_id: message.parent_id,

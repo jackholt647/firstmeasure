@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "84c635d3da512fca168910e6f42960d3346b207159228ab83d5fb1b472867e7c"
+      "ef8c5b59beebf84c77730661afea1419526af878476e554b690fc690027db6f0"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -140,7 +140,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/feed.js",
-      "58d233030d510d71c6a51379e6ecba0aae89d3137b98ae763e088d28d969c8ca"
+      "ef1105dc15c14f77043981ceb4455c67a1cae369b40bf896871c82532093eaa5"
     ],
     [
       "libraries/apps/settings/measurement-defaults.js",
@@ -4874,52 +4874,58 @@ window.FirstMateSettingsIndex = {
     },
     {
       "section": "feed",
-      "tab": "Feed",
-      "view": "",
+      "tab": "Team posts",
+      "view": "posts",
       "source": "libraries/apps/settings/feed.js",
-      "title": "All activity",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "feed",
-      "tab": "Feed",
-      "view": "",
-      "source": "libraries/apps/settings/feed.js",
-      "title": "Audience",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-feed-board=\"\"]"
-    },
-    {
-      "section": "feed",
-      "tab": "Feed",
-      "view": "",
-      "source": "libraries/apps/settings/feed.js",
-      "title": "Automatic posts",
+      "title": "Post by itself when",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "feed_views",
+        "team_by_itself",
+        "Post by itself when"
+      ]
     },
     {
       "section": "feed",
-      "tab": "Feed",
-      "title": "Feed",
-      "description": "Choose which activities appear as posts on each board.",
+      "tab": "Team posts",
+      "title": "Team posts",
+      "description": "Who can post, and what is posted by itself.",
       "view": "",
       "kind": "section",
       "selector": ""
     },
     {
       "section": "feed",
-      "tab": "Feed",
-      "view": "",
+      "tab": "Team posts",
+      "view": "posts",
       "source": "libraries/apps/settings/feed.js",
-      "title": "Find activity",
+      "title": "Team posts",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "feed announcements automatic posts sale won job finished new review new teammate photos added",
+      "translation": [
+        "feed_views",
+        "team_settings",
+        "Team posts"
+      ]
+    },
+    {
+      "section": "feed",
+      "tab": "Team posts",
+      "view": "posts",
+      "source": "libraries/apps/settings/feed.js",
+      "title": "Who can post",
       "description": "",
       "kind": "control",
-      "selector": "[data-feed-search=\"\"]"
+      "selector": "",
+      "translation": [
+        "feed_views",
+        "team_who_can_post",
+        "Who can post"
+      ]
     },
     {
       "section": "lead_import",

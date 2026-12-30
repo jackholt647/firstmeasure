@@ -1,79 +1,16 @@
-import { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStores } from "./helpers/platform-fixture.js";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import test, { after, before } from "node:test";
+import test from "node:test";
+import { client, company, photo, PNG, type Json } from "./helpers/team-company.js";
 
 // The Team page (docs/architecture/feed-views.md, "Team", GP-799): who may post, pin and remove, that a post about a job
 // never reaches someone who does not see that job, what is posted by itself, and that turning it off leaves no trace.
 
-type Json = Record<string, any>;
-let app: any = null, root = "";
-before(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "firstmate-team-posts-test-"));
-  Object.assign(process.env, {
-    NODE_ENV: "test", PLATFORM_HEARTBEAT_DISABLED: "1", WORK_SCHEDULER_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0",
-    PLATFORM_STORAGE_ROOT: path.join(root, "platform"), CRM_STORAGE_ROOT: path.join(root, "crm"), CHANNELS_STORAGE_ROOT: path.join(root, "channels"),
-    FIRSTMEASURE_STORAGE_ROOT: path.join(root, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(root, "firstmeasure", "projects_index.sqlite"),
-    PRICEBOOK_STORAGE_ROOT: path.join(root, "pricebook"), EMAIL_OUTBOUND_DISABLED: "1", V1_LOG_LEVEL: "error"
-  });
-  app = await (await import("../src/app.js")).buildApp();
-  await app.ready();
-});
-after(async () => {
-  if (app) await app.close();
-  await (await import("../channels/storage.js")).closeChannelsDatabase();
-  await closePlatformFixtureStores();
-  await (await import("../platform/sql_store.js")).closeSqlStoresForTests();
-  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined);
-});
-
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-function client() {
-  let cookie = "", csrf = "";
-  const raw = async (method: string, url: string, payload?: unknown, headers: Record<string, string> = {}) => {
-    const response = await app.inject({ method, url, payload, headers: { ...(cookie ? { cookie } : {}), ...(csrf && method !== "GET" ? { "x-platform-csrf": csrf } : {}), ...headers } });
-    const set = [response.headers["set-cookie"] || []].flat() as string[], named = (name: string) => set.find(value => value.startsWith(`${name}=`))?.split(";")[0] || "";
-    if (named("fm_platform_session")) { cookie = `${named("fm_platform_session")}; ${named("fm_platform_session_csrf")}`; csrf = decodeURIComponent(named("fm_platform_session_csrf").split("=")[1] || ""); }
-    return response;
-  };
-  const request = async (method: string, url: string, payload?: unknown, expected = 0): Promise<Json> => {
-    const response = await raw(method, url, payload);
-    assert.ok(expected ? response.statusCode === expected : response.statusCode < 400, `${method} ${url}: ${response.statusCode} (wanted ${expected || "success"}) ${response.body.slice(0, 300)}`);
-    return JSON.parse(response.body);
-  };
-  return { raw, request };
-}
-async function company() {
-  const owner = client(), suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const made = await owner.request("POST", "/v1/platform/auth/register", { phone: nextTestPhone(), email: `team-${suffix}@example.test`, password: "correct horse battery staple", name: "Olive Owner", company: "Team Test", organization_id: `org_team_${suffix}` });
-  const org = String(made.organization.id), feed = `/v1/channels/organizations/${org}/feed`;
-  await enableExpandedPlatformFixture(org, { "platform.photos_feed": true, "platform.project_photos": true, "crm.views": true, "apps.notifications": true });
-  /** Someone else in the company, signed in; a normal employee unless `permissions` says otherwise. */
-  const employee = async (name: string, options: { permissions?: Record<string, boolean>; status?: string } = {}) => {
-    const email = `${name.toLowerCase()}-${suffix}@example.test`, password = `${name} test password`;
-    const created = await owner.request("POST", `/v1/platform/organizations/${org}/users`, { data: { email, password, name, status: options.status || "active", role: "member", org_permissions: { level: "custom", items: { view_projects: true, view_media: true, ...options.permissions } }, send_invite: false } });
-    const session = client();
-    await session.request("POST", "/v1/platform/auth/login", { email, password, organization_id: org });
-    return { ...session, id: String(created.document.id), name };
-  };
-  const rows = async (who: ReturnType<typeof client>, body: Json = {}) => (await who.request("POST", `/v1/crm/organizations/${org}/kinds/team/query`, body)).rows as Json[];
-  const project = async (id: string, data: Json = {}) => { await (await import("../platform/storage.js")).upsertDocument(org, "projects", { id, data: { title: id, ...data } }); };
-  const post = async (who: ReturnType<typeof client>, input: Json) => (await who.request("POST", `${feed}/posts/manual`, input));
-  return { org, feed, owner, ownerId: String(made.user.id), employee, rows, project, post };
-}
 /** A job only its department sees. */
 const PRIVATE = { department_access: "restricted", department_ids: ["dept_other"] };
 async function notes(org: string, userId: string) {
   const { listDocuments } = await import("../platform/storage.js");
   return (await listDocuments(org, "notifications")).map(document => document.data as Json).filter(note => note.source === "team_post" && (note.target_user_ids || []).includes(userId));
 }
-async function photo(org: string, projectId: string, metadata: Json = {}, slot = "photos") {
-  const { storeMediaUpload } = await import("../platform/storage.js");
-  return String((await storeMediaUpload(org, { ownerType: "project", ownerId: projectId, slot, fileName: "p.png", contentType: "image/png", bytes: PNG, metadata })).id);
-}
-
 test("a normal employee posts, comments and reacts; pinning and other people's posts are for who manages the page", async () => {
   const { feed, owner, employee, rows, post } = await company(), sam = await employee("Sam"), ana = await employee("Ana");
   assert.deepEqual((({ enabled, can_post, can_manage }) => ({ enabled, can_post, can_manage }))(await sam.request("GET", `${feed}/team`) as any), { enabled: true, can_post: true, can_manage: false });
@@ -164,10 +101,15 @@ test("nobody sees a post until its files have arrived", async () => {
   const send = (who: typeof sam | typeof owner) => who.raw("POST", `${feed}/posts/${id}/uploads`, Buffer.concat([Buffer.from('--x\r\nContent-Disposition: form-data; name="file"; filename="lunch.png"\r\nContent-Type: image/png\r\n\r\n'), PNG, Buffer.from("\r\n--x--\r\n")]), { "content-type": "multipart/form-data; boundary=x" });
   assert.equal((await send(owner)).statusCode, 404);
   const file = await send(sam); assert.equal(file.statusCode, 200, file.body);
+  // Until then neither the picture, its record nor its comments; the same check keeps them from who does not see the job.
+  const own = JSON.parse(file.body).attachment.media_id, media = `/v1/platform/organizations/${org}/media/${own}`, talk = `/v1/channels/organizations/${org}/channels/photo/${own}`;
+  for (const url of [media, `${media}/file`]) { await owner.request("GET", url, undefined, 404); assert.equal((await sam.raw("GET", url)).statusCode, 200); }
+  await owner.request("POST", talk, {}, 404);
   await sam.request("POST", `${feed}/posts/${id}/publish`, {}); await sam.request("POST", `${feed}/posts/${id}/publish`, {});
   const shown = (await rows(owner))[0]!, mediaId = shown.post.attachments[0].media_id;
   assert.equal(shown.id, id);
   assert.equal((await owner.raw("GET", `/v1/platform/organizations/${org}/media/${mediaId}/file`)).statusCode, 200);
+  assert.ok((await owner.request("POST", talk, {})).channel.id);
   // Nothing at all to say is refused rather than shown.
   const empty = await post(sam, { has_uploads: true });
   await sam.request("POST", `${feed}/posts/${empty.row.id}/publish`, {}, 400);
@@ -231,6 +173,14 @@ test("someone invited is welcomed when they first sign in, once", async () => {
   await kim.request("POST", `${feed}/posts/${(await rows(kim))[0]!.id}/comments`, { text: "Hi all" });
   await employee("Lee"); await drainWorkEvents();
   assert.deepEqual(await names(), [["new_teammate", "Kim"]], "someone added as active was not invited");
+});
+
+test("people can be mentioned where a company has neither Messages nor project notes", async () => {
+  const { org, employee } = await company(), sam = await employee("Sam"), { enableExpandedPlatformFixture } = await import("./helpers/platform-fixture.js");
+  const people = (who = sam) => who.raw("GET", `/v1/channels/organizations/${org}/directory`);
+  await enableExpandedPlatformFixture(org, { "platform.photos_feed": true, "apps.channels": false, "channels.project_notes": false });
+  assert.deepEqual(JSON.parse((await people()).body).users.map((user: Json) => user.name).filter((name: string) => name !== "FirstMate Assistant").sort(), ["Olive Owner", "Sam"]);
+  assert.notEqual((await people(await employee("Kit", { permissions: { view_feed: false } }))).statusCode, 200);
 });
 
 test("turned off, Team posts are gone from everywhere, and turning them on brings everything back", async () => {

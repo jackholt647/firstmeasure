@@ -1343,7 +1343,7 @@
       // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
       { id:'api_access', group:'company', allowed:appFlag('platform', 'api_access') && !(canCompany && appFlag('platform', 'connections')), icon:'fas fa-key', title:(globalThis.PlatformLanguage?.text("api-access","section_title","API & agents") ?? "API & agents"), subtitle:(globalThis.PlatformLanguage?.text("api-access","section_subtitle","Connect your own AI agents and programs to FirstMate.") ?? "Connect your own AI agents and programs to FirstMate."), tabId:'csTabApiAccess', paneId:'csPaneApiAccess' },
       { id:'channels', group:'apps', allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
-      { id:'feed', group:'apps', allowed:canFeed, icon:'fas fa-newspaper', title:'Feed', subtitle:'Choose which activities appear as posts on each board.', tabId:'csTabFeed', paneId:'csPaneFeed' },
+      { id:'feed', group:'apps', allowed:canFeed, icon:'fas fa-users', title:settingsText('team_posts', 'Team posts'), subtitle:settingsText('team_posts_note', 'Who can post, and what is posted by itself.'), tabId:'csTabFeed', paneId:'csPaneFeed' },
       { id:'people', group:'company', many:true, allowed:canUsers, icon:'fas fa-user-group', title:(globalThis.PlatformLanguage?.text("settings","people_title","People") ?? "People"), subtitle:(globalThis.PlatformLanguage?.text("settings","people_subtitle","Users, groups, departments and outside companies.") ?? "Users, groups, departments and outside companies."), tabId:'csTabPeople', paneId:'csPanePeople' },
       { id:'payroll', group:'apps', many:true, allowed:canPayroll, icon:'fas fa-money-check-dollar', term:'payroll.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_45e0abb75231e4","Payroll") ?? "Payroll"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_208856d6358307","Configure pay schedules, assignments, and earnings.") ?? "Configure pay schedules, assignments, and earnings."), tabId:'csTabPayroll', paneId:'csPanePayroll' },
       { id:'reports', group:'apps', allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
@@ -3881,7 +3881,7 @@
       } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
       return frame;
     }
-    const KIT_SECTIONS = new Set(['comms', 'money']);
+    const KIT_SECTIONS = new Set(['comms', 'money', 'feed']);
     /** Pages that fill the space under the title and scroll in their own parts. */
     const FILL_SECTIONS = new Set(['pricebook', 'materials', 'notifications', 'automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
@@ -8319,35 +8319,13 @@
       materialsSettingsHandle = window.FirstMateMaterialsSettings?.mountInline?.(host, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : undefined }) || null;
       if (!materialsSettingsHandle) host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","materials_settings_unavailable","Materials settings are unavailable.") ?? "Materials settings are unavailable.")}</div>`;
     }
-    async function renderFeedSettings(){
-      if (!paneFeed || paneFeed.dataset.feedMounted === '1') return;
-      paneFeed.dataset.feedMounted = '1';
-      try {
-        if (!window.FirstMateFeedSettings?.mount) {
-          paneFeed.textContent = 'Loading Feed settings…';
-          if (!window.firstMateFeedSettingsLoading) {
-            window.firstMateFeedSettingsLoading = new Promise((resolve, reject) => {
-              const script = document.createElement('script');
-              script.src = '/libraries/apps/settings/feed.js?v=20261011-feed-settings-ui-v2';
-              script.onload = () => window.FirstMateFeedSettings?.mount ? resolve() : reject(new Error('Feed settings component unavailable.'));
-              script.onerror = () => { script.remove(); reject(new Error('Could not load Feed settings.')); };
-              document.head.appendChild(script);
-            }).catch(error => { window.firstMateFeedSettingsLoading = null; throw error; });
-          }
-          await window.firstMateFeedSettingsLoading;
-        }
-        await window.FirstMateFeedSettings.mount(paneFeed, {orgId:currentOrgId()});
-      } catch (error) {
-        delete paneFeed.dataset.feedMounted;
-        paneFeed.replaceChildren();
-        const message = document.createElement('p');
-        message.textContent = error?.message || 'Could not load Feed settings.';
-        const retry = document.createElement('button');
-        retry.type = 'button'; retry.className = 'cs-btn'; retry.textContent = 'Retry';
-        retry.onclick = () => void renderFeedSettings();
-        paneFeed.append(message, retry);
-      }
-    }
+    // Settings › Team posts: the page behind the gear of the Team view (apps/settings/feed.js), in this page.
+    const renderFeedSettings = () => hostKitSettings('feed', paneFeed, async () => {
+      const files = window.FirstMateEmbeddableApps;
+      await files.ensureFiles(['/libraries/settings-kit/kit.js', '/libraries/channels-api/channels-api.js']);
+      await Promise.all([window.FirstMateSettingsKit.styled(), files.ensureFiles(['/libraries/apps/settings/feed.js'])]);
+      return window.FirstMateTeamSettings;
+    }, settingsText('team_failed', 'Team posts settings failed to load.'));
 
     function renderChannelsSettings(){
       if (!paneChannels || paneChannels.dataset.channelsMounted === '1') return;

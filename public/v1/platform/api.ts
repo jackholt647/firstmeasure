@@ -1967,10 +1967,16 @@ app.get("/auth/google/config", async () => ({
     return { ok: true, usage };
   });
 
+  /** What came with a Team post is only for who sees the post (channels/feed.ts). */
+  async function requirePostOfMedia(ctx: PlatformAuthContext | null, media: JsonObject) {
+    const post = cleanText(asObject(media.metadata).feed_root_id);
+    if (post && cleanText(asObject(media.owner).type).toLowerCase() === "channel") await (await import("../channels/feed.js")).authorizeFeedAttachment(ctx!, post);
+  }
   app.get("/organizations/:orgId/media/:mediaId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { app: ["portal.photos_feed", "project.photos", "contact.media", "portal.viewer"], orgId });
     const media = await readMediaMetadata(orgId, getParam(request.params, "mediaId"));
+    await requirePostOfMedia(ctx, media);
     if (!canReadReceiptMedia(media, ctx)) throw forbidden("receipt_media_forbidden", "This receipt media is not available to this user.");
     return {
       ok: true,
@@ -2067,11 +2073,7 @@ app.get("/auth/google/config", async () => ({
       && (slot === "logo" || scope === "branding" || collection === "branding" || slot.includes("brand") || slot.includes("logo"));
     // Photos and receipt images belong to the apps that show them.
     const ctx = !isOrganizationBrandingMedia ? await requirePlatformAuth(request, { orgId, app: ["portal.photos_feed", "project.photos", "contact.media", "portal.viewer", "portal.financials", "portal.crew_receipts", "project.crew_materials"] }) : null;
-    const feedRootId = String(asObject(metadata.metadata).feed_root_id || "").trim();
-    if (feedRootId && String(owner.type || "").toLowerCase() === "channel") {
-      const { authorizeFeedAttachment } = await import("../channels/feed.js");
-      await authorizeFeedAttachment(ctx!, feedRootId);
-    }
+    await requirePostOfMedia(ctx, metadata);
     if (!canReadReceiptMedia(metadata, ctx)) {
       throw forbidden("receipt_media_forbidden", "This receipt media is not available to this user.");
     }
