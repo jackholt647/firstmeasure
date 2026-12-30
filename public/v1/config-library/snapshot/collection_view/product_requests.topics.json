@@ -1,0 +1,36 @@
+{
+  "kind": "collection_view",
+  "id": "product_requests.topics",
+  "revision": 1,
+  "sha256": "893feb383bc942b4510cbd390c17342766b14b64ff5968426284adb237bcc8bb",
+  "title": "Requests to FirstMate",
+  "updated_at": "2026-12-30T05:08:19.204Z",
+  "updated_by": "agents:fm-agents-1 (GP-779)",
+  "data": {
+    "title": "Requests to FirstMate",
+    "collection": "product-requests.sent",
+    "icon": "fa-inbox",
+    "columns": [
+      {
+        "id": "companies",
+        "priority": 0
+      },
+      {
+        "id": "title",
+        "priority": 0
+      },
+      {
+        "id": "status",
+        "priority": 1
+      },
+      {
+        "id": "people",
+        "priority": 3
+      },
+      {
+        "id": "latest",
+        "priority": 2
+      }
+    ]
+  }
+}

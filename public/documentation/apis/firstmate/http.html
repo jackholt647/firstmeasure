@@ -50,6 +50,14 @@ curl -X POST "<span data-api-base>https://app.1m8.ai/v1/api</span>/data/list" \
   -H "Authorization: Bearer $FIRSTMATE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{ "id": "contacts.records", "limit": 20 }'</code></pre>
+            <p>Run an action, here sending FirstMate an idea as the person whose key it is (<code>type</code> is <code>idea</code>, <code>problem</code> or <code>question</code>):</p>
+            <pre><code>curl -X POST "<span data-api-base>https://app.1m8.ai/v1/api</span>/actions/invoke" \
+  -H "Authorization: Bearer $FIRSTMATE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{ "action": "product-requests.submit", "input": {
+    "type": "idea", "title": "QR code on invoices",
+    "text": "Print a QR code on invoices that opens the payment page." } }'</code></pre>
             <p>Find the ids you need in the <a href="reference.html">operation reference</a> or with <code>/catalog</code>.</p>
           </section>
           <section class="section" id="targets"><h2>Targets</h2>

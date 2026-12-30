@@ -64,3 +64,12 @@ test('destination owners canonicalize aliases and fallback routes using their ow
  ],view=>view==='users'?view:'users')('user');
  assert.equal(found.length,1);assert.equal(found[0].view,'users');assert.equal(found[0].matchSummary,'User roles');
 });
+
+test('GP-778: the words for telling FirstMate something find the request form, and never push a setting off its own name',()=>{
+ const find=search();
+ for(const query of ['feature request','bug','idea','report a problem','support','send a request','feedback']){
+  const at=find(query).findIndex(entry=>entry.action==='request');assert.ok(at>=0&&at<3,`${query}: ${at}`);
+ }
+ assert.equal(find('feature request')[0].action,'request');assert.equal(find('report a problem')[0].action,'request');
+ for(const query of ['users','waste','company language','message templates'])assert.ok(!find(query).some(entry=>entry.action==='request'),query);
+});

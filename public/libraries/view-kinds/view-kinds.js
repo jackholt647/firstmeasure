@@ -50,6 +50,25 @@
 .fmvk-size input:active::-webkit-slider-thumb{transform:scale(1.15)}
 .fmvk-size input:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px;border-radius:6px}
 @container vk (max-width:560px){.fmvk-scroll{padding:0 10px 18px}}
+.fmvk-pop{position:fixed;z-index:2147483200;box-sizing:border-box;min-width:180px;max-width:min(360px,calc(100vw - 16px));max-height:min(480px,calc(100dvh - 16px));overflow:auto;padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-elevated,#fff);color:var(--fm-text,#101828);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));font:500 14px/1.35 inherit;animation:fmvkPop .16s cubic-bezier(.2,.8,.2,1)}
+.fmvk-pop.is-form{width:320px;padding:12px}
+.fmvk-pop *{box-sizing:border-box}
+.fmvk-pop.leaving{animation:fmvkPop .12s ease-in reverse forwards}
+.fmvk-pop[data-sheet]{left:0!important;right:0;bottom:0;top:auto!important;width:100%;max-width:none;max-height:82dvh;padding:8px 12px max(14px,env(safe-area-inset-bottom));border:0;border-radius:18px 18px 0 0;animation-name:fmvkSheet;animation-duration:.28s}
+.fmvk-pop[data-sheet]::before{content:'';display:block;width:36px;height:4px;margin:2px auto 10px;border-radius:4px;background:var(--fm-border-strong,#d0d5dd)}
+.fmvk-shade{position:fixed;inset:0;z-index:2147483199;background:var(--fm-scrim,rgba(15,23,42,.42));animation:fmvkFade .2s ease-out}
+.fmvk-shade.leaving{animation:fmvkFade .14s ease-in reverse forwards}
+.fmvk-item{display:flex;align-items:center;gap:11px;width:100%;min-height:36px;padding:7px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.fmvk-item:hover,.fmvk-item:focus-visible{background:var(--fm-hover,rgba(16,24,40,.05));outline:none}
+.fmvk-item i{width:16px;flex:none;text-align:center;color:var(--fm-text-3,#667085)}
+.fmvk-item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmvk-item.danger,.fmvk-item.danger i{color:var(--fm-danger,#b42318)}
+.fmvk-item[disabled]{opacity:.5;cursor:default}
+[data-sheet] .fmvk-item{min-height:48px;font-size:16px}
+@keyframes fmvkPop{from{opacity:0;transform:scale(.96)}}
+@keyframes fmvkSheet{from{transform:translateY(100%)}}
+@keyframes fmvkFade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.fmvk-pop,.fmvk-shade{animation:none!important}}
 @media (prefers-reduced-motion:reduce){.fmvk *{transition:none!important;animation:none!important}}
 `;
   const styled = new Set();
@@ -188,6 +207,74 @@
     return rows;
   }
 
+  // ---- Parts loaded when they are first needed ------------------------------------------------------------------------
+  const LIBRARIES = {
+    markup: { file: '/libraries/markup/firstmate-markup.js', has: () => window.FirstMateMarkup },
+    'photo-viewer': { file: '/libraries/view-kinds/photo-viewer.js', has: () => window.FirstMatePhotoViewer?.ready && window.FirstMatePhotoViewer },
+    'photo-actions': { file: '/libraries/view-kinds/photo-actions.js', has: () => window.FirstMatePhotoActions }
+  };
+  /** One of the above, loaded if it is not here yet. */
+  async function library(name){
+    const part = LIBRARIES[name];
+    if (!part.has()) await window.FirstMateEmbeddableApps?.ensureFiles?.([part.file]);
+    const found = part.has(); if (!found) throw new Error(L('load_failed', 'This could not be loaded.'));
+    return found;
+  }
+  // The viewer waits for the first photo opened; until then these bring it. Activity, Team, a widget and the assistant
+  // call the same open() (photo-viewer.js says what it takes).
+  if (!window.FirstMatePhotoViewer) window.FirstMatePhotoViewer = {
+    open: async (options) => {
+      // Where the photo was pressed, before anything is awaited.
+      const tile = options?.tile?.(options.id), origin = options?.origin || tile || document.activeElement?.closest?.('button,a') || undefined;
+      return (await library('photo-viewer')).open({ ...options, origin });
+    },
+    restore: async (options) => window.Portal?.navigation?.read?.()?.photo ? (await library('photo-viewer')).restore(options) : null
+  };
+
+  // ---- A small window at a button: a menu or a short form; a sheet from the bottom on a phone ---------------------------
+  let popped = null;
+  /** build(node, close) fills it. Closes on a press outside, Escape, or close(). */
+  function popover(anchor, { label = '', className = '', build, onClose } = {}){
+    const again = popped?.anchor === anchor; popped?.close(false); if (again) return null;
+    addStyles('shared', STYLES);
+    const node = document.createElement('div'), sheet = innerWidth <= 700, shade = sheet ? Object.assign(document.createElement('div'), { className: 'fmvk-shade' }) : null;
+    node.className = `fmvk-pop ${className}`; node.setAttribute('role', className === 'is-form' ? 'dialog' : 'menu'); node.setAttribute('aria-label', label); node.style.fontFamily = getComputedStyle(anchor).fontFamily;
+    if (sheet) node.dataset.sheet = '';
+    const close = (focus = true) => {
+      if (popped?.node !== node) return; popped = null;
+      removeEventListener('keydown', key, true); removeEventListener('pointerdown', down, true); removeEventListener('resize', away);
+      anchor.setAttribute?.('aria-expanded', 'false'); onClose?.();
+      for (const part of [node, shade]) if (part) { part.classList.add('leaving'); setTimeout(() => part.remove(), reduced() ? 0 : 130); }
+      if (focus) anchor.focus?.({ preventScroll:true });
+    };
+    const away = () => { if (!node.contains(document.activeElement) || !sheet) close(false); };
+    const down = (event) => { if (!node.contains(event.target) && !anchor.contains?.(event.target)) { if (sheet) { event.preventDefault(); event.stopPropagation(); } close(false); } };
+    const key = (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key) || className === 'is-form') return;
+      const items = [...node.querySelectorAll('button:not([disabled])')]; if (!items.length) return;
+      event.preventDefault(); event.stopPropagation(); items[(items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : items.length - 1) + (items.includes(document.activeElement) ? 0 : event.key === 'ArrowDown' ? 0 : 1)) % items.length].focus();
+    };
+    popped = { anchor, node, close };
+    if (shade) document.body.append(shade);
+    document.body.append(node); build?.(node, close);
+    if (!sheet) {
+      const at = anchor.getBoundingClientRect(), box = node.getBoundingClientRect(), under = at.bottom + 6 + box.height <= innerHeight - 8 || at.top < box.height + 14;
+      node.style.left = `${Math.max(8, Math.min(at.left + box.width > innerWidth - 8 ? at.right - box.width : at.left, innerWidth - box.width - 8))}px`;
+      node.style.top = `${under ? Math.max(8, Math.min(at.bottom + 6, innerHeight - box.height - 8)) : at.top - box.height - 6}px`; node.style.transformOrigin = under ? 'top' : 'bottom';
+    }
+    anchor.setAttribute?.('aria-expanded', 'true');
+    // The press that opened it is over by the next task.
+    setTimeout(() => { if (popped?.node !== node) return; addEventListener('keydown', key, true); addEventListener('pointerdown', down, true); addEventListener('resize', away); });
+    if (!sheet || className !== 'is-form') node.querySelector('input,button')?.focus({ preventScroll:true });
+    return popped;
+  }
+  /** items: [{ id, icon, label, danger, run() }] */
+  const menu = (anchor, items, options = {}) => popover(anchor, { ...options, build(node, close){
+    node.innerHTML = items.map((item, i) => `<button type="button" class="fmvk-item${item.danger ? ' danger' : ''}" role="menuitem" data-i="${i}"${item.disabled ? ' disabled' : ''}><i class="fas ${esc(item.icon)}" aria-hidden="true"></i><span>${esc(item.label)}</span></button>`).join('');
+    node.addEventListener('click', (event) => { const item = items[event.target.closest('[data-i]')?.dataset.i]; if (item) { close(); item.run?.(); } });
+  } });
+
   // ---- Kinds -------------------------------------------------------------------------------------------------------
   const kinds = new Map();
   function register(id, kind){ if (!kinds.has(id)) kinds.set(id, kind); }
@@ -205,5 +292,5 @@
   /** What a pressed row of a kind opens, where the host draws the rows (a list, a board, tiles). */
   const openRow = (id, row, host) => kinds.get(id)?.open?.(row, host);
 
-  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, addStyles, reduced, el, esc, text, arr, L };
+  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
 })();

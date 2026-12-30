@@ -381,6 +381,96 @@ export async function assignMediaToProject(ctx: PlatformAuthContext, mediaIdValu
   };
 }
 
+/** Project data without these photos, which stop being its cover too; null when it has none of them. */
+function withoutPhotos(data: Obj, ids: string[]): Obj | null {
+  const removed = new Set(ids);
+  const photos = (Array.isArray(data.photos) ? data.photos : []).map(obj);
+  const kept = photos.filter((photo) => !removed.has(clean(photo.media_id || photo.id)));
+  const values = obj(data.custom_field_values || data.custom_fields);
+  const coverGone = removed.has(clean(obj(values.cover_photo).media_id));
+  if (kept.length === photos.length && !coverGone) return null;
+  let next: Obj = { ...data, updated_at: new Date().toISOString() };
+  if (coverGone) {
+    const { cover_photo: _cover, ...rest } = values;
+    next = { ...next, custom_field_values: rest, custom_fields: rest };
+  }
+  return withDerivedThumbnail(next, kept);
+}
+
+/**
+ * Move photos to a project, wherever they are now: unpaired ones are paired, one of another project leaves it. Needs
+ * `manage_projects` on every project involved. A moved photo is marked like a paired one, so a stale copy of the
+ * project it left cannot put it back (`leftThisProject`). Every photo is checked before any changes; safe to retry.
+ */
+export async function moveMediaToProject(ctx: PlatformAuthContext, mediaIdValue: unknown, projectIdValue: unknown) {
+  const ids = mediaIds(mediaIdValue);
+  const { data: project } = await readProjectForMedia(ctx, projectIdValue, "manage_projects");
+  const projectId = clean(project.id), sources = new Map<string, { branch: string; ids: string[] }>(), items = new Map<string, Obj>(), loose: string[] = [];
+  for (const id of ids) {
+    const media = await readMediaOrMissing(ctx.orgId, id), from = mediaProjectId(media);
+    if (!from || from === projectId) { assertAssignable(ctx, media, projectId); loose.push(id); continue; }
+    if (isRemoved(media)) throw notFound("media_not_found", "This photo is not available.");
+    const slot = clean(obj(media.owner).slot || media.slot);
+    if (clean(obj(media.owner).type) !== "project" || ["documents", "receipts"].includes(slot)) throw conflict("media_not_movable", "Only photos can be moved to another project.");
+    if (!canWriteReceiptMedia(media, ctx)) throw forbidden("media_write_denied", "This photo cannot be changed by you.");
+    let source = sources.get(from);
+    if (!source) {
+      const { data } = await readProjectForMedia(ctx, from, "manage_projects");
+      sources.set(from, source = { branch: clean(data.branch_id) || clean(ctx.branchId) || "default", ids: [] });
+    }
+    source.ids.push(id);
+    items.set(id, media);
+  }
+  const moving = [...items.keys()], now = new Date().toISOString(), claimed: string[] = [];
+  if (moving.length) {
+    try {
+      for (const id of moving) {
+        const from = mediaProjectId(items.get(id)!);
+        const next = obj(await setMediaProjectOwner(ctx.orgId, id, projectId, {
+          metadata: { paired_from: PAIRED_FROM, paired_at: now, paired_by_user_id: ctx.userId },
+          guard: (current) => { if (mediaProjectId(obj(current)) !== from) throw conflict("media_assigned_elsewhere", "This photo was moved by someone else."); }
+        }));
+        claimed.push(id);
+        items.set(id, { ...next, _from: from, _meta: obj(items.get(id)!.metadata) });
+      }
+      await updateProjectData(ctx.orgId, projectId, (data) => {
+        if (data.deleted_at || data.trashed_at || data.in_trash) throw notFound("project_not_found", "This project is not available.");
+        const photos = (Array.isArray(data.photos) ? data.photos : []).map(obj), present = new Set(photos.map((photo) => clean(photo.media_id || photo.id)));
+        const added = moving.filter((id) => !present.has(id)).map((id) => { const { _from, _meta, ...media } = items.get(id)!; void _from; void _meta; return projectPhotoReference(media, projectId); });
+        return added.length ? { ...withDerivedThumbnail(data, [...photos, ...added]), updated_at: now } : null;
+      });
+    } catch (error) {
+      for (const id of claimed) {
+        const { paired_from, paired_at, paired_by_user_id } = obj(items.get(id)!._meta);
+        await setMediaProjectOwner(ctx.orgId, id, clean(items.get(id)!._from), { metadata: { paired_from, paired_at, paired_by_user_id } }).catch(() => undefined);
+      }
+      throw error;
+    }
+    const feed = await import("../channels/feed.js"), branch = clean(project.branch_id) || clean(ctx.branchId) || "default";
+    for (const [from, source] of sources) {
+      await updateProjectData(ctx.orgId, from, (data) => withoutPhotos(data, source.ids));
+      for (const id of source.ids) {
+        await feed.relinkFeedMedia(ctx.orgId, id).catch((error) => console.warn("Relinking a moved photo's Feed post failed", id, error));
+        await emitMediaEvent(ctx, "media.unassigned", items.get(id)!, from, source.branch);
+        await emitMediaEvent(ctx, "media.assigned", items.get(id)!, projectId, branch);
+      }
+    }
+  }
+  const paired = loose.length ? await assignMediaToProject(ctx, loose, projectId) : null;
+  return { project_id: projectId, moved: [...moving, ...(paired?.assigned || [])], already_assigned: paired?.already_assigned || [], from: [...sources.keys()] };
+}
+
+/** The nearest projects to a place that this person sees, nearest first: what a photo with no project is offered. */
+export async function projectsNear(ctx: PlatformAuthContext, at: { lat: number; lng: number }, limit = 3, within = 3200) {
+  const { kindProjects } = await import("../crm/kinds/projects.js");
+  const rad = Math.PI / 180, meters = (to: { lat: number; lng: number }) => {
+    const h = Math.sin((to.lat - at.lat) * rad / 2) ** 2 + Math.cos(at.lat * rad) * Math.cos(to.lat * rad) * Math.sin((to.lng - at.lng) * rad / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  };
+  return [...(await kindProjects(ctx)).values()].filter((project) => project.at).map((project) => ({ id: project.id, title: project.title, address: project.address, meters: Math.round(meters(project.at!)) }))
+    .filter((project) => project.meters <= within).sort((a, b) => a.meters - b.meters).slice(0, limit);
+}
+
 /**
  * Return photos that were paired from the organization back to it: they leave the project's `photos[]` (and stop
  * being its cover) and become unpaired again, keeping their Feed post. Photos uploaded into the project are refused.
@@ -395,20 +485,7 @@ export async function unassignMediaFromProject(ctx: PlatformAuthContext, mediaId
     if (clean(obj(media.metadata).paired_from) !== PAIRED_FROM) throw conflict("media_not_paired", "Only photos paired from the Feed can be returned to it.");
     if (!canWriteReceiptMedia(media, ctx)) throw forbidden("media_write_denied", "This photo cannot be changed by you.");
   }
-  const removed = new Set(ids);
-  const written = obj(await updateProjectData(ctx.orgId, projectId, (data) => {
-    const photos = (Array.isArray(data.photos) ? data.photos : []).map(obj);
-    const kept = photos.filter((photo) => !removed.has(clean(photo.media_id || photo.id)));
-    const values = obj(data.custom_field_values || data.custom_fields);
-    const coverGone = removed.has(clean(obj(values.cover_photo).media_id));
-    if (kept.length === photos.length && !coverGone) return null;
-    let next: Obj = { ...data, updated_at: new Date().toISOString() };
-    if (coverGone) {
-      const { cover_photo: _cover, ...rest } = values;
-      next = { ...next, custom_field_values: rest, custom_fields: rest };
-    }
-    return withDerivedThumbnail(next, kept);
-  }));
+  const written = obj(await updateProjectData(ctx.orgId, projectId, (data) => withoutPhotos(data, ids)));
   const back: Obj[] = [];
   for (const id of ids) {
     back.push(obj(await setMediaProjectOwner(ctx.orgId, id, null, {
@@ -444,6 +521,7 @@ const assignmentBody = z.object({
   project_id: z.string().trim().min(1).max(200),
   media_ids: z.array(z.string().trim().min(1).max(200)).min(1).max(MAX_ITEMS)
 }).strict();
+const nearQuery = z.object({ lat: z.coerce.number().min(-90).max(90), lng: z.coerce.number().min(-180).max(180) });
 
 const photoListBody = z.object({
   photos: z.array(z.record(z.string(), z.unknown())).max(5000),
@@ -457,6 +535,16 @@ export function registerMediaAssignmentRoutes(app: FastifyInstance) {
     const ctx = await auth(request);
     const body = assignmentBody.parse(request.body ?? {});
     return { ok: true, ...(await assignMediaToProject(ctx, body.media_ids, body.project_id)) };
+  });
+  // To another project, from none or from the one they are on.
+  app.post("/organizations/:orgId/media/move", async (request) => {
+    const ctx = await auth(request);
+    const body = assignmentBody.parse(request.body ?? {});
+    return { ok: true, ...(await moveMediaToProject(ctx, body.media_ids, body.project_id)) };
+  });
+  app.get("/organizations/:orgId/media/projects-near", async (request) => {
+    const ctx = await requirePlatformAuth(request, { app: MEDIA_APPS, orgId: clean(obj(request.params).orgId) });
+    return { ok: true, projects: await projectsNear(ctx, nearQuery.parse(request.query ?? {})) };
   });
   app.post("/organizations/:orgId/media/unassign", async (request) => {
     const ctx = await auth(request);

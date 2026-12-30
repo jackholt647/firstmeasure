@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "fe6900840e42db34bc88d590620720a76fab909e012b03177d43d4eaf5a74db3"
+      "84c635d3da512fca168910e6f42960d3346b207159228ab83d5fb1b472867e7c"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -148,7 +148,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/payroll.js",
-      "3a9fdd41a491a47ed02dad732deb4f60fc46b41b8ca4baa1b361b3bb7f25c859"
+      "b3c9cb0160eae7aa897e140392d051b3cfc5986bd8387f5b49743f49a9822263"
     ],
     [
       "libraries/apps/settings/platform-billing.js",
@@ -208,6 +208,22 @@ window.FirstMateSettingsIndex = {
     ]
   ],
   "entries": [
+    {
+      "section": "",
+      "tab": "",
+      "view": "",
+      "title": "Send a request",
+      "description": "",
+      "kind": "action",
+      "action": "request",
+      "keywords": "feature request, idea, suggestion, feedback, bug, report a problem, problem, issue, question, support, help, contact support",
+      "selector": "",
+      "translation": [
+        "product-requests",
+        "requests_form_title",
+        "Send a request"
+      ]
+    },
     {
       "section": "api_access",
       "tab": "API & agents",
