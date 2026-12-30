@@ -447,12 +447,46 @@
       renderRail(); renderHeader();
     };
     window.addEventListener('fm:app-subviews:updated', onSubviews);
+    // ---- The assistant beside this app ---------------------------------------------------------------------------------
+    // It is the Views app's own contract (crm/assistant.ts): the view on screen goes with every message as ui_context.crm,
+    // and crm_show and crm_save_view change it here at once. Nothing is saved that the person did not ask to save.
+    const PAGE_ID = `photos-${Math.random().toString(36).slice(2, 12)}`;
+    let lastShown = '';
+    const onScreen = () => !dead && host.isConnected && host.getClientRects().length > 0 && !!state.view;
+    function screenContext(){
+      if (!onScreen()) return undefined;
+      const { quick: _q, icon: _i, ...rest } = definitionNow(), definition = { ...rest, segments: segments() };
+      return { page: PAGE_ID, panel:'view', ...(state.view.start ? {} : { view_id: state.view.id }), view_name: text(state.view.name).slice(0, 160), collection: state.view.collection,
+        ...(JSON.stringify(definition).length < 12000 ? { definition } : {}), ...(state.search ? { search: state.search.slice(0, 200) } : {}), unsaved_changes: changed(), editable: state.view.editable === true };
+    }
+    async function showFromAssistant(render){
+      if (!onScreen() || !render) return;
+      const key = JSON.stringify([render.view_id, render.saved, render.collection, render.definition, render.title]);
+      if (key === lastShown) return;
+      lastShown = key;
+      if (render.view_id) { await readViews(); const saved = byId(render.view_id); if (saved && !dead) open(saved); return; }
+      const view = byId(render.collection), definition = render.definition;
+      if (!view || !definition || typeof definition !== 'object') return;
+      // The open view changes in place; a view of another kind is that kind's own, with what was asked.
+      const target = state.view.collection === view.collection ? state.view : view;
+      open(target, { search: text(definition.search) });
+      state.definition = { ...state.definition, ...clone(definition) };
+      if (definition.tiles?.size) chips()?.setTileSize(target.id, Number(definition.tiles.size));
+      renderHeader(); requery();
+    }
+    const release = [
+      window.PlatformAssistant?.provideContext?.('crm', screenContext),
+      window.PlatformAssistant?.watchTurns?.((phase, message) => { if (phase === 'sent') lastShown = ''; else if (phase === 'done') for (const render of arr(message?.data?.renders)) if (render?.type === 'crm_view') void showFromAssistant(render); }),
+      window.PlatformRealtime?.subscribe?.(orgId, 'crm.view.shown', (event) => { const { page, render } = event?.payload || {}; if (page === PAGE_ID) void showFromAssistant(render); }),
+      // Which kind is open decides the suggested questions (config library guided_tab_faqs/portal.photos_feed).
+      window.Portal?.assistantContext?.set?.(APP_ID, () => ({ kind: text(state.view?.collection), view_name: text(state.view?.name) }))
+    ];
     const self = { show, refresh: () => own?.handle.refresh(), reload: async () => { if (!state.meta) return; await readViews(); renderRail(); renderHeader(); }, context: () => ({ view_id: state.view?.start ? '' : text(state.view?.id), kind: text(state.view?.collection), name: text(state.view?.name), search: state.search, filter: filterNow() }) };
     shown = self;
     return {
       destroy(){
         dead = true; if (shown === self) shown = null;
-        clearTimeout(searchTimer); poll?.stop(); drop(); closePop(); offRoute?.();
+        clearTimeout(searchTimer); poll?.stop(); drop(); for (const stop of release) if (typeof stop === 'function') stop(); closePop(); offRoute?.();
         changedPhoto.forEach((name) => window.removeEventListener(name, onPhoto));
         window.removeEventListener('fm:app-subviews:updated', onSubviews);
         document.removeEventListener('mousedown', onOutside, true); document.removeEventListener('keydown', onSlash);

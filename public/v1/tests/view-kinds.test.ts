@@ -156,12 +156,12 @@ test("photos.find and activity.find: the answer in words, and the widget that sh
   const mine = await photo(org, "oak", 1, { uploaded_by_user_id: user, uploaded_by_name: "Owner User", tags: ["chimney"] }), old = await photo(org, "oak", 3 * 24 * 60, { uploaded_by_user_id: "someone" });
   await photo(org, "oak", 2, { source: "satellite_top_down" }); await photo(org, "gone", 3);
   await insertWorkEvent(org, "payment.received", "oak", 5, { actor_user_id: user }); await insertWorkEvent(org, "project.created", "gone", 6);
-  const call = async (action: string, input: unknown) => (await invokeAction(userPublicationContext((await backgroundAuthContext(org, user))!, { mode: "query" }), { action, target: { scope: "organization", organizationId: org } } as any, input as any, {} as any)).value as any;
+  const call = async (action: string, input: unknown) => (await invokeAction(userPublicationContext((await backgroundAuthContext(org, user))!, { mode: "evaluate" }), { action, target: { scope: "organization", organizationId: org } } as any, input as any, {} as any)).value as any;
 
   const all = await call("photos.find", {});
   assert.deepEqual(all.photos.map((item: any) => item.media_id), [mine, old]); assert.equal(all.count, 2); assert.equal(all.at_least, false);
   assert.deepEqual(all.by_project, [{ name: "Oak Street", count: 2 }]);
-  const chimney = await call("photos.find", { person: "owner", tags: ["chimney"], project_id: "oak" });
+  const chimney = await call("photos.find", { person: "owner", tags: ["chimney"], project: "the Oak Street job" });
   assert.deepEqual(chimney.photos.map((item: any) => item.media_id), [mine]);
   // What it hands on draws the same photos.
   assert.deepEqual(chimney.show.scope, { project: "oak" });
@@ -171,6 +171,10 @@ test("photos.find and activity.find: the answer in words, and the widget that sh
   const day = all.photos[1].taken_at.slice(0, 10);
   assert.deepEqual((await call("photos.find", { from: day, through: day })).photos.map((item: any) => item.media_id), [old]);
   await assert.rejects(call("photos.find", { person: "Nobody Here" }), /Nobody here/);
+  // A job this person may not see is not named, not even to say so.
+  await assert.rejects(call("photos.find", { project: "Gone" }), /No job here/);
+  await upsertDocument(org, "projects", { id: "oak2", data: { title: "Oak Street gutters", address: "7 Oak St" } });
+  await assert.rejects(call("activity.find", { project: "oak street" }), /2 jobs match/);
   const money = await call("activity.find", { about: ["money"] });
   assert.equal(money.count, 1); assert.equal(money.happened[0].project, "Oak Street"); assert.ok(money.happened[0].what);
   assert.ok(!(await call("activity.find", {})).happened.some((item: any) => item.project_id === "gone"));

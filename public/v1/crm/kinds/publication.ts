@@ -11,6 +11,7 @@ import { userDirectory } from "../../channels/service.js";
 import type { CrmRow } from "../records.js";
 import { ACTIVITY_CATEGORIES } from "./activity.js";
 import { readKindPage } from "./api.js";
+import { kindProjects } from "./projects.js";
 
 // Photos and Activity in words (docs/architecture/feed-views.md, "The assistant"; GP-800): what the assistant, an app or a
 // connected agent asks to answer "what did the crew photograph yesterday?" and "what happened on the Miller job?". The same
@@ -24,22 +25,25 @@ const READ = 200;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give a day as YYYY-MM-DD.");
 const who = {
-  project_id: z.string().trim().max(200).optional().describe("Only this project."),
+  project: z.string().trim().max(200).optional().describe("Only this job: its name, address, customer or id, as they said it (Oak Street, the Miller job)."),
   contact_id: z.string().trim().max(200).optional().describe("Only this contact's projects."),
   person: z.string().trim().max(160).optional().describe("Only this person: their name, their user id, or me."),
   from: day.optional().describe("First day, in the company's time zone."), through: day.optional().describe("Last day, included. The same as from for one day."),
   words: z.string().trim().max(200).optional()
 };
 const photosInput = z.object({
-  ...who, words: who.words.describe("What is in the picture, or a project's name or address: chimney, blue tarp, Oak Street."),
+  ...who, words: who.words.describe("Only what is in the picture, a word or two in the singular: chimney, blue tarp, damaged gutter. A job or a person has a field of its own."),
   tags: z.array(z.string().trim().min(1).max(80)).max(10).optional(), kind: z.enum(["photo", "video"]).optional(),
   limit: z.number().int().min(1).max(60).default(20).describe("How many to describe one by one; the counts cover all that match.")
 }).strict();
 const activityInput = z.object({
-  ...who, words: who.words.describe("Words in what happened, a project's name or a person's."),
+  ...who, words: who.words.describe("Words in what happened. A job or a person has a field of its own."),
   about: z.array(z.enum(Object.keys(ACTIVITY_CATEGORIES) as [string, ...string[]])).max(4).optional().describe("Only these: money, documents, schedule, work."),
   limit: z.number().int().min(1).max(100).default(40)
 }).strict();
+
+/** What each read is asked, as the assistant's own tools take it (assistant.ts). */
+export const PHOTOS_INPUT = json(photosInput) as JsonObject, ACTIVITY_INPUT = json(activityInput) as JsonObject;
 
 const counted = z.array(z.object({ name: z.string(), count: z.number() }));
 const show = z.object({ kind: z.string(), title: z.string(), options: z.record(z.unknown()), scope: z.record(z.unknown()) }).describe("Give it to dashboard_show_widget as { widget: { kind, title, options }, scope } to show exactly this in the conversation.");
@@ -49,7 +53,8 @@ const activityOutput = z.object({ ...found, happened: z.array(z.object({ at: z.s
 
 /** One person by the name someone says; more than one, or nobody, is said rather than guessed. */
 async function personId(ctx: PlatformAuthContext, name: string) {
-  if (!name) return "";
+  // "The crew" is everybody who took them, not a person.
+  if (!name || /^(the )?(crew|team|everyone|everybody|anyone|all)$/i.test(name)) return "";
   if (/^(me|i|myself|\$me)$/i.test(name)) return ctx.userId;
   const directory = await userDirectory(ctx.orgId);
   if (directory.has(name)) return name;
@@ -58,6 +63,20 @@ async function personId(ctx: PlatformAuthContext, name: string) {
   const hits = whole.length ? whole : people.filter(user => { const has = words(user.name); return wanted.length > 0 && wanted.every(word => has.some(part => part.startsWith(word))); });
   if (hits.length === 1) return hits[0]!.id;
   throw badRequest(hits.length ? "person_unclear" : "person_not_found", hits.length ? `More than one person is called ${name}: ${hits.slice(0, 6).map(user => user.name).join(", ")}. Ask which.` : `Nobody here is called ${name}.`);
+}
+
+/** One project by what someone calls it, among those this person may see. */
+async function projectId(ctx: PlatformAuthContext, name: string) {
+  if (!name) return "";
+  const projects = await kindProjects(ctx);
+  if (projects.has(name)) return name;
+  const words = (value: string) => value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word && !/^(the|a|job|project|house|home|at|on)$/.test(word)), wanted = words(name);
+  if (!wanted.length) return "";
+  const all = [...projects.values()], fits = (value: string) => { const has = words(value); return wanted.every(word => has.some(part => part.startsWith(word))); };
+  // Its name or address before its customer: "Oak Street" is the job there, not everyone named Oak.
+  const named = all.filter(project => fits(`${project.title} ${project.address}`)), hits = named.length ? named : all.filter(project => fits(`${project.title} ${project.address} ${project.customer}`));
+  if (hits.length === 1) return hits[0]!.id;
+  throw badRequest(hits.length ? "project_unclear" : "project_not_found", hits.length ? `${hits.length} jobs match ${name}: ${hits.slice(0, 8).map(project => `${project.title}${project.address ? `, ${project.address}` : ""} (${project.id})`).join("; ")}. Ask which, or give its id.` : `No job here is called ${name}.`);
 }
 
 /** The first moment of a day here (`next` days on); `early` is just before it, because "after" leaves its own moment out. */
@@ -69,10 +88,11 @@ const tally = (rows: CrmRow[], key: string, weigh: (row: CrmRow) => number) => {
 };
 
 type Rule = { field: string; operator: string; value: string | boolean | string[] };
-async function find(ctx: PlatformAuthContext, kind: "photos" | "activity", input: { project_id?: string; contact_id?: string; person?: string; from?: string; through?: string; words?: string }, person: string, more: Rule[], weigh: (row: CrmRow) => number) {
+async function find(ctx: PlatformAuthContext, kind: "photos" | "activity", input: { project?: string; contact_id?: string; person?: string; from?: string; through?: string; words?: string }, person: string, more: Rule[], weigh: (row: CrmRow) => number) {
   const timezone = await resolveOrganizationTimezone(ctx.orgId, ctx.branchId || "default").catch(() => "UTC"), id = await personId(ctx, str(input.person));
+  const project = await projectId(ctx, str(input.project));
   const rules: Rule[] = [...more, ...(id ? [{ field: person, operator: "contains", value: id }] : []), ...(input.from ? [{ field: "at", operator: "after", value: at(input.from, timezone, 0, 1) }] : []), ...(input.through ? [{ field: "at", operator: "before", value: at(input.through, timezone, 1) }] : [])];
-  const filter = { match: "all" as const, rules }, scope = { ...(input.project_id ? { project_id: input.project_id } : {}), ...(input.contact_id ? { contact_id: input.contact_id } : {}) }, search = str(input.words);
+  const filter = { match: "all" as const, rules }, scope = { ...(project ? { project_id: project } : {}), ...(input.contact_id ? { contact_id: input.contact_id } : {}) }, search = str(input.words);
   const rows: CrmRow[] = []; let cursor = "";
   // A page may be short and still have a next one: read on until there is enough to count, a few times at most.
   for (let turn = 0; turn < 5 && rows.length < READ; turn++) {

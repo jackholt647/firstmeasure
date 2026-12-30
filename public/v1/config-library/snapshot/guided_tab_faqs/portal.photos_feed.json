@@ -1,0 +1,158 @@
+{
+  "kind": "guided_tab_faqs",
+  "id": "portal.photos_feed",
+  "revision": 1,
+  "sha256": "1772d3e1c815a6bcde168b1a705bda6cfe021e3d91b3ce031bb5373a5a0a45ee",
+  "title": "Questions on portal.photos_feed",
+  "updated_at": "2026-12-30T12:00:00.000Z",
+  "updated_by": "gp-800",
+  "data": {
+    "tab": "portal.photos_feed",
+    "questions": [
+      {
+        "id": "photos_app.crew_yesterday",
+        "text": {
+          "key": "gx_faq_place_crew_yesterday",
+          "text": "What did the crew photograph yesterday?"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "photos"
+            }
+          ]
+        }
+      },
+      {
+        "id": "photos_app.most_photos",
+        "text": {
+          "key": "gx_faq_place_most_photos",
+          "text": "Who took the most photos this week?"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "photos"
+            }
+          ]
+        }
+      },
+      {
+        "id": "photos_app.best_photos",
+        "text": {
+          "key": "gx_faq_place_best_photos",
+          "text": "Write a post with yesterday's best photos"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "photos"
+            }
+          ]
+        }
+      },
+      {
+        "id": "photos_app.happened_yesterday",
+        "text": {
+          "key": "gx_faq_place_happened_yesterday",
+          "text": "What happened yesterday?"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "activity"
+            }
+          ]
+        }
+      },
+      {
+        "id": "photos_app.signed_paid",
+        "text": {
+          "key": "gx_faq_place_signed_paid",
+          "text": "What was signed or paid this week?"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "activity"
+            }
+          ]
+        }
+      },
+      {
+        "id": "photos_app.moved_forward",
+        "text": {
+          "key": "gx_faq_place_moved_forward",
+          "text": "Which jobs moved forward this week?"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "activity"
+            }
+          ]
+        }
+      },
+      {
+        "id": "photos_app.post_yesterday",
+        "text": {
+          "key": "gx_faq_place_post_yesterday",
+          "text": "Write a post about yesterday's work"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "team"
+            }
+          ]
+        }
+      },
+      {
+        "id": "photos_app.thank_crew",
+        "text": {
+          "key": "gx_faq_place_thank_crew",
+          "text": "Thank the crew for this week"
+        },
+        "action": "ask",
+        "when": {
+          "match": "all",
+          "rules": [
+            {
+              "field": "kind",
+              "operator": "equals",
+              "value": "team"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
