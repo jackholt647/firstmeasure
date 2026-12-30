@@ -223,7 +223,7 @@
       const mine = (v) => v.editable && v.visibility === 'private', gone = chipWords('delete_view', 'Delete view');
       const item = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" data-app-subview="${esc(`${APP_ID}:${v.id.toLowerCase()}`)}" aria-current="${v.id === state.view?.id}"><i class="fas ${esc(iconOf(v))}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span>${mine(v) ? `<span class="crm-rail-pin is-delete" role="button" tabindex="0" data-delete-view="${esc(v.id)}" aria-label="${esc(gone)}" title="${esc(gone)}"><i class="fas fa-trash" aria-hidden="true"></i></span>` : ''}${pin(v)}</button>`;
       const html = `<div class="crm-rail-head"><h1>${esc(appName())}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(chipWords('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
-        <div class="crm-rail-scroll">${state.views.map(item).join('')}${changed() ? `<button type="button" class="crm-rail-item crm-rail-add" data-keep-view><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('place_keep_view', 'Save as a view'))}</span></button>` : ''}</div>`;
+        <div class="crm-rail-scroll">${state.views.map(item).join('')}${changed() ? `<button type="button" class="crm-rail-item crm-rail-add" data-keep-view><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('place_keep_view', 'Save as a view'))}</span></button>` : ''}${window.Portal?.PhotoFeed?.openTrash && window.Portal?.util?.hasPerm?.('manage_projects') !== false ? `<button type="button" class="crm-rail-item crm-rail-add" data-open-trash aria-haspopup="dialog"><i class="fas fa-trash" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('photos_trash', 'Trash'))}</span></button>` : ''}</div>`;
       if (rail.dataset.html === html) return;
       rail.dataset.html = html; rail.innerHTML = html;
       if (focused) (focused.openView && rail.querySelector(`[data-open-view="${CSS.escape(focused.openView)}"]`) || focused.pinView && rail.querySelector(`[data-pin-view="${CSS.escape(focused.pinView)}"]`))?.focus({ preventScroll:true });
@@ -380,6 +380,7 @@
       if (d.deleteView) return void deleteView(d.deleteView);
       if (d.railToggle !== undefined) return setRail(!host.classList.contains('rail-open'));
       if (d.openView) { const view = byId(d.openView); if (view?.id === state.view?.id && !changed()) return setRail(false); return open(view); }
+      if (d.openTrash !== undefined) { setRail(false); return void window.Portal.PhotoFeed.openTrash(); }
       if (d.keepView !== undefined) { setRail(false); return void keepView(); }
       if (d.retry !== undefined) return state.meta ? void draw() : void boot();
       if (d.layout) { state.definition = { ...state.definition, layout: d.layout }; renderHeader(); own?.handle.update(); return; }
@@ -438,6 +439,15 @@
     // A photo edited, renamed or added elsewhere shows at once.
     const changedPhoto = ['fm:media-photo-edited', 'fm:media-video-saved', 'fm:media-renamed', 'fm:media-markup-saved'], onPhoto = () => { if (state.view?.collection === 'photos') own?.handle.refresh(); };
     changedPhoto.forEach((name) => window.addEventListener(name, onPhoto));
+    // Team turned off or on in its settings: its view goes or comes back here too.
+    const onTeam = async () => {
+      if (!state.meta || dead) return;
+      try { state.meta = await api().meta(orgId); await readViews(); } catch { return; }
+      if (dead) return;
+      if (!state.view || !state.views.length) return void boot();
+      if (!byId(state.view.id)) { open(first(), { history:false }); if (text(navigation()?.read?.()?.tab) === TAB) navigation()?.replace?.({ tab: TAB, photosView: state.view.id, feedPost: null }, { source:'photos-view', ownedKeys:['photosView', 'feedPost'] }); } else { renderRail(); renderHeader(); }
+    };
+    window.addEventListener('fm:team-settings-saved', onTeam);
     const offRoute = navigation()?.registerHandler?.(`photos-app:${context.instanceId || 'main'}`, {
       priority: 400,
       apply(route){
@@ -496,7 +506,7 @@
         dead = true; if (shown === self) shown = null;
         clearTimeout(searchTimer); poll?.stop(); drop(); for (const stop of release) if (typeof stop === 'function') stop(); closePop(); offRoute?.();
         changedPhoto.forEach((name) => window.removeEventListener(name, onPhoto));
-        window.removeEventListener('fm:app-subviews:updated', onSubviews);
+        window.removeEventListener('fm:app-subviews:updated', onSubviews); window.removeEventListener('fm:team-settings-saved', onTeam);
         document.removeEventListener('mousedown', onOutside, true); document.removeEventListener('keydown', onSlash);
         window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); host.remove();
       }
