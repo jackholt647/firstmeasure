@@ -9,7 +9,7 @@ import { pageActivityRecords } from "../../work/storage.js";
 import type { CrmField, CrmRow } from "../records.js";
 import { ACTIVITY_CATEGORIES, activityTypes, categoryOf, detailOf, doneBy, foldOf, saysNothing, seesAmounts, seesType, shortTitle } from "./activity-events.js";
 import type { ViewKind } from "./contracts.js";
-import { kindProjectIds, kindProjects, type KindProject } from "./projects.js";
+import { kindProjectIds, kindProjects, seesMostProjects, type KindProject } from "./projects.js";
 import { cursorOf, fillPage, kindMatcher, kindRules, readCursor, viewerOf } from "./rules.js";
 
 // Activity (docs/architecture/feed-views.md, "Activity"): what happened, newest first, from the work event ledger. Events
@@ -98,7 +98,7 @@ export const activityKind: ViewKind = {
     const [projects, { ids, only }, directory] = await Promise.all([kindProjects(ctx), kindProjectIds(ctx, scope), userDirectory(ctx.orgId)]);
     const matches = kindMatcher(FIELDS, input, ctx), categories = rules.oneOf("category"), wanted = rules.oneOf("type"), needle = str(input.search || input.definition.search).toLowerCase();
     const types = activityTypes().filter(({ type, category }) => seesType(ctx, type) && (!categories?.length || categories.includes(category)) && (!wanted?.length || wanted.includes(type))).map(({ type }) => type);
-    const query = { types, actors: rules.oneOf("actor_id"), project_ids: ids && (only || ids.length <= 500) ? ids : null, only_projects: only, ...rules.between("at") };
+    const query = { types, actors: rules.oneOf("actor_id"), project_ids: ids && (only || ids.length <= 500 && !await seesMostProjects(ctx)) ? ids : null, only_projects: only, ...rules.between("at") };
     const lines: CrmRow[] = [], open = new Map<string, CrmRow>();
     const finish = async (next: string) => {
       await Promise.all(lines.map(async line => {
@@ -115,7 +115,7 @@ export const activityKind: ViewKind = {
     // Lines, not events: read on until the page has its lines, folding repeats into the line they belong to.
     for (let round = 0; round < 12 && lines.length < limit; round++) {
       const batch = await fillPage<JsonObject, CrmRow>({
-        limit: Math.max(20, limit - lines.length), after,
+        limit: Math.max(60, (limit - lines.length) * 2), after,
         read: async (since, size) => readTogether(ctx, await pageActivityRecords(ctx.orgId, { ...query, after: since, limit: size }) as JsonObject[]),
         key: event => ({ at: str(event.created_at), id: str(event.id) }),
         async keep(event) {

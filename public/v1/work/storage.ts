@@ -691,7 +691,8 @@ export async function listEventRecords(orgId: string, options: JsonObject = {}) 
 export async function pageActivityRecords(orgId: string, options: { after?: { at: string; id: string } | null; types?: string[]; actors?: string[]; project_ids?: string[] | null; only_projects?: boolean; from?: string; until?: string; limit?: number }) {
   const where = ["organization_id = ?", "visibility = 'activity'"], params: SQLInputValue[] = [orgId];
   const oneOf = (column: string, values: string[]) => { where.push(values.length ? `${column} IN (${values.map(() => "?").join(", ")})` : "1 = 0"); params.push(...values); };
-  if (options.after) { where.push("(created_at < ? OR (created_at = ? AND id < ?))"); params.push(options.after.at, options.after.at, options.after.id); }
+  // The bound on its own is what lets the index start at the page instead of at today.
+  if (options.after) { where.push("created_at <= ? AND (created_at < ? OR id < ?)"); params.push(options.after.at, options.after.at, options.after.id); }
   if (options.types) oneOf("type", options.types);
   if (options.actors) oneOf("actor_user_id", options.actors);
   if (options.project_ids && options.only_projects) oneOf("project_id", options.project_ids);
