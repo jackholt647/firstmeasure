@@ -621,7 +621,8 @@ gear, or the main Settings. An app has one set of settings pages, drawn with one
 same behind its gear and in Settings: never a second frame, tab row, save status or kind of switch, and never a page in only
 one of the two. Everything saves itself; rows, not paragraphs. A category names its group in `settingsSections`
 (`apps/settings/company.js`). After a change regenerate the search index. Run `tests/settings-layout-contract.test.mjs`,
-`tests/comms-settings-browser.test.mjs` and `tests/finance-settings-browser.test.mjs` in `public/v1` for changes here.
+`tests/comms-settings-browser.test.mjs`, `tests/finance-settings-browser.test.mjs` and
+`tests/personal-settings-browser.test.mjs` in `public/v1` for changes here.
 
 ## Dashboards
 
