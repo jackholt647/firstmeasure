@@ -46,9 +46,30 @@ view leaves them out with an ordinary rule. Picture addresses are signed with th
 
 ## Activity
 
-Read from `work_events`. Events of one kind, by one person, on one project, within six hours are one line with a `count`.
-The cursor is the last event placed in a line, so none is shown twice. `ACTIVITY_CATEGORIES` sorts event types into money,
-documents, schedule and work; only the fields listed there leave the server.
+Read from `work_events`. Two tables decide everything, and each has one job:
+
+- **Which events are a line** is the server's: `public/v1/crm/kinds/activity-events.ts`. `ACTIVITY_LEFT_OUT` names the types
+  that are never a line and why (another line says it, or nobody did anything); `saysNothing` leaves out single events by what
+  they carry (a step that finished because its parts did, a project made by the lead that follows, an appointment whose time
+  simply came). `ACTIVITY_UNREGISTERED` names the types writers record without the event catalog. The query asks only for types
+  that can be a line, so any other never leaves the server.
+- **What a line says** is the browser's: `SAYS` in `public/libraries/view-kinds/activity.js`, event type to icon, whole sentence
+  (`L('activity_…')`, by a person, by FirstMate, or by nobody it can name; one and several) and where a press goes. A new event
+  type with visibility `activity` needs a sentence there, or the test fails. Never print a type.
+
+**Folding** (`foldOf`): the same thing, by one person, on one project, within six hours is one line with a `count` and its
+`items`; a few things that come in bursts (leads, contacts, messages, door knocks, clocking in) fold across projects, clocking in
+across people too. The cursor is the last event placed in a line, so none is shown twice. A line that goes on in the next page
+or gets a new event later is still one line in the browser (`fold`, `fold_until`), keeps its key, and stays open.
+
+**Who did it** (`doneBy`) is a person here, the customer, FirstMate (`auto`), or nobody. FirstMate is named only when the event
+says an automation did it, or a step finished with no one behind it.
+
+**Money**: a line about money needs `view_financials` (payroll also `manage_payroll` or `manage_company_settings`) and is left
+out of the query and the filters without it; amounts in other lines are removed. Only the keys in `DETAIL` leave the
+server: never the words of a message or comment, or a sender's address or number.
+
+The page draws a day again only when one of its lines changed, so scrolling back a year costs no more per page than the first.
 
 ## Team
 
