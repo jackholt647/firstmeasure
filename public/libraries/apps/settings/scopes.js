@@ -398,6 +398,7 @@
     if (!await doc.flush()) throw new Error(doc.error || t('not_saved', 'The last change to this scope was not saved.'));
     if (!events) await people(ctx);
     return {
+      tools:!events && library.creates(one) ? button(t('add', 'Add'), 'data-act="part-add"', { icon:'fa-plus', tone:'primary' }) : '',
       html:'<div data-part-host></div>',
       ready(view){
         const host = view.firstElementChild;
@@ -409,6 +410,7 @@
             onSelect:(open) => ctx.at(`scope:${id}/${one}${open ? `/${open}` : ''}`),
             onSaving:() => ctx.say('saving'), onSaveError:(error) => { last = { error:true, flush:() => handle?.canLeave() }; ctx.told(last, 'failed', clean(error?.message)); },
             onSaved(template){ if (!template) { ctx.say('saved'); return; } keep(ctx, template); doc.take(valueOf(scopeOf(ctx, id))); ctx.fresh(`parts:${id}`); ctx.say('saved'); } });
+        ctx.data.part = handle;
         return () => { void handle?.leave?.(); };
       }
     };
@@ -497,6 +499,7 @@
     if (name === 'color') paint(ctx, view, readPage(ctx.data.page).id, { color:hit.dataset.color });
     if (name === 'icon') paint(ctx, view, readPage(ctx.data.page).id, { icon:hit.dataset.icon });
     if (name === 'new-category') menu(hit, ctx.data.categories.filter((one) => one.enabled !== false).map((one) => ({ id:one.id, label:one.label, on:one.id === ctx.data.draft.category })), (item) => { ctx.data.draft.category = item.id; hit.firstElementChild.textContent = item.label; });
+    if (name === 'part-add') await ctx.data.part?.add?.();
     if (name === 'create') await create(ctx, hit, view);
   }
 

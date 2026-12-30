@@ -9719,6 +9719,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
         state.report_general = mergeGeneralReportSettings(state.report_general);
         state.report_customer = mergeCustomerReportSettings(state.report_customer);
       }
+      if (KIT_FILES[activeTab] && tabAllowed(activeTab)) void openKitFile(activeTab);
       if (canReports) renderReports();
       if (canMySettings && activeTab === 'my_settings') renderMySettings();
       if (activeTab === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});

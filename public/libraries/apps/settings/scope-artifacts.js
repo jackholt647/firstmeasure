@@ -41,7 +41,6 @@
 .fmst .sa-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .sa-tools:not(:has(>:not([hidden]))){display:none}
 .fmst .sa-tools>.fmst-input{flex:1 1 200px}
-.fmst .sa-tools>.fmst-btn{margin-left:auto}
 .sa-list>.fmst-row{border-radius:0;text-align:left}
 .sa-list>.fmst-row:first-child{border-radius:11px 11px 0 0}.sa-list>.fmst-row:last-child{border-radius:0 0 11px 11px}.sa-list>.fmst-row:only-child{border-radius:11px}
 .sa-list>.fmst-row .fmst-go i{transition:transform .2s var(--fmst-ease)}
@@ -98,8 +97,19 @@
   function conditions(value) {
     const rules = array(value?.rules).length ? array(value.rules) : Object.entries(value || {}).filter(([key]) => !['match','rules'].includes(key)).map(([field, is]) => ({ field, operator:Array.isArray(is) ? 'in' : is === '' ? 'is_missing' : 'equals', value:is }));
     const say = { equals:t('c_is', 'is'), not_equals:t('c_is_not', 'is not'), in:t('c_any', 'is any of'), not_in:t('c_none', 'is none of'), contains:t('c_contains', 'contains'), is_present:t('c_there', 'is there'), is_missing:t('c_missing', 'is empty') };
-    const line = (one) => array(one.rules).length ? array(one.rules).map(line).join(one.match === 'any' ? t('or_line', ' or ') : t('and_line', ' and ')) : `${words(String(one.field || '').replace(/^payload\./,''))} ${say[one.operator || 'equals'] || words(one.operator).toLowerCase()}${['is_present','is_missing'].includes(one.operator) ? '' : ` ${array(one.value).length ? one.value.join(', ') : typeof one.value === 'object' ? json(one.value) : one.value}`}`;
+    const plain = (is) => /^[a-z]+(_[a-z]+)+$/.test(is) ? is.replaceAll('_', ' ') : is;
+    const line = (one) => array(one.rules).length ? array(one.rules).map(line).join(one.match === 'any' ? t('or_line', ' or ') : t('and_line', ' and ')) : `${words(String(one.field || '').replace(/^payload\./,'')).replace(/ id$/,'')} ${say[one.operator || 'equals'] || words(one.operator).toLowerCase()}${['is_present','is_missing'].includes(one.operator) ? '' : ` ${array(one.value).length ? one.value.map(plain).join(', ') : typeof one.value === 'object' ? json(one.value) : plain(one.value)}`}`;
     return rules.length ? `<p class="sa-quiet">${esc(value?.match === 'any' ? t('only_any', 'Only if one of these:') : t('only_if', 'Only if'))} ${rules.map(line).map(esc).join(value?.match === 'any' ? t('or_line', ' or ') : t('and_line', ' and '))}</p>` : '';
+  }
+
+  /** When it happens, short. The rest of what the server says about timing is under "Behind it". */
+  function timing(say, event) {
+    const said=String(say ?? ''), on=/^When this event targets “(.+)”$/.exec(said), after=/^Available after (.+)$/.exec(said);
+    if (on) return `${words(event)} · ${on[1]}`;
+    if (/^When this event /.test(said)) return words(event);
+    if (after) return t('after', 'After {names}', { names:after[1] });
+    if (/^(Initialized|Configured|Added to the project) when the scope starts/.test(said)) return t('at_start', 'When the scope starts');
+    return /^When /.test(said) ? said : '';
   }
 
   function mount(host, options) {
@@ -155,8 +165,8 @@
       if (type==='workflows') return `<ul class="sa-lines">${array(c.steps).map(step=>bold(step.title,[step.description,step.action?.label].filter(Boolean).join(' · '),'fa-circle-dot')).join('')}</ul>`;
       return item.description ? `<p>${esc(item.description)}</p>` : '';
     }
-    const ruleMarkup = (one) => `<article class="sa-rule"><b>${esc(one.label)}</b><p class="sa-quiet">${esc(one.when)}</p>${one.enabled ? '' : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`}${conditions(one.conditions)}<button type="button" class="sa-link" data-sa-rule="${esc(one.rule_id)}" data-sa-event="${esc(one.event)}">${esc(t('see_automation', 'See the automation'))}${fa('fa-arrow-right')}</button></article>`;
-    const tools = (on) => { const search=host.querySelector('.sa-search'), sieve=host.querySelector('.sa-filter'), add=host.querySelector('[data-sa-create]'); search.disabled=!on; sieve.disabled=!on; if(add)add.disabled=!on; };
+    const ruleMarkup = (one) => `<article class="sa-rule"><b>${esc(one.label)}</b>${timing(one.when,one.event)===one.label ? '' : `<p class="sa-quiet">${esc(timing(one.when,one.event))}</p>`}${one.enabled ? '' : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`}${conditions(one.conditions)}<button type="button" class="sa-link" data-sa-rule="${esc(one.rule_id)}" data-sa-event="${esc(one.event)}">${esc(t('see_automation', 'See the automation'))}${fa('fa-arrow-right')}</button></article>`;
+    const tools = (on) => { host.querySelector('.sa-search').disabled=host.querySelector('.sa-filter').disabled=!on; };
     /** The open row's own part, under it. */
     function place(after, fresh = false) {
       host.querySelector('[data-sa-detail]')?.remove();
@@ -173,8 +183,7 @@
       el.innerHTML=`<div class="sa-top"><div>${preview(item)}</div>${item.editable_fields.length ? `<button type="button" class="fmst-btn" data-sa-edit>${fa('fa-pen')}${esc(t('change', 'Change'))}</button>` : ''}</div>
         ${primary.length ? `<section class="sa-part"><h4>${esc(t('when_it_happens', 'When it happens'))}</h4>${primary.map(ruleMarkup).join('')}</section>` : ''}
         ${related.length ? `<section class="sa-part"><h4>${esc(t('goes_with', 'Goes with'))}</h4><div class="sa-links">${related.map(a=>`<button type="button" class="sa-link" data-sa-related="${esc(a.id)}" data-sa-type="${esc(a.type)}">${fa((TYPES[a.type] || TYPES.other)[1])}${esc(a.title)}</button>`).join('')}</div></section>` : ''}
-        ${item.notes.map(note=>`<p class="sa-quiet">${esc(note)}</p>`).join('')}
-        <details><summary>${esc(t('behind', 'Behind it'))}</summary><div class="sa-part">${potential.map(ruleMarkup).join('')}<pre>${esc(json(item.config))}</pre></div></details>`;
+        <details><summary>${esc(t('behind', 'Behind it'))}</summary><div class="sa-part">${[item.timing,...item.notes].filter(Boolean).map(note=>`<p class="sa-quiet">${esc(note)}</p>`).join('')}${potential.map(ruleMarkup).join('')}<pre>${esc(json(item.config))}</pre></div></details>`;
       el.querySelector('[data-sa-page]')?.addEventListener('click',()=>root.Portal?.navigation?.push({tab:'web-editor',site:item.config.site_id,page:item.config.page_id}));
       el.querySelector('[data-sa-source]')?.addEventListener('click',event=>options.onNavigate?.(event.currentTarget.dataset.saSource));
       el.querySelector('[data-sa-edit]')?.addEventListener('click',()=>edit(item));
@@ -184,7 +193,7 @@
     function renderResults() {
       const all=data.artifacts.filter(a=>a.type===type), items=all.filter(a=>(!query || `${json(a)} ${words(json(a))}`.toLowerCase().includes(query.toLowerCase())) && (filter==='all' || filter==='conditional' && conditional(a) || filter==='inactive' && !a.enabled));
       host.querySelector('.sa-search').closest('label').hidden=host.querySelector('.sa-filter').hidden=all.length<9;
-      host.querySelector('[data-sa-list]').innerHTML=items.map(item=>`<button type="button" class="fmst-row ${item.enabled ? '' : 'is-off'}" data-sa-select="${esc(item.id)}" aria-expanded="false"><span class="fmst-row-icon">${fa(glyph)}</span><span class="fmst-row-text"><b>${esc(item.title)}</b>${item.timing && item.timing!=='Defined by this scope' ? `<small>${esc(item.timing)}</small>` : ''}</span>${item.enabled ? conditional(item) ? `<span class="fmst-chip">${esc(t('sometimes', 'Sometimes'))}</span>` : '' : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`}<span class="fmst-go">${fa('fa-chevron-down')}</span></button>`).join('') || `<div class="fmst-empty">${fa(glyph)}<b>${esc(all.length ? t('nothing_found', 'Nothing found') : t('nothing_yet', 'Nothing yet'))}</b></div>`;
+      host.querySelector('[data-sa-list]').innerHTML=items.map(item=>`<button type="button" class="fmst-row ${item.enabled ? '' : 'is-off'}" data-sa-select="${esc(item.id)}" aria-expanded="false"><span class="fmst-row-icon">${fa(glyph)}</span><span class="fmst-row-text"><b>${esc(item.title)}</b>${timing(item.timing,item.triggers.find(one=>!one.potential)?.event) ? `<small>${esc(timing(item.timing,item.triggers.find(one=>!one.potential)?.event))}</small>` : ''}</span>${item.enabled ? conditional(item) ? `<span class="fmst-chip">${esc(t('sometimes', 'Sometimes'))}</span>` : '' : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`}<span class="fmst-go">${fa('fa-chevron-down')}</span></button>`).join('') || `<div class="fmst-empty">${fa(glyph)}<b>${esc(all.length ? t('nothing_found', 'Nothing found') : t('nothing_yet', 'Nothing yet'))}</b></div>`;
       host.querySelectorAll('[data-sa-select]').forEach(btn=>btn.addEventListener('click',async()=>{ if(!await leaveEditor()) return; editing=false;selected=btn.dataset.saSelect===selected ? '' : btn.dataset.saSelect;detail();options.onSelect?.(selected); }));
       detail();
     }
@@ -294,16 +303,16 @@
       if(!again)host.innerHTML=`<div class="fmst-wait" role="status">${fa('fa-circle-notch fa-spin')}</div>`;
       try {
         data=await root.PlatformAPI.scopes.artifacts(options.orgId,options.branchId,options.templateId);if(!host.isConnected)return;
-        host.innerHTML=`<div class="sa-root" data-kind="${esc(type)}"><div class="sa-tools"><label class="fmst-input">${fa('fa-magnifying-glass')}<input type="search" class="sa-search" placeholder="${esc(t('find_here', 'Search'))}" aria-label="${esc(t('find_here', 'Search'))}"></label><select class="fmst-pick sa-filter" aria-label="${esc(t('show', 'Show'))}"><option value="all">${esc(t('show_all', 'All'))}</option><option value="conditional">${esc(t('sometimes', 'Sometimes'))}</option><option value="inactive">${esc(t('off', 'Off'))}</option></select>${type in createDefaults() ? `<button type="button" class="fmst-btn" data-sa-create>${fa('fa-plus')}${esc(t('add', 'Add'))}</button>` : ''}</div><div class="fmst-card sa-list" data-sa-list aria-label="${esc(label)}"></div></div>`;
+        host.innerHTML=`<div class="sa-root" data-kind="${esc(type)}"><div class="sa-tools"><label class="fmst-input">${fa('fa-magnifying-glass')}<input type="search" class="sa-search" placeholder="${esc(t('find_here', 'Search'))}" aria-label="${esc(t('find_here', 'Search'))}"></label><select class="fmst-pick sa-filter" aria-label="${esc(t('show', 'Show'))}"><option value="all">${esc(t('show_all', 'All'))}</option><option value="conditional">${esc(t('sometimes', 'Sometimes'))}</option><option value="inactive">${esc(t('off', 'Off'))}</option></select></div><div class="fmst-card sa-list" data-sa-list aria-label="${esc(label)}"></div></div>`;
         host.querySelector('.sa-search').addEventListener('input',e=>{e.stopPropagation();if(editing)return;query=e.target.value;renderResults();});
         host.querySelector('.sa-filter').addEventListener('change',e=>{e.stopPropagation();if(editing)return;filter=e.target.value;renderResults();});
-        host.querySelector('[data-sa-create]')?.addEventListener('click',async()=>{if(await leaveEditor())edit(null,true);});host.querySelector('.sa-filter').value=filter;renderResults();
+        host.querySelector('.sa-filter').value=filter;renderResults();
         if(!again && selected)[...host.querySelectorAll('[data-sa-select]')].find(row=>row.dataset.saSelect===selected)?.scrollIntoView({block:'nearest'});
       }catch(e){if(host.isConnected){host.innerHTML=`<div class="fmst-empty" role="alert">${fa('fa-triangle-exclamation')}<b>${esc(e?.message || t('not_loaded', 'This could not be loaded.'))}</b><button class="fmst-btn" type="button">${esc(t('try_again', 'Try again'))}</button></div>`;host.querySelector('button').addEventListener('click',load);}}
     }
     load();
     /* canLeave: what is typed is saved first, and false keeps the person here. leave: the page is going, so it is only sent. */
-    return { canLeave:() => leaveEditor(), leave:async () => { if (editing && !making) await keepNow(); } };
+    return { add:async () => { if (data && type in createDefaults() && await leaveEditor()) edit(null,true); }, canLeave:() => leaveEditor(), leave:async () => { if (editing && !making) await keepNow(); } };
   }
-  root.FirstMateScopeArtifacts={mount,TYPES,shared:{ esc, words, array, json, t, fa, facts, raw, conditions, styles }};
+  root.FirstMateScopeArtifacts={mount,TYPES,creates:(type) => type in createDefaults(),shared:{ timing, esc, words, array, json, t, fa, facts, raw, conditions, styles }};
 })(window);

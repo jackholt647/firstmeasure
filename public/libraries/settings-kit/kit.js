@@ -66,12 +66,12 @@
           try { saved = await write(clone(me.value)); }
           catch (error) {
             // Someone else saved first: theirs, with these changes on top, once.
-            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.message}`)) throw error;
+            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.data?.code} ${error?.data?.error?.code || error?.data?.error} ${error?.message}`)) throw error;
             take(await read());
             saved = await write(clone(me.value));
           }
           edits = edits.slice(sent);
-          if (saved && typeof saved === 'object') take(edits.length ? saved : { ...me.value, ...clone(saved) });
+          if (saved && typeof saved === 'object') take({ ...me.value, ...clone(saved) });
           me.error = ''; told(me, 'saved');
         } catch (error) { me.error = clean(error?.message) || t('set_not_saved', 'Not saved'); told(me, 'failed', me.error); }
         me.busy = false; running = null;

@@ -8,7 +8,7 @@
   'use strict';
   const active = (event) => event.connections.some((entry) => entry.enabled && entry.kind !== 'timer');
   function mount(host, options) {
-    const { esc, words, array, json, t, fa, facts, conditions, styles } = root.FirstMateScopeArtifacts.shared;
+    const { esc, words, array, json, t, fa, facts, conditions, styles, timing } = root.FirstMateScopeArtifacts.shared;
     styles();
     const FILTERS = () => [['connected', t('ev_used', 'In use')], ['unused', t('ev_unused', 'Not used')], ['actions', t('ev_actions', 'What it can do')]];
     let data = null, selected = options.event || '', query = '', filter = 'connected';
@@ -19,7 +19,7 @@
       return `${facts(small.map(([key, value]) => [words(key).replace(/ ids?$/, ''), value === true ? t('yes', 'Yes') : value === false ? t('no', 'No') : String(value ?? '') || help[key] || '']))}${Object.keys(rest).length ? `<details><summary>${esc(t('more', 'More'))}</summary><pre>${esc(json(rest))}</pre></details>` : ''}`;
     }
     const effect = (entry) => `<article class="sa-rule ${options.rule && options.rule === entry.id ? 'is-linked' : ''}" data-se-rule="${esc(entry.id)}"><b>${esc(entry.label)}</b>${entry.enabled && entry.registered !== false && entry.source !== 'Organization rule' ? '' : `<span class="sa-chips">${entry.source === 'Organization rule' ? `<span class="fmst-chip">${esc(t('company_rule', 'For the whole company'))}</span>` : ''}${entry.enabled ? '' : `<span class="fmst-chip">${esc(t('off', 'Off'))}</span>`}${entry.registered === false ? `<span class="fmst-chip bad">${esc(t('cannot_run', 'Cannot run'))}</span>` : ''}</span>`}
-        <p class="sa-quiet">${esc([entry.when, entry.source === 'Organization rule' ? '' : entry.location].filter(Boolean).join(' · '))}</p>${conditions(entry.conditions)}${parameters(entry.input, entry.input_help)}
+        <p class="sa-quiet">${esc([timing(entry.when, selected), entry.source === 'Organization rule' ? '' : entry.location].filter(Boolean).join(' · '))}</p>${conditions(entry.conditions)}${parameters(entry.input, entry.input_help)}
         ${array(entry.artifacts).length || entry.next_event ? `<div class="sa-links">${array(entry.artifacts).map((artifact) => `<button type="button" class="sa-link" data-se-artifact="${esc(artifact.id)}">${esc(artifact.title)}${fa('fa-arrow-right')}</button>`).join('')}${entry.next_event ? `<button type="button" class="sa-link" data-se-jump="${esc(entry.next_event)}">${esc(t('then_event', 'What that sets off'))}${fa('fa-arrow-right')}</button>` : ''}</div>` : ''}
         <details><summary>${esc(t('behind', 'Behind it'))}</summary><div class="sa-part">${entry.description ? `<p class="sa-quiet">${esc(entry.description)}</p>` : ''}${entry.note ? `<p class="sa-quiet">${esc(entry.note)}</p>` : ''}<pre>${esc(json(entry.raw))}</pre></div></details></article>`;
     function detail() {
