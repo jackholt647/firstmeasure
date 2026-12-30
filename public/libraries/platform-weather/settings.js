@@ -86,8 +86,10 @@
           const number = K.input(`${limit.id}.value`, { type: 'number', label, after: unit, width: '104px', attrs: limit.metric === 'rain_in' ? 'step="any" min="0"' : `step="1" min="${low}" max="${high}"` });
           return K.row({ icon: limit.icon, label, attrs: `data-limit="${esc(limit.id)}" title="${esc(ABOUT[limit.metric]?.() || '')}"`, control: `<span style="flex:none;display:flex;align-items:center;gap:10px"><span class="fmst-fold" data-when="${esc(limit.id)}.on"><div>${number}</div></span>${K.sw(`${limit.id}.on`, label)}</span>` });
         };
+        const own = limits(ctx).some((limit) => limit.changed);
         return {
-          html: `<div data-doc="weather">${K.group(t('limits_title', 'Mark a day that reaches'), limits(ctx).map(row).join(''), { tools: `<button type="button" class="fmst-btn" data-act="weather-reset"${limits(ctx).some((limit) => limit.changed) ? '' : ' hidden'}>${esc(t('limits_reset', 'Use FirstMate’s'))}</button>` })}</div>`
+          tools: `<button type="button" class="fmst-btn quiet" data-act="weather-reset"${own ? '' : ' hidden'}>${esc(t('limits_reset', 'Use FirstMate’s'))}</button>`,
+          html: `<div data-doc="weather">${K.group(t('limits_title', 'Mark a day that reaches'), limits(ctx).map(row).join(''))}</div>`
         };
       },
       async act(ctx, name, hit){
