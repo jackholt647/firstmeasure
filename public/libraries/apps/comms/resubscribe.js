@@ -73,7 +73,7 @@
   function body(found){
     const why = WHY(), ways = METHODS(), carrier = found.numbers.some((number) => number.carrier_block);
     return `<div class="fmrs-who">${found.numbers.map((number) => `<div>${fa('fa-ban')}<b>${esc(phone(number.phone_number))}</b><span>${esc([why[number.source] || why.staff, day(number.opted_out_at)].filter(Boolean).join(' · '))}</span></div>`).join('')}</div>
-      ${carrier ? `<div class="fmrs-carrier" role="note">${fa('fa-tower-cell')}<span>${esc(t('resub_carrier_note', 'The carrier blocks them too. Texts only arrive once they text START to your number.'))}</span></div>` : ''}
+      ${carrier ? `<div class="fmrs-carrier" role="note">${fa('fa-triangle-exclamation')}<span>${esc(t('resub_carrier_note', 'The carrier blocks them too. Texts only arrive once they text START to your number.'))}</span></div>` : ''}
       <fieldset><legend>${esc(t('resub_how', 'How did they give permission?'))}</legend><div class="fmrs-ways">${found.methods.filter((id) => ways[id]).map((id) => `<label><input type="radio" name="fmrs-method" value="${esc(id)}">${fa(ways[id][0])}<span>${esc(ways[id][1])}</span></label>`).join('')}</div></fieldset>
       <input class="fmrs-note" data-note maxlength="500" autocomplete="off" placeholder="${esc(t('resub_note', 'Note (optional)'))}" aria-label="${esc(t('resub_note', 'Note (optional)'))}">
       <div class="fmrs-says">${found.statements.map((statement) => `<label><input type="checkbox" data-statement="${esc(statement.id)}"><span>${esc(statement.text)}</span></label>`).join('')}</div>`;
