@@ -255,6 +255,7 @@
       if (tile.face === face) return; tile.face = face;
       node.className = `vkp-photo${shape === 'tile' ? '' : ` is-${shape}`}${item.sending ? ' is-sending' : ''}${picked.has(item.id) ? ' is-picked' : ''}${G.className ? ` ${G.className(item)}` : ''}`;
       node.dataset.kind = item.kind || 'photo';
+      if (G.drag) node.draggable = true;
       const badge = G.badge?.(item) || '';
       node.innerHTML = `<button type="button" class="vkp-open" aria-label="${esc([nameOf(item), words(item)].filter(Boolean).join(', '))}">${inner(item)}</button>${G.select === false ? '' : '<span class="vkp-tick" aria-hidden="true"></span>'}${item.kind === 'video' ? `<span class="vkp-video"><i class="fas fa-play" aria-hidden="true"></i>${long(item.duration_ms) ? `<span>${long(item.duration_ms)}</span>` : ''}</span>` : ''}${badge ? `<span class="vkp-badge">${badge}</span>` : ''}`;
       tile.img = G.thumb?.(item) || shape === 'line' && G.line || shape === 'card' && G.card ? null : node.querySelector('img'); tile.src = '';
