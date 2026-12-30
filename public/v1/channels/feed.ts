@@ -15,8 +15,9 @@ import * as channels from "./service.js";
 import { postMessageSchema, reactionSchema, feedEditMessageSchema, giphyMessageSchema, polishDraftSchema } from "./schemas.js";
 import { polishDraft } from '../platform/draft-polish.js';
 import {canAccessDepartmentResource,canUseScopedPermission,hasResourcePermission,matchesDepartmentFilter,relevantDepartmentContext} from '../workforce/department-access.js';
+import { branchScope, canSeeBranches } from "../workforce/branch-scope.js";
 import { canManageFeed, canViewAllFeedDepartments, canViewFeedActivity, feedDepartmentContext, matchesFeedDepartment } from "./feed-permissions.js";
-import { defaultFeedPostActivityTypes, allowedFeedDepartments, configuredFeedActivityOptions, feedGroupDirectory, readFeedPostSettings, requireFeedDepartment, saveFeedPostSettings } from "./feed-groups.js";
+import { defaultFeedPostActivityTypes, allowedFeedDepartments, configuredFeedActivityOptions, feedGroupDirectory, readFeedPostSettings, requireFeedDepartment, saveFeedPostSettings, teamPostsEnabled } from "./feed-groups.js";
 import { feedEventPresentation } from "./feed-presentation.js";
 
 type Obj = Record<string, any>;
@@ -43,14 +44,29 @@ function permissionForType(type: string) {
   return "view_projects";
 }
 const projectCaches=new WeakMap<PlatformAuthContext,Map<string,Promise<Obj>>>();
-async function projectAccess(ctx:PlatformAuthContext,id:string) {
+const knownProjects=new WeakMap<PlatformAuthContext,Map<string,Obj>>();
+/**
+ * Projects a caller already read for this request (crm/kinds/projects.ts), so a page of sources does not read each one
+ * again. They carry what the access rule below reads and no lists of documents; anything that needs those reads the whole
+ * project.
+ */
+export function knowFeedProjects(ctx:PlatformAuthContext,projects:Map<string,Obj>) { knownProjects.set(ctx,projects); }
+/** Whether this person sees a project's photos, activity and documents in the Feed: the project's own access rules. */
+export function feedProjectVisible(ctx:PlatformAuthContext,p:Obj) {
+  if (p.deleted_at || p.trashed_at || p.in_trash || p.merged_into) return false;
+  return hasResourcePermission(ctx,"view_projects",p) && canAccessDepartmentResource(ctx,p,"view_projects") && canSeeBranches(branchScope(ctx),[str(p.branch_id) || "default"]);
+}
+async function projectAccess(ctx:PlatformAuthContext,id:string,whole=true) {
   if (!hasPermission(ctx,"view_projects")) throw forbidden("feed_source_denied","Project access is required.");
   if (!id) return null;
+  if (!whole) {
+    const known=knownProjects.get(ctx)?.get(id);
+    if (known) { if (!feedProjectVisible(ctx,known)) throw notFound("feed_source_missing","This project is not available."); return known; }
+  }
   let cache=projectCaches.get(ctx);if(!cache){cache=new Map();projectCaches.set(ctx,cache);}
   let promise=cache.get(id);if(!promise){promise=readDocument(ctx.orgId,"projects",id).then(r=>obj(r.data));cache.set(id,promise);}
   const p=await promise;
-  if (p.deleted_at || p.trashed_at || p.branch_id && p.branch_id !== ctx.branchId && !hasPermission(ctx,"manage_company_settings")) throw notFound("feed_source_missing","This source is not available.");
-  if (!hasResourcePermission(ctx,"view_projects",p) || !canAccessDepartmentResource(ctx,p,"view_projects")) throw notFound("feed_source_missing","This project is not available.");
+  if (!feedProjectVisible(ctx,p)) throw notFound("feed_source_missing","This project is not available.");
   return p;
 }
 /**
@@ -76,10 +92,11 @@ async function findFeedRoot(channelId:string,source:{author:string;key:string;le
   }
   return null;
 }
-export async function resolveFeedSource(ctx:PlatformAuthContext,ref:Ref) {
+/** `record`: the media record or event the reference names, when the caller has just read it. */
+export async function resolveFeedSource(ctx:PlatformAuthContext,ref:Ref,record?:Obj) {
   let data:Obj, projectId="", author="system", at="", key="", legacyKey="";
   if (ref.kind === "media") {
-    data=obj(await readMediaMetadata(ctx.orgId,ref.id).catch(()=>null));
+    data=obj(record || await readMediaMetadata(ctx.orgId,ref.id).catch(()=>null));
     if (!data.id && ref.project_id) {
       const project=await projectAccess(ctx,ref.project_id);
       data=obj((project?.photos || []).find((p:Obj)=>[p.id,p.media_id,p.src].map(str).includes(ref.id)));
@@ -94,20 +111,20 @@ export async function resolveFeedSource(ctx:PlatformAuthContext,ref:Ref) {
       if (!Object.keys(data).length || data.deleted_at || data.trashed_at || !canReadReceiptMedia(data,ctx) || !hasResourcePermission(ctx,"view_media",{...data,...obj(data.metadata)})) throw notFound("feed_source_missing","This media is not available.");
       // Any other non-project owner must not be rebound to a caller-selected project.
       if (owner.type && owner.type !== "project") throw notFound("feed_source_missing","This media is not a project feed artifact.");
-      await projectAccess(ctx,projectId);
+      await projectAccess(ctx,projectId,false);
     }
     ({author,at,key,legacyKey}=mediaFeedIdentity(data,ref.id,projectId));
   } else if (ref.kind === "activity") {
-    data=obj(await readEventRecord(ctx.orgId,ref.id));
+    data=obj(record || await readEventRecord(ctx.orgId,ref.id));
     if (!data.id || data.visibility !== "activity" || !hasResourcePermission(ctx,permissionForType(str(data.type)),{...data,...obj(data.payload)})) throw notFound("feed_source_missing","This event is not available.");
-    projectId=str(data.project_id);await projectAccess(ctx,projectId);
+    projectId=str(data.project_id);await projectAccess(ctx,projectId,false);
     author=str(data.actor_user_id || obj(data.context).actor_user_id || "system");at=str(data.created_at);key=`activity:${data.id}`;
     // Recheck referenced document/media authority instead of relying on event access.
     const payload=obj(data.payload);
     if (payload.document_id) await resolveFeedSource(ctx,{kind:"document",id:str(payload.document_id),project_id:projectId});
     if (payload.media_id) await resolveFeedSource(ctx,{kind:"media",id:str(payload.media_id),project_id:projectId});
   } else {
-    const project=await projectAccess(ctx,ref.project_id);
+    await projectAccess(ctx,ref.project_id,false);
     if (ref.id.startsWith("invoice:")) {
       if (!hasPermission(ctx,"view_financials")) throw forbidden("feed_source_denied","Financial access is required.");
       data=obj(await (await import("../payments/invoices.js")).readInvoice(ctx.orgId,ref.id.slice(8)));
@@ -117,7 +134,7 @@ export async function resolveFeedSource(ctx:PlatformAuthContext,ref:Ref) {
     } else {
       // Canonical document classification overrides any embedded project preview.
       const canonical = await (await import("../documents/storage.js")).readDocumentInstance(ctx.orgId,ref.id).catch(()=>null);
-      data=canonical ? obj(canonical) : obj((project?.documents || []).find((d:Obj)=>str(d.id || d.document_id || d.media_id)===ref.id));
+      data=canonical ? obj(canonical) : obj(((await projectAccess(ctx,ref.project_id))?.documents || []).find((d:Obj)=>str(d.id || d.document_id || d.media_id)===ref.id));
       if (!Object.keys(data).length) data=obj((await readDocument(ctx.orgId,"documents",ref.id).catch(()=>readDocument(ctx.orgId,"proposals",ref.id))).data);
       if (!hasResourcePermission(ctx,/invoice|receipt/.test(str(data.document_type || data.type))?"view_financials":str(data.document_type || data.type).includes("proposal")?"view_proposals":"view_documents",data)) throw forbidden("feed_source_denied","Document access is required.");
     }
@@ -178,6 +195,25 @@ async function feedActionAccess(ctx:PlatformAuthContext,key:string) {
 export async function readFeedThread(ctx:PlatformAuthContext,messageId:string) {
   await feedActionAccess(ctx,"view_feed_posts");const {root}=await authorizedRoot(ctx,messageId);
   return channels.listThread(ctx,root.id,{});
+}
+/** A page of the posts people wrote, for the Team view (crm/kinds/team.ts); the pinned ones come with the first page. */
+export async function readFeedPosts(ctx:PlatformAuthContext,options:{after?:{at:string;id:string}|null;limit:number;authors?:string[]}) {
+  await feedActionAccess(ctx,"view_feed_posts");
+  const channel=await store.findChannelByDmKey(ctx.orgId,"company-feed");
+  if(!channel)return {posts:[] as Obj[],pinned:[] as Obj[],more:false};
+  const groups=await feedGroupDirectory(ctx.orgId),mine=canViewAllFeedDepartments(ctx)?groups.departments.map(department=>department.id):allowedFeedDepartments(groups,ctx.userId);
+  const visible=(row:{metadata:Obj})=>!str(row.metadata.feed_department_id) || mine.includes(str(row.metadata.feed_department_id));
+  const rows=[];let after=options.after || null,more=true;
+  while(more && rows.length<=options.limit){
+    const batch=await store.listFeedManualMessageRecords(ctx.orgId,channel.id,options.limit+1,{after,pinned:false,authors:options.authors});
+    more=batch.length===options.limit+1;rows.push(...batch.filter(visible));
+    const last=batch.at(-1);if(last)after={at:last.created_at,id:last.id};
+  }
+  const pins=options.after?[]:(await store.listFeedManualMessageRecords(ctx.orgId,channel.id,20,{pinned:true,authors:options.authors})).filter(visible);
+  const page=rows.slice(0,options.limit),all=[...pins,...page];
+  all.forEach(row=>grantFeedRoot(ctx,row.id));
+  const hydrated=await channels.hydrateMessages(ctx,channel,all) as Obj[];
+  return {posts:hydrated.slice(pins.length),pinned:hydrated.slice(0,pins.length),more:rows.length>options.limit};
 }
 export async function createFeedComment(ctx:PlatformAuthContext,messageId:string,input:unknown) {
   await feedActionAccess(ctx,"comment_feed");const {root}=await authorizedRoot(ctx,messageId),body=postMessageSchema.parse(input);
@@ -312,6 +348,7 @@ export function registerFeedRoutes(app:FastifyInstance) {
   });
   app.post(prefix+"/posts/manual",async request=>{
     const ctx=await auth(request,true);requirePermission(ctx,"view_feed_posts");requirePermission(ctx,"comment_feed");
+    if(!await teamPostsEnabled(ctx.orgId))throw forbidden("team_posts_off","Team posts are turned off for this company.");
     const body=z.object({text:z.string().trim().max(5000).default(""),department_id:z.string().trim().max(120).default(""),mention_user_ids:z.array(z.string().trim().min(1).max(160)).max(20).default([]),client_msg_id:z.string().trim().max(160).optional(),has_uploads:z.boolean().default(false),giphy:giphyMessageSchema.optional(),audio_note:z.record(z.unknown()).optional()}).strict().refine(value=>!!(value.text || value.has_uploads || value.giphy),{message:"A post needs text, a GIF, or an attachment."}).parse(request.body);
     const groups=await feedGroupDirectory(ctx.orgId);
     if(body.department_id)requireFeedDepartment(groups,ctx.userId,body.department_id);

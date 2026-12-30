@@ -1,11 +1,14 @@
 import { can, hasAppAccess, type PlatformAuthContext } from "../../platform/auth.js";
 import type { ViewKind } from "./contracts.js";
 import { CORE_KINDS } from "./core.js";
+import { photosKind } from "./photos.js";
+import { activityKind } from "./activity.js";
+import { teamKind } from "./team.js";
 
 // Every kind of view, declared once each (docs/architecture/crm.md, "Kinds"). To add one: its own file here and its name
 // in KINDS. A declaration loads nothing heavy; what reads its rows is imported when a view of it is read.
 
-const KINDS: ViewKind[] = [...CORE_KINDS];
+const KINDS: ViewKind[] = [...CORE_KINDS, photosKind, activityKind, teamKind];
 
 /** The layouts the CRM draws itself; a kind can bring more of its own (`own_layouts`). */
 export const SHARED_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline", "assistant"];
@@ -34,7 +37,7 @@ export async function kindOffered(ctx: PlatformAuthContext, id: unknown) {
   return await Promise.resolve(kind.offered(ctx)).catch(() => false) === true;
 }
 /** The apps views are opened in: the CRM's own tab, and each app a kind names as its home. Written out so the access gate of the view routes can be read. */
-export const VIEW_APPS = ["portal.crm"];
+export const VIEW_APPS = ["portal.crm", "portal.photos_feed"];
 for (const kind of viewKinds()) if (kind.home && !VIEW_APPS.includes(kind.home.app)) throw new Error(`View kind ${kind.id} is opened in ${kind.home.app}: add that app to VIEW_APPS.`);
 /** Whether this person has an app a view of this kind is opened in. */
 export const kindInReach = (ctx: PlatformAuthContext, id: unknown) => hasAppAccess(ctx, ["portal.crm", ...(viewKind(id)?.home ? [viewKind(id)!.home!.app] : [])]);

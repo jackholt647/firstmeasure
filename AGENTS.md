@@ -838,6 +838,15 @@ each; never launch a browser per render. Run
 `tests/document-work-lock.test.ts` and `tests/shared-browser-pdf.test.ts` for
 changes here.
 
+## Weather
+
+Read [weather](docs/architecture/weather.md) before changing storms, hail on a door or a map, the forecast, work limits or the
+paid weather report. Two switches, `weather.storms` and `weather.forecast`, off by default: off means no trace (`requireWeather`,
+`FirstMateWeather.on`). Every reader goes through `weather/storms.ts`, so a house has one answer; many houses are one read. Hail
+on a house is an estimate and is worded as one. Sizes, colours and limits are config library data (`weather_defaults`). A limit
+warns and never blocks. Run `tests/weather-storms.test.ts`, `tests/weather-comprehensive.test.ts` and `tests/route-access.test.ts`
+in `public/v1` for changes here.
+
 ## Schedule events
 
 Read [schedule events](docs/architecture/schedule-events.md) before changing

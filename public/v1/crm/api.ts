@@ -19,6 +19,7 @@ import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIE
 import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
 import { upcomingContactDates } from "./scheduled-actions.js";
+import { registerViewKindRoutes } from "./kinds/api.js";
 import { createScheduleAction, deleteScheduleAction, listActionEvents, saveLayerDepartments, scheduleLayers, updateScheduleAction } from "../scheduling/actions.js";
 import { rowAccess } from "./records.js";
 import { listDocuments, readDocument } from "../platform/storage.js";
@@ -113,6 +114,8 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const collections = (await offeredKinds(ctx)).filter(kind => kindInReach(ctx, kind.id)).map(describeKind), assistant = collections.some(kind => kind.id === "assistant");
     return { ok: true, collections, features: await features(ctx), can_share_views: canManageSharedViews(ctx), assistant, outcomes: await resultOutcomes(orgId, ctx.branchId || "default"), user_id: ctx.userId };
   });
+
+  registerViewKindRoutes(app);
 
   app.get("/organizations/:orgId/views", async request => {
     const orgId = param(request, "orgId");
