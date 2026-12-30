@@ -1,6 +1,6 @@
 import { isPoolKind } from "../platform/dashboards/pool.js";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { env } from "../src/config/env.js";
 import { openSqlStore, type SqlStore } from "../platform/sql_store.js";
@@ -472,6 +472,10 @@ export function resolveRelativeValues(filter: unknown, ctx: PlatformAuthContext 
   return walk(filter);
 }
 
+const nestedRows = new WeakMap<CrmRow, JsonObject>();
+/** nestRow, once per row however many views are asked about it (/counts). For reading only. */
+function nestedRow(row: CrmRow) { let nested = nestedRows.get(row); if (!nested) nestedRows.set(row, nested = nestRow(row)); return nested; }
+
 /** A flat row as nested paths, so `cf.assignments.estimator` and `milestone.set` read as the condition contract expects. */
 export function nestRow(row: CrmRow) {
   const out: JsonObject = {};
@@ -496,55 +500,183 @@ function comparable(field: CrmField | undefined, value: unknown) {
 
 export type QueryInput = { definition: Partial<ViewDefinition>; search?: string; offset?: number; limit?: number };
 
+/** Whether a stored filter names a path with a dot (`cf.owner`, `milestone.set`); only those need rows as nested objects. */
+function readsNestedPaths(filter: unknown): boolean {
+  const n = object(filter);
+  // The map form ({ "a.b": value }) and anything else that is not plainly a group of rules is read nested.
+  if (!Array.isArray(n.rules) && !Array.isArray(n.conditions)) return text(n.field || n.path) ? text(n.field || n.path).includes(".") : Object.keys(n).length > 0;
+  return [...list(n.rules), ...list(n.conditions)].some(readsNestedPaths);
+}
+
 /** The rows a view keeps (its filter and search), unsorted, with the parsed definition. */
 export function matchingRows(result: CollectionResult, input: Pick<QueryInput, "definition" | "search">, ctx: PlatformAuthContext | null) {
   const definition = viewDefinitionSchema.parse({ ...input.definition, search: input.search ?? input.definition.search ?? "" });
   assertFilter(definition);
+  const keeps = rowMatcher(result, definition, ctx);
+  return { rows: result.rows.filter(keeps), definition };
+}
+
+/** Whether a view keeps a row: its filter (with the viewer's own values) and its search. */
+export function rowMatcher(result: CollectionResult, definition: ViewDefinition, ctx: PlatformAuthContext | null) {
   const filter = resolveRelativeValues(definition.filter, ctx);
   const needle = definition.search.toLowerCase();
   const textKeys = result.fields.filter(f => f.type === "text").map(f => f.key);
-  let rows = result.rows.filter(row => evaluateConditions(filter, nestRow(row), { caseInsensitive: true, payloadFallback: false }));
-  if (needle) rows = rows.filter(row => textKeys.some(key => text(row[key]).toLowerCase().includes(needle)));
-  return { rows, definition };
+  const nested = readsNestedPaths(filter);
+  return (row: CrmRow) => evaluateConditions(filter, nested ? nestedRow(row) : row, { caseInsensitive: true, payloadFallback: false })
+    && (!needle || textKeys.some(key => text(row[key]).toLowerCase().includes(needle)));
 }
 
-export function runQuery(result: CollectionResult, input: QueryInput, ctx: PlatformAuthContext | null) {
-  const matched = matchingRows(result, input, ctx);
-  const definition = matched.definition;
-  const fields = new Map(result.fields.map(f => [f.key, f]));
-  let rows = matched.rows;
+type FieldMap = Map<string, CrmField>;
+const fieldMap = (result: CollectionResult): FieldMap => new Map(result.fields.map(f => [f.key, f]));
+
+/** Rows in the view's order. Each sort value is worked out once per row. */
+function sortRows(rows: CrmRow[], result: CollectionResult, definition: ViewDefinition, fields: FieldMap) {
   const sort = definition.sort.length ? definition.sort : [{ key: result.fields.find(f => f.type === "date")?.key || "id", dir: "desc" as const }];
-  rows = [...rows].sort((a, b) => {
-    for (const s of sort) {
-      const field = fields.get(s.key), x = comparable(field, a[s.key]), y = comparable(field, b[s.key]);
+  const keyed = rows.map(row => ({ row, id: text(row.id), keys: sort.map(s => comparable(fields.get(s.key), row[s.key])) }));
+  keyed.sort((a, b) => {
+    for (let i = 0; i < sort.length; i++) {
+      const x = a.keys[i]!, y = b.keys[i]!;
       if (x === y) continue;
       if (x === null) return 1; if (y === null) return -1;
       const order = x < y ? -1 : 1;
-      return s.dir === "desc" ? -order : order;
+      return sort[i]!.dir === "desc" ? -order : order;
     }
-    return text(a.id).localeCompare(text(b.id));
+    return a.id.localeCompare(b.id);
   });
-  const valueKey = fields.has("value_cents") ? "value_cents" : "";
-  let groups: { value: string; label: string; color?: string; icon?: string; count: number; value_cents: number }[] = [];
-  if (definition.group_by) {
-    const field = fields.get(definition.group_by);
-    const groupValue = (row: CrmRow) => { const v = row[definition.group_by]; return Array.isArray(v) ? text(v[0]) : typeof v === "boolean" ? String(v) : text(v); };
-    const byValue = new Map<string, { count: number; value_cents: number }>();
-    for (const option of field?.options || []) byValue.set(option.value, { count: 0, value_cents: 0 });
-    for (const row of rows) {
-      const g = groupValue(row), entry = byValue.get(g) || { count: 0, value_cents: 0 };
-      entry.count++; if (valueKey) entry.value_cents += Number(row[valueKey] || 0);
-      byValue.set(g, entry);
-    }
-    const label = (value: string) => field?.options?.find(o => o.value === value)?.label || (field?.type === "bool" ? (value === "true" ? "Yes" : "No") : value || "None");
-    groups = [...byValue].map(([value, entry]) => { const option = field?.options?.find(o => o.value === value); return { value, label: label(value), color: option?.color, ...(option?.icon ? { icon: option.icon } : {}), ...entry }; })
-      .filter(g => g.count > 0 || (field?.options || []).some(o => o.value === g.value));
+  return keyed.map(k => k.row);
+}
+
+export type QueryGroup = { value: string; label: string; color?: string; icon?: string; count: number; value_cents: number;
+  /** An end of the pipeline (crm/ends.ts), drawn after its stages. `window_days`: it holds only what ended in that many days. */
+  end?: "cancelled" | "lost"; window_days?: number; from?: string[] };
+
+const groupValue = (row: CrmRow, key: string) => { const v = row[key]; return Array.isArray(v) ? text(v[0]) : typeof v === "boolean" ? String(v) : text(v); };
+const valueKeyOf = (fields: FieldMap) => fields.has("value_cents") ? "value_cents" : "";
+const sumOf = (rows: CrmRow[], valueKey: string) => valueKey ? rows.reduce((sum, r) => sum + Number(r[valueKey] || 0), 0) : 0;
+
+/** The view's groups with every matching row counted, a select field's options first and in their order. */
+function groupsOf(rows: CrmRow[], definition: ViewDefinition, fields: FieldMap): QueryGroup[] {
+  if (!definition.group_by) return [];
+  const field = fields.get(definition.group_by), valueKey = valueKeyOf(fields);
+  const byValue = new Map<string, { count: number; value_cents: number }>();
+  for (const option of field?.options || []) byValue.set(option.value, { count: 0, value_cents: 0 });
+  for (const row of rows) {
+    const g = groupValue(row, definition.group_by), entry = byValue.get(g) || { count: 0, value_cents: 0 };
+    entry.count++; if (valueKey) entry.value_cents += Number(row[valueKey] || 0);
+    byValue.set(g, entry);
   }
-  const total = rows.length;
+  const options = new Map((field?.options || []).map(o => [o.value, o] as const).reverse());
+  const label = (value: string) => options.get(value)?.label || (field?.type === "bool" ? (value === "true" ? "Yes" : "No") : value || "None");
+  return [...byValue].map(([value, entry]) => { const option = options.get(value); return { value, label: label(value), color: option?.color, ...(option?.icon ? { icon: option.icon } : {}), ...entry }; })
+    .filter(g => g.count > 0 || options.has(g.value));
+}
+
+export function runQuery(result: CollectionResult, input: QueryInput, ctx: PlatformAuthContext | null) {
+  const { rows: matched, definition } = matchingRows(result, input, ctx);
+  const fields = fieldMap(result);
+  const rows = sortRows(matched, result, definition, fields);
   const offset = Math.max(0, Number(input.offset) || 0), limit = Math.min(1000, Math.max(1, Number(input.limit) || 100));
   return {
-    total, offset, limit, rows: rows.slice(offset, offset + limit), groups,
-    value_cents: valueKey ? rows.reduce((sum, r) => sum + Number(r[valueKey] || 0), 0) : 0,
+    total: rows.length, offset, limit, rows: rows.slice(offset, offset + limit), groups: groupsOf(rows, definition, fields) as { value: string; label: string; color?: string; icon?: string; count: number; value_cents: number }[],
+    value_cents: sumOf(rows, valueKeyOf(fields)),
     fields: result.fields, labels: result.labels, definition
   };
+}
+
+// ---- A page of a view (docs/architecture/crm.md, "What a query sends") --------
+
+/** The most rows one grouped page carries, however many groups the view has. */
+export const PAGE_ROW_CAP = 400;
+export type PageInput = QueryInput & {
+  /** The first rows of each group rather than of the whole list. */
+  per_group?: number;
+  /** Another number of rows for some groups, by value: the depth a person has already scrolled to, 0 for a collapsed one. */
+  group_limits?: Record<string, number>;
+  /** One group's rows from `offset`: its next page. */
+  group?: string;
+  /** Only these keys of each row (its id always). */
+  row_fields?: string[];
+  /** The key of the field list the caller already holds: the list is left out when it has not changed. */
+  fields_key?: string;
+};
+export type PageEnds = { of: (row: CrmRow) => string; groups: Omit<QueryGroup, "count" | "value_cents">[]; extra: CrmRow[] };
+
+const DAY = 86_400_000;
+/** The overview's numbers, over every row of the view rather than the ones sent. */
+function summaryOf(rows: CrmRow[], keys: string[] | undefined) {
+  const since = Date.now() - 30 * DAY;
+  const recent = (key: string) => rows.filter(row => Date.parse(text(row[key])) >= since).length;
+  // Only a request that asked for the days had them read (readsFor).
+  const days = keys && !keys.includes("days_in_stage") ? [] : rows.map(row => row.days_in_stage).filter(value => value !== null && value !== undefined && Number.isFinite(Number(value))).map(Number);
+  return { created_30d: recent("created_at"), won_30d: recent("won_at"), lost_30d: recent("lost_at"), avg_days_in_stage: days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null };
+}
+
+function pick(row: CrmRow, keys: string[]): CrmRow {
+  const out: CrmRow = { id: row.id };
+  for (const key of keys) if (Object.hasOwn(row, key)) out[key] = row[key];
+  return out;
+}
+
+/**
+ * What a layout draws of a view: the same rows, order, counts and sums as `runQuery`, but only the first rows of each
+ * group (or the next page of one) and only the fields asked for. Counts and sums are always of every matching row.
+ */
+export async function runPage(result: CollectionResult, input: PageInput, ctx: PlatformAuthContext | null, options: { ends?: (matched: CrmRow[], definition: ViewDefinition) => Promise<PageEnds | null> } = {}) {
+  const { rows: matched, definition } = matchingRows(result, input, ctx);
+  const fields = fieldMap(result), valueKey = valueKeyOf(fields);
+  const ends = options.ends ? await options.ends(matched, definition) : null;
+  const endOf = ends ? ends.of : () => "";
+  const all = sortRows(ends?.extra.length ? [...matched, ...ends.extra] : matched, result, definition, fields);
+  const ended = ends ? all.filter(row => endOf(row)) : [], staying = ended.length ? all.filter(row => !endOf(row)) : all;
+  const groups = [...groupsOf(staying, definition, fields), ...(ends?.groups || []).map((group): QueryGroup => {
+    const own = ended.filter(row => endOf(row) === group.value);
+    return { ...group, count: own.length, value_cents: sumOf(own, valueKey) };
+  })];
+  const keyOf = (row: CrmRow) => endOf(row) || groupValue(row, definition.group_by);
+  const offset = Math.max(0, Number(input.offset) || 0), limit = Math.min(1000, Math.max(1, Number(input.limit) || 100));
+  let rows: CrmRow[];
+  if (input.group !== undefined && definition.group_by) rows = all.filter(row => keyOf(row) === input.group).slice(offset, offset + limit);
+  else if (input.per_group && definition.group_by) {
+    // Each group's share, in the order the groups are drawn, until the page is full.
+    let left = PAGE_ROW_CAP;
+    const share = new Map<string, number>();
+    for (const group of groups) {
+      const asked = input.group_limits?.[group.value];
+      const take = Math.min(group.count, asked ?? input.per_group, asked === undefined ? left : 1000);
+      share.set(group.value, take); left = Math.max(0, left - take);
+    }
+    rows = all.filter(row => { const key = keyOf(row), n = share.get(key) || 0; if (n <= 0) return false; share.set(key, n - 1); return true; });
+  } else rows = staying.slice(offset, offset + limit);
+  const keys = input.row_fields;
+  const send = (row: CrmRow) => { const out = keys ? pick(row, keys) : row, end = endOf(row); return end ? { ...out, _end: end } : out; };
+  const fields_key = createHash("sha1").update(JSON.stringify([result.fields, result.labels])).digest("base64url").slice(0, 16);
+  return {
+    // The rows of the view. A lead that ended lately and is only drawn in an end is not one of them.
+    total: matched.length, offset, limit, rows: rows.map(send), groups, value_cents: sumOf(matched, valueKey), summary: summaryOf(matched, keys),
+    fields_key, ...(input.fields_key === fields_key ? {} : { fields: result.fields, labels: result.labels }), definition
+  };
+}
+
+/** Row keys that take a read of their own, by the read. Everything else comes with the projects, plans and contacts. */
+const READS: Record<"milestones" | "touches" | "follow_ups" | "stage_times", (name: string) => boolean> = {
+  milestones: name => name === "milestone" || name.startsWith("milestone."),
+  touches: name => name === "last_touch_at",
+  follow_ups: name => name === "next_follow_up_at",
+  stage_times: name => name === "stage_entered_at" || name === "days_in_stage"
+};
+export type CrmReads = Record<keyof typeof READS, boolean>;
+/**
+ * The optional reads a request needs: those behind a field it returns, or that its filter, sort or grouping names. Any
+ * text in the filter counts as a name, so a condition written in a shape this does not know still gets its data.
+ */
+export function readsFor(definition: Partial<ViewDefinition>, rowFields: string[] | undefined): CrmReads | undefined {
+  if (!rowFields) return undefined;
+  const names = [...rowFields, text(definition.group_by), ...(definition.sort || []).map(s => text(s.key))];
+  const walk = (node: unknown) => {
+    if (typeof node === "string") names.push(node.trim());
+    else if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === "object") for (const [key, value] of Object.entries(node)) { names.push(key); walk(value); }
+  };
+  walk(definition.filter);
+  return Object.fromEntries(Object.entries(READS).map(([read, uses]) => [read, names.some(uses)])) as CrmReads;
 }

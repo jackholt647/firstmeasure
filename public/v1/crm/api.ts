@@ -3,10 +3,10 @@ import { z } from "zod";
 import { can, hasPermission, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
-import { listNodeRecords } from "../work/storage.js";
-import { MADE_TODO_SOURCES } from "../work/followups.js";
+import { nextTodos, stageTimes } from "./work-source.js";
+import { leadEnds } from "./ends.js";
 import { appointmentRows, contactRows, crmSources, followUpRows, opportunityRows, projectRows, CRM_COLLECTIONS, ROWLESS_COLLECTIONS, type CrmCollection } from "./records.js";
-import { canManageSharedViews, collectionOffered, collectionPermission, deleteView, listViews, matchingRows, readView, runQuery, saveView, setViewPreference, viewDefinitionSchema } from "./views.js";
+import { canManageSharedViews, collectionOffered, collectionPermission, deleteView, listViews, matchingRows, readsFor, readView, runPage, runQuery, saveView, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
 import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
@@ -66,34 +66,34 @@ export class CrmTiming {
   }
 }
 
-/** The rows of one collection, for one viewer. */
-export async function collectionFor(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; timing?: CrmTiming } = {}) {
+/**
+ * The rows of one collection, for one viewer. `reads` (views.ts readsFor) leaves out the reads behind fields nothing in
+ * the request uses; such a field is then not to be trusted or sent. Without it every field is filled in.
+ */
+export async function collectionFor(ctx: PlatformAuthContext | null, orgId: string, collection: CrmCollection, options: { withMilestones?: boolean; reads?: CrmReads; timing?: CrmTiming } = {}) {
   const timing = options.timing || new CrmTiming();
   // An outreach view lists nothing (what it holds is what goes out, the Schedule widget on its overview), nor does the assistant's.
   if (ROWLESS_COLLECTIONS.includes(collection)) return { rows: [], fields: [], labels: {} };
-  const src = await timing.time("sources", crmSources(orgId, timing));
+  const rowsOf = ["opportunities", "projects"].includes(collection), leads = collection === "opportunities";
+  const wants = (read: keyof CrmReads) => rowsOf && (!options.reads || options.reads[read]);
+  const none = Promise.resolve(new Map<string, string>());
+  const [src, catalog, touches, followUps, stageEntered, milestones] = await Promise.all([
+    timing.time("sources", crmSources(orgId, timing)),
+    leads ? timing.time("source_catalog", readSourceCatalog(orgId)) : null,
+    wants("touches") ? timing.time("last_results", lastResults(orgId)) : none,
+    wants("follow_ups") ? timing.time("open_nodes", nextTodos(orgId)) : none,
+    wants("stage_times") ? timing.time("active_nodes", stageTimes(orgId)) : none,
+    leads && options.withMilestones !== false ? timing.time("milestones", async () => {
+      const funnel = await readFunnel(orgId);
+      return { funnel, reached: wants("milestones") ? milestoneFields(await projectMilestones(orgId, funnel)) : undefined };
+    }) : null
+  ]);
   if (collection === "contacts") return timing.time("contact_rows", contactRows(src, ctx));
   if (collection === "follow_ups") return timing.time("follow_up_rows", followUpRows(src, ctx));
   if (collection === "appointments") return timing.time("appointment_rows", appointmentRows(src, ctx));
-  const [catalog, touches, nodes, active] = await Promise.all([
-    timing.time("source_catalog", readSourceCatalog(orgId)), timing.time("last_results", lastResults(orgId)),
-    // The next thing to do on a project is a to-do somebody made (a call to make included), never a step of its scope.
-    timing.time("open_nodes", listNodeRecords(orgId, { actionable: true, open_only: true, plan_source_types: MADE_TODO_SOURCES })),
-    timing.time("active_nodes", listNodeRecords(orgId, { status: "active", terminology_contains: "stage" }))
-  ]);
-  // When each plan reached the stage it is in (days in stage, GP-521), keyed by plan and stage.
-  const stageEntered = new Map<string, string>();
-  for (const node of active) if (text(node.terminology_key).endsWith("stage") && text(node.started_at || node.ready_at)) stageEntered.set(`${text(node.plan_id)}:${text(node.template_node_id)}`, text(node.started_at || node.ready_at));
-  const followUps = new Map<string, string>();
-  for (const node of nodes) {
-    const at = text(node.due_at), projectId = text(node.project_id);
-    if (projectId && at && (!followUps.get(projectId) || at < followUps.get(projectId)!)) followUps.set(projectId, at);
-  }
-  if (collection === "projects") return timing.time("project_rows", projectRows(src, ctx, { touches, followUps, stageEntered }));
-  const funnel = options.withMilestones !== false ? await timing.time("funnel", readFunnel(orgId)) : null;
-  const milestones = funnel ? milestoneFields(await timing.time("milestones", projectMilestones(orgId, funnel))) : undefined;
-  const result = await timing.time("opportunity_rows", opportunityRows(src, ctx, { sources: new Map(withPaths(catalog.sources).map(s => [s.id, s])), touches, followUps, milestones, stageEntered }));
-  if (funnel) for (const m of funnel.milestones) result.fields.push({ key: `milestone.${m.id}`, label: m.label, term: m.term || undefined, type: "date", group: "funnel", groupable: false });
+  if (!leads) return timing.time("project_rows", projectRows(src, ctx, { touches, followUps, stageEntered }));
+  const result = await timing.time("opportunity_rows", opportunityRows(src, ctx, { sources: new Map(withPaths(catalog!.sources).map(s => [s.id, s])), touches, followUps, milestones: milestones?.reached, stageEntered }));
+  if (milestones) for (const m of milestones.funnel.milestones) result.fields.push({ key: `milestone.${m.id}`, label: m.label, term: m.term || undefined, type: "date", group: "funnel", groupable: false });
   return result;
 }
 
@@ -104,7 +104,7 @@ export async function readCrmMap(ctx: PlatformAuthContext, orgId: string, collec
   const { listScopeTemplates } = await import("../scopes/storage.js");
   const { isSalesTemplate } = await import("../scopes/categories.js");
   const [result, templates, entries, contactRules] = await Promise.all([
-    collectionFor(ctx, orgId, collection, { withMilestones: false, timing }),
+    collectionFor(ctx, orgId, collection, { withMilestones: false, reads: readsFor(definition as Partial<ViewDefinition>, ["days_in_stage", "stage_entered_at"]), timing }),
     // Contacts read them too: a contact pipeline can hand off to a scope pipeline (the map's `linked`).
     ["opportunities", "contacts", "projects"].includes(collection) ? listScopeTemplates(orgId, "default", { include_disabled: true }).catch(() => [] as JsonObject[]) : Promise.resolve([] as JsonObject[]),
     timing.time("automation_entries", readAutomationEntries(orgId, "default").catch(() => [])),
@@ -269,7 +269,11 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const body = z.object({
       collection: z.string().trim().max(40).optional(), view_id: z.string().trim().max(120).optional(),
       definition: viewDefinitionSchema.partial().optional(), search: z.string().max(200).optional(),
-      offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(1000).optional()
+      offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(1000).optional(),
+      // What a layout draws (docs/architecture/crm.md, "What a query sends"). Without these: whole rows, as one list.
+      row_fields: z.array(z.string().trim().min(1).max(200)).max(80).optional(),
+      per_group: z.number().int().min(1).max(200).optional(), group_limits: z.record(z.number().int().min(0).max(1000)).optional(),
+      group: z.string().max(400).optional(), ends: z.boolean().optional(), fields_key: z.string().max(40).optional()
     }).strict().parse(request.body ?? {});
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
     const view = body.view_id ? await readView(ctx, body.view_id) : null;
@@ -277,8 +281,15 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     if (!hasPermission(ctx, collectionPermission(collection))) throw badRequest("crm_collection_denied", "You cannot see that collection.");
     const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
     const timing = new CrmTiming();
-    const result = await collectionFor(ctx, orgId, collection, { withMilestones: await can(ctx, "crm.funnel").catch(() => false), timing });
-    const answer = { ok: true, collection, view_id: view?.id || "", ...runQuery(result, { definition, search: body.search, offset: body.offset, limit: body.limit }, ctx) };
+    const paged = !!(body.row_fields || body.per_group || body.group !== undefined || body.fields_key);
+    const reads = readsFor(definition as Partial<ViewDefinition>, body.row_fields);
+    const result = await collectionFor(ctx, orgId, collection, { withMilestones: await can(ctx, "crm.funnel").catch(() => false), reads, timing });
+    const input = { definition, search: body.search, offset: body.offset, limit: body.limit };
+    // Lost and Cancelled are drawn beside a leads view's stages; only a request for groups can hold them.
+    const ends = body.ends && collection === "opportunities" && (body.per_group || body.group !== undefined);
+    const page = paged ? await timing.time("page", runPage(result, { ...input, per_group: body.per_group, group_limits: body.group_limits, group: body.group, row_fields: body.row_fields, fields_key: body.fields_key }, ctx,
+      ends ? { ends: (matched, parsed) => leadEnds(orgId, result, matched, parsed, ctx) } : {})) : await timing.time("page", async () => runQuery(result, input, ctx));
+    const answer = { ok: true, collection, view_id: view?.id || "", ...page };
     reply.header("Server-Timing", timing.header());
     return answer;
   });
@@ -297,10 +308,13 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const views = (await Promise.all([...new Set(body.view_ids)].map(id => readView(ctx, id).catch(() => null))))
       .filter((view): view is NonNullable<typeof view> => !!view && hasPermission(ctx, collectionPermission(view.collection)));
     const built = new Map<string, Promise<Awaited<ReturnType<typeof collectionFor>>>>();
+    // A count needs only what a view's filter names; one read of a collection serves every view of it.
+    const readsOf = (collection: string) => views.filter(view => view.collection === collection).map(view => readsFor({ filter: view.definition.filter }, [])!)
+      .reduce((all, own) => Object.fromEntries(Object.keys(all).map(key => [key, all[key as keyof CrmReads] || own[key as keyof CrmReads]])) as CrmReads);
     const counts: Record<string, number> = {};
     for (const view of views) {
       const collection = assertCollection(view.collection);
-      if (!built.has(collection)) built.set(collection, collectionFor(ctx, orgId, collection, { withMilestones, timing }));
+      if (!built.has(collection)) built.set(collection, collectionFor(ctx, orgId, collection, { withMilestones, reads: readsOf(collection), timing }));
       try { counts[view.id] = matchingRows(await built.get(collection)!, { definition: view.definition }, ctx).rows.length; }
       catch { /* a view whose filter no longer parses has no count, as its /query fails */ }
     }

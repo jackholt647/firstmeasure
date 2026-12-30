@@ -1,11 +1,12 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
-import { listDocuments, type JsonObject } from "../platform/storage.js";
-import { listNodeRecords, listPlanRecords } from "../work/storage.js";
+import { listDocumentFields, type JsonObject } from "../platform/storage.js";
+import { listNodeRecords } from "../work/storage.js";
 import { MADE_TODO_SOURCES, isCallTodo, todoCall } from "../work/followups.js";
 import { isIntakePlan } from "../work/opportunities.js";
 import { listAllContactLinks, listAllContacts } from "../contacts/records.js";
-import { customFieldValueAtPath } from "../custom_fields/service.js";
+import { normalizeCustomFieldPath } from "../custom_fields/service.js";
 import { crmProjectDocuments } from "./project-source.js";
+import { crmPlans } from "./work-source.js";
 import { hasResourcePermission } from "../workforce/department-access.js";
 import { branchScope } from "../workforce/branch-scope.js";
 import { templateLook } from "./map.js";
@@ -31,7 +32,9 @@ export type CrmField = {
   column?: boolean; sortable?: boolean; groupable?: boolean; filterable?: boolean; writable?: boolean;
 };
 export type CrmRow = JsonObject & { id: string };
-export type CollectionResult = { rows: CrmRow[]; fields: CrmField[]; labels: Record<string, string> };
+export type CollectionResult = { rows: CrmRow[]; fields: CrmField[]; labels: Record<string, string>;
+  /** Leads: when each lost one was lost, by row id (crm/ends.ts). A scope's loss is dated on its plan, which a row's own `lost_at` does not show. */
+  lostOn?: Map<string, string> };
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -69,10 +72,16 @@ function proposalValue(project: JsonObject) {
 }
 
 type CustomFieldDef = { path: string; label: string; type: string; options?: unknown[] };
+const fieldDefsOf = (schema: JsonObject): CustomFieldDef[] => list(schema.fields || schema.definitions).map(object)
+  .map(f => ({ path: text(f.path || f.key || f.id), label: text(f.label || f.path), type: text(f.type || "text"), options: list(f.options || f.choices) }))
+  .filter(f => f.path);
+// A project's schema is kept with the project between requests (project-source.ts), and its definitions with it.
+const schemaDefs = new WeakMap<object, CustomFieldDef[]>();
 function projectFieldDefs(project: JsonObject): CustomFieldDef[] {
-  return list(object(project.custom_field_schema).fields || object(project.custom_field_schema).definitions).map(object)
-    .map(f => ({ path: text(f.path || f.key || f.id), label: text(f.label || f.path), type: text(f.type || "text"), options: list(f.options || f.choices) }))
-    .filter(f => f.path);
+  const schema = object(project.custom_field_schema);
+  let defs = schemaDefs.get(schema);
+  if (!defs) schemaDefs.set(schema, defs = fieldDefsOf(schema));
+  return defs;
 }
 const FIELD_TYPE: Record<string, FieldType> = {
   text: "text", textarea: "text", long_text: "text", email: "text", phone: "text", url: "text",
@@ -90,7 +99,7 @@ function flatFieldValue(value: unknown): unknown {
 
 async function users(org: string) {
   const out = new Map<string, string>();
-  for (const doc of await listDocuments(org, "users").catch(() => [])) {
+  for (const doc of await listDocumentFields(org, "users", ["name", "first_name", "last_name", "email"]).catch(() => [])) {
     const d = object(doc.data);
     out.set(text(doc.id), text(d.name || [d.first_name, d.last_name].filter(Boolean).join(" ") || d.email) || text(doc.id));
   }
@@ -116,21 +125,27 @@ async function stageCatalog(org: string, plans: JsonObject[]) {
   return { stages, scopes, fields };
 }
 
+/** A project document as one record, made once while the document is kept (project-source.ts). For reading only. */
+const projectRecords = new WeakMap<object, JsonObject>();
+function projectOf(document: { id: string; data: JsonObject }): JsonObject {
+  let project = projectRecords.get(document);
+  if (!project) projectRecords.set(document, project = { id: text(document.id), ...object(document.data) });
+  return project;
+}
+
 /** Shared context the collections read once per query. */
 export async function crmSources(org: string, timing?: { time<T>(label: string, work: Promise<T>): Promise<T> }) {
   const time = <T>(label: string, work: Promise<T>) => timing ? timing.time(label, work) : work;
   const [projects, plans, links, people] = await Promise.all([
-    time("projects", crmProjectDocuments(org)), time("plans", listPlanRecords(org, {})), time("contact_links", listAllContactLinks(org)), time("users", users(org))
+    time("projects", crmProjectDocuments(org)), time("plans", crmPlans(org)), time("contact_links", listAllContactLinks(org)), time("users", users(org))
   ]);
+  const add = <T>(map: Map<string, T[]>, key: string, value: T) => { const own = map.get(key); if (own) own.push(value); else map.set(key, [value]); };
   const plansByProject = new Map<string, JsonObject[]>();
-  for (const plan of plans) plansByProject.set(text(plan.project_id), [...(plansByProject.get(text(plan.project_id)) || []), plan]);
+  for (const plan of plans) add(plansByProject, text(plan.project_id), plan);
   const linksByProject = new Map<string, { contact_id: string; primary: boolean }[]>();
   const linksByContact = new Map<string, string[]>();
-  for (const link of links) {
-    linksByProject.set(link.project_id, [...(linksByProject.get(link.project_id) || []), link]);
-    linksByContact.set(link.contact_id, [...(linksByContact.get(link.contact_id) || []), link.project_id]);
-  }
-  return { org, projects: projects.map(d => ({ id: text(d.id), ...object(d.data) } as JsonObject)), plans, plansByProject, linksByProject, linksByContact, people };
+  for (const link of links) { add(linksByProject, link.project_id, link); add(linksByContact, link.contact_id, link.project_id); }
+  return { org, projects: projects.map(projectOf), plans, plansByProject, linksByProject, linksByContact, people };
 }
 export type CrmSources = Awaited<ReturnType<typeof crmSources>>;
 
@@ -164,8 +179,8 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
   const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
   const now = Date.now();
   const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
-  const fieldsOfBranch = branchFieldReader(src.org);
-  const rows: CrmRow[] = [];
+  const fieldsOfBranch = await branchFields(src), paths = new Map<string, string[]>();
+  const rows: CrmRow[] = [], lostOn = new Map<string, string>();
   for (const project of src.projects) {
     const plans = src.plansByProject.get(text(project.id)) || [];
     if (!isOpportunityProject(project, plans) || !access.project(project)) continue;
@@ -212,7 +227,8 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       department_ids: list(project.department_ids)
     };
     row.days_in_stage = Number.isFinite(time(row.stage_entered_at)) ? Math.max(0, Math.floor((now - time(row.stage_entered_at)) / DAY)) : null;
-    await projectCustomValues(row, project, fieldsOfBranch, customDefs);
+    projectCustomValues(row, project, fieldsOfBranch.get(text(project.branch_id) || "default") || [], customDefs, paths);
+    if (row.state === "lost") lostOn.set(row.id, latest(row.lost_at, ...plans.filter(p => p.outcome === "lost").map(p => p.outcome_at || p.canceled_at)));
     const reached = extras.milestones?.get(text(project.id)) || {};
     for (const [id, at] of Object.entries(reached)) row[`milestone.${id}`] = at;
     rows.push(row);
@@ -250,30 +266,31 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     { key: "tags", label: "Tags", type: "multi", groupable: false }
   ];
   fields.push(...customFields(customDefs, src.people));
-  return { rows, fields, labels };
+  return { rows, fields, labels, lostOn };
 }
 
-/** Project fields a branch declares for every project (Settings, Custom fields; the lead owner and score), read once per branch. */
-function branchFieldReader(org: string) {
-  const branchDefs = new Map<string, CustomFieldDef[]>();
-  return async (branch: string) => {
-    if (!branchDefs.has(branch)) {
-      const { readBranchModule } = await import("../platform/storage.js");
-      const module = await readBranchModule(org, branch, "custom_fields").catch(() => null);
-      const declared = (Array.isArray(object(module?.data).fields) ? object(module?.data).fields as unknown[] : []).map(object).filter(f => text(f.entity || "project") === "project" && f.enabled !== false);
-      branchDefs.set(branch, projectFieldDefs({ custom_field_schema: { fields: declared } }));
-    }
-    return branchDefs.get(branch)!;
-  };
+/** Project fields each branch declares for every project (Settings, Custom fields; the lead owner and score), for the branches the projects are in. */
+async function branchFields(src: CrmSources) {
+  const { readBranchModule } = await import("../platform/storage.js");
+  const branches = [...new Set(src.projects.map(project => text(project.branch_id) || "default"))];
+  return new Map(await Promise.all(branches.map(async (branch): Promise<[string, CustomFieldDef[]]> => {
+    const module = await readBranchModule(src.org, branch, "custom_fields").catch(() => null);
+    const declared = list(object(module?.data).fields).map(object).filter(f => text(f.entity || "project") === "project" && f.enabled !== false);
+    return [branch, fieldDefsOf({ fields: declared })];
+  })));
 }
 
 /** Writes a project's custom field values onto its row as `cf.<path>`, collecting their definitions. */
-async function projectCustomValues(row: CrmRow, project: JsonObject, fieldsOfBranch: ReturnType<typeof branchFieldReader>, customDefs: Map<string, CustomFieldDef>) {
+function projectCustomValues(row: CrmRow, project: JsonObject, branchDefs: CustomFieldDef[], customDefs: Map<string, CustomFieldDef>, paths: Map<string, string[]>) {
   const values = object(project.custom_field_values || project.custom_fields);
-  for (const def of [...await fieldsOfBranch(text(project.branch_id) || "default"), ...projectFieldDefs(project)]) {
+  for (const defs of [branchDefs, projectFieldDefs(project)]) for (const def of defs) {
     if (!FIELD_TYPE[def.type]) continue;
-    customDefs.set(def.path, def);
-    row[`cf.${def.path}`] = flatFieldValue(customFieldValueAtPath(values, def.path));
+    if (customDefs.get(def.path) !== def) customDefs.set(def.path, def);
+    let path = paths.get(def.path);
+    if (!path) paths.set(def.path, path = normalizeCustomFieldPath(def.path).split("."));
+    let value: unknown = values;
+    for (const segment of path) value = value && typeof value === "object" && !Array.isArray(value) ? (value as JsonObject)[segment] : undefined;
+    row[`cf.${def.path}`] = flatFieldValue(value);
   }
 }
 
@@ -351,7 +368,7 @@ export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | nu
   const { stages, scopes, fields: templateFields } = await stageCatalog(src.org, src.plans);
   const now = Date.now();
   const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
-  const fieldsOfBranch = branchFieldReader(src.org);
+  const fieldsOfBranch = await branchFields(src), paths = new Map<string, string[]>();
   const rows: CrmRow[] = [];
   for (const project of src.projects) {
     if (text(project.merged_into) || text(project.deleted_at) || !access.project(project)) continue;
@@ -390,7 +407,7 @@ export async function projectRows(src: CrmSources, ctx: PlatformAuthContext | nu
       tags: strings(project.tags), department_ids: list(project.department_ids)
     };
     row.days_in_stage = Number.isFinite(time(row.stage_entered_at)) ? Math.max(0, Math.floor((now - time(row.stage_entered_at)) / DAY)) : null;
-    await projectCustomValues(row, project, fieldsOfBranch, customDefs);
+    projectCustomValues(row, project, fieldsOfBranch.get(text(project.branch_id) || "default") || [], customDefs, paths);
     rows.push(row);
   }
   const labels: Record<string, string> = {};

@@ -1,5 +1,6 @@
 import { nextTestPhone, enableExpandedPlatformFixture, closePlatformFixtureStores } from "./helpers/platform-fixture.js";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +13,16 @@ import test, { after, before } from "node:test";
 // CRM_BENCH_OUT writes the timings and every response as JSON, so two runs can be compared for identical results.
 
 const LEADS = Number(process.env.CRM_BENCH_LEADS || 430);
+// CRM_BENCH_CLONE=<n>: after seeding CRM_BENCH_LEADS through the writers, copy them in the database until there are n
+// (seeding thousands through the writers takes an hour). Every copy has its own ids and its own project, plan, nodes,
+// events, contact and links, so the reads see what that many real leads look like.
+const CLONE = Number(process.env.CRM_BENCH_CLONE || 0);
+// CRM_BENCH_KEEP=<file>: keep the seeded organization (its database must outlive the run) and use it again when the file
+// is there, so a change is timed on the very same leads.
+const KEEP = process.env.CRM_BENCH_KEEP || "";
+const kept = KEEP && existsSync(KEEP) ? JSON.parse(readFileSync(KEEP, "utf8")) as { org: string; cookie: string; csrf: string; root: string } : null;
+// CRM_BENCH_ONLY=<pattern>: time only the reads whose name matches.
+const ONLY = process.env.CRM_BENCH_ONLY ? new RegExp(process.env.CRM_BENCH_ONLY) : null;
 const RUNS = Number(process.env.CRM_BENCH_RUNS || 3);
 const skip = process.env.CRM_BENCH === "1" ? false : "set CRM_BENCH=1 to run the CRM scale benchmark";
 let storageRoot = "";
@@ -22,7 +33,7 @@ function readCookie(header: string | string[] | undefined, name: string) {
   return values.find((value) => value.startsWith(`${name}=`))?.split(";")[0] || "";
 }
 function createSessionClient() {
-  let cookie = "", csrf = "";
+  let cookie = kept?.cookie || "", csrf = kept?.csrf || "";
   const request = async (method: string, url: string, payload?: unknown) => {
     const response = await (app.inject as any)({ method, url, payload, headers: { ...(cookie ? { cookie } : {}), ...(csrf && !["GET", "HEAD"].includes(method.toUpperCase()) ? { "x-platform-csrf": csrf } : {}) } });
     const setCookie = response.headers["set-cookie"];
@@ -31,14 +42,14 @@ function createSessionClient() {
     assert.ok(response.statusCode < 400, `${method} ${url} failed: ${response.statusCode} ${response.body}`);
     return response.body ? JSON.parse(response.body) : null;
   };
-  return { request };
+  return { request, session: () => ({ cookie, csrf }) };
 }
 
 before(async () => {
   if (skip) return;
-  storageRoot = await mkdtemp(path.join(os.tmpdir(), "firstmate-crm-bench-"));
+  storageRoot = kept?.root || await mkdtemp(path.join(os.tmpdir(), "firstmate-crm-bench-"));
   const url = String(process.env.TEST_POSTGRES_URL || "");
-  if (url) {
+  if (url && !kept) {
     const pg = (await import("pg")).default;
     const db = new pg.Client({ connectionString: url });
     await db.connect(); await db.query("DROP SCHEMA IF EXISTS public CASCADE"); await db.query("CREATE SCHEMA public"); await db.end();
@@ -61,13 +72,37 @@ after(async () => {
   await closePlatformFixtureStores();
   await (await import("../platform/sql_store.js")).closeSqlStoresForTests();
   await (await import("../src/database/postgres.js")).closePostgresPools().catch(() => undefined);
-  if (storageRoot) await rm(storageRoot, { recursive: true, force: true }).catch(() => undefined);
+  if (storageRoot && !KEEP) await rm(storageRoot, { recursive: true, force: true }).catch(() => undefined);
 });
 
 function seeded(seed: number) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; }; }
 
-test("CRM at scale: time each read", { skip, timeout: 3_600_000 }, async () => {
-  const client = createSessionClient();
+/** `copies` more of everything seeded: every long hex id in a row gets a suffix, the same one in every table. */
+async function cloneLeads(orgId: string, copies: number) {
+  const pg = (await import("pg")).default;
+  const db = new pg.Client({ connectionString: String(process.env.TEST_POSTGRES_URL) });
+  await db.connect();
+  const started = Date.now();
+  try {
+    await db.query("SET session_replication_role = replica");
+    const tables: Array<[string, string]> = [["platform_documents", "AND collection='projects'"], ["contacts", ""], ["contact_links", ""], ["work_plans", ""], ["work_nodes", ""], ["work_events", "AND type IN ('lead.received','project.event_scheduled','project.event.completed','opportunity.won','opportunity.lost')"], ["crm_results", ""]];
+    for (const [table, where] of tables) {
+      const schema = (await db.query("SELECT table_schema FROM information_schema.tables WHERE table_name=$1 AND table_type='BASE TABLE' ORDER BY table_schema='public' DESC LIMIT 1", [table])).rows[0]?.table_schema;
+      if (!schema) { console.log(`no table ${table}`); continue; }
+      const cols = (await db.query("SELECT column_name FROM information_schema.columns WHERE table_schema=$1 AND table_name=$2 AND is_generated='NEVER' AND column_name<>'event_sequence'", [schema, table])).rows.map(r => `"${r.column_name}"`).join(",");
+      const done = await db.query(`INSERT INTO "${schema}"."${table}"(${cols}) SELECT ${cols.split(",").map(c => `(r).${c}`).join(",")} FROM (
+        SELECT jsonb_populate_record(NULL::"${schema}"."${table}", regexp_replace(to_jsonb(t)::text, '(_[0-9a-f]{12,})', '\\1x' || k, 'g')::jsonb) AS r
+        FROM "${schema}"."${table}" t, generate_series(1, ${copies}) k WHERE t.organization_id=$1 ${where}) q ON CONFLICT DO NOTHING`, [orgId]);
+      console.log(`cloned ${table}: ${done.rowCount} rows`);
+    }
+    await db.query("ANALYZE");
+  } finally { await db.end(); }
+  console.log(`cloned in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+/** The seeded organization: made through the platform's own writers, or the one an earlier run kept. */
+async function seedOrganization(client: ReturnType<typeof createSessionClient>) {
+  if (kept) return kept.org;
   const suffix = Date.now().toString(36);
   const reg = await client.request("POST", "/v1/platform/auth/register", {
     phone: nextTestPhone(), email: `owner-${suffix}@example.test`, password: "correct horse battery staple",
@@ -117,10 +152,19 @@ test("CRM at scale: time each read", { skip, timeout: 3_600_000 }, async () => {
   }
   console.log(`seeded ${LEADS} leads in ${Math.round((Date.now() - started) / 1000)} s`);
 
+  if (CLONE > LEADS) await cloneLeads(orgId, Math.ceil(CLONE / LEADS) - 1);
+  if (KEEP) writeFileSync(KEEP, JSON.stringify({ org: orgId, root: storageRoot, ...client.session() }), { mode: 0o600 });
+  return orgId;
+}
+
+test("CRM at scale: time each read", { skip, timeout: 3_600_000 }, async () => {
+  const client = createSessionClient();
+  const orgId = await seedOrganization(client);
   const { measurePostgresUsage } = await import("../src/database/postgres.js");
   const timings: Record<string, { ms: number[]; queries: number[] }> = {};
   const responses: Record<string, unknown> = {};
   const time = async (label: string, run: () => Promise<unknown>) => {
+    if (ONLY && !ONLY.test(label)) return;
     for (let r = 0; r < RUNS; r++) {
       const t0 = performance.now();
       const { result, usage } = await measurePostgresUsage(run) as any;
@@ -139,6 +183,12 @@ test("CRM at scale: time each read", { skip, timeout: 3_600_000 }, async () => {
   const pinned = views.filter(v => v.pinned);
   await time(`counts: ${pinned.length} pinned views`, () => Promise.all(pinned.map(v => client.request("POST", `/v1/crm/organizations/${orgId}/query`, { view_id: v.id, limit: 1 }))));
   for (const view of pinned.slice(0, 3)) await time(`query view ${view.name}`, () => client.request("POST", `/v1/crm/organizations/${orgId}/query`, { view_id: view.id, limit: 200 }));
+  // As the CRM app asks: the rail's counts in one request, and a page of a view with only what the layout draws.
+  await time("counts route (13 views)", () => client.request("POST", `/v1/crm/organizations/${orgId}/counts`, { view_ids: views.slice(0, 40).map(v => v.id) }));
+  const openLeads = { filter: { match: "all", rules: [{ field: "state", operator: "in", value: ["new_lead", "open"] }] }, group_by: "stage_id" };
+  const row_fields = ["contact_name", "title", "address", "contact_phone", "state", "stage_id", "scope_template_id", "value_cents", "next_appointment_at", "source_id", "created_at", "days_in_stage"];
+  await time("page: leads by stage", () => client.request("POST", `/v1/crm/organizations/${orgId}/query`, { collection: "opportunities", definition: openLeads, per_group: 30, ends: true, row_fields }));
+  await time("page: next rows of a group", () => client.request("POST", `/v1/crm/organizations/${orgId}/query`, { collection: "opportunities", definition: openLeads, group: "", offset: 30, limit: 30, row_fields }));
   await time("map opportunities", () => client.request("POST", `/v1/crm/organizations/${orgId}/map`, { collection: "opportunities", definition: { layout: "overview" } }));
   await time("automations inventory", () => client.request("GET", `/v1/automations/organizations/${orgId}/inventory`));
   // Where one opportunities query spends its time: each read collectionFor makes, alone.
@@ -149,6 +199,8 @@ test("CRM at scale: time each read", { skip, timeout: 3_600_000 }, async () => {
   const { readSourceCatalog } = await import("../crm/sources.js");
   const { readFunnel, projectMilestones } = await import("../crm/funnel.js");
   const { readAutomationEntries } = await import("../automations/inventory.js");
+  const { listScopeTemplates } = await import("../scopes/storage.js");
+  const { listNodeRecords, listPlanRecords } = await import("../work/storage.js");
   const src = await records.crmSources(orgId);
   const phases: Array<[string, () => Promise<unknown>]> = [
     ["phase: projects (listDocuments)", () => listDocuments(orgId, "projects")],
@@ -170,8 +222,10 @@ test("CRM at scale: time each read", { skip, timeout: 3_600_000 }, async () => {
     ["phase: automation entries", () => readAutomationEntries(orgId, "default")]
   ];
   for (const [label, run] of phases) await time(label, run);
+  if (!ONLY) {
   const projectsJson = JSON.stringify(await listDocuments(orgId, "projects")).length;
   console.log(`projects JSON ${Math.round(projectsJson / 1024)} KB, nodes ${(await listNodeRecords(orgId, {})).length}, plans ${(await listPlanRecords(orgId, {})).length}`);
+  }
   const summary = Object.entries(timings).map(([label, t]) => `${label.padEnd(44)} ${t.ms.join(" / ").padEnd(22)} ms   ${t.queries.join(" / ")} queries`);
   console.log(`\n${LEADS} leads, ${pinned.length} pinned views\n${summary.join("\n")}`);
   if (process.env.CRM_BENCH_OUT) {

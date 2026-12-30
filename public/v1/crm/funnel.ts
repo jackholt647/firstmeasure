@@ -2,7 +2,7 @@ import { z } from "zod";
 import { badRequest, PlatformError } from "../platform/errors.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { evaluateConditions, validateConditions } from "../work/conditions.js";
-import { getWorkDatabase, listNodeRecords } from "../work/storage.js";
+import { getWorkDatabase } from "../work/storage.js";
 import { spendBySource, readSourceCatalog, withPaths } from "./sources.js";
 
 // The funnel (docs/architecture/crm.md, "The funnel"): an ordered list of milestones,
@@ -76,7 +76,9 @@ export async function projectMilestones(orgId: string, funnel = DEFAULT_FUNNEL):
     WHERE organization_id=? AND project_id IS NOT NULL AND project_id<>'' AND type IN (${types.map(() => "?").join(",")}) ORDER BY created_at`).all(orgId, ...types);
   const needsNodes = funnel.milestones.some(m => m.when.some(w => w.event.startsWith("work.node.")));
   const nodeTemplates = new Map<string, string>();
-  if (needsNodes) for (const node of await listNodeRecords(orgId, {})) nodeTemplates.set(text(node.id), text(node.template_node_id));
+  // Only the nodes those events name, and only the one field a condition can ask about.
+  if (needsNodes) for (const node of await getWorkDatabase().prepare(`SELECT id,template_node_id FROM work_nodes WHERE organization_id=? AND id IN (SELECT node_id FROM work_events
+    WHERE organization_id=? AND type IN (${types.map(() => "?").join(",")}) AND node_id IS NOT NULL AND project_id IS NOT NULL AND project_id<>'')`).all(orgId, orgId, ...types)) nodeTemplates.set(text(node.id), text(node.template_node_id));
   const out: ProjectMilestones = new Map();
   for (const row of rows.map(object)) {
     const payload = parse(row.payload_json), context = parse(row.context_json);
