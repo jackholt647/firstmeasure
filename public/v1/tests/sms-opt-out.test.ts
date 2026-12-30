@@ -22,6 +22,7 @@ before(async () => {
   app = await (await import("../src/app.js")).buildApp();
   await app.ready();
   owner = await client();
+  await resubscribing(true);
 });
 after(async () => { await app?.close(); await closePlatformFixtureStores(); await (await import("../platform/sql_store.js")).closeSqlStoresForTests(); await rm(root, { recursive: true, force: true }).catch(() => {}); });
 
@@ -201,7 +202,7 @@ test("STOP refuses every way of texting, shows, and only START undoes it", async
   const consent = { phone_number: to, status: "opted_in", consent_id: `again-${randomUUID()}`, source: "verbal", disclosure_version: "v1", purposes: ["customer_care"], evidence: { note: "They called" } };
   const lifted = await owner.raw("POST", `/v1/messaging/organizations/${owner.orgId}/sms/consents`, consent);
   assert.equal(lifted.statusCode, 409);
-  assert.equal(lifted.json().error, "sms_start_required", "nobody here can lift a customer's STOP");
+  assert.equal(lifted.json().error, "sms_resubscribe_required", "saying they agreed is not enough after a STOP");
   assert.equal((await owner.text(to, "Hi")).json().error, "sms_opted_out");
 
   await owner.inbound(to, "START");
@@ -221,7 +222,8 @@ test("an automation skips someone who opted out, and a text nobody has written, 
   assert.deepEqual(sent.message.recipients.map((entry: any) => entry.address), [ok]);
 });
 
-test("someone here can take a number off the texting list and put it back", async () => {
+test("someone here can take a number off the texting list and, with resubscribing off, put it back", async () => {
+  await resubscribing(false);
   const to = phone(), url = `/v1/messaging/organizations/${owner.orgId}/sms/consents`;
   const record = (status: string) => owner.request("POST", url, { phone_number: to, status, consent_id: `c-${randomUUID()}`, source: "manual_admin", disclosure_version: "v1", purposes: ["customer_care"], evidence: { note: "They asked" } });
   await record("opted_out");
@@ -230,6 +232,85 @@ test("someone here can take a number off the texting list and put it back", asyn
   assert.equal((await owner.text(to, "Hi")).json().error, "sms_opted_out");
   await record("opted_in");
   assert.equal((await owner.status(to)).sms_status.state, "ok");
+  await resubscribing(true);
+});
+
+const CONFIRMED = ["permission", "service_only", "responsible"];
+const resubscribeUrl = () => `/v1/messaging/organizations/${owner.orgId}/sms/resubscribe`;
+async function resubscribing(on: boolean) {
+  const { saveCapabilityValues } = await import("../platform/capabilities.js");
+  await saveCapabilityValues(owner.orgId, { "comms.sms_resubscribe": on });
+}
+
+test("a person puts someone back after STOP by confirming their permission, and all of it is kept", async () => {
+  await resubscribing(true);
+  const store = await import("../messaging/communications_storage.js"), to = phone();
+  words(await owner.text(to, "Hello"));
+  await owner.inbound(to, "STOP");
+  const status = (await owner.status(to)).sms_status;
+  assert.deepEqual([status.state, status.can_resubscribe, status.carrier_block], ["opted_out", true, true], "a plain STOP is blocked by the carrier side as well");
+
+  const { confirmation } = await owner.request("GET", `${resubscribeUrl()}?phone_numbers=${encodeURIComponent(to)}`);
+  assert.deepEqual(confirmation.statements.map((entry: any) => entry.id), CONFIRMED);
+  assert.match(confirmation.statements[0].text, /Opt Out Roofing/);
+  assert.deepEqual([confirmation.numbers[0].phone_number, confirmation.numbers[0].source, confirmation.numbers[0].carrier_block], [to, "inbound_stop", true]);
+
+  const confirm = (extra: Record<string, unknown> = {}) => owner.raw("POST", resubscribeUrl(), { phone_numbers: [to], hash: confirmation.hash, confirmed: CONFIRMED, method: "phone", note: "Called on Tuesday", ...extra });
+  assert.equal((await confirm({ confirmed: CONFIRMED.slice(0, 2) })).json().error, "sms_resubscribe_unconfirmed", "every statement");
+  assert.equal((await confirm({ method: "" })).statusCode, 400, "how they said it");
+  assert.equal((await confirm({ hash: "0".repeat(64) })).json().error, "sms_resubscribe_changed", "exactly what was shown");
+  assert.equal((await owner.status(to)).sms_status.state, "opted_out");
+
+  const done = await confirm();
+  assert.equal(done.statusCode, 200, done.body);
+  assert.deepEqual([done.json().sms_status.state, done.json().sms_status.resubscribed_by], ["ok", "Olive Owner"]);
+  assert.equal(done.json().sms_status.first_text_notice, LINE, "they are told how to stop again");
+  assert.equal((await confirm()).statusCode, 200, "a second press changes nothing");
+  assert.deepEqual((await owner.status(to)).numbers[0].sms_purposes, ["customer_care"], "never marketing");
+  assert.equal(words(await owner.text(to, "Welcome back")).content.text, `Welcome back\n${LINE}`);
+  assert.equal(words(await owner.text(to, "And another")).content.text, "And another");
+
+  const events = await store.listSmsConsentEvents(owner.orgId, to) as any[], record = events.find((entry) => entry.source === "staff_resubscribe").evidence;
+  assert.ok(events.some((entry) => entry.source === "inbound_stop" && entry.evidence.keyword === "STOP"), "the STOP itself is still on record");
+  assert.equal(events.filter((entry) => entry.source === "staff_resubscribe").length, 1);
+  assert.deepEqual([record.attestation.statements, record.attestation.method, record.attestation.note], [confirmation.statements, "phone", "Called on Tuesday"]);
+  assert.deepEqual([record.confirmed_by.user_id, record.overrides.source, record.overrides.evidence.keyword], [owner.userId || record.confirmed_by.user_id, "inbound_stop", "STOP"]);
+  assert.ok(record.confirmed_by.user_id && record.confirmed_by.ip);
+
+  await owner.inbound(to, "please stop texting me");
+  const again = (await owner.status(to)).sms_status;
+  assert.deepEqual([again.state, again.carrier_block], ["opted_out", false], "a new STOP counts; the carrier only knows its own keywords");
+  assert.equal((await confirm()).json().error, "sms_resubscribe_changed", "an old confirmation does not answer a new STOP");
+});
+
+test("a STOP that arrives while the confirmation is open wins, and the carrier's own block puts a number back on the list", async () => {
+  const store = await import("../messaging/communications_storage.js"), to = phone();
+  const read = async () => (await owner.request("GET", `${resubscribeUrl()}?phone_numbers=${encodeURIComponent(to)}`)).confirmation;
+  const confirm = (hash: string) => owner.raw("POST", resubscribeUrl(), { phone_numbers: [to], hash, confirmed: CONFIRMED, method: "in_person" });
+  await owner.inbound(to, "STOP");
+  const open = await read();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await owner.inbound(to, "STOP");
+  assert.equal((await confirm(open.hash)).json().error, "sms_resubscribe_changed");
+  assert.equal((await confirm((await read()).hash)).statusCode, 200);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await store.upsertSmsConsent({ organization_id: owner.orgId, phone_number: to, status: "opted_out", source: "telnyx_provider_block", evidence: { code: "40300" } });
+  const refused = (await owner.status(to)).sms_status;
+  assert.deepEqual([refused.state, refused.source, refused.carrier_block], ["opted_out", "provider_block", true]);
+});
+
+test("with resubscribing off every STOP is final, on the server too", async () => {
+  const to = phone();
+  await owner.inbound(to, "STOP");
+  const { confirmation } = await owner.request("GET", `${resubscribeUrl()}?phone_numbers=${encodeURIComponent(to)}`);
+  await resubscribing(false);
+  assert.equal((await owner.status(to)).sms_status.can_resubscribe, false);
+  assert.equal((await owner.raw("GET", `${resubscribeUrl()}?phone_numbers=${encodeURIComponent(to)}`)).statusCode, 403);
+  assert.equal((await owner.raw("POST", resubscribeUrl(), { phone_numbers: [to], hash: confirmation.hash, confirmed: CONFIRMED, method: "phone" })).statusCode, 403);
+  const plain = await owner.raw("POST", `/v1/messaging/organizations/${owner.orgId}/sms/consents`, { phone_number: to, status: "opted_in", consent_id: `c-${randomUUID()}`, source: "verbal", disclosure_version: "v1", purposes: ["customer_care"], evidence: { note: "They called" } });
+  assert.equal(plain.json().error, "sms_start_required");
+  assert.equal((await owner.status(to)).sms_status.state, "opted_out");
+  await resubscribing(true);
 });
 
 test("a business already texting an old default keeps it until it writes its own", async () => {

@@ -29,6 +29,16 @@ registerCapabilities([
     description: "Send and receive customer SMS conversations on projects."
   },
   {
+    // GP-745: on by default (config library capability_defaults/platform). Off, every STOP is final until the customer
+    // texts START: turn it off for everyone in the flag console if confirming their permission turns out not to be
+    // enough somewhere (messaging/resubscribe.ts checks it on the server; docs/architecture/sms-compliance.md).
+    key: "comms.sms_resubscribe",
+    kind: "feature",
+    parent: "comms.sms",
+    label: "Resubscribe After STOP",
+    description: "Let a person put someone who opted out of texts back, after confirming in writing that they gave permission. Off, only the customer texting START undoes an opt-out."
+  },
+  {
     // GP-659: FirstMate calling is its own switch, off unless an organization turns it on. Texts, the inbox and call
     // lists do not need it: without it every call is dialed from the person's own phone (tel:) and logged as an
     // external call. It gates business phone numbers for voice, browser calling, voicemail, the Call center and

@@ -160,7 +160,7 @@
         ${registered}
         ${group(t('set_auto_replies', 'Automatic replies'), REPLIES().filter(([path]) => path !== 'missed_call_reply' || ctx.can('comms.voice')).map(([path, label, icon]) => `${toggle(`on.${path}`, label, { icon })}${fold(`on.${path}`, `<div class="cks-block"><div class="cks-message" data-message="${path}" data-label="${esc(label)}"></div>${fold(`!${path}`, `<p class="cks-note">${esc(t('set_reply_empty', 'Nothing is sent until you write it.'))}</p>`).replace('cks-fold', 'cks-fold bare')}</div>`)}`).join(''))}
         ${group(t('set_send_hours', 'When automatic texts may go out'), `${toggle('enabled', t('set_send_only', 'Only at certain hours'), { icon:'fa-clock', note:t('set_send_note', 'Texts a person sends always go out.') })}${fold('enabled', `<div class="cks-block">${part('hours', 'schedule', { holidays:false })}</div>${toggle('cancel_on_reply', t('set_cancel_on_reply', 'Drop a waiting text once the customer replies'))}`)}`)}</div>
-        ${group(t('set_opted_out', 'Do not text'), `<div data-stopped>${stoppedHtml(stopped)}</div><div class="cks-block cks-inline">${`<span class="cks-input" style="width:200px"><input type="tel" data-stop-number placeholder="(555) 555-0123" aria-label="${esc(t('set_opt_number', 'Phone number'))}"></span>`}${button(t('set_add', 'Add'), 'data-act="stop"', { icon:'fa-plus' })}</div>`, { tools:stopped.length ? chip(new Intl.NumberFormat(locale()).format(stopped.length)) : '' })}`,
+        ${group(t('set_opted_out', 'Do not text'), `<div data-stopped>${stoppedHtml(stopped, resubscribes(ctx))}</div><div class="cks-block cks-inline">${`<span class="cks-input" style="width:200px"><input type="tel" data-stop-number placeholder="(555) 555-0123" aria-label="${esc(t('set_opt_number', 'Phone number'))}"></span>`}${button(t('set_add', 'Add'), 'data-act="stop"', { icon:'fa-plus' })}</div>`, { tools:stopped.length ? chip(new Intl.NumberFormat(locale()).format(stopped.length)) : '' })}`,
       ready(view){
         view.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.dataset.stopNumber !== undefined) { event.preventDefault(); view.querySelector('[data-act=stop]').click(); } });
         view.querySelector('[data-more-stopped]')?.addEventListener('click', (event) => { event.currentTarget.remove(); view.querySelectorAll('[data-stopped] [hidden]').forEach((one) => { one.hidden = false; }); });
@@ -188,16 +188,19 @@
         try {
           await ctx.v1(`messaging/${org(ctx, 'sms/consents')}`, { phone_number:number, status:'opted_out', source:'manual_admin', consent_id:`staff_${Date.now()}_${number.slice(-4)}`, disclosure_version:'staff-opt-out', purposes:['customer_care'], evidence:{ added_in:'communications_settings' } });
           ctx.data.stopped = [{ phone_number:number, source:'manual_admin', opted_out_at:new Date().toISOString() }, ...ctx.data.stopped.filter((one) => one.phone_number !== number)];
-          ctx.fresh('stopped'); field.value = ''; view.querySelector('[data-stopped]').innerHTML = stoppedHtml(ctx.data.stopped); ctx.say('saved');
+          ctx.fresh('stopped'); field.value = ''; view.querySelector('[data-stopped]').innerHTML = stoppedHtml(ctx.data.stopped, resubscribes(ctx)); ctx.say('saved');
         } catch (error) { ctx.say('failed', error.message); }
         hit.disabled = false;
       }
+      if (act === 'resubscribe' && await root.FirstMateSmsResubscribe.open({ orgId:ctx.org, numbers:[hit.dataset.number] })) { ctx.fresh('stopped'); ctx.say('saved'); ctx.refresh(); }
     }
   });
-  function stoppedHtml(list){
+  /** Whether a person here may put back someone who opted out (resubscribe.js); the server checks the same switch. */
+  const resubscribes = (ctx) => ctx.can('comms.sms_resubscribe') && may('send_communications|manage_company_settings') && !!root.FirstMateSmsResubscribe;
+  function stoppedHtml(list, back){
     const day = (value) => value ? new Date(value).toLocaleDateString(locale(), { month:'short', day:'numeric', year:'numeric' }) : '';
     if (!list.length) return `<p class="cks-note cks-block">${esc(t('set_opt_none', 'Nobody has opted out.'))}</p>`;
-    return list.map((one, index) => row({ icon:'fa-ban', label:phoneText(one.phone_number), note:`${one.source === 'inbound_stop' ? t('set_opt_replied', 'Replied {word}', { word:clean(object(one.evidence).keyword) || 'STOP' }) : t('set_opt_added', 'Added by your team')}  ·  ${day(one.opted_out_at || one.updated_at)}`, attrs:index > 4 ? 'hidden' : '' })).join('') + (list.length > 5 ? `<div class="cks-block">${button(t('set_show_all', 'Show all {count}', { count:list.length }), 'data-more-stopped', { tone:'quiet' })}</div>` : '');
+    return list.map((one, index) => row({ icon:'fa-ban', label:phoneText(one.phone_number), note:`${one.source === 'inbound_stop' ? t('set_opt_replied', 'Replied {word}', { word:clean(object(one.evidence).keyword) || 'STOP' }) : one.source === 'telnyx_provider_block' ? t('resub_carrier', 'Blocked by the carrier') : t('set_opt_added', 'Added by your team')}  ·  ${day(one.opted_out_at || one.updated_at)}`, control:back ? button(t('resub_go', 'Resubscribe'), `data-act="resubscribe" data-number="${esc(one.phone_number)}"`) : '', attrs:index > 4 ? 'hidden' : '' })).join('') + (list.length > 5 ? `<div class="cks-block">${button(t('set_show_all', 'Show all {count}', { count:list.length }), 'data-more-stopped', { tone:'quiet' })}</div>` : '');
   }
 
   // ---- Website chat --------------------------------------------------------------------------------------------------------------

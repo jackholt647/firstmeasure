@@ -187,7 +187,7 @@
   function inbox(){
     if(window.CommsKit&&window.CommsComposer)return Promise.resolve(window.CommsKit);
     const runtime=window.FirstMateEmbeddableApps;
-    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261229-gp745',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
+    inboxFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/kit.css?v=20261229-gp745',{id:'comms-kit-css'}),runtime.ensureFiles(['/libraries/apps/comms/resubscribe.js','/libraries/apps/comms/kit-composer.js','/libraries/apps/comms/kit.js']),
       // Dictation and audio notes are the reply box's buttons: they are there with it, not a moment later.
       window.FirstMateAudioNotes?null:runtime.ensureFiles(['/libraries/audio-notes/audio-notes.js']).catch(()=>null)]).then(()=>window.CommsKit).catch(error=>{inboxFiles=null;throw error;});
     return inboxFiles;
@@ -198,7 +198,7 @@
   function settings(){
     const runtime=window.FirstMateEmbeddableApps;
     settingsFiles||=Promise.all([runtime.stylesheet('/libraries/apps/comms/settings.css?v=20261229-gp745',{id:'comms-settings-css'}),
-      runtime.ensureFiles(['/libraries/apps/comms/settings.js']).then(()=>runtime.ensureFiles(['/libraries/apps/comms/settings-phone.js','/libraries/apps/comms/settings-messages.js']))]).then(()=>window.FirstMateCommsSettings).catch(error=>{settingsFiles=null;throw error;});
+      runtime.ensureFiles(['/libraries/apps/comms/resubscribe.js','/libraries/apps/comms/settings.js']).then(()=>runtime.ensureFiles(['/libraries/apps/comms/settings-phone.js','/libraries/apps/comms/settings-messages.js']))]).then(()=>window.FirstMateCommsSettings).catch(error=>{settingsFiles=null;throw error;});
     return settingsFiles;
   }
   Portal.CommunicationsUI={inbox,settings,voiceOn,callingReady,cssReady,cssLoaded:()=>cssLoaded,whenStyled,esc,org,user,request,uid,icon,date,label,notice,dialog,field,area,select,project,navigate,projectField,bindProjectPicker,callStatus,voicePlayer,bindVoicePlayer};

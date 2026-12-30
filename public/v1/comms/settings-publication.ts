@@ -133,7 +133,7 @@ export function registerCommsSettingsPublication() {
 
   publish({
     id: "comms.settings.doNotText.add", permission: SETTINGS, capability: "comms.sms",
-    description: "Put a phone number on the company's do not text list, when a customer asked not to be texted. Nothing is sent and texts waiting for it are dropped. Only the customer can take themselves off again, by texting START.",
+    description: "Put a phone number on the company's do not text list, when a customer asked not to be texted. Nothing is sent and texts waiting for it are dropped. They come off it by texting START, or when a person here confirms their permission in Communications; you cannot do that for them.",
     input: z.object({ phone_number: z.string().trim().min(7).max(40) }).strict(), output: z.object({ phone_number: z.string() }),
     execute: async (ctx, input, receiptId) => {
       const [{ normalizePhone }, { upsertSmsConsent }, { stopWaitingTexts }] = await Promise.all([import("./calls/settings.js"), import("../messaging/communications_storage.js"), import("../messaging/opt_out.js")]);
