@@ -4414,5 +4414,109 @@
     "targets": [
       "organization"
     ]
+  },
+  {
+    "id": "product-requests.form",
+    "version": "1",
+    "title": "Request to FirstMate",
+    "description": "An idea, a problem or a question for FirstMate itself, filled in for the person to check and send; it stays as sent once it was. The assistant shows it with firstmate_request, never with platform_show_widget.",
+    "app": "assistant",
+    "surfaces": [
+      "assistant"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 240,
+      "minHeight": 0,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "draft_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{16,64}$"
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "media_ids": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "drafted_at": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "app": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "tab": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "screen": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "draft_id",
+        "type",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "product-requests",
+        "export": "sent"
+      }
+    ],
+    "actions": [
+      "product-requests.submit"
+    ],
+    "selection": {
+      "description": "Whether the person sent this request, or changed its words without sending it yet.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "edited": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent",
+          "edited"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "icon": "fa-paper-plane",
+    "drawsOwnData": true,
+    "targets": [
+      "organization"
+    ]
   }
 ]

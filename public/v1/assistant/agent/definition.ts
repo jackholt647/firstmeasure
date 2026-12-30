@@ -54,6 +54,7 @@ import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
 import { commsInstructions, commsTools } from '../../comms/assistant.js';
+import { productRequestInstructions, productRequestTools } from '../../product-requests/assistant.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
 import { assistantViewContext, inAssistantView } from '../page-view.js';
 import { widgetMenu } from '../../agents/platform_tools.js';
@@ -287,6 +288,8 @@ const TOOLS: AgentTool[] = [
   ...placementTools,
   // Communications (GP-748): a draft into the person's reply box, their calling panel ready to dial.
   ...commsTools.map((tool): AgentTool => ({ ...tool, gate: (run) => run.ctx && !actionsAllowed(run) ? ACTIONS_DISABLED : tool.gate!(run) })),
+  // Ideas, problems and questions for FirstMate itself (GP-780): the form filled in, or sent when told to.
+  ...productRequestTools,
   ...tutorialTools,
   {
     name: "open_payment_setup",
@@ -949,6 +952,8 @@ ${supplierInstructions}
 ${smsSetupInstructions}
 
 ${commsInstructions}
+
+${productRequestInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
 

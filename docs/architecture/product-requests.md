@@ -47,6 +47,39 @@ A type with `emails_support` (Question) is also emailed to support, after it is 
 person as the reply address. `email_state` on the request says what happened: `sent`, `failed`, or `no_reply_address`
 when the person has no real address. On development the subject starts with `[Dev]`.
 
+## The assistant
+
+One tool, `firstmate_request` (`product-requests/assistant.ts`), writes a request and shows the form filled in, as the
+widget `product-requests.form` (`libraries/platform-widgets/request-widgets.js`, which mounts the one form). The person
+checks it and presses Send. When to offer that is in `productRequestInstructions`: it does the thing when it can be done,
+says where it is when FirstMate already does it, and offers to send an idea or a problem otherwise, never after a no.
+
+- **It sends by itself only on the person's words.** `approval` quotes their latest message and the server checks the
+  quote (`saidToSend`): "just send it" for something they have not seen, "send it" for a form on the screen. Anything
+  unclear shows the form. It never sends a form whose words the person changed, because it cannot see them.
+  Words the assistant changed are shown again before they can be sent, also when both were asked for in one message.
+- Text that says nothing yet ("I have an idea for FirstMate") is refused, and the assistant asks what it is about.
+- **One draft is one request.** The tool gives each request a `draft_id`, kept in the widget's config and sent as
+  `context.draft_id`. The request's id is made from the company, the person and the draft, so the form, the assistant, a
+  second device and a retry all end in the same request, and the answer is what was sent first. `draft_id` is not stored
+  with the context.
+- **It stays sent.** The widget asks `product-requests.sent` with `{ draft_id }` whenever it is drawn. Changed words are
+  the same draft in a new card; the earlier card says "Changed below".
+- The assistant learns that it was sent, or that the words were changed, from the widget's selection
+  (`{ sent, edited }`), which it reads with the person's next message. Pressing Send starts no reply.
+- The text is in the person's language, without a customer's name, address or phone number. The title is always English
+  and in FirstMate's own words, so that three companies asking for the same thing get the same one.
+
+## Outside agents and apps
+
+`product-requests.submit` is open to a `read_write` connection over HTTP and MCP and to a custom app that declares it
+(sending FirstMate something is not a message to a customer, so it is not a restricted operation). It is sent as the person
+whose key it is or who is using the app, for their company only. What is wrong with an input is one sentence
+(`request_input_invalid`), the same for every caller.
+
+Tests: `tests/product-requests-callers.test.ts` (API, MCP, apps, the assistant's tool),
+`tests/request-widgets-browser.test.mjs`, `tests/product-requests-cli.test.ts` (the staff tool against a local server).
+
 ## Staff
 
 `/v1/internal/product-requests`: `options`, `topics` (search, filters, sort, pages), `topics/:id` (read, rename, status,

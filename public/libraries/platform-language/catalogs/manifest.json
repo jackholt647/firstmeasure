@@ -111,7 +111,8 @@
     "api-oauth",
     "editor-frame",
     "message-editor",
-    "app-screens"
+    "app-screens",
+    "product-requests"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -250,6 +251,7 @@
     "editor-frame": "editor-frame.ccd99cb1a4d399a5.json",
     "message-editor": "message-editor.1358197b23a0c60e.json",
     "finance": "finance.c98f6cb13c34bd00.json",
-    "app-screens": "app-screens.e19ec5810ee97fce.json"
+    "app-screens": "app-screens.e19ec5810ee97fce.json",
+    "product-requests": "product-requests.ea6a418200b989a8.json"
   }
 }

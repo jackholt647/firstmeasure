@@ -29225,5 +29225,10 @@
     "discard": "Discard",
     "unavailable": "This could not be loaded.",
     "not_done": "That did not work"
+  },
+  "product-requests": {
+    "requests_widget_sent": "Sent to FirstMate",
+    "requests_widget_newer": "Changed below",
+    "requests_widget_unavailable": "This form is unavailable here."
   }
 }
