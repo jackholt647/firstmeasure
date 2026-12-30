@@ -108,10 +108,29 @@ async function outlines(box: Bbox, day: string, minIn: number) {
   return (await stormOutline({ box, day, min_in: minIn })).slice(0, 5).map((outline) => ({ polygon: outline.polygon.map((point) => [point.lat, point.lng]), square_miles: Math.round(outline.square_miles * 10) / 10, peak_in: outline.peak_in }));
 }
 
+/** More than this is more than a team can knock. */
+const KNOCKABLE_SQUARE_MILES = 10;
+/**
+ * The shape of a storm's hail, and when that is too large to knock, `to_knock`: the largest patch at the lowest size where
+ * every patch is small enough. The same storm and size always give the same patch, so a "yes" to it can read it again.
+ */
+async function shapes(box: Bbox, day: string, minIn: number) {
+  const all = await outlines(box, day, minIn);
+  if (!all.length || all[0]!.square_miles <= KNOCKABLE_SQUARE_MILES) return { outlines: all };
+  const peak = Math.max(...all.map((outline) => outline.peak_in));
+  for (let tenths = Math.floor(minIn * 10) + 1; tenths / 10 < peak; tenths += 1) {
+    const [largest] = await outlines(box, day, tenths / 10);
+    if (!largest) break;
+    if (largest.square_miles <= KNOCKABLE_SQUARE_MILES) return { outlines: all, to_knock: { min_in: tenths / 10, ...largest } };
+  }
+  return { outlines: all };
+}
+
+const OUTLINE = { polygon: list(list(num)), square_miles: num, peak_in: num };
 const STORM = shape({
   day: str, live: bool, peak_in: num, place: str, doors_hit: num, customers_hit: num, territories: list(shape({ id: str, name: str, peak_in: num })),
   square_miles: maybe, hail_reports: num, wind_reports: num, tornado_reports: num, largest_report_in: maybe, strongest_gust_mph: maybe,
-  outlines: list(shape({ polygon: list(list(num)), square_miles: num, peak_in: num }))
+  outlines: list(shape(OUTLINE)), to_knock: shape({ min_in: num, ...OUTLINE })
 }, ["day", "live", "peak_in"]);
 
 async function readStorms(ctx: PublicationContext, ref: SourceRef) {
@@ -122,7 +141,7 @@ async function readStorms(ctx: PublicationContext, ref: SourceRef) {
     const { storms, nothing } = await companyStorms(person(ctx), namedBranch(ref, args), args), listed = storms.slice(0, STORMS_LISTED);
     return {
       known_from: coverage.from, total: storms.length, ...(nothing ? { note: "This person has no doors, territories or past customers with a known place. Name an area instead." } : {}),
-      storms: await Promise.all(listed.map(async ({ area, ...storm }) => args.outline === true ? { ...storm, outlines: await outlines(wider(area, 0.1), day, minOf(args, weatherDefaults().hail.damage_from_in)) } : storm))
+      storms: await Promise.all(listed.map(async ({ area, ...storm }) => args.outline === true ? { ...storm, ...await shapes(wider(area, 0.1), day, minOf(args, weatherDefaults().hail.damage_from_in)) } : storm))
     };
   }
   const minIn = minOf(args, weatherDefaults().hail.show_from_in), kinds = (Array.isArray(args.kinds) ? args.kinds : ["hail"]) as ReportKind[];
@@ -131,7 +150,7 @@ async function readStorms(ctx: PublicationContext, ref: SourceRef) {
     known_from: coverage.from, total: storms.length,
     storms: await Promise.all(storms.slice(0, STORMS_LISTED).map(async (storm) => ({
       day: storm.day, live: storm.live, peak_in: storm.peak_in, square_miles: storm.square_miles, hail_reports: storm.reports.hail, wind_reports: storm.reports.wind, tornado_reports: storm.reports.tornado,
-      largest_report_in: storm.largest_report_in, strongest_gust_mph: storm.strongest_gust_mph, ...(args.outline === true ? { outlines: await outlines(box, day, minOf(args, weatherDefaults().hail.damage_from_in)) } : {})
+      largest_report_in: storm.largest_report_in, strongest_gust_mph: storm.strongest_gust_mph, ...(args.outline === true ? await shapes(box, day, minOf(args, weatherDefaults().hail.damage_from_in)) : {})
     })))
   };
 }
@@ -211,7 +230,7 @@ const ESTIMATE = "Sizes are inches, estimated from radar: say \"about 1.4 in\", 
 
 export const stormExports: Record<string, DataExport> = {
   storms: {
-    description: `The storms that hit the company, newest first: each storm's \`day\`, the largest hail on any of its places (\`peak_in\`), and how many doors (\`doors_hit\`), past customers' houses (\`customers_hit\`) and which \`territories\` got at least args.min_in (1 in without it). Or the storms over one area, whatever is there: args.territory_id, args.project_id or a project target (with args.miles around it), args.lat and args.lng, or args.bbox; then with \`square_miles\` of damaging hail and what people reported, and args.kinds may add wind and tornado. args.day is one storm; args.from and args.until a period (two years without them). args.outline with args.day adds \`outlines\`: the shape of the hail of at least args.min_in, largest first, whose \`polygon\` is ready to be a canvassing territory's. The first ${STORMS_LISTED} are listed, \`total\` counts all; \`known_from\` is how far back storms are known. Whether one house was hit is not here: read weather.house_history. ${ESTIMATE}`,
+    description: `The storms that hit the company, newest first: each storm's \`day\`, the largest hail on any of its places (\`peak_in\`), and how many doors (\`doors_hit\`), past customers' houses (\`customers_hit\`) and which \`territories\` got at least args.min_in (1 in without it). Or the storms over one area, whatever is there: args.territory_id, args.project_id or a project target (with args.miles around it), args.lat and args.lng, or args.bbox; then with \`square_miles\` of damaging hail and what people reported, and args.kinds may add wind and tornado. args.day is one storm; args.from and args.until a period (two years without them). args.outline with args.day adds \`outlines\`: the shape of the hail of at least args.min_in, largest first, whose \`polygon\` is ready to be a canvassing territory's; when the largest is over ${KNOCKABLE_SQUARE_MILES} square miles, more than a team can knock, \`to_knock\` is the hardest-hit part that is not: use that one for a territory. The first ${STORMS_LISTED} are listed, \`total\` counts all; \`known_from\` is how far back storms are known. Whether one house was hit is not here: read weather.house_history. ${ESTIMATE}`,
     schema: shape({ known_from: str, total: num, note: str, storms: list(STORM) }, ["known_from", "total", "storms"]), schemaVersion: "1",
     access: access(["organization", "project"]), units: { peak_in: "inches", largest_report_in: "inches", strongest_gust_mph: "miles per hour" },
     argsSchema: { type: "object", properties: { ...area, day: str, ...window, min_in: num, kinds: { type: "array", items: { type: "string", enum: [...REPORT_KINDS] }, minItems: 1 }, outline: bool, branch_id: str }, additionalProperties: false },

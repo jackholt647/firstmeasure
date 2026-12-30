@@ -21,7 +21,7 @@ export const workHailStorm: HowToEntry = {
     },
     {
       title: "Make a territory from it",
-      detail: "Read weather.storms with args.day, args.outline true and, when they named a size, args.min_in. Add args.territory_id or an area only when they named a place. Each outline is one patch of hail, largest first. Read canvassing.territories so the new one does not repeat an old one, then invoke canvassing.territory.save with name (the place and the day, such as \"Fort Worth, May 3\"), kind \"turf\", color, and polygon exactly as the outline gives it. It needs Manage canvassing. One territory for the largest patch unless they ask for more; say how many square miles it is. Over about 10 is more than a team can knock: say so, and offer the hardest-hit part (read again with a larger args.min_in).",
+      detail: "Read weather.storms with args.day, args.outline true and, when they named a size, args.min_in. Add args.territory_id or an area only when they named a place. Each outline is one patch of hail, largest first. Read canvassing.territories so the new one does not repeat an old one, then invoke canvassing.territory.save with name (the place and the day, such as \"Fort Worth, May 3\"), kind \"turf\", color, and polygon exactly as the outline gives it. It needs Manage canvassing. One territory for the largest patch unless they ask for more. When the storm has to_knock, its whole outline is more than a team can knock: use to_knock instead without asking, and say its square miles and that it is the hardest-hit part.",
       refs: { data: ["weather.storms", "canvassing.territories"], actions: ["canvassing.territory.save"], tools: ["platform_read", "platform_invoke"] }
     },
     {

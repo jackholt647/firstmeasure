@@ -156,6 +156,9 @@ test("published: the company's storms, an area's, a house's, and the customers h
   assert.deepEqual(company.storms.map((row: any) => [row.day, row.doors_hit, row.customers_hit]).slice(0, 2), [[today, 2, 2], [yesterday, 0, 0]]);
   const one = value(await read("weather.storms", { day: today, outline: true, min_in: 2 })).storms[0];
   assert.ok(one.outlines[0].polygon.length > 3 && one.outlines[0].square_miles > 5);
+  const ask = async () => value(await read("weather.storms", { day: today, outline: true })).storms[0], whole = await ask();
+  assert.ok(whole.outlines[0].square_miles > 10 && whole.to_knock.square_miles <= 10 && whole.to_knock.square_miles > 1 && whole.to_knock.min_in > 1, JSON.stringify({ ...whole.to_knock, whole: whole.outlines[0].square_miles, polygon: 0 }));
+  assert.deepEqual((await ask()).to_knock, whole.to_knock, "the patch that was offered is the patch a yes gets");
   const area = value(await read("weather.storms", { lat: 32.7, lng: -98.4, miles: 5 }));
   assert.deepEqual([area.storms[0].day, area.storms[0].square_miles > 0], [yesterday, true]);
   assert.notEqual((await read("weather.storms", { outline: true })).status, "ready");

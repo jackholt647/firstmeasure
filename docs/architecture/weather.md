@@ -104,7 +104,7 @@ Provider `weather` (`weather/publication.ts`). Reads only, for people, the assis
 
 | Data | Answers |
 | --- | --- |
-| `weather.storms` | Without an area, the storms that hit the company, with doors, customers and territories hit. With one (`territory_id`, `project_id`, `lat`/`lng`/`miles`, `bbox` as `south,west,north,east`), whatever fell there. `day` with `outline` adds shapes whose `polygon` goes into `canvassing.territory.save` as it is |
+| `weather.storms` | Without an area, the storms that hit the company, with doors, customers and territories hit. With one (`territory_id`, `project_id`, `lat`/`lng`/`miles`, `bbox` as `south,west,north,east`), whatever fell there. `day` with `outline` adds shapes whose `polygon` goes into `canvassing.territory.save` as it is; over 10 square miles `to_knock` is the hardest-hit part a team can knock |
 | `weather.house_history` | Every storm at a project, contact, door, address or point |
 | `weather.customers_hit` | Past customers hit since their last job was sold, with `total` and `with_phone` counted for the reader. Says a phone number exists, never the number |
 
