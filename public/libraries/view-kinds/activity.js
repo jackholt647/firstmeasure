@@ -244,9 +244,9 @@
     viewer.open({ orgId: host.orgId, document: { id }, subtitle: text(item.project_title), load: async () => { const found = await api.documents.get(host.orgId, id); return { document: found?.document || found?.doc || {} }; } });
   }
   /** A photo among those of its line, in the shared viewer; without it, the project's photos. */
-  function openPhoto(host, item, among){
+  function openPhoto(host, item, among, tile){
     if (host.open.photo) return host.open.photo(item.media_id, among);
-    if (window.FirstMatePhotoViewer?.open) return window.FirstMatePhotoViewer.open({ orgId: host.orgId, items: among, id: item.media_id });
+    if (window.FirstMatePhotoViewer?.open) return window.FirstMatePhotoViewer.open({ orgId: host.orgId, items: among, id: item.media_id, tile });
     return host.open.project?.(item.project_id, 'photos');
   }
   /** What pressing one thing opens: a function, or null when it has nowhere to go. */
@@ -360,7 +360,7 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
     /** One line as it is said, worked out again only when something joined it. */
     function lineOf(line){
       if (line.made?.turn === line.turn) return line.made;
-      const items = [...line.items.values()].sort((a, b) => a.at < b.at ? 1 : -1), several = (key) => new Set(items.map((item) => text(item[key]))).size > 1;
+      const items = [...line.items.values()].sort((a, b) => a.at === b.at ? (a.id < b.id ? 1 : -1) : a.at < b.at ? 1 : -1), several = (key) => new Set(items.map((item) => text(item[key]))).size > 1;
       const made = { ...line.row, key: line.key, turn: line.turn, items, count: items.length, media: [...line.media.values()], ...(several('project_id') ? { project_id:'', project_title:'', customer_name:'' } : {}), ...(several('actor_id') ? { actor_id:'', actor_name:'', actor_avatar:'' } : {}) };
       made.said = say(made);
       return line.made = made;
@@ -446,10 +446,12 @@ button.vka-main:focus-visible::after{outline:2px solid var(--primary,#d93025);ou
       if (opening) open.add(key); else open.delete(key);
       draw();
     }
+    /** The picture of a photo in its line as it is drawn now: the viewer grows out of it and goes back into it. */
+    const shotOf = (key, id) => [...root.querySelectorAll('[data-shot]')].find((node) => node.dataset.shot === id && node.dataset.line === key && node.offsetWidth && getComputedStyle(node).visibility !== 'hidden') || null;
     root.addEventListener('click', (event) => {
       const at = (name) => event.target.closest(`[data-${name}]`)?.dataset[name];
       const shot = at('shot');
-      if (shot) { const line = find(at('line')); if (line) { const among = pictures(line).length ? pictures(line) : line.media.map((item) => ({ ...item, project_id: line.project_id, project_title: line.project_title, at: line.at })); openPhoto(host, among.find((item) => item.media_id === shot) || among[0], among); } return; }
+      if (shot) { const line = find(at('line')); if (line) { const among = pictures(line).length ? pictures(line) : line.media.map((item) => ({ ...item, project_id: line.project_id, project_title: line.project_title, at: line.at })); openPhoto(host, among.find((item) => item.media_id === shot) || among[0], among, (id) => shotOf(line.key, id)); } return; }
       if (at('paper')) { const line = find(at('paper')); if (line) openDocument(host, line); return; }
       if (at('where')) { host.open.project?.(at('where')); return; }
       if (at('part')) { for (const line of drawn) { const item = line.items.find((one) => one.id === at('part')); if (item) { target(host, item)?.(); return; } } return; }
