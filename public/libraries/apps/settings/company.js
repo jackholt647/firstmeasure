@@ -1531,6 +1531,25 @@
     injectCSS('company_settings', `
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Lato:wght@400;700;900&family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;700;800&family=Poppins:wght@400;600;700;800;900&family=Roboto:wght@400;700;900&family=Source+Sans+3:wght@400;700;900&display=swap');
       /* The shell (.cs-wrap, .cs-layout, .cs-sidebar, .cs-main, the list on the left) is libraries/settings-kit/kit.css. */
+      /* Send a request (GP-771), beside the title. It takes no room of its own: it is drawn over the gap after the title
+         and widens over whatever is there, so nothing moves. */
+      .cs-heading{display:flex;align-items:center;position:relative;z-index:3}
+      .cs-request{flex:0 0 36px;width:36px;margin:0 -36px 0 0;height:30px;padding:0;border:0;background:none;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      .cs-request>span{position:absolute;left:4px;top:0;display:flex;align-items:center;height:30px;border-radius:999px;color:var(--fmst-faint);font-size:12.5px;font-weight:650;white-space:nowrap;transition:background-color .2s ease,color .2s ease}
+      .cs-request i{width:30px;flex:none;text-align:center;font-size:14px}
+      .cs-request b{max-width:0;overflow:hidden;opacity:0;font-weight:inherit;transition:max-width .26s var(--fmst-ease),opacity .18s ease,padding .26s var(--fmst-ease)}
+      .cs-request:focus{outline:none}
+      .cs-request:focus-visible>span{outline:2px solid var(--fmst-ink);outline-offset:1px}
+      .cs-request:is(:focus-visible,[aria-expanded="true"])>span{color:var(--fmst-ink);background:var(--fmst-tint)}
+      .cs-request:focus-visible b{max-width:220px;opacity:1;padding-right:13px}
+      @media(hover:hover){
+        .cs-request:hover>span{color:var(--fmst-ink);background:var(--fmst-tint)}
+        .cs-request:is(:hover,[aria-expanded="true"]) b{max-width:220px;opacity:1;padding-right:13px}
+      }
+      .cs-wrap[data-size=small] .cs-request{flex-basis:44px;width:44px;margin-right:-44px;height:40px}
+      .cs-wrap[data-size=small] .cs-request>span{height:40px}
+      .cs-wrap[data-size=small] .cs-request i{width:40px;font-size:17px}
+      @media(prefers-reduced-motion:reduce){.cs-request>span,.cs-request b{transition:none}}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       #csPanePricebook.active{overflow:hidden}
       .cs-wrap #csPaneNotifications.active{box-sizing:border-box;padding:6px 26px 20px}.cs-wrap[data-size=small] #csPaneNotifications.active{padding:6px 14px 14px}
@@ -3499,11 +3518,17 @@
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
     const kitText = window.FirstMateSettingsKit.t;
+    // What settings search can do besides opening a page: found by its label or by any of these words, and run by
+    // FirstMateSettingsSearch.open (the index generator reads this list).
+    const settingsActions = [
+      { id:'request', label:globalThis.PlatformLanguage?.text("product-requests","requests_form_title","Send a request") ?? "Send a request", keywords:'feature request, idea, suggestion, feedback, bug, report a problem, problem, issue, question, support, help, contact support' }
+    ];
+    const requestHtml = embeddedSettings ? '' : `<button class="cs-request" type="button" data-settings-request data-settings-autosave="off" data-settings-search-ignore aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml(settingsActions[0].label)}"><span><i class="fas fa-comment-dots" aria-hidden="true"></i><b aria-hidden="true">${escapeHtml(settingsActions[0].label)}</b></span></button>`;
     const headerHtml = `
       <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')}" data-size="large" data-at="page">
         <div class="cs-layout">
           <aside class="cs-sidebar" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_e22e1a31e49113","Settings categories") ?? "Settings categories")}">
-            <header class="cs-heading"><h2 class="cs-title">${escapeHtml(kitText('set_title', 'Settings'))}</h2></header>
+            <header class="cs-heading"><h2 class="cs-title">${escapeHtml(kitText('set_title', 'Settings'))}</h2>${requestHtml}</header>
             <div class="cs-settings-search">
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
               <input type="text" inputmode="search" role="combobox" aria-autocomplete="list" aria-expanded="false" data-settings-search data-settings-autosave="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" autocomplete="off">
@@ -3524,6 +3549,10 @@
     const markActivePane = () => { panel.dataset.csTab = $('.cs-main>.cs-card>.cs-pane.active', panel)?.dataset.settingsPane || ''; };
     markActivePane();
     panel.classList.remove('cs-credit-fit');
+    // Send FirstMate a request (libraries/product-requests/requests.js): loaded when the button is first reached for.
+    const requestButton = $('[data-settings-request]', panel);
+    ['pointerenter', 'focus'].forEach((name) => requestButton?.addEventListener(name, () => { window.FirstMateHelp?.requests?.().catch(() => {}); }, { once:true }));
+    requestButton?.addEventListener('click', () => { void window.FirstMateHelp?.sendRequest?.({ anchor:requestButton, place:'settings' }); });
     window.FirstMateSettingsPages?.installAutosave?.(panel, { source:'company-settings', inputDelay:350 });
     // Grab references
     const paneMySettings = $('#csPaneMySettings', panel);
@@ -3703,7 +3732,7 @@
       settingsSearchInput.removeAttribute('aria-activedescendant');
       settingsSearchResults.innerHTML = settingsSearchMatches.length ? settingsSearchMatches.map((item, index) => `
         <button class="cs-settings-result" type="button" role="option" aria-selected="false" tabindex="-1" id="${settingsSearchId}-${index}" data-settings-search-result="${index}">
-          <strong>${escapeHtml(item.destinationTitle || item.title)}</strong>${item.matchSummary || item.description ? `<span class="cs-settings-result-description">${escapeHtml((item.matchSummary || item.description).slice(0, 160))}</span>` : ''}<small>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_698af40b56ff68",`${v2} settings`,{v2}) ?? `${v2} settings`)(escapeHtml(item.tab))}</small>
+          <strong>${escapeHtml(item.destinationTitle || item.title)}</strong>${item.matchSummary || item.description ? `<span class="cs-settings-result-description">${escapeHtml((item.matchSummary || item.description).slice(0, 160))}</span>` : ''}${item.kind === 'action' ? '' : `<small>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_698af40b56ff68",`${v2} settings`,{v2}) ?? `${v2} settings`)(escapeHtml(item.tab))}</small>`}
         </button>`).join('') : `<div class="cs-settings-empty" role="status">${globalThis.PlatformLanguage?.htmlText("settings","m_aa396b00eb8558","No matching settings") ?? "No matching settings"}</div>`;
       settingsSearchResults.querySelectorAll('[data-settings-search-result]').forEach(button => {
         button.addEventListener('mousedown', event => event.preventDefault());

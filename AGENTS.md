@@ -1165,7 +1165,9 @@ from one form; never add a second form, a mailto or a contact box. A request is 
 merge **topics**, and how many companies asked is counted, never stored. An organization reads only its own and never where
 a request stands. Types and statuses are config library data. Agents read and sort them with
 `node tools/product-requests/cli.mjs` (`sh tools/product-requests/enroll.sh agents:<machine>` gives this machine its dev
-key; never print, copy or commit it). Run `tests/product-requests.test.ts` in `public/v1` for changes here.
+key; never print, copy or commit it). Run `tests/product-requests.test.ts`, `tests/product-requests-callers.test.ts`,
+`tests/product-requests-cli.test.ts`, `tests/product-requests-form-browser.test.mjs`,
+`tests/product-requests-staff-browser.test.mjs` and `tests/request-widgets-browser.test.mjs` in `public/v1` for changes here.
 
 ## AI usage
 

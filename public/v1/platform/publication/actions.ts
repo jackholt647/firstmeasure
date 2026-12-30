@@ -19,6 +19,9 @@ export type ActionDefinition = {
   executionKinds: readonly ExecutionKind[]; policy: AccessPolicy;
   /** host is exclusively for compatibility runtimes that already own durable execution receipts. */
   idempotency: "none" | "required" | "host";
+  /** `execute` writes under the receipt's id, so running it again can never do it twice: a retry of a call that failed
+   *  part-way runs again instead of being refused as uncertain. Only for an action whose every effect is keyed that way. */
+  repeatable?: boolean;
   /** The version's promise to outside builders (docs/architecture/api-access.md, "Versions and deprecation"). Default beta. */
   stability?: Stability;
   /** Deprecated versions keep working, with a warning, until the sunset; then the FirstMate API refuses them. */
@@ -27,7 +30,7 @@ export type ActionDefinition = {
   validateInput?: (input: Record<string, unknown>) => void;
   execute: (ctx: PublicationContext, target: TargetRef, input: Record<string, unknown>, execution: { receiptId: string; idempotencyKey?: string }) => Promise<unknown> | unknown;
 };
-export type ActionDescription = Omit<ActionDefinition, "execute" | "validateInput" | "policy" | "stability" | "deprecated"> & { policy: Omit<AccessPolicy, "authorize" | "departmentResource">; lifecycle: Lifecycle };
+export type ActionDescription = Omit<ActionDefinition, "execute" | "validateInput" | "repeatable" | "policy" | "stability" | "deprecated"> & { policy: Omit<AccessPolicy, "authorize" | "departmentResource">; lifecycle: Lifecycle };
 const definitions = new Map<string, ActionDefinition>();
 const latest = new Map<string, string>();
 const fingerprints = new Map<string, string>();
@@ -48,7 +51,7 @@ function database() {
   return db;
 }
 function describe(def: ActionDefinition): ActionDescription {
-  const { execute: _execute, validateInput: _validateInput, policy, stability, deprecated, ...publicFields } = def;
+  const { execute: _execute, validateInput: _validateInput, repeatable: _repeatable, policy, stability, deprecated, ...publicFields } = def;
   const { authorize: _authorize, departmentResource: _departmentResource, ...publicPolicy } = policy;
   return jsonClone({ ...publicFields, policy: publicPolicy, lifecycle: normalizeLifecycle(def.id, stability, deprecated) });
 }
@@ -68,7 +71,7 @@ export function registerAction(definition: ActionDefinition): void {
   }
   // Copy serializable contracts so later caller mutations cannot change a registered version.
   const { lifecycle, ...description } = describe(definition);
-  definitions.set(key, { ...description, stability: lifecycle.stability, ...(lifecycle.deprecated ? { deprecated: lifecycle.deprecated } : {}), policy: { ...description.policy, authorize: definition.policy.authorize, departmentResource:definition.policy.departmentResource }, execute: definition.execute, validateInput: definition.validateInput });
+  definitions.set(key, { ...description, stability: lifecycle.stability, ...(lifecycle.deprecated ? { deprecated: lifecycle.deprecated } : {}), policy: { ...description.policy, authorize: definition.policy.authorize, departmentResource:definition.policy.departmentResource }, execute: definition.execute, validateInput: definition.validateInput, repeatable: definition.repeatable });
   fingerprints.set(key, fingerprint);
   latest.set(definition.id, definition.version);
 }
@@ -160,8 +163,8 @@ export async function invokeAction(ctx: PublicationContext, ref: ActionRef, inpu
     if (!inserted.changes) {
       const previous = await store.prepare("SELECT * FROM publication_action_receipts WHERE id=? AND organization_id=?").get(receiptId, ctx.organizationId);
       if (!previous || previous.request_hash !== requestHash) throw conflict("action_idempotency_conflict", "This idempotency key was already used with different input.");
-      if (previous.state !== "succeeded") throw conflict("action_outcome_uncertain", "This operation is running or its outcome requires reconciliation; it will not be repeated automatically.");
-      return withheldFor(ctx, def.outputSchema, { value: JSON.parse(String(previous.result_json)), receipt: { id: receiptId, status: "succeeded" as const, replayed: true, action: def.id, version: def.version, implementation: def.implementation } });
+      if (previous.state !== "succeeded" && !def.repeatable) throw conflict("action_outcome_uncertain", "This operation is running or its outcome requires reconciliation; it will not be repeated automatically.");
+      if (previous.state === "succeeded") return withheldFor(ctx, def.outputSchema, { value: JSON.parse(String(previous.result_json)), receipt: { id: receiptId, status: "succeeded" as const, replayed: true, action: def.id, version: def.version, implementation: def.implementation } });
     }
   }
   try {
