@@ -16,6 +16,9 @@
   'use strict';
   if (window.FirstMateViewKinds) return;
 
+  // The words come with the library, whichever app draws a view first.
+  window.PlatformLanguage?.ensure?.(['feed_views']);
+
   const text = (v) => String(v ?? '').trim();
   const arr = (v) => Array.isArray(v) ? v : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));

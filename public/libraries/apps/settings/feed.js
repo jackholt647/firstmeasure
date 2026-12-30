@@ -9,6 +9,7 @@
   const K = root.FirstMateSettingsKit;
   if (!K || root.FirstMateTeamSettings) return;
   const { esc, object, array } = K, { fa, fold, row, seg, group } = K.kit || K;
+  root.PlatformLanguage?.ensure?.(['feed_views']);
   const L = (key, english) => String(root.PlatformLanguage?.text?.('feed_views', key, english) ?? english);
   const api = () => root.ChannelsAPI.feed;
 
