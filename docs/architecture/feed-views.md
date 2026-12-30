@@ -7,13 +7,10 @@ filtered and put on a dashboard like a view of leads, and one renderer draws it 
 - **Activity**: what happened, repeats rolled into one line.
 - **Team**: posts people write. On by default; one organization switch turns the whole of it off.
 
-## How a kind is declared
+## How they are declared
 
-| Where | What |
-| --- | --- |
-| `public/v1/crm/kinds/index.ts` | `VIEW_KINDS`: label, term, icon, layouts, what a new view starts as, and its module |
-| `public/v1/crm/kinds/<kind>.ts` | `KindModule`: `offered`, `fields`, `page`, optional `facets` |
-| `public/libraries/view-kinds/<kind>.js` | the renderer, `FirstMateViewKinds.register(id, { styles, mount })` |
+Each is a `ViewKind` ([Kinds](crm.md#kinds)): `public/v1/crm/kinds/photos.ts`, `activity.ts` and `team.ts`, with its renderer in
+`public/libraries/view-kinds/`. Their `home` is the Photos app, so someone has them without the CRM.
 
 A kind answers **a page at a time by cursor** (`kinds/rules.ts`); it never builds every row in memory. The database does
 what it can of the view's filter, then every row is matched against the whole filter (`kindMatcher`), so a rule nobody
@@ -23,16 +20,17 @@ pushed down is still honoured. A page may be short and still have a `next`.
 projects this person sees, by the same rule as the project list. A photo, an event or a post of any other project is
 never sent, counted or offered as a filter.
 
-Routes, under `/v1/crm/organizations/:orgId/kinds`: the list, `/:kind/fields`, `/:kind/facets` (what the one-tap filters
-offer) and `/:kind/page` (`definition` or `view_id`, `search`, `after`, `scope`). `scope` narrows to one project or
-contact: that is how a project's Photos tab is the same view.
+The Views app reads them with its own `/query`. Everywhere else reads
+`/v1/crm/organizations/:orgId/kinds/:kind/query` (`kinds/api.ts`), the same read for people who do not have Views. `scope`
+narrows to one project or contact: that is how a project's Photos tab is the same view, and someone with only that tab
+must name the project.
 
 ## How it is drawn
 
 Hosts are thin: the Views app, the Photos app, a project's tab, a contact and a widget each call
 `FirstMateViewKinds.mount(node, { orgId, kind, surface, scope, definition, search, change, tools, open })`. The title, the
-view menu, saving and pinning are the host's; one-tap filters and content are the renderer's. A one-tap filter is an
-ordinary rule of the view's filter (`setRule`), so the filter editor shows it and saving keeps it. A renderer lays itself
+view menu, saving, pinning and, in the Views app, the one-tap filters and the size slider are the host's; the content is the
+renderer's. Other hosts draw the same chips with `FirstMateCrmKinds` (`apps/crm/kinds.js`). A renderer lays itself
 out by its own width (container queries), and a background refresh patches (`pager.refresh`,
 [incremental refresh](incremental-refresh.md)).
 
@@ -55,7 +53,7 @@ documents, schedule and work; only the fields listed there leave the server.
 ## Team
 
 Posts are the messages people wrote in the feed channel (`readFeedPosts`), pinned ones first. With
-`feed_settings.enabled` off the kind is not offered, its views are not listed and a post is refused (`team_posts_off`),
+`enabled` off in `organization_feed_settings/posts` the kind is not offered, its views are not listed and a post is refused (`team_posts_off`),
 the assistant's included; nothing is deleted.
 
-Run `tests/view-kinds.test.ts`, `tests/feed-api.test.ts` and `tests/crm-views.test.ts` in `public/v1` for changes here.
+Run `tests/view-kinds.test.ts`, `tests/crm-view-kinds.test.ts`, `tests/feed-api.test.ts` and `tests/crm-views.test.ts` in `public/v1` for changes here.

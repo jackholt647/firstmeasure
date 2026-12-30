@@ -1,4 +1,4 @@
-import { can, hasPermission } from "../../platform/auth.js";
+import { hasPermission } from "../../platform/auth.js";
 import type { JsonObject } from "../../platform/storage.js";
 import { feedPermission, resolveFeedSource } from "../../channels/feed.js";
 import { canViewFeedActivity } from "../../channels/feed-permissions.js";
@@ -7,9 +7,9 @@ import { userDirectory } from "../../channels/service.js";
 import { listWorkEventDefinitions, workEventDefinition } from "../../work/events.js";
 import { pageActivityRecords } from "../../work/storage.js";
 import type { CrmField, CrmRow } from "../records.js";
-import type { KindModule } from "./index.js";
+import type { ViewKind } from "./contracts.js";
 import { kindProjectIds, kindProjects } from "./projects.js";
-import { cursorOf, fillPage, kindDefinition, kindMatcher, kindRules, readCursor } from "./rules.js";
+import { cursorOf, fillPage, kindMatcher, kindRules, readCursor, viewerOf } from "./rules.js";
 
 // Activity (docs/architecture/feed-views.md, "Activity"): what happened, newest first, from the work event ledger. The
 // same thing done again and again by one person on one project is one line (`count`), so a page is things that happened,
@@ -41,26 +41,32 @@ const FIELDS: CrmField[] = [
   { key: "type", label: "What", type: "text" }
 ];
 
-export const activityKind: KindModule = {
-  offered: async ctx => await can(ctx, "platform.photos_feed").catch(() => false) && feedPermission(ctx, "view_feed") && canViewFeedActivity(ctx) && hasPermission(ctx, "view_projects"),
-  fields: async ctx => {
-    const people = [...(await userDirectory(ctx.orgId)).values()].map(user => ({ value: user.id, label: user.name }));
-    return FIELDS.map(field => field.key === "actor_id" ? { ...field, options: people } : field);
+export const activityKind: ViewKind = {
+  id: "activity", order: 80, many: { label: "Activity", term: "feed.activity" }, one: { label: "Activity" }, icon: "fa-bolt",
+  home: { app: "portal.photos_feed", capability: "platform.photos_feed" },
+  offered: ctx => feedPermission(ctx, "view_feed") && canViewFeedActivity(ctx) && hasPermission(ctx, "view_projects"),
+  layouts: ["list"], usual_layouts: ["list"], own_layouts: [{ id: "list", label: "List", icon: "fa-list" }], client: "view-kinds/activity.js",
+  start: { sort: [{ key: "at", dir: "desc" }], segments: Object.entries(ACTIVITY_CATEGORIES).map(([id, { label }]) => ({ id, name: label, filter: { match: "all", rules: [{ field: "category", operator: "in", value: [id] }] } })) },
+  group_by: "", quick: ["actor_id", "at"], opens: "own",
+  about: "What happened, newest first: work done, documents signed, money received, appointments. Repeats of one thing by one person on one project are one row with a count.",
+  fields: async from => {
+    const people = [...(await userDirectory(from.orgId)).values()].map(user => ({ value: user.id, label: user.name }));
+    return { fields: FIELDS.map(field => field.key === "actor_id" ? { ...field, options: people } : field), labels: {} };
   },
-  async page(ctx, input) {
-    const definition = kindDefinition(input.definition), rules = kindRules(definition, ctx), scope = input.scope || {};
+  async page(from, input) {
+    const ctx = viewerOf(from), rules = kindRules(input), scope = from.scope || {};
     const limit = Math.min(MOST, Math.max(1, Number(input.limit) || PAGE));
     const [projects, { ids, only }, directory] = await Promise.all([kindProjects(ctx), kindProjectIds(ctx, scope), userDirectory(ctx.orgId)]);
-    const matches = kindMatcher(FIELDS, definition, ctx), categories = rules.oneOf("category"), needle = str(input.search || definition.search).toLowerCase();
+    const matches = kindMatcher(FIELDS, input, ctx), categories = rules.oneOf("category"), needle = str(input.search || input.definition.search).toLowerCase();
     const types = rules.oneOf("type") || (categories?.length && !categories.includes("other") ? typesOf(categories) : undefined);
     const query = { types, actors: rules.oneOf("actor_id"), project_ids: ids && (only || ids.length <= 500) ? ids : null, only_projects: only, ...rules.between("at") };
     const lines: CrmRow[] = [], open = new Map<string, CrmRow>();
-    let after = readCursor(input.after), last = str(input.after);
+    let after = readCursor(input.cursor), last = str(input.cursor);
     // Lines, not events: read on until the page has its lines, folding repeats into the line they belong to.
     for (let round = 0; round < 6 && lines.length < limit; round++) {
       const batch = await fillPage<JsonObject, CrmRow>({
         limit: Math.min(200, (limit - lines.length) * 3), after,
-        read: (from, size) => pageActivityRecords(ctx.orgId, { ...query, after: from, limit: size }),
+        read: (since, size) => pageActivityRecords(ctx.orgId, { ...query, after: since, limit: size }),
         key: event => ({ at: str(event.created_at), id: str(event.id) }),
         async keep(event) {
           const projectId = str(event.project_id), type = str(event.type), project = projects.get(projectId);
@@ -83,7 +89,7 @@ export const activityKind: KindModule = {
         const fold = [row.type, row.actor_id, row.project_id].join("|"), line = open.get(fold);
         if (line && Date.parse(str(line.at)) - Date.parse(str(row.at)) <= FOLD_WITHIN) { (line.items as JsonObject[]).push(row); line.count = Number(line.count) + 1; line.first_at = row.at; }
         // The page is full: the next one starts after the last event that is in a line of this one.
-        else if (lines.length >= limit) return { items: lines, next: last };
+        else if (lines.length >= limit) return { rows: lines, next: last, total: null };
         else { const made: CrmRow = { ...row, fold, count: 1, first_at: row.at, items: [row] }; open.set(fold, made); lines.push(made); }
         last = cursorOf(str(row.at), row.id);
       }
@@ -91,6 +97,6 @@ export const activityKind: KindModule = {
       if (!last) break;
       after = readCursor(last);
     }
-    return { items: lines, next: last };
+    return { rows: lines, next: last, total: null };
   }
 };

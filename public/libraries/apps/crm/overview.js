@@ -96,7 +96,7 @@
             const view = arr(listed?.views || listed).find((v) => text(v?.id) === viewId);
             if (!view) return { missing: true };
             const def = obj(view.definition);
-            const definition = { filter: def.filter || { match: 'all', rules: [] }, sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) };
+            const definition = { filter: def.filter || { match: 'all', rules: [] }, ...(arr(def.segments).length ? { segments: def.segments, segment: text(def.segment) } : {}), sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) };
             const [result, map] = await Promise.all([
               api().query(orgId, { collection: view.collection, definition, limit: 200 }).catch(() => ({ rows: [], total: 0 })),
               readMap(orgId, { collection: view.collection, definition, search: '', view_id: view.id })
@@ -3660,7 +3660,8 @@
     }
     function mapBody(){
       const v = view(), def = obj(v.definition);
-      const body = { collection: v.collection, definition: { filter: def.filter || { match: 'all', rules: [] }, sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) }, search: text(options.search?.()) };
+      // The filter the view is read with now: its own and what is tapped over it (crm/kinds.js).
+      const body = { collection: v.collection, definition: { filter: options.filter?.() || def.filter || { match: 'all', rules: [] }, sort: arr(def.sort), group_by: text(def.group_by), layout: 'list', columns: arr(def.columns) }, search: text(options.search?.()) };
       return { v, body, key: JSON.stringify([body, obj(options.result()).total]) };
     }
     // The map is read again only when what it depends on changes (collection, filter, grouping, search).

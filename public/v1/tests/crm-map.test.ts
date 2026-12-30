@@ -904,7 +904,7 @@ test("the referral partners preset: a contact board, its automations, writing a 
   const views = await client.request("GET", `/v1/crm/organizations/${orgId}/views`);
   const board = views.views.find((v: any) => v.preset_key === "referral_partner_board");
   assert.equal(board.name, "Referral partners");
-  assert.equal(board.definition.layout, "overview");
+  assert.equal(board.definition.layout, "board");
   assert.equal(board.pinned, true);
 
   const query = await client.request("POST", `/v1/crm/organizations/${orgId}/query`, { view_id: board.id });

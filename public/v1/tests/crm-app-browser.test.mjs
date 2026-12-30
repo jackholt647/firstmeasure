@@ -5,6 +5,7 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { placeTestViews } from './helpers/crm-test-views.mjs';
 
 // The CRM app (docs/architecture/crm.md, "The CRM app") in a real browser against the real
 // server: the page loads platform-api.js and the app, and every /v1 request is answered by
@@ -67,13 +68,8 @@ const inject = async (method, url, payload) => {
 async function seed() {
   const base = `/v1/crm/organizations/${orgId}`;
   await inject('POST', `${base}/presets/apply`, { industry: 'roofing', employees: 30, capabilities: true });
-  // These tests look at the leads in every layout; the preset views offer only the ones that suit them (GP-735).
-  const { crmViewStore } = await import('../crm/views.js');
-  for (const [key, layout] of [['new_leads', 'list'], ['pipeline', 'board']]) {
-    const row = await crmViewStore().prepare('SELECT definition_json FROM crm_views WHERE organization_id=? AND preset_key=?').get(orgId, key);
-    await crmViewStore().prepare('UPDATE crm_views SET definition_json=?,revision=revision+1 WHERE organization_id=? AND preset_key=?')
-      .run(JSON.stringify({ ...JSON.parse(row.definition_json), layout, layouts: [layout, ...['overview', 'list', 'board', 'pipeline', 'tiles', 'map'].filter((id) => id !== layout)] }), orgId, key);
-  }
+  // Views of the leads in every layout, whatever the default views are.
+  await placeTestViews(orgId);
   const { receiveLead } = await import('../leads/receive.js');
   const { drainWorkEvents } = await import('../work/engine.js');
   const { updateProjectData } = await import('../platform/project_document_mutation.js');
@@ -292,10 +288,6 @@ test('the CRM tab: views, filters, the board, the drawer, a worklist, reports, s
       assert.equal(await page.locator('.fla-pop [data-fla-run="email"]').count(), 1, 'another pipeline keeps Email');
       await page.keyboard.press('Escape');
     }
-    // More than one sales pipeline: each has its own board, named after it, beside Pipeline.
-    const boards = (await inject('GET', `/v1/crm/organizations/${orgId}/views`)).views.filter((v) => v.id.startsWith('view_pipeline_'));
-    assert.ok(boards.length >= 2 && boards.every((v) => v.definition.layout === 'board' && v.definition.group_by === 'stage_id'), `a board per sales pipeline: ${boards.map((v) => v.name)}`);
-
     // A list with every open lead; a filter changes the view and offers Save.
     await pickView(page, 'Gone quiet').catch(() => null);
     await pickView(page, 'New leads');
@@ -715,10 +707,6 @@ test('the CRM tab: a view pinned to the left column stands alone; Settings › C
 test('A view offers its own layouts: My Projects is the map, board, tiles and list; Project stages is the board alone (GP-715)', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
-    // Project stages is no longer installed (GP-720); an organization that had it keeps it.
-    const { installPresetViews } = await import('../crm/views.ts');
-    const { RETIRED_BASE_VIEWS } = await import('../crm/presets.ts');
-    await installPresetViews(orgId, RETIRED_BASE_VIEWS.filter((view) => view.key === 'project_stages'));
     // A view that does not say offers the layout it opens on and the usual ones, not every one (GP-735).
     await inject('POST', `/v1/crm/organizations/${orgId}/views`, { name: 'Says nothing', collection: 'opportunities', definition: { layout: 'overview' } });
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });

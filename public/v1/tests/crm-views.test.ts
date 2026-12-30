@@ -81,7 +81,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   await drainWorkEvents();
 
   const meta = await client.request("GET", `${base}/meta`);
-  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "contacts", "follow_ups", "appointments", "projects", "outreach"]);
+  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "projects", "contacts", "follow_ups", "appointments", "outreach"]);
   assert.ok(meta.outcomes.some((o: any) => o.action === "lost"));
 
   // Opportunities: every lead with its stamped source, state and contact.
@@ -116,111 +116,45 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   const created = await client.request("POST", `${base}/views`, { name: "My follow-ups", collection: "follow_ups", definition: { filter: { match: "all", rules: [{ field: "assigned_user_ids", operator: "contains", value: "$me" }] }, sort: [{ key: "due_at", dir: "asc" }] } });
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
-  // A board per sales pipeline joins these when there are several (list-actions.test.ts covers them).
-  assert.deepEqual(views.filter((v: any) => v.pinned && !v.id.startsWith("view_pipeline_")).map((v: any) => v.name).sort(), ["Lead pipeline", "My Contacts", "My Projects", "My follow-ups", "New leads", "Pipeline", "To-dos due", "Upcoming appointments"], "the base views install themselves; pinned ones show for everyone");
-  assert.ok(views.some((v: any) => v.name === "All contacts" && !v.pinned), "a base view that is not pinned is under More views");
-  // GP-720: the one-layout project and contact views (GP-700) are no longer installed; My Projects and My Contacts do it all.
-  const retiredKeys = ["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles"];
-  assert.deepEqual(views.filter((v: any) => retiredKeys.includes(v.preset_key)), [], "a new organization does not get the retired base views");
-  // An organization that had them keeps them (installed here as they were), and they keep getting their updates.
-  const { crmViewStore, renamePresetViews, installPresetViews } = await import("../crm/views.js");
-  const { RENAMED_BASE_VIEWS, RETIRED_BASE_VIEWS, BASE_VIEWS } = await import("../crm/presets.js");
-  assert.deepEqual(RETIRED_BASE_VIEWS.map(view => view.key), retiredKeys);
-  assert.ok(BASE_VIEWS.every(view => !retiredKeys.includes(view.key)));
-  assert.equal(await installPresetViews(orgId, RETIRED_BASE_VIEWS), 5);
-  views = (await client.request("GET", `${base}/views`)).views;
-  assert.deepEqual(Object.fromEntries(views.filter((v: any) => retiredKeys.includes(v.preset_key)).map((v: any) => [v.preset_key, `${v.collection}:${v.definition.layout}`])),
-    { projects_map: "projects:map", project_stages: "projects:board", project_tiles: "projects:tiles", contact_list: "contacts:list", contact_tiles: "contacts:tiles" });
-  // GP-715: each of those offers its one layout (no switch); My Projects and My Contacts offer several, the first primary.
-  const offered = (key: string) => { const v = views.find((x: any) => x.preset_key === key); return `${v.definition.icon}:${v.definition.layout}:${v.definition.layouts.join(",")}`; };
-  assert.deepEqual(["projects_map", "project_stages", "project_tiles", "contact_list", "contact_tiles", "my_projects", "my_contacts"].map(offered),
-    ["fa-map-location-dot:map:map", "fa-table-columns:board:board", "fa-grip:tiles:tiles", "fa-address-book:list:list", "fa-id-card:tiles:tiles", "fa-briefcase:map:map,board,tiles,list", "fa-address-book:tiles:tiles,list"]);
-  const { viewDefinitionSchema, offeredLayouts, settleLayout, replacePresetDefaults } = await import("../crm/views.js");
-  // GP-734: My Contacts opens on tiles. A copy installed on the list follows once; one somebody saved is their choice.
-  const { REPLACED_BASE_DEFAULTS } = await import("../crm/presets.js");
-  const myContacts = async () => { const v = (await client.request("GET", `${base}/views`)).views.find((x: any) => x.preset_key === "my_contacts"); return `${v.definition.layout}:${v.definition.layouts.join(",")}:${v.definition.sort[0]?.key}:${v.revision}`; };
-  const storeContacts = (revision: number) => crmViewStore().prepare("UPDATE crm_views SET definition_json=?,revision=? WHERE organization_id=? AND preset_key='my_contacts'")
-    .run('{"layout":"list","layouts":["list","tiles"],"sort":[{"key":"name","dir":"asc"}]}', revision, orgId);
-  await storeContacts(1);
-  assert.equal(await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS), 1);
-  assert.equal(await myContacts(), "tiles:tiles,list:name:2");
-  assert.equal(await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS), 0, "replaced once");
-  await storeContacts(3);
-  assert.equal(await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS), 0, "someone who put the list first keeps it");
-  assert.equal(await myContacts(), "list:list,tiles:name:3");
+  // The views every company starts with are config library entries (GP-774): one per kind, the rest are one-tap filters.
+  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Schedule", "Projects", "Contacts"], "a short menu: one view of each thing, and the person's own");
+  const { viewDefinitionSchema, offeredLayouts, settleLayout, layoutsOf } = await import("../crm/views.js");
   assert.equal(settleLayout(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] })).layout, "board", "a view is drawn in a layout it offers");
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] }).layouts, ["board", "map"]);
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "tiles" }).layouts, [], "a stored definition that lists no layouts says so");
-  assert.throws(() => viewDefinitionSchema.parse({ layouts: ["gallery"] }));
+  await client.request("POST", `${base}/views`, { name: "Wrong", collection: "contacts", definition: { layout: "map" } }).then(() => assert.fail("contacts have no map"), (error: Error) => assert.match(error.message, /crm_view_layout_invalid/));
   // GP-735: a view that does not list its layouts offers the one it opens on and its collection's usual ones, never every one.
   assert.deepEqual(offeredLayouts("contacts", viewDefinitionSchema.parse({})), ["list", "tiles"]);
   assert.deepEqual(offeredLayouts("opportunities", viewDefinitionSchema.parse({ layout: "overview" })), ["overview", "list", "board"]);
   assert.deepEqual(offeredLayouts("outreach", viewDefinitionSchema.parse({ layout: "overview" })), ["overview"]);
   assert.deepEqual(offeredLayouts("assistant", viewDefinitionSchema.parse({ layout: "assistant" })), ["assistant"]);
-  const { DASHBOARD_VIEW, PARTNER_VIEW, PACK_VIEWS } = await import("../crm/presets.js");
   const { VIEW_SUGGESTIONS } = await import("../crm/suggestions.js");
-  const { COLLECTION_LAYOUTS } = await import("../crm/views.js");
-  const packed = Object.values(PACK_VIEWS).flat();
-  assert.ok(packed.includes(DASHBOARD_VIEW));
-  for (const preset of [...BASE_VIEWS, ...RETIRED_BASE_VIEWS, ...packed, PARTNER_VIEW, ...VIEW_SUGGESTIONS]) {
-    const name = "key" in preset ? preset.key : preset.id, { layout, layouts } = preset.definition, drawable = COLLECTION_LAYOUTS[preset.collection];
-    assert.ok(layouts?.length && (layouts.length < drawable.length || drawable.length <= 2) && layouts.every(id => drawable.includes(id)), `${name} lists the layouts that suit it`);
-    assert.equal(layout, layouts![0], `${name} opens on the first layout it offers`);
+  const { defaultViews } = await import("../crm/defaults.js");
+  for (const view of [...defaultViews(), ...defaultViews("roofing"), ...defaultViews("appointments"), ...VIEW_SUGGESTIONS]) {
+    const name = "key" in view ? view.key : view.id, { layout, layouts } = view.definition as any, drawable = layoutsOf(view.collection);
+    assert.ok(layouts?.length && layouts.every((id: string) => drawable.includes(id)), `${name} lists the layouts that suit it`);
+    assert.equal(layout, layouts[0], `${name} opens on the first layout it offers`);
   }
-  assert.deepEqual(["new_leads", "pipeline", "lead_pipeline", "follow_ups_due", "upcoming_appointments", "all_contacts"].map(key => { const d = views.find((v: any) => v.preset_key === key).definition; return `${d.layout}:${d.layouts.join(",")}`; }),
-    ["list:list", "pipeline:pipeline", "pipeline:pipeline", "list:list", "calendar:calendar,list", "list:list,tiles"]);
   assert.deepEqual(offeredLayouts("contacts", viewDefinitionSchema.parse({ layouts: ["map", "tiles"] })), ["tiles"], "a layout the collection cannot be drawn in is not offered");
-  // GP-717: the pipeline widget over the whole view, for every open lead and new lead.
-  const leadPipeline = views.find((v: any) => v.preset_key === "lead_pipeline");
-  assert.deepEqual([leadPipeline.collection, leadPipeline.definition.layout, leadPipeline.definition.group_by, leadPipeline.pinned], ["opportunities", "pipeline", "stage_id", true]);
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "pipeline", pipeline: { style: "flowchart", options: { open: "below" } } }).pipeline, { style: "flowchart", options: { open: "below" } }, "the pipeline layout keeps its own style and options");
-  // A base view's default name that changed: views installed under the old name follow it, a renamed one is kept.
-  await crmViewStore().prepare("UPDATE crm_views SET name='Projects map' WHERE organization_id=? AND preset_key='projects_map'").run(orgId);
-  assert.equal(await renamePresetViews(orgId, RENAMED_BASE_VIEWS), 1);
-  await crmViewStore().prepare("UPDATE crm_views SET name='Our jobs' WHERE organization_id=? AND preset_key='projects_map'").run(orgId);
-  assert.equal(await renamePresetViews(orgId, RENAMED_BASE_VIEWS), 0, "a view someone renamed keeps their name");
-  await crmViewStore().prepare("UPDATE crm_views SET name='Project map' WHERE organization_id=? AND preset_key='projects_map'").run(orgId);
   const { projectPoint } = await import("../crm/records.js");
   assert.deepEqual([projectPoint({ lat: 39.1, lng: -84.5 }), projectPoint({ latitude: "39.1", longitude: "-84.5" }), projectPoint({ lat: "", lng: "", pins: [{ lat: 0, lng: 0 }, { lat: 40, lng: -80 }] }), projectPoint({ address: "1 Elm St" })],
     [{ lat: 39.1, lng: -84.5 }, { lat: 39.1, lng: -84.5 }, { lat: 40, lng: -80 }, null], "a project is placed by its own point or its first pin");
   const mapped = await client.request("POST", `${base}/query`, { collection: "projects", definition: { layout: "map", group_by: "stage_id" } });
   assert.ok(mapped.rows.every((r: any) => "lat" in r && "lng" in r), "project rows carry where they are");
   assert.ok(mapped.rows.every((r: any) => "cover_media_id" in r), "project rows carry their cover photo for tiles");
-  // A setting added to a base view later reaches views installed before it, and never replaces one a person set.
-  const { addToPresetViews } = await import("../crm/views.js");
-  const { ADDED_TO_BASE_VIEWS } = await import("../crm/presets.js");
-  assert.deepEqual(views.find((v: any) => v.preset_key === "project_tiles").definition.tiles, { image: "cover", pills: ["stage_id", "phase"], text: "" });
-  await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"tiles\"}' WHERE organization_id=? AND preset_key='project_tiles'").run(orgId);
-  assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 2, "its tiles and its one layout");
-  assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 0, "added once");
-  // GP-715: Project stages saved before it had layouts becomes the board only, unless someone left it on another layout.
-  await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"list\",\"group_by\":\"stage_id\"}' WHERE organization_id=? AND preset_key='project_stages'").run(orgId);
-  assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 0, "a view left on another layout keeps it");
-  assert.deepEqual((await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "project_stages").definition.layouts, ["list", "board", "map"], "with its collection's usual ones");
-  await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"board\",\"group_by\":\"stage_id\"}' WHERE organization_id=? AND preset_key='project_stages'").run(orgId);
-  assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 1);
-  assert.deepEqual((await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "project_stages").definition.layouts, ["board"]);
-  // GP-735: Pipeline was a board with every layout. A copy nobody saved becomes the pipeline alone; so does one saved on
-  // the pipeline; one somebody saved as a board stays a board, with the usual layouts.
-  const pipelineView = async () => { const d = (await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "pipeline").definition; return `${d.layout}:${d.layouts.join(",")}`; };
-  for (const [layout, revision, now] of [["board", 1, "pipeline:pipeline"], ["pipeline", 2, "pipeline:pipeline"], ["board", 2, "board:board,list"]] as const) {
-    await crmViewStore().prepare("UPDATE crm_views SET definition_json=?,revision=? WHERE organization_id=? AND preset_key='pipeline'").run(JSON.stringify({ layout, layouts: [], group_by: "stage_id" }), revision, orgId);
-    await replacePresetDefaults(orgId, REPLACED_BASE_DEFAULTS); await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS);
-    assert.equal(await pipelineView(), now, `${layout} at revision ${revision}`);
-  }
-  // GP-730: the roofing Dashboard is its overview only, with no layout switch, in new and existing organizations.
-  const dashboardLayouts = async () => (await client.request("GET", `${base}/views`)).views.find((v: any) => v.preset_key === "dashboard")?.definition.layouts;
-  assert.equal(await dashboardLayouts(), undefined, "an organization without the Dashboard is not given one");
-  await installPresetViews(orgId, [DASHBOARD_VIEW]);
-  assert.deepEqual(await dashboardLayouts(), ["overview"]);
-  for (const stored of ['{"layout":"overview","assistant_open":true}', '{"layout":"overview","layouts":[],"assistant_open":true}']) {
-    await crmViewStore().prepare("UPDATE crm_views SET definition_json=?,revision=1 WHERE organization_id=? AND preset_key='dashboard'").run(stored, orgId);
-    assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 1, `installed as ${stored} and never saved`);
-    assert.deepEqual(await dashboardLayouts(), ["overview"]);
-  }
-  await crmViewStore().prepare("UPDATE crm_views SET definition_json='{\"layout\":\"overview\",\"layouts\":[\"overview\",\"list\",\"board\",\"pipeline\",\"tiles\",\"map\"],\"assistant_open\":true}',revision=revision+1 WHERE organization_id=? AND preset_key='dashboard'").run(orgId);
-  assert.equal(await addToPresetViews(orgId, ADDED_TO_BASE_VIEWS), 0, "someone who turned every layout back on keeps them");
-  await crmViewStore().prepare("DELETE FROM crm_views WHERE organization_id=? AND preset_key='dashboard'").run(orgId);
+
+  // One-tap filters (GP-774): the view opens on its own, each says how many it holds, and tapping one narrows the view.
+  const leads = views.find((v: any) => v.preset_key === "leads");
+  const openLeads = await client.request("POST", `${base}/query`, { view_id: leads.id, row_fields: ["state"] });
+  assert.deepEqual(openLeads.rows.map((r: any) => r.id).sort(), ["crm_lead_a", "crm_lead_b", "crm_lead_c"]);
+  assert.deepEqual([openLeads.segments[""], openLeads.segments.open, openLeads.segments.new, openLeads.segments.won, openLeads.segments.lost], [3, 3, 1, 0, 0]);
+  const tapped = async (segment: string, search = "") => (await client.request("POST", `${base}/query`, { collection: "opportunities", definition: { ...leads.definition, segment }, search })).rows.map((r: any) => r.id).sort();
+  assert.deepEqual(await tapped("new"), ["crm_lead_b"]);
+  assert.deepEqual(await tapped("won"), []);
+  assert.deepEqual(await tapped("", "oak"), ["crm_lead_c"], "no filter tapped is the whole view");
+  const wrongSegment = await client.raw("POST", `${base}/views`, { name: "Broken", collection: "opportunities", definition: { segments: [{ id: "a", name: "A", filter: { match: "all", rules: [{ field: "state", operator: "no_such_operator", value: "x" }] } }] } });
+  assert.equal(wrongSegment.statusCode, 400, "a one-tap filter is checked like any other");
   await client.request("PUT", `${base}/views/${created.view.id}/preference`, { pinned: false });
   views = (await client.request("GET", `${base}/views`)).views;
   assert.equal(views.find((v: any) => v.id === created.view.id).pinned, false);
@@ -280,25 +214,12 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   const inHome = (await client.request("POST", `${base}/presets/apply`, { industry: "in_home" })).applied;
   assert.deepEqual([inHome.sources, inHome.funnel, inHome.scopes], [0, false, ["in_home_sale"]]);
   const views = (await client.request("GET", `${base}/views`)).views;
-  assert.ok(views.some((v: any) => v.name === "Open claims") && views.some((v: any) => v.name === "In the cancellation window"));
-  // GP-716: the roofing Dashboard is everyone's first pinned view (the CRM opens on it): an overview of open leads with
-  // the pipeline board, the week's schedule and the summary numbers.
+  assert.ok(views.some((v: any) => v.name === "Referral partners"), "a roofing company also gets its partners board");
+  // GP-716, GP-732: the CRM opens on Leads: the pipeline board, the week's schedule and the summary numbers, with the assistant.
   const first = views.find((v: any) => v.pinned);
-  assert.deepEqual([first.preset_key, first.name, first.definition.layout], ["dashboard", "Dashboard", "overview"]);
+  assert.deepEqual([first.preset_key, first.definition.layout, first.definition.assistant_open], ["leads", "overview", true]);
   assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "schedule", "summary"]);
-  // GP-732: the Dashboard opens the assistant; one installed before the setting gets it, and one turned off stays off.
-  assert.equal(first.definition.assistant_open, true);
-  assert.deepEqual(views.filter((v: any) => v.definition.assistant_open !== undefined).map((v: any) => v.preset_key), ["dashboard"], "no other view says anything about the assistant");
-  const { addToPresetViews, crmViewStore, viewDefinitionSchema } = await import("../crm/views.js");
-  const opensAssistant = { key: "dashboard", definition: { assistant_open: true } };
-  assert.deepEqual((await import("../crm/presets.js")).ADDED_TO_BASE_VIEWS.filter(addition => "assistant_open" in addition.definition), [opensAssistant]);
-  const store = (definition: any) => crmViewStore().prepare("UPDATE crm_views SET definition_json=? WHERE preset_key='dashboard' AND id=?").run(JSON.stringify(definition), first.id);
-  const { assistant_open: _setting, ...before } = first.definition;
-  await store(viewDefinitionSchema.parse(before));
-  assert.equal(await addToPresetViews(orgId, [opensAssistant]), 1, "a Dashboard from before the setting");
-  await store({ ...before, assistant_open: false });
-  assert.equal(await addToPresetViews(orgId, [opensAssistant]), 0, "someone turned it off");
-  await store(first.definition);
+  assert.deepEqual(first.definition.segments.filter((s: any) => s.optional).map((s: any) => s.id), ["claims", "window"], "shown only where there are some");
   for (const view of views) await client.request("POST", `${base}/query`, { view_id: view.id });
   const fields = (await client.request("POST", `${base}/query`, { collection: "opportunities" })).fields;
   assert.ok(fields.some((f: any) => f.key === "cf.claim.status" && f.options?.some((o: any) => o.value === "approved")), "scope fields are filterable before any project has them");

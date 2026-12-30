@@ -1,9 +1,10 @@
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import type { JsonObject } from "../../platform/storage.js";
-import { resolveConditionTime, validateConditions } from "../../work/conditions.js";
+import { resolveConditionTime } from "../../work/conditions.js";
 import { badRequest } from "../../platform/errors.js";
 import type { CollectionResult, CrmField, CrmRow } from "../records.js";
-import { resolveRelativeValues, rowMatcher, viewDefinitionSchema, type ViewDefinition } from "../views.js";
+import { rowMatcher, type ViewDefinition } from "../views.js";
+import type { KindContext, ViewKind } from "./contracts.js";
 
 /**
  * A kind's filter is the view's ordinary filter (work/conditions.ts). What the database can do it does; every row is
@@ -12,18 +13,28 @@ import { resolveRelativeValues, rowMatcher, viewDefinitionSchema, type ViewDefin
 const obj = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const str = (value: unknown) => String(value ?? "").trim();
 
-export function kindDefinition(definition: Partial<ViewDefinition>) {
-  const parsed = viewDefinitionSchema.parse({ ...definition, search: "" });
-  const issues = validateConditions(parsed.filter, "view filter");
-  if (issues.length) throw badRequest("crm_view_filter_invalid", issues[0]!, { issues });
-  return parsed;
+type KindInput = Parameters<NonNullable<ViewKind["page"]>>[1];
+
+/** A kind that checks who may see each thing needs to know who is asking. */
+export function viewerOf(from: KindContext): PlatformAuthContext {
+  if (!from.ctx) throw badRequest("view_kind_needs_viewer", "This kind of view is read as a person.");
+  return from.ctx;
 }
-export function kindMatcher(fields: CrmField[], definition: ViewDefinition, ctx: PlatformAuthContext): (row: CrmRow) => boolean {
-  return rowMatcher({ rows: [], fields, labels: {} } as CollectionResult, definition, ctx);
+/** Whether a row meets the view's whole filter, tapped filters included. The search is the kind's own. */
+export function kindMatcher(fields: CrmField[], input: KindInput, ctx: PlatformAuthContext): (row: CrmRow) => boolean {
+  return rowMatcher({ rows: [], fields, labels: {} } as CollectionResult, { ...input.definition, filter: input.filter, segments: [], segment: "", search: "" } as ViewDefinition, ctx);
 }
-/** The rules every row must meet, by field: only those of an "all" filter, with the viewer's own values filled in. */
-export function kindRules(definition: ViewDefinition, ctx: PlatformAuthContext) {
-  const filter = obj(resolveRelativeValues(definition.filter, ctx)), rules = str(filter.match) === "any" ? [] : (Array.isArray(filter.rules) ? filter.rules : []).map(obj).filter(rule => rule.field && !rule.negate);
+/** The rules every row must meet, by field: those of an "all" filter, and a group of choices of one field (`match: any`). */
+export function kindRules(input: KindInput) {
+  const list = (value: unknown) => (Array.isArray(value) ? value : []).map(obj);
+  const flat = (group: JsonObject): JsonObject[] => str(group.match) === "any" ? [] : list(group.rules).filter(rule => !rule.negate).flatMap(rule => {
+    if (!Array.isArray(rule.rules)) return rule.field ? [rule] : [];
+    const choices = list(rule.rules), field = choices[0]?.field;
+    if (str(rule.match) !== "any") return flat(rule);
+    // "Any of these people": each choice names the same field, so the row must be one of them.
+    return field && choices.every(choice => choice.field === field && !choice.negate && ["in", "equals", "contains"].includes(str(choice.operator))) ? [{ field, operator: "in", value: choices.flatMap(choice => choice.value as unknown) }] : [];
+  });
+  const rules = flat(obj(input.filter));
   const values = (rule: JsonObject) => (Array.isArray(rule.value) ? rule.value : [rule.value]).map(value => str(value)).filter(Boolean);
   return {
     /** The values a field must be one of, or undefined when no rule says. */
