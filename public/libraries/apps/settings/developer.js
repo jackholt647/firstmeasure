@@ -40,6 +40,7 @@
       .fmst .fmst-card>.fmst-fold>div>.fmsd-row>.fmst-row-text:first-child{margin-left:calc(var(--fmsd-in,1)*22px)}
       .fmst .fmst-fold .fmst-fold>div>.fmsd-row{border-top:1px solid var(--fmst-line)}
       .fmst .fmst-fold .fmst-fold>div>.fmsd-row>.fmst-row-text:first-child{margin-left:calc(var(--fmsd-in,1)*22px)}
+      .fmst[data-size=small] .fmst-card .fmst-fold>div>.fmsd-row>.fmst-row-text:first-child{margin-left:calc(var(--fmsd-in,1)*16px)}
       .fmsd-choices{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 12px calc(14px + var(--fmsd-in,0)*22px)}
       .fmst .fmsd-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 14px 12px calc(14px + var(--fmsd-in,0)*22px);border-top:0}
       .fmsd-ask span{flex:1;min-width:180px;color:var(--fmst-warning);font-size:12.5px}
@@ -48,7 +49,7 @@
       .fmst-row .fmsd-quiet{flex:none;color:var(--fmst-muted);font-size:12.5px}
       .fmsd-tick{flex:none;width:16px;height:16px;accent-color:var(--fmst-brand)}
       .fmsd-yes{color:var(--fmst-success)}.fmsd-no{color:var(--fmst-faint)}
-      .fmst[data-size=small] .fmsd-row{flex-wrap:nowrap}.fmst[data-size=small] .fmsd-row:has(.fmst-seg){flex-wrap:wrap}
+      .fmst[data-size=small] .fmsd-row{flex-wrap:nowrap}
     `;
     document.head.append(style);
   }
@@ -304,20 +305,23 @@
         if (at === 'settings' && !app.settings) at = 'sidebar';
         if (at === 'more' && !menu && app.id !== 'portal.assistant') at = app.without || 'sidebar';
         const places = ['sidebar', ...(menu || at === 'more' ? ['more'] : []), ...(app.settings ? ['settings'] : []), ...(at === 'hidden' ? ['hidden'] : [])];
-        return row({ icon:app.icon, label:app.title, attrs:`data-place-of="${esc(app.id)}"`, control:places.length > 1 ? `<span class="fmst-seg" role="radiogroup" aria-label="${esc(app.title)}">${places.map((place) => `<button type="button" role="radio" data-place="${place}" aria-checked="${place === at}">${esc(NAMES[place])}</button>`).join('')}</span>` : `<span class="fmst-value">${esc(NAMES[at])}</span>` });
+        return row({ icon:app.icon, label:app.title, attrs:`data-place-of="${esc(app.id)}"`, control:places.length > 1 ? `<button type="button" class="fmst-pick" data-places="${places}" data-at="${at}" aria-label="${esc(app.title)}"><span>${esc(NAMES[at])}</span>${fa('fa-chevron-down')}</button>` : `<span class="fmst-value">${esc(NAMES[at])}</span>` });
       }).join(''));
       // The portal moves the app at once and puts it back when that was refused (Portal.appFlags).
       return { html, ready(view){ view.addEventListener('click', (event) => {
-        const hit = event.target.closest('[data-place]');
-        if (!hit || hit.getAttribute('aria-checked') === 'true') return;
-        const app = hit.closest('[data-place-of]').dataset.placeOf.toLowerCase(), choices = [...hit.parentElement.children], before = choices.find((one) => one.getAttribute('aria-checked') === 'true');
-        const choose = (which) => choices.forEach((one) => one.setAttribute('aria-checked', String(one === which)));
-        const saving = { error:'', async flush(){
-          choose(hit); saving.error = ''; ctx.told(saving, 'saving');
-          try { await Portal().appFlags.updatePlacements({ ...object(Portal().appFlags.current()?.app_placements), [app]:hit.dataset.place }); ctx.told(saving, 'saved'); return true; }
-          catch (error) { choose(before); saving.error = clean(error?.message) || t('failed', 'Not saved'); ctx.told(saving, 'failed', saving.error); return false; }
-        } };
-        void saving.flush();
+        const pick = event.target.closest('[data-places]');
+        if (!pick) return;
+        const app = pick.closest('[data-place-of]').dataset.placeOf.toLowerCase(), choose = (place) => { pick.dataset.at = place; pick.firstElementChild.textContent = NAMES[place]; };
+        ctx.menu(pick, pick.dataset.places.split(',').map((id) => ({ id, label:NAMES[id], on:id === pick.dataset.at })), ({ id }) => {
+          const before = pick.dataset.at;
+          if (id === before) return;
+          const saving = { error:'', async flush(){
+            choose(id); saving.error = ''; ctx.told(saving, 'saving');
+            try { await Portal().appFlags.updatePlacements({ ...object(Portal().appFlags.current()?.app_placements), [app]:id }); ctx.told(saving, 'saved'); return true; }
+            catch (error) { choose(before); saving.error = clean(error?.message) || t('failed', 'Not saved'); ctx.told(saving, 'failed', saving.error); return false; }
+          } };
+          void saving.flush();
+        }, { label:pick.getAttribute('aria-label') });
       }); } };
     }
   });

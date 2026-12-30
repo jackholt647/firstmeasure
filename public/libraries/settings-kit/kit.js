@@ -66,7 +66,7 @@
           try { saved = await write(clone(me.value)); }
           catch (error) {
             // Someone else saved first: theirs, with these changes on top, once.
-            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.message}`)) throw error;
+            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.data?.error} ${error?.message}`)) throw error;
             take(await read());
             saved = await write(clone(me.value));
           }
