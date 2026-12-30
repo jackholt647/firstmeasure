@@ -2,6 +2,7 @@ import type { JsonObject } from "../platform/storage.js";
 import type { AutomationEntry, AutomationMove } from "../automations/inventory.js";
 import type { CollectionResult, CrmCollection, CrmRow } from "./records.js";
 import type { LostRecord } from "./lost.js";
+import { humanizeSource, leadSourceId, leadSourceNames, rawSourceKind } from "./lead-source.js";
 
 // The pipeline map behind the CRM overview's pipeline widget (docs/architecture/crm-overview.md, "Pipeline widget").
 // What a view's rows move through: for leads, the scope templates of their plans, stage by stage, laid out in columns
@@ -453,8 +454,6 @@ function scopePipeline(template: JsonObject, rows: CrmRow[], entries: Automation
 
 const OPEN_STATES = new Set(["new_lead", "open"]);
 
-const humanize = (value: string) => { const words = value.replace(/[_-]+/g, " ").trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
-
 /**
  * The source boards before a scope pipeline's first stage, counting the view's open leads (`new_lead` or `open`) that
  * are in this pipeline or still new leads, so the boards add up to them. A lead counts on its catalog source (the one
@@ -474,23 +473,22 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
   const fallback = target(intake.fallback.entry, intake.fallback.template_id);
   const routing = entries.filter(entry => entry.source === "intake_routing" && (text(entry.edit.branch_id) || "default") === "default");
   const catalog = new Map((input.sources || []).map(source => [source.id, source]));
-  // Every open lead in one bucket: its catalog source, its own kind, or none.
-  type Bucket = { kind: MapSource["kind"]; key: string; count: number; labels: Map<string, number>; context: JsonObject };
+  // Every open lead in one bucket: its source (lead-source.ts, the one rule), or none.
+  type Bucket = { kind: MapSource["kind"]; count: number; context: JsonObject };
   const buckets = new Map<string, Bucket>();
-  const bucket = (id: string, make: () => Omit<Bucket, "count" | "labels">) => { const found = buckets.get(id) || { ...make(), count: 0, labels: new Map() }; buckets.set(id, found); return found; };
-  for (const source of catalog.values()) if (source.active) bucket(source.id, () => ({ kind: "catalog", key: source.id,
-    context: { source: source.id, lead_source: { source_id: source.id, source_path: source.path_label || source.label, source_channel: source.channel } } }));
+  const catalogBucket = (id: string): Bucket => { const source = catalog.get(id)!; return { kind: "catalog", count: 0, context: { source: id, lead_source: { source_id: id, source_path: source.path_label || source.label, source_channel: source.channel } } }; };
+  for (const source of catalog.values()) if (source.active) buckets.set(source.id, catalogBucket(source.id));
   for (const row of rows) {
     if (!OPEN_STATES.has(text(row.state)) || (text(row.state) !== "new_lead" && text(row.scope_template_id) !== templateId)) continue;
-    const sourceId = text(row.source_id), kind = text(row.source_kind) || text(row.source_provider);
-    const found = catalog.has(sourceId)
-      ? bucket(sourceId, () => { const source = catalog.get(sourceId)!; return { kind: "catalog", key: sourceId, context: { source: sourceId, lead_source: { source_id: sourceId, source_path: source.path_label || source.label, source_channel: source.channel } } }; })
-      : kind ? bucket(`raw:${kind}`, () => ({ kind: "raw", key: kind, context: { source: kind, lead_source: { kind, provider: text(row.source_provider), label: text(row.source_label) } } }))
-      : bucket("none", () => ({ kind: "none", key: "", context: {} }));
+    const sourceId = leadSourceId(row, catalog), id = sourceId || "none", kind = rawSourceKind(sourceId);
+    let found = buckets.get(id);
+    if (!found) buckets.set(id, found = kind ? { kind: "raw", count: 0, context: { source: kind, lead_source: { kind, provider: text(row.source_provider), label: text(row.source_label) } } }
+      : sourceId ? catalogBucket(sourceId) : { kind: "none", count: 0, context: {} });
     found.count++;
-    const label = text(row.source_label);
-    if (label && found.kind === "raw") found.labels.set(label, (found.labels.get(label) || 0) + 1);
   }
+  // Named as the rows' own Source field names them, from every lead this person may see.
+  const named = input.result.fields.find(field => field.key === "source_id")?.options;
+  const names = new Map([...leadSourceNames(rows, catalog.values()), ...(named || []).map(option => [text(option.value), text(option.label)] as [string, string])]);
   const boards: MapSource[] = [];
   for (const [id, found] of buckets) {
     const rule = found.kind === "none" ? null : intake.rule(found.context);
@@ -498,9 +496,7 @@ function sourceBoards(templateId: string, stages: JsonObject[], column: (id: str
     if (!found.count && !(rule && to.kind === "stage")) continue;
     const deciding = routing.filter(entry => rule ? text(entry.edit.rule_id) === rule.id : !text(entry.edit.rule_id));
     const source = catalog.get(id);
-    const label = found.kind === "catalog" ? (source!.path_label || source!.label)
-      : found.kind === "none" ? "No source"
-      : [...found.labels].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || humanize(found.key);
+    const label = found.kind === "none" ? "No source" : names.get(id) || humanizeSource(rawSourceKind(id) || id);
     boards.push({
       id, kind: found.kind, label, channel: source?.channel || "", count: found.count, to, routed: !!rule,
       ...(found.kind === "catalog" || found.kind === "raw" ? { routing_ref: { source_id: id, rule_id: rule?.id || "" } } : {}),

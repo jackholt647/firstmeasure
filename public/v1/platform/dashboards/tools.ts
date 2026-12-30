@@ -255,7 +255,7 @@ export function dashboardTools(options: { statsGate?: AgentTool["gate"] } = {}):
     },
     read({
       name: "dashboard_show_widget",
-      description: "Show one widget of any kind right in this conversation, drawn as on a dashboard with live data: the same object dashboard_add_widget takes. scope gives what a dashboard would (period as a preset or {from, through}, branch, project, crm_view…); the widget's own fields win. A stats chart kind is drawn as render_widget draws it and its numbers come back to you; other kinds are drawn for the person (read their data with the matching read tools if you need to talk about it).",
+      description: "Show one widget of any kind right in this conversation, drawn as on a dashboard with live data: the same object dashboard_add_widget takes. scope gives what a dashboard would (period as a preset or {from, through}, branch, project, crm_view…); the widget's own fields win. A stats chart kind is drawn as render_widget draws it and its numbers come back to you; so do the figures of a kind that has a published read. Say those figures, never your own count; for any other kind read its data with the matching read tools if you need to talk about it.",
       parameters: { type: "object", properties: { widget: { type: "string", description: "The widget as a JSON string." }, scope: { type: "string", description: "Optional JSON object of scope values." } }, required: ["widget"], additionalProperties: false },
       async execute(run, args) {
         const widget = widgetFrom(parseJsonArg(args.widget, "widget"));
@@ -275,10 +275,23 @@ export function dashboardTools(options: { statsGate?: AgentTool["gate"] } = {}):
         const panelWidget = await authorizePanelWidget(run, { id: "dashboard.widget", version: "1", target: { scope: "organization", organizationId: run.orgId }, config: { kind: widget.kind, widget, scope: resolved.scope } });
         const panel = panelEnvelope({ title: cleanText(widget.title) || poolKind(widget.kind)?.title || widget.kind }, [panelWidget]);
         run.renders.push(panel);
-        return { ok: true, status: "presentation_requested", panel_id: panel.id, kind: widget.kind, scope: resolved.scope };
+        const figures = await figuresOf(run, widget, resolved.scope);
+        return { ok: true, status: "presentation_requested", panel_id: panel.id, kind: widget.kind, scope: resolved.scope, ...(figures ? { figures } : {}) };
       }
     })
   ];
+}
+
+/** The figures a widget draws, from the published read its kind names, as this person: null when it names none or they may not. */
+async function figuresOf(run: AgentRun, widget: Widget, scope: Record<string, unknown>) {
+  const [provider, exported] = (poolKind(widget.kind)?.read || "").split(".");
+  if (!provider || !exported || !run.ctx) return null;
+  const [{ readPublishedData }, { userPublicationContext }, { initializePublication }] = await Promise.all([import("../publication/providers.js"), import("../publication/context.js"), import("../publication/bootstrap.js")]);
+  initializePublication();
+  const group = cleanText(asObject(widget.options).group);
+  const result = await readPublishedData(userPublicationContext(run.ctx, { executionKind: "agent", mode: "evaluate" }), { provider, export: exported, target: { scope: "organization", organizationId: run.orgId },
+    args: { ...(scope.crm_view ? { view_id: scope.crm_view } : {}), ...(scope.period && poolKind(widget.kind)?.takes.includes("period") ? { period: scope.period } : {}), ...(group ? { group } : {}), limit: 10 } });
+  return result.status === "ready" ? result.value : null;
 }
 
 export const dashboardInstructions = `## Dashboards

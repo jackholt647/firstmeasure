@@ -119,6 +119,26 @@ export function registerCrmPublication() {
       }))) };
     }
   };
+  // The figures of the insight widgets (crm/insights.ts), counted once: whoever answers a question reads these.
+  const INSIGHT_READS: Record<string, string> = {
+    attention: "Leads or projects that need someone: an appointment not confirmed, no next step, longer in their stage than that stage usually takes, nobody assigned. Each reason with its count and first rows; total counts each lead once. view_id follows a view's filter.",
+    lead_sources: "Where leads came from in a period (the last 90 days when left out): leads, won, value won and, for who manages the company, what was spent and the cost per lead and per sale, by source and in total.",
+    lead_funnel: "How far the leads of a period got: each step with how many reached it and went_on, the share of the step before that reached it too. group compares sources, people, scopes, months, branches, who booked (setter) or who met them (rep).",
+    workload: "Who is full and who is free in a period (this week when left out): open leads, to-dos due and overdue, appointments and jobs for each person, or each crew with group crew, day by day, with days off."
+  };
+  for (const [insight, description] of Object.entries(INSIGHT_READS)) exports[insight] = {
+    schema: { type: "object", additionalProperties: true }, schemaVersion: "1",
+    argsSchema: { type: "object", additionalProperties: false, properties: {
+      view_id: { type: "string", description: "A CRM view: only what it shows. Left out, every lead." },
+      period: { description: "A preset (this_week, last_90_days, this_year, all_time...) or { from, through }, both days included." },
+      ...(insight === "lead_funnel" ? { group: { type: "string", enum: ["none", "source", "person", "scope", "month", "branch", "setter", "rep"] } } : insight === "workload" ? { group: { type: "string", enum: ["person", "crew"] } } : {}),
+      pick: { type: "object", additionalProperties: false, properties: { key: { type: "string" }, column: { type: "string" } }, description: "The rows behind one number instead: key is the reason, source, group or person (total for all), column the number (leads or won; a step's id; leads, todos, overdue, appointments or jobs)." },
+      limit: { type: "integer", minimum: 1, maximum: 500 }
+    } },
+    access: { scopes: ["organization"], permissions: ["view_projects"], systemKinds: ["work", "module", "agent"] },
+    description,
+    read: async (ctx: PublicationContext, ref: { args?: Record<string, unknown> }) => ({ value: JSON.parse(JSON.stringify(await (await import("./insights.js")).readInsight(ctx.auth || null, ctx.organizationId, { ...(ref.args || {}), insight }))) as JsonObject })
+  };
   registerDataProvider({ id: "crm", version: "1", apps: ["crm"], exports } as never);
 
   // Writing a lead's fields from a program that works across many leads (routing, a reassignment
