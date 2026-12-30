@@ -1,0 +1,35 @@
+{
+  "kind": "team_post_event",
+  "id": "new_review",
+  "revision": 1,
+  "sha256": "c91e0559040bd5f9cc0a1a1cc95d585781304239f3901926179372cef6db0595",
+  "title": "New review",
+  "updated_at": "2026-12-30T07:00:00.000Z",
+  "updated_by": "agents:fm-agents-1 (GP-799)",
+  "data": {
+    "label": {
+      "key": "team_auto_new_review",
+      "text": "New review"
+    },
+    "icon": "fa-star",
+    "order": 30,
+    "on": true,
+    "event": "feedback.rating.recorded",
+    "conditions": {
+      "match": "all",
+      "rules": [
+        {
+          "field": "payload.met_review_threshold",
+          "operator": "equals",
+          "value": true
+        }
+      ]
+    },
+    "once_per": "project",
+    "said": {
+      "key": "team_auto_new_review_said",
+      "text": "New review from {project}"
+    },
+    "shows": "rating"
+  }
+}

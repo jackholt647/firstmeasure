@@ -1463,7 +1463,6 @@ window.PlatformCommerce.onReady(async function(){
     .r-photo-empty-plus{font-size:38px;line-height:1;color:#98a2b3;font-weight:300}
     .r-photo-gallery{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:16px;min-height:0}
     .r-photo-gallery.is-grid{display:flex;flex-direction:column}
-    .r-preview-panel[data-panel="photos"] .pf-group{border-radius:0}
     .r-photo-grid-only{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;overflow:auto;padding-right:4px}
     .r-photo-gallery-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
     .r-photo-gallery-head strong{font-size:13px;font-weight:1000;color:#111827}
@@ -5888,7 +5887,6 @@ window.PlatformCommerce.onReady(async function(){
     const selectors = [
       '.fm-dialog-backdrop',
       '.fm-photo-modal',
-      '.pf-user-modal',
       '.pf-trash-modal',
       '.r-dup-overlay',
       '.storage-checkout-backdrop',
@@ -6268,13 +6266,10 @@ window.PlatformCommerce.onReady(async function(){
   function projectMediaViewerHtml(...args){ return projectPhotosInvoke('projectMediaViewerHtml', args) || ''; }
   function setProjectPhotoFocus(...args){ return projectPhotosInvoke('setProjectPhotoFocus', args); }
   function renderPhotoGallery(...args){ return projectPhotosInvoke('renderPhotoGallery', args); }
-  function bindPhotoUploadUI(...args){ return projectPhotosInvoke('bindPhotoUploadUI', args); }
   function openStorageCheckoutModal(...args){ return projectPhotosInvoke('openStorageCheckoutModal', args); }
   function showStorageLimitModal(...args){ return projectPhotosInvoke('showStorageLimitModal', args); }
   function ensurePhotoStorageCapacity(...args){ return projectPhotosInvoke('ensurePhotoStorageCapacity', args); }
   function addPhotoFiles(...args){ return projectPhotosInvoke('addPhotoFiles', args); }
-  function showRelativePhoto(...args){ return projectPhotosInvoke('showRelativePhoto', args); }
-  function handleGalleryKeydown(...args){ return projectPhotosInvoke('handleGalleryKeydown', args); }
 
   function proposalInvoke(name, args = []){
     installProposalContextAccessors();
@@ -9544,7 +9539,7 @@ window.PlatformCommerce.onReady(async function(){
   function openProjectNoteMentionUser(chip){
     const user = projectNoteMentionUser(chip);
     if (!projectText(user.id, user.email, user.name)) return;
-    window.Portal?.PhotoFeed?.openUserModal?.(user, []);
+    void window.Portal?.PhotoFeed?.openPerson?.(user);
   }
   function autoSizeProjectNoteInput(){
     const input = $('#rProjectNotes');
@@ -11679,7 +11674,6 @@ window.PlatformCommerce.onReady(async function(){
       if (e.target.matches('[data-fm-cf-input]')) syncProjectCustomFieldValues();
       persistActiveBaseProject({ edited:isProjectFieldEdit(e.target) });
     }, { signal: projectFormListeners.signal });
-    document.addEventListener('keydown', handleGalleryKeydown, { signal: projectFormListeners.signal });
     document.addEventListener('keydown', handleProposalPreviewKeydown, { signal: projectFormListeners.signal });
     document.addEventListener('keydown', handleProjectModalKeydown, { signal: projectFormListeners.signal });
     bindProposalModeToggle();

@@ -1196,6 +1196,18 @@ vocabulary. Run `tests/session-replay-browser.test.mjs`,
 `tests/session-replay.test.ts` and `tests/session-replay-archive.test.ts` for
 changes here.
 
+## Photos, Activity and Team
+
+Read [feed views](docs/architecture/feed-views.md) before changing the Photos app, how photos, activity or team posts are read or
+drawn, the photo viewer, a gallery, or their widgets. They are kinds of view, like the CRM's: one declaration each
+(`crm/kinds/`) and one renderer each (`libraries/view-kinds/`) that the Views app, the Photos app, a project, a contact, Docs, a
+channel, a dashboard and the assistant all mount. Never write another photo grid, viewer, feed or composer. Pages are read with a
+cursor and every row is checked for the person asking; never read the whole history. Every event type that can be a line has a
+sentence, or is left out by a rule with its reason. Team posts are on by default and one switch turns them off everywhere. What
+is posted by itself is config library data (`team_post_event`). Run `tests/view-kinds.test.ts`, `tests/team-posts.test.ts`,
+`tests/photos-app-browser.test.mjs`, `tests/photo-gallery-browser.test.mjs` and `tests/team-view-browser.test.ts` in
+`public/v1` for changes here.
+
 ## Images read straight from storage
 
 Read [images read straight from storage](docs/architecture/media-direct.md) before changing how a page gets a

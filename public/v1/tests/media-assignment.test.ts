@@ -333,3 +333,29 @@ test("the derived thumbnail follows the browser's order", async () => {
   const first = withDerivedThumbnail({}, [photo("v", { media_type: "video" }), photo("a")]);
   assert.equal(first.thumbnail_photo_id, "a", "videos are skipped");
 });
+
+test("a photo moves from one project to another, and a stale copy of the first cannot put it back", async () => {
+  const { client, orgId, media } = await registerOwner(), other = await registerOwner();
+  const { upsertDocument, readDocument } = await import("../platform/storage.js");
+  const project = async (id: string, extra: Json) => { await upsertDocument(orgId, "projects", { id, data: { id, title: id, branch_id: "default", ...extra } }); return id; };
+  const from = await project("move_a", { lat: 40, lng: -75 }), to = await project("move_b", { location: { latitude: 40.01, longitude: -75 } });
+  await project("move_far", { lat: 42, lng: -75 });
+  const porch = (await client.request("POST", media, upload({ owner_type: "project", owner_id: from, slot: "photos" }))).media;
+  const loose = (await client.request("POST", media, upload({ owner_type: "organization", slot: "photos" }))).media;
+  const paper = (await client.request("POST", media, upload({ owner_type: "project", owner_id: from, slot: "documents" }))).media;
+  await client.request("POST", `/v1/platform/organizations/${orgId}/projects/${from}/photos`, { photos: [{ id: porch.id, media_id: porch.id, label: "Porch" }] });
+  const read = async (id: string) => (await readDocument(orgId, "projects", id)).data as Json, stale = await read(from);
+  const ids = async (id: string) => ((await read(id)).photos || []).map((photo: Json) => photo.media_id).sort();
+  assert.equal((await client.raw("POST", `${media}/move`, { project_id: to, media_ids: [porch.id, paper.id] })).statusCode, 409, "a document is not a photo");
+  assert.deepEqual(await ids(from), [porch.id], "nothing moved when one could not");
+  const moved = await client.request("POST", `${media}/move`, { project_id: to, media_ids: [porch.id, loose.id] });
+  assert.deepEqual([...moved.moved].sort(), [porch.id, loose.id].sort());
+  assert.deepEqual([await ids(from), await ids(to)], [[], [porch.id, loose.id].sort()]);
+  assert.equal((await client.request("GET", `${media}/${porch.id}`)).media.metadata.project_id, to);
+  await client.request("PUT", `/v1/platform/organizations/${orgId}/projects/${from}`, { data: { ...stale, title: "Renamed" } });
+  assert.deepEqual(await ids(from), [], "a save from before the move does not bring it back");
+  const again = await client.request("POST", `${media}/move`, { project_id: to, media_ids: [porch.id] });
+  assert.deepEqual([again.moved, again.already_assigned], [[], [porch.id]]);
+  assert.deepEqual((await client.request("GET", `${media}/projects-near?lat=40.001&lng=-75`)).projects.map((entry: Json) => entry.id), [from, to]);
+  assert.ok((await other.client.raw("POST", `${media}/move`, { project_id: to, media_ids: [porch.id] })).statusCode >= 400);
+});

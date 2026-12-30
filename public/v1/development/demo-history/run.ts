@@ -464,13 +464,13 @@ class HistoryRun {
   }
 
   /**
-   * The Feed posts the platform worker would have made delivering a project's activity events (`recordFeedEvent`: one
-   * per activity, one per project photo), in the order they happened, dated when they happened. `null`: the
-   * organization's activity on no project. A post that is already there is left (safe to run again).
+   * The Team posts the platform worker would have made delivering a project's activity events (`recordTeamEvent`: a sale
+   * won, a job finished), in the order they happened, dated when they happened. `null`: the organization's activity on no
+   * project. A post that is already there is left (safe to run again).
    */
   async feed(projectId: string | null) {
     const { listEventRecords } = await import('../../work/storage.js');
-    const { recordFeedEvent } = await import('../../channels/feed.js');
+    const { recordTeamEvent } = await import('../../channels/team-automatic.js');
     const events: JsonObject[] = [];
     for (let before = ''; ;) {
       const page = await listEventRecords(this.org, { visibility: 'activity', limit: 500, ...(projectId ? { project_id: projectId } : { no_project: true }), ...(before ? { before } : {}) });
@@ -478,7 +478,7 @@ class HistoryRun {
       if (page.length < 500) break;
       before = text(page[page.length - 1]!.created_at);
     }
-    for (const event of events.reverse()) await recordFeedEvent(event);
+    for (const event of events.reverse()) await recordTeamEvent(event);
   }
 
   /**

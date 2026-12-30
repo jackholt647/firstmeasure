@@ -349,19 +349,6 @@ function appVariants(current: unknown, patch?: unknown): Record<string, string> 
   }
   return Object.fromEntries(Object.entries(out).slice(-APP_VARIANT_LIMIT));
 }
-// The Feed's Shown presets as this person changed them (GP-519, Customize): preset id -> the kinds of activity it
-// shows, over the library's feed_view_preset defaults. Ids only; null in a patch takes a preset back to its default.
-const FEED_PRESET_ID_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
-const FEED_PRESET_LIMIT = 20;
-const FEED_PRESET_ACTIVITY_LIMIT = 30;
-function feedPresets(current: unknown, patch?: unknown): Record<string, string[]> {
-  const out: Record<string, string[]> = {};
-  for (const [key, value] of Object.entries({ ...asObject(current), ...asObject(patch) })) {
-    if (!FEED_PRESET_ID_PATTERN.test(key) || !Array.isArray(value)) continue;
-    out[key] = [...new Set(value.map((id) => String(id ?? "").trim().toLowerCase()).filter((id) => FEED_PRESET_ID_PATTERN.test(id)))].slice(0, FEED_PRESET_ACTIVITY_LIMIT);
-  }
-  return Object.fromEntries(Object.entries(out).slice(-FEED_PRESET_LIMIT));
-}
 // Which status groups this person collapsed on the My Projects map (GP-527), per organization: group names (true =
 // collapsed, false = opened) and, per board or the stage view, the collapsed group ids. A patch replaces the
 // organizations it names; null forgets one. Kept here, not in the browser, so it survives a full localStorage.
@@ -458,8 +445,6 @@ const userPreferencesSchema = z.object({
   dashboard_layouts: dashboardLayoutsSchema.optional(),
   assistant_open: z.record(z.string().trim().toLowerCase().regex(ASSISTANT_OPEN_ID_PATTERN), z.boolean())
     .refine((value) => Object.keys(value).length <= ASSISTANT_OPEN_LIMIT, "Too many apps.").optional(),
-  feed_presets: z.record(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN), z.array(z.string().trim().toLowerCase().regex(FEED_PRESET_ID_PATTERN)).max(FEED_PRESET_ACTIVITY_LIMIT).nullable())
-    .refine((value) => Object.keys(value).length <= FEED_PRESET_LIMIT, "Too many presets.").optional(),
   projects_map_collapsed: projectsMapCollapsedSchema.optional(),
   resizable_left_column: z.boolean().optional(),
   app_variants: z.record(z.string().trim().toLowerCase().regex(APP_VARIANT_APP_PATTERN), z.string().trim().toLowerCase().regex(APP_VARIANT_ID_PATTERN).nullable())
@@ -1245,7 +1230,6 @@ app.get("/auth/google/config", async () => ({
         overview_layouts: overviewLayouts(preferences.overview_layouts),
         dashboard_layouts: dashboardLayouts(preferences.dashboard_layouts),
         assistant_open: assistantOpen(preferences.assistant_open),
-        feed_presets: feedPresets(preferences.feed_presets),
         projects_map_collapsed: projectsMapCollapsed(preferences.projects_map_collapsed),
         resizable_left_column: preferences.resizable_left_column !== false,
         app_variants: appVariants(preferences.app_variants),
@@ -1286,7 +1270,6 @@ app.get("/auth/google/config", async () => ({
       overview_layouts: overviewLayouts(current.overview_layouts, patch.overview_layouts),
       dashboard_layouts: dashboardLayouts(current.dashboard_layouts, patch.dashboard_layouts),
       assistant_open: assistantOpen(current.assistant_open, patch.assistant_open),
-      feed_presets: feedPresets(current.feed_presets, patch.feed_presets),
       projects_map_collapsed: projectsMapCollapsed(current.projects_map_collapsed, patch.projects_map_collapsed),
       resizable_left_column: patch.resizable_left_column ?? (current.resizable_left_column !== false),
       app_variants: appVariants(current.app_variants, patch.app_variants),
@@ -1967,10 +1950,16 @@ app.get("/auth/google/config", async () => ({
     return { ok: true, usage };
   });
 
+  /** What came with a Team post is only for who sees the post (channels/feed.ts). */
+  async function requirePostOfMedia(ctx: PlatformAuthContext | null, media: JsonObject) {
+    const post = cleanText(asObject(media.metadata).feed_root_id);
+    if (post && cleanText(asObject(media.owner).type).toLowerCase() === "channel") await (await import("../channels/feed.js")).authorizeFeedAttachment(ctx!, post);
+  }
   app.get("/organizations/:orgId/media/:mediaId", async (request) => {
     const orgId = getParam(request.params, "orgId");
     const ctx = await requirePlatformAuth(request, { app: ["portal.photos_feed", "project.photos", "contact.media", "portal.viewer"], orgId });
     const media = await readMediaMetadata(orgId, getParam(request.params, "mediaId"));
+    await requirePostOfMedia(ctx, media);
     if (!canReadReceiptMedia(media, ctx)) throw forbidden("receipt_media_forbidden", "This receipt media is not available to this user.");
     return {
       ok: true,
@@ -2067,11 +2056,7 @@ app.get("/auth/google/config", async () => ({
       && (slot === "logo" || scope === "branding" || collection === "branding" || slot.includes("brand") || slot.includes("logo"));
     // Photos and receipt images belong to the apps that show them.
     const ctx = !isOrganizationBrandingMedia ? await requirePlatformAuth(request, { orgId, app: ["portal.photos_feed", "project.photos", "contact.media", "portal.viewer", "portal.financials", "portal.crew_receipts", "project.crew_materials"] }) : null;
-    const feedRootId = String(asObject(metadata.metadata).feed_root_id || "").trim();
-    if (feedRootId && String(owner.type || "").toLowerCase() === "channel") {
-      const { authorizeFeedAttachment } = await import("../channels/feed.js");
-      await authorizeFeedAttachment(ctx!, feedRootId);
-    }
+    await requirePostOfMedia(ctx, metadata);
     if (!canReadReceiptMedia(metadata, ctx)) {
       throw forbidden("receipt_media_forbidden", "This receipt media is not available to this user.");
     }

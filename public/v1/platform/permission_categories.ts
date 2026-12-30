@@ -80,12 +80,12 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategoryDefinition[] = [
   },
   {
     id: "projects", label: "Projects & production", icon: "fa-briefcase",
-    description: "Projects, project data, photos and the photo feed.",
+    description: "Projects, project data, photos, activity and team posts.",
     subcategories: [
       { id: "projects", label: "Projects", description: "Project records.", capability: "apps.projects" },
       { id: "project_data", label: "Project data", description: "Published project datasets." },
       { id: "photos", label: "Photos & media", description: "Project photos and files.", capability: "platform.photos_feed" },
-      { id: "photo_feed", label: "Photo feed", description: "The company photo feed and its views.", capability: "platform.photos_feed" }
+      { id: "photo_feed", label: "Photos, Activity & Team", description: "The Photos app and its views.", capability: "platform.photos_feed" }
     ]
   },
   {

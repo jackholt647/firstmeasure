@@ -384,7 +384,7 @@
       .fm-contact-crop button:disabled{opacity:.55;cursor:default}
       @media(max-width:760px){.fm-contact-crop{padding:16px}.fm-contact-crop-actions .fm-contact-btn{min-height:44px;flex:1 1 0}.fm-contact-crop-actions>span{display:none}.fm-contact-crop-zoom button{width:40px;height:40px}}
       .fm-contact-photo-wrap{position:relative;flex:none}.fm-contact-photo-wrap>[data-contact-waiting]{position:absolute;left:-2px;bottom:2px}
-      .fm-contact-photo-tile{width:120px;height:120px;border:1px dashed #cfd5df;border-radius:50%;background:#f8fafc;color:#667085;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;overflow:hidden;font:inherit;font-size:12px}.fm-contact-photo-tile:has(>img){border-style:solid;border-color:#eaecf0}.fm-contact-photo-tile img{width:100%;height:100%;object-fit:cover}.fm-contact-photo-remove{position:absolute;right:-2px;bottom:2px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #e4e7ec;border-radius:50%;background:#fff;color:#667085;font-size:12px;cursor:pointer;box-shadow:0 1px 3px rgba(16,24,40,.12)}.fm-contact-photo-remove:hover{background:#fef3f2;color:#b42318}.fm-contact-tabs{padding:12px 20px;margin:0;gap:8px;flex:0 0 auto;background:#fff;border-bottom:1px solid #eaecf0}.fm-contact-tabs .fm-contact-btn.primary{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}#fmContactGallery .pf-title strong{white-space:nowrap}.fm-contact-tabs>button{display:inline-flex;align-items:center;gap:6px}.fm-contact-tabs .fm-contact-btn{border-radius:9px;height:36px;flex:0 0 auto}.fm-contact-profile{margin:0;flex:none;flex-wrap:nowrap;justify-content:flex-start}.fm-contact-actions .fm-contact-btn{flex:1}.fm-contact-fields{flex:1 1 auto}.fm-contact-left{width:min(420px,42%);min-height:0;border-right:1px solid rgba(15,23,42,.08);padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#fff;overflow:hidden}
+      .fm-contact-photo-tile{width:120px;height:120px;border:1px dashed #cfd5df;border-radius:50%;background:#f8fafc;color:#667085;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:0;overflow:hidden;font:inherit;font-size:12px}.fm-contact-photo-tile:has(>img){border-style:solid;border-color:#eaecf0}.fm-contact-photo-tile img{width:100%;height:100%;object-fit:cover}.fm-contact-photo-remove{position:absolute;right:-2px;bottom:2px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #e4e7ec;border-radius:50%;background:#fff;color:#667085;font-size:12px;cursor:pointer;box-shadow:0 1px 3px rgba(16,24,40,.12)}.fm-contact-photo-remove:hover{background:#fef3f2;color:#b42318}.fm-contact-tabs{padding:12px 20px;margin:0;gap:8px;flex:0 0 auto;background:#fff;border-bottom:1px solid #eaecf0}.fm-contact-tabs .fm-contact-btn.primary{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}.fm-contact-tabs>button{display:inline-flex;align-items:center;gap:6px}.fm-contact-tabs .fm-contact-btn{border-radius:9px;height:36px;flex:0 0 auto}.fm-contact-profile{margin:0;flex:none;flex-wrap:nowrap;justify-content:flex-start}.fm-contact-actions .fm-contact-btn{flex:1}.fm-contact-fields{flex:1 1 auto}.fm-contact-left{width:min(420px,42%);min-height:0;border-right:1px solid rgba(15,23,42,.08);padding:14px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;background:#fff;overflow:hidden}
       .fm-contact-right{flex:1;min-width:0;background:#f8fafc;display:flex;flex-direction:column;position:relative}
       .fm-contact-right .fm-shell-pane{padding:18px;box-sizing:border-box}
       #fmContactGallery{padding:0;min-height:0}
@@ -423,8 +423,6 @@
       .fm-contact-rel-pop .fm-contact-input.invalid{border-color:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.12)}
       @media(prefers-reduced-motion:reduce){.fm-contact-rel-pop,.fm-contact-rel-pop.closing{animation:none}}
       .fm-contact-right [data-contact-pane="media"]{position:relative;--fm-safe-bottom:0px}
-      .fm-contact-right .fmc-host>#fmContactGallery .pf-scroll{padding-bottom:68px}
-      .fm-contact-right .fmc-host:is(:has(>.pf-has-seldock),:has(>*>:where(.pf-wrap)>:where(.pf-toolbar).pf-menu-open))>.fmc-bar{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
       .fm-contact-docs.fm-docs-wrap{display:flex;flex:1 1 auto;min-height:0;height:100%;gap:0}.fm-contact-right .fm-shell-pane[data-contact-pane="docs"]:has(>.fm-docs-wrap){padding:0}
       .fm-contact-docs{display:grid;align-content:start;gap:12px;min-height:100%;padding-bottom:20px}.fm-contact-docs-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.fm-contact-docs-head h3{font-size:15px;margin:0}.fm-contact-doc-list{display:grid;align-content:start;gap:8px}.fm-contact-doc{display:flex;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:12px;color:#344054;text-decoration:none}.fm-contact-doc:hover{border-color:var(--primary,#d93025)}.fm-contact-doc span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fm-contact-doc small{margin-left:auto;color:#667085;white-space:nowrap}
       #fmContactBackContact[hidden]{display:none!important}
@@ -1668,22 +1666,28 @@
       }
     });
   }
-  /** Photos & Media: the project Photos tab's gallery (same options), over the contact's media. Contact media has
-   *  no trash yet, so nothing here deletes. */
+  function photoInAddress(){ const route=window.Portal?.navigation?.read?.() || {}; return route.photoScope==='contact' ? cleanText(route.photo) : ''; }
+  /** Photos & Media: the photo gallery (libraries/view-kinds/photo-gallery.js) over the contact's media. Contact media has
+   *  no trash yet, so nothing here deletes. Read again, it draws only what differs. */
   async function mountContactGallery(){
     const mount=$('#fmContactGallery');
-    if(!window.Portal.PhotoFeed?.mountProjectGallery){mount.innerHTML='<div class="fm-contact-empty">The media gallery is loading.</div>';return;}
+    if(!window.FirstMatePhotoGallery)await window.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/view-kinds/view-kinds.js','/libraries/view-kinds/photos.js','/libraries/view-kinds/photo-gallery.js']);
+    if(!window.FirstMatePhotoGallery||!mount.isConnected)return;
     state.contact.id=ensureContactId(state.contact);
     const identity=state.contact.id;
     try {
       const rows=await contactMediaRows(identity);
       if(!state.open || state.contact.id!==identity)return;
-      const photos=rows.filter(row=>!isContactDoc(row)).map(row=>({id:row.id,media_id:row.id,content_type:row.content_type,label:row.file_name,uploaded_at:row.uploaded_at || row.created_at,updated_at:row.updated_at,metadata:row.metadata,tags:row.tags || row.metadata?.tags,src:window.PlatformAPI.media.fileUrl(orgId(),row.id),thumb:window.PlatformAPI.media.fileUrl(orgId(),row.id,row.variants?.thumb_320?'thumb_320':'original')}));
-      const scrollTop=mount.querySelector('.pf-scroll')?.scrollTop || 0;
-      window.Portal.PhotoFeed.mountProjectGallery(mount,{project:{id:identity,title:contactTitle(state.contact),photos},photos,title:'',uploadLabel:'Upload',mobileGrid:'dense',enableProjectLinks:false,projectLinkEnabled:false,deleteEnabled:false,boundsTarget:mount.closest('.fm-contact-right') || mount,routeScope:'contact',onUpload:()=>$('#fmContactMediaUpload').click()});
-      if(scrollTop){const scroller=mount.querySelector('.pf-scroll');if(scroller)scroller.scrollTop=scrollTop;}
+      const photos=rows.filter(row=>!isContactDoc(row)).map(row=>({...row,media_id:row.id,label:row.file_name,uploaded_at:row.uploaded_at || row.created_at,tags:row.tags || row.metadata?.tags,src:window.PlatformAPI.media.fileUrl(orgId(),row.id)}));
+      const open=window.FirstMatePhotoGallery.of(mount);
+      if(open&&open.contact===identity)open.set(photos);
+      else window.FirstMatePhotoGallery.mount(mount,{
+        orgId:orgId(),photos,scope:{contact_id:identity},project:{id:identity,title:contactTitle(state.contact)},remove:false,
+        upload:()=>$('#fmContactMediaUpload').click(),addFiles:files=>uploadContactFiles(files),openId:photoInAddress(),
+        empty:{icon:'fa-images',title:globalThis.PlatformLanguage?.text("feed_views","photos_none_yet","No photos yet") ?? "No photos yet"}
+      }).contact=identity;
       mountContactCamera(mount);
-    }catch(error){mount.textContent=error.message || 'Could not load contact media.';}
+    }catch(error){window.FirstMatePhotoGallery.of(mount)?.destroy();mount.textContent=error.message || 'Could not load contact media.';}
   }
   /** The contact service's fields of a contact; only what the window edits. */
   function contactChanges(contact = {}){
@@ -1878,7 +1882,7 @@
     contactViewEditor?.close({restoreFocus:false});
     ensureContactViewEditor();
     const firstView=contactViewOrder().find((tab)=>contactViewAllowed(tab)&&contactViewPinned(tab))||CONTACT_VIEWS.find(contactViewAllowed)||'projects';
-    const requested=options.tab&&contactViewAllowed(options.tab)?options.tab:firstView;
+    const wanted=options.tab||(options.fromRoute&&photoInAddress()?'media':''),requested=wanted&&contactViewAllowed(wanted)?wanted:firstView;
     const layout={panes:[{tab:requested}],...options.layout};
     contactShell.validate({...layout,tray:null});
     if(layout.tray!=null&&!contactTrays.available({contact:nextContact,orgId:orgId()}).includes(layout.tray))throw Error('Unavailable window tray: '+layout.tray);
