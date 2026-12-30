@@ -3635,6 +3635,10 @@
       onEdit: (on) => options.onEdit?.(on),
       context: () => ({
         orgId: options.orgId, view: view(), result: options.result(), map, api: window.PlatformAPI, focus,
+        // The view as it is read right now: its filter with what is tapped over it, and the search.
+        filter: options.filter?.() || null, search: text(options.search?.()),
+        // A record from outside the loaded rows, and some records as a list of their own (crm/insight-widgets.js).
+        openRecord: options.openRecord || null, openRows: options.openRows || null,
         openDrawer: (id) => options.openDrawer(id), openAutomations: (scope) => options.openAutomations(scope),
         listActions: window.FirstMateListActions || null,
         showRows: (patch) => showRows(patch), stageRows: options.stageRows || null,
@@ -3692,7 +3696,7 @@
   }
 
   window.FirstMateCrmOverview = Object.assign(window.FirstMateCrmOverview || {}, {
-    registerWidget, mount, widgetsOf, pipelineWidget, defaultWidgets: () => DEFAULT_WIDGETS.map((w) => ({ ...w })), kinds: () => KINDS.slice(),
+    registerWidget, withViewSetting, L: crmL, mount, widgetsOf, pipelineWidget, defaultWidgets: () => DEFAULT_WIDGETS.map((w) => ({ ...w })), kinds: () => KINDS.slice(),
     /** For widget files: the pipelines the view's rows move through (the map's, else from the stage groups). */
     pipelines: pipelinesOf, readInventory
   });

@@ -232,7 +232,7 @@
         "period": "options.period"
       },
       "read": "crm.lead_sources",
-      "about": "Leads, sales, value and cost by source in a period (options.period, a preset). Of a CRM view, or of every lead. Styles: bars, share."
+      "about": "Leads, sales, value and cost by source in a period (options.period, a preset). Of a CRM view, or of every lead."
     },
     "lead_funnel": {
       "family": "crm",
