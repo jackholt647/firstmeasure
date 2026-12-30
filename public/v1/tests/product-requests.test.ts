@@ -82,6 +82,22 @@ test("a person sends a request once, as themselves, and their company sees only 
   assert.equal((await submit(bob, { type: "idea", text: "x", context: { place: "api" } })).statusCode, 400);
 });
 
+test("Try again finishes a send that failed on the server, and never sends it twice", async () => {
+  const eve = await caller("eve"), admin = await caller("boss", { role: "admin" });
+  const { productRequestStore } = await import("../product-requests/storage.js");
+  const db = productRequestStore(), input = { type: "idea", text: "Retry me please.", context: { place: "settings" } };
+  const count = async () => ok(await as(admin, "GET", `${staffUrl}/requests?q=Retry%20me`)).requests.length;
+  // The database refuses the write once, after the action's receipt was taken.
+  const real = db.transaction;
+  db.transaction = (async () => { throw new Error("database went away"); }) as typeof real;
+  try { assert.equal((await submit(eve, input, eve.orgId, "retry")).statusCode, 500); } finally { db.transaction = real; }
+  assert.equal(await count(), 0);
+  const [one, two] = await Promise.all([submit(eve, input, eve.orgId, "retry"), submit(eve, input, eve.orgId, "retry")]);
+  assert.equal(ok(one).value.id, ok(two).value.id);
+  assert.equal(await count(), 1, "sent once");
+  assert.equal((await submit(eve, { ...input, text: "Something else." }, eve.orgId, "retry")).statusCode, 409, "a key belongs to one request");
+});
+
 test("only platform administrators and staff keys read every organization's requests", async () => {
   const customer = await caller("customer"), tech = await caller("tech", { role: "technician" }), admin = await caller("admin", { role: "admin" });
   const file = ok(await upload(customer, "text/plain", "private words")).attachment;

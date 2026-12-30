@@ -6,7 +6,8 @@ place; staff read them all in one list that says how many companies asked for th
 This is not the Feedback app (homeowners rating the company's work), not a to-do, and not "Request Support" on a
 report, which starts paid rework.
 
-Code: `public/v1/product-requests/`. Tests: `tests/product-requests.test.ts`, `tests/product-requests-postgres.test.ts`.
+Code: `public/v1/product-requests/`. Tests: `tests/product-requests.test.ts`, `tests/product-requests-postgres.test.ts`,
+`tests/product-requests-form-browser.test.mjs`.
 
 ## The two records
 
@@ -33,8 +34,29 @@ another. No permission or app is needed.
 - Files go first to `POST /v1/product-requests/organizations/:orgId/attachments` (a picture, video, PDF or text file up to
   20 MB) and the request names their `media_ids`: up to five, and only the person's own.
 - One person can send 30 an hour.
+- Sending is `repeatable` (`platform/publication/actions.ts`): the request's id comes from the key and is inserted once, so
+  a send that failed on the server runs again under the same key instead of answering `action_outcome_uncertain`.
 - What an organization reads back (`product-requests.sent`) is the person's own, or the company's for someone with
   `manage_company_settings`. It never says where a request stands with FirstMate.
+
+## The form
+
+One form everywhere, `public/libraries/product-requests/requests.js` with `requests.css`:
+
+- `FirstMateRequests.open({ anchor, place, ... })` shows it in a small panel at a button, on a phone in the platform's
+  sheet, and resolves with the sent request or `null`. Settings uses it, from the button beside its title and from search.
+- `FirstMateRequests.mount(host, { place, ... })` draws it in a page: the Help card, and a card in a conversation.
+
+It is not in the page until someone reaches for it: `FirstMateHelp.requests()` loads it, `FirstMateHelp.sendRequest(options)`
+loads and opens it. Never add its script tag to run at page start.
+
+What was typed belongs to the draft, not to what is on screen: Settings and Help each keep theirs while the page is open,
+and a card in a conversation has its own. A draft keeps one idempotency key, and exactly what it first sent, until its
+words, type or files change. The screen someone was on goes along as names of places and ids, never as text from the
+screen or a customer's name.
+
+Settings search finds it through `settingsActions` in `apps/settings/company.js`: an entry that does something instead of
+opening a setting. Regenerate the index (`node scripts/settings-search-index.mjs` in `public/v1`) after changing one.
 
 ## Types and statuses are data
 
