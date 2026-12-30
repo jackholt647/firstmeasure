@@ -67,14 +67,17 @@ test('payroll settings: the overview, the time rules, the opening and the fill',
       assert.equal(field.earned_cents, 50000, 'only what its own rules earned');
       assert.equal(value.schedules[0].payees.length, 3);
       // Listed under the role or type each is paid by, everyone paid once, and each list adds up to its own figure.
-      assert.equal(value.groups.reduce((sum, group) => sum + group.payees.length, 0), value.counts.paid);
-      const cents = new Map(value.people.map((row) => [`${row.payee.type}:${row.payee.id}`, row.earned_cents]));
-      for (const group of value.groups) assert.equal(group.earned_cents, group.payees.reduce((sum, key) => sum + cents.get(key)!, 0), group.id);
+      assert.equal(value.groups.reduce((sum: number, group: any) => sum + group.payees.length, 0), value.counts.paid);
+      const cents = new Map(value.people.map((row: any) => [`${row.payee.type}:${row.payee.id}`, row.earned_cents]));
+      for (const group of value.groups) assert.equal(group.earned_cents, group.payees.reduce((sum: number, key: string) => sum + cents.get(key)!, 0), group.id);
       assert.match(value.schedules[0].next_pay_date, /^\d{4}-\d{2}-\d{2}$/);
       const opening = flow.settingsOpening(value);
       assert.match(opening.content, /^Ben Reyes and Owner Reyes have no hourly rate set/);
       assert.equal(opening.suggested_replies[0], "Set Ben's hourly rate");
       assert.match(flow.settingsFacts(value), /Missing: Ben Reyes \(organization_user:ben\): no hourly rate/);
+      // Who earned the most and what they are paid by, with the ids a fill needs: no lookup, and no question back.
+      assert.match(flow.settingsFacts(value), /most first \(cents, USD\): Ana Reyes \(organization_user:ana[^)]*\) 50900, paid \S+ \{"rate_cents":3200\} their own, on Weekly/);
+      assert.match(flow.ruleFacts(await rules.listPayRules(ORG), value.as_of), new RegExp(`Hourly \\(id ${hourly.id}, hourly; takes rate_cents`));
       const action = await act('payroll.payOverview.read', {});
       assert.deepEqual(action.counts, value.counts);
     });
@@ -93,6 +96,8 @@ test('payroll settings: the overview, the time rules, the opening and the fill',
 
     await t.test('the assistant fills only what exists, in the units it is kept in', async () => {
       const fill = (args: any) => flow.normalizeSettingsFill(ORG, args);
+      assert.match((await fill({ open: 'plan', values: { name: 'Sales' } })).errors[0]!, /filled in with the rules it pays by[\s\S]*Hourly/, 'a named plan that pays nothing is not shown as an answer');
+      assert.deepEqual((await fill({ open: 'plan' })).errors, [], 'an empty form, asked for plainly, is');
       assert.deepEqual(await fill({ place: 'hours' }), { fill: { place: 'hours' }, errors: [] });
       const own = await fill({ open: 'pay', id: 'organization_user:ben', values: { rules: [{ rule_id: hourly.id, params: { rate_cents: 2850 } }], schedules: [{ schedule_id: weekly.id }] } });
       assert.deepEqual(own, { fill: { place: 'who', open: 'pay', id: 'organization_user:ben', values: { rules: [{ rule_id: hourly.id, params: { rate_cents: 2850 } }], schedules: [{ earning_kind: '*', schedule_id: weekly.id }] } }, errors: [] });

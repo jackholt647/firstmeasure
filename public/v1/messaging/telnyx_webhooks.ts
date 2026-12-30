@@ -205,7 +205,7 @@ async function processInbound(eventId: string, occurredAt: string, payload: Comm
   }
 
   const keyword = inboundSmsKeyword(payload.text, payload.autoresponse_type);
-  await applyInboundKeyword({ organization_id: organizationId, phone_number: fromAddress, keyword, text: payload.text, event_id: eventId, occurred_at: occurredAt, provider: "telnyx" });
+  await applyInboundKeyword({ organization_id: organizationId, phone_number: fromAddress, keyword, text: payload.text, event_id: eventId, occurred_at: occurredAt, provider: "telnyx", provider_handled: Boolean(cleanText(payload.autoresponse_type)) });
 
   const created = (await createMessageRecord({
     id: `telnyx_${eventId}`,

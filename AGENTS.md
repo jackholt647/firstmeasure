@@ -614,6 +614,15 @@ guesses. A list choice is a `collection_view` entry, never a tab; a record type 
 QuickBooks stays the accounting books. Run `tests/finance-app-browser.test.mjs` and `tests/financials-records.test.ts` in
 `public/v1` for changes here.
 
+## Settings
+
+Read [settings](docs/architecture/settings.md) before changing anything a person or a company sets, a settings window behind a
+gear, or the main Settings. An app has one set of settings pages, drawn with one kit (`libraries/settings-kit`) and shown the
+same behind its gear and in Settings: never a second frame, tab row, save status or kind of switch, and never a page in only
+one of the two. Everything saves itself; rows, not paragraphs. A category names its group in `settingsSections`
+(`apps/settings/company.js`). After a change regenerate the search index. Run `tests/settings-layout-contract.test.mjs`,
+`tests/comms-settings-browser.test.mjs` and `tests/finance-settings-browser.test.mjs` in `public/v1` for changes here.
+
 ## Dashboards
 
 Read [dashboards](docs/architecture/dashboards.md) before drawing widgets in a grid, changing a dashboard's

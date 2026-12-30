@@ -212,6 +212,34 @@ if(sections.some(s=>s.id==='comms'))for(const [file,sf]of sources){
   });
  });
 }
+// Financials' pages (apps/finance/settings.js): page(id, icon, title, [the parts on it]) and the parts themselves, SECTIONS.
+if(sections.some(s=>s.id==='money'))for(const [file,sf]of sources){
+ if(!/apps[\\/]finance[\\/]settings\.js$/.test(file))continue;
+ inputs.push([path.relative(root,file).replaceAll('\\','/'),createHash('sha256').update(sf.text.replaceAll('\r\n','\n')).digest('hex')]);
+ const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!=='t')return;const [key,english]=c.arguments;if(ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=['finance',key.text,english.text];});return found;};
+ const tab=sections.find(s=>s.id==='money').title,on=new Map();
+ const add=(view,words,kind,selector='')=>{if(view&&words&&words[2].length>2)objects.push({section:'money',tab,view,source:path.relative(root,file).replaceAll('\\','/'),title:words[2],description:'',kind,selector,translation:words});};
+ visit(sf,n=>{
+  if(!ts.isCallExpression(n)||n.expression.getText()!=='page'||n.arguments.length!==4)return;
+  const id=n.arguments[0].text;add(id,said(n.arguments[2]),'view');for(const part of n.arguments[3].elements)on.set(part.text,id);
+ });
+ visit(sf,n=>{
+  if(!ts.isVariableDeclaration(n)||n.name.getText()!=='SECTIONS')return;
+  for(const part of n.initializer.properties){
+   const id=part.name.text,view=on.get(id);if(id==='filing'||id==='simulator')continue;
+   const parts=new Map(part.initializer.properties.map(p=>[p.name?.text,p]));
+   add(view,said(parts.get('title')),'heading',`[data-section="${id}"]`);
+   visit(part,c=>{
+    if(!ts.isCallExpression(c)||!ts.isIdentifier(c.expression))return;
+    const name=c.expression.text,args=c.arguments;
+    if(name==='control'&&ts.isStringLiteralLike(args[1])&&args[3])add(view,said(args[3]),'control',`[data-set="${args[0].text}.${args[1].text}"]`);
+    else if(name==='toggle'&&ts.isStringLiteralLike(args[2]))add(view,said(args[0]),'control',`[${args[2].text.split(' ')[0]}]`);
+    else if(name==='one'&&ts.isStringLiteralLike(args[0]))add(view,said(args[1]),'control',`[data-set="${id}.${args[0].text}"]`);
+    else if(name==='row')add(view,said(args[0]),'control');
+   });
+  }
+ });
+}
 console.error('Extracting',snippets.length,'templates',snippets.reduce((n,s)=>n+s.html.length,0),'bytes from',inputs.length,'sources');
 const browser=await chromium.launch({...(process.platform==='win32'?{channel:'chrome'}:{}),headless:true});let extracted=[];
 try{

@@ -197,7 +197,7 @@
     const fieldSelector = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]),select,textarea';
 
     const buttonLabel = (button) => String(button?.textContent || button?.getAttribute?.('aria-label') || '').replace(/\s+/g, ' ').trim();
-    const statusHost = root.querySelector?.('.cs-layout') || root;
+    const statusHost = root.querySelector?.('.cs-page-head') || root;
     const status = document.createElement('div');
     status.className = 'fm-settings-autosave-status';
     status.dataset.settingsAutosaveStatus = 'idle';
@@ -373,11 +373,10 @@
     style.id = 'fm_settings_autosave_css';
     style.textContent = `
       [data-settings-autosave-trigger="true"],[data-settings-autosave-bar="true"]{display:none!important}
-      .fm-settings-autosave-status{grid-area:subtabs;align-self:center;justify-self:end;z-index:3;margin:0 22px 18px 0;min-height:13px;padding:0;background:none!important;border:0!important;border-radius:0;color:#24934f;font-family:inherit;font-size:9px;font-weight:800;line-height:1.35;letter-spacing:.01em;opacity:0;pointer-events:none;transition:opacity .18s ease}
-      .fm-settings-autosave-status[data-settings-autosave-status="saving"],.fm-settings-autosave-status[data-settings-autosave-status="saved"]{opacity:.82;color:#24934f}
-      [data-settings-autosave-root="true"]:not(.cs-layout){position:relative}
-      [data-settings-autosave-root="true"]:not(:has(.cs-layout))>.fm-settings-autosave-status{position:absolute;top:8px;right:8px;margin:0}
-      @media(max-width:1100px){.fm-settings-autosave-status{margin-right:16px}}
+      .fm-settings-autosave-status{z-index:3;color:var(--fm-success,#24934f);font-family:inherit;font-size:12px;font-weight:500;line-height:1.35;opacity:0;pointer-events:none;transition:opacity .18s ease}
+      .fm-settings-autosave-status:is([data-settings-autosave-status="saving"],[data-settings-autosave-status="saved"]){opacity:1}
+      [data-settings-autosave-root="true"]{position:relative}
+      [data-settings-autosave-root="true"]>.fm-settings-autosave-status{position:absolute;top:8px;right:8px}
     `;
     document.head.appendChild(style);
   }

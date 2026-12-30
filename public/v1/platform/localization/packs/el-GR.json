@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Να αποκατασταθεί η προηγούμενη δρομολόγηση φωνής για τον αριθμό {v0}; Τα SMS και η κυριότητα του αριθμού διατηρούνται.",
       "format": "icu"
-    }
+    },
+    "app_title": "Επικοινωνίες"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8182,7 +8183,8 @@
     "contacts_settings_save": "Αποθήκευση",
     "contacts_settings_title": "Ρυθμίσεις επαφών",
     "contacts_settings_saved": "Αποθηκεύτηκε.",
-    "contacts_tag_new": "Νέα ετικέτα"
+    "contacts_tag_new": "Νέα ετικέτα",
+    "financials": "Οικονομικά"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Προσθήκη εργασίας",
@@ -13118,10 +13120,34 @@
     "insert_customer": "Πελάτης",
     "insert_amount": "Ποσό ",
     "add": "Προσθήκη",
-    "m_1d5ea39cc421fc": "Τιμολόγιο"
+    "m_1d5ea39cc421fc": "Τιμολόγιο",
+    "app_title": "Οικονομικά",
+    "accounting": "Λογιστική",
+    "ways_online": "Τρόποι online πληρωμής",
+    "method_terminals": "Αναγνώστης καρτών",
+    "online_answer": "Η απάντησή σας",
+    "link_bank": "Σύνδεση",
+    "show": "Εμφάνιση",
+    "hide": "Απόκρυψη"
   },
   "app-screens": {
     "try_again": " Δοκιμάστε ξανά",
     "not_done": "Η ενέργεια απέτυχε"
+  },
+  "settings-kit": {
+    "group_company": "Εταιρεία",
+    "group_apps": "Εφαρμογές",
+    "group_work": "Εργασία",
+    "app_settings": "{app}: ρυθμίσεις",
+    "kit_search": "Αναζήτηση",
+    "set_remove": "Αφαίρεση",
+    "set_roles": "Ρόλοι",
+    "set_people": "Άτομα",
+    "set_title": "Ρυθμίσεις",
+    "kit_back": "Πίσω",
+    "set_saving": "Αποθήκευση",
+    "set_saved": "Αποθηκεύτηκε",
+    "kit_try_again": "Δοκιμάστε ξανά",
+    "group_you": "Εσείς"
   }
 }

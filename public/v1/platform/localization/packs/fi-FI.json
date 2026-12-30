@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Palautetaanko numeron {v0} aiempi puhelureititys? Tekstiviestit ja numeron omistajuus säilyvät.",
       "format": "icu"
-    }
+    },
+    "app_title": "Viestintä"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8170,7 +8171,8 @@
     "contacts_settings_save": "Tallenna",
     "contacts_settings_title": "Yhteystietojen asetukset",
     "contacts_settings_saved": "Tallennettu.",
-    "contacts_tag_new": "Uusi tunniste"
+    "contacts_tag_new": "Uusi tunniste",
+    "financials": "Talous"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Lisää työtä",
@@ -13106,10 +13108,34 @@
     "insert_customer": "Asiakas",
     "insert_amount": "Summa ",
     "add": "Lisää",
-    "m_1d5ea39cc421fc": "Lasku"
+    "m_1d5ea39cc421fc": "Lasku",
+    "app_title": "Talous",
+    "accounting": "Kirjanpito",
+    "ways_online": "Verkkomaksutavat",
+    "method_terminals": "Kortinlukija",
+    "online_answer": "Vastauksesi",
+    "link_bank": "Yhdistä",
+    "show": "Näytä",
+    "hide": "Piilota"
   },
   "app-screens": {
     "try_again": " Yritä uudelleen",
     "not_done": "Toiminto epäonnistui"
+  },
+  "settings-kit": {
+    "group_company": "Yritys",
+    "group_apps": "Sovellukset",
+    "group_work": "Työ",
+    "app_settings": "{app}: asetukset",
+    "kit_search": "Haku",
+    "set_remove": "Poista",
+    "set_roles": "Roolit",
+    "set_people": "Henkilöt",
+    "set_title": "Asetukset",
+    "kit_back": "Takaisin",
+    "set_saving": "Tallennetaan",
+    "set_saved": "Tallennettu",
+    "kit_try_again": "Yritä uudelleen",
+    "group_you": "Sinä"
   }
 }

@@ -594,22 +594,16 @@ button.fmp-p-line-head:hover .fmp-p-line-name>b{color:var(--primary-readable,#d9
 .fmp-p-editor-body{flex:1;padding:6px 20px 20px}
 .fmp-p-editor [data-comp-preview]{scroll-margin-bottom:72px}
 .fmp-p-editor-foot{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff)}
-.fmp-p-editor :is(.pp-comp-row,.pp-comp-seg button){background:var(--fm-surface,#fff)}
 .fmp-p-editor .pp-comp{gap:12px;font-size:13px}
 .fmp-p-editor .pp-comp-bar>strong{color:var(--fm-text,#101828);font-size:13px;letter-spacing:0;text-transform:none}
-/* Lines, not boxes; and Save shows what would change before it saves, so there is no second button for that. */
-.fmp-p-editor .pp-comp-rows{gap:0}
-.fmp-p-editor .pp-comp-row{padding:12px 0;border:0;border-top:1px solid color-mix(in srgb,var(--fm-border,#e4e7ec) 72%,transparent);border-radius:0}
+/* Save shows what would change before it saves, so there is no second button for that. */
 .fmp-p-editor .pp-comp-line{padding:6px 0}
-.fmp-p-editor .pp-comp-row>.pp-comp-name{white-space:normal}
 .fmp-p-editor .pp-comp-foot{padding:0;border:0}
 .fmp-p-editor [data-comp-preview-run]{display:none}
 /* The why it links to is the page under it. */
 .fmp-p-editor .pp-comp-link{display:none}
 /* The People panel in this app's own look: plain headings, no second colour. */
 .fmp-p-editor .pp-pill{background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#475467)}
-.fmp-p-editor .pp-comp-seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--primary-readable,#d93025) 11%,var(--fm-surface,#fff));color:var(--primary-readable,#d93025)}
-.fmp-p-editor :is(.pp-comp-seg,.pp-comp-seg button){border-color:var(--fm-border-strong,#d0d5dd)}
 @container fmpwho (max-width:460px){.fmp-who-page{padding-inline:16px}.fmp-p-sum{gap:8px 24px}.fmp-p-editor-body,.fmp-p-editor-foot{padding-inline:16px}}
 
 /* ---- Pay runs (runs.js) ---- */
@@ -870,7 +864,7 @@ button.fmp-att-who:focus-visible{outline:2px solid var(--primary-readable,#d9302
 .fmp-set-beside{display:flex;height:100%}
 .fmp-set-beside>*{flex:1;min-width:0}
 .fmp-set-beside [data-payroll-settings-host]{height:100%}
-@media (min-width:721px){.fmp-set-beside.waiting{padding-right:calc(30% + 24px)}}
+@media (min-width:721px){.fmp-set-beside.waiting{padding-left:calc(30% + 24px)}}
 .fmp-set-beside>.fmaf,.fmp-set-beside .fmaf :is(.fma-ws,.fma-ws-chat,.fma-ws-content,.fma-ws-compose,.fma-ws-agent,.fma-msgs,.fmaf-content),.fmp-set-beside .fmaf.is-phone .fmaf-ws .fma-ws-compose,.fmp-set-beside .fmaf .fmaf-replies-slot{background:var(--fm-surface,#fff)!important}
 .fmp-set-beside .fmaf h2{color:var(--fm-text,#101828)}
 .fmp-set-beside .fmaf.is-phone .fmaf-toggle{background:var(--fm-surface-3,#f2f4f7)!important}
@@ -889,8 +883,6 @@ button.fmp-att-who:focus-visible{outline:2px solid var(--primary-readable,#d9302
 
 /* One thing in a list: what it is, what it pays, who it is for. All of it opens it. */
 .fmp-set-place{--fmp-skel-row:66px}
-.fmp-set-loading .part{width:42px;height:52px;border-radius:9px}
-.fmp-set-loading .fmp-skel-rows>div{gap:6px;padding-right:22px}
 .fmp-set-row{position:relative;display:flex;align-items:center;gap:14px;width:100%;min-height:66px;padding:10px 8px;margin:0 -8px;width:calc(100% + 16px);border:0;border-radius:10px;background:none;color:inherit;font:inherit;text-align:left;transition:background-color .14s ease}
 button.fmp-set-row{cursor:pointer}
 .fmp-set-row:hover{background:var(--fm-surface-2,#f8fafc)}
@@ -910,6 +902,58 @@ button.fmp-set-row{cursor:pointer}
 .fmp-set small.bad,.fmp-set-said.bad{color:var(--fm-danger,#b42318)}
 .fmp-tag{flex:none;max-width:180px;overflow:hidden;padding:4px 9px;border-radius:11px;background:color-mix(in srgb,var(--primary-readable,#d93025) 9%,var(--fm-surface,#fff));color:var(--primary-readable,#d93025);font-size:11.5px;font-weight:700;line-height:1.2;text-overflow:ellipsis;white-space:nowrap}
 .fmp-tag.info{background:var(--fm-info-soft,#eff8ff);color:var(--fm-info,#175cd3)}
+
+/* Who is paid what: by role or type, each with its people under it. */
+.fmp-who-group+.fmp-who-group,.fmp-set-people>.fmp-set-fold{border-top:1px solid var(--fm-border,#eef0f3)}
+.fmp-who-group{padding:6px 0}
+.fmp-set-people>header>small{padding-right:27px;font-weight:600}
+.fmp-set-people>header>.fmp-search{flex:0 1 220px}
+.fmp-set-people ul,.fmp-set-needs ul{margin:0;padding:0;list-style:none}
+.fmp-set-people :is(.fmp-who-head,.fmp-who-row){display:grid;grid-template-columns:34px minmax(110px,.8fr) minmax(0,1.5fr) minmax(0,.9fr) 96px 10px;align-items:center;gap:12px;width:calc(100% + 16px);min-height:46px;margin:0 -8px;padding:6px 8px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;text-align:left;transition:background-color .14s ease}
+.fmp-set-people .fmp-who-head{font-weight:600}
+.fmp-set-people .fmp-who-head>.pay{grid-column:3/5}
+.fmp-set-people button:is(.fmp-who-head,.fmp-who-row):not(:disabled){cursor:pointer}
+.fmp-set-people button:is(.fmp-who-head,.fmp-who-row):not(:disabled):hover{background:var(--fm-surface-2,#f8fafc)}
+.fmp-set-people button:is(.fmp-who-head,.fmp-who-row):focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px}
+.fmp-set-people .fresh{animation:fmp-x-fresh 1.6s ease}
+.fmp-set-people .pp-avatar{justify-self:center}
+.fmp-set-people b{overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.fmp-set-people .fmp-who-head>b{font-size:14px;font-weight:700}
+.fmp-set-people :is(.pay,.when){overflow:hidden;color:var(--fm-text-3,#667085);text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fmp-set-people .pay>span+span::before,.fmp-set-needs li>span>span+span::before{content:"\00b7";margin:0 6px;color:var(--fm-text-4,#98a2b3)}
+.fmp-set-people .pay>.own{color:var(--fm-text,#101828);font-weight:650}
+.fmp-set-people .bad{color:var(--fm-warning,#b54708);font-weight:650}
+.fmp-set-people .when{font-size:12.5px}
+.fmp-set-people em{color:var(--fm-text,#101828);font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.fmp-set-people .fmp-who-row>em{color:var(--fm-text-2,#475467);font-weight:500}
+.fmp-set-people :is(.fmp-who-head,.fmp-who-row)>i{color:var(--fm-text-4,#98a2b3);font-size:10px;text-align:right}
+.fmp-set-people .fmp-who-group>.fmp-btn{margin-left:38px;color:var(--primary-readable,#d93025)}
+.fmp-set-needs{border-color:transparent;background:var(--fm-warning-soft,#fffaeb)}
+.fmp-set-needs li{display:flex;align-items:center;gap:12px;min-height:50px}
+.fmp-set-needs li+li{border-top:1px solid color-mix(in srgb,var(--fm-warning,#b54708) 14%,transparent)}
+.fmp-set-needs li>b{font-weight:650}
+.fmp-set-needs li>span:not(.pp-avatar){flex:1;min-width:0;color:var(--fm-warning,#b54708);font-weight:600}
+.fmp-set-needs .fmp-btn{background:var(--fm-surface,#fff)}
+.fmp-set [data-pay-list="splits"] .name>small{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.fmp-set-place .fmp-muted{margin:4px 0 12px}
+.fmp-set-row>.earned{min-width:92px;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+
+/* Two months, every pay day in its schedule's colour. */
+.fmp-cal{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,1fr) 36px;gap:0 18px;align-items:start;justify-items:center;padding-block:14px 16px}
+.fmp-cal-month{width:100%;max-width:330px}
+.fmp-cal-month>h4{justify-content:center;height:36px;margin:0;font-size:14px}
+.fmp-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;justify-items:center}
+.fmp-cal-grid>small{padding-bottom:3px;color:var(--fm-text-4,#98a2b3);font-size:11px;font-weight:650}
+.fmp-cal-grid>span{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;font-size:13px;font-variant-numeric:tabular-nums;transition:opacity .16s ease}
+.fmp-cal-grid>.past{color:var(--fm-text-4,#98a2b3)}
+.fmp-cal-grid>.today{box-shadow:inset 0 0 0 1px var(--fm-border-strong,#d0d5dd)}
+.fmp-cal-grid>.pay{background:color-mix(in srgb,var(--dot) 13%,var(--fm-surface,#fff));color:var(--dot);font-weight:700}
+.fmp-cal-grid>.pay.past{opacity:.5}
+.fmp-cal-grid>.pay.dim{opacity:.22}
+.fmp-cal-grid>.pay>i{position:absolute;bottom:3px;display:flex;gap:2px}
+.fmp-cal-grid u,.fmp-dot{display:block;flex:none;width:4px;height:4px;border-radius:50%;background:var(--dot)}
+.fmp-set-row>.fmp-dot{width:10px;height:10px;margin:0 4px 0 6px}
+.fmp-set-row>.next{flex:none;min-width:88px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 
 /* Pay days, as leaves of a calendar. */
 .fmp-set-leaves{display:flex;flex:none;gap:6px}
@@ -931,6 +975,9 @@ button.fmp-set-row{cursor:pointer}
 .fmp-set-when .fmp-set-line>div>.pp-select{flex:0 1 340px}
 .fmp-set-line>div>:is(.pp-input,.fmp-set-unit){flex:0 1 160px}
 .fmp-set-line .pp-input[data-cadence-interval]{flex:0 0 68px}
+.fmp-set-line.wide{grid-template-columns:minmax(0,1fr) auto}
+.fmp-set-line.wide>div{justify-content:flex-end}
+.fmp-set-line.wide>div>.pp-select{flex:0 0 auto;min-width:148px}
 .fmp-set-date{flex:0 1 168px;min-width:0}
 .fmp-set-date .pp-input{width:100%}
 .fmp-set-unit{position:relative;display:block}
@@ -959,10 +1006,14 @@ button.fmp-set-row{cursor:pointer}
 
 /* An editor: what it is on the left, what it comes to on the right. */
 .fmp-set-editor{min-height:100%}
+.fmp-set-note{margin:0 var(--fmp-pad) 4px;padding:9px 12px;border-radius:10px;background:var(--fm-surface-2,#f8fafc);color:var(--fm-text-2,#475467);font-weight:600}
+/* What the assistant just filled in. */
+.fmp-set .fmp-filled{border-radius:6px;animation:fmp-filled 2.2s ease}
+@keyframes fmp-filled{0%,55%{box-shadow:0 0 0 6px color-mix(in srgb,var(--primary-readable,#d93025) 9%,transparent);background:color-mix(in srgb,var(--primary-readable,#d93025) 9%,transparent)}}
+@media (prefers-reduced-motion:reduce){.fmp-set .fmp-filled{animation:none;background:color-mix(in srgb,var(--primary-readable,#d93025) 9%,transparent)}}
 .fmp-set-editor .fmp-set-said.bad{margin:0;padding:10px var(--fmp-pad);background:var(--fm-danger-soft,#fef3f2);font-weight:600}
 .fmp-set-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,.82fr);gap:0 36px;align-items:start;max-width:1280px;margin:0 auto;padding:0 var(--fmp-pad) 40px}
-.fmp-set-cols.alone{grid-template-columns:minmax(0,760px)}
-.fmp-set-cols.alone>.fields>.fmp-p-editor{min-height:0}
+.fmp-set-cols>.fields>.fmp-p-editor{min-height:0}
 .fmp-set-cols>.fields{min-width:0}
 .fmp-set-cols>aside{position:sticky;top:64px;display:flex;flex-direction:column;min-width:0;min-height:220px;max-height:calc(100cqh - 80px);overflow:auto;overscroll-behavior:contain;padding:16px 18px;border-radius:14px;background:var(--fm-surface-2,#f8fafc);transition:opacity .18s ease}
 .fmp-set-cols>aside.stale{opacity:.5}
@@ -1040,7 +1091,7 @@ button.fmp-set-row{cursor:pointer}
 .fmp-set-who .tile{width:26px;height:26px;border-radius:8px;font-size:11px}
 .fmp-set-who>li>:is(button,div)>span:nth-child(2){display:grid;flex:1;gap:2px;color:var(--fm-text-2,#475467);font-variant-numeric:tabular-nums;text-align:right}
 .fmp-set-working .fmp-skel{padding-inline:0}
-.fmp-set-working i.fas{margin-right:8px}
+.fmp-set-working i.fas,.fmp-set-said i.fas{margin-right:8px}
 .fmp-set-figures{display:flex;gap:28px}
 .fmp-set-still{margin-top:20px}
 .fmp-set-flags{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px}
@@ -1056,6 +1107,14 @@ button.fmp-set-row{cursor:pointer}
 .fmp-set-change>.bar::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--now);border-radius:3px;background:var(--primary-readable,#d93025);opacity:.75;transition:width .35s var(--fmp-ease)}
 .fmp-set-change>em{color:var(--fm-success,#067647);font-size:12.5px;font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
 .fmp-set-change>em.less{color:var(--fm-danger,#b42318)}
+.fmp-set-diff{margin:0 0 14px;padding:0 0 10px;border-bottom:1px solid var(--fm-border,#e4e7ec);list-style:none}
+.fmp-set-diff>li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:4px 0;color:var(--fm-text-2,#475467);font-variant-numeric:tabular-nums}
+.fmp-set-diff .sum>b{color:var(--fm-text,#101828);font-weight:700}
+.fmp-set-diff .sum>i{margin:0 3px;color:var(--fm-text-4,#98a2b3);font-size:10px}
+.fmp-set-earnings{margin:4px 0 0;padding:0;list-style:none}
+.fmp-set-earnings>li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;color:var(--fm-text-2,#475467);font-variant-numeric:tabular-nums}
+.fmp-set-earnings .sum>i{margin:0 3px;color:var(--fm-text-4,#98a2b3);font-size:10px}
+.fmp-set aside h3.after,.fmp-set-figures+h3{margin-top:20px}
 .fmp-set-sample{margin-top:10px}
 .fmp-set-sample>header{display:flex;justify-content:space-between;margin-bottom:6px;color:var(--fm-text-3,#667085);font-size:12px}
 .fmp-set-sample>header>b{color:var(--fm-text,#101828);font-variant-numeric:tabular-nums}
@@ -1072,15 +1131,39 @@ button.fmp-set-row{cursor:pointer}
 }
 @container fmp (max-width:560px){
   .fmp-set-row{flex-wrap:wrap;gap:8px 12px}
-  .fmp-set-row.schedule>.name{flex:1 0 60%}
-  .fmp-set-row.schedule>.fmp-set-leaves{order:3;flex:1 0 100%}
+  .fmp-set-row.schedule{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 8px}
+  .fmp-set-row.schedule>.fmp-dot{grid-column:1;grid-row:1}
+  .fmp-set-row.schedule>.name{grid-column:2;grid-row:1}
+  .fmp-set-row.schedule>.name>b{white-space:normal}
+  .fmp-set-row.schedule>.next{grid-column:3;grid-row:1}
+  .fmp-set-row.schedule>:is(.fmp-tag,.pp-stack){grid-column:2;justify-self:start}
+  .fmp-cal{grid-template-columns:36px minmax(0,1fr) 36px;gap:0}
+  .fmp-cal-month~.fmp-cal-month{display:none}
+  .fmp-cal>.fmp-icon-btn:last-child{grid-column:3;grid-row:1}
+  .fmp-set-people>header{flex-wrap:wrap;padding-block:8px}
+  .fmp-set-people>header>.fmp-search{order:3;flex:1 0 100%}
+  .fmp-set-people :is(.fmp-who-head,.fmp-who-row){grid-template-columns:34px minmax(0,1fr) auto;gap:1px 12px;padding-block:9px}
+  .fmp-set-people .fmp-who-row>:is(.tile,.pp-avatar){grid-row:1/3}
+  .fmp-set-people .fmp-who-row>.pay{grid-column:2;grid-row:2;white-space:normal}
+  .fmp-set-people .fmp-who-row>.when,.fmp-set-people :is(.fmp-who-head,.fmp-who-row)>i{display:none}
+  .fmp-set-people .fmp-who-row>em{grid-column:3;grid-row:1/3}
+  .fmp-set-people .fmp-who-head>.tile{grid-row:1/3}
+  .fmp-set-people .fmp-who-head>.pay{grid-column:2;grid-row:2;white-space:normal}
+  .fmp-set-people .fmp-who-head>em{grid-column:3;grid-row:1/3}
+  .fmp-set-people>header>small{padding-right:0}
+  .fmp-set-needs li{flex-wrap:wrap;gap:2px 12px;padding:8px 0}
+  .fmp-set-needs li>b{flex:1}
+  .fmp-set-needs li>span:not(.pp-avatar){flex:1 0 100%;order:3;padding-left:42px}
+  .fmp-set-line.wide{grid-template-columns:minmax(0,1fr)}
+  .fmp-set-line.wide>div{justify-content:flex-start}
+  .fmp-set-line.wide>div>.pp-select{flex:1 1 140px}
+  .fmp-set-row:not(.schedule)>:is(.pp-stack,.earned){grid-column:2;justify-self:start}
+  .fmp-set-row:not(.schedule)>.pp-stack~.earned{grid-column:3;justify-self:end}
   .fmp-set-bar>h2{display:none}
-  .fmp-set-loading .fmp-skel-rows>div{flex-wrap:wrap;align-content:center;min-height:122px;padding:0}
-  .fmp-set-loading .fmp-skel-rows>div>span{flex:1 0 100%;margin-bottom:6px}
-  .fmp-set-row.schedule>i{display:none}
+  .fmp-set-row.schedule>i:not(.fmp-dot){display:none}
   .fmp-set-row:not(.schedule){display:grid;grid-template-columns:34px minmax(0,1fr) auto}
   .fmp-set-row:not(.schedule)>.fmp-tag{grid-column:2;grid-row:2;justify-self:start}
-  .fmp-set-row:not(.schedule)>.fmp-icon-btn{grid-column:3;grid-row:1}
+  .fmp-set-row:not(.schedule)>.fmp-icon-btn{grid-column:3;grid-row:1;justify-self:end}
   .fmp-set-row:not(.schedule)>.fmp-tag~.fmp-tag{grid-row:3}
   .fmp-set-line{grid-template-columns:minmax(0,1fr)}
   .fmp-set-line>span{padding:0}
@@ -1090,7 +1173,9 @@ button.fmp-set-row{cursor:pointer}
   .fmp-set-rule .name>b{white-space:normal}
   .fmp-set-grid.three{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .fmp-set-grid.three>.fmp-icon-btn{justify-self:end}
-  .fmp-set-bar .fmp-seg>button{padding:0 9px}
+  .fmp-set-bar .fmp-seg{flex:1}
+  .fmp-set-bar .fmp-seg>button{flex:1 1 auto;padding:0 8px}
+  .fmp-set-bar .fmp-seg>button>i{display:none}
   .fmp-set-card{padding-inline:14px}
 }
 @media (pointer:coarse){:is(.fmp-set-week,.fmp-set-month,.fmp-set-year)>button{height:40px}.fmp-set-about-line{font-size:16px}}

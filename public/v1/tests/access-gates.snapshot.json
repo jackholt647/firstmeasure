@@ -1,11 +1,11 @@
 {
   "summary": {
     "routes": {
-      "total": 2540,
+      "total": 2542,
       "by_kind": {
         "any:login_only": 223,
         "any:login_only+handler_checks": 495,
-        "any:permission": 875,
+        "any:permission": 877,
         "app(contact.media|portal.crew_receipts|portal.financials|portal.photos_feed|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
         "app(contact.media|portal.photos_feed|portal.viewer|project.photos):login_only": 2,
@@ -876,6 +876,7 @@
     "GET /v1/messaging/organizations/:orgId/sms/groups": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"view_comms|send_communications|manage_company_settings","capability":"comms.sms"}],"checks":["hasPermission(view_comms|send_communications|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
     "GET /v1/messaging/organizations/:orgId/sms/groups/:conversationId": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"view_comms|send_communications|manage_company_settings","capability":"comms.sms"}],"checks":["hasPermission(view_comms|send_communications|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
     "GET /v1/messaging/organizations/:orgId/sms/groups/:conversationId/messages": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"view_comms|send_communications|manage_company_settings","capability":"comms.sms"}],"checks":["hasPermission(view_comms|send_communications|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
+    "GET /v1/messaging/organizations/:orgId/sms/resubscribe": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"manage_company_settings|send_communications","capability":"comms.sms_resubscribe"}],"kind":"any:permission"},
     "GET /v1/messaging/organizations/:orgId/sms/setup": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"manage_company_settings","csrf":false}],"kind":"any:permission"},
     "GET /v1/messaging/organizations/:orgId/sms/status": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"view_comms|send_comms|send_communications|manage_communications|manage_projects|manage_sales|manage_company_settings"}],"kind":"any:permission"},
     "GET /v1/messaging/organizations/:orgId/sms/usage": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"manage_company_settings"}],"kind":"any:permission"},
@@ -2127,6 +2128,7 @@
     "POST /v1/messaging/organizations/:orgId/sms/groups": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"send_communications|send_comms|manage_company_settings","capability":"comms.sms","csrf":true}],"checks":["hasPermission(send_communications|send_comms|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)"],"kind":"any:permission"},
     "POST /v1/messaging/organizations/:orgId/sms/groups/:conversationId/messages": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"send_communications|send_comms|manage_company_settings","capability":"comms.sms","csrf":true}],"checks":["hasPermission(view_comms|send_communications|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)","hasPermission(send_communications|send_comms|manage_company_settings)","hasPermission(dynamic)"],"kind":"any:permission"},
     "POST /v1/messaging/organizations/:orgId/sms/groups/:conversationId/private-replies": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"send_communications|send_comms|manage_company_settings","capability":"comms.sms","csrf":true}],"checks":["hasPermission(view_comms|send_communications|manage_company_settings)","requireCapability(apps.comms)","requireCapability(comms.sms)","hasPermission(manage_communications|manage_company_settings)","hasPermission(send_communications|send_comms|manage_company_settings)","hasPermission(dynamic)"],"kind":"any:permission"},
+    "POST /v1/messaging/organizations/:orgId/sms/resubscribe": {"file":"messaging/api.ts","gates":[{"app":"any","permission":"manage_company_settings|send_communications","capability":"comms.sms_resubscribe","csrf":true}],"kind":"any:permission"},
     "POST /v1/messaging/webhooks/telnyx": {"file":"messaging/api.ts","kind":"no_platform_session"},
     "POST /v1/mobile/auth/authorize": {"file":"mobile/auth.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/mobile/auth/exchange": {"file":"mobile/auth.ts","gates":[{"app":"any"}],"kind":"any:login_only"},

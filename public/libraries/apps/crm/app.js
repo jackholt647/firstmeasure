@@ -1337,7 +1337,7 @@
       node.className = 'crm-ov-mount';
       content.replaceChildren(node);
       const handle = window.FirstMateCrmOverview.mount(node, {
-        orgId, L, view: () => state.draft, result: () => withoutEnds(state.result), search: () => state.search, only,
+        orgId, L, view: () => state.draft, filter: () => readFilter(normalizedDefinition(state.draft?.definition), state.draft?.collection), result: () => withoutEnds(state.result), search: () => state.search, only,
         change: (widgets) => changeDraft((def) => { def.overview = { widgets }; }, { query: false }),
         changePipeline: (pipeline) => changeDraft((def) => { def.pipeline = pipeline; }, { query: false }),
         openDrawer: (rowId) => openDrawer(rowId),

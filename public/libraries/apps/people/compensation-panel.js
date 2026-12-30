@@ -3,14 +3,19 @@
  * Fills the People 'compensation' slot: how one entity is paid (docs/architecture/pay-rules.md).
  *
  * A payee (a user, a group of users, an outside company) shows the pay rules in effect with the layer each came from,
- * and edits only its own layer: follow what is inherited, change a rule's parameters, take a rule out, add a rule or a
- * plan. A default (a role, a type of group, a type of outside company) edits the layer everyone it covers starts from.
+ * and edits only its own layer: every rule shows its amounts in place, and typing another one makes it this entity's own
+ * (typing the usual one back, or its reset, follows what is inherited again); a rule can be switched off, and a rule or
+ * a plan added. Only what differs is stored, so the rest keeps following. A default (a role, a type of group, a type of outside company) edits the layer everyone it covers starts from.
  * Both also say which pay schedule pays, and, where pay can be divided among members, how.
  *
  * Every change is made from the day in "From" (today unless changed): what was in effect is ended the day before
  * rather than rewritten. Nothing is saved without a preview of what it would change first: the panel has no Save of
  * its own, and when the modal's Save runs before a preview, save() shows the preview and rejects with an Error whose
  * `code` is 'preview_required'; the next Save saves.
+ *
+ * A host that shows what a change does itself (Payroll settings) mounts it with `bare`: no preview of its own, `onChange`
+ * after every change, and on the handle `ready`, `dirty()`, `payload()`, `apply(values)` (fills it in, unsaved, as the
+ * assistant's payroll_settings_fill sends it) and `save({ unseen:true })`.
  *
  * It talks to payroll only through PayrollAPI.pay.* and PayrollAPI.schedules.list, and opens no connection of its own.
  * The entity is a payee when its kind is one of the three assignee kinds, and a default when its kind is
@@ -91,20 +96,53 @@
       .pp-comp-pick:focus-within{outline:2px solid var(--pp-accent,#d93025);outline-offset:2px}
       .pp-comp-date{display:inline-flex;align-items:center;gap:6px}
       .pp-comp-date .pp-input{width:auto}
-      .pp-comp-rows{display:grid;gap:4px}
-      .pp-comp-row{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(0,1.4fr) auto auto;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--pp-line,#e4e7ec);border-radius:9px;background:#fff}
-      .pp-comp-row.off .pp-comp-name,.pp-comp-row.off .pp-comp-params{text-decoration:line-through;color:var(--pp-faint,#98a2b3)}
-      .pp-comp-name{font-weight:650;color:var(--pp-text,#101828);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .pp-comp-params{color:var(--pp-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .pp-comp-edit{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
-      .pp-comp-edit label{display:grid;gap:3px;font-size:10.5px;font-weight:700;color:var(--pp-muted,#667085)}
-      .pp-comp-edit .pp-input{width:120px}
-      .pp-comp-seg{display:inline-flex;border:1px solid #d0d5dd;border-radius:8px;overflow:hidden}
-      .pp-comp-seg button{appearance:none;border:0;border-left:1px solid #d0d5dd;background:#fff;color:var(--pp-muted,#667085);height:26px;padding:0 9px;font-size:11px;font-weight:650;cursor:pointer}
-      .pp-comp-seg button:first-child{border-left:0}
-      .pp-comp-seg button[aria-pressed="true"]{background:var(--pp-role-bg,#eef4ff);color:var(--pp-role,#3538cd)}
-      .pp-comp-seg button:disabled{opacity:.5;cursor:default}
-      .pp-comp-line{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(0,1.4fr) auto;align-items:center;gap:8px;padding:4px 8px}
+      .pp-comp-rows{display:grid}
+      .pp-comp-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;align-items:center;gap:2px 12px;padding:12px 0;border-top:1px solid var(--pp-line,#e4e7ec)}
+      .pp-comp-row:first-child{border-top:0}
+      .pp-comp-row.split{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);border-top:0;padding:4px 0}
+      .pp-comp-tile{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7);color:var(--pp-muted,#667085);font-size:13px;transition:background-color .2s ease,color .2s ease}
+      .pp-comp-row:is([data-comp-state="override"],[data-comp-state="own"])>.pp-comp-tile{background:color-mix(in srgb,var(--primary-readable,#d93025) 11%,var(--fm-surface,#fff));color:var(--primary-readable,#d93025)}
+      .pp-comp-name{display:grid;gap:2px;min-width:0;color:var(--pp-text,#101828);font-weight:650;overflow-wrap:anywhere}
+      .pp-comp-name>b{font-weight:650}
+      .pp-comp-name>small{color:var(--pp-muted,#667085);font-size:12px;font-weight:500}
+      .pp-comp-row.off>:is(.pp-comp-tile,.pp-comp-name){opacity:.55}
+      .pp-comp-params{color:var(--pp-muted,#667085)}
+      .pp-comp-acts{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:72px}
+      .pp-comp-icon{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--pp-muted,#667085);font-size:12.5px;cursor:pointer;transition:background-color .14s ease}
+      .pp-comp-icon:hover{background:var(--fm-surface-3,#f2f4f7)}
+      .pp-comp-icon:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:1px}
+      .pp-comp-switch{position:relative;flex:none;width:38px;height:22px;padding:0;border:0;border-radius:11px;background:var(--fm-border-strong,#d0d5dd);cursor:pointer;transition:background-color .18s ease}
+      .pp-comp-switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.25);transition:transform .2s cubic-bezier(.22,.8,.24,1)}
+      .pp-comp-switch[aria-checked="true"]{background:var(--primary,#d93025)}
+      .pp-comp-switch[aria-checked="true"]::after{transform:translateX(16px)}
+      .pp-comp-switch:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
+      .pp-comp-switch:disabled{opacity:.5;cursor:default}
+      /* An amount, with its sign in the box. */
+      .pp-comp-amount{position:relative;display:block;width:124px}
+      .pp-comp-amount>i{position:absolute;top:0;display:grid;place-items:center;height:100%;color:var(--pp-faint,#98a2b3);font-size:13px;font-style:normal;pointer-events:none}
+      .pp-comp-amount.before>i{left:11px}
+      .pp-comp-amount.after>i{right:11px}
+      .pp-comp .pp-comp-amount>.pp-input{width:100%;height:36px;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+      .pp-comp-amount.before>.pp-input{padding-left:25px}
+      .pp-comp-amount.after>.pp-input{padding-right:28px}
+      .pp-comp-amount>.pp-input::-webkit-inner-spin-button{display:none}
+      .pp-comp-row.missing .pp-comp-amount>.pp-input{border-color:var(--fm-warning,#b54708)}
+      .pp-comp-edit{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px 18px;padding-top:6px}
+      .pp-comp-edit label{display:inline-flex;align-items:center;gap:8px;color:var(--pp-muted,#667085);font-size:12.5px;font-weight:500}
+      .pp-comp-edit .pp-input{width:72px}
+      .pp-comp-edit select.pp-input{width:auto}
+      .pp-comp-edit .pp-comp-amount{width:104px}
+      .pp-comp-row.split>.pp-comp-edit{grid-column:1/-1}
+      .pp-comp-row.split>.pp-comp-edit select.pp-input{width:220px;max-width:100%}
+      .pp-comp-wait{display:grid;gap:12px;padding:14px 0}
+      .pp-comp-wait>i{height:34px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7);animation:pp-comp-wait 1.2s ease-in-out infinite alternate}
+      .pp-comp-wait>i+i{width:72%}
+      @keyframes pp-comp-wait{to{opacity:.45}}
+      .pp-comp-adds{display:flex;flex-wrap:wrap;gap:8px;padding-top:4px}
+      .pp-comp :is(.pp-comp-row,.pp-comp-line).filled{animation:pp-comp-filled 2.2s ease}
+      @keyframes pp-comp-filled{0%,55%{box-shadow:0 0 0 6px color-mix(in srgb,var(--primary-readable,#d93025) 9%,transparent);background:color-mix(in srgb,var(--primary-readable,#d93025) 9%,transparent);border-radius:4px}}
+      @media (prefers-reduced-motion:reduce){.pp-comp :is(.pp-comp-row,.pp-comp-line).filled{animation:none;background:color-mix(in srgb,var(--primary-readable,#d93025) 9%,transparent)}}
+      .pp-comp-line{display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,1.6fr) auto;align-items:center;gap:8px 12px;padding:5px 0}
       .pp-comp-line.add{display:flex}
       .pp-comp-warn{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--pp-warn-line,#fedf89);border-radius:9px;background:var(--pp-warn-bg,#fffaeb);color:var(--pp-warn,#b54708);font-weight:650}
       .pp-comp-warn a{color:inherit;text-decoration:underline;cursor:pointer}
@@ -115,21 +153,15 @@
       .pp-comp-preview>div{display:flex;justify-content:space-between;gap:12px}
       .pp-comp-preview b{white-space:nowrap}
       .pp-comp-preview small{font-size:inherit;font-weight:500;color:var(--pp-muted,#667085)}
-      @container (max-width:600px){
-        .pp-comp-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
-        .pp-comp-row>.pp-comp-name{grid-column:1;grid-row:1;white-space:normal}
-        .pp-comp-row>.pp-pill{grid-column:2;grid-row:1}
-        .pp-comp-row>.pp-comp-params{grid-column:1/-1;grid-row:2;white-space:normal;overflow:visible}
-        .pp-comp-row>.pp-comp-seg,.pp-comp-row>.pp-select{grid-column:1/-1;justify-self:start}
-        .pp-comp-row>.pp-select{justify-self:stretch}
-        .pp-comp-row>span:empty{display:none}
+      @container (max-width:560px){.pp-comp-edit label{flex:1 1 100%;justify-content:space-between;padding-right:0}}
+      @container (max-width:400px){
+        .pp-comp-row{grid-template-columns:34px minmax(0,1fr) auto}
+        .pp-comp-row>.pp-comp-acts{grid-column:3;grid-row:1}
+        .pp-comp-row>.pp-comp-amount{grid-column:2/-1;width:auto;margin-top:6px}
+        .pp-comp-row.split{grid-template-columns:minmax(0,1fr)}
         .pp-comp-line{grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
         .pp-comp-line>.pp-select{grid-column:1/-1;grid-row:2}
-        .pp-comp-edit label{flex:1 1 130px}
-        .pp-comp-bar .grow{display:none}
-        .pp-comp-bar>.pp-comp-date{margin-left:auto}
-        .pp-comp-bar>.pp-comp-pick{flex:1 1 calc(50% - 4px)}
-        .pp-comp-edit .pp-input{width:100%}
+        .pp-comp-edit label{flex:1 1 100%;justify-content:space-between}
       }
     `;
     document.head.appendChild(style);
@@ -151,7 +183,10 @@
     const who = target(entity);
     const readOnly = context.readOnly === true;
     let destroyed = false;
-    const state = { loading:true, error:'', base:null, rules:[], plans:[], splitRules:[], schedules:[], unresolved:[], draft:null, baseline:'', date:todayKey(), preview:null, previewKey:'', status:'', statusBad:false, busy:false, extraKinds:[] };
+    const state = { loading:true, error:'', base:null, rules:[], plans:[], splitRules:[], schedules:[], unresolved:[], draft:null, baseline:'', date:todayKey(), dateDrawn:todayKey(), preview:null, previewKey:'', status:'', statusBad:false, busy:false, extraKinds:[], filled:{ rules:new Set(), kinds:new Set() } };
+    const bare = context.bare === true;
+    // What the host has read already (rules, plans, split rules, schedules) is not asked for again.
+    const known = obj(context.known);
 
     const own = () => state.draft;
     const draftKey = () => JSON.stringify(state.draft);
@@ -179,10 +214,10 @@
         const isOwn = !layer.source;
         const active = arr(layer.entries).filter((entry) => inSpan(entry, day)).sort((a, b) => text(a.effective_from).localeCompare(text(b.effective_from)));
         // Only a rule this entity added itself is its own to edit in place; one its own plan brings is changed or removed like an inherited one.
-        const bring = (ruleId, params, added = false) => found.set(ruleId, { rule_id:ruleId, params:{ ...obj(params) }, origin:found.has(ruleId) ? found.get(ruleId).origin : layer.source, ownAdd:isOwn && added, changed:false });
+        const bring = (ruleId, params, added = false) => found.set(ruleId, { rule_id:ruleId, params:{ ...obj(params) }, usual:{ ...obj(params) }, origin:found.has(ruleId) ? found.get(ruleId).origin : layer.source, ownAdd:isOwn && added, changed:false });
         active.filter((entry) => entry.kind === 'plan').forEach((entry) => arr(versionOn(state.plans.find((plan) => plan.id === entry.plan_id)?.versions, day)?.rules).forEach((ref) => bring(text(ref.rule_id), ref.params)));
         active.filter((entry) => entry.kind === 'add').forEach((entry) => bring(text(entry.rule_id), entry.params, true));
-        active.filter((entry) => entry.kind === 'override').forEach((entry) => { const slot = found.get(text(entry.rule_id)); if (slot) { slot.params = { ...slot.params, ...obj(entry.params) }; if (isOwn) slot.changed = true; } });
+        active.filter((entry) => entry.kind === 'override').forEach((entry) => { const slot = found.get(text(entry.rule_id)); if (slot) { slot.params = { ...slot.params, ...obj(entry.params) }; if (isOwn) { slot.changed = true; slot.mine = { ...obj(slot.mine), ...obj(entry.params) }; } else slot.usual = { ...slot.params }; } });
         active.filter((entry) => entry.kind === 'remove').forEach((entry) => { const slot = found.get(text(entry.rule_id)); if (slot) { found.delete(slot.rule_id); if (isOwn) removedHere.push({ ...slot, removed:true }); } });
       });
       return [...found.values(), ...removedHere];
@@ -196,19 +231,20 @@
       let entries = endFrom(own().entries, forRule(ruleId, ['override', 'remove']), state.date);
       if (slot?.ownAdd && !slot.removed && mode === 'remove') entries = endFrom(entries, forRule(ruleId, ['add']), state.date);
       else if (mode === 'remove') entries.push({ kind:'remove', rule_id:ruleId, effective_from:state.date });
-      else if (mode === 'override') {
-        // An override has to say something: it starts from what is in effect, for the person to change.
-        const declared = declaredOf(ruleId);
-        const params = {};
-        Object.keys(declared).forEach((key) => { const value = slot?.params?.[key] ?? declared[key]?.default; if (value !== undefined) params[key] = value; });
-        entries.push({ kind:'override', rule_id:ruleId, params, effective_from:state.date });
-      }
       own().entries = entries;
     }
-    function setParams(ruleId, params){
-      const slot = slots().find((entry) => entry.rule_id === ruleId);
-      const kind = slot?.ownAdd ? 'add' : 'override';
-      own().entries = [...endFrom(own().entries, forRule(ruleId, [kind]), state.date), { kind, rule_id:ruleId, ...(Object.keys(params).length ? { params } : {}), effective_from:state.date }];
+    /* The amounts a rule has now. Only what differs from the usual is kept, so the rest goes on following it; one that
+       was already this entity's own stays its own until it is itself set back. `touched` are the ones just set. */
+    function setParams(ruleId, params, touched = Object.keys(params)){
+      const slot = slots().find((entry) => entry.rule_id === ruleId && !entry.removed), declared = declaredOf(ruleId);
+      if (slot?.ownAdd) { own().entries = [...endFrom(own().entries, forRule(ruleId, ['add']), state.date), { kind:'add', rule_id:ruleId, ...(Object.keys(params).length ? { params } : {}), effective_from:state.date }]; return; }
+      const kept = {};
+      Object.entries(params).forEach(([key, value]) => {
+        const usual = slot?.usual?.[key] ?? declared[key]?.default;
+        if (value !== usual || (!touched.includes(key) && obj(slot?.mine)[key] !== undefined)) kept[key] = value;
+      });
+      const rest = endFrom(own().entries, forRule(ruleId, ['override', 'remove']), state.date);
+      own().entries = Object.keys(kept).length ? [...rest, { kind:'override', rule_id:ruleId, params:kept, effective_from:state.date }] : rest;
     }
     function setSchedule(kind, scheduleId){
       const of = (choice) => text(choice.earning_kind, '*') === kind;
@@ -253,35 +289,37 @@
     const disabled = readOnly ? 'disabled' : '';
     const selectBox = (attrs, options) => `<span class="pp-select"><select class="pp-input" ${attrs}>${options}</select><i class="fas fa-chevron-down" aria-hidden="true"></i></span>`;
     const pickButton = (attr, label, options) => `<span class="pp-btn pp-comp-pick"><i class="fas fa-plus" aria-hidden="true"></i>${esc(label)}<select ${attr} aria-label="${esc(label)}"><option value="">${esc(label)}</option>${options}</select></span>`;
-    function paramInputs(ruleId, values){
-      const declared = declaredOf(ruleId);
-      return Object.keys(declared).map((key) => {
-        const type = typeOf(declared[key], values?.[key]);
-        const value = values?.[key], known = value ?? declared[key]?.default;
-        const label = `<span${tip(type === 'cents' ? t('money_tip', 'Money, in whole units') : type === 'basis_points' ? t('percent_tip', 'A percentage') : '')}>${esc(text(declared[key]?.label, key))}</span>`;
-        const shown = (raw) => (raw === undefined || raw === null ? '' : type === 'cents' || type === 'basis_points' ? Number(raw) / 100 : raw);
-        const attrs = `data-comp-param="${esc(key)}" data-comp-type="${type}" ${disabled}`;
-        const control = type === 'boolean'
-          ? `<select class="pp-input" ${attrs}>${known === undefined ? '<option value=""></option>' : ''}<option value="true" ${known === true ? 'selected' : ''}>${esc(t('yes', 'Yes'))}</option><option value="false" ${known === false ? 'selected' : ''}>${esc(t('no', 'No'))}</option></select>`
-          : `<input class="pp-input" ${type === 'text' ? '' : 'type="number" step="any"'} ${attrs} value="${esc(shown(value))}" placeholder="${esc(shown(declared[key]?.default))}">`;
-        return `<label>${label}${control}</label>`;
-      }).join('');
+    const KIND_ICONS = { hourly:'fa-clock', salary:'fa-calendar-check', commission:'fa-percent', piece_rate:'fa-ruler-combined', reimbursement:'fa-receipt', adjustment:'fa-scale-balanced' };
+    const sign = () => { const currency = text(state.schedules.find((schedule) => schedule.status !== 'archived')?.currency, 'USD'); try { return new Intl.NumberFormat(globalThis.PlatformLanguage?.formatLocale?.() || undefined, { style:'currency', currency, currencyDisplay:'narrowSymbol' }).formatToParts(0).find((part) => part.type === 'currency')?.value || currency; } catch (_) { return currency; } };
+    /* One amount of a rule, in a box that carries its sign; empty shows what applies instead. */
+    function paramInput(slot, key, declared){
+      const type = typeOf(declared, slot.params[key]), value = slot.params[key], known = value ?? declared?.default, label = text(declared?.label, key);
+      const shown = (raw) => (raw === undefined || raw === null ? '' : type === 'cents' || type === 'basis_points' ? Number(raw) / 100 : raw);
+      const attrs = `data-comp-param="${esc(key)}" data-comp-type="${type}" aria-label="${esc(label)}" ${disabled}`;
+      if (type === 'boolean') return `<select class="pp-input" ${attrs}>${known === undefined ? '<option value=""></option>' : ''}<option value="true" ${known === true ? 'selected' : ''}>${esc(t('yes', 'Yes'))}</option><option value="false" ${known === false ? 'selected' : ''}>${esc(t('no', 'No'))}</option></select>`;
+      const box = `<input class="pp-input" ${type === 'text' ? '' : 'type="number" min="0" step="any" inputmode="decimal"'} ${attrs} value="${esc(shown(value))}" placeholder="${esc(shown(declared?.default))}">`;
+      return type === 'cents' ? `<span class="pp-comp-amount before"><i aria-hidden="true">${esc(sign())}</i>${box}</span>` : type === 'basis_points' ? `<span class="pp-comp-amount after">${box}<i aria-hidden="true">%</i></span>` : box;
     }
+    /* A rule: what it is and who set it, its amount in place, the rest of its numbers under it, and whether it is paid. */
     function ruleRow(slot){
-      const declared = declaredOf(slot.rule_id);
-      const summary = Object.keys({ ...declared, ...slot.params }).map((key) => { const value = slot.params[key] ?? declared[key]?.default; return value === undefined ? '' : `${text(declared[key]?.label, key)}: ${paramText(typeOf(declared[key], value), value)}`; }).filter(Boolean).join(' · ');
-      const mode = slot.removed ? 'remove' : slot.changed ? 'override' : 'inherit';
-      const button = (id, label, pressed, off = false, hint = '') => `<button type="button" data-comp-mode="${id}" aria-pressed="${pressed}" ${readOnly || off ? 'disabled' : ''}${tip(hint)}>${esc(label)}</button>`;
-      const controls = slot.ownAdd && !slot.removed
-        ? button('remove', t('remove', 'Remove'), false)
-        : `${button('inherit', t('comp_default', 'Default'), mode === 'inherit')}${button('override', t('comp_custom', 'Custom'), mode === 'override', !Object.keys(declared).length, Object.keys(declared).length ? '' : t('no_params', 'This rule has nothing to set'))}${button('remove', t('comp_off', 'Not paid'), mode === 'remove')}`;
-      const editing = !slot.removed && (slot.ownAdd || slot.changed) && Object.keys(declared).length;
-      return `<div class="pp-comp-row ${slot.removed ? 'off' : ''}" data-comp-rule="${esc(slot.rule_id)}" data-comp-state="${slot.ownAdd && !slot.removed ? 'own' : mode}">
-        <span class="pp-comp-name"${tip(text(ruleOf(slot.rule_id)?.description))}>${esc(ruleName(slot.rule_id))}</span>
-        <span class="pp-comp-params">${editing ? '' : esc(summary)}</span>
-        ${pill({ label:originLabel(slot.ownAdd && !slot.removed ? null : slot.origin), tone:slot.origin && !(slot.ownAdd && !slot.removed) ? 'role' : 'ok' })}
-        <span class="pp-comp-seg" role="group">${controls}</span>
-        ${editing ? `<div class="pp-comp-edit">${paramInputs(slot.rule_id, slot.params)}</div>` : ''}
+      const declared = declaredOf(slot.rule_id), keys = Object.keys(declared), mine = slot.ownAdd && !slot.removed;
+      const state_ = mine ? 'own' : slot.removed ? 'remove' : slot.changed ? 'override' : 'inherit';
+      const main = keys.find((key) => ['cents', 'basis_points'].includes(typeOf(declared[key], slot.params[key]))) || '';
+      const missing = !slot.removed && keys.some((key) => (slot.params[key] ?? declared[key]?.default) === undefined);
+      const definition = obj(versionOn(ruleOf(slot.rule_id)?.versions, state.date)?.definition), name = ruleName(slot.rule_id);
+      const usual = main && slot.changed ? paramText(typeOf(declared[main]), slot.usual?.[main] ?? declared[main]?.default) : '';
+      const under = [slot.removed ? t('comp_off', 'Not paid') : main ? text(declared[main]?.label) : '', slot.removed ? '' : slot.changed || mine ? originLabel(null) : originLabel(slot.origin)].filter(Boolean).join(' \u00b7 ');
+      const reset = slot.changed && !readOnly ? `<button type="button" class="pp-comp-icon" data-comp-mode="inherit" aria-label="${esc(t('comp_back', 'Back to the usual'))}"${tip(usual ? t('comp_back_to', 'Back to the usual {value}', { value:usual }).replace('{value}', usual) : t('comp_back', 'Back to the usual'))}><i class="fas fa-rotate-left" aria-hidden="true"></i></button>` : '';
+      const paid = mine
+        ? `<button type="button" class="pp-comp-icon" data-comp-mode="remove" aria-label="${esc(t('remove', 'Remove'))}"${tip(t('remove', 'Remove'))} ${disabled}><i class="fas fa-xmark" aria-hidden="true"></i></button>`
+        : `<button type="button" class="pp-comp-switch" role="switch" data-comp-mode="${slot.removed ? 'inherit' : 'remove'}" aria-checked="${!slot.removed}" aria-label="${esc(name)}" ${disabled}${tip(slot.removed ? t('comp_pay_again', 'Pay this') : t('comp_stop', 'Stop paying this'))}></button>`;
+      const more = slot.removed ? [] : keys.filter((key) => key !== main);
+      return `<div class="pp-comp-row${slot.removed ? ' off' : ''}${missing ? ' missing' : ''}${state.filled.rules.has(slot.rule_id) ? ' filled' : ''}" data-key="rule-${esc(slot.rule_id)}" data-comp-rule="${esc(slot.rule_id)}" data-comp-state="${state_}">
+        <span class="pp-comp-tile"><i class="fas ${KIND_ICONS[definition.kind] || 'fa-calculator'}" aria-hidden="true"></i></span>
+        <span class="pp-comp-name"><b${tip(text(ruleOf(slot.rule_id)?.description))}>${esc(name)}</b><small>${esc(under)}</small></span>
+        ${main && !slot.removed ? paramInput(slot, main, declared[main]) : '<span data-comp-none></span>'}
+        <span class="pp-comp-acts">${reset}${paid}</span>
+        ${more.length ? `<div class="pp-comp-edit">${more.map((key) => `<label><span>${esc(text(declared[key]?.label, key))}</span>${paramInput(slot, key, declared[key])}</label>`).join('')}</div>` : ''}
       </div>`;
     }
     function scheduleRows(){
@@ -293,7 +331,7 @@
         const none = who.mode === 'default' ? t('not_set', 'Not set') : inherited ? `${t('comp_default', 'Default')} (${scheduleName(inherited.schedule_id)})` : t('comp_default_none', 'Default (none chosen)');
         const options = [['', none], ...state.schedules.filter((schedule) => schedule.status !== 'archived' || schedule.id === chosen?.schedule_id).map((schedule) => [schedule.id, schedule.name])];
         const source = chosen ? null : inherited?.source;
-        return `<div class="pp-comp-line" data-comp-schedule="${esc(kind)}"><span class="pp-comp-name">${esc(label)}</span>${selectBox(`data-comp-schedule-pick ${disabled} aria-label="${esc(label)}"`, options.map(([value, name]) => `<option value="${esc(value)}" ${value === text(chosen?.schedule_id) ? 'selected' : ''}>${esc(name)}</option>`).join(''))}${chosen || inherited ? pill({ label:originLabel(source), tone:chosen ? 'ok' : 'role' }) : '<span></span>'}</div>`;
+        return `<div class="pp-comp-line${state.filled.kinds.has(kind) ? ' filled' : ''}" data-key="schedule-${esc(kind)}" data-comp-schedule="${esc(kind)}"><span class="pp-comp-name">${esc(label)}</span>${selectBox(`data-comp-schedule-pick ${disabled} aria-label="${esc(label)}"`, options.map(([value, name]) => `<option value="${esc(value)}" ${value === text(chosen?.schedule_id) ? 'selected' : ''}>${esc(name)}</option>`).join(''))}${chosen || inherited ? pill({ label:originLabel(source), tone:chosen ? 'ok' : 'role' }) : '<span></span>'}</div>`;
       }).join('');
       const more = EARNING_KINDS.filter(([kind]) => !kinds.some(([shown]) => shown === kind));
       return `${rows}${more.length && !readOnly ? `<div class="pp-comp-line add">${pickButton('data-comp-add-kind', t('add_kind_pick', 'Another kind of earning'), more.map(([kind, label]) => `<option value="${esc(kind)}">${esc(label)}</option>`).join(''))}</div>` : ''}`;
@@ -313,7 +351,7 @@
         extra = `<div class="pp-comp-edit">${members.map((member) => `<label><span>${esc(member.name)}</span><input class="pp-input" type="number" min="0" step="any" data-comp-share="${esc(member.id)}" ${disabled} value="${esc(obj(current.shares)[member.id] ?? '')}"></label>`).join('') || `<span class="pp-comp-params">${esc(t('no_members', 'No members to share among'))}</span>`}</div>`;
       }
       return `<div class="pp-comp-bar"><strong${tip(t('divided_tip', 'How what the group earns reaches its members'))}>${esc(t('divided', 'Divided'))}</strong></div>
-        <div class="pp-comp-row" data-comp-distribution><span class="pp-comp-name">${esc(t('pay_reaches', 'Pay reaches'))}</span>${selectBox(`data-comp-dist ${disabled} aria-label="${esc(t('pay_reaches', 'Pay reaches'))}"`, options.map(([id, label]) => `<option value="${id}" ${id === value ? 'selected' : ''}>${esc(label)}</option>`).join(''))}<span></span><span></span>${extra}</div>`;
+        <div class="pp-comp-row split" data-key="divided" data-comp-distribution><span class="pp-comp-name">${esc(t('pay_reaches', 'Pay reaches'))}</span>${selectBox(`data-comp-dist ${disabled} aria-label="${esc(t('pay_reaches', 'Pay reaches'))}"`, options.map(([id, label]) => `<option value="${id}" ${id === value ? 'selected' : ''}>${esc(label)}</option>`).join(''))}${extra}</div>`;
     }
     /** What one earning is for: the project, or the day or week it covers. */
     const unitLabel = (difference) => text(difference.project_title) || (/^\d{4}-\d{2}-\d{2}$/.test(text(difference.unit)) ? shortDay(difference.unit) : text(difference.unit));
@@ -342,9 +380,9 @@
     }
     function render(){
       if (destroyed) return;
-      if (!who) { container.innerHTML = `<div class="pp-state"><strong>${esc(t('comp_none', 'Nothing is paid here'))}</strong></div>`; return; }
-      if (state.loading) { container.innerHTML = `<div class="pp pp-comp"><div class="pp-state"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i></div></div>`; return; }
-      if (state.error) { container.innerHTML = `<div class="pp pp-comp"><div class="pp-state" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>${esc(state.error)}</strong></div></div>`; return; }
+      if (!who) { draw(`<div class="pp-state"><strong>${esc(t('comp_none', 'Nothing is paid here'))}</strong></div>`); return; }
+      if (state.loading) { draw(`<div class="pp pp-comp" aria-busy="true"><div class="pp-comp-wait"><i></i><i></i><i></i></div></div>`); return; }
+      if (state.error) { draw(`<div class="pp pp-comp"><div class="pp-state" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>${esc(state.error)}</strong></div></div>`); return; }
       const rows = slots();
       const present = new Set(rows.filter((slot) => !slot.removed).map((slot) => slot.rule_id));
       const plans = ownPlans();
@@ -352,23 +390,36 @@
       const addablePlans = state.plans.filter((plan) => plan.status !== 'archived' && !plans.some((entry) => entry.plan_id === plan.id));
       // Never an amount for something that could not be worked out: a count, the first reason, and where to look.
       const warning = state.unresolved.length ? `<div class="pp-comp-warn" data-comp-unresolved><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span${tip(text(state.unresolved[0].reason))}>${esc(state.unresolved.length === 1 ? t('unresolved_one', '1 earning could not be worked out') : `${state.unresolved.length} ${t('unresolved_many', 'earnings could not be worked out')}`)}</span><a data-comp-why role="link" tabindex="0">${esc(t('why', 'Why'))}</a></div>` : '';
-      container.innerHTML = `<div class="pp pp-comp" data-comp="${who.mode}">
+      const past = state.date < todayKey();
+      draw(`<div class="pp pp-comp" data-comp="${who.mode}">
         ${warning}
         <div class="pp-comp-bar"><strong${tip(t('paid_by_tip', 'The pay rules in effect on the day chosen'))}>${esc(t('paid_by', 'Paid by'))}</strong>
           ${who.mode === 'default' ? `<span data-comp-covers>${pill({ label:Number(state.base?.covers_count) === 1 ? t('comp_one_person', '1 person') : `${Number(state.base?.covers_count || 0)} ${t('comp_people', 'people')}`, tone:'role', tooltip:arr(state.base?.covers).slice(0, 12).map((payee) => text(payee.name, payee.id)).join(', ') })}</span>` : ''}
           ${who.mode === 'payee' ? `<a class="pp-comp-link" data-comp-why role="link" tabindex="0"${tip(t('why_tip', 'Opens Payroll on why they are paid what they are'))}>${esc(t('why_paid_link', 'Why'))}</a>${who.payee.type === 'resource_group' ? `<a class="pp-comp-link" data-comp-why="divided" role="link" tabindex="0"${tip(t('divided_tip', 'How what the group earned was divided among its members'))}>${esc(t('how_divided', 'How pay was divided'))}</a>` : ''}` : ''}
-          <span class="grow"></span>
-          <label class="pp-comp-date"${tip(t('from_tip', 'Changes made here start on this day. What was in effect before ends the day before.'))}>${esc(t('from', 'From'))}<input class="pp-input" type="date" data-comp-date value="${esc(state.date)}" ${disabled}></label>
-          ${readOnly ? '' : `${pickButton('data-comp-add-rule', t('comp_add_pay', 'Add pay'), addable.map((rule) => `<option value="${esc(rule.id)}">${esc(text(rule.name, rule.id))}</option>`).join(''))}${pickButton('data-comp-add-plan', t('add_plan', 'Add plan'), addablePlans.map((plan) => `<option value="${esc(plan.id)}">${esc(text(plan.name, plan.id))}</option>`).join(''))}`}
         </div>
-        ${plans.length ? `<div class="pp-comp-bar" data-comp-plans>${plans.map((entry) => `<span class="pp-pill role" data-comp-plan="${esc(entry.plan_id)}"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(text(state.plans.find((plan) => plan.id === entry.plan_id)?.name, entry.plan_id))}${readOnly ? '' : ` <a data-comp-remove-plan role="button" tabindex="0" aria-label="${esc(t('remove', 'Remove'))}" style="cursor:pointer">×</a>`}</span>`).join('')}</div>` : ''}
-        <div class="pp-comp-rows" data-comp-rules>${rows.map(ruleRow).join('') || `<div class="pp-comp-line"><span class="pp-comp-params">${esc(t('no_rules', 'No pay rules'))}</span></div>`}</div>
+        ${plans.length ? `<div class="pp-comp-bar" data-key="plans" data-comp-plans>${plans.map((entry) => `<span class="pp-pill role" data-comp-plan="${esc(entry.plan_id)}"><i class="fas fa-layer-group" aria-hidden="true"></i>${esc(text(state.plans.find((plan) => plan.id === entry.plan_id)?.name, entry.plan_id))}${readOnly ? '' : ` <a data-comp-remove-plan role="button" tabindex="0" aria-label="${esc(t('remove', 'Remove'))}" style="cursor:pointer">×</a>`}</span>`).join('')}</div>` : ''}
+        <div class="pp-comp-rows" data-comp-rules>${rows.map(ruleRow).join('') || `<div class="pp-comp-line"><span class="pp-comp-params">${esc(t('comp_not_paid_yet', 'Not paid yet'))}</span></div>`}</div>
+        ${readOnly ? '' : `<div class="pp-comp-adds" data-key="adds">${pickButton('data-comp-add-rule', t('comp_add_pay', 'Add pay'), addable.map((rule) => `<option value="${esc(rule.id)}">${esc(text(rule.name, rule.id))}</option>`).join(''))}${pickButton('data-comp-add-plan', t('add_plan', 'Add plan'), addablePlans.map((plan) => `<option value="${esc(plan.id)}">${esc(text(plan.name, plan.id))}</option>`).join(''))}</div>`}
         <div class="pp-comp-bar"><strong${tip(t('paid_on_tip', 'The pay schedule that decides when earnings are paid'))}>${esc(t('paid_on', 'Paid on'))}</strong></div>
         <div data-comp-schedules>${scheduleRows()}</div>
         ${divides() ? distributionMarkup() : ''}
-        ${readOnly ? '' : `<div class="pp-comp-foot"><button type="button" class="pp-btn" data-comp-preview-run ${dirty() && !state.busy ? '' : 'disabled'}${tip(t('preview_tip', 'Works out what this would change. Nothing is saved.'))}><i class="fas fa-magnifying-glass-chart" aria-hidden="true"></i>${esc(t('preview_changes_button', 'Preview changes'))}</button><span class="status ${state.statusBad ? 'bad' : ''}" data-comp-status>${esc(state.status)}</span></div>`}
-        ${previewMarkup()}
-      </div>`;
+        <div class="pp-comp-line" data-key="starts"><strong${tip(t('from_tip', 'Changes made here start on this day. What was in effect before ends the day before.'))}>${esc(t('comp_starts', 'Starts'))}</strong><span class="pp-comp-date" data-patch-opaque data-key="${esc(state.dateDrawn)}"><input class="pp-input" type="date" data-comp-date aria-label="${esc(t('comp_starts', 'Starts'))}" value="${esc(state.dateDrawn)}" ${disabled}></span>${past && !readOnly ? pill({ label:t('comp_backdated', 'Backdated'), tone:'warn', tooltip:t('comp_backdated_tip', 'What was earned from that day is worked out again, and any difference is posted as a correction. Nothing already paid is changed.') }) : '<span></span>'}</div>
+        ${readOnly || bare ? '' : `<div class="pp-comp-foot"><button type="button" class="pp-btn" data-comp-preview-run ${dirty() && !state.busy ? '' : 'disabled'}${tip(t('preview_tip', 'Works out what this would change. Nothing is saved.'))}><i class="fas fa-magnifying-glass-chart" aria-hidden="true"></i>${esc(t('preview_changes_button', 'Preview changes'))}</button><span class="status ${state.statusBad ? 'bad' : ''}" data-comp-status>${esc(state.status)}</span></div>`}
+        ${bare ? '' : previewMarkup()}
+      </div>`);
+    }
+    /* Drawn over what is there, so a box being typed in keeps its place. Whose a rule is, is set after: it is not what the row is. */
+    function draw(html){
+      if (kit.patch) kit.patch(container, html, { key:(node) => node.getAttribute?.('data-key') || null, preserve:['data-comp-state', 'data-comp-mode'] }); else container.innerHTML = html;
+      const wanted = document.createElement('template');
+      wanted.innerHTML = html;
+      wanted.content.querySelectorAll('[data-comp-rule]').forEach((row) => {
+        const drawn = [...container.querySelectorAll('[data-comp-rule]')].find((node) => node.dataset.compRule === row.dataset.compRule);
+        if (!drawn) return;
+        drawn.dataset.compState = row.dataset.compState;
+        const from = row.querySelectorAll('[data-comp-mode]'), to = drawn.querySelectorAll('[data-comp-mode]');
+        to.forEach((button, index) => { if (from[index]) button.dataset.compMode = from[index].dataset.compMode; });
+      });
     }
 
     // ---- Loading, previewing and saving ----
@@ -387,14 +438,14 @@
         expected_revision:Number(state.base?.revision || 0)
       };
     }
-    function changed(){ state.preview = null; state.previewKey = ''; state.status = ''; state.statusBad = false; try { context.onDirty?.(dirty()); } catch (_) {} render(); }
+    function changed(){ state.preview = null; state.previewKey = ''; state.status = ''; state.statusBad = false; try { context.onDirty?.(dirty()); context.onChange?.(); } catch (_) {} render(); }
     async function load(){
       state.loading = true; state.error = ''; render();
       try {
         if (!pay) throw new Error(t('comp_unavailable', 'Pay is not available here'));
         const [base, rules, plans, schedules, unresolved] = await Promise.all([
-          who.mode === 'payee' ? pay.setup(orgId, who.payee) : pay.default(orgId, who.subject), pay.rules(orgId), pay.plans(orgId),
-          window.PayrollAPI.schedules.list(orgId, { includeArchived:true }).catch(() => ({ schedules:[] })),
+          who.mode === 'payee' ? pay.setup(orgId, who.payee) : pay.default(orgId, who.subject), known.rules || pay.rules(orgId), known.plans || pay.plans(orgId),
+          known.schedules || window.PayrollAPI.schedules.list(orgId, { includeArchived:true }).catch(() => ({ schedules:[] })),
           who.mode === 'payee' && typeof pay.unresolved === 'function' ? pay.unresolved(orgId).catch(() => []) : Promise.resolve([])
         ]);
         if (destroyed) return;
@@ -402,8 +453,8 @@
         state.unresolved = arr(unresolved).filter((entry) => entry?.payee?.type === who.payee?.type && text(entry?.payee?.id) === who.payee?.id);
         state.draft = { entries:arr(state.base.entries).map((entry) => pick(entry, ENTRY_FIELDS)), schedules:arr(state.base.schedules).map((choice) => ({ ...pick(choice, CHOICE_FIELDS), earning_kind:text(choice.earning_kind, '*') })), distribution:arr(state.base.distribution).map((entry) => pick(entry, DISTRIBUTION_FIELDS)) };
         state.baseline = draftKey();
-        state.date = missingSince() || state.date;
-        if (divides() && typeof pay.splitRules === 'function') state.splitRules = arr(await pay.splitRules(orgId).catch(() => []));
+        state.date = state.dateDrawn = missingSince() || state.date;
+        if (divides() && typeof pay.splitRules === 'function') state.splitRules = known.splitRules || arr(await pay.splitRules(orgId).catch(() => []));
         state.loading = false;
       } catch (error) { state.loading = false; state.error = error?.message || t('load_failed', 'Could not load'); }
       render();
@@ -420,11 +471,11 @@
       state.busy = false; render();
       return !!state.preview;
     }
-    async function save(){
+    async function save({ unseen = false } = {}){
       if (!dirty() || readOnly) return;
       // Nothing is saved unseen: the first save shows what would change, the second saves it.
       // The refusal is a notice, not a failure: `code` tells the modal to stay open and say so plainly.
-      if (state.previewKey !== draftKey()) {
+      if (!unseen && state.previewKey !== draftKey()) {
         const shown = await preview();
         const result = obj(state.preview?.result), moves = (of) => arr(of.differences).length + arr(of.unresolved).length > 0;
         // A change that moves nothing has nothing to check: it is saved at once.
@@ -455,14 +506,27 @@
         try { window.Portal?.navigation?.push?.(route, { source:'people-compensation' }); } catch (_) {}
       }
     }
-    function onTyping(event){ if (!readOnly && event.target.matches?.('input[data-comp-param],input[data-comp-split-param],input[data-comp-share]')) try { context.onDirty?.(event.type === 'input' || dirty()); } catch (_) {} }
+    /* A row's amounts as they stand. One that is not a number yet waits until it is. */
+    function typed(control){
+      if (control.validity?.badInput) return false;
+      const row = control.closest('[data-comp-rule]');
+      state.filled.rules.delete(row.dataset.compRule);
+      setParams(row.dataset.compRule, rowParams(row), [control.dataset.compParam]);
+      return true;
+    }
+    // An amount counts as it is typed, so what it changes can be shown beside it and Save is there at once.
+    function onTyping(event){
+      if (readOnly || !event.target.matches?.('input[data-comp-param],input[data-comp-split-param],input[data-comp-share]')) return;
+      if (event.type === 'input' && event.target.dataset.compParam !== undefined) { if (typed(event.target)) changed(); return; }
+      try { context.onDirty?.(event.type === 'input' || dirty()); } catch (_) {}
+    }
     function onChange(event){
       const control = event.target;
       const data = control.dataset || {};
       if (data.compDate !== undefined) { if (/^\d{4}-\d{2}-\d{2}$/.test(control.value)) state.date = control.value; state.preview = null; state.previewKey = ''; render(); return; }
       if (data.compAddRule !== undefined && control.value) own().entries.push({ kind:'add', rule_id:control.value, effective_from:state.date });
       else if (data.compAddPlan !== undefined && control.value) own().entries.push({ kind:'plan', plan_id:control.value, effective_from:state.date });
-      else if (data.compParam !== undefined) { const row = control.closest('[data-comp-rule]'); setParams(row.dataset.compRule, rowParams(row)); }
+      else if (data.compParam !== undefined) { if (!typed(control)) return; }
       else if (data.compSchedulePick !== undefined) setSchedule(control.closest('[data-comp-schedule]').dataset.compSchedule, control.value);
       else if (data.compAddKind !== undefined && control.value) { state.extraKinds.push(control.value); render(); return; }
       else if (data.compDist !== undefined) setDistribution(control.value);
@@ -485,9 +549,31 @@
     container.addEventListener('change', onChange);
     // A value still being typed can be saved at once: pressing Save is what ends the typing, and a disabled button loses that press.
     container.addEventListener('input', onTyping); container.addEventListener('focusout', onTyping);
-    if (who) load(); else render();
+    /* Filled in from what the assistant sends (payroll_settings_fill, `pay`): the same changes a person would make here. */
+    function apply(values = {}){
+      if (!state.draft || readOnly) return false;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(text(values.effective_from))) state.date = state.dateDrawn = text(values.effective_from);
+      const plan = text(values.add_plan_id), gone = text(values.remove_plan_id);
+      if (gone) own().entries = endFrom(own().entries, (entry) => entry.kind === 'plan' && entry.plan_id === gone, state.date);
+      if (plan && !ownPlans().some((entry) => entry.plan_id === plan)) { own().entries.push({ kind:'plan', plan_id:plan, effective_from:state.date }); arr(versionOn(state.plans.find((entry) => entry.id === plan)?.versions, state.date)?.rules).forEach((ref) => state.filled.rules.add(text(ref.rule_id))); }
+      arr(values.rules).forEach((given) => {
+        const id = text(given?.rule_id), slot = () => slots().find((entry) => entry.rule_id === id);
+        if (!ruleOf(id)) return;
+        state.filled.rules.add(id);
+        if (given.off) { if (slot() && !slot().removed) setMode(id, 'remove'); return; }
+        if (slot()?.removed) setMode(id, 'inherit');
+        if (!slot()) own().entries.push({ kind:'add', rule_id:id, ...(Object.keys(obj(given.params)).length ? { params:{ ...given.params } } : {}), effective_from:state.date });
+        else if (Object.keys(obj(given.params)).length) setParams(id, { ...slot().params, ...given.params }, Object.keys(given.params));
+      });
+      arr(values.schedules).forEach((choice) => { const kind = text(choice?.earning_kind, '*'); state.filled.kinds.add(kind); setSchedule(kind, choice?.schedule_id); });
+      changed();
+      return true;
+    }
+    /* What is paid from the chosen day as the form stands: the rules with their amounts, and the schedule of each kind. */
+    const view = () => ({ from:state.date, rules:slots().filter((slot) => !slot.removed).map((slot) => ({ rule_id:slot.rule_id, params:slot.params })), schedules:Object.fromEntries(EARNING_KINDS.map(([kind]) => [kind, own().schedules.filter((choice) => text(choice.earning_kind, '*') === kind && inSpan(choice, state.date)).pop()?.schedule_id || (kind === '*' ? inheritedSchedule('*')?.schedule_id : '')]).filter(([, id]) => id)) });
+    const ready = who ? load() : Promise.resolve(render());
     return {
-      save,
+      save, ready, dirty, payload, apply, view,
       destroy(){ destroyed = true; container.removeEventListener('click', onClick); container.removeEventListener('change', onChange); container.removeEventListener('input', onTyping); container.removeEventListener('focusout', onTyping); container.replaceChildren(); }
     };
   }

@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "¿Restaurar la ruta de voz anterior para {v0}? Se conservarán los SMS y la titularidad del número.",
       "format": "icu"
-    }
+    },
+    "app_title": "Comunicaciones"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8170,7 +8171,8 @@
     "contacts_settings_save": "Guardar",
     "contacts_settings_title": "Ajustes de contactos",
     "contacts_settings_saved": "Guardado.",
-    "contacts_tag_new": "Etiqueta nueva"
+    "contacts_tag_new": "Etiqueta nueva",
+    "financials": "Finanzas"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Añadir trabajo",
@@ -13067,10 +13069,34 @@
     "insert_customer": "Cliente",
     "insert_amount": "Importe ",
     "add": "Añadir",
-    "m_1d5ea39cc421fc": "Factura"
+    "m_1d5ea39cc421fc": "Factura",
+    "app_title": "Finanzas",
+    "accounting": "Contabilidad",
+    "ways_online": "Formas de pago en línea",
+    "method_terminals": "Lector de tarjetas",
+    "online_answer": "Tu respuesta",
+    "link_bank": "Vincular",
+    "show": "Mostrar",
+    "hide": "Ocultar"
   },
   "app-screens": {
     "try_again": " Volver a intentar",
     "not_done": "No se ha podido completar"
+  },
+  "settings-kit": {
+    "group_company": "Empresa",
+    "group_apps": "Aplicaciones",
+    "group_work": "Trabajo",
+    "app_settings": "{app}: ajustes",
+    "kit_search": "Buscar",
+    "set_remove": "Eliminar",
+    "set_roles": "Roles",
+    "set_people": "Personas",
+    "set_title": "Configuración",
+    "kit_back": "Volver",
+    "set_saving": "Guardando",
+    "set_saved": "Guardado",
+    "kit_try_again": "Reintentar",
+    "group_you": "Tú"
   }
 }

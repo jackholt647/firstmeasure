@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Atkurti ankstesnį {v0} balso maršrutą? SMS ir numerio nuosavybė išliks.",
       "format": "icu"
-    }
+    },
+    "app_title": "Ryšiai"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8170,7 +8171,8 @@
     "contacts_settings_save": "Išsaugoti",
     "contacts_settings_title": "Kontaktų nustatymai",
     "contacts_settings_saved": "Išsaugota.",
-    "contacts_tag_new": "Nauja žyma"
+    "contacts_tag_new": "Nauja žyma",
+    "financials": "Finansai"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Pridėti darbą",
@@ -13106,10 +13108,34 @@
     "insert_customer": "Klientas",
     "insert_amount": "Suma ",
     "add": "Pridėti",
-    "m_1d5ea39cc421fc": "Sąskaita faktūra"
+    "m_1d5ea39cc421fc": "Sąskaita faktūra",
+    "app_title": "Finansai",
+    "accounting": "Apskaita",
+    "ways_online": "Mokėjimo internetu būdai",
+    "method_terminals": "Kortelių skaitytuvas",
+    "online_answer": "Jūsų atsakymas",
+    "link_bank": "Susieti",
+    "show": "Rodyti",
+    "hide": "Slėpti"
   },
   "app-screens": {
     "try_again": " Bandyti dar kartą",
     "not_done": "Nepavyko atlikti veiksmo"
+  },
+  "settings-kit": {
+    "group_company": "Įmonė",
+    "group_apps": "Programos",
+    "group_work": "Darbas",
+    "app_settings": "{app}: nustatymai",
+    "kit_search": "Ieškoti",
+    "set_remove": "Pašalinti",
+    "set_roles": "Vaidmenys",
+    "set_people": "Žmonės",
+    "set_title": "Nustatymai",
+    "kit_back": "Atgal",
+    "set_saving": "Išsaugoma",
+    "set_saved": "Išsaugota",
+    "kit_try_again": "Bandyti dar kartą",
+    "group_you": "Jūs"
   }
 }

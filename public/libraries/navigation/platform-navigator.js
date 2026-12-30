@@ -419,7 +419,7 @@
     return child ? [...child.querySelectorAll('#rProjectViewerTabs [data-tab]')] : [];
   }
   function projectTabId(button){ return clean(button?.dataset.tab).replace(/^project:/, ''); }
-  function selected(button){ return button?.getAttribute('aria-selected') === 'true' || button?.classList.contains('active'); }
+  function selected(button){ return button?.getAttribute('aria-selected') === 'true' || button?.getAttribute('aria-current') === 'page' || button?.classList.contains('active'); }
   function projectTab(win){
     const active = projectTabButtons(win).find(selected);
     if (active) return projectTabId(active);
@@ -762,8 +762,8 @@
   }
 
   // ── Settings (GP-627) ─────────────────────────────────────────────────────
-  // Settings is one app (tab company_settings) with categories in its own left column ([data-settings-section]) and,
-  // in some categories, a row of sub-tabs (drawn in [data-settings-subtabs-slot]). The map of both, with what each is
+  // Settings is one app (tab company_settings) with categories in its own left column ([data-settings-section]), the
+  // pages of the open one listed under it (in the same [data-settings-subtabs-slot]). The map of both, with what each is
   // for, is the settings search index (FirstMateSettingsSearch.sections()); the assistant names a place from it.
 
   const SETTINGS_APP = 'company_settings';
@@ -786,13 +786,13 @@
     return map.find((section) => lower(section.id) === wanted) || map.find((section) => lower(section.title) === wanted) || null;
   }
   function navValues(button){ return [...(button?.attributes || [])].filter((attribute) => NAV_ATTRIBUTE.test(attribute.name)).map((attribute) => attribute.value); }
-  /** The sub-tab buttons on screen: the row Settings draws over the category, else the open category's own tabs. */
+  /** The pages of the open category on screen: those listed under it on the left, else the category's own tabs. */
   function settingsSubtabs(){
     const panel = settingsPanel();
     if (!panel) return [];
     const slot = panel.querySelector('[data-settings-subtabs-slot]:not([hidden])');
     const pane = panel.querySelector('[data-settings-pane].active');
-    const rows = [...(slot ? slot.querySelectorAll('button,[role=tab]') : []), ...(pane ? pane.querySelectorAll('button,[role=tab]') : [])];
+    const rows = [...(slot ? slot.querySelectorAll('button:not([data-settings-section]),[role=tab]') : []), ...(pane ? pane.querySelectorAll('button,[role=tab]') : [])];
     return rows.filter((button) => navValues(button).length && drawn(button));
   }
   function settingsSubtab(view, title){

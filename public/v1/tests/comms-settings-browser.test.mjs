@@ -10,8 +10,8 @@ import { chromium } from 'playwright-core';
 
 const LIBRARIES = new URL('../../libraries/', import.meta.url);
 const read = (file) => readFile(new URL(file, LIBRARIES), 'utf8');
-const files = await Promise.all(['comms-api/comms-api.js', 'editor-frame/editor-frame.js', 'message-editor/message-format.js', 'message-editor/message-editor.js', 'communications-templates/communications-templates.js', 'apps/comms/settings.js', 'apps/comms/settings-phone.js', 'apps/comms/settings-messages.js'].map(read));
-const css = await read('apps/comms/settings.css');
+const files = await Promise.all(['comms-api/comms-api.js', 'editor-frame/editor-frame.js', 'message-editor/message-format.js', 'message-editor/message-editor.js', 'communications-templates/communications-templates.js', 'settings-kit/kit.js', 'apps/comms/resubscribe.js', 'apps/comms/settings.js', 'apps/comms/settings-phone.js', 'apps/comms/settings-messages.js'].map(read));
+const css = await read('settings-kit/kit.css') + await read('apps/comms/settings.css');
 const WEEK = [1, 2, 3, 4, 5].map((day) => ({ day, open:'08:00', close:'17:00' }));
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath:process.env.CHROME_PATH || undefined, headless:true }); });
@@ -49,6 +49,11 @@ async function openPage({ width = 1100, height = 860, off = [], options = {}, st
     if (pathname.endsWith('/projects/p1/overview')) return json({ ok:true, overview:{}, org_inbox_address:'office@firstmatemail.test' });
     if (pathname.endsWith('/comms/organizations/org/settings')) { if (body) state.comms = body.settings || body; return json({ ok:true, settings:state.comms }); }
     if (pathname.endsWith('/call-lists')) { if (body) { const at = state.lists.findIndex((one) => one.key === body.key), list = { list_kind:'call', ...body }; if (at < 0) state.lists.push(list); else state.lists[at] = list; return json({ ok:true, call_list:list }, 201); } return json({ ok:true, call_lists:state.lists }); }
+    if (pathname.endsWith('/sms/consents')) return json({ ok:true, consents:state.stopped || [] });
+    if (pathname.endsWith('/sms/resubscribe')) {
+      if (method === 'GET') return json({ ok:true, confirmation:{ hash:'b'.repeat(64), methods:['phone', 'written'], statements:[{ id:'permission', text:'They want texts again.' }], numbers:[{ phone_number:new URL(request.url()).searchParams.get('phone_numbers'), source:'inbound_stop', opted_out_at:'2026-12-20T10:00:00Z', carrier_block:false }] } });
+      state.stopped = state.stopped.filter((one) => !body.phone_numbers.includes(one.phone_number)); return json({ ok:true, sms_status:{ state:'ok' } });
+    }
     if (pathname.endsWith('/config')) return json({ ok:true, configuration:{ follow_ups:{} } });
     return json({ ok:true });
   });
@@ -63,21 +68,21 @@ async function openPage({ width = 1100, height = 860, off = [], options = {}, st
   }, off);
   for (const content of files) await page.addScriptTag({ content });
   await page.evaluate((options) => { window.settings = FirstMateCommsSettings.mount(document.querySelector('#root'), { orgId:'org', onView:(...at) => { window.at = at; }, ...options }); }, options);
-  const go = async (id) => { await page.locator(`.cks-nav [data-go="${id}"]`).click(); await page.locator(`.cks-view[data-page="${id}"] .cks-card`).first().waitFor(); };
+  const go = async (id) => { await page.locator(`.fmst-nav [data-go="${id}"]`).click(); await page.locator(`.fmst-view[data-page="${id}"] .fmst-card`).first().waitFor(); };
   const wrote = async (count) => { for (let i = 0; i < 80 && writes.length < count; i++) await page.waitForTimeout(50); assert.equal(writes.length, count, JSON.stringify(writes.map((one) => `${one.method} ${one.path}`))); return writes.at(-1); };
   return { page, state, writes, errors, go, wrote, done:async () => { assert.deepEqual(errors, []); await context.close(); } };
 }
-const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.cks-view')].every((view) => view.scrollWidth <= view.clientWidth));
+const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.fmst-view')].every((view) => view.scrollWidth <= view.clientWidth));
 
 test('the pages an organization has, and none for what is not finished', async () => {
   const all = await openPage();
-  await all.page.locator('.cks-view[data-page=me]').waitFor();
-  assert.deepEqual(await all.page.locator('.cks-nav [data-go]').evaluateAll((list) => list.map((one) => one.dataset.go)), ['me', 'numbers', 'calls', 'inbox', 'texts', 'chat', 'templates', 'scripts', 'lists', 'layout']);
-  for (const id of ['numbers', 'calls', 'inbox', 'texts', 'lists']) { await all.go(id); assert.doesNotMatch(await all.page.locator('.cks').innerText(), /reputation|tracking|attribution|broadcast/i, id); }
+  await all.page.locator('.fmst-view[data-page=me]').waitFor();
+  assert.deepEqual(await all.page.locator('.fmst-nav [data-go]').evaluateAll((list) => list.map((one) => one.dataset.go)), ['me', 'numbers', 'calls', 'inbox', 'texts', 'chat', 'templates', 'scripts', 'lists', 'layout']);
+  for (const id of ['numbers', 'calls', 'inbox', 'texts', 'lists']) { await all.go(id); assert.doesNotMatch(await all.page.locator('.fmst').innerText(), /reputation|tracking|attribution|broadcast/i, id); }
   await all.done();
   const few = await openPage({ off:['comms.voice', 'comms.sms', 'apps.live_chat'] });
-  await few.page.locator('.cks-view .cks-card').first().waitFor();
-  const pages = await few.page.locator('.cks-nav [data-go]').evaluateAll((list) => list.map((one) => one.dataset.go));
+  await few.page.locator('.fmst-view .fmst-card').first().waitFor();
+  const pages = await few.page.locator('.fmst-nav [data-go]').evaluateAll((list) => list.map((one) => one.dataset.go));
   for (const id of ['me', 'numbers', 'calls', 'chat']) assert.ok(!pages.includes(id), id);
   assert.ok(pages.includes('inbox'));
   await few.done();
@@ -90,7 +95,7 @@ test('my phone: a switch saves itself, and what somebody else saved meanwhile st
   assert.equal(await missed.isChecked(), true);
   await missed.locator('xpath=..').click();
   assert.equal((await wrote(1)).body.notifications.missed_calls, false);
-  await page.locator('.cks-said.saved').waitFor();
+  await page.locator('.fmst-said.saved').waitFor();
   // Another tab saves a greeting; the next change here is refused, reads theirs, and goes on top of it.
   state.phone.personal = { ...state.phone.personal, voicemail_greeting:'You reached Alice.', revision:7 };
   await page.locator('[data-path="notifications.texts"]').locator('xpath=..').click();
@@ -108,7 +113,7 @@ test('hours: a line that opens into the week, several parts a day, days off, and
   await page.locator('[data-span-add="1"]').click(); await wrote(3);
   assert.equal(await time(1, 1, 'open').inputValue(), '13:00');
   await set(time(1, 1, 'open'), '11:00');
-  await page.locator('.cks-said.wait').waitFor();
+  await page.locator('.fmst-said.wait').waitFor();
   assert.equal(writes.length, 3, 'hours that overlap are not saved');
   await set(time(1, 1, 'open'), '13:30'); await wrote(4);
   await page.locator('[data-day-on="5"]').locator('xpath=..').click(); await wrote(5);
@@ -126,8 +131,8 @@ test('a team: nothing is saved before it has a name, then it saves itself, is li
   await page.locator('[data-go^="numbers|team:"]').click();
   await page.locator('[data-path=label]').waitFor();
   await page.locator('[data-add]').first().click();
-  await page.locator('.cks-menu [data-item]', { hasText:'Bob' }).click();
-  await page.locator('.cks-said.wait').waitFor();
+  await page.locator('.fmst-menu [data-item]', { hasText:'Bob' }).click();
+  await page.locator('.fmst-said.wait').waitFor();
   assert.equal(writes.length, 0);
   await page.keyboard.press('Escape');
   await page.locator('[data-path=label]').fill('Service'); await page.locator('[data-path=label]').press('Tab');
@@ -149,12 +154,12 @@ test('inbox: who is told; chosen people wait for a name, and the rest of the set
   await go('inbox');
   await page.getByText('office@firstmatemail.test').waitFor();
   await page.locator('[data-value=some]').click();
-  await page.locator('.cks-said.wait').waitFor();
+  await page.locator('.fmst-said.wait').waitFor();
   assert.equal(writes.length, 0);
   await page.locator('[data-add]').click();
-  await page.locator('.cks-menu [data-item]', { hasText:'Office' }).click();
+  await page.locator('.fmst-menu [data-item]', { hasText:'Office' }).click();
   await wrote(1);
-  await page.locator('.cks-menu [data-item]', { hasText:'Bob' }).click();
+  await page.locator('.fmst-menu [data-item]', { hasText:'Bob' }).click();
   await wrote(2);
   assert.deepEqual(state.comms.notifications, { enabled:true, target_role_ids:['office'], target_user_ids:['bob'] });
   assert.deepEqual(state.comms.agent, { enabled:true });
@@ -177,7 +182,7 @@ test('texts: an automatic reply is empty and off until somebody writes it, and t
   await field.click(); await page.keyboard.type('We open at 8.');
   for (let i = 0; i < 60 && state.phone.messaging.auto_reply_closed !== 'We open at 8.'; i++) await page.waitForTimeout(50);
   assert.equal(state.phone.messaging.auto_reply_closed, 'We open at 8.');
-  assert.equal(await words.locator('xpath=..').locator('.cks-fold.open').count(), 0, 'the note folds away once it is written');
+  assert.equal(await words.locator('xpath=..').locator('.fmst-fold.open').count(), 0, 'the note folds away once it is written');
   await reply.locator('xpath=..').click();
   for (let i = 0; i < 60 && state.phone.messaging.auto_reply_closed; i++) await page.waitForTimeout(50);
   assert.equal(state.phone.messaging.auto_reply_closed, '');
@@ -201,10 +206,10 @@ test('a call list is made, turned off, and stays turned off', async () => {
 
 test('phone: the list, then the page; back goes one step at a time; nothing is wider than the screen', async () => {
   const { page, go, done } = await openPage({ width:360, height:740 });
-  await page.locator('.cks[data-size=small][data-at=list]').waitFor();
+  await page.locator('.fmst[data-size=small][data-at=list]').waitFor();
   for (const id of ['me', 'numbers', 'calls', 'inbox', 'texts', 'lists', 'layout']) {
     await go(id); assert.ok(await fits(page), id);
-    await page.locator('[data-back]').click(); await page.locator('.cks[data-at=list]').waitFor();
+    await page.locator('[data-back]').click(); await page.locator('.fmst[data-at=list]').waitFor();
   }
   await go('numbers');
   await page.locator('[data-go^="numbers|line:"]').click();
@@ -217,8 +222,8 @@ test('phone: the list, then the page; back goes one step at a time; nothing is w
 test('a project: its own window, as high as what is in it, and its answer is only its own', async () => {
   const { page, state, wrote, done } = await openPage({ options:{ only:'project', projectId:'p1' } });
   await page.locator('[data-seg=tell] [aria-checked=true]', { hasText:'Same as company' }).waitFor();
-  assert.equal(await page.locator('.cks-nav').isVisible(), false);
-  assert.ok(await page.locator('.cks').evaluate((frame) => frame.offsetHeight > 150 && frame.offsetHeight < 500));
+  assert.equal(await page.locator('.fmst-nav').isVisible(), false);
+  assert.ok(await page.locator('.fmst').evaluate((frame) => frame.offsetHeight > 150 && frame.offsetHeight < 500));
   await page.locator('[data-value=all]').click(); await wrote(1);
   assert.deepEqual(state.project.notifications, { inherit:false, enabled:true, target_user_ids:[], target_role_ids:[] });
   await page.locator('[data-value=company]').click(); await wrote(2);
@@ -238,4 +243,28 @@ test('layout: each part is a tab, a line in the main menu, both or neither', asy
   await page.locator('[data-path="at.lists.tab"]').locator('xpath=..').click();
   await saved({ inbox:'group', lists:'hidden', manager:'standalone' }, 'inbox');
   await done();
+});
+
+test('the Do not text list: a person puts a number back by confirming, and nobody can where STOP is final', async () => {
+  const stopped = () => ({ ...start(), stopped:[{ phone_number:'+12065550123', source:'inbound_stop', evidence:{ keyword:'STOP' }, opted_out_at:'2026-12-20T10:00:00Z' }, { phone_number:'+12065550124', source:'manual_admin', evidence:{}, opted_out_at:'2026-12-21T10:00:00Z' }] });
+  const { page, go, writes, wrote, done } = await openPage({ state:stopped(), width:390, height:780 });
+  await page.evaluate(() => window.settings.go?.('texts'));
+  if (!await page.locator('.fmst-view[data-page=texts]').count()) await go('texts');
+  const list = page.locator('[data-stopped]');
+  assert.equal(await list.getByRole('button', { name:'Resubscribe' }).count(), 2);
+  await list.getByRole('button', { name:'Resubscribe' }).first().click();
+  const dialog = page.getByRole('dialog', { name:'Resubscribe to texts' });
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('radio', { name:'In writing' }).check();
+  assert.ok(await fits(page));
+  await dialog.getByRole('button', { name:'Resubscribe' }).click();
+  await wrote(1);
+  assert.deepEqual([writes[0].body.phone_numbers, writes[0].body.method], [['+12065550123'], 'written']);
+  await page.waitForFunction(() => document.querySelectorAll('[data-stopped] [data-act=resubscribe]').length === 1);
+  await done();
+  const final = await openPage({ state:stopped(), off:['comms.sms_resubscribe'] });
+  await final.go('texts');
+  await final.page.locator('[data-stopped]').getByText('Replied STOP').waitFor();
+  assert.equal(await final.page.locator('[data-act=resubscribe]').count(), 0);
+  await final.done();
 });

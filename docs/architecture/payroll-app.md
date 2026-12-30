@@ -53,7 +53,7 @@ once in five minutes (`core.freshEarnings`).
 
 | Key | Value |
 |---|---|
-| `payrollView` | `upcoming`, `payees`, `timesheets`, `mine`; older links' `history`, `review`, `approvals`, `exports`, `settings` open in Pay runs |
+| `payrollView` | `upcoming`, `payees`, `timesheets`, `mine`; older links' `history`, `review`, `approvals`, `exports` open in Pay runs, as `settings` does (with `settingsEntity`) |
 | `payrollRun` | A pay run's id, or `<schedule id>~<pay date>` before it is drafted |
 | `payrollWhy`, `payrollWhyTab` | A payee as `<type>:<id>`, and the part of their page |
 | `payrollPeriod` | The days People is about: `2026-12`, `2026-Q4`, `2026`, or `<first day>~<last day>`; left out it is this month |
@@ -94,18 +94,36 @@ it, through published operations. Everything a control does is one.
 
 ## Settings
 
-`apps/settings/payroll.js` is one page: Pay days, Pay plans and Splits, as titled
-cards. The header's gear opens it in the shared settings window
-(`AppChrome.settingsModal` with `icon`, the soft square mark an agentic window
-has) through `FirstMatePayrollSettings.open`: the settings are drawn at once and
-the platform's assistant comes in beside them as the agentic flow
-`payroll_settings` (config library `flow_template`, one conversation per
-person). It is told the place and what is open (`context()`), and what it saves
-is read again there and in Payroll. `mount` is the page alone, as in an agent's
-widget; `open` falls back to it where there is no assistant, no flow, or it
-fails. `warm(orgId)` reads the assistant ahead, when the pointer reaches the
-gear. `payroll/settings-flow.ts` has a conversation that is come back to offer
-the flow's own suggestions again.
+`apps/settings/payroll.js` is one page with four places: **Who's paid** (everyone
+under their role or type, what each is paid in words, what is missing), **Pay
+plans** (plans, pay rules, how groups share), **Pay days** (the calendar, the
+schedules, who is paid when, approval) and **Hours** (overtime, forgotten
+clock-outs). The header's gear opens it in the shared settings window
+(`AppChrome.settingsModal` with `icon`) through `FirstMatePayrollSettings.open`:
+the settings are drawn at once and the platform's assistant comes in on the left
+as the agentic flow `payroll_settings` (config library `flow_template`, one
+conversation per person). `mount` is the page alone, as in an agent's widget;
+`open` falls back to it where there is no assistant, no flow, or it fails.
+`warm(orgId)` reads the assistant ahead, when the pointer reaches the gear.
+
+- **What it reads.** `payroll.pay_overview` (`payroll/pay-overview.ts`): who is
+  paid what, by which plan, on which schedule, what each earned in the last 30
+  days and what is missing. `payroll.time_rules` (`payroll/time-rules.ts`): the
+  time clock settings a customer may change. The page works out no pay.
+- **Someone's pay** is People's Compensation panel (`compensation-panel.js`) with
+  `bare`, so the tab in People and this page are one editor. An amount is typed
+  where it stands; only what differs from the usual is stored.
+- **What a change does** is beside every editor: before and after in words at
+  once, then the server's preview. A change that starts today moves nothing
+  earned, so the same change is also previewed as of 30 days ago ("Had it been so").
+- **The assistant works the page.** `payroll_settings_fill`
+  (`payroll/settings-flow.ts`) shows a place, or opens one thing and fills it in,
+  unsaved (`fill`). It is offered only where the page's context says
+  `settings_fill`. The person saves, or asks it to; then the form closes
+  (`settled`). Suggested replies follow what is open: they are the widget's
+  `config.suggestions` in the flow template, by place and by kind of editor.
+- **A link** names what to open with `settingsEntity`: a place, or
+  `pay:<type>:<id>`, `plan:<id>`, `rule:<id>`, `split:<id>`, `schedule:<id>`.
 
 The app's header has no background of its own: header and page are one surface,
 so do not give either a colour. Only the list on the left of Pay runs differs.

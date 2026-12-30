@@ -32,7 +32,7 @@
     ctx.data.everyone = array(users.users || users.items).filter((one) => !['disabled', 'inactive', 'archived'].includes(clean(one.status)) && one.disabled !== true).map((one) => ({ id:clean(one.id || one.user_id), name:nameOf(one) })).filter((one) => one.id).sort((a, b) => a.name.localeCompare(b.name));
     return true;
   });
-  const copyButton = (value, label = t('kit_copy', 'Copy')) => `<button type="button" class="cks-btn" data-copy="${esc(value)}">${fa('fa-copy', 'fa-regular')}<span>${esc(label)}</span></button>`;
+  const copyButton = (value, label = t('kit_copy', 'Copy')) => `<button type="button" class="fmst-btn" data-copy="${esc(value)}">${fa('fa-copy', 'fa-regular')}<span>${esc(label)}</span></button>`;
   const copies = (view) => view.addEventListener('click', (event) => { const hit = event.target.closest('[data-copy]'); if (!hit) return; void root.navigator.clipboard?.writeText(hit.dataset.copy).then(() => { const icon = hit.querySelector('i'); icon.className = 'fa-solid fa-check'; setTimeout(() => { icon.className = 'fa-regular fa-copy'; }, 1600); }); });
   /** The message editor in a page: places holding data-message="path" of their record. */
   async function editors(ctx, view, { channels = ['sms'], options = () => ({}) } = {}){
@@ -50,7 +50,7 @@
   const TELL = () => [['all', t('set_everyone', 'Everyone')], ['some', t('set_chosen', 'Chosen people')], ['none', t('set_no_one', 'No one')]];
   /** Chosen people, and nobody chosen yet: there is nothing to save. */
   const chosen = (value) => value.tell === 'some' && !array(value.tell_users).length && !array(value.tell_roles).length ? t('set_choose_who', 'Choose who') : '';
-  const teller = (label, options = TELL()) => `<div class="cks-block">${seg('tell', options, label)}</div>${fold('tell=some', `<div class="cks-block">${part('people', 'tell_users', { roles:true, rolePath:'tell_roles', add:t('set_add_people', 'Add') })}</div>`)}`;
+  const teller = (label, options = TELL()) => `<div class="fmst-block">${seg('tell', options, label)}</div>${fold('tell=some', `<div class="fmst-block">${part('people', 'tell_users', { roles:true, rolePath:'tell_roles', add:t('set_add_people', 'Add') })}</div>`)}`;
 
   // ---- Inbox --------------------------------------------------------------------------------------------------------------------
   function inboxDoc(ctx){
@@ -88,7 +88,7 @@
       return { html:`<div data-doc="comms:settings">
         ${email(ctx) ? group(t('set_email_address', 'Email address'), `${row({ icon:'fa-envelope', label:address || t('set_no_address', 'No address yet'), control:address ? copyButton(address) : button(t('set_get_address', 'Get one'), 'data-act="address"', { tone:'primary' }) })}${own ? row({ icon:'fa-globe', label:own.note || t('set_own_domain', 'Your own domain'), control:button(own.act, 'data-act="domain"') }) : ''}`) : group(t('set_email_address', 'Email address'), row({ icon:'fa-envelope', label:t('set_email_off', 'Email customers from here'), control:button(t('set_turn_on', 'Turn on'), 'data-act="address"', { tone:'primary' }) }))}
         ${group(t('set_who_told', 'When a customer writes, tell'), teller(t('set_who_told', 'When a customer writes, tell')))}
-        ${email(ctx) ? group(t('set_from_new', 'Email from someone new'), `${toggle('email_forwarding.enabled', t('set_forward', 'Also send it to an address'), { icon:'fa-share' })}${fold('email_forwarding.enabled', `<div class="cks-block">${input('forward_to', { type:'email', label:t('set_forward', 'Also send it to an address'), placeholder:'office@example.com', width:'min(340px,100%)' })}</div>`)}`) : ''}</div>`, ready:(view) => { copies(view); } };
+        ${email(ctx) ? group(t('set_from_new', 'Email from someone new'), `${toggle('email_forwarding.enabled', t('set_forward', 'Also send it to an address'), { icon:'fa-share' })}${fold('email_forwarding.enabled', `<div class="fmst-block">${input('forward_to', { type:'email', label:t('set_forward', 'Also send it to an address'), placeholder:'office@example.com', width:'min(340px,100%)' })}</div>`)}`) : ''}</div>`, ready:(view) => { copies(view); } };
     },
     changed(ctx, which, path, view){ if (path === 'email_forwarding.enabled' && which.get(path) && !which.get('forward_to')) requestAnimationFrame(() => view.querySelector('[data-path=forward_to]')?.focus({ preventScroll:true })); },
     async act(ctx, act, hit){
@@ -158,9 +158,9 @@
       const stopped = ctx.data.stopped;
       return { html:`<div data-doc="phone:messaging">
         ${registered}
-        ${group(t('set_auto_replies', 'Automatic replies'), REPLIES().filter(([path]) => path !== 'missed_call_reply' || ctx.can('comms.voice')).map(([path, label, icon]) => `${toggle(`on.${path}`, label, { icon })}${fold(`on.${path}`, `<div class="cks-block"><div class="cks-message" data-message="${path}" data-label="${esc(label)}"></div>${fold(`!${path}`, `<p class="cks-note">${esc(t('set_reply_empty', 'Nothing is sent until you write it.'))}</p>`).replace('cks-fold', 'cks-fold bare')}</div>`)}`).join(''))}
-        ${group(t('set_send_hours', 'When automatic texts may go out'), `${toggle('enabled', t('set_send_only', 'Only at certain hours'), { icon:'fa-clock', note:t('set_send_note', 'Texts a person sends always go out.') })}${fold('enabled', `<div class="cks-block">${part('hours', 'schedule', { holidays:false })}</div>${toggle('cancel_on_reply', t('set_cancel_on_reply', 'Drop a waiting text once the customer replies'))}`)}`)}</div>
-        ${group(t('set_opted_out', 'Do not text'), `<div data-stopped>${stoppedHtml(stopped)}</div><div class="cks-block cks-inline">${`<span class="cks-input" style="width:200px"><input type="tel" data-stop-number placeholder="(555) 555-0123" aria-label="${esc(t('set_opt_number', 'Phone number'))}"></span>`}${button(t('set_add', 'Add'), 'data-act="stop"', { icon:'fa-plus' })}</div>`, { tools:stopped.length ? chip(new Intl.NumberFormat(locale()).format(stopped.length)) : '' })}`,
+        ${group(t('set_auto_replies', 'Automatic replies'), REPLIES().filter(([path]) => path !== 'missed_call_reply' || ctx.can('comms.voice')).map(([path, label, icon]) => `${toggle(`on.${path}`, label, { icon })}${fold(`on.${path}`, `<div class="fmst-block"><div class="fmst-message" data-message="${path}" data-label="${esc(label)}"></div>${fold(`!${path}`, `<p class="fmst-note">${esc(t('set_reply_empty', 'Nothing is sent until you write it.'))}</p>`).replace('fmst-fold', 'fmst-fold bare')}</div>`)}`).join(''))}
+        ${group(t('set_send_hours', 'When automatic texts may go out'), `${toggle('enabled', t('set_send_only', 'Only at certain hours'), { icon:'fa-clock', note:t('set_send_note', 'Texts a person sends always go out.') })}${fold('enabled', `<div class="fmst-block">${part('hours', 'schedule', { holidays:false })}</div>${toggle('cancel_on_reply', t('set_cancel_on_reply', 'Drop a waiting text once the customer replies'))}`)}`)}</div>
+        ${group(t('set_opted_out', 'Do not text'), `<div data-stopped>${stoppedHtml(stopped, resubscribes(ctx))}</div><div class="fmst-block fmst-inline">${`<span class="fmst-input" style="width:200px"><input type="tel" data-stop-number placeholder="(555) 555-0123" aria-label="${esc(t('set_opt_number', 'Phone number'))}"></span>`}${button(t('set_add', 'Add'), 'data-act="stop"', { icon:'fa-plus' })}</div>`, { tools:stopped.length ? chip(new Intl.NumberFormat(locale()).format(stopped.length)) : '' })}`,
       ready(view){
         view.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target.dataset.stopNumber !== undefined) { event.preventDefault(); view.querySelector('[data-act=stop]').click(); } });
         view.querySelector('[data-more-stopped]')?.addEventListener('click', (event) => { event.currentTarget.remove(); view.querySelectorAll('[data-stopped] [hidden]').forEach((one) => { one.hidden = false; }); });
@@ -188,16 +188,19 @@
         try {
           await ctx.v1(`messaging/${org(ctx, 'sms/consents')}`, { phone_number:number, status:'opted_out', source:'manual_admin', consent_id:`staff_${Date.now()}_${number.slice(-4)}`, disclosure_version:'staff-opt-out', purposes:['customer_care'], evidence:{ added_in:'communications_settings' } });
           ctx.data.stopped = [{ phone_number:number, source:'manual_admin', opted_out_at:new Date().toISOString() }, ...ctx.data.stopped.filter((one) => one.phone_number !== number)];
-          ctx.fresh('stopped'); field.value = ''; view.querySelector('[data-stopped]').innerHTML = stoppedHtml(ctx.data.stopped); ctx.say('saved');
+          ctx.fresh('stopped'); field.value = ''; view.querySelector('[data-stopped]').innerHTML = stoppedHtml(ctx.data.stopped, resubscribes(ctx)); ctx.say('saved');
         } catch (error) { ctx.say('failed', error.message); }
         hit.disabled = false;
       }
+      if (act === 'resubscribe' && await root.FirstMateSmsResubscribe.open({ orgId:ctx.org, numbers:[hit.dataset.number] })) { ctx.fresh('stopped'); ctx.say('saved'); ctx.refresh(); }
     }
   });
-  function stoppedHtml(list){
+  /** Whether a person here may put back someone who opted out (resubscribe.js); the server checks the same switch. */
+  const resubscribes = (ctx) => ctx.can('comms.sms_resubscribe') && may('send_communications|manage_company_settings') && !!root.FirstMateSmsResubscribe;
+  function stoppedHtml(list, back){
     const day = (value) => value ? new Date(value).toLocaleDateString(locale(), { month:'short', day:'numeric', year:'numeric' }) : '';
-    if (!list.length) return `<p class="cks-note cks-block">${esc(t('set_opt_none', 'Nobody has opted out.'))}</p>`;
-    return list.map((one, index) => row({ icon:'fa-ban', label:phoneText(one.phone_number), note:`${one.source === 'inbound_stop' ? t('set_opt_replied', 'Replied {word}', { word:clean(object(one.evidence).keyword) || 'STOP' }) : t('set_opt_added', 'Added by your team')}  ·  ${day(one.opted_out_at || one.updated_at)}`, attrs:index > 4 ? 'hidden' : '' })).join('') + (list.length > 5 ? `<div class="cks-block">${button(t('set_show_all', 'Show all {count}', { count:list.length }), 'data-more-stopped', { tone:'quiet' })}</div>` : '');
+    if (!list.length) return `<p class="fmst-note fmst-block">${esc(t('set_opt_none', 'Nobody has opted out.'))}</p>`;
+    return list.map((one, index) => row({ icon:'fa-ban', label:phoneText(one.phone_number), note:`${one.source === 'inbound_stop' ? t('set_opt_replied', 'Replied {word}', { word:clean(object(one.evidence).keyword) || 'STOP' }) : one.source === 'telnyx_provider_block' ? t('resub_carrier', 'Blocked by the carrier') : t('set_opt_added', 'Added by your team')}  ·  ${day(one.opted_out_at || one.updated_at)}`, control:back ? button(t('resub_go', 'Resubscribe'), `data-act="resubscribe" data-number="${esc(one.phone_number)}"`) : '', attrs:index > 4 ? 'hidden' : '' })).join('') + (list.length > 5 ? `<div class="fmst-block">${button(t('set_show_all', 'Show all {count}', { count:list.length }), 'data-more-stopped', { tone:'quiet' })}</div>` : '');
   }
 
   // ---- Website chat --------------------------------------------------------------------------------------------------------------
@@ -226,25 +229,25 @@
     async load(ctx){ const [chat] = await Promise.all([ctx.read('chat', () => ctx.v1(chatPath(ctx))), people(ctx)]); ctx.data.chat ||= chat; },
     draw(ctx){
       const which = chatDoc(ctx), ai = Portal.appFlags?.has?.('live_chat', 'ai_agent') === true;
-      const color = (path, label) => `<label class="cks-color"><input type="color" data-path="${path}" data-as="text"><span>${esc(label)}</span></label>`;
+      const color = (path, label) => `<label class="fmst-color"><input type="color" data-path="${path}" data-as="text"><span>${esc(label)}</span></label>`;
       return { html:`<div data-doc="chat:settings">
         ${group('', `${toggle('enabled', t('set_chat_on', 'Chat with customers'))}${fold('enabled', `${toggle('website.enabled', t('set_chat_site', 'On our website'), { icon:'fa-globe' })}${toggle('portal.enabled', t('set_chat_portal', 'In the customer portal'), { icon:'fa-house-user' })}`)}`)}
         ${fold('enabled', `
-          ${fold('website.enabled', group(t('set_chat_add', 'Add it to your website'), `<div class="cks-block"><code class="cks-code">${esc(ctx.data.chat.embed_snippet || '')}</code><div class="cks-inline">${copyButton(ctx.data.chat.embed_snippet || '', t('set_copy_code', 'Copy the code'))}<span class="cks-note">${esc(t('set_code_where', 'Paste it before </body> on every page.'))}</span></div></div>`)).replace('cks-fold', 'cks-fold bare')}
-          ${group(t('set_chat_look', 'How it looks'), `<div class="cks-chat"><div class="cks-chat-side"><div class="cks-field"><span class="cks-label">${esc(t('set_chat_colors', 'Colors'))}</span><span class="cks-inline wrap">${color('appearance.primary_color', t('set_chat_button', 'Button'))}${color('appearance.background_color', t('set_chat_back', 'Background'))}${color('appearance.text_color', t('set_chat_ink', 'Text'))}</span></div>
-              <div class="cks-field"><span class="cks-label">${esc(t('set_chat_corner', 'Corner'))}</span>${seg('appearance.position', [['bottom_left', t('set_left', 'Left')], ['bottom_right', t('set_right', 'Right')]], t('set_chat_corner', 'Corner'))}</div>
-              <div class="cks-field"><span class="cks-label">${esc(t('set_chat_title', 'Title'))}</span>${input('appearance.launcher_label', { label:t('set_chat_title', 'Title'), attrs:'maxlength="60"' })}</div>
-              <div class="cks-field"><span class="cks-label">${esc(t('set_chat_hello', 'First message'))}</span>${words('copy.greeting', { label:t('set_chat_hello', 'First message'), max:500 })}</div>
-              <div class="cks-field"><span class="cks-label">${esc(t('set_chat_away', 'When nobody is here'))}</span>${words('copy.offline_message', { label:t('set_chat_away', 'When nobody is here'), max:500 })}</div></div>
-            <div class="cks-chat-show" data-chat-show aria-hidden="true"></div></div>`)}
-          ${group(t('set_chat_ask', 'Ask before chatting'), `<div class="cks-block cks-ticks">${[['name', t('set_name', 'Name')], ['email', t('set_email', 'Email')], ['phone', t('set_phone', 'Phone')]].map(([key, label]) => `<label class="cks-tick"><input type="checkbox" data-path="pre_chat.require_${key}" data-as="bool"><span>${esc(label)}</span></label>`).join('')}</div>`)}
-          ${group(t('set_chat_hours', 'When we answer'), `<div class="cks-block">${part('hours', 'hours', { holidays:false })}</div>${toggle('presence.require_agent_presence', t('set_chat_present', 'Only while someone has the inbox open'))}`)}
+          ${fold('website.enabled', group(t('set_chat_add', 'Add it to your website'), `<div class="fmst-block"><code class="fmst-code">${esc(ctx.data.chat.embed_snippet || '')}</code><div class="fmst-inline">${copyButton(ctx.data.chat.embed_snippet || '', t('set_copy_code', 'Copy the code'))}<span class="fmst-note">${esc(t('set_code_where', 'Paste it before </body> on every page.'))}</span></div></div>`)).replace('fmst-fold', 'fmst-fold bare')}
+          ${group(t('set_chat_look', 'How it looks'), `<div class="fmst-chat"><div class="fmst-chat-side"><div class="fmst-field"><span class="fmst-label">${esc(t('set_chat_colors', 'Colors'))}</span><span class="fmst-inline wrap">${color('appearance.primary_color', t('set_chat_button', 'Button'))}${color('appearance.background_color', t('set_chat_back', 'Background'))}${color('appearance.text_color', t('set_chat_ink', 'Text'))}</span></div>
+              <div class="fmst-field"><span class="fmst-label">${esc(t('set_chat_corner', 'Corner'))}</span>${seg('appearance.position', [['bottom_left', t('set_left', 'Left')], ['bottom_right', t('set_right', 'Right')]], t('set_chat_corner', 'Corner'))}</div>
+              <div class="fmst-field"><span class="fmst-label">${esc(t('set_chat_title', 'Title'))}</span>${input('appearance.launcher_label', { label:t('set_chat_title', 'Title'), attrs:'maxlength="60"' })}</div>
+              <div class="fmst-field"><span class="fmst-label">${esc(t('set_chat_hello', 'First message'))}</span>${words('copy.greeting', { label:t('set_chat_hello', 'First message'), max:500 })}</div>
+              <div class="fmst-field"><span class="fmst-label">${esc(t('set_chat_away', 'When nobody is here'))}</span>${words('copy.offline_message', { label:t('set_chat_away', 'When nobody is here'), max:500 })}</div></div>
+            <div class="fmst-chat-show" data-chat-show aria-hidden="true"></div></div>`)}
+          ${group(t('set_chat_ask', 'Ask before chatting'), `<div class="fmst-block fmst-ticks">${[['name', t('set_name', 'Name')], ['email', t('set_email', 'Email')], ['phone', t('set_phone', 'Phone')]].map(([key, label]) => `<label class="fmst-tick"><input type="checkbox" data-path="pre_chat.require_${key}" data-as="bool"><span>${esc(label)}</span></label>`).join('')}</div>`)}
+          ${group(t('set_chat_hours', 'When we answer'), `<div class="fmst-block">${part('hours', 'hours', { holidays:false })}</div>${toggle('presence.require_agent_presence', t('set_chat_present', 'Only while someone has the inbox open'))}`)}
           ${group(t('set_chat_told', 'When someone starts a chat, tell'), teller(t('set_chat_told', 'When someone starts a chat, tell'), TELL().slice(0, 2)))}
-          ${ai ? group(t('set_chat_ai', 'AI answers'), `<div class="cks-block">${seg('answers', [['never', t('set_never', 'Never')], ['offline', t('set_when_away', 'When nobody is here')], ['always', t('set_always', 'Always')]], t('set_chat_ai', 'AI answers'))}</div>${fold('answers=offline|always', `<div class="cks-block"><span class="cks-label">${esc(t('set_ai_know', 'What it may tell customers'))}</span>${words('ai.knowledge', { label:t('set_ai_know', 'What it may tell customers'), placeholder:t('set_ai_know_hint', 'Services, service area, hours, common questions'), max:24000 })}</div><div class="cks-block"><span class="cks-label">${esc(t('set_ai_rules', 'Rules'))}</span>${words('ai.instructions', { label:t('set_ai_rules', 'Rules'), placeholder:t('set_ai_rules_hint', 'Always offer a free estimate. Never quote a price.'), max:8000 })}</div>${toggle('ai.tools.create_lead', t('set_ai_lead', 'Make a lead when they leave their details'))}${toggle('ai.disclose', t('set_ai_say', 'Say that it is an AI'))}`)}`) : ''}`).replace('cks-fold', 'cks-fold bare')}</div>`,
+          ${ai ? group(t('set_chat_ai', 'AI answers'), `<div class="fmst-block">${seg('answers', [['never', t('set_never', 'Never')], ['offline', t('set_when_away', 'When nobody is here')], ['always', t('set_always', 'Always')]], t('set_chat_ai', 'AI answers'))}</div>${fold('answers=offline|always', `<div class="fmst-block"><span class="fmst-label">${esc(t('set_ai_know', 'What it may tell customers'))}</span>${words('ai.knowledge', { label:t('set_ai_know', 'What it may tell customers'), placeholder:t('set_ai_know_hint', 'Services, service area, hours, common questions'), max:24000 })}</div><div class="fmst-block"><span class="fmst-label">${esc(t('set_ai_rules', 'Rules'))}</span>${words('ai.instructions', { label:t('set_ai_rules', 'Rules'), placeholder:t('set_ai_rules_hint', 'Always offer a free estimate. Never quote a price.'), max:8000 })}</div>${toggle('ai.tools.create_lead', t('set_ai_lead', 'Make a lead when they leave their details'))}${toggle('ai.disclose', t('set_ai_say', 'Say that it is an AI'))}`)}`) : ''}`).replace('fmst-fold', 'fmst-fold bare')}</div>`,
       ready(view){
         copies(view);
         const show = view.querySelector('[data-chat-show]');
-        const draw = () => { const look = object(which.get('appearance')), say = object(which.get('copy')); show.innerHTML = `<div class="cks-chat-window" style="background:${esc(look.background_color)};color:${esc(look.text_color)}"><b style="background:${esc(look.primary_color)}">${esc(look.launcher_label)}</b><p style="border-color:color-mix(in srgb,${esc(look.text_color)} 18%,transparent)">${esc(say.greeting)}</p></div><span style="background:${esc(look.primary_color)}">${fa('fa-comment')}</span>`; show.dataset.side = look.position === 'bottom_left' ? 'left' : 'right'; };
+        const draw = () => { const look = object(which.get('appearance')), say = object(which.get('copy')); show.innerHTML = `<div class="fmst-chat-window" style="background:${esc(look.background_color)};color:${esc(look.text_color)}"><b style="background:${esc(look.primary_color)}">${esc(look.launcher_label)}</b><p style="border-color:color-mix(in srgb,${esc(look.text_color)} 18%,transparent)">${esc(say.greeting)}</p></div><span style="background:${esc(look.primary_color)}">${fa('fa-comment')}</span>`; show.dataset.side = look.position === 'bottom_left' ? 'left' : 'right'; };
         draw(); (which.redraws ||= new Set()).add(draw);
         return () => which.redraws.delete(draw);
       } };
@@ -286,8 +289,8 @@
     }));
     const channel = which.get('channel') === 'email' ? 'email' : 'sms';
     return { title:fresh ? t('set_new_template', 'New template') : which.get('name'), html:`<div data-doc="${esc(name)}">
-        ${group('', `<div class="cks-block"><label class="cks-label">${esc(t('set_name', 'Name'))}</label>${input('name', { label:t('set_name', 'Name'), placeholder:t('set_template_hint', 'Appointment reminder'), attrs:'maxlength="120" data-needed' })}</div><div class="cks-block"><div class="cks-message" data-message="body"></div></div>`)}
-        ${fresh ? '' : `${group('', toggle('active', t('set_template_on', 'Your team can use it')))}<div class="cks-foot">${button(t('set_delete', 'Delete'), `data-act="delete-template" data-id="${esc(page)}"`, { tone:'quiet danger', icon:'fa-trash' })}</div>`}</div>`,
+        ${group('', `<div class="fmst-block"><label class="fmst-label">${esc(t('set_name', 'Name'))}</label>${input('name', { label:t('set_name', 'Name'), placeholder:t('set_template_hint', 'Appointment reminder'), attrs:'maxlength="120" data-needed' })}</div><div class="fmst-block"><div class="fmst-message" data-message="body"></div></div>`)}
+        ${fresh ? '' : `${group('', toggle('active', t('set_template_on', 'Your team can use it')))}<div class="fmst-foot">${button(t('set_delete', 'Delete'), `data-act="delete-template" data-id="${esc(page)}"`, { tone:'quiet danger', icon:'fa-trash' })}</div>`}</div>`,
       ready(view){
         let made = [], gone = false;
         void editors(ctx, view, { channels:[channel], options:() => ({ key:fresh ? '' : page, label:which.get('name') || t('set_new_template', 'New template'), value:channel === 'email' ? { subject:which.get('subject') || '', body:which.get('body') || '' } : { body:which.get('body') || '' }, ...root.FirstMateMessageEditor.places.template(),
@@ -301,13 +304,13 @@
   S.define({
     id:'scripts', icon:'fa-file-lines', title:() => t('calls_scripts', 'Call scripts'), allowed:hub,
     draw(ctx){
-      return { wide:true, html:'<div class="cks-scripts" data-call-scripts></div>', ready(view){
+      return { wide:true, html:'<div class="fmst-scripts" data-call-scripts></div>', ready(view){
         const place = view.firstElementChild;
         ctx.data.scripts = place;
         let handle = null, gone = false;
         const start = () => { if (!gone) handle = Portal.CommunicationsWorkspace?.mountScripts?.(place, { onEditing:(open) => { place.classList.toggle('is-editing', !!open); ctx.host.firstElementChild?.toggleAttribute('data-editing', !!open); } }) || null; };
         // The scripts are drawn by the Communications app, which waits until it is opened: in Settings it comes with this page.
-        if (Portal.CommunicationsWorkspace) start(); else { place.innerHTML = `<div class="cks-wait" role="status">${fa('fa-circle-notch fa-spin')}</div>`; void Promise.resolve(root.FirstMateEmbeddableApps?.prepare?.('portal.chat')).then(() => { place.replaceChildren(); start(); }, (error) => ctx.say('failed', error.message)); }
+        if (Portal.CommunicationsWorkspace) start(); else { place.innerHTML = `<div class="fmst-wait" role="status">${fa('fa-circle-notch fa-spin')}</div>`; void Promise.resolve(root.FirstMateEmbeddableApps?.prepare?.('portal.chat')).then(() => { place.replaceChildren(); start(); }, (error) => ctx.say('failed', error.message)); }
         return () => { gone = true; ctx.host.firstElementChild?.removeAttribute('data-editing'); handle?.destroy?.(); };
       } };
     },
@@ -322,7 +325,7 @@
   /* A row of waits: each opens a menu of other waits, + adds one. options: { chain } draws them one after another. */
   S.part('waits', (host, at) => {
     const same = (a, b) => a.amount === b.amount && a.unit === b.unit;
-    const draw = () => { const list = array(at.get()); host.innerHTML = `<span class="cks-waits${at.options.chain ? ' is-chain' : ''}">${list.map((one, index) => `<button type="button" class="cks-wait-step" data-wait="${index}">${esc(waitWords(one))}</button>`).join(at.options.chain ? fa('fa-arrow-right') : '')}<button type="button" class="cks-btn quiet" data-wait="new" aria-label="${esc(t('set_add', 'Add'))}">${fa('fa-plus')}</button></span>`; };
+    const draw = () => { const list = array(at.get()); host.innerHTML = `<span class="fmst-waits${at.options.chain ? ' is-chain' : ''}">${list.map((one, index) => `<button type="button" class="fmst-wait-step" data-wait="${index}">${esc(waitWords(one))}</button>`).join(at.options.chain ? fa('fa-arrow-right') : '')}<button type="button" class="fmst-btn quiet" data-wait="new" aria-label="${esc(t('set_add', 'Add'))}">${fa('fa-plus')}</button></span>`; };
     draw(); at.redraw(draw);
     host.addEventListener('click', (event) => {
       const hit = event.target.closest('[data-wait]');
@@ -341,7 +344,7 @@
   const NEXT = () => ({ reschedule:t('set_next_call', 'Call again later'), scheduled:t('set_next_booked', 'Appointment booked'), lost:t('set_next_lost', 'Mark as lost'), none:t('set_next_none', 'Just note it') });
   S.part('outcomes', (host, at, ctx) => {
     const list = () => array(at.get());
-    const draw = () => { const next = NEXT(), all = list(); host.innerHTML = all.map((one, index) => `<div class="cks-outcome"><span class="cks-input"><input type="text" data-name="${index}" value="${esc(one.label)}" maxlength="120" aria-label="${esc(t('set_name', 'Name'))}"></span><button type="button" class="cks-pick" data-next="${index}"><span>${esc(next[one.action] || one.action)}</span>${fa('fa-chevron-down')}</button><button type="button" class="cks-x" data-gone="${index}" ${all.length > 3 ? '' : 'disabled'} aria-label="${esc(t('set_remove_name', 'Remove {name}', { name:one.label }))}">${fa('fa-xmark')}</button></div>`).join('') + (all.length < 20 ? `<button type="button" class="cks-btn quiet" data-more>${fa('fa-plus')}${esc(t('set_add', 'Add'))}</button>` : ''); };
+    const draw = () => { const next = NEXT(), all = list(); host.innerHTML = all.map((one, index) => `<div class="fmst-outcome"><span class="fmst-input"><input type="text" data-name="${index}" value="${esc(one.label)}" maxlength="120" aria-label="${esc(t('set_name', 'Name'))}"></span><button type="button" class="fmst-pick" data-next="${index}"><span>${esc(next[one.action] || one.action)}</span>${fa('fa-chevron-down')}</button><button type="button" class="fmst-x" data-gone="${index}" ${all.length > 3 ? '' : 'disabled'} aria-label="${esc(t('set_remove_name', 'Remove {name}', { name:one.label }))}">${fa('fa-xmark')}</button></div>`).join('') + (all.length < 20 ? `<button type="button" class="fmst-btn quiet" data-more>${fa('fa-plus')}${esc(t('set_add', 'Add'))}</button>` : ''); };
     draw(); at.redraw(() => { if (!host.contains(root.document.activeElement)) draw(); });
     host.addEventListener('click', (event) => {
       const hit = event.target.closest('button');
@@ -373,11 +376,11 @@
       const line = (one) => { const who = [...array(one.assigned_role_ids).map(ctx.roleName), ...array(one.assigned_user_ids).map(ctx.personName)]; return row({ tag:'button', icon:one.icon || 'fa-phone', label:one.title, note:who.length ? who.slice(0, 3).join(', ') + (who.length > 3 ? ` +${who.length - 3}` : '') : t('set_everyone', 'Everyone'), attrs:`data-go="lists|${esc(one.key)}"`, control:Number(one.pending_count) ? chip(t('set_list_waiting', '{count} to call', { count:one.pending_count })) : '', chevron:true }); };
       followDoc(ctx);
       return { tools:button(t('set_new_list', 'New list'), 'data-go="lists|new:"', { icon:'fa-plus', tone:'primary' }), html:`
-        ${on.length ? group('', on.map(line).join('')) : group('', `<p class="cks-note cks-block">${esc(t('set_no_lists', 'No call lists yet'))}</p>`)}
+        ${on.length ? group('', on.map(line).join('')) : group('', `<p class="fmst-note fmst-block">${esc(t('set_no_lists', 'No call lists yet'))}</p>`)}
         <div data-doc="work:follow">
-        ${group(t('set_nobody_answers', 'When nobody answers'), `${toggle('retry_policy.enabled', t('set_try_again', 'Put them back on the list'), { icon:'fa-rotate-right' })}${fold('retry_policy.enabled', `<div class="cks-block"><span class="cks-label">${esc(t('set_wait', 'Wait before each try'))}</span>${part('waits', 'retry_policy.steps', { chain:true })}</div>${row({ label:t('set_after_last', 'After the last one'), control:seg('retry_policy.after_last', [['repeat_last', t('set_keep_trying', 'Keep trying')], ['stop', t('set_stop', 'Stop')]], t('set_after_last', 'After the last one')) })}`)}`)}
-        ${group(t('set_call_back', 'Call back choices after a call'), `<div class="cks-block">${part('waits', 'quick_options')}</div>`)}
-        ${group(t('set_outcomes', 'How a call went'), `<div class="cks-block">${part('outcomes', 'outcomes')}</div>`)}</div>
+        ${group(t('set_nobody_answers', 'When nobody answers'), `${toggle('retry_policy.enabled', t('set_try_again', 'Put them back on the list'), { icon:'fa-rotate-right' })}${fold('retry_policy.enabled', `<div class="fmst-block"><span class="fmst-label">${esc(t('set_wait', 'Wait before each try'))}</span>${part('waits', 'retry_policy.steps', { chain:true })}</div>${row({ label:t('set_after_last', 'After the last one'), control:seg('retry_policy.after_last', [['repeat_last', t('set_keep_trying', 'Keep trying')], ['stop', t('set_stop', 'Stop')]], t('set_after_last', 'After the last one')) })}`)}`)}
+        ${group(t('set_call_back', 'Call back choices after a call'), `<div class="fmst-block">${part('waits', 'quick_options')}</div>`)}
+        ${group(t('set_outcomes', 'How a call went'), `<div class="fmst-block">${part('outcomes', 'outcomes')}</div>`)}</div>
         ${off.length ? group(t('set_lists_off', 'Turned off'), off.map(line).join('')) : ''}` };
     }
   });
@@ -397,8 +400,8 @@
       }
     }));
     return { title:fresh ? t('set_new_list', 'New list') : which.get('title'), html:`<div data-doc="${esc(name)}">
-      ${group('', `<div class="cks-block"><label class="cks-label">${esc(t('set_name', 'Name'))}</label>${input('title', { label:t('set_name', 'Name'), placeholder:t('set_list_hint', 'Estimate follow-ups'), attrs:'maxlength="180" data-needed' })}</div>
-        <div class="cks-block"><span class="cks-label">${esc(t('set_icon', 'Icon'))}</span><span class="cks-seg is-icons" role="radiogroup" aria-label="${esc(t('set_icon', 'Icon'))}" data-seg="icon">${ICONS.map((icon) => `<button type="button" role="radio" data-value="${icon}" aria-label="${icon.slice(3).replaceAll('-', ' ')}">${fa(icon)}</button>`).join('')}</span></div>`)}
+      ${group('', `<div class="fmst-block"><label class="fmst-label">${esc(t('set_name', 'Name'))}</label>${input('title', { label:t('set_name', 'Name'), placeholder:t('set_list_hint', 'Estimate follow-ups'), attrs:'maxlength="180" data-needed' })}</div>
+        <div class="fmst-block"><span class="fmst-label">${esc(t('set_icon', 'Icon'))}</span><span class="fmst-seg is-icons" role="radiogroup" aria-label="${esc(t('set_icon', 'Icon'))}" data-seg="icon">${ICONS.map((icon) => `<button type="button" role="radio" data-value="${icon}" aria-label="${icon.slice(3).replaceAll('-', ' ')}">${fa(icon)}</button>`).join('')}</span></div>`)}
       ${group(t('set_who_calls', 'Who calls these'), teller(t('set_who_calls', 'Who calls these'), TELL().slice(0, 2)))}
       ${fresh ? '' : group('', toggle('live', t('set_list_on', 'Show it in Call lists')))}</div>`,
       ready:(view) => { if (fresh) requestAnimationFrame(() => view.querySelector('[data-path=title]')?.focus({ preventScroll:true })); } };
@@ -416,14 +419,14 @@
     id:'layout', icon:'fa-table-columns', title:() => t('set_layout', 'Layout'), find:'app layout tabs main menu', allowed:(ctx) => hub(ctx) && company() && (layoutOf()?.members.length || 0) > 1,
     draw(ctx){
       const which = layoutDoc(ctx), all = layoutOf().members, name = t('calls_title', 'Communications');
-      return { html:`<div data-doc="layout:communications"><div class="cks-shape" data-shape aria-hidden="true"></div>
-        ${group('', `<div class="cks-table"><div class="cks-table-head"><span></span><span>${esc(t('set_as_tab', 'Tab in {app}', { app:name }))}</span><span>${esc(t('set_in_menu', 'In the main menu'))}</span></div>${all.map((one) => `<div class="cks-table-row"><span class="cks-table-name">${fa(one.icon || 'fa-inbox')}<b>${esc(one.title)}</b></span>${sw(`at.${one.id}.tab`, `${one.title}: ${t('set_as_tab', 'Tab in {app}', { app:name })}`)}${sw(`at.${one.id}.menu`, `${one.title}: ${t('set_in_menu', 'In the main menu')}`)}</div>`).join('')}</div>`)}
+      return { html:`<div data-doc="layout:communications"><div class="fmst-shape" data-shape aria-hidden="true"></div>
+        ${group('', `<div class="fmst-table"><div class="fmst-table-head"><span></span><span>${esc(t('set_as_tab', 'Tab in {app}', { app:name }))}</span><span>${esc(t('set_in_menu', 'In the main menu'))}</span></div>${all.map((one) => `<div class="fmst-table-row"><span class="fmst-table-name">${fa(one.icon || 'fa-inbox')}<b>${esc(one.title)}</b></span>${sw(`at.${one.id}.tab`, `${one.title}: ${t('set_as_tab', 'Tab in {app}', { app:name })}`)}${sw(`at.${one.id}.menu`, `${one.title}: ${t('set_in_menu', 'In the main menu')}`)}</div>`).join('')}</div>`)}
         <div data-first></div></div>`,
       ready(view){
         const shape = view.querySelector('[data-shape]'), first = view.querySelector('[data-first]');
         const draw = () => {
           const inside = all.filter((one) => which.get(`at.${one.id}.tab`)), out = all.filter((one) => which.get(`at.${one.id}.menu`)), opens = inside.find((one) => one.id === which.get('first')) || inside[0];
-          shape.innerHTML = `<div class="cks-shape-menu">${inside.length ? `<span class="on">${fa('fa-inbox')}${esc(name)}</span>` : ''}${out.map((one) => `<span>${fa(one.icon || 'fa-inbox')}${esc(one.title)}</span>`).join('')}</div><div class="cks-shape-app"><b>${esc(inside.length ? name : '')}</b>${inside.length > 1 ? `<nav>${inside.map((one) => `<span class="${one === opens ? 'on' : ''}">${esc(one.title)}</span>`).join('')}</nav>` : ''}</div>`;
+          shape.innerHTML = `<div class="fmst-shape-menu">${inside.length ? `<span class="on">${fa('fa-inbox')}${esc(name)}</span>` : ''}${out.map((one) => `<span>${fa(one.icon || 'fa-inbox')}${esc(one.title)}</span>`).join('')}</div><div class="fmst-shape-app"><b>${esc(inside.length ? name : '')}</b>${inside.length > 1 ? `<nav>${inside.map((one) => `<span class="${one === opens ? 'on' : ''}">${esc(one.title)}</span>`).join('')}</nav>` : ''}</div>`;
           first.innerHTML = inside.length > 1 ? group('', row({ label:t('set_opens_on', 'Opens on'), control:seg('first', inside.map((one) => [one.id, one.title]), t('set_opens_on', 'Opens on')) })) : '';
           ctx.fill(first);
         };

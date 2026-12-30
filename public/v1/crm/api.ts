@@ -8,7 +8,7 @@ import { leadEnds } from "./ends.js";
 import { crmSources, type CrmCollection } from "./records.js";
 import { CrmTiming, collectionFor } from "./collections.js";
 import { describeKind, kindInReach, offeredKinds, VIEW_APPS, viewKind } from "./kinds/index.js";
-import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition } from "./views.js";
+import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition } from "./views.js";
 import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
 import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
 import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
@@ -242,7 +242,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     // Lost and Cancelled are drawn beside a leads view's stages; only a request for groups can hold them.
     const ends = body.ends && collection === "opportunities" && (body.per_group || body.group !== undefined);
     const page = paged ? await timing.time("page", runPage(result, { ...input, per_group: body.per_group, group_limits: body.group_limits, group: body.group, row_fields: body.row_fields, fields_key: body.fields_key }, ctx,
-      ends ? { ends: (matched, parsed) => leadEnds(orgId, result, matched, parsed, ctx) } : {})) : await timing.time("page", async () => runQuery(result, input, ctx));
+      ends ? { ends: (matched, parsed) => leadEnds(orgId, result, matched, parsed, ctx) } : {})) : await timing.time("page", async () => { const rows = runQuery(result, input, ctx), segments = body.offset ? undefined : segmentCounts(result, rows.definition, ctx); return { ...rows, ...(segments ? { segments } : {}) }; });
     const answer = { ok: true, collection, view_id: view?.id || "", ...page };
     reply.header("Server-Timing", timing.header());
     return answer;

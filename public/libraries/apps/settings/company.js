@@ -1225,6 +1225,14 @@
     window.Portal?.appFlags?.load?.().then(() => mount(panel)).catch(() => mount(panel));
     return true;
   }
+  // The page is drawn with the settings kit (libraries/settings-kit), so the kit and its styles come first.
+  let kitStyled = false;
+  function waitForStyles(panel){
+    if (kitStyled) return false;
+    window.Portal?.ui?.tabLoading?.show?.(panel, { title:(globalThis.PlatformLanguage?.text("settings","m_181ce1312cbb5f","Loading Settings…") ?? "Loading Settings…") });
+    window.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js']).then(() => window.FirstMateSettingsKit.styled()).then(() => { kitStyled = true; mount(panel); }).catch((error) => console.error(error));
+    return true;
+  }
   function settingsCookieValue(name){
     const target = `${encodeURIComponent(name)}=`;
     return document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(target))?.slice(target.length) || '';
@@ -1249,6 +1257,7 @@
     };
     if (waitForPermissions(panel)) return;
     if (waitForAppFlags(panel)) return;
+    if (waitForStyles(panel)) return;
     panel.dataset.companySettingsMounted = '1';
     const terminologyLabel = (key, fallback) => window.Portal?.terminology?.get?.(key, fallback) || fallback;
     const refreshSettingsTabLabels = () => {
@@ -1256,9 +1265,7 @@
         const key = String(node.dataset.settingsTerminologyKey || '').trim();
         if (key) node.textContent = terminologyLabel(key, node.textContent || key);
       });
-      const titleNode = panel.querySelector('[data-settings-title]');
-      const selected = typeof activeTab === 'string' ? sectionFor(activeTab) : null;
-      if (titleNode && selected) titleNode.textContent = sectionTitle(navSection(selected));
+      try { drawRail(); } catch (_) { /* not drawn yet */ }
     };
     // PERMISSIONS: check what sub-tabs to show
     const canLeftColumnSettings = appFlag('platform', 'left_column_settings');
@@ -1323,44 +1330,51 @@
     // icon, title, subtitle, and its existing pane ids. The shared shell below
     // derives navigation, headings, accessibility, and active state from it.
     const settingsSections = [
-      { id:'my_settings', allowed:canMySettings, icon:'fas fa-user-gear', title:(globalThis.PlatformLanguage?.text("settings","m_6e5a74a20b5ea1","My Settings") ?? "My Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_005931f3534c4a","Personal preferences for your account.") ?? "Personal preferences for your account."), tabId:'csTabMySettings', paneId:'csPaneMySettings' },
-      { id:'notifications', allowed:appFlag('apps', 'notifications'), icon:'fas fa-bell', title:(globalThis.PlatformLanguage?.text("settings","m_5a9115e4033cb3","Notifications") ?? "Notifications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c5f15c570faa05","Choose which updates appear here and on your phone.") ?? "Choose which updates appear here and on your phone."), tabId:'csTabNotifications', paneId:'csPaneNotifications' },
-      { id:'company', allowed:canCompany, icon:'fas fa-building', term:'settings.company_tab', title:(globalThis.PlatformLanguage?.text("settings","m_500872d3c049f6","Company") ?? "Company"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_b21fe34fffb4ad","Company identity, contact details, branding, and defaults.") ?? "Company identity, contact details, branding, and defaults."), tabId:'csTabCompany', paneId:'csPaneCompany' },
-      { id:'money', allowed:canPayments, icon:'fas fa-wallet', title:(globalThis.PlatformLanguage?.text("settings","m_05cb9dd7e5a780","Money") ?? "Money"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_790fe8426d5dcc","Payment defaults, payouts, disputes, and accounts.") ?? "Payment defaults, payouts, disputes, and accounts."), tabId:'csTabMoney', paneId:'csPaneMoney' },
-      { id:'calls', allowed:canCallWorkflows, icon:'fas fa-phone', title:(globalThis.PlatformLanguage?.text("settings","phone_call_lists","Call Lists") ?? "Call Lists"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_cb8b711a9efc4a","Configure call lists, assignments, follow-ups, and outcomes.") ?? "Configure call lists, assignments, follow-ups, and outcomes."), tabId:'csTabCalls', paneId:'csPaneCalls' },
-      { id:'contacts', allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
-      { id:'connections', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Manage API & agents, MCP, social posts, lead imports and calendar sync.', tabId:'csTabConnections', paneId:'csPaneConnections' },
-      { id:'equipment', allowed:canEquipment, icon:'fas fa-truck-pickup', term:'equipment.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_2813f320a63b94","Equipment") ?? "Equipment"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d081ea6e554702","Configure equipment types and operating defaults.") ?? "Configure equipment types and operating defaults."), tabId:'csTabEquipment', paneId:'csPaneEquipment' },
-      { id:'comms', allowed:canComms, icon:'fas fa-tower-broadcast', term:'settings.comms_tab', title:(globalThis.PlatformLanguage?.text("settings","m_643fa01aa77d59","Communications") ?? "Communications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a57e07cfe360a2","Communication preferences and reusable message templates.") ?? "Communication preferences and reusable message templates."), tabId:'csTabComms', paneId:'csPaneComms' },
-      { id:'assistant', allowed:canAssistant, icon:'fas fa-wand-magic-sparkles', term:'settings.assistant_tab', title:(globalThis.PlatformLanguage?.text("settings","m_b9c1b384e304f3","AI Agents") ?? "AI Agents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_f6b2be6bd071ce","Manage AI assistant capabilities and access.") ?? "Manage AI assistant capabilities and access."), tabId:'csTabAssistant', paneId:'csPaneAssistant' },
+      { id:'my_settings', group:'you', allowed:canMySettings, icon:'fas fa-user-gear', title:(globalThis.PlatformLanguage?.text("settings","m_6e5a74a20b5ea1","My Settings") ?? "My Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_005931f3534c4a","Personal preferences for your account.") ?? "Personal preferences for your account."), tabId:'csTabMySettings', paneId:'csPaneMySettings' },
+      { id:'notifications', group:'you', allowed:appFlag('apps', 'notifications'), icon:'fas fa-bell', title:(globalThis.PlatformLanguage?.text("settings","m_5a9115e4033cb3","Notifications") ?? "Notifications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c5f15c570faa05","Choose which updates appear here and on your phone.") ?? "Choose which updates appear here and on your phone."), tabId:'csTabNotifications', paneId:'csPaneNotifications' },
+      { id:'company', group:'company', allowed:canCompany, icon:'fas fa-building', term:'settings.company_tab', title:(globalThis.PlatformLanguage?.text("settings","m_500872d3c049f6","Company") ?? "Company"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_b21fe34fffb4ad","Company identity, contact details, branding, and defaults.") ?? "Company identity, contact details, branding, and defaults."), tabId:'csTabCompany', paneId:'csPaneCompany' },
+      { id:'money', group:'apps', many:true, allowed:canPayments, icon:'fas fa-chart-line', title:settingsText('financials', 'Financials'), subtitle:settingsText('financials_note', 'Online payments, invoices, reminders, costs and accounting.'), tabId:'csTabMoney', paneId:'csPaneMoney' },
+      { id:'calls', group:'work', many:true, allowed:canCallWorkflows, icon:'fas fa-phone', title:(globalThis.PlatformLanguage?.text("settings","phone_call_lists","Call Lists") ?? "Call Lists"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_cb8b711a9efc4a","Configure call lists, assignments, follow-ups, and outcomes.") ?? "Configure call lists, assignments, follow-ups, and outcomes."), tabId:'csTabCalls', paneId:'csPaneCalls' },
+      { id:'contacts', group:'apps', many:true, allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
+      { id:'connections', group:'company', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Manage API & agents, MCP, social posts, lead imports and calendar sync.', tabId:'csTabConnections', paneId:'csPaneConnections' },
+      { id:'equipment', group:'apps', allowed:canEquipment, icon:'fas fa-truck-pickup', term:'equipment.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_2813f320a63b94","Equipment") ?? "Equipment"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d081ea6e554702","Configure equipment types and operating defaults.") ?? "Configure equipment types and operating defaults."), tabId:'csTabEquipment', paneId:'csPaneEquipment' },
+      { id:'comms', group:'apps', many:true, allowed:canComms, icon:'fas fa-tower-broadcast', term:'settings.comms_tab', title:(globalThis.PlatformLanguage?.text("settings","m_643fa01aa77d59","Communications") ?? "Communications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a57e07cfe360a2","Communication preferences and reusable message templates.") ?? "Communication preferences and reusable message templates."), tabId:'csTabComms', paneId:'csPaneComms' },
+      { id:'assistant', group:'company', allowed:canAssistant, icon:'fas fa-wand-magic-sparkles', term:'settings.assistant_tab', title:(globalThis.PlatformLanguage?.text("settings","m_b9c1b384e304f3","AI Agents") ?? "AI Agents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_f6b2be6bd071ce","Manage AI assistant capabilities and access.") ?? "Manage AI assistant capabilities and access."), tabId:'csTabAssistant', paneId:'csPaneAssistant' },
       // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
-      { id:'api_access', allowed:appFlag('platform', 'api_access') && !(canCompany && appFlag('platform', 'connections')), icon:'fas fa-key', title:(globalThis.PlatformLanguage?.text("api-access","section_title","API & agents") ?? "API & agents"), subtitle:(globalThis.PlatformLanguage?.text("api-access","section_subtitle","Connect your own AI agents and programs to FirstMate.") ?? "Connect your own AI agents and programs to FirstMate."), tabId:'csTabApiAccess', paneId:'csPaneApiAccess' },
-      { id:'channels', allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
-      { id:'feed', allowed:canFeed, icon:'fas fa-newspaper', title:'Feed', subtitle:'Choose which activities appear as posts on each board.', tabId:'csTabFeed', paneId:'csPaneFeed' },
-      { id:'people', allowed:canUsers, icon:'fas fa-user-group', title:(globalThis.PlatformLanguage?.text("settings","people_title","People") ?? "People"), subtitle:(globalThis.PlatformLanguage?.text("settings","people_subtitle","Users, groups, departments and outside companies.") ?? "Users, groups, departments and outside companies."), tabId:'csTabPeople', paneId:'csPanePeople' },
-      { id:'payroll', allowed:canPayroll, icon:'fas fa-money-check-dollar', term:'payroll.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_45e0abb75231e4","Payroll") ?? "Payroll"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_208856d6358307","Configure pay schedules, assignments, and earnings.") ?? "Configure pay schedules, assignments, and earnings."), tabId:'csTabPayroll', paneId:'csPanePayroll' },
-      { id:'reports', allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
-      { id:'documents', allowed:canDocuments, icon:'fas fa-folder-open', term:'documents.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d5a227b68d5c47","Choose required project documents and defaults.") ?? "Choose required project documents and defaults."), tabId:'csTabDocuments', paneId:'csPaneDocuments' },
+      { id:'api_access', group:'company', allowed:appFlag('platform', 'api_access') && !(canCompany && appFlag('platform', 'connections')), icon:'fas fa-key', title:(globalThis.PlatformLanguage?.text("api-access","section_title","API & agents") ?? "API & agents"), subtitle:(globalThis.PlatformLanguage?.text("api-access","section_subtitle","Connect your own AI agents and programs to FirstMate.") ?? "Connect your own AI agents and programs to FirstMate."), tabId:'csTabApiAccess', paneId:'csPaneApiAccess' },
+      { id:'channels', group:'apps', allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
+      { id:'feed', group:'apps', allowed:canFeed, icon:'fas fa-newspaper', title:'Feed', subtitle:'Choose which activities appear as posts on each board.', tabId:'csTabFeed', paneId:'csPaneFeed' },
+      { id:'people', group:'company', many:true, allowed:canUsers, icon:'fas fa-user-group', title:(globalThis.PlatformLanguage?.text("settings","people_title","People") ?? "People"), subtitle:(globalThis.PlatformLanguage?.text("settings","people_subtitle","Users, groups, departments and outside companies.") ?? "Users, groups, departments and outside companies."), tabId:'csTabPeople', paneId:'csPanePeople' },
+      { id:'payroll', group:'apps', many:true, allowed:canPayroll, icon:'fas fa-money-check-dollar', term:'payroll.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_45e0abb75231e4","Payroll") ?? "Payroll"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_208856d6358307","Configure pay schedules, assignments, and earnings.") ?? "Configure pay schedules, assignments, and earnings."), tabId:'csTabPayroll', paneId:'csPanePayroll' },
+      { id:'reports', group:'apps', allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
+      { id:'documents', group:'apps', allowed:canDocuments, icon:'fas fa-folder-open', term:'documents.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d5a227b68d5c47","Choose required project documents and defaults.") ?? "Choose required project documents and defaults."), tabId:'csTabDocuments', paneId:'csPaneDocuments' },
       // Settings › Automations (docs/architecture/automations-app.md): every automation the organization has, with the assistant beside it.
-      { id:'automations', allowed:canCompany, icon:'fas fa-bolt', title:(globalThis.PlatformLanguage?.text("settings","automations_app_section","Automations") ?? "Automations"), subtitle:(globalThis.PlatformLanguage?.text("settings","automations_app_section_subtitle","Everything that happens automatically, in plain English, and the assistant to explain and change it.") ?? "Everything that happens automatically, in plain English, and the assistant to explain and change it."), tabId:'csTabAutomationsApp', paneId:'csPaneAutomationsApp' },
-      { id:'configuration', allowed:canConfiguration, icon:'fas fa-sliders', term:'settings.configuration_tab', title:(globalThis.PlatformLanguage?.text("settings","m_ef47bee58d2566","Configuration") ?? "Configuration"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_7087081b1308e1","Manage shared settings, insights, and app access.") ?? "Manage shared settings, insights, and app access."), tabId:'csTabConfiguration', paneId:'csPaneConfiguration' },
-      { id:'scheduling', allowed:canScheduling, icon:'fas fa-calendar-days', term:'scheduling.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_4249990706c50e","Scheduling") ?? "Scheduling"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_25f4aecc27c9a1","Appointment confirmations, availability, and assignment rules.") ?? "Appointment confirmations, availability, and assignment rules."), tabId:'csTabScheduling', paneId:'csPaneScheduling' },
-      { id:'project_scopes', allowed:canScopeTemplates, parent:canConfiguration ? 'configuration' : '', icon:'fas fa-layer-group', title:(globalThis.PlatformLanguage?.text("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_eeffd1a4887236","Choose project scopes and configure each scope’s workflow, fields, resources, and automations.") ?? "Choose project scopes and configure each scope’s workflow, fields, resources, and automations."), tabId:'csTabScopeTemplates', paneId:'csPaneScopeTemplates' },
-      { id:'storage', allowed:false, icon:'fas fa-hard-drive', term:'settings.storage_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4926f46a0a9736","Review media usage and storage limits.") ?? "Review media usage and storage limits."), tabId:'csTabStorage', paneId:'csPaneStorage' },
-      { id:'sms', allowed:canSmsSettings, icon:'fas fa-message', title:(globalThis.PlatformLanguage?.text("settings","phone_settings_title","Phone Settings") ?? "Phone Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_db381c7db3160e","Manage phone lines, voicemail, routing, messaging, and tracking numbers.") ?? "Manage phone lines, voicemail, routing, messaging, and tracking numbers."), tabId:'csTabSms', paneId:'csPaneSms' },
-      { id:'domains', allowed:canDomains, icon:'fas fa-globe', term:'settings.domains_tab', title:(globalThis.PlatformLanguage?.text("settings","m_7e6427ce4061f4","Domains & Hosting") ?? "Domains & Hosting"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c02d45f8191c42","Register, connect, and manage website domains.") ?? "Register, connect, and manage website domains."), tabId:'csTabDomains', paneId:'csPaneDomains' },
-      { id:'app_flags', allowed:canAppFlags, icon:'fas fa-code', term:'settings.developer_settings_tab', title:(globalThis.PlatformLanguage?.text("settings","developer_settings_title","Developer Settings") ?? "Developer Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","developer_settings_subtitle","Developer tools, feature flags, and app configuration.") ?? "Developer tools, feature flags, and app configuration."), tabId:'csTabAppFlags', paneId:'csPaneAppFlags' },
-      { id:'pricebook', allowed:canPricebook, icon:'fas fa-book', term:'pricebook.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_f574625863d5b7","Pricebook") ?? "Pricebook"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c23b3b22698ba1","Manage the organization price book, global references, variants, and artifact pricing rules.") ?? "Manage the organization price book, global references, variants, and artifact pricing rules."), tabId:'csTabPricebook', paneId:'csPanePricebook' },
-      { id:'materials', allowed:canMaterials, icon:'fas fa-boxes-stacked', title:(globalThis.PlatformLanguage?.text("settings","material_calculations_section","Material calculations") ?? "Material calculations"), subtitle:(globalThis.PlatformLanguage?.text("settings","material_calculations_section_subtitle","How materials and labor are worked out from a measurement report, and the columns on the Materials tab.") ?? "How materials and labor are worked out from a measurement report, and the columns on the Materials tab."), tabId:'csTabMaterials', paneId:'csPaneMaterials' },
+      { id:'automations', group:'work', allowed:canCompany, icon:'fas fa-bolt', title:(globalThis.PlatformLanguage?.text("settings","automations_app_section","Automations") ?? "Automations"), subtitle:(globalThis.PlatformLanguage?.text("settings","automations_app_section_subtitle","Everything that happens automatically, in plain English, and the assistant to explain and change it.") ?? "Everything that happens automatically, in plain English, and the assistant to explain and change it."), tabId:'csTabAutomationsApp', paneId:'csPaneAutomationsApp' },
+      { id:'configuration', group:'work', many:true, allowed:canConfiguration, icon:'fas fa-sliders', term:'settings.configuration_tab', title:(globalThis.PlatformLanguage?.text("settings","m_ef47bee58d2566","Configuration") ?? "Configuration"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_7087081b1308e1","Manage shared settings, insights, and app access.") ?? "Manage shared settings, insights, and app access."), tabId:'csTabConfiguration', paneId:'csPaneConfiguration' },
+      { id:'scheduling', group:'apps', many:true, allowed:canScheduling, icon:'fas fa-calendar-days', term:'scheduling.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_4249990706c50e","Scheduling") ?? "Scheduling"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_25f4aecc27c9a1","Appointment confirmations, availability, and assignment rules.") ?? "Appointment confirmations, availability, and assignment rules."), tabId:'csTabScheduling', paneId:'csPaneScheduling' },
+      { id:'project_scopes', group:'work', many:true, allowed:canScopeTemplates, parent:canConfiguration ? 'configuration' : '', icon:'fas fa-layer-group', title:(globalThis.PlatformLanguage?.text("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_eeffd1a4887236","Choose project scopes and configure each scope’s workflow, fields, resources, and automations.") ?? "Choose project scopes and configure each scope’s workflow, fields, resources, and automations."), tabId:'csTabScopeTemplates', paneId:'csPaneScopeTemplates' },
+      { id:'storage', group:'company', allowed:false, icon:'fas fa-hard-drive', term:'settings.storage_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4926f46a0a9736","Review media usage and storage limits.") ?? "Review media usage and storage limits."), tabId:'csTabStorage', paneId:'csPaneStorage' },
+      { id:'sms', group:'work', allowed:canSmsSettings, icon:'fas fa-message', title:(globalThis.PlatformLanguage?.text("settings","phone_settings_title","Phone Settings") ?? "Phone Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_db381c7db3160e","Manage phone lines, voicemail, routing, messaging, and tracking numbers.") ?? "Manage phone lines, voicemail, routing, messaging, and tracking numbers."), tabId:'csTabSms', paneId:'csPaneSms' },
+      { id:'domains', group:'company', allowed:canDomains, icon:'fas fa-globe', term:'settings.domains_tab', title:(globalThis.PlatformLanguage?.text("settings","m_7e6427ce4061f4","Domains & Hosting") ?? "Domains & Hosting"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c02d45f8191c42","Register, connect, and manage website domains.") ?? "Register, connect, and manage website domains."), tabId:'csTabDomains', paneId:'csPaneDomains' },
+      { id:'app_flags', group:'dev', many:true, allowed:canAppFlags, icon:'fas fa-code', term:'settings.developer_settings_tab', title:(globalThis.PlatformLanguage?.text("settings","developer_settings_title","Developer Settings") ?? "Developer Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","developer_settings_subtitle","Developer tools, feature flags, and app configuration.") ?? "Developer tools, feature flags, and app configuration."), tabId:'csTabAppFlags', paneId:'csPaneAppFlags' },
+      { id:'pricebook', group:'work', many:true, allowed:canPricebook, icon:'fas fa-book', term:'pricebook.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_f574625863d5b7","Pricebook") ?? "Pricebook"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c23b3b22698ba1","Manage the organization price book, global references, variants, and artifact pricing rules.") ?? "Manage the organization price book, global references, variants, and artifact pricing rules."), tabId:'csTabPricebook', paneId:'csPanePricebook' },
+      { id:'materials', group:'work', many:true, allowed:canMaterials, icon:'fas fa-boxes-stacked', title:(globalThis.PlatformLanguage?.text("settings","material_calculations_section","Material calculations") ?? "Material calculations"), subtitle:(globalThis.PlatformLanguage?.text("settings","material_calculations_section_subtitle","How materials and labor are worked out from a measurement report, and the columns on the Materials tab.") ?? "How materials and labor are worked out from a measurement report, and the columns on the Materials tab."), tabId:'csTabMaterials', paneId:'csPaneMaterials' },
       // Forms and Workflows moved to Templates › Forms (GP-728; openFormsTemplatesFor sends its old links there).
       // Lead Import (GP-588): the branch lead inbox and lead services, a category of its own.
-      { id:'lead_import', allowed:canLeadImport, icon:'fas fa-envelope', term:'leads.lead_import_view', title:(globalThis.PlatformLanguage?.text("settings","m_6e6f9d1c57bf50","Lead Import") ?? "Lead Import"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_ea949dd8138fa3","The lead inbox and lead services that bring in new leads.") ?? "The lead inbox and lead services that bring in new leads."), tabId:'csTabLeadImport', paneId:'csPaneLeadImport' },
-      { id:'billing', allowed:canBilling || canPlatformBilling, icon:'fas fa-credit-card', term:'billing.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_831d8d28763333","Billing") ?? "Billing"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_15b15ae2348691","Manage plan billing, balance, and automatic top-ups.") ?? "Manage plan billing, balance, and automatic top-ups."), tabId:'csTabBilling', paneId:'csPaneBilling' },
-      { id:'app_download', allowed:appFlag('mobile','app_download'), icon:'fas fa-mobile-alt', title:(globalThis.PlatformLanguage?.text("settings","m_547bfda0c7f70d","App download") ?? "App download"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_18f3026e47ac02","FirstMeasure on your phone.") ?? "FirstMeasure on your phone."), tabId:'csTabAppDownload', paneId:'csPaneAppDownload' },
+      { id:'lead_import', group:'work', allowed:canLeadImport, icon:'fas fa-envelope', term:'leads.lead_import_view', title:(globalThis.PlatformLanguage?.text("settings","m_6e6f9d1c57bf50","Lead Import") ?? "Lead Import"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_ea949dd8138fa3","The lead inbox and lead services that bring in new leads.") ?? "The lead inbox and lead services that bring in new leads."), tabId:'csTabLeadImport', paneId:'csPaneLeadImport' },
+      { id:'billing', group:'company', many:true, allowed:canBilling || canPlatformBilling, icon:'fas fa-credit-card', term:'billing.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_831d8d28763333","Billing") ?? "Billing"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_15b15ae2348691","Manage plan billing, balance, and automatic top-ups.") ?? "Manage plan billing, balance, and automatic top-ups."), tabId:'csTabBilling', paneId:'csPaneBilling' },
+      { id:'app_download', group:'you', allowed:appFlag('mobile','app_download'), icon:'fas fa-mobile-alt', title:(globalThis.PlatformLanguage?.text("settings","m_547bfda0c7f70d","App download") ?? "App download"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_18f3026e47ac02","FirstMeasure on your phone.") ?? "FirstMeasure on your phone."), tabId:'csTabAppDownload', paneId:'csPaneAppDownload' },
       // Offline (docs/architecture/offline.md): this device's saved data. Shown where the offline worker is in use; the page is drawn by platform-offline/offline-ui.js.
-      { id:'offline', allowed:!!window.PlatformOfflineUI?.mountSettings, icon:'fas fa-cloud-arrow-down', title:(globalThis.PlatformLanguage?.text("platform-offline","set_section_title","Offline") ?? "Offline"), subtitle:(globalThis.PlatformLanguage?.text("platform-offline","set_section_subtitle","Saved data and waiting changes on this device.") ?? "Saved data and waiting changes on this device."), tabId:'csTabOffline', paneId:'csPaneOffline' }
+      { id:'offline', group:'you', allowed:!!window.PlatformOfflineUI?.mountSettings, icon:'fas fa-cloud-arrow-down', title:(globalThis.PlatformLanguage?.text("platform-offline","set_section_title","Offline") ?? "Offline"), subtitle:(globalThis.PlatformLanguage?.text("platform-offline","set_section_subtitle","Saved data and waiting changes on this device.") ?? "Saved data and waiting changes on this device."), tabId:'csTabOffline', paneId:'csPaneOffline' }
     ];
     const availableSettingsSections = settingsSections.filter((section) => section.allowed);
+    // The list on the left, sorted: the person, the company, its apps by name, how its work is set up, and FirstMate's own tools.
+    const SETTINGS_GROUPS = [['you', 'You'], ['company', 'Company'], ['apps', 'Apps'], ['work', 'Work'], ['dev', '']];
+    const GROUP_ORDER = ['my_settings', 'notifications', 'app_download', 'offline', 'company', 'people', 'billing', 'assistant', 'connections', 'api_access', 'domains', 'project_scopes', 'automations', 'pricebook', 'materials', 'configuration', 'lead_import', 'calls', 'sms', 'app_flags'];
+    const railGroups = () => SETTINGS_GROUPS.map(([id, title]) => ({ id, title:title ? window.FirstMateSettingsKit.t(`group_${id}`, title) : '',
+      items:availableSettingsSections.filter((section) => !section.parent && section.group === id)
+        .sort((left, right) => (id === 'apps' ? sectionTitle(left).localeCompare(sectionTitle(right)) : GROUP_ORDER.indexOf(left.id) - GROUP_ORDER.indexOf(right.id)))
+        .map((section) => ({ id:section.id, title:sectionTitle(section), icon:section.icon, attrs:`id="${section.tabId}" class="cs-tab" data-settings-section="${section.id}"`, labelAttrs:section.term ? `data-settings-terminology-key="${escapeHtml(section.term)}"` : '' })) }));
     const sectionFor = (id) => availableSettingsSections.find((section) => section.id === id) || null;
     const sectionTitle = (section) => section ? (section.term ? terminologyLabel(section.term, section.title) : section.title) : '';
     const navSection = (section) => (section?.parent && sectionFor(section.parent)) || section;
@@ -1516,30 +1530,12 @@
     };
     injectCSS('company_settings', `
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Lato:wght@400;700;900&family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;700;800&family=Poppins:wght@400;600;700;800;900&family=Roboto:wght@400;700;900&family=Source+Sans+3:wght@400;700;900&display=swap');
-      .cs-wrap{max-width:none;width:100%;margin:0;padding:0;box-sizing:border-box}
-      .cs-wrap.pricebook-wide{max-width:none}
-      .cs-wrap.materials-wide{max-width:none}
-      .cs-wrap.automations-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
-      .cs-wrap.automations-wide .cs-layout,.cs-wrap.automations-wide .cs-main,.cs-wrap.automations-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
-      .cs-wrap.automations-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
-      @media(max-width:1440px){.cs-wrap.automations-wide .cs-layout{grid-template-columns:196px minmax(0,1fr);column-gap:16px}}
-      .cs-wrap.automations-wide #csPaneAutomationsApp.active{height:100%;min-height:560px;display:flex;flex-direction:column}
-      /* Communications' own pages fill the card: their list on the left, the page beside it. */
-      .cs-wrap.comms-wide{max-width:none;width:100%;height:100%;min-height:0;margin:0;display:flex;flex-direction:column}
-      .cs-wrap.comms-wide .cs-layout,.cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{flex:1;min-height:0;max-height:100%;overflow:hidden;box-sizing:border-box}
-      .cs-wrap.comms-wide .cs-main>.cs-card{padding:0}
-      .cs-wrap.comms-wide .cs-main,.cs-wrap.comms-wide .cs-card{display:flex;flex-direction:column}
-      .cs-wrap.comms-wide #csPaneComms.active{flex:1;display:flex;flex-direction:column;min-height:0}
-      #csPaneComms>div{flex:1;min-height:0}
-      .cs-wrap.comms-wide .cs-layout>.fm-settings-autosave-status{display:none}
-      @media(max-width:1100px){.cs-wrap.comms-wide .cs-layout{display:flex;flex-direction:column;gap:0;padding-bottom:0}}
+      /* The shell (.cs-wrap, .cs-layout, .cs-sidebar, .cs-main, the list on the left) is libraries/settings-kit/kit.css. */
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
-      .cs-wrap.materials-wide .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
-      .cs-wrap.pricebook-wide .cs-main>.cs-card{padding:0;overflow:hidden;display:flex;flex-direction:column}
-      /* The price book fills the card, which the page already sizes to the window: nothing scrolls outside it. */
-      .cs-wrap.pricebook-wide #csPanePricebook.active{display:flex;flex-direction:column;flex:1 1 auto;height:auto;min-height:420px;overflow:hidden}
-      .cs-wrap.pricebook-wide .cs-pb-tabs{flex:0 0 auto;margin:12px 14px}
-      .cs-wrap.pricebook-wide [data-pb-pane="generate"]{padding:0 14px 14px;overflow:auto}
+      #csPanePricebook.active{overflow:hidden}
+      .cs-wrap #csPaneNotifications.active{box-sizing:border-box;padding:6px 26px 20px}.cs-wrap[data-size=small] #csPaneNotifications.active{padding:6px 14px 14px}
+      .cs-wrap #csPanePricebook .cs-pb-tabs{flex:0 0 auto;margin:12px 14px}
+      .cs-wrap #csPanePricebook [data-pb-pane="generate"]{padding:0 14px 14px;overflow:auto}
       .cs-pb-tabs{display:flex;gap:6px;margin-bottom:14px;padding:5px;border:1px solid rgba(15,23,42,.08);border-radius:12px;background:#f7f8fa;width:max-content}
       .cs-pb-tab{border:0;border-radius:9px;background:transparent;color:#667085;padding:9px 13px;font-size:12px;font-weight:900;cursor:pointer}
       .cs-pb-tab.active{background:#fff;color:#101828;box-shadow:0 1px 4px rgba(15,23,42,.12)}
@@ -1554,19 +1550,8 @@
       .cs-pb-results{display:flex;flex-direction:column;gap:8px}.cs-pb-result{display:grid;grid-template-columns:24px minmax(0,1fr) 90px 72px;gap:10px;align-items:center;padding:11px;border:1px solid rgba(15,23,42,.08);border-radius:11px}.cs-pb-result strong{display:block;font-size:12px;color:#101828}.cs-pb-result span{display:block;font-size:10px;color:#667085;margin-top:3px}.cs-pb-result input[type=number],.cs-pb-result select{width:100%;border:1px solid rgba(15,23,42,.12);border-radius:8px;padding:7px;font-size:11px;box-sizing:border-box}
       .cs-pb-empty{padding:44px 20px;text-align:center;border:1px dashed rgba(15,23,42,.14);border-radius:12px;color:#667085;font-size:12px}.cs-pb-warning{margin-top:10px;padding:9px 11px;border-radius:9px;background:#fffaeb;color:#7a4d00;font-size:11px;line-height:1.45}
       @media(max-width:900px){.cs-pb-generator{grid-template-columns:1fr}.cs-pb-result{grid-template-columns:24px minmax(0,1fr);}.cs-pb-result input[type=number],.cs-pb-result select{grid-column:2}}
-      .cs-heading{min-width:0;padding:8px 4px 8px 0;align-self:start}
-      .cs-title{max-width:100%;overflow-wrap:anywhere;font-size:26px;line-height:1.15;font-weight:1000;letter-spacing:-.55px;margin:0;color:var(--fm-text,#101828)}
-      .cs-layout{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'title subtabs' 'sidebar content';column-gap:28px;row-gap:12px;align-items:stretch;min-width:0}
-      .cs-heading{grid-area:title}.cs-sidebar{grid-area:sidebar}.cs-subtabs-slot{grid-area:subtabs}.cs-main{grid-area:content}
-      .cs-layout.no-subtabs .cs-main{grid-row:1/3}
-      .cs-subtabs-slot{min-width:0;overflow-x:auto;align-self:start}
-      .cs-subtabs-slot[hidden]{display:none}
-      .cs-subtabs-slot>*{margin:0!important}
       [data-settings-subtabs-source]{display:none!important}
-      .cs-sidebar{position:sticky;top:12px;min-width:0;max-height:calc(100vh - 110px);overflow:hidden;padding-right:4px;display:flex;flex-direction:column}
-      .cs-main{min-width:0}
       .my-settings-shell{width:100%;max-width:none;display:grid;gap:16px}.my-settings-hero{display:flex;align-items:center;gap:13px;padding:4px 0 10px}.my-settings-icon{width:42px;height:42px;border-radius:12px;background:var(--ch-accent-soft,rgba(var(--primary-rgb,217,48,37),.08));color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-size:17px}.my-settings-hero h3{margin:0;font-size:18px}.my-settings-hero p{margin:3px 0 0;color:#667085;font-size:12px;font-weight:750}.my-settings-group{width:100%;border:1px solid #e4e7ec;border-radius:13px;padding:15px;display:grid;gap:14px}.my-settings-group h4{margin:0;font-size:13px}.my-settings-row{display:grid;grid-template-columns:minmax(0,1fr) 280px;column-gap:32px;align-items:center}.my-settings-row>span:first-child{text-align:left}.my-settings-row>.cs-in,.my-settings-row>span:last-child{width:280px;justify-self:end}.my-settings-row strong{display:block;font-size:12px;color:#344054}.my-settings-row small{display:block;margin-top:3px;color:#667085;font-size:10.5px;line-height:1.4;font-weight:700}.my-settings-range{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:10px;align-items:center}.my-settings-range input{width:100%;accent-color:var(--primary-readable,var(--primary,#d93025));cursor:pointer}.my-settings-range output{color:#475467;font-size:11px;font-weight:950;text-align:right;font-variant-numeric:tabular-nums}.my-settings-status{min-height:18px;color:#667085;font-size:11px;font-weight:800}@media(max-width:700px){.my-settings-row{grid-template-columns:1fr;row-gap:10px}.my-settings-row>.cs-in,.my-settings-row>span:last-child{width:100%}}
-      .cs-settings-search{position:relative;flex:0 0 auto;margin:0 0 10px}
       .cs-settings-search>i{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:12px;color:#98a2b3;pointer-events:none}
       .cs-settings-search input{width:100%;height:36px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 32px 0 32px;color:#101828;font:850 12px/1 inherit;outline:none}
       .cs-settings-search input:focus{border-color:rgba(var(--primary-rgb,217,48,37),.42);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.09)}
@@ -1581,7 +1566,6 @@
       .cs-settings-result strong{font-size:11.5px;font-weight:950;line-height:1.25}
       .cs-settings-result small{font-size:10px;font-weight:800;color:#667085}
       .cs-settings-empty{padding:16px 10px;color:#98a2b3;font-size:11px;font-weight:850;text-align:center}
-      .cs-tabs{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;border:0;background:transparent;min-height:0;overflow-y:auto}
       .cfg-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
       .cfg-option{border:1px solid #d8dde6;background:#fff;border-radius:14px;padding:14px;text-align:left;cursor:pointer;display:grid;gap:6px;transition:.14s ease;color:#111827}
       .cfg-option:hover{border-color:rgba(var(--primary-rgb,217,48,37),.35);box-shadow:0 10px 24px rgba(15,23,42,.06)}
@@ -1815,41 +1799,6 @@
       @media(max-width:900px){.li-estimate-card{padding:24px 20px;margin:10px;min-height:560px}.li-estimate-addressbar,.li-estimate-results,.li-estimate-form{grid-template-columns:1fr}.li-estimate-title,.li-estimate-brand h3{font-size:25px}.li-estimate-map-wrap{height:390px}}
       @media(max-width:1200px){.li-forms-stack,.li-editor{height:auto}.li-editor{grid-template-columns:1fr}.li-editor > .cs-card{overflow:visible}}
       @media(max-width:900px){.li-split,.li-schedule-settings,.li-schedule-window,.li-preview-body,.li-preview-contact,.li-preview-booking,.li-style-custom,.li-embed-row{grid-template-columns:1fr}.li-preview{position:static}.li-formgrid{grid-template-columns:1fr}.li-preview-head h3{font-size:24px}}
-      .cs-tab{
-        width:100%;
-        border:0;
-        margin:0;
-        background:transparent;
-        padding:10px 11px;
-        border-radius:10px;
-        font-weight:850;
-        font-size:12px;
-        color:#475467;
-        text-align:left;
-        cursor:pointer;
-        transition:background .14s ease,color .14s ease;
-        display:inline-flex; align-items:center; gap:7px;
-      }
-      .cs-tab i{width:18px;text-align:center;color:#98a2b3}
-      .cs-tab:hover{background:#f8fafc;color:#344054}
-      .cs-tab.active{background:rgba(var(--primary-rgb,217,48,37),.09);color:var(--primary-readable,var(--primary,#d93025));box-shadow:none}
-      .cs-tab.active i{color:currentColor}
-      .cs-card{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:0;min-width:0}
-      .cs-main>.cs-card{background:#fff;border:1px solid #e4e7ec;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,.055);padding:18px}
-      .cs-pane{ display:none; } .cs-pane.active{ display:block; }
-      .cs-pane:not(.active){display:none!important}
-      .embedded-tab-only .cs-heading,.embedded-tab-only .cs-sidebar{display:none}.embedded-tab-only .cs-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:'subtabs' 'content'}.embedded-tab-only .cs-layout.no-subtabs .cs-main{grid-row:1/3}
-      @media(min-width:1101px){
-        #tab_company_settings{height:100%;min-height:0;overflow:hidden}
-        .cs-wrap{height:100%;min-height:0;display:block;overflow:hidden}
-        .cs-layout{height:100%;min-height:0;max-height:none;align-items:stretch;overflow:hidden}
-        .cs-sidebar{position:static;top:auto;height:100%;min-height:0;max-height:none;overflow:hidden;overscroll-behavior:contain}
-        .cs-main{height:100%;min-height:0;max-height:none;overflow:hidden}
-        .cs-main>.cs-card{height:100%;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
-        /* GP-123: embedded in a window that scrolls (Scheduling settings, Crew settings) the card grows to its content,
-         * so it never scrolls itself, and contain kept the mouse wheel from reaching the window's scroller. */
-        .cs-wrap.embedded-tab-only .cs-main>.cs-card{overscroll-behavior:auto}
-      }
       /* GP-617: this stylesheet stays on the page after Settings closes; scoped to the settings shell so the pill row
        * never restyles an app's own row that shares a class (the CRM app's settings tabs, the Contacts header). */
       :where(.cs-wrap) .fm-settings-subtabs,:where(.cs-wrap) .crm-subtabs,:where(.cs-wrap) .cti-subtabs,:where(.cs-wrap) .fb-subtabs,:where(.cs-wrap) .lc-subtabs,:where(.cs-wrap) .fmcos-tabs,:where(.cs-wrap) .cu-subnav,:where(.cs-wrap) .wf-subtabs,:where(.cs-wrap) .cs-pb-tabs,:where(.cs-wrap) .li-subtabs,:where(.cs-wrap) .cap-views{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;margin:0 0 18px;padding:4px;border:1px solid #e4e7ec;border-radius:999px;background:#f5f7fa;overflow-x:auto;box-sizing:border-box}
@@ -1859,19 +1808,6 @@
       /* The shared shell owns page titles. Keep controls in legacy headers,
          but remove their duplicate category/view heading copy. */
       .my-settings-hero,.fb-head-copy,.lc-head-copy,.chs-head-copy,.eqs-head-copy,.crm-settings .crm-head>div:first-child,.crm-call-top>div:first-child,.cti-head>div:first-child,.au-picker-head>div:first-child,.pycfg-head>div:first-child,.dm-page>.dm-hero>div:first-child,.cap-wrap>div:first-child{display:none!important}
-      @media(max-width:1100px){
-        .cs-heading{padding:12px 16px}
-        .cs-layout{display:block;padding-top:0}
-        .cs-sidebar{position:static;max-height:none;padding:0;overflow:hidden;display:block}
-        .cs-settings-search{margin:10px 16px}
-        .cs-settings-search-results{margin:0}
-        .cs-tabs{flex-direction:row;gap:0;overflow-x:auto;border-top:1px solid var(--fm-border,#eaecf0);border-bottom:1px solid var(--fm-border,#eaecf0);background:var(--fm-surface,#fff);padding:0 16px;scrollbar-width:none}
-        .cs-tabs::-webkit-scrollbar{display:none}
-        .cs-tab{flex:0 0 auto;width:auto;min-height:44px;border-radius:0;padding:9px 12px;white-space:nowrap}
-        .cs-tab.active{box-shadow:inset 0 -3px 0 var(--primary-readable,var(--primary,#d93025))}
-        .cs-subtabs-slot{padding:12px 16px 0}
-        .cs-card{padding:16px}
-      }
       .cs-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
       .cs-section-head h3{margin:0;font-size:18px;font-weight:1000;color:#101828;letter-spacing:0}
       .cs-section-head p{margin:4px 0 0;color:#667085;font-size:13px;font-weight:800;line-height:1.4}
@@ -2874,75 +2810,6 @@
          ========================================================== */
       @media (max-width: 820px){
 
-        /* --- Page wrapper --- */
-        .cs-wrap{padding:0}
-        .cs-heading{padding:12px 16px}
-        .cs-layout{display:block;padding-top:0}
-        .cs-sidebar{position:static;max-height:none;padding:0;overflow:hidden}
-        .cs-title{ font-size:18px; }
-
-        /* --- Tabs: horizontal scroll, no wrap --- */
-        .cs-tabs{
-          flex-direction:row;
-          flex-wrap:nowrap;
-          overflow-x:auto;
-          -webkit-overflow-scrolling:touch;
-          scrollbar-width:none;
-          -ms-overflow-style:none;
-          gap:0;
-          padding-bottom:2px;
-        }
-        .cs-tabs::-webkit-scrollbar{display:none}
-        .cs-tab{
-          width:auto;
-          flex-shrink:0;
-          padding:9px 11px;
-          font-size:13px;
-          white-space:nowrap;
-        }
-
-        /* Settings uses the same edge-to-edge tab treatment as project sheets.
-           Keep the scrollable tab rail, but remove the pill/card chrome so
-           narrow screens spend their space on the selected workspace. */
-        .cs-tabs{
-          margin:0;
-          padding:0 16px;
-          gap:0;
-          border:0;
-          border-top:1px solid #eaecf0;
-          border-bottom:1px solid #eaecf0;
-          border-radius:0;
-          background:#fff;
-        }
-        .cs-tab{
-          min-height:44px;
-          margin:0;
-          border:0;
-          border-right:1px solid #eaecf0;
-          border-radius:0;
-          box-shadow:none!important;
-          padding:9px 12px;
-        }
-        .cs-tab:last-child{border-right:0}
-        .cs-tab.active{border-color:#eaecf0;color:var(--primary-readable,var(--primary,#d93025));box-shadow:inset 0 -3px 0 var(--primary-readable,var(--primary,#d93025))!important}
-
-        /* GP-666: the portal header's search is the settings search on a phone ("Search settings"), and the open
-           tab already names the category, so the page drops its own field and title and the tabs sit flush under
-           the top bar, starting at the left edge. */
-        html[data-fm-phone-search-takeover="company_settings"] .cs-wrap:not(.embedded-tab-only) .cs-heading,
-        html[data-fm-phone-search-takeover="company_settings"] .cs-wrap:not(.embedded-tab-only) .cs-settings-search{display:none}
-        html[data-fm-phone-search-takeover="company_settings"] .cs-wrap:not(.embedded-tab-only) .cs-tabs{padding:0;border-top:0}
-
-        /* --- Card: tighter padding --- */
-        .cs-card{
-          padding:16px;
-          margin:0;
-          border:0;
-          border-radius:0;
-          box-shadow:none;
-        }
-        .cs-main>.cs-card{border:0;border-radius:0;box-shadow:none}
-
         /* --- Company grid: always single column on mobile --- */
         .cs-grid{
           grid-template-columns:1fr !important;
@@ -3261,14 +3128,6 @@
         }
 
         /* --- Mobile polish pass for Users + Billing --- */
-        .cs-wrap{
-          width:calc(100% + 24px);
-          margin-inline:-12px;
-          margin-top:-12px;
-          background:#fff;
-          min-width:0;
-          overflow-x:hidden;
-        }
         .cs-card,
         .cs-pane,
         .bl-wrap,
@@ -3622,10 +3481,6 @@
 
       /* Extra small phones */
       @media (max-width: 380px){
-        .cs-tab{
-          padding:8px 9px;
-          font-size:12px;
-        }
         .cu-pbtn{
           font-size:10px;
           padding:6px 6px;
@@ -3640,28 +3495,27 @@
         }
       }
     `);
-    const activeSection = navSection(sectionFor(activeTab) || sectionFor(defaultActiveTab));
-    const sectionTabHtml = (section) => `<button class="cs-tab ${navSelected(section.id, activeTab) ? 'active' : ''}" id="${section.tabId}" type="button" role="tab" aria-selected="${navSelected(section.id, activeTab)}" data-settings-section="${section.id}"><i class="${section.icon}" aria-hidden="true"></i><span ${section.term ? `data-settings-terminology-key="${escapeHtml(section.term)}"` : ''}>${escapeHtml(sectionTitle(section))}</span></button>`;
     // An embedded pane says so, with its sub-page, so a self-mounting category (People) opens there and leaves the page's route alone.
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
+    const kitText = window.FirstMateSettingsKit.t;
     const headerHtml = `
-      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')} ${String(activeTab === 'pricebook' ? 'pricebook-wide' : '')} ${String(activeTab === 'materials' ? 'materials-wide' : '')} ${String(activeTab === 'automations' ? 'automations-wide' : '')} ${String(activeTab === 'comms' ? 'comms-wide' : '')}">
-        <div class="cs-layout no-subtabs">
-          <header class="cs-heading">
-            <h2 class="cs-title" data-settings-title ${String(activeSection?.term ? `data-settings-terminology-key="${escapeHtml(activeSection.term)}"` : '')}>${String(escapeHtml(sectionTitle(activeSection)))}</h2>
-          </header>
+      <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')}" data-size="large" data-at="page">
+        <div class="cs-layout">
           <aside class="cs-sidebar" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_e22e1a31e49113","Settings categories") ?? "Settings categories")}">
+            <header class="cs-heading"><h2 class="cs-title">${escapeHtml(kitText('set_title', 'Settings'))}</h2></header>
             <div class="cs-settings-search">
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
               <input type="text" inputmode="search" role="combobox" aria-autocomplete="list" aria-expanded="false" data-settings-search data-settings-autosave="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" autocomplete="off">
               <button class="cs-settings-search-clear" type="button" data-settings-search-clear data-settings-autosave="off" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_9917fb251885da","Clear settings search") ?? "Clear settings search")}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </div>
             <div class="cs-settings-search-results" popover="manual" role="listbox" aria-label="Settings search results" data-settings-search-results data-settings-autosave="off" hidden></div>
-            <nav class="cs-tabs" role="tablist" aria-orientation="vertical">${String(availableSettingsSections.filter((section) => !section.parent).map(sectionTabHtml).join(''))}</nav>
+            <nav class="cs-tabs" data-settings-subtabs-slot></nav>
           </aside>
-          <div class="cs-subtabs-slot" data-settings-subtabs-slot hidden></div>
-          <main class="cs-main"><div class="cs-card">${String(availableSettingsSections.map(sectionPaneHtml).join(''))}</div></main>
+          <main class="cs-main">
+            <header class="cs-page-head"><button type="button" class="cs-page-back" data-settings-back aria-label="${escapeHtml(kitText('kit_back', 'Back'))}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button><h2 data-settings-title></h2><span class="cs-page-tools" data-settings-tools></span></header>
+            <div class="cs-card">${String(availableSettingsSections.map(sectionPaneHtml).join(''))}</div>
+          </main>
         </div>
       </div>`;
     panel.innerHTML = headerHtml;
@@ -3683,7 +3537,6 @@
       output.textContent = ((v0) => globalThis.PlatformLanguage?.text("settings","m_0888cfd878af79",`${v0}px`,{v0}) ?? `${v0}px`)(width);
     });
     const paneCompany = $('#csPaneCompany', panel);
-    let panePayments = null;
     const paneMoney = $('#csPaneMoney', panel);
     const paneCalls = $('#csPaneCalls', panel);
     const paneContacts = $('#csPaneContacts', panel);
@@ -3800,8 +3653,6 @@
     const tabPricebook = $('#csTabPricebook', panel);
     const tabBilling  = $('#csTabBilling', panel);
     const settingsWrap = $('.cs-wrap', panel);
-    const settingsLayout = $('.cs-layout', panel);
-    const settingsSubtabsSlot = $('[data-settings-subtabs-slot]', panel);
     const settingsContentCard = $('.cs-main>.cs-card', panel);
     // GP-666: the field the person is typing in. On a phone the portal's header search takes over from the page's
     // own field (Portal.topbar.takeOverPhoneSearch below); the same handlers serve whichever field is in use.
@@ -3928,11 +3779,90 @@
       }
     });
     panel.__settingsSearchCleanup = () => { settingsSearchAttachment?.destroy(); unsubscribeSettingsSearch?.(); releaseSettingsPhoneSearch?.(); };
-    const SETTINGS_SUBTAB_SELECTOR = '.fm-settings-subtabs,.crm-subtabs,.cti-subtabs,.fb-subtabs,.lc-subtabs,.fmcos-tabs,.cu-subnav,.wf-subtabs,.cs-pb-tabs,.li-subtabs,.cap-views';
+    const SETTINGS_SUBTAB_SELECTOR = '.fm-settings-subtabs,.crm-subtabs,.cti-subtabs,.fb-subtabs,.lc-subtabs,.fmcos-tabs,.cu-subnav,.wf-subtabs,.cs-pb-tabs,.li-subtabs,.cap-views,.fmp-set-pages>:first-child>.fmp-set-bar';
     let settingsSubtabsSyncQueued = false;
+    /*
+     * The list on the left is one component (settings-kit rail) for every category. A category's pages come from the kit
+     * frame that draws them (hostKitSettings) or, where a page still has its own row of tabs, from that row: it is hidden
+     * and its buttons are listed under the category instead.
+     */
+    const kitFrames = new Map();
+    let kitPages = null, legacyPages = [];
+    const settingsBack = panel.querySelector('[data-settings-back]'), settingsTitle = panel.querySelector('[data-settings-title]');
+    const rail = window.FirstMateSettingsKit.rail(panel.querySelector('.cs-tabs'), {
+      label:kitText('set_title', 'Settings'),
+      onSection(id){
+        const small = settingsWrap.dataset.size === 'small', open = navSection(sectionFor(activeTab))?.id === id;
+        // On a phone a category with several pages unfolds in the list; the page is what slides in.
+        if (small && sectionFor(id)?.many) { if (!open || settingsWrap.dataset.at === 'page') setSubTab(id, { stay:true }); else railNow.folded = !railNow.folded; drawRail(); return; }
+        setSubTab(id); showSettingsPage();
+      },
+      onPage(id){ if (kitPages) kitFrames.get(activeTab)?.go(id); else legacyPages.find((page) => page.id === id)?.press(); showSettingsPage(); }
+    });
+    const railNow = { folded:false };
+    const showSettingsPage = () => { settingsWrap.dataset.at = 'page'; };
+    const showSettingsList = () => { settingsWrap.dataset.at = 'list'; drawRail(); rail.reveal(); };
+    settingsBack.addEventListener('click', showSettingsList);
+    function drawRail(){
+      const section = navSection(sectionFor(activeTab)), pages = kitPages || legacyPages, page = kitPages ? kitFrames.get(activeTab)?.section : legacyPages.find((one) => one.on)?.id;
+      const small = settingsWrap.dataset.size === 'small', many = pages.length > 1;
+      rail.show({ groups:embeddedSettings ? [{ id:'one', title:'', items:railGroups().flatMap((group) => group.items).filter((item) => item.id === section?.id) }] : railGroups(), section:section?.id || '', pages:railNow.folded && small ? [] : pages, page });
+      settingsWrap.toggleAttribute('data-single', embeddedSettings && !many);
+      settingsTitle.textContent = (many && !['home', 'overview'].includes(page) && pages.find((one) => one.id === page)?.title) || sectionTitle(sectionFor(activeTab)) || '';
+    }
+    if (embeddedSettings) panel.querySelector('.cs-tabs').classList.add('is-flat');
+    const settingsSize = () => {
+      const wide = settingsWrap.clientWidth; if (!wide) return;
+      const next = wide < 640 ? 'small' : wide < 900 ? 'medium' : 'large', before = settingsWrap.dataset.size;
+      if (before === next) return;
+      settingsWrap.dataset.size = next;
+      if (settingsWrap.dataset.sized === undefined) { settingsWrap.dataset.sized = ''; if (next === 'small' && !readSettingsRoute().sub) settingsWrap.dataset.at = 'list'; else if (next === 'small' && embeddedSettings && !readSettingsRoute().settingsView) settingsWrap.dataset.at = 'list'; }
+      if (next !== 'small') settingsWrap.dataset.at = 'page';
+      drawRail();
+    };
+    panel.__settingsSizeObserver?.disconnect?.();
+    panel.__settingsSizeObserver = new ResizeObserver(settingsSize);
+    panel.__settingsSizeObserver.observe(settingsWrap);
+    /**
+     * An app's own settings (settings-kit), in this page: the pages behind the gear of the app, listed on the left.
+     * load() resolves to what the app made with FirstMateSettingsKit.create. A link's settingsView is the page.
+     */
+    async function hostKitSettings(which, pane, load, failed, more = {}){
+      if (!pane) return null;
+      const at = readSettingsRoute(), entity = String(at.settingsEntity || '').replace(/^call-list:/, '');
+      let frame = kitFrames.get(which);
+      if (!frame) {
+        const host = document.createElement('div');
+        pane.dataset.settingsAutosave = 'off';
+        pane.replaceChildren(host);
+        try {
+          const app = await load();
+          if (!host.isConnected || kitFrames.has(which)) return kitFrames.get(which) || null;
+          frame = app.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), rail:false, section:at.settingsView, page:entity, ...more,
+            onBack:showSettingsList,
+            onPages(handle){ kitFrames.set(which, handle); if (activeTab === which) { kitPages = handle.pages(); drawRail(); } },
+            onView(view, id){ if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:view, settingsEntity:id }, { history:'push', source:`${which}-settings-view`, ownedKeys:['settingsView', 'settingsEntity'] }); } });
+          kitFrames.set(which, frame);
+          if (activeTab === which) { kitPages = frame.pages(); drawRail(); }
+        } catch (error) {
+          console.error(error); kitFrames.delete(which);
+          pane.innerHTML = `<div style="padding:24px" role="alert">${escapeHtml(failed)}</div>`;
+          return null;
+        }
+      } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
+      return frame;
+    }
+    const KIT_SECTIONS = new Set(['comms', 'money']);
+    /** Pages that fill the space under the title and scroll in their own parts. */
+    const FILL_SECTIONS = new Set(['pricebook', 'materials', 'notifications', 'automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
       settingsSubtabsSyncQueued = false;
-      if (!settingsLayout || !settingsSubtabsSlot) return;
+      settingsWrap.toggleAttribute('data-kit', KIT_SECTIONS.has(activeTab));
+      settingsWrap.toggleAttribute('data-fill', FILL_SECTIONS.has(activeTab) || (activeTab === 'billing' && panel.classList.contains('cs-credit-fit')));
+      // An editor in Payroll has a bar of its own: Back, its name and Save.
+      settingsWrap.toggleAttribute('data-editing', activeTab === 'payroll' && !!panePayroll?.querySelector('.fmp-slide.under'));
+      if (KIT_SECTIONS.has(activeTab)) { kitPages = kitFrames.get(activeTab)?.pages?.() || []; drawRail(); return; }
+      kitPages = null;
       const activePane = panel.querySelector('[data-settings-pane].active');
       const nestedIn = sectionFor(activeTab)?.parent;
       if (nestedIn === 'configuration') renderConfiguration({ mountOnly:true });
@@ -3946,31 +3876,13 @@
       const source = parentRow || (activePane
         ? Array.from(activePane.querySelectorAll(SETTINGS_SUBTAB_SELECTOR)).find((row) => row.querySelectorAll('button').length > 1)
         : null);
-      if (!source) {
-        settingsSubtabsSlot.replaceChildren();
-        settingsSubtabsSlot.hidden = true;
-        settingsLayout.classList.add('no-subtabs');
-        return;
-      }
-      const sourceButtons = Array.from(source.querySelectorAll('button'));
-      const proxy = source.cloneNode(true);
-      source.dataset.settingsSubtabsSource = 'true';
-      source.setAttribute('aria-hidden', 'true');
-      proxy.removeAttribute('id');
-      proxy.removeAttribute('aria-hidden');
-      proxy.removeAttribute('data-settings-subtabs-source');
-      proxy.dataset.settingsSubtabsProxy = 'true';
-      proxy.classList.add('cs-subtabs-proxy-row');
-      proxy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
-      const proxyButtons = Array.from(proxy.querySelectorAll('button'));
-      proxyButtons.forEach((button, index) => button.addEventListener('click', (event) => {
-        event.preventDefault();
-        sourceButtons[index]?.click();
-      }));
-      settingsSubtabsSlot.replaceChildren(proxy);
-      settingsSubtabsSlot.hidden = false;
-      settingsLayout.classList.remove('no-subtabs');
+      if (source && source.dataset.settingsSubtabsSource !== 'true') { source.dataset.settingsSubtabsSource = 'true'; source.setAttribute('aria-hidden', 'true'); }
+      legacyPages = source ? Array.from(source.querySelectorAll('button')).filter((button) => !button.hidden && pageIdOf(button)).map((button) => ({
+        id:pageIdOf(button), title:(button.querySelector('span:not([class*=badge])')?.textContent || button.textContent).replace(/\s+/g, ' ').trim(), icon:/\bfa-(?!solid\b|regular\b|brands\b|fw\b)[\w-]+/.exec(button.querySelector('i')?.className || '')?.[0] || '',
+        badge:button.querySelector('[class*=badge]')?.textContent.trim() || '', on:button.getAttribute('aria-selected') === 'true' || button.getAttribute('aria-checked') === 'true' || button.classList.contains('active') || button.classList.contains('on'), press:() => button.click() })) : [];
+      drawRail();
     };
+    const pageIdOf = (button) => button.dataset.settingsSubtabValue || Array.from(button.attributes).find((attribute) => /^data-(?:[\w-]+-)?(?:view|subtab|tab|section)$/.test(attribute.name))?.value || '';
     const scheduleSettingsSubtabsSync = () => {
       if (settingsSubtabsSyncQueued) return;
       settingsSubtabsSyncQueued = true;
@@ -3978,7 +3890,7 @@
     };
     panel.__settingsSubtabsObserver?.disconnect?.();
     panel.__settingsSubtabsObserver = new MutationObserver(scheduleSettingsSubtabsSync);
-    if (settingsContentCard) panel.__settingsSubtabsObserver.observe(settingsContentCard, { childList:true, subtree:true, attributes:true, attributeFilter:['class', 'aria-selected'] });
+    if (settingsContentCard) panel.__settingsSubtabsObserver.observe(settingsContentCard, { childList:true, subtree:true, attributes:true, attributeFilter:['class', 'aria-selected', 'aria-checked'] });
     scheduleSettingsSubtabsSync();
     const workforceUi = {
       loaded:false,
@@ -4204,2365 +4116,15 @@
       suppliersPane.hidden = routedView !== 'suppliers';
       if (routedView === 'suppliers') openSuppliers();
     }
-    const hostedMoneyLoadingMarkup = (label = 'Money') => {
-      const title = `Loading ${String(label || 'Money')}…`;
-      return window.Portal?.ui?.tabLoading?.markup?.({
-        title,
-        detail:'Opening your secure settings.',
-        overlay:true,
-        dataName:'money-portal-loading',
-        titleDataName:'money-portal-loading-title'
-      }) || `<div class="fm-tab-loading is-overlay" data-money-portal-loading role="status" aria-live="polite"><i class="fas fa-circle-notch fa-spin fm-tab-loading-spinner" aria-hidden="true"></i><strong class="fm-tab-loading-title" data-money-portal-loading-title>${String(escapeHtml(title))}</strong><span class="fm-tab-loading-detail">${(globalThis.PlatformLanguage?.htmlText("settings","m_4c268fa1f85bcf","Opening your secure settings.") ?? "Opening your secure settings.")}</span></div>`;
-    };
-    const mountHostedMoneyFrame = (frame, loginUrl, options = {}) => {
-      if (!frame || !loginUrl) throw new Error('Money could not create a secure sign-in session.');
-      const login = new URL(loginUrl, window.location.href);
-      if (login.protocol !== 'https:') throw new Error('The Money sign-in link was not secure.');
-      const requestedPath = String(options.targetPath || '/settings');
-      const targetPath = requestedPath.startsWith('/') ? requestedPath : '/settings';
-      const targetUrl = new URL(targetPath, login.origin).href;
-      const resetSession = options.resetSession === true;
-      const logoutUrl = new URL('/auth/logout', login.origin).href;
-      const surface = String(options.surface || 'unknown');
-      const loadingTitle = `Loading ${String(options.loadingLabel || 'Money')}…`;
-      let phase = resetSession ? 'session-reset' : 'authentication';
-      let loadCount = 0;
-      let sessionStartedAt = 0;
-      const loadingOverlay = frame.parentElement?.querySelector?.('[data-money-portal-loading]') || null;
-      let disposed = false;
-      let authenticationSettleTimer = null;
-      let destinationConfirmTimer = null;
-      const diagnosticCleanups = [];
-      frame.__moneyPortalFrameCleanup?.();
-      frame.__moneyPortalFrameCleanup = () => {
-        disposed = true;
-        if (authenticationSettleTimer) window.clearTimeout(authenticationSettleTimer);
-        if (destinationConfirmTimer) window.clearTimeout(destinationConfirmTimer);
-        diagnosticCleanups.splice(0).forEach((cleanup) => {
-          try { cleanup(); } catch (error) { /* best-effort diagnostic cleanup */ }
-        });
-      };
-      const setPortalLoading = (loading, title = loadingTitle) => {
-        frame.style.visibility = loading ? 'hidden' : 'visible';
-        if (!loadingOverlay) return;
-        loadingOverlay.hidden = !loading;
-        loadingOverlay.style.display = loading ? 'grid' : 'none';
-        const titleNode = loadingOverlay.querySelector('[data-money-portal-loading-title]');
-        if (titleNode) titleNode.textContent = title;
-      };
-      const logFrameEvent = (event, details = {}) => {
-        console.info(`[Money iframe:${surface}] ${event}`, {
-          phase,
-          loadCount,
-          timestamp:new Date().toISOString(),
-          ...details
-        });
-      };
-      const diagnosticSnapshot = () => ({
-        phase,
-        loadCount,
-        timestamp:new Date().toISOString(),
-        connected:frame.isConnected,
-        iframeIsActiveElement:document.activeElement === frame,
-        documentHasFocus:document.hasFocus(),
-        visibilityState:document.visibilityState,
-        iframeSrc:frame.getAttribute('src') || ''
-      });
-      const logDiagnosticEvent = (event, details = {}) => {
-        console.info(`[Money iframe diagnostics:${surface}] ${event}`, {
-          ...diagnosticSnapshot(),
-          ...details
-        });
-      };
-      const listenForDiagnostic = (target, eventName, handler, options) => {
-        target.addEventListener(eventName, handler, options);
-        diagnosticCleanups.push(() => target.removeEventListener(eventName, handler, options));
-      };
-      if (MONEY_IFRAME_DIAGNOSTICS_ENABLED) {
-        const iframeElementEvents = [
-          'load', 'loadstart', 'loadend', 'progress', 'error', 'abort', 'readystatechange',
-          'focus', 'blur', 'focusin', 'focusout',
-          'mouseenter', 'mouseleave', 'pointerenter', 'pointerleave',
-          'mouseover', 'mouseout', 'pointerover', 'pointerout',
-          'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick',
-          'pointerdown', 'pointerup', 'pointercancel',
-          'touchstart', 'touchend', 'touchcancel', 'wheel',
-          'keydown', 'keyup', 'contextmenu',
-          'dragenter', 'dragleave', 'drop',
-          'gotpointercapture', 'lostpointercapture'
-        ];
-        iframeElementEvents.forEach((eventName) => {
-          listenForDiagnostic(frame, eventName, (event) => {
-            logDiagnosticEvent(`iframe.${event.type}`, {
-              isTrusted:event.isTrusted,
-              eventPhase:event.eventPhase,
-              readyState:frame.readyState || 'unknown',
-              pointerType:event.pointerType || undefined,
-              button:Number.isInteger(event.button) ? event.button : undefined,
-              relatedTargetTag:event.relatedTarget?.tagName || undefined
-            });
-          }, true);
-        });
-        ['focus', 'blur', 'pageshow', 'pagehide', 'beforeunload', 'unload', 'online', 'offline'].forEach((eventName) => {
-          listenForDiagnostic(window, eventName, (event) => {
-            if (disposed || !frame.isConnected) return;
-            // Focus settles after the window blur dispatch. The immediate
-            // snapshot and the zero-delay snapshot make iframe focus visible.
-            logDiagnosticEvent(`parent-window.${event.type}`, {
-              persisted:typeof event.persisted === 'boolean' ? event.persisted : undefined
-            });
-            if (event.type === 'blur') window.setTimeout(() => {
-              if (!disposed) logDiagnosticEvent('parent-window.blur-settled');
-            }, 0);
-          }, true);
-        });
-        ['visibilitychange', 'freeze', 'resume'].forEach((eventName) => {
-          listenForDiagnostic(document, eventName, (event) => {
-            if (disposed || !frame.isConnected) return;
-            logDiagnosticEvent(`parent-document.${event.type}`);
-          }, true);
-        });
-        listenForDiagnostic(window, 'message', (event) => {
-          if (disposed || !frame.isConnected) return;
-          let directlyFromIframe = false;
-          try { directlyFromIframe = event.source === frame.contentWindow; } catch (error) { /* cross-origin comparison is permitted but defensive */ }
-          logDiagnosticEvent('window.postMessage', {
-            sourceRelation:directlyFromIframe ? 'direct-money-iframe' : (event.origin === login.origin ? 'money-origin-window' : 'other-window'),
-            origin:event.origin,
-            lastEventId:event.lastEventId || '',
-            data:event.data
-          });
-        }, true);
-        listenForDiagnostic(window, 'messageerror', (event) => {
-          if (disposed || !frame.isConnected) return;
-          let directlyFromIframe = false;
-          try { directlyFromIframe = event.source === frame.contentWindow; } catch (error) { /* defensive */ }
-          logDiagnosticEvent('window.messageerror', {
-            sourceRelation:directlyFromIframe ? 'direct-money-iframe' : (event.origin === login.origin ? 'money-origin-window' : 'other-window'),
-            origin:event.origin
-          });
-        }, true);
-        const attributeObserver = new MutationObserver((mutations) => {
-          mutations.forEach((mutation) => logDiagnosticEvent('iframe.attributechange', {
-            attribute:mutation.attributeName,
-            oldValue:mutation.oldValue,
-            newValue:frame.getAttribute(mutation.attributeName)
-          }));
-        });
-        attributeObserver.observe(frame, {
-          attributes:true,
-          attributeOldValue:true,
-          attributeFilter:['src', 'class', 'style', 'hidden', 'title']
-        });
-        diagnosticCleanups.push(() => attributeObserver.disconnect());
-        logDiagnosticEvent('diagnostics attached', {
-          note:'Cross-origin iframe DOM, URL, and internal unload events are not exposed to the parent page.'
-        });
-      }
-      // The hosted portal is cross-origin, so its document URL and DOM are
-      // intentionally inaccessible. These element-level events are the full
-      // navigation lifecycle the parent page can safely observe.
-      logFrameEvent('listeners attached', { portalOrigin:login.origin });
-      frame.addEventListener('load', () => {
-        if (disposed) return;
-        if (phase === 'session-reset' || phase === 'authentication') {
-          try {
-            if (frame.contentWindow?.location?.href === 'about:blank') {
-              logFrameEvent('ignored initial blank load');
-              return;
-            }
-          } catch (error) { /* the expected cross-origin authenticated page */ }
-        }
-        loadCount += 1;
-        logFrameEvent('load', { connected:frame.isConnected });
-        if (!frame.isConnected) return;
-        if (phase === 'session-reset') {
-          phase = 'authentication';
-          logFrameEvent('portal session cleared; assigning fresh authentication navigation', { portalOrigin:login.origin });
-          sessionStartedAt = Date.now();
-          frame.src = login.href;
-          return;
-        }
-        if (phase === 'authentication') {
-          if (authenticationSettleTimer) window.clearTimeout(authenticationSettleTimer);
-          logFrameEvent('waiting for authentication to settle', { target:targetPath });
-          // Forward completes part of its magic-link exchange client-side.
-          // A frame load therefore means the login document is present, not
-          // necessarily that its portal session is ready for the next route.
-          authenticationSettleTimer = window.setTimeout(() => {
-            authenticationSettleTimer = null;
-            if (disposed || !frame.isConnected || phase !== 'authentication') return;
-            phase = 'destination';
-            logFrameEvent('assigning destination navigation', { target:targetPath });
-            frame.src = targetUrl;
-          }, 5000);
-          return;
-        }
-        if (phase === 'destination') {
-          phase = 'destination-confirming';
-          logFrameEvent('destination loaded; confirming authenticated route', { target:targetPath });
-          destinationConfirmTimer = window.setTimeout(() => {
-            destinationConfirmTimer = null;
-            if (disposed || !frame.isConnected || phase !== 'destination-confirming') return;
-            logFrameEvent('reloading destination after authentication settled', { target:targetPath });
-            frame.src = targetUrl;
-          }, 1500);
-          return;
-        }
-        if (phase === 'destination-confirming') {
-          phase = 'destination-loaded';
-          setPortalLoading(false);
-          try { options.onReady?.({ frame, targetPath, sessionStartedAt:sessionStartedAt || Date.now() }); } catch (error) { logFrameEvent('ready callback error', { message:error?.message || String(error) }); }
-          logFrameEvent('confirmed final Money page loaded', { target:targetPath });
-          return;
-        }
-        logFrameEvent('additional load');
-      });
-      frame.addEventListener('error', () => logFrameEvent('error'));
-      frame.addEventListener('readystatechange', () => logFrameEvent('readystatechange', { readyState:frame.readyState || 'unknown' }));
-      setPortalLoading(true);
-      if (resetSession) {
-        logFrameEvent('clearing existing portal session before authentication', { portalOrigin:login.origin });
-        frame.src = logoutUrl;
-      } else {
-        logFrameEvent('assigning authentication navigation', { portalOrigin:login.origin });
-        sessionStartedAt = Date.now();
-        frame.src = login.href;
-      }
-      return targetUrl;
-    };
-    const HOSTED_MONEY_SETTINGS_VIEWS = Object.freeze({
-      accounts:{ label:(globalThis.PlatformLanguage?.text("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts"), path:'/settings' },
-      // GP-77: the whole merchant portal, interactive, in the organization's brand colour. The person uses it as it
-      // is, so it keeps its own header, scrolling and idle prompt (no renewal timer, no blockers).
-      manage:{ label:(globalThis.PlatformLanguage?.text("settings","m_0e74f1bca1ead4","Manage") ?? "Manage"), path:'/', full:true }
-    });
-    // Temporary kill switch: the integrity implementation remains bundled and
-    // tested, but does not arm until its legitimate state transitions have
-    // been hardened against false positives.
-    const MONEY_OVERLAY_INTEGRITY_ENABLED = false;
-    // Temporary instrumentation for determining which parent-visible browser
-    // signals correspond to hosted Money/Plaid workflow transitions.
-    const MONEY_IFRAME_DIAGNOSTICS_ENABLED = true;
-    // Cross-origin iframe focus is observed on pointer-down, before the hosted
-    // control receives pointer-up/click. Keep its geometry fixed until that
-    // complete gesture has had time to settle.
-    const MONEY_IFRAME_ACTIVATION_SETTLE_MS = 350;
-    // Forward's shipped SessionTimeoutProvider opens its idle warning at five
-    // minutes (`timeout: 10m`, `promptBeforeIdle: 5m`). Reauthenticate in place
-    // at four minutes from the magic-link navigation so neither the warning nor
-    // a shared-cookie logout from a concurrent hidden iframe can be exposed.
-    const MONEY_PORTAL_IDLE_PROMPT_MS = 5 * 60 * 1000;
-    const MONEY_PORTAL_SESSION_RENEW_MS = 4 * 60 * 1000;
-    // Payouts and disputes are lists in Financials, Money in.
-    const MONEY_SETTINGS_VIEWS = ['payments', ...Object.keys(HOSTED_MONEY_SETTINGS_VIEWS)];
-    // A merchant account that leaves out Forward's portal (an organization
-    // charging through a shared sandbox account, payments.md) has no Accounts
-    // or Manage view: the portal would show the account's owner, not it.
-    let moneyPortalHidden = false;
-    const moneyPortalAvailable = () => !moneyPortalHidden;
-    const loadMoneyPortalOption = async () => {
-      const orgId = currentOrgId();
-      if (!orgId || !appFlag('money', 'merchant_processing') || !window.PaymentsAPI?.merchantConfig?.get) { moneyPortalHidden = false; return; }
-      try {
-        const result = await window.PaymentsAPI.merchantConfig.get(orgId);
-        moneyPortalHidden = result?.merchant_config?.forward?.merchant_portal_hidden === true;
-      } catch { moneyPortalHidden = false; }
-    };
-    const moneyViewAvailable = (view) => MONEY_SETTINGS_VIEWS.includes(view)
-      && (!HOSTED_MONEY_SETTINGS_VIEWS[view] || moneyPortalAvailable());
-    // Forward's embedded portal does not reliably support starting two bank
-    // links back-to-back in one page session. A full browser refresh resets
-    // this guard and creates a fresh authenticated portal session.
-    let moneyBankAddedSincePageLoad = false;
-    const moneySettingsView = () => {
-      const route = readSettingsRoute();
-      if (route.sub === 'payments') return 'payments';
-      return moneyViewAvailable(route.settingsView) ? route.settingsView : 'payments';
-    };
-    const mountMoneyAccountControls = (frame) => {
-      const frameHost = frame?.closest?.('[data-money-portal="accounts"]');
-      const controls = frameHost?.querySelector?.('[data-money-accounts-controls]');
-      const clickCover = controls?.querySelector?.('[data-money-iframe-click-cover]');
-      const accountsOverview = frameHost?.querySelector?.('[data-money-accounts-overview]');
-      const accountsBankView = frameHost?.querySelector?.('[data-money-bank-accounts-view]');
-      const accountsBankList = accountsBankView?.querySelector?.('[data-money-bank-accounts-list]');
-      const accountsBankStatus = accountsBankView?.querySelector?.('[data-money-bank-accounts-status]');
-      const accountsBankReload = accountsBankView?.querySelector?.('[data-money-bank-accounts-reload]');
-      const accountsOverviewTab = frameHost?.querySelector?.('[data-money-accounts-overview-tab]');
-      const accountsBankTab = frameHost?.querySelector?.('[data-money-accounts-bank-tab]');
-      const workflowControls = frameHost?.querySelector?.('[data-money-bank-workflow-controls]');
-      const workflowClose = workflowControls?.querySelector?.('[data-money-bank-workflow-close]');
-      const workflowCancel = workflowControls?.querySelector?.('[data-money-bank-workflow-cancel]');
-      const instantSelector = workflowControls?.querySelector?.('[data-money-bank-instant-selector]');
-      const manualSelector = workflowControls?.querySelector?.('[data-money-bank-manual-selector]');
-      const continueButton = workflowControls?.querySelector?.('[data-money-bank-continue]');
-      const instantContinueSensor = workflowControls?.querySelector?.('[data-money-instant-continue-sensor]');
-      const workflowCover = workflowControls?.querySelector?.('[data-money-bank-workflow-cover]');
-      const transitionLoading = frameHost?.querySelector?.('[data-money-bank-transition-loading]');
-      const plaidLoading = frameHost?.querySelector?.('[data-money-plaid-loading]');
-      if (!frameHost || !controls || !clickCover || !accountsOverview || !accountsBankView || !accountsBankList || !accountsBankStatus || !accountsBankReload || !accountsOverviewTab || !accountsBankTab || !workflowControls || !workflowClose || !workflowCancel || !instantSelector || !manualSelector || !continueButton || !instantContinueSensor || !workflowCover || !transitionLoading || !plaidLoading) return;
-      let accountsView = 'overview';
-      let hostedBankAccountsOpened = false;
-      let portalReady = false;
-      let bankAccountsLoaded = false;
-      let bankAccountsLoading = false;
-      let workflowStarted = false;
-      let workflowReady = false;
-      let workflowComplete = false;
-      let workflowMode = 'choice';
-      let transitionTimer = null;
-      let plaidLoadingTimer = null;
-      let plaidLoadingActive = false;
-      let plaidRevealedAt = 0;
-      let plaidSubmissionCurtainShown = false;
-      let lastParentPointerDownAt = Number.NEGATIVE_INFINITY;
-      let lastParentVisibilityChangeAt = Number.NEGATIVE_INFINITY;
-      let plaidFocusEvaluationTimer = null;
-      let lastQualifiedPlaidFocusAt = Number.NEGATIVE_INFINITY;
-      let lastPostPlaidFrameLoadAt = Number.NEGATIVE_INFINITY;
-      let iframeActivationLocked = false;
-      let iframeActivationTimer = null;
-      let iframeActivationUnlockTimer = null;
-      let focusReclaimTimer = null;
-      let latestBankAccounts = [];
-      let bankConnectionBaseline = new Map();
-      let bankConnectionBaselineReady = false;
-      let bankConnectionBaselinePromise = null;
-      let bankConnectionPollTimer = null;
-      let bankConnectionPollStartedAt = 0;
-      let bankConnectionBurstUntil = 0;
-      let bankConnectionPollInFlight = false;
-      let bankConnectionPollingEnabled = false;
-      let bankConnectionFinishing = false;
-      let integrityGuard = null;
-      const formatBankStatus = (value) => String(value || '').trim().toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-      const bankAccountSignature = (account = {}) => JSON.stringify([
-        String(account?.id || ''),
-        String(account?.mask || account?.last4 || ''),
-        String(account?.name || account?.bank_name || '')
-      ]);
-      const bankAccountSnapshot = (accounts = []) => new Map(accounts.map((account) => [String(account?.id || ''), bankAccountSignature(account)]).filter(([id]) => id));
-      const renderBankAccounts = (payload = {}) => {
-        const accounts = Array.isArray(payload.bank_accounts) ? payload.bank_accounts : [];
-        latestBankAccounts = accounts;
-        if (!workflowStarted) {
-          bankConnectionBaseline = bankAccountSnapshot(accounts);
-          bankConnectionBaselineReady = true;
-        }
-        const payoutBankAccountId = String(payload.payout_bank_account_id || '');
-        accountsBankStatus.textContent = accounts.length ? `${accounts.length} connected ${accounts.length === 1 ? 'account' : 'accounts'}` : 'No connected accounts yet';
-        accountsBankList.innerHTML = accounts.length ? accounts.map((account) => {
-          const accountId = String(account?.id || '');
-          const name = String(account?.name || account?.bank_name || 'Bank account');
-          const lastFour = String(account?.mask || account?.last4 || '').replace(/\D/g, '').slice(-4);
-          const mask = lastFour ? `****${lastFour}` : '';
-          const status = formatBankStatus(account?.validation_status || account?.status || 'Pending');
-          const verification = formatBankStatus(account?.verification_status || '');
-          const isPayout = accountId && accountId === payoutBankAccountId;
-          return `<article class="money-bank-account-card">
-            <div class="money-bank-account-icon" aria-hidden="true"><i class="fas fa-building-columns"></i></div>
-            <div class="money-bank-account-copy"><strong>${String(escapeHtml(name))}</strong><span>${String(escapeHtml(mask || 'Account details unavailable'))}</span></div>
-            <div class="money-bank-account-badges">${String(isPayout ? `<span class="is-payout">${(globalThis.PlatformLanguage?.htmlText("settings","m_314f7a97f65578","Payout account") ?? "Payout account")}</span>` : '')}<span>${String(escapeHtml(status))}</span></div>
-            <details><summary>${(globalThis.PlatformLanguage?.htmlText("settings","m_b3ecc234f63212","Details") ?? "Details")}</summary><dl><div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_48d35b11c0f1a7","Validation") ?? "Validation")}</dt><dd>${String(escapeHtml(status))}</dd></div>${String(verification ? `<div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_731c0ec8f6eb3c","Verification") ?? "Verification")}</dt><dd>${escapeHtml(verification)}</dd></div>` : '')}${String(account?.country ? `<div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_a9a13ce3e2d181","Country") ?? "Country")}</dt><dd>${escapeHtml(account.country)}</dd></div>` : '')}</dl></details>
-          </article>`;
-        }).join('') : `<div class="money-bank-accounts-empty"><i class="fas fa-building-columns" aria-hidden="true"></i><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_9dddbc507fc52a","No bank accounts connected") ?? "No bank accounts connected")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_8bd5e19fd2986d","Use Add Bank Account to securely connect one.") ?? "Use Add Bank Account to securely connect one.")}</span></div>`;
-      };
-      const loadBankAccounts = async (force = false) => {
-        if (bankAccountsLoading || (bankAccountsLoaded && !force)) return;
-        bankAccountsLoading = true;
-        accountsBankStatus.textContent = (globalThis.PlatformLanguage?.text("settings","m_b8b9b842c7176c","Loading connected accounts…") ?? "Loading connected accounts…");
-        accountsBankReload.disabled = true;
-        try {
-          const orgId = currentOrgId();
-          const paymentsApi = window.PaymentsAPI;
-          if (!orgId || !paymentsApi?.merchantBoarding?.bankAccounts) throw new Error('Bank account information is unavailable.');
-          const payload = await paymentsApi.merchantBoarding.bankAccounts(orgId);
-          bankAccountsLoaded = true;
-          renderBankAccounts(payload);
-          return payload;
-        } catch (error) {
-          accountsBankStatus.textContent = error?.message || 'Could not load connected accounts.';
-          accountsBankList.innerHTML = `<div class="money-bank-accounts-empty"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_95482883a53703","Bank accounts unavailable") ?? "Bank accounts unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ec132be24b97c5","Try refreshing this list.") ?? "Try refreshing this list.")}</span></div>`;
-        } finally {
-          bankAccountsLoading = false;
-          accountsBankReload.disabled = false;
-        }
-      };
-      const captureBankConnectionBaseline = () => {
-        bankConnectionBaseline = bankAccountSnapshot(latestBankAccounts);
-        bankConnectionBaselineReady = bankAccountsLoaded;
-        if (bankConnectionBaselineReady || bankConnectionBaselinePromise) return bankConnectionBaselinePromise;
-        const orgId = currentOrgId();
-        const paymentsApi = window.PaymentsAPI;
-        if (!orgId || !paymentsApi?.merchantBoarding?.bankAccounts) return null;
-        bankConnectionBaselinePromise = paymentsApi.merchantBoarding.bankAccounts(orgId).then((payload) => {
-          const accounts = Array.isArray(payload?.bank_accounts) ? payload.bank_accounts : [];
-          bankConnectionBaseline = bankAccountSnapshot(accounts);
-          bankConnectionBaselineReady = true;
-        }).catch((error) => {
-          console.warn('[Money iframe:settings-tab:accounts] could not capture bank-account baseline', error?.message || error);
-        }).finally(() => { bankConnectionBaselinePromise = null; });
-        return bankConnectionBaselinePromise;
-      };
-      const stopBankConnectionPolling = () => {
-        if (bankConnectionPollTimer) window.clearTimeout(bankConnectionPollTimer);
-        bankConnectionPollTimer = null;
-        bankConnectionPollStartedAt = 0;
-        bankConnectionBurstUntil = 0;
-        bankConnectionPollInFlight = false;
-        bankConnectionPollingEnabled = false;
-      };
-      const scheduleBankConnectionPoll = (delay = 0) => {
-        if (!bankConnectionPollingEnabled || !workflowComplete || workflowMode !== 'instant' || bankConnectionFinishing) return;
-        if (bankConnectionPollTimer) window.clearTimeout(bankConnectionPollTimer);
-        bankConnectionPollTimer = window.setTimeout(() => {
-          bankConnectionPollTimer = null;
-          pollBankConnection();
-        }, Math.max(0, delay));
-      };
-      const finishDetectedBankConnection = (payload) => {
-        if (bankConnectionFinishing) return;
-        bankConnectionFinishing = true;
-        stopBankConnectionPolling();
-        if (plaidLoadingTimer) {
-          window.clearTimeout(plaidLoadingTimer);
-          plaidLoadingTimer = null;
-        }
-        plaidLoadingActive = true;
-        const title = plaidLoading.querySelector('.fm-tab-loading-title');
-        const detail = plaidLoading.querySelector('.fm-tab-loading-detail');
-        if (title) title.textContent = (globalThis.PlatformLanguage?.text("settings","m_40e4efff8f92e7","Finishing connection…") ?? "Finishing connection…");
-        if (detail) detail.textContent = (globalThis.PlatformLanguage?.text("settings","m_cde8099ac0482e","Updating your connected accounts.") ?? "Updating your connected accounts.");
-        renderState();
-        window.setTimeout(() => {
-          bankAccountsLoaded = true;
-          workflowStarted = false;
-          workflowReady = false;
-          workflowComplete = false;
-          workflowMode = 'choice';
-          plaidLoadingActive = false;
-          plaidRevealedAt = 0;
-          plaidSubmissionCurtainShown = false;
-          bankConnectionFinishing = false;
-          moneyBankAddedSincePageLoad = true;
-          accountsView = 'bank-accounts';
-          hostedBankAccountsOpened = true;
-          renderBankAccounts(payload);
-          renderState();
-          accountsOverviewTab.focus({ preventScroll:true });
-          showToast((globalThis.PlatformLanguage?.text("settings","m_5026f543650922","Bank account connected") ?? "Bank account connected"), (globalThis.PlatformLanguage?.text("settings","m_80813a95d4aa93","Your connected accounts have been updated.") ?? "Your connected accounts have been updated."), true);
-          console.info('[Money iframe:settings-tab:accounts] bank account detected; returned to custom account view');
-        }, 600);
-      };
-      const pollBankConnection = async () => {
-        if (!bankConnectionPollingEnabled || !workflowComplete || workflowMode !== 'instant' || bankConnectionPollInFlight || bankConnectionFinishing) return;
-        bankConnectionPollInFlight = true;
-        try {
-          if (bankConnectionBaselinePromise) await bankConnectionBaselinePromise;
-          const orgId = currentOrgId();
-          const paymentsApi = window.PaymentsAPI;
-          if (!orgId || !paymentsApi?.merchantBoarding?.bankAccounts) throw new Error('Bank account status is unavailable.');
-          const payload = await paymentsApi.merchantBoarding.bankAccounts(orgId);
-          const accounts = Array.isArray(payload?.bank_accounts) ? payload.bank_accounts : [];
-          const nextSnapshot = bankAccountSnapshot(accounts);
-          console.info('[Money iframe:settings-tab:accounts] bank account completion poll', {
-            elapsedMs:Date.now() - bankConnectionPollStartedAt,
-            baselineIds:[...bankConnectionBaseline.keys()],
-            currentIds:[...nextSnapshot.keys()]
-          });
-          if (!bankConnectionBaselineReady) {
-            bankConnectionBaseline = nextSnapshot;
-            bankConnectionBaselineReady = true;
-          } else {
-            const changed = [...nextSnapshot.entries()].some(([id, signature]) => !bankConnectionBaseline.has(id) || bankConnectionBaseline.get(id) !== signature);
-            if (changed) {
-              finishDetectedBankConnection(payload);
-              return;
-            }
-          }
-        } catch (error) {
-          console.warn('[Money iframe:settings-tab:accounts] bank account completion check failed', error?.message || error);
-        } finally {
-          bankConnectionPollInFlight = false;
-        }
-        if (!bankConnectionPollingEnabled || !workflowComplete || workflowMode !== 'instant' || bankConnectionFinishing) return;
-        const elapsed = Date.now() - bankConnectionPollStartedAt;
-        if (elapsed >= 5 * 60 * 1000) {
-          console.warn('[Money iframe:settings-tab:accounts] bank account completion detection timed out');
-          stopBankConnectionPolling();
-          if (plaidSubmissionCurtainShown) {
-            plaidSubmissionCurtainShown = false;
-            plaidLoadingActive = false;
-            renderState();
-            showToast((globalThis.PlatformLanguage?.text("settings","m_4d6ac1736b91cf","Still waiting for bank details") ?? "Still waiting for bank details"), (globalThis.PlatformLanguage?.text("settings","m_2881a1b6ffb284","The connection may have completed, but the account details are not available yet. Refresh Accounts to check again.") ?? "The connection may have completed, but the account details are not available yet. Refresh Accounts to check again."), false);
-          }
-          return;
-        }
-        scheduleBankConnectionPoll(Date.now() < bankConnectionBurstUntil ? 500 : (elapsed < 30_000 ? 1500 : 5000));
-      };
-      const startBankConnectionPolling = () => {
-        stopBankConnectionPolling();
-        bankConnectionPollingEnabled = true;
-        bankConnectionPollStartedAt = Date.now();
-        console.info('[Money iframe:settings-tab:accounts] bank account completion polling started', {
-          baselineReady:bankConnectionBaselineReady,
-          baselineIds:[...bankConnectionBaseline.keys()]
-        });
-        scheduleBankConnectionPoll(750);
-      };
-      const reclaimParentFocus = (target = continueButton) => {
-        if (focusReclaimTimer) window.clearTimeout(focusReclaimTimer);
-        focusReclaimTimer = window.setTimeout(() => {
-          focusReclaimTimer = null;
-          if (!workflowReady || workflowComplete) return;
-          frame.blur?.();
-          target?.focus?.({ preventScroll:true });
-          console.info('[Money iframe:settings-tab:accounts] parent focus primed for next pass-through');
-        }, 75);
-      };
-      const renderState = () => {
-        const showingOverview = accountsView === 'overview' && !workflowStarted;
-        const showingBankAccounts = accountsView === 'bank-accounts' && !workflowStarted;
-        frameHost.classList.toggle('money-accounts-view-overview', showingOverview);
-        frameHost.classList.toggle('money-accounts-view-bank', showingBankAccounts);
-        frameHost.classList.toggle('money-accounts-hosted-bank-opened', hostedBankAccountsOpened);
-        frameHost.classList.toggle('money-bank-workflow-active', workflowStarted);
-        frameHost.classList.toggle('money-bank-workflow-ready', workflowReady && !workflowComplete);
-        frameHost.classList.toggle('money-bank-mode-manual', workflowMode === 'manual');
-        frameHost.classList.toggle('money-bank-mode-instant', workflowMode === 'instant');
-        frameHost.classList.toggle('money-bank-workflow-complete', workflowComplete);
-        frameHost.classList.toggle('money-bank-plaid-active', workflowComplete && workflowMode === 'instant');
-        frameHost.classList.toggle('money-bank-add-complete', moneyBankAddedSincePageLoad);
-        accountsOverview.hidden = !showingOverview;
-        accountsBankView.hidden = !showingBankAccounts;
-        accountsOverviewTab.hidden = workflowStarted;
-        accountsOverviewTab.classList.toggle('active', showingOverview);
-        accountsOverviewTab.setAttribute('aria-selected', String(showingOverview));
-        accountsBankTab.classList.toggle('active', showingBankAccounts);
-        accountsBankTab.setAttribute('aria-selected', String(showingBankAccounts));
-        accountsBankTab.tabIndex = hostedBankAccountsOpened ? 0 : -1;
-        clickCover.hidden = !showingBankAccounts;
-        workflowControls.hidden = !workflowReady || workflowComplete;
-        workflowCover.hidden = !workflowReady || workflowComplete;
-        plaidLoading.hidden = !plaidLoadingActive;
-        manualSelector.setAttribute('aria-checked', String(workflowMode === 'manual'));
-        instantSelector.setAttribute('aria-checked', String(workflowMode === 'instant'));
-        continueButton.disabled = workflowMode === 'choice' || !workflowReady || workflowComplete;
-        continueButton.setAttribute('aria-disabled', String(continueButton.disabled));
-        integrityGuard?.sync?.();
-      };
-      const beginBankWorkflow = () => {
-        if (moneyBankAddedSincePageLoad || accountsView !== 'bank-accounts' || !hostedBankAccountsOpened || workflowStarted) return;
-        captureBankConnectionBaseline();
-        transitionLoading.hidden = false;
-        transitionLoading.style.display = 'grid';
-        workflowStarted = true;
-        renderState();
-        console.info('[Money iframe:settings-tab:accounts] inferred Add Bank Account activation');
-        transitionTimer = window.setTimeout(() => {
-          transitionTimer = null;
-          transitionLoading.hidden = true;
-          transitionLoading.style.display = 'none';
-          workflowReady = true;
-          renderState();
-          manualSelector.focus({ preventScroll:true });
-        }, 500);
-      };
-      const selectInstant = () => {
-        if (!workflowReady || workflowComplete) return;
-        workflowMode = 'instant';
-        renderState();
-        reclaimParentFocus(continueButton);
-        console.info('[Money iframe:settings-tab:accounts] inferred Instant selection');
-      };
-      const beginInstantContinue = () => {
-        if (!workflowReady || workflowComplete || workflowMode !== 'instant') return;
-        const loadingTitle = plaidLoading.querySelector('.fm-tab-loading-title');
-        const loadingDetail = plaidLoading.querySelector('.fm-tab-loading-detail');
-        if (loadingTitle) loadingTitle.textContent = (globalThis.PlatformLanguage?.text("settings","m_6940a9f7fa9fbf","Connecting securely…") ?? "Connecting securely…");
-        if (loadingDetail) loadingDetail.textContent = (globalThis.PlatformLanguage?.text("settings","m_d439129d732b91","Opening Plaid.") ?? "Opening Plaid.");
-        plaidRevealedAt = 0;
-        plaidSubmissionCurtainShown = false;
-        lastQualifiedPlaidFocusAt = Number.NEGATIVE_INFINITY;
-        lastPostPlaidFrameLoadAt = Number.NEGATIVE_INFINITY;
-        workflowComplete = true;
-        plaidLoadingActive = true;
-        renderState();
-        startBankConnectionPolling();
-        console.info('[Money iframe:settings-tab:accounts] inferred Instant Continue activation');
-        plaidLoadingTimer = window.setTimeout(() => {
-          plaidLoadingTimer = null;
-          plaidLoadingActive = false;
-          plaidRevealedAt = Date.now();
-          renderState();
-          console.info('[Money iframe:settings-tab:accounts] Plaid connection revealed');
-        }, 4000);
-      };
-      const showPlaidSubmissionCurtain = (source) => {
-        if (!frame.isConnected || !workflowComplete || workflowMode !== 'instant' || !plaidRevealedAt || plaidLoadingActive || bankConnectionFinishing || plaidSubmissionCurtainShown) return false;
-        // Ignore focus churn immediately around revealing the hosted surface.
-        if (Date.now() - plaidRevealedAt < 500) return false;
-        plaidSubmissionCurtainShown = true;
-        plaidLoadingActive = true;
-        const loadingTitle = plaidLoading.querySelector('.fm-tab-loading-title');
-        const loadingDetail = plaidLoading.querySelector('.fm-tab-loading-detail');
-        if (loadingTitle) loadingTitle.textContent = (globalThis.PlatformLanguage?.text("settings","m_40e4efff8f92e7","Finishing connection…") ?? "Finishing connection…");
-        if (loadingDetail) loadingDetail.textContent = (globalThis.PlatformLanguage?.text("settings","m_edf942c3c7cd41","Waiting for your connected account details.") ?? "Waiting for your connected account details.");
-        renderState();
-        scheduleBankConnectionPoll(0);
-        console.info('[Money iframe:settings-tab:accounts] Plaid completion signal; showing account-details curtain', { source });
-        return true;
-      };
-      const tryShowCorrelatedPlaidCurtain = (source) => {
-        const focusLoadDeltaMs = Math.abs(lastQualifiedPlaidFocusAt - lastPostPlaidFrameLoadAt);
-        if (!Number.isFinite(focusLoadDeltaMs) || focusLoadDeltaMs > 2500) {
-          console.info('[Money iframe:settings-tab:accounts] Plaid completion candidate waiting for correlated signal', {
-            source,
-            focusLoadDeltaMs:Number.isFinite(focusLoadDeltaMs) ? Math.round(focusLoadDeltaMs) : null
-          });
-          return false;
-        }
-        return showPlaidSubmissionCurtain(`${source}:focus+iframe-load:${Math.round(focusLoadDeltaMs)}ms`);
-      };
-      const inferIframeActivation = () => {
-        if (iframeActivationLocked) return;
-        if (iframeActivationTimer) window.clearTimeout(iframeActivationTimer);
-        iframeActivationTimer = window.setTimeout(() => {
-          iframeActivationTimer = null;
-          if (iframeActivationLocked || !portalReady || document.activeElement !== frame) return;
-          iframeActivationLocked = true;
-          if (iframeActivationUnlockTimer) window.clearTimeout(iframeActivationUnlockTimer);
-          iframeActivationUnlockTimer = window.setTimeout(() => {
-            iframeActivationUnlockTimer = null;
-            iframeActivationLocked = false;
-          }, 250);
-          if (accountsView === 'overview' && !hostedBankAccountsOpened) {
-            hostedBankAccountsOpened = true;
-            accountsView = 'bank-accounts';
-            renderState();
-            loadBankAccounts();
-            accountsOverviewTab.focus({ preventScroll:true });
-            console.info('[Money iframe:settings-tab:accounts] inferred hosted Bank Accounts tab activation');
-            return;
-          }
-          if (accountsView === 'bank-accounts' && !workflowStarted) {
-            beginBankWorkflow();
-            return;
-          }
-          if (!workflowReady || workflowComplete) return;
-          if (workflowMode === 'instant') beginInstantContinue();
-          else selectInstant();
-        }, MONEY_IFRAME_ACTIVATION_SETTLE_MS);
-      };
-      const checkBankConnectionAfterFrameLoad = () => {
-        if (frame.isConnected && workflowComplete && workflowMode === 'instant') {
-          lastPostPlaidFrameLoadAt = performance.now();
-          bankConnectionBurstUntil = Date.now() + 5000;
-          tryShowCorrelatedPlaidCurtain('iframe-load-after-plaid');
-          scheduleBankConnectionPoll(0);
-        }
-      };
-      const noteParentPointerDown = () => {
-        lastParentPointerDownAt = performance.now();
-      };
-      const checkBankConnectionOnResume = (event) => {
-        if (frame.isConnected && workflowComplete && workflowMode === 'instant' && !document.hidden) {
-          if (event?.type === 'visibilitychange') lastParentVisibilityChangeAt = performance.now();
-          if (event?.type === 'focus' && document.activeElement !== frame) {
-            if (plaidFocusEvaluationTimer) window.clearTimeout(plaidFocusEvaluationTimer);
-            // Evaluate after the pointerdown/focus event sequence settles. A
-            // click in our parent document is visible here; a click inside the
-            // cross-origin Plaid frame is not, which separates the two cases.
-            plaidFocusEvaluationTimer = window.setTimeout(() => {
-              plaidFocusEvaluationTimer = null;
-              if (!frame.isConnected || !workflowComplete || workflowMode !== 'instant' || document.hidden) return;
-              const pointerAgeMs = performance.now() - lastParentPointerDownAt;
-              const visibilityAgeMs = performance.now() - lastParentVisibilityChangeAt;
-              if (pointerAgeMs < 1000 || visibilityAgeMs < 1000) {
-                console.info('[Money iframe:settings-tab:accounts] ignored Plaid focus signal caused by parent interaction', {
-                  pointerAgeMs:Math.round(pointerAgeMs),
-                  visibilityAgeMs:Math.round(visibilityAgeMs)
-                });
-                return;
-              }
-              lastQualifiedPlaidFocusAt = performance.now();
-              bankConnectionBurstUntil = Date.now() + 5000;
-              console.info('[Money iframe:settings-tab:accounts] qualified Plaid focus candidate; starting burst account polling');
-              tryShowCorrelatedPlaidCurtain('parent-focus-after-plaid-without-parent-pointer');
-              scheduleBankConnectionPoll(0);
-            }, 0);
-          }
-          scheduleBankConnectionPoll(0);
-        }
-      };
-      const onOverviewTabClick = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (workflowStarted || !hostedBankAccountsOpened) return;
-        accountsView = 'overview';
-        renderState();
-      };
-      const onBankTabClick = (event) => {
-        if (!hostedBankAccountsOpened) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (workflowStarted) return;
-        accountsView = 'bank-accounts';
-        renderState();
-        loadBankAccounts();
-      };
-      const primeInstantContinue = () => {
-        if (!workflowReady || workflowComplete || workflowMode !== 'instant') return;
-        frame.blur?.();
-        continueButton.focus({ preventScroll:true });
-      };
-      const onManualSelect = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!workflowReady || workflowComplete) return;
-        workflowMode = 'manual';
-        renderState();
-        manualSelector.focus({ preventScroll:true });
-      };
-      const onContinue = (event) => {
-        if (workflowMode === 'instant') return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (!workflowReady || workflowComplete || workflowMode !== 'manual') return;
-        // Bank numbers are typed only on Forward's page: its own portal, uncovered, asks for them (GP-768).
-        setMoneySettingsView('manage');
-      };
-      const cancelBankWorkflow = (event) => {
-        event?.preventDefault?.();
-        event?.stopPropagation?.();
-        if (!window.confirm((globalThis.PlatformLanguage?.text("settings","m_cfe587c541a625","Are you sure you want to cancel linking this bank account?") ?? "Are you sure you want to cancel linking this bank account?"))) return;
-        renderHostedMoneySettings('accounts', { force:true });
-      };
-      const onKeydown = (event) => {
-        if (event.key !== 'Escape') return;
-      };
-      accountsOverviewTab.addEventListener('click', onOverviewTabClick);
-      accountsBankTab.addEventListener('click', onBankTabClick);
-      accountsBankReload.addEventListener('click', () => loadBankAccounts(true));
-      instantContinueSensor.querySelectorAll('[data-money-continue-focus-rail]').forEach((rail) => rail.addEventListener('pointerenter', primeInstantContinue));
-      workflowClose.addEventListener('click', cancelBankWorkflow);
-      workflowCancel.addEventListener('click', cancelBankWorkflow);
-      manualSelector.addEventListener('click', onManualSelect);
-      continueButton.addEventListener('click', onContinue);
-      frame.addEventListener('focus', inferIframeActivation);
-      frame.addEventListener('load', checkBankConnectionAfterFrameLoad);
-      document.addEventListener('pointerdown', noteParentPointerDown, true);
-      window.addEventListener('blur', inferIframeActivation, true);
-      window.addEventListener('focus', checkBankConnectionOnResume, true);
-      document.addEventListener('visibilitychange', checkBankConnectionOnResume, true);
-      document.addEventListener('keydown', onKeydown, true);
-      const portalCleanup = frame.__moneyPortalFrameCleanup;
-      frame.__moneyPortalFrameCleanup = () => {
-        portalCleanup?.();
-        if (transitionTimer) window.clearTimeout(transitionTimer);
-        if (plaidLoadingTimer) window.clearTimeout(plaidLoadingTimer);
-        if (iframeActivationTimer) window.clearTimeout(iframeActivationTimer);
-        if (iframeActivationUnlockTimer) window.clearTimeout(iframeActivationUnlockTimer);
-        if (focusReclaimTimer) window.clearTimeout(focusReclaimTimer);
-        if (plaidFocusEvaluationTimer) window.clearTimeout(plaidFocusEvaluationTimer);
-        stopBankConnectionPolling();
-        accountsOverviewTab.removeEventListener('click', onOverviewTabClick);
-        accountsBankTab.removeEventListener('click', onBankTabClick);
-        instantContinueSensor.querySelectorAll('[data-money-continue-focus-rail]').forEach((rail) => rail.removeEventListener('pointerenter', primeInstantContinue));
-        workflowClose.removeEventListener('click', cancelBankWorkflow);
-        workflowCancel.removeEventListener('click', cancelBankWorkflow);
-        manualSelector.removeEventListener('click', onManualSelect);
-        continueButton.removeEventListener('click', onContinue);
-        frame.removeEventListener('focus', inferIframeActivation);
-        frame.removeEventListener('load', checkBankConnectionAfterFrameLoad);
-        document.removeEventListener('pointerdown', noteParentPointerDown, true);
-        window.removeEventListener('blur', inferIframeActivation, true);
-        window.removeEventListener('focus', checkBankConnectionOnResume, true);
-        document.removeEventListener('visibilitychange', checkBankConnectionOnResume, true);
-        document.removeEventListener('keydown', onKeydown, true);
-        delete frame.__moneyAccountPortalReady;
-      };
-      frame.__moneyAccountPortalReady = () => {
-        portalReady = true;
-        frameHost.classList.add('money-accounts-portal-ready');
-        renderState();
-      };
-      renderState();
-      return {
-        attachIntegrityGuard(guard){
-          integrityGuard = guard || null;
-          integrityGuard?.sync?.();
-        }
-      };
-    };
-    const scheduleHostedMoneySessionRenewal = (view, targetPane, frame, sessionStartedAt = Date.now()) => {
-      if (!HOSTED_MONEY_SETTINGS_VIEWS[view] || !targetPane || !frame) return;
-      const portalCleanup = frame.__moneyPortalFrameCleanup;
-      let renewalDeadline = Number(sessionStartedAt) + MONEY_PORTAL_SESSION_RENEW_MS;
-      let renewalTimer = null;
-      let renewing = false;
-      let lastDeadlineExtensionAt = 0;
-      const cleanups = [];
-      const renewNow = () => {
-        if (renewing || !frame.isConnected || paneMoney?.dataset?.moneyActiveView !== view) return;
-        renewing = true;
-        console.info(`[Money iframe:settings-tab:${view}] renewing session in place`, {
-          timestamp:new Date().toISOString(),
-          sessionStartedAt:new Date(sessionStartedAt).toISOString(),
-          renewalDeadline:new Date(renewalDeadline).toISOString(),
-          promptBoundaryMs:MONEY_PORTAL_IDLE_PROMPT_MS,
-          renewalIntervalMs:MONEY_PORTAL_SESSION_RENEW_MS
-        });
-        // The provider cookie is shared by every frame on its origin. Remove
-        // the current frame before logout/authentication so an offscreen frame
-        // cannot invalidate a still-visible portal session.
-        void renderHostedMoneySettings(view, { force:true });
-      };
-      const checkDeadline = () => {
-        if (!frame.isConnected || paneMoney?.dataset?.moneyActiveView !== view) return;
-        const remaining = renewalDeadline - Date.now();
-        if (remaining <= 0) {
-          renewNow();
-          return;
-        }
-        if (renewalTimer) window.clearTimeout(renewalTimer);
-        renewalTimer = window.setTimeout(checkDeadline, remaining);
-      };
-      const extendDeadline = (source) => {
-        if (renewing || !frame.isConnected || paneMoney?.dataset?.moneyActiveView !== view) return;
-        const now = Date.now();
-        // A single focus transition can be visible through both the iframe
-        // focus event and the parent-window blur fallback. Count it once.
-        if (now - lastDeadlineExtensionAt < 250) return;
-        lastDeadlineExtensionAt = now;
-        renewalDeadline = now + MONEY_PORTAL_SESSION_RENEW_MS;
-        console.info(`[Money iframe:settings-tab:${view}] session renewal extended`, {
-          timestamp:new Date(now).toISOString(),
-          source,
-          renewalDeadline:new Date(renewalDeadline).toISOString(),
-          intervalMs:MONEY_PORTAL_SESSION_RENEW_MS
-        });
-        checkDeadline();
-      };
-      const onFrameFocus = () => extendDeadline('iframe-focus');
-      const onParentBlur = () => window.setTimeout(() => {
-        if (document.activeElement === frame) extendDeadline('iframe-focus-fallback');
-      }, 0);
-      const onParentFocus = () => {
-        if (document.activeElement === frame) extendDeadline('iframe-window-focus');
-        else checkDeadline();
-      };
-      const onVisibilityChange = () => {
-        // Forward's idle timer also treats document visibility changes as
-        // activity, so mirror that reset in our earlier renewal deadline.
-        extendDeadline(`visibility-${document.visibilityState}`);
-      };
-      frame.addEventListener('focus', onFrameFocus, true);
-      cleanups.push(() => frame.removeEventListener('focus', onFrameFocus, true));
-      window.addEventListener('blur', onParentBlur, true);
-      cleanups.push(() => window.removeEventListener('blur', onParentBlur, true));
-      window.addEventListener('focus', onParentFocus, true);
-      cleanups.push(() => window.removeEventListener('focus', onParentFocus, true));
-      window.addEventListener('pageshow', checkDeadline, true);
-      cleanups.push(() => window.removeEventListener('pageshow', checkDeadline, true));
-      document.addEventListener('visibilitychange', onVisibilityChange, true);
-      cleanups.push(() => document.removeEventListener('visibilitychange', onVisibilityChange, true));
-      checkDeadline();
-      frame.__moneyPortalFrameCleanup = () => {
-        if (renewalTimer) window.clearTimeout(renewalTimer);
-        cleanups.splice(0).forEach((cleanup) => cleanup());
-        portalCleanup?.();
-      };
-    };
-    async function renderHostedMoneySettings(view, options = {}){
-      const viewConfig = HOSTED_MONEY_SETTINGS_VIEWS[view];
-      if (!paneMoney || !viewConfig) return;
-      const targetPane = options.targetPane || paneMoney.querySelector(`[data-money-view-pane="${view}"]`);
-      if (!targetPane) return;
-      if (options.force === true) {
-        targetPane.querySelector('[data-money-portal-frame]')?.__moneyPortalFrameCleanup?.();
-        targetPane.dataset.moneySettingsMounted = '';
-        targetPane.innerHTML = '';
-      }
-      if (targetPane.dataset.moneySettingsMounted === '1' || targetPane.dataset.moneySettingsLoading === '1') return;
-      targetPane.dataset.moneySettingsLoading = '1';
-      // GP-118: leaving the view (setMoneySettingsView) or a newer render bumps the pane's token. A sign-in link that
-      // arrives after that must not draw a second portal frame into the hidden pane: it would sign Forward out of the
-      // frame that is showing (they share its session) and leave its overlays behind.
-      const renderToken = (targetPane.__moneyRenderToken || 0) + 1;
-      targetPane.__moneyRenderToken = renderToken;
-      const stale = () => targetPane.__moneyRenderToken !== renderToken || !targetPane.isConnected
-        || (options.background !== true && paneMoney.dataset.moneyActiveView !== view);
-      const viewLabel = viewConfig.label;
-      targetPane.innerHTML = window.Portal?.ui?.tabLoading?.markup?.({ title:((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_be9d536e280edc",`Loading ${v0}…`,{v0}) ?? `Loading ${v0}…`)(viewLabel), detail:'Opening your secure settings.' }) || `<div class="money-settings-status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_14f1f41cbc6a72",` Loading ${v0}…`,{v0}) ?? ` Loading ${v0}…`)(viewLabel)}</div>`;
-      try {
-        const orgId = currentOrgId();
-        const paymentsApi = window.PaymentsAPI;
-        if (!orgId || !paymentsApi?.merchantPortal?.loginUrl) throw new Error('Money is unavailable.');
-        const result = await paymentsApi.merchantPortal.loginUrl(orgId);
-        if (stale()) return;
-        const loginUrl = String(result?.login_url || '').trim();
-        if (!loginUrl) throw new Error('Money could not create a secure sign-in session.');
-        const label = `Money ${viewLabel}`;
-        const iframeBlockers = view === 'accounts'
-          ? `<button class="money-accounts-overview-tab" type="button" data-money-accounts-overview-tab data-money-overlay-item="overview-tab" role="tab" aria-selected="true">${(globalThis.PlatformLanguage?.htmlText("settings","m_b69161f38dacdf","Overview") ?? "Overview")}</button>
-            <button class="money-accounts-bank-tab" type="button" data-money-accounts-bank-tab data-money-overlay-item="bank-accounts-tab" role="tab" aria-selected="false" tabindex="-1">${(globalThis.PlatformLanguage?.htmlText("settings","m_6fa0355c61fa44","Bank Accounts") ?? "Bank Accounts")}</button>
-            <div class="money-accounts-overview" data-money-accounts-overview>
-              <div class="money-accounts-overview-guard" aria-hidden="true">
-                <div class="money-accounts-overview-guard-top"></div>
-                <div class="money-accounts-overview-guard-left"></div>
-                <div class="money-accounts-overview-guard-right"></div>
-                <div class="money-accounts-overview-guard-bottom"></div>
-              </div>
-              <section class="money-accounts-overview-summary">
-                <span class="money-accounts-overview-kicker">${(globalThis.PlatformLanguage?.htmlText("settings","m_05cb9dd7e5a780","Money") ?? "Money")}</span>
-                <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_b3eff8a0ffd443","Banking overview") ?? "Banking overview")}</h3>
-                <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_46ba4ac571909c","Manage the bank accounts connected to your business and add another account when you need one.") ?? "Manage the bank accounts connected to your business and add another account when you need one.")}</p>
-              </section>
-            </div>
-            <div class="money-accounts-controls" data-money-accounts-controls>
-              <section class="money-bank-accounts-view" data-money-bank-accounts-view hidden>
-                <header><div><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_d24f0ffcec4ccc","Bank accounts") ?? "Bank accounts")}</span><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_e02a9ff4ae300a","Connected accounts") ?? "Connected accounts")}</h3><p data-money-bank-accounts-status>${(globalThis.PlatformLanguage?.htmlText("settings","m_b8b9b842c7176c","Loading connected accounts…") ?? "Loading connected accounts…")}</p></div><button type="button" data-money-bank-accounts-reload aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_017729ca267f14","Refresh connected bank accounts") ?? "Refresh connected bank accounts")}"><i class="fas fa-rotate" aria-hidden="true"></i></button></header>
-                <div class="money-bank-accounts-list" data-money-bank-accounts-list></div>
-                <div class="money-add-bank-button" data-money-overlay-item="add-bank-button"><i class="fas fa-plus" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_a9a083fb1416df"," Add Bank Account") ?? " Add Bank Account")}</div>
-              </section>
-              <div class="money-bank-target-editor" data-money-bank-target-editor data-money-overlay-item="bank-target" aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("settings","m_ab028c42f877c5","Pass-through") ?? "Pass-through")}</div>
-              <div class="money-iframe-click-cover" data-money-iframe-click-cover hidden aria-hidden="true">
-                <div class="money-iframe-click-cover-top"></div>
-                <div class="money-iframe-click-cover-left"></div>
-                <div class="money-iframe-click-cover-right"></div>
-                <div class="money-iframe-click-cover-bottom"></div>
-              </div>
-            </div>
-            <div class="fm-tab-loading is-overlay money-bank-transition-loading" data-money-bank-transition-loading hidden role="status" aria-live="polite">
-              <i class="fas fa-circle-notch fa-spin fm-tab-loading-spinner" aria-hidden="true"></i>
-              <strong class="fm-tab-loading-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_3610f0dcf6d19c","Loading Bank Account…") ?? "Loading Bank Account…")}</strong>
-              <span class="fm-tab-loading-detail">${(globalThis.PlatformLanguage?.htmlText("settings","m_1bcc9f94eba6db","Opening secure bank account setup.") ?? "Opening secure bank account setup.")}</span>
-            </div>
-            <div class="fm-tab-loading is-overlay money-plaid-loading" data-money-plaid-loading hidden role="status" aria-live="polite">
-              <i class="fas fa-circle-notch fa-spin fm-tab-loading-spinner" aria-hidden="true"></i>
-              <strong class="fm-tab-loading-title">${(globalThis.PlatformLanguage?.htmlText("settings","m_6940a9f7fa9fbf","Connecting securely…") ?? "Connecting securely…")}</strong>
-              <span class="fm-tab-loading-detail">${(globalThis.PlatformLanguage?.htmlText("settings","m_d439129d732b91","Opening Plaid.") ?? "Opening Plaid.")}</span>
-            </div>
-            <div class="money-plaid-visual-mask" data-money-overlay-item="plaid-visual-mask" aria-hidden="true"></div>
-            <div class="money-plaid-click-deadzone" data-money-overlay-item="plaid-click-deadzone" aria-hidden="true"></div>
-            <div class="money-bank-workflow-controls" data-money-bank-workflow-controls hidden>
-              <div class="money-bank-workflow-copy">
-                <span>${(globalThis.PlatformLanguage?.htmlText("settings","m_d24f0ffcec4ccc","Bank accounts") ?? "Bank accounts")}</span>
-                <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_cdb9953c69031a","Link a bank account") ?? "Link a bank account")}</h3>
-                <p>${(globalThis.PlatformLanguage?.htmlText("settings","m_e41c012ad886a6","Choose how you would like to securely connect this account.") ?? "Choose how you would like to securely connect this account.")}</p>
-              </div>
-              <button class="money-bank-workflow-close" type="button" data-money-bank-workflow-close data-money-overlay-item="workflow-close" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_b1ec9066ae68e4","Close bank account setup") ?? "Close bank account setup")}">${(globalThis.PlatformLanguage?.htmlText("settings","m_dd0c616953d455","&times;") ?? "&times;")}</button>
-              <button class="money-bank-workflow-cancel" type="button" data-money-bank-workflow-cancel data-money-overlay-item="workflow-cancel">${(globalThis.PlatformLanguage?.htmlText("settings","m_cbef679b21abb4","Cancel") ?? "Cancel")}</button>
-              <div class="money-bank-instant-selector" data-money-bank-instant-selector data-money-overlay-item="instant-selector" role="radio" aria-checked="false"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_b347d50e8516d3","Instant") ?? "Instant")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_f9ada378cd45b9","Quickly find and securely log into your bank to instantly link your account.") ?? "Quickly find and securely log into your bank to instantly link your account.")}</span></div>
-              <button class="money-bank-manual-selector" type="button" data-money-bank-manual-selector data-money-overlay-item="manual-selector" role="radio" aria-checked="false"><strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_176ebb1c46589f","Manual") ?? "Manual")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_e407850789d9e7","Enter your bank account and routing number and provide proof of ownership.") ?? "Enter your bank account and routing number and provide proof of ownership.")}</span><span class="money-bank-option-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_a94f0be6c7afc2","Typically requires an additional 1-2 business days to verify.") ?? "Typically requires an additional 1-2 business days to verify.")}</span></button>
-              <button class="money-bank-continue" type="button" data-money-bank-continue data-money-overlay-item="continue-target" disabled>${(globalThis.PlatformLanguage?.htmlText("settings","m_55ff00ed9ff361","Continue") ?? "Continue")}</button>
-              <div class="money-instant-continue-sensor" data-money-instant-continue-sensor aria-hidden="true">
-                <span class="money-continue-focus-rail-top" data-money-continue-focus-rail></span>
-                <span class="money-continue-focus-rail-right" data-money-continue-focus-rail></span>
-                <span class="money-continue-focus-rail-bottom" data-money-continue-focus-rail></span>
-                <span class="money-continue-focus-rail-left" data-money-continue-focus-rail></span>
-              </div>
-              <div class="money-bank-workflow-cover" data-money-bank-workflow-cover hidden aria-hidden="true">
-                <div class="money-bank-workflow-cover-top"></div>
-                <div class="money-bank-workflow-cover-left"></div>
-                <div class="money-bank-workflow-cover-right"></div>
-                <div class="money-bank-workflow-cover-bottom"></div>
-              </div>
-            </div>`
-          : `<div class="money-iframe-blocker money-iframe-blocker-${view}" data-money-iframe-blocker="${view}" aria-hidden="true"></div>`;
-        targetPane.innerHTML = `
-          <div class="money-settings-frame" data-money-portal="${view}">
-            <iframe data-money-portal-frame aria-label="${label}" allow="clipboard-write; storage-access" ${viewConfig.full ? '' : 'scrolling="no" tabindex="-1" '}style="visibility:hidden"></iframe>
-            ${viewConfig.full ? '' : iframeBlockers}
-            ${hostedMoneyLoadingMarkup(viewLabel)}
-          </div>`;
-        const frame = targetPane.querySelector('[data-money-portal-frame]');
-        // Forward draws its portal in one colour; recolour it to the organization's (GP-77, brand-colorize.js).
-        const detachBrandColor = window.FirstMateBrandColorize?.attach?.(frame) || null;
-        let integrityGuard = null;
-        mountHostedMoneyFrame(frame, loginUrl, {
-          surface:`settings-tab:${view}`,
-          loadingLabel:viewLabel,
-          targetPath:viewConfig.path,
-          resetSession:true,
-          onReady:({ sessionStartedAt }) => {
-            if (view === 'accounts') {
-              frame.__moneyAccountPortalReady?.();
-            }
-            integrityGuard?.sync?.();
-            if (options.background !== true && !viewConfig.full) scheduleHostedMoneySessionRenewal(view, targetPane, frame, sessionStartedAt);
-            options.onReady?.({ frame, targetPane });
-          }
-        });
-        const accountsController = view === 'accounts' ? mountMoneyAccountControls(frame) : null;
-        const frameHost = frame.closest('[data-money-portal]');
-        const portalOrigin = new URL(loginUrl, window.location.href).origin;
-        if (MONEY_OVERLAY_INTEGRITY_ENABLED) {
-          integrityGuard = window.FirstMateMoneyOverlayEnforcer?.arm?.({
-            root:frameHost,
-            frame,
-            surface:view,
-            portalOrigin
-          }) || null;
-          if (!integrityGuard) {
-            frame.__moneyPortalFrameCleanup?.();
-            settingsContentCard?.remove();
-            return;
-          }
-        }
-        accountsController?.attachIntegrityGuard?.(integrityGuard);
-        const guardedPortalCleanup = frame.__moneyPortalFrameCleanup;
-        frame.__moneyPortalFrameCleanup = () => {
-          integrityGuard?.disarm?.();
-          integrityGuard = null;
-          detachBrandColor?.();
-          guardedPortalCleanup?.();
-        };
-        targetPane.dataset.moneySettingsMounted = '1';
-      } catch (error) {
-        if (stale()) return;
-        if (options.background === true) {
-          targetPane.querySelector('[data-money-portal-frame]')?.__moneyPortalFrameCleanup?.();
-          targetPane.remove();
-          options.onError?.(error);
-          return;
-        }
-        targetPane.innerHTML = `<div class="money-settings-error"><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_ead9a1ea29b82d","Money is unavailable right now.") ?? "Money is unavailable right now.")}</span><button class="cs-btn" type="button" data-money-retry><i class="fas fa-rotate-right" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_cbfbb44ff35f0f"," Try again") ?? " Try again")}</button></div>`;
-        targetPane.querySelector('[data-money-retry]')?.addEventListener('click', () => renderHostedMoneySettings(view, { force:true }));
-      } finally {
-        if (targetPane.__moneyRenderToken === renderToken) targetPane.dataset.moneySettingsLoading = '';
-      }
-    }
-    async function setMoneySettingsView(view, options = {}){
-      const selectedView = moneyViewAvailable(view) ? view : 'payments';
-      paneMoney.dataset.moneyActiveView = selectedView;
-      settingsContentCard?.classList.toggle('money-payments-view', selectedView === 'payments');
-      settingsContentCard?.classList.toggle('money-full-portal-view', !!HOSTED_MONEY_SETTINGS_VIEWS[selectedView]?.full);
-      if (options.updateRoute !== false && !window.Portal?.navigation?.applying) {
-        writeSettingsRoute({ sub:'money', settingsView:selectedView, settingsEntity:'', workflow:'', workflow_step:'' }, { history:options.history || 'push', source:'money-settings-view', ownedKeys:['settingsView', 'settingsEntity', 'workflow', 'workflow_step'] });
-      }
-      paneMoney.querySelectorAll('[data-money-view],[data-settings-subtab-value]').forEach((button) => {
-        const selected = (button.dataset.moneyView || button.dataset.settingsSubtabValue) === selectedView;
-        button.classList.toggle('active', selected);
-        button.setAttribute('aria-selected', String(selected));
-      });
-      paneMoney.querySelectorAll('[data-money-view-pane]').forEach((viewPane) => {
-        const selected = viewPane.dataset.moneyViewPane === selectedView;
-        viewPane.hidden = !selected;
-        if (!selected && HOSTED_MONEY_SETTINGS_VIEWS[viewPane.dataset.moneyViewPane]) {
-          viewPane.querySelector('[data-money-portal-frame]')?.__moneyPortalFrameCleanup?.();
-          viewPane.__moneyRenderToken = (viewPane.__moneyRenderToken || 0) + 1;
-          viewPane.dataset.moneySettingsMounted = '';
-          viewPane.dataset.moneySettingsLoading = '';
-          viewPane.innerHTML = '';
-        }
-      });
-      if (selectedView === 'payments') await renderPaymentSettings();
-      else await renderHostedMoneySettings(selectedView);
-      scheduleSettingsSubtabsSync();
-    }
-    async function renderMoneySettings(options = {}){
-      if (!paneMoney) return;
-      if (options.force === true) {
-        paneMoney.querySelectorAll('[data-money-portal-frame]').forEach((frame) => frame.__moneyPortalFrameCleanup?.());
-        paneMoney.querySelectorAll('[data-money-view-pane]').forEach((viewPane) => viewPane.__moneyWidget?.destroy?.());
-        paneMoney.dataset.moneySettingsMounted = '';
-        paneMoney.innerHTML = '';
-        panePayments = null;
-      }
-      if (paneMoney.dataset.moneySettingsMounted === '1') {
-        await setMoneySettingsView(moneySettingsView(), { updateRoute:false });
-        return;
-      }
-      injectCSS('company_money_settings', `
-        .money-settings-shell,.money-settings-view,.money-settings-frame{width:100%;height:100%;min-height:0}
-        .money-settings-shell{position:relative}
-        .money-settings-view{overflow:auto}
-        .money-settings-view[data-money-view-pane="accounts"],.money-settings-view[data-money-view-pane="manage"]{overflow:hidden;overscroll-behavior:none}
-        .money-settings-frame{position:relative;overflow:hidden;background:#fff}
-        .money-settings-frame iframe{display:block;width:100%;margin-left:0;margin-top:-60px;height:700px;min-height:700px;max-height:700px;overflow:hidden;border:0;background:#fff;filter:contrast(1.03) hue-rotate(179deg) saturate(1.8)}
-        .money-iframe-blocker{position:absolute;z-index:1;pointer-events:auto;background:#fff;border:0}
-        .money-settings-frame[data-money-portal="manage"] iframe{margin-top:0;height:100%;min-height:640px;max-height:none}
-        /* The two pre-workflow screens expose exactly one provider target.
-           Their visual buttons and iframe offsets are calibrated separately. */
-        .money-settings-frame[data-money-portal="accounts"]{--money-account-content-inline:38px;--money-account-content-top:74px;--money-account-overview-tab-top:24px;--money-account-overview-tab-left:38px;--money-account-overview-tab-width:80px;--money-account-overview-tab-height:25px;--money-account-bank-tab-top:24px;--money-account-bank-tab-left:124px;--money-account-bank-tab-width:122px;--money-account-bank-tab-height:28px;--money-account-overview-body-top:74px;--money-bank-top:39px;--money-bank-left:365px;--money-bank-width:144px;--money-bank-height:18px;--money-overview-iframe-top:-156px;--money-overview-iframe-left:0px;--money-bank-iframe-top:-212px;--money-bank-iframe-left:10px}
-        /* Bank workflow calibration: move these controls and passthrough holes
-           without changing the state-machine or blocker geometry rules. */
-        .money-settings-frame[data-money-portal="accounts"]{--money-bank-close-top:38px;--money-bank-close-left:487px;--money-bank-close-width:34px;--money-bank-close-height:34px;--money-bank-cancel-top:493px;--money-bank-cancel-left:322px;--money-bank-cancel-width:78px;--money-bank-cancel-height:32px;--money-bank-instant-top:230px;--money-bank-instant-left:53px;--money-bank-instant-width:446px;--money-bank-instant-height:102px;--money-bank-manual-top:341px;--money-bank-manual-left:53px;--money-bank-manual-width:445px;--money-bank-manual-height:127px;--money-bank-continue-top:493px;--money-bank-continue-left:413px;--money-bank-continue-width:91px;--money-bank-continue-height:32px;--money-plaid-visual-top:56px;--money-plaid-visual-left:391px;--money-plaid-visual-width:60px;--money-plaid-visual-height:48px;--money-plaid-deadzone-top:20px;--money-plaid-deadzone-left:346px;--money-plaid-deadzone-width:151px;--money-plaid-deadzone-height:133px}
-        .money-settings-frame[data-money-portal="accounts"]:not(.money-accounts-portal-ready)>.money-accounts-overview-tab,.money-settings-frame[data-money-portal="accounts"]:not(.money-accounts-portal-ready)>.money-accounts-bank-tab,.money-settings-frame[data-money-portal="accounts"]:not(.money-accounts-portal-ready)>.money-accounts-overview,.money-settings-frame[data-money-portal="accounts"]:not(.money-accounts-portal-ready)>.money-iframe-blocker,.money-settings-frame[data-money-portal="accounts"]:not(.money-accounts-portal-ready)>.money-accounts-controls{visibility:hidden!important}
-        .money-bank-plaid-active iframe{height:100800px;min-height:100800px;max-height:100800px;margin-top:-50000px}
-        .money-accounts-view-overview:not(.money-bank-workflow-active) iframe{margin-top:var(--money-overview-iframe-top);margin-left:var(--money-overview-iframe-left)}
-        .money-accounts-view-bank:not(.money-bank-workflow-active) iframe{margin-top:var(--money-bank-iframe-top);margin-left:var(--money-bank-iframe-left)}
-        .money-bank-workflow-active:not(.money-bank-plaid-active) iframe{margin-top:-60px;margin-left:0}
-        .money-plaid-visual-mask,.money-plaid-click-deadzone{display:none;position:absolute;box-sizing:border-box}.money-bank-plaid-active .money-plaid-visual-mask,.money-bank-plaid-active .money-plaid-click-deadzone{display:block}.money-plaid-visual-mask{top:var(--money-plaid-visual-top);left:var(--money-plaid-visual-left);width:var(--money-plaid-visual-width);height:var(--money-plaid-visual-height);z-index:5;background:#fff;pointer-events:none}.money-plaid-click-deadzone{top:var(--money-plaid-deadzone-top);left:var(--money-plaid-deadzone-left);width:var(--money-plaid-deadzone-width);height:var(--money-plaid-deadzone-height);z-index:6;background:transparent;pointer-events:auto}
-        .money-accounts-overview-tab,.money-accounts-bank-tab{position:absolute;z-index:5;box-sizing:border-box;border:1px solid transparent;border-radius:10px;background:#fff;color:#667085;font:850 13px/1 inherit;cursor:pointer}
-        .money-accounts-overview-tab{top:var(--money-account-overview-tab-top);left:var(--money-account-overview-tab-left);width:var(--money-account-overview-tab-width);height:var(--money-account-overview-tab-height)}
-        .money-accounts-bank-tab{top:var(--money-account-bank-tab-top);left:var(--money-account-bank-tab-left);width:var(--money-account-bank-tab-width);height:var(--money-account-bank-tab-height);pointer-events:none}
-        .money-accounts-overview-tab.active,.money-accounts-bank-tab.active{border-color:#e4e7ec;color:#101828;box-shadow:0 1px 3px rgba(16,24,40,.10)}
-        .money-accounts-view-overview .money-accounts-overview-tab{pointer-events:none}
-        .money-accounts-view-overview.money-accounts-hosted-bank-opened .money-accounts-bank-tab{pointer-events:auto}
-        .money-bank-workflow-active .money-accounts-overview-tab,.money-bank-workflow-active .money-accounts-bank-tab{display:none!important}
-        .money-accounts-overview{position:absolute;inset:0;z-index:3;pointer-events:none}
-        .money-accounts-overview[hidden]{display:none!important}
-        .money-accounts-overview-guard>div{position:absolute;z-index:1;background:#fff;pointer-events:auto}
-        .money-accounts-overview-guard-top{top:0;left:0;right:0;height:var(--money-account-bank-tab-top)}
-        .money-accounts-overview-guard-left{top:var(--money-account-bank-tab-top);left:0;width:var(--money-account-bank-tab-left);height:var(--money-account-bank-tab-height)}
-        .money-accounts-overview-guard-right{top:var(--money-account-bank-tab-top);left:calc(var(--money-account-bank-tab-left) + var(--money-account-bank-tab-width));right:0;height:var(--money-account-bank-tab-height)}
-        .money-accounts-overview-guard-bottom{top:calc(var(--money-account-bank-tab-top) + var(--money-account-bank-tab-height));left:0;right:0;height:max(0px,calc(var(--money-account-overview-body-top) - var(--money-account-bank-tab-top) - var(--money-account-bank-tab-height)))}
-        .money-accounts-overview-summary{position:absolute;top:var(--money-account-content-top);left:0;right:0;bottom:0;z-index:2;box-sizing:border-box;padding:0 var(--money-account-content-inline);background:#fff;color:#344054;pointer-events:auto}
-        .money-accounts-overview-kicker{display:block;margin-bottom:10px;color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
-        .money-accounts-overview-summary h3{margin:0 0 10px;color:#101828;font-size:24px;line-height:1.2}.money-accounts-overview-summary p{max-width:390px;margin:0;color:#667085;font-size:14px;line-height:1.6}
-        .money-accounts-view-overview>.money-iframe-blocker{display:none!important}
-        .money-accounts-controls{position:absolute;inset:0;z-index:2;pointer-events:none}
-        .money-accounts-view-overview .money-accounts-controls{display:none!important}
-        .money-bank-accounts-view{position:absolute;inset:0;z-index:4;box-sizing:border-box;padding:var(--money-account-content-top) var(--money-account-content-inline) 32px;background:#fff;color:#344054;pointer-events:none;overflow:hidden}
-        .money-bank-accounts-view[hidden]{display:none!important}.money-bank-accounts-view header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:20px}.money-bank-accounts-view header span{color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.money-bank-accounts-view header h3{margin:7px 0 5px;color:#101828;font-size:23px}.money-bank-accounts-view header p{margin:0;color:#667085;font-size:12px}.money-bank-accounts-view header button{position:relative;z-index:5;width:34px;height:34px;margin-top:15px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#475467;cursor:pointer;pointer-events:auto}.money-bank-accounts-list{display:grid;gap:10px;max-height:400px;overflow:auto;pointer-events:auto}.money-bank-account-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:11px;align-items:center;padding:14px;border:1px solid #eaecf0;border-radius:12px;background:#fff}.money-bank-account-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:#f2f4f7;color:#475467}.money-bank-account-copy{display:grid;gap:4px;min-width:0}.money-bank-account-copy strong{color:#101828;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.money-bank-account-copy span{color:#667085;font-size:12px}.money-bank-account-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}.money-bank-account-badges span{padding:4px 7px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:9px;font-weight:850}.money-bank-account-badges .is-payout{background:#ecfdf3;color:#027a48}.money-bank-account-card details{grid-column:2/-1;font-size:11px}.money-bank-account-card summary{width:max-content;color:#475467;font-weight:850;cursor:pointer}.money-bank-account-card dl{display:grid;gap:5px;margin:9px 0 0}.money-bank-account-card dl div{display:flex;justify-content:space-between;gap:12px}.money-bank-account-card dt{color:#98a2b3}.money-bank-account-card dd{margin:0;color:#344054;font-weight:750}.money-bank-accounts-empty{min-height:150px;display:grid;place-content:center;justify-items:center;gap:8px;color:#667085;text-align:center}.money-bank-accounts-empty i{font-size:22px}.money-bank-accounts-empty strong{color:#344054;font-size:13px}.money-bank-accounts-empty span{font-size:11px}
-        .money-add-bank-button{position:absolute;top:var(--money-bank-top);left:auto;right:calc(100% - var(--money-bank-left) - var(--money-bank-width));width:var(--money-bank-width);height:var(--money-bank-height);z-index:5;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:850;pointer-events:none;box-shadow:none}
-        .money-bank-add-complete .money-add-bank-button{display:none!important}.money-bank-add-complete .money-bank-target-editor{display:none!important}.money-bank-add-complete .money-iframe-click-cover::after{content:"";position:absolute;inset:0;display:block;background:transparent;pointer-events:auto}
-        .money-bank-target-editor{position:absolute;top:var(--money-bank-top);left:var(--money-bank-left);width:var(--money-bank-width);height:var(--money-bank-height);box-sizing:border-box}
-        .money-bank-target-editor{display:none;z-index:8;place-items:center;background:rgba(37,99,235,.14);color:#1d4ed8;font:850 9px/1 monospace;pointer-events:auto}
-        .money-iframe-click-cover{position:absolute;inset:0;z-index:3;pointer-events:none}
-        .money-iframe-click-cover>div{position:absolute;display:block;background:transparent;pointer-events:auto}
-        .money-iframe-click-cover-top{top:0;left:0;right:0;height:var(--money-bank-top)}
-        .money-iframe-click-cover-bottom{top:calc(var(--money-bank-top) + var(--money-bank-height));left:0;right:0;bottom:0}
-        .money-iframe-click-cover-left{top:var(--money-bank-top);left:0;width:var(--money-bank-left);height:var(--money-bank-height)}
-        .money-iframe-click-cover-right{top:var(--money-bank-top);left:calc(var(--money-bank-left) + var(--money-bank-width));right:0;height:var(--money-bank-height)}
-        .money-bank-workflow-active .money-iframe-blocker,.money-bank-workflow-active .money-accounts-controls{display:none!important}
-        .money-bank-transition-loading{z-index:6}.money-plaid-loading{z-index:9}
-        .money-bank-transition-loading[hidden],.money-plaid-loading[hidden]{display:none!important}
-        .money-bank-workflow-controls{position:absolute;inset:0;z-index:5;background:#fff;pointer-events:none}
-        .money-bank-workflow-controls[hidden],.money-bank-workflow-cover[hidden]{display:none!important}
-        .money-bank-workflow-copy{position:absolute;top:92px;left:53px;right:51px;z-index:3}.money-bank-workflow-copy>span{color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.money-bank-workflow-copy h3{margin:9px 0 7px;color:#101828;font-size:25px;line-height:1.2}.money-bank-workflow-copy p{margin:0;color:#667085;font-size:13px;line-height:1.5}
-        .money-bank-workflow-close,.money-bank-workflow-cancel,.money-bank-manual-selector,.money-bank-continue{position:absolute;z-index:3;box-sizing:border-box;pointer-events:auto;cursor:pointer;font:850 12px/1 inherit}
-        .money-bank-workflow-close{top:var(--money-bank-close-top);left:var(--money-bank-close-left);width:var(--money-bank-close-width);height:var(--money-bank-close-height);border:1px solid #d0d5dd;border-radius:999px;background:#fff;color:#344054;font-size:22px;line-height:1}
-        .money-bank-workflow-cancel{top:var(--money-bank-cancel-top);left:var(--money-bank-cancel-left);width:var(--money-bank-cancel-width);height:var(--money-bank-cancel-height);border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054}
-        .money-bank-instant-selector,.money-bank-manual-selector{position:absolute;z-index:3;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:12px;background:#fff;color:#344054;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;padding:18px 20px;text-align:left}
-        .money-bank-instant-selector strong,.money-bank-manual-selector strong{font-size:14px}.money-bank-instant-selector span,.money-bank-manual-selector span{color:#667085;font-size:12px;font-weight:650;line-height:1.35}.money-bank-option-note{margin-top:4px}
-        .money-bank-instant-selector{top:var(--money-bank-instant-top);left:var(--money-bank-instant-left);width:var(--money-bank-instant-width);height:var(--money-bank-instant-height);pointer-events:none}
-        .money-bank-manual-selector{top:var(--money-bank-manual-top);left:var(--money-bank-manual-left);width:var(--money-bank-manual-width);height:var(--money-bank-manual-height);pointer-events:auto;cursor:pointer}
-        .money-bank-mode-instant .money-bank-instant-selector,.money-bank-mode-manual .money-bank-manual-selector{border-color:rgba(var(--primary-rgb,217,48,37),.62);background:rgba(var(--primary-rgb,217,48,37),.24);color:var(--primary-readable,var(--primary,#d93025));box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.10)}
-        .money-bank-continue{top:var(--money-bank-continue-top);left:var(--money-bank-continue-left);width:var(--money-bank-continue-width);height:var(--money-bank-continue-height);border:1px solid var(--primary-readable,var(--primary,#d93025));border-radius:9px;background:var(--primary-readable,var(--primary,#d93025));color:#fff}
-        .money-bank-continue:disabled{border-color:#d0d5dd;background:#e4e7ec;color:#98a2b3;cursor:not-allowed}
-        .money-bank-mode-instant .money-bank-continue{pointer-events:none}
-        .money-instant-continue-sensor{display:none;position:absolute;inset:0;z-index:4;pointer-events:none}.money-bank-workflow-ready.money-bank-mode-instant .money-instant-continue-sensor{display:block}.money-instant-continue-sensor>span{position:absolute;display:block;background:transparent;pointer-events:auto}.money-continue-focus-rail-top{top:calc(var(--money-bank-continue-top) - 1px);left:var(--money-bank-continue-left);width:var(--money-bank-continue-width);height:1px}.money-continue-focus-rail-bottom{top:calc(var(--money-bank-continue-top) + var(--money-bank-continue-height));left:var(--money-bank-continue-left);width:var(--money-bank-continue-width);height:1px}.money-continue-focus-rail-left{top:var(--money-bank-continue-top);left:calc(var(--money-bank-continue-left) - 1px);width:1px;height:var(--money-bank-continue-height)}.money-continue-focus-rail-right{top:var(--money-bank-continue-top);left:calc(var(--money-bank-continue-left) + var(--money-bank-continue-width));width:1px;height:var(--money-bank-continue-height)}
-        .money-bank-workflow-ready{--money-workflow-hole-top:var(--money-bank-instant-top);--money-workflow-hole-left:var(--money-bank-instant-left);--money-workflow-hole-width:var(--money-bank-instant-width);--money-workflow-hole-height:var(--money-bank-instant-height)}
-        .money-bank-workflow-ready.money-bank-mode-instant{--money-workflow-hole-top:var(--money-bank-continue-top);--money-workflow-hole-left:var(--money-bank-continue-left);--money-workflow-hole-width:var(--money-bank-continue-width);--money-workflow-hole-height:var(--money-bank-continue-height)}
-        .money-bank-workflow-cover{position:absolute;inset:0;z-index:2;pointer-events:none}
-        .money-bank-workflow-cover>div{position:absolute;display:block;background:rgba(255,255,255,.01);pointer-events:auto}
-        .money-bank-workflow-cover-top{top:0;left:0;right:0;height:var(--money-workflow-hole-top)}
-        .money-bank-workflow-cover-bottom{top:calc(var(--money-workflow-hole-top) + var(--money-workflow-hole-height));left:0;right:0;bottom:0}
-        .money-bank-workflow-cover-left{top:var(--money-workflow-hole-top);left:0;width:var(--money-workflow-hole-left);height:var(--money-workflow-hole-height)}
-        .money-bank-workflow-cover-right{top:var(--money-workflow-hole-top);left:calc(var(--money-workflow-hole-left) + var(--money-workflow-hole-width));right:0;height:var(--money-workflow-hole-height)}
-        .money-settings-status{min-height:220px;display:grid;place-content:center;grid-auto-flow:column;gap:9px;align-items:center;color:#667085;font-size:13px;font-weight:850}
-        .money-settings-error{min-height:220px;display:grid;place-content:center;justify-items:center;gap:12px;color:#667085;text-align:center;font-size:13px;font-weight:850}
-        .cs-main>.cs-card:has(>#csPaneMoney.active){width:550px;min-width:550px;max-width:550px;padding:0;overflow:hidden}
-        .cs-main>.cs-card:not(.money-payments-view):has(>#csPaneMoney.active){border-radius:16px;isolation:isolate}
-        .cs-main>.cs-card.money-payments-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:none;padding:18px;overflow-x:hidden;overflow-y:auto}
-        .cs-main>.cs-card.money-full-portal-view:has(>#csPaneMoney.active){width:100%;min-width:0;max-width:none}
-        #csPaneMoney[data-money-active-view="payments"],#csPaneMoney[data-money-active-view="payments"] .money-settings-shell,#csPaneMoney[data-money-active-view="payments"] .money-settings-view[data-money-view-pane="payments"]{height:auto;min-height:0;overflow:visible}
-        #csPaneMoney .money-settings-frame{border:0;border-radius:15px;contain:paint;clip-path:inset(0 round 15px)}
-        #csPaneMoney .money-settings-frame>.fm-tab-loading.is-overlay{border-radius:15px}
-        @media(min-width:1101px){
-          #csPaneMoney.active{height:100%;min-height:0}
-          #csPaneMoney .money-settings-shell,#csPaneMoney .money-settings-view,#csPaneMoney .money-settings-frame{height:100%;min-height:0}
-        }
-        @media(max-width:820px){.money-settings-shell,.money-settings-view,.money-settings-frame{min-height:520px}.cs-main>.cs-card.money-payments-view:has(>#csPaneMoney.active){padding:16px}}
-      `);
-      await loadMoneyPortalOption();
-      const moneySubtabs = window.FirstMateSettingsPages?.subTabs?.({
-        id:'money',
-        active:moneySettingsView(),
-        ariaLabel:(globalThis.PlatformLanguage?.text("settings","m_092fc5f2fd5665","Money settings") ?? "Money settings"),
-        items:[
-          { id:'payments', label:(globalThis.PlatformLanguage?.text("settings","m_5842802f6c8cbb","Payments") ?? "Payments") },
-          ...(moneyPortalAvailable() ? [
-            { id:'accounts', label:(globalThis.PlatformLanguage?.text("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts") },
-            { id:'manage', label:(globalThis.PlatformLanguage?.text("settings","m_0e74f1bca1ead4","Manage") ?? "Manage") }
-          ] : [])
-        ]
-      }) || `<div class="fm-settings-subtabs" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_092fc5f2fd5665","Money settings") ?? "Money settings")}">
-        <button class="fm-settings-subtab" type="button" role="tab" data-money-view="payments">${(globalThis.PlatformLanguage?.htmlText("settings","m_5842802f6c8cbb","Payments") ?? "Payments")}</button>
-        ${moneyPortalAvailable() ? `<button class="fm-settings-subtab" type="button" role="tab" data-money-view="accounts">${(globalThis.PlatformLanguage?.htmlText("settings","m_3a204df60cc9c8","Accounts") ?? "Accounts")}</button>
-        <button class="fm-settings-subtab" type="button" role="tab" data-money-view="manage">${(globalThis.PlatformLanguage?.htmlText("settings","m_0e74f1bca1ead4","Manage") ?? "Manage")}</button>` : ''}
-      </div>`;
-      paneMoney.innerHTML = `
-        <div class="money-settings-shell">
-          ${moneyPortalAvailable() ? moneySubtabs : ''}
-          <section class="money-settings-view" data-money-view-pane="payments"></section>
-          <section class="money-settings-view" data-money-view-pane="accounts" hidden></section>
-          <section class="money-settings-view" data-money-view-pane="manage" hidden></section>
-      </div>`;
-      panePayments = paneMoney.querySelector('[data-money-view-pane="payments"]');
-      if (window.FirstMateSettingsPages?.bindSubTabs) {
-        window.FirstMateSettingsPages.bindSubTabs(paneMoney, 'money', (view) => setMoneySettingsView(view));
-      } else {
-        paneMoney.querySelectorAll('[data-money-view]').forEach((button) => button.addEventListener('click', () => setMoneySettingsView(button.dataset.moneyView)));
-      }
-      paneMoney.dataset.moneySettingsMounted = '1';
-      await setMoneySettingsView(moneySettingsView(), { updateRoute:false });
-    }
-    async function renderPaymentSettings(){
-      if (!panePayments) return;
-      if (panePayments.dataset.paymentSettingsMounted === '1') {
-        // Already mounted: still honor deep-linked Money workflows (attention
-        // banner clicks, appSetup hand-off, and browser navigation). Invoke
-        // this even when workflow is empty so Back can dismiss a routed modal.
-        panePayments.__moneyWorkflowOpen?.();
-        return;
-      }
-      panePayments.dataset.paymentSettingsMounted = '1';
-      injectCSS('company_payment_settings_layout', `
-        .mpay{display:grid;gap:12px}
-        .mpay-page{display:grid;gap:24px}
-        .mpay-page .fms{height:auto;overflow:visible}
-        .cs-main>.cs-card.money-payments-view{background:var(--fm-surface,#fff);border-color:var(--fm-border,#e4e7ec);color:var(--fm-text,#101828)}
-        .mpay-control [hidden]{display:none!important}
-        .mpay-title{display:flex;align-items:center;gap:8px;margin:0;padding:11px 0 9px;font-size:13px;color:var(--fm-text,#101828);border-bottom:1px solid var(--fm-border,#f0f2f5)}
-        .mpay-title>i{color:var(--fm-text-3,#667085);font-size:12px;width:14px;text-align:center}
-        .mpay-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:7px 0;border-bottom:1px solid var(--fm-border,#f0f2f5)}
-        .mpay-row:last-child{border-bottom:0}
-        .mpay-row[data-mp-bank-section]{flex-wrap:wrap}.mpay-row[data-mp-bank-section] .mpay-control{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
-        .mpay-row-stack{display:grid;justify-content:stretch;gap:7px;padding:10px 0 12px}
-        .mpay-label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:850;color:var(--fm-text-2,#344054);margin:0}
-        .mpay-control{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
-        .mpay-tip{display:inline-grid;place-items:center;width:15px;height:15px;padding:0;border:1px solid var(--fm-text-4,#98a2b3);border-radius:50%;background:none;color:var(--fm-text-3,#667085);font:italic 10px Georgia,serif;cursor:help;flex:0 0 auto}
-        .mpay-processing .mpay-card{padding-bottom:10px}
-        .mpay-processing .mp-card{border:0;border-radius:0;padding:4px 0 0;gap:0}
-        .mpay-processing .mp-card>.mp-sandbox{margin-top:10px}
-        .mpay-processing .mp-card[data-mp-tracker-card]{gap:12px;padding-top:12px}
-        .mpay-processing .mp-card-head strong{display:inline-flex;align-items:center;gap:6px}
-        .mpay-subtitle{display:flex;align-items:center;gap:6px;margin:12px 0 0;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;color:var(--fm-text-3,#667085)}
-        .mpay-head-badges{display:inline-flex;gap:6px;flex-wrap:wrap;margin-left:auto}
-        .mpay-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px;margin:0;padding:10px 0;border-bottom:1px solid var(--fm-border,#f0f2f5)}
-        .mpay-kv div{min-width:0}.mpay-kv dt{color:var(--fm-text-3,#667085);font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.04em}.mpay-kv dd{margin:3px 0 0;font-size:12px;font-weight:850;color:var(--fm-text,#101828);overflow-wrap:anywhere}
-        .mpay-rails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
-        .mpay-rails .mpay-row{border-bottom:1px solid var(--fm-border,#f0f2f5)}
-        .mpay-rail-label{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--fm-text-2,#344054)}
-        .mpay-rail-label i{color:var(--fm-text-3,#667085);width:14px;text-align:center}
-        @media(max-width:560px){.mpay-rails{grid-template-columns:1fr}}
-      `);
-      // Taking payments online, with its account and its application, then everything else money has to set: the same
-      // screen as the gear in Financials (apps/finance/settings.js), which saves each change itself.
-      panePayments.innerHTML = `<div class="mpay-page" data-settings-autosave="off"><div data-merchant-processing></div><div data-finance-settings></div></div>`;
-      renderMerchantProcessing(panePayments.querySelector('[data-merchant-processing]')).catch(() => null);
-      paneMoney.moneySettings?.destroy(); // the page is drawn again
-      paneMoney.moneySettings = window.FirstMateFinance?.mountView('settings', panePayments.querySelector('[data-finance-settings]'), { orgId:currentOrgId() }, { params:{ hide:['online'] } });
-    }
-    async function renderMerchantProcessing(container){
-      if (!container) return;
-      if (!appFlag('money', 'merchant_processing')) { container.innerHTML = ''; return; }
-      const orgId = currentOrgId();
-      const paymentsApi = window.PaymentsAPI;
-      if (!orgId || !paymentsApi?.merchantConfig?.get) {
-        container.innerHTML = `<div class="cs-section"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_9776f89b963442","Payment processing") ?? "Payment processing")}</h3><p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_ada756f6f815d8","Payments API is unavailable.") ?? "Payments API is unavailable.")}</p></div>`;
-        return;
-      }
-      injectCSS('company_merchant_processing', `
-        .mp-badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);border-radius:999px;padding:6px 9px;font-size:11px;font-weight:1000;color:var(--fm-text-2,#344054)}
-        .mp-badge.ok{border-color:var(--fm-success-line,#bbf7d0);background:var(--fm-success-soft,#f0fdf4);color:var(--fm-success,#166534)}.mp-badge.warn{border-color:var(--fm-warning-line,#fed7aa);background:var(--fm-warning-soft,#fff7ed);color:var(--fm-warning,#9a3412)}.mp-badge.err{border-color:var(--fm-danger-line,#fecdca);background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}.mp-badge.mock{border-color:var(--fm-info-line,#bfdbfe);background:var(--fm-info-soft,#eff6ff);color:var(--fm-info,#1d4ed8)}
-        .mp-intro{border:1px solid var(--fm-border,#eaecf0);border-radius:14px;background:var(--fm-surface-2,#f8fafc);padding:16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-        .mp-intro-copy{display:flex;align-items:flex-start;gap:12px;min-width:0}
-        .mp-intro-icon{width:38px;height:38px;flex:0 0 38px;border-radius:11px;background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025));display:grid;place-items:center;font-size:15px}
-        .mp-intro-copy strong{display:block;font-size:14px;color:var(--fm-text,#101828)}.mp-intro-copy span{display:block;margin-top:3px;font-size:12px;font-weight:800;color:var(--fm-text-3,#667085);line-height:1.45}
-        .mp-steps{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin:4px 0 2px}
-        .mp-step{display:flex;align-items:center;gap:8px}
-        .mp-step-dot{width:26px;height:26px;border-radius:999px;border:2px solid var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085);display:grid;place-items:center;font-size:11px;font-weight:1000}
-        .mp-step.done .mp-step-dot{border-color:#16a34a;background:var(--fm-success-soft,#dcfce7);color:var(--fm-success,#166534)}
-        .mp-step.current .mp-step-dot{border-color:var(--primary-readable,var(--primary,#d93025));color:var(--primary-readable,var(--primary,#d93025))}
-        .mp-step.warn .mp-step-dot{border-color:#f59e0b;background:var(--fm-warning-soft,#fff7ed);color:var(--fm-warning,#9a3412)}
-        .mp-step.err .mp-step-dot{border-color:#ef4444;background:var(--fm-danger-soft,#fef3f2);color:var(--fm-danger,#b42318)}
-        .mp-step span{font-size:11px;font-weight:950;color:var(--fm-text-3,#475467);white-space:nowrap}
-        .mp-step.current span{color:var(--fm-text,#101828)}
-        .mp-step-line{width:34px;height:2px;background:var(--fm-border,#e4e7ec);margin:0 8px}
-        .mp-card{border:1px solid var(--fm-border,#eaecf0);border-radius:14px;background:var(--fm-surface,#fff);padding:15px;display:grid;gap:12px}
-        .mp-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-        .mp-card-head strong{font-size:13px;color:var(--fm-text,#101828)}
-        .mp-kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 12px;font-size:12px}
-        .mp-kv dt{color:var(--fm-text-3,#667085);font-weight:850}.mp-kv dd{margin:0;color:var(--fm-text,#101828);font-weight:900;overflow-wrap:anywhere}
-        .mp-wiz-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:2px}
-        .mp-wiz-step{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--fm-border,#e4e7ec);border-radius:999px;background:var(--fm-surface-2,#f9fafb);padding:6px 11px;font-size:11px;font-weight:950;color:var(--fm-text-3,#667085)}
-        .mp-wiz-step.active{border-color:rgba(var(--primary-rgb,217,48,37),.45);background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--primary,#d93025))}
-        .mp-wiz-step.done{border-color:var(--fm-success-line,#bbf7d0);background:var(--fm-success-soft,#f0fdf4);color:var(--fm-success,#166534)}
-        .mp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-        .mp-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-        .mp-grid .wide{grid-column:1/-1}
-        @media(max-width:760px){.mp-grid,.mp-grid.three{grid-template-columns:1fr}}
-        .mp-owner{border:1px solid var(--fm-border,#eaecf0);border-radius:12px;background:var(--fm-surface-2,#f9fafb);padding:12px;display:grid;gap:10px}
-        .mp-owner-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-        .mp-owner-head strong{font-size:12px;color:var(--fm-text-2,#344054)}
-        .mp-owner-remove{width:30px;height:30px;border:1px solid var(--fm-border,#eaecf0);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085);cursor:pointer}
-        .mp-owner-remove:hover{border-color:var(--fm-danger-line,#fecdca);background:var(--fm-danger-soft,#fff5f4);color:var(--fm-danger,#b42318)}
-        .mp-plan{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);padding:12px;cursor:pointer}
-        .mp-plan input{margin-top:3px;accent-color:var(--primary-readable,var(--primary,#d93025))}
-        .mp-plan.active{border-color:rgba(var(--primary-rgb,217,48,37),.55);background:rgba(var(--primary-rgb,217,48,37),.05)}
-        .mp-plan strong{display:block;font-size:12px;color:var(--fm-text,#101828)}.mp-plan span{display:block;margin-top:3px;font-size:11px;font-weight:800;color:var(--fm-text-3,#667085);line-height:1.4}
-        .mp-sandbox{border:1px dashed #93c5fd;border-radius:12px;background:var(--fm-info-soft,#eff6ff);padding:12px;display:grid;gap:9px}
-        .mp-sandbox-head{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:1000;color:var(--fm-info,#1d4ed8)}
-        .mp-sandbox-actions{display:flex;gap:8px;flex-wrap:wrap}
-        .mp-docs{display:grid;gap:7px}
-        .mp-doc{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--fm-warning-line,#fed7aa);border-radius:10px;background:var(--fm-warning-soft,#fff7ed);padding:9px 11px;font-size:12px;font-weight:850;color:var(--fm-warning,#7a4d00)}
-        .mp-doc i{margin-top:2px}
-        .mp-error{border:1px solid var(--fm-danger-line,#fecdca);border-radius:10px;background:var(--fm-danger-soft,#fef3f2);padding:9px 11px;color:var(--fm-danger,#b42318);font-size:12px;font-weight:850}
-        .mp-status-note{color:var(--fm-text-3,#667085);font-size:12px;font-weight:850;line-height:1.5}
-        .mp-setup-row{display:flex;align-items:center;gap:8px;padding:12px 0 4px}
-        .mp-more{position:relative;margin-left:auto}
-        .mp-more-btn{display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--fm-text-3,#667085);cursor:pointer}
-        .mp-more-btn:hover,.mp-more-btn[aria-expanded="true"]{border-color:var(--fm-border,#e4e7ec);background:var(--fm-surface-2,#f9fafb);color:var(--fm-text-2,#344054)}
-        .mp-more-list{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:230px;display:grid;gap:2px;padding:5px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);box-shadow:0 12px 30px rgba(15,23,42,.14)}
-        .mp-more-list[hidden]{display:none}
-        .mp-more-list button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:12px;font-weight:850;text-align:left;cursor:pointer}
-        .mp-more-list button:hover{background:var(--fm-surface-3,#f2f4f7)}
-        .mp-more-list button i{width:14px;color:var(--fm-text-3,#667085);text-align:center}
-        .mp-more-tag{margin-left:auto;padding:2px 6px;border-radius:999px;background:var(--fm-info-soft,#eff6ff);color:var(--fm-info,#1d4ed8);font-size:9px;font-weight:950;text-transform:uppercase;letter-spacing:.04em}
-      `);
-      const mp = {
-        config: null,
-        plans: null,
-        application: null,
-        wizard: null,
-        moneyWizard: null,
-        portalModal: null,
-        portalLoginPromise: null,
-        pollTimer: null
-      };
-      const mcText = (value) => String(value ?? '').trim();
-      // GP-117: people setting up payments see one button and (i) tips that never name the processor. Opening the
-      // processor's merchant portal is a development tool: it sits in the section's ⋯ menu, shown only to the dev
-      // console's audience (development data, platform administrators, sandbox test organizations).
-      const ML = (key, text) => globalThis.PlatformLanguage?.text("settings", key, text) ?? text;
-      const mpTip = (text) => `<button type="button" class="mpay-tip" aria-label="${escapeHtml(text)}" title="${escapeHtml(text)}" data-fm-tooltip="${escapeHtml(text)}">i</button>`;
-      const devToolsShown = () => {
-        for (const host of [window, window.top]) {
-          try { if (host?.FirstMateDevConsole?.access?.()) return true; } catch (error) { /* another origin */ }
-        }
-        return false;
-      };
-      const money = (value) => {
-        const amount = Number(value || 0);
-        return Number.isFinite(amount) ? `$${amount.toLocaleString((globalThis.PlatformLanguage?.formatLocale?.("en-US") || "en-US"), { maximumFractionDigits: 2 })}` : '$0';
-      };
-      const OWNERSHIP_TYPES = [['sole_proprietorship','Sole proprietorship'],['llc','LLC'],['corporation','Corporation'],['partnership','Partnership'],['non_profit','Non-profit']];
-      // Replaced by the codes Forward assigned to us once they load (GET /mccs).
-      let MCC_OPTIONS = [['1761','1761 - Roofing, Siding, Sheet Metal Work'],['5039','5039 - Construction Materials']];
-      const OWNER_TITLES = ['Owner','CEO','President','CFO','Manager','Member'];
-      const boardingStatus = () => mcText(mp.config?.forward?.boarding_status).toUpperCase();
-      const planName = (planId) => {
-        const plan = (mp.plans || []).find((entry) => mcText(entry.id) === mcText(planId));
-        return mcText(plan?.name) || mcText(planId);
-      };
-      const planFeeSummary = (plan) => {
-        const fees = plan?.raw?.fees || {};
-        const parts = [];
-        const card = fees.card || {};
-        if (card.interchange_pass_through === true) parts.push(`Cards: interchange + ${Number(card.markup_bps || 0)} bps + ${money(Number(card.auth_fee_cents || 0) / 100)} auth`);
-        else if (card.rate_bps !== undefined) parts.push(`Cards: ${Number(card.rate_bps || 0)} bps + ${money(Number(card.auth_fee_cents || 0) / 100)} auth`);
-        const bank = fees.bank || {};
-        if (bank.rate_bps !== undefined) parts.push(`Bank: ${Number(bank.rate_bps || 0)} bps${bank.cap_cents ? ` capped at ${money(Number(bank.cap_cents) / 100)}` : ''}`);
-        if (fees.platform_fee_cents !== undefined) parts.push(`${money(Number(fees.platform_fee_cents || 0) / 100)}/mo platform`);
-        return parts.join(' · ');
-      };
-      const emptyOwner = () => ({ name: '', email: '', phone: '', dob: '', ssn: '', ownership_percent: '', title: OWNER_TITLES[0], signer: false, address: { address1: '', city: '', state: '', postal_code: '' } });
-      const newWizard = () => {
-        const orgAddress = organizationBusinessAddressFromState();
-        return {
-          application_id: mcText(mp.config?.forward?.application_id),
-          company: {
-            legal_name: mcText(window.__APP?.userCompany) || mcText(state?.name),
-            dba: '',
-            description: '',
-            ownership_type: 'llc',
-            ein: '',
-            business_start_date: '',
-            mcc: MCC_OPTIONS[0][0],
-            phone: mcText(state?.company_phone),
-            email: mcText(state?.company_email),
-            website: ''
-          },
-          address: {
-            address1: mcText(orgAddress.address1),
-            address2: mcText(orgAddress.address2),
-            city: mcText(orgAddress.city),
-            state: mcText(orgAddress.state),
-            postal_code: mcText(orgAddress.postal_code),
-            country: mcText(orgAddress.country) || 'US'
-          },
-          owners: [emptyOwner()],
-          volumes: { annual_volume: '', avg_ticket: '', high_ticket: '', card_present_percent: '70' },
-          processing_plan_id: ''
-        };
-      };
-      const loadConfig = async () => {
-        const result = await paymentsApi.merchantConfig.get(orgId);
-        mp.config = result?.merchant_config || null;
-        mp.forwardEnv = mcText(result?.forward_environment);
-      };
-      const loadPlans = async () => {
-        if (!mp.mccsLoaded && paymentsApi.merchantBoarding.mccs) {
-          mp.mccsLoaded = true;
-          try {
-            const result = await paymentsApi.merchantBoarding.mccs(orgId);
-            const rows = (Array.isArray(result?.mccs) ? result.mccs : []).filter((row) => row && row.active !== false && mcText(row.code));
-            if (rows.length) MCC_OPTIONS = rows.map((row) => [mcText(row.code), `${mcText(row.code)} - ${mcText(row.description) || 'Merchant category'}`]);
-          } catch (_) { mp.mccsLoaded = false; }
-        }
-        if (mp.plans) return;
-        const result = await paymentsApi.merchantBoarding.plans(orgId);
-        mp.plans = Array.isArray(result?.processing_plans) ? result.processing_plans : [];
-      };
-      const loadApplication = async () => {
-        const applicationId = mcText(mp.config?.forward?.application_id);
-        if (!applicationId) { mp.application = null; return; }
-        try {
-          const result = await paymentsApi.merchantBoarding.getApplication(orgId, applicationId);
-          mp.application = result?.application || null;
-          // The shim syncs boarding_status from the provider (submissions
-          // happen off-site; webhooks may not reach a local stack) and
-          // returns the updated config when the status moved.
-          if (result?.merchant_config) mp.config = result.merchant_config;
-        } catch (error) { mp.application = null; }
-      };
-      const merchantApproved = () => boardingStatus() === 'APPROVED' || (!!mcText(mp.config?.forward?.account_id) && !boardingStatus());
-      const sandboxHtml = () => {
-        if (mcText(mp.config?.provider) !== 'mock') return '';
-        const status = boardingStatus();
-        const canHostedSubmit = (!status || status === 'DRAFT' || status === 'NEED_INFORMATION') && !!mcText(mp.config?.forward?.application_id);
-        return `
-          <div class="mp-sandbox" data-mp-sandbox>
-            <div class="mp-sandbox-head"><i class="fas fa-flask"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_a6df927a7d6619"," Sandbox simulation") ?? " Sandbox simulation")}</div>
-            <div class="cs-note" style="margin:0">${(globalThis.PlatformLanguage?.htmlText("settings","m_3f92f4bad3ca17","This organization uses the mock processor. Simulate the underwriting decision without contacting Forward.") ?? "This organization uses the mock processor. Simulate the underwriting decision without contacting Forward.")}</div>
-            <div class="mp-sandbox-actions">
-              ${String(canHostedSubmit ? `<button type="button" class="cs-btn" data-mp-hosted-submit><i class="fas fa-file-signature"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_8b074f96fceb24"," Simulate hosted submission") ?? " Simulate hosted submission")}</button>` : '')}
-              <button type="button" class="cs-btn" data-mp-advance="APPROVED"><i class="fas fa-circle-check"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_ad159d5c9521a4"," Advance to Approved") ?? " Advance to Approved")}</button>
-              <button type="button" class="cs-btn" data-mp-advance="NEED_INFORMATION"><i class="fas fa-circle-question"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_1c3715cf159a02"," Advance to Need info") ?? " Advance to Need info")}</button>
-              <button type="button" class="cs-btn" data-mp-advance="DECLINED"><i class="fas fa-circle-xmark"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_ddceafbd9491c6"," Advance to Declined") ?? " Advance to Declined")}</button>
-            </div>
-            ${String(merchantApproved() ? `
-              <div class="mp-sandbox-actions">
-                <button type="button" class="cs-btn" data-mp-settle><i class="fas fa-money-bill-transfer"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4fcae4650da3d8"," Settle payout batch") ?? " Settle payout batch")}</button>
-                <button type="button" class="cs-btn" data-mp-dispute><i class="fas fa-scale-balanced"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_22b15c2b0d5703"," Create test dispute") ?? " Create test dispute")}</button>
-              </div>
-              <div class="cs-note" style="margin:0" data-mp-sandbox-note></div>
-            ` : '')}
-          </div>`;
-      };
-      // Hosted-first signup harness: available on the mock provider or the
-      // Forward SANDBOX (server-enforced too). Skips the wizard steps and
-      // hands the merchant straight to Forward's hosted application.
-      const expressAvailable = () => mp.forwardEnv === 'sandbox' || mcText(mp.config?.provider) === 'mock';
-      // The section's development menu (top right, dev console audience only): the processor's merchant portal, so
-      // portal-only features (disputes, bank accounts) can be explored, and the hosted signup harness.
-      const moreMenuHtml = () => {
-        if (!devToolsShown()) return '';
-        // No portal or application of its own (a shared sandbox account).
-        if (mp.config?.forward?.merchant_portal_hidden === true) return '';
-        const hasApplication = !!mcText(mp.config?.forward?.application_id);
-        const testTag = `<span class="mp-more-tag">${escapeHtml(ML("m_7068831b41c117", "Test"))}</span>`;
-        return `
-          <span class="mp-more" data-mp-more-wrap>
-            <button type="button" class="mp-more-btn" data-mp-more aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(ML("m_acc3efa67ea1c6", "Development options"))}"><i class="fas fa-ellipsis-vertical" aria-hidden="true"></i></button>
-            <span class="mp-more-list" role="menu" data-mp-more-list hidden>
-              <button type="button" role="menuitem" data-mp-portal-track><i class="fas fa-building-columns" aria-hidden="true"></i>${escapeHtml(ML("m_8cc4359a257ed2", "Open Forward merchant portal"))}</button>
-              <button type="button" role="menuitem" data-mp-portal-external><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>${escapeHtml(ML("m_790dd8d7eb1a35", "Open the portal in a new tab"))}</button>
-              ${expressAvailable() ? `<button type="button" role="menuitem" data-mp-express-signup><i class="fas fa-flask" aria-hidden="true"></i>${escapeHtml(hasApplication ? ML("m_f473a8552ae3fd", "Reopen Forward application") : ML("m_66b582658ca72b", "Sign up on Forward"))}${testTag}</button>` : ''}
-            </span>
-          </span>`;
-      };
-      const openHostedApplication = (linkUrl) => {
-        if (mcText(mp.config?.provider) === 'mock') return window.open(linkUrl, '_blank', 'noopener');
-        return window.FirstMatePaymentsSetup?.open({orgId:currentOrgId()});
-      };
-      const runHostedSignup = (options = {}) => {
-        if (mcText(mp.config?.provider) !== 'mock') return window.FirstMatePaymentsSetup.open({orgId});
-        if (mp.hostedSignupPromise) return mp.hostedSignupPromise;
-        mp.hostedSignupPromise = (async () => {
-          const result = await paymentsApi.merchantBoarding.hostedSignup(orgId, {});
-          if (result?.merchant_config) mp.config = result.merchant_config; else await loadConfig();
-          await loadApplication();
-          renderSection();
-          if (!mcText(result?.link?.url)) {
-            showToast((globalThis.PlatformLanguage?.text("settings","m_be512b26264241","Application already submitted") ?? "Application already submitted"), (globalThis.PlatformLanguage?.text("settings","m_a5e87892447248","Your payment application status is shown here.") ?? "Your payment application status is shown here."), true);
-            return;
-          }
-          openHostedApplication(mcText(result.link.url), options);
-          showToast((globalThis.PlatformLanguage?.text("settings","m_84852f47418b64","Continue at Forward") ?? "Continue at Forward"), (globalThis.PlatformLanguage?.text("settings","m_faf05e18c07567","Fill out and submit the application on Forward's hosted page — this pane tracks the status.") ?? "Fill out and submit the application on Forward's hosted page — this pane tracks the status."), true);
-        })().finally(() => { mp.hostedSignupPromise = null; });
-        return mp.hostedSignupPromise;
-      };
-      // While the Forward test-mode harness is active on a REAL (non-mock)
-      // provider, every wizard entry point (Set up payments, attention
-      // banners, appSetup deep links) diverts to the hosted-first signup —
-      // the wizard steps are temporarily disabled so signup happens on
-      // Forward's own workflow. Mock orgs keep the wizard (harnesses and the
-      // simulated flow depend on it).
-      const hostedSignupReplacesWizard = () => mp.forwardEnv === 'sandbox' && mcText(mp.config?.provider) !== 'mock';
-      const bindExpress = () => {
-        container.querySelector('[data-mp-express-signup]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            await runHostedSignup();
-            button.disabled = false;
-          } catch (error) {
-            renderSection();
-            showToast((globalThis.PlatformLanguage?.text("settings","m_9e4fd308b9bf61","Hosted signup failed") ?? "Hosted signup failed"), error?.message || 'Could not start the Forward hosted application.', false);
-          }
-        });
-        const moreButton = container.querySelector('[data-mp-more]');
-        const moreList = container.querySelector('[data-mp-more-list]');
-        if (!moreButton || !moreList) return;
-        const setMenu = (open) => {
-          moreList.hidden = !open;
-          moreButton.setAttribute('aria-expanded', open ? 'true' : 'false');
-          if (open) document.addEventListener('pointerdown', onOutside, true); else document.removeEventListener('pointerdown', onOutside, true);
-        };
-        const onOutside = (event) => { if (!moreButton.parentElement?.contains(event.target)) setMenu(false); };
-        moreButton.addEventListener('click', () => setMenu(moreList.hidden));
-        moreList.addEventListener('click', (event) => { if (event.target.closest('button')) setMenu(false); });
-        moreList.parentElement.addEventListener('keydown', (event) => {
-          if (event.key !== 'Escape' || moreList.hidden) return;
-          event.preventDefault();
-          event.stopPropagation();
-          setMenu(false);
-          moreButton.focus();
-        });
-      };
-      const bindSandbox = () => {
-        container.querySelector('[data-mp-hosted-submit]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            const result = await paymentsApi.merchantMock.advance(orgId, { op: 'hosted_submit' });
-            if (result?.merchant_config) mp.config = result.merchant_config; else await loadConfig();
-            await loadApplication();
-            renderSection();
-            showToast((globalThis.PlatformLanguage?.text("settings","m_ecbc7cd621b0c3","Hosted submission simulated") ?? "Hosted submission simulated"), (globalThis.PlatformLanguage?.text("settings","m_71345c540ddc6d","The application was submitted from Forward's hosted workflow and is under review.") ?? "The application was submitted from Forward's hosted workflow and is under review."), true);
-          } catch (error) {
-            button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("settings","m_af67ce1246e917","Simulation failed") ?? "Simulation failed"), error?.message || 'Could not simulate the hosted submission.', false);
-          }
-        });
-        container.querySelectorAll('[data-mp-advance]').forEach((button) => button.addEventListener('click', async () => {
-          const to = button.dataset.mpAdvance;
-          button.disabled = true;
-          try {
-            const payload = { op: 'underwriting', to };
-            if (to === 'NEED_INFORMATION') {
-              payload.documents_requested = [
-                { type: 'bank_statement', description: (globalThis.PlatformLanguage?.text("settings","m_aefed7b6a3cf35","Most recent 3 months of business bank statements") ?? "Most recent 3 months of business bank statements") },
-                { type: 'drivers_license', description: (globalThis.PlatformLanguage?.text("settings","m_07573ed48c26c3","Government-issued photo ID for the control signer") ?? "Government-issued photo ID for the control signer") }
-              ];
-            }
-            const result = await paymentsApi.merchantMock.advance(orgId, payload);
-            if (result?.merchant_config) mp.config = result.merchant_config; else await loadConfig();
-            await loadApplication();
-            renderSection();
-            showToast((globalThis.PlatformLanguage?.text("settings","m_db7f477fdc315e","Sandbox updated") ?? "Sandbox updated"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_791bd801c11c25",`Application advanced to ${v0}.`,{v0}) ?? `Application advanced to ${v0}.`)(to.replace(/_/g, ' ').toLowerCase()), true);
-          } catch (error) {
-            button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("settings","m_6a419197529d3e","Sandbox action failed") ?? "Sandbox action failed"), error?.message || 'Could not advance the mock application.', false);
-          }
-        }));
-        const sandboxNote = container.querySelector('[data-mp-sandbox-note]');
-        const setSandboxNote = (text) => { if (sandboxNote) sandboxNote.textContent = text; };
-        container.querySelector('[data-mp-settle]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            const result = await paymentsApi.merchantMock.advance(orgId, { op: 'settle' });
-            const payoutId = mcText(result?.payout?.id);
-            setSandboxNote(payoutId ? `Payout ${payoutId} created and completed.` : 'No unsettled payments yet.');
-            if (payoutId) showToast((globalThis.PlatformLanguage?.text("settings","m_4aff92e2d8e557","Payout settled") ?? "Payout settled"), ((v0) => globalThis.PlatformLanguage?.text("settings","m_2483a879873468",`Mock payout ${v0} was created.`,{v0}) ?? `Mock payout ${v0} was created.`)(payoutId), true);
-          } catch (error) {
-            if (error?.data?.error === 'mock_nothing_to_settle') setSandboxNote('No unsettled payments yet.');
-            else {
-              setSandboxNote('');
-              showToast((globalThis.PlatformLanguage?.text("settings","m_c40375040242bb","Settle failed") ?? "Settle failed"), error?.message || 'Could not settle mock payments.', false);
-            }
-          }
-          button.disabled = false;
-        });
-        const disputeButton = container.querySelector('[data-mp-dispute]');
-        if (disputeButton) {
-          let disputePaymentId = '';
-          (async () => {
-            try {
-              const recon = await paymentsApi.payments.reconciliation(orgId);
-              const rows = [...(recon?.uncleared || []), ...(recon?.cleared || [])]
-                .filter((row) => mcText(row?.direction) === 'inbound');
-              const newest = rows[rows.length - 1];
-              disputePaymentId = mcText(newest?.processor?.provider_payment_id) || mcText(newest?.id);
-            } catch (error) { disputePaymentId = ''; }
-            if (!disputePaymentId) {
-              disputeButton.disabled = true;
-              disputeButton.title = (globalThis.PlatformLanguage?.text("settings","m_936bc23bc9e8f8","Take a test payment first to create a dispute.") ?? "Take a test payment first to create a dispute.");
-              if (sandboxNote && !sandboxNote.textContent) setSandboxNote('No payments to dispute yet — take a test payment first.');
-            }
-          })();
-          disputeButton.addEventListener('click', async () => {
-            if (!disputePaymentId) return;
-            disputeButton.disabled = true;
-            try {
-              const result = await paymentsApi.merchantMock.advance(orgId, { op: 'dispute', payment_id: disputePaymentId });
-              const disputeId = mcText(result?.dispute?.id);
-              setSandboxNote(disputeId ? `Dispute ${disputeId} opened against the most recent payment.` : 'Dispute created.');
-              showToast((globalThis.PlatformLanguage?.text("settings","m_2264d3b96533aa","Dispute created") ?? "Dispute created"), (globalThis.PlatformLanguage?.text("settings","m_098212d7a5c3c5","A mock dispute was opened for the most recent payment.") ?? "A mock dispute was opened for the most recent payment."), true);
-            } catch (error) {
-              setSandboxNote('');
-              showToast((globalThis.PlatformLanguage?.text("settings","m_ff69fdb949dece","Dispute failed") ?? "Dispute failed"), error?.message || 'Could not create the mock dispute.', false);
-            }
-            disputeButton.disabled = false;
-          });
-        }
-      };
-      const trackerHtml = () => {
-        const status = boardingStatus();
-        const needInfo = status === 'NEED_INFORMATION';
-        const declined = status === 'DECLINED' || status === 'CANCELLED';
-        const approved = status === 'APPROVED';
-        const reviewing = status === 'UNDER_REVIEW' || status === 'UNDERWRITING' || status === 'CREDIT_PENDED' || status === 'CONDITIONALLY_APPROVED';
-        const decisionClass = approved ? 'done' : needInfo ? 'warn current' : declined ? 'err current' : '';
-        const decisionIcon = approved ? '<i class="fas fa-check"></i>' : needInfo ? '<i class="fas fa-question"></i>' : declined ? '<i class="fas fa-xmark"></i>' : '3';
-        const decisionLabel = approved ? 'Approved' : needInfo ? 'Need information' : declined ? 'Declined' : 'Decision';
-        return `
-          <div class="mp-steps" data-mp-tracker>
-            <div class="mp-step done"><span class="mp-step-dot"><i class="fas fa-check"></i></span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_e2b803de55a93e","Submitted") ?? "Submitted")}</span></div>
-            <div class="mp-step-line"></div>
-            <div class="mp-step ${String(reviewing ? 'current' : (approved || needInfo || declined) ? 'done' : '')}"><span class="mp-step-dot">${String((approved || needInfo || declined) ? '<i class="fas fa-check"></i>' : '2')}</span><span>${(globalThis.PlatformLanguage?.htmlText("settings","m_bf41466f98a818","Under review") ?? "Under review")}</span></div>
-            <div class="mp-step-line"></div>
-            <div class="mp-step ${String(decisionClass)}"><span class="mp-step-dot">${String(decisionIcon)}</span><span>${String(decisionLabel)}</span></div>
-          </div>`;
-      };
-      // Forward's payout switch can be on with no bank account linked, and then nothing is paid out.
-      const paidOut = (forward) => forward.payouts_enabled === true && (forward.shared_account === true || ['', 'linked'].includes(mcText(forward.payout_bank?.state)));
-      const statusViewHtml = () => {
-        const status = boardingStatus();
-        const forward = mp.config?.forward || {};
-        if (status === 'APPROVED' || (forward.account_id && !status)) {
-          // Card and bank are on until someone changes a rail (the server's
-          // readiness uses the same default), so show what will actually run.
-          const storedRails = forward.enabled_rails || {};
-          const rails = forward.enabled_rails_set === true
-            ? storedRails
-            : { ...storedRails, card: true, bank: true };
-          const railRow = (key, label, icon, help) => `
-            <label class="mpay-row">
-              <span class="mpay-rail-label"><i class="fas ${icon}" aria-hidden="true"></i>${escapeHtml(label)}${mpTip(help)}</span>
-              <span class="li-switch"><input type="checkbox" data-mp-rail="${key}" ${rails[key] === true ? 'checked' : ''}><span class="li-slider"></span></span>
-            </label>`;
-          return `
-            <div class="mp-card" data-mp-approved>
-              <div class="mpay-row">
-                <span class="mpay-label"><i class="fas fa-circle-check" style="color:#16a34a" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_5313b48c3889a0","Payment processing is active") ?? "Payment processing is active")}</span>
-                <span class="mpay-head-badges">
-                  <span class="mp-badge ${String(forward.processing_enabled ? 'ok' : 'warn')}" data-mp-processing-badge><i class="fas fa-bolt"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_f41e95e100281f",` Processing ${v1}`,{v1}) ?? ` Processing ${v1}`)(forward.processing_enabled ? 'enabled' : 'paused')}</span>
-                  <span class="mp-badge ${String(paidOut(forward) ? 'ok' : 'warn')}" data-mp-payouts-badge><i class="fas fa-building-columns"></i>${((v3) => globalThis.PlatformLanguage?.htmlText("settings","m_64c2879dfad056",` Payouts ${v3}`,{v3}) ?? ` Payouts ${v3}`)(paidOut(forward) ? 'enabled' : 'waiting')}</span>
-                  ${String(mcText(mp.config?.provider) === 'mock' ? `<span class="mp-badge mock"><i class="fas fa-flask"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_21540e72978cf2"," Sandbox") ?? " Sandbox")}</span>` : '')}
-                </span>
-              </div>
-              <dl class="mpay-kv">
-                <div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_gp750_payment_account","Payment account") ?? "Payment account")}</dt><dd data-mp-account-id>${String(escapeHtml(mcText(forward.display?.account_label) || mcText(forward.account_id) || '—'))}</dd></div>
-                <div><dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_gp750_rates","Rates") ?? "Rates")}</dt><dd data-mp-plan-name>${String(escapeHtml((mp.plans || []).find((entry) => mcText(entry.id) === mcText(forward.processing_plan_id))?.name || mcText(forward.display?.plan_name) || planName(forward.processing_plan_id) || '—'))}</dd></div>
-              </dl>
-              <div class="mpay-row" data-mp-bank-section>
-                <span class="mpay-label">${(globalThis.PlatformLanguage?.htmlText("settings","m_40b6f06484042c","Bank account") ?? "Bank account")}${mpTip(ML("m_gp750_payouts_here", "Payouts go to this account."))}</span>
-                <span class="mpay-control">
-                  <span class="mp-badge" data-mp-bank-status><i class="fas fa-building-columns"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_b0f32b15b02e72"," Loading...") ?? " Loading...")}</span>
-                  <button type="button" class="cs-btn primary" data-mp-bank-link data-settings-autosave="off" hidden></button>
-                </span>
-              </div>
-              <div>
-                <h4 class="mpay-subtitle">${(globalThis.PlatformLanguage?.htmlText("settings","m_gp750_ways_online","Ways to pay online") ?? "Ways to pay online")}${mpTip(ML("m_b3d0ef66fc35ec", "How customers can pay you online. A switched-off way to pay is never offered."))}</h4>
-                <div class="mpay-rails">
-                  ${String(railRow('card', 'Card payments', 'fa-credit-card', ML("m_49de61ae80850e", "Credit and debit cards.")))}
-                  ${String(railRow('bank', 'Bank payments (ACH)', 'fa-building-columns', ML("m_d4dae1bc39690c", "Payments straight from a bank account. They take a few business days to clear.")))}
-                  ${String(railRow('wallets', 'Digital wallets', 'fa-wallet', ML("m_f5b893378534a3", "Apple Pay and Google Pay, where the processor offers them.")))}
-                  ${String(railRow('terminals', 'In-person terminals', 'fa-cash-register', ML("m_f94ffde9f44499", "Card readers for taking payments in person.")))}
-                </div>
-              </div>
-              ${String(sandboxHtml())}
-            </div>`;
-        }
-        if (status && status !== 'DRAFT') {
-          const needInfo = status === 'NEED_INFORMATION';
-          const declined = status === 'DECLINED' || status === 'CANCELLED';
-          const documents = Array.isArray(mp.application?.documents_requested) ? mp.application.documents_requested : [];
-          return `
-            <div class="mp-card" data-mp-tracker-card>
-              <div class="mp-card-head">
-                <strong>${(globalThis.PlatformLanguage?.htmlText("settings","m_5553da6186c35e","Application status") ?? "Application status")}${declined ? '' : mpTip(needInfo
-                  ? ML("m_a8000920066b55", "The underwriter needs more information. Add your response, then upload the requested documents in your application. It reopens with everything you entered.")
-                  : ML("m_df596b6e4dde0e", "Your application was submitted and is being reviewed. Most applications get a decision within 1-2 business days. This page updates by itself."))}</strong>
-                <span class="mp-badge ${String(needInfo ? 'warn' : declined ? 'err' : '')}" data-mp-status-badge>${String(escapeHtml(status.replace(/_/g, ' ')))}</span>
-              </div>
-              ${String(trackerHtml())}
-              ${String(needInfo ? `
-                <div class="mp-docs" data-mp-docs>
-                  ${documents.map((doc) => `<div class="mp-doc"><i class="fas fa-file-circle-exclamation"></i><span><strong>${escapeHtml(mcText(doc.type).replace(/_/g, ' ') || 'Document')}</strong>${mcText(doc.description) ? ` — ${escapeHtml(mcText(doc.description))}` : ''}</span></div>`).join('') || `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_77a68aeefc18fe","No specific documents were listed.") ?? "No specific documents were listed.")}</div>`}
-                </div>
-                <div class="cs-row"><label class="cs-lbl" for="mpInfoResponse">${(globalThis.PlatformLanguage?.htmlText("settings","m_053144b11a8523","Your response") ?? "Your response")}</label><textarea class="cs-in" id="mpInfoResponse" rows="3" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_2c0d713a078db4","Describe the documents you are providing or add context for the underwriter...") ?? "Describe the documents you are providing or add context for the underwriter...")}"></textarea></div>
-                <div class="li-actions"><button type="button" class="cs-btn primary" data-mp-resubmit><i class="fas fa-arrow-up-right-from-square"></i> ${escapeHtml(ML("m_23a2d14b2aac4e", "Send response and continue"))}</button></div>
-              ` : '')}
-              ${String(declined ? `<div class="mp-error"><i class="fas fa-circle-xmark"></i>${((v0) => globalThis.PlatformLanguage?.htmlText("settings","m_d283641511165a",` This application was ${v0}. Contact support if you believe this is in error.`,{v0}) ?? ` This application was ${v0}. Contact support if you believe this is in error.`)(escapeHtml(status.toLowerCase()))}</div>` : ``)}
-              ${String(sandboxHtml())}
-            </div>`;
-        }
-        // Not finished: one button that goes straight back into the application, the rest in its tip. A DRAFT with a
-        // hosted link reopens that application (signatures and bank verification happen there); the
-        // v2.application.submitted webhook, surfaced by the status poll, then flips this card to the review tracker.
-        const started = !!mcText(forward.application_id);
-        const hosted = !!mcText(forward.application_link_url);
-        const setupTip = hosted || started
-          ? ML("m_ecb48983696405", "Your details are saved. Finish the application to start taking card and bank payments. This page updates by itself when it is submitted.")
-          : ML("m_3bebec8b817f68", "Apply to take card and bank payments on invoices, with payouts to your bank account.");
-        return `
-          <div class="mp-setup-row" data-mp-setup-row>
-            <button type="button" class="cs-btn primary" ${hosted ? 'data-mp-open-forward' : 'data-mp-setup'}><i class="fas ${hosted || started ? 'fa-arrow-right' : 'fa-rocket'}"></i> ${escapeHtml(hosted || started ? ML("m_4fde8f4386cc98", "Finish setting up payments") : ML("m_95c81d9a92d972", "Set up payments"))}</button>
-            ${mpTip(setupTip)}
-          </div>${String(hosted ? sandboxHtml() : '')}`;
-      };
-      // Wizard steps live on the shared FirstMateSetupWizard shell
-      // (workflowKey "money_onboarding"); only the step bodies are built here.
-      const MONEY_WIZARD_STEPS = [
-        ['business', 'Business'],
-        ['owners', 'Owners'],
-        ['volumes', 'Volumes'],
-        ['review', 'Review & plan']
-      ];
-      const stepBodyHtml = (stepId) => {
-        const wiz = mp.wizard;
-        const input = (label, attr, value, options = {}) => `
-          <label class="cs-row ${options.wide ? 'wide' : ''}"><span class="cs-lbl">${label}</span><input class="cs-in" data-mp-field="${attr}" type="${options.type || 'text'}" value="${options.type === 'password' ? '' : escapeHtml(mcText(value))}" placeholder="${escapeHtml(options.placeholder || '')}" ${options.attrs || ''}></label>`;
-        let body = '';
-        if (stepId === 'business') {
-          body = `
-            <div class="mp-grid">
-              ${String(input('Legal business name', 'company.legal_name', wiz.company.legal_name))}
-              ${String(input('Doing business as (optional)', 'company.dba', wiz.company.dba))}
-              <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_d171e08d3f82a1","Ownership type") ?? "Ownership type")}</span><select class="cs-in" data-mp-field="company.ownership_type">${String(OWNERSHIP_TYPES.map(([value, label]) => `<option value="${value}" ${wiz.company.ownership_type === value ? 'selected' : ''}>${label}</option>`).join(''))}</select></label>
-              ${String(input('EIN', 'company.ein', wiz.company.ein, { placeholder: '12-3456789' }))}
-              ${String(input('Business start date', 'company.business_start_date', wiz.company.business_start_date, { type: 'date' }))}
-              <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_0cdae803ceeae4","Merchant category (MCC)") ?? "Merchant category (MCC)")}</span><select class="cs-in" data-mp-field="company.mcc">${String(MCC_OPTIONS.map(([value, label]) => `<option value="${value}" ${wiz.company.mcc === value ? 'selected' : ''}>${label}</option>`).join(''))}</select></label>
-              ${String(input('Business phone', 'company.phone', wiz.company.phone))}
-              ${String(input('Business email', 'company.email', wiz.company.email, { type: 'email' }))}
-              ${String(input('Website (optional)', 'company.website', wiz.company.website, { placeholder: 'https://', wide: true }))}
-              <label class="cs-row wide"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_1385a54ac6a974","Business description") ?? "Business description")}</span><textarea class="cs-in" data-mp-field="company.description" rows="2" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_7c15dc4363d7d7","What does the company do? For example: Residential roofing and siding contractor.") ?? "What does the company do? For example: Residential roofing and siding contractor.")}">${String(escapeHtml(mcText(wiz.company.description)))}</textarea></label>
-              ${String(input('Address line 1', 'address.address1', wiz.address.address1))}
-              ${String(input('Address line 2', 'address.address2', wiz.address.address2))}
-              ${String(input('City', 'address.city', wiz.address.city))}
-              ${String(input('State', 'address.state', wiz.address.state))}
-              ${String(input('Postal code', 'address.postal_code', wiz.address.postal_code))}
-              ${String(input('Country', 'address.country', wiz.address.country))}
-            </div>`;
-        } else if (stepId === 'owners') {
-          body = `
-            <div class="cs-note" style="margin:0 0 2px">${(globalThis.PlatformLanguage?.htmlText("settings","m_39e513e7f171c1","List every individual owning 25% or more of the business. Exactly one owner must be the control signer who signs the merchant agreement.") ?? "List every individual owning 25% or more of the business. Exactly one owner must be the control signer who signs the merchant agreement.")}</div>
-            <div style="display:grid;gap:10px" data-mp-owners>
-              ${String(wiz.owners.map((owner, index) => `
-                <div class="mp-owner" data-mp-owner="${index}">
-                  <div class="mp-owner-head">
-                    <strong><i class="fas fa-user" style="margin-right:7px;color:#667085"></i>${((v1) => globalThis.PlatformLanguage?.htmlText("settings","m_a639cb2e60f2c6",`Owner ${v1}`,{v1}) ?? `Owner ${v1}`)(index + 1)}</strong>
-                    <div style="display:flex;align-items:center;gap:10px">
-                      <label class="wf-check" style="font-size:11px"><input type="checkbox" data-mp-owner-signer="${index}" ${owner.signer ? 'checked' : ''}>${(globalThis.PlatformLanguage?.htmlText("settings","m_e6f3166c35784b"," Control signer") ?? " Control signer")}</label>
-                      ${wiz.owners.length > 1 ? `<button type="button" class="mp-owner-remove" data-mp-owner-remove="${index}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_0ac4db5232d5ab","Remove owner") ?? "Remove owner")}"><i class="fas fa-trash-can"></i></button>` : ''}
-                    </div>
-                  </div>
-                  <div class="mp-grid three">
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_38ccbd6c134964","Full name") ?? "Full name")}</span><input class="cs-in" data-mp-owner-field="${index}:name" value="${escapeHtml(mcText(owner.name))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_5d2b9327181e33","Email") ?? "Email")}</span><input class="cs-in" type="email" data-mp-owner-field="${index}:email" value="${escapeHtml(mcText(owner.email))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_ed04c65845180f","Phone") ?? "Phone")}</span><input class="cs-in" data-mp-owner-field="${index}:phone" value="${escapeHtml(mcText(owner.phone))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_7f106c70ab99f2","Date of birth") ?? "Date of birth")}</span><input class="cs-in" type="date" data-mp-owner-field="${index}:dob" value="${escapeHtml(mcText(owner.dob))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_2e3a395c74df21","SSN") ?? "SSN")}</span><input class="cs-in" type="password" autocomplete="off" data-mp-owner-ssn="${index}" placeholder="•••-••-••••"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_72df5238e74483","Ownership %") ?? "Ownership %")}</span><input class="cs-in" type="number" min="0" max="100" data-mp-owner-field="${index}:ownership_percent" value="${escapeHtml(mcText(owner.ownership_percent))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_29dbd3d8b69f55","Title") ?? "Title")}</span><select class="cs-in" data-mp-owner-field="${index}:title">${OWNER_TITLES.map((title) => `<option ${owner.title === title ? 'selected' : ''}>${title}</option>`).join('')}</select></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_b37cb512cbb017","Home address") ?? "Home address")}</span><input class="cs-in" data-mp-owner-field="${index}:address.address1" value="${escapeHtml(mcText(owner.address.address1))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_38e1463e6f0488","City") ?? "City")}</span><input class="cs-in" data-mp-owner-field="${index}:address.city" value="${escapeHtml(mcText(owner.address.city))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_96ca5a6ea0866c","State") ?? "State")}</span><input class="cs-in" data-mp-owner-field="${index}:address.state" value="${escapeHtml(mcText(owner.address.state))}"></label>
-                    <label class="cs-row"><span class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_3e2f364a929ac7","Postal code") ?? "Postal code")}</span><input class="cs-in" data-mp-owner-field="${index}:address.postal_code" value="${escapeHtml(mcText(owner.address.postal_code))}"></label>
-                  </div>
-                </div>`).join(''))}
-            </div>
-            <div><button type="button" class="cs-btn" data-mp-owner-add><i class="fas fa-user-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_8c68c6fb02ebe8"," Add owner") ?? " Add owner")}</button></div>`;
-        } else if (stepId === 'volumes') {
-          body = `
-            <div class="mp-grid">
-              ${String(input('Expected annual card volume ($)', 'volumes.annual_volume', wiz.volumes.annual_volume, { type: 'number', attrs: 'min="0"' }))}
-              ${String(input('Average ticket ($)', 'volumes.avg_ticket', wiz.volumes.avg_ticket, { type: 'number', attrs: 'min="0"' }))}
-              ${String(input('Highest ticket ($)', 'volumes.high_ticket', wiz.volumes.high_ticket, { type: 'number', attrs: 'min="0"' }))}
-              ${String(input('In-person share (%)', 'volumes.card_present_percent', wiz.volumes.card_present_percent, { type: 'number', attrs: 'min="0" max="100"' }))}
-            </div>
-            <div class="cs-note">${((v4) => globalThis.PlatformLanguage?.htmlText("settings","m_66a962cd33a2d3",`The remaining ${v4}% is treated as online / card-not-present volume.`,{v4}) ?? `The remaining ${v4}% is treated as online / card-not-present volume.`)(escapeHtml(String(Math.max(0, 100 - Number(wiz.volumes.card_present_percent || 0)))))}</div>`;
-        } else {
-          const signer = wiz.owners.find((owner) => owner.signer);
-          body = `
-            <div class="mp-card" style="background:#f9fafb">
-              <dl class="mp-kv">
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_8807b60e199434","Business") ?? "Business")}</dt><dd>${String(escapeHtml(wiz.company.legal_name || '—'))}${String(wiz.company.dba ? ` (DBA ${escapeHtml(wiz.company.dba)})` : '')}</dd>
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_a802140ebe6abd","EIN") ?? "EIN")}</dt><dd>${String(escapeHtml(wiz.company.ein || '—'))}</dd>
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_aa136ecb65672f","Description") ?? "Description")}</dt><dd>${String(escapeHtml(wiz.company.description || '—'))}</dd>
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_ab4417d25e42bb","Owners") ?? "Owners")}</dt><dd>${String(escapeHtml(wiz.owners.map((owner) => `${owner.name || 'Unnamed'} (${owner.ownership_percent || 0}%)`).join(', ')))}</dd>
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_1d55065e3460ce","Control signer") ?? "Control signer")}</dt><dd>${String(escapeHtml(signer?.name || '—'))}</dd>
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_f2cc5482d3b059","Annual volume") ?? "Annual volume")}</dt><dd>${String(escapeHtml(money(wiz.volumes.annual_volume)))}</dd>
-                <dt>${(globalThis.PlatformLanguage?.htmlText("settings","m_9cd65a5202983c","Avg / high ticket") ?? "Avg / high ticket")}</dt><dd>${String(escapeHtml(`${money(wiz.volumes.avg_ticket)} / ${money(wiz.volumes.high_ticket)}`))}</dd>
-              </dl>
-            </div>
-            <div>
-              <div class="cs-lbl" style="margin-bottom:7px">${(globalThis.PlatformLanguage?.htmlText("settings","m_9fa0af4d9530c3","Choose a processing plan") ?? "Choose a processing plan")}</div>
-              <div style="display:grid;gap:8px" data-mp-plans>
-                ${String((mp.plans || []).map((plan) => `
-                  <label class="mp-plan ${wiz.processing_plan_id === mcText(plan.id) ? 'active' : ''}">
-                    <input type="radio" name="mpPlan" value="${escapeHtml(mcText(plan.id))}" ${wiz.processing_plan_id === mcText(plan.id) ? 'checked' : ''}>
-                    <div>
-                      <strong>${escapeHtml(mcText(plan.name))} <span class="mp-badge" style="margin-left:6px">${escapeHtml(mcText(plan.raw?.type).replace(/_/g, ' ') || 'plan')}</span></strong>
-                      <span>${escapeHtml(planFeeSummary(plan))}</span>
-                    </div>
-                  </label>`).join('') || `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_74a0cef3ef59f4","No processing plans are available.") ?? "No processing plans are available.")}</div>`)}
-              </div>
-            </div>`;
-        }
-        return body;
-      };
-      const captureWizardInputs = (root) => {
-        const wiz = mp.wizard;
-        const scope = root || container;
-        if (!wiz || !scope) return;
-        scope.querySelectorAll('[data-mp-field]').forEach((el) => {
-          const [group, key] = el.dataset.mpField.split('.');
-          if (wiz[group] && key) wiz[group][key] = el.value;
-        });
-        scope.querySelectorAll('[data-mp-owner-field]').forEach((el) => {
-          const [index, pathText] = el.dataset.mpOwnerField.split(':');
-          const owner = wiz.owners[Number(index)];
-          if (!owner) return;
-          if (pathText.startsWith('address.')) owner.address[pathText.slice(8)] = el.value;
-          else owner[pathText] = el.value;
-        });
-        scope.querySelectorAll('[data-mp-owner-ssn]').forEach((el) => {
-          const owner = wiz.owners[Number(el.dataset.mpOwnerSsn)];
-          // Full SSN stays in memory only; never rendered back into markup or logged.
-          if (owner && el.value) owner.ssn = el.value;
-        });
-        scope.querySelectorAll('[data-mp-owner-signer]').forEach((el) => {
-          const owner = wiz.owners[Number(el.dataset.mpOwnerSigner)];
-          if (owner) owner.signer = el.checked;
-        });
-        const plan = scope.querySelector('input[name="mpPlan"]:checked');
-        if (plan) wiz.processing_plan_id = plan.value;
-      };
-      const restoreSecretInputs = (root) => {
-        const scope = root || container;
-        scope.querySelectorAll('[data-mp-owner-ssn]').forEach((el) => {
-          const owner = mp.wizard?.owners?.[Number(el.dataset.mpOwnerSsn)];
-          if (owner?.ssn) el.value = owner.ssn;
-        });
-      };
-      const validateStep = (step) => {
-        const wiz = mp.wizard;
-        if (step === 'business') {
-          if (!mcText(wiz.company.legal_name)) return 'Legal business name is required.';
-          if (!/^\d{2}-?\d{7}$/.test(mcText(wiz.company.ein))) return 'Enter a valid 9-digit EIN (for example 12-3456789).';
-          if (!mcText(wiz.company.description)) return 'Business description is required.';
-          if (!mcText(wiz.company.business_start_date)) return 'Business start date is required.';
-          if (!mcText(wiz.address.address1) || !mcText(wiz.address.city)) return 'Business address is required.';
-        }
-        if (step === 'owners') {
-          if (!wiz.owners.length) return 'Add at least one owner.';
-          const signers = wiz.owners.filter((owner) => owner.signer);
-          if (signers.length !== 1) return 'Exactly one owner must be marked as the control signer.';
-          for (const [index, owner] of wiz.owners.entries()) {
-            if (!mcText(owner.name)) return `Owner ${index + 1} needs a name.`;
-            if (!mcText(owner.ssn)) return `Owner ${index + 1} needs an SSN.`;
-            if (!(Number(owner.ownership_percent) > 0)) return `Owner ${index + 1} needs an ownership percentage.`;
-          }
-          const total = wiz.owners.reduce((sum, owner) => sum + Number(owner.ownership_percent || 0), 0);
-          if (total > 100) return 'Combined ownership cannot exceed 100%.';
-        }
-        if (step === 'volumes') {
-          if (!(Number(wiz.volumes.annual_volume) > 0)) return 'Expected annual volume is required.';
-          if (!(Number(wiz.volumes.avg_ticket) > 0)) return 'Average ticket is required.';
-        }
-        if (step === 'review' && !mcText(wiz.processing_plan_id)) return 'Select a processing plan.';
-        return '';
-      };
-      const applicationPayload = () => {
-        const wiz = mp.wizard;
-        return {
-          processing_plan_id: wiz.processing_plan_id,
-          business: { name: mcText(wiz.company.legal_name), email: mcText(wiz.company.email) || undefined, phone: mcText(wiz.company.phone) || undefined },
-          company: { ...wiz.company },
-          address: { ...wiz.address },
-          owners: wiz.owners.map((owner) => ({ ...owner, address: { ...owner.address }, ownership_percent: Number(owner.ownership_percent || 0) })),
-          volumes: {
-            annual_volume: Number(wiz.volumes.annual_volume || 0),
-            avg_ticket: Number(wiz.volumes.avg_ticket || 0),
-            high_ticket: Number(wiz.volumes.high_ticket || 0),
-            card_present_percent: Number(wiz.volumes.card_present_percent || 0),
-            card_not_present_percent: Math.max(0, 100 - Number(wiz.volumes.card_present_percent || 0))
-          }
-        };
-      };
-      // Server-side draft: created on the first completed Business step, then
-      // PATCHed by the shell's debounced autosave on later edits.
-      const saveMoneyDraft = async () => {
-        const wiz = mp.wizard;
-        if (!wiz) return;
-        let applicationId = mcText(wiz.application_id);
-        if (!applicationId) {
-          if (validateStep('business')) return; // not enough to create a draft yet
-          const created = await paymentsApi.merchantBoarding.createApplication(orgId, applicationPayload());
-          wiz.application_id = mcText(created?.application?.id);
-          if (created?.merchant_config) mp.config = created.merchant_config;
-          return;
-        }
-        await paymentsApi.merchantBoarding.updateApplication(orgId, applicationId, applicationPayload());
-      };
-      // Final step hand-off: full underwriting submission happens on FORWARD'S
-      // hosted application (signatures included) — API submission is not
-      // available to partners. We save everything (it pre-fills their form),
-      // generate the hosted link, and open it in a new tab; the
-      // v2.application.submitted webhook flips the status when they finish.
-      const submitWizard = async (ctx) => {
-        captureWizardInputs(ctx.root);
-        const problem = validateStep('review') || validateStep('business') || validateStep('owners') || validateStep('volumes');
-        if (problem) { ctx.setIssues([problem]); return; }
-        ctx.setStatus('Preparing your secure Forward application...');
-        try {
-          const payload = applicationPayload();
-          let applicationId = mcText(mp.wizard.application_id);
-          if (applicationId) {
-            await paymentsApi.merchantBoarding.updateApplication(orgId, applicationId, payload);
-          } else {
-            const created = await paymentsApi.merchantBoarding.createApplication(orgId, payload);
-            applicationId = mcText(created?.application?.id);
-            mp.wizard.application_id = applicationId;
-          }
-          const linked = await paymentsApi.merchantBoarding.applicationLink(orgId, applicationId);
-          if (linked?.merchant_config) mp.config = linked.merchant_config; else await loadConfig();
-          await loadApplication();
-          const linkUrl = mcText(linked?.link?.url);
-          if (linkUrl) window.open(linkUrl, '_blank', 'noopener');
-          showToast((globalThis.PlatformLanguage?.text("settings","m_84852f47418b64","Continue at Forward") ?? "Continue at Forward"), (globalThis.PlatformLanguage?.text("settings","m_68d1e0129f87f3","Finish signatures and verification on Forward's secure application — this page updates when you submit.") ?? "Finish signatures and verification on Forward's secure application — this page updates when you submit."), true);
-          ctx.close({ skipSave: true });
-        } catch (error) {
-          ctx.setStatus('');
-          ctx.setIssues([error?.message || 'Could not open Forward\'s secure application.']);
-        }
-      };
-      const bindMoneyStep = (paneEl, ctx) => {
-        restoreSecretInputs(paneEl);
-        // Any edit captures into state and schedules the debounced draft save.
-        paneEl.addEventListener('input', () => { captureWizardInputs(ctx.root); ctx.touch(); });
-        paneEl.addEventListener('change', () => { captureWizardInputs(ctx.root); ctx.touch(); });
-        paneEl.querySelector('[data-mp-owner-add]')?.addEventListener('click', () => {
-          captureWizardInputs(ctx.root);
-          mp.wizard.owners.push(emptyOwner());
-          ctx.refresh();
-        });
-        paneEl.querySelectorAll('[data-mp-owner-remove]').forEach((button) => button.addEventListener('click', () => {
-          captureWizardInputs(ctx.root);
-          mp.wizard.owners.splice(Number(button.dataset.mpOwnerRemove), 1);
-          ctx.touch();
-          ctx.refresh();
-        }));
-        paneEl.querySelectorAll('[data-mp-owner-signer]').forEach((el) => el.addEventListener('change', () => {
-          captureWizardInputs(ctx.root);
-          if (el.checked) mp.wizard.owners.forEach((owner, index) => { owner.signer = index === Number(el.dataset.mpOwnerSigner); });
-          ctx.refresh();
-        }));
-        paneEl.querySelectorAll('input[name="mpPlan"]').forEach((el) => el.addEventListener('change', () => {
-          mp.wizard.processing_plan_id = el.value;
-          paneEl.querySelectorAll('.mp-plan').forEach((row) => row.classList.toggle('active', row.querySelector('input')?.checked === true));
-        }));
-      };
-      const wizardResumable = () => {
-        const status = boardingStatus();
-        return !merchantApproved() && (!status || status === 'DRAFT' || status === 'NEED_INFORMATION');
-      };
-      const openMoneyWizard = async (openOptions = {}) => {
-        if (!wizardResumable()) return;
-        if (mp.moneyWizard || document.querySelector('[data-fm-wizard="money-onboarding"]')) return;
-        if (hostedSignupReplacesWizard()) {
-          // The hosted-application modal takes over the workflow route keys
-          // the wizard would have owned, so deep links and reloads reopen it.
-          try {
-            await runHostedSignup({ legacy:openOptions.initialStep === 'application_legacy' });
-          } catch (error) {
-            // Clear the stale workflow route so a reload lands on the pane
-            // instead of looping into another failing signup call.
-            try { writeSettingsRoute({ sub: 'money', settingsView:'payments', workflow: '', workflow_step: '' }, { ownedKeys: ['settingsView', 'workflow', 'workflow_step'] }); } catch (routeError) { /* best-effort */ }
-            renderSection();
-            showToast((globalThis.PlatformLanguage?.text("settings","m_9e4fd308b9bf61","Hosted signup failed") ?? "Hosted signup failed"), error?.message || 'Could not start the Forward hosted application.', false);
-          }
-          return;
-        }
-        if (!window.FirstMateSetupWizard?.open) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_d0913b9fb2c4e7","Setup unavailable") ?? "Setup unavailable"), (globalThis.PlatformLanguage?.text("settings","m_84aeb9e4516903","The setup wizard library is not loaded.") ?? "The setup wizard library is not loaded."), false);
-          return;
-        }
-        try {
-          await loadPlans();
-        } catch (error) {
-          showToast((globalThis.PlatformLanguage?.text("settings","m_86a9c1ae6ad72e","Cannot start application") ?? "Cannot start application"), error?.message || 'Merchant boarding is unavailable for this organization.', false);
-          return;
-        }
-        mp.wizard = newWizard();
-        if (mcText(mp.config?.forward?.application_id) && !mp.application) await loadApplication();
-        if (mcText(mp.config?.forward?.application_id) && mp.application?.raw) {
-          const raw = mp.application.raw;
-          if (raw.company && typeof raw.company === 'object') mp.wizard.company = { ...mp.wizard.company, ...raw.company };
-          if (raw.address && typeof raw.address === 'object') mp.wizard.address = { ...mp.wizard.address, ...raw.address };
-          if (Array.isArray(raw.owners) && raw.owners.length) mp.wizard.owners = raw.owners.map((owner) => ({ ...emptyOwner(), ...owner, address: { ...emptyOwner().address, ...(owner.address || {}) } }));
-          if (raw.volumes && typeof raw.volumes === 'object') mp.wizard.volumes = { ...mp.wizard.volumes, ...raw.volumes };
-          mp.wizard.processing_plan_id = mcText(mp.application.processing_plan_id) || mp.wizard.processing_plan_id;
-        }
-        const requestedStep = mcText(openOptions.initialStep);
-        mp.moneyWizard = window.FirstMateSetupWizard.open({
-          id: 'money-onboarding',
-          workflowKey: 'money_onboarding',
-          title: (globalThis.PlatformLanguage?.text("settings","m_95c81d9a92d972","Set up payments") ?? "Set up payments"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","m_a6f753b8bf09c2","Merchant application") ?? "Merchant application"),
-          icon: 'fa-credit-card',
-          initialStepId: MONEY_WIZARD_STEPS.some(([id]) => id === requestedStep) ? requestedStep : 'business',
-          state: mp.wizard,
-          statusNote: 'Your application autosaves as a draft while you work.',
-          railNote: 'Your details are sent securely to the payment processor for underwriting. Sensitive numbers are never shown back on screen.',
-          autosave: { debounceMs: 900, save: () => saveMoneyDraft() },
-          steps: () => MONEY_WIZARD_STEPS.map(([id, label]) => ({
-            id,
-            label,
-            render: (paneEl, ctx) => {
-              paneEl.innerHTML = stepBodyHtml(id);
-              bindMoneyStep(paneEl, ctx);
-            },
-            validate: (ctx) => {
-              captureWizardInputs(ctx.root);
-              const problem = validateStep(id);
-              return problem ? [problem] : [];
-            },
-            nextLabel: id === 'review' ? 'Continue to Forward\'s secure application' : undefined
-          })),
-          onBeforeStep: (fromId, toId, ctx) => captureWizardInputs(ctx.root),
-          submitLabel: 'Continue to Forward\'s secure application',
-          onSubmit: (ctx) => submitWizard(ctx),
-          writeRoute: (patch, routeOptions) => {
-            writeSettingsRoute({ sub: 'money', settingsView:'payments', ...patch }, { ...routeOptions, ownedKeys: ['settingsView', 'workflow', 'workflow_step'] });
-          },
-          closeRoute: () => {
-            if (window.Portal?.navigation?.applying) return;
-            window.Portal?.navigation?.backOrClose?.(['workflow', 'workflow_step'], { workflow: '', workflow_step: '' }, { source: 'money-onboarding-close' });
-          },
-          onClose: () => {
-            mp.moneyWizard = null;
-            (async () => {
-              try { await loadConfig(); await loadApplication(); } catch (error) { /* keep the last known state */ }
-              renderSection();
-            })();
-          }
-        });
-      };
-      // Generates a fresh hosted application link and opens the iframe.
-      const openForwardApplication = async () => {
-        const applicationId = mcText(mp.config?.forward?.application_id);
-        if (!applicationId) throw new Error('No application exists yet.');
-        // force: Forward can invalidate stored links before their stamped
-        // expiry (LINK_EXPIRED_OR_REMOVED), so mint fresh when opening.
-        const linked = await paymentsApi.merchantBoarding.applicationLink(orgId, applicationId, { force: true });
-        if (linked?.merchant_config) mp.config = linked.merchant_config;
-        const linkUrl = mcText(linked?.link?.url);
-        if (!linkUrl) throw new Error('Forward did not return an application link.');
-        openHostedApplication(linkUrl);
-        return linkUrl;
-      };
-      // Opens the partner portal in the same full-bleed modal footprint as the
-      // hosted signup flow. The iframe consumes Forward's single-use magic
-      // link first; once that navigation has established the portal session,
-      // it moves to /settings on the same partner-branded origin. Forward's
-      // login-url endpoint ignores redirect_url, so the two-stage navigation
-      // is deliberate. The mock provider keeps its new-tab behavior because
-      // portal.mock.local is only a test URL and cannot render in an iframe.
-      const openHostedPortal = (loginUrl, options = {}) => {
-        if (!loginUrl) return;
-        if (mcText(mp.config?.provider) === 'mock') {
-          window.open(loginUrl, '_blank', 'noopener');
-          return;
-        }
-        if (mp.portalModal || document.querySelector('[data-fm-wizard="money-portal"]')) return;
-        const overlay = document.createElement('div');
-        overlay.dataset.fmWizard = 'money-portal';
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483300;display:flex;align-items:stretch;justify-content:center;background:rgba(15,23,42,.46);backdrop-filter:blur(5px);padding:14px';
-        overlay.innerHTML = `
-          <div style="position:relative;width:min(1180px,100%);overflow:hidden;border-radius:18px;background:#fff;box-shadow:0 28px 90px rgba(15,23,42,.3)">
-            <iframe data-mp-portal-frame aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_05cb9dd7e5a780","Money") ?? "Money")}" style="display:block;width:100%;height:100%;border:0;background:#fff;visibility:hidden" allow="clipboard-write; storage-access"></iframe>
-            ${String(hostedMoneyLoadingMarkup('Money'))}
-          </div>`;
-        const frame = overlay.querySelector('[data-mp-portal-frame]');
-        const detachBrandColor = window.FirstMateBrandColorize?.attach?.(frame) || null;
-        document.body.appendChild(overlay);
-        let closed = false;
-        let modalHandle = null;
-        let fallbackKeydown = null;
-        const closeModal = (options = {}) => {
-          if (closed) return;
-          closed = true;
-          try { modalHandle?.unregister?.(); } catch (error) { /* already gone */ }
-          if (fallbackKeydown) document.removeEventListener('keydown', fallbackKeydown, true);
-          detachBrandColor?.();
-          overlay.remove();
-          mp.portalModal = null;
-          if (options.fromRoute !== true && !window.Portal?.navigation?.applying) {
-            window.Portal?.navigation?.backOrClose?.(['workflow', 'workflow_step'], { workflow: '', workflow_step: '' }, { source: 'money-portal-close' });
-          }
-        };
-        mp.portalModal = { id: 'money-portal', el: overlay, close: (options) => closeModal(options || {}) };
-        modalHandle = window.Portal?.modals?.register?.(overlay, {
-          id: 'money-portal',
-          closeOnEscape: true,
-          closeOnBackdrop: true,
-          onClose: () => closeModal()
-        }) || null;
-        if (!modalHandle) {
-          fallbackKeydown = (event) => {
-            if (event.key !== 'Escape' || event.defaultPrevented) return;
-            event.preventDefault();
-            closeModal();
-          };
-          document.addEventListener('keydown', fallbackKeydown, true);
-          overlay.addEventListener('click', (event) => { if (event.target === overlay) closeModal(); });
-        }
-        mountHostedMoneyFrame(frame, loginUrl, { surface:'modal' });
-        if (options.fromRoute !== true && !window.Portal?.navigation?.applying) {
-          try {
-            writeSettingsRoute({ sub: 'money', settingsView:'payments', workflow: 'money_portal', workflow_step: 'settings' }, { history: 'push', source: 'money-portal-open', ownedKeys: ['settingsView', 'workflow', 'workflow_step'] });
-          } catch (error) { /* route write is best-effort */ }
-        }
-      };
-      // One-time magic-link sign-in to Forward's merchant portal (bank account
-      // changes + dispute responses are portal-only on Forward's side).
-      const openForwardPortal = (options = {}) => {
-        if (mp.portalModal) return Promise.resolve();
-        if (mp.portalLoginPromise) return mp.portalLoginPromise;
-        mp.portalLoginPromise = (async () => {
-          const result = await paymentsApi.merchantPortal.loginUrl(orgId);
-          const loginUrl = mcText(result?.login_url);
-          if (!loginUrl) throw new Error('Forward did not return a portal login link.');
-          openHostedPortal(loginUrl, options);
-        })().finally(() => { mp.portalLoginPromise = null; });
-        return mp.portalLoginPromise;
-      };
-      // The development menu's "Open the portal in a new tab" opens the
-      // provider portal itself. Keep this separate from the routed iframe
-      // modal used by the other merchant-portal entry points.
-      const openForwardPortalExternal = async () => {
-        const portalWindow = window.open('about:blank', '_blank');
-        if (!portalWindow) throw new Error('Allow pop-ups to open the Forward portal.');
-        try { portalWindow.opener = null; } catch (error) { /* best-effort isolation */ }
-        try {
-          const result = await paymentsApi.merchantPortal.loginUrl(orgId);
-          const loginUrl = mcText(result?.login_url);
-          if (!loginUrl) throw new Error('Forward did not return a portal login link.');
-          portalWindow.location.replace(loginUrl);
-        } catch (error) {
-          try { portalWindow.close(); } catch (closeError) { /* already closed */ }
-          throw error;
-        }
-      };
-      const loadBankAccountStatus = () => {
-        const badge = container.querySelector('[data-mp-bank-status]');
-        if (!badge) return;
-        (async () => {
-          try {
-            const result = await paymentsApi.merchantBoarding.bankAccounts(orgId);
-            const accounts = Array.isArray(result?.bank_accounts) ? result.bank_accounts : [];
-            const bank = result?.payout_bank || {}, bankState = mcText(bank.state);
-            const account = accounts.find((entry) => mcText(entry.id) === mcText(result?.payout_bank_account_id)) || accounts[0] || {};
-            const last4 = mcText(bank.last4) || mcText(account.last4), name = [mcText(bank.name) || mcText(account.bank_name), last4 ? `····${last4}` : ''].filter(Boolean).join(' ');
-            const said = {
-              none: ML('m_gp768_bank_none', 'Not linked'), checking: ML('m_gp768_bank_checking', 'Being checked'),
-              information: ML('m_gp768_bank_information', 'Needs more information'), failed: ML('m_gp768_bank_failed', 'Not accepted'), linked: ML('m_gp768_bank_linked', 'Linked')
-            }[bankState] || '';
-            const icon = '<i class="fas fa-building-columns" aria-hidden="true"></i> ';
-            badge.innerHTML = icon + escapeHtml([bankState === 'none' ? '' : name, said].filter(Boolean).join(' · ') || ML('m_gp768_bank_none', 'Not linked'));
-            badge.classList.toggle('ok', bankState === 'linked' || (!bankState && !!account.id));
-            badge.classList.toggle('warn', ['none', 'information', 'failed'].includes(bankState) || (!bankState && !account.id));
-            // The one button: Forward's own bank page, in the payment setup window.
-            const link = container.querySelector('[data-mp-bank-link]');
-            if (link) {
-              link.hidden = !['none', 'information', 'failed'].includes(bankState);
-              link.textContent = bankState === 'information' ? ML('m_gp768_bank_finish', 'Finish bank account') : ML('m_gp768_bank_link', 'Link bank account');
-            }
-          } catch (error) {
-            badge.innerHTML = '<i class="fas fa-building-columns"></i> Status unavailable';
-          }
-        })();
-      };
-      const bindStatus = () => {
-        container.querySelector('[data-mp-bank-link]')?.addEventListener('click', () => { void window.FirstMatePaymentsSetup?.open?.({ orgId }); });
-        container.querySelector('[data-mp-setup]')?.addEventListener('click', async () => {
-          const button = container.querySelector('[data-mp-setup]');
-          button.disabled = true;
-          button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading...';
-          await openMoneyWizard();
-          renderSection();
-        });
-        container.querySelector('[data-mp-open-forward]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            await openForwardApplication();
-            renderSection();
-          } catch (error) {
-            button.disabled = false;
-            showToast(ML("m_30cf36ec910265", "Could not open payment setup"), ML("m_6f3c5088aa67e9", "Try again in a moment."), false);
-          }
-        });
-        container.querySelector('[data-mp-portal-track]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            await openForwardPortal();
-          } catch (error) {
-            showToast((globalThis.PlatformLanguage?.text("settings","m_e0cfe9f55ff840","Could not open the merchant portal") ?? "Could not open the merchant portal"), error?.message || 'The portal login link could not be generated.', false);
-          }
-          button.disabled = false;
-        });
-        container.querySelector('[data-mp-portal-external]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          button.disabled = true;
-          try {
-            await openForwardPortalExternal();
-            button.disabled = false;
-          } catch (error) {
-            button.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("settings","m_823d4e4f9adbce","Could not open Forward") ?? "Could not open Forward"), error?.message || 'The merchant portal link could not be generated.', false);
-          }
-        });
-        loadBankAccountStatus();
-        container.querySelector('[data-mp-resubmit]')?.addEventListener('click', async () => {
-          const button = container.querySelector('[data-mp-resubmit]');
-          const response = mcText(container.querySelector('#mpInfoResponse')?.value);
-          if (!response) { showToast((globalThis.PlatformLanguage?.text("settings","m_906927ab87dd98","Response required") ?? "Response required"), (globalThis.PlatformLanguage?.text("settings","m_412a28c15b8687","Describe the information you are providing before continuing.") ?? "Describe the information you are providing before continuing."), false); return; }
-          button.disabled = true;
-          button.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(ML("m_8fcb38ab3c0148", "Opening..."))}`;
-          try {
-            const applicationId = mcText(mp.config?.forward?.application_id);
-            await paymentsApi.merchantBoarding.updateApplication(orgId, applicationId, {
-              user_fields: { information_response: response, information_responded_at: new Date().toISOString() }
-            });
-            // Documents get uploaded and the application resubmitted on
-            // Forward's hosted page — the submitted webhook updates our status.
-            await openForwardApplication();
-            await loadApplication();
-            renderSection();
-            showToast(ML("m_fa17078ebbd4a8", "Response saved"), ML("m_1c61ab24998ad2", "Upload the requested documents in your application to resubmit it."), true);
-          } catch (error) {
-            renderSection();
-            showToast((globalThis.PlatformLanguage?.text("settings","m_558da3c7c6859a","Could not continue") ?? "Could not continue"), ML("m_6f3c5088aa67e9", "Try again in a moment."), false);
-          }
-        });
-        container.querySelectorAll('[data-mp-rail]').forEach((el) => el.addEventListener('change', async () => {
-          const rail = el.dataset.mpRail;
-          const enabled = el.checked;
-          el.disabled = true;
-          try {
-            const result = await paymentsApi.merchantConfig.patch(orgId, { forward: { enabled_rails: { [rail]: enabled } } });
-            if (result?.merchant_config) mp.config = result.merchant_config;
-            el.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), ((v0,v1,v2) => globalThis.PlatformLanguage?.text("settings","m_f07efc29a68375",`${v0}${v1} payments ${v2}.`,{v0,v1,v2}) ?? `${v0}${v1} payments ${v2}.`)(rail.charAt(0).toUpperCase(),rail.slice(1),enabled ? 'enabled' : 'disabled'), true);
-          } catch (error) {
-            el.checked = !enabled;
-            el.disabled = false;
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), error?.message || 'This could not be saved.', false);
-          }
-        }));
-      };
-      // Status poll while we're waiting on an off-site transition (the hosted
-      // application hand-off and underwriting review are both closed out by
-      // webhooks server-side; the pane refreshes itself so the tracker moves
-      // without a manual reload).
-      const POLL_STATUSES = ['DRAFT', 'UNDER_REVIEW', 'UNDERWRITING', 'CREDIT_PENDED', 'CONDITIONALLY_APPROVED', 'NEED_INFORMATION'];
-      const schedulePoll = () => {
-        if (mp.pollTimer) { clearInterval(mp.pollTimer); mp.pollTimer = null; }
-        const status = boardingStatus();
-        const waitingOffSite = !merchantApproved()
-          && (POLL_STATUSES.includes(status) || (!status && mcText(mp.config?.forward?.application_link_url)));
-        if (!waitingOffSite) return;
-        mp.pollTimer = setInterval(async () => {
-          if (!document.contains(container)) { clearInterval(mp.pollTimer); mp.pollTimer = null; return; }
-          const before = boardingStatus();
-          try {
-            // For a real provider, poll the application itself: the GET shim
-            // syncs boarding_status from Forward, so submissions on the
-            // hosted form surface here even when webhooks can't reach us.
-            if (mcText(mp.config?.provider) !== 'mock' && mcText(mp.config?.forward?.application_id)) {
-              await loadApplication();
-            } else {
-              await loadConfig();
-            }
-          } catch (error) { return; }
-          if (boardingStatus() !== before) {
-            await loadApplication().catch(() => null);
-            // The merchant finished Forward's hosted form: dismiss its
-            // "submitted successfully" page and land on our status tracker.
-            if (mp.moneyWizard?.legacy && !mp.moneyWizard.submitted && before === 'DRAFT' && boardingStatus() !== 'DRAFT') {
-              mp.moneyWizard.close?.({ skipSave: true });
-              showToast((globalThis.PlatformLanguage?.text("settings","m_7b0ff20220ed8b","Application submitted") ?? "Application submitted"), (globalThis.PlatformLanguage?.text("settings","m_9641a3d6c9149d","Your application is with the underwriting team — track its status right here.") ?? "Your application is with the underwriting team — track its status right here."), true);
-            }
-            renderSection();
-          }
-        }, 12000);
-      };
-      const headingHtml = (menu = '') => `<h3 class="mpay-title"><i class="fas fa-bolt" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_9776f89b963442","Payment processing") ?? "Payment processing")}${mpTip(ML("m_62e9e699c43e64", "Take card and bank payments from customers, paid out to your bank account."))}${menu}</h3>`;
-      const renderSection = () => {
-        container.innerHTML = `<div class="mpay mpay-processing" data-mp-root><section class="mpay-card">${headingHtml(moreMenuHtml())}${statusViewHtml()}</section></div>`;
-        bindStatus();
-        bindSandbox();
-        bindExpress();
-        schedulePoll();
-      };
-      // Deep links (attention banners, appSetup, reload) reopen the wizard via
-      // the workflow route keys — the same pattern SMS/domains use.
-      const openMoneyWorkflowFromRoute = () => {
-        const route = readSettingsRoute();
-        if (route.workflow !== 'money_portal' && mp.portalModal) mp.portalModal.close?.({ fromRoute: true });
-        if (route.workflow === 'money_onboarding') {
-          openMoneyWizard({ initialStep: route.workflowStep }).catch(() => null);
-          return;
-        }
-        if (route.workflow === 'money_portal') {
-          openForwardPortal({ fromRoute: true }).catch((error) => {
-            try { writeSettingsRoute({ sub: 'money', settingsView:'payments', workflow: '', workflow_step: '' }, { ownedKeys: ['settingsView', 'workflow', 'workflow_step'] }); } catch (routeError) { /* best-effort */ }
-            showToast((globalThis.PlatformLanguage?.text("settings","m_e0cfe9f55ff840","Could not open the merchant portal") ?? "Could not open the merchant portal"), error?.message || 'The portal login link could not be generated.', false);
-          });
-        }
-      };
-      if (panePayments) panePayments.__moneyWorkflowOpen = openMoneyWorkflowFromRoute;
-      // The payment setup window read Forward (its finishing page, or closing
-      // it): show what it recorded, e.g. the approved card, without a reload.
-      if (window.__fmPaymentsSetupUpdated) window.removeEventListener('fm:payments-setup-updated', window.__fmPaymentsSetupUpdated);
-      window.__fmPaymentsSetupUpdated = async (event) => {
-        if (!document.contains(container) || (event?.detail?.orgId && event.detail.orgId !== orgId)) return;
-        try { await loadConfig(); await loadApplication(); } catch (error) { return; }
-        if (document.contains(container)) renderSection();
-      };
-      window.addEventListener('fm:payments-setup-updated', window.__fmPaymentsSetupUpdated);
-      // The dev console decides its audience after the page loads: show the development menu once it has.
-      const onDevConsoleReady = () => { if (document.contains(container) && container.querySelector('[data-mp-root]') && !container.querySelector('[data-mp-more]') && devToolsShown()) renderSection(); };
-      for (const host of new Set([window, window.top])) {
-        try { host.addEventListener('fm:dev-console:ready', onDevConsoleReady); } catch (error) { /* another origin */ }
-      }
-      container.innerHTML = `<div class="mpay mpay-processing"><section class="mpay-card">${headingHtml()}<p class="cs-note"><i class="fas fa-spinner fa-spin"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_f1ec6b17835429"," Loading merchant status...") ?? " Loading merchant status...")}</p></section></div>`;
-      try {
-        await loadConfig();
-        if (mcText(mp.config?.forward?.application_id)) {
-          await loadApplication();
-          try { await loadPlans(); } catch (error) { /* plans only needed for names */ }
-        }
-        renderSection();
-        openMoneyWorkflowFromRoute();
-      } catch (error) {
-        container.innerHTML = `<div class="mpay mpay-processing"><section class="mpay-card">${headingHtml()}<p class="cs-note">${String(escapeHtml(error?.message || 'Could not load merchant processing status.'))}</p></section></div>`;
-      }
+    // The Financials app's own settings (apps/finance/settings.js). Links to the page that used to be here keep working:
+    // payments and accounts were its two tabs, manage the processor's portal.
+    async function renderMoneySettings(){
+      const at = readSettingsRoute(), old = { payments:['online', ''], accounts:['online', ''], manage:['online', 'account'] }[at.settingsView], workflow = String(at.workflow || '');
+      const to = workflow === 'money_portal' ? ['online', 'account'] : old || (workflow === 'money_onboarding' ? ['online', ''] : null);
+      if (to || workflow.startsWith('money_')) writeSettingsRoute({ sub:'money', settingsView:to?.[0] || at.settingsView, settingsEntity:to ? to[1] : at.settingsEntity, workflow:'', workflow_step:'' }, { source:'financials-settings-link', ownedKeys:['settingsView', 'settingsEntity', 'workflow', 'workflow_step'] });
+      if (workflow && embeddedSettings) embeddedRoute.workflow = '';
+      await hostKitSettings('money', paneMoney, () => window.FirstMateFinance.settings(), settingsText('financials_failed', 'Financials settings failed to load.'), { context:{ orgId:currentOrgId() }, scope:{} });
+      if (workflow === 'money_onboarding') void window.FirstMatePaymentsSetup?.open?.({ orgId:currentOrgId() });
     }
     async function renderDocumentSettings(){
       if (!paneDocuments) return;
@@ -9651,26 +7213,11 @@
       activeTab = which;
       viewState.activeTab = which;
       if (options.updateRoute !== false && !window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:'', settingsEntity:'', scopeTemplateView:'', terminologyQuery:'', terminologySection:'', terminologyStatus:'', workflow:'', workflow_step:'' }, { history:options.history || 'push', source:'settings-tab' });
-      if (settingsWrap) settingsWrap.classList.toggle('pricebook-wide', which === 'pricebook');
-      if (settingsWrap) settingsWrap.classList.toggle('materials-wide', which === 'materials');
-      if (settingsWrap) settingsWrap.classList.toggle('notifications-wide', which === 'notifications');
+      railNow.folded = false; legacyPages = [];
       if (which !== 'notifications') paneNotifications?.__notificationAgent?.close();
-      if (settingsWrap) settingsWrap.classList.toggle('automations-wide', which === 'automations');
-      if (settingsWrap) settingsWrap.classList.toggle('comms-wide', which === 'comms');
-      panel.querySelectorAll('[data-settings-section]').forEach((button) => {
-        const selected = navSelected(button.dataset.settingsSection, which);
-        button.classList.toggle('active', selected);
-        button.setAttribute('aria-selected', String(selected));
-      });
       panel.querySelectorAll('[data-settings-pane]').forEach((pane) => pane.classList.toggle('active', pane.dataset.settingsPane === which));
       markActivePane();
-      const selectedSection = navSection(sectionFor(which));
-      const titleNode = panel.querySelector('[data-settings-title]');
-      if (titleNode) {
-        titleNode.textContent = sectionTitle(selectedSection);
-        if (selectedSection?.term) titleNode.dataset.settingsTerminologyKey = selectedSection.term;
-        else delete titleNode.dataset.settingsTerminologyKey;
-      }
+      syncSettingsSubtabs();
       if (which === 'my_settings' && canMySettings) renderMySettings();
       if (which === 'notifications') renderNotificationSettings();
       if (which === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});
@@ -9704,7 +7251,6 @@
       if (which === 'billing') renderPlatformBilling();
       scheduleSettingsSubtabsSync();
     }
-    panel.querySelectorAll('[data-settings-section]').forEach((button) => button.addEventListener('click', () => setSubTab(button.dataset.settingsSection)));
     // The Offline page is this device's settings, drawn and kept current by the offline UI (platform-offline/offline-ui.js).
     let stopOfflineSettings = null;
     function mountOfflineSettings(){
@@ -9767,7 +7313,6 @@
         const collapsed=new Set(),advanced=new Set(),pending=Object.fromEntries(surfaces.map(surface=>[surface,{}]));
         let section='all',query='',saving=false,columns=1,sort='default',registration;
         paneNotifications.innerHTML=`<style>
-          .cs-wrap.notifications-wide .cs-main>.cs-card{overflow:hidden!important}
           #csPaneNotifications{height:100%;min-height:0}
           #csPaneNotifications .nc-shell{container-type:inline-size;display:flex;flex-direction:column;height:100%;min-height:0;gap:12px;color:#182230}
           #csPaneNotifications .nc-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(350px,32%,420px);gap:12px;flex:1;min-height:0}
@@ -9797,7 +7342,6 @@
           #csPaneNotifications .nc-toolbar select,#csPaneNotifications [data-nc-add]{height:38px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:8px;padding:0 12px;font:inherit;font-size:12px;background:#fff;color:#344054;white-space:nowrap;cursor:pointer}
           #csPaneNotifications .nc-toolbar{flex-shrink:0}
           @container(max-width:740px){#csPaneNotifications .nc-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(200px,1fr) minmax(240px,.7fr);overflow:auto}#csPaneNotifications .nc-assistant{display:flex}}
-          .cs-wrap.notifications-agentic .cs-main>.cs-card{padding:0;border:0;background:transparent;box-shadow:none}
           #csPaneNotifications .nc-agentic{flex:1;min-height:0;display:flex}
           #csPaneNotifications .nc-agentic>.fmaf{flex:1;min-width:0;height:auto}
           #csPaneNotifications .nc-agentic .fmaf-cardhead{display:none}
@@ -10074,7 +7618,6 @@
           if(paneNotifications.__notificationAgent===agent)delete paneNotifications.__notificationAgent;
           releaseDock?.();releaseDock=null;
           try{handle?.close({quiet:true});}catch{}
-          settingsWrap?.classList.remove('notifications-agentic');
           window.PlatformAssistant?.dock?.syncButton?.();
         };
         const agent={close:closeAgent};
@@ -10092,7 +7635,7 @@
               const widget=document.createElement('div');widget.className='nc-widget';
               widget.append(toolbar,body,deliveryPanel);el.append(widget);
               mounted=true;host.hidden=false;shell.classList.add('is-agentic');shell.querySelector('.nc-assistant')?.remove();
-              settingsWrap?.classList.add('notifications-agentic');resize();
+              resize();
               return {refresh(){void refreshNotifications().catch(()=>{});}};
             }}},
             // What the agent saved shows in the list.
@@ -10114,6 +7657,8 @@
         // Re-render even when the top-level settings tab did not change: its
         // nested route (view/entity/workflow step) may have moved via Back.
         setSubTab(next, { updateRoute:false, settingsView:location.settingsView });
+        // On a phone: a link to a category is its page; Settings itself is the list.
+        settingsWrap.dataset.at = settingsWrap.dataset.size === 'small' && !location.sub ? 'list' : 'page';
       }
     });
 
@@ -10399,33 +7944,14 @@
     }
 
     // Settings › Communications: the pages behind the gear in Communications (comms/settings.js), in this page.
-    let commsSettings = null;
     async function renderCommsSettings(){
-      if (!paneComms) return;
-      const at = readSettingsRoute(), page = String(at.settingsEntity || '').replace(/^call-list:/, '');
-      if (!commsSettings) {
-        const host = document.createElement('div');
-        host.style.height = '100%';
-        paneComms.dataset.settingsAutosave = 'off';
-        paneComms.replaceChildren(host);
-        commsSettings = window.Portal.CommunicationsUI.settings().then((library) => library.mount(host, {
-          orgId:currentOrgId(), branchId:currentBranchId(), title:false, section:at.settingsView, page,
-          onView:(view, entity) => { if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'comms', settingsView:view, settingsEntity:entity }, { history:'push', source:'comms-settings-view', ownedKeys:['settingsView', 'settingsEntity'] }); }
-        }));
-        commsSettings.catch((error) => {
-          commsSettings = null;
-          console.error(error);
-          paneComms.innerHTML = `<div style="padding:24px" role="alert">${(globalThis.PlatformLanguage?.htmlText("settings","m_7ece649be9adf9","Communications settings failed to load.") ?? "Communications settings failed to load.")}</div>`;
-        });
-      } else {
-        const shown = await commsSettings.catch(() => null);
-        if (shown && at.settingsView && (shown.section !== at.settingsView || shown.page !== page)) shown.go(at.settingsView, page, { quiet:true });
-      }
+      const at = readSettingsRoute();
+      await hostKitSettings('comms', paneComms, () => window.Portal.CommunicationsUI.settings(), (globalThis.PlatformLanguage?.text("settings","m_7ece649be9adf9","Communications settings failed to load.") ?? "Communications settings failed to load."));
       // A link to the texting registration opens it once: reading the page again must not open it again.
       if (at.workflow !== '10dlc') return;
       writeSettingsRoute({ sub:'comms', settingsView:'texts', settingsEntity:'', workflow:'', workflow_step:'' }, { source:'sms-registration-opened' });
       if (embeddedSettings) embeddedRoute.workflow = '';
-      (await commsSettings.catch(() => null))?.press('register');
+      kitFrames.get('comms')?.press('register');
     }
 
     // Settings › AI Agents (GP-649). The company assistant cannot be turned off: a company limits what it may do and see.
@@ -10822,15 +8348,24 @@
       });
     }
 
-    // Payroll settings have one home, the Payroll app's Settings view (libraries/apps/payroll/app.js), so they are
-    // mounted once. This pane only leads there.
+    // Payroll's own settings (apps/settings/payroll.js), the same pages as behind its gear; its three places are listed
+    // on the left like any other category's.
+    let payrollSettings = null;
     function renderPayrollSettings(){
-      if (!panePayroll || panePayroll.dataset.payrollSettingsLink === '1') return;
-      panePayroll.dataset.payrollSettingsLink = '1';
-      panePayroll.innerHTML = `<div style="padding:24px;display:grid;gap:12px;justify-items:start"><strong style="font-size:15px">${(globalThis.PlatformLanguage?.htmlText("settings","m_payroll_settings_moved","Payroll settings are in Payroll") ?? "Payroll settings are in Payroll")}</strong><button type="button" class="btn btn-primary" data-open-payroll-settings><i class="fas fa-money-check-dollar"></i> ${(globalThis.PlatformLanguage?.htmlText("settings","m_payroll_settings_open","Open payroll settings") ?? "Open payroll settings")}</button></div>`;
-      panePayroll.querySelector('[data-open-payroll-settings]')?.addEventListener('click', () => {
-        window.Portal?.navigation?.navigate?.({ tab:'payroll', payrollView:'settings', sub:null, settingsView:null, settingsEntity:null }, { source:'company-settings-payroll', ownedKeys:['payrollView'] });
-      });
+      const showPage = () => { const at = readSettingsRoute().settingsView, page = at && panePayroll.querySelector(`[data-pay-section="${CSS.escape(at)}"]`); if (page && page.getAttribute('aria-checked') !== 'true') page.click(); };
+      if (!panePayroll) return;
+      if (payrollSettings && panePayroll.firstElementChild) { showPage(); return; }
+      panePayroll.dataset.settingsAutosave = 'off';
+      window.FirstMatePayrollCore?.ensureStyles?.();
+      const host = document.createElement('div');
+      host.className = 'pp fmp-settings';
+      panePayroll.replaceChildren(host);
+      payrollSettings = window.FirstMatePayrollSettings?.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), embedded:true, routed:false, showToast }) || null;
+      // A page of it has an address like any other category's.
+      host.addEventListener('click', (event) => { const page = event.target.closest('[data-pay-section]')?.dataset.paySection; if (page && !window.Portal?.navigation?.applying) writeSettingsRoute({ sub:'payroll', settingsView:page, settingsEntity:'' }, { history:'push', source:'payroll-settings-view', ownedKeys:['settingsView', 'settingsEntity'] }); });
+      if (!payrollSettings) panePayroll.innerHTML = `<div style="padding:24px" role="alert">${escapeHtml(settingsText('payroll_failed', 'Payroll settings failed to load.'))}</div>`;
+      else showPage();
+      scheduleSettingsSubtabsSync();
     }
 
     // Lead Import (GP-588): the branch's lead inbox and the lead services (connections.js mountLeadSources). Its layout
@@ -11149,8 +8684,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       (billingRoot || paneBilling).classList.add('fm-credit-fit');
       panel.classList.add('cs-credit-fit');
       injectCSS('billing_viewport_fit', `
-        #tab_company_settings.cs-credit-fit[data-cs-tab=billing],.cs-credit-fit[data-cs-tab=billing]>.cs-wrap,.cs-credit-fit[data-cs-tab=billing] .cs-layout,.cs-credit-fit[data-cs-tab=billing] .cs-main{height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
-        .cs-main>.cs-card:has(>.fm-credit-fit.active){height:100%;min-height:0;overflow:hidden;box-sizing:border-box}
         #csPaneBilling.fm-credit-fit.active{height:100%;min-height:0;overflow:hidden}
         #csPaneBilling.fm-credit-fit.active{display:flex;flex-direction:column}
         #csPaneBilling.fm-credit-fit>[data-billing-view-pane]{flex:1;min-height:0}
@@ -11193,16 +8726,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
           #csPaneBilling.fm-credit-fit .fm-credit-settings{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
           #csPaneBilling.fm-credit-fit .bl-wrap{gap:8px}
           #csPaneBilling.fm-credit-fit .bh-sub{display:none}
-        }
-        @media(max-width:1100px){
-          .cs-credit-fit[data-cs-tab=billing] .cs-layout{display:flex;flex-direction:column;gap:0}
-          .cs-credit-fit[data-cs-tab=billing] .cs-layout>.cs-heading,.cs-credit-fit[data-cs-tab=billing] .cs-layout>.cs-sidebar{flex:0 0 auto}
-          .cs-credit-fit[data-cs-tab=billing] .cs-main{flex:1;min-height:0;height:auto}
-        }
-        @media(max-width:820px){
-          /* The mobile shell bleeds across its parent's 12px padding. Do not clip it. */
-          #tab_company_settings.cs-credit-fit[data-cs-tab=billing]{overflow:visible}
-          .cs-credit-fit[data-cs-tab=billing]>.cs-wrap{height:calc(100% + 24px)}
         }
         @media(max-width:600px){
           #csPaneBilling.fm-credit-fit .bl-wrap>.bl-card{padding:8px}

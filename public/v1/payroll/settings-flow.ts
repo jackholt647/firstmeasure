@@ -66,19 +66,34 @@ registerAgenticReopen(PAYROLL_SETTINGS_FLOW_ID, async (ctx) => (may(ctx) ? openi
 
 /** The company's pay in a few lines, so the first answer needs no lookup; the full figures are payroll.payOverview.read's. */
 export function settingsFacts(overview: Overview) {
-  const { people, schedules, plans, counts } = overview, name = new Map(people.map((row) => [`${row.payee.type}:${row.payee.id}`, row.payee.name]));
+  const { people, groups, defaults, schedules, plans, counts } = overview, name = new Map(people.map((row) => [`${row.payee.type}:${row.payee.id}`, row.payee.name]));
   const gap = (row: Overview["people"][number]) => row.gaps.map((entry) => entry.kind === "amount" ? `no ${lower(entry.what || "amount")}` : entry.kind === "schedule" ? "no pay schedule" : `${entry.count} not worked out (${cleanText(entry.reason).slice(0, 120)})`).join(", ");
   const gaps = people.filter((row) => row.gaps.length);
+  // Amounts as stored, as payroll_settings_fill takes them.
+  const pay = (lines: { rule_id: string; params: JsonObject; own?: boolean }[]) => lines.map((line) => `${line.rule_id} ${JSON.stringify(line.params)}${line.own ? " their own" : ""}`).join(" + ") || "nothing";
+  const paid = people.filter((row) => row.pay.length).sort((a, b) => b.earned_cents - a.earned_cents), shown = paid.slice(0, 40);
   return [
     `Today is ${overview.as_of}. ${counts.paid} are paid through payroll, ${counts.not_paid} are not.`,
     `Pay schedules: ${schedules.map((schedule) => `${schedule.name} (id ${schedule.id}, next ${schedule.next_pay_date || "none"}, pays ${schedule.payees.length})`).join("; ") || "none"}.`,
     `Pay plans: ${plans.map((plan) => `${plan.name} (id ${plan.id}, pays ${plan.payees.slice(0, 6).map((key) => name.get(key) || key).join(", ") || "nobody"}${plan.payees.length > 6 ? ` and ${plan.payees.length - 6} more` : ""})`).join("; ") || "none"}.`,
+    `Paid the same by role or type: ${defaults.map((entry) => { const id = `${entry.subject.type}:${entry.subject.id}`, reaches = groups.find((group) => group.id === id)?.payees.length; return `${entry.subject.name} (${id}${reaches ? `, ${reaches} people` : ""}): ${pay(entry.pay)}`; }).join("; ") || "nothing"}.`,
+    `Who earned what since ${overview.earned_from}, most first (cents, ${overview.currency}): ${shown.map((row) => `${row.payee.name} (${row.payee.type}:${row.payee.id}${row.group ? `, ${row.group.name}` : ""}) ${row.earned_cents}, paid ${pay(row.pay)}, on ${row.schedule?.name || "no schedule"}`).join("; ") || "nobody"}${paid.length > shown.length ? `; and ${paid.length - shown.length} more (payroll.payOverview.read)` : ""}.`,
     `Missing: ${gaps.slice(0, 12).map((row) => `${row.payee.name} (${row.payee.type}:${row.payee.id}): ${gap(row)}`).join("; ") || "nothing"}${gaps.length > 12 ? `; and ${gaps.length - 12} more` : ""}.`
   ].join("\n");
 }
+/** The pay rules a plan or a person can use, with the numbers each takes. */
+export function ruleFacts(rules: PayRule[], today: string) {
+  return `Pay rules, for a plan or a person: ${rules.filter((rule) => rule.status === "active").slice(0, 40).map((rule) => {
+    const definition = (versionOn(rule.versions, today) || rule.versions.at(-1))?.definition, numbers = Object.entries(definition?.parameters || {}).map(([key, declared]) => `${key}${declared.default === undefined ? "" : ` usually ${declared.default}`}`);
+    return `${rule.name} (id ${rule.id}, ${definition?.kind || "pay"}${numbers.length ? `; takes ${numbers.join(", ")}` : ""})`;
+  }).join("; ") || "none"}.`;
+}
 registerAgenticContext(PAYROLL_SETTINGS_FLOW_ID, async (ctx) => {
   if (!may(ctx)) return "This person may not change payroll settings. Answer what you can and say who could change them (someone who manages payroll).";
-  return `${settingsFacts(await payOverviewFor({ organizationId: ctx.orgId, auth: ctx }))}
+  const [overview, rules] = await Promise.all([payOverviewFor({ organizationId: ctx.orgId, auth: ctx }), listPayRules(ctx.orgId)]);
+  return `${settingsFacts(overview)}
+${ruleFacts(rules, overview.as_of)}
+Answer questions about who is paid what from the above; say amounts as money, over the last 30 days unless they name a period.
 The settings beside this chat are yours to work: payroll_settings_fill opens any place, plan, pay rule, split, pay schedule or someone's pay there and fills it in, unsaved. Use it whenever the person asks to see, add or change one of these, rather than describing where to click. Filled in, the page itself shows what the change does to everyone's pay, so say what you filled in, in a line, and that they can press Save or tell you to save it. When they tell you to save, use the published save (payroll.payDefault.save, payroll.paySetup.save, payroll.payPlan.save, payroll.payRule.save, payroll.paySplitRule.save, payroll.schedule.create or payroll.schedule.update) with the same values, keeping everything else that was stored; the page closes what you saved. Switches (pay run approval, kinds of pay, payroll.timeRules.save) have nothing to preview: change them at once when asked plainly.`;
 });
 
@@ -130,6 +145,7 @@ export async function normalizeSettingsFill(orgId: string, args: JsonObject) {
       if (!rule) { errors.push(`No pay rule has the id "${cleanText(ref.rule_id)}". They are ${rules.filter((entry) => entry.status === "active").map((entry) => `${entry.name} (${entry.id})`).join(", ")}.`); return []; }
       return [{ rule_id: rule.id, params: checked(rule, ref.params) }];
     });
+    if (!id && Object.keys(given).length && Array.isArray(values.rules) && !values.rules.length && !errors.length) errors.push(`A new plan is filled in with the rules it pays by, each with its amounts. They are ${rules.filter((entry) => entry.status === "active").map((entry) => `${entry.name} (${entry.id})`).join(", ") || "none yet: open a new rule first"}. When none does what was asked, open a new rule instead.`);
   } else if (open === "rule" || open === "split") {
     const stored = open === "rule" ? rules.find((rule) => rule.id === id) : (await listPaySplitRules(orgId)).find((rule) => rule.id === id);
     if (id && !stored) errors.push(`No ${open === "rule" ? "pay rule" : "split"} has the id "${id}".`);
@@ -160,7 +176,7 @@ export async function normalizeSettingsFill(orgId: string, args: JsonObject) {
 
 export const payrollSettingsTools: AgentTool[] = [{
   name: "payroll_settings_fill",
-  description: "In Payroll settings only (its own conversation): show a place, or open one thing in the editor beside the chat and fill it in, unsaved. The page then works out what the change does to everyone's pay and shows it; the person presses Save or asks you to. Saves nothing. Send only what should change; what you leave out stays as it is. Places: who (who is paid what), plans (pay plans, pay rules, how groups share, kinds of pay), days (pay schedules, who is paid when), hours (pay run approval, overtime, forgotten clock-outs).",
+  description: "In Payroll settings only (its own conversation): show a place, or open one thing in the editor beside the chat and fill it in, unsaved. The page then works out what the change does to everyone's pay and shows it; the person presses Save or asks you to. Saves nothing. Send only what should change; what you leave out stays as it is. Places: who (who is paid what), plans (pay plans, pay rules, how groups share, kinds of pay), days (pay schedules, who is paid when, pay run approval), hours (overtime, forgotten clock-outs).",
   parameters: { type: "object", properties: {
     place: { type: "string", enum: [...PLACES], description: "The place to show. Leave out when opening something." },
     open: { type: "string", enum: [...OPENS], description: "schedule, plan, rule or split: that thing. pay: what one person, role, type of group or type of company is paid." },

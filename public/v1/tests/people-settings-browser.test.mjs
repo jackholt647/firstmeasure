@@ -1819,7 +1819,7 @@ async function openRealShell(browser, viewport, view = 'users'){
         rules:async () => copy(rules), plans:async () => [], splitRules:async () => [{ id:'present', name:'Present on the job', description:'', status:'active', versions:version({ parameters:{} }) }],
         unresolved:async () => [{ payee:{ type:'organization_user', id:'u3' }, rule_id:'hourly', reason:'Set an hourly rate.' }, { payee:{ type:'organization_user', id:'u5' }, rule_id:'hourly', reason:'Set an hourly rate.' }],
         setup:async (orgId, payee) => copy(setup(payee)), default:async (orgId, subject) => copy(fallback(subject)),
-        previewSetup:async (orgId, payload) => { window.__pay.push({ op:'setup.preview', payee:payload.payee }); return { differences:[], unresolved:[], total_change_cents:0 }; },
+        previewSetup:async (orgId, payload) => { window.__pay.push({ op:'setup.preview', payee:payload.payee }); return { differences:[{ rule_id:'bonus', unit:'2026-05', line:'main', posted_cents:0, target_cents:5000, delta_cents:5000, handling:'normal' }], unresolved:[], total_delta_cents:5000 }; },
         saveSetup:async (orgId, payload) => { window.__pay.push({ op:'setup.save', payee:payload.payee, entries:payload.entries }); return stored(setup(payload.payee), payload); },
         previewDefault:async (orgId, payload) => { window.__pay.push({ op:'default.preview', subject:payload.subject }); return { payee_count:0, changed_payee_count:0, difference_count:0, change_cents:0, payees:[] }; },
         saveDefault:async (orgId, payload) => { window.__pay.push({ op:'default.save', subject:payload.subject }); return stored(fallback(payload.subject), payload); }

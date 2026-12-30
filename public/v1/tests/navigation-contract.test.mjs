@@ -373,25 +373,6 @@ test('feature apps do not bypass Portal.navigation', async () => {
   assert.deepEqual(violations, [], `Use Portal.navigation instead of direct history writes: ${violations.join(', ')}`);
 });
 
-test('payment partner settings use a routed authenticated iframe modal', () => {
-  assert.match(companySettingsSource, /requestedPath = String\(options\.targetPath \|\| '\/settings'\)/);
-  assert.match(companySettingsSource, /targetUrl = new URL\(targetPath, login\.origin\)\.href;/);
-  assert.match(companySettingsSource, /data-mp-portal-frame/);
-  assert.doesNotMatch(companySettingsSource, /hostedMoneyHeader|data-money-portal-refresh/);
-  assert.match(companySettingsSource, /frame\.addEventListener\('load',[\s\S]*?frame\.src = targetUrl;/);
-  assert.match(companySettingsSource, /workflow: 'money_portal', workflow_step: 'settings'/);
-  assert.match(companySettingsSource, /openForwardPortal\(\{ fromRoute: true \}\)/);
-  assert.match(companySettingsSource, /backOrClose\?\.\(\['workflow', 'workflow_step'\][\s\S]*?source: 'money-portal-close'/);
-});
-
-test('the Payments development menu opens the provider portal directly or in the routed modal', () => {
-  assert.match(companySettingsSource, /const openForwardPortalExternal = async \(\) =>/);
-  assert.match(companySettingsSource, /window\.open\('about:blank', '_blank'\)/);
-  assert.match(companySettingsSource, /portalWindow\.location\.replace\(loginUrl\)/);
-  assert.match(companySettingsSource, /\[data-mp-portal-external\][\s\S]{0,260}await openForwardPortalExternal\(\)/);
-  assert.match(companySettingsSource, /\[data-mp-portal-track\][\s\S]{0,260}await openForwardPortal\(\)/);
-});
-
 test('capability-gated apps fail closed until organization capabilities load', async () => {
   const runtime = await readFile(path.join(publicRoot, 'libraries/app-runtime/firstmate-embeddable-apps.js'), 'utf8');
   assert.match(runtime, /if \(!state\?\.definitions_by_key\) return !explicit;/);
@@ -443,10 +424,10 @@ test('payroll settings open from Payroll\'s gear in the shared settings window',
   const payrollSettings = await readFile(path.join(publicRoot, 'libraries/apps/settings/payroll.js'), 'utf8');
   const companySettings = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
   assert.match(manifest, /payrollView:\{ default:'upcoming', values:\['upcoming','review','timesheets','payees','history','exports','approvals','mine','settings'\]/);
-  // Payroll settings are mounted in one place, unrouted and with no header of their own; Payroll's header gear opens
+  // Payroll settings are one set of pages, unrouted and with no header of their own; Payroll's header gear opens
   // them in AppChrome.settingsModal, Settings is not one of Payroll's tabs, and an old payrollView 'settings' link opens
   // the window and puts the view under it back in the route (GP-619).
-  assert.match(payrollApp, /FirstMatePayrollSettings\[beside \? 'open' : 'mount'\]\(host, \{[^}]*routeTab:'payroll', routed:false, scheduleId, embedded:true/);
+  assert.match(payrollApp, /FirstMatePayrollSettings\[beside \? 'open' : 'mount'\]\(host, \{[^}]*routeTab:'payroll', routed:false, at, embedded:true/);
   assert.match(payrollApp, /AppChrome\?\.settingsModal\?\.\(\{ id:'payroll-settings'[^\n]*icon:'fa-money-check-dollar'/);
   assert.match(payrollApp, /iconButton\(\{ label:t\('settings_title', 'Payroll settings'\), icon:'fa-gear', attrs:'data-payroll-act="settings"' \}\)/);
   assert.doesNotMatch(payrollApp.slice(payrollApp.indexOf('const TABS = ['), payrollApp.indexOf('];', payrollApp.indexOf('const TABS = ['))), /'settings'/);
@@ -455,8 +436,8 @@ test('payroll settings open from Payroll\'s gear in the shared settings window',
   assert.match(payrollApp, /Object\.assign\(route, \{ payrollView:clean\(next\.view\) \|\| null[\s\S]*travel\(nav\(\), route, \{ source:'payroll', replace \}\)/);
   assert.match(payrollApp, /nav\.navigate\(route, \{ source, ownedKeys \}\)/);
   assert.doesNotMatch(payrollApp, /window\.prompt|backOrClose\(\['payrollView'\]/);
-  assert.doesNotMatch(companySettings, /FirstMatePayrollSettings\.mount/);
-  assert.match(companySettings, /navigate\?\.\(\{ tab:'payroll', payrollView:'settings'/);
+  // Settings › Payroll is the same pages, in the page.
+  assert.match(companySettings, /FirstMatePayrollSettings\?\.mount\(host, \{[^}]*embedded:true, routed:false/);
   assert.match(payrollSettings, /routeTab === 'company_settings'[\s\S]*payrollView:'settings'/);
   assert.match(payrollSettings, /data-payroll-settings-back/);
   assert.match(payrollSettings, /data-pay-section/);
