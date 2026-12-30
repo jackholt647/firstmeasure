@@ -160,7 +160,7 @@ export async function normalizeSettingsFill(orgId: string, args: JsonObject) {
 
 export const payrollSettingsTools: AgentTool[] = [{
   name: "payroll_settings_fill",
-  description: "In Payroll settings only (its own conversation): show a place, or open one thing in the editor beside the chat and fill it in, unsaved. The page then works out what the change does to everyone's pay and shows it; the person presses Save or asks you to. Saves nothing. Send only what should change; what you leave out stays as it is. Places: who (who is paid what), plans (pay plans, pay rules, how groups share, kinds of pay), days (pay schedules, who is paid when), hours (pay run approval, overtime, forgotten clock-outs).",
+  description: "In Payroll settings only (its own conversation): show a place, or open one thing in the editor beside the chat and fill it in, unsaved. The page then works out what the change does to everyone's pay and shows it; the person presses Save or asks you to. Saves nothing. Send only what should change; what you leave out stays as it is. Places: who (who is paid what), plans (pay plans, pay rules, how groups share, kinds of pay), days (pay schedules, who is paid when, pay run approval), hours (overtime, forgotten clock-outs).",
   parameters: { type: "object", properties: {
     place: { type: "string", enum: [...PLACES], description: "The place to show. Leave out when opening something." },
     open: { type: "string", enum: [...OPENS], description: "schedule, plan, rule or split: that thing. pay: what one person, role, type of group or type of company is paid." },
