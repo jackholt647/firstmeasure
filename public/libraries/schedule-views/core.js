@@ -254,8 +254,9 @@
       range:() => shown.range,
       state:() => shown.state,
       period:() => (definition.period ? definition.period(shown) : period(shown.range, shown.date)),
-      /** Changes what is shown; the host remembers it (and puts the date in the link). */
-      set(patch = {}){ handle.set(patch); options.onChange?.(patch); },
+      /** Changes what is shown; the host remembers it (and puts the date in the link). `how.quiet`: a scroll moved it,
+       * so Back does not have to walk through every stop. */
+      set(patch = {}, how = {}){ handle.set(patch); options.onChange?.(patch, how); },
       /** The view's header buttons changed (something to apply, a count). */
       headerChanged:() => options.onHeader?.(),
       phone:() => (options.phone ? options.phone() : el.clientWidth < 600)
@@ -276,7 +277,7 @@
       /** New data in the source: patch what differs, keep scroll, focus and open menus. */
       update:(reason = 'data') => { if (alive) view?.update?.({ reason }); },
       step:(delta) => (definition.step ? definition.step(shown, delta) : step(shown.range, shown.date, delta)),
-      title:() => definition.title?.(shown) || periodTitle(shown.range, shown.date),
+      title:() => view?.title?.() || definition.title?.(shown) || periodTitle(shown.range, shown.date),
       /** { actions:[{ id, label, icon, on, primary, busy, title, run }], options:[{ title, radio, items:[{ label, icon, on, run }] }] } */
       header:() => view?.header?.() || { actions:[], options:[] },
       ranges:() => ranges.map((name) => ({ id:name, label:RANGES[name].label(), short:RANGES[name].short(), active:name === shown.range })),

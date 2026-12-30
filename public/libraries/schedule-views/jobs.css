@@ -1,1 +1,174 @@
-/* Timeline view (docs/architecture/schedule-views.md). */
+/* Timeline view: a row per job (docs/architecture/schedule-views.md, "Timeline").
+ * --d is how wide a day is, --from the canvas's first day; a thing in a lane says its first day (--a) and its days (--n). */
+.fsv-jobs{--tj-head:44px}
+.tj-scroll{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;outline:0;scrollbar-width:thin}
+.tj-canvas{position:relative;min-height:100%}
+.fsv-jobs button{appearance:none;border:0;background:none;padding:0;margin:0;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+
+/* The days */
+.tj-head{position:sticky;top:0;z-index:6;height:var(--tj-head);background:var(--fsv-surface);border-bottom:1px solid var(--fsv-line);user-select:none}
+.tj-corner{position:sticky;left:0;z-index:2;width:var(--name);height:100%;background:var(--fsv-surface);border-right:1px solid var(--fsv-line)}
+.fsv-jobs.over .tj-corner{display:none}
+.tj-scale{position:absolute;inset:0 0 0 var(--name)}
+.tj-scale>span{--tj-x:calc((var(--a) - var(--from))*var(--d));position:absolute;left:var(--tj-x);width:calc(var(--n)*var(--d));bottom:0;height:22px;display:flex;align-items:center;justify-content:center;gap:4px;color:var(--fsv-text-3);font-size:11px;white-space:nowrap}
+.tj-scale>span b{font-weight:600;color:var(--fsv-text-2);font-variant-numeric:tabular-nums}
+.tj-scale>.month{top:2px;bottom:auto;height:20px;justify-content:flex-start}
+.tj-scale>.month b{position:sticky;left:calc(var(--name) + 8px);padding:0 8px;font-size:12px;font-weight:650;color:var(--fsv-text)}
+.fsv-jobs.over .tj-scale>.month b{left:0}
+.tj-scale>.rest b{color:var(--fsv-text-3);font-weight:500}
+.fsv-jobs[data-scale=weeks] .tj-scale>span:not(.month){justify-content:flex-start;padding-left:3px;border-left:1px solid var(--fsv-line)}
+.tj-scale>.now{color:var(--fsv-brand-text)}
+.tj-scale>.now b{color:var(--fsv-brand-text);font-weight:750}
+/* The days something being dragged would take. */
+.tj-held{--tj-x:calc((var(--a) - var(--from))*var(--d));position:absolute;bottom:2px;left:calc(var(--tj-x) + var(--n)*var(--d)/2);translate:-50%;height:19px;min-width:calc(var(--n)*var(--d));padding:0 8px;border-radius:6px;background:var(--fsv-brand);color:var(--fsv-on-brand);font-size:11px;font-style:normal;font-weight:650;line-height:19px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tj-held[hidden]{display:none}
+
+/* Weekends, the lines between days, and today */
+.tj-back{position:absolute;inset:var(--tj-head) 0 0 var(--name);pointer-events:none;background:
+  linear-gradient(90deg,var(--tj-rest) var(--d),transparent 0,transparent calc(var(--d)*6),var(--tj-rest) 0) 0 0/calc(var(--d)*7) 64px;
+  --tj-rest:color-mix(in srgb,var(--fsv-text) 4%,transparent)}
+.tj-back::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--fsv-line) 1px,transparent 0) 0 0/calc(var(--d)*7) 64px}
+.fsv-jobs:not([data-scale=weeks]) .tj-back::before{background-size:var(--d) 64px;opacity:.6}
+.tj-today{--tj-x:calc((var(--a) - var(--from))*var(--d));position:absolute;top:0;bottom:0;left:var(--tj-x);width:max(2px,var(--d));background:color-mix(in srgb,var(--fsv-brand) 7%,transparent);border-left:2px solid var(--fsv-brand)}
+
+/* The names' own column, down to the end of the view */
+.tj-side{position:sticky;left:0;width:var(--name);height:calc(100% - var(--tj-head));background:var(--fsv-surface);border-right:1px solid var(--fsv-line);z-index:1}
+.fsv-jobs.over .tj-side{display:none}
+
+/* A line */
+.tj-lines{z-index:1;position:absolute;inset:var(--tj-head) 0 auto 0}
+.tj-line{position:absolute;left:0;right:0;contain:layout style;border-bottom:1px solid var(--fsv-line)}
+.tj-line.leaving{z-index:0}
+.tj-line.part{border-bottom-color:transparent}
+.tj-line.part>.tj-lane{background:color-mix(in srgb,var(--fsv-text) 1.5%,transparent)}
+.tj-line.group{background:var(--fsv-soft)}
+.tj-cell{position:sticky;left:0;z-index:3;display:flex;align-items:stretch;width:var(--name);height:100%;background:var(--fsv-surface);border-right:1px solid var(--fsv-line)}
+.tj-line.part .tj-cell{background:color-mix(in srgb,var(--fsv-text) 1.5%,var(--fsv-surface))}
+.tj-line.group .tj-cell{width:max-content;max-width:100cqw;background:none;border:0}
+.tj-group{display:flex;align-items:center;gap:7px;padding:0 14px;font-size:12px;font-weight:650;color:var(--fsv-text-2)}
+.tj-group i{width:8px;height:8px;border-radius:50%}
+.tj-group b{font-weight:500;color:var(--fsv-text-3);font-variant-numeric:tabular-nums}
+.fsv-jobs .tj-name{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 8px 0 10px}
+.tj-turn{flex:none;width:10px;font-size:10px;color:var(--fsv-text-3)}
+.tj-turn[hidden]{display:inline-block!important;visibility:hidden}
+[aria-expanded=true]>.tj-turn{rotate:90deg}
+.tj-words{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+.tj-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;color:var(--fsv-text)}
+.tj-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--fsv-text-3)}
+.tj-sub.late{color:var(--fm-danger-text,#b42318);font-weight:600}
+.tj-line.part .tj-name{padding-left:calc(28px + var(--in,0)*14px)}
+.tj-line.part .tj-title{flex:1;font-size:12.5px;font-weight:500}
+.tj-line.part .tj-sub{flex:none}
+.tj-kind{flex:none;width:16px;text-align:center;font-size:11px;color:color-mix(in srgb,var(--c) 78%,var(--fsv-text))}
+.fsv-jobs .tj-go{flex:none;width:30px;color:var(--fsv-text-3);font-size:11px;text-align:center;opacity:0;transition:opacity .14s,color .14s}
+.tj-go:hover{color:var(--fsv-text)}
+.tj-go:focus-visible{opacity:1}
+@media (hover:hover){.tj-line:hover>.tj-cell .tj-go{opacity:1}.tj-line:not(.group):hover>.tj-cell{background:var(--fsv-hover)}.tj-line:not(.group):hover>.tj-lane{background:color-mix(in srgb,var(--fsv-text) 2.5%,transparent)}}
+.tj-faces{flex:none;display:inline-flex}
+.tj-face{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;object-fit:cover;color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.01em;box-shadow:0 0 0 2px var(--fsv-surface)}
+.tj-face.team{border-radius:7px}
+.tj-face+.tj-face{margin-left:-8px}
+.tj-face.more{background:var(--fsv-hover);color:var(--fsv-text-2)}
+.tj-line.part .tj-face{width:20px;height:20px;font-size:8.5px}
+@container fsv (max-width:859px){.fsv-jobs .tj-name{gap:6px;padding-left:6px}.tj-line.job .tj-faces{display:none}.tj-line.part .tj-name{padding-left:calc(14px + var(--in,0)*10px)}.tj-line.part .tj-faces,.fsv-jobs .tj-go{display:none}}
+
+/* What sits on the days */
+.tj-lane{position:absolute;inset:0 0 0 var(--name);z-index:1}
+.tj-lane>*{position:absolute;left:var(--tj-x);--tj-x:calc((var(--a) - var(--from))*var(--d))}
+.glide .tj-lane>*{transition:left .22s var(--fsv-ease),width .22s var(--fsv-ease),top .22s var(--fsv-ease),opacity .16s}
+.fsv-jobs .tj-bar{display:block;height:26px;width:max(6px,calc(var(--n)*var(--d) - 2px));border-radius:7px;background:color-mix(in srgb,var(--c) 16%,var(--fsv-surface));border:1px solid color-mix(in srgb,var(--c) 34%,transparent);border-left:3px solid var(--c);color:var(--fsv-text);font-size:12px;font-weight:600}
+.tj-line.part .tj-bar{height:22px;border-radius:6px}
+.fsv-jobs[data-scale=weeks] .tj-bar{border-radius:5px}
+.tj-bar.movable,.tj-mark.movable,.tj-wait.movable{cursor:grab;-webkit-touch-callout:none;user-select:none}
+.tj-in{position:absolute;inset:0;display:flex;align-items:center;gap:5px;padding:0 8px 0 9px;overflow:hidden;pointer-events:none}
+.tj-in>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tj-in>i{flex:none;font-size:10px;color:color-mix(in srgb,var(--c) 80%,var(--fsv-text))}
+.tj-beside{position:absolute;top:50%;left:calc(100% + 8px + var(--skip,0)*var(--d));translate:0 -50%;color:var(--fsv-text-2);font-weight:500;white-space:nowrap;pointer-events:none;transition:opacity .14s}
+.tj-bar:hover>.tj-beside,.tj-bar.held>.tj-beside{opacity:.25}
+.tj-part{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:color-mix(in srgb,var(--c) 34%,transparent);transition:width .22s var(--fsv-ease)}
+.tj-bar.done{background:color-mix(in srgb,var(--c) 40%,var(--fsv-surface))}
+.tj-bar.bad{border-color:var(--fm-danger,#d92d20)}
+.tj-bar.bad .tj-in>i{color:var(--fm-danger-text,#b42318)}
+.tj-bar.warn .tj-in>i{color:var(--fm-warning-text,#b54708)}
+.fsv-jobs .tj-mark{z-index:2;left:calc(var(--tj-x) + var(--n)*var(--d)/2);translate:-50%;display:grid;place-items:center;width:24px;height:26px;border-radius:8px;background:var(--c);color:#fff;font-size:11px;box-shadow:0 0 0 2px var(--fsv-surface)}
+.tj-line.part .tj-mark{width:22px;height:22px;border-radius:7px;font-size:10px}
+.tj-mark b{position:absolute;top:-5px;right:-6px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--fsv-text);color:var(--fsv-surface);font-size:9px;font-weight:700;line-height:14px;text-align:center}
+.tj-mark.bad{box-shadow:0 0 0 2px var(--fsv-surface),0 0 0 3.5px var(--fm-danger,#d92d20)}
+.tj-mark.done{opacity:.6}
+/* Weeks: a mark is a small one, and in a narrow view a dot. */
+.fsv-jobs[data-scale=weeks] .tj-mark{width:16px;height:16px;margin-top:5px;border-radius:5px;font-size:8px}
+.fsv-jobs[data-scale=weeks] .tj-line.part .tj-mark{margin-top:3px}
+.fsv-jobs.over[data-scale=weeks] .tj-mark{width:9px;height:9px;margin-top:9px;border-radius:50%;box-shadow:0 0 0 1.5px var(--fsv-surface)}
+.fsv-jobs.over[data-scale=weeks] .tj-line.part .tj-mark{margin-top:7px}
+.fsv-jobs.over[data-scale=weeks] .tj-mark>*{display:none}
+.tj-tail{height:26px;width:calc(var(--n)*var(--d));border-radius:0 6px 6px 0;background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--fm-danger,#d92d20) 34%,transparent) 0 4px,transparent 4px 8px);pointer-events:none}
+.tj-off{top:0;bottom:0;z-index:-1;width:calc(var(--n)*var(--d));background:repeating-linear-gradient(-45deg,color-mix(in srgb,var(--fsv-text) 9%,transparent) 0 1px,transparent 1px 6px);pointer-events:none}
+.fsv-jobs .tj-wait{position:sticky;left:calc(var(--name) + 8px);display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border:1px dashed color-mix(in srgb,var(--fsv-brand) 60%,transparent);border-radius:6px;color:var(--fsv-brand-text);font-size:11.5px;font-weight:600;white-space:nowrap;transition:opacity .16s}
+.tj-wait.away{opacity:.35}
+.tj-wait i{font-size:10px}
+
+/* Dragging */
+.tj-bar.held,.tj-mark.held{z-index:4;box-shadow:0 0 0 1px var(--c),0 6px 16px rgba(15,23,42,.2)}
+.tj-bar.follows,.tj-mark.follows{opacity:.35}
+.tj-bar.ghost,.tj-mark.ghost{z-index:3;background:color-mix(in srgb,var(--c,var(--fsv-brand)) 9%,var(--fsv-surface));box-shadow:none;border:1.5px dashed var(--c,var(--fsv-brand));color:var(--c,var(--fsv-brand))}
+.tj-bar.target,.tj-mark.target{box-shadow:0 0 0 2px var(--fsv-surface),0 0 0 4px var(--fsv-brand)}
+.tj-bar.flash,.tj-mark.flash{animation:tj-flash 1.3s var(--fsv-ease)}
+@keyframes tj-flash{0%,60%{outline:3px solid color-mix(in srgb,var(--fsv-brand) 55%,transparent);outline-offset:1px}100%{outline:3px solid transparent;outline-offset:6px}}
+.tj-edge{position:absolute;top:0;bottom:0;width:8px;cursor:ew-resize}
+.tj-edge.start{left:0}
+.tj-edge.end{right:0}
+/* Where a link starts: a dot just past the bar's end. */
+.tj-grip{position:absolute;top:50%;right:-22px;width:20px;height:22px;translate:0 -50%;cursor:crosshair;opacity:0;transition:opacity .14s}
+.tj-grip::after{content:'';position:absolute;top:50%;left:5px;width:8px;height:8px;translate:0 -50%;border-radius:50%;background:var(--fsv-surface);border:2px solid var(--c);transition:scale .14s}
+.tj-grip:hover::after{scale:1.3}
+.tj-bar:hover>.tj-grip,.tj-bar:focus-visible>.tj-grip,.linking .tj-bar.held>.tj-grip{opacity:1}
+@media (hover:none){.tj-line.part .tj-grip,.fsv-jobs[data-scale=wide] .tj-grip{opacity:.8}.tj-grip{width:28px;height:30px;right:-30px}}
+.tj-linking{position:absolute;inset:0;z-index:20;width:100%;height:100%;pointer-events:none;overflow:visible}
+.tj-linking path{fill:none;stroke:var(--fsv-text-3);stroke-width:2;stroke-dasharray:4 4}
+.tj-linking circle{fill:var(--fsv-text-3)}
+.tj-linking.on path{stroke:var(--fsv-brand);stroke-dasharray:none}
+.tj-linking.on circle{fill:var(--fsv-brand)}
+.tj-links{position:absolute;z-index:2;overflow:visible;pointer-events:none}
+.tj-link{outline:0}
+.tj-link path{fill:none;stroke:var(--fsv-text-3);stroke-width:1.5;transition:stroke .14s}
+.tj-link .tip{fill:var(--fsv-text-3);stroke:none}
+.tj-link.bad path{stroke:var(--fm-danger,#d92d20)}
+.tj-link.bad .tip{fill:var(--fm-danger,#d92d20);stroke:none}
+.tj-link[data-link] .hit{stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.tj-link .hit{stroke:none}
+.tj-link .cut{opacity:0;transition:opacity .14s}
+.tj-link .cut circle{fill:var(--fm-danger,#d92d20)}
+.tj-link .cut path{stroke:#fff}
+@media (hover:hover){.tj-link[data-link]:hover path:not(.hit){stroke:var(--fm-danger,#d92d20)}.tj-link[data-link]:hover .cut{opacity:1}}
+.tj-link:focus-visible path:not(.hit){stroke:var(--fm-danger,#d92d20)}
+.tj-link:focus-visible .cut{opacity:1}
+
+/* Work from the column, over the days: the row it would become */
+.tj-landing{position:sticky;top:var(--tj-head);z-index:5;height:0}
+.tj-landing>*{height:46px;opacity:0;translate:0 -10px;transition:opacity .18s var(--fsv-ease),translate .18s var(--fsv-ease);pointer-events:none}
+.tj-landing.on>*{opacity:1;translate:0 0}
+.tj-landing .tj-cell{align-items:center;padding:0 12px 0 28px;border-bottom:1px solid var(--fsv-line)}
+.tj-landing .tj-title{color:var(--fsv-brand-text)}
+.tj-landing .tj-lane{inset:0 0 auto var(--name);background:color-mix(in srgb,var(--fsv-brand) 5%,var(--fsv-surface));border-bottom:1px solid var(--fsv-line)}
+.tj-landing .tj-bar{top:10px}
+
+.tj-none{position:absolute;inset:44px 0 0;display:grid;place-items:center;color:var(--fsv-text-3);font-size:13px;pointer-events:none}
+.tj-none[hidden]{display:none}
+
+/* A narrow view: no column. The name stands over its bar, and stays in view while its bar is not. */
+.fsv-jobs.over .tj-cell{position:absolute;left:0;right:0;z-index:3;width:auto;height:22px;background:none!important;border:0;pointer-events:none}
+.fsv-jobs.over .tj-line:not(.group)>.tj-cell::before{content:'';flex:none;width:calc((var(--at) - var(--from))*var(--d))}
+.fsv-jobs.over .tj-line.group .tj-cell{position:sticky;height:100%}
+.fsv-jobs.over .tj-name{position:sticky;left:4px;right:4px;flex:0 0 auto;width:max-content;max-width:calc(100cqw - 8px);height:22px;gap:5px;padding:0 6px;border-radius:6px;pointer-events:auto;background:var(--fsv-surface)}
+.fsv-jobs.over .tj-line.part .tj-name{padding-left:6px;background:color-mix(in srgb,var(--fsv-text) 1.5%,var(--fsv-surface))}
+.fsv-jobs.over .tj-words{flex-direction:row;align-items:baseline;gap:6px}
+.fsv-jobs.over .tj-title{font-size:12.5px}
+.fsv-jobs.over .tj-turn[hidden]{display:none!important}
+.fsv-jobs.over .tj-kind{display:none}
+.fsv-jobs.over .tj-line.part{border-bottom-color:transparent}
+.fsv-jobs.over .tj-wait{left:8px}
+.fsv-jobs.over .tj-landing .tj-cell{position:sticky;left:0;width:100cqw;height:22px;padding:0 10px}
+.fsv-jobs.over .tj-landing .tj-lane{height:52px}
+.fsv-jobs.over .tj-landing .tj-bar{top:22px}
+/* A finger can open a row from the whole band the name is on. */
+.fsv-jobs.over .tj-name::after{content:'';position:absolute;inset:-2px -6px -4px}

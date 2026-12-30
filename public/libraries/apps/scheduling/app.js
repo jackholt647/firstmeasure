@@ -9239,9 +9239,9 @@
         range:memory.range,
         state:memory.state,
         phone:isMobileScheduleLayout,
-        onChange:(patch) => {
+        onChange:(patch, how = {}) => {
           if (patch.range || patch.state) rememberView(entry.id, { range:entry.handle.range, state:entry.handle.state });
-          if (patch.date) { anchorDate = startOfDay(patch.date) || anchorDate; syncScheduleRoute({ date:routeDate() }, { history:'push', source:'scheduling-date', ownedKeys:['date'] }); }
+          if (patch.date) { anchorDate = startOfDay(patch.date) || anchorDate; syncScheduleRoute({ date:routeDate() }, { history:how.quiet ? 'replace' : 'push', source:'scheduling-date', ownedKeys:['date'] }); }
           render();
         },
         onHeader:() => { if (libraryView === entry) render(); }
@@ -9353,6 +9353,37 @@
     sourceItems.set(event, item);
     return item;
   }
+  // Where the work on a project stands: its production pipeline's stage, else the one the project shows.
+  function projectWorkStage(project = {}){
+    const instances = Array.isArray(project.work_projection?.instances) ? project.work_projection.instances : [];
+    const work = instances.find((instance) => instance?.sales !== true && clean(instance?.stage_id) && !['completed', 'canceled'].includes(clean(instance.status)));
+    const shown = project.mapped_stage || {};
+    const id = clean(work?.stage_id || shown.id), label = clean(work ? work.stage_title : shown.label);
+    return id && label ? { id, label, color:clean(work ? work.stage_color : shown.color) } : null;
+  }
+  /* Everyone's days off over a period, in one read. A day counts when none of its hours are available. */
+  let daysOffRead = { key:'', value:null };
+  window.addEventListener('fm:availability:changed', () => { daysOffRead = { key:'', value:null }; });
+  function assigneeDaysOff({ from, until } = {}){
+    if (!window.FirstMateAvailability || !orgId() || !from || !until) return null;
+    const key = `${orgId()}|${from.toISOString()}|${until.toISOString()}`;
+    if (daysOffRead.key === key) return daysOffRead.value;
+    const read = daysOffRead = { key, value:null };
+    window.FirstMateAvailability.effective(orgId(), { from:from.toISOString(), until:until.toISOString() }).then(({ rows = [] }) => {
+      const off = new Map();
+      rows.filter((row) => row.off?.length).forEach((row) => {
+        const free = (row.available || []).map((span) => [Date.parse(span.from), Date.parse(span.until)]), days = new Set();
+        for (let day = startOfDay(from); day < until; day = addDays(day, 1)) {
+          const start = day.getTime(), end = addDays(day, 1).getTime();
+          if (!free.some((span) => span[0] < end && span[1] > start)) days.add(routeDate(day));
+        }
+        if (days.size) off.set(row.assignee_id, days);
+      });
+      read.value = off;
+      if (daysOffRead === read && off.size) notifyScheduleSource();
+    }).catch(() => {});
+    return null;
+  }
   // The project's own map point, when it has one.
   function projectPlace(project = {}){
     const point = project.location || project.coordinates || project.address_location || {};
@@ -9434,16 +9465,29 @@
     item:(id) => { const event = scheduleEventById(id); return event ? sourceItem(event) : null; },
     /** Everything on a project, dated or not, whatever the filters say. */
     projectItems:(projectId) => allEvents.filter((event) => clean(event.project_id) === clean(projectId)).map(sourceItem).filter((item) => !item.cancelled),
-    project:(id) => { const project = projects.find((entry) => clean(entry.id) === clean(id)); return project ? { id:clean(id), title:projectTitle(project), address:projectAddressValue(project), place:projectPlace(project), raw:project } : null; },
+    project:(id) => { const project = projects.find((entry) => clean(entry.id) === clean(id)); return project ? { id:clean(id), title:projectTitle(project), address:projectAddressValue(project), place:projectPlace(project), stage:projectWorkStage(project), done:projectLooksCompleted(project), raw:project } : null; },
+    /** What a move of an item takes along, before it is saved: { moves:[{ id, start, end }], blocked:[ids that cannot follow] }. */
+    follows(id, range = {}){
+      const event = scheduleEventById(id);
+      if (!event) return { moves:[], blocked:[] };
+      const impact = scheduledRelationshipRescheduleImpact(event, range);
+      return { moves:impact.drafts.map((draft) => ({ id:String(draft.id), start:eventStart(draft), end:eventEnd(draft) })), blocked:impact.blocked.map((entry) => String(entry.event?.id || '')) };
+    },
     /** Who (and with `equipment`, what) can hold work. `works` says for which side; departments are the record's own. */
     lanes({ equipment = false } = {}){ sourceLanes ||= buildLanes(); return equipment ? [...sourceLanes, ...equipmentLanes()] : sourceLanes; },
     departments:() => schedulingDepartments().map((department) => ({ id:clean(department.id), name:clean(department.name || department.label), shown:departmentVisible(department.id) })),
     typesShown:() => ({ sales:showSalesSchedule, production:showProductionSchedule, other:showOtherSchedule }),
     /** An assignee's day: the availability row, null when nothing limits it, undefined while it loads. */
     availability:(key, day) => (window.FirstMateAvailability && orgId() ? window.FirstMateAvailability.rowOn(orgId(), key, day, renderWhenAvailabilityLands) : null),
+    /** The days each lane has off in [from, until) (93 days at most): Map of lane key to a Set of day keys, null until read. */
+    daysOff:(period) => assigneeDaysOff(period),
     waiting:waitingItems,
-    /** What is picked to be placed: { label, start } or null. A click in a view then calls actions.place(). */
-    placing:() => placementWaitingItem(),
+    /** What is picked to be placed: { label, start, days } or null. A click in a view then calls actions.place(). */
+    placing(){
+      const item = placementWaitingItem();
+      const event = item?.kind === 'production' ? selectedProductionBundle()?.primary || selectedProductionEvent() : null;
+      return item ? { ...item, days:(event && railItemDayCount(event)) || 1 } : null;
+    },
     /** Two of one assignee's things at the same time: a Set of item ids. */
     doubleBooked:doubleBookedItems,
     warnings:(item) => scheduleOverlapNote(item.raw),
@@ -9482,6 +9526,11 @@
         if (kind === 'materials') return confirmMaterialDraft();
         if (kind === 'production') return productionScheduleBundleKey ? confirmProductionBundleDraft(productionScheduleDraft) : confirmProductionDraft(productionScheduleDraft);
         return confirmDashboardDraft();
+      },
+      /** Gives a piece of work that has no date one: through its place in the column when it waits there. */
+      schedule(id, target = {}){
+        const waiting = waitingItems().find((row) => row.event_id === String(id));
+        return waiting ? scheduleSource.actions.place(target, waiting.id) : scheduleSource.actions.move(id, target);
       },
       cancelPlacing:() => cancelPlacement(),
       unschedule:(id) => unscheduleItem(id),
