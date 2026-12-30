@@ -1179,20 +1179,19 @@
     return { count: affectedPhotos, bytes: affectedBytes };
   }
   // Asks before a trash or a permanent delete (restore needs no question).
+  const feedWord = (key, english, values) => globalThis.PlatformLanguage?.text?.("feed_views", key, english, values) ?? english;
   async function confirmPhotoMutation(action, count, empty = false){
-    if (action === 'trash') return !!(await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_25d73fd9f0ab17",`Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash? They will still count toward storage until the trash is emptied.`)(count,count === 1 ? '' : 's'), {
-      title: (globalThis.PlatformLanguage?.text("photos","m_f46cc145599314","Delete Media") ?? "Delete Media"), okLabel: 'Move to Trash', cancelLabel: 'Cancel', danger: true
-    }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_816965d2c9412c",`Move ${v0} media item${v1} to trash?`,{v0,v1}) ?? `Move ${v0} media item${v1} to trash?`)(count,count === 1 ? '' : 's')))));
-    if (action === 'hard_delete') return !!(await (window.PlatformUI?.confirm?.(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_9b90c1a8e966ac",`Permanently delete ${v0} media item${v1}? This cannot be undone.`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}? This cannot be undone.`)(count,count === 1 ? '' : 's'), {
-      title: empty ? (globalThis.PlatformLanguage?.text("photos","m_b46b81caf87da4","Empty Trash") ?? "Empty Trash") : (globalThis.PlatformLanguage?.text("feed_views","photos_delete_forever","Delete forever") ?? "Delete forever"), okLabel: 'Delete Forever', cancelLabel: 'Cancel', danger: true
-    }) || Promise.resolve(confirm(((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_f2c5d6c4baea41",`Permanently delete ${v0} media item${v1}?`,{v0,v1}) ?? `Permanently delete ${v0} media item${v1}?`)(count,count === 1 ? '' : 's')))));
-    return true;
+    if (!['trash', 'hard_delete'].includes(action)) return true;
+    const forever = action === 'hard_delete';
+    const title = empty ? feedWord("photos_empty_trash", "Empty the trash?") : forever ? feedWord("photos_ask_forever", "{count, plural, one {Delete it forever?} other {Delete # items forever?}}", { count })
+      : feedWord("photos_ask_delete", "{count, plural, one {Delete it?} other {Delete # items?}}", { count });
+    const says = forever ? feedWord("photos_ask_forever_why", "This cannot be undone.") : feedWord("photos_ask_delete_why", "You can restore from the trash.");
+    if (!window.PlatformUI?.confirm) return confirm(`${title} ${says}`);
+    return !!(await window.PlatformUI.confirm(says, { title, okLabel: feedWord("photos_ask_yes", "Delete"), cancelLabel: feedWord("photos_ask_no", "Cancel"), danger: true }));
   }
   function photoMutationToast(action, count){
-    const s = count === 1 ? '' : 's';
-    if (action === 'trash') showToast?.((globalThis.PlatformLanguage?.text("photos","m_e6ced0d83aa8e5","Moved to trash") ?? "Moved to trash"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_43d21e107c88ec",`${v0} media item${v1} moved.`,{v0,v1}) ?? `${v0} media item${v1} moved.`)(count,s), true);
-    if (action === 'restore') showToast?.((globalThis.PlatformLanguage?.text("photos","m_098dff4e70719e","Restored") ?? "Restored"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_32b7225187968f",`${v0} media item${v1} restored.`,{v0,v1}) ?? `${v0} media item${v1} restored.`)(count,s), true);
-    if (action === 'hard_delete') showToast?.((globalThis.PlatformLanguage?.text("photos","m_3f67e34639ad71","Deleted forever") ?? "Deleted forever"), ((v0,v1) => globalThis.PlatformLanguage?.text("photos","m_11aab462b7e7b1",`${v0} media item${v1} removed.`,{v0,v1}) ?? `${v0} media item${v1} removed.`)(count,s), true);
+    const title = action === 'trash' ? feedWord("photos_in_trash", "Moved to the trash") : action === 'restore' ? feedWord("photos_restored", "Restored") : feedWord("photos_gone_forever", "Deleted forever");
+    showToast?.(title, count === 1 ? '' : feedWord("photos_items", "{count, plural, one {# item} other {# items}}", { count }), true);
   }
   async function hardDeleteItems(items = [], options = {}){
     if (!items.length) return { count: 0, bytes: 0 };
