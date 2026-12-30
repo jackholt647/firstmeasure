@@ -4,8 +4,8 @@ import type { HowToEntry } from "../types.js";
 // tests/weather-alerts.test.ts reads every export named here with the arguments it gives.
 export const workHailStorm: HowToEntry = {
   id: "work_hail_storm",
-  title: "Work a hail storm: what it hit, who to call, a territory or doors to knock",
-  use_when: "The user asks about hail or a storm: which doors, houses or past customers it hit, the last storm, storm history at an address, or getting the team out after one.",
+  title: "Hail and storms: what was hit, whether a roof may be damaged, who to call, where to knock",
+  use_when: "The user asks about hail, a storm or roof damage: which doors, houses or past customers were hit, whether a roof may be damaged, storm history at an address, or getting the team out after a storm.",
   capability: "weather.storms",
   keywords: ["storm", "hail", "weather", "damage", "last storm", "past customers", "territory from a storm", "insurance", "roof"],
   steps: [
@@ -21,7 +21,7 @@ export const workHailStorm: HowToEntry = {
     },
     {
       title: "Make a territory from it",
-      detail: "Read weather.storms with args.day, args.outline true and, when they named a size, args.min_in. Add args.territory_id or an area only when they named a place. Each outline is one patch of hail, largest first. Read canvassing.territories so the new one does not repeat an old one, then invoke canvassing.territory.save with name (the place and the day, such as \"Fort Worth, May 3\"), kind \"turf\", color, and polygon exactly as the outline gives it. It needs Manage canvassing. One territory for the largest patch unless they ask for more; say how many square miles it is.",
+      detail: "Read weather.storms with args.day, args.outline true and, when they named a size, args.min_in. Add args.territory_id or an area only when they named a place. Each outline is one patch of hail, largest first. Read canvassing.territories so the new one does not repeat an old one, then invoke canvassing.territory.save with name (the place and the day, such as \"Fort Worth, May 3\"), kind \"turf\", color, and polygon exactly as the outline gives it. It needs Manage canvassing. One territory for the largest patch unless they ask for more; say how many square miles it is. Over about 10 is more than a team can knock: say so, and offer the hardest-hit part (read again with a larger args.min_in).",
       refs: { data: ["weather.storms", "canvassing.territories"], actions: ["canvassing.territory.save"], tools: ["platform_read", "platform_invoke"] }
     },
     {
@@ -31,7 +31,7 @@ export const workHailStorm: HowToEntry = {
     }
   ],
   notes: [
-    "Sizes are estimated from radar. Say \"about 1.4 in\" and that a roof is worth a look; never that it is damaged.",
+    "Sizes are estimated from radar. Say \"about 1.4 in\" and that a roof is worth a look; never that it is damaged. Asked whether a roof is damaged, read weather.house_history: what fell there is the reason to go and look.",
     "live true is a storm still being measured: its numbers can grow until the next morning.",
     "Canvassing managers are told by themselves when hail reaches damaging size on the company's places: an ordinary automation on weather.storm.hit, changed in Settings › Automations (who, and from what size)."
   ]

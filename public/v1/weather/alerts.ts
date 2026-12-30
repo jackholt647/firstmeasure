@@ -11,7 +11,7 @@ import { companyLocalization } from "../platform/localization/settings.js";
 import { emitWorkEvent } from "../work/engine.js";
 import { pointInPolygon } from "../canvassing/service.js";
 import type { Territory } from "../canvassing/store.js";
-import { companiesNear, customerHouses, placedDoors, knockedTerritories, soldJobs, type PlacedDoor, type SoldJob } from "./company_places.js";
+import { companiesNear, customerHouses, hitSinceSold, placedDoors, knockedTerritories, soldJobs, type PlacedDoor, type SoldJob } from "./company_places.js";
 import { weatherDefaults } from "./defaults.js";
 import { hailAt, TILE_INNER, TILE_SIZE, tileOf, toInches, type Bbox, type LatLng } from "./grid.js";
 import { addDays, dayStart, stormDayOf } from "./ingest.js";
@@ -74,8 +74,8 @@ function reportedTown(reports: StormReport[], point: LatLng) {
 
 const boxOf = ({ lat, lng }: LatLng): Bbox => ({ south: lat, north: lat, west: lng, east: lng });
 export type BranchHit = { branch_id: string; peak_in: number; doors_hit: number; customers_hit: number; territories: { id: string; name: string; peak_in: number }[]; place: string; area: Bbox };
-/** What one storm did to each branch of a company: only branches with damaging hail on something of theirs. */
-export function branchHits(tiles: StormTiles, fromIn: number, places: { doors: PlacedDoor[]; territories: Territory[]; jobs: SoldJob[] }, reports: StormReport[] = []): BranchHit[] {
+/** What the storm of `day` did to each branch of a company: only branches with damaging hail on something of theirs. */
+export function branchHits(day: string, tiles: StormTiles, fromIn: number, places: { doors: PlacedDoor[]; territories: Territory[]; jobs: SoldJob[] }, reports: StormReport[] = []): BranchHit[] {
   const branches = new Map<string, BranchHit & { towns: string[]; worst: LatLng }>();
   const hit = (branch_id: string, inches: number, point: LatLng) => {
     let branch = branches.get(branch_id);
@@ -93,6 +93,7 @@ export function branchHits(tiles: StormTiles, fromIn: number, places: { doors: P
   const jobs = new Map<string, SoldJob[]>();
   for (const job of places.jobs) if (hailOn(tiles, job) >= fromIn) { const own = jobs.get(job.branch_id); if (own) own.push(job); else jobs.set(job.branch_id, [job]); }
   for (const [branch_id, own] of jobs) for (const house of customerHouses(own)) {
+    if (!hitSinceSold(house, day)) continue;
     const branch = hit(branch_id, hailOn(tiles, house), house);
     branch.customers_hit += 1;
     branch.towns.push(townOf(house.address));
@@ -124,7 +125,7 @@ export function stormWords(branch: BranchHit, grew: boolean, metric: boolean) {
   ].filter(Boolean).join(", ");
   return {
     size: `about ${size}`,
-    headline: grew ? `${branch.place ? `The hail in ${branch.place}` : "The hail"} is now about ${size}` : `Hail about ${size}${branch.place ? ` in ${branch.place}` : ""}`,
+    headline: `${branch.place ? `${branch.place}: hail` : "Hail"} ${grew ? "now " : ""}about ${size}`,
     summary: `${hits[0]!.toUpperCase()}${hits.slice(1)}`
   };
 }
@@ -134,7 +135,7 @@ async function tellCompany(orgId: string, { day: storm, tiles, fromIn, before, r
   const [doors, territories, jobs] = await Promise.all([near.doors.has(orgId) ? placedDoors(orgId, [...tiles.values()]) : [], near.territories.has(orgId) ? knockedTerritories(orgId) : [], soldJobs(orgId)]);
   const live = storm.hail_state === "live";
   let told = 0;
-  for (const branch of branchHits(tiles, fromIn, { doors, territories, jobs }, reports)) {
+  for (const branch of branchHits(storm.day, tiles, fromIn, { doors, territories, jobs }, reports)) {
     const last = before.get(`${orgId}/${branch.branch_id}`), time = telling(last, branch.peak_in, live);
     if (!time) continue;
     const { context } = await companyLocalization(orgId, branch.branch_id);

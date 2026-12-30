@@ -59,6 +59,9 @@ export function customerHouses<T extends SoldJob>(jobs: T[]): (T & { jobs: numbe
   return [...houses.values()];
 }
 
+/** Whether a storm counts for a customer: what fell before their last job was sold fell on the old roof. */
+export const hitSinceSold = (house: Pick<SoldJob, "sold_at">, day: string) => day >= house.sold_at.slice(0, 10);
+
 export type PlacedDoor = LatLng & { branch_id: string; address: string; department_ids: string[] };
 type Square = Pick<HailTile, "lat" | "lng">;
 const LIVE_DOORS = "archived_at='' AND do_not_knock=0", KNOCKED = "status='active' AND kind<>'no_knock'";

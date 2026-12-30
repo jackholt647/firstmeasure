@@ -94,7 +94,7 @@ test("a storm still going tells once, once more when it grew by half, and the fi
   const [first] = await events();
   assert.deepEqual([first.day, first.branch, first.doors_hit, first.customers_hit, first.place, first.live, first.times_told], [today, "default", 1, 2, "Fort Worth, TX", true, 1], "one door in an inch or more, two houses though one was roofed twice, nobody's do-not-knock");
   assert.ok(Math.abs(first.peak_in - 1.16) < 0.06, String(first.peak_in));
-  assert.match(first.headline, /^Hail about 1\.\d in in Fort Worth, TX$/);
+  assert.match(first.headline, /^Fort Worth, TX: hail about 1\.\d in$/);
   assert.equal(first.summary, "1 door, 2 past customers");
   assert.equal((await alerts.tellStorms({ now })).days, 0, "the same picture is not looked at twice");
   await storm(today, 1.6, "live");
@@ -108,7 +108,7 @@ test("a storm still going tells once, once more when it grew by half, and the fi
   const told = await events();
   assert.equal(told.length, 2);
   assert.deepEqual([told[1].times_told, told[1].before_in, told[1].doors_hit], [2, first.peak_in, 2]);
-  assert.match(told[1].headline, /^The hail in Fort Worth, TX is now about 2\.\d in$/);
+  assert.match(told[1].headline, /^Fort Worth, TX: hail now about 2\.\d in$/);
 });
 
 test("the notice goes to whoever manages canvassing and opens the storm; a changed rule is kept while storms are off", async () => {
@@ -116,7 +116,7 @@ test("the notice goes to whoever manages canvassing and opens the storm; a chang
   assert.equal(notes.length, 2);
   assert.deepEqual(notes[0].frontend_action, { kind: "open_portal_tab", tab: "canvassing", storm: today });
   assert.deepEqual(notes[0].target_role_ids, ["manager", "admin", "super_admin"]);
-  assert.match(notes.map((note: any) => note.title).join("|"), /Hail about/);
+  assert.match(notes.map((note: any) => note.title).join("|"), /hail about/);
   const { notificationStore } = await import("../platform/notifications/store.js");
   const audience = JSON.parse(String((await notificationStore().prepare("SELECT audience_json FROM notification_occurrences WHERE organization_id=? AND note_json LIKE '%\"storm_%' LIMIT 1").get(orgId) as any).audience_json));
   assert.ok(audience.includes("boss") && !audience.includes("rep"), JSON.stringify(audience));
@@ -151,12 +151,11 @@ test("each branch hears about its own places only", async () => {
 test("published: the company's storms, an area's, a house's, and the customers hit", async () => {
   (await import("../weather/storms.js")).forgetStorms();
   const company = value(await read("weather.storms"));
-  assert.equal(company.of, "company");
   assert.deepEqual(company.storms.map((row: any) => [row.day, row.doors_hit, row.customers_hit]).slice(0, 2), [[today, 2, 2], [yesterday, 0, 0]]);
   const one = value(await read("weather.storms", { day: today, outline: true, min_in: 2 })).storms[0];
   assert.ok(one.outlines[0].polygon.length > 3 && one.outlines[0].square_miles > 5);
   const area = value(await read("weather.storms", { lat: 32.7, lng: -98.4, miles: 5 }));
-  assert.deepEqual([area.of, area.storms[0].day, area.storms[0].square_miles > 0], ["area", yesterday, true]);
+  assert.deepEqual([area.storms[0].day, area.storms[0].square_miles > 0], [yesterday, true]);
   assert.notEqual((await read("weather.storms", { outline: true })).status, "ready");
 
   const house = value(await read("weather.house_history", { project_id: "sold_measured" }));
@@ -174,6 +173,7 @@ test("published: the company's storms, an area's, a house's, and the customers h
   assert.ok(!JSON.stringify(customers).includes("5550101"), "whether there is a phone, not the number");
   await sold("sold_measured", { address: "6 Report St, Fort Worth, TX", won_at: new Date(now + 3 * 86_400_000).toISOString(), measurement_project: { raw: { lat: 32.72, lng: -97.38 } } });
   assert.equal(value(await read("weather.customers_hit", { day: today })).total, 1, "hail before the job was sold fell on the old roof");
+  assert.equal(value(await read("weather.storms", { day: today })).storms[0].customers_hit, 1, "and the storm counts the same customers");
 });
 
 test("published reads stop at what the person may see", async () => {

@@ -15,7 +15,7 @@ import { canAccessDepartmentResource } from "../workforce/department-access.js";
 import { branchScope } from "../workforce/branch-scope.js";
 import { requireWeather, weatherOn } from "./access.js";
 import { branchHits, tilesByPlace } from "./alerts.js";
-import { customerHouses, knockedTerritories, placedDoors, soldJobs } from "./company_places.js";
+import { customerHouses, hitSinceSold, knockedTerritories, placedDoors, soldJobs } from "./company_places.js";
 import { weatherDefaults } from "./defaults.js";
 import { tileOf, type Bbox, type LatLng } from "./grid.js";
 import { addDays, stormDayOf } from "./ingest.js";
@@ -70,7 +70,7 @@ async function companyStorms(auth: PlatformAuthContext, branchId: string, args: 
   // One row a storm: which branch a place belongs to does not matter here.
   const together = { doors: places.doors.map((door) => ({ ...door, branch_id: "" })), territories: places.territories.map((territory) => ({ ...territory, branch_id: "" })), jobs: places.jobs.map((job) => ({ ...job, branch_id: "" })) };
   const live = new Set((await listStormDays(addDays(until, -1), until)).filter((day) => day.hail_state === "live").map((day) => day.day));
-  const storms = [...byDay].flatMap(([day, dayTiles]) => branchHits(tilesByPlace(dayTiles), minIn, together).map((hit) => ({
+  const storms = [...byDay].flatMap(([day, dayTiles]) => branchHits(day, tilesByPlace(dayTiles), minIn, together).map((hit) => ({
     day, live: live.has(day), peak_in: hit.peak_in, doors_hit: hit.doors_hit, customers_hit: hit.customers_hit, territories: hit.territories, place: hit.place, area: hit.area
   }))).sort((a, b) => b.day.localeCompare(a.day));
   return { storms, nothing: !places.doors.length && !places.territories.length && !places.jobs.length };
@@ -121,14 +121,14 @@ async function readStorms(ctx: PublicationContext, ref: SourceRef) {
     if (Array.isArray(args.kinds) && args.kinds.some((kind) => kind !== "hail")) throw badRequest("area_required", "Name an area for wind or tornadoes: a territory, a project, bbox, or lat and lng.");
     const { storms, nothing } = await companyStorms(person(ctx), namedBranch(ref, args), args), listed = storms.slice(0, STORMS_LISTED);
     return {
-      of: "company", known_from: coverage.from, total: storms.length, ...(nothing ? { note: "This person has no doors, territories or past customers with a known place. Name an area instead." } : {}),
+      known_from: coverage.from, total: storms.length, ...(nothing ? { note: "This person has no doors, territories or past customers with a known place. Name an area instead." } : {}),
       storms: await Promise.all(listed.map(async ({ area, ...storm }) => args.outline === true ? { ...storm, outlines: await outlines(wider(area, 0.1), day, minOf(args, weatherDefaults().hail.damage_from_in)) } : storm))
     };
   }
   const minIn = minOf(args, weatherDefaults().hail.show_from_in), kinds = (Array.isArray(args.kinds) ? args.kinds : ["hail"]) as ReportKind[];
   const storms = await stormsInArea({ box, kinds, min_in: minIn, ...windowOf(args) });
   return {
-    of: "area", known_from: coverage.from, total: storms.length,
+    known_from: coverage.from, total: storms.length,
     storms: await Promise.all(storms.slice(0, STORMS_LISTED).map(async (storm) => ({
       day: storm.day, live: storm.live, peak_in: storm.peak_in, square_miles: storm.square_miles, hail_reports: storm.reports.hail, wind_reports: storm.reports.wind, tornado_reports: storm.reports.tornado,
       largest_report_in: storm.largest_report_in, strongest_gust_mph: storm.strongest_gust_mph, ...(args.outline === true ? { outlines: await outlines(box, day, minOf(args, weatherDefaults().hail.damage_from_in)) } : {})
@@ -175,11 +175,10 @@ async function customersHit(auth: PlatformAuthContext, branchId: string, args: O
   const houses = customerHouses((await soldJobs(auth.orgId)).filter((job) => mine(job.branch_id) && may.project(job.access)));
   const history = await hailHistory(houses, { ...windowOf(args), min_in: minIn });
   const hit = houses.flatMap((house, index) => {
-    // What fell before their job was sold fell on the old roof.
-    const since = house.sold_at.slice(0, 10), storms = history[index]!.storms.filter((storm) => storm.hail_in >= minIn && storm.day >= since);
+    const storms = history[index]!.storms.filter((storm) => storm.hail_in >= minIn && hitSinceSold(house, storm.day));
     if (!storms.length) return [];
     const worst = storms.reduce((most, storm) => storm.hail_in > most.hail_in ? storm : most);
-    return [{ project_id: house.id, contact_id: house.contact_id, name: house.name, has_phone: !!house.phone, address: house.address, lat: house.lat, lng: house.lng, hail_in: worst.hail_in, hail_day: worst.day, storms: storms.length, last_job: house.title, sold_at: since, jobs: house.jobs }];
+    return [{ project_id: house.id, contact_id: house.contact_id, name: house.name, has_phone: !!house.phone, address: house.address, lat: house.lat, lng: house.lng, hail_in: worst.hail_in, hail_day: worst.day, storms: storms.length, last_job: house.title, sold_at: house.sold_at.slice(0, 10), jobs: house.jobs }];
   }).sort((a, b) => b.hail_in - a.hail_in || a.name.localeCompare(b.name));
   return { known_from: (await stormCoverage()).from, min_in: minIn, total: hit.length, with_phone: hit.filter((row) => row.has_phone).length, past_customers: houses.length, customers: hit.slice(0, CUSTOMERS_LISTED) };
 }
@@ -212,8 +211,8 @@ const ESTIMATE = "Sizes are inches, estimated from radar: say \"about 1.4 in\", 
 
 export const stormExports: Record<string, DataExport> = {
   storms: {
-    description: `The storms that hit the company, newest first: each storm's \`day\`, the largest hail on any of its places (\`peak_in\`), and how many doors (\`doors_hit\`), past customers' houses (\`customers_hit\`) and which \`territories\` got at least args.min_in (1 in without it). Or the storms over one area, whatever is there: args.territory_id, args.project_id or a project target (with args.miles around it), args.lat and args.lng, or args.bbox; then with \`square_miles\` of damaging hail and what people reported, and args.kinds may add wind and tornado. args.day is one storm; args.from and args.until a period (two years without them). args.outline with args.day adds \`outlines\`: the shape of the hail of at least args.min_in, largest first, whose \`polygon\` is ready to be a canvassing territory's. The first ${STORMS_LISTED} are listed, \`total\` counts all; \`known_from\` is how far back storms are known. ${ESTIMATE}`,
-    schema: shape({ of: { type: "string", enum: ["company", "area"] }, known_from: str, total: num, note: str, storms: list(STORM) }, ["of", "known_from", "total", "storms"]), schemaVersion: "1",
+    description: `The storms that hit the company, newest first: each storm's \`day\`, the largest hail on any of its places (\`peak_in\`), and how many doors (\`doors_hit\`), past customers' houses (\`customers_hit\`) and which \`territories\` got at least args.min_in (1 in without it). Or the storms over one area, whatever is there: args.territory_id, args.project_id or a project target (with args.miles around it), args.lat and args.lng, or args.bbox; then with \`square_miles\` of damaging hail and what people reported, and args.kinds may add wind and tornado. args.day is one storm; args.from and args.until a period (two years without them). args.outline with args.day adds \`outlines\`: the shape of the hail of at least args.min_in, largest first, whose \`polygon\` is ready to be a canvassing territory's. The first ${STORMS_LISTED} are listed, \`total\` counts all; \`known_from\` is how far back storms are known. Whether one house was hit is not here: read weather.house_history. ${ESTIMATE}`,
+    schema: shape({ known_from: str, total: num, note: str, storms: list(STORM) }, ["known_from", "total", "storms"]), schemaVersion: "1",
     access: access(["organization", "project"]), units: { peak_in: "inches", largest_report_in: "inches", strongest_gust_mph: "miles per hour" },
     argsSchema: { type: "object", properties: { ...area, day: str, ...window, min_in: num, kinds: { type: "array", items: { type: "string", enum: [...REPORT_KINDS] }, minItems: 1 }, outline: bool, branch_id: str }, additionalProperties: false },
     read: async (ctx, ref) => ({ value: await readStorms(ctx, ref) })

@@ -76,7 +76,8 @@ Every place reads through `weather/storms.ts`, so the same house has the same ha
 
 `weather/alerts.ts` `tellStorms`, after each hail read. A company with `weather.storms` on is told when hail of at least
 `damage_from_in` fell on its doors (not archived, not do-not-knock), its territories (not the no-knock ones) or the houses
-of its past customers (`company_places.ts`: sold projects whose place is known). Telling is one work event per branch and
+of its past customers (`company_places.ts`: sold projects whose place is known; hail from before their last job was sold
+fell on the old roof and does not count). Telling is one work event per branch and
 storm day, `weather.storm.hit`:
 
 `{ day, live, peak_in, doors_hit, customers_hit, territories: [{ id, name }], place, branch_id, times_told, before_in }`
