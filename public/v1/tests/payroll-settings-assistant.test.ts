@@ -66,6 +66,10 @@ test('payroll settings: the overview, the time rules, the opening and the fill',
       assert.equal(ana.earned_cents, 50900);
       assert.equal(field.earned_cents, 50000, 'only what its own rules earned');
       assert.equal(value.schedules[0].payees.length, 3);
+      // Listed under the role or type each is paid by, everyone paid once, and each list adds up to its own figure.
+      assert.equal(value.groups.reduce((sum, group) => sum + group.payees.length, 0), value.counts.paid);
+      const cents = new Map(value.people.map((row) => [`${row.payee.type}:${row.payee.id}`, row.earned_cents]));
+      for (const group of value.groups) assert.equal(group.earned_cents, group.payees.reduce((sum, key) => sum + cents.get(key)!, 0), group.id);
       assert.match(value.schedules[0].next_pay_date, /^\d{4}-\d{2}-\d{2}$/);
       const opening = flow.settingsOpening(value);
       assert.match(opening.content, /^Ben Reyes and Owner Reyes have no hourly rate set/);

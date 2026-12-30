@@ -82,7 +82,8 @@ export async function payOverview(orgId: string, options: { subjectName: (subjec
     const plan_ids = [...new Set(layers.filter((layer) => !layer.covered_through || on <= layer.covered_through).flatMap((layer) => layer.entries.filter((entry) => entry.kind === "plan" && inSpan(entry, on)).map((entry) => (entry as { plan_id: string }).plan_id)))];
     return {
       payee: { ...payee, name: found.name }, group: group ? named(group) : null, pay, plan_ids, schedule, other_schedules, shared: payee.type === "resource_group" ? sharedOf(layers) : "",
-      earned_cents: earned.filter((entry) => entry.payee === key).reduce((sum, entry) => sum + entry.earned_cents, 0), gaps
+      // What a group earned is its own even when it was divided among its members, whose totals carry their shares.
+      earned_cents: earned.filter((entry) => entry.payee === key || (payee.type === "resource_group" && entry.earned_by === key)).reduce((sum, entry) => sum + entry.earned_cents, 0), gaps
     };
   })).filter((row): row is PayOverviewPayee => !!row).sort((a, b) => a.payee.name.localeCompare(b.payee.name) || a.payee.id.localeCompare(b.payee.id));
   // What a role or type is usually paid, whether or not anyone has it yet.
@@ -91,7 +92,7 @@ export async function payOverview(orgId: string, options: { subjectName: (subjec
     return {
       subject: named(entry.subject), pay: linesOf(layers, plans, rules, on).map(({ own: _own, ...line }) => line), schedule: scheduleOf(layers, "*"),
       other_schedules: (entry.schedules || []).filter((choice) => choice.earning_kind !== "*" && inSpan(choice, on)).flatMap((choice) => { const found = schedules.get(choice.schedule_id); return found ? [{ earning_kind: choice.earning_kind, id: found.id, name: found.name }] : []; }),
-      shared: entry.distribution?.length ? sharedOf(layers) : "", payee_count: people.filter((row) => row.group?.type === entry.subject.type && row.group.id === entry.subject.id).length
+      shared: entry.distribution?.length ? sharedOf(layers) : ""
     };
   });
   const paid = people.filter((row) => row.pay.length);
@@ -100,6 +101,11 @@ export async function payOverview(orgId: string, options: { subjectName: (subjec
   return {
     as_of: on, earned_from: from, currency: scheduleList.find((schedule) => schedule.status !== "archived")?.currency || "USD",
     people, defaults: usual,
+    /** The people paid here, under the role or type they are listed by, with what each came to in the last 30 days. */
+    groups: [...new Map(paid.map((row) => [row.group ? `${row.group.type}:${row.group.id}` : "", row.group])).entries()].map(([id, subject]) => {
+      const members = paid.filter((row) => (row.group ? `${row.group.type}:${row.group.id}` : "") === id);
+      return { id, subject, payees: members.map(key), earned_cents: members.reduce((sum, row) => sum + row.earned_cents, 0) };
+    }).sort((a, b) => b.payees.length - a.payees.length || (a.subject?.name || "").localeCompare(b.subject?.name || "")),
     /** Who each plan pays today, and what its rules earned them in the last 30 days (a group's pay counts for the group it was earned by). */
     plans: planList.filter((plan) => plan.status !== "archived").map((plan) => {
       const on_it = new Set(people.filter((row) => row.plan_ids.includes(plan.id)).map(key)), of = new Set((versionOn(plan.versions, on)?.rules || []).map((ref) => ref.rule_id));
