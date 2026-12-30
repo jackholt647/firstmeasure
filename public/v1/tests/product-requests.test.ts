@@ -77,7 +77,8 @@ test("a person sends a request once, as themselves, and their company sees only 
   assert.ok((await submit(bob, { type: "idea", text: "x" }, ann.orgId)).statusCode >= 400, "nobody sends as another organization");
   assert.equal((await submit(bob, { type: "problem", text: "x", media_ids: [file.media_id] })).statusCode, 403, "nor with someone else's file");
   assert.equal((await submit(bob, { type: "praise", text: "x" })).statusCode, 400);
-  assert.equal((await submit(bob, { type: "idea", text: "   " })).statusCode, 400);
+  const blank = await submit(bob, { type: "idea", text: "   " });
+  assert.deepEqual([blank.statusCode, blank.json().message], [400, "Say what the request is."]);
   // The source comes from who is calling: a form cannot claim to be the API.
   assert.equal((await submit(bob, { type: "idea", text: "x", context: { place: "api" } })).statusCode, 400);
 });

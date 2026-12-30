@@ -23,7 +23,7 @@ const policy: AccessPolicy = { scopes: ["organization"], permissions: [], capabi
 const short = z.string().trim().max(200);
 const submitInput = z.object({
   type: z.string().trim().min(1).max(40).describe("What kind of request it is: an id from product-requests.types (idea, problem or question unless FirstMate changed them)."),
-  text: z.string().trim().min(1).max(MAX_BODY).describe("The request in plain English, in the person's own words where possible. For a problem: what they did, what happened and what they expected, only as they said it."),
+  text: z.string().trim().min(1, "Say what the request is.").max(MAX_BODY, `Keep it under ${MAX_BODY} characters.`).describe("The request in plain English, in the person's own words where possible. For a problem: what they did, what happened and what they expected, only as they said it."),
   title: z.string().trim().max(160).optional().describe("A few plain words naming what is asked for (\"QR code on invoices\"), without the company's or a customer's name. FirstMate groups requests by it."),
   media_ids: z.array(z.string().trim().min(1).max(200)).max(MAX_ATTACHMENTS).optional().describe("Files the person attached in this conversation or uploaded for this request."),
   context: z.object({
