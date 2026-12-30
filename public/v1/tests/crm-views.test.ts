@@ -219,7 +219,7 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   // GP-716, GP-732: the CRM opens on Leads: the pipeline board, the week's schedule and the summary numbers, with the assistant.
   const first = views.find((v: any) => v.pinned);
   assert.deepEqual([first.preset_key, first.definition.layout, first.definition.assistant_open], ["leads", "overview", true]);
-  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "schedule", "summary"]);
+  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "attention", "schedule"]);
   assert.deepEqual(first.definition.segments.filter((s: any) => s.optional).map((s: any) => s.id), ["claims", "window"], "shown only where there are some");
   for (const view of views) await client.request("POST", `${base}/query`, { view_id: view.id });
   const fields = (await client.request("POST", `${base}/query`, { collection: "opportunities" })).fields;

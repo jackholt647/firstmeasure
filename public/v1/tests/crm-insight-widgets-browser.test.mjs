@@ -203,3 +203,39 @@ if (SHOTS) test('pictures: dark, wide and alone', async () => {
     await page.context().close();
   }
 });
+
+// Settings mount the list of sources; nothing on a view does (apps/crm/source-catalog.js).
+test('the list of sources: add under another, conditions keep what was chosen, edit, delete', async () => {
+  const { page, errors } = await open({ width: 1000, height: 800 });
+  await page.addScriptTag({ url: `${ORIGIN}/libraries/apps/crm/source-catalog.js` });
+  await page.evaluate(() => {
+    window.saved = [];
+    let sources = [{ id: 'ads', label: 'Ads', channel: 'paid_search', parent_id: '', active: true, rules: { match: 'any', rules: [{ field: 'lead_source.gclid', operator: 'is_present' }] } }];
+    window.PlatformAPI.crm.sources = async () => ({ sources: sources.map((s) => ({ ...s, depth: s.parent_id ? 1 : 0, path_label: s.label })), channels: ['other', 'paid_search', 'referral'] });
+    window.PlatformAPI.crm.saveSources = async (_org, next) => { sources = JSON.parse(JSON.stringify(next)); window.saved.push(sources); };
+    document.body.innerHTML = '<div class="crm"><div id="crm-sources"></div></div>';
+    const root = document.getElementById('crm-sources'), close = () => document.querySelector('.crm-pop')?.remove();
+    window.FirstMateCrmSourceCatalog.mount(root, { orgId: 'org_t', canEdit: true, closePopover: close, popover: () => { close(); const el = document.createElement('div'); el.className = 'crm-pop'; root.parentElement.append(el); return el; } });
+  });
+  const saved = () => page.evaluate(() => window.saved.at(-1));
+  await page.click('[data-src-child="ads"]');
+  await page.fill('[data-sl]', 'Yard signs'); await page.selectOption('[data-sc]', 'referral'); await page.uncheck('[data-sa]');
+  await page.click('[data-radd]'); await page.click('[data-radd]'); await page.click('[data-rx="1"]');
+  assert.deepEqual(await page.evaluate(() => ['[data-sl]', '[data-sc]', '[data-sp]'].map((q) => document.querySelector(q).value)), ['Yard signs', 'referral', 'ads']);
+  assert.equal(await page.isChecked('[data-sa]'), false);
+  await page.selectOption('[data-rf="0"]', 'lead_source.utm_source'); await page.fill('[data-rv="0"]', 'sign'); await page.click('[data-ssave]');
+  await page.waitForSelector('[data-src-edit="yard_signs"]');
+  const added = (await saved()).find((s) => s.id === 'yard_signs');
+  assert.deepEqual([added.label, added.channel, added.parent_id, added.active, added.rules.rules], ['Yard signs', 'referral', 'ads', false, [{ field: 'lead_source.utm_source', operator: 'equals', value: 'sign' }]]);
+  await page.click('[data-src-edit="ads"]'); await page.fill('[data-sl]', 'Not kept'); await page.click('[data-radd]'); await page.click('[data-scancel]');
+  await page.click('[data-src-edit="ads"]'); assert.equal(await page.inputValue('[data-sl]'), 'Ads', 'cancelled edits are gone');
+  await page.click('[data-ssave]'); await page.waitForSelector('.crm-pop', { state: 'detached' });
+  assert.deepEqual((await saved()).find((s) => s.id === 'ads').rules, { match: 'any', rules: [{ field: 'lead_source.gclid', operator: 'is_present' }] }, 'a condition with no value, and any of them, survive a save');
+  await page.click('[data-src-edit="yard_signs"]'); await page.selectOption('[data-ro="0"]', 'in'); await page.fill('[data-rv="0"]', 'sign, board'); if (SHOTS) await page.screenshot({ path: `${SHOTS}/source-catalog.png` }); await page.click('[data-ssave]');
+  await page.waitForSelector('.crm-pop', { state: 'detached' });
+  assert.deepEqual((await saved()).find((s) => s.id === 'yard_signs').rules.rules, [{ field: 'lead_source.utm_source', operator: 'in', value: ['sign', 'board'] }]);
+  await page.click('[data-src-edit="ads"]'); await page.click('[data-sdel]'); await page.waitForSelector('[data-src-edit="ads"]', { state: 'detached' });
+  assert.equal((await saved()).find((s) => s.id === 'yard_signs').parent_id, '', 'what was under it moves up');
+  assert.deepEqual(errors, []);
+  await page.context().close();
+});
