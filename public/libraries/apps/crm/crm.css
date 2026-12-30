@@ -96,6 +96,11 @@
 .crm-btn.icon{width:34px;padding:0}
 .crm-btn:disabled{opacity:.55;cursor:default}
 .crm-btn.small{height:28px;padding:0 9px;font-size:12px}
+/* A kind of view (Photos, Activity, Team) draws itself across the whole page, and its size slider sits first in the header (feed-views.md). */
+.crm-content.crm-fill>.fmvk{flex:1 1 auto;min-height:0}
+.crm-content.crm-fill:has(>.fmvk){margin:0}
+.crm-kind-tools{display:inline-flex;align-items:center;gap:8px}
+.crm-kind-tools:empty{display:none}
 .crm-seg{display:inline-flex;border:1px solid var(--crm-line-strong);border-radius:8px;overflow:hidden;background:#fff}
 .crm-seg button{height:32px;border:0;background:none;padding:0 10px;cursor:pointer;color:var(--crm-muted);display:inline-flex;align-items:center;gap:6px;font-weight:700}
 .crm-seg button+button{border-left:1px solid var(--crm-line)}

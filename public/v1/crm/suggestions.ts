@@ -4,6 +4,7 @@ import { hasPermission } from "../platform/auth.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import type { CrmCollection } from "./records.js";
+import { VIEW_KIND_IDS, isViewKind, viewKindOffered } from "./kinds/index.js";
 import { canManageSharedViews, collectionOffered, collectionPermission, listViews, saveView, setViewPreference, viewDefinitionSchema, type ViewDefinition } from "./views.js";
 
 // View suggestions (docs/architecture/crm.md, "Starting a view"): what New view offers to start from. Each sets what a
@@ -87,7 +88,8 @@ export async function listSuggestions(ctx: PlatformAuthContext) {
   const mine = (id: string) => views.find(view => view.definition.suggestion === id && view.owner_user_id === ctx.userId)
     || views.find(view => view.definition.suggestion === id);
   const assistant = await collectionOffered(ctx, "assistant");
-  const allowed = (collection: CrmCollection) => collection === "assistant" ? assistant : hasPermission(ctx, collectionPermission(collection));
+  const kinds = new Set((await Promise.all(VIEW_KIND_IDS.map(async id => await viewKindOffered(ctx, id) ? id : ""))).filter(Boolean));
+  const allowed = (collection: CrmCollection) => collection === "assistant" ? assistant : isViewKind(collection) ? kinds.has(collection) : hasPermission(ctx, collectionPermission(collection));
   return {
     suggestions: VIEW_SUGGESTIONS.filter(s => allowed(s.collection)).map(s => {
       const view = mine(s.id);

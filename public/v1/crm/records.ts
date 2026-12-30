@@ -10,6 +10,7 @@ import { crmPlans } from "./work-source.js";
 import { hasResourcePermission } from "../workforce/department-access.js";
 import { branchScope } from "../workforce/branch-scope.js";
 import { templateLook } from "./map.js";
+import { VIEW_KIND_IDS, type ViewKindId } from "./kinds/index.js";
 
 // The CRM's collections (docs/architecture/crm.md, "Views"): flat rows built from the
 // records that exist (contacts, projects, work plans and nodes, call lists, schedule
@@ -19,10 +20,10 @@ import { templateLook } from "./map.js";
 // `projects` is every project in any stage of any scope, done and closed ones included. `outreach` lists no rows: such a
 // view holds what goes out (scheduled posts, campaigns, announcements), each reaching a view of people or no one.
 // `assistant` lists no rows either: such a view is the assistant itself, with what it shows beside it (GP-770).
-export type CrmCollection = "opportunities" | "contacts" | "follow_ups" | "appointments" | "projects" | "outreach" | "assistant";
-export const CRM_COLLECTIONS: CrmCollection[] = ["opportunities", "contacts", "follow_ups", "appointments", "projects", "outreach", "assistant"];
-/** Collections with no rows of their own. */
-export const ROWLESS_COLLECTIONS: CrmCollection[] = ["outreach", "assistant"];
+export type CrmCollection = "opportunities" | "contacts" | "follow_ups" | "appointments" | "projects" | "outreach" | "assistant" | ViewKindId;
+export const CRM_COLLECTIONS: CrmCollection[] = ["opportunities", "contacts", "follow_ups", "appointments", "projects", "outreach", "assistant", ...VIEW_KIND_IDS];
+/** Collections with no rows of their own; a kind of view that reads itself (crm/kinds) sends them a page at a time. */
+export const ROWLESS_COLLECTIONS: CrmCollection[] = ["outreach", "assistant", ...VIEW_KIND_IDS];
 export type FieldType = "text" | "number" | "money" | "date" | "bool" | "select" | "multi" | "user" | "contact";
 export type CrmField = {
   key: string; label: string; term?: string; type: FieldType; group?: string;
