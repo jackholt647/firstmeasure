@@ -58,11 +58,11 @@
       const every = [...new Set([...start.values()].flat())].filter((name) => [...start.values()].every((tags) => tags.includes(name)));
       let saved = false;
       const opened = V.popover(anchor, { label: L('photos_tag', 'Tag'), className: 'is-form', onClose: () => { if (!saved) resolve(none); }, build(node, close){
-        node.innerHTML = `<form class="vka-tags"><input type="text" enterkeyhint="done" autocomplete="off" maxlength="64" placeholder="${esc(L('photos_add_tag', 'Add a tag'))}" aria-label="${esc(L('photos_add_tag', 'Add a tag'))}"><div data-chips></div><button type="submit" class="vka-go">${esc(L('photos_done', 'Done'))}</button></form>`;
+        node.innerHTML = `<form class="vkpa-tags"><input type="text" enterkeyhint="done" autocomplete="off" maxlength="64" placeholder="${esc(L('photos_add_tag', 'Add a tag'))}" aria-label="${esc(L('photos_add_tag', 'Add a tag'))}"><div data-chips></div><button type="submit" class="vkpa-go">${esc(L('photos_done', 'Done'))}</button></form>`;
         const input = node.querySelector('input'), chips = node.querySelector('[data-chips]');
         const draw = () => {
           const typed = normalTags(input.value)[0] || '', on = [...new Set([...every, ...add])].filter((name) => !off.has(name)), rest = known.filter((name) => !on.includes(name) && (!typed || name.includes(typed))).slice(0, 12);
-          chips.innerHTML = [...on.map((name) => [name, true]), ...rest.map((name) => [name, false])].map(([name, is]) => `<button type="button" class="vka-chip" aria-pressed="${is}" data-tag="${esc(name)}">${esc(name.replace(/_/g, ' '))}</button>`).join('');
+          chips.innerHTML = [...on.map((name) => [name, true]), ...rest.map((name) => [name, false])].map(([name, is]) => `<button type="button" class="vkpa-chip" aria-pressed="${is}" data-tag="${esc(name)}">${esc(name.replace(/_/g, ' '))}</button>`).join('');
         };
         const put = (name) => { if (!name) return; off.delete(name); if (!every.includes(name)) add.add(name); input.value = ''; draw(); };
         input.addEventListener('input', draw);
@@ -103,7 +103,7 @@
   /** The shared project selector, open, with the projects nearby above the recent ones. pick({ id, title }). */
   async function projectList(node, orgId, pick){
     if (!window.FirstMateProjectSelector) await window.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/project-selector/project-selector.js']);
-    const rows = new Map(), around = near(orgId), host = document.createElement('div'); host.className = 'vka-projects'; node.append(host);
+    const rows = new Map(), around = near(orgId), host = document.createElement('div'); host.className = 'vkpa-projects'; node.append(host);
     const picker = window.FirstMateProjectSelector.mount(host, { orgId, inline: true, search: async (query) => {
       const [found, close] = await Promise.all([window.PlatformAPI.search.projectsAndContacts(orgId, { query, types: 'projects', limit: 12 }), query ? [] : Promise.race([around, new Promise((done) => setTimeout(done, 900, []))])]);
       const list = [...close.map((row) => ({ id: row.id, title: row.title, subtitle: far(row.meters) })), ...arr(found?.results).map((row) => ({ ...row, id: text(row.project_id || row.id) }))].filter((row, i, all) => all.findIndex((other) => other.id === row.id) === i);
@@ -183,20 +183,20 @@
   }
 
   V.addStyles('photo-actions', `
-.vka-tags{display:grid;gap:10px;margin:0}
-.vka-tags input,.vka-projects .fm-project-selector input{width:100%;height:40px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit}
-.vka-tags input:focus,.vka-projects .fm-project-selector input:focus{outline:none;border-color:var(--primary,#d93025);box-shadow:0 0 0 3px var(--fm-brand-soft,rgba(217,48,37,.1))}
-.vka-tags [data-chips]{display:flex;flex-wrap:wrap;gap:6px}
-.vka-tags [data-chips]:empty{display:none}
-.vka-chip{height:30px;padding:0 11px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:999px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;cursor:pointer;transition:background .15s,border-color .15s}
-.vka-chip:hover{background:var(--fm-hover,rgba(16,24,40,.05))}
-.vka-chip[aria-pressed=true]{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--fm-brand-soft,rgba(217,48,37,.1));color:var(--primary-readable,var(--primary,#d93025));font-weight:600}
-.vka-go{justify-self:end;height:36px;padding:0 16px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-weight:700;cursor:pointer}
-.vka-projects .fm-project-results{position:static;max-height:300px;border:0;box-shadow:none;background:none}
-.vka-projects .fm-project-results [data-project-id=""]{display:none}
-[data-sheet] .vka-tags input,[data-sheet] .vka-projects input{height:46px;font-size:16px}
-[data-sheet] .vka-projects{min-height:52dvh}
-@media (pointer:coarse){.vka-chip{height:36px}.vka-go{height:44px}}
+.vkpa-tags{display:grid;gap:10px;margin:0}
+.vkpa-tags input,.vkpa-projects .fm-project-selector input{width:100%;height:40px;padding:0 12px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit}
+.vkpa-tags input:focus,.vkpa-projects .fm-project-selector input:focus{outline:none;border-color:var(--primary,#d93025);box-shadow:0 0 0 3px var(--fm-brand-soft,rgba(217,48,37,.1))}
+.vkpa-tags [data-chips]{display:flex;flex-wrap:wrap;gap:6px}
+.vkpa-tags [data-chips]:empty{display:none}
+.vkpa-chip{height:30px;padding:0 11px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:999px;background:none;color:var(--fm-text-2,#344054);font:inherit;font-size:13px;cursor:pointer;transition:background .15s,border-color .15s}
+.vkpa-chip:hover{background:var(--fm-hover,rgba(16,24,40,.05))}
+.vkpa-chip[aria-pressed=true]{border-color:var(--primary-readable,var(--primary,#d93025));background:var(--fm-brand-soft,rgba(217,48,37,.1));color:var(--primary-readable,var(--primary,#d93025));font-weight:600}
+.vkpa-go{justify-self:end;height:36px;padding:0 16px;border:0;border-radius:9px;background:var(--primary,#d93025);color:var(--on-primary,#fff);font:inherit;font-weight:700;cursor:pointer}
+.vkpa-projects .fm-project-results{position:static;max-height:300px;border:0;box-shadow:none;background:none}
+.vkpa-projects .fm-project-results [data-project-id=""]{display:none}
+[data-sheet] .vkpa-tags input,[data-sheet] .vkpa-projects input{height:46px;font-size:16px}
+[data-sheet] .vkpa-projects{min-height:52dvh}
+@media (pointer:coarse){.vkpa-chip{height:36px}.vkpa-go{height:44px}}
 `);
 
   window.FirstMatePhotoActions = { idOf, projectOf, tagsOf, isPicture, count, normalTags, trash, restore, remove, saveTags, tag, position, near, projectList, sendTo, move, download, downloadFrom, share, linkTo, canTrash, canMove, canTag: () => true, viewerActions };

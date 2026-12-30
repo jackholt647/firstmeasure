@@ -178,8 +178,7 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     context: ["app"],
     sources: ["photos.gallery.toolbar_actions"],
     overlay: "organization",
-    overflow: "none",
-    legacy: { container_class: "pf-tools" }
+    overflow: "more_menu"
   },
   {
     // The shared gallery's selection dock (P31, C14), floating over the gallery while media is ticked: the count with
@@ -196,8 +195,7 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     groups: [{ id: "status", overlay_add: false }, { id: "host" }, { id: "primary" }, { id: "danger" }],
     sources: ["photos.gallery.selection_actions"],
     overlay: "organization",
-    overflow: "none",
-    legacy: { container_class: "pf-seldock", group_wrappers: { host: { tag: "div", class: "pf-seldock-group", role: "group" } } }
+    overflow: "more_menu"
   },
   // ---- Wave 1c: the document viewer's rail (libraries/doc-viewer/firstmate-doc-viewer.js; C19) --------------------
   {

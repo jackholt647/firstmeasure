@@ -92,7 +92,7 @@
     const p = { items: [], next: '', first: null, fields: [], loading: false, error: null, done: false, load, more, refresh, drop };
     let fieldsKey = '';
     const ask = async (cursor) => {
-      const more = { limit, ...(fieldsKey ? { fields_key: fieldsKey } : {}), ...(cursor ? { cursor } : {}) };
+      const more = { limit: typeof limit === 'function' ? limit(cursor) : limit, ...(fieldsKey ? { fields_key: fieldsKey } : {}), ...(cursor ? { cursor } : {}) };
       const page = await (host.read ? host.read(more) : api.query(host.orgId, host.kind, { definition: only(host.definition()), search: host.search?.() || '', scope: host.scope || {}, ...more }));
       if (page.fields) { p.fields = page.fields; fieldsKey = text(page.fields_key); }
       arrived?.(arr(page.rows)); return page;
@@ -193,9 +193,9 @@
    * Rows of pictures at their own shape, every full row exactly `width` wide and near `height` high. The last row keeps
    * the row height. Returns [{ items: [{ item, width }], height }]. Pure: the renderer reads the width once and writes.
    */
+  const shapeOf = (item) => { const r = Number(item.width) / Number(item.height); return Number.isFinite(r) && r > 0 ? Math.min(2.6, Math.max(.55, r)) : 4 / 3; };
   function justify(items, width, height, gap = 6){
-    const rows = []; let row = [], ratios = 0;
-    const shape = (item) => { const r = Number(item.width) / Number(item.height); return Number.isFinite(r) && r > 0 ? Math.min(2.6, Math.max(.55, r)) : 4 / 3; };
+    const rows = [], shape = shapeOf; let row = [], ratios = 0;
     const close = (full) => {
       const room = width - gap * (row.length - 1), h = full ? room / ratios : Math.min(height, room / ratios);
       let used = 0;
@@ -211,6 +211,7 @@
   const LIBRARIES = {
     markup: { file: '/libraries/markup/firstmate-markup.js', has: () => window.FirstMateMarkup },
     'photo-viewer': { file: '/libraries/view-kinds/photo-viewer.js', has: () => window.FirstMatePhotoViewer?.ready && window.FirstMatePhotoViewer },
+    'photo-add': { file: '/libraries/view-kinds/photo-add.js', has: () => window.FirstMatePhotoAdd },
     'photo-actions': { file: '/libraries/view-kinds/photo-actions.js', has: () => window.FirstMatePhotoActions }
   };
   /** One of the above, loaded if it is not here yet. */
@@ -275,6 +276,18 @@
     node.addEventListener('click', (event) => { const item = items[event.target.closest('[data-i]')?.dataset.i]; if (item) { close(); item.run?.(); } });
   } });
 
+  // ---- What is behind a view ------------------------------------------------------------------------------------------
+  /** A sticky heading covers what scrolls under it, so it is the colour of whatever the host put behind the view, on this
+   *  width and in this colour scheme (`--vk-back`). Returns stop(). */
+  function backdrop(root){
+    let timer = 0;
+    const read = () => { if (!root.isConnected) return; for (let node = root.parentElement; node; node = node.parentElement) { const color = getComputedStyle(node).backgroundColor; if (color && !/^(transparent|rgba\(.*,\s*0\))$/.test(color)) { if (root.style.getPropertyValue('--vk-back') !== color) root.style.setProperty('--vk-back', color); return; } } };
+    const later = () => { clearTimeout(timer); timer = setTimeout(read, 60); };
+    const theme = new MutationObserver(later); theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fm-theme'] });
+    addEventListener('resize', later); read(); later();
+    return () => { clearTimeout(timer); theme.disconnect(); removeEventListener('resize', later); };
+  }
+
   // ---- Kinds -------------------------------------------------------------------------------------------------------
   const kinds = new Map();
   function register(id, kind){ if (!kinds.has(id)) kinds.set(id, kind); }
@@ -285,12 +298,13 @@
     root.className = `fmvk fmvk-${options.kind}`; root.dataset.surface = options.surface || 'view';
     node.replaceChildren(root);
     const host = { surface:'view', scope:{}, search: () => '', tools: null, canChange: true, change(){}, open:{}, ...options };
-    let handle; try { handle = kind.mount(root, host); } catch (error) { root.remove(); throw error; }
-    return { root, kind: options.kind, update: () => handle?.update?.(), refresh: () => handle?.refresh?.(), focus: () => handle?.focus?.(), destroy(){ try { handle?.destroy?.(); } finally { root.remove(); host.tools?.replaceChildren?.(); } } };
+    const unback = backdrop(root);
+    let handle; try { handle = kind.mount(root, host); } catch (error) { unback(); root.remove(); throw error; }
+    return { root, kind: options.kind, update: () => handle?.update?.(), refresh: () => handle?.refresh?.(), focus: () => handle?.focus?.(), destroy(){ unback(); try { handle?.destroy?.(); } finally { root.remove(); host.tools?.replaceChildren?.(); } } };
   }
 
   /** What a pressed row of a kind opens, where the host draws the rows (a list, a board, tiles). */
   const openRow = (id, row, host) => kinds.get(id)?.open?.(row, host);
 
-  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
+  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, shapeOf, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
 })();
