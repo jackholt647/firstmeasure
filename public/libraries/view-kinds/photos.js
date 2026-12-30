@@ -53,7 +53,8 @@
     const near = V.whenNear(scroll, root.querySelector('[data-end]'), async () => { if ((await pager.more()).length && !dead) { draw(); near.again(); } });
     const resize = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { const now = scroll.clientWidth - parseFloat(getComputedStyle(scroll).paddingLeft) * 2; if (Math.abs(now - width) > 1) { width = now; if (pager.items.length) draw(); } }); });
     resize.observe(scroll);
-    root.addEventListener('click', (event) => { const photo = event.target.closest('[data-photo]'); if (photo) host.open.photo?.(photo.dataset.photo, pager.items); });
+    root.addEventListener('click', (event) => { const photo = event.target.closest('[data-photo]'); if (photo) openPhoto(photo.dataset.photo); });
+    const openPhoto = (id) => window.FirstMatePhotoViewer.open({ orgId: host.orgId, id, items: pager.items, more: () => pager.more(), scope: host.scope, tile: (one) => days.querySelector(`[data-photo="${CSS.escape(one)}"]`), openProject: (project) => host.open.project?.(project.id, 'photos') });
     load();
     return {
       update(){ const next = V.sizeOf(host.definition()); size = next; slider?.set(next); if (question() !== asked) load(); else draw(); },
@@ -63,6 +64,6 @@
     };
   }
   /** A photo pressed where the host draws the rows. */
-  const open = (row, host) => host.open?.photo?.(row.id, [row]);
+  const open = (row, host) => window.FirstMatePhotoViewer.open({ orgId: host.orgId, id: row.id, items: [row] });
   V.register('photos', { styles: STYLES, mount, open });
 })();

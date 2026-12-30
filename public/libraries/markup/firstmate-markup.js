@@ -934,10 +934,12 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       .fm-photo-modal:not(.is-phone) .fmv-img-loader{border-color:rgba(16,24,40,.14);border-top-color:var(--fmv-accent)}
       .fm-photo-modal.image-loading .fmv-img-loader{opacity:1;transition-delay:.12s;animation:fmvSpin .8s linear infinite}
       .fm-photo-modal.image-loading .fm-photo-markup-layer{opacity:0}
-      .fm-photo-modal.is-phone.zoom-opening{animation:fmvBackdropIn .3s ease both}
-      .fm-photo-modal.is-phone.zoom-opening :is(.fm-photo-modal-shell,.fm-photo-stage){background:transparent}
-      .fm-photo-modal.is-phone.zoom-opening .fm-photo-markup-layer{opacity:0}
-      .fm-photo-modal.is-phone.zoom-opening :is(.fm-photo-top,.fm-photo-mobile-bar,.r-proposal-markupdock,.fm-photo-nav,.fm-video-editdock,.fmv-img-loader){animation:fmvChromeIn .26s ease .14s both}
+      .fm-photo-modal.zoom-opening{animation:fmvBackdropIn .3s ease both}
+      .fm-photo-modal.zoom-opening :is(.fm-photo-modal-shell,.fm-photo-stage){background:transparent}
+      .fm-photo-modal.zoom-opening .fm-photo-markup-layer{opacity:0}
+      .fm-photo-modal.at-first .fm-photo-nav.prev,.fm-photo-modal.at-last .fm-photo-nav.next{opacity:0;pointer-events:none}
+      .fm-photo-modal.at-first [data-media-prev],.fm-photo-modal.at-last [data-media-next]{opacity:.35;pointer-events:none}
+      .fm-photo-modal.zoom-opening :is(.fm-photo-top,.fm-photo-mobile-bar,.r-proposal-markupdock,.fm-photo-nav,.fm-video-editdock,.fmv-img-loader){animation:fmvChromeIn .26s ease .14s both}
       @keyframes fmvBackdropIn{from{background-color:rgba(0,0,0,0)}}
       @keyframes fmvChromeIn{from{opacity:0}}
       @keyframes fmvSpin{to{transform:rotate(360deg)}}
@@ -2562,6 +2564,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.onPhotoEdited = options.onPhotoEdited;
       this.onRename = options.onRename;
       this.canDelete = options.canDelete;
+      // FirstMatePhotoViewer (view-kinds/photo-viewer.js): grows out of its tile on every size and goes with a drag down;
+      // no wrapping round at the ends, and no count while more photos may follow (`unended`).
+      this.grow = options.grow === true;
+      this.loop = options.loop !== false;
+      this.unended = options.unended === true;
       this.actions = Array.isArray(options.actions) ? options.actions : [];
       this.indicators = Array.isArray(options.indicators) ? options.indicators : [];
       this.boundsTarget = options.boundsTarget || null;
@@ -2619,7 +2626,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
     playOpenZoom(){
       const origin = this.openOrigin;
       this.openOrigin = null;
-      if (!origin || !this.el || !this.mobile || this.inline || reducedMotion() || origin.index !== this.index || mediaKind(this.current()) !== 'image') return;
+      if (!origin || !this.el || (!this.mobile && !this.grow) || this.inline || reducedMotion() || origin.index !== this.index || mediaKind(this.current()) !== 'image') return;
       const img = this.el.querySelector('[data-photo-img]');
       const placeholder = this.el.querySelector('[data-photo-placeholder]');
       const loading = this.el.classList.contains('image-loading') && placeholder && !placeholder.hidden;
@@ -2692,7 +2699,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.prefetched = this.prefetched || new Set();
       this.prefetchImages = this.prefetchImages || [];
       [this.index + 1, this.index - 1].forEach((i) => {
-        const photo = this.photos[(i % n + n) % n];
+        const photo = this.loop ? this.photos[(i % n + n) % n] : this.photos[i];
         if (!photo || mediaKind(photo) !== 'image' || this.customRenderer(photo, 'image', photoUrl(photo, 'original'))) return;
         [thumbUrl(photo), photoUrl(photo, 'original')].forEach((src) => {
           if (!src || this.prefetched.has(src) || this.prefetched.size > 80) return;
@@ -2705,6 +2712,11 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       });
     }
     current(){ return this.photos[this.index] || {}; }
+    counter(){ return this.photos.length > 1 && !this.unended ? `${this.index + 1} / ${this.photos.length}` : ''; }
+    markEnds(){
+      this.el.classList.toggle('at-first', !this.loop && this.index === 0);
+      this.el.classList.toggle('at-last', !this.loop && this.index === this.photos.length - 1);
+    }
     currentProject(){
       const photo = this.current();
       return (photo.__project && typeof photo.__project === 'object') ? photo.__project : (this.project || {});
@@ -3015,7 +3027,9 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       if (!this.el || this.closed) return;
       if (!this.photos.length) { this.renderEmpty(); return; }
       this.el.classList.remove('is-empty');
-      this.index = ((Number(index) || 0) % this.photos.length + this.photos.length) % this.photos.length;
+      const asked = Number(index) || 0;
+      if (!this.loop && this.showToken && (asked < 0 || asked >= this.photos.length)) return;
+      this.index = (asked % this.photos.length + this.photos.length) % this.photos.length;
       const token = ++this.showToken;
       const photo = this.current();
       const project = this.currentProject();
@@ -3102,6 +3116,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.el.classList.toggle('non-image-active', !isImage);
       this.el.classList.toggle('flat-active', !isImage && !isVideo);
       this.el.classList.toggle('is-single', this.photos.length < 2);
+      this.markEnds();
       if (custom) this.mountCustom(photo, custom);
       else if (kind === 'pdf' && url) this.mountPdf(photo, url, token);
       this.refreshDownloadButtons();
@@ -3121,7 +3136,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
       this.renderNote();
       this.renderStrip();
       const mobileCounter = this.el.querySelector('[data-photo-mobile-counter]');
-      if (mobileCounter) mobileCounter.textContent = this.photos.length > 1 ? `${this.index + 1} / ${this.photos.length}` : '';
+      if (mobileCounter) mobileCounter.textContent = this.counter();
       this.resetZoom?.(false);
       this.renderTags(photo);
       const renameButton = this.el.querySelector('[data-photo-rename]');
@@ -3217,7 +3232,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         if (/^#[0-9a-f]{3,8}$/i.test(color)) icon.style.setProperty('--fmv-icon', color); else icon.style.removeProperty('--fmv-icon');
       }
       const counter = this.el.querySelector('[data-photo-counter]');
-      if (counter) counter.textContent = `${this.index + 1} / ${this.photos.length}`;
+      if (counter) counter.textContent = this.counter();
       const pager = this.el.querySelector('[data-media-pager]');
       if (pager) pager.hidden = this.photos.length < 2;
       const projectLink = this.el.querySelector('[data-photo-project]');
@@ -3669,6 +3684,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           if (same !== previous) Object.assign(previous, same, { __project: same.__project || previous.__project });
           this.photos[found] = previous;
           this.el.classList.toggle('is-single', this.photos.length < 2);
+          this.markEnds();
           this.renderTitles(previous);
           this.renderWho(previous);
           this.renderFacts(previous);
@@ -3678,7 +3694,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           this.renderDetails(previous);
           this.renderStrip();
           const mobileCounter = this.el.querySelector('[data-photo-mobile-counter]');
-          if (mobileCounter) mobileCounter.textContent = this.photos.length > 1 ? `${this.index + 1} / ${this.photos.length}` : '';
+          if (mobileCounter) mobileCounter.textContent = this.counter();
           return;
         }
         if (found >= 0) next = found;
@@ -3914,7 +3930,7 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           return;
         }
         const result = await this.onDeletePhoto(this.current(), this.currentProject());
-        if (result?.count !== 0 && !this.inline) this.close();
+        if (result?.count !== 0 && !result?.stay && !this.inline) this.close();
       });
       this.el.querySelector('[data-video-edit]')?.addEventListener('click', () => this.openVideoEditor());
       const step = (delta) => { if (this.photos.length > 1) this.show(this.index + delta); };
@@ -4124,6 +4140,14 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
         gesture.dx = event.clientX - gesture.x; gesture.dy = event.clientY - gesture.y;
         if (Math.hypot(gesture.dx, gesture.dy) > 8) gesture.moved = true;
         if (this.zoom.s > 1) { this.zoom.x = gesture.zx + gesture.dx; this.zoom.y = gesture.zy + gesture.dy; clampPan(); apply(false); return; }
+        if (this.grow && gesture.moved && (gesture.away || (gesture.dy > 0 && gesture.dy > Math.abs(gesture.dx) && !gesture.across))) {
+          gesture.away = true;
+          img.style.transition = 'none';
+          img.style.transform = `translate(${gesture.dx}px,${Math.max(0, gesture.dy)}px) scale(${Math.max(.7, 1 - Math.max(0, gesture.dy) / 1400)})`;
+          if (this.markup?.layer) this.markup.layer.style.opacity = '0';
+          return;
+        }
+        if (gesture.moved) gesture.across = true;
         if (gesture.moved && this.photos.length > 1 && Math.abs(gesture.dx) > Math.abs(gesture.dy)) {
           img.style.transition = 'none';
           img.style.transform = `translateX(${gesture.dx}px)`;
@@ -4148,7 +4172,8 @@ ${MARKUP_FONT_FACES.map(([weight, style, file]) => `@font-face{font-family:'FM M
           if (this.markup?.layer) this.markup.layer.style.opacity = '';
         };
         if (this.zoom.s > 1) { if (!g.moved) handleTap(event.clientX, event.clientY); return; }
-        if (g.moved && this.photos.length > 1 && Math.abs(g.dx) > 56 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2 && event.type !== 'pointercancel') {
+        if (g.away) { if (g.dy > 90 && event.type !== 'pointercancel') this.close(); else restore(true); return; }
+        if (g.moved && this.photos.length > 1 && Math.abs(g.dx) > 56 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2 && event.type !== 'pointercancel' && (this.loop || this.photos[this.index + (g.dx < 0 ? 1 : -1)])) {
           const dir = g.dx < 0 ? 1 : -1;
           restore(false);
           this.show(this.index + dir);

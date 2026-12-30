@@ -7096,7 +7096,11 @@
     isWaitingMedia,
     markWaitingMedia: (id) => { if (cleanText(id)) offlineWaiting.add(cleanText(id)); },
     isDiscardingMedia: (id) => discardingHere.has(cleanText(id)),
-    discardWaitingMedia
+    discardWaitingMedia,
+    // The writers behind view-kinds/photo-actions.js.
+    mutatePhotoItems,
+    confirmPhotoMutation,
+    photoMutationToast
   };
   loadBranchProjectConfig().then(rebuildProjectDisplayLabels).catch(() => null);
   window.Portal?.appFlags?.load?.().then(refreshRegistration).catch(refreshRegistration);
