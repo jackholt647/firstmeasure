@@ -45,7 +45,7 @@
 .fmst:not([data-size=small]) .vws-acts{position:absolute;top:9px;right:42px;min-height:32px}
 .fmst:not([data-size=small]) .vws-say:has(>.vws-acts){padding-right:66px}
 .fmst:not([data-size=small]) .is-off .vws-say:has(>.vws-acts){padding-right:112px}
-.fmst-view[data-page=leads]>*{max-width:900px}
+.fmst-view:is([data-page=leads],[data-page=sources],[data-page=cancellations])>*{max-width:900px}
 .fmst .vws-more{display:grid;place-items:center;width:22px;margin-left:-3px;height:26px;border-radius:7px;color:var(--fmst-faint);font-size:11px;opacity:.45;transition:opacity .14s,background .14s}
 .vws-line:is(:hover,:focus-within) .vws-more,.fmst .vws-more[aria-expanded=true]{opacity:1}
 .fmst .vws-more:hover{background:var(--fmst-hover);color:var(--fmst-text)}

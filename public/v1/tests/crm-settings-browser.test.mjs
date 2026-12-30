@@ -66,6 +66,7 @@ test('Who gets leads: a rule is made, changed on its row, tried, moved, turned o
 
   // Try it: a Google lead in Austin follows the row, one from anywhere else does not.
   await choose(page, page.locator('[data-do=try-source]'), 'Google Ads');
+  await page.locator('.vws-line.is-hit').waitFor();
   await choose(page, page.locator('[data-do=try-city]'), 'Austin');
   await page.locator('.vws-line.is-hit').filter({ hasText:'Google Ads' }).waitFor();
   assert.match(await page.locator('.vws-try').innerText(), /Maria Lopez|Dev Patel/);
