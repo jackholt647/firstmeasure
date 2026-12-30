@@ -1,0 +1,81 @@
+{
+  "kind": "weather_defaults",
+  "id": "default",
+  "revision": 1,
+  "sha256": "7219a54aabc7e53428ec9ed4e985d32bd73d82c5db3fbedb9e15f1a08e768d38",
+  "title": "Weather",
+  "updated_at": "2026-12-30T05:57:19.505Z",
+  "updated_by": "snapshot",
+  "data": {
+    "hail": {
+      "bands": [
+        {
+          "from_in": 0.75,
+          "name": "Penny",
+          "color": "#f9a8d4"
+        },
+        {
+          "from_in": 1,
+          "name": "Quarter",
+          "color": "#ec4899"
+        },
+        {
+          "from_in": 1.5,
+          "name": "Ping-pong ball",
+          "color": "#be185d"
+        },
+        {
+          "from_in": 2,
+          "name": "Hen egg",
+          "color": "#831843"
+        },
+        {
+          "from_in": 2.5,
+          "name": "Tennis ball",
+          "color": "#3b0a24"
+        }
+      ],
+      "show_from_in": 0.75,
+      "damage_from_in": 1,
+      "near_miles": 1.5
+    },
+    "work_limits": [
+      {
+        "id": "rain",
+        "label": "Rain",
+        "icon": "fa-cloud-rain",
+        "metric": "rain_chance",
+        "when": "at_least",
+        "value": 50,
+        "on": true
+      },
+      {
+        "id": "wind",
+        "label": "Wind gusts",
+        "icon": "fa-wind",
+        "metric": "gust_mph",
+        "when": "at_least",
+        "value": 30,
+        "on": true
+      },
+      {
+        "id": "cold",
+        "label": "Cold",
+        "icon": "fa-temperature-low",
+        "metric": "high_f",
+        "when": "at_most",
+        "value": 40,
+        "on": true
+      },
+      {
+        "id": "heat",
+        "label": "Heat",
+        "icon": "fa-temperature-high",
+        "metric": "high_f",
+        "when": "at_least",
+        "value": 100,
+        "on": true
+      }
+    ]
+  }
+}

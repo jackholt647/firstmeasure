@@ -53,6 +53,7 @@ import { quickbooksDefaultsKind } from "./quickbooks_defaults.js";
 import { scheduleLayerKind } from "./schedule_layer.js";
 import { documentWidgetKind } from "./document_widget.js";
 import { canvassingOutcomesKind } from "./canvassing_outcomes.js";
+import { weatherDefaultsKind } from "./weather_defaults.js";
 import { collectionViewKind } from "./collection_view.js";
 
 /**
@@ -117,5 +118,6 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(quickbooksDefaultsKind);
   registerLibraryKind(scheduleLayerKind);
   registerLibraryKind(canvassingOutcomesKind);
+  registerLibraryKind(weatherDefaultsKind);
   registerLibraryKind(collectionViewKind);
 }

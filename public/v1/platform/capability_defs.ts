@@ -516,6 +516,13 @@ const definitions: CapabilityDefinition[] = [
     runtime_app_id: "canvassing"
   },
   {
+    key: "weather.storms",
+    kind: "feature",
+    parent: "canvassing.app",
+    label: "Storms",
+    description: "Hail on the canvassing map: which houses each storm hit, storm history at a door, and storm alerts."
+  },
+  {
     key: "calls.app",
     kind: "app",
     icon: "fa-phone",
@@ -1203,6 +1210,13 @@ const definitions: CapabilityDefinition[] = [
     parent: "platform.scheduling",
     label: "Crew Dispatch",
     description: "The crew schedule and resource dispatch grid."
+  },
+  {
+    key: "weather.forecast",
+    kind: "feature",
+    parent: "platform.scheduling",
+    label: "Weather Forecast",
+    description: "The forecast at each job in Scheduling, and the days when weather is likely to stop the work."
   },
   {
     key: "scheduling.routing",

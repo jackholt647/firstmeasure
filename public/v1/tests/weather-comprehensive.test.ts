@@ -192,7 +192,7 @@ function testMrmsGrid(valuesIn: number[][]) {
       const inches = row[x] ?? 0;
       const millimeters = inches * 25.4;
       const packed = inches > 0 ? Math.round(millimeters * 10 + 30) : 0;
-      data.writeUInt16BE(packed, (y * width + x) * 2);
+      data.writeUInt16LE(packed, (y * width + x) * 2);
     }
   }
   return {
