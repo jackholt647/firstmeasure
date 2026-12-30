@@ -71,7 +71,8 @@ export async function leadEnds(orgId: string, result: CollectionResult, matched:
     of: row => !ids.has(row.id) ? "" : cancelled.has(row.id) ? CANCELLED_END : LOST_END,
     groups: [
       ...(rules.cancelled.size ? [{ value: CANCELLED_END, label: "Cancelled", color: "#f79009", icon: "fa-ban", end: "cancelled" as const, from: from("cancelled"), ...window }] : []),
-      ...(rules.lost.size || lost.length > cancelled.size ? [{ value: LOST_END, label: "Lost", color: "#d92d20", icon: "fa-circle-xmark", end: "lost" as const, from: from("lost"), ...window }] : [])
+      // A sales pipeline can always lose a lead, so its board always has somewhere to put one.
+      ...(templates.length || lost.length > cancelled.size ? [{ value: LOST_END, label: "Lost", color: "#d92d20", icon: "fa-circle-xmark", end: "lost" as const, from: from("lost"), ...window }] : [])
     ],
     extra: windowed ? lost : []
   };

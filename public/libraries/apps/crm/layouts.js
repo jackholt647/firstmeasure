@@ -50,6 +50,7 @@
 .crm-tiles-group{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:6px 2px -2px;font-size:12px;font-weight:800;color:var(--crm-soft,#344054)}
 .crm-tiles-group:first-child{margin-top:0}
 .crm-tiles-group .dot{width:9px;height:9px;border-radius:50%;background:var(--tile-color,#667085)}
+.crm-tiles .crm-more-rows{grid-column:1/-1}
 .crm-tiles-group small{font-size:11px;font-weight:700;color:var(--crm-muted,#667085)}
 .crm-tile{position:relative;display:flex;flex-direction:column;min-width:0;border:1px solid var(--crm-line,#eaecf0);border-radius:13px;background:var(--fm-surface,#fff);overflow:hidden;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
 .crm-tile:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(15,23,42,.10)}
@@ -288,12 +289,12 @@
       const groups = groupsOf(result, key, ctx.emptyLabel ? ctx.emptyLabel(key) : L('not_set', 'Not set'));
       for (const g of groups) {
         const inGroup = rows.filter((r) => groupValue(r, key) === g.value);
-        if (!inGroup.length) continue;
-        body += `<div class="crm-tiles-group" data-tile-group="${esc(g.id)}" style="--tile-color:${esc(g.color)}"><span class="dot"></span>${esc(g.title)}<small>${inGroup.length}</small></div>${inGroup.map(tile).join('')}`;
+        const count = ctx.count ? ctx.count(g.value) : inGroup.length;
+        if (!inGroup.length && !count) continue;
+        body += `<div class="crm-tiles-group" data-tile-group="${esc(g.id)}" style="--tile-color:${esc(g.color)}"><span class="dot"></span>${esc(g.title)}<small>${count.toLocaleString()}</small></div>${inGroup.map(tile).join('')}${ctx.more ? ctx.more(g.value) : ''}`;
       }
-    } else body = rows.map(tile).join('');
-    const more = !ctx.widget && result && result.total > rows.length ? `<div class="crm-more"><button type="button" class="crm-btn" data-load-more>${esc(L('load_more', 'Show more ({n} left)', { n: (result.total - rows.length).toLocaleString() }))}</button></div>` : '';
-    return `<div class="crm-tiles">${body}</div>${more}`;
+    } else body = rows.map(tile).join('') + (ctx.more ? ctx.more('*') : '');
+    return `<div class="crm-tiles">${body}</div>`;
   }
 
   /**

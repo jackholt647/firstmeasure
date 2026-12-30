@@ -152,9 +152,38 @@
 .crm-table input[type=checkbox]{width:15px;height:15px;accent-color:var(--crm-accent);cursor:pointer}
 .crm-table .crm-primary-cell{font-weight:700;color:var(--crm-text)}
 .crm-table .crm-num{text-align:right;font-variant-numeric:tabular-nums}
-.crm-group-row td{background:var(--crm-bg)!important;font-weight:700;font-size:12px;color:var(--crm-soft);position:sticky;top:35px;z-index:1;cursor:default}
-.crm-group-row .crm-group-meta{font-weight:600;color:var(--crm-muted);margin-left:8px}
-.crm-more{display:flex;justify-content:center;padding:14px}
+/* Groups that fold (GP-772). A group's header stays in reach while its rows scroll: with room for all of them
+   (.is-stacked, app.js stackGroups) those above stack under the column names and those below at the bottom, else only
+   the current one stays on top. --i is the group's place, --n how many there are, --group-h and --thead-h are measured. */
+/* app.js keepPlace holds the place when rows arrive above it. */
+.crm-content:has(>.crm-table){overflow-anchor:none}
+.crm-table.crm-grouped thead th{z-index:5}
+.crm-table .crm-group-head tr{cursor:default}
+.crm-table .crm-group-head td{position:sticky;top:var(--thead-h,34px);z-index:3;max-width:none;padding:0;overflow:visible;background:var(--fm-surface,#fff)!important;border-bottom:1px solid var(--crm-line)}
+.crm-table.is-stacked .crm-group-head td{top:calc(var(--thead-h,34px) + var(--i)*var(--group-h,40px));bottom:calc((var(--n) - 1 - var(--i))*var(--group-h,40px))}
+.crm-group-bar{display:flex;align-items:center;height:39px;background:color-mix(in srgb,var(--stage-color,#667085) 5%,var(--crm-bg));box-shadow:inset 3px 0 0 var(--stage-color,#667085)}
+.crm-group-bar>input[type=checkbox]{flex:none;margin:0 0 0 16px}
+.crm-group-fold{display:flex;align-items:center;gap:9px;flex:1;min-width:0;align-self:stretch;padding:0 14px 0 6px;border:0;background:none;text-align:left;cursor:pointer;font-size:13px;color:var(--crm-text)}
+.crm-group-fold:hover{background:color-mix(in srgb,var(--stage-color,#667085) 7%,transparent)}
+.crm .crm-group-fold:focus-visible{outline-offset:-2px}
+.crm-group-chev{flex:none;width:12px;font-size:11px;text-align:center;color:var(--crm-muted);transition:transform .16s ease}
+.crm-group-fold[aria-expanded="true"] .crm-group-chev{transform:rotate(90deg)}
+.crm-group-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--stage-color,#667085)}
+.crm-group-name{min-width:0;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-group-count{flex:none;min-width:24px;padding:1px 8px;border-radius:99px;background:color-mix(in srgb,var(--stage-color,#667085) 14%,var(--fm-surface,#fff));color:var(--crm-soft);font-size:12px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.crm-group-note{flex:none;color:var(--crm-muted);font-size:12px;font-weight:600}
+.crm-group-sum{margin-left:auto;color:var(--crm-soft);font-weight:800;font-variant-numeric:tabular-nums}
+.crm-table .crm-fold-all{float:right;margin:-3px 0;width:24px;height:22px;justify-content:center;border-radius:6px;font-size:12px}
+.crm-table .crm-fold-all:hover{background:var(--crm-hover);color:var(--crm-text)}
+/* The end of what is loaded; seen from 600px away, it loads the next rows (app.js loadMore). */
+.crm-more-rows{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--crm-muted);font-size:12px;font-weight:600}
+.crm-more-probe{position:absolute;left:0;bottom:0;width:1px;height:600px;pointer-events:none;visibility:hidden}
+.crm-more-wait{display:inline-flex;align-items:center;gap:8px}
+.crm-more-spin{width:12px;height:12px;border:2px solid var(--crm-line-strong);border-top-color:var(--crm-accent);border-radius:50%;animation:crm-spin .8s linear infinite}
+@keyframes crm-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.crm-more-spin{animation:none}.crm-group-chev{transition:none}}
+.crm-table .crm-more-line{cursor:default}
+.crm-table .crm-more-line td{position:relative;max-width:none;padding:0;overflow:visible;background:none!important}
 .crm-pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:99px;font-size:12px;font-weight:700;background:#f2f4f7;color:var(--crm-soft);max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .crm-pill .dot{width:7px;height:7px;border-radius:99px;flex:none;background:currentColor}
 .crm-tag{display:inline-flex;height:20px;align-items:center;padding:0 7px;border-radius:6px;background:#f2f4f7;color:var(--crm-soft);font-size:11px;font-weight:600;margin-right:4px}
@@ -180,6 +209,8 @@
 .crm-head-slot .fm-slot-item[data-emphasis=primary]{background:var(--crm-accent);border-color:var(--crm-accent);color:var(--on-primary,#fff)}
 .crm-head-actions .crm-btn .fla-caret{margin-left:-1px}
 .crm-col-sum{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--crm-muted);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+/* The pipeline's ends (GP-772): after the stages, a little apart. */
+.crm-col:not(.is-end)+.crm-col.is-end{margin-left:14px}
 .crm-col-sum b{color:#344054;font-weight:900}
 .crm-card-sub{min-width:0;color:#425466;font-size:12px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-card-meta{display:flex;flex-wrap:wrap;gap:4px 10px;color:#536071;font-size:11px;font-weight:700}
@@ -444,10 +475,20 @@ a.crm-btn{text-decoration:none}
   .crm-table td[data-label]:not(.crm-primary-cell):has(>.crm-dim:only-child){display:none}
   .crm-table td.crm-check{position:absolute;top:6px;right:6px;width:40px;height:40px;display:grid;place-items:center;padding:0}
   .crm-table td.crm-check input{width:20px;height:20px}
-  .crm-table tbody tr.crm-group-row{display:block;padding:10px 2px 0;border:0;border-radius:0;background:none;box-shadow:none}
-  .crm-group-row td{position:static;padding:0;background:none!important;color:var(--crm-muted);font-size:11px;letter-spacing:.05em;text-transform:uppercase}
-  .crm-more{padding:4px 12px 20px}
-  .crm-more .crm-btn{width:100%;height:44px;border-radius:12px}
+  /* Folding groups on a phone: the header is a bar that stays on top of its cards. */
+  .crm-table.crm-grouped{padding:0 0 calc(16px + env(safe-area-inset-bottom,0px))}
+  .crm-table .crm-group-rows{padding:8px 12px 10px}
+  .crm-table .crm-group-rows:empty{display:none}
+  .crm-table .crm-group-head{position:sticky;top:0;z-index:3;gap:0}
+  .crm-table.is-stacked .crm-group-head{top:calc(var(--i)*var(--group-h,49px));bottom:calc((var(--n) - 1 - var(--i))*var(--group-h,49px))}
+  .crm-table tbody.crm-group-head tr,.crm-table tbody tr.crm-more-line{display:block;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+  .crm-table tbody.crm-group-head tr:active,.crm-table tbody tr.crm-more-line:active{transform:none}
+  .crm-table.crm-grouped .crm-group-head td{position:static;display:block;border-bottom:1px solid var(--crm-line);font-size:14px}
+  .crm-group-bar{height:48px}
+  .crm-group-bar>input[type=checkbox]{order:2;width:20px;height:20px;margin:0 16px 0 4px}
+  .crm-group-fold{padding:0 8px 0 14px;font-size:14px}
+  .crm-table .crm-more-line td{overflow:visible}
+  .crm-more-rows .crm-btn{width:100%;height:44px;border-radius:12px}
   /* The board scrolls a column at a time. */
   .crm-content:has(>.crm-board){scroll-snap-type:x mandatory;background:none}
   .crm-board{gap:10px;padding:2px 12px 12px;min-height:0}

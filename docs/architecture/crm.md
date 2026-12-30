@@ -190,7 +190,43 @@ answers `{ counts: { <view id>: total } }` for the rail, building each collectio
 total `/query` gives, with the same access; a view the caller cannot read is left out). `/query`, `/counts` and
 `/map` send a `Server-Timing` header with the time of each read (projects, plans, nodes, milestones, rows), for
 profiling on any host. Projects are read with only the fields the CRM uses, and on PostgreSQL only the projects
-written since the last read are read again (`crm/project-source.ts`); what is still read in full is in `docs/optimization-backlog.md`.
+written since the last read are read again (`crm/project-source.ts`), and the same for sales plans (`crm/work-source.ts`,
+both on `crm/kept.ts`); what is still read in full is in `docs/optimization-backlog.md`.
+
+### What a query sends
+
+A layout asks for what it draws and fetches the rest as the person reaches it (GP-772). Without these fields `/query`
+answers as it always did, whole rows as one list (`runQuery`; the assistant uses it); with any of them it answers a page
+(`runPage`). Both have the same rows, order, access, counts and sums: a page only leaves rows and fields out.
+
+- `per_group: 30`: the first rows of each group, at most 400 rows in all. `groups` always has every group's true `count`
+  and `value_cents`, so nothing on screen counts the rows it happens to hold. `group_limits: { <group>: n }` asks for
+  another depth: how far a group was already scrolled, 0 for one that is folded.
+- `group` with `offset` and `limit`: the next rows of one group. A list with no groups pages with `offset` alone.
+- `row_fields`: only these fields of a row. `@columns` is the columns the collection shows by itself. What is asked for
+  also decides what is read: funnel milestones, last touch, next to-do and stage dates are only read when a field,
+  filter, sort or group names them (`readsFor`). **A card, tile, drawer or action that reads a new row field adds it to
+  `ROW_KEYS` in `app.js`**, or it is blank.
+- `fields_key`: the field list the browser already has, so it is not sent again unless it changed.
+- `summary`: the overview's numbers, over every row.
+
+In `app.js`, `viewRequest` writes the request of the layout on screen, `loadMore` fetches the next rows when the end of
+what is loaded comes within 600px (`moreHtml`, `watchMore`), and `everyRow` reads all of a view or a group for Select
+all, a worklist and the action menus: use it, never `state.result.rows`, for anything about "all" of them. The list,
+board, pipeline and overview share one request, so switching between them reads nothing again.
+
+### Lost and Cancelled on a leads board
+
+They are not stages. A lead that is lost keeps the stage it was in and gets an outcome, so a board of stages, whose view
+usually lists open leads, had nowhere to show it. With `ends: true` a leads view grouped by stage also gets them as
+groups after its stages (`crm/ends.ts`; values `end:cancelled` and `end:lost`, rows marked `_end`): the leads lost in the
+last 30 days that the view would list had they not been lost, or, in a view that lists lost leads itself, those. Whether
+a loss is a cancellation is the pipeline map's rule. They are not in the view's `total`, and Select all leaves them out.
+Cancelled is there when the pipeline has a rule for it. The overview's Lost box counts lost **sales scopes**, these
+count **leads**: a lead that lost one scope and is still open in another is on the board in the open one.
+
+Dropping a card on Lost asks why and marks it lost; a lead in a stage the Cancelled rule names, or still in its
+cancellation window, becomes a cancellation. A sold lead is refused. Dragging one out onto a stage starts that scope again.
 
 ### The assistant's view
 
@@ -686,10 +722,14 @@ The tab:
 - **View header**: name and count, layout switch, filter chips and Add filter,
   Display (group, sort, columns), search, the view's action button, the view menu (pin, rename,
   duplicate, share, hide, delete), and the save bar when changed.
-- **List**: selectable rows, groups with counts and value, the bulk bar on selection,
-  load more. At phone width rows are cards.
+- **List**: one table whose groups fold (GP-772). A group's header has its color, count and value and stays in reach
+  while its rows scroll: the headers above stack at the top and those below at the bottom while they take at most two
+  fifths of the list, else only the current one stays (`stackGroups`). A press folds or opens it, or goes to it when its
+  rows are out of sight; the arrows at the right of the column names fold or open all. What is folded is kept per view in
+  the browser; Lost and Cancelled start folded. A group's box checks every lead in it, loaded or not. Rows arrive as they
+  are reached, and what is drawn is patched, never redrawn. At phone width rows are cards under the same headers.
 - **Board**: columns by the group-by field; stage columns are the stages of the
-  scopes present plus New leads. Dragging to a stage starts or moves the scope;
+  scopes present plus New leads, then Cancelled and Lost. Dragging to a stage starts or moves the scope;
   dragging to a person sets that field. Each column's head has the stage name on the
   left and its count and action button on the right.
 - **Agenda** for appointments, by day.

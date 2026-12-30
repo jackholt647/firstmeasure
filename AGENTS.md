@@ -601,8 +601,8 @@ read from the engine's own records (`crm/automation-activity.ts`), never stored;
 CRM settings › Automations saves through the scope template, intake routing and
 rules routes and adds no editor engine. Run `tests/crm-views.test.ts`,
 `tests/crm-rescission.test.ts`, `tests/crm-automation-activity.test.ts`,
-`tests/crm-automations-browser.test.mjs` and `tests/crm-app-browser.test.mjs`
-for changes here.
+`tests/crm-automations-browser.test.mjs`, `tests/crm-query-pages.test.ts`,
+`tests/crm-groups-browser.test.mjs` and `tests/crm-app-browser.test.mjs` for changes here.
 
 ## Financials
 

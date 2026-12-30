@@ -3259,19 +3259,22 @@
           const o = arr(q.outcomes).find((x) => x.kind === kind); return n + (Number(o ? o.count : kind === 'lost' ? obj(q.lost).total : 0) || 0);
         }, 0);
       };
+      // Over every row of the view, however many were sent (GP-772); an older answer has only its rows.
+      const all = obj(result.summary);
       const value = arr(result.groups).length ? arr(result.groups).reduce((n, g) => n + (Number(g.value_cents) || 0), 0) : rows.reduce((n, r) => n + (Number(r.value_cents) || 0), 0);
       const days = rows.map((r) => r.days_in_stage).filter((d) => d != null && Number.isFinite(Number(d))).map(Number);
       const autos = ctx.map ? arr(ctx.map.pipelines).reduce((n, p) => n + arr(p.stages).reduce((m, s) => m + (Number(obj(s.automations).total) || 0), 0) + (Number(obj(p.entry).automations) || 0), 0) : null;
       const out = [
         { id: 'rows', icon: 'fa-list', label: L('ov_stat_rows', 'In this view'), value: Number(result.total ?? rows.length).toLocaleString() },
         ...(value ? [{ id: 'value', icon: 'fa-dollar-sign', label: L('ov_stat_value', 'Value'), value: money(value), short: shortMoney(value) }] : []),
-        { id: 'new', icon: 'fa-seedling', label: L('ov_stat_new', 'New in 30 days'), value: recent('created_at').toLocaleString() }
+        { id: 'new', icon: 'fa-seedling', label: L('ov_stat_new', 'New in 30 days'), value: Number(all.created_30d ?? recent('created_at')).toLocaleString() }
       ];
       if (collection === 'opportunities') {
-        out.push({ id: 'won', icon: 'fa-trophy', label: L('ov_stat_won', 'Won in 30 days'), value: (ended('won') ?? recent('won_at')).toLocaleString(), tone: 'won' });
-        out.push({ id: 'lost', icon: 'fa-circle-xmark', label: L('ov_stat_lost', 'Lost in 30 days'), value: (ended('lost') ?? recent('lost_at')).toLocaleString(), tone: 'lost' });
+        out.push({ id: 'won', icon: 'fa-trophy', label: L('ov_stat_won', 'Won in 30 days'), value: (ended('won') ?? all.won_30d ?? recent('won_at')).toLocaleString(), tone: 'won' });
+        out.push({ id: 'lost', icon: 'fa-circle-xmark', label: L('ov_stat_lost', 'Lost in 30 days'), value: (ended('lost') ?? all.lost_30d ?? recent('lost_at')).toLocaleString(), tone: 'lost' });
       }
-      if (days.length) out.push({ id: 'days', icon: 'fa-hourglass-half', label: L('ov_stat_days', 'Avg. days in stage'), value: L('ov_days', '{n} days', { n: Math.round(days.reduce((a, b) => a + b, 0) / days.length) }) });
+      const avgDays = result.summary ? all.avg_days_in_stage : days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null;
+      if (avgDays != null) out.push({ id: 'days', icon: 'fa-hourglass-half', label: L('ov_stat_days', 'Avg. days in stage'), value: L('ov_days', '{n} days', { n: avgDays }) });
       if (autos != null) out.push({ id: 'automations', icon: 'fa-bolt', label: L('ov_stat_automations', 'Automations'), value: autos.toLocaleString() });
       // Chosen in the widget's settings: only these, in this order (a number this view cannot show is left out).
       const chosen = Array.isArray(obj(ctx.options).stats) ? obj(ctx.options).stats.map(text) : null;
@@ -3311,10 +3314,25 @@
 
   // ---- List widget ---------------------------------------------------------------------------------------------------
   function mountList(host, initial){
-    let ctx = initial, last = '';
+    let ctx = initial, last = '', own = null;
     host.classList.add('crm-ov-list');
+    const LIST_MOST = 200;
+    /** How many rows the list is about: the whole view, or the stage it is narrowed to. */
+    const countOf = (focus) => { const r = obj(ctx.result); return Number((focus ? arr(r.groups).find((g) => text(g.value) === text(focus.value))?.count : r.total) ?? 0) || 0; };
     const rowsOf = () => {
       const rows = arr(obj(ctx.result).rows), focus = ctx.focus;
+      // The view is sent as the first rows of each stage, so the list asks for its own: the first of the whole view, or
+      // of the stage it is narrowed to.
+      const key = focus ? `${focus.field}|${focus.value}` : '';
+      if (own?.key === key && own.result === ctx.result && own.rows) return own.rows;
+      const here = loadedOf(rows, focus);
+      if (here.length < Math.min(LIST_MOST, countOf(focus)) && ctx.stageRows && !(own?.key === key && own.result === ctx.result)) {
+        const mine = own = { key, result: ctx.result, rows: null };
+        Promise.resolve(ctx.stageRows(focus)).then((found) => { if (own !== mine || !found) return; mine.rows = found; render(); }, () => {});
+      }
+      return here;
+    };
+    const loadedOf = (rows, focus) => {
       if (!focus) return rows;
       return rows.filter((r) => { const v = r[focus.field]; return (Array.isArray(v) ? text(v[0]) : text(v)) === text(focus.value); });
     };
@@ -3335,10 +3353,10 @@
     const shows = (part) => { const parts = obj(ctx.options).parts; return !Array.isArray(parts) || parts.includes(part); };
     function render(){
       const L = ctx.L, rows = rowsOf();
-      const key = JSON.stringify([ctx.focus, obj(ctx.options).parts, rows.slice(0, 200).map((r) => [r.id, r.revision, r.updated_at, r.title, r.name, r.stage_id, r.value_cents])]);
+      const key = JSON.stringify([ctx.focus, obj(ctx.options).parts, countOf(ctx.focus), rows.slice(0, LIST_MOST).map((r) => [r.id, r.revision, r.updated_at, r.title, r.name, r.stage_id, r.value_cents])]);
       if (key === last) return; last = key;
       const focus = ctx.focus ? `<div class="crm-ov-focus"><span>${escHtml(L('ov_showing', 'Showing {name}', { name: ctx.focus.label }))}</span><button type="button" class="crm-btn icon ghost small" data-ov-clear-focus aria-label="${escHtml(L('ov_show_all', 'Show all rows'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>` : '';
-      host.innerHTML = `${focus}${rows.length ? `<ul class="crm-ov-rows">${rows.slice(0, 200).map((r) => { const p = primary(r); return `<li><button type="button" class="crm-ov-row" data-ov-row="${escHtml(r.id)}"><span class="crm-ov-row-text"><b>${escHtml(p.title)}</b>${p.sub && shows('sub') ? `<small>${escHtml(p.sub)}</small>` : ''}</span>${shows('stage') ? pill(r) : ''}${r.value_cents && shows('value') ? `<span class="crm-ov-row-value">${escHtml(shortMoney(r.value_cents))}</span>` : ''}</button></li>`; }).join('')}</ul>${rows.length > 200 ? `<p class="crm-ov-card-dim crm-ov-more">${escHtml(L('ov_more_rows', '{n} more in the list', { n: rows.length - 200 }))}</p>` : ''}` : `<div class="crm-ov-empty"><p>${escHtml(L('nothing_here', 'Nothing here yet'))}</p></div>`}`;
+      host.innerHTML = `${focus}${rows.length ? `<ul class="crm-ov-rows">${rows.slice(0, LIST_MOST).map((r) => { const p = primary(r); return `<li><button type="button" class="crm-ov-row" data-ov-row="${escHtml(r.id)}"><span class="crm-ov-row-text"><b>${escHtml(p.title)}</b>${p.sub && shows('sub') ? `<small>${escHtml(p.sub)}</small>` : ''}</span>${shows('stage') ? pill(r) : ''}${r.value_cents && shows('value') ? `<span class="crm-ov-row-value">${escHtml(shortMoney(r.value_cents))}</span>` : ''}</button></li>`; }).join('')}</ul>${Math.max(countOf(ctx.focus), rows.length) > Math.min(rows.length, LIST_MOST) ? `<p class="crm-ov-card-dim crm-ov-more">${escHtml(L('ov_more_rows', '{n} more in the list', { n: (Math.max(countOf(ctx.focus), rows.length) - Math.min(rows.length, LIST_MOST)).toLocaleString() }))}</p>` : ''}` : `<div class="crm-ov-empty"><p>${escHtml(L('nothing_here', 'Nothing here yet'))}</p></div>`}`;
     }
     host.addEventListener('click', (event) => {
       const row = event.target.closest('[data-ov-row]'); if (row) { ctx.openDrawer(row.dataset.ovRow); return; }
@@ -3466,7 +3484,7 @@
         orgId: options.orgId, view: view(), result: options.result(), map, api: window.PlatformAPI, focus,
         openDrawer: (id) => options.openDrawer(id), openAutomations: (scope) => options.openAutomations(scope),
         listActions: window.FirstMateListActions || null,
-        showRows: (patch) => showRows(patch),
+        showRows: (patch) => showRows(patch), stageRows: options.stageRows || null,
         stageMenu: (stageId) => options.stageMenu?.(stageId) || null,
         // The leads lost lately: the "Lost in the last 30 days" view, or the same filter on this one.
         showLost: () => options.showLost ? options.showLost() : showRows(null),

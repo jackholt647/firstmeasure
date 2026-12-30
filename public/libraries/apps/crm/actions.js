@@ -23,7 +23,8 @@
 
   /**
    * ctx: { orgId, draft(), result(), definition(), groupKey(), search(), meta(), fields(), selected: Set, feature(key),
-   *        term(key, fallback), text(key, fallback), query(body), refresh(), redraw(), openWorklist(rows) }
+   *        term(key, fallback), text(key, fallback), everyRow(group), groupCount(value), pipelines(),
+   *        pickedRows(), refresh(), redraw(), openWorklist(rows) }
    */
   function mount(ctx){
     const lib = FLA();
@@ -33,17 +34,12 @@
     const subjectTypes = () => collection() === 'contacts' ? ['contact'] : undefined;
     const context = () => ({ collection: collection(), fields: arr(ctx.fields()), meta: ctx.meta() || {}, openWorklist: ctx.openWorklist });
     const subjects = (rows) => arr(rows).map((row) => subjectOf(row, collection())).filter(Boolean);
-    /** The pipeline every loaded row is in, when it is one: a pipeline's board, or a view filtered to one. */
-    const pipeline = () => {
-      const ids = new Set(arr(ctx.result()?.rows).map((r) => text(r.scope_template_id)));
-      return ids.size === 1 ? [...ids][0] : '';
-    };
-    /** Every row of the view as filtered and searched, not only the ones loaded so far. */
-    async function allRows(){
-      const result = ctx.result(), loaded = arr(result?.rows);
-      if (!result || (result.total || 0) <= loaded.length) return loaded;
-      try { return arr((await ctx.query({ collection: collection(), definition: ctx.definition(), search: ctx.search(), limit: 1000 })).rows); }
-      catch { return loaded; }
+    /** The pipeline every row is in, when it is one: a pipeline's board, or a view filtered to one. */
+    const pipeline = () => { const ids = arr(ctx.pipelines()); return ids.length === 1 ? ids[0] : ''; };
+    /** Every row of the view (or of one of its groups) as filtered and searched, not only the ones loaded so far. */
+    async function allRows(group){
+      try { return arr(await ctx.everyRow(group)); }
+      catch { const key = ctx.groupKey(), loaded = arr(ctx.result()?.rows); return group === undefined ? loaded.filter((r) => !r._end) : loaded.filter((r) => (r._end || groupValue(r, key)) === group); }
     }
     const done = () => { ctx.selected.clear(); ctx.refresh(); };
     let headerButton = null, columnButtons = [], bulkBar = null, bulkEl = null;
@@ -74,11 +70,11 @@
         const at = value.indexOf(':');
         const stage = key === 'stage_id' && at > 0 ? { template_id: value.slice(0, at), stage_id: value.slice(at + 1) } : {};
         const draft = ctx.draft();
-        const count = col.querySelectorAll('.crm-card').length;
+        const count = ctx.groupCount(value);
         const options = {
           surface: 'crm.stage', orgId, name: text(col.getAttribute('aria-label')),
           scope: stage.template_id ? { kind: 'stage', ...stage } : { kind: 'view', view: { id: text(draft?.id), name: text(draft?.name), collection: collection() }, group: { key, value } },
-          subjects: async () => subjects((await allRows()).filter((r) => groupValue(r, key) === value)),
+          subjects: async () => subjects(await allRows(value)),
           count, subjectTypes: subjectTypes(), context: context(), onDone: done,
           // Rename and remove, when the host can edit this pipeline (none in the Board layout today).
           edit: stage.template_id && typeof ctx.stageEdit === 'function' ? ctx.stageEdit(stage) : null
@@ -96,7 +92,7 @@
         surface: 'crm.selection', orgId, buttonClass: 'crm-btn small',
         selection: {
           count: () => visible === false ? 0 : ctx.selected.size,
-          subjects: () => subjects(arr(ctx.result()?.rows).filter((r) => ctx.selected.has(r.id))),
+          subjects: () => subjects(ctx.pickedRows()),
           clear: () => { ctx.selected.clear(); ctx.redraw(); }
         },
         scope: pipeline() ? { template_id: pipeline() } : {},

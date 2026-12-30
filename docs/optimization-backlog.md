@@ -540,11 +540,17 @@ link and user of the organization, then filters, sorts and groups in memory. Wha
 - The rail's counts are one request (`POST .../counts`) that builds each collection once for every pinned view.
 - The Lost lane reads its lost plans and their nodes in one query each.
 
-Still full reads on every query: every plan, contact link and user; every open follow-up node; every result for last
-touch; every work event of the funnel's types (now by index); every node when a funnel step names a scope step. The
-overview's pipeline map (`POST .../map`, `crm/map.ts`) builds the collection once more per view drawn, and reads the
-whole automations inventory (every scope template, rule, flow and connection) to count automations per stage; the
-inventory is not cached between requests.
+- GP-772 (2026-12-30, measured at 5,000 leads on a local PostgreSQL): a page of leads by stage takes about 0.2 s warm
+  where the whole answer took 2.2 s. Sales plans are kept per organization by write stamp like projects
+  (`crm/work-source.ts`), contacts are read in 3 reads instead of about 100, reads nothing asked for are skipped
+  (`readsFor`), and the browser is sent the first rows of each group with only the fields it draws
+  (docs/architecture/crm.md, "What a query sends").
+
+Still per query: the write stamps of every project and sales plan, every contact link, every active stage node, every
+open follow-up node when a to-do date is asked for, and one row built in memory for each lead. The first query after a
+process starts reads everything (about 3.5 s at 5,000 leads). The overview's pipeline map (`POST .../map`, `crm/map.ts`)
+builds the collection once more per view drawn, and reads the whole automations inventory (every scope template, rule,
+flow and connection) to count automations per stage; the inventory is not cached between requests.
 
 **Where the change goes.** Keep the row builders as the one definition of a row, and make them incremental: a
 `crm_rows` table per collection refreshed from the domain events that change a row (project and plan writes,
@@ -553,8 +559,8 @@ query whose filter only names indexed fields selects from the table; anything el
 milestone read becomes a per-project milestone table written when a matching work event is processed. Add a test that
 runs every preset view both ways and compares rows.
 
-**Why it can wait.** After the cuts above a query at 430 leads is dominated by the remaining reads (see the bench).
-Worth doing when an organization passes a few thousand leads or a view takes over half a second on dev again.
+**Why it can wait.** After the cuts above a page of 5,000 leads takes about 0.2 s. Worth doing when an organization
+passes about 20,000 leads or a view takes over half a second on dev again.
 (docs/architecture/crm.md, "Views")
 
 ## Sticker hover copies the wall edits

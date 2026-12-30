@@ -594,7 +594,7 @@ export type PageInput = QueryInput & {
   group_limits?: Record<string, number>;
   /** One group's rows from `offset`: its next page. */
   group?: string;
-  /** Only these keys of each row (its id always). */
+  /** Only these keys of each row (its id always). `@columns`: the columns the collection shows by itself, and their second lines. */
   row_fields?: string[];
   /** The key of the field list the caller already holds: the list is left out when it has not changed. */
   fields_key?: string;
@@ -647,7 +647,7 @@ export async function runPage(result: CollectionResult, input: PageInput, ctx: P
     }
     rows = all.filter(row => { const key = keyOf(row), n = share.get(key) || 0; if (n <= 0) return false; share.set(key, n - 1); return true; });
   } else rows = staying.slice(offset, offset + limit);
-  const keys = input.row_fields;
+  const keys = input.row_fields?.flatMap(key => key === "@columns" ? result.fields.filter(field => field.column).flatMap(field => field.sub ? [field.key, field.sub] : [field.key]) : [key]);
   const send = (row: CrmRow) => { const out = keys ? pick(row, keys) : row, end = endOf(row); return end ? { ...out, _end: end } : out; };
   const fields_key = createHash("sha1").update(JSON.stringify([result.fields, result.labels])).digest("base64url").slice(0, 16);
   return {
