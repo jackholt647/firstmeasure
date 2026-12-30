@@ -65,7 +65,7 @@ async function context(run: AgentRun, mode: "evaluate" | "command" = "evaluate")
   // Rebuild from the current membership on every call. A role or app revocation
   // during a long model turn must take effect before the next tool invocation.
   const auth = await backgroundAuthContext(run.orgId, run.userId);
-  run.scratch.turnId ||= randomUUID();
+  run.scratch.turnId ||= `${cleanText(run.scratch.threadId)}/${randomUUID()}`;
   return userPublicationContext(auth, { executionKind: "agent", mode, turnId: String(run.scratch.turnId) });
 }
 
@@ -75,6 +75,14 @@ export async function invokePublishedAction(run: AgentRun, id: string, input: Js
   const action = describeAction(id);
   if (!action || !action.executionKinds.includes("agent") || !allowedByAgent(run, id, action.effect)) throw forbidden("agent_action_denied", "This action is unavailable to this agent.");
   return invokeAction(await context(run, "command"), { action: id, target: { scope: "organization", organizationId: run.orgId } }, input, action.effect === "read" ? {} : { idempotencyKey: key });
+}
+
+/** One published organization export, read as platform_read does. */
+export async function readPublishedExport(run: AgentRun, id: string, args: JsonObject) {
+  initializePublication();
+  const { provider, export: name } = sourceOf(id), result = await readPublishedData(await context(run), permittedSource(run, { provider, export: name, target: { scope: "organization" }, args }));
+  if (result.status !== "ready") throw badRequest(`read_${result.status}`, "message" in result && result.message ? String(result.message) : "That could not be read.");
+  return result.value as unknown as JsonObject;
 }
 
 function allowedByAgent(run: AgentRun, id: string, effect: string = "read") {

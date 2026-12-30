@@ -420,6 +420,17 @@ export async function keepSchedulePlan(auth: PlatformAuthContext, input: unknown
   return { ...plan, plan_id: planId };
 }
 
+/**
+ * The latest plan or saved change of a conversation (its turns are `<conversation>/<turn>`), so "yes" and "undo that"
+ * need no id carried from one message to the next. A plan is answered within a day.
+ */
+export async function latestScheduleChange(auth: PlatformAuthContext, conversation: string): Promise<{ id: string; state: "plan" | "applied" | "undone"; label: string; turn_id: string } | null> {
+  if (!conversation) return null;
+  const row = await store().prepare("SELECT id,state,label,turn_id FROM schedule_change_sets WHERE organization_id=? AND user_id=? AND substr(turn_id,1,?)=? AND updated_at>? ORDER BY updated_at DESC, created_at DESC LIMIT 1")
+    .get(auth.orgId, auth.userId, conversation.length + 1, `${conversation}/`, new Date(Date.now() - 86_400_000).toISOString());
+  return row ? { id: text(row.id), state: text(row.state) as "plan", label: text(row.label), turn_id: text(row.turn_id) } : null;
+}
+
 // ---- Saving ----
 type Side = { id: string; project_id: string; before: JsonObject | null; after: JsonObject | null; before_key: string; after_key: string };
 /** The event as it is stored now, or null. */
@@ -465,10 +476,12 @@ async function saveDayOff(auth: PlatformAuthContext, asked: PlannedDayOff): Prom
     return steps;
   }
   // Their own days off that touch these days go; what a longer one covers outside them stays.
-  for (const entry of own) if (entry.kind === "block" && entry.all_day && entry.start_date <= asked.until && (entry.end_date || entry.start_date) >= asked.from) {
-    const { id: _id, ...rest } = entryInput(entry), last = entry.end_date || entry.start_date;
+  for (const entry of own) {
+    const first = entry.kind === "block" && entry.all_day ? text(entry.start_date) : "", last = entry.kind === "block" ? entry.end_date || first : "";
+    if (!first || first > asked.until || last < asked.from) continue;
+    const { id: _id, ...rest } = entryInput(entry);
     await drop(entry);
-    if (entry.start_date < asked.from) await add({ ...rest, end_date: addDays(asked.from, -1) } as AvailabilityEntryInput);
+    if (first < asked.from) await add({ ...rest, end_date: addDays(asked.from, -1) } as AvailabilityEntryInput);
     if (last > asked.until) await add({ ...rest, start_date: addDays(asked.until, 1), end_date: last } as AvailabilityEntryInput);
   }
   for (const day of days) { const hours = dayHours(day); if (hours) await drop(hours); }

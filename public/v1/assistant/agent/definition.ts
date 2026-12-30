@@ -39,6 +39,7 @@ import { documentsSetupInstructions, documentsSetupTools } from '../../documents
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentTemplateInstructions, documentTemplateTools } from '../../documents/template-lookup.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
+import { scheduleConversationContext, scheduleInstructions, scheduleTools, scheduleUndoPresetReply } from './schedule-tools.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { automationsTools, automationsInstructions, automationsConversationContext } from '../../automations/assistant.js';
 import { automationEditorTools } from '../../automations/editor.js';
@@ -81,7 +82,6 @@ import { projectWorkProjection, transitionWorkNode } from "../../work/service.js
 import { emitWorkEvent } from "../../work/engine.js";
 import { listWorkEventDefinitions } from "../../work/events.js";
 import { listEventRecords } from "../../work/storage.js";
-import { createProjectScheduleRequirement } from "../../work/automations/builtins.js";
 import { executeStatsQueries } from "../../stats/metrics.js";
 import { ensureStatsFreshness } from "../../stats/sync.js";
 import { listProjectDocuments, readDocumentInstance } from "../../documents/storage.js";
@@ -111,7 +111,6 @@ import { assistantAgentInstructions, assistantAgentTools } from "./agents.js";
 const MAX_NAVIGATION_ACTIONS = 6;
 
 const ACTION_PERMISSION = "manage_projects";
-const SCHEDULE_PERMISSION = "manage_schedule|manage_projects";
 const MESSAGING_PERMISSION = "send_communications|manage_sales|manage_projects|manage_company_settings";
 
 function settings(run: AgentRun) {
@@ -246,6 +245,8 @@ const TOOLS: AgentTool[] = [
   ...marketingTools,
   ...flowsTools,
   ...crmTools,
+  // The schedule: read, plan, save and undo (GP-787).
+  ...scheduleTools,
   // Every automation in plain English, by ref (docs/architecture/automations-app.md).
   ...automationsTools,
   // The automation editor's one tool: fills its form; the person saves (docs/architecture/automation-editor.md).
@@ -509,46 +510,6 @@ const TOOLS: AgentTool[] = [
     }
   },
   {
-    name: "get_schedule",
-    permission: "view_schedule",
-    description: "Everything on the schedule between two dates (YYYY-MM-DD, inclusive, in the company's time zone): appointments and visits of projects and events of the calendar, with local start and end, project, status and who is assigned.",
-    parameters: { type: "object", properties: { from: { type: "string" }, through: { type: "string" } }, required: ["from", "through"], additionalProperties: false },
-    gate: (run) => dataScope(run).schedule ? true : scopeDisabled("the schedule"),
-    async execute(run, args) {
-      const from = cleanText(args.from);
-      const through = cleanText(args.through);
-      if (!from || !through) return toolError("from and through (YYYY-MM-DD) are both required.");
-      if (![from, through].every((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)) || through < from) return toolError("Use real dates as YYYY-MM-DD, the first one first.");
-      // A job's events are kept on its project and the rest on the calendar: the calendar's own range read has both.
-      const { readScheduleRange, MAX_SCHEDULE_RANGE_DAYS } = await import("../../scheduling/event-store.js");
-      const { localInstant, addDays, localDate } = await import("../../assignees/availability.js");
-      const { canViewAppointmentDepartment } = await import("../../appointments/department-access.js");
-      const { readProjectForAccess } = await import("../../projects/access.js");
-      if (through > addDays(from, MAX_SCHEDULE_RANGE_DAYS)) return toolError(`Read at most ${MAX_SCHEDULE_RANGE_DAYS} days at a time.`);
-      const ctx = run.ctx;
-      if (!ctx) return toolError("The schedule needs a signed-in person.");
-      const timezone = await resolveOrganizationTimezone(run.orgId, run.branchId).catch(() => "UTC");
-      const read = await readScheduleRange(run.orgId, localInstant(from, 0, timezone), localInstant(addDays(through, 1), 0, timezone));
-      const local = (value: unknown) => { const at = Date.parse(cleanText(value)); return Number.isFinite(at) ? `${localDate(at, timezone)} ${new Date(at).toLocaleTimeString("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit" })}` : ""; };
-      const found: JsonObject[] = [];
-      const add = (event: JsonObject, project: JsonObject = {}) => {
-        if (!canViewAppointmentDepartment(ctx, event as never)) return;
-        const people = [...new Set([...asArray(event.resource_refs).map((ref) => cleanText(asObject(ref).id)), ...asArray(event.assigned_user_ids).map(cleanText)].filter(Boolean))];
-        found.push({ id: cleanText(event.id), title: cleanText(event.title || event.name), ...project, start: local(event.start_at || event.start), end: local(event.end_at || event.end), ...(event.all_day === true ? { all_day: true } : {}), status: cleanText(event.status), assigned_ids: people });
-      };
-      for (const document of read.projects) {
-        if (!await readProjectForAccess(ctx, document.id, "view_projects").then(() => true, () => false)) continue;
-        const data = asObject(document.data);
-        for (const event of asArray(data.events)) add(asObject(event), { project_id: cleanText(document.id), project: cleanText(data.title || data.customer_name), address: typeof data.address === "string" ? data.address : "" });
-      }
-      for (const document of read.calendar) add({ ...asObject(document.data), id: cleanText(document.id) });
-      found.sort((a, b) => cleanText(a.start).localeCompare(cleanText(b.start)));
-      const events = found.slice(0, 100);
-      if (found.length > events.length) return { from, through, timezone, events, total: found.length, truncated: true };
-      return { from, through, timezone, events, total: events.length };
-    }
-  },
-  {
     name: "list_activity",
     permission: "view_projects",
     description: "Read the recent activity/event feed for the org or one project. Optional type_prefix filter (e.g. 'payment.' or 'communication.').",
@@ -645,34 +606,6 @@ const TOOLS: AgentTool[] = [
         }));
         run.changeLog.push(`Marked "${cleanText(node.title) || nodeId}" as ${status}.`);
         return { ok: true, node: JSON.parse(truncateJson(node, 8_000)) };
-      } catch (error) {
-        return toolError(errorMessage(error));
-      }
-    }
-  },
-  {
-    name: "schedule_project_event",
-    description: "Add or book a schedule event on a project. With start_at/end_at (ISO timestamps) it is scheduled; without, it is added as an unscheduled requirement.",
-    parameters: { type: "object", properties: { project_id: { type: "string" }, title: { type: "string" }, kind: { type: "string" }, start_at: { type: "string" }, end_at: { type: "string" }, notes: { type: "string" } }, required: ["project_id"], additionalProperties: false },
-    permission: SCHEDULE_PERMISSION,
-    gate: (run) => actionsAllowed(run) ? true : ACTIONS_DISABLED,
-    async execute(run, args) {
-      const projectId = cleanText(args.project_id);
-      if (!projectId) return toolError("project_id is required.");
-      const startAt = cleanText(args.start_at);
-      try {
-        const event = asObject(await createProjectScheduleRequirement(run.orgId, projectId, {
-          title: cleanText(args.title),
-          kind: cleanText(args.kind),
-          start_at: startAt,
-          end_at: cleanText(args.end_at),
-          status: startAt ? "scheduled" : "unscheduled",
-          notes: cleanText(args.notes)
-        }));
-        run.changeLog.push(startAt
-          ? `Scheduled "${cleanText(args.title) || "an event"}" on the project for ${startAt}.`
-          : `Added the unscheduled event "${cleanText(args.title) || "event"}" to the project.`);
-        return { ok: true, event };
       } catch (error) {
         return toolError(errorMessage(error));
       }
@@ -843,6 +776,7 @@ registerAgent({
     run.scratch.materialsSettingsContext = await materialsSettingsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.automationsContext = await automationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.crmContext = await crmConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.scheduleContext = await scheduleConversationContext(run);
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.agenticFlowContext = await agenticFlowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
@@ -871,7 +805,7 @@ registerAgent({
   // A tapped suggested reply with a canned answer (GP-315): the calculations editor's openings.
   // And an agentic flow's (GP-317): the proposal builder's roof type, send and present.
   // Undo / Redo under a reply that changed a document (GP-373) first: they answer for any conversation.
-  presetReply: async (run, message, previous) => (await documentUndoPresetReply(run, message, previous)) ?? (await materialCalculationsPresetReply(run, message, previous)) ?? (await agenticFlowPresetReply(run, message, previous)) ?? editorUndoReply(run, message, previous),
+  presetReply: async (run, message, previous) => (await documentUndoPresetReply(run, message, previous)) ?? (await scheduleUndoPresetReply(run, message, previous)) ?? (await materialCalculationsPresetReply(run, message, previous)) ?? (await agenticFlowPresetReply(run, message, previous)) ?? editorUndoReply(run, message, previous),
   finishReply: (run, text) => { finishDocumentTurn(run); return agenticFlowFinishReply(run, text); },
   // An agentic flow's taps and finished questions are answered before the prompt is prepared (GP-356).
   presetFirst: agenticFlowPresetFirst,
@@ -952,6 +886,8 @@ ${smsSetupInstructions}
 
 ${commsInstructions}
 ${run.scratch.crmContext || ''}
+${scheduleInstructions}
+${run.scratch.scheduleContext || ''}
 ${statsInstructions}
 
 ${dashboardInstructions}
