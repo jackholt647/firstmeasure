@@ -82,7 +82,7 @@
     const near = V.whenNear(scroll, root.querySelector('[data-end]'), async () => { if (!host.fill && (await pager.more()).length && !dead) { draw(); near.again(); } });
     const resize = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { const now = scroll.clientWidth - parseFloat(getComputedStyle(scroll).paddingLeft) * 2; if (Math.abs(now - width) > 1) { width = now; if (pager.items.length) draw(); } }); });
     resize.observe(scroll);
-    root.addEventListener('click', (event) => { const photo = event.target.closest('[data-photo]'); if (photo) host.open.photo?.(photo.dataset.photo, pager.items); });
+    root.addEventListener('click', (event) => { const photo = event.target.closest('[data-photo]'); if (!photo) return; const id = photo.dataset.photo; if (host.open?.photo) host.open.photo(id, pager.items); else window.FirstMatePhotoViewer?.open?.({ orgId: host.orgId, id, items: pager.items, scope: host.scope }); });
     load();
     return {
       update(){ const next = V.sizeOf(host.definition()); size = next; slider?.set(next); if (question() !== asked) load(); else draw(); },

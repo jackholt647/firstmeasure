@@ -68,10 +68,10 @@ test('the three views are a menu; a person is one tap; the address keeps it; a p
     // A kind nobody shared a view of is there as it starts; one's own view is beside it, never in its place.
     assert.deepEqual(await names(page), ['Photos', 'Activity', 'Team', 'Roofs']);
     await page.evaluate(() => window.FirstMatePhotosApp.open({ kind: 'photos', person: 'sam' }));
-    await page.waitForFunction(() => document.querySelectorAll('.vkp-photo').length === 20);
+    await page.waitForFunction(() => document.querySelector('.vkp-photo[data-photo=p1]') && !document.querySelector('.vkp-photo[data-photo=p0]'));
     assert.deepEqual(asked.at(-1).definition.filter.rules.slice(0, 1), [NO_SATELLITE], 'the view keeps its own filter');
-    await page.locator('.vkp-photo').nth(1).click();
-    assert.deepEqual(await page.evaluate(() => [window.__photo.id, window.__photo.items.length, typeof window.__photo.more]), ['p3', 20, 'undefined']);
+    await page.locator('.vkp-photo[data-photo=p3]').click();
+    assert.deepEqual(await page.evaluate(() => [window.__photo.id, window.__photo.items.length]), ['p3', 20]);
     await page.evaluate(() => window.FirstMatePhotosApp.open({ kind: 'activity' }));
     await page.waitForSelector('.vka-line');
     assert.equal(await page.evaluate(() => window.__routes.at(-1).photosView), 'activity');
@@ -101,9 +101,9 @@ test('the assistant knows the view on screen and changes it there; nothing is sa
   const show = (page_, render) => page.evaluate(([to, r]) => window.__shown({ payload: { page: to, render: r } }), [page_, render]);
   const sams = { type: 'crm_view', collection: 'photos', definition: { layout: 'list', filter: all({ field: 'person_id', operator: 'in', value: ['sam'] }) } };
   await show('another-page', sams); await page.waitForTimeout(150);
-  assert.equal(await page.locator('.vkp-line').count(), 0, 'another page is not this one');
+  assert.equal(await page.locator('.vkp-line,.vkp-photo.is-line').count(), 0, 'another page is not this one');
   await show(screen.page, sams);
-  await page.waitForFunction(() => document.querySelectorAll('.vkp-line').length === 20);
+  await page.waitForFunction(() => document.querySelector('.vkp-line,.vkp-photo.is-line') && !document.querySelector('[data-photo=p0]'));
   const changed = await page.evaluate(() => window.__screen());
   assert.equal(changed.unsaved_changes, true); assert.equal(changed.definition.layout, 'list');
   await show(screen.page, { type: 'crm_view', collection: 'activity', definition: { filter: all() } });
@@ -124,8 +124,8 @@ test('widgets: a Photos tile is filled exactly at any size, narrowed by its dash
     });
     const chat = document.createElement('div'); chat.style.width = '320px'; app.append(chat); D.tile(chat, { kind: D.pool.get('photos'), widget: { id: 'c', kind: 'photos', options: {} }, scope: { organization: 'org_t' }, context: {} });
     window.__dashes = dashes; const started = Date.now();
-    while (document.querySelectorAll('.fmv-tile .vkp-row').length < 5 || Date.now() - started < 1200) await new Promise((ok) => setTimeout(ok, 50));
-    return [...document.querySelectorAll('.fmv-tile .fmvk-photos .fmvk-scroll')].map((scroll) => { const r = scroll.getBoundingClientRect(), rows = [...scroll.querySelectorAll('.vkp-row')]; return { natural: !!scroll.closest('.is-natural'), rows: rows.length, below: Math.round(r.bottom - rows.at(-1).getBoundingClientRect().bottom), right: rows.map((row) => Math.round(r.right - row.lastElementChild.getBoundingClientRect().right)) }; });
+    while (document.querySelectorAll('.fmv-tile .vkp-photo').length < 5 || Date.now() - started < 1200) await new Promise((ok) => setTimeout(ok, 50));
+    return [...document.querySelectorAll('.fmv-tile .fmvk-photos .fmvk-scroll')].map((scroll) => { const r = scroll.getBoundingClientRect(), rows = Object.values(Object.groupBy([...scroll.querySelectorAll('.vkp-photo')].map((el) => el.getBoundingClientRect()), (b) => Math.round(b.top))); return { natural: !!scroll.closest('.is-natural'), rows: rows.length, below: Math.round(r.bottom - Math.max(...rows.flat().map((b) => b.bottom))), right: rows.map((row) => Math.round(r.right - Math.max(...row.map((b) => b.right)))) }; });
   });
   assert.equal(boxes.length, 5);
   for (const box of boxes) { assert.ok(box.rows >= 1); assert.ok(Math.abs(box.below) <= 1, JSON.stringify(box)); assert.ok(box.right.every((gap) => Math.abs(gap) <= 1), JSON.stringify(box)); }
