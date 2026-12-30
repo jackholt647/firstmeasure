@@ -1,0 +1,85 @@
+{
+  "kind": "crm_view_default",
+  "id": "schedule",
+  "revision": 1,
+  "sha256": "bc1715166bd6b7fce39a0a4a70676982485e0675f1580e805a434f64f1caba55",
+  "title": "Schedule",
+  "updated_at": "2026-12-30T05:29:26.566Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Schedule",
+    "collection": "appointments",
+    "order": 20,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-calendar-days",
+      "layout": "calendar",
+      "layouts": [
+        "calendar",
+        "list"
+      ],
+      "sort": [
+        {
+          "key": "start_at",
+          "dir": "asc"
+        }
+      ],
+      "quick": [
+        "type",
+        "assigned_user_ids"
+      ],
+      "segment": "upcoming",
+      "segments": [
+        {
+          "id": "upcoming",
+          "name": "Upcoming",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "upcoming",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "unconfirmed",
+          "name": "Not confirmed",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "upcoming",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "field": "confirmation",
+                "operator": "in",
+                "value": [
+                  "pending"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "past",
+          "name": "Past",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "upcoming",
+                "operator": "equals",
+                "value": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

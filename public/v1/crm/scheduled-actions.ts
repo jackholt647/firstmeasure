@@ -3,7 +3,7 @@ import { can, hasPermission, type PlatformAuthContext } from "../platform/auth.j
 import { PlatformError, badRequest, forbidden } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
 import { resolveOrganizationTimezone } from "../platform/timezone.js";
-import { collectionPermission, readView, runQuery, type CrmView } from "./views.js";
+import { collectionOffered, readView, runQuery, type CrmView } from "./views.js";
 
 // The unattended paths of list actions (docs/architecture/schedule-events.md, "Action events and layers"): what a
 // scheduled action event runs at its time, on the platform worker, as its creator with that person's access as it is
@@ -218,7 +218,7 @@ export type ContactDateMarker = { date: string; count: number; rule_id: string; 
  */
 export async function upcomingContactDates(ctx: PlatformAuthContext, viewId: string, days = 120, now = new Date()): Promise<ContactDateMarker[]> {
   const view = await readView(ctx, viewId);
-  if (!hasPermission(ctx, collectionPermission(view.collection))) return [];
+  if (!await collectionOffered(ctx, view.collection)) return [];
   const { readAutomationRules } = await import("../work/rules.js");
   const { rules } = await readAutomationRules(ctx.orgId, "default").catch(() => ({ rules: [] as JsonObject[] }));
   const dated = rules.map(object).filter(rule => rule.enabled !== false && text(object(object(rule.schedule).contact_date).field));

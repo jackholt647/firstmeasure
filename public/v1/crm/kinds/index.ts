@@ -1,45 +1,58 @@
-import type { PlatformAuthContext } from "../../platform/auth.js";
-import type { JsonObject } from "../../platform/storage.js";
-import type { CrmField, CrmRow } from "../records.js";
-import type { ViewDefinition, ViewLayout } from "../views.js";
+import { can, hasAppAccess, type PlatformAuthContext } from "../../platform/auth.js";
+import type { ViewKind } from "./contracts.js";
+import { CORE_KINDS } from "./core.js";
+import { photosKind } from "./photos.js";
+import { activityKind } from "./activity.js";
+import { teamKind } from "./team.js";
 
-/**
- * Kinds of view that read themselves (docs/architecture/feed-views.md). The CRM's own collections build every row in
- * memory; a kind declared here answers a page at a time, checks who may see each thing itself, and has its own browser
- * renderer (public/libraries/view-kinds). Everything else about a view is the same: it is saved, named, pinned, shared,
- * filtered with the one condition contract and put on a dashboard like any other.
- *
- * Adding one: a line here (what it is and how it is drawn), a module with `KindModule`, and a renderer registered with
- * `FirstMateViewKinds.register`.
- */
-export type ViewKindId = "photos" | "activity" | "team";
-export type KindScope = { project_id?: string; contact_id?: string };
-export type KindPageInput = { definition: Partial<ViewDefinition>; search?: string; after?: string; limit?: number; scope?: KindScope };
-/** `items` newest first. `next` is empty at the end; a page may be short and still have more. */
-export type KindPage = { items: CrmRow[]; next: string } & JsonObject;
-export type KindModule = {
-  /** Whether this person has it: the organization's switches and their own permissions. */
-  offered: (ctx: PlatformAuthContext) => Promise<boolean>;
-  fields: (ctx: PlatformAuthContext) => Promise<CrmField[]>;
-  page: (ctx: PlatformAuthContext, input: KindPageInput) => Promise<KindPage>;
-  /** What the one-tap filters offer. */
-  facets?: (ctx: PlatformAuthContext, scope: KindScope) => Promise<JsonObject>;
-};
-export type ViewKind = { label: string; term: string; icon: string; layouts: ViewLayout[]; defaults: ViewLayout[];
-  /** What a new view of this kind starts as. */
-  start: Partial<ViewDefinition>; load: () => Promise<KindModule> };
+// Every kind of view, declared once each (docs/architecture/crm.md, "Kinds"). To add one: its own file here and its name
+// in KINDS. A declaration loads nothing heavy; what reads its rows is imported when a view of it is read.
 
-export const VIEW_KINDS: Record<ViewKindId, ViewKind> = {
-  photos: { label: "Photos", term: "feed.photos", icon: "fa-images", layouts: ["mosaic", "list"], defaults: ["mosaic", "list"],
-    // Satellite pictures are left out by an ordinary rule, so anyone can take it off.
-    start: { layout: "mosaic", layouts: ["mosaic", "list"], filter: { match: "all", rules: [{ field: "satellite", operator: "equals", value: false }] }, sort: [{ key: "at", dir: "desc" }] }, load: async () => (await import("./photos.js")).photosKind },
-  activity: { label: "Activity", term: "feed.activity", icon: "fa-bolt", layouts: ["list"], defaults: ["list"], start: { layout: "list", layouts: ["list"], sort: [{ key: "at", dir: "desc" }] }, load: async () => (await import("./activity.js")).activityKind },
-  team: { label: "Team", term: "feed.team", icon: "fa-users", layouts: ["list"], defaults: ["list"], start: { layout: "list", layouts: ["list"], sort: [{ key: "at", dir: "desc" }] }, load: async () => (await import("./team.js")).teamKind }
-};
-export const VIEW_KIND_IDS = Object.keys(VIEW_KINDS) as ViewKindId[];
-export const isViewKind = (value: unknown): value is ViewKindId => typeof value === "string" && Object.hasOwn(VIEW_KINDS, value);
-export async function viewKindOffered(ctx: PlatformAuthContext, id: ViewKindId) {
-  return (await VIEW_KINDS[id].load()).offered(ctx).catch(() => false);
+const KINDS: ViewKind[] = [...CORE_KINDS, photosKind, activityKind, teamKind];
+
+/** The layouts the CRM draws itself; a kind can bring more of its own (`own_layouts`). */
+export const SHARED_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline", "assistant"];
+
+const byId = new Map<string, ViewKind>();
+for (const kind of [...KINDS].sort((a, b) => a.order - b.order)) {
+  if (!/^[a-z][a-z0-9_]{1,39}$/.test(kind.id)) throw new Error(`View kind ${kind.id} has an invalid name.`);
+  if (byId.has(kind.id)) throw new Error(`View kind ${kind.id} is declared twice.`);
+  const known = new Set([...SHARED_LAYOUTS, ...(kind.own_layouts || []).map(layout => layout.id)]);
+  for (const layout of [...kind.layouts, ...kind.usual_layouts]) if (!known.has(layout)) throw new Error(`View kind ${kind.id} names a layout nobody draws: ${layout}.`);
+  if (!kind.usual_layouts.length || kind.usual_layouts.some(layout => !kind.layouts.includes(layout))) throw new Error(`View kind ${kind.id} offers a layout it does not have.`);
+  if (!kind.rowless && !kind.rows === !kind.page) throw new Error(`View kind ${kind.id} needs either rows or its own page.`);
+  if (kind.own_layouts?.length && !kind.client) throw new Error(`View kind ${kind.id} draws a layout itself, so it must name its browser file.`);
+  if (kind.page && !kind.fields) throw new Error(`View kind ${kind.id} pages by itself, so it must say its fields.`);
+  byId.set(kind.id, kind);
 }
-/** What the browser is told of a kind. */
-export const viewKindInfo = (id: ViewKindId) => { const { label, term, icon, layouts, defaults, start } = VIEW_KINDS[id]; return { label, term, icon, layouts, defaults, start, kind: true }; };
+
+export const viewKinds = () => [...byId.values()];
+export const viewKindIds = () => [...byId.keys()];
+export const viewKind = (id: unknown): ViewKind | null => byId.get(String(id ?? "").trim()) || null;
+
+/** Whether this person may have views of a kind: its feature is on and it is offered to them. One that no longer exists is offered to no one. */
+export async function kindOffered(ctx: PlatformAuthContext, id: unknown) {
+  const kind = viewKind(id);
+  if (!kind || !await can(ctx, kind.home?.capability || "crm.views").catch(() => false)) return false;
+  return await Promise.resolve(kind.offered(ctx)).catch(() => false) === true;
+}
+/** The apps views are opened in: the CRM's own tab, and each app a kind names as its home. Written out so the access gate of the view routes can be read. */
+export const VIEW_APPS = ["portal.crm", "portal.photos_feed"];
+for (const kind of viewKinds()) if (kind.home && !VIEW_APPS.includes(kind.home.app)) throw new Error(`View kind ${kind.id} is opened in ${kind.home.app}: add that app to VIEW_APPS.`);
+/** Whether this person has an app a view of this kind is opened in. */
+export const kindInReach = (ctx: PlatformAuthContext, id: unknown) => hasAppAccess(ctx, ["portal.crm", ...(viewKind(id)?.home ? [viewKind(id)!.home!.app] : [])]);
+/** The kinds this person may have views of. */
+export async function offeredKinds(ctx: PlatformAuthContext) {
+  const offered = await Promise.all(viewKinds().map(kind => kindOffered(ctx, kind.id)));
+  return viewKinds().filter((_, index) => offered[index]);
+}
+
+/** A kind as the browser gets it (GET …/meta): everything it needs to draw, filter and open one. */
+export function describeKind(kind: ViewKind) {
+  return {
+    id: kind.id, label: kind.many.label, term: kind.many.term || "", one: kind.one, icon: kind.icon,
+    layouts: kind.layouts, usual_layouts: kind.usual_layouts, own_layouts: kind.own_layouts || [], app: kind.home?.app || "portal.crm",
+    group_by: kind.group_by, quick: kind.quick || [], card: kind.card || null, start: kind.start || null, row_keys: kind.row_keys || null,
+    rowless: kind.rowless === true, paged: !!kind.page, movable: kind.movable || "", opens: kind.opens, subject: kind.subject || "", client: kind.client || ""
+  };
+}

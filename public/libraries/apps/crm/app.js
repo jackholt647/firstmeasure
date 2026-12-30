@@ -123,7 +123,7 @@
       meta: null, views: [], viewId: '', saved: null, draft: null, panel: 'view',
       result: null, resultKey: '', resultShape: '', pending: null, plainQueries: false, loading: false, error: '', search: '',
       picked: new Map(), folds: {}, foldsAt: null, moreBusy: new Set(), moreFailed: new Set(),
-      selected: new Set(), openRow: '', drawer: null, worklist: null, pop: null, sequence: 0, counts: {}, report: null, reportInput: null
+      segment: null, picks: {}, selected: new Set(), openRow: '', drawer: null, worklist: null, pop: null, sequence: 0, counts: {}, report: null, reportInput: null
     };
     const viewById = (id) => state.views.find((v) => v.id === id) || state.views.find((v) => v.id.toLowerCase() === text(id).toLowerCase()) || null;
     // The view this CRM shows alone because it was opened from its pin, else null (GP-508).
@@ -132,7 +132,10 @@
     const pinnedOut = () => (aloneView() ? new Set() : pins()?.pinnedOut?.(APP_ID) || new Set());
     const shownViews = () => { const out = pinnedOut(); return state.views.filter((v) => !out.has(v.id.toLowerCase())); };
     const defaultView = () => { const shown = shownViews(); return shown.find((v) => v.pinned) || shown[0] || state.views[0]; };
-    const collectionInfo = (id) => arr(state.meta?.collections).find((c) => c.id === id) || { id, label: id };
+    /** A kind of view as the server declares it (crm/kinds): its words, layouts, fields to tap, how a row opens. */
+    const NO_KIND = { label:'', term:'', one:{ label:'' }, icon:'fa-list', layouts:['list'], usual_layouts:['list'], own_layouts:[], group_by:'', quick:[], card:null, row_keys:null, rowless:false, paged:false, movable:'', opens:'', subject:'', client:'' };
+    const collectionInfo = (id) => arr(state.meta?.collections).find((c) => c.id === id) || { ...NO_KIND, id, label: id };
+    const kinds = () => window.FirstMateCrmKinds;
     // A settings panel that edits conditions over leads (routing, scoring) sets fieldScope to the leads' fields.
     let fieldScope = null;
     const fields = () => fieldScope || arr(state.result?.fields);
@@ -186,45 +189,50 @@
       const layout = text(def.layout) || 'list';
       // `pipeline` (GP-717): the pipeline layout's own style and options; kept only when the view sets it.
       const pipeline = def.pipeline && typeof def.pipeline === 'object' ? def.pipeline : null;
-      return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}), ...(pipeline ? { pipeline } : {}), ...(typeof def.assistant_open === 'boolean' ? { assistant_open: def.assistant_open } : {}) };
+      return { filter: def.filter || { match:'all', rules:[] }, ...(arr(def.segments).length ? { segments: def.segments, segment: text(def.segment) } : {}), ...(Array.isArray(def.quick) ? { quick: def.quick } : {}), ...(def.options && typeof def.options === 'object' ? { options: def.options } : {}), sort: arr(def.sort), group_by: text(def.group_by), layout: layouts.length && !layouts.includes(layout) ? layouts[0] : layout, columns: arr(def.columns), ...(layouts.length ? { layouts } : {}), ...(widgets.length ? { overview: { widgets } } : {}), ...(tiles ? { tiles } : {}), ...(pipeline ? { pipeline } : {}), ...(typeof def.assistant_open === 'boolean' ? { assistant_open: def.assistant_open } : {}) };
     }
     /** The assistant as a view (GP-770): it lists nothing, so nothing that finds, filters or arranges rows is offered on it. */
     const isAssistant = (collection = state.draft?.collection) => collection === 'assistant';
-    /** A kind of view that reads and draws itself (Photos, Activity, Team; libraries/view-kinds, crm/kinds on the server). */
-    const isKind = (collection = state.draft?.collection) => collectionInfo(collection).kind === true;
-    /** Collections with no rows (ROWLESS_COLLECTIONS in crm/records.ts). */
-    const rowless = (collection) => collection === 'outreach' || isAssistant(collection) || isKind(collection);
-    /** Every layout a collection can be drawn in, in the switch's order (COLLECTION_LAYOUTS in crm/views.ts). */
-    function collectionLayouts(collection){
-      if (collection === 'outreach') return ['overview'];
-      if (isAssistant(collection)) return ['assistant'];
-      if (isKind(collection)) return arr(collectionInfo(collection).layouts);
-      if (collection === 'appointments') return ['overview', 'list', 'calendar', 'board'];
-      // The pipeline widget over the whole view (GP-717), tiles and the map (GP-700, crm/layouts.js): the pipeline and tiles
-      // for projects, leads and contacts; the map for projects and leads.
-      return ['overview', 'list', 'board', ...(['projects', 'opportunities', 'contacts'].includes(collection) ? ['pipeline', 'tiles'] : []), ...(['projects', 'opportunities'].includes(collection) ? ['map'] : [])];
-    }
-    /** The layouts a view that does not say offers (GP-735, offeredLayouts in crm/views.ts): the one it opens on and its collection's usual ones. */
-    function defaultLayouts(collection, layout){
-      const usual = { opportunities: ['list', 'board'], projects: ['list', 'board', 'map'], contacts: ['list', 'tiles'], appointments: ['list', 'calendar'], outreach: ['overview'], assistant: ['assistant'] }[collection] || (isKind(collection) ? arr(collectionInfo(collection).defaults) : ['list']);
-      return [...new Set([layout, ...usual])].filter((id) => collectionLayouts(collection).includes(id));
-    }
+    /** Kinds that list no rows of their own (what goes out, the assistant). */
+    const rowless = (collection) => collectionInfo(collection).rowless === true;
+    /** Whether rows are picked and acted on together: only of a kind whose rows are projects or contacts. */
+    const selectable = (collection = state.draft?.collection) => !!collectionInfo(collection).subject;
+    /** Every layout a kind can be drawn in, in the switch's order. */
+    const collectionLayouts = (collection) => arr(collectionInfo(collection).layouts);
+    /** The layouts a view that does not say offers (GP-735, offeredLayouts in crm/views.ts): the one it opens on and its kind's usual ones. */
+    const defaultLayouts = (collection, layout) => [...new Set([layout, ...arr(collectionInfo(collection).usual_layouts)])].filter((id) => collectionLayouts(collection).includes(id));
+    /** The one-tap filter the view is on: the one tapped, else the one it opens on. */
+    const segmentNow = () => { const def = normalizedDefinition(state.draft?.definition), id = state.segment ?? text(def.segment); return arr(def.segments).some((s) => s.id === id) ? id : ''; };
     /** The layouts a view offers in its switch (GP-715): its own list; the server sends every saved view with one. */
     function offeredLayouts(def, collection){
       const all = collectionLayouts(collection), own = arr(def?.layouts).filter((id) => all.includes(id));
       return own.length ? own : defaultLayouts(collection, text(def?.layout) || 'list');
     }
-    const LAYOUT_LOOK = () => ({ mosaic: ['fa-images', L('mosaic', 'Mosaic')], assistant: ['fa-wand-magic-sparkles', L('assistant_layout', 'Assistant')], overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
+    const LAYOUT_LOOK = () => ({ assistant: ['fa-wand-magic-sparkles', L('assistant_layout', 'Assistant')], overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] , ...Object.fromEntries(arr(state.meta?.collections).flatMap((c) => arr(c.own_layouts)).map((l) => [l.id, [l.icon, L(`layout_${l.id}`, l.label)]])) });
+    /** A layout only this kind has, drawn by the kind's own browser file. */
+    const ownLayout = (layout, collection = state.draft?.collection) => arr(collectionInfo(collection).own_layouts).find((l) => l.id === layout) || null;
     /** Draws the view in a layout; one the view does not offer yet is added to the ones it offers. */
     function drawAs(def, layout){
       def.layout = layout;
       if (arr(def.layouts).length && !def.layouts.includes(layout)) def.layouts = [...def.layouts, layout];
     }
+    /** What is tapped (a one-tap filter, a few picked values) narrows this reading of the view and is never saved with it. */
+    function withPicks(filter, collection){
+      const picked = kinds()?.pickRules(state.picks, state.resultCollection === collection ? state.result?.fields : []) || [];
+      return picked.length ? { match:'all', rules:[filter, ...picked] } : filter;
+    }
+    /** The one filter a view is read with now: its own, the tapped one and what was picked. */
+    function readFilter(def, collection){
+      const tapped = arr(def.segments).find((s) => s.id === segmentNow());
+      return withPicks(tapped ? { match:'all', rules:[...(def.filter.match === 'any' ? [def.filter] : arr(def.filter.rules)), ...(tapped.filter?.match === 'any' ? [tapped.filter] : arr(tapped.filter?.rules))] } : def.filter, collection);
+    }
     /** What /query is sent: an overview reads its rows as a board does (grouped, up to 500); `overview` is the view's alone. */
     function queryDefinition(definition, collection){
-      const { overview, pipeline, ...rest } = definition;
+      const { overview, pipeline, quick, ...rest } = definition;
+      if (arr(rest.segments).length) rest.segment = segmentNow();
+      rest.filter = withPicks(rest.filter, collection);
       // The map (GP-700) and the full-screen pipeline (GP-717) read them grouped too: the map's list has a header per group.
-      const grouped = ['board', 'overview', 'map', 'pipeline'].includes(rest.layout);
+      const grouped = !!collectionInfo(collection).group_by && ['board', 'overview', 'map', 'pipeline'].includes(rest.layout);
       return { ...rest, layout: ['overview', 'map', 'pipeline'].includes(rest.layout) ? 'board' : rest.layout, ...(grouped && !rest.group_by ? { group_by: defaultGroup(collection) } : {}) };
     }
 
@@ -232,7 +240,8 @@
     async function boot(){
       host.innerHTML = `<div class="crm-loading"></div>`;
       try {
-        const [meta, views] = await Promise.all([api().meta(orgId), api().views(orgId)]);
+        // Both are bundles of the CRM; loaded here where the app runs without the manifest.
+        const [meta, views] = await Promise.all([api().meta(orgId), api().views(orgId), window.FirstMateCrmKinds ? null : loadScript('apps/crm/kinds.js').catch(() => null), window.FirstMateViewKinds ? null : loadScript('view-kinds/view-kinds.js').catch(() => null)]);
         state.meta = meta; state.views = arr(views.views); setPinnableViews(state.views);
         loadLists();
       } catch (error) {
@@ -255,12 +264,11 @@
     }
 
     function blankDraft(collection){
-      // A new view starts as an overview (docs/architecture/crm-overview.md). Outreach lists nothing: its overview is
+      // A new view starts on its kind's usual layout. Outreach lists nothing: its overview is
       // what goes out, the week and everything scheduled, with no pipeline or list.
       if (isAssistant(collection)) return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'assistant', layouts:['assistant'], columns:[] } };
-      if (isKind(collection)) return { id:'', name: L('untitled_view', 'New view'), collection, definition: normalizedDefinition(clone(collectionInfo(collection).start || {})) };
       const overview = collection === 'outreach' ? { overview: { widgets: [{ id:'w1', kind:'schedule', style:'week', span:12 }, { id:'w2', kind:'schedule', style:'agenda', span:12 }] } } : {};
-      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', layouts: defaultLayouts(collection, 'overview'), columns:[], ...overview } };
+      return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout: collectionInfo(collection).usual_layouts[0] || 'list', layouts: defaultLayouts(collection, collectionInfo(collection).usual_layouts[0]), columns:[], ...overview, ...clone(collectionInfo(collection).start || {}) } };
     }
 
     // The counts wait for the open view's rows, so a click never queues behind the sidebar's numbers, and then come in
@@ -304,7 +312,7 @@
 
     function openView(id, options = {}){
       const view = viewById(id); if (!view) return;
-      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
+      fieldScope = null; state.panel = 'view'; state.saved = clone(view); state.draft = draftOf(view); state.segment = null; state.picks = {}; state.selected.clear(); state.search = ''; closeDrawer(false); setRailOpen(false);
       if (options.history !== false && !navigation?.applying) navigation?.push?.({ tab:'crm', crmView:id, crmPanel:null }, { source:'crm-view', ownedKeys:['crmView', 'crmPanel'] });
       renderShell(); assistantFollowsView();
       return query();
@@ -341,15 +349,9 @@
     // A layout asks for the first rows of each group, with every group's true count and sum, and only the fields it
     // draws; the rest is fetched as the person scrolls to it (loadMore) or acts on it (everyRow).
     const GROUP_ROWS = 30, MORE_ROWS = 60, LIST_ROWS = 100, OVERVIEW_ROWS = 200, EVERY_ROWS = 1000;
-    /** What cards, tiles, the default columns, the drawer and the actions read of a row, besides what the view names. */
-    const ROW_KEYS = {
-      opportunities: ['project_id', 'contact_id', 'contact_name', 'contact_phone', 'contact_email', 'title', 'address', 'state', 'new_lead', 'scope_template_id', 'scope_name', 'stage_id', 'stage_title', 'plan_id', 'stage_entered_at', 'days_in_stage', 'age_days', 'source_id', 'value_cents', 'next_appointment_at', 'next_follow_up_at', 'created_at', 'updated_at', 'won_at', 'lost_at', 'lost_reason', 'rescission_until', 'feedback_rating', 'cover_media_id', 'lat', 'lng'],
-      projects: ['project_id', 'contact_id', 'contact_name', 'contact_phone', 'contact_email', 'title', 'address', 'phase', 'lead_state', 'scope_template_id', 'scope_name', 'stage_id', 'stage_title', 'plan_id', 'stage_entered_at', 'days_in_stage', 'age_days', 'value_cents', 'next_appointment_at', 'next_follow_up_at', 'created_at', 'updated_at', 'won_at', 'cover_media_id', 'lat', 'lng'],
-      contacts: ['contact_id', 'name', 'kind', 'email', 'phone', 'address', 'company', 'tags', 'state', 'project_count', 'next_appointment_at', 'last_activity_at', 'value_won_cents', 'profile_media_id', 'created_at', 'updated_at', 'revision']
-    };
     /** The row fields a view needs: the ones above and every field its own settings name. Null: whole rows. */
     function rowFields(definition, collection){
-      const base = ROW_KEYS[collection]; if (!base) return null;
+      const base = collectionInfo(collection).row_keys; if (!base) return null;
       const keys = new Set(base);
       const walk = (node) => {
         if (typeof node === 'string') { if (/^[a-z][\w-]*(\.[\w-]+)*$/i.test(node) && node.length <= 200) keys.add(node); }
@@ -359,6 +361,7 @@
       // Its own columns, or (none picked) the ones the collection shows by itself, which the server knows.
       if (!definition.columns.length) { keys.add('@columns'); for (const f of arr(state.resultCollection === collection ? state.result?.fields : null)) if (f.column) keys.add(f.key); }
       walk([definition.group_by, definition.columns, arr(definition.sort).map((s) => s.key), definition.tiles, definition.overview, definition.pipeline]);
+      for (const key of ['title', 'sub', 'pills']) walk(collectionInfo(collection).card?.[key]);
       for (const key of [...keys]) { const sub = arr(state.resultCollection === collection ? state.result?.fields : null).find((f) => f.key === key)?.sub; if (sub) keys.add(sub); }
       return keys.size > 80 ? null : [...keys].sort();
     }
@@ -369,6 +372,9 @@
     function viewRequest(draft = state.draft, inDefinition = draft.definition){
       const definition = normalizedDefinition(inDefinition), collection = draft.collection, layout = definition.layout;
       const body = { collection, definition: queryDefinition(definition, collection), search: state.search };
+      // A layout the kind draws reads its own rows; the app asks only for the fields and the counts over it.
+      if (ownLayout(layout, collection)) return { ...body, row_fields: ['id'], limit: 1 };
+      if (collectionInfo(collection).paged) return { ...body, limit: LIST_ROWS };
       // A server that does not know these yet (a release being rolled out) is asked for whole rows, as before.
       if (state.plainQueries) return { ...body, limit: EVERY_ROWS };
       const keys = rowFields(definition, collection); if (keys) body.row_fields = keys;
@@ -379,7 +385,7 @@
       return body;
     }
     /** Which rows a request is about, whatever it asks to see of them. */
-    const requestKey = (body) => { const { layout, layouts, tiles, columns, assistant_open, ...about } = body.definition; void layout; void layouts; void tiles; void columns; void assistant_open; return JSON.stringify([body.collection, body.search, about]); };
+    const requestKey = (body) => { const { layout, layouts, tiles, columns, assistant_open, ...about } = body.definition; void layout; void layouts; void tiles; void columns; void assistant_open; return JSON.stringify([body.collection, body.search, about, body.range || null]); };
     /** What a request asks to see: a layout with the same shape needs nothing new. */
     const requestShape = (body) => JSON.stringify([body.row_fields || null, body.per_group || 0, !!body.ends, body.limit || 0]);
 
@@ -406,9 +412,11 @@
       const draft = state.draft; if (!draft) return;
       const ticket = ++state.sequence;
       if (isAssistant(draft.collection)) { state.loading = false; state.result = null; state.resultCollection = draft.collection; state.error = ''; renderView(); return; }
-      if (isKind(draft.collection)) { state.loading = false; state.error = ''; if (state.resultCollection !== draft.collection) { state.result = { rows:[], groups:[], fields:[], labels:{} }; state.resultCollection = draft.collection; } renderView(); return; }
       let settled; state.pending = new Promise((resolve) => { settled = resolve; });
-      state.loading = true; state.quietLoading = !!options.quiet; if (!options.quiet) renderLoading();
+      // What a kind draws by itself is there at once and reads its own rows; this request is for the fields and counts.
+      const drawsItself = !!ownLayout(normalizedDefinition(draft.definition).layout, draft.collection);
+      if (drawsItself) { state.error = ''; if (options.quiet) own?.handle.refresh(); else renderView(); }
+      state.loading = true; state.quietLoading = !!options.quiet || drawsItself; if (!state.quietLoading) renderLoading();
       const definition = normalizedDefinition(draft.definition);
       const body = viewRequest(), key = requestKey(body), shape = requestShape(body);
       const held = state.result && state.resultCollection === draft.collection ? state.result : null;
@@ -435,7 +443,8 @@
         state.result = result; state.resultCollection = draft.collection; state.resultKey = key; state.resultShape = shape; state.resultByGroup = !!body.per_group && !state.plainQueries; state.error = ''; state.moreFailed.clear();
         // Filter chips name fields by label, which arrive with the first result of a collection.
         if (fieldsChanged) renderFilters();
-        if (draft.id && !state.search && same(normalizedDefinition(state.saved?.definition), definition)) { state.counts[draft.id] = result.total; showCount(draft.id); }
+        renderTaps();
+        if (draft.id && !state.search && result.total != null && segmentNow() === text(definition.segment) && !Object.keys(state.picks).length && same(normalizedDefinition(state.saved?.definition), definition)) { state.counts[draft.id] = result.total; showCount(draft.id); }
       } catch (error) {
         if (ticket !== state.sequence) return;
         state.error = error?.message || L('query_failed', 'This view could not be loaded.');
@@ -445,13 +454,14 @@
       }
     }
     /** Whether the rows shown came from a request with another shape than this layout's (drawn at once, then read again). */
-    const needsRows = () => { if (!state.draft || !state.result || isAssistant() || isKind()) return false; const body = viewRequest(); return requestKey(body) !== state.resultKey || requestShape(body) !== state.resultShape; };
+    const needsRows = () => { if (!state.draft || !state.result || isAssistant()) return false; const body = viewRequest(); return requestKey(body) !== state.resultKey || requestShape(body) !== state.resultShape; };
 
     // ---- More rows as they are reached ----------------------------------------------------------------------------
     const ALL_ROWS = '*';
     /** How many rows of a group (or of a list with no groups) are not here yet. */
     function rowsLeft(result, value){
       if (state.plainQueries || result.done?.has(value)) return 0;
+      if (collectionInfo(state.resultCollection).paged) return value === ALL_ROWS && result.next ? Math.max(1, Number(result.total || 0) - result.rows.length) : 0;
       const n = value === ALL_ROWS ? result.total - result.rows.length : groupCount(result, value) - rowsOfGroup(result, value).length;
       return Math.max(0, n);
     }
@@ -485,7 +495,7 @@
       const key = groupKeyNow(), body = viewRequest();
       delete body.per_group;
       const have = value === ALL_ROWS ? result.rows.length : rowsOfGroup(result, value, key).length;
-      Object.assign(body, { offset: have, limit: value === ALL_ROWS ? LIST_ROWS : MORE_ROWS, ...(value === ALL_ROWS ? {} : { group: value }), ...(result.fields_key ? { fields_key: result.fields_key } : {}) });
+      Object.assign(body, { ...(result.next ? { cursor: result.next } : { offset: have }), limit: value === ALL_ROWS ? LIST_ROWS : MORE_ROWS, ...(value === ALL_ROWS ? {} : { group: value }), ...(result.fields_key ? { fields_key: result.fields_key } : {}) });
       state.moreBusy.add(value); state.moreFailed.delete(value);
       let fresh = [];
       try {
@@ -495,6 +505,7 @@
         const known = new Set(result.rows.map((r) => r.id));
         fresh = arr(page.rows).filter((r) => !known.has(r.id));
         result.rows.push(...fresh);
+        if (result.next) { result.next = text(page.next); if (fresh.length < 1 && result.next) result.next = ''; }
         for (const g of arr(page.groups)) { const own = result.groups.find((x) => text(x.value) === text(g.value)); if (own) { own.count = g.count; own.value_cents = g.value_cents; } }
         // Nothing new where more was expected: the view changed meanwhile, and the next refresh sorts it out.
         if (!fresh.length) (result.done ||= new Set()).add(value);
@@ -523,6 +534,7 @@
       const result = state.result; if (!result) return [];
       const key = groupKeyNow(), loaded = group == null ? result.rows.filter((r) => !r._end) : rowsOfGroup(result, group, key);
       if (loaded.length >= (group == null ? result.total : groupCount(result, group))) return loaded;
+      if (collectionInfo(state.resultCollection).paged) return loaded;
       const body = viewRequest(); delete body.per_group; if (group == null) delete body.ends;
       const rows = new Map();
       for (let offset = 0; ; offset += EVERY_ROWS) {
@@ -533,13 +545,13 @@
       return group != null && state.plainQueries ? [...rows.values()].filter((r) => groupOfRow(r, key) === group) : [...rows.values()];
     }
 
-    const defaultGroup = (collection) => collection === 'opportunities' || collection === 'projects' ? 'stage_id' : collection === 'contacts' ? 'state' : collection === 'follow_ups' ? 'list_key' : rowless(collection) ? '' : 'type';
+    const defaultGroup = (collection) => collectionInfo(collection).group_by;
 
     function changeDraft(mutate, options = {}){
       if (!state.draft) return;
       const next = clone(state.draft); mutate(next.definition, next);
       state.draft = next; state.selected.clear();
-      renderHeader(); renderFilters(); renderSavebar();
+      renderHeader(); renderFilters(); renderTaps(); renderSavebar();
       if (options.query !== false) query(); else renderView();
     }
 
@@ -550,6 +562,7 @@
           <aside class="crm-rail" id="crm-views-menu" aria-label="${esc(L('crm_navigation', 'CRM views'))}"></aside>
           <section class="crm-main">
             <header class="crm-head" data-app-header></header>
+            <div class="crm-taps" hidden></div>
             <div class="crm-savebar" hidden></div>
             <div class="crm-content" tabindex="-1"></div>
             <div class="crm-bulkbar" hidden></div>
@@ -558,7 +571,7 @@
           <div class="crm-worklist" hidden></div>`;
         bindShell();
       }
-      renderRail(); renderHeader(); renderFilters(); renderSavebar();
+      renderRail(); renderHeader(); renderFilters(); renderTaps(); renderSavebar();
     }
 
     /**
@@ -636,7 +649,6 @@
       // The layouts the view offers (GP-715), in its order; a view drawn in one layout has no switch.
       const look = LAYOUT_LOOK();
       const layouts = offeredLayouts(def, draft.collection).map((id) => [id, ...look[id]]);
-      const onKind = isKind();
       // On the map the header floats over it with no search (crm/layouts.js); the switch stays when there is another layout.
       const fixedMap = def.layout === 'map';
       const total = state.result?.total;
@@ -657,20 +669,20 @@
       if (input.placeholder !== placeholder) input.placeholder = placeholder;
       if (document.activeElement !== input && input.value !== state.search) input.value = state.search;
       actions.className = 'crm-head-actions';
-      // A kind's own controls (its size slider, Take photo) are drawn by its renderer and kept across redraws; tiles have the same size slider.
-      const withTools = onKind || (def.layout === 'tiles' && !!window.FirstMateViewKinds);
-      const kindTools = withTools ? actions.querySelector('[data-kind-tools]') : null;
+      // The size slider and a kind's own buttons keep their node: a slider being dragged is not drawn again under the finger.
+      const tools = actions.querySelector('[data-kind-tools]');
       actions.innerHTML = `
-          ${withTools ? '<span class="crm-kind-tools" data-kind-tools></span>' : ''}
           ${viewButtonHtml()}
           ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
+          ${sizes(def) || ownLayout(def.layout) ? '<span class="crm-kind-tools" data-kind-tools></span>' : ''}
           <span class="crm-head-listactions" data-crm-actions></span>
           <span class="crm-head-slot" data-crm-head-slot></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
           ${settingsButton()}`;
-      if (kindTools) actions.querySelector('[data-kind-tools]').replaceWith(kindTools);
-      if (withTools && !onKind) tileSize(actions.querySelector('[data-kind-tools]'), def);
-      if (!onKind) listActions()?.header(actions.querySelector('[data-crm-actions]'));
+      const place = actions.querySelector('[data-kind-tools]');
+      if (place && tools?.dataset.of === `${draft.id}:${def.layout}`) place.replaceWith(tools);
+      else if (place) { place.dataset.of = `${draft.id}:${def.layout}`; if (sizes(def)) sizeSlider(place, def); }
+      if (selectable()) listActions()?.header(actions.querySelector('[data-crm-actions]'));
       mountHeadSlot(actions.querySelector('[data-crm-head-slot]'), draft);
     }
     /**
@@ -725,6 +737,49 @@
       return `<div class="crm-title"><h2><button type="button" class="crm-view-pick" data-rail-toggle${subview} aria-haspopup="true" aria-controls="crm-views-menu" aria-expanded="${host.classList.contains('rail-open')}" title="${esc(name)}">
         ${inner}
         <i class="fas fa-chevron-down crm-pick-caret" aria-hidden="true"></i></button></h2></div>`;
+    }
+
+    // ---- One-tap filters and tile size (crm/kinds.js) ------------------------------
+    const sizes = (def) => !!window.FirstMateViewKinds && !!kinds() && (def.layout === 'tiles' || ownLayout(def.layout)?.sizes === true);
+    /** Bigger or smaller tiles follow the slider; nothing is asked for again, and nothing needs saving. */
+    function sizeSlider(place, def){
+      const id = state.draft?.id, live = (size) => {
+        kinds().setTileSize(id, size);
+        host.querySelector('.crm-content > .crm-tiles')?.style.setProperty('--tile-w', `${kinds().tileWidth(size)}px`);
+        own?.handle?.update(); watchMore();
+      };
+      place.append(window.FirstMateViewKinds.sizeControl(kinds().tileSize(id, def), { live }).node);
+    }
+    /** The chips over a view: its one-tap filters with how many each holds, then the fields to pick from. Only what changed is written. */
+    function renderTaps(){
+      const row = host.querySelector('.crm-taps'); if (!row) return;
+      const def = state.panel === 'view' && state.draft ? normalizedDefinition(state.draft.definition) : null, kind = def && collectionInfo(state.draft.collection);
+      const current = def && state.resultCollection === state.draft.collection ? state.result : null;
+      const html = !def || kind.rowless || !kinds() ? '' : kinds().tapsHtml({ definition: def, segment: segmentNow(), counts: current?.segments, fields: current?.fields, kind, picks: state.picks, L, term });
+      if (row.hidden !== !html) row.hidden = !html;
+      if (row.dataset.html === html) return;
+      row.dataset.html = html;
+      if (row.childElementCount && window.PlatformUI?.patchChildren) window.PlatformUI.patchChildren(row, html); else row.innerHTML = html;
+    }
+    function tapSegment(id){
+      const next = id === segmentNow() ? '' : id;
+      if (next === segmentNow()) return;
+      state.segment = next; state.selected.clear(); renderTaps(); query();
+    }
+    function openQuick(anchor, key){
+      if (state.pop?.quick === key) { closePop(); return; }
+      const field = fieldByKey(key); if (!field) return;
+      const el = openPop(anchor, kinds().pickHtml(field, state.picks, { L, term }), { width: 240, role: 'menu' });
+      state.pop.quick = key;
+      el.addEventListener('input', (e) => { if (!e.target.matches('[data-tap-search]')) return; const q = text(e.target.value).toLowerCase(); el.querySelectorAll('[data-tap-value]').forEach((b) => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); }); });
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tap-value]'); if (!b) return;
+        state.picks = kinds().togglePick(state.picks, field, b.dataset.tapValue);
+        const on = new Set(arr(state.picks[key]));
+        el.querySelectorAll('[data-tap-value]').forEach((o) => o.setAttribute('aria-checked', String(on.has(o.dataset.tapValue))));
+        state.selected.clear(); renderTaps(); query();
+        if (['date', 'bool'].includes(field.type)) closePop();
+      });
     }
 
     // ---- Filters -------------------------------------------------------------
@@ -866,18 +921,20 @@
       // Tiles and boards sit on the page's grey in the full view (GP-700); their widgets keep a background.
       const isAgent = isAssistant();
       if (!isAgent) destroyAgentPage();
-      if (!isKind()) destroyKind();
       host.classList.toggle('crm-agent-on', isAgent);
+      host.classList.toggle('crm-no-pick', !selectable());
       if (isAgent) { destroyOverview(); destroyMap(); content.classList.remove('crm-bare'); renderBulkbar(); renderAgentPage(content); return; }
-      if (isKind()) { destroyOverview(); destroyMap(); content.classList.add('crm-bare', 'crm-fill'); renderBulkbar(); renderKind(content); return; }
-      const bare = !state.error && ['tiles', 'board', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout);
+      const bare = !state.error && (['tiles', 'board', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout) || !!ownLayout(normalizedDefinition(state.draft.definition).layout));
       if (content.classList.contains('crm-bare') !== bare) content.classList.toggle('crm-bare', bare);
       // The full-screen pipeline (GP-717) is the overview with its one pipeline widget as the whole view.
       const isOverview = !state.error && !!state.result && ['overview', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout);
       if (!isOverview) destroyOverview();
       // The map (GP-700) draws its own empty state and keeps its map between queries.
+      const isOwn = !state.error && !!ownLayout(normalizedDefinition(state.draft.definition).layout);
+      if (!isOwn) destroyOwn();
       const isMap = !state.error && normalizedDefinition(state.draft.definition).layout === 'map';
       if (!isMap) destroyMap();
+      if (isOwn) { renderOwn(content); renderBulkbar(); return; }
       if (isMap) { renderMap(content); return; }
       if (isOverview) { renderOverview(content); renderBulkbar(); return; }
       if (state.error) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('query_failed_title', 'This view could not be loaded'))}</h3><p>${esc(state.error)}</p><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; return; }
@@ -894,7 +951,7 @@
       else if (def.layout === 'board') content.innerHTML = boardHtml(result, def);
       else if (def.layout === 'calendar') content.innerHTML = agendaHtml(result);
       else if (def.layout === 'tiles' && window.FirstMateCrmLayouts) {
-        const html = window.FirstMateCrmLayouts.tilesHtml({ result, def, collection: state.draft.collection, orgId, selected: state.selected, openRow: state.openRow, count: (value) => groupCount(result, value), more: (value) => moreHtml(value, rowsLeft(result, value)), when, fullDate, emptyLabel: emptyGroupLabel, L });
+        const html = window.FirstMateCrmLayouts.tilesHtml({ result, def, kind: collectionInfo(state.draft.collection), width: kinds()?.tileWidth(kinds().tileSize(state.draft.id, def)), collection: state.draft.collection, orgId, selected: state.selected, openRow: state.openRow, count: (value) => groupCount(result, value), more: (value) => moreHtml(value, rowsLeft(result, value)), when, fullDate, emptyLabel: emptyGroupLabel, L });
         // Patched, not redrawn, when it is already there (incremental-refresh.md): tiles keep their nodes and the scroll.
         if (patch && content.querySelector(':scope > .crm-tiles')) patch(content, html, { key: (node) => node.dataset?.row ?? (node.classList?.contains('crm-tiles') ? 'tiles' : null) });
         else content.innerHTML = html;
@@ -914,10 +971,9 @@
     }
     /** "1 lead", "12 leads": the collection's own words, from the terminology catalog. */
     function countLabel(collection, n){
-      const nouns = { opportunities: [['crm.lead', 'Lead'], ['crm.leads', 'Leads']], contacts: [['contacts.contact', 'Contact'], ['contacts.contacts', 'Contacts']], follow_ups: [['', L('one_todo', 'To-do')], ['crm.follow_ups', 'To-dos']], appointments: [['crm.appointment', 'Appointment'], ['crm.appointments', 'Appointments']], projects: [['projects.project', 'Project'], ['projects.projects', 'Projects']] }[collection] || [['', ''], ['', '']];
+      const kind = collectionInfo(collection), one = n === 1;
       if (rowless(collection)) return '';
-      const [key, fallback] = nouns[n === 1 ? 0 : 1];
-      return `${Number(n).toLocaleString()} ${term(key, fallback).toLowerCase()}`;
+      return `${Number(n).toLocaleString()} ${(one ? term(kind.one.term, kind.one.label) : term(kind.term, kind.label)).toLowerCase()}`;
     }
     /** What a group with no value is called: leads with no scope are new leads. */
     function emptyGroupLabel(key){
@@ -1076,17 +1132,17 @@
     /** Cards move on a board of stages, or of contacts grouped by a select field they can write (crm-overview.md, "Contact boards"). */
     function boardMovable(){
       const collection = state.draft?.collection;
-      if (collection === 'opportunities' || collection === 'projects') return true;
-      if (collection !== 'contacts') return false;
+      const movable = collectionInfo(collection).movable;
+      if (movable === 'always') return true;
+      if (movable !== 'writable_field') return false;
       const field = fieldByKey(normalizedDefinition(state.draft.definition).group_by);
       return field?.type === 'select' && field.writable === true;
     }
     function cardHtml(r, collection){
       const draggable = boardMovable();
-      const title = collection === 'contacts' ? r.name : collection === 'follow_ups' || collection === 'appointments' ? (r.contact_name || r.title) : (r.contact_name || r.title);
-      const second = collection === 'opportunities' ? (r.title !== r.contact_name ? r.title : r.address) : collection === 'contacts' ? (r.phone || r.email) : (r.project_title || r.title);
+      const card = collectionInfo(collection).card || { title:['name', 'title'], sub:[] }, title = card.title.map((k) => text(r[k])).find(Boolean) || '';
       // A lead named by its address does not repeat the address under it.
-      const sub = [second, collection === 'opportunities' ? r.address : ''].map(text).find((v) => v && v !== text(title)) || '';
+      const sub = card.sub.map((k) => text(r[k])).find((v) => v && v !== title) || '';
       const meta = [];
       if (r.value_cents) meta.push(`<span><i class="fas fa-dollar-sign" aria-hidden="true"></i>${esc(money(r.value_cents).replace('$', ''))}</span>`);
       if (r.next_appointment_at) meta.push(`<span title="${esc(fullDate(r.next_appointment_at))}"><i class="far fa-calendar" aria-hidden="true"></i>${esc(when(r.next_appointment_at))}</span>`);
@@ -1314,16 +1370,57 @@
           const rule = text(patch?.value) ? { field: patch.field, operator: 'in', value: [patch.value] } : { field: patch.field, operator: 'is_missing' };
           drawAs(def, 'list'); def.filter = { ...(def.filter || { match:'all' }), match: def.filter?.match || 'all', rules: [...arr(def.filter?.rules), rule] };
         }),
-        // The pipeline's Lost lane: the "Lost in the last 30 days" view, or (without it) this view as that list.
+        // The pipeline's Lost lane: the view's own one-tap "Lost" as a list, or (without one) this view as that list.
         showLost: () => {
-          const preset = state.views.find((v) => v.preset_key === 'lost_recently');
-          if (preset) return openView(preset.id);
+          if (arr(normalizedDefinition(state.draft?.definition).segments).some((s) => s.id === 'lost')) { state.segment = 'lost'; return changeDraft((def) => { drawAs(def, 'list'); }); }
           return changeDraft((def) => { drawAs(def, 'list'); def.group_by = ''; def.filter = { match:'all', rules:[{ field:'state', operator:'in', value:['lost'] }, { field:'lost_at', operator:'after', value:'now-30d' }] }; });
         },
         refresh: () => query({ quiet: true })
       });
       overview = { handle, content, node, only };
       if (state.loading && !state.quietLoading) renderLoading();
+    }
+    // ---- A kind's own layout and its own way to open a row (crm/kinds.js) ----------------------------------------------
+    let own = null;
+    const clients = new Map();
+    /** The kind's browser file, loaded once with the first view that needs it. */
+    function kindClient(kind){
+      if (!kind.client) return Promise.resolve();
+      if (!clients.has(kind.id)) clients.set(kind.id, loadScript(kind.client).catch((error) => { clients.delete(kind.id); throw error; }));
+      return clients.get(kind.id);
+    }
+    /** What a kind's own drawing is given (view-kinds.js `host`). Its definition is the view as it is read now: the tapped
+     *  filters are in its filter, and the person's tile size in its tiles. */
+    function kindHost(collection){
+      const now = () => normalizedDefinition(state.draft.definition), read = () => { const { segments, segment, ...def } = { ...now(), filter: readFilter(now(), collection) }; void segments; void segment; return { ...def, tiles: { ...(def.tiles || {}), size: kinds()?.tileSize(state.draft?.id, def) } }; };
+      return {
+        orgId, kind: collection, surface: 'view', scope: {}, canChange: true, term,
+        definition: read, search: () => state.search, change: (mutate, options) => changeDraft(mutate, options),
+        tools: host.querySelector('.crm-head [data-kind-tools]'),
+        open: { project: (id, tab) => openProjectWindow({ id }, tab) },
+        /** Rows of this view: `range` for the days shown, `cursor` or `offset` for the next ones. */
+        read: (more = {}) => api().query(orgId, { collection, definition: queryDefinition(now(), collection), search: state.search, ...more })
+      };
+    }
+    function destroyOwn(){ if (!own) return; const { handle } = own; own = null; try { handle?.destroy(); } catch { /* already gone */ } }
+    function renderOwn(content){
+      const collection = state.draft.collection, key = `${collection}:${text(state.draft.id)}`, library = window.FirstMateViewKinds;
+      if (!library?.has(collection)) {
+        if (!content.querySelector('.crm-loading')) content.innerHTML = '<div class="crm-loading"></div>';
+        kindClient(collectionInfo(collection)).then(() => { if (state.panel === 'view' && state.draft?.collection === collection && window.FirstMateViewKinds?.has(collection)) renderView(); },
+          (error) => { content.innerHTML = `<div class="crm-empty"><h3>${esc(error?.message || '')}</h3><button type="button" class="crm-btn" data-requery>${esc(L('try_again', 'Try again'))}</button></div>`; });
+        return;
+      }
+      content.classList.add('crm-fill');
+      if (own && (own.key !== key || !content.contains(own.handle.root))) destroyOwn();
+      if (own) own.handle.update(); else own = { key, handle: library.mount(content, kindHost(collection)) };
+    }
+    /** A pressed row: the project and contact drawer, or what its kind opens. */
+    async function openRow(id){
+      const row = rowById(id), kind = collectionInfo(state.draft?.collection); if (!row) return;
+      if (kind.opens === 'record') return openDrawer(id);
+      try { if (!window.FirstMateViewKinds?.has(kind.id)) await kindClient(kind); window.FirstMateViewKinds?.openRow(kind.id, row, kindHost(kind.id)); }
+      catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); }
     }
     // ---- Map layout (GP-700, crm/layouts.js and crm/map-widget.js) ---------------------------------------------------
     let mapView = null, mapPending = null;
@@ -1363,36 +1460,6 @@
       try { mapView.handle?.destroy?.(); } catch (_) { /* already gone */ }
       mapView.node.remove(); mapView = null;
     }
-    /** The size slider of a view drawn as tiles, the one pictures have (view-kinds.js). The cards grow while it moves; letting go keeps it in the view. */
-    function tileSize(tools, def){
-      const kinds = window.FirstMateViewKinds, size = kinds.sizeOf(def);
-      if (tools.__size && tools.contains(tools.__size.node)) { tools.__size.set(size); return; }
-      tools.__size = kinds.sizeControl(size, {
-        live: (n) => window.FirstMateCrmLayouts?.sizeTiles(host.querySelector('.crm-content > .crm-tiles'), n),
-        done: (n) => changeDraft((d) => kinds.setSize(d, n), { query:false })
-      });
-      tools.replaceChildren(tools.__size.node);
-    }
-    // ---- Kinds of view that draw themselves (GP-776, docs/architecture/feed-views.md) ---------------------------------
-    let kindView = null;
-    function renderKind(content){
-      const kinds = window.FirstMateViewKinds, kind = state.draft.collection;
-      const key = `${kind}:${text(state.draft.id)}`;
-      if (kindView?.key === key && content.contains(kindView.handle.root)) { kindView.handle.update(); return; }
-      destroyKind();
-      const handle = kinds?.mount(content, {
-        orgId, kind, surface:'view',
-        definition: () => normalizedDefinition(state.draft.definition), search: () => state.search,
-        change: (mutate) => changeDraft((d) => mutate(d)),
-        tools: host.querySelector('.crm-head [data-kind-tools]'),
-        open: { project: (id, tab) => openProjectWindow({ id }, tab) }
-      });
-      if (!handle) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('query_failed_title', 'This view could not be loaded'))}</h3></div>`; return; }
-      kindView = { key, handle };
-      // Its fields, for the filter editor and the names on filters; the pictures do not wait for them.
-      if (!arr(state.result?.fields).length) kinds.api.fields(orgId, kind).then((answer) => { if (kindView?.key !== key) return; state.result = { ...state.result, fields: arr(answer.fields) }; renderFilters(); }, () => undefined);
-    }
-    function destroyKind(){ if (!kindView) return; const { handle } = kindView; kindView = null; handle.destroy(); host.querySelector('.crm-head [data-kind-tools]')?.remove(); }
     // ---- The assistant as a view (GP-770) -------------------------------------------------------------------
     // The page's own assistant, not another one: PlatformAssistant drawn as a page (global-assistant.md "As a page") in
     // the view's place, on a new conversation. While it is on screen it is the page's assistant (dock.host): the docked
@@ -1635,7 +1702,6 @@
       if ((event.ctrlKey || event.metaKey || event.altKey) && event.key.toLowerCase() !== 'k') return;
       if (state.worklist) { worklistKey(event); return; }
       if (state.panel === 'view' && isAssistant() && ['/', 'f', 'j', 'k'].includes(event.key) && !(event.ctrlKey || event.metaKey)) { if (event.key === '/') { event.preventDefault(); agentPage?.surface?.focusInput?.(); } return; }
-      if (state.panel === 'view' && isKind() && ['j', 'k'].includes(event.key)) return;
       if (event.key === '/') { event.preventDefault(); host.querySelector('[data-search]')?.focus(); }
       else if (event.key === 'f') { event.preventDefault(); openFilters(); }
       else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); stepRow(event.key === 'j' ? 1 : -1); }
@@ -1672,7 +1738,7 @@
       const rows = [...host.querySelectorAll('.crm-content [data-row]')]; if (!rows.length) return;
       const i = Math.max(0, rows.findIndex((el) => el.dataset.row === state.openRow));
       const next = rows[Math.min(rows.length - 1, Math.max(0, state.openRow ? i + delta : 0))];
-      openDrawer(next.dataset.row);
+      openRow(next.dataset.row);
       next.scrollIntoView({ block:'nearest' });
     }
 
@@ -1736,7 +1802,9 @@
       if (d.closeDrawer !== undefined) return closeDrawer();
       if (d.drawerAction) return drawerAction(d.drawerAction, t);
       if (d.drawerTab) return showDrawerTab(d.drawerTab);
-      if (d.row && !event.target.closest('input, .crm-check')) return openDrawer(d.row);
+      if (d.segment !== undefined) return tapSegment(d.segment);
+      if (d.quick !== undefined) return openQuick(t, d.quick);
+      if (d.row && !event.target.closest('input, .crm-check')) return openRow(d.row);
     }
 
     // ---- Popovers -------------------------------------------------------------
@@ -1875,7 +1943,6 @@
         const assistantHtml = `<h5>${esc(L('dc_assistant', 'Assistant'))}</h5>
           <div class="crm-options"><div class="crm-option"><input type="checkbox" data-dassistant ${current.assistant_open === true ? 'checked' : ''} id="crm-assistant-open"><label for="crm-assistant-open" style="flex:1">${esc(L('dc_assistant_open', 'Open the assistant with this view'))}</label></div></div>`;
         if (state.draft.collection === 'outreach') { el.innerHTML = `${listsHtml}${assistantHtml}`; return; }
-        if (isKind()) { el.innerHTML = `${listsHtml}${layoutsHtml(current)}${assistantHtml}`; return; }
         el.innerHTML = `${listsHtml}
           ${layoutsHtml(current)}
           ${assistantHtml}
@@ -1908,9 +1975,9 @@
         if (!list.includes(d.layout)) { d.layout = list[0]; if (list[0] === 'board' && !d.group_by) d.group_by = defaultGroup(state.draft.collection); }
       }, { query: !list.includes(normalizedDefinition(state.draft.definition).layout) });
       // Tiles (GP-700): the picture, up to four pills and one text value, saved as the view's `tiles` setting.
-      const tileNow = () => window.FirstMateCrmLayouts.tileSettings(normalizedDefinition(state.draft.definition), state.draft.collection);
+      const tileNow = () => window.FirstMateCrmLayouts.tileSettings(normalizedDefinition(state.draft.definition), state.draft.collection, collectionInfo(state.draft.collection));
       function tilesSettingsHtml(current){
-        const t = window.FirstMateCrmLayouts.tileSettings(current, state.draft.collection);
+        const t = window.FirstMateCrmLayouts.tileSettings(current, state.draft.collection, collectionInfo(state.draft.collection));
         const contact = state.draft.collection === 'contacts';
         const imageLabel = { cover: L('tile_image_cover', 'Cover photo'), icon: L('tile_image_icon', 'Icon'), initials: contact ? L('tile_image_photo', 'Photo, else initials') : L('tile_image_initials', 'Initials') };
         const images = window.FirstMateCrmLayouts.TILE_IMAGES[state.draft.collection] || ['icon'];
@@ -1924,7 +1991,7 @@
           <h5>${esc(L('tile_pills', 'Pills'))}</h5>
           <div class="crm-options">${ordered.map((f) => { const on = t.pills.includes(f.key); return `<div class="crm-option"><input type="checkbox" data-dtile-pill="${esc(f.key)}" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''} id="crm-tp-${esc(f.key)}"><label for="crm-tp-${esc(f.key)}" style="flex:1">${esc(term(f.term, f.label))}</label></div>`; }).join('')}</div>`;
       }
-      const setTiles = (patch) => changeDraft((d) => { d.tiles = { ...tileNow(), ...(d.tiles?.size ? { size: d.tiles.size } : {}), ...patch }; }, { query:false });
+      const setTiles = (patch) => changeDraft((d) => { d.tiles = { ...tileNow(), ...patch }; }, { query:false });
       render();
       el.addEventListener('change', async (e) => {
         const t = e.target;
@@ -2085,7 +2152,7 @@
     }
     /** Name it, then create it; "Adjust filters" opens the filter editor on the new view. */
     function drawNaming(el, picker, start){
-      const filterable = !rowless(start.collection) || isKind(start.collection);
+      const filterable = !rowless(start.collection);
       el.innerHTML = `<form class="crm-newview crm-nvp" data-nv-form novalidate>
           <h5><i class="fas ${esc(start.icon || 'fa-list')}" aria-hidden="true"></i> ${esc(L('nvp_name_it', 'Name the view'))}</h5>
           <label class="crm-field"><span>${esc(L('nv_name', 'Name'))}</span><input type="text" data-nv-name maxlength="120" required autocomplete="off" value="${esc(start.name)}" placeholder="${esc(L('nv_name_placeholder', 'For example: Hot roofing leads'))}" aria-describedby="crm-nv-error"></label>
@@ -2138,7 +2205,7 @@
       if (!next || next === from) return '';
       let nextFields = [];
       if (next !== 'outreach') {
-        try { nextFields = arr((isKind(next) ? await window.FirstMateViewKinds.api.fields(orgId, next) : await api().query(orgId, { collection: next, definition: { filter: { match:'all', rules:[] }, group_by:'' }, limit: 1 }))?.fields); }
+        try { nextFields = arr((await api().query(orgId, { collection: next, definition: { filter: { match:'all', rules:[] }, group_by:'' }, limit: 1 })).fields); }
         catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); return ''; }
       }
       const keys = new Set(nextFields.map((f) => f.key));
@@ -2152,8 +2219,7 @@
         def.sort = arr(def.sort).filter((s) => keys.has(s.key));
         if (def.group_by && !keys.has(def.group_by)) def.group_by = '';
         def.columns = arr(def.columns).filter((k) => keys.has(k));
-        if (isKind(next)) { Object.assign(def, normalizedDefinition(clone(collectionInfo(next).start || {}))); delete def.overview; }
-        else if (next === 'outreach') { def.layout = 'overview'; def.overview = blankDraft('outreach').definition.overview; }
+        if (next === 'outreach') { def.layout = 'overview'; def.overview = blankDraft('outreach').definition.overview; }
         else {
           if (from === 'outreach') delete def.overview;
           if (def.layout === 'calendar' && next !== 'appointments') def.layout = 'list';
@@ -2344,7 +2410,7 @@
         ...state.views.map((v) => ({ label: v.name, hint: term(collectionInfo(v.collection).term, collectionInfo(v.collection).label), run: () => openView(v.id) })),
         ...(feature('funnel') ? [{ label: term('crm.funnel', 'Funnel'), hint: L('insights', 'Insights'), run: () => openPanel('reports') }] : []),
         { label: L('duplicates', 'Duplicates'), hint: L('insights', 'Insights'), run: () => openPanel('duplicates') },
-        ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, ...(isKind() ? [] : [{ label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }])] : [])
+        ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
       ];
       const el = openPop(anchor, `<input type="search" data-pop-filter placeholder="${esc(L('command', 'Go to a view or run a command'))}" aria-label="${esc(L('command', 'Go to a view or run a command'))}" autofocus><div class="crm-options" style="margin-top:6px">${items.map((it, i) => `<button type="button" class="crm-pop-item" data-pick-field="${i}" data-cmd="${i}">${esc(it.label)}<span class="crm-pop-hint">${esc(it.hint)}</span></button>`).join('')}</div>`, { width: 420 });
       el.style.left = `${Math.max(12, (host.clientWidth - 420) / 2)}px`; el.style.top = '64px';
@@ -2356,7 +2422,7 @@
     // The bulk bar is drawn by FirstMateListActions from the organization's `crm.selection` menu (crm/actions.js).
     function renderBulkbar(){
       const bar = host.querySelector('.crm-bulkbar'); if (!bar) return;
-      if (!listActions()) { bar.hidden = true; return; }
+      if (!listActions() || (state.panel === 'view' && state.draft && !selectable())) { bar.hidden = true; return; }
       listActions().bulk(bar, state.panel === 'view');
       // Save floats above the bulk bar while it is up (GP-722, crm.css).
       if (host.classList.contains('crm-bulk-on') !== !bar.hidden) host.classList.toggle('crm-bulk-on', !bar.hidden);
@@ -3264,7 +3330,7 @@
     // A contact made from the header's New contact (GP-718): a view of contacts shows it.
     const onContactMade = () => { if (host.isConnected && state.panel === 'view' && state.draft?.collection === 'contacts') query({ quiet: true }); };
     registerSlotHandlers(); contactMade.add(onContactMade);
-    return { destroy(){ moreObserver?.disconnect(); stackObserver?.disconnect(); contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyKind(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ moreObserver?.disconnect(); stackObserver?.disconnect(); contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyOwn(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // ---- The view header's slot (GP-718) ------------------------------------------------------------------------
@@ -3292,7 +3358,7 @@
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261230-gp776';
+  const STYLE_REV = '20261230-gp774a';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

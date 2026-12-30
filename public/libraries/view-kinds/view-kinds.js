@@ -3,9 +3,10 @@
  * the Photos app, a project's Photos tab, a contact and a dashboard widget are thin hosts: each mounts the same renderer
  * with the same view definition and gives it a scope. The server half is public/v1/crm/kinds.
  *
- *   FirstMateViewKinds.register(id, { styles, mount(node, host) -> { update(), refresh(), destroy(), focus()? } })
+ *   FirstMateViewKinds.register(id, { styles, mount(node, host) -> { update(), refresh(), destroy(), focus()? }, open(row, host)? })
  *   FirstMateViewKinds.mount(node, { orgId, kind, surface, scope, definition, search, change, tools, open }) -> handle
  *
+ * A renderer reads pages with `pager(host)`: through `host.read({ limit, cursor })` in the Views app, else through the kinds route.
  * What a host gives a renderer (`host`): orgId, kind, surface ('view' | 'app' | 'project' | 'contact' | 'widget'), scope,
  * definition(), search(), change(mutate, { save }) (the host redraws and offers Save), tools (an element in the host's
  * header for the kind's own buttons, or null), open.project(id, tab), canChange. The renderer draws one-tap filters and
@@ -60,14 +61,8 @@
 
   // ---- The server ------------------------------------------------------------------------------------------------
   const request = (path, options) => window.PlatformAPI.request(path, options);
-  const base = (orgId, kind) => `/v1/crm/organizations/${encodeURIComponent(orgId)}/kinds${kind ? `/${encodeURIComponent(kind)}` : ''}`;
-  const post = (path, body) => request(path, { method:'POST', body });
-  const api = {
-    kinds: (orgId) => request(base(orgId)),
-    fields: (orgId, kind) => request(`${base(orgId, kind)}/fields`),
-    facets: (orgId, kind, scope = {}) => post(`${base(orgId, kind)}/facets`, { scope }),
-    page: (orgId, kind, body) => post(`${base(orgId, kind)}/page`, body)
-  };
+  /** A page of a kind where the Views app is not its host (crm/kinds/api.ts); in Views, `host.read` asks. */
+  const api = { query: (orgId, kind, body) => request(`/v1/crm/organizations/${encodeURIComponent(orgId)}/kinds/${encodeURIComponent(kind)}/query`, { method:'POST', body }) };
 
   /**
    * The items of a view, a page at a time. `load()` starts again from the newest, `more()` reads the next page, and
@@ -76,13 +71,19 @@
    */
   function pager(host, { limit = 60, arrived, same = (a, b) => JSON.stringify(a) === JSON.stringify(b) } = {}){
     let turn = 0;
-    const p = { items: [], next: '', first: null, loading: false, error: null, done: false, load, more, refresh, drop };
-    const ask = async (after) => { const page = await api.page(host.orgId, host.kind, { definition: only(host.definition()), search: host.search?.() || '', scope: host.scope || {}, limit, ...(after ? { after } : {}) }); arrived?.(arr(page.items)); return page; };
+    const p = { items: [], next: '', first: null, fields: [], loading: false, error: null, done: false, load, more, refresh, drop };
+    let fieldsKey = '';
+    const ask = async (cursor) => {
+      const more = { limit, ...(fieldsKey ? { fields_key: fieldsKey } : {}), ...(cursor ? { cursor } : {}) };
+      const page = await (host.read ? host.read(more) : api.query(host.orgId, host.kind, { definition: only(host.definition()), search: host.search?.() || '', scope: host.scope || {}, ...more }));
+      if (page.fields) { p.fields = page.fields; fieldsKey = text(page.fields_key); }
+      arrived?.(arr(page.rows)); return page;
+    };
     /** Only what the server reads: how a view looks is not a new question. */
     function only(def = {}){ return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort) }; }
     async function load(){
       const mine = ++turn; p.loading = true; p.error = null;
-      try { const page = await ask(''); if (mine !== turn) return false; p.items = arr(page.items); p.next = text(page.next); p.first = page; p.done = !p.next; }
+      try { const page = await ask(''); if (mine !== turn) return false; p.items = arr(page.rows); p.next = text(page.next); p.first = page; p.done = !p.next; }
       catch (error) { if (mine !== turn) return false; p.error = error; }
       p.loading = false; return true;
     }
@@ -91,7 +92,7 @@
       const mine = turn; p.loading = true; p.error = null;
       try {
         const page = await ask(p.next); if (mine !== turn) return [];
-        const known = new Set(p.items.map((item) => item.id)), added = arr(page.items).filter((item) => !known.has(item.id));
+        const known = new Set(p.items.map((item) => item.id)), added = arr(page.rows).filter((item) => !known.has(item.id));
         p.items = [...p.items, ...added]; p.next = text(page.next); p.done = !p.next; p.loading = false; return added;
       } catch (error) { if (mine === turn) { p.error = error; p.loading = false; } return []; }
     }
@@ -100,7 +101,7 @@
       const mine = turn; let page;
       try { page = await ask(''); } catch { return null; }
       if (mine !== turn || p.loading) return null;
-      const fresh = arr(page.items), ids = new Set(fresh.map((item) => item.id)), known = new Map(p.items.map((item) => [item.id, item]));
+      const fresh = arr(page.rows), ids = new Set(fresh.map((item) => item.id)), known = new Map(p.items.map((item) => [item.id, item]));
       const edge = page.next && fresh.length ? text(fresh.at(-1).at) : '';
       const older = p.items.filter((item) => !ids.has(item.id) && edge && text(item.at) <= edge);
       const removed = p.items.filter((item) => !ids.has(item.id) && !older.includes(item)).map((item) => item.id);
@@ -202,5 +203,8 @@
     return { root, kind: options.kind, update: () => handle?.update?.(), refresh: () => handle?.refresh?.(), focus: () => handle?.focus?.(), destroy(){ try { handle?.destroy?.(); } finally { root.remove(); host.tools?.replaceChildren?.(); } } };
   }
 
-  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, addStyles, reduced, el, esc, text, arr, L };
+  /** What a pressed row of a kind opens, where the host draws the rows (a list, a board, tiles). */
+  const openRow = (id, row, host) => kinds.get(id)?.open?.(row, host);
+
+  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, addStyles, reduced, el, esc, text, arr, L };
 })();

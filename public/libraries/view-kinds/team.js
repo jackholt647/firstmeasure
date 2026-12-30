@@ -2,7 +2,7 @@
 (function(){
   'use strict';
   const V = window.FirstMateViewKinds; if (!V || V.has('team')) return;
-  const { esc, text, arr, L } = V;
+  const { esc, text, L } = V;
   const STYLES = `
 .vkt-posts{display:grid;gap:12px;width:min(680px,100%);margin:0 auto;padding-top:12px}
 .vkt-post{padding:14px 16px;border:1px solid var(--vk-line);border-radius:14px;background:var(--vk-surface)}
@@ -18,7 +18,7 @@
     const postHtml = ({ id, at, post }) => `<article class="vkt-post" data-key="${esc(id)}"><header><b>${esc(text(post?.author?.name))}</b><time datetime="${esc(at)}">${esc(`${V.dayLabel(V.dayKey(at))} ${V.clock(at)}`)}</time></header><p>${esc(text(post?.text))}</p></article>`;
     function draw(){
       if (dead) return;
-      const all = [...arr(pager.first?.pinned), ...pager.items], html = all.map(postHtml).join(''), patch = window.PlatformUI?.patchChildren;
+      const all = pager.items, html = all.map(postHtml).join(''), patch = window.PlatformUI?.patchChildren;
       if (patch && posts.childElementCount) patch(posts, html, { key: (node) => node.dataset?.key ?? null }); else posts.innerHTML = html;
       wait.hidden = pager.done || !!pager.error;
       if (!all.length && !pager.loading) posts.innerHTML = `<div class="fmvk-empty"><i class="fas ${pager.error ? 'fa-triangle-exclamation' : 'fa-users'}" aria-hidden="true"></i><span>${esc(pager.error ? L('load_failed', 'This could not be loaded.') : L('no_posts', 'No posts'))}</span></div>`;

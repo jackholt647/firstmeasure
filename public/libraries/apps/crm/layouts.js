@@ -46,7 +46,7 @@
 }
 
 /* Tiles: a card per row. */
-.crm-tiles{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min,240px)),1fr));gap:12px;align-content:start}
+.crm-tiles{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile-w,240px),100%),1fr));gap:12px;align-content:start}
 .crm-tiles-group{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:6px 2px -2px;font-size:12px;font-weight:800;color:var(--crm-soft,#344054)}
 .crm-tiles-group:first-child{margin-top:0}
 .crm-tiles-group .dot{width:9px;height:9px;border-radius:50%;background:var(--tile-color,#667085)}
@@ -60,7 +60,7 @@
 .crm-tile-band{position:relative;height:64px;flex:none;background:linear-gradient(135deg,color-mix(in srgb,var(--tile-color,#667085) 22%,#fff),color-mix(in srgb,var(--tile-color,#667085) 8%,#fff))}
 .crm-tile-band::after{content:'';position:absolute;z-index:1;left:0;right:0;bottom:0;height:3px;background:var(--tile-color,#667085)}
 .crm-tile-band>i{position:absolute;right:14px;bottom:12px;font-size:26px;color:color-mix(in srgb,var(--tile-color,#667085) 55%,#fff)}
-.crm-tile-band.is-cover{height:var(--tile-cover,132px)}
+.crm-tile-band.is-cover{height:132px}
 .crm-tile-band.is-cover>i{right:auto;bottom:auto;left:50%;top:50%;translate:-50% -50%;font-size:34px}
 .crm-tile-band>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 /* The avatar sits over the band's line (the line is drawn after it, so it needs the higher layer). */
@@ -90,8 +90,8 @@
 
 /* The tiles widget: smaller tiles in the widget's own card, scrolling inside it. */
 .crm-ov-tiles{height:100%;min-height:0;overflow:auto}
-.crm-ov-tiles>.crm-tiles{padding:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min,180px)),1fr));gap:10px}
-.crm-ov-tiles .crm-tile-band.is-cover{height:var(--tile-cover,104px)}
+.crm-ov-tiles>.crm-tiles{padding:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.crm-ov-tiles .crm-tile-band.is-cover{height:104px}
 .crm-ov-tiles .crm-tile-check{display:none}
 .crm-ov-tiles .crm-tile-title{font-size:13px}
 
@@ -188,22 +188,18 @@
     contacts: { image: 'initials', pills: ['state', 'tags'], text: '' }
   };
   const TILE_IMAGES = { projects: ['cover', 'icon', 'initials'], opportunities: ['cover', 'icon', 'initials'], contacts: ['initials', 'icon'] };
-  function tileSettings(def, collection){
-    const base = TILE_DEFAULTS[collection] || TILE_DEFAULTS.projects;
+  /** `kind`: the kind of view as the server declares it (crm/kinds); its card says what a tile shows until the view chooses. */
+  function tileSettings(def, collection, kind){
+    const card = kind?.card;
+    const base = TILE_DEFAULTS[collection] || (card ? { image: card.images[0], pills: card.pills, text: card.text || '' } : TILE_DEFAULTS.projects);
     const own = def?.tiles && typeof def.tiles === 'object' ? def.tiles : {};
-    const images = TILE_IMAGES[collection] || TILE_IMAGES.projects;
+    const images = TILE_IMAGES[collection] || card?.images || TILE_IMAGES.projects;
     return {
       image: images.includes(own.image) ? own.image : base.image,
       pills: Array.isArray(own.pills) ? own.pills.map(text).filter(Boolean).slice(0, 4) : base.pills.slice(),
       text: typeof own.text === 'string' ? text(own.text) : base.text
     };
   }
-  /** The view's tile size (tiles.size, 1 to 5; view-kinds.js TILE_WIDTH): the least width of a card and its picture's height. */
-  function sizeStyle(size){
-    const least = window.FirstMateViewKinds?.TILE_WIDTH?.[size];
-    return least ? `--tile-min:${least}px;--tile-cover:${Math.round(least * .55)}px` : '';
-  }
-  function sizeTiles(node, size){ if (node) node.setAttribute('style', sizeStyle(size)); }
   /** A picture's address for an <img> in a grid (media-direct.md); '' without a picture or the API. */
   function photoUrl(orgId, mediaId){
     const id = text(mediaId), org = text(orgId) || text(window.__APP?.userOrgId || window.__APP?.orgId);
@@ -240,8 +236,10 @@
     const fields = arr(result?.fields);
     const fieldOf = (k) => fields.find((f) => f.key === k);
     const contact = collection === 'contacts';
-    const setting = tileSettings(def, collection);
-    const colorKey = text(def?.group_by) || (contact ? 'state' : 'stage_id');
+    const kind = ctx.kind?.card ? ctx.kind : null, setting = tileSettings(def, collection, kind);
+    // A kind the CRM did not know when this was written draws from its card alone.
+    const own = kind && !TILE_DEFAULTS[collection], first = (keys, row, but = '') => arr(keys).map((k) => { const f = fieldOf(k); return f ? valueText(f, row, ctx) : text(row[k]); }).find((v) => v && v !== but) || '';
+    const colorKey = text(def?.group_by) || (contact ? 'state' : own ? text(kind.group_by) : 'stage_id');
     const colorGroups = new Map(groupsOf(result, colorKey, '').map((g) => [g.value, g]));
     const pills = (k, row) => {
       const field = fieldOf(k); if (!field) return '';
@@ -262,19 +260,20 @@
     };
     const tile = (row) => {
       const colorOf = colorGroups.get(groupValue(row, colorKey))?.color || '#667085';
-      const check = ctx.widget ? '' : `<input type="checkbox" class="crm-tile-check" data-select="${esc(row.id)}" aria-label="${esc(L('select', 'Select'))}" ${ctx.selected?.has(row.id) ? 'checked' : ''}>`;
+      const check = ctx.widget || (ctx.kind && !ctx.kind.subject) ? '' : `<input type="checkbox" class="crm-tile-check" data-select="${esc(row.id)}" aria-label="${esc(L('select', 'Select'))}" ${ctx.selected?.has(row.id) ? 'checked' : ''}>`;
       const { line1, line2 } = addressLines(row.address);
-      const name = contact ? text(row.name) || L('untitled', 'Untitled') : text(row.contact_name) || text(row.title) || line1 || L('untitled', 'Untitled');
-      const avatar = setting.image === 'initials';
+      const name = own ? first(kind.card.title, row) || L('untitled', 'Untitled') : contact ? text(row.name) || L('untitled', 'Untitled') : text(row.contact_name) || text(row.title) || line1 || L('untitled', 'Untitled');
+      const avatar = setting.image === 'initials' || setting.image === 'photo', person = contact || own;
       const classes = `crm-tile${contact ? ' is-contact' : ''}${avatar ? ' has-avatar' : ''}${ctx.openRow === row.id ? ' crm-row-open' : ''}`;
       const img = (url) => url ? `<img data-crm-tile-img src="${esc(url)}" alt="" loading="lazy" decoding="async">` : '';
       let band;
-      if (avatar) band = `<div class="crm-tile-band"><span class="crm-tile-avatar" aria-hidden="true">${esc(initials(name))}${contact ? img(photoUrl(ctx.orgId, row.profile_media_id)) : ''}</span></div>`;
+      if (avatar) band = `<div class="crm-tile-band"><span class="crm-tile-avatar" aria-hidden="true">${esc(initials(name))}${person ? img(photoUrl(ctx.orgId, row.profile_media_id)) : ''}</span></div>`;
       else if (setting.image === 'cover') band = `<div class="crm-tile-band is-cover"><i class="fas fa-house" aria-hidden="true"></i>${img(photoUrl(ctx.orgId, row.cover_media_id))}</div>`;
-      else band = `<div class="crm-tile-band"><i class="fas ${contact ? 'fa-user' : 'fa-house'}" aria-hidden="true"></i></div>`;
+      else band = `<div class="crm-tile-band"><i class="fas ${esc(own ? kind.icon : contact ? 'fa-user' : 'fa-house')}" aria-hidden="true"></i></div>`;
       const meta = [];
       let subs;
-      if (contact) {
+      if (own) subs = [first(kind.card.sub, row, name)];
+      else if (contact) {
         const sub = [row.company, row.phone, row.email].map(text).filter((v) => v && v !== name)[0] || '';
         subs = [sub, text(row.address)];
         if (row.phone && sub !== text(row.phone)) meta.push(`<span><i class="fas fa-phone" aria-hidden="true"></i>${esc(row.phone)}</span>`);
@@ -284,7 +283,7 @@
       } else {
         subs = [[text(row.title) !== name ? text(row.title) : '', line1 !== name ? line1 : '', line2].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ')];
       }
-      const own = textLine(row); if (own) meta.push(own);
+      const line = textLine(row); if (line) meta.push(line);
       const pillHtml = setting.pills.map((k) => pills(k, row)).join('');
       return `<div class="${classes}" data-row="${esc(row.id)}" tabindex="0" aria-selected="${ctx.selected?.has(row.id) ? 'true' : 'false'}" style="--tile-color:${esc(colorOf)}">${check}${band}<div class="crm-tile-body"><div class="crm-tile-title">${esc(name)}</div>${subs.filter(Boolean).map((s) => `<div class="crm-tile-sub">${esc(s)}</div>`).join('')}${pillHtml ? `<div class="crm-tile-pills">${pillHtml}</div>` : ''}${meta.length ? `<div class="crm-tile-meta">${meta.join('')}</div>` : ''}</div></div>`;
     };
@@ -300,7 +299,7 @@
         body += `<div class="crm-tiles-group" data-tile-group="${esc(g.id)}" style="--tile-color:${esc(g.color)}"><span class="dot"></span>${esc(g.title)}<small>${count.toLocaleString()}</small></div>${inGroup.map(tile).join('')}${ctx.more ? ctx.more(g.value) : ''}`;
       }
     } else body = rows.map(tile).join('') + (ctx.more ? ctx.more('*') : '');
-    return `<div class="crm-tiles"${sizeStyle(def?.tiles?.size) ? ` style="${sizeStyle(def.tiles.size)}"` : ''}>${body}</div>`;
+    return `<div class="crm-tiles"${ctx.width ? ` style="--tile-w:${Number(ctx.width)}px"` : ''}>${body}</div>`;
   }
 
   /**
@@ -458,5 +457,5 @@
   }
   registerWidget();
 
-  window.FirstMateCrmLayouts = { mapModel, tilesHtml, tileSettings, sizeTiles, TILE_IMAGES, floatHeader, registerWidget, openProject, MAP_COLLECTIONS };
+  window.FirstMateCrmLayouts = { mapModel, tilesHtml, tileSettings, TILE_IMAGES, floatHeader, registerWidget, openProject, MAP_COLLECTIONS };
 })();
