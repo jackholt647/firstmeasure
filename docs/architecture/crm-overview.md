@@ -576,19 +576,29 @@ is drawn; `SOURCE_MIN` (108 px) applies to source boards.
   overlap.
 - **Open hand-offs** is a section of the Pipeline widget's ⋯ menu, like Style and Size (`options.open`, saved in the
   view; the dashboard's `choices`): picking one applies it at once as an unsaved change.
-  - **Auto** (the default, Jack 2026-12-15): side by side when the levels fit with nothing to scroll; otherwise below
-    when the widget is tall enough for every board body to keep `STACK_BODY` (240 px, beside `BOARD_MIN`), else to the
-    right. It decides from the widget's own size (never the window's), only when the size, the layout or the data
-    changes, with `STACK_HYST` (24 px) either way so it never flips at the line. With a level open that does not fit
-    beside its parent it asks the dashboard for the height stacking needs (the same in either mode, so what it asks
-    never depends on what it got); whether it gets it decides. The menu says what it is doing ("now: to the
-    right" beside Auto in the menu; `data-ov-open` on the widget).
+  - **Auto** (the default, Jack 2026-12-15; three and more levels GP-773): side by side when the levels fit with nothing
+    to scroll; otherwise as few **columns** of levels as keep each one tall enough to read. A level needs what its boards
+    take, `STACK_BODY` (240 px, beside `BOARD_MIN`) at the most, so a pipeline with nothing on its stages stacks low. In
+    order: all in one column (**below**); the first pipeline at full height with the ones opened from it stacked to its
+    right, or another cut into two (**beside**); more columns; at the last one level each (**to the right**). Between
+    cuts of as many columns, the first pipeline alone wins, then the narrower. It decides from the widget's own size
+    (never the window's), only when the size, the layout or the data changes, with `STACK_HYST` (24 px) either way so it
+    never flips at the line. With a level open that does not fit beside its parent it asks the dashboard for the height
+    stacking needs (two levels in one column; three or more in two columns, since one column of them all is more than a
+    page has), the same in every mode, so what it asks never depends on what it got; whether it gets it decides. The menu says what it is doing ("now: to
+    the right" beside Auto in the menu; `data-ov-open` on the widget: `right`, `below`, `beside`). `cols` in
+    `mountPipeline` is the arrangement (the level numbers of each column); everything else reads it.
   - **Always to the right** keeps the levels in one row; once they are wider than the widget, the widget's own board
     area scrolls sideways (never the page), with a soft fade at an edge that has more. Shift+wheel and trackpads scroll
     it as usual. Opening a hand-off scrolls it into view as part of the glide (all of it and as much as fits to its
     left: the seam, the last stage before it); closing scrolls back to where it was. Arrows are in the scrolled
     surface, so scrolling moves them and routes nothing.
   - **Always below** puts each opened level on a row under its parent, the levels sharing the height.
+  - **The mini map** (GP-773) stands under the boards whenever they are wider than the widget, in any mode, in place of the
+    scrollbar (a widget with no height to spare keeps the scrollbar): every open pipeline where it stands, named, with its stages' colours, and a frame round the part in view.
+    Drag the frame, press anywhere on it, or use the arrow keys, Home and End. Scrolling only moves the frame.
+  - The line of an opened hand-off to the next column goes straight across the seam; with boards to the hand-off's right
+    it runs under them in a lane of its own (`FirstMateFlowRouter.across`, `UNDER_LANE`), never through them.
   - A change of mode (Auto deciding again, or a new setting) is the same glide: the level slides right or drops below.
 - Below `TILES_BELOW` (480 px of widget width: a phone, where a source, one stage column and its outcomes do not fit
   at their minimum) the widget draws the compact tiles instead.

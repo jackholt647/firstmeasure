@@ -152,13 +152,18 @@
       conversation(orgId, projectId, conversationId){
         return request(projectPath(orgId, projectId, '/sms') + query({ conversation_id:conversationId }));
       },
-      /** What texting these numbers would do: opted out, no consent, and the line added to a first text (docs/architecture/sms-compliance.md). */
+      /** Someone who opted out: what a person confirms before they get texts again, and the confirmation (apps/comms/resubscribe.js draws it). */
+      resubscribe:{
+        read(orgId, numbers){ return request(`organizations/${enc(orgId)}/sms/resubscribe${query({ phone_numbers:[].concat(numbers).join(',') })}`, { apiBase:messagingBase() }); },
+        confirm(orgId, body){ return request(`organizations/${enc(orgId)}/sms/resubscribe`, { apiBase:messagingBase(), method:'POST', body:object(body) }); }
+      },
       /** Records that these people told the business it may text them. A number that texted STOP is refused. */
 async agreed(orgId, numbers, evidence = {}){
         const answer = await this.status(orgId, numbers), missing = (answer?.numbers || []).filter((number) => number?.sms_status?.state === 'no_consent').map((number) => number.phone_number);
         await Promise.all(missing.map((phone_number) => request(`organizations/${enc(orgId)}/sms/consents`, { apiBase:messagingBase(), method:'POST', body:{ phone_number, status:'opted_in', source:'verbal', consent_id:`verbal_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, disclosure_version:'recorded-by-staff-1', purposes:['customer_care'], evidence:{ recorded_in:'communications', ...object(evidence) } } })));
         return this.status(orgId, numbers);
       },
+      /** What texting these numbers would do: opted out, no consent, and the line added to a first text (docs/architecture/sms-compliance.md). */
       status(orgId, numbers){ return request(`organizations/${enc(orgId)}/sms/status${query({ phone_numbers:[].concat(numbers).join(',') })}`, { apiBase:messagingBase() }); },
       send(orgId, projectId, body){ return request(projectPath(orgId, projectId, '/sms/send'), { method:'POST', body:object(body) }); }
     },

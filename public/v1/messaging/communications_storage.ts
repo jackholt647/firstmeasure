@@ -1313,6 +1313,9 @@ export async function webhookInboxStats(provider: string) {
   return { total: Number(value.total || 0), orphaned: Number(value.orphaned || 0) };
 }
 
+/** A person here confirmed the customer's permission (messaging/resubscribe.ts, the only writer of this source). */
+export const RESUBSCRIBE_SOURCE = "staff_resubscribe";
+
 export async function upsertSmsConsent(input: CommunicationsJson) {
   return (await getCommunicationsDatabase().transaction(async () => {
   const db = getCommunicationsDatabase();
@@ -1323,8 +1326,9 @@ export async function upsertSmsConsent(input: CommunicationsJson) {
   const phoneNumber = cleanText(input.phone_number);
   const evidence = asObject(input.evidence);
   const eventKey = cleanText(input.event_key || evidence.provider_event_id || `${cleanText(input.source)}:${cleanText(input.consent_id)}:${now}:${status}`);
-  // Someone who texted STOP (or whom the provider blocks for it) comes back only by texting START: Telnyx keeps
-  // blocking them until then, whatever a form or a person here records. The attempt still goes in the consent events.
+  // Someone who texted STOP (or whom the provider blocks for it) comes back by texting START, or when a person here
+  // confirms their permission (resubscribe.ts). Nothing else recorded about them lifts it, a form or an import included;
+  // the attempt still goes in the consent events.
   const customerStopped = "(communication_sms_consents.status = 'opted_out' AND communication_sms_consents.source IN ('inbound_stop', 'telnyx_provider_block'))";
   return (await withCommunicationsTransaction(async () => {
     const eventId = `consent_event_${randomUUID().replace(/-/g, "")}`;
@@ -1348,7 +1352,7 @@ export async function upsertSmsConsent(input: CommunicationsJson) {
       updated_at = excluded.updated_at
     WHERE (excluded.updated_at > communication_sms_consents.updated_at
       OR (excluded.updated_at = communication_sms_consents.updated_at AND excluded.status = 'opted_out' AND communication_sms_consents.status <> 'opted_out'))
-      AND NOT (${customerStopped} AND excluded.status = 'opted_in' AND excluded.source <> 'inbound_start')`)
+      AND NOT (${customerStopped} AND excluded.status = 'opted_in' AND excluded.source NOT IN ('inbound_start', '${RESUBSCRIBE_SOURCE}'))`)
       .run(
         organizationId, phoneNumber, status, cleanText(input.consent_id), cleanText(input.contact_id),
         cleanText(input.source), json(evidence), status === "opted_in" ? now : null, status === "opted_out" ? now : null, now, now
@@ -1394,8 +1398,8 @@ export async function readSmsConsentsFor(organizationId: string, phoneNumbers: s
 
 // ---- The opt-out line on a first text. The rules are in messaging/opt_out.ts; these are its rows.
 
-/** `claimed`: in a message that has not gone out. `sending`: being handed to the provider. `sent`: it went out. */
-export type FirstNoticeState = "claimed" | "sending" | "sent";
+/** `claimed`: in a message that has not gone out. `sending`: being handed to the provider. `sent`: it went out. `due`: told before, and to be told again. */
+export type FirstNoticeState = "claimed" | "sending" | "sent" | "due";
 
 /**
  * Who already has it, by number. A number with no row counts as `sent` when an earlier text to it went out: those were
@@ -1409,6 +1413,7 @@ export async function readFirstNotices(organizationId: string, phoneNumbers: str
       found.set(cleanText(row.phone_number), { message_id: cleanText(row.message_id), state: cleanText(row.state) as FirstNoticeState });
     }
     const rest = chunk.filter((phoneNumber) => !found.has(phoneNumber));
+    for (const phoneNumber of chunk) if (found.get(phoneNumber)?.state === "due") found.delete(phoneNumber);
     if (!rest.length) continue;
     for (const row of (await db.prepare(`SELECT DISTINCT recipient_address FROM communication_deliveries WHERE organization_id = ? AND channel = 'sms'
       AND recipient_address IN (${marks(rest)}) AND provider_message_id <> '' AND status IN ('queued', 'sent', 'delivered', 'delivery_unconfirmed')`).all(organizationId, ...rest)).map(asObject)) {
@@ -1424,6 +1429,9 @@ export async function writeFirstNotice(organizationId: string, phoneNumber: stri
     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(organization_id, phone_number) DO UPDATE SET message_id = excluded.message_id, state = excluded.state, updated_at = excluded.updated_at`)
     .run(organizationId, phoneNumber, messageId, state, now, now);
 }
+
+/** The next text to this number says how to stop, though an earlier one did: they opted out and were put back. */
+export const markFirstNoticeDue = (organizationId: string, phoneNumber: string) => writeFirstNotice(organizationId, phoneNumber, "", "due");
 
 /**
  * Keeps the row true to what happened to the text that carries the line. Every delivery write passes here. Went out:

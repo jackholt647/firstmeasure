@@ -291,7 +291,6 @@ a.ck-file:hover{border-color:var(--ck-line-2);background:var(--ck-hover)}
 .ck .ck-new-body .ck-composer .ck-composer-edit{flex:1;min-height:0;display:flex}
 .ck .ck-new-body .ck-composer .ck-editor{flex:1;height:100%!important;max-height:none;padding:14px 16px}
 .ck .ck-new-body .ck-composer-tools{padding:8px 10px 10px}
-.ck-new.is-blocked .ck-send{pointer-events:none;background:var(--ck-chip);color:var(--ck-faint)}
 
 /* ---- Menus and small windows ---- */
 .ck-pop{position:fixed;z-index:2147482000;min-width:220px;max-width:min(360px,calc(100vw - 16px));max-height:min(70vh,520px);padding:5px;border:1px solid var(--ck-line);border-radius:12px;background:var(--fm-elevated,var(--ck-surface));box-shadow:var(--fm-shadow-lg,0 14px 34px rgba(15,23,42,.16));overflow:auto;font-family:inherit;animation:ck-pop .15s var(--ck-ease)}

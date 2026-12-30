@@ -1,14 +1,18 @@
 /* public/libraries/apps/settings/payroll.js
  *
- * Payroll's settings (GP-743): when people are paid (pay schedules), how they are paid (pay plans, made of pay rules),
- * and how a group shares what it earns (splits). Three places, each a list; opening something slides its editor in.
+ * Payroll's settings (GP-743). Four places: who is paid what (`who`), the pay plans, rules and splits it comes from
+ * (`plans`), the pay schedules (`days`), and pay run approval, overtime and forgotten clock-outs (`hours`). Opening
+ * something slides its editor in, with what a change does to real people worked out beside it as it is typed.
  *
- *   FirstMatePayrollSettings.mount(host, options) -> { refresh(), destroy(), unsaved(), discard(anchor) }
+ *   FirstMatePayrollSettings.mount(host, options) -> { refresh(), destroy(), unsaved(), discard(anchor), show(at), fill(draft), context() }
  *     orgId, branchId, showToast(title, message, ok), onBack
  *     embedded     inside something that already names the page (Payroll's settings window, a widget)
  *     routed       the page's route holds the open schedule (settingsEntity); off in a window, where `scheduleId` opens one
+ *     at           what to open with: a place, or `schedule:<id>`, `plan:<id>`, `rule:<id>`, `split:<id>`, `pay:<type>:<id>`
+ *     onPlace      told what is on screen when that changes: { at, name }
  *   FirstMatePayrollSettings.open(body, options) -> the same, with the assistant beside them where the person has it: they
- *     are the one widget of the agentic flow `payroll_settings` (config library flow_template; docs/architecture/flows.md)
+ *     are the one widget of the agentic flow `payroll_settings` (config library flow_template; docs/architecture/flows.md).
+ *     The assistant works them: its payroll_settings_fill opens a place or an editor and fills it in, unsaved (`fill`).
  *   payDates(recurrence, from, through), describeRecurrence(recurrence), scheduleChoicesFrom(existing, picked, from)
  *
  * Built from Payroll's shared pieces (payroll/core.js); every formula, input and limit waits behind Advanced.
@@ -64,6 +68,8 @@
     if (Array.isArray(vocabulary.operators)) CONDITION_OPERATORS = vocabulary.operators.map((operator) => [text(operator?.id), text(operator?.label, operator?.id), text(operator?.value, 'one')]).filter(([id]) => id);
   }
   let mountSequence = 0;
+  // Who is paid what, as last read: opened again, the page is there at once and then brought up to date.
+  const overviews = new Map();
 
   const esc =(value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -141,7 +147,11 @@
       settings:() => call((api) => api.published.read(orgId, 'configuration').then((value) => value?.settings || null)).catch(() => null),
       saveSettings:(payload) => call((api) => api.published.invoke(orgId, 'payroll.settings.save', payload)),
       // Commission and piece-rate pay are organization switches (payroll.payKinds.set, run as the person).
-      setPayKinds:(payload) => call((api) => api.published.invoke(orgId, 'payroll.payKinds.set', payload))
+      setPayKinds:(payload) => call((api) => api.published.invoke(orgId, 'payroll.payKinds.set', payload)),
+      // Who is paid what today, and what is missing (payroll.pay_overview); what a forgotten clock-out does (payroll.time_rules).
+      overview:() => call((api) => api.published.read(orgId, 'pay_overview')),
+      timeRules:() => call((api) => api.published.read(orgId, 'time_rules')).catch(() => null),
+      saveTimeRules:(payload) => call((api) => api.published.invoke(orgId, 'payroll.timeRules.save', payload))
     };
   }
 
@@ -1147,15 +1157,20 @@
   // ---- What a change does to real people --------------------------------------------------------------------
 
   const face = (person, size = 26) => core.kit()?.avatar?.({ name:person.name, photoUrl:person.photo, id:person.id }, { size, square:person.square }) || '';
-  function previewMarkup(preview, people, who = ''){
+  function previewMarkup(preview, people, who = '', { had = false } = {}){
     if (preview.waiting) return core.ui.state({ icon:'fa-user-clock', title:t('cfg_preview_waiting', 'Not complete yet') }).replace('<div', `<div${tip(preview.waiting)}`);
     if (preview.error) return core.ui.state({ icon:'fa-triangle-exclamation', title:preview.error, retry:true });
     if (!preview.result) return `<div class="fmp-set-working"><p class="fmp-set-said">${icon('fa-circle-notch fa-spin')}${esc(t('cfg_working', 'Working out what changes'))}</p>${who || core.ui.skeleton(5)}</div>`;
     const result = object(preview.result), reached = Number(result.payee_count || 0), changes = Number(result.difference_count || 0);
     // Roles it is given to can have nobody in them yet: they stay listed.
+    // A change that starts today moves nothing earned before it: what it would have come to over the last month says more.
+    if (!had && !changes && !Number(result.unresolved_count || 0) && preview.had && (reached || who)) {
+      const before = object(preview.had);
+      return `<div data-pay-preview-summary><p class="fmp-set-said">${esc(t('cfg_nothing_earned', 'Nothing already earned changes.'))}</p>${before.working ? `<p class="fmp-set-said">${icon('fa-circle-notch fa-spin')}${esc(t('cfg_working_had', 'Comparing with the last 30 days'))}</p>` : Number(before.difference_count || 0) ? `<div data-pay-preview-had><h3 class="after">${esc(t('cfg_had_it', 'Had it been so for the last 30 days'))}</h3>${previewMarkup({ result:before }, people, '', { had:true })}</div>` : ''}</div>${before.working || Number(before.difference_count || 0) ? '' : who}`;
+    }
     if (!reached) return `<div data-pay-preview-summary>${who ? `<p class="fmp-set-said">${esc(t('cfg_no_earnings', 'No earnings change'))}</p>${who}` : core.ui.state({ icon:'fa-user-plus', title:t('cfg_preview_nobody', 'Nobody is paid by this yet') })}</div>`;
     const held = Number(result.held_count || 0), stuck = Number(result.unresolved_count || 0);
-    const flags = [
+    const flags = had ? '' : [
       held ? core.ui.status({ label:t('cfg_preview_held', '{count} held for review', { count:held }), tone:'warn', tooltip:t('cfg_preview_held_why', 'Already in a pay run, so the change waits for a decision') }) : '',
       stuck ? core.ui.status({ label:t('cfg_preview_stuck', '{count} not worked out', { count:stuck }), tone:'danger' }) : '',
       result.truncated ? core.ui.status({ label:t('cfg_preview_first', 'First 200 people'), tone:'muted' }) : ''
@@ -1170,14 +1185,23 @@
       const row = (key, list, name) => {
         const before = sumOf(list, 'without_change_cents'), after = sumOf(list, 'target_cents'), pays = [...new Set(list.map((difference) => text(difference.pay_date)).filter(Boolean))];
         const detail = list.slice(0, 6).map((difference) => t('cfg_preview_line', '{unit}: {before} to {after}', { unit:text(difference.project_title, difference.unit), before:money(difference.without_change_cents, currency), after:money(difference.target_cents, currency) }) + (difference.handling === 'hold' ? ` (${t('cfg_held', 'held for review')})` : difference.pay_date ? `, ${t('cfg_paid_on', 'paid {date} on {schedule}', { date:formatDay(difference.pay_date), schedule:text(difference.schedule_name) })}` : '')).join('\n');
-        return `<div class="fmp-set-change"${tip(detail)}><span class="who">${face({ ...known(key.split(':').slice(1).join(':'), name), square:key.startsWith('organization_connection') })}<b>${esc(known(key.split(':').slice(1).join(':'), name).name)}</b></span><span class="sum">${money(before, currency)} ${icon('fa-arrow-right')} <b>${money(after, currency)}</b></span><i class="bar" aria-hidden="true" style="--was:${Math.round(before / top * 100)}%;--now:${Math.round(after / top * 100)}%"></i><small>${pays.length ? esc(t('cfg_paid_when', 'Paid {dates}', { dates:pays.slice(0, 2).map((date) => formatDay(date, { month:'short', day:'numeric' })).join(', ') })) : ''}</small><em class="${after < before ? 'less' : ''}">${esc(signedMoney(after - before, currency))}</em></div>`;
+        return `<div class="fmp-set-change"${tip(detail)}><span class="who">${face({ ...known(key.split(':').slice(1).join(':'), name), square:key.startsWith('organization_connection') })}<b>${esc(known(key.split(':').slice(1).join(':'), name).name)}</b></span><span class="sum">${money(before, currency)} ${icon('fa-arrow-right')} <b>${money(after, currency)}</b></span><i class="bar" aria-hidden="true" style="--was:${Math.round(before / top * 100)}%;--now:${Math.round(after / top * 100)}%"></i><small>${pays.length && !had ? esc(t('cfg_paid_when', 'Paid {dates}', { dates:pays.slice(0, 2).map((date) => formatDay(date, { month:'short', day:'numeric' })).join(', ') })) : ''}</small><em class="${after < before ? 'less' : ''}">${esc(signedMoney(after - before, currency))}</em></div>`;
       };
       const members = [...lines.keys()].some((key) => key !== own);
-      return `<li data-pay-preview-payee="${esc(own)}" data-key="${esc(own)}">${members || !lines.size ? `<div class="fmp-set-change alone"><span class="who">${face({ ...known(id, entry.payee_name), square:entry.payee?.type === 'organization_connection' })}<b>${esc(known(id, entry.payee_name).name)}</b></span></div>` : ''}${[...lines].map(([key, list]) => row(key, list, key === own ? entry.payee_name : '')).join('')}${unresolved.length ? core.ui.status({ label:t('cfg_not_worked_out', 'Not worked out'), tone:'danger', tooltip:text(unresolved[0].reason) }) : ''}${samplesMarkup(entry.samples, known)}</li>`;
+      return `<li data-pay-preview-payee="${esc(own)}" data-key="${esc(own)}">${members || !lines.size ? `<div class="fmp-set-change alone"><span class="who">${face({ ...known(id, entry.payee_name), square:entry.payee?.type === 'organization_connection' })}<b>${esc(known(id, entry.payee_name).name)}</b></span></div>` : ''}${[...lines].map(([key, list]) => row(key, list, key === own ? entry.payee_name : '')).join('')}${unresolved.length ? core.ui.status({ label:t('cfg_not_worked_out', 'Not worked out'), tone:'danger', tooltip:text(unresolved[0].reason) }) : ''}${array(result.payees).length === 1 && !members && array(entry.differences).length > 1 ? earningsMarkup(entry.differences) : ''}${samplesMarkup(entry.samples, known)}</li>`;
     }).join('');
     const more = array(result.payees).length - 25;
-    return `<div class="fmp-set-figures" data-pay-preview-summary>${core.ui.figure({ label:t('cfg_people', 'People'), value:String(reached) })}${core.ui.figure({ label:t('cfg_earnings_changed', 'Earnings changed'), value:String(changes) })}${core.ui.figure({ label:t('cfg_total_change', 'In total'), value:changes ? signedMoney(result.change_cents, currency) : t('cfg_no_change', 'No change') })}</div>${flags ? `<div class="fmp-set-flags">${flags}</div>` : ''}
+    // One person had it been so: their row says it all.
+    const figures = had && reached === 1 ? '' : `<div class="fmp-set-figures"${had ? '' : ' data-pay-preview-summary'}>${reached > 1 || !had ? core.ui.figure({ label:t('cfg_people', 'People'), value:String(had ? array(result.payees).length : reached) }) : ''}${had ? '' : core.ui.figure({ label:t('cfg_earnings_changed', 'Earnings changed'), value:String(changes) })}${core.ui.figure({ label:t('cfg_total_change', 'In total'), value:changes ? signedMoney(result.change_cents, currency) : t('cfg_no_change', 'No change') })}</div>`;
+    return `${figures}${flags ? `<div class="fmp-set-flags">${flags}</div>` : ''}
       ${rows ? `<ul class="fmp-set-changes">${rows}</ul>` : `<div class="fmp-set-still">${who}</div>`}${more > 0 ? `<p class="fmp-muted">${esc(t('cfg_and_more', 'and {count} more', { count:more }))}</p>` : ''}`;
+  }
+  /* One person's earnings, each before and after: a week's hours and its overtime are one line, in the order they were earned. */
+  function earningsMarkup(differences){
+    const units = new Map();
+    array(differences).forEach((difference) => { const key = text(difference.unit_label, difference.project_title, difference.unit), found = units.get(key) || { at:text(difference.earned_on, difference.unit), was:0, now:0 }; found.was += Number(difference.without_change_cents) || 0; found.now += Number(difference.target_cents) || 0; units.set(key, found); });
+    const all = [...units].sort(([, left], [, right]) => left.at.localeCompare(right.at)), shown = all.slice(-8);
+    return `<ul class="fmp-set-earnings">${all.length > shown.length ? `<li class="fmp-muted">${esc(t('cfg_earlier', '{count} earlier', { count:all.length - shown.length }))}</li>` : ''}${shown.map(([label, unit]) => `<li><span>${esc(label)}</span><span class="sum">${money(unit.was, currency)} ${icon('fa-arrow-right')} <b>${money(unit.now, currency)}</b></span></li>`).join('')}</ul>`;
   }
   const sumOf = (list, key) => list.reduce((total, entry) => total + (Number(entry[key]) || 0), 0);
   /* How a split would divide a group's latest earnings: a bar per member, with why on hover. */
@@ -1210,7 +1234,7 @@
     const { ui } = core;
     let destroyed = false, unregisterRoute = null, working = false, timer = 0;
     const state = {
-      loading:true, error:'', section:'schedules',
+      loading:true, error:'', section:'who',
       // What the lists need besides the schedules: the words for kinds of pay, and who is paid on which schedule.
       words:false, company:false,
       schedules:[],
@@ -1218,6 +1242,9 @@
       orgDefault:null, whenError:'', whenPicked:{}, whenFrom:'', whenDrawn:'', whenSaid:null,
       payrollSettings:null, payKinds:[],
       pay:{ loaded:false, error:'', rules:[], plans:[], splits:[], setups:[], defaults:[], people:{} },
+      overview:overviews.get(orgId) || null, overviewError:'', time:null,
+      // In who is paid: the lists shown whole, and the name looked for. In pay days: the month shown first.
+      all:new Set(), query:'', month:0,
       open:new Set(), fresh:''
     };
 
@@ -1275,6 +1302,10 @@
         Object.assign(state.pay, { rules:listed(rules, 'rules', 'pay_rules'), plans:listed(plans, 'plans', 'pay_plans'), splits:listed(splits, 'split_rules', 'pay_split_rules'), setups:array(setups), defaults:array(defaults), people:Object.fromEntries(users), groups:array(directory?.resource_groups), loaded:true, error:'' });
       } catch (error) { state.pay.error = text(error?.message, t('cfg_pay_failed', 'Pay plans could not be loaded.')); }
     }
+    async function loadOverview(){
+      try { state.overview = object(await client.overview()); state.overviewError = ''; overviews.set(orgId, state.overview); }
+      catch (error) { if (!state.overview) state.overviewError = text(error?.message, t('cfg_overview_failed', 'Who is paid could not be loaded.')); }
+    }
     async function load(){
       if (destroyed || !orgId) { state.loading = false; draw(); return; }
       state.error = '';
@@ -1285,6 +1316,8 @@
       const words = loadVocabulary().then(() => { state.words = true; });
       const rest = [
         Promise.all([loadPay(), words]).then(again),
+        loadOverview().then(again),
+        client.timeRules().then((value) => { state.time = value ? object(value) : null; again(); }),
         Promise.all([loadOrganizationDefault(), words, client.settings().then((value) => { state.payrollSettings = value; })]).then(() => { state.company = true; again(); })
       ];
       try { await loadSchedules(); }
@@ -1292,12 +1325,12 @@
       if (destroyed) return;
       state.loading = false;
       draw();
-      if (wanted && !editor) openSchedule(wanted);
+      if (wanted && !editor) show(wanted);
       wanted = '';
       await Promise.all(rest);
     }
     // The schedule a link asked for, opened once.
-    let wanted = routed ? text(object(root.Portal?.navigation?.read?.()).settingsEntity) : text(options.scheduleId);
+    let wanted = text(options.at) || (routed ? text(object(root.Portal?.navigation?.read?.()).settingsEntity) : text(options.scheduleId));
 
     // ---- Pay days ---------------------------------------------------------------------------------------------
 
@@ -1309,11 +1342,32 @@
       if (!kinds.length) return '';
       return `<span class="fmp-tag" data-schedule-use>${esc(kinds.some(([kind]) => kind === '*') ? t('cfg_default_schedule', 'Default') : kinds.map(([, label]) => label).join(', '))}</span>`;
     }
+    // Each schedule keeps its colour on the calendar and in the list.
+    const DOTS = ['--primary-readable,#d93025', '--fm-success,#067647', '--fm-warning,#b54708', '--fm-info,#175cd3'];
+    const dotOf = (scheduleId) => `var(${DOTS[Math.max(0, activeSchedules().findIndex((schedule) => schedule.id === scheduleId)) % DOTS.length]})`;
+    const paidOn = (scheduleId) => array(state.overview?.schedules).find((schedule) => schedule.id === scheduleId)?.payees || [];
     function scheduleRow(schedule){
-      const archived = schedule.status === 'archived', dates = archived ? [] : nextPayDates(schedule.recurrence, localToday(), 4);
+      const archived = schedule.status === 'archived', next = archived ? '' : nextPayDates(schedule.recurrence, localToday(), 1)[0];
       return `<li data-key="${esc(schedule.id)}"><button type="button" class="fmp-set-row schedule${archived ? ' archived' : ''}${state.fresh === schedule.id ? ' fresh' : ''}" data-select-schedule="${esc(schedule.id)}">
-        <span class="name"><b>${esc(schedule.name)}</b><small>${esc(recurrenceSummary(schedule.recurrence, { brief:true }))}</small></span>${scheduleUse(schedule.id)}
-        <span class="fmp-set-leaves">${dates.map((date, index) => leaf(date, !index)).join('')}</span>${icon('fa-chevron-right')}</button></li>`;
+        <i class="fmp-dot" aria-hidden="true" style="--dot:${archived ? 'var(--fm-text-4,#98a2b3)' : dotOf(schedule.id)}"></i><span class="name"><b>${esc(schedule.name)}</b><small>${esc(recurrenceSummary(schedule.recurrence, { brief:true }))}</small></span>${scheduleUse(schedule.id)}${facesOf(paidOn(schedule.id))}
+        ${next ? `<span class="next" data-pay-date="${esc(next)}"${tip(t('cfg_next_pay_day', 'Next pay day'))}>${esc(formatDay(next, { weekday:'short', month:'short', day:'numeric' }))}</span>` : ''}${icon('fa-chevron-right')}</button></li>`;
+    }
+    /* Two months with every pay day in them, in its schedule's colour. */
+    function calendarMarkup(){
+      const today = localToday(), schedules = activeSchedules(), start = parseDay(today);
+      const months = [0, 1].map((step) => new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + state.month + step, 1)));
+      const first = (() => { try { const info = new Intl.Locale(globalThis.PlatformLanguage?.formatLocale?.() || navigator.language); return (info.getWeekInfo?.() || info.weekInfo)?.firstDay % 7 || 0; } catch (_) { return 0; } })();
+      const from = dayKey(months[0]), through = dayKey(new Date(Date.UTC(months[1].getUTCFullYear(), months[1].getUTCMonth() + 1, 0)));
+      const days = new Map();
+      schedules.forEach((schedule) => payDates(schedule.recurrence, from, through).forEach((date) => days.set(date, [...(days.get(date) || []), schedule])));
+      const month = (date) => {
+        const count = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate(), lead = (date.getUTCDay() - first + 7) % 7;
+        return `<div class="fmp-cal-month" data-key="${esc(dayKey(date))}"><h4>${esc(dateName(date, { month:'long', ...(date.getUTCFullYear() === start.getUTCFullYear() ? {} : { year:'numeric' }) }))}</h4><div class="fmp-cal-grid">${SEVEN.map((day) => `<small>${esc(weekdayName((day + first) % 7, 'narrow'))}</small>`).join('')}${'<span></span>'.repeat(lead)}${Array.from({ length:count }, (_value, index) => {
+          const key = dayKey(addDays(date, index)), paid = days.get(key) || [];
+          return `<span class="${[paid.length ? 'pay' : '', key < today ? 'past' : '', key === today ? 'today' : ''].filter(Boolean).join(' ')}"${paid.length ? ` data-calendar-day="${esc(key)}" data-of="${esc(paid.map((schedule) => schedule.id).join(' '))}" style="--dot:${dotOf(paid[0].id)}"${tip(paid.map((schedule) => schedule.name).join(', '))}` : ''}>${index + 1}${paid.length > 1 ? `<i aria-hidden="true">${paid.slice(0, 4).map((schedule) => `<u style="--dot:${dotOf(schedule.id)}"></u>`).join('')}</i>` : ''}</span>`;
+        }).join('')}</div></div>`;
+      };
+      return `<section class="fmp-set-card fmp-cal" data-key="calendar" aria-label="${esc(t('cfg_pay_days', 'Pay days'))}">${ui.iconButton({ label:t('cfg_month_back', 'Earlier'), icon:'fa-chevron-left', attrs:'data-month="-1"' })}${months.map(month).join('')}${ui.iconButton({ label:t('cfg_month_on', 'Later'), icon:'fa-chevron-right', attrs:'data-month="1"' })}</section>`;
     }
     const whenFrom = () => (parseDay(state.whenFrom) ? state.whenFrom : localToday());
     /* Which schedule pays whom: one for everyone, and any kind of pay that has its own. */
@@ -1361,9 +1415,91 @@
     const adds = (label, attrs) => ui.button({ label, icon:'fa-plus', attrs });
     function schedulesMarkup(){
       const live = activeSchedules(), archived = byName(state.schedules).filter((schedule) => schedule.status === 'archived');
-      if (!state.schedules.length) return ui.state({ icon:'fa-calendar-plus', title:t('cfg_no_schedules', 'No pay schedules yet'), action:ui.button({ label:t('cfg_new_schedule', 'New schedule'), icon:'fa-plus', tone:'primary', attrs:'data-add-schedule' }) });
-      return card('schedules', t('cfg_schedules', 'Pay schedules'), `<ul class="fmp-set-list">${live.map(scheduleRow).join('')}</ul>${archived.length ? fold(state.open, 'archived-schedules', t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${archived.map(scheduleRow).join('')}</ul>`, { count:archived.length }) : ''}`, { action:adds(t('cfg_new_schedule', 'New schedule'), 'data-add-schedule') })
-        + (state.company ? `${card('when', t('cfg_paid_when', 'Who is paid when'), whenMarkup())}${state.payrollSettings ? `<section class="fmp-set-card" data-key="approval">${approvalMarkup()}</section>` : ''}` : card('when', t('cfg_paid_when', 'Who is paid when'), ui.skeletonRows(1)));
+      const approval = state.payrollSettings ? `<section class="fmp-set-card" data-key="approval">${approvalMarkup()}</section>` : '';
+      if (!state.schedules.length) return ui.state({ icon:'fa-calendar-plus', title:t('cfg_no_schedules', 'No pay schedules yet'), action:ui.button({ label:t('cfg_new_schedule', 'New schedule'), icon:'fa-plus', tone:'primary', attrs:'data-add-schedule' }) }) + approval;
+      return (live.length ? calendarMarkup() : '') + card('schedules', t('cfg_schedules', 'Pay schedules'), `<ul class="fmp-set-list">${live.map(scheduleRow).join('')}</ul>${archived.length ? fold(state.open, 'archived-schedules', t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${archived.map(scheduleRow).join('')}</ul>`, { count:archived.length }) : ''}`, { action:adds(t('cfg_new_schedule', 'New schedule'), 'data-add-schedule') })
+        + card('when', t('cfg_paid_when', 'Who is paid when'), state.company ? whenMarkup() : ui.skeletonRows(1)) + approval;
+    }
+
+    // ---- Who is paid what ---------------------------------------------------------------------------------------
+
+    const keyOf = (ref) => `${text(ref?.type)}:${text(ref?.id)}`;
+    const personOf = (payee) => ({ id:text(payee?.id), name:text(payee?.name, state.pay.people[payee?.id]?.name, payee?.id), photo:state.pay.people[payee?.id]?.photo, square:payee?.type === 'organization_connection' });
+    const rowOf = (key) => array(state.overview?.people).find((row) => keyOf(row.payee) === key) || null;
+    const groupOf = (key) => array(state.overview?.groups).find((group) => group.id === key) || null;
+    const usualOf = (key) => array(state.overview?.defaults).find((entry) => keyOf(entry.subject) === key) || null;
+    const earnedWords = (cents) => (Number(cents) ? money(cents, currency) : '\u2013');
+    /* Whose faces: up to four, and how many there are. */
+    function facesOf(keys){
+      const people = array(keys).map((key) => rowOf(key)?.payee).filter(Boolean).map(personOf);
+      return people.length && core.kit()?.stack ? core.kit().stack(people.map((person) => ({ ...person, photoUrl:person.photo })), people.length, { label:people.slice(0, 20).map((person) => person.name).join(', ') + (people.length > 20 ? ` +${people.length - 20}` : '') }) : '';
+    }
+    /* What someone is paid, in words: their own figures stand out from what everyone in their role gets; a missing one says so. */
+    const lineWords = (line) => { const rule = payItem('rule', line.rule_id); return array(line.missing).length ? t('cfg_no_what', 'No {what}', { what:lowerFirst(line.missing[0]) }) : rule ? ruleWords(rule, line.params, currency).pay : line.name; };
+    const payWords = (lines) => array(lines).map((line) => `<span class="${array(line.missing).length ? 'bad' : line.own ? 'own' : ''}"${line.own ? tip(t('cfg_own_figure', 'Their own, not the usual')) : ''}>${esc(lineWords(line))}</span>`).join('');
+    const gapWords = (gap) => (gap.kind === 'amount' ? t('cfg_no_what', 'No {what}', { what:lowerFirst(text(gap.what, t('cfg_amount', 'amount'))) }) : gap.kind === 'schedule' ? t('cfg_no_pay_day', 'No pay day') : Number(gap.count) === 1 ? t('cfg_one_unresolved', '1 earning not worked out') : t('cfg_many_unresolved', '{count} earnings not worked out', { count:gap.count }));
+    const gapAction = (gap) => (gap.kind === 'amount' ? t('cfg_set_what', 'Set {what}', { what:lowerFirst(text(gap.what, t('cfg_amount', 'amount'))) }) : gap.kind === 'schedule' ? t('cfg_choose_pay_day', 'Choose a pay day') : t('cfg_look', 'Look'));
+    function personRow(row){
+      const key = keyOf(row.payee), person = personOf(row.payee), others = array(row.other_schedules), when = [text(row.schedule?.name), ...others.map((entry) => entry.name)].filter(Boolean);
+      return `<li data-key="${esc(key)}"><button type="button" class="fmp-who-row${state.fresh === `pay:${key}` ? ' fresh' : ''}" data-pay-of="${esc(key)}" data-pay-name="${esc(person.name)}"${canPay() ? '' : ' disabled'}>${face(person, 30)}<b>${esc(person.name)}</b><span class="pay">${payWords(row.pay) || `<span>${esc(row.group?.name || '')}</span>`}</span><span class="when"${when.length > 1 ? tip([text(row.schedule?.name), ...others.map((entry) => `${EARNING_KIND_LABELS[entry.earning_kind] || humanized(entry.earning_kind)}: ${entry.name}`)].join('\n')) : ''}>${esc(when[0] || '')}${when.length > 1 ? ` +${when.length - 1}` : ''}</span><em>${row.pay.length ? esc(earnedWords(row.earned_cents)) : ''}</em>${icon('fa-chevron-right')}</button></li>`;
+    }
+    const FEW = 8;
+    function groupMarkup(group, matches){
+      const rowsIn = array(group.payees).map(rowOf).filter((row) => row && matches(row));
+      if (!rowsIn.length) return '';
+      const key = text(group.id, 'none'), usual = usualOf(key), open = canPay() && group.subject && group.subject.type !== 'organization';
+      const all = state.query || state.all.has(key) || rowsIn.length <= FEW + 1, shown = all ? rowsIn : rowsIn.slice(0, FEW);
+      const title = `<span class="tile">${icon(SUBJECT_ICONS[group.subject?.type] || 'fa-user')}</span><b>${esc(text(group.subject?.name, t('cfg_people', 'People')))}</b><span class="pay">${array(usual?.pay).length ? payWords(usual.pay) : open ? `<span>${esc(t('cfg_no_usual', 'No usual pay'))}</span>` : ''}</span>`;
+      return `<section class="fmp-who-group" data-key="group-${esc(key)}" data-pay-group="${esc(key)}">${open ? `<button type="button" class="fmp-who-head${state.fresh === `pay:${key}` ? ' fresh' : ''}" data-pay-of="${esc(key)}" data-pay-name="${esc(group.subject.name)}"${tip(t('cfg_usual_pay_tip', 'What everyone in it is paid, unless they have their own'))}>${title}<em>${esc(earnedWords(group.earned_cents))}</em>${icon('fa-chevron-right')}</button>` : `<div class="fmp-who-head">${title}<em>${esc(earnedWords(group.earned_cents))}</em></div>`}
+        <ul>${shown.map(personRow).join('')}</ul>${shown.length < rowsIn.length ? ui.button({ label:t('cfg_show_more', 'Show {count} more', { count:rowsIn.length - shown.length }), tone:'quiet', attrs:`data-show-all="${esc(key)}"` }) : ''}</section>`;
+    }
+    function needsMarkup(people){
+      const needs = people.filter((row) => array(row.gaps).length);
+      return needs.length ? `<section class="fmp-set-card fmp-set-needs" data-key="needs" data-pay-needs><ul>${needs.slice(0, 6).map((row) => {
+        const key = keyOf(row.payee), person = personOf(row.payee), gap = row.gaps[0];
+        return `<li data-key="${esc(key)}">${face(person, 30)}<b>${esc(person.name)}</b><span${tip(text(gap.reason))}>${row.gaps.map((entry) => `<span>${esc(gapWords(entry))}</span>`).join('')}</span>${canPay() ? ui.button({ label:gapAction(gap), attrs:`data-pay-of="${esc(key)}" data-pay-name="${esc(person.name)}" data-pay-gap="${esc(gap.kind)}"` }) : ''}</li>`;
+      }).join('')}</ul>${needs.length > 6 ? `<p class="fmp-muted">${esc(t('cfg_and_more', 'and {count} more', { count:needs.length - 6 }))}</p>` : ''}</section>` : '';
+    }
+    function whoMarkupAll(){
+      const waiting = payReady() || (state.overview ? '' : state.overviewError ? ui.state({ icon:'fa-triangle-exclamation', title:state.overviewError, retry:true }) : `<section class="fmp-set-card">${ui.skeletonRows(7, { lead:true })}</section>`);
+      if (waiting) return waiting;
+      const people = array(state.overview.people), paid = people.filter((row) => array(row.pay).length), rest = people.filter((row) => !array(row.pay).length && row.payee.type !== 'resource_group');
+      const query = state.query.toLowerCase(), matches = (row) => !query || `${row.payee.name} ${row.group?.name || ''}`.toLowerCase().includes(query);
+      const listed = new Set(array(state.overview.groups).map((group) => group.id)), others = array(state.overview.defaults).filter((entry) => !listed.has(keyOf(entry.subject)) && entry.subject.type !== 'organization');
+      const groups = array(state.overview.groups).map((group) => groupMarkup(group, matches)).join(''), idle = rest.filter(matches);
+      if (!paid.length) state.open.add('unpaid');
+      const otherRow = (entry) => { const key = keyOf(entry.subject); return `<li data-key="${esc(key)}"><button type="button" class="fmp-who-row role${state.fresh === `pay:${key}` ? ' fresh' : ''}" data-pay-of="${esc(key)}" data-pay-name="${esc(entry.subject.name)}"><span class="tile">${icon(SUBJECT_ICONS[entry.subject.type] || 'fa-users')}</span><b>${esc(entry.subject.name)}</b><span class="pay">${payWords(entry.pay)}</span><span class="when">${esc(text(entry.schedule?.name))}</span><em></em>${icon('fa-chevron-right')}</button></li>`; };
+      return `${needsMarkup(people)}<section class="fmp-set-card fmp-set-people" data-key="people" data-pay-people><header><h3>${esc(!paid.length ? t('cfg_nobody_paid', 'Nobody is paid yet') : paid.length === 1 ? t('cfg_paid_one', '1 person paid') : t('cfg_paid_count', '{count} people paid', { count:paid.length }))}</h3>${people.length > 12 ? ui.search({ value:state.query, label:t('cfg_find_person', 'Find someone'), attrs:'data-who-search' }) : ''}${paid.length ? `<small>${esc(t('cfg_last_30', 'Last 30 days'))}</small>` : ''}</header>${groups || (paid.length && query ? `<p class="fmp-muted">${esc(t('cfg_nobody_found', 'Nobody by that name is paid here'))}</p>` : '')}
+        ${idle.length ? fold(query ? new Set(['unpaid']) : state.open, 'unpaid', t('cfg_not_paid', 'Not paid'), `<ul>${idle.map(personRow).join('')}</ul>`, { count:idle.length }) : ''}${others.length && !query && canPay() ? fold(state.open, 'other-roles', t('cfg_other_roles', 'Roles and types nobody paid has'), `<ul>${others.map(otherRow).join('')}</ul>`, { count:others.length }) : ''}</section>`;
+    }
+
+    // ---- Hours and approval ---------------------------------------------------------------------------------------
+
+    /* What happens to a shift nobody ended: each a choice of a few, saved as it is made. */
+    const feet = () => /-(US|LR|MM)\b/i.test(globalThis.PlatformLanguage?.formatLocale?.() || navigator.language || '');
+    const farWords = (meters) => (!meters ? t('cfg_never', 'Never') : feet() ? (meters >= 1500 ? t('cfg_miles', '{count} mi', { count:Math.round(meters / 160.9) / 10 }) : t('cfg_feet', '{count} ft', { count:(Math.round(meters * 3.281 / 100) * 100).toLocaleString() })) : meters >= 1000 ? t('cfg_km', '{count} km', { count:meters / 1000 }) : t('cfg_meters', '{count} m', { count:meters }));
+    function timeMarkup(){
+      const time = state.time;
+      if (!time || !time.time_clock) return '';
+      const among = (list, value) => [...new Set([...list, Number(value)])].sort((left, right) => left - right);
+      const hoursOf = (value) => (value ? t('cfg_hours_count', '{count} hours', { count:value }) : t('cfg_never', 'Never'));
+      const minutesOf = (value) => (!value ? t('cfg_never', 'Never') : value < 60 || value % 60 ? t('cfg_minutes_count', '{count} minutes', { count:value }) : value === 60 ? t('cfg_one_hour', '1 hour') : t('cfg_hours_count', '{count} hours', { count:value / 60 }));
+      const row = (key, label, list, words, why = '', after = '') => `<div class="fmp-set-line wide" data-key="${key}" data-time-row="${key}"><span${tip(why)}>${esc(label)}</span><div>${select(`data-time-rule="${key}"`, (list || []).map((value) => [value, words(value)]), time[key], label)}${after}</div></div>`;
+      const trusts = time.auto_accept === 'location';
+      return card('clock', t('cfg_forgot', 'When someone forgets to clock out'), [
+        row('reminder_after_schedule_minutes', t('cfg_remind_after', 'Remind them after their day ends'), among([0, 15, 30, 60, 120], time.reminder_after_schedule_minutes), minutesOf, t('cfg_remind_after_why', 'Counted from the end of what they were scheduled for')),
+        row('reminder_hours', t('cfg_remind_hours', 'Remind them once a shift reaches'), among([0, 8, 9, 10, 12, 14, 16], time.reminder_hours), hoursOf),
+        row('auto_clock_out_hours', t('cfg_auto_close', 'Close the shift at'), among([0, 12, 14, 16, 20, 24], time.auto_clock_out_hours), hoursOf, t('cfg_auto_close_why', 'They are then asked when they stopped. Nothing is paid until that is settled.')),
+        `<div class="fmp-set-line wide" data-key="auto_accept" data-time-row="auto_accept"><span${tip(t('cfg_accept_why', 'The time they say they stopped, for a shift that was closed for them'))}>${esc(t('cfg_accept', 'The stop time they give'))}</span><div>${select('data-time-rule="auto_accept"', [['never', t('cfg_accept_never', 'Waits for approval')], ...(time.location_tracking || trusts ? [['location', t('cfg_accept_location', 'Counts when their location agrees')]] : [])], time.auto_accept, t('cfg_accept', 'The stop time they give'))}${trusts ? select('data-time-rule="tolerance_minutes"', among([5, 10, 15, 30, 60], time.tolerance_minutes).map((value) => [value, t('cfg_within', 'within {span}', { span:minutesOf(value) })]), time.tolerance_minutes, t('cfg_tolerance', 'How close it has to be')) : ''}</div></div>`,
+        time.location_tracking ? row('far_from_job_meters', t('cfg_far', 'Point out a punch this far from the job'), among([0, 150, 300, 800, 1600], time.far_from_job_meters), farWords) : ''
+      ].join(''), { attrs:'data-time-rules' });
+    }
+    function hoursPlace(){
+      const waiting = payReady();
+      if (waiting) return waiting;
+      const hidden = hiddenByKind(), hourly = byName(state.pay.rules).filter((rule) => rule.status !== 'archived' && !hidden.rules.has(rule.id) && kindOfRule(rule) === 'hourly' && Object.entries(object(object(versionInfo(rule).shown?.definition).parameters)).some(([key, declared]) => /overtime/i.test(`${key} ${text(declared?.label)}`)));
+      const overtime = (rule) => { const { more } = ruleWords(rule, {}, currency); return itemRow('rule', rule, 'fa-business-time', `<small>${more.map((entry) => `<span>${esc(entry)}</span>`).join('')}</small>`); };
+      return `${hourly.length ? card('overtime', t('cfg_overtime', 'Overtime'), `<ul class="fmp-set-list">${hourly.map(overtime).join('')}</ul>`) : ''}${timeMarkup()}` || ui.state({ icon:'fa-clock', title:t('cfg_no_hours', 'Nobody is paid by the hour') });
     }
 
     async function saveWhen(){
@@ -1440,7 +1576,12 @@
       const references = array(versionInfo(plan).shown?.rules);
       const lines = references.map((reference) => { const rule = payItem('rule', reference.rule_id); return rule ? wordsLine(ruleWords(rule, reference.params, currency)) : `<small class="bad">${esc(t('cfg_gone_rule', 'A rule that no longer exists'))}</small>`; }).join('') || `<small>${esc(t('cfg_no_pay', 'Pays nothing yet'))}</small>`;
       const kinds = [...new Set(references.map((reference) => kindOfRule(payItem('rule', reference.rule_id))))];
-      return itemRow('plan', plan, kinds.length === 1 ? KIND_ICONS[kinds[0]] || 'fa-money-bill' : 'fa-layer-group', lines, whoTag(paidBy('plan', plan.id)));
+      return itemRow('plan', plan, kinds.length === 1 ? KIND_ICONS[kinds[0]] || 'fa-money-bill' : 'fa-layer-group', lines, paidWords(plan));
+    }
+    /* Who a plan pays today and what it came to; before anyone is, whose usual pay it is. */
+    function paidWords(plan){
+      const view = array(state.overview?.plans).find((entry) => entry.id === plan.id), faces = facesOf(view?.payees);
+      return faces ? `${faces}<em class="earned"${tip(t('cfg_last_30', 'Last 30 days'))}>${esc(earnedWords(view.earned_cents))}</em>` : whoTag(paidBy('plan', plan.id));
     }
     const ruleRow = (rule) => itemRow('rule', rule, KIND_ICONS[kindOfRule(rule)] || 'fa-calculator', wordsLine(ruleWords(rule, {}, currency)));
     const listOf = (id, items, draw, empty) => { const live = items.filter((item) => item.status !== 'archived'), gone = items.filter((item) => item.status === 'archived'); return `${live.length ? `<ul class="fmp-set-list">${live.map(draw).join('')}</ul>` : empty}${gone.length ? fold(state.open, `archived-${id}`, t('cfg_archived', 'Archived'), `<ul class="fmp-set-list">${gone.map(draw).join('')}</ul>`, { count:gone.length }) : ''}`; };
@@ -1470,36 +1611,46 @@
       const hidden = hiddenByKind(), rules = byName(state.pay.rules.filter((rule) => !hidden.rules.has(rule.id)));
       const empty = ui.state({ icon:'fa-layer-group', title:t('cfg_no_plans', 'No pay plans yet'), action:ui.button({ label:t('cfg_new_plan', 'New plan'), icon:'fa-plus', tone:'primary', attrs:'data-pay-new="plan"' }) });
       return card('plans', t('cfg_pay_plans', 'Pay plans'), listOf('plans', byName(state.pay.plans.filter((plan) => !hidden.plans.has(plan.id))), planRow, empty), { action:adds(t('cfg_new_plan', 'New plan'), 'data-pay-new="plan"'), attrs:'data-pay-list="plans"' })
-        + `<section class="fmp-set-card folds" data-key="rules">${fold(state.open, 'rules', t('cfg_rules', 'Pay rules'), `${listOf('rules', rules, ruleRow, '')}<div class="fmp-set-adds">${ui.button({ label:t('cfg_new_rule', 'New rule'), icon:'fa-plus', tone:'quiet', attrs:'data-pay-new="rule"' })}</div>`, { count:rules.filter((rule) => rule.status !== 'archived').length, attrs:'data-pay-list="rules"' })}</section>${payKindsMarkup()}`;
+        + splitsMarkup() + `<section class="fmp-set-card folds" data-key="rules">${fold(state.open, 'rules', t('cfg_rules', 'Pay rules'), `${listOf('rules', rules, ruleRow, '')}<div class="fmp-set-adds">${ui.button({ label:t('cfg_new_rule', 'New rule'), icon:'fa-plus', tone:'quiet', attrs:'data-pay-new="rule"' })}</div>`, { count:rules.filter((rule) => rule.status !== 'archived').length, attrs:'data-pay-list="rules"' })}</section>${payKindsMarkup()}`;
     }
     const splitSource = (name) => ({ time_shifts:t('cfg_from_hours', 'hours clocked'), work_roster:t('cfg_from_roster', 'who was on the job') })[name] || name.replace(/_/g, ' ');
     function splitsMarkup(){
-      const waiting = payReady();
-      if (waiting) return waiting;
-      const empty = ui.state({ icon:'fa-people-arrows', title:t('cfg_no_splits', 'Groups share equally'), action:ui.button({ label:t('cfg_new_split', 'New split'), icon:'fa-plus', tone:'primary', attrs:'data-pay-new="split"' }) });
       const row = (split) => {
         const definition = object(versionInfo(split).shown?.definition);
         const by = Object.values(object(definition.inputs)).map((entry) => splitSource(text(object(entry?.source).export))).filter(Boolean);
-        return itemRow('split', split, 'fa-people-arrows', `<small><span>${esc(by.length ? t('cfg_split_by', 'From {what}', { what:joinList([...new Set(by)]) }) : t('cfg_split_people', 'From who is in the group'))}</span></small>`, whoTag(paidBy('split', split.id)));
+        return itemRow('split', split, 'fa-people-arrows', `<small><span>${esc(text(split.description) || (by.length ? t('cfg_split_by', 'From {what}', { what:joinList([...new Set(by)]) }) : t('cfg_split_people', 'From who is in the group')))}</span></small>`, whoTag(paidBy('split', split.id)));
       };
-      return card('splits', t('cfg_splits_title', 'How groups share'), listOf('splits', byName(state.pay.splits), row, empty), { action:adds(t('cfg_new_split', 'New split'), 'data-pay-new="split"'), attrs:'data-pay-list="splits"' });
+      return card('splits', t('cfg_splits_title', 'How groups share'), listOf('splits', byName(state.pay.splits), row, `<p class="fmp-muted">${esc(t('cfg_no_splits', 'Groups share equally'))}</p>`), { action:adds(t('cfg_new_split', 'New split'), 'data-pay-new="split"'), attrs:'data-pay-list="splits"' });
     }
 
     // ---- Drawing the lists --------------------------------------------------------------------------------------
 
-    const SECTIONS = () => [{ id:'schedules', icon:'fa-calendar-day', label:t('cfg_pay_days', 'Pay days') }, { id:'pay', icon:'fa-money-bill-wave', label:t('cfg_pay_plans', 'Pay plans') }, { id:'splits', icon:'fa-people-arrows', label:t('cfg_splits', 'Splits') }];
+    const SECTIONS = () => [{ id:'who', icon:'fa-user-group', label:t('cfg_who', 'Who\u2019s paid'), count:array(state.overview?.people).filter((row) => array(row.gaps).length).length }, { id:'plans', icon:'fa-layer-group', label:t('cfg_pay_plans', 'Pay plans') }, { id:'days', icon:'fa-calendar-day', label:t('cfg_pay_days', 'Pay days') }, { id:'hours', icon:'fa-clock', label:t('cfg_hours', 'Hours') }];
+    const PLACES = { who:() => whoMarkupAll(), plans:() => plansMarkup(), days:() => schedulesMarkup(), hours:() => hoursPlace() };
+    /* What is on screen, said to whoever asked (the assistant's suggestions follow it). */
+    let placed = '', filling = false;
+    function tellPlace(){
+      // Someone by their first name, as people speak of them; a role, a type or a plan by its whole one.
+      const person = editor?.kind === 'pay' && /^organization_user:/.test(editor.item.id), at = !editor ? state.section : editor.kind === 'pay' && !person ? 'role' : text(editor.kind);
+      const name = !editor ? '' : person ? text(editor.item.name).split(/\s+/)[0] : text(editor.item?.name), key = `${at}|${name}|${editor?.item?.id || ''}`;
+      if (key === placed) return;
+      const first = !placed;
+      placed = key;
+      if (!first) options.onPlace?.({ at:editor && !editor.item ? `new_${at}` : at, name, filled:filling || !!editor?.filled });
+    }
     function draw(){
       if (destroyed) return;
       drawBar();
-      ui.patch(main, `<div data-key="${state.loading ? 'loading' : state.section}" class="fmp-set-place">${!orgId ? ui.state({ icon:'fa-building-circle-exclamation', title:t('cfg_no_org', 'Choose an organization first') }) : state.loading ? (state.section === 'schedules' ? `<section class="fmp-set-card fmp-set-loading">${ui.skeletonRows(3, { parts:4 })}</section>` : `<section class="fmp-set-card">${ui.skeletonRows(5, { lead:true })}</section>`) : state.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.error, retry:true }) : state.section === 'schedules' ? schedulesMarkup() : state.section === 'pay' ? plansMarkup() : splitsMarkup()}</div>`);
+      ui.patch(main, `<div data-key="${state.loading ? 'loading' : state.section}" class="fmp-set-place">${!orgId ? ui.state({ icon:'fa-building-circle-exclamation', title:t('cfg_no_org', 'Choose an organization first') }) : state.loading ? `<section class="fmp-set-card">${ui.skeletonRows(7, { lead:true })}</section>` : state.error ? ui.state({ icon:'fa-triangle-exclamation', title:state.error, retry:true }) : PLACES[state.section]()}</div>`);
     }
     const backButton = () => ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-pay-close' });
-    const editorBar = (ed) => `${backButton()}<strong>${esc(ed.title)}</strong><span class="fmp-gap"></span>${ed.menu ? ui.iconButton({ label:t('cfg_more', 'More'), icon:'fa-ellipsis-vertical', attrs:'data-editor-menu' }) : ''}<button type="submit" class="fmp-btn primary"><span>${esc(ed.checked ? t('cfg_confirm', 'Confirm') : ed.archived ? t('restore', 'Restore') : t('save', 'Save'))}</span></button>`;
+    const editorBar = (ed) => `${backButton()}<strong>${esc(ed.title)}</strong><span class="fmp-gap"></span>${ed.menu ? ui.iconButton({ label:t('cfg_more', 'More'), icon:'fa-ellipsis-vertical', attrs:'data-editor-menu' }) : ''}<button type="submit" class="fmp-btn primary"><span>${esc(ed.archived ? t('restore', 'Restore') : t('save', 'Save'))}</span></button>`;
     /* The three places; an editor has a bar of its own, with Back and Save. */
     function drawBar(){
       const row = editor?.form.querySelector('.fmp-set-bar');
       if (row) ui.patch(row, editorBar(editor));
       ui.patch(bar, `${onBack ? ui.iconButton({ label:t('cfg_back_to_payroll', 'Back to payroll'), icon:'fa-arrow-left', attrs:'data-payroll-settings-back data-key="back"' }) : ''}${embedded ? '' : `<h2 data-key="title">${esc(t('settings_title', 'Payroll settings'))}</h2>`}${ui.segments(SECTIONS(), state.section, { attr:'data-pay-section', label:t('settings_title', 'Payroll settings') })}`);
+      tellPlace();
     }
 
     // ---- Editors ------------------------------------------------------------------------------------------------
@@ -1516,11 +1667,13 @@
         el.innerHTML = `<form class="fmp-set-editor" id="${esc(ed.formId)}" ${spec.attrs} novalidate>
           <div class="fmp-set-bar">${editorBar(ed)}</div>
           <div class="fmp-folded" data-part="error" inert><div><p class="fmp-set-said bad" data-form-status role="alert"></p></div></div>
+          <div class="fmp-folded" data-part="note" inert><div><p class="fmp-set-note"></p></div></div>
           <div class="fmp-set-cols ${esc(spec.layout || '')}"><div class="fields">${spec.head}<div data-part="fields"></div>${spec.rest || ''}</div>${spec.layout === 'alone' ? '' : `<aside data-part="side" ${spec.sideAttrs || ''} aria-live="polite"></aside>`}</div></form>`;
         const form = ed.form = el.firstElementChild;
         ed.part = (name) => el.querySelector(`[data-part="${name}"]`);
         ed.redraw = () => { ed.collect?.(form); ui.patch(ed.part('fields'), ed.fields(ed)); };
         ed.say = (message) => { const box = ed.part('error'); if (message) form.querySelector('[data-form-status]').textContent = message; box.classList.toggle('open', !!message); box.inert = !message; };
+        ed.note = (words) => { const box = ed.part('note'); if (words) box.querySelector('p').textContent = words; box.classList.toggle('open', !!words); box.inert = !words; };
         ed.begin?.(ed);
         ui.patch(ed.part('fields'), ed.fields(ed));
         ed.before = ed.snapshot(ed);
@@ -1578,7 +1731,7 @@
       else ed.click?.(ed, button);
     }
     const headMarkup = (kind, draft, name, about) => `<input class="fmp-x-name" data-${kind}="name" value="${esc(draft.name)}" maxlength="200" aria-label="${esc(t('file_name', 'Name'))}" placeholder="${esc(name)}">${about ? aboutMarkup(kind, draft) : ''}`;
-    const aboutMarkup = (kind, draft) => `<textarea class="${kind === 'plan' ? 'fmp-set-about-line' : 'pp-input'}" rows="1" data-${kind}="description" maxlength="2000" aria-label="${esc(t('cfg_description', 'Description'))}" placeholder="${kind === 'plan' ? esc(t('cfg_description', 'Description')) : ''}">${esc(draft.description)}</textarea>`;
+    const aboutMarkup = (kind, draft) => `<textarea class="fmp-set-about-line" rows="1" data-${kind}="description" maxlength="2000" aria-label="${esc(t('cfg_description', 'Description'))}" placeholder="${esc(t('cfg_description', 'Description'))}">${esc(draft.description)}</textarea>`;
 
     // ---- A pay schedule -------------------------------------------------------------------------------------------
 
@@ -1593,7 +1746,7 @@
       const outcome = (ed) => ui.patch(ed.part('side'), outcomeMarkup(cadence));
       const changed = (ed) => { ed.say(''); ed.redraw(); outcome(ed); };
       edit({
-        title:schedule ? t('cfg_schedule', 'Pay schedule') : t('cfg_new_schedule', 'New schedule'), known:!!schedule && schedule.status !== 'archived', archived:schedule?.status === 'archived', open, layout:'schedule',
+        kind:'schedule', item:schedule, title:schedule ? t('cfg_schedule', 'Pay schedule') : t('cfg_new_schedule', 'New schedule'), known:!!schedule && schedule.status !== 'archived', archived:schedule?.status === 'archived', open, layout:'schedule',
         attrs:`data-schedule-form data-schedule-id="${esc(text(existing.id, '__new__'))}"`,
         head:`<input class="fmp-x-name" data-schedule-name value="${esc(existing.name)}" maxlength="200" aria-label="${esc(t('file_name', 'Name'))}" placeholder="${esc(t('cfg_schedule_name', 'Name, such as Weekly payroll'))}">`,
         rest:fold(open, 'advanced', t('cfg_advanced', 'Advanced'), `<div class="fmp-set-grid">
@@ -1616,13 +1769,20 @@
             control.value = String(control.matches('[data-schedule-clawback]') ? kept : Math.round(kept));
           }
         },
+        fill(ed, values){
+          const set = (selector, value) => { const control = ed.form.querySelector(selector); if (control && value !== undefined) control.value = value; };
+          set('[data-schedule-name]', values.name); set('[data-schedule-timing]', values.timing_basis); set('[data-delay-periods]', values.delay_periods); set('[data-delay-days]', values.delay_days); set('[data-schedule-clawback]', values.clawback_cap_percent);
+          if (values.recurrence) { const next = cadenceFromRecurrence(values.recurrence); Object.keys(cadence).forEach((key) => { delete cadence[key]; }); Object.assign(cadence, next, { anchorDrawn:next.anchor }); }
+          if (['timing_basis', 'delay_periods', 'delay_days', 'clawback_cap_percent'].some((key) => values[key] !== undefined) && !ed.open.has('advanced')) { const button = ed.form.querySelector('[data-fold="advanced"]'); if (button) toggleFold(button, ed.open); }
+          changed(ed);
+        },
         menu:schedule && schedule.status !== 'archived' ? (ed) => [{ id:'archive', label:t('cfg_archive', 'Archive'), icon:'fa-box-archive', tone:'danger', run:(anchor) => archiveSchedule(ed, schedule, anchor) }] : null,
         async save(ed){
           const payload = schedulePayload(ed.form, existing);
           let id = scheduleId;
           if (schedule) await client.updateSchedule(id, payload);
           else { const result = await client.createSchedule(payload); id = text(result?.schedule?.id, result?.id); }
-          await loadSchedules();
+          await Promise.all([loadSchedules(), loadOverview()]);
           state.fresh = id;
           draw();
           saved(payload.name);
@@ -1660,44 +1820,87 @@
        this one. It shows what a change does before it saves it. */
     const canPay = () => core.allows('setup.change') && !!root.FirstMatePeople?.compensationPanel;
     const payOf = (entry) => { const of = object(entry.subject || entry.payee); return canPay() && of.id && of.type !== 'organization' ? `${of.type}:${of.id}` : ''; };
-    function openPayOf(key, name){
+    const monthAgo = () => text(state.overview?.earned_from) || dayKey(addDays(parseDay(localToday()), -29));
+    /* A plan or rule as if this version had started a month ago; not where another version came in since. */
+    const versionAgo = (item) => (body) => { const from = monthAgo(); return text(body.effective_from) >= localToday() && !array(item?.versions).some((version) => text(version.effective_from) > from) ? { ...body, effective_from:from } : null; };
+    /* Someone's pay as if what changes on `day` had changed a month ago. */
+    function setupAgo(body, day){
+      const from = monthAgo();
+      if (day < localToday()) return null;
+      const entries = array(body.entries).map((entry) => ({ ...entry, ...(entry.effective_from === day ? { effective_from:from } : {}), ...(entry.effective_through === dayBeforeKey(day) ? { effective_through:dayBeforeKey(from) } : {}) })).filter((entry) => !entry.effective_through || entry.effective_from <= entry.effective_through);
+      return JSON.stringify(entries) === JSON.stringify(body.entries) ? null : { ...body, entries };
+    }
+    /* What is different, in words: each amount before and after, and the pay day. */
+    function changesOf(was, now){
+      const rules = [...new Set([...was.rules, ...now.rules].map((line) => line.rule_id))].map((id) => [was, now].map((view) => view.rules.find((line) => line.rule_id === id))).filter(([before, after]) => JSON.stringify(before?.params) !== JSON.stringify(after?.params));
+      const none = t('cfg_not_paid_word', 'not paid'), scheduleName = (id) => text(state.schedules.find((schedule) => schedule.id === id)?.name, t('cfg_none', 'None'));
+      const kinds = [...new Set([...Object.keys(was.schedules), ...Object.keys(now.schedules)])].filter((kind) => was.schedules[kind] !== now.schedules[kind]);
+      const row = (label, before, after) => `<li><span>${esc(label)}</span><span class="sum">${esc(before)} ${icon('fa-arrow-right')} <b>${esc(after)}</b></span></li>`;
+      const said = (line) => { const { pay, more } = ruleWords(payItem('rule', line.rule_id), line.params, currency); return { pay, more:more.join(', ') }; };
+      const list = [...rules.map(([before, after]) => { const one = before && said(before), two = after && said(after), name = text(payItem('rule', (before || after).rule_id)?.name); return one && two && one.pay === two.pay ? row(name, one.more, two.more) : row(name, one?.pay || none, two?.pay || none); }), ...kinds.map((kind) => row(kind === '*' ? t('cfg_paid_on_label', 'Paid on') : EARNING_KIND_LABELS[kind] || humanized(kind), scheduleName(was.schedules[kind]), scheduleName(now.schedules[kind])))];
+      return list.length ? `<ul class="fmp-set-diff" data-pay-diff>${list.join('')}</ul>` : '';
+    }
+    /* What an earning is for: its job, or the week or month it covers. */
+    function unitWords(difference){
+      const period = object(versionInfo(payItem('rule', difference.rule_id)).shown?.definition).period, date = parseDay(difference.unit);
+      return text(difference.project_title) || (!date ? text(difference.unit) : period === 'week' ? t('cfg_week_of', 'Week of {date}', { date:formatDay(difference.unit, { month:'short', day:'numeric' }) }) : formatDay(difference.unit, { month:'short', day:'numeric' }));
+    }
+    function openPayOf(key, name, { gap = '' } = {}){
       const at = key.indexOf(':'), type = key.slice(0, at), id = key.slice(at + 1), group = type === 'resource_group' ? state.pay.groups.find((item) => item.id === id) : null;
       const members = array(group?.members).map((member) => ({ id:text(member.user_id), name:text(state.pay.people[text(member.user_id)]?.name) }));
-      let panel = null, dirty = false;
-      // Once the change has been shown, the same button confirms it.
-      const check = (on) => { if (editor && !!editor.checked !== on) { editor.checked = on; drawBar(); } };
+      const person = !['role', 'group_type', 'company_type'].includes(type), pay = root.PayrollAPI?.pay || {};
+      name = text(name, rowOf(key)?.payee.name, usualOf(key)?.subject.name, groupOf(key)?.subject?.name, state.pay.people[id]?.name, id);
+      let panel = null;
+      // One person's preview has the shape of everyone's, so it is shown the same way.
+      const run = (org, body) => (body.payee ? pay.previewSetup(org, body).then((result) => { const differences = array(result?.differences).map((difference) => ({ ...difference, unit_label:unitWords(difference), change_cents:difference.delta_cents, without_change_cents:difference.posted_cents })), unresolved = array(result?.unresolved); return { payee_count:1, difference_count:differences.length, change_cents:result?.total_delta_cents, held_count:differences.filter((difference) => difference.handling === 'hold').length, unresolved_count:unresolved.length, payees:differences.length || unresolved.length ? [{ payee:body.payee, payee_name:name, differences, unresolved }] : [] }; }) : pay.previewDefault(org, body));
       edit({
-        title:name, layout:'alone', known:true, attrs:'data-pay-of-form', head:'<div class="fmp-p-editor in"><div data-pay-of-body></div></div>',
-        fields:() => '', snapshot:() => String(dirty),
+        kind:'pay', item:{ id:key, name }, title:name, layout:'pay', known:true, attrs:`data-pay-of-form="${esc(key)}"`, sideAttrs:'data-pay-preview-result', head:'<div class="fmp-p-editor in"><div data-pay-of-body></div></div>',
+        fields:() => '', collect:() => {}, snapshot:() => { if (!panel?.dirty()) return ''; try { return JSON.stringify(panel.payload()); } catch (error) { return error.message; } },
         begin:(ed) => {
-          panel = root.FirstMatePeople.compensationPanel.mount(ed.form.querySelector('[data-pay-of-body]'), { orgId, branchId:text(options.branchId, 'default'), readOnly:false, onDirty:(value) => { dirty = !!value; check(false); },
-            entity:{ ...(['role', 'group_type', 'company_type'].includes(type) ? { home:{ kind:type, id } } : { kind:type }), id, key, name, ...(group ? { traits:{ has_members:true }, members } : {}) } });
-          ed.stop = () => panel?.destroy?.();
+          panel = root.FirstMatePeople.compensationPanel.mount(ed.form.querySelector('[data-pay-of-body]'), { orgId, branchId:text(options.branchId, 'default'), readOnly:false, bare:true, known:{ rules:state.pay.rules, plans:state.pay.plans, splitRules:state.pay.splits, schedules:state.schedules }, onChange:() => { ed.say(''); ed.preview?.(); },
+            entity:{ ...(person ? { kind:type } : { home:{ kind:type, id } }), id, key, name, ...(group ? { traits:{ has_members:true }, members } : {}) } });
+          previewer(ed, () => panel.payload(), run, { idle:() => idleMarkup(key, person), before:(body) => setupAgo(body, panel.view().from), lead:() => (ed.was ? changesOf(ed.was, panel.view()) : '') });
+          panel.ready.then(() => { ed.was = panel.view(); });
+          const stop = ed.stop;
+          ed.stop = () => { stop(); panel?.destroy?.(); };
+          // Come to for something missing: the box it goes in is ready to be typed in.
+          if (gap) panel.ready.then(() => setTimeout(() => { if (ed.gone) return; const box = ed.form.querySelector(gap === 'schedule' ? '[data-comp-schedule-pick]' : '.pp-comp-row.missing [data-comp-param]'); box?.focus({ preventScroll:true }); box?.scrollIntoView({ block:'nearest', behavior:'smooth' }); }, 320));
         },
+        fill:(ed, values) => panel.ready.then(() => { if (!ed.gone) panel.apply(values); }),
         async save(ed){
-          try { await panel.save(); }
-          // The first save shows what it changes, the second saves it (compensation-panel.js). With nothing to show, it is saved at once.
-          catch (error) {
-            const shown = error?.code === 'preview_required' ? ed.form.querySelector('[data-comp-preview]') : null;
-            if (!shown) throw error;
-            if (shown.querySelector('[data-comp-difference],[data-comp-preview-unresolved]')) { check(true); shown.scrollIntoView({ block:'nearest', behavior:'smooth' }); throw error; }
-            await panel.save();
-          }
-          await loadPay();
+          await panel.save({ unseen:true });
+          // Their pay rules are asked again, so what was missing is worked out now; everyone in a role follows on the next refresh.
+          if (person && core.allows('earnings.refresh') && pay.refreshEarnings) await Promise.resolve(pay.refreshEarnings(orgId, [{ type, id }])).catch(() => null);
+          await Promise.all([loadPay(), loadOverview()]);
+          state.fresh = `pay:${key}`;
           draw();
           ed.below?.preview?.(0);
           saved(name);
         }
       });
     }
+    /* Beside someone's pay before it is changed: what it came to and when it is next paid; beside a role's, its people. */
+    function idleMarkup(key, person){
+      const row = rowOf(key), of = groupOf(key);
+      if (person) {
+        const next = row && array(state.overview?.schedules).filter((schedule) => [row.schedule?.id, ...array(row.other_schedules).map((entry) => entry.id)].includes(schedule.id)).map((schedule) => schedule.next_pay_date).filter(Boolean).sort()[0];
+        const role = row?.group && row.group.type !== 'organization' ? keyOf(row.group) : '', usual = role ? usualOf(role) : null;
+        return `<div class="fmp-set-figures">${ui.figure({ label:t('cfg_last_30', 'Last 30 days'), value:earnedWords(row?.earned_cents) })}${next ? ui.figure({ label:t('cfg_next_pay_day', 'Next pay day'), value:formatDay(next, { weekday:'short', month:'short', day:'numeric' }) }) : ''}</div>${role && canPay() ? `<h3>${esc(t('cfg_usual_pay', 'Usual pay'))}</h3><ul class="fmp-set-who"><li><button type="button" data-pay-of="${esc(role)}" data-pay-name="${esc(row.group.name)}"><span class="who"><span class="tile">${icon(SUBJECT_ICONS[row.group.type] || 'fa-users')}</span><b>${esc(row.group.name)}</b></span><span>${array(usual?.pay).map((line) => `<span>${esc(lineWords(line))}</span>`).join('') || esc(t('cfg_none', 'None'))}</span>${icon('fa-chevron-right')}</button></li></ul>` : ''}`;
+      }
+      const people = array(of?.payees).map(rowOf).filter(Boolean);
+      return people.length ? `<h3>${esc(t('cfg_who_it_pays', 'Who it pays'))}</h3><ul class="fmp-set-who">${people.map((entry) => { const id = keyOf(entry.payee), who = personOf(entry.payee); return `<li data-key="${esc(id)}"><button type="button" data-pay-of="${esc(id)}" data-pay-name="${esc(who.name)}"${tip(t('cfg_change_theirs', 'Change what {name} is paid', { name:who.name }))}><span class="who">${face(who)}<b>${esc(who.name)}</b></span><span>${array(entry.pay).map((line) => `<span>${esc(lineWords(line))}</span>`).join('')}</span>${icon('fa-chevron-right')}</button></li>`; }).join('')}</ul>` : ui.state({ icon:'fa-user-plus', title:t('cfg_preview_nobody', 'Nobody is paid by this yet') });
+    }
 
     /* Works out what saving would change, as the form is filled in: one at a time, the latest form last. Nothing is
        saved. It reads everyone's earnings, which can take a while, so nothing is worked out until something is changed. */
-    function previewer(ed, payload, run){
+    const noLead = () => '';
+    /* `before(body)` is the same change as if it had started a month ago, or null: asked for when it moves nothing earned yet. */
+    function previewer(ed, payload, run, { before = () => null, lead = noLead, idle = () => `${whoMarkup(ed.kind, ed.item)}${ed.example || ''}` } = {}){
       const side = ed.part('side'), preview = { idle:!!ed.item, waiting:'', error:'', result:null };
       let clock = 0, busy = false, again = false, asked = '';
       const untouched = () => !!ed.item && ed.before !== undefined && ed.snapshot(ed) === ed.before;
-      const show = () => { side.classList.remove('stale'); ui.patch(side, `<div data-key="${preview.idle ? 'who' : 'change'}">${preview.idle ? whoMarkup(ed.kind, ed.item) : previewMarkup(preview, state.pay.people, ed.item ? whoMarkup(ed.kind, ed.item) : '')}</div>`); };
+      const show = () => { side.classList.remove('stale'); ui.patch(side, `<div data-key="${preview.idle ? 'who' : 'change'}">${preview.idle ? '' : lead()}${preview.idle ? idle() : previewMarkup(preview, state.pay.people, ed.item ? idle() : '')}</div>`); };
+      ed.shown = () => { if (preview.idle) show(); };
       async function go(){
         if (ed.gone) return;
         if (untouched()) { Object.assign(preview, { idle:true, waiting:'', error:'', result:null }); asked = ''; show(); return; }
@@ -1709,16 +1912,31 @@
         if (busy) { again = true; return; }
         busy = true;
         if (preview.idle || preview.waiting || preview.error) { Object.assign(preview, { idle:false, waiting:'', error:'' }); show(); }
+        const asIf = before(wanted), month = asIf ? Promise.resolve().then(() => run(orgId, asIf)).catch(() => null) : null;
         const result = await Promise.resolve().then(() => { if (typeof run !== 'function') throw new Error(t('cfg_preview_unavailable', 'A preview is not available here.')); return run(orgId, wanted); }).then((value) => ({ value }), (error) => ({ error:text(error?.message, t('cfg_preview_failed', 'This could not be worked out.')) }));
         busy = false;
         if (ed.gone) return;
         if (again || untouched()) { again = false; go(); return; }
-        Object.assign(preview, { result:result.value || null, error:result.error || '' });
+        const compare = month && result.value && !Number(result.value.difference_count || 0) && !Number(result.value.unresolved_count || 0);
+        Object.assign(preview, { result:result.value || null, error:result.error || '', had:compare ? { working:true } : null });
         asked = key;
+        show();
+        if (!compare) return;
+        busy = true;
+        const had = await month;
+        busy = false;
+        if (ed.gone) return;
+        if (again || untouched()) { again = false; go(); return; }
+        preview.had = object(had);
         show();
       }
       show();
-      ed.preview = (delay = 900) => { clearTimeout(clock); if (preview.result) side.classList.add('stale'); clock = setTimeout(go, delay); };
+      ed.preview = (delay = 900) => {
+        clearTimeout(clock);
+        // What is changed is said at once; what it comes to follows.
+        if (lead !== noLead && !untouched()) { if (preview.idle) preview.idle = false; show(); }
+        if (preview.result) side.classList.add('stale'); clock = setTimeout(go, delay);
+      };
       ed.stop = () => clearTimeout(clock);
     }
 
@@ -1751,7 +1969,7 @@
     function writtenFields(ed){
       const { draft, item, kind } = ed, said = kind === 'rule' && draft.parameters.length ? draftWords(draft) : null;
       return `${said ? `<div class="fmp-set-words" data-key="words">${wordsLine(said)}</div>` : ''}${numbersMarkup(draft)}${startsMarkup(kind, draft, item, ed.drawn)}
-        ${fold(ed.open, 'advanced', t('cfg_advanced', 'Advanced'), `<div class="fmp-set-grid">${field(t('cfg_description', 'Description'), aboutMarkup(kind, draft))}</div>${kind === 'rule' ? ruleAdvanced(draft, ed.open) : splitAdvanced(draft, ed.open)}`, { attrs:`data-${kind}-advanced` })}
+        ${fold(ed.open, 'advanced', t('cfg_advanced', 'Advanced'), `${kind === 'rule' ? ruleAdvanced(draft, ed.open) : splitAdvanced(draft, ed.open)}`, { attrs:`data-${kind}-advanced` })}
         ${item ? fold(ed.open, 'history', t('cfg_history', 'History'), historyMarkup(item, draft.based_on), { count:versionInfo(item).versions.length }) : ''}`;
     }
     /* Adding, removing and reshaping what a rule or a split reads and asks for. */
@@ -1805,15 +2023,20 @@
         kind, item, draft, known:!!item && item.status !== 'archived', archived:item?.status === 'archived', title:item ? one : fresh, attrs:`data-pay-form="${kind}"`, sideAttrs:'data-pay-preview-result', layout:'pay',
         // A new rule or split is nothing without its formula, so it starts with Advanced open.
         open:kind !== 'plan' && !source ? ['advanced', 'input-0'] : [],
-        head:headMarkup(kind, draft, example, kind === 'plan'),
+        head:headMarkup(kind, draft, example, true),
         fields:kind === 'plan' ? planFields : writtenFields,
         kept:new Map(),
         // A plan that pays nothing yet shows every way there is.
         off:new Set(kind === 'plan' && draft.rules.length ? state.pay.rules.map((rule) => rule.id).filter((ruleId) => !draft.rules.some((reference) => reference.rule_id === ruleId)) : []),
         order:kind === 'plan' ? [...new Set([...draft.rules.map((reference) => reference.rule_id), ...byName(state.pay.rules).filter((rule) => rule.status !== 'archived' && !listed.has(rule.id)).map((rule) => rule.id)])] : [],
         collect:(form) => collect(form, draft),
-        begin:(ed) => previewer(ed, () => payload(ed), { plan:pay.previewPlan, rule:pay.previewRule, split:pay.previewSplitRule }[kind]),
-        changed:(ed) => { if (!item) ed.preview(300); },
+        begin:(ed) => previewer(ed, () => payload(ed), { plan:pay.previewPlan, rule:pay.previewRule, split:pay.previewSplitRule }[kind], { before:kind === 'split' ? undefined : versionAgo(item) }),
+        changed:(ed) => {
+          if (!item) { ed.preview(300); return; }
+          // A split is easiest to read on something real: the latest earning a group shared this way.
+          if (kind !== 'split' || typeof pay.previewSplitRule !== 'function') return;
+          Promise.resolve().then(() => pay.previewSplitRule(orgId, payload(ed))).then((result) => { const known = (who, called) => ({ id:who, name:text(called, state.pay.people[who]?.name, who), photo:state.pay.people[who]?.photo }), entry = array(result?.payees).find((one) => array(one.samples).length); if (entry && !ed.gone) { ed.example = `<h3 class="after">${esc(t('cfg_example', 'Its latest'))}</h3>${samplesMarkup(entry.samples.slice(0, 1), known)}`; ed.shown(); } }).catch(() => {});
+        },
         snapshot:(ed) => { ed.collect(ed.form); return JSON.stringify({ ...draft, based_on:'' }); },
         input:(ed) => { if (kind !== 'split') ed.redraw(); ed.preview(); },
         change:(ed, control) => {
@@ -1834,6 +2057,21 @@
           }
           else if (kind !== 'plan') changeWritten(ed, button);
         },
+        fill(ed, values){
+          ed.collect(ed.form);
+          const day = text(values.effective_from, draft.effective_from);
+          if (values.definition) Object.assign(draft, draftOf[kind]({ id:draft.id, revision:draft.revision, status:draft.status, name:draft.name, description:draft.description }, { effective_from:draft.based_on, definition:values.definition }));
+          Object.assign(draft, { effective_from:day }, values.name ? { name:values.name } : {}, values.description ? { description:values.description } : {});
+          ed.drawn = day;
+          if (values.params) draft.parameters.forEach((parameter) => { if (values.params[parameter.key] !== undefined) parameter.default = String(values.params[parameter.key]); });
+          if (kind === 'plan' && values.rules) {
+            draft.rules = values.rules.map((reference) => ({ rule_id:text(reference.rule_id), params:{ ...object(reference.params) } }));
+            draft.rules.forEach((reference) => { ed.off.delete(reference.rule_id); if (!ed.order.includes(reference.rule_id)) ed.order.push(reference.rule_id); });
+          }
+          [['name', draft.name], ['description', draft.description]].forEach(([key, value]) => { const control = ed.form.querySelector(`[data-${kind}="${key}"]`); if (control) control.value = value; });
+          ui.patch(ed.part('fields'), ed.fields(ed));
+          ed.preview(0);
+        },
         menu:item ? () => itemActions(kind, item) : null,
         async save(ed){
           ed.collect(ed.form);
@@ -1842,7 +2080,7 @@
           const result = await run(orgId, out);
           if (kind === 'rule') state.open.add('rules');
           state.fresh = `${kind}:${text(result?.id, out.id)}`;
-          await loadPay();
+          await Promise.all([loadPay(), loadOverview()]);
           draw();
           saved(t('cfg_saved_from', '{name}, from {date}', { name:out.name, date:formatDay(out.effective_from) }));
         }
@@ -1868,6 +2106,84 @@
       });
     }
 
+    // ---- Shown and filled in from elsewhere ---------------------------------------------------------------------------
+
+    function goTo(section){
+      if (!PLACES[section] || section === state.section) return;
+      state.section = section; state.fresh = ''; pages.first.scrollTop = 0;
+      draw();
+    }
+    const placeOf = { schedule:'days', plan:'plans', rule:'plans', split:'plans', pay:'who' };
+    /* A place, or one thing in its editor: `days`, `plan:estimator`, `pay:role:crew`. An id alone is a pay schedule's (older links). */
+    function show(at, { gap = '' } = {}){
+      const asked = text(at);
+      if (state.loading) { wanted = asked; return true; }
+      const cutAt = asked.indexOf(':'), kind = cutAt < 0 ? '' : asked.slice(0, cutAt), id = cutAt < 0 ? '' : asked.slice(cutAt + 1);
+      if (PLACES[asked]) { if (editor && !changed(editor)) close(); goTo(asked); return true; }
+      const open = placeOf[kind] ? kind : 'schedule', target = placeOf[kind] ? id : asked;
+      goTo(placeOf[open]);
+      // Plans, rules, splits and people's pay are read after the schedules.
+      // Someone's pay is told with what they earned and by the name their role has, which the overview knows.
+      const read = () => open === 'schedule' || (state.pay.loaded && state.words && (open !== 'pay' || !!state.overview || !!state.overviewError));
+      const go = () => { if (destroyed) return; if (open === 'schedule') openSchedule(target); else if (open === 'pay') { if (canPay() && target) openPayOf(target, '', { gap }); } else if (!target || payItem(open, target)) openPay(open, target); };
+      once(read, go);
+      return true;
+    }
+    function once(ready, work, tries = 100){ if (destroyed || !tries) return; if (ready()) work(); else setTimeout(() => once(ready, work, tries - 1), 100); }
+    /*
+     * The assistant's payroll_settings_fill: `{ place?, open?, id?, values?, note? }`. It shows the place, or opens the
+     * thing and fills it in as if typed: nothing is saved, and what it does to people's pay is worked out beside it.
+     * Something the person has changed in another editor is left as it is, under this one.
+     */
+    function fill(draft){
+      const asked = object(draft), open = placeOf[text(asked.open)] ? text(asked.open) : '', id = text(asked.id);
+      if (!open) return show(text(asked.place, 'who'));
+      once(() => !state.loading && state.pay.loaded && state.words && (open !== 'pay' || !!state.overview || !!state.overviewError), () => {
+        const same = editor && text(editor.kind) === open && text(editor.item?.id) === id;
+        if (!same) {
+          filling = Object.keys(object(asked.values)).length > 0;
+          if (editor && (editor.filled || !changed(editor))) close();
+          if (!editor) goTo(placeOf[open]);
+          if (open === 'schedule') openSchedule(id); else if (open === 'pay') openPayOf(id, ''); else openPay(open, id);
+          filling = false;
+        }
+        const ed = editor;
+        if (!ed || text(ed.kind) !== open) return;
+        ed.note(text(asked.note));
+        const values = object(asked.values);
+        if (!Object.keys(values).length) return;
+        const before = marks(ed);
+        ed.filled = { names:new Set(open === 'schedule' ? state.schedules.map((item) => item.id) : ['plan', 'rule', 'split'].includes(open) ? listFor(open).map((item) => item.id) : []), revision:revisionOf(open, id) };
+        Promise.resolve(ed.fill(ed, values)).then(() => { if (!ed.gone) light(ed, before); });
+      });
+      return true;
+    }
+    const listFor = (kind) => ({ plan:state.pay.plans, rule:state.pay.rules, split:state.pay.splits })[kind] || [];
+    const revisionOf = (kind, id) => Number((kind === 'schedule' ? state.schedules.find((item) => item.id === id) : kind === 'pay' ? [...state.pay.setups, ...state.pay.defaults].find((item) => keyOf(item.payee || item.subject) === id) : payItem(kind, id))?.revision || 0);
+    /* What a form says, control by control, so what was filled in can be pointed at. */
+    const marks = (ed) => new Map([...ed.form.querySelectorAll('input,select,textarea,[aria-pressed]')].map((control) => [control, control.matches('[aria-pressed]') ? control.getAttribute('aria-pressed') : control.type === 'checkbox' ? String(control.checked) : control.value]));
+    function light(ed, before){
+      const now = marks(ed);
+      now.forEach((value, control) => {
+        if (before.get(control) === value) return;
+        const line = control.closest('.fmp-set-rule,.fmp-set-line,.fmp-set-field,[data-key="presets"]') || control;
+        if (line.closest('[data-pay-of-body]')) return;
+        line.classList.remove('fmp-filled'); void line.offsetWidth; line.classList.add('fmp-filled');
+      });
+      ed.form.querySelector('.fmp-filled')?.scrollIntoView({ block:'nearest', behavior:'smooth' });
+    }
+    /* What it filled in and has since saved for the person: its form is done with. */
+    function settled(){
+      const ed = editor;
+      if (!ed?.filled) return;
+      const kind = text(ed.kind), id = text(ed.item?.id);
+      const made = id ? (revisionOf(kind, id) > ed.filled.revision ? id : '') : text((kind === 'schedule' ? state.schedules : listFor(kind)).find((item) => !ed.filled.names.has(item.id))?.id);
+      if (!made) return;
+      state.fresh = kind === 'schedule' ? made : `${kind}:${made}`;
+      if (kind === 'rule') state.open.add('rules');
+      close();
+    }
+
     // ---- What people do on the lists ----------------------------------------------------------------------------------
 
     function onListClick(event){
@@ -1876,15 +2192,22 @@
       const data = button.dataset;
       if (data.payrollSettingsBack !== undefined) onBack?.();
       else if (data.fold) toggleFold(button, state.open);
-      else if (data.paySection) { if (data.paySection !== state.section) { state.section = data.paySection; state.fresh = ''; pages.first.scrollTop = 0; draw(); } }
+      else if (data.paySection) goTo(data.paySection);
+      else if (data.payOf) openPayOf(data.payOf, data.payName, { gap:data.payGap });
+      else if (data.showAll) { state.all.add(data.showAll); draw(); }
+      else if (data.month) { state.month += Number(data.month); draw(); }
       else if (data.addSchedule !== undefined) openSchedule('');
       else if (data.selectSchedule) openSchedule(data.selectSchedule, { sync:'push' });
       else if (data.payNew) openPay(data.payNew);
       else if (data.payEdit) { const [kind, ...id] = data.payEdit.split(':'); openPay(kind, id.join(':')); }
       else if (data.payMenu) { const [kind, ...id] = data.payMenu.split(':'), item = payItem(kind, id.join(':')); if (item) ui.menu(button, { align:'end', items:itemActions(kind, item), onSelect:(choice) => { choice.run(button); } }); }
       else if (data.whenCancel !== undefined) { Object.assign(state, { whenPicked:{}, whenFrom:'', whenDrawn:'' }); draw(); }
-      else if (data.act === 'retry') { if (state.section === 'schedules' || state.error) { state.loading = true; draw(); load(); } else { state.pay.error = ''; draw(); loadPay().then(draw); } }
+      else if (data.act === 'retry') { if (state.section === 'days' || state.error) { state.loading = true; draw(); load(); } else { state.pay.error = state.overviewError = ''; draw(); Promise.all([loadPay(), loadOverview()]).then(draw); } }
     }
+    // Over a pay schedule, its days stand out on the calendar.
+    const pointed = (event) => { const id = event.target.closest?.('[data-select-schedule]')?.dataset.selectSchedule || ''; main.querySelectorAll('[data-calendar-day]').forEach((day) => day.classList.toggle('dim', !!id && !day.dataset.of.split(' ').includes(id))); };
+    ['pointerover', 'focusin', 'pointerleave', 'focusout'].forEach((type) => pages.first.addEventListener(type, pointed));
+    pages.first.addEventListener('input', (event) => { if (event.target.matches('[data-who-search]')) { state.query = event.target.value.trim(); draw(); } });
     pages.first.addEventListener('click', onListClick);
     pages.first.addEventListener('submit', (event) => { event.preventDefault(); if (event.target.matches('[data-when-form]') && event.target.querySelector('[data-when-from]').reportValidity()) saveWhen(); });
     pages.first.addEventListener('change', (event) => {
@@ -1895,6 +2218,10 @@
       else if (control.matches('[data-approval-required]')) {
         const approval_required = control.checked;
         write(async () => { state.payrollSettings = await client.saveSettings({ approval_required, expected_revision:Number(state.payrollSettings?.revision || 0) }); });
+      } else if (control.matches('[data-time-rule]')) {
+        const key = control.dataset.timeRule, value = key === 'auto_accept' ? control.value : Number(control.value);
+        state.time = { ...state.time, [key]:value };
+        write(async () => { try { state.time = object(await client.saveTimeRules({ [key]:value })); } catch (error) { state.time = await client.timeRules(); throw error; } });
       } else if (control.matches('[data-pay-kind]')) {
         const kinds = { [control.dataset.payKind]:control.checked };
         write(async () => { await client.setPayKinds(kinds); await loadVocabulary(); });
@@ -1913,7 +2240,7 @@
     window.addEventListener('keydown', onEscape, true);
 
     // Changed elsewhere (the assistant, another page): read again quietly; what is being edited is left alone.
-    const updated = () => { if (working || destroyed) return; clearTimeout(timer); timer = setTimeout(async () => { if (working || destroyed) return; await Promise.all([loadSchedules().catch(() => null), loadOrganizationDefault(), loadPay(), client.settings().then((value) => { if (value) state.payrollSettings = value; })]); draw(); }, 400); };
+    const updated = () => { if (working || destroyed) return; clearTimeout(timer); timer = setTimeout(async () => { if (working || destroyed) return; await Promise.all([loadSchedules().catch(() => null), loadOrganizationDefault(), loadPay(), loadOverview(), loadVocabulary().catch(() => null), client.timeRules().then((value) => { if (value) state.time = object(value); }), client.settings().then((value) => { if (value) state.payrollSettings = value; })]); if (working || destroyed) return; settled(); draw(); editor?.shown?.(); }, 400); };
     root.addEventListener('fm:payroll:updated', updated);
 
     if (routed) unregisterRoute = root.Portal?.navigation?.registerHandler?.(routeHandlerId, {
@@ -1947,7 +2274,8 @@
       /** Reads again what may have been changed elsewhere; what is being edited is left alone. */
       reload:updated,
       /** What is on screen, for the assistant: the place, and what is open in its editor. */
-      context:() => ({ settings_tab:SECTIONS().find((item) => item.id === state.section)?.label || '', ...(editor ? { settings_open:text(editor.kind, 'schedule'), settings_open_name:text(editor.item?.name, editor.form?.querySelector('.fmp-x-name')?.value, editor.title), settings_open_id:text(editor.item?.id, editor.form?.dataset.scheduleId), unsaved_changes:changed(editor) } : {}) }),
+      context:() => ({ settings_fill:true, settings_place:state.section, settings_tab:SECTIONS().find((item) => item.id === state.section)?.label || '', ...(editor ? { settings_open:text(editor.kind, 'schedule'), settings_open_name:text(editor.item?.name, editor.form?.querySelector('.fmp-x-name')?.value, editor.title), settings_open_id:text(editor.item?.id, editor.form?.dataset.scheduleId), unsaved_changes:changed(editor), filled_by_assistant:!!editor.filled } : {}) }),
+      show, fill,
       /** Something typed is not saved, in an editor (or one under it) or in who is paid on which schedule. */
       unsaved(){ for (let ed = editor; ed; ed = ed.below) if (changed(ed)) return true; return whenChanged(); },
       /** Asks at `anchor`; resolves true when it may go. */
@@ -1962,7 +2290,7 @@
   // ---- With the assistant beside them --------------------------------------------------------------------------
 
   const FLOW_ID = 'payroll_settings';
-  const flowsUrl = '/libraries/flows/agentic.js?v=20261228-gp743i';
+  const flowsUrl = '/libraries/flows/agentic.js?v=20261230-gp743a';
   function assistantHere(){
     try { return root.Portal?.can?.('apps.assistant') !== false && typeof root.PlatformAssistant?.workspace === 'function'; } catch (_) { return false; }
   }
@@ -1991,7 +2319,11 @@
     box.className = 'fmp-set-beside waiting';
     box.append(pane);
     body.append(box);
-    const settings = mount(pane, options);
+    // What the assistant offers follows what is open: the flow's own words for it (its widget's config, config library).
+    let offers = {}, answered = false;
+    // Of what the assistant filled in itself, its own reply says what could be next (save it).
+    const onPlace = ({ at, name, filled }) => { if (filled && answered) return; const words = array((filled && offers.filled) || offers[at]).map((line) => fill(text(line), { name })); flow?.suggest?.(words); };
+    const settings = mount(pane, { ...options, onPlace });
     // On a phone the player's own header is the window's: it also switches between the conversation and the settings.
     const headed = (on) => body.closest('.fm-settings-modal')?.classList.toggle('fmp-set-phone', on);
     const alone = () => { if (closed) return; box.classList.remove('waiting'); if (!box.contains(pane)) box.append(pane); };
@@ -1999,11 +2331,16 @@
       if (closed) return;
       if (!player) { alone(); return; }
       flow = player.open(box, {
-        orgId, flowId:FLOW_ID, title:t('settings_title', 'Payroll settings'), fast:true, open:'settings', paneFirst:true, style:{ chat_side:'right', chat_width:30 },
-        widgets:{ settings:{ phone:'pane', mount(el){ el.append(pane); box.classList.remove('waiting'); return { refresh:() => settings.reload() }; } } },
+        orgId, flowId:FLOW_ID, title:t('settings_title', 'Payroll settings'), fast:true, open:'settings', paneFirst:true, style:{ chat_side:'left', chat_width:30 },
+        widgets:{ settings:{ phone:'pane', mount(el, ctx){ offers = object(object(ctx?.widget?.config).suggestions); el.append(pane); box.classList.remove('waiting'); return { refresh:() => settings.reload() }; } } },
         getContext:() => settings.context(),
-        // Payroll itself is under the window: it reads again too.
-        onReply:() => root.dispatchEvent(new Event('fm:payroll:updated')),
+        // What it filled in is shown first; then everything is read again, Payroll itself under the window too.
+        onReply:(message) => {
+          const draft = array(object(message?.data).renders).filter((render) => render?.type === 'payroll_settings_draft').at(-1);
+          answered = array(object(message?.data).suggested_replies).length > 0;
+          if (draft) { flow?.show?.('settings'); settings.fill(draft); }
+          root.dispatchEvent(new Event('fm:payroll:updated'));
+        },
         onError:() => { const failed = flow; flow = null; box.append(pane); failed?.close?.(); headed(false); alone(); }
       });
       headed(!!box.querySelector(':scope > .fmaf.is-phone'));

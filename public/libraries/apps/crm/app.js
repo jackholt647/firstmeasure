@@ -190,12 +190,15 @@
     }
     /** The assistant as a view (GP-770): it lists nothing, so nothing that finds, filters or arranges rows is offered on it. */
     const isAssistant = (collection = state.draft?.collection) => collection === 'assistant';
+    /** A kind of view that reads and draws itself (Photos, Activity, Team; libraries/view-kinds, crm/kinds on the server). */
+    const isKind = (collection = state.draft?.collection) => collectionInfo(collection).kind === true;
     /** Collections with no rows (ROWLESS_COLLECTIONS in crm/records.ts). */
-    const rowless = (collection) => collection === 'outreach' || isAssistant(collection);
+    const rowless = (collection) => collection === 'outreach' || isAssistant(collection) || isKind(collection);
     /** Every layout a collection can be drawn in, in the switch's order (COLLECTION_LAYOUTS in crm/views.ts). */
     function collectionLayouts(collection){
       if (collection === 'outreach') return ['overview'];
       if (isAssistant(collection)) return ['assistant'];
+      if (isKind(collection)) return arr(collectionInfo(collection).layouts);
       if (collection === 'appointments') return ['overview', 'list', 'calendar', 'board'];
       // The pipeline widget over the whole view (GP-717), tiles and the map (GP-700, crm/layouts.js): the pipeline and tiles
       // for projects, leads and contacts; the map for projects and leads.
@@ -203,7 +206,7 @@
     }
     /** The layouts a view that does not say offers (GP-735, offeredLayouts in crm/views.ts): the one it opens on and its collection's usual ones. */
     function defaultLayouts(collection, layout){
-      const usual = { opportunities: ['list', 'board'], projects: ['list', 'board', 'map'], contacts: ['list', 'tiles'], appointments: ['list', 'calendar'], outreach: ['overview'], assistant: ['assistant'] }[collection] || ['list'];
+      const usual = { opportunities: ['list', 'board'], projects: ['list', 'board', 'map'], contacts: ['list', 'tiles'], appointments: ['list', 'calendar'], outreach: ['overview'], assistant: ['assistant'] }[collection] || (isKind(collection) ? arr(collectionInfo(collection).defaults) : ['list']);
       return [...new Set([layout, ...usual])].filter((id) => collectionLayouts(collection).includes(id));
     }
     /** The layouts a view offers in its switch (GP-715): its own list; the server sends every saved view with one. */
@@ -211,7 +214,7 @@
       const all = collectionLayouts(collection), own = arr(def?.layouts).filter((id) => all.includes(id));
       return own.length ? own : defaultLayouts(collection, text(def?.layout) || 'list');
     }
-    const LAYOUT_LOOK = () => ({ assistant: ['fa-wand-magic-sparkles', L('assistant_layout', 'Assistant')], overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
+    const LAYOUT_LOOK = () => ({ mosaic: ['fa-images', L('mosaic', 'Mosaic')], assistant: ['fa-wand-magic-sparkles', L('assistant_layout', 'Assistant')], overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] });
     /** Draws the view in a layout; one the view does not offer yet is added to the ones it offers. */
     function drawAs(def, layout){
       def.layout = layout;
@@ -255,6 +258,7 @@
       // A new view starts as an overview (docs/architecture/crm-overview.md). Outreach lists nothing: its overview is
       // what goes out, the week and everything scheduled, with no pipeline or list.
       if (isAssistant(collection)) return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'assistant', layouts:['assistant'], columns:[] } };
+      if (isKind(collection)) return { id:'', name: L('untitled_view', 'New view'), collection, definition: normalizedDefinition(clone(collectionInfo(collection).start || {})) };
       const overview = collection === 'outreach' ? { overview: { widgets: [{ id:'w1', kind:'schedule', style:'week', span:12 }, { id:'w2', kind:'schedule', style:'agenda', span:12 }] } } : {};
       return { id:'', name: L('untitled_view', 'New view'), collection, definition: { filter:{ match:'all', rules:[] }, sort:[], group_by:'', layout:'overview', layouts: defaultLayouts(collection, 'overview'), columns:[], ...overview } };
     }
@@ -402,6 +406,7 @@
       const draft = state.draft; if (!draft) return;
       const ticket = ++state.sequence;
       if (isAssistant(draft.collection)) { state.loading = false; state.result = null; state.resultCollection = draft.collection; state.error = ''; renderView(); return; }
+      if (isKind(draft.collection)) { state.loading = false; state.error = ''; if (state.resultCollection !== draft.collection) { state.result = { rows:[], groups:[], fields:[], labels:{} }; state.resultCollection = draft.collection; } renderView(); return; }
       let settled; state.pending = new Promise((resolve) => { settled = resolve; });
       state.loading = true; state.quietLoading = !!options.quiet; if (!options.quiet) renderLoading();
       const definition = normalizedDefinition(draft.definition);
@@ -440,7 +445,7 @@
       }
     }
     /** Whether the rows shown came from a request with another shape than this layout's (drawn at once, then read again). */
-    const needsRows = () => { if (!state.draft || !state.result || isAssistant()) return false; const body = viewRequest(); return requestKey(body) !== state.resultKey || requestShape(body) !== state.resultShape; };
+    const needsRows = () => { if (!state.draft || !state.result || isAssistant() || isKind()) return false; const body = viewRequest(); return requestKey(body) !== state.resultKey || requestShape(body) !== state.resultShape; };
 
     // ---- More rows as they are reached ----------------------------------------------------------------------------
     const ALL_ROWS = '*';
@@ -631,6 +636,7 @@
       // The layouts the view offers (GP-715), in its order; a view drawn in one layout has no switch.
       const look = LAYOUT_LOOK();
       const layouts = offeredLayouts(def, draft.collection).map((id) => [id, ...look[id]]);
+      const onKind = isKind();
       // On the map the header floats over it with no search (crm/layouts.js); the switch stays when there is another layout.
       const fixedMap = def.layout === 'map';
       const total = state.result?.total;
@@ -651,14 +657,20 @@
       if (input.placeholder !== placeholder) input.placeholder = placeholder;
       if (document.activeElement !== input && input.value !== state.search) input.value = state.search;
       actions.className = 'crm-head-actions';
+      // A kind's own controls (its size slider, Take photo) are drawn by its renderer and kept across redraws; tiles have the same size slider.
+      const withTools = onKind || (def.layout === 'tiles' && !!window.FirstMateViewKinds);
+      const kindTools = withTools ? actions.querySelector('[data-kind-tools]') : null;
       actions.innerHTML = `
+          ${withTools ? '<span class="crm-kind-tools" data-kind-tools></span>' : ''}
           ${viewButtonHtml()}
           ${layouts.length < 2 ? '' : `<div class="crm-seg" role="group" aria-label="${esc(L('layout', 'Layout'))}">${layouts.map(([id, icon, label]) => `<button type="button" data-layout="${id}" aria-pressed="${def.layout === id}" title="${esc(label)}" aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i><span>${esc(label)}</span></button>`).join('')}</div>`}
           <span class="crm-head-listactions" data-crm-actions></span>
           <span class="crm-head-slot" data-crm-head-slot></span>
           <button type="button" class="crm-btn icon" data-view-menu aria-label="${esc(L('view_options', 'View options'))}" title="${esc(L('view_options', 'View options'))}"><i class="fas fa-ellipsis"></i></button>
           ${settingsButton()}`;
-      listActions()?.header(actions.querySelector('[data-crm-actions]'));
+      if (kindTools) actions.querySelector('[data-kind-tools]').replaceWith(kindTools);
+      if (withTools && !onKind) tileSize(actions.querySelector('[data-kind-tools]'), def);
+      if (!onKind) listActions()?.header(actions.querySelector('[data-crm-actions]'));
       mountHeadSlot(actions.querySelector('[data-crm-head-slot]'), draft);
     }
     /**
@@ -854,8 +866,10 @@
       // Tiles and boards sit on the page's grey in the full view (GP-700); their widgets keep a background.
       const isAgent = isAssistant();
       if (!isAgent) destroyAgentPage();
+      if (!isKind()) destroyKind();
       host.classList.toggle('crm-agent-on', isAgent);
       if (isAgent) { destroyOverview(); destroyMap(); content.classList.remove('crm-bare'); renderBulkbar(); renderAgentPage(content); return; }
+      if (isKind()) { destroyOverview(); destroyMap(); content.classList.add('crm-bare', 'crm-fill'); renderBulkbar(); renderKind(content); return; }
       const bare = !state.error && ['tiles', 'board', 'pipeline'].includes(normalizedDefinition(state.draft.definition).layout);
       if (content.classList.contains('crm-bare') !== bare) content.classList.toggle('crm-bare', bare);
       // The full-screen pipeline (GP-717) is the overview with its one pipeline widget as the whole view.
@@ -1349,6 +1363,36 @@
       try { mapView.handle?.destroy?.(); } catch (_) { /* already gone */ }
       mapView.node.remove(); mapView = null;
     }
+    /** The size slider of a view drawn as tiles, the one pictures have (view-kinds.js). The cards grow while it moves; letting go keeps it in the view. */
+    function tileSize(tools, def){
+      const kinds = window.FirstMateViewKinds, size = kinds.sizeOf(def);
+      if (tools.__size && tools.contains(tools.__size.node)) { tools.__size.set(size); return; }
+      tools.__size = kinds.sizeControl(size, {
+        live: (n) => window.FirstMateCrmLayouts?.sizeTiles(host.querySelector('.crm-content > .crm-tiles'), n),
+        done: (n) => changeDraft((d) => kinds.setSize(d, n), { query:false })
+      });
+      tools.replaceChildren(tools.__size.node);
+    }
+    // ---- Kinds of view that draw themselves (GP-776, docs/architecture/feed-views.md) ---------------------------------
+    let kindView = null;
+    function renderKind(content){
+      const kinds = window.FirstMateViewKinds, kind = state.draft.collection;
+      const key = `${kind}:${text(state.draft.id)}`;
+      if (kindView?.key === key && content.contains(kindView.handle.root)) { kindView.handle.update(); return; }
+      destroyKind();
+      const handle = kinds?.mount(content, {
+        orgId, kind, surface:'view',
+        definition: () => normalizedDefinition(state.draft.definition), search: () => state.search,
+        change: (mutate) => changeDraft((d) => mutate(d)),
+        tools: host.querySelector('.crm-head [data-kind-tools]'),
+        open: { project: (id, tab) => openProjectWindow({ id }, tab) }
+      });
+      if (!handle) { content.innerHTML = `<div class="crm-empty"><h3>${esc(L('query_failed_title', 'This view could not be loaded'))}</h3></div>`; return; }
+      kindView = { key, handle };
+      // Its fields, for the filter editor and the names on filters; the pictures do not wait for them.
+      if (!arr(state.result?.fields).length) kinds.api.fields(orgId, kind).then((answer) => { if (kindView?.key !== key) return; state.result = { ...state.result, fields: arr(answer.fields) }; renderFilters(); }, () => undefined);
+    }
+    function destroyKind(){ if (!kindView) return; const { handle } = kindView; kindView = null; handle.destroy(); host.querySelector('.crm-head [data-kind-tools]')?.remove(); }
     // ---- The assistant as a view (GP-770) -------------------------------------------------------------------
     // The page's own assistant, not another one: PlatformAssistant drawn as a page (global-assistant.md "As a page") in
     // the view's place, on a new conversation. While it is on screen it is the page's assistant (dock.host): the docked
@@ -1591,6 +1635,7 @@
       if ((event.ctrlKey || event.metaKey || event.altKey) && event.key.toLowerCase() !== 'k') return;
       if (state.worklist) { worklistKey(event); return; }
       if (state.panel === 'view' && isAssistant() && ['/', 'f', 'j', 'k'].includes(event.key) && !(event.ctrlKey || event.metaKey)) { if (event.key === '/') { event.preventDefault(); agentPage?.surface?.focusInput?.(); } return; }
+      if (state.panel === 'view' && isKind() && ['j', 'k'].includes(event.key)) return;
       if (event.key === '/') { event.preventDefault(); host.querySelector('[data-search]')?.focus(); }
       else if (event.key === 'f') { event.preventDefault(); openFilters(); }
       else if (event.key === 'j' || event.key === 'k') { event.preventDefault(); stepRow(event.key === 'j' ? 1 : -1); }
@@ -1830,6 +1875,7 @@
         const assistantHtml = `<h5>${esc(L('dc_assistant', 'Assistant'))}</h5>
           <div class="crm-options"><div class="crm-option"><input type="checkbox" data-dassistant ${current.assistant_open === true ? 'checked' : ''} id="crm-assistant-open"><label for="crm-assistant-open" style="flex:1">${esc(L('dc_assistant_open', 'Open the assistant with this view'))}</label></div></div>`;
         if (state.draft.collection === 'outreach') { el.innerHTML = `${listsHtml}${assistantHtml}`; return; }
+        if (isKind()) { el.innerHTML = `${listsHtml}${layoutsHtml(current)}${assistantHtml}`; return; }
         el.innerHTML = `${listsHtml}
           ${layoutsHtml(current)}
           ${assistantHtml}
@@ -1878,7 +1924,7 @@
           <h5>${esc(L('tile_pills', 'Pills'))}</h5>
           <div class="crm-options">${ordered.map((f) => { const on = t.pills.includes(f.key); return `<div class="crm-option"><input type="checkbox" data-dtile-pill="${esc(f.key)}" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''} id="crm-tp-${esc(f.key)}"><label for="crm-tp-${esc(f.key)}" style="flex:1">${esc(term(f.term, f.label))}</label></div>`; }).join('')}</div>`;
       }
-      const setTiles = (patch) => changeDraft((d) => { d.tiles = { ...tileNow(), ...patch }; }, { query:false });
+      const setTiles = (patch) => changeDraft((d) => { d.tiles = { ...tileNow(), ...(d.tiles?.size ? { size: d.tiles.size } : {}), ...patch }; }, { query:false });
       render();
       el.addEventListener('change', async (e) => {
         const t = e.target;
@@ -2039,7 +2085,7 @@
     }
     /** Name it, then create it; "Adjust filters" opens the filter editor on the new view. */
     function drawNaming(el, picker, start){
-      const filterable = !rowless(start.collection);
+      const filterable = !rowless(start.collection) || isKind(start.collection);
       el.innerHTML = `<form class="crm-newview crm-nvp" data-nv-form novalidate>
           <h5><i class="fas ${esc(start.icon || 'fa-list')}" aria-hidden="true"></i> ${esc(L('nvp_name_it', 'Name the view'))}</h5>
           <label class="crm-field"><span>${esc(L('nv_name', 'Name'))}</span><input type="text" data-nv-name maxlength="120" required autocomplete="off" value="${esc(start.name)}" placeholder="${esc(L('nv_name_placeholder', 'For example: Hot roofing leads'))}" aria-describedby="crm-nv-error"></label>
@@ -2092,7 +2138,7 @@
       if (!next || next === from) return '';
       let nextFields = [];
       if (next !== 'outreach') {
-        try { nextFields = arr((await api().query(orgId, { collection: next, definition: { filter: { match:'all', rules:[] }, group_by:'' }, limit: 1 })).fields); }
+        try { nextFields = arr((isKind(next) ? await window.FirstMateViewKinds.api.fields(orgId, next) : await api().query(orgId, { collection: next, definition: { filter: { match:'all', rules:[] }, group_by:'' }, limit: 1 }))?.fields); }
         catch (error) { toast(error?.message || L('failed', 'That did not work.'), false); return ''; }
       }
       const keys = new Set(nextFields.map((f) => f.key));
@@ -2106,7 +2152,8 @@
         def.sort = arr(def.sort).filter((s) => keys.has(s.key));
         if (def.group_by && !keys.has(def.group_by)) def.group_by = '';
         def.columns = arr(def.columns).filter((k) => keys.has(k));
-        if (next === 'outreach') { def.layout = 'overview'; def.overview = blankDraft('outreach').definition.overview; }
+        if (isKind(next)) { Object.assign(def, normalizedDefinition(clone(collectionInfo(next).start || {}))); delete def.overview; }
+        else if (next === 'outreach') { def.layout = 'overview'; def.overview = blankDraft('outreach').definition.overview; }
         else {
           if (from === 'outreach') delete def.overview;
           if (def.layout === 'calendar' && next !== 'appointments') def.layout = 'list';
@@ -2297,7 +2344,7 @@
         ...state.views.map((v) => ({ label: v.name, hint: term(collectionInfo(v.collection).term, collectionInfo(v.collection).label), run: () => openView(v.id) })),
         ...(feature('funnel') ? [{ label: term('crm.funnel', 'Funnel'), hint: L('insights', 'Insights'), run: () => openPanel('reports') }] : []),
         { label: L('duplicates', 'Duplicates'), hint: L('insights', 'Insights'), run: () => openPanel('duplicates') },
-        ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, { label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }] : [])
+        ...(state.panel === 'view' && !isAssistant() ? [{ label: L('add_filter', 'Add a filter'), hint: 'F', run: () => openFilters() }, ...(isKind() ? [] : [{ label: term('crm.worklist', 'Work this list'), hint: '', run: () => openWorklist() }])] : [])
       ];
       const el = openPop(anchor, `<input type="search" data-pop-filter placeholder="${esc(L('command', 'Go to a view or run a command'))}" aria-label="${esc(L('command', 'Go to a view or run a command'))}" autofocus><div class="crm-options" style="margin-top:6px">${items.map((it, i) => `<button type="button" class="crm-pop-item" data-pick-field="${i}" data-cmd="${i}">${esc(it.label)}<span class="crm-pop-hint">${esc(it.hint)}</span></button>`).join('')}</div>`, { width: 420 });
       el.style.left = `${Math.max(12, (host.clientWidth - 420) / 2)}px`; el.style.top = '64px';
@@ -3217,7 +3264,7 @@
     // A contact made from the header's New contact (GP-718): a view of contacts shows it.
     const onContactMade = () => { if (host.isConnected && state.panel === 'view' && state.draft?.collection === 'contacts') query({ quiet: true }); };
     registerSlotHandlers(); contactMade.add(onContactMade);
-    return { destroy(){ moreObserver?.disconnect(); stackObserver?.disconnect(); contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
+    return { destroy(){ moreObserver?.disconnect(); stackObserver?.disconnect(); contactMade.delete(onContactMade); window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); destroyOverview(); destroyMap(); destroyKind(); destroyAgentPage(); listActionSurfaces?.destroy(); closeWorklist(); unregisterListHost?.(); document.removeEventListener('fm:list-actions:done', onListAction); unregisterRoute?.(); window.removeEventListener('fm:app-subviews:updated', onSubviews); document.removeEventListener('keydown', onDocumentKey); document.removeEventListener('mousedown', onOutside, true); host.remove(); } };
   }
 
   // ---- The view header's slot (GP-718) ------------------------------------------------------------------------
@@ -3245,7 +3292,7 @@
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261230-gp772';
+  const STYLE_REV = '20261230-gp776';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

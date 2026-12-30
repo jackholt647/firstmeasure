@@ -214,6 +214,9 @@ Company: `tab=financials`, `financeView` (`overview` `in` `out` `jobs`), `financ
   links to its CSV and PDF), in `financials/actions.ts`.
 - Invoice numbers: with a next number set, every new invoice takes it and the next one waits
   (`payments/invoice_numbers.ts`); without one a number is made from the date.
+- Settings are five pages on [the settings kit](settings.md): Online payments, Invoices, Payment reminders, Costs, Accounting
+  (`apps/finance/settings.js`; `SECTIONS` are the parts, `page(...)` which page has them). `core.openSettings(context, scope,
+  { section })` opens the page a part is on; the main Settings mounts the same pages (`core.settings()`).
 
 ## Permissions
 

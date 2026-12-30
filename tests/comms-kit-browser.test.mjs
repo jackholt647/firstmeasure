@@ -5,7 +5,7 @@
 // The real files in Chromium against a small comms server (tests/helpers/comms-kit-page.mjs).
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, box, conversation, did, inbound, launch, names, openKit, openPage, openRow, outbound, pane, poll, row, rows, said, send, words } from './helpers/comms-kit-page.mjs';
+import { ago, box, conversation, did, inbound, launch, names, openKit, openPage, openRow, outbound, pane, poll, row, rows, said, send, stop, words } from './helpers/comms-kit-page.mjs';
 
 let browser;
 before(async () => { browser = await launch(); });
@@ -173,6 +173,61 @@ test('somebody who never agreed to texts: They agreed records it once and the re
   await page.waitForTimeout(300);
   const saved = server.sent.filter((entry) => /consents/.test(entry.path));
   assert.equal(saved.length, 1); assert.equal(saved[0].body.phone_number, number); assert.deepEqual(saved[0].body.purposes, ['customer_care']);
+}));
+
+test('somebody who texted STOP is put back only once everything is confirmed', inbox({}, async ({ page, server }) => {
+  const talk = server.conversations.find((item) => item.channel === 'sms'), number = talk.metadata.remote_address;
+  talk.sms_status = stop([number]); server.stopped.add(number);
+  await page.evaluate(() => window.kit.refresh());
+  await page.locator('.ck-row .ck-mark.danger').waitFor({ state:'attached' });
+  await page.evaluate((id) => window.kit.open(id, 'sms'), talk.id);
+  await pane(page).getByRole('button', { name:'Resubscribe' }).click();
+  const dialog = page.getByRole('dialog', { name:'Resubscribe to texts' }), go = dialog.getByRole('button', { name:'Resubscribe' });
+  await dialog.getByText('Acme Roofing is responsible for this.').waitFor();
+  assert.equal(await dialog.getByRole('note').count(), 1, 'the carrier blocks them too, and it says so');
+  assert.equal(await go.isDisabled(), true);
+  for (const box of await dialog.getByRole('checkbox').all()) await box.check();
+  assert.equal(await go.isDisabled(), true, 'how they said it is asked too');
+  await dialog.getByRole('radio', { name:'By phone' }).check();
+  assert.equal(await go.isDisabled(), false);
+  await dialog.getByRole('checkbox').first().uncheck();
+  assert.equal(await go.isDisabled(), true);
+  await dialog.getByRole('checkbox').first().check();
+  assert.equal(await page.locator('.ck-row .ck-mark.danger').count(), 1);
+  await go.click();
+  await dialog.waitFor({ state:'detached' });
+  await box(page).waitFor();
+  assert.equal(await page.locator('.ck-row .ck-mark.danger').count(), 0, 'its row is not marked any more');
+  const sent = server.requests(/POST sms\/resubscribe/);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].body.phone_numbers, sent[0].body.method, sent[0].body.confirmed], [[number], 'phone', ['permission', 'service_only', 'responsible']]);
+}));
+
+test('closing the confirmation changes nothing, and where STOP is final there is no button', inbox({}, async ({ page, server }) => {
+  const talk = server.conversations.find((item) => item.channel === 'sms'), number = talk.metadata.remote_address;
+  talk.sms_status = stop([number]);
+  await page.evaluate((id) => window.kit.open(id, 'sms'), talk.id);
+  await pane(page).getByRole('button', { name:'Resubscribe' }).click();
+  await page.getByRole('dialog').getByRole('checkbox').first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state:'detached' });
+  assert.equal(await pane(page).getByRole('button', { name:'Resubscribe' }).count(), 1);
+  assert.equal(server.requests(/POST sms\/resubscribe/).length, 0);
+  const other = conversation('c9', 'sms', { name:'Final Stop', address:'+12065550109', messages:[inbound('STOP', 5)] });
+  other.sms_status = stop(['+12065550109'], { can_resubscribe:false }); server.conversations.push(other);
+  await page.evaluate(() => window.kit.open('c9', 'sms'));
+  await pane(page).getByText(/^Replied STOP/).waitFor();
+  assert.equal(await pane(page).locator('.ck-layer:not([inert])').last().getByRole('button', { name:'Resubscribe' }).count(), 0);
+}));
+
+test('a new text to somebody who texted STOP cannot go before they are put back', inbox({}, async ({ page, server }) => {
+  server.stopped.add('2065550178').add('+12065550178');
+  await page.evaluate(() => { window.kit.compose({ channel:'sms' }); });
+  await pane(page).getByRole('textbox', { name:'To' }).fill('2065550178');
+  await page.keyboard.press('Enter');
+  await box(page).fill('Hello');
+  await pane(page).getByRole('button', { name:'Resubscribe' }).waitFor();
+  assert.equal(await send(page).isDisabled(), true);
 }));
 
 test('a new text to somebody who never agreed waits for They agreed', inbox({}, async ({ page, server }) => {

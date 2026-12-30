@@ -38,6 +38,10 @@
   /** Under Auto, an opened hand-off stacks below only when the widget is tall enough for every board body to keep at
    * least STACK_BODY (px); STACK_HYST is the margin either way, so a size near the line never flips it back and forth. */
   const STACK_BODY = 240, STACK_HYST = 24, ACROSS_GAP = 44;
+  /** The room an opened hand-off's line takes when it runs under the boards to its right. */
+  const UNDER_LANE = 8;
+  /** The mini map under a board area that scrolls sideways: a row of levels in it, and its least height with its margin. */
+  const MINI_ROW = 19, MINI_PAD = 4, MINI_LEAST = 34, MINI_GAP = 8;
   const spanOf = (v) => { if (v === 'half') return 6; if (v === 'full') return 12; const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(12, n) : 12; };
 
   // ---- The CRM's kinds in the shared pool (docs/architecture/dashboards.md, "The pool and scope") ---------------------
@@ -459,6 +463,22 @@
 .crm-ov-surface.crm-ov-boards.is-across{flex-wrap:nowrap}
 .crm-ov-surface.crm-ov-boards.is-below>.crm-ov-bseg{flex:1 0 100%}
 .crm-ov-boards-scroll{overflow-x:auto}
+/* Beside: a column per run of levels, left to right; in a column the levels stand on top of each other. */
+.crm-ov-surface.crm-ov-boards.is-beside{flex-wrap:nowrap}
+.crm-ov-bstack{position:static;display:flex;flex-direction:column;row-gap:44px;flex:1 1 var(--bd-min);min-width:var(--bd-min)}
+.crm-ov-bstack>.crm-ov-bseg{flex:0 0 auto;width:100%}
+/* The mini map: the levels where they stand, and the part in view. It stands in for the scrollbar. */
+.crm-ov-boards-scroll.has-mini{scrollbar-width:none}
+.crm-ov-boards-scroll.has-mini::-webkit-scrollbar{display:none}
+.crm-ov-mini{position:relative;flex:none;align-self:center;box-sizing:border-box;width:min(620px,100%);margin:8px auto 0;overflow:hidden;border-radius:8px;background:var(--fm-surface-2,#f2f4f7);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.crm-ov-mini[hidden]{display:none}
+.crm-ov-mini:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px}
+.crm-ov-mini-lv{position:absolute;box-sizing:border-box;display:flex;align-items:center;gap:5px;padding:0 7px 3px;overflow:hidden;border-radius:5px;background:color-mix(in srgb,var(--seam-color,#667085) 14%,var(--fm-surface,#fff));color:color-mix(in srgb,var(--seam-color,#667085) 80%,var(--fm-text,#101828));font-size:10.5px;font-weight:800;line-height:1;white-space:nowrap;pointer-events:none}
+.crm-ov-mini-lv>i{font-size:9px}
+.crm-ov-mini-lv>span{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.crm-ov-mini-lv>b{position:absolute;bottom:0;height:3px;background:var(--c,#667085)}
+.crm-ov-mini-view{position:absolute;top:0;bottom:0;left:0;box-sizing:border-box;border:2px solid var(--fm-text,#344054);border-radius:7px;box-shadow:0 0 0 999px color-mix(in srgb,var(--fm-surface,#fff) 55%,transparent);cursor:grab}
+.crm-ov-mini.is-dragging,.crm-ov-mini.is-dragging .crm-ov-mini-view{cursor:grabbing}
 .crm-ov-boards-scroll.has-more-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
 .crm-ov-boards-scroll.has-more-l{-webkit-mask-image:linear-gradient(to right,transparent,#000 28px);mask-image:linear-gradient(to right,transparent,#000 28px)}
 .crm-ov-boards-scroll.has-more-l.has-more-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 28px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,transparent,#000 28px,#000 calc(100% - 28px),transparent)}
@@ -1319,13 +1339,15 @@
       return Math.ceil(4 + g.columns.reduce((w, c, i) => w + (i ? plan.gutter(i) : 0) + (i === 0 && g.sources.length ? SOURCE_MIN : BOARD_MIN), 0));
     }
     /** The height a level's boards want (from the data alone, never from the height they were given). */
-    function levelHeight(g){
+    const levelHeight = (g) => Math.round(Math.min(Math.max(230, levelContent(g)), 560));
+    /** The height a level's tallest column would take with everything on it shown. */
+    function levelContent(g){
       const visible = !!ctx.map?.automations_visible;
       const listH = (list) => visible && list.length ? 8 + new Set(list.map((a) => a.phase)).size * 19 + list.length * 33 : 30;
       const each = (x) => x.kind === 'source' ? 62 : x.kind === 'stage' ? 62 + listH(arr(x.it.automation_list)) : isEnd(x.it) ? 58 + Math.min(arr(x.it.automation_list).length, 3) * 33 : 46;
       // The source column wants every source at full size, whatever rows are drawn now (they follow from the height).
       const col = (c) => c[0]?.kind === 'source' ? g.nSrc * 62 + (g.nSrc - 1) * 8 : c.reduce((h, x) => h + each(x), 0) + (c.length - 1) * 8;
-      return Math.round(Math.min(Math.max(230, ...g.groups.map(col)), 560));
+      return Math.max(0, ...g.groups.map(col));
     }
     /** The least height a level's columns need: every stacked board at its minimum (an outcome down to its header, its
      * automations scrolling inside it; a stage with its header and a row), so a stack is never cut or spilled when
@@ -1345,36 +1367,76 @@
     }
     /** The setting: Auto (the default), always to the right, always below. */
     const openSetting = () => { const v = obj(ctx.options).open; return v === 'right' || v === 'below' ? v : 'auto'; };
-    /** Where an opened hand-off goes now: 'right' (the chain scrolls sideways) or 'below' (decide()). */
-    let mode = 'right', sized = null;
+    /**
+     * How the opened levels stand: columns left to right, each a run of levels top to bottom. One column is 'below', a
+     * level per column is 'right', anything between is 'beside' (the first pipeline at full height with the ones it
+     * opened stacked to its right, say). `mode` is that name; decide() picks the columns.
+     */
+    const rowOf = (n) => Array.from({ length: n }, (_, k) => [k]);
+    const nameOf = (c) => c.length === 1 && c[0].length > 1 ? 'below' : c.some((x) => x.length > 1) ? 'beside' : 'right';
+    const signOf = (c) => c.map((x) => x.join('.')).join('|');
+    let cols = rowOf(1), mode = 'right', sized = null;
+    const setCols = (next) => { cols = next; mode = next.flat().length < 2 && openSetting() === 'below' ? 'below' : nameOf(next); };
     const openBelow = () => mode === 'below';
+    /** The levels k and k + 1 stand in one column (the line between them goes round and down). */
+    const stackedNext = (k) => cols.some((c) => c.includes(k) && c.includes(k + 1));
     // Edit mode: on by default for whoever /map says may edit a pipeline (`editable`); the ⋯ menu turns it off and on.
     // Edit mode is off until the person turns it on (the widget's ⋯ menu, Edit pipeline).
     let editing = false, glideNext = false, edit = null;
     const canEdit = (p) => editing && !!p?.editable;
     const anyEditable = () => levels().some((l) => !!l.p?.editable);
-    /** Each level's sizes from its data alone: the narrowest it can be drawn, its least height and its channel. */
+    /** Each level's sizes from its data alone: the narrowest it can be drawn, its least height, the height it needs to
+     * be read in a stack (its boards' own, up to STACK_BODY: stages with nothing on them need little) and its channel. */
     function levelSizes(){
       if (sized) return sized;
-      return (sized = levels().map((l, k) => { const g = graphOf(l.p, k), plan = Router().plan(g); return { min: levelMin(g, plan), minh: levelMinHeight(g), ch: plan.channel }; }));
+      return (sized = levels().map((l, k) => { const g = graphOf(l.p, k), plan = Router().plan(g), minh = levelMinHeight(g); return { min: levelMin(g, plan), minh, body: Math.max(minh, Math.min(STACK_BODY, levelContent(g))), ch: plan.channel }; }));
     }
-    /** Widths and heights Auto compares, from the widget's own size (never the window's). */
+    /** What Auto compares, from the widget's own size (never the window's): the width of one row, and a column's height. */
     function stackNeed(surface){
       const lv = levelSizes(), cs = surface ? getComputedStyle(surface) : null;
       const pad = cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 0, gap = (cs && parseFloat(cs.rowGap)) || ACROSS_GAP;
-      return { lv, across: lv.reduce((n, x) => n + x.min, 0) + (lv.length - 1) * ACROSS_GAP + 4, need: Math.ceil(pad + lv.reduce((n, x) => n + Math.max(x.minh, STACK_BODY) + x.ch, 0) + (lv.length - 1) * gap) };
+      const tall = (c) => Math.ceil(pad + c.reduce((n, k) => n + lv[k].body + lv[k].ch, 0) + (c.length - 1) * gap);
+      // What to ask the dashboard for: two levels, both in one column; more, the lowest way to stand in two columns (one
+      // column of them all would ask for more than a page has).
+      const need = lv.length < 3 ? tall(lv.map((_, k) => k)) : Math.min(...cuts(lv.length, 2).map((c) => Math.max(...c.map(tall)) + miniHeight(c) + MINI_GAP));
+      return { lv, tall, across: lv.reduce((n, x) => n + x.min, 0) + (lv.length - 1) * ACROSS_GAP + 4, need };
     }
-    /** Auto: side by side when the levels fit with nothing to scroll; otherwise below when the widget is tall enough for
-     * every board body to keep STACK_BODY, else to the right inside the sideways scroller. A forced setting is itself. */
+    /** Every way to cut n levels, in order, into `count` columns. */
+    function cuts(n, count, from = 0){
+      if (count === 1) return [[Array.from({ length: n - from }, (_, i) => from + i)]];
+      const out = [];
+      for (let end = from + 1; end <= n - count + 1; end++) for (const rest of cuts(n, count - 1, end)) out.push([Array.from({ length: end - from }, (_, i) => from + i), ...rest]);
+      return out;
+    }
+    /** How tall the mini map is with these columns. */
+    const miniHeight = (c) => Math.max(MINI_LEAST, Math.max(...c.map((x) => x.length)) * MINI_ROW + 2 * MINI_PAD);
+    /**
+     * Auto: side by side when the levels fit with nothing to scroll; otherwise as few columns as keep every level tall
+     * enough to read: all in one column when the widget is that tall, else the first pipeline at full height and the ones
+     * opened from it stacked to its right, else more columns, at the last one level each. A forced setting is itself.
+     */
     function decide(){
-      const set = openSetting(); if (set !== 'auto') return set;
+      const n = levels().length, row = rowOf(Math.max(1, n)), set = openSetting();
+      if (n < 2 || set === 'right') return row;
+      if (set === 'below') return [row.flat()];
       const sc = host.querySelector('.crm-ov-boards-scroll'), surface = sc?.firstElementChild;
-      if (!sc || !surface) return mode;
-      const { lv, across, need } = stackNeed(surface);
-      if (lv.length < 2) return mode;
-      if (!host.closest('.crm-ov.is-fill')) return 'right';
-      if (across <= sc.clientWidth - (mode === 'below' ? STACK_HYST : 0)) return 'right';
-      return sc.offsetHeight >= need + (mode === 'below' ? -STACK_HYST : STACK_HYST) ? 'below' : 'right';
+      if (!sc || !surface) return signOf(cols.flat().map((k) => [k])) === signOf(row) ? cols : row;
+      if (!host.closest('.crm-ov.is-fill')) return row;
+      const { lv, across, tall } = stackNeed(surface), now = signOf(cols);
+      if (across <= sc.clientWidth - (now === signOf(row) ? 0 : STACK_HYST)) return row;
+      // The board area's height with no mini map under it; a layout that scrolls gives the map its part.
+      const room = sc.offsetHeight + miniRoom(sc);
+      const wide = (c) => c.reduce((w, x) => w + Math.max(...x.map((k) => lv[k].min)), 0) + (c.length - 1) * ACROSS_GAP + 4;
+      const fits = (c) => {
+        const have = room - (c.length > 1 && wide(c) > sc.clientWidth ? miniHeight(c) + MINI_GAP : 0) + (signOf(c) === now ? STACK_HYST : -STACK_HYST);
+        return c.every((x) => x.length < 2 || tall(x) <= have);
+      };
+      for (let count = 1; count < n; count++) {
+        // The first pipeline has the most on it, so it is the one that gets a column (and the full height) to itself.
+        const good = cuts(n, count).filter(fits).sort((a, b) => a[0].length - b[0].length || wide(a) - wide(b));
+        if (good.length) return good[0];
+      }
+      return row;
     }
     const PHASES = () => ({ enter: ctx.L('ov_phase_enter', 'On entering'), during: ctx.L('ov_phase_during', 'While here'), exit: ctx.L('ov_phase_exit', 'On leaving') });
     /** A board's automations by phase: two marks (when, then), the "when" and a short "then". Counts only when hidden. */
@@ -1473,11 +1535,13 @@
     const contHtml = (end) => end?.cont ? `<span class="crm-ov-bd-cont"><i class="fas fa-arrow-right-long" aria-hidden="true"></i>${escHtml(ctx.L('ov_continues_in', 'Continues in {name}', { name: end.cont }))}</span>` : '';
     /** Every level is a segment: (seam,) sources, stage columns, outcomes; the gutters are the router's. */
     function boardsHtml(){
-      const lv = levels(), below = openBelow(), mins = []; autoRows = []; plans = [];
+      const lv = levels(), mins = []; autoRows = []; plans = [];
       const segs = lv.map((l, k) => {
         const g = graphOf(l.p, k), plan = Router().plan(g); plans[k] = plan;
-        // Below, the line to the next level runs down the right edge in an edge lane: the level moves inward by it.
-        const inset = below && lv[k + 1] ? Router().edgeInset(1) : 0, min = levelMin(g, plan) + inset; mins.push(min);
+        // To a level under it, the line runs down the right edge in an edge lane: the level moves inward by it. To one
+        // in the next column from a hand-off with boards to its right, it runs under them: the channel has a lane more.
+        const inset = lv[k + 1] && stackedNext(k) ? Router().edgeInset(1) : 0, open = lv[k + 1] && !stackedNext(k) ? g.groups.findIndex((c) => c.some((x) => x.kind === 'outcome' && outcomeKey(x.it) === chain[k])) : -1;
+        const lane = open >= 0 && open < g.groups.length - 1 ? (plan.channel ? UNDER_LANE : UNDER_LANE + 8) : 0, min = levelMin(g, plan) + inset; mins.push(min);
         const ends = endsOf(lv, k, g), keyOf = (x) => x.kind === 'stage' ? `st:${PRE(k)}${x.it.id}` : `oc:${PRE(k)}${x.it.id}`;
         const html = (x) => x.kind === 'source' ? sourceHtml(x.it) : x.kind === 'stage' ? stageBoardHtml(l.p, x.it, k, ends.get(keyOf(x))) : outcomeHtml(lv, k, x.it, ends.get(keyOf(x)));
         const ed = canEdit(l.p), firstStage = (c) => c?.find((x) => x.kind === 'stage' && !x.it.draft)?.it;
@@ -1490,11 +1554,81 @@
           const item = (x) => html(x) + (ed && x.kind === 'stage' && x.it !== g.won && !x.it.draft ? `<div class="crm-ov-par"><button type="button" data-ov-parallel="${escHtml(`${k}|${x.it.id}`)}" aria-label="${escHtml(ctx.L('ov_parallel_stage', 'Add a stage beside {name}', { name: x.it.title }))}" title="${escHtml(ctx.L('ov_parallel_stage', 'Add a stage beside {name}', { name: x.it.title }))}"><span><i class="fas fa-plus" aria-hidden="true"></i></span></button></div>` : '');
           return `<div class="crm-ov-bcol${cls}"${i ? ` style="margin-left:${plan.gutter(i)}px"` : ''}>${gap}${c.map(item).join('')}</div>`;
         });
-        return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${min}px;--bd-h:${Math.max(levelHeight(g), levelMinHeight(g))}px;--bd-minh:${levelMinHeight(g)}px;--bd-ch:${plan.channel}px${inset ? `;padding-right:${inset}px` : ''}">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
+        return `<div class="crm-ov-seg crm-ov-bseg" data-ov-level="${k}" data-ov-seg="${escHtml(`${k}|${text(l.p.template_id) || l.p.id}`)}" style="--bd-min:${min}px;--bd-h:${Math.max(levelHeight(g), levelMinHeight(g))}px;--bd-minh:${levelMinHeight(g)}px;--bd-ch:${plan.channel + lane}px${inset ? `;padding-right:${inset}px` : ''}">${k ? seamHtml(l.p) : ''}${parts.join('')}</div>`;
       });
-      // To the right, the levels keep one row and the widget scrolls sideways once they are wider than it.
-      const width = below ? Math.max(...mins) : mins.reduce((n, m) => n + m, 0) + (mins.length - 1) * 44;
-      return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards ${below ? 'is-below' : 'is-across'}${lv.length > 1 ? ' is-open' : ''}${lv.some((l) => canEdit(l.p)) ? ' is-editing' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px;min-width:${width + 4}px">${segs.join('')}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>`;
+      // More than one column: the columns keep one row and the widget scrolls sideways once they are wider than it.
+      const least = cols.map((c) => Math.max(...c.map((k) => mins[k]))), width = least.reduce((n, m) => n + m, 0) + (cols.length - 1) * ACROSS_GAP;
+      const body = mode === 'beside' ? cols.map((c, i) => `<div class="crm-ov-bstack" style="--bd-min:${least[i]}px">${c.map((k) => segs[k]).join('')}</div>`).join('') : segs.join('');
+      return `<div class="crm-ov-scroll crm-ov-boards-scroll"><div class="crm-ov-surface crm-ov-boards ${mode === 'below' ? 'is-below' : mode === 'beside' ? 'is-beside' : 'is-across'}${lv.length > 1 ? ' is-open' : ''}${lv.some((l) => canEdit(l.p)) ? ' is-editing' : ''}" style="--bd-col:${BOARD_MIN}px;--bd-src:${SOURCE_MIN}px;min-width:${width + 4}px">${body}<svg class="crm-ov-arrows" aria-hidden="true"></svg></div></div>${lv.length > 1 ? miniHtml(lv) : ''}`;
+    }
+    // ---- Mini map -----------------------------------------------------------------------------------------------------
+    // Under boards that scroll sideways (never otherwise): every level where it stands, named, with its stages' colours,
+    // and a frame round the part in view. Drag the frame, press anywhere on it, or use the arrow keys; it takes the place
+    // of the scrollbar.
+    function miniHtml(lv){
+      const esc = escHtml;
+      return `<div class="crm-ov-mini" role="scrollbar" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0" aria-label="${esc(ctx.L('ov_mini_map', 'Where you are in the open pipelines'))}" hidden>${lv.map((l, k) => { const icon = faIcon(pipelineById(l.p.template_id)?.icon, ''); return `<div class="crm-ov-mini-lv" data-ov-mini="${k}" style="--seam-color:${esc(pipelineColor(l.p.template_id))}">${icon ? `<i class="fas ${esc(icon)}" aria-hidden="true"></i>` : ''}<span>${esc(l.p.label)}</span></div>`; }).join('')}<div class="crm-ov-mini-view"></div></div>`;
+    }
+    const miniOf = (scroller) => { const el = scroller?.nextElementSibling; return el?.classList.contains('crm-ov-mini') ? el : null; };
+    /** The height the mini map takes under the boards now. */
+    const miniRoom = (scroller) => { const el = miniOf(scroller); return el && !el.hidden ? el.offsetHeight + MINI_GAP : 0; };
+    /** Shown while the boards are wider than the widget and it has the height to spare: with the map the boards keep
+     * `low` and STACK_BODY, else the ordinary scrollbar stays. Before their heights are shared: it takes part of them. */
+    function miniShow(surface, low){
+      const scroller = surface.parentElement, el = miniOf(scroller); if (!el) return;
+      const need = miniHeight(cols), h = `${need}px`, room = scroller.offsetHeight + miniRoom(scroller);
+      const on = surface.offsetWidth > scroller.clientWidth + 1 && room - need - MINI_GAP >= Math.max(low, STACK_BODY);
+      if (el.hidden === on) el.hidden = !on;
+      if (on && el.style.height !== h) el.style.height = h;
+      toggle(scroller, 'has-mini', on);
+    }
+    let mini = null, miniDrag = null;
+    /** Places the levels and their stages on the map, from where the boards are (read, then written when changed). */
+    function miniPlace(surface, segs){
+      const scroller = surface.parentElement, el = miniOf(scroller);
+      if (!el || el.hidden) { mini = null; return; }
+      const w = el.clientWidth, h = el.clientHeight, full = surface.offsetWidth, pc = (v, of) => `${Math.round(v / of * 1e4) / 100}%`;
+      const spots = segs.map((s, k) => {
+        const c = cols.find((x) => x.includes(k)) || [k], each = (h - 2 * MINI_PAD - (c.length - 1) * 2) / c.length;
+        const bars = [...s.querySelectorAll(':scope > .crm-ov-bcol')].map((col) => { const b = col.querySelector(':scope > [data-ov-stage]'); return b ? `<b style="left:${pc(col.offsetLeft, s.offsetWidth)};width:${pc(col.offsetWidth, s.offsetWidth)};--c:${escHtml(b.style.getPropertyValue('--stage-color'))}"></b>` : ''; }).join('');
+        return { css: `left:${pc(s.offsetLeft, full)};width:${pc(s.offsetWidth, full)};top:${Math.round((MINI_PAD + c.indexOf(k) * (each + 2)) * 10) / 10}px;height:${Math.round(each * 10) / 10}px`, bars };
+      });
+      const sign = JSON.stringify([w, h, full, scroller.clientWidth, spots]);
+      if (el.dataset.ovSign !== sign) {
+        el.dataset.ovSign = sign;
+        spots.forEach((x, k) => { const lv = el.querySelector(`[data-ov-mini="${k}"]`); if (!lv) return; const color = lv.style.getPropertyValue('--seam-color'); lv.style.cssText = `--seam-color:${color};${x.css}`; lv.querySelectorAll('b').forEach((b) => b.remove()); lv.insertAdjacentHTML('beforeend', x.bars); });
+      }
+      mini = { el, scroller, view: el.querySelector('.crm-ov-mini-view'), scale: w / full, max: Math.max(1, scroller.scrollWidth - scroller.clientWidth) };
+      const vw = `${Math.round(scroller.clientWidth * mini.scale)}px`;
+      if (mini.view.style.width !== vw) mini.view.style.width = vw;
+      miniMove();
+    }
+    /** The frame follows the boards (a transform only: this runs while they scroll). */
+    function miniMove(){
+      if (!mini?.el.isConnected) return;
+      const x = mini.scroller.scrollLeft, at = `translateX(${Math.round(x * mini.scale * 10) / 10}px)`, now = String(Math.round(x / mini.max * 100));
+      if (mini.view.style.transform !== at) mini.view.style.transform = at;
+      if (mini.el.getAttribute('aria-valuenow') !== now) mini.el.setAttribute('aria-valuenow', now);
+    }
+    const miniTo = (left, smooth) => mini?.scroller.scrollTo({ left, behavior: smooth && !still() ? 'smooth' : 'auto' });
+    function onMiniDown(event){
+      const el = event.target.closest?.('.crm-ov-mini'); if (!el || event.button !== 0 || !mini || mini.el !== el) return;
+      const box = el.getBoundingClientRect(), held = event.target === mini.view, width = mini.scroller.clientWidth * mini.scale;
+      // Pressed beside the frame: the frame comes to the pointer, and a drag carries on from there.
+      miniDrag = { id: event.pointerId, left: box.left, grab: held ? event.clientX - mini.view.getBoundingClientRect().left : width / 2, x: event.clientX };
+      el.setPointerCapture?.(event.pointerId); el.classList.add('is-dragging');
+      if (!held) miniTo((event.clientX - box.left - width / 2) / mini.scale, true);
+    }
+    function onMiniMove(event){
+      if (!miniDrag || event.pointerId !== miniDrag.id || !mini || Math.abs(event.clientX - miniDrag.x) < 3 && !miniDrag.on) return;
+      miniDrag.on = true; miniTo((event.clientX - miniDrag.left - miniDrag.grab) / mini.scale, false);
+    }
+    function onMiniUp(event){ if (!miniDrag || event.pointerId !== miniDrag.id) return; miniDrag = null; host.querySelector('.crm-ov-mini.is-dragging')?.classList.remove('is-dragging'); }
+    function onMiniKey(event){
+      if (!event.target.classList?.contains('crm-ov-mini') || !mini) return;
+      const sc = mini.scroller, step = { ArrowLeft: -BOARD_MIN, ArrowRight: BOARD_MIN, PageUp: -sc.clientWidth * .8, PageDown: sc.clientWidth * .8 }[event.key];
+      const to = event.key === 'Home' ? 0 : event.key === 'End' ? mini.max : step ? sc.scrollLeft + step : null; if (to == null) return;
+      event.preventDefault(); event.stopPropagation(); miniTo(to, true);
     }
     // ---- Phone layout -------------------------------------------------------------------------------------------------
     /** Row sizes for n boards side by side: at most three a row, as few rows as can be, as even as can be (7: 3, 2, 2). */
@@ -1688,40 +1822,52 @@
      * when the overview fills its height, and the height the widget wants. */
     function fitBoards(surface){
       let resources = false;
-      const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-bseg') && !c.classList.contains('is-gone'));
-      const tops = segs.map((s) => s.offsetTop);
-      segs.forEach((s, i) => toggle(s, 'is-wrapped', i > 0 && tops[i] > tops[i - 1] + 2));
-      const rows = new Map(), mins = new Map();
-      segs.forEach((s, i) => { const cs = getComputedStyle(s), ch = parseFloat(cs.getPropertyValue('--bd-ch')) || 0; rows.set(tops[i], Math.max(rows.get(tops[i]) || 0, (parseFloat(cs.getPropertyValue('--bd-h')) || 230) + ch)); mins.set(tops[i], Math.max(mins.get(tops[i]) || 0, (parseFloat(cs.getPropertyValue('--bd-minh')) || 120) + ch)); });
+      const segs = [...surface.querySelectorAll('.crm-ov-bseg:not(.is-gone)')];
+      // The row each level is in: one for all of them side by side, else its place in its column.
+      const tops = segs.map((_, k) => { if (mode === 'right') return '0:0'; const c = Math.max(0, cols.findIndex((x) => x.includes(k))); return `${c}:${Math.max(0, cols[c].indexOf(k))}`; });
+      segs.forEach((s, i) => toggle(s, 'is-wrapped', !tops[i].endsWith(':0')));
+      const rows = new Map(), mins = new Map(), needs = new Map(), sizes = levelSizes();
+      segs.forEach((s, i) => { const cs = getComputedStyle(s), at = tops[i], ch = parseFloat(cs.getPropertyValue('--bd-ch')) || 0, minh = parseFloat(cs.getPropertyValue('--bd-minh')) || 120, put = (map, v) => map.set(at, Math.max(map.get(at) || 0, v + ch)); put(rows, parseFloat(cs.getPropertyValue('--bd-h')) || 230); put(mins, minh); put(needs, Math.max(minh, sizes[i]?.body || 0)); });
       const scroller = surface.parentElement, cs = getComputedStyle(surface), hs = getComputedStyle(host);
       const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), gap = parseFloat(cs.rowGap) || 44;
-      const others = [...host.children].filter((k) => k !== scroller && !/^(absolute|fixed)$/.test(getComputedStyle(k).position)).reduce((n, k) => n + k.offsetHeight, 0);
-      let want = Math.ceil([...rows.values()].reduce((n, h) => n + h, 0) + (rows.size - 1) * gap + pad + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others);
+      // Each column's rows, and the tallest column by a height of its rows.
+      const stacks = [...new Set([...rows.keys()].map((at) => at.split(':')[0]))].map((c) => [...rows.keys()].filter((at) => at.split(':')[0] === c));
+      const sum = (map, keys) => keys.reduce((n, at) => n + map.get(at), 0), gaps = (keys) => (keys.length - 1) * gap;
+      const tallest = (map) => Math.max(0, ...stacks.map((keys) => sum(map, keys) + gaps(keys)));
+      const map = miniOf(scroller), mapped = map && surface.offsetWidth > scroller.clientWidth + 1 ? miniHeight(cols) + MINI_GAP : 0;
+      miniShow(surface, tallest(mins) + pad);
+      const others = [...host.children].filter((k) => k !== scroller && k !== map && !/^(absolute|fixed)$/.test(getComputedStyle(k).position)).reduce((n, k) => n + k.offsetHeight, 0);
+      const around = pad + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others;
+      let plain = Math.ceil(tallest(rows) + around), want = plain + mapped;
       // Auto with an opened level that does not fit beside its parent asks for the height stacking needs (the same in
-      // either mode, so what it asks never depends on what it was given); whether it gets it decides the mode.
-      if (openSetting() === 'auto') { const st = stackNeed(surface); if (st.lv.length > 1 && st.across > scroller.clientWidth) want = Math.max(want, Math.ceil(st.need + STACK_HYST + parseFloat(hs.paddingTop) + parseFloat(hs.paddingBottom) + others)); }
-      // The least the boards need (every stack whole): the row never gives them less; the page scrolls instead.
-      const floor = Math.ceil(want - [...rows.values()].reduce((n, h) => n + h, 0) + [...mins.values()].reduce((n, h) => n + h, 0) + 4);
+      // either mode, so what it asks never depends on what it was given; stackNeed's `need`); whether it gets it decides the mode.
+      if (openSetting() === 'auto') { const st = stackNeed(surface); if (st.lv.length > 1 && st.across > scroller.clientWidth) { const ask = Math.ceil(st.need + STACK_HYST + around - pad); want = Math.max(want, ask); plain = Math.max(plain, ask); } }
+      // The least the boards need (every stack whole): the row never gives them less; the page scrolls instead. The mini
+      // map is no part of it: it shows only where there is height to spare.
+      const floor = Math.ceil(plain - tallest(rows) + tallest(mins) + 4);
       if (want !== wanted || floor !== least) { wanted = want; least = floor; ctx.relayout?.(); }
-      // The rows share the height the widget got: filling, each row an equal part; otherwise each row at what it wants,
-      // and when that is more than there is, every row gives up the same share of what it has above its least, so both
-      // levels stay in view and the boards shrink before anything scrolls.
-      const filling = !!host.closest('.crm-ov.is-fill'), room = scroller.clientHeight - pad - (rows.size - 1) * gap;
-      const sumPref = [...rows.values()].reduce((n, h) => n + h, 0), sumMin = [...mins.values()].reduce((n, h) => n + h, 0);
-      const squeeze = !filling && room > 0 && sumPref > room + 1 ? Math.max(0, Math.min(1, (room - sumMin) / Math.max(1, sumPref - sumMin))) : null;
-      // Filling: equal parts, but a row never below its least; the others share what is left.
-      const share = new Map();
-      if (filling) {
-        let left = [...rows.keys()], rest = room;
+      // The rows of a column share the height the widget got: filling, each row an equal part; otherwise each row at what
+      // it wants, and when that is more than there is, every row gives up the same share of what it has above its least,
+      // so every level stays in view and the boards shrink before anything scrolls.
+      const filling = !!host.closest('.crm-ov.is-fill'), share = new Map(), squeezed = new Map();
+      for (const keys of stacks) {
+        const room = scroller.clientHeight - pad - gaps(keys), sumPref = sum(rows, keys), sumMin = sum(mins, keys);
+        const squeeze = !filling && room > 0 && sumPref > room + 1 ? Math.max(0, Math.min(1, (room - sumMin) / Math.max(1, sumPref - sumMin))) : null;
+        for (const at of keys) squeezed.set(at, squeeze);
+        if (!filling) continue;
+        // Filling: equal parts, but a row never below what it needs to be read (below its least, where they do not all
+        // have that much); the others share what is left.
+        const low = sum(needs, keys) <= room ? needs : mins;
+        let left = [...keys], rest = room;
         for (let changed = true; changed && left.length;) {
           changed = false; const each = rest / left.length;
-          for (const top of [...left]) if ((mins.get(top) || 0) > each) { share.set(top, mins.get(top)); rest -= mins.get(top); left = left.filter((x) => x !== top); changed = true; }
+          for (const at of [...left]) if ((low.get(at) || 0) > each) { share.set(at, low.get(at)); rest -= low.get(at); left = left.filter((x) => x !== at); changed = true; }
         }
-        for (const top of left) share.set(top, rest / left.length);
+        for (const at of left) share.set(at, rest / left.length);
       }
       for (const [i, s] of segs.entries()) {
         const sc = getComputedStyle(s), ch = parseFloat(sc.getPropertyValue('--bd-ch')) || 0, least = parseFloat(sc.getPropertyValue('--bd-minh')) || 110;
-        const rowMin = mins.get(tops[i]) || 0, rowPref = rows.get(tops[i]) || 0;
+        const rowMin = mins.get(tops[i]) || 0, rowPref = rows.get(tops[i]) || 0, squeeze = squeezed.get(tops[i]);
         const given = filling ? Math.max(least, (share.get(tops[i]) || 0) - ch) : squeeze != null ? Math.max(least, rowMin + (rowPref - rowMin) * squeeze - ch) : 0;
         const value = given ? `${Math.floor(given)}px` : '';
         // Outcomes go slim when full ones (54 px each, a won stage above them 140) would not fit the height this level gets.
@@ -1774,11 +1920,11 @@
       if (!boardsFit() || isPhone()) { render(); return; }
       // Auto re-decides on a change of size or layout only (this runs on nothing else); a change glides.
       const m = decide();
-      if (m !== mode) { glide(() => { mode = m; render(-1, true); }); return; }
+      if (signOf(m) !== signOf(cols)) { glide(() => { setCols(m); render(-1, true); }); return; }
       // A different number of source rows is a different column: drawn again (a change of size, never a hover).
       if (fitBoards(surface)) { render(-1, true); return; }
       const esc = escHtml, R = Router(), out = [], heads = [], routes = [];
-      const segs = [...surface.children].filter((c) => c.classList.contains('crm-ov-bseg') && !c.classList.contains('is-gone'));
+      const segs = [...surface.querySelectorAll('.crm-ov-bseg:not(.is-gone)')];
       const boxesOf = (seg) => { const boxes = {}; for (const el of seg.querySelectorAll('[data-ov-board]')) { const b = offsetBox(el, surface); if (b) boxes[el.dataset.ovBoard] = b; } return boxes; };
       const all = segs.map(boxesOf);
       segs.forEach((seg, k) => {
@@ -1800,10 +1946,10 @@
         for (const s of columnsOf(lv[k].p)[0] || []) {
           const id = `st:${PRE(k)}${s.id}`, b = all[k][id]; if (!b) continue;
           const fy = (from.t + from.b) / 2; let d, h;
-          if (b.l >= from.r - 1) {
-            const y = Math.min(Math.max(fy, b.t + 14), b.b - 14), mx = (from.r + b.l) / 2, s1 = Math.sign(y - fy);
-            d = Math.abs(y - fy) < 6 ? `M${from.r},${fy} H${b.l - 1}` : `M${from.r},${fy} H${mx - 5} Q${mx},${fy} ${mx},${fy + s1 * 5} V${y - s1 * 5} Q${mx},${y} ${mx + 5},${y} H${b.l - 1}`;
-            h = { x: b.l, y: Math.abs(y - fy) < 6 ? fy : y, dir: 'right' };
+          if (!stackedNext(k - 1)) {
+            // To the next column: straight across the seam, or, where boards stand to the hand-off's right, under them.
+            const c = R.across({ from, to: b, boards: Object.values(all[k - 1]), floor: segs[k - 1].offsetTop + segs[k - 1].offsetHeight - UNDER_LANE / 2 });
+            d = c.d; h = c.head;
           } else {
             // Round the right edge in its edge lane (reserved by the level's inset), straight down across the seam, then
             // along its own lane under the seam into the level below.
@@ -1859,6 +2005,7 @@
         if (seg && scroller && !openBelow()) { const x = revealLeft(scroller, seg); if (Math.abs(scroller.scrollLeft - x) > 1) scroller.scrollTo({ left: x, behavior: still() ? 'auto' : 'smooth' }); }
         else if (seg && scroller && scroller.scrollHeight > scroller.clientHeight + 1 && (seg.offsetTop < scroller.scrollTop || seg.offsetTop + Math.min(seg.offsetHeight, scroller.clientHeight) > scroller.scrollTop + scroller.clientHeight)) scroller.scrollTop = Math.max(0, seg.offsetTop - 30);
       }
+      miniPlace(surface, segs);
       fades(surface.parentElement);
     }
     /** Where the widget scrolls to show an opened level: all of it, and as much as fits to its left (its seam, the
@@ -1877,7 +2024,7 @@
       toggle(scroller, 'has-more-r', !!c && c.right > s.right + 1);
     }
     let fading = 0;
-    const onScroll = (event) => { const t = event.target; if (!t?.classList?.contains('crm-ov-boards-scroll') || fading) return; fading = requestAnimationFrame(() => { fading = 0; fades(t); }); };
+    const onScroll = (event) => { const t = event.target; if (!t?.classList?.contains('crm-ov-boards-scroll') || fading) return; fading = requestAnimationFrame(() => { fading = 0; fades(t); miniMove(); }); };
     let leftBefore = [];
     // ---- An arrow's reasons -----------------------------------------------------------------------------------------
     // Jack, 2026-12-21: every arrow is there because something moves leads along it (an automation, a call script's
@@ -2020,7 +2167,7 @@
       if (!surface0 || still() || typeof Element.prototype.animate !== 'function') { apply(); return; }
       const keyOf = (el) => el.dataset.ovBoard || `seam:${el.closest('[data-ov-seg]')?.dataset.ovSeg}`;
       const before = new Map([...surface0.querySelectorAll('[data-ov-board], .crm-ov-seam')].map((el) => [keyOf(el), el.getBoundingClientRect()]));
-      const oldSegs = new Map([...surface0.querySelectorAll(':scope > .crm-ov-bseg')].map((s) => [s.dataset.ovSeg, { el: s, rect: s.getBoundingClientRect(), wrapped: s.classList.contains('is-wrapped') }]));
+      const oldSegs = new Map([...surface0.querySelectorAll('.crm-ov-bseg:not(.is-gone)')].map((s) => [s.dataset.ovSeg, { el: s, rect: s.getBoundingClientRect(), wrapped: s.classList.contains('is-wrapped') }]));
       const n0 = oldSegs.size, left0 = surface0.parentElement.scrollLeft;
       apply();
       let surface = host.querySelector('.crm-ov-surface.crm-ov-boards');
@@ -2028,14 +2175,16 @@
       if (fitBoards(surface)) { render(-1, true); surface = host.querySelector('.crm-ov-surface.crm-ov-boards'); if (!surface) return; }
       // Sideways, the widget scrolls as part of the glide: to the opened level, or back to where it was before it
       // opened. Set before the boards are measured, so the scroll is in the motion, never a jump.
-      const scroller = surface.parentElement, segs1 = surface.querySelectorAll(':scope > .crm-ov-bseg');
+      const scroller = surface.parentElement, segs1 = surface.querySelectorAll('.crm-ov-bseg');
       if (!openBelow() && scroller) {
         if (segs1.length > n0) { leftBefore[segs1.length - 1] = left0; scroller.scrollLeft = revealLeft(scroller, segs1[segs1.length - 1]); reveal = -1; settleTo = segs1.length - 1; }
         else scroller.scrollLeft = segs1.length < n0 ? leftBefore[n0 - 1] ?? 0 : revealLeft(scroller, segs1[segs1.length - 1]);
         fades(scroller);
       }
+      // The map already shows the new levels, and its frame where the boards are going.
+      miniPlace(surface, [...segs1]);
       moving = true; surface.classList.add('is-moving');
-      const anims = [], base = surface.getBoundingClientRect(), segs = [...surface.querySelectorAll(':scope > .crm-ov-bseg')];
+      const anims = [], base = surface.getBoundingClientRect(), segs = [...surface.querySelectorAll('.crm-ov-bseg')];
       for (const seg of segs) {
         if (oldSegs.has(seg.dataset.ovSeg)) {
           for (const el of seg.querySelectorAll('[data-ov-board], .crm-ov-seam')) {
@@ -2352,7 +2501,8 @@
     function draw(fresh = -1, keepMode = false){
       const list = pipelines();
       sized = null;
-      if (!keepMode) mode = decide();
+      // Kept, unless the levels are not the ones it was decided for.
+      if (!keepMode || cols.flat().length !== Math.max(1, levels().length)) setCols(decide());
       closeMenu();
       downAt = 0; // new levels: measure across again
       if (!list.length) { host.innerHTML = emptyHtml(); drawnStyle = ''; return; }
@@ -3199,6 +3349,8 @@
     host.addEventListener('click', onClickCapture, true);
     document.addEventListener('keydown', onDragKey, true);
     host.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    const MINI = [['pointerdown', onMiniDown], ['pointermove', onMiniMove], ['pointerup', onMiniUp], ['pointercancel', onMiniUp], ['keydown', onMiniKey]];
+    for (const [type, fn] of MINI) host.addEventListener(type, fn);
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleArrows) : null;
     resize?.observe(host);
     render();
@@ -3220,7 +3372,8 @@
       },
       destroy(){
         closeMenu(); clearTimeout(leaving); moving = false; resize?.disconnect(); if (raf) cancelAnimationFrame(raf); if (fading) cancelAnimationFrame(fading);
-        host.removeEventListener('scroll', onScroll, { capture: true });
+        host.removeEventListener('scroll', onScroll, { capture: true }); mini = null; miniDrag = null;
+        for (const [type, fn] of MINI) host.removeEventListener(type, fn);
         document.removeEventListener('keydown', onUndoKey); toastEl?.remove(); closeBoardPop(); closeArrow();
         if (drag) endDrag(false); cancelPress(); host.removeEventListener('click', onClickCapture, true); document.removeEventListener('keydown', onDragKey, true);
         // The host may be mounted again (another style): this widget's listeners leave with it.
@@ -3415,7 +3568,7 @@
     // drawn widget.
     choices: (w, c) => {
       const now = c?.head?.closest('.fmd-tile')?.querySelector('[data-ov-open]')?.dataset.ovOpen;
-      const hint = now ? (L) => L('ov_open_now_hint', 'now: {mode}', { mode: now === 'below' ? L('ov_open_now_below', 'below') : L('ov_open_now_right', 'to the right') }) : '';
+      const hint = now ? (L) => L('ov_open_now_hint', 'now: {mode}', { mode: now === 'below' ? L('ov_open_now_below', 'below') : now === 'beside' ? L('ov_open_now_beside', 'to the right, stacked') : L('ov_open_now_right', 'to the right') }) : '';
       // On a phone hand-offs always open below: nothing to choose.
       if (c?.head?.closest('.fmd-tile')?.querySelector('.is-phone')) return [];
       return w.style === 'flowchart' ? [] : [{ key: 'options.open', label: T('ov_set_open', 'Open hand-offs'), default: 'auto', options: [{ value: 'auto', label: T('ov_open_auto', 'Auto'), hint }, { value: 'right', label: T('ov_open_right', 'To the right') }, { value: 'below', label: T('ov_open_below', 'Below') }] }];

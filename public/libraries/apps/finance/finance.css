@@ -708,70 +708,33 @@ div.fmf-profit-row{padding:0}
 .fmf-who{display:grid;gap:8px;padding:0 12px 20px}
 .fmf-who>.fms-search{margin:0 8px}
 
-/* ---- Settings (settings.js) ---- */
-.fms.fms-view-settings{height:auto}
-.fmf-settings>section{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px 32px;padding:20px 0}
-.fmf-settings>section:first-child{padding-top:0}
-.fmf-settings>section+section{border-top:1px solid var(--fm-border,#eef0f3)}
-.fmf-settings>section>header{display:flex;flex-wrap:wrap;align-items:center;align-content:start;gap:4px 10px;min-height:34px}
-.fmf-settings h3{margin:0;font-size:14px;font-weight:700}
-.fmf-settings [data-body]{display:grid;gap:14px;align-content:start;min-width:0;max-width:800px}
-.fmf-said{display:inline-flex;align-items:center;gap:5px;color:var(--fm-text-3,#667085);font-size:12px;font-weight:600;opacity:0;transition:opacity .22s ease}
-.fmf-said.on{opacity:1}
-.fmf-said.saved{color:var(--fm-success,#067647)}
-.fmf-said.failed{color:var(--fm-danger,#b42318)}
-.fmf-said .fmf-link{margin-inline-start:3px}
-.fmf-set-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:34px}
-.fmf-set-line>.fms-gap{flex:1}
-.fmf-set-line .fms-status{font-size:13px}
-.fmf-set-failed{color:var(--fm-text-2,#344054)}
-.fmf-set-failed>.fas{color:var(--fm-text-4,#98a2b3)}
-.fmf-set-failed>span{flex:1;min-width:140px}
-.fmf-set-wait{display:grid;gap:12px;padding:8px 0}
-.fmf-set-wait>.fms-wait:last-child{width:180px}
-.fmf-set-error{color:var(--fm-danger,#b42318);font-size:12px;font-style:normal}
-.fmf-settings .fms-row{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
-.fmf-unit{position:relative;display:block}
-.fmf-unit>.fms-input{padding-inline-end:48px}
-.fmf-unit>i{position:absolute;inset-block:0;inset-inline-end:12px;display:grid;place-items:center;color:var(--fm-text-3,#667085);font-size:12.5px;font-style:normal;pointer-events:none}
-.fmf-settings .fms-switch{min-height:34px;font-weight:500}
-.fmf-settings .fms-field>em{animation:fms-enter .2s var(--fms-ease) both}
-.fmf-set-pair>.fms-folded>div>.fms-field{max-width:200px;padding:4px 0 2px}
-/* A field's outline is not cut by the part that folds. */
-.fmf-settings .fms-folded>div{margin-inline:-3px;padding-inline:3px}
-.fmf-steps,.fmf-categories,.fmf-needs{margin:0;padding:0;list-style:none}
-.fmf-steps>li+li{border-top:1px solid var(--fm-border,#eef0f3)}
-.fmf-step{display:flex;align-items:center;gap:4px}
-.fmf-step-open{display:flex;flex:1;align-items:center;gap:10px;min-width:0;min-height:50px;padding:6px 0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
-.fmf-step-open>i{width:12px;color:var(--fm-text-4,#98a2b3);font-size:10px;text-align:center;transition:transform .22s var(--fms-ease)}
-.fmf-step-open[aria-expanded="true"]>i{transform:rotate(90deg)}
-.fmf-step-open>span{display:grid;min-width:0}
-.fmf-step-open b{font-weight:650}
-.fmf-step-open small{overflow:hidden;color:var(--fm-text-3,#667085);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
-.fmf-step-open small>i{padding:0 5px;border-radius:4px;background:var(--fm-surface-3,#f2f4f7);font-style:normal}
-.fmf-step-open:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px;border-radius:7px}
-.fmf-step-body{display:grid;gap:14px}
-.fmf-step-body>:last-child{margin-bottom:16px}
-.fmf-step-body .pp-select,.fmf-step-body .pp-select>select{width:100%}
-.fmf-step-body .pp-select>select.pp-input{height:38px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font-size:14px}
-@media (pointer:coarse){.fmf-step-body .pp-select>select.pp-input{height:44px;font-size:16px}}
-.fmf-categories{display:grid;gap:8px}
-.fmf-categories>li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:380px}
-.fmf-categories>li>.fms-input{flex:1;width:0}
-.fmf-categories>li>.fmf-set-error{flex:1 0 100%}
-.fmf-categories>li.hidden>.fms-input{color:var(--fm-text-4,#98a2b3)}
-.fmf-undo{color:var(--fm-text-2,#344054)}
-.fmf-needs{display:grid;gap:10px}
-.fmf-needs>li{display:grid;grid-template-columns:128px minmax(0,1fr);gap:8px 12px;align-items:start}
-.fmf-needs>li>span{display:flex;align-items:center;gap:9px;min-height:30px;font-weight:600}
-.fmf-needs>li>span>i{width:16px;color:var(--fm-text-4,#98a2b3);font-size:12px;text-align:center}
-.fmf-needs>li>div{display:flex;flex-wrap:wrap;gap:6px}
-@container fms (max-width:680px){
-  .fmf-settings>section{grid-template-columns:minmax(0,1fr);gap:8px;padding:16px 0}
-  .fmf-settings [data-body]{max-width:none}
-  .fmf-settings>section>header{min-height:0}
-}
-@container fms (max-width:420px){.fmf-needs>li{grid-template-columns:minmax(0,1fr);gap:4px}}
+/* ---- Settings (settings.js): pages on the settings kit; only what is Financials' own ---- */
+.fms.fms-view-settings{height:auto;overflow:visible;background:none}
+.fmst-view.is-wide>.fms{height:100%}
+.fmst .fmf-step{padding-block:0}
+.fmst .fmf-step-open{display:flex;flex:1;align-items:center;gap:12px;min-width:0;min-height:52px;cursor:pointer}
+.fmst .fmf-step-open>i{flex:none;width:20px;color:var(--fmst-faint);font-size:10px;text-align:center;transition:transform .22s var(--fmst-ease)}
+.fmst .fmf-step-open[aria-expanded="true"]>i{transform:rotate(90deg)}
+.fmst .fmf-step-open small{display:block;text-overflow:ellipsis;white-space:nowrap}
+.fmst .fmf-step-open small>i{padding:0 5px;border-radius:4px;background:var(--fmst-chip);font-style:normal}
+.fmst .fmf-step-body{justify-items:stretch;padding:2px 14px 16px 46px}
+.fmst[data-size=small] .fmf-step-body{padding-inline:14px}
+/* The message editor of a reminder takes the row. */
+.fmst .fmf-step-body>[data-mail]{flex:1 1 100%;width:100%;min-width:0}
+[data-section=reminders] .fmst-fold>div>[data-step]{border-top:1px solid var(--fmst-line)}
+[data-section=filing] [data-filing]+[data-filing]{border-top:1px solid var(--fmst-line)}
+.fmst .fmf-category{min-height:44px;padding-block:3px}
+.fmst .fmf-category-name{flex:1;min-width:0;display:grid}
+.fmst .fmf-category-name>input{width:100%;height:36px;padding:0 9px;margin-left:-9px;border:1px solid transparent;border-radius:8px;background:none;outline:0;font-weight:550;transition:border-color .14s,background .14s}
+.fmst .fmf-category-name>input:hover{background:var(--fmst-hover)}
+.fmst .fmf-category-name>input:focus{border-color:var(--fmst-ink);background:var(--fmst-surface)}
+.fmst .fmf-category.hidden .fmf-category-name>input{color:var(--fmst-faint);text-decoration:line-through}
+.fmst .fmf-need .fmst-row-text{flex:0 0 110px}
+.fmst .fmf-need-of{display:flex;flex:1;flex-wrap:wrap;gap:6px;padding:4px 0}
+.fmst[data-size=small] .fmf-need-of{flex:1 0 100%;padding-left:32px}
+.fmst .fmf-portal{position:relative;height:100%}
+.fmst .fmf-portal>iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.fmst .fmf-portal>.fmst-wait{position:absolute;inset:0}
 
 /* ---- Reports, profit and the cash chart: what is not certain, and names in full ---- */
 /* Expected is the pale half of both colours, as in the bars. */

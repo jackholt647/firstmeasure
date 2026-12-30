@@ -2,6 +2,7 @@ import type { JsonObject } from "../platform/storage.js";
 import { readBranchModule, saveBranchModule } from "../platform/storage.js";
 import { PlatformError } from "../platform/errors.js";
 import { addToPresetViews, installPresetViews, renamePresetViews, replacePresetDefaults, type PresetView, type ViewDefinition } from "./views.js";
+import { VIEW_KINDS } from "./kinds/index.js";
 import { readSourceCatalog, saveSourceCatalog } from "./sources.js";
 import { DEFAULT_FUNNEL, FUNNEL_MODULE, saveFunnel } from "./funnel.js";
 import { RESCISSION_MODULE, saveRescission } from "./rescission.js";
@@ -70,6 +71,13 @@ export const BASE_VIEWS: PresetView[] = [
   // The assistant as a view (GP-770). Last, so nobody's CRM opens on another view than before.
   { key: "assistant", name: "Assistant", collection: "assistant", pinned: true, definition: {
     layout: "assistant", layouts: ["assistant"], icon: "fa-wand-magic-sparkles" } }
+];
+
+/** What the Feed was, as three views (GP-776, crm/kinds), each starting as its kind says. Not installed until they are finished. */
+export const KIND_VIEWS: PresetView[] = [
+  { key: "photos", name: "Photos", collection: "photos", definition: { ...VIEW_KINDS.photos.start, icon: VIEW_KINDS.photos.icon } },
+  { key: "activity", name: "Activity", collection: "activity", definition: { ...VIEW_KINDS.activity.start, icon: VIEW_KINDS.activity.icon } },
+  { key: "team", name: "Team", collection: "team", definition: { ...VIEW_KINDS.team.start, icon: VIEW_KINDS.team.icon } }
 ];
 
 /**

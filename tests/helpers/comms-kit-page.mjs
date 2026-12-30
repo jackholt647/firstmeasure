@@ -45,11 +45,14 @@ export function conversation(id, channel, { name = '', address = '', messages = 
   return { id, channel, status:'open', subject:'', project_id:'', project_title:'', contact_id:'', owner_user_id:'', snoozed_until:'', revision:0, unread_count:0, metadata:{ remote_address:address }, participants:[{ name, address, contact_id:rest.contact_id || '', type:'to' }], ...(channel === 'sms' ? { sms_status:{ state:'ok' } } : {}), messages, ...rest };
 }
 
+/** What a conversation with somebody who texted STOP carries. */
+export const stop = (numbers, extra = {}) => ({ state:'opted_out', source:'inbound_stop', changed_at:ago(60), can_text:false, opted_out_numbers:numbers, can_resubscribe:true, carrier_block:true, ...extra });
+
 /** The comms server: its conversations, every request it had (`sent`), and `hold` for an answer a test gives itself. */
 function createServer({ conversations = [], calls = [], contacts = [], upcoming = [], chat = null, views = VIEWS } = {}){
   const holds = [];
   const server = {
-    conversations, calls, contacts, upcoming, chat, sent:[], unagreed:new Set(),
+    conversations, calls, contacts, upcoming, chat, sent:[], unagreed:new Set(), stopped:new Set(),
     /** Holds the next request `METHOD path` that matches; answer it with release() (as the server would), or fail(message). */
     hold(match){
       let settle;
@@ -107,7 +110,17 @@ function createServer({ conversations = [], calls = [], contacts = [], upcoming 
     if (head === 'search') return { ok:true, results:[] };
     if (head === 'sms' && id === 'status') {
       const numbers = (query.get('phone_numbers') || '').split(','), missing = numbers.filter((number) => server.unagreed.has(number));
+      const out = numbers.filter((number) => server.stopped.has(number));
+      if (out.length) return { ok:true, sms_status:stop(out), numbers:[] };
       return { ok:true, sms_status:{ state:missing.length ? 'no_consent' : 'ok' }, numbers:numbers.map((number) => ({ phone_number:number, sms_status:{ state:server.unagreed.has(number) ? 'no_consent' : 'ok' } })) };
+    }
+    if (head === 'sms' && id === 'resubscribe') {
+      const numbers = body ? body.phone_numbers : query.get('phone_numbers').split(',');
+      if (!body) return { ok:true, confirmation:{ version:'1', hash:'a'.repeat(64), business:'Acme Roofing', methods:['phone', 'in_person', 'email', 'written'], statements:[['permission', 'They want texts from Acme Roofing again.'], ['service_only', 'Not for marketing.'], ['responsible', 'Acme Roofing is responsible for this.']].map(([id, text]) => ({ id, text })), numbers:numbers.map((phone_number) => ({ phone_number, source:'inbound_stop', opted_out_at:ago(60), carrier_block:true })) } };
+      const status = { state:'ok', can_text:true, resubscribed_by:'Sam Seller', first_text_notice:'Reply STOP to opt out.' };
+      numbers.forEach((number) => server.stopped.delete(number));
+      server.conversations.forEach((item) => { if (numbers.includes(item.metadata?.remote_address)) item.sms_status = status; });
+      return { ok:true, sms_status:status };
     }
     if (head === 'sms' && id === 'consents') { server.unagreed.delete(body.phone_number); server.conversations.forEach((item) => { if (item.metadata?.remote_address === body.phone_number) item.sms_status = { state:'ok' }; }); return { ok:true, consent:{ status:'opted_in' } }; }
     return { ok:true };

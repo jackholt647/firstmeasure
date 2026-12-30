@@ -63,11 +63,12 @@
     return { refresh:() => handle?.refresh?.(), destroy:() => handle?.destroy?.() };
   } });
   // Never routed: the page's route stays Payroll's.
-  function mountSettings(host, orgId, scheduleId = '', beside = false){
+  /** `at`: a place in them (who, plans, days, hours), or one thing (`pay:role:<id>`, `plan:<id>`, a pay schedule's id). */
+  function mountSettings(host, orgId, at = '', beside = false){
     if (!window.FirstMatePayrollSettings?.mount) { host.innerHTML = ui.state({ icon:'fa-triangle-exclamation', title:t('settings_unavailable', 'Payroll settings could not be loaded.') }); return null; }
-    return window.FirstMatePayrollSettings[beside ? 'open' : 'mount'](host, { className:'pp fmp-settings', orgId, branchId:clean(window.__APP?.userBranchId || 'default'), routeTab:'payroll', routed:false, scheduleId, embedded:true, showToast:(title, message, ok) => core.toast(title, message, ok !== false) });
+    return window.FirstMatePayrollSettings[beside ? 'open' : 'mount'](host, { className:'pp fmp-settings', orgId, branchId:clean(window.__APP?.userBranchId || 'default'), routeTab:'payroll', routed:false, at, embedded:true, showToast:(title, message, ok) => core.toast(title, message, ok !== false) });
   }
-  core.defineView('settings', { mount(host, ctx){ const handle = mountSettings(host, ctx.orgId, clean(ctx.params.schedule_id)); return { destroy:() => handle?.destroy?.() }; } });
+  core.defineView('settings', { mount(host, ctx){ const handle = mountSettings(host, ctx.orgId, clean(ctx.params.at || ctx.params.schedule_id)); return { destroy:() => handle?.destroy?.() }; } });
 
   /** A view for a widget, the assistant or another app: `params.standalone` names it (VIEWS). */
   function mountView(context = {}){
@@ -118,7 +119,7 @@
     const standalone = clean(context.params?.standalone);
     const nav = () => window.Portal?.navigation;
     const readRoute = () => obj(nav()?.read?.());
-    let alive = true, active = true, view = '', screen = null, settingsWindow = null, watch = null, attention = 0, headerSlot = null, stripSize = null;
+    let alive = true, active = true, view = '', screen = null, settingsWindow = null, settingsPage = null, watch = null, attention = 0, headerSlot = null, stripSize = null;
 
     /* What a route asks for: a tab this person has, and what to open in it. */
     function target(route){
@@ -136,17 +137,19 @@
       travel(nav(), route, { source:'payroll', replace });
       apply({ ...readRoute(), ...route });
     }
-    function openSettings(scheduleId = ''){
-      if (!alive || settingsWindow || !allows('view.settings', context)) return;
+    function openSettings(at = ''){
+      if (!alive || !allows('view.settings', context)) return;
+      // Already open: what was asked for is shown there.
+      if (settingsWindow) { if (clean(at)) settingsPage?.show?.(clean(at)); return; }
       let settings = null;
       const opened = window.AppChrome?.settingsModal?.({ id:'payroll-settings', title:t('settings_title', 'Payroll settings'), icon:'fa-money-check-dollar', animated:true, onClose(){
-        if (settingsWindow === opened) settingsWindow = null;
+        if (settingsWindow === opened) settingsWindow = settingsPage = null;
         // The header is drawn again by a save: focus goes to the gear that is there now.
         if (!root.contains(document.activeElement)) root.querySelector('[data-payroll-act="settings"]')?.focus({ preventScroll:true });
       },
         // Something typed is not saved: the X, Escape and a click outside ask first, at the X.
         canClose(_reason, modal){ if (!settings?.unsaved?.()) return true; settings.discard(modal.element.querySelector('[data-settings-modal-close]')).then((yes) => { if (yes) modal.close(); }); return false; }, render:(body) => {
-        settings = mountSettings(body, orgId, clean(scheduleId), true);
+        settings = settingsPage = mountSettings(body, orgId, clean(at), true);
         return settings;
       } }) || null;
       settingsWindow = opened;
@@ -167,7 +170,7 @@
       if (!alive || (!standalone && route.tab && route.tab !== 'payroll')) return;
       if (clean(route.payrollRun)) askWaiting();
       const wanted = target(route);
-      // An older link to Settings (payrollView 'settings', maybe with a pay schedule): the window opens over Pay runs,
+      // A link to Settings (payrollView 'settings', maybe with what to open there): the window opens over Pay runs,
       // and the route names Pay runs again, so Back and a reload do not open it a second time.
       if (clean(route.payrollView) === 'settings') {
         openSettings(route.settingsEntity);

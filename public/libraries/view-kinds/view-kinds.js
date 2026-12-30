@@ -1,0 +1,206 @@
+/**
+ * Kinds of view that read and draw themselves (docs/architecture/feed-views.md): Photos, Activity, Team. The Views app,
+ * the Photos app, a project's Photos tab, a contact and a dashboard widget are thin hosts: each mounts the same renderer
+ * with the same view definition and gives it a scope. The server half is public/v1/crm/kinds.
+ *
+ *   FirstMateViewKinds.register(id, { styles, mount(node, host) -> { update(), refresh(), destroy(), focus()? } })
+ *   FirstMateViewKinds.mount(node, { orgId, kind, surface, scope, definition, search, change, tools, open }) -> handle
+ *
+ * What a host gives a renderer (`host`): orgId, kind, surface ('view' | 'app' | 'project' | 'contact' | 'widget'), scope,
+ * definition(), search(), change(mutate, { save }) (the host redraws and offers Save), tools (an element in the host's
+ * header for the kind's own buttons, or null), open.project(id, tab), canChange. The renderer draws one-tap filters and
+ * content; the title, the view menu, saving and pinning are the host's.
+ */
+(function(){
+  'use strict';
+  if (window.FirstMateViewKinds) return;
+
+  const text = (v) => String(v ?? '').trim();
+  const arr = (v) => Array.isArray(v) ? v : [];
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const L = (key, fallback, values) => {
+    const message = globalThis.PlatformLanguage?.text?.('feed_views', key, fallback, values) ?? fallback;
+    return values ? String(message).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match) : message;
+  };
+  const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- Styles: the shared pieces, then each kind's own, once per document ---------------------------------------
+  const STYLES = `
+.fmvk{--vk-line:var(--fm-border,#eaecf0);--vk-text:var(--fm-text,#101828);--vk-muted:var(--fm-text-3,#667085);--vk-surface:var(--fm-surface,#fff);--vk-hover:var(--fm-hover,#f2f4f7);display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;color:var(--vk-text);container-type:inline-size;container-name:vk}
+.fmvk *,.fmvk *::before,.fmvk *::after{box-sizing:border-box}
+.fmvk [hidden]{display:none!important}
+.fmvk-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 22px 24px}
+.fmvk-day{position:sticky;top:0;z-index:2;margin:0 -4px;padding:12px 4px 8px;font-size:13px;font-weight:800;background:var(--vk-back,var(--bg,#f0f2f5))}
+.fmvk-end{height:1px}
+.fmvk-wait{display:grid;place-items:center;height:56px;color:var(--vk-muted)}
+.fmvk-empty{display:grid;place-items:center;align-content:center;gap:10px;min-height:min(320px,60cqh);padding:32px;text-align:center;color:var(--vk-muted);font-weight:600}
+.fmvk-empty i{font-size:30px;opacity:.5}
+.fmvk-size{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-radius:9px;color:var(--fm-text-3,#667085)}
+.fmvk-size[hidden]{display:none}
+.fmvk-size i:first-child{font-size:11px}
+.fmvk-size i:last-child{font-size:16px}
+.fmvk-size input{-webkit-appearance:none;appearance:none;width:96px;height:20px;margin:0;background:none;cursor:pointer}
+.fmvk-size input::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--primary,#d93025) var(--at,50%),var(--fm-border,#d0d5dd) var(--at,50%))}
+.fmvk-size input::-moz-range-track{height:4px;border-radius:4px;background:var(--fm-border,#d0d5dd)}
+.fmvk-size input::-moz-range-progress{height:4px;border-radius:4px;background:var(--primary,#d93025)}
+.fmvk-size input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;border:0;background:var(--fm-surface,#fff);box-shadow:0 0 0 1px rgba(16,24,40,.12),0 1px 4px rgba(16,24,40,.28);transition:transform .15s ease}
+.fmvk-size input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:0;background:var(--fm-surface,#fff);box-shadow:0 0 0 1px rgba(16,24,40,.12),0 1px 4px rgba(16,24,40,.28)}
+.fmvk-size input:active::-webkit-slider-thumb{transform:scale(1.15)}
+.fmvk-size input:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px;border-radius:6px}
+@container vk (max-width:560px){.fmvk-scroll{padding:0 10px 18px}}
+@media (prefers-reduced-motion:reduce){.fmvk *{transition:none!important;animation:none!important}}
+`;
+  const styled = new Set();
+  function addStyles(id, css){
+    if (!css || styled.has(id)) return;
+    styled.add(id);
+    const tag = document.createElement('style'); tag.dataset.fmvk = id; tag.textContent = css; document.head.appendChild(tag);
+  }
+
+  // ---- The server ------------------------------------------------------------------------------------------------
+  const request = (path, options) => window.PlatformAPI.request(path, options);
+  const base = (orgId, kind) => `/v1/crm/organizations/${encodeURIComponent(orgId)}/kinds${kind ? `/${encodeURIComponent(kind)}` : ''}`;
+  const post = (path, body) => request(path, { method:'POST', body });
+  const api = {
+    kinds: (orgId) => request(base(orgId)),
+    fields: (orgId, kind) => request(`${base(orgId, kind)}/fields`),
+    facets: (orgId, kind, scope = {}) => post(`${base(orgId, kind)}/facets`, { scope }),
+    page: (orgId, kind, body) => post(`${base(orgId, kind)}/page`, body)
+  };
+
+  /**
+   * The items of a view, a page at a time. `load()` starts again from the newest, `more()` reads the next page, and
+   * `refresh()` reads the newest page in the background and says what changed: only new, changed and removed items
+   * (docs/architecture/incremental-refresh.md). An answer to an older question is dropped.
+   */
+  function pager(host, { limit = 60, arrived, same = (a, b) => JSON.stringify(a) === JSON.stringify(b) } = {}){
+    let turn = 0;
+    const p = { items: [], next: '', first: null, loading: false, error: null, done: false, load, more, refresh, drop };
+    const ask = async (after) => { const page = await api.page(host.orgId, host.kind, { definition: only(host.definition()), search: host.search?.() || '', scope: host.scope || {}, limit, ...(after ? { after } : {}) }); arrived?.(arr(page.items)); return page; };
+    /** Only what the server reads: how a view looks is not a new question. */
+    function only(def = {}){ return { filter: def.filter || { match:'all', rules:[] }, sort: arr(def.sort) }; }
+    async function load(){
+      const mine = ++turn; p.loading = true; p.error = null;
+      try { const page = await ask(''); if (mine !== turn) return false; p.items = arr(page.items); p.next = text(page.next); p.first = page; p.done = !p.next; }
+      catch (error) { if (mine !== turn) return false; p.error = error; }
+      p.loading = false; return true;
+    }
+    async function more(){
+      if (p.loading || !p.next) return [];
+      const mine = turn; p.loading = true; p.error = null;
+      try {
+        const page = await ask(p.next); if (mine !== turn) return [];
+        const known = new Set(p.items.map((item) => item.id)), added = arr(page.items).filter((item) => !known.has(item.id));
+        p.items = [...p.items, ...added]; p.next = text(page.next); p.done = !p.next; p.loading = false; return added;
+      } catch (error) { if (mine === turn) { p.error = error; p.loading = false; } return []; }
+    }
+    async function refresh(){
+      if (p.loading) return null;
+      const mine = turn; let page;
+      try { page = await ask(''); } catch { return null; }
+      if (mine !== turn || p.loading) return null;
+      const fresh = arr(page.items), ids = new Set(fresh.map((item) => item.id)), known = new Map(p.items.map((item) => [item.id, item]));
+      const edge = page.next && fresh.length ? text(fresh.at(-1).at) : '';
+      const older = p.items.filter((item) => !ids.has(item.id) && edge && text(item.at) <= edge);
+      const removed = p.items.filter((item) => !ids.has(item.id) && !older.includes(item)).map((item) => item.id);
+      const added = fresh.filter((item) => !known.has(item.id)), changed = fresh.filter((item) => known.has(item.id) && !same(known.get(item.id), item));
+      if (!added.length && !changed.length && !removed.length) return null;
+      p.items = [...fresh, ...older]; p.first = page; if (!older.length) { p.next = text(page.next); p.done = !p.next; }
+      return { added, changed, removed };
+    }
+    function drop(ids){ const gone = new Set(ids); p.items = p.items.filter((item) => !gone.has(item.id)); }
+    return p;
+  }
+
+  /** Reads on as the end comes near. Returns stop(). */
+  function whenNear(scroller, sentinel, run, margin = 900){
+    const watcher = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) run(); }, { root: scroller, rootMargin: `${margin}px 0px` });
+    watcher.observe(sentinel);
+    /** Asked again after a page is drawn: a short page may leave the end in sight. */
+    return { again(){ watcher.unobserve(sentinel); watcher.observe(sentinel); }, stop(){ watcher.disconnect(); } };
+  }
+
+  // ---- Words for times -------------------------------------------------------------------------------------------
+  const dayKey = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const locale = () => globalThis.PlatformLanguage?.locale?.() || undefined;
+  function dayLabel(key){
+    const today = new Date(), yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (key === dayKey(today)) return L('today', 'Today');
+    if (key === dayKey(yesterday)) return L('yesterday', 'Yesterday');
+    const [y, m, d] = key.split('-').map(Number), date = new Date(y, m - 1, d);
+    if (!y) return L('no_date', 'No date');
+    return date.toLocaleDateString(locale(), { weekday:'long', month:'long', day:'numeric', ...(y === today.getFullYear() ? {} : { year:'numeric' }) });
+  }
+  const clock = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(locale(), { hour:'numeric', minute:'2-digit' }); };
+  /** Items under their day, in order. */
+  function byDay(items){
+    const days = [];
+    for (const item of items) { const key = dayKey(item.at); if (days.at(-1)?.key !== key) days.push({ key, items: [] }); days.at(-1).items.push(item); }
+    return days;
+  }
+
+  // ---- Filters: a one-tap filter is an ordinary rule of the view's filter -------------------------------------------
+  const rulesOf = (definition) => arr(definition?.filter?.rules);
+  const ruleOf = (definition, field, operator) => rulesOf(definition).find((r) => r && r.field === field && (!operator || r.operator === operator));
+  const valueOf = (definition, field) => { const r = ruleOf(definition, field); return r ? (Array.isArray(r.value) ? r.value : [r.value]) : []; };
+  /** Sets the one rule a field has here; null takes it out. For host.change(). */
+  function setRule(definition, field, rule, operator){
+    const rest = rulesOf(definition).filter((r) => !(r && r.field === field && (!operator || r.operator === operator)));
+    definition.filter = { match:'all', ...(definition.filter || {}), rules: rule ? [...rest, { field, ...rule }] : rest };
+  }
+
+  // ---- Size ------------------------------------------------------------------------------------------------------
+  /** The view's tile size, 1 to 5 (definition `tiles.size`), used by pictures and by the tiles of every collection. */
+  const SIZES = [1, 2, 3, 4, 5];
+  const sizeOf = (definition) => { const n = Math.round(Number(definition?.tiles?.size)); return SIZES.includes(n) ? n : 3; };
+  const setSize = (definition, size) => { definition.tiles = { ...(definition.tiles || {}), size }; };
+  /** The least width of a card and the row height of pictures at each size. */
+  const TILE_WIDTH = { 1: 150, 2: 190, 3: 240, 4: 320, 5: 430 };
+  const ROW_HEIGHT = { 1: 90, 2: 130, 3: 190, 4: 270, 5: 390 };
+  /** The size slider. `live(size)` while it moves (draw), `done(size)` when let go (keep). */
+  function sizeControl(value, { live, done } = {}){
+    const label = L('size', 'Size');
+    const node = el(`<label class="fmvk-size" title="${esc(label)}"><i class="fas fa-image" aria-hidden="true"></i><input type="range" min="1" max="5" step="1" value="${value}" aria-label="${esc(label)}"><i class="fas fa-image" aria-hidden="true"></i></label>`);
+    const input = node.querySelector('input'), paint = () => input.style.setProperty('--at', `${(Number(input.value) - 1) * 25}%`);
+    paint(); addStyles('shared', STYLES);
+    input.addEventListener('input', () => { paint(); live?.(Number(input.value)); });
+    input.addEventListener('change', () => done?.(Number(input.value)));
+    return { node, set(size){ if (Number(input.value) !== size) { input.value = String(size); paint(); } } };
+  }
+
+  // ---- The mosaic: whole pictures in even rows ----------------------------------------------------------------------
+  /**
+   * Rows of pictures at their own shape, every full row exactly `width` wide and near `height` high. The last row keeps
+   * the row height. Returns [{ items: [{ item, width }], height }]. Pure: the renderer reads the width once and writes.
+   */
+  function justify(items, width, height, gap = 6){
+    const rows = []; let row = [], ratios = 0;
+    const shape = (item) => { const r = Number(item.width) / Number(item.height); return Number.isFinite(r) && r > 0 ? Math.min(2.6, Math.max(.55, r)) : 4 / 3; };
+    const close = (full) => {
+      const room = width - gap * (row.length - 1), h = full ? room / ratios : Math.min(height, room / ratios);
+      let used = 0;
+      rows.push({ height: Math.round(h), items: row.map((item, i) => { const w = full && i === row.length - 1 ? room - used : Math.floor(shape(item) * h); used += w; return { item, width: Math.max(1, w) }; }) });
+      row = []; ratios = 0;
+    };
+    for (const item of items) { row.push(item); ratios += shape(item); if ((width - gap * (row.length - 1)) / ratios <= height) close(true); }
+    if (row.length) close(false);
+    return rows;
+  }
+
+  // ---- Kinds -------------------------------------------------------------------------------------------------------
+  const kinds = new Map();
+  function register(id, kind){ if (!kinds.has(id)) kinds.set(id, kind); }
+  function mount(node, options){
+    const kind = kinds.get(options.kind); if (!kind) return null;
+    addStyles('shared', STYLES); addStyles(options.kind, kind.styles);
+    const root = document.createElement('div');
+    root.className = `fmvk fmvk-${options.kind}`; root.dataset.surface = options.surface || 'view';
+    node.replaceChildren(root);
+    const host = { surface:'view', scope:{}, search: () => '', tools: null, canChange: true, change(){}, open:{}, ...options };
+    let handle; try { handle = kind.mount(root, host); } catch (error) { root.remove(); throw error; }
+    return { root, kind: options.kind, update: () => handle?.update?.(), refresh: () => handle?.refresh?.(), focus: () => handle?.focus?.(), destroy(){ try { handle?.destroy?.(); } finally { root.remove(); host.tools?.replaceChildren?.(); } } };
+  }
+
+  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, addStyles, reduced, el, esc, text, arr, L };
+})();

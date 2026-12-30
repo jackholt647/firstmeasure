@@ -146,11 +146,15 @@
   /** The channels Send offers: what this person has, and what they could set up. */
   const sendable = () => ['email', 'sms', 'call'].filter((channel) => maySend(channel)).filter((channel) => channel === 'call' ? hub() : hub() && (channelState(channel) !== 'off' || (manages() && !!setupPlayer())));
 
+  /** Someone who opted out and may be put back here, by confirming they gave permission (resubscribe.js). */
+  const mayResubscribe = (status) => status?.can_resubscribe === true && !!root.FirstMateSmsResubscribe && may('send_communications|manage_company_settings');
+  const resubscribe = (status, numbers) => root.FirstMateSmsResubscribe.open({ orgId:orgId(), numbers:arr(status?.opted_out_numbers).length ? status.opted_out_numbers : numbers });
+
   /** The line where the reply box would be, when there is none. */
   function footLine(state, detail, channelName = 'sms'){
-    const optedOut = (status) => status?.source === 'inbound_stop' ? t('kit_replied_stop', 'Replied STOP {date}. Texts are blocked.', { date:shortTime(status.changed_at) }) : t('kit_do_not_text', 'On the do-not-text list');
+    const optedOut = (status) => status?.source === 'inbound_stop' ? t('kit_replied_stop', 'Replied STOP {date}. Texts are blocked.', { date:shortTime(status.changed_at) }) : status?.source === 'provider_block' ? t('kit_carrier_blocks', 'The carrier blocks texts until they text START') : t('kit_do_not_text', 'On the do-not-text list');
     const [icon, words, act, label] = state === 'closed' ? ['fa-circle-check', detail?.live ? t('kit_ended', 'Chat ended') : t('kit_resolved', 'Resolved'), detail?.live || !may(CALLS) ? '' : 'reopen', t('kit_reopen', 'Reopen')]
-      : state === 'opted_out' ? ['fa-ban', optedOut(detail?.sms_status), '', '']
+      : state === 'opted_out' ? ['fa-ban', optedOut(detail?.sms_status), mayResubscribe(detail?.sms_status) ? 'resubscribe' : '', t('resub_go', 'Resubscribe')]
         : state === 'no_consent' ? ['fa-comment-slash', t('kit_no_consent', 'Has not agreed to texts'), comms()?.sms?.agreed ? 'agreed' : '', t('kit_they_agreed', 'They agreed')]
           : state === 'setup_pending' ? ['fa-hourglass-half', t('kit_texts_pending', 'Texts are waiting for carrier approval'), '', '']
             : channelName === 'email' ? ['fa-envelope', t('kit_email_off', 'Email is not set up'), manages() ? 'setup' : '', t('kit_set_up', 'Set up')]
@@ -964,6 +968,7 @@
         else if (act === 'takeover') void chatAction(target, 'ai', { active:false });
         else if (act === 'claim') void chatAction(target, 'claim');
         else if (act === 'agreed') void agreed();
+        else if (act === 'resubscribe') void putBack();
         else void workflow(act);
       });
       /** They told the business it may text them: the reply box is there at once, and goes again if that could not be saved. */
@@ -974,6 +979,16 @@
         try { const answer = await comms().sms.agreed(orgId(), detail.people.map((person) => clean(person.address)).filter(Boolean), { conversation_id:target }); if (me.detail === detail && answer?.sms_status) detail.sms_status = answer.sms_status; }
         catch (error) { if (me.detail === detail) detail.sms_status = before; toast(t('kit_texts', 'Texts'), error.message); }
         if (!gone) paintFoot();
+      }
+      /** They opted out, and gave permission since: once a person here confirms that, the reply box is back. */
+      async function putBack(){
+        const detail = me.detail, status = detail && await resubscribe(detail.sms_status, detail.people.map((person) => clean(person.address)).filter(Boolean));
+        if (!status) return;
+        const row = rowFor(target);
+        detail.sms_status = status; focus = true;
+        if (row) row.sms_status = status;
+        paintRows();
+        if (!gone) { paintFoot(); void load(); }
       }
       /** A message that was not sent goes back where it was typed. */
       function giveBack(pendingKey){
@@ -1061,7 +1076,7 @@
         pop.innerHTML = [
           ...detail.people.map((person, index) => { const address = clean(person.address), name = clean(person.name); return `${line('fa-user', name || addressLabel(address), person.contact_id || detail.contact_id ? `data-person="${index}"` : '')}${name ? line(isPhone(address) ? 'fa-phone' : 'fa-envelope', addressLabel(address)) : ''}${person.phone && person.phone !== address ? line('fa-phone', phoneLabel(person.phone)) : ''}`; }),
           surface === 'project' ? '' : line('fa-folder-open', detail.project_title || (detail.project_id ? t('kit_project', 'Project') : ''), 'data-project'),
-          detail.sms_status?.state === 'opted_out' ? `<div class="danger">${fa('fa-ban')}<span>${esc(t('kit_opted_out', 'Opted out of texts'))}</span></div>` : '',
+          detail.sms_status?.state === 'opted_out' ? `<div class="danger">${fa('fa-ban')}<span>${esc(t('kit_opted_out', 'Opted out of texts'))}</span></div>` : detail.sms_status?.resubscribed_by ? line('fa-user-check', t('kit_resubscribed_by', 'Resubscribed by {name}', { name:detail.sms_status.resubscribed_by }), '', shortTime(detail.sms_status.changed_at)) : '',
           detail.live ? line('fa-globe', pageName(detail.live.url), '', detail.live.url) : '',
           ...arr(detail.live?.viewers).filter((viewer) => clean(viewer.user_id) !== userId()).map((viewer) => line('fa-eye', clean(viewer.user_name))),
           ...arr(detail.live?.history).slice(0, 5).map((item) => line('fa-clock-rotate-left', `${shortTime(item.created_at)} · ${oneLine(item.last_message?.text).slice(0, 60)}`, `data-conversation="${esc(item.id)}"`)),
@@ -1183,7 +1198,7 @@
         <div class="ck-suggest" data-suggest hidden role="listbox"></div>
         <div class="ck-new-body" data-body></div>`;
       const at = (selector) => node.querySelector(selector);
-      let composer = null, gone = false, needsWord = false, suggestFor = '', found = [], pick = 0, ticket = 0, timer = 0;
+      let composer = null, gone = false, needsWord = false, asking = null, suggestFor = '', found = [], pick = 0, ticket = 0, timer = 0;
       const email = () => draft.channel === 'email';
       const addressOf = (person) => clean(email() ? person.email : person.phone);
       const everyone = (list) => draft[list].filter((person) => addressOf(person));
@@ -1280,20 +1295,25 @@
       }
       /** The opt-out line the first text to someone carries, before it is sent. */
       async function firstTextNotice(){
-        if (email()) { unagreed(false); return; }
+        if (email()) { unagreed(null); return; }
         const numbers = everyone('to').map((person) => person.phone), asked = numbers.join();
-        if (!numbers.length || !comms().sms.status) { composer?.notice(''); unagreed(false); return; }
-        try { const answer = await comms().sms.status(orgId(), numbers); if (!gone && composer && asked === everyone('to').map((person) => person.phone).join()) { composer.notice(clean(object(answer?.sms_status).first_text_notice)); blocked(object(answer?.sms_status).state === 'opted_out'); unagreed(object(answer?.sms_status).state === 'no_consent'); } } catch (_) {}
+        if (!numbers.length || !comms().sms.status) { composer?.notice(''); unagreed(null); return; }
+        try { const answer = await comms().sms.status(orgId(), numbers); if (!gone && composer && asked === everyone('to').map((person) => person.phone).join()) { composer.notice(clean(object(answer?.sms_status).first_text_notice)); unagreed(object(answer?.sms_status)); } } catch (_) {}
       }
-      /** Somebody who never agreed to texts: the line that says so, with the one thing to do about it. */
-      function unagreed(on){ needsWord = on; node.classList.toggle('is-unagreed', on); at('[data-consent]').inert = !on; composer?.sync(); }
+      /** Somebody who never agreed to texts, or opted out: the line that says so, with the one thing to do about it. */
+      function unagreed(status){
+        const state = clean(status?.state), on = state === 'no_consent' || state === 'opted_out', place = at('[data-consent]');
+        needsWord = on; asking = on ? status : null;
+        if (on) place.firstElementChild.innerHTML = footLine(state, { sms_status:status });
+        node.classList.toggle('is-unagreed', on); place.inert = !on; composer?.sync();
+      }
+      async function putBack(){ if (await resubscribe(asking, everyone('to').map((person) => person.phone)) && !gone) { unagreed(null); composer?.focus(); void firstTextNotice(); } }
       async function agreed(){
         const numbers = everyone('to').map((person) => person.phone);
-        unagreed(false); composer?.focus();
+        unagreed(null); composer?.focus();
         try { await comms().sms.agreed(orgId(), numbers); } catch (error) { toast(t('kit_texts', 'Texts'), error.message); }
         if (!gone) void firstTextNotice();
       }
-      function blocked(on){ node.classList.toggle('is-blocked', on); if (on) composer?.fail(t('kit_do_not_text', 'On the do-not-text list')); }
       function sendNew(ready){
         const list = (name) => email() || name === 'to' ? everyone(name) : [];
         const recipients = ['to', 'cc', 'bcc'].flatMap((name) => list(name).map((person) => ({ address:addressOf(person), name:clean(person.name), contact_id:clean(person.contact_id), type:name })));
@@ -1315,6 +1335,7 @@
         if (unpick) { const [list, index] = unpick.split(':'), gone = draft[list][Number(index)]; leaveChip(event.target.closest('.ck-chip'), () => { const now = draft[list].indexOf(gone); if (now >= 0) draft[list].splice(now, 1); chips(list); paintProject(); changed(); }); return; }
         if (kind && kind !== draft.channel) { draft.channel = kind; draft.files = []; paintKind(); ['to', 'cc', 'bcc'].forEach(chips); paintComposer(); return; }
         if (event.target.closest('[data-do=agreed]')) { void agreed(); return; }
+        if (event.target.closest('[data-do=resubscribe]')) { void putBack(); return; }
         if (event.target.closest('[data-more]')) { draft.more = !draft.more; paintKind(); if (draft.more) at('[data-typed="cc"]').focus(); return; }
         if (event.target.closest('[data-no-project]')) { event.stopPropagation(); draft.project = null; draft.auto = false; paintProject(); return; }
         const projectButton = event.target.closest('[data-project]');

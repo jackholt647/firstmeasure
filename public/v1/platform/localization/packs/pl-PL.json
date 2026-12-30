@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Przywrócić poprzednią trasę połączeń dla numeru {v0}? Obsługa SMS i własność numeru zostaną zachowane.",
       "format": "icu"
-    }
+    },
+    "app_title": "Komunikacja"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -7974,7 +7975,8 @@
     "contacts_settings_save": "Zapisz",
     "contacts_settings_title": "Ustawienia kontaktów",
     "contacts_settings_saved": "Zapisano.",
-    "contacts_tag_new": "Nowy tag"
+    "contacts_tag_new": "Nowy tag",
+    "financials": "Finanse"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Dodaj pracę",
@@ -12910,10 +12912,34 @@
     "insert_customer": "Klient",
     "insert_amount": "Kwota ",
     "add": "Dodaj",
-    "m_1d5ea39cc421fc": "Faktura"
+    "m_1d5ea39cc421fc": "Faktura",
+    "app_title": "Finanse",
+    "accounting": "Księgowość",
+    "ways_online": "Sposoby płatności online",
+    "method_terminals": "Czytnik kart",
+    "online_answer": "Twoja odpowiedź",
+    "link_bank": "Połącz",
+    "show": "Pokaż",
+    "hide": "Ukryj"
   },
   "app-screens": {
     "try_again": " Spróbuj ponownie",
     "not_done": "Operacja się nie powiodła"
+  },
+  "settings-kit": {
+    "group_company": "Firma",
+    "group_apps": "Aplikacje",
+    "group_work": "Prace",
+    "app_settings": "{app}: ustawienia",
+    "kit_search": "Szukaj",
+    "set_remove": "Usuń",
+    "set_roles": "Role",
+    "set_people": "Osoby",
+    "set_title": "Ustawienia",
+    "kit_back": "Wstecz",
+    "set_saving": "Zapisywanie",
+    "set_saved": "Zapisano",
+    "kit_try_again": "Spróbuj ponownie",
+    "group_you": "Ty"
   }
 }

@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Återställ den tidigare röstvägen för {v0}? Sms och nummerägande behålls.",
       "format": "icu"
-    }
+    },
+    "app_title": "Kommunikation"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -7873,7 +7874,8 @@
     "contacts_settings_save": "Spara",
     "contacts_settings_title": "Kontaktinställningar",
     "contacts_settings_saved": "Sparat.",
-    "contacts_tag_new": "Ny tagg"
+    "contacts_tag_new": "Ny tagg",
+    "financials": "Ekonomi"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Lägg till arbete",
@@ -12685,10 +12687,34 @@
     "insert_customer": "Kund",
     "insert_amount": "Belopp ",
     "add": "Lägg till",
-    "m_1d5ea39cc421fc": "Faktura"
+    "m_1d5ea39cc421fc": "Faktura",
+    "app_title": "Ekonomi",
+    "accounting": "Bokföring",
+    "ways_online": "Sätt att betala online",
+    "method_terminals": "Kortläsare",
+    "online_answer": "Ditt svar",
+    "link_bank": "Koppla",
+    "show": "Visa",
+    "hide": "Dölj"
   },
   "app-screens": {
     "try_again": " Försök igen",
     "not_done": "Det gick inte att slutföra åtgärden"
+  },
+  "settings-kit": {
+    "group_company": "Företag",
+    "group_apps": "Appar",
+    "group_work": "Arbete",
+    "app_settings": "{app}: inställningar",
+    "kit_search": "Sök",
+    "set_remove": "Ta bort",
+    "set_roles": "Roller",
+    "set_people": "Personer",
+    "set_title": "Inställningar",
+    "kit_back": "Tillbaka",
+    "set_saving": "Sparar",
+    "set_saved": "Sparat",
+    "kit_try_again": "Försök igen",
+    "group_you": "Du"
   }
 }

@@ -933,14 +933,14 @@ export async function previewPaySplitRuleSave(orgId: string, input: unknown, act
 }
 
 /** The answers for a list, in its order, worked out a few at a time. */
-async function severalAtOnce<T, R>(list: readonly T[], size: number, work: (entry: T) => Promise<R>): Promise<R[]> {
+export async function severalAtOnce<T, R>(list: readonly T[], size: number, work: (entry: T) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(list.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(size, list.length) }, async () => { while (next < list.length) { const at = next++; results[at] = await work(list[at]!); } }));
   return results;
 }
 /** Everyone who could be paid today: users, groups of users and outside companies that have not been removed. Reads only. */
-async function everyPayee(orgId: string): Promise<Assignee[]> {
+export async function everyPayee(orgId: string): Promise<Assignee[]> {
   const { listDocuments } = await import("../platform/storage.js");
   return [
     ...(await listDocuments(orgId, "users")).filter((row) => !["disabled", "deleted", "archived", "removed"].includes(text((row.data as JsonObject).status))).map((row) => ({ type: "organization_user" as const, id: row.id })),

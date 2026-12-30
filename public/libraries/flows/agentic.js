@@ -111,7 +111,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateAgenticFlow?.version) return;
-  const VERSION = '20261220-post7';
+  const VERSION = '20261230-suggest';
   const SCRIPT_SRC = document.currentScript?.src || '';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const text = (value) => String(value ?? '').trim();
@@ -772,10 +772,35 @@
     /** The last message's answers to tap move from the conversation to the slot over the message box (Jack, GP-366). */
     function placeReplies(msgs){
       const replies = msgs?.querySelector(':scope > .fma-replies');
+      // What the widget suggests for what is open in it now (suggest) stands in for the last message's, until a reply brings its own.
+      const said = replies?.innerHTML || '';
+      if (said && said !== lastReplies) hostReplies = null;
+      if (said) lastReplies = said;
+      if (hostReplies) { replies?.remove(); drawSuggested(msgs); return; }
       // The same answers as shown stay as they are (GP-397: a redraw does not flash them).
       const shown = replySlot.firstElementChild;
       if (replies && shown && shown.innerHTML === replies.innerHTML) { replies.remove(); return; }
       if (replies) replySlot.replaceChildren(replies); else replySlot.replaceChildren();
+    }
+    let hostReplies = null, lastReplies = '';
+    function drawSuggested(msgs = msgsOf()){
+      const busy = !!msgs?.querySelector(':scope > .fma-typing'), html = busy ? '' : (hostReplies || []).map((reply) => `<button type="button" class="fma-action" data-fma-reply="${esc(reply)}">${esc(reply)}</button>`).join('');
+      if (!html) { replySlot.replaceChildren(); return; }
+      if (replySlot.firstElementChild?.innerHTML === html) return;
+      replySlot.innerHTML = '<div class="fma-replies is-suggested"></div>';
+      replySlot.firstElementChild.innerHTML = html;
+    }
+    /**
+     * Answers that fit what is open in the host's widget (a plan, a person), over the message box in place of the last
+     * message's, until a reply brings its own. The same list again changes nothing; none puts the message's back.
+     */
+    function suggest(replies){
+      const next = (Array.isArray(replies) ? replies : []).map(text).filter(Boolean).slice(0, 4);
+      if (JSON.stringify(next) === JSON.stringify(hostReplies || [])) return;
+      hostReplies = next.length ? next : null;
+      if (hostReplies) drawSuggested();
+      else if (lastReplies) { replySlot.innerHTML = '<div class="fma-replies"></div>'; replySlot.firstElementChild.innerHTML = lastReplies; }
+      else replySlot.replaceChildren();
     }
     replySlot.addEventListener('click', (event) => {
       const reply = event.target.closest('[data-fma-reply]');
@@ -1549,6 +1574,7 @@
       },
       /** The height of the header row a widget draws itself (`ownHead`), with the gap under it: the agent starts below. */
       setHeadHeight(height){ if (canvas) workspace.element.style.setProperty('--fmaf-head-height', `${Math.round(height)}px`); },
+      suggest,
       /** The tabs drawn again (a host widget's label changed, GP-599). */
       refreshTabs:() => drawChips(),
       get chatHidden(){ return workspace?.element?.dataset.chat === 'hidden'; },

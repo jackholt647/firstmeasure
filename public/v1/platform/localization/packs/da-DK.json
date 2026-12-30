@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "Gendan den tidligere telefonirute for {v0}? Sms og ejerskab af nummeret bevares.",
       "format": "icu"
-    }
+    },
+    "app_title": "Kommunikation"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8170,7 +8171,8 @@
     "contacts_settings_save": "Gem",
     "contacts_settings_title": "Kontaktindstillinger",
     "contacts_settings_saved": "Gemt.",
-    "contacts_tag_new": "Nyt tag"
+    "contacts_tag_new": "Nyt tag",
+    "financials": "Regnskab"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Tilføj arbejde",
@@ -13106,10 +13108,34 @@
     "insert_customer": "Kunde",
     "insert_amount": "Beløb ",
     "add": "Tilføj",
-    "m_1d5ea39cc421fc": "Faktura"
+    "m_1d5ea39cc421fc": "Faktura",
+    "app_title": "Regnskab",
+    "accounting": "Regnskab",
+    "ways_online": "Måder at betale online på",
+    "method_terminals": "Kortlæser",
+    "online_answer": "Dit svar",
+    "link_bank": "Tilknyt",
+    "show": "Vis",
+    "hide": "Skjul"
   },
   "app-screens": {
     "try_again": " Prøv igen",
     "not_done": "Det mislykkedes"
+  },
+  "settings-kit": {
+    "group_company": "Virksomhed",
+    "group_apps": "Apps",
+    "group_work": "Arbejde",
+    "app_settings": "{app}: indstillinger",
+    "kit_search": "Søg",
+    "set_remove": "Fjern",
+    "set_roles": "Roller",
+    "set_people": "Medarbejdere",
+    "set_title": "Indstillinger",
+    "kit_back": "Tilbage",
+    "set_saving": "Gemmer",
+    "set_saved": "Gemt",
+    "kit_try_again": "Prøv igen",
+    "group_you": "Dig"
   }
 }

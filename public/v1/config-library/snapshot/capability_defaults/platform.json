@@ -1,11 +1,11 @@
 {
   "kind": "capability_defaults",
   "id": "platform",
-  "revision": 4,
-  "sha256": "62db4e216060e3ea1ea00712f1ecab6818fa0b07b574377f4f65e7bc16f34e79",
+  "revision": 5,
+  "sha256": "60185e4a0919d09d1de5812cf3f4f47442541bf01c74e2542a144e022bd2bb15",
   "title": "Capability defaults",
-  "updated_at": "2026-12-15T01:54:28.525Z",
-  "updated_by": "agent: Google Calendar sync (Jack, 2026-12-14)",
+  "updated_at": "2026-12-30T05:11:10.390Z",
+  "updated_by": "GP-745 (Jack, 2026-12-30)",
   "data": {
     "values": {
       "platform.collaboration": true,
@@ -214,7 +214,8 @@
       "live_chat.ai_agent": false,
       "live_chat.suggested_responses": true,
       "firstmeasure.holiday_lights": true,
-      "checklists.crew_send": true
+      "checklists.crew_send": true,
+      "comms.sms_resubscribe": true
     }
   }
 }

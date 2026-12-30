@@ -46,7 +46,7 @@
 }
 
 /* Tiles: a card per row. */
-.crm-tiles{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;align-content:start}
+.crm-tiles{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min,240px)),1fr));gap:12px;align-content:start}
 .crm-tiles-group{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:6px 2px -2px;font-size:12px;font-weight:800;color:var(--crm-soft,#344054)}
 .crm-tiles-group:first-child{margin-top:0}
 .crm-tiles-group .dot{width:9px;height:9px;border-radius:50%;background:var(--tile-color,#667085)}
@@ -60,7 +60,7 @@
 .crm-tile-band{position:relative;height:64px;flex:none;background:linear-gradient(135deg,color-mix(in srgb,var(--tile-color,#667085) 22%,#fff),color-mix(in srgb,var(--tile-color,#667085) 8%,#fff))}
 .crm-tile-band::after{content:'';position:absolute;z-index:1;left:0;right:0;bottom:0;height:3px;background:var(--tile-color,#667085)}
 .crm-tile-band>i{position:absolute;right:14px;bottom:12px;font-size:26px;color:color-mix(in srgb,var(--tile-color,#667085) 55%,#fff)}
-.crm-tile-band.is-cover{height:132px}
+.crm-tile-band.is-cover{height:var(--tile-cover,132px)}
 .crm-tile-band.is-cover>i{right:auto;bottom:auto;left:50%;top:50%;translate:-50% -50%;font-size:34px}
 .crm-tile-band>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 /* The avatar sits over the band's line (the line is drawn after it, so it needs the higher layer). */
@@ -90,8 +90,8 @@
 
 /* The tiles widget: smaller tiles in the widget's own card, scrolling inside it. */
 .crm-ov-tiles{height:100%;min-height:0;overflow:auto}
-.crm-ov-tiles>.crm-tiles{padding:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
-.crm-ov-tiles .crm-tile-band.is-cover{height:104px}
+.crm-ov-tiles>.crm-tiles{padding:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile-min,180px)),1fr));gap:10px}
+.crm-ov-tiles .crm-tile-band.is-cover{height:var(--tile-cover,104px)}
 .crm-ov-tiles .crm-tile-check{display:none}
 .crm-ov-tiles .crm-tile-title{font-size:13px}
 
@@ -198,6 +198,12 @@
       text: typeof own.text === 'string' ? text(own.text) : base.text
     };
   }
+  /** The view's tile size (tiles.size, 1 to 5; view-kinds.js TILE_WIDTH): the least width of a card and its picture's height. */
+  function sizeStyle(size){
+    const least = window.FirstMateViewKinds?.TILE_WIDTH?.[size];
+    return least ? `--tile-min:${least}px;--tile-cover:${Math.round(least * .55)}px` : '';
+  }
+  function sizeTiles(node, size){ if (node) node.setAttribute('style', sizeStyle(size)); }
   /** A picture's address for an <img> in a grid (media-direct.md); '' without a picture or the API. */
   function photoUrl(orgId, mediaId){
     const id = text(mediaId), org = text(orgId) || text(window.__APP?.userOrgId || window.__APP?.orgId);
@@ -294,7 +300,7 @@
         body += `<div class="crm-tiles-group" data-tile-group="${esc(g.id)}" style="--tile-color:${esc(g.color)}"><span class="dot"></span>${esc(g.title)}<small>${count.toLocaleString()}</small></div>${inGroup.map(tile).join('')}${ctx.more ? ctx.more(g.value) : ''}`;
       }
     } else body = rows.map(tile).join('') + (ctx.more ? ctx.more('*') : '');
-    return `<div class="crm-tiles">${body}</div>`;
+    return `<div class="crm-tiles"${sizeStyle(def?.tiles?.size) ? ` style="${sizeStyle(def.tiles.size)}"` : ''}>${body}</div>`;
   }
 
   /**
@@ -452,5 +458,5 @@
   }
   registerWidget();
 
-  window.FirstMateCrmLayouts = { mapModel, tilesHtml, tileSettings, TILE_IMAGES, floatHeader, registerWidget, openProject, MAP_COLLECTIONS };
+  window.FirstMateCrmLayouts = { mapModel, tilesHtml, tileSettings, sizeTiles, TILE_IMAGES, floatHeader, registerWidget, openProject, MAP_COLLECTIONS };
 })();

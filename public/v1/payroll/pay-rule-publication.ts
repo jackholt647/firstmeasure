@@ -25,10 +25,12 @@ import {
   savePayDefault, savePayPlan, savePayRule, savePaySetup, savePaySplitRule, scheduleChoiceOn, type PayDefaultSubject
 } from "./pay-rules.js";
 import { offeredPayKinds, offeredScheduleKinds, payKindSwitches, payKindsSetSchema, setPayKinds } from "./pay-kinds.js";
+import { PAY_OVERVIEW_DAYS, payOverview } from "./pay-overview.js";
 import { paySourceExports } from "./pay-sources.js";
 import { assertPayeeManageable, assertPayeesVisible, payeeScope } from "./payee-scope.js";
 import { scheduleOpenEarnings } from "./service.js";
 import { listPayrollSchedules } from "./storage.js";
+import { readTimeRules, saveTimeRules, timeRulesSaveSchema } from "./time-rules.js";
 
 /** Pay rules decide what people are paid, so reading and changing them is payroll management. */
 const manage: AccessPolicy = { scopes: ["organization"], permissions: ["manage_payroll|manage_company_settings"], capabilities: [PAY_CAPABILITY], authorize: (ctx) => {
@@ -110,6 +112,14 @@ async function namesFor(orgId: string) {
   };
   return { stamp, subject };
 }
+
+/** Everyone's pay as this viewer may see it (`payroll.pay_overview`). */
+export async function payOverviewFor(ctx: Pick<PublicationContext, "organizationId" | "auth">) {
+  const scope = payeeScope(ctx.auth), names = await namesFor(ctx.organizationId);
+  return payOverview(ctx.organizationId, { subjectName: names.subject, visible: (payee) => scope.visible(payee) });
+}
+const OVERVIEW = `Everyone's pay in one answer; read this first when asked who is paid what, who is on a plan or a pay day, or what is missing. \`people\`: every user, group of users and outside company with the role or type they are listed under (\`group\`), the rules paying them today with the amounts in effect (\`pay[].params\`, cents and basis points; \`own\` when the figures are theirs alone; \`missing\` names an amount nobody has set), their plans, their pay schedule, what was earned in the last ${PAY_OVERVIEW_DAYS} days (\`earned_cents\`) and \`gaps\`: \`amount\` (a rate is not set), \`schedule\` (nothing says when they are paid), \`unresolved\` (earnings that could not be worked out). Empty \`pay\` means they are not paid through payroll, which is not a gap. \`defaults\`: what each role or type is usually paid. \`plans\`: who each pays and what it came to. \`schedules\`: the next pay date and who is on each.`;
+const TIME_RULES = "What the time clock does when someone forgets to clock out: `reminder_hours` on the clock before they are asked, `reminder_after_schedule_minutes` after their last scheduled visit, `auto_clock_out_hours` before the shift is closed and sent for review, `auto_accept` (`location`: a claimed stop time is accepted when the phone was seen leaving the job then; `never`: always an approver), `tolerance_minutes` for that match, and `far_from_job_meters` beyond which a clock-in is marked. 0 turns a reminder, the automatic clock-out or the mark off. `time_clock` false: the company does not use the time clock.";
 
 /**
  * The published collections a pay rule or split rule may select from, as the reader could choose them: every
@@ -196,6 +206,10 @@ export function payRuleExports(): Record<string, DataExport> {
         });
         return { value, revision: revision({ setup: setup.revision, layers, schedule_today }) };
       } },
+    pay_overview: { description: OVERVIEW, schema: loose, schemaVersion: "1", access: manage,
+      read: async (ctx) => { const value = await payOverviewFor(ctx); return { value, revision: revision(value) }; } },
+    time_rules: { description: TIME_RULES, schema: loose, schemaVersion: "1", access: manage,
+      read: async (ctx) => { const value = await readTimeRules(ctx.organizationId); return { value, revision: revision(value) }; } },
     pay_units: { description: "What each pay rule last worked out for one payee, per record or period: the earnings, the date earned, and the reason for anything that could not be worked out. For a group whose pay is split, `split` says how each line was divided: the method, the split rule and parameters when there is one, the members it was divided among, and per line each member's weight, cents and the rule's reason. Name the payee in target.id as type:id.", schema: list, schemaVersion: "1", access: manage,
       read: async (ctx, ref) => { const value = await listPayUnits(ctx.organizationId, visiblePayee(ctx, ref.target)); return { value, revision: revision(value) }; } },
     pay_unresolved: { description: "Every earning that could not be worked out at the last refresh, for every payee: the payee and their name, the rule, the record or period (or `whole_rule` when the rule could not read its inputs at all) and the reason. An unresolved earning is not zero.", schema: list, schemaVersion: "1", access: manage,
@@ -238,6 +252,9 @@ export function registerPayRuleActions() {
   const changes = "Returns the payees it reaches (`payee_count`), and for each one it would change the earnings that would come to a different amount (`change_cents` each and in total), how many of those have already been in a pay run and would be held for review (`held_count`), and anything it would leave unresolved. Differences already waiting for the next refresh for other reasons are not counted. Nothing is saved or posted. Each difference also says when it would be paid: the pay schedule (`schedule_id`, `schedule_name`) and the pay date it lands on (`pay_date`; blank while it is held for review).";
   add("payroll.payKinds.set", "Turn commission pay or piece-rate pay on or off for the organization. Off only stops offering that kind (in pay rules, schedules, exports and payments made outside a pay run); rules already paying it keep paying, and the answer lists them under `rules_paying`. Read pay_rule_vocabulary `pay_kinds` for where each stands.", payKindsSetSchema, "write",
     (ctx, _target, value) => setPayKinds(ctx, value));
+  add("payroll.payOverview.read", OVERVIEW, z.object({}).strict(), "read", (ctx) => payOverviewFor(ctx));
+  add("payroll.timeRules.read", TIME_RULES, z.object({}).strict(), "read", (ctx) => readTimeRules(ctx.organizationId));
+  add("payroll.timeRules.save", `Change what the time clock does when someone forgets to clock out: send only what changes. ${TIME_RULES}`, timeRulesSaveSchema, "write", (ctx, _target, value) => saveTimeRules(ctx, value));
   add("payroll.payRule.save", "Create a pay rule or add a version of one. A version applies to earnings from its effective_from date; a past date backdates it. Read pay_rules first for the shape and existing versions, pay_rule_sources for the collections an input can select from and pay_rule_vocabulary for condition operators and parameter types.", payRuleSaveSchema, "write",
     (ctx, _target, value) => savePayRule(ctx.organizationId, value, actor(ctx)));
   add("payroll.payRule.preview", `Work out what saving this version of a pay rule would change across everyone the rule pays, without changing anything. Takes exactly what payroll.payRule.save takes. ${changes}`, payRuleSaveSchema, "read",

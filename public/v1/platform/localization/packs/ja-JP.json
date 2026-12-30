@@ -558,7 +558,8 @@
     "m_fce6f5da417d22": {
       "message": "{v0}の以前の音声ルートに戻しますか？SMSと電話番号の所有権は維持されます。",
       "format": "icu"
-    }
+    },
+    "app_title": "コミュニケーション"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -8186,7 +8187,8 @@
     "contacts_settings_save": "保存",
     "contacts_settings_title": "連絡先の設定",
     "contacts_settings_saved": "保存しました。",
-    "contacts_tag_new": "新しいタグ"
+    "contacts_tag_new": "新しいタグ",
+    "financials": "財務"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "作業を追加",
@@ -13122,10 +13124,34 @@
     "insert_customer": "顧客",
     "insert_amount": "金額 ",
     "add": "追加",
-    "m_1d5ea39cc421fc": "請求書"
+    "m_1d5ea39cc421fc": "請求書",
+    "app_title": "財務",
+    "accounting": "会計",
+    "ways_online": "オンライン支払い方法",
+    "method_terminals": "カードリーダー",
+    "online_answer": "回答",
+    "link_bank": "連携",
+    "show": "表示",
+    "hide": "非表示"
   },
   "app-screens": {
     "try_again": " 再試行",
     "not_done": "処理できませんでした"
+  },
+  "settings-kit": {
+    "group_company": "会社",
+    "group_apps": "アプリ",
+    "group_work": "作業",
+    "app_settings": "{app}の設定",
+    "kit_search": "検索",
+    "set_remove": "削除",
+    "set_roles": "役割",
+    "set_people": "人員",
+    "set_title": "設定",
+    "kit_back": "戻る",
+    "set_saving": "保存しています",
+    "set_saved": "保存しました",
+    "kit_try_again": "再試行",
+    "group_you": "あなた"
   }
 }

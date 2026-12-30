@@ -92,7 +92,7 @@ application (`syncBoardingFromProvider`) records status, account, processing
 and payouts even when no webhook has arrived. Instant underwriting can approve
 at once, so the page says "approved, you can take payments now" when Forward
 says so and "under review" otherwise, checking again for about a minute.
-Settings › Money refreshes on `fm:payments-setup-updated`.
+Settings › Financials refreshes on `fm:payments-setup-updated`.
 
 Forward's hosted form asks for the payout bank as its last step, after submitting ("Link Your Bank Account", then a
 document when it wants one, with a Skip). The setup window stays open for it; see "The payout bank account".
@@ -146,8 +146,8 @@ numbers from us, so it is not used.
 
 The bank page is `https://<application host>/<application id>/submit-success/setup` (`payoutBankLink`): the bank step of
 the hosted application, open afterwards without signing in. It worked in the sandbox on 2026-12-29, but Forward does not
-document the address, so ask them to confirm it before production. Without one, the button opens Settings › Money ›
-Accounts, Forward's portal. An organization charging through a shared sandbox account is never asked for a bank.
+document the address, so ask them to confirm it before production. Without one, the button opens Settings › Financials ›
+Payment account, Forward's portal. An organization charging through a shared sandbox account is never asked for a bank.
 
 ## What a customer is asked for
 
@@ -161,13 +161,11 @@ Pay now adds up the same rows. Run `tests/customer-portal-owed.test.ts` for chan
 
 ## Forward's merchant portal, in the organization's colour
 
-Settings › Money embeds Forward's merchant portal (cross-origin iframes signed in
-with a single-use magic link, `POST …/merchant-portal/login-url`): **Accounts**
-shows one calibrated piece of it; **Manage** (GP-77) is the whole
-portal, interactive, with its own header, scrolling and idle prompt (no renewal
-timer). Forward draws the portal in one colour (`#007a76`). Its pixels cannot be
-read or restyled from our page, so every embedded portal frame (and the Payments
-"open portal" window) carries an SVG colour matrix as its CSS `filter`
+Settings › Financials › Online payments › **Payment account** (GP-77) is Forward's merchant portal, whole and
+interactive, in a cross-origin iframe signed in with a single-use magic link (`POST …/merchant-portal/login-url`,
+`mountAccount` in `apps/finance/settings.js`): it signs out what was signed in, signs in, and shows the portal once that
+has settled. No piece of it is cut out or covered. Forward draws the portal in one colour (`#007a76`). Its pixels cannot be
+read or restyled from our page, so the portal's frame carries an SVG colour matrix as its CSS `filter`
 (`libraries/brand-colorize/brand-colorize.js`, `FirstMateBrandColorize.attach`):
 greys, white and black stay exactly as they are, Forward's colour becomes the
 organization's `--primary-readable`, and each tint or shade of it the same tint or
@@ -504,13 +502,14 @@ then emails it), `.dispute.respond`, `.credits.list`, `.credit.create`,
 deliberately not one. The company's money settings and the reports are `financials.settings` and `financials.export`
 ([Financials](financials-app.md#reports-and-settings)). Apps cannot give credits, refund or void a payment.
 
-## Settings › Money: Payments
+## Settings › Financials
 
-Money is one page; where Forward's portal is available it is the first of three
-sub-tabs, before Accounts and Manage. It is payment
-processing with, under it, Financials' own settings screen
-(`apps/finance/settings.js`, the one behind the gear in Financials). Payouts and
-disputes are lists in Financials › Money in ([Financials](financials-app.md)).
+Online payments, Invoices, Payment reminders, Costs and Accounting are Financials' own pages
+(`apps/finance/settings.js`, on [the settings kit](settings.md)), the same behind the gear in Financials. Online payments
+has how the application stands, where money is paid into, the fees, the ways to pay (`enabled_rails`), customer financing
+and, for FirstMate's staff, the dispute answers to file. Setting up is the one application window
+(`FirstMatePaymentsSetup.open`); older links (`settingsView=payments|accounts|manage`, `workflow=money_onboarding`) open
+the same things.
 
 ## Disputes
 
@@ -579,8 +578,8 @@ Payments" account is boarded).
 - **Merchant portal.** Forward's portal would show the shared account, not the
   demo company, so `merchant_portal_hidden` (set by the demo configuration
   through `hideMerchantPortal`, never a check for "demo") leaves Settings ›
-  Money › Accounts and Manage out and refuses the portal login.
-- **What Settings › Money shows.** The sharer copies the plan and gateway the
+  Financials › Payment account out and refuses the portal login.
+- **What Settings › Financials shows.** The sharer copies the plan and gateway the
   account was boarded with from the owner's record and turns card and bank on.
   The shared account's id and the owner's bank are never shown to a sharer:
   `forward.display` (account label, plan name fallback, payout bank type and

@@ -148,6 +148,17 @@ export const smsConsentSchema = z.object({
   evidence: z.record(z.unknown()).refine((value) => Object.keys(value).length > 0, "Consent evidence is required.")
 }).strict();
 
+/** How a customer who opted out gave permission again. */
+export const RESUBSCRIBE_METHODS = ["phone", "in_person", "email", "written"] as const;
+/** A person's confirmation that they did (resubscribe.ts). `hash` is of the words and numbers they were shown. */
+export const smsResubscribeSchema = z.object({
+  phone_numbers: z.array(z.string().trim().min(1).max(40)).min(1).max(20),
+  hash: z.string().regex(/^[a-f0-9]{64}$/),
+  confirmed: z.array(z.string().trim().min(1).max(40)).max(10),
+  method: z.enum(RESUBSCRIBE_METHODS),
+  note: z.string().trim().max(500).default("")
+}).strict();
+
 export const simulateCommunicationStatusSchema = z.object({
   status: z.enum(["queued", "sent", "delivered", "failed", "bounced", "opened", "clicked"]),
   reason: z.string().trim().max(1000).optional(),

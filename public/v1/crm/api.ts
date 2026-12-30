@@ -17,6 +17,8 @@ import { contactRulesAsRules, readContactRules, saveContactRules } from "./conta
 import { ensureCrmConversation } from "./assistant.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
 import { upcomingContactDates } from "./scheduled-actions.js";
+import { VIEW_KIND_IDS, viewKindInfo, type ViewKindId } from "./kinds/index.js";
+import { registerViewKindRoutes } from "./kinds/api.js";
 import { createScheduleAction, deleteScheduleAction, listActionEvents, saveLayerDepartments, scheduleLayers, updateScheduleAction } from "../scheduling/actions.js";
 import { rowAccess } from "./records.js";
 import { listDocuments, readDocument } from "../platform/storage.js";
@@ -32,7 +34,8 @@ const param = (request: { params: unknown }, key: string) => text(object(request
 /** Every CRM route belongs to the CRM tab (docs/architecture/app-experience.md); intake and scope steps read CRM settings in-process, not through these routes. */
 const CRM_APP = ["portal.crm"];
 
-const COLLECTION_INFO: Record<CrmCollection, { label: string; term: string; icon: string }> = {
+const COLLECTION_INFO: Record<CrmCollection, { label: string; term: string; icon: string; kind?: boolean }> = {
+  ...Object.fromEntries(VIEW_KIND_IDS.map(id => [id, viewKindInfo(id)])) as Record<ViewKindId, ReturnType<typeof viewKindInfo>>,
   opportunities: { label: "Leads", term: "crm.leads", icon: "fa-bullseye" },
   contacts: { label: "Contacts", term: "contacts.contacts", icon: "fa-address-book" },
   follow_ups: { label: "Follow-ups", term: "crm.follow_ups", icon: "fa-phone" },
@@ -153,7 +156,7 @@ export async function visibleProjects(ctx: PlatformAuthContext | null, orgId: st
 
 function assertCollection(value: unknown): CrmCollection {
   const id = text(value) as CrmCollection;
-  if (!CRM_COLLECTIONS.includes(id)) throw badRequest("crm_collection_unknown", "Choose people, projects, to-dos, appointments, outreach or the assistant.");
+  if (!CRM_COLLECTIONS.includes(id)) throw badRequest("crm_collection_unknown", "Choose people, projects, to-dos, appointments, photos, activity, team, outreach or the assistant.");
   return id;
 }
 
@@ -163,10 +166,12 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   app.get("/organizations/:orgId/meta", async request => {
     const orgId = param(request, "orgId");
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
-    const assistant = await collectionOffered(ctx, "assistant");
-    const collections = CRM_COLLECTIONS.filter(c => c === "assistant" ? assistant : hasPermission(ctx, collectionPermission(c))).map(id => ({ id, ...COLLECTION_INFO[id] }));
+    const offered = new Map(await Promise.all(["assistant", ...VIEW_KIND_IDS].map(async id => [id, await collectionOffered(ctx, id)] as const))), assistant = offered.get("assistant") === true;
+    const collections = CRM_COLLECTIONS.filter(c => offered.has(c) ? offered.get(c) : hasPermission(ctx, collectionPermission(c))).map(id => ({ id, ...COLLECTION_INFO[id] }));
     return { ok: true, collections, features: await features(ctx), can_share_views: canManageSharedViews(ctx), assistant, outcomes: await resultOutcomes(orgId, ctx.branchId || "default"), user_id: ctx.userId };
   });
+
+  registerViewKindRoutes(app);
 
   app.get("/organizations/:orgId/views", async request => {
     const orgId = param(request, "orgId");

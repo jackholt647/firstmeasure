@@ -147,6 +147,8 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     recurrences.forEach((recurrence, index) => assert.deepEqual(clientDates[index], payrollPayDates({ recurrence }, '2026-01-01', '2028-12-31'), JSON.stringify(recurrence)));
     assert.ok(clientDates.filter((dates) => dates.length).length > 300);
 
+    // Pay days: the schedules, and which one pays the company.
+    await page.locator('[data-pay-section="days"]').click();
     // A new schedule starts weekly on Friday; the 3rd Thursday is a preset, one day off and one position on.
     await page.locator('[data-add-schedule]').first().click();
     await page.locator('[data-schedule-name]').fill('Salaries');
@@ -278,7 +280,7 @@ test('payroll settings build any pay cadence, choose when the company pays, and 
     assert.equal((await page.evaluate(() => calls.filter((call) => call.op === 'default.save').length)), 2);
 
     // Pay plans and rules: each says what it pays in words; what a rule reads and its formula wait behind Advanced.
-    await page.locator('[data-pay-section="pay"]').click();
+    await page.locator('[data-pay-section="plans"]').click();
     await openFold('rules');
     const ruleCard = page.locator('[data-pay-card="rule:estimator_commission_sold"]');
     await ruleCard.waitFor();

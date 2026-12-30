@@ -12,6 +12,8 @@ import { isAppFlagEnabled } from "../platform/app_flags.js";
 export const defaultFeedPostActivityTypes = ["media.uploaded", "note.created", "project.created", "project.event_scheduled", "crew.checklist.completed", "payment.received"];
 
 const settingsSchema = z.object({
+  /** Team posts: the Team view, its widget and the assistant's posting. On until the organization turns it off (GP-776). */
+  enabled: z.boolean().default(true),
   company_activity_types: z.array(z.string().max(120)).max(200).nullable().default(null),
   department_activity_types: z.record(z.string().max(120), z.array(z.string().max(120)).max(200)).default({})
 }).strict();
@@ -39,6 +41,9 @@ export async function readFeedPostSettings(orgId: string) {
   });
   return { ...settingsSchema.parse(stored?.data || {}), revision: Number(stored?.revision || 0) };
 }
+
+/** Whether this organization has Team posts. */
+export async function teamPostsEnabled(orgId: string) { return (await readFeedPostSettings(orgId)).enabled; }
 
 export async function saveFeedPostSettings(ctx: PlatformAuthContext, input: unknown) {
   if (!canManageFeed(ctx)) throw forbidden("feed_settings_denied", "Feed manager permission is required.");

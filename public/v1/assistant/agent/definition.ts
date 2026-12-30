@@ -34,7 +34,7 @@ import { documentStyleInstructions, documentStyleTools } from '../../documents/s
 import '../../firstmeasure/order-agent.js';
 // The Ops configuration editor's agentic flow (GP-374): its guide, checklist and brand answer.
 import '../../materials/ops-configuration-flow.js';
-import '../../payroll/settings-flow.js';
+import { payrollSettingsTools } from '../../payroll/settings-flow.js';
 import { documentsSetupInstructions, documentsSetupTools } from '../../documents/setup-assistant.js';
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentTemplateInstructions, documentTemplateTools } from '../../documents/template-lookup.js';
@@ -251,6 +251,8 @@ const TOOLS: AgentTool[] = [
   ...automationsTools,
   // The automation editor's one tool: fills its form; the person saves (docs/architecture/automation-editor.md).
   ...automationEditorTools,
+  // Payroll settings beside the assistant: opens a place or an editor and fills it; the person saves (payroll/settings-flow.ts).
+  ...payrollSettingsTools,
   // A lead source's routing popover: fills it; the person saves (crm/source-routing.ts).
   ...sourceRoutingTools,
   ...blastTools,
