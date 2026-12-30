@@ -1,0 +1,45 @@
+{
+  "kind": "crm_view_default",
+  "id": "photos",
+  "revision": 1,
+  "sha256": "2c405d3ec7a5a0f08672618cb5e218dcf4ffc89cad1448c81466d03dbea3f5f5",
+  "title": "Photos",
+  "updated_at": "2026-12-30T12:00:00.000Z",
+  "updated_by": "gp-800",
+  "data": {
+    "name": "Photos",
+    "collection": "photos",
+    "order": 70,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-images",
+      "layout": "mosaic",
+      "layouts": [
+        "mosaic",
+        "list"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "satellite",
+            "operator": "equals",
+            "value": false
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "at",
+          "dir": "desc"
+        }
+      ],
+      "quick": [
+        "person_id",
+        "tags",
+        "kind",
+        "at"
+      ]
+    }
+  }
+}

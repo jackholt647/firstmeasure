@@ -144,14 +144,21 @@
       bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261206-view-editor-order'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('contacts/app.js', '20261205-gp572')]
     },
     {
+      // Photos, Activity and Team (GP-776, docs/architecture/feed-views.md "The Photos app"): the id is the old Feed's.
       id: 'portal.photos_feed',
       package: 'photos',
-      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_3eea4dfd8e947d","Feed") ?? "Feed"),
+      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","photos_app","Photos") ?? "Photos"),
       terminologyKey: 'photos.portal_tab',
+      icon: 'fa-images',
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', financeRev), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261207-gp583')]
+      fullBleed: true,
+      presentation: { phoneSearch: 'icon' },
+      // Its views are pinnable subviews, declared by photos/app.js.
+      dynamicSubviews: true,
+      access: { capability: 'platform.photos_feed' },
+      bundles: [versionedBundle('../view-kinds/view-kinds.js', '20261230-gp774'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('photos/app.js', '20261230-gp800')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -1061,6 +1068,7 @@
   const initialAppDefinitions = {
     'portal.partners': { visible:true, icon:'fa-handshake', order:12 },
     'portal.feedback': { visible:true, fullBleed:true },
+    'portal.photos_feed': { visible:true, fullBleed:true, icon:'fa-images', order:12 },
     // GP-642: listed (and offered) before its files load; canvassing/app.js registers the same definition with its mount.
     'portal.canvassing': { visible:true, fullBleed:true, icon:'fa-map-location-dot', order:55 },
     'project.feedback': { visible:true },
@@ -1106,7 +1114,7 @@
       projectBoard:{ history:'push' }
     },
     contacts: { contact:{ history:'push' }, contactView:{ default:'list', values:['tiles','list'], history:'replace' }, contactsWorkspace:{ values:['import','settings'], history:'push' }, contactsSettingsView:{ values:['import','history','settings','tags','preferences'], history:'push' } },
-    photos: { photo:{ history:'push' }, photoScope:{ history:'replace' }, mediaTags:{ history:'replace', apps:['portal.photos_feed'] }, feedDensity:{ default:'small', values:['list','small','large','mosaic','posts','loose','comfortable','compact'], history:'replace', apps:['portal.photos_feed'] }, feedListOrganize:{ default:'time', values:['time','project'], history:'replace', apps:['portal.photos_feed'] }, feedShown:{ history:'replace', apps:['portal.photos_feed'] }, user:{ history:'push', apps:['portal.photos_feed'] }, userTab:{ default:'photos', values:['photos','activity'], history:'push', apps:['portal.photos_feed'] } },
+    photos: { photo:{ history:'push' }, photoScope:{ history:'replace' }, photosView:{ history:'push', apps:['portal.photos_feed'], about:'the view: photos, activity (what happened) or team (posts), or a saved view of them by its view_id' }, user:{ history:'push', apps:['portal.photos_feed'], who:'user', about:'only this person: their photos, or with photosView activity what they did; their name or user id' }, feedPost:{ history:'push', apps:['portal.photos_feed'] } },
     proposals: { proposal:{ history:'push' }, proposalProject:{ history:'push', apps:['portal.proposals'] }, proposalMode:{ default:'list', values:['list','builder','edit','send'], history:'push' } },
     scheduling: { scheduleView:{ default:'week', values:['day','4day','week','month','appointment_schedule','gantt','calendar'], history:'push' }, date:{ history:'replace' }, day:{ history:'push' }, scheduleType:{ history:'push' }, scheduleGroup:{ history:'replace' }, scheduleResource:{ history:'replace' } },
     // GP-564: Crew's Schedule tab is the Scheduling calendar in its crew mode and routes like it (no Routing, Timeline or filters).

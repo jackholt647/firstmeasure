@@ -24,6 +24,34 @@
   const pictureUrl = (orgId, item, px) => window.PlatformAPI.media.imageUrl(orgId, item.media_id, px * Math.min(2, window.devicePixelRatio || 1) <= 340 ? 'thumb_320' : 'thumb_640');
   const nameOf = (item) => text(item.title) || text(item.project_title) || L('photo', 'Photo');
 
+  /**
+   * The rows of a box that shows no more than fits (a dashboard tile, `host.fill`; GP-800): whole pictures in full rows that
+   * together are exactly `width` by `height`, so none is cut off. Rows near the asked height are tried and the set that
+   * needs the least stretching wins; what is left is cropped off the pictures' edges. Without a height (a chat message) it
+   * is as tall as its rows, three at most. Pure.
+   */
+  function fillRows(items, width, height, target){
+    if (!items.length || width < 1) return [];
+    const full = (row) => { const room = width - GAP * (row.items.length - 1), used = row.items.reduce((sum, cell) => sum + cell.width, 0); let left = room;
+      return { height: row.height * room / used, items: row.items.map((cell, i) => { const w = i === row.items.length - 1 ? left : Math.round(cell.width * room / used); left -= w; return { item: cell.item, width: w }; }) }; };
+    if (!height) {
+      const rows = V.justify(items, width, Math.min(target, width * .6), GAP), short = rows.length > 1 && rows.length <= 3 && rows.at(-1).height * 1.6 > full(rows.at(-1)).height;
+      return rows.length > 3 ? rows.slice(0, 3) : short ? [...rows.slice(0, -1), { ...full(rows.at(-1)), height: Math.round(full(rows.at(-1)).height) }] : rows;
+    }
+    let best = null;
+    for (let at = .5; at <= 2.01; at += .05) {
+      const rows = V.justify(items, width, Math.min(height, target * at), GAP).map(full);
+      let used = 0;
+      for (let n = 1; n <= rows.length; n++) {
+        used += rows[n - 1].height; const stretch = (height - GAP * (n - 1)) / used; if (stretch <= 0) break;
+        const cost = Math.abs(Math.log(stretch)) + .3 * Math.abs(Math.log(at));
+        if (!best || cost < best.cost) best = { cost, stretch, rows: rows.slice(0, n) };
+      }
+    }
+    let left = height - GAP * (best.rows.length - 1);
+    return best.rows.map((row, i) => { const h = i === best.rows.length - 1 ? left : Math.round(row.height * best.stretch); left -= h; return { ...row, height: Math.max(1, h) }; });
+  }
+
   function mount(root, host){
     const pager = V.pager(host, { limit: 60, arrived: (items) => window.PlatformAPI?.media?.noteDirect?.(host.orgId, items) });
     root.innerHTML = `<div class="fmvk-scroll" tabindex="-1"><div data-days></div><div class="fmvk-wait" data-wait><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div><div class="fmvk-end" data-end></div></div>`;
@@ -40,17 +68,18 @@
       if (dead) return;
       const inner = width || scroll.clientWidth - parseFloat(getComputedStyle(scroll).paddingLeft) * 2, list = layout() === 'list';
       width = inner;
-      const html = V.byDay(pager.items).map((day) => `<section data-key="${esc(day.key)}"><h3 class="fmvk-day">${esc(V.dayLabel(day.key))}</h3>${list ? `<div class="vkp-list">${day.items.map(lineHtml).join('')}</div>`
-        : V.justify(day.items, inner, V.ROW_HEIGHT[size], GAP).map((row, i) => `<div class="vkp-row" data-key="r${i}">${row.items.map((cell) => photoHtml(cell.item, cell.width, row.height)).join('')}</div>`).join('')}</section>`).join('');
+      const rowHtml = (row, i) => `<div class="vkp-row" data-key="r${i}">${row.items.map((cell) => photoHtml(cell.item, cell.width, row.height)).join('')}</div>`;
+      const html = host.fill ? fillRows(pager.items, inner, host.fill === 'box' ? scroll.clientHeight : 0, V.ROW_HEIGHT[size]).map(rowHtml).join('') : V.byDay(pager.items).map((day) => `<section data-key="${esc(day.key)}"><h3 class="fmvk-day">${esc(V.dayLabel(day.key))}</h3>${list ? `<div class="vkp-list">${day.items.map(lineHtml).join('')}</div>`
+        : V.justify(day.items, inner, V.ROW_HEIGHT[size], GAP).map(rowHtml).join('')}</section>`).join('');
       const patch = window.PlatformUI?.patchChildren;
       if (patch && days.childElementCount) patch(days, html, { key: (node) => node.dataset?.key ?? null }); else days.innerHTML = html;
-      wait.hidden = pager.done || !!pager.error;
+      wait.hidden = !!host.fill || pager.done || !!pager.error;
       if (!pager.items.length && !pager.loading) days.innerHTML = `<div class="fmvk-empty"><i class="fas ${pager.error ? 'fa-triangle-exclamation' : 'fa-images'}" aria-hidden="true"></i><span>${esc(pager.error ? L('load_failed', 'This could not be loaded.') : L('no_photos', 'No photos'))}</span></div>`;
       if (slider) slider.node.hidden = list;
     }
     const question = () => JSON.stringify([host.definition().filter || null, host.search(), host.scope]);
     async function load(){ asked = question(); wait.hidden = false; if (await pager.load() && !dead) { scroll.scrollTop = 0; draw(); near.again(); } }
-    const near = V.whenNear(scroll, root.querySelector('[data-end]'), async () => { if ((await pager.more()).length && !dead) { draw(); near.again(); } });
+    const near = V.whenNear(scroll, root.querySelector('[data-end]'), async () => { if (!host.fill && (await pager.more()).length && !dead) { draw(); near.again(); } });
     const resize = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { const now = scroll.clientWidth - parseFloat(getComputedStyle(scroll).paddingLeft) * 2; if (Math.abs(now - width) > 1) { width = now; if (pager.items.length) draw(); } }); });
     resize.observe(scroll);
     root.addEventListener('click', (event) => { const photo = event.target.closest('[data-photo]'); if (photo) host.open.photo?.(photo.dataset.photo, pager.items); });

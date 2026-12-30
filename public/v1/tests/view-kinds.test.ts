@@ -144,3 +144,34 @@ test("team: on by default, pages with pinned posts first, and gone everywhere wh
   await page("team", {}, 403);
   await request("POST", `${feed}/posts/manual`, { text: "Too late" }, 403);
 });
+
+test("photos.find and activity.find: the answer in words, and the widget that shows exactly it (GP-800)", async () => {
+  const { org, user, request } = await organization();
+  const { upsertDocument } = await import("../platform/storage.js"), { insertWorkEvent } = await workEvents();
+  const { userPublicationContext } = await import("../platform/publication/context.js"), { invokeAction } = await import("../platform/publication/actions.js");
+  const { initializePublication } = await import("../platform/publication/bootstrap.js"), { backgroundAuthContext } = await import("../platform/auth.js");
+  initializePublication();
+  await upsertDocument(org, "projects", { id: "oak", data: { title: "Oak Street", address: "1 Oak St" } });
+  await upsertDocument(org, "projects", { id: "gone", data: { title: "Gone", department_access: "restricted", department_ids: ["dept_other"], deleted_at: at(0) } });
+  const mine = await photo(org, "oak", 1, { uploaded_by_user_id: user, uploaded_by_name: "Owner User", tags: ["chimney"] }), old = await photo(org, "oak", 3 * 24 * 60, { uploaded_by_user_id: "someone" });
+  await photo(org, "oak", 2, { source: "satellite_top_down" }); await photo(org, "gone", 3);
+  await insertWorkEvent(org, "payment.received", "oak", 5, { actor_user_id: user }); await insertWorkEvent(org, "project.created", "gone", 6);
+  const call = async (action: string, input: unknown) => (await invokeAction(userPublicationContext((await backgroundAuthContext(org, user))!, { mode: "query" }), { action, target: { scope: "organization", organizationId: org } } as any, input as any, {} as any)).value as any;
+
+  const all = await call("photos.find", {});
+  assert.deepEqual(all.photos.map((item: any) => item.media_id), [mine, old]); assert.equal(all.count, 2); assert.equal(all.at_least, false);
+  assert.deepEqual(all.by_project, [{ name: "Oak Street", count: 2 }]);
+  const chimney = await call("photos.find", { person: "owner", tags: ["chimney"], project_id: "oak" });
+  assert.deepEqual(chimney.photos.map((item: any) => item.media_id), [mine]);
+  // What it hands on draws the same photos.
+  assert.deepEqual(chimney.show.scope, { project: "oak" });
+  const drawn = await request("POST", `/v1/crm/organizations/${org}/kinds/photos/query`, { definition: { filter: chimney.show.options.filter }, scope: { project_id: "oak" } });
+  assert.deepEqual(drawn.rows.map((row: any) => row.id), [mine]);
+  // A day is the company's own day, as the answer gives it.
+  const day = all.photos[1].taken_at.slice(0, 10);
+  assert.deepEqual((await call("photos.find", { from: day, through: day })).photos.map((item: any) => item.media_id), [old]);
+  await assert.rejects(call("photos.find", { person: "Nobody Here" }), /Nobody here/);
+  const money = await call("activity.find", { about: ["money"] });
+  assert.equal(money.count, 1); assert.equal(money.happened[0].project, "Oak Street"); assert.ok(money.happened[0].what);
+  assert.ok(!(await call("activity.find", {})).happened.some((item: any) => item.project_id === "gone"));
+});

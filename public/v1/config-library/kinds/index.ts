@@ -4,7 +4,6 @@ import { guidedTabFaqsKind } from "./guided_tab_faqs.js";
 import { setupStepKind } from "./setup_step.js";
 import { guidedCopyKind } from "./guided_copy.js";
 import { tabPromoKind } from "./tab_promo.js";
-import { feedViewPresetKind } from "./feed_view_preset.js";
 import { commsViewKind } from "./comms_view.js";
 import { editorKindKind } from "./editor_kind.js";
 import { crmViewDefaultKind } from "./crm_view_default.js";
@@ -69,7 +68,6 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(setupStepKind);
   registerLibraryKind(guidedCopyKind);
   registerLibraryKind(tabPromoKind);
-  registerLibraryKind(feedViewPresetKind);
   registerLibraryKind(commsViewKind);
   registerLibraryKind(editorKindKind);
   registerLibraryKind(crmViewDefaultKind);

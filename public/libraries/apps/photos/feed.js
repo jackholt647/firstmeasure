@@ -81,7 +81,6 @@
     { id:'scheduling', label:(globalThis.PlatformLanguage?.text("photos","m_4249990706c50e","Scheduling") ?? "Scheduling"), icon:'fa-calendar-check' },
     { id:'field', label:(globalThis.PlatformLanguage?.text("photos","m_ab8a6ac7c744e8","Field work") ?? "Field work"), icon:'fa-helmet-safety' }
   ];
-  let registered = false;
   let branchProjectConfig = { title_mode: 'all_contacts' };
   const markupThumbnailRevisions = new Map();
   const markupPresence = new Map();
@@ -1579,21 +1578,7 @@
   // GP-519: presets along the top of the Shown menu (Everything, Photos & videos, Sales...): one tap shows only the kinds
   // of activity a preset names. The presets are config library data (feed_view_preset); what each one shows is the
   // person's own (Customize), kept in their preferences (feed_presets) over the library's default, on every device.
-  const feedLibraryBase = () => {
-    const platform = cleanText(window.__APP?.platformApiBase);
-    return platform ? platform.replace(/\/v1\/platform\/?$/i, '/v1/config-library').replace(/\/+$/, '') : '/v1/config-library';
-  };
   let feedPresetDefaults = [];
-  const feedPresetsReady = (typeof window.fetch === 'function' ? window.fetch(`${feedLibraryBase()}/read/feed_view_preset`, { credentials:'same-origin' }) : Promise.reject(new Error('no fetch')))
-    .then((response) => response.ok ? response.json() : { entries:[] })
-    .then((result) => {
-      feedPresetDefaults = (Array.isArray(result?.entries) ? result.entries : [])
-        .map((entry) => ({ ...(entry.data || {}), id:cleanText(entry.id) }))
-        .filter((preset) => preset.id && Array.isArray(preset.activity))
-        .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-      if (state.shownMenuOpen && state.root?.isConnected) render();
-    })
-    .catch(() => {});
   function feedPresetOverrides(){
     const saved = window.Portal?.currentUser?.identity?.preferences?.feed_presets;
     return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
@@ -2531,7 +2516,6 @@
       state.loading = false;
       render();
       restoreFeedPhotoRoute();
-      restoreUserRoute();
       if (state.reloadAfterLoad) { state.reloadAfterLoad = false; void load(); }
     }
   }
@@ -6791,40 +6775,6 @@
     // The host redraws the gallery in place after it changes what options read (a pin), keeping scroll and selection.
     return { refresh: () => { if (panel.isConnected) renderBody(); }, setItems };
   }
-  function register(){
-    if (registered || !featureEnabled() || !window.Portal?.apps?.registerPortalApp) return;
-    registered = true;
-    window.Portal.apps.registerPortalApp({
-      id: 'portal.photos_feed',
-      tabId: TAB_ID,
-      title: (globalThis.PlatformLanguage?.text("photos","m_3eea4dfd8e947d","Feed") ?? "Feed"),
-      icon: 'fa-layer-group',
-      order: 12,
-      mount,
-      onShow: () => {
-        if (!state.loaded) load();
-        startFeedPolling();
-      },
-      onHide:()=>{if(state.camera?.isOpen?.()){state.camera.destroy();state.camera=null;refreshFeed();}clearInterval(state.feedTimer);state.mosaicObserver?.disconnect();state.noteObserver?.disconnect();state.mediaResizeObserver?.disconnect();if(state.mosaicResizeHandler)window.removeEventListener('resize',state.mosaicResizeHandler);}
-    });
-    window.Portal.tabs.renderTabs?.();
-    if (window.Portal?.routeState?.get?.().tab === TAB_ID) {
-      window.setTimeout(() => window.Portal.tabs.activateTab?.(TAB_ID), 0);
-    }
-  }
-  function unregister(){
-    if (!registered) return;
-    registered = false;
-    state.observer?.disconnect?.();
-    state.observer = null;
-    window.Portal.apps.unregisterPortalApp?.(TAB_ID);
-  }
-  function refreshRegistration(){
-    if (featureEnabled()) register();
-    else unregister();
-  }
-  window.addEventListener('fm:app-flags:updated', refreshRegistration);
-  window.addEventListener('fm:auth:session', refreshRegistration);
   window.addEventListener('fm:project-config:updated', (event) => {
     branchProjectConfig = normalizeProjectConfig(event?.detail || {});
     rebuildProjectDisplayLabels();
@@ -6864,40 +6814,6 @@
       if (img.dataset.thumbMediaId) { img.dataset.thumbPx = '320'; fitThumbSource(img); }
     });
   });
-  window.Portal?.navigation?.registerHandler?.('photo-feed-viewer', {
-    priority:500,
-    apply:(route) => {
-      if (route.photoScope === 'feed' && route.photo && route.tab === TAB_ID) restoreFeedPhotoRoute();
-      else if (state.activeFeedViewer) restoreFeedPhotoRoute();
-    }
-  });
-  window.Portal?.navigation?.registerHandler?.('feed-preferences', {
-    priority:490,
-    match:(route) => route.tab === TAB_ID,
-    apply:(route) => {
-      applyFeedRoute(route);
-      if (state.root) render();
-    }
-  });
-  function restoreUserRoute(route = window.Portal?.navigation?.read?.() || {}){
-    if (!route.user) {
-      state.activeUserModal?.close?.({ fromRoute:true });
-      return;
-    }
-    if (state.activeUserModal?.key === route.user) {
-      state.activeUserModal.setTab?.(route.userTab || 'photos');
-      return;
-    }
-    const item = state.items.find((entry) => {
-      const person = uploader(entry.photo);
-      return [person.id, person.email, person.name].map(cleanText).includes(route.user);
-    });
-    if (!item) return;
-    const person = uploader(item.photo);
-    const items = state.items.filter((entry) => userMatchesUploader(person, entry));
-    void openUserModal(person, items, { fromRoute:true, tab:route.userTab || 'photos' });
-  }
-  window.Portal?.navigation?.registerHandler?.('photo-user-profile', { priority:510, apply:restoreUserRoute });
   // Standalone search uses the Feed mosaic and thumbnail pipeline without changing the active Feed.
   function openPhotoSearch({ query, search, open }){
     injectStyles();
@@ -7099,8 +7015,6 @@
     discardWaitingMedia
   };
   loadBranchProjectConfig().then(rebuildProjectDisplayLabels).catch(() => null);
-  window.Portal?.appFlags?.load?.().then(refreshRegistration).catch(refreshRegistration);
-  setTimeout(refreshRegistration, 800);
   window.addEventListener('firstmate:feed-settings-saved', event => {
     if (String(event.detail?.orgId) !== String(orgId())) return;
     state.postSettings = objectValue(event.detail.settings);

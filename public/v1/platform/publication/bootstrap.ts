@@ -80,6 +80,7 @@ import { registerVisitWorkflowPublication } from "../overview/visit-workflow.js"
 import { registerFlowRunPublication } from "../../flows/publication.js";
 import { registerListMessagingPublication } from "../../comms/list-messaging-publication.js";
 import { registerCommsAgentPublication } from "../../comms/agent-publication.js";
+import { registerPhotosPublication } from "../../crm/kinds/publication.js";
 import { registerCommsSettingsPublication } from "../../comms/settings-publication.js";
 
 import { assertExposureClassified } from "./exposure.js";
@@ -112,6 +113,7 @@ export function initializePublication() {
   registerConferencePublication();
   registerDomainActions();
   registerCommsAgentPublication();
+  registerPhotosPublication();
   registerCommsSettingsPublication();
   registerPayrollPublication();
   registerFinancialsPublication();

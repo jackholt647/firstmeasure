@@ -1732,16 +1732,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
   }
 
   async function showPhotoSearch(query, input){
-    const organization = orgId();
     closeSearchResults();
     try {
-      if (!window.Portal.PhotoFeed?.openPhotoSearch) await window.FirstMateEmbeddableApps.prepare('portal.photos_feed');
-      if (organization !== orgId()) return;
-      window.Portal.PhotoFeed.openPhotoSearch({
-        query,
-        search:(text, options) => window.FirstMateArtifactSearch.searchPhotos(text, { ...options, orgId:organization }),
-        open:openSearchResult
-      });
+      if (!window.FirstMatePhotosApp) await window.FirstMateEmbeddableApps.prepare('portal.photos_feed');
+      window.FirstMatePhotosApp.open({ kind:'photos', search:query });
     } catch {
       window.Portal.ui?.showToast?.('Photo search', 'Could not open photo search. Try again.');
       input.focus();
@@ -1756,8 +1750,10 @@ ${window.FirstMateAgentBar.css({ host:'.ptb-agent-host', bar:'.ptb-agent-bar', p
     group.setAttribute('aria-label', 'Photo results');
     group.innerHTML = `<div class="ptb-search-photos"></div>
       <span role="status"></span>
-      <button type="button" class="ptb-search-item ptb-photo-more" aria-label="See more photos" aria-haspopup="dialog">See more &rarr;</button>`;
-    group.querySelector('.ptb-photo-more').onclick = () => showPhotoSearch(query, input);
+      <button type="button" class="ptb-search-item ptb-photo-more" aria-label="See more photos">See more &rarr;</button>`;
+    // The rest of them are in the Photos app, for whoever has it.
+    const more = group.querySelector('.ptb-photo-more');
+    if (window.Portal?.tabs?.list?.().some((tab) => (tab.id || tab.tabId) === 'photos_feed')) more.onclick = () => showPhotoSearch(query, input); else more.remove();
     list.prepend(group);
     const status = group.querySelector('[role=status]');
     if (query.length < 2) {
