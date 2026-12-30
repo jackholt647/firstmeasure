@@ -144,7 +144,7 @@ of its own. A kind nobody shared a view of is there as it starts; someone's own 
 default views are `crm_view_default` entries (`photos`, `activity`, `team`). Tapped chips, picked people and a search are
 looking, not editing: "Save as a view" (in the menu, only then) keeps them as a private view.
 
-- **Address**: `photosView` (a view's id, or its kind), `user` (one person), `photo` and `photoScope` (the viewer's), `feedPost`
+- **Address**: `photosView` (a view's id, or its kind), `user` (one person), `photosFind`, `photosWhen` and `photosKind` (a link or the assistant's `platform_navigate` narrows the view with these; they land in the search box and the filters and leave the address when either is changed), `photo` and `photoScope` (the viewer's), `feedPost`
   (one post). The Feed's old links (`feedDensity=posts`, `userTab=activity`, `user`) open the view that shows the same.
 - **Left column**: every view can be pinned (`AppChrome.registerSubtabs`, param `photosView`).
 - **From elsewhere**: `FirstMatePhotosApp.open({ kind, view, person, search, filter, size, post, draft })` opens the app showing

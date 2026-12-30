@@ -14,9 +14,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const all = (...rules) => ({ match: 'all', rules }), app = 'portal.photos_feed';
 const kind = (id, label, icon, layouts, more = {}) => ({ id, label, term: '', one: { label }, icon, layouts, usual_layouts: layouts, own_layouts: layouts.map((l) => ({ id: l, label: l, icon, sizes: l === 'mosaic' })), app, group_by: '', quick: [], card: null, start: null, row_keys: null, rowless: false, paged: true, movable: '', opens: 'own', subject: '', client: `view-kinds/${id}.js`, ...more });
 const NO_SATELLITE = { field: 'satellite', operator: 'equals', value: false };
-const KINDS = [kind('photos', 'Photos', 'fa-images', ['mosaic', 'list'], { start: { filter: all(NO_SATELLITE), sort: [{ key: 'at', dir: 'desc' }] }, quick: ['person_id'] }), kind('activity', 'Activity', 'fa-bolt', ['list']), kind('team', 'Team', 'fa-users', ['list'])];
+const KINDS = [kind('photos', 'Photos', 'fa-images', ['mosaic', 'list'], { start: { filter: all(NO_SATELLITE), sort: [{ key: 'at', dir: 'desc' }] }, quick: ['person_id', 'at'] }), kind('activity', 'Activity', 'fa-bolt', ['list']), kind('team', 'Team', 'fa-users', ['list'])];
 const VIEWS = [{ id: 'v_roofs', name: 'Roofs', collection: 'photos', definition: { layout: 'mosaic', layouts: ['mosaic', 'list'], filter: all(NO_SATELLITE, { field: 'tags', operator: 'contains', value: 'roof' }), quick: ['person_id'], segments: [] }, visibility: 'private', owner_user_id: 'me', editable: true }];
-const FIELDS = { photos: [{ key: 'person_id', label: 'Person', type: 'select', options: [{ value: 'sam', label: 'Sam' }, { value: 'ana', label: 'Ana' }] }, { key: 'tags', label: 'Tags', type: 'tags', options: [] }], activity: [{ key: 'actor_id', label: 'Person', type: 'select', options: [{ value: 'sam', label: 'Sam' }] }], team: [] };
+const FIELDS = { photos: [{ key: 'person_id', label: 'Person', type: 'select', options: [{ value: 'sam', label: 'Sam' }, { value: 'ana', label: 'Ana' }] }, { key: 'tags', label: 'Tags', type: 'tags', options: [] }, { key: 'at', label: 'Taken', type: 'date' }], activity: [{ key: 'actor_id', label: 'Person', type: 'select', options: [{ value: 'sam', label: 'Sam' }] }], team: [] };
 const PHOTOS = Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, media_id: `p${i}`, at: new Date(Date.UTC(2026, 11, 20 - (i >> 3), 15, i % 8)).toISOString(), kind: i === 3 ? 'video' : 'photo', width: i % 3 ? 1600 : 900, height: 1200, person_id: i % 2 ? 'sam' : 'ana', person_name: i % 2 ? 'Sam' : 'Ana', project_id: 'oak', project_title: 'Oak Street', title: `Photo ${i}`, tags: [] }));
 const EVENTS = Array.from({ length: 12 }, (_, i) => ({ id: `e${i}`, at: new Date(Date.UTC(2026, 11, 20, 15, i)).toISOString(), type: 'payment.received', category: 'money', actor_id: 'sam', actor_name: 'Sam', project_id: 'oak', project_title: 'Oak Street', count: 1, items: [] }));
 
@@ -91,6 +91,20 @@ test('links the Feed made still open: posts, a person\'s activity', async () => 
     if (route.user) { await page.waitForFunction(() => true); assert.equal(route.user, 'sam'); }
     assert.ok(asked.some((body) => body.kind === kindId)); assert.deepEqual(errors, []); await close();
   }
+});
+
+test('a link or the assistant narrows a view in the search box and the filters, where it can be taken off', async () => {
+  const { page, asked, errors, close } = await open({ width: 1200, height: 800 });
+  await page.waitForSelector('.vkp-photo');
+  await page.evaluate(() => window.__go({ tab: 'photos_feed', photosView: 'photos', photosFind: 'Oak Street', photosWhen: 'week' }));
+  await page.waitForFunction(() => document.querySelector('.crm-search input')?.value === 'Oak Street' && document.querySelector('[data-quick="at"][aria-pressed="true"]'));
+  await page.waitForTimeout(400);
+  assert.equal(asked.at(-1).search, 'Oak Street');
+  assert.ok(JSON.stringify(asked.at(-1).definition.filter).includes('now-7d'), 'the last 7 days is a condition');
+  // Typed over, the address no longer names what the link asked for.
+  await page.locator('.crm-search input').fill('');
+  await page.waitForFunction(() => { const route = window.__routes.at(-1); return !route.photosFind && !route.photosWhen; });
+  assert.deepEqual(errors, []); await close();
 });
 
 test('the assistant knows the view on screen and changes it there; nothing is saved', async () => {
