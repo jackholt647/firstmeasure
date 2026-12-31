@@ -26450,7 +26450,9 @@
     "m_0eb79cda084910": "Transition",
     "m_7b62e158593033": "One click each, in order",
     "m_c00b0cc4fd8625": "Handed to whatever is showing the presentation, such as signing or sending the estimate.",
-    "m_4c68db9f933cff": "Nothing on this slide yet."
+    "m_4c68db9f933cff": "Nothing on this slide yet.",
+    "m_e7caff65df9a61": "Could not add that slide.",
+    "m_ab0aa4be627e5f": "Library"
   },
   "image-viewer": {
     "m_2d8510904d5879": "Fit",
@@ -31301,6 +31303,9 @@
     "picker_3d": "3D and layers",
     "picker_fits_page": "Fits this page",
     "picker_next": "Next button",
-    "picker_back": "Back button"
+    "picker_back": "Back button",
+    "m_b221d8c2848661": "3D and layers",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   }
 }

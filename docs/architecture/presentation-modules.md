@@ -96,6 +96,9 @@ request the same way.
 - **Archive** sets `status: "archived"` on the module record. It leaves the list (Shown › Archived brings it back into
   view, and Restore back for good); a proposal that shows it goes on showing it, and it can still be opened and published.
 - Only decks are listed: a fluid view has no slides and the editor does not open it.
+- The company's own **visualizations** are in the same list, as cards of their own kind ("Visualization"), and New offers one
+  after the blank presentation. They open in the set builder, not the slide editor
+  ([making your own](presentation-visuals.md#making-your-own)); FirstMate's own are found from a slide, not here.
 
 Everything goes through `modules/presentation-library.ts`, which the published `studio.records.*` actions use too, so the
 assistant does the same to a presentation as the menu does. "Which proposals show it" is read as a new draft finds it

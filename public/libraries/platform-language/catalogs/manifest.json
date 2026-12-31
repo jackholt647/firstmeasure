@@ -114,7 +114,9 @@
     "app-screens",
     "settings-kit",
     "product-requests",
-    "feed_views"
+    "feed_views",
+    "weather",
+    "visuals"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -128,7 +130,7 @@
     "crew": "crew.a2d1f59527eca152.json",
     "customer-portal": "customer-portal.fa50cb26d3e1d811.json",
     "docs": "docs.be8fc0d12250a335.json",
-    "documents": "documents.7d36763aa4df649f.json",
+    "documents": "documents.7f7d0e4efbe259d1.json",
     "equipment": "equipment.8adf82c1e0b91da4.json",
     "feedback": "feedback.752afbb5525fcd92.json",
     "firstmate-apps-manifest": "firstmate-apps-manifest.618b5e13d6520e30.json",
@@ -221,7 +223,7 @@
     "crm": "crm.6a6ba234590e3d90.json",
     "people": "people.9a23307439a25558.json",
     "doc-parts": "doc-parts.5c1b1909374efbdf.json",
-    "doc-present": "doc-present.7187ebc91d85cf77.json",
+    "doc-present": "doc-present.9313f0ddc263e594.json",
     "image-viewer": "image-viewer.878b66c76551224e.json",
     "priority-fields": "priority-fields.f9eb328e03831341.json",
     "forms-staff": "forms-staff.bca0f8d25a941797.json",
@@ -257,6 +259,7 @@
     "settings-kit": "settings-kit.68791be74635504a.json",
     "product-requests": "product-requests.979fdf17bb46859a.json",
     "feed_views": "feed_views.977881062280ca2f.json",
-    "weather": "weather.18317be6770c372b.json"
+    "weather": "weather.18317be6770c372b.json",
+    "visuals": "visuals.2e3f713926710306.json"
   }
 }
