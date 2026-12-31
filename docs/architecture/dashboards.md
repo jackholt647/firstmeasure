@@ -331,7 +331,7 @@ one-day period, and `hosts: ["schedule_day"]` keeps the numbers, which draw the 
 | `schedule.day_availability` | who is on, on for part of the day, or off ([assignee base](assignee-base.md#availability)); Block opens a popover (All day, or Start and End with the shared time picker, either left open) that saves one block of that day, and a person with one shows Blocked and edits or removes it there; someone off for another reason shows Unblock, which gives them the day; a name opens that person's availability, the ⋯ menu's Set availability (its catalog `menu`) opens the window for any target |
 | `schedule.day_stats` | the day's numbers: the ones Settings picks (its catalog `settings`, choices from the host's `statChoices`), else the schedule's own; the standard placeholder when the schedule has none |
 
-The host (Scheduling) supplies `openItem(item)`, `stats(date)`,
+The host (Scheduling) supplies what it has loaded: `items(date)`, `openItem(item)`, `stats(date)`,
 `statChoices()` and `subscribe(fn)`; a refresh that changes nothing on the day draws nothing. Moving to another day
 refreshes each widget in place (the runtime's `refresh`, the date in its context); nothing is mounted again. Each
 widget reports through `onSize` what its content can use and the least it needs from the content alone (the hours its items span

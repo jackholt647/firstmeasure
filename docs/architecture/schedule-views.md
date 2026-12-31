@@ -150,5 +150,5 @@ and the last one read wins.
 
 ## Tests
 
-`tests/schedule-views.test.mjs`; in `public/v1`, `tests/schedule-changes.test.ts`, `tests/schedule-kind.test.ts` and
+`tests/schedule-views.test.mjs`; in `public/v1`, `tests/schedule-changes.test.ts` and
 `tests/schedule-widgets-browser.test.mjs`.
