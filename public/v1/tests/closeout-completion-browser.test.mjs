@@ -440,35 +440,3 @@ test("the Project tab's closeout host reads the lists again, so Cancel the rest 
   } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
 });
 
-test('Settings › Configuration › Projects is where the organization chooses how work orders are confirmed', async () => {
-  const server = await serve(); serverPort = server.address().port;
-  const browser = await chromium.launch({channel:'chrome', headless:true});
-  try {
-    const {tab, errors} = await open(browser);
-    const crm = await readFile(new URL('../../libraries/apps/settings/crm.js', import.meta.url), 'utf8');
-    const start = crm.indexOf('    function mountCompletionMethod(container){');
-    assert.ok(start > 0); assert.ok(crm.includes("mountCompletionMethod(host.querySelector('.crm-settings'));"), 'the Projects settings page mounts it');
-    const body = crm.slice(start, crm.indexOf('\n    }', crm.indexOf('section.addEventListener', start)) + 6);
-    const css = crm.match(/\.crm-settings-block\{[^}]*\}|\.crm-option-grid\{[^}]*\}|\.crm-option\{[^}]*\}|\.crm-option strong\{[^}]*\}|\.crm-option span\{[^}]*\}|\.crm-option\.active\{[^}]*\}/g).join('');
-    const mounted = async (allowed) => tab.evaluate(({body, css, allowed}) => {
-      document.getElementById('root').innerHTML = `<style>${css}</style><div class="crm-settings" style="max-width:820px;margin:20px;font-family:Inter,system-ui,sans-serif"></div>`;
-      window.completionMethod = {method:'select_all', revision:4};
-      window.PlatformAPI.appFlags = {has:() => true};
-      window.Portal = {util:{hasPerm:(key) => allowed && key === 'manage_company_settings'}};
-      const root = window, orgId = 'org';
-      (0, eval)(`window.__mountCompletionMethod = (function(root, orgId){ ${body}; return mountCompletionMethod; })`);
-      window.__mountCompletionMethod(root, orgId)(document.querySelector('.crm-settings'));
-    }, {body, css, allowed});
-    await mounted(false);
-    assert.equal(await tab.locator('[data-completion-method]').count(), 0, 'shown only with company settings access');
-    await mounted(true);
-    await tab.locator('[data-completion-method="select_all"].active').waitFor();
-    assert.deepEqual(await tab.locator('[data-completion-method] strong').allInnerTexts(), ['One approval', 'Select all', 'Each line']);
-    await tab.locator('[data-completion-method="each"]').click();
-    await tab.locator('[data-completion-method="each"].active').waitFor();
-    assert.deepEqual((await tab.evaluate(() => window.calls)).at(-1), {action:'labor-completion.settings.save', target:{scope:'organization', organizationId:'org'}, input:{method:'each', expected_revision:4}});
-    assert.equal(await tab.locator('[data-completion-status]').innerText(), 'Saved');
-    await tab.locator('section[data-completion-method]').screenshot({path:path.join(shots, 'settings-completion-method.png')});
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
-});

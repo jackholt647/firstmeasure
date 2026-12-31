@@ -222,7 +222,7 @@ test('settings use responsive type sections and a structured choice builder', as
 test('portal surfaces and pricebook are wired to the shared custom-field runtime', async () => {
   const [portal, settings, overview, projectRequest, projectLeft, contact, scope, pricebook, proposals] = await Promise.all([
     source('portal/index.php'),
-    source('libraries/apps/settings/company.js'),
+    source('libraries/apps/settings/configuration.js'),
     source('libraries/apps/project-map/app.js'),
     source('libraries/apps/project-request/app.js'),
     source('libraries/apps/firstmeasure/order/app.js'),
@@ -232,7 +232,7 @@ test('portal surfaces and pricebook are wired to the shared custom-field runtime
     source('libraries/apps/proposals/project.js')
   ]);
   assert.match(portal, /custom-fields\/firstmate-custom-fields\.js/);
-  assert.match(settings, /data-configuration-pane="custom_fields"/);
+  assert.match(settings, /FirstMateCustomFields\b|root\.FirstMateCustomFields/);
   assert.doesNotMatch(overview, /data-project-custom-fields/);
   assert.match(projectLeft, /rStepAddress[\s\S]*rProjectCustomFields[\s\S]*rStepType/);
   assert.match(projectRequest, /renderProjectCustomFields/);

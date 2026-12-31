@@ -6,7 +6,7 @@ import test from 'node:test';
 const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 const library = await readFile(path.join(publicRoot, 'libraries/insights/firstmate-insights.js'), 'utf8');
 const css = await readFile(path.join(publicRoot, 'libraries/insights/firstmate-insights.css'), 'utf8');
-const company = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
+const configuration = await readFile(path.join(publicRoot, 'libraries/apps/settings/configuration.js'), 'utf8');
 const feedback = await readFile(path.join(publicRoot, 'libraries/apps/settings/feedback.js'), 'utf8');
 const search = await readFile(path.join(publicRoot, 'libraries/apps/settings/search.js'), 'utf8');
 const portal = await readFile(path.join(publicRoot, 'portal/index.php'), 'utf8');
@@ -50,14 +50,11 @@ test('popover behavior covers top-layer rendering, chrome-aware placement, and d
   assert.match(css, /\.fm-insight-composer\{[^}]*flex:0 0 auto/);
 });
 
-test('Configuration includes customer-only Insights and agent controls', () => {
-  assert.match(company, /\{ id:'insights', label:'Insights' \}/);
-  assert.match(company, /data-configuration-pane="insights"/);
-  assert.match(company, /FirstMateInsights\.mountSettings/);
-  assert.match(company, /insights: null/);
-  assert.match(search, /title:'Insights', view:'insights'/);
-  assert.match(library, /data-insights-enabled/);
-  assert.match(library, /data-insights-agent/);
+test('Configuration turns Insights and their questions on and off', () => {
+  assert.match(configuration, /toggle\('enabled',/);
+  assert.match(configuration, /toggle\('agent_enabled',/);
+  assert.match(configuration, /FirstMateInsights\.setSettings\(next, \{ persist:true \}\)/);
+  assert.match(configuration, /insights:'extras'/);
   assert.match(library, /developerContext/);
 });
 

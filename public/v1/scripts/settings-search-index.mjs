@@ -10,7 +10,9 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 const root=process.env.SETTINGS_SEARCH_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const unknown='FM_DYNAMIC', files=[];
-async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory()&&!['node_modules','vendor'].includes(e.name))await walk(f);else if(e.name.endsWith('.js')&&!/search(-index)?\.js$/.test(e.name))files.push(f);}}
+// A screen nothing opens any more: Automations is apps/automations.
+const UNUSED=/apps[\\/]settings[\\/]automations\.js$/;
+async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory()&&!['node_modules','vendor'].includes(e.name))await walk(f);else if(e.name.endsWith('.js')&&!/search(-index)?\.js$/.test(e.name)&&!UNUSED.test(f))files.push(f);}}
 await walk(path.join(root,'libraries'));
 files.sort();
 const companyFile=path.join(root,'libraries/apps/settings/company.js');
@@ -198,7 +200,7 @@ const KIT_APPS=[
  {file:/apps\/settings\/personal\.js$/,defines:{'my.define':'my_settings','ai.define':'assistant'},words:'settings'},
  {file:/apps\/settings\/notifications\.js$/,defines:{'app.define':'notifications'},words:'settings'},
  {file:/apps\/settings\/feed\.js$/,defines:{'S.define':'feed'},words:'feed_views',call:'L'},
- ...['channels','contacts','documents','equipment','reports'].map(id=>({file:new RegExp(`apps/settings/${id}\\.js$`),defines:{'S.define':id},words:'app-settings'})),
+ ...['channels','contacts','documents','equipment','reports','configuration'].map(id=>({file:new RegExp(`apps/settings/${id}\\.js$`),defines:{'S.define':id},words:'app-settings'})),
  ...['checklists','canvassing'].map(id=>({file:new RegExp(`apps/${id}/settings\\.js$`),defines:{'S.define':id},words:'app-settings'}))
 ];
 const NAMED={toggle:1,group:0,line:1,choice:1,pick:2,c:1};

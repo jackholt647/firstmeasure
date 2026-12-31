@@ -95,13 +95,12 @@
     #liPanelEmail>[data-lead-sources-panel]{flex:1;min-height:0;min-width:0}
     .il-root{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;overflow:hidden}.il-home{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,40%);flex:1;min-height:0;overflow:hidden}.il-home.ls-solo{grid-template-columns:minmax(0,1fr)}
     .il-main{overflow:auto;min-width:0;min-height:0;padding:22px 24px;overscroll-behavior:contain}
-    .il-mobile-nav{display:none}.il-detail{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}.il-detail-toolbar{padding:8px 16px;border-bottom:1px solid var(--fm-border,#e4e7ec)}.il-detail-host{flex:1;min-height:0}.il-root [hidden]{display:none!important}.il-chat-note{padding:20px;color:var(--fm-text-muted,#667085);font-size:13px}
+    .il-detail{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}.il-detail-toolbar{padding:8px 16px;border-bottom:1px solid var(--fm-border,#e4e7ec)}.il-detail-host{flex:1;min-height:0}.il-root [hidden]{display:none!important}.il-chat-note{padding:20px;color:var(--fm-text-muted,#667085);font-size:13px}
     /* Lead import (GP-585): one type scale for the page, its tiles and the widget. Every size is set here, so nothing
        inherits the settings card's larger text or the portal's heading sizes. */
     .ls{--ls-line:var(--fm-border,#e4e7ec);--ls-muted:var(--fm-text-muted,#667085);--ls-text:var(--fm-text,#101828);color:var(--ls-text);font-size:14px;line-height:1.45}
     .ls *{box-sizing:border-box}
     .ls h2,.ls h3,.ls p{font-family:inherit;margin:0}
-    .ls .ls-head{margin:0 0 6px}.ls .ls-head p{color:var(--ls-muted);font-size:13px}
     .ls .ls-section{padding:16px 0 4px}.ls .ls-section+.ls-section,.ls [data-ls-home]+.ls-section,.ls [data-ls-open]+.ls-section{border-top:1px solid var(--ls-line)}
     .ls .ls-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
     .ls .ls-label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--ls-muted);margin:0 0 10px}.ls .ls-section-head .ls-label{margin:0}
@@ -137,7 +136,7 @@
     .ls .ic-row.ls-delivery{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:11px 0;border-bottom:1px solid var(--ls-line);align-items:start}.ls .ic-row.ls-delivery:last-of-type{border-bottom:0}.ls .ls-delivery-main{display:flex;flex-direction:column;gap:3px;min-width:0}
     .ls .ls-delivery .ls-item-actions{max-width:none}.ls .ls-empty{padding:10px 0}.ls [data-lead-history]>.ls-btn{margin-top:10px}
     .ls form[data-review-form]{grid-column:1/-1;display:grid;gap:8px;padding:12px;background:var(--fm-surface-muted,#f8fafc);border-radius:10px}.ls form[data-review-form] label{display:grid;gap:4px;margin:0;font-size:12px;font-weight:600;color:#475467}.ls form[data-review-form] input,.ls form[data-review-form] select{height:34px;padding:0 10px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;font:inherit;font-size:13px;width:100%}
-    @media(max-width:900px){.il-home{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.il-mobile-nav{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--fm-border,#e4e7ec)}.il-mobile-nav button{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--fm-border,#e4e7ec);border-radius:8px;padding:7px 11px;background:var(--fm-surface,#fff);color:#344054;cursor:pointer}.il-mobile-nav button[aria-selected=true]{background:#eef4ff;color:var(--primary,#175cd3);border-color:#b2ccff}.il-home>.ic-chat{border:0}.il-root[data-mobile-view=sources] .il-home>.ic-chat{display:none}.il-root[data-mobile-view=assistant] .il-main{display:none}.il-main{padding:14px}.ls .ls-grid{grid-template-columns:minmax(0,1fr)}.ls .ls-item{flex-direction:column}.ls .ls-item-actions{max-width:none;justify-content:flex-start}.ls .ic-row.ls-delivery{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:900px){.il-home{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.il-main{padding:14px}.ls .ls-grid{grid-template-columns:minmax(0,1fr)}.ls .ls-item{flex-direction:column}.ls .ls-item-actions{max-width:none;justify-content:flex-start}.ls .ic-row.ls-delivery{grid-template-columns:minmax(0,1fr)}}
 `;
     style.textContent += `
     .ic-root:not(.ic-workspace){--ic-line:var(--fm-border,#e4e7ec);color:var(--fm-text,#182230);container:connections/inline-size}
@@ -1978,47 +1977,26 @@
     try{await render();}catch(error){if(!disposed)host.innerHTML=`<p class="ls-error">${esc(error.message)}</p>`;}
     return {destroy(){disposed=true;setup?.destroy?.();},refresh:async()=>{sources=null;await render();}};
   }
-  async function mountLeadSources(root,{orgId,branchId="default",inboxElement=null}={}){
-    styles();root.classList.add("il-root","ls");root.dataset.settingsAutosave="off";root.dataset.mobileView="sources";
-    // The inbox address is the Lead inbox tile's own now: Settings' copy of it is taken out.
-    inboxElement?.remove();
-    const connectAllowed=!!window.PlatformAPI?.appFlags?.has?.('platform','connections');
-    const withAssistant=connectAllowed&&!!window.PlatformAssistant?.mountSurface;
-    root.innerHTML=`${withAssistant?'<nav class="il-mobile-nav" aria-label="Lead import workspace"><button type="button" data-view="sources" aria-selected="true">Sources & deliveries</button><button type="button" data-view="assistant" aria-selected="false">Assistant</button></nav>':""}<div class="il-home${withAssistant?"":" ls-solo"}" data-lead-home><div class="il-main"><header class="ls-head"><p>Where your new leads come from. Each source sends leads straight into your pipeline.</p></header><div data-ls-home><section class="ls-section" data-ls-group="mine" hidden><h3 class="ls-label">Your sources</h3><div class="ls-grid" data-ls-grid="mine"></div></section><section class="ls-section"><h3 class="ls-label" data-ls-add-label>Add a source</h3><div class="ls-grid" data-ls-grid="add"><p class="ls-meta">Loading sources…</p></div></section></div><div data-ls-open hidden></div><section class="ls-section"><div class="ls-section-head"><h3 class="ls-label">Recent deliveries <span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead deliveries" data-fm-tooltip="Every lead a source sends, and what happened to it. Review uncertain outcomes before retrying an import.">i</span></h3><button type="button" class="ls-btn" data-history-refresh aria-label="Refresh deliveries">Refresh</button></div><div data-lead-history aria-live="polite"></div></section></div>${withAssistant?'<aside class="ic-chat" data-chat aria-label="Lead import assistant"><div class="il-chat-note">Loading assistant…</div></aside>':""}</div><section class="il-detail" data-lead-detail hidden><div class="il-detail-toolbar"><button type="button" class="ls-back" data-back-leads>← Lead import</button></div><div class="il-detail-host" data-detail-host></div></section>`;
-    let next="",items=[],generation=0,disposed=false,assistant=null,detailController=null,openController=null,sources=[],openId="";
-    const switchView=view=>{root.dataset.mobileView=view;root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.view===view)));};
-    root.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>switchView(b.dataset.view));
-    const chat=root.querySelector('[data-chat]');
-    if(withAssistant){
-      chat.replaceChildren();
-      assistant=window.PlatformAssistant.mountSurface(chat,{orgId,
-        suggestions:["Connect a lead provider.","Set up a lead webhook.","Import leads from an API."],
-        welcome:"Tell me where your leads come from. We can set up a webhook or API connection, map the lead fields, and test a sample together.",
-        loadContext:async()=>{const {thread}=await request(orgId,'/connections/setup/conversation',{});return {main_thread:thread,threads:[thread],agents:[],dashboard:[]};}
-      });
-      Promise.resolve(assistant.ready).catch(error=>{if(!disposed)chat.textContent=error.message;});
-    }
-    const ask=assistant?async s=>{switchView('assistant');await assistant.ready;assistant.setDraft(`${s.prompt||`Help me set up ${s.title} as a lead source.`} Use branch ${branchId}.`);chat.querySelector('textarea')?.focus();}:null;
+  async function mountLeadSources(root,{orgId,branchId="default"}={}){
+    styles();root.classList.add("il-root","ls");root.dataset.settingsAutosave="off";
+    root.innerHTML=`<div class="il-home ls-solo" data-lead-home><div class="il-main"><div data-ls-home><section class="ls-section" data-ls-group="mine" hidden><h3 class="ls-label">Your sources</h3><div class="ls-grid" data-ls-grid="mine"></div></section><section class="ls-section"><h3 class="ls-label" data-ls-add-label>Add a source</h3><div class="ls-grid" data-ls-grid="add"><p class="ls-meta">Loading sources…</p></div></section></div><div data-ls-open hidden></div><section class="ls-section"><div class="ls-section-head"><h3 class="ls-label">Recent deliveries <span class="fm-ui-help" tabindex="0" role="button" aria-label="About lead deliveries" data-fm-tooltip="Every lead a source sends, and what happened to it. Review uncertain outcomes before retrying an import.">i</span></h3><button type="button" class="ls-btn" data-history-refresh aria-label="Refresh deliveries">Refresh</button></div><div data-lead-history aria-live="polite"></div></section></div></div><section class="il-detail" data-lead-detail hidden><div class="il-detail-toolbar"><button type="button" class="ls-back" data-back-leads>← Lead import</button></div><div class="il-detail-host" data-detail-host></div></section>`;
+    let next="",items=[],generation=0,disposed=false,detailController=null,openController=null,sources=[],openId="";
     const home=root.querySelector('[data-ls-home]'),openHost=root.querySelector('[data-ls-open]');
     async function openConnection(id){
-      detailController?.destroy();root.querySelector('[data-lead-home]').hidden=true;root.querySelector('[data-lead-detail]').hidden=false;const nav=root.querySelector('.il-mobile-nav');if(nav)nav.hidden=true;
+      detailController?.destroy();root.querySelector('[data-lead-home]').hidden=true;root.querySelector('[data-lead-detail]').hidden=false;
       detailController=await mount(root.querySelector('[data-detail-host]'),{orgId,connectionId:id});
       if(disposed)detailController.destroy();
     }
-    root.querySelector('[data-back-leads]').onclick=()=>{detailController?.destroy();detailController=null;root.querySelector('[data-detail-host]').replaceChildren();root.querySelector('[data-lead-home]').hidden=false;root.querySelector('[data-lead-detail]').hidden=true;const nav=root.querySelector('.il-mobile-nav');if(nav)nav.hidden=false;loadSources();refresh();};
+    root.querySelector('[data-back-leads]').onclick=()=>{detailController?.destroy();detailController=null;root.querySelector('[data-detail-host]').replaceChildren();root.querySelector('[data-lead-home]').hidden=false;root.querySelector('[data-lead-detail]').hidden=true;loadSources();refresh();};
     const closeSource=()=>{openController?.destroy();openController=null;openId="";openHost.replaceChildren();openHost.hidden=true;home.hidden=false;loadSources();paintDeliveries();};
     async function openSource(id){
       openController?.destroy();home.hidden=true;openHost.hidden=false;openHost.replaceChildren();openId=id;paintDeliveries();
       const host=document.createElement('div');openHost.append(host);
       openController=await mountLeadSource(host,{orgId,branchId,source:id,sources,onBack:closeSource,
-        onChanged:({enabled}={})=>{refresh();if(enabled&&!assistant&&window.PlatformAPI?.appFlags?.has?.('platform','connections'))remount(id);},
-        openConnection:id=>openConnection(id).catch(error=>{openHost.textContent=error.message;}),ask});
+        onChanged:()=>refresh(),
+        openConnection:id=>openConnection(id).catch(error=>{openHost.textContent=error.message;})});
       if(disposed)openController.destroy();
     }
-    // Turning Connections on brings the assistant: the page draws again, on the same source.
-    let remounted=null;
-    function remount(id){if(disposed)return;disposed=true;openController?.destroy();assistant?.destroy();window.removeEventListener('fm:connection-updated',onConnectionUpdated);
-      remounted=mountLeadSources(root,{orgId,branchId}).then(c=>{c.open?.(id);return c;});}
     const tile=s=>`<button type="button" class="ls-tile" data-ls-source="${esc(s.id)}" data-status="${esc(s.status)}">${mark(s)}<span class="ls-tile-text"><strong>${esc(s.title)}</strong><span>${esc(s.status==="connected"||s.status==="attention"?s.items.map(i=>i.name===s.title?i.detail:i.name).join(", "):s.description)}</span></span>${sourceBadge(s)}</button>`;
     async function loadSources(){
       const mine=root.querySelector('[data-ls-grid="mine"]'),add=root.querySelector('[data-ls-grid="add"]');
@@ -2074,8 +2052,8 @@
     window.addEventListener('fm:connection-updated',onConnectionUpdated);
     await loadSources();
     await refresh();
-    const controller={destroy(){disposed=true;generation++;openController?.destroy();assistant?.destroy();detailController?.destroy();window.removeEventListener('fm:connection-updated',onConnectionUpdated);remounted?.then(c=>c.destroy());},
-      refresh:()=>remounted?remounted.then(c=>c.refresh()):Promise.all([loadSources(),refresh()]),open:id=>openSource(id)};
+    const controller={destroy(){disposed=true;generation++;openController?.destroy();detailController?.destroy();window.removeEventListener('fm:connection-updated',onConnectionUpdated);},
+      refresh:()=>Promise.all([loadSources(),refresh()]),open:id=>openSource(id)};
     return controller;
   }
   // ── Social networks that post for the organization (social/publishers.ts) ───────────────────────────────────────

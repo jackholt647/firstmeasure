@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const calls = await readFile(new URL('../../libraries/apps/calls/app.js', import.meta.url), 'utf8');
 const actionItems = await readFile(new URL('../../libraries/platform-action-items/platform-action-items.js', import.meta.url), 'utf8');
-const crm = await readFile(new URL('../../libraries/apps/settings/crm.js', import.meta.url), 'utf8');
+const settings = await readFile(new URL('../../libraries/apps/comms/settings-messages.js', import.meta.url), 'utf8');
 const api = await readFile(new URL('../../libraries/platform-api/platform-api.js', import.meta.url), 'utf8');
 const mobile = await readFile(new URL('../../portal/mobile/mobile.js', import.meta.url), 'utf8');
 
@@ -80,14 +80,12 @@ test('Today only offers manual checkoff for manually completable work', () => {
   assert.match(actionItems, /pai-leading-action/);
 });
 
-test('CRM settings expose terminology, quick options, and standard outcomes', () => {
-  assert.match(crm, /Follow-up behavior/);
-  assert.match(crm, /Quick reschedule options/);
-  assert.match(crm, /Automatic contact cadence/);
-  assert.match(crm, /data-follow-policy-trigger/);
-  assert.match(crm, /Completion outcomes/);
-  assert.match(crm, /follow_ups:state\.followUps/);
-  assert.match(crm, /Default time \(optional\)/);
+test('Communications: the Call lists page sets when to try again, the call back choices and the outcomes', () => {
+  assert.match(settings, /toggle\('retry_policy\.enabled'/);
+  assert.match(settings, /part\('waits', 'retry_policy\.steps'/);
+  assert.match(settings, /part\('waits', 'quick_options'\)/);
+  assert.match(settings, /part\('outcomes', 'outcomes'\)/);
+  assert.match(settings, /follow_ups:value/);
   assert.match(api, /follow-ups\/\$\{enc\(nodeId\)\}\/outcome/);
 });
 

@@ -61,7 +61,7 @@
     "test:navigation": "node --test tests/navigation-contract.test.mjs tests/settings-layout-contract.test.mjs",
     "test:insights": "node --check ../libraries/insights/firstmate-insights.js && node --test tests/insights-ui-contract.test.mjs",
     "test:app-setup": "node --check ../libraries/app-setup-workflows/app-setup-workflows.js && node --test tests/app-setup-workflows-ui-contract.test.mjs tests/app-placement-ui-contract.test.mjs",
-    "test:terminology": "node scripts/localization-catalogs.mjs --check && node --test tests/terminology-ui-contract.test.mjs tests/terminology-editor-browser.test.mjs && node --experimental-sqlite --import tsx --test --test-force-exit tests/terminology-agent.test.ts tests/terminology-integration.test.ts",
+    "test:terminology": "node scripts/localization-catalogs.mjs --check && node --test tests/terminology-ui-contract.test.mjs tests/configuration-settings-browser.test.mjs && node --experimental-sqlite --import tsx --test --test-force-exit tests/terminology-agent.test.ts tests/terminology-integration.test.ts",
     "test:undo": "node --test tests/undo-redo-contract.test.mjs && node --experimental-sqlite --import tsx --test --test-force-exit tests/work-api.test.ts",
     "test:financials": "node --experimental-sqlite --import tsx --test --test-force-exit tests/financials-api.test.ts && node --test tests/finance-app-browser.test.mjs",
     "test:scheduling-ui": "node --test tests/scheduling-ui-contract.test.mjs",

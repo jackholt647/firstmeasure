@@ -1,7 +1,7 @@
 {
-  "files": 559,
+  "files": 558,
   "namespaces": 145,
-  "messages": 25381,
+  "messages": 25549,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -1357,15 +1357,22 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 497,
-      "candidates": 9,
-      "edits": 41
+      "references": 451,
+      "candidates": 4,
+      "edits": 37
+    },
+    {
+      "file": "public/libraries/apps/settings/configuration.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 3,
+      "edits": 3
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 222,
+      "candidates": 221,
       "edits": 163
     },
     {
@@ -1374,13 +1381,6 @@
       "references": 0,
       "candidates": 0,
       "edits": 0
-    },
-    {
-      "file": "public/libraries/apps/settings/crm.js",
-      "namespace": "settings",
-      "references": 126,
-      "candidates": 8,
-      "edits": 7
     },
     {
       "file": "public/libraries/apps/settings/developer.js",
@@ -1512,8 +1512,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 946,
-      "edits": 946
+      "candidates": 904,
+      "edits": 904
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -3213,13 +3213,6 @@
       "file": "public/libraries/platform-tags/platform-tags.js",
       "namespace": "platform-tags",
       "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/platform-terminology/editor.js",
-      "namespace": "platform-terminology",
-      "references": 32,
       "candidates": 0,
       "edits": 0
     },
