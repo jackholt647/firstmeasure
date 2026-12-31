@@ -46,10 +46,14 @@ export const visualBrandSchema = z.object({
 }).strict();
 export type VisualBrand = z.infer<typeof visualBrandSchema>;
 
+/** One picture of a whole thing (a door leaf): it fills what it is put on. Everything else is laid at its real size. */
+const fit = z.boolean().optional();
+/** Degrees the picture is turned on the surface. */
+const turn = z.number().min(-360).max(360).optional();
 /** How a surface is drawn: a picture whose one repeat is a known size, a drawn pattern, or plain color. */
 export const visualLookSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("image"), image: pictureRef, w: size, h: size, normal: pictureRef.optional(), /** The picture is gray and takes the color chosen. */ tint: z.boolean().default(false), credit }).strict(),
-  z.object({ type: z.literal("pattern"), pattern: key, w: size, h: size, options: z.record(z.union([z.string().max(120), z.number(), z.boolean()])).default({}) }).strict(),
+  z.object({ type: z.literal("image"), image: pictureRef, w: size, h: size, normal: pictureRef.optional(), /** The picture is gray and takes the color chosen. */ tint: z.boolean().default(false), fit, turn, credit }).strict(),
+  z.object({ type: z.literal("pattern"), pattern: key, w: size, h: size, options: z.record(z.union([z.string().max(120), z.number(), z.boolean()])).default({}), turn }).strict(),
   z.object({ type: z.literal("color") }).strict()
 ]);
 export const visualMaterialSchema = z.object({
@@ -57,9 +61,11 @@ export const visualMaterialSchema = z.object({
   /** What sort of product it is (shingle, underlayment, siding, countertop): sets offer materials by it. */
   sort: key,
   look: visualLookSchema,
-  colors: z.array(z.object({ id: key, name: line(80), hex, look: visualLookSchema.optional() }).strict()).max(120).default([]),
+  colors: z.array(z.object({ id: key, name: line(80), hex, look: visualLookSchema.optional(), /** A color that is several, as granules are: a drawn pattern mixes them, and `hex` stays its swatch. */ blend: z.array(hex).min(2).max(12).optional() }).strict()).max(120).default([]),
   finish: z.object({ roughness: z.number().min(0).max(1).default(.85), metalness: z.number().min(0).max(1).default(0), relief: z.number().min(0).max(4).default(1), opacity: z.number().min(.05).max(1).default(1), glow: z.number().min(0).max(2).default(0) }).strict().default({}),
   thickness_in: z.number().min(0).max(24).default(0),
+  /** What stands up from it in rows: the seams of a metal roof, the battens of a wall. */
+  ribs: z.object({ every_in: z.number().min(1).max(120), width_in: z.number().min(.1).max(24), height_in: z.number().min(.1).max(12) }).strict().optional(),
   /** A product photo for lists and pop-ups. */
   photo: z.object({ image: pictureRef, credit }).strict().optional(),
   /** Names a price book item, a selection's option or a material list may use for it, so a choice finds its look. */
@@ -67,7 +73,7 @@ export const visualMaterialSchema = z.object({
 }).strict();
 export type VisualMaterial = z.infer<typeof visualMaterialSchema>;
 
-export const ROOF_EDGES = ["eave", "rake", "valley", "ridge", "hip", "wall_side", "wall_head", "transition", "parapet", "other"] as const;
+export const ROOF_EDGES = ["eave", "rake", "valley", "ridge", "hip", "wall_side", "wall_head", "transition", "parapet", "chimney", "skylight", "other"] as const;
 export const OPENINGS = ["window", "door", "garage", "skylight", "vent", "other"] as const;
 /** A house in feet, z up. A FirstMeasure report is read into this shape too, so a set works on either. */
 export const houseSchema = z.object({
@@ -125,7 +131,11 @@ export type VisualScene = z.infer<typeof visualSceneSchema>;
 
 /** Where a layer lies. On a house: its roof, walls or openings, all of it or along named edges. In a room: named parts. */
 export const layerTargetSchema = z.discriminatedUnion("surface", [
-  z.object({ surface: z.literal("roof"), cover: z.enum(["all", "edges", "joints", "line"]).default("all"), edges: z.array(z.enum(ROOF_EDGES)).max(10).optional(), width_in: z.number().positive().max(240).optional() }).strict(),
+  z.object({ surface: z.literal("roof"), cover: z.enum(["all", "edges", "joints", "line"]).default("all"), edges: z.array(z.enum(ROOF_EDGES)).max(10).optional(), width_in: z.number().positive().max(240).optional(),
+    /** Along eaves: how far past the outside wall it has to reach, in whole rolls of `width_in`. */
+    past_wall_in: z.number().positive().max(120).optional(),
+    /** `joints`: the size of one sheet in feet, 8 by 4 left out. */
+    sheet: z.tuple([z.number().min(1).max(40), z.number().min(1).max(40)]).optional() }).strict(),
   z.object({ surface: z.literal("walls"), cover: z.enum(["all", "corners", "base", "around_openings"]).default("all"), width_in: z.number().positive().max(240).optional() }).strict(),
   z.object({ surface: z.literal("openings"), types: z.array(z.enum(OPENINGS)).max(6).optional(), piece: z.enum(["all", "frame", "glass", "panel", "trim"]).default("all") }).strict(),
   z.object({ surface: z.literal("trim"), piece: z.enum(["gutters", "downspouts", "fascia", "soffit", "ridge_cap", "ridge_vent", "drip_edge"]) }).strict(),
@@ -153,7 +163,7 @@ export const visualSetSchema = z.object({
     old: z.boolean().optional()
   }).strict()).min(1).max(40),
   views: z.array(viewSchema).max(40).default([]),
-  start: z.object({ show: z.enum(["finished", "layers", "before"]).default("finished"), view: key.optional() }).strict().default({})
+  start: z.object({ show: z.enum(["finished", "layers", "before", "cutaway"]).default("finished"), view: key.optional() }).strict().default({})
 }).strict();
 export type VisualSet = z.infer<typeof visualSetSchema>;
 

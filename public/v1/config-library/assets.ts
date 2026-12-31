@@ -5,15 +5,16 @@ import { sha256 } from "./canonical.js";
 import type { Author } from "./contracts.js";
 import { librarySource, snapshotDir } from "./library.js";
 import { libraryStore } from "./store.js";
+import { GLB_TYPE, isGlb, readGlb } from "../visuals/files.js";
 
 /**
  * Library assets: the images a default uses (tab and app marketing media, template artwork). Content-addressed by
  * sha256, so an asset never changes and is served with an immutable cache; an entry names assets by `asset:<sha256>`
  * and the browser loads them from `/v1/config-library/assets/<sha256>`. Only safe image types are taken (no SVG: it
- * can carry script). The snapshot keeps them under `snapshot/_assets/`.
+ * can carry script), and .glb files that hold everything they need (visuals/files.ts). The snapshot keeps them under `snapshot/_assets/`.
  */
 
-export const ASSET_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+export const ASSET_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", [GLB_TYPE]: "glb" };
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 export const assetUrl = (hash: string) => `/v1/config-library/assets/${hash}`;
 export const ASSET_REF = /^asset:([0-9a-f]{64})$/;
@@ -36,6 +37,7 @@ function sniff(bytes: Buffer) {
   if (bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
   if (bytes.subarray(0, 4).toString("latin1") === "GIF8") return "image/gif";
   if (bytes.subarray(4, 12).toString("latin1") === "ftypavif") return "image/avif";
+  if (isGlb(bytes)) return GLB_TYPE;
   return "";
 }
 
@@ -44,7 +46,9 @@ export async function putAsset(input: { bytes: Buffer; file_name?: string }, aut
   if (!libraryWritable()) throw badRequest("config_library_read_only", "Library assets are uploaded on the development data environment only.");
   if (!input.bytes.length || input.bytes.length > MAX_ASSET_BYTES) throw badRequest("config_library_asset_size", `An asset is 1 byte to ${MAX_ASSET_BYTES / 1024 / 1024} MB.`);
   const contentType = sniff(input.bytes);
-  if (!contentType) throw badRequest("config_library_asset_type", "Only PNG, JPEG, WebP, GIF and AVIF images are taken.");
+  if (!contentType) throw badRequest("config_library_asset_type", "Only PNG, JPEG, WebP, GIF and AVIF images and .glb files are taken.");
+  const problem = contentType === GLB_TYPE ? readGlb(input.bytes).problem : "";
+  if (problem) throw badRequest("config_library_asset_type", problem);
   const hash = sha256(input.bytes);
   await libraryStore().prepare("INSERT INTO config_library_assets (sha256, content_type, size_bytes, file_name, data_base64, created_by, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(sha256) DO NOTHING")
     .run(hash, contentType, input.bytes.length, String(input.file_name || "").slice(0, 200), input.bytes.toString("base64"), author.id, new Date().toISOString());

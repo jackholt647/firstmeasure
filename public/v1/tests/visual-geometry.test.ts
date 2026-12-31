@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { bent, houseFromReport, planeHeights, roofFromXml } from "../visuals/house.js";
+import { readGlb } from "../visuals/files.js";
+import { houseSchema } from "../visuals/schemas.js";
+
+/** What a layer is on a roof, without a browser: clipped exactly, right at every edge, sheets and joints where a crew puts them. */
+const require = createRequire(import.meta.url);
+const G = require("../../libraries/visuals/visual-geometry.js"), H = require("../../libraries/visuals/visual-house.js");
+type P3 = [number, number, number];
+type Pile = { at: number[]; n: number[]; uv: number[]; thick: number[]; count: number; marks: Array<{ from: number; data: Record<string, string> }> };
+
+/** A gable roof with a wing to the front (two valleys: a slope that turns inwards) and a chimney through the back. */
+const house = houseSchema.parse({ ground: 0, faces: [
+  { id: "front", ring: [[0, 0, 10], [22, 0, 10], [32, 10, 15], [42, 0, 10], [44, 0, 10], [44, 14, 17], [0, 14, 17]] },
+  { id: "back", ring: [[44, 28, 10], [0, 28, 10], [0, 14, 17], [44, 14, 17]], holes: [[[10, 18, 15], [13, 18, 15], [13, 20, 14], [10, 20, 14]]] },
+  { id: "left", ring: [[22, -10, 10], [32, -10, 15], [32, 10, 15], [22, 0, 10]] },
+  { id: "right", ring: [[42, -10, 10], [42, 0, 10], [32, 10, 15], [32, -10, 15]] }
+] });
+const ready = H.prepare(house), slope = Math.sqrt(1.25);
+/** Area of the tops of a pile: what a layer covers. */
+const covered = (pile: Pile) => { let sum = 0; for (let i = 0; i < pile.count; i += 3) { if (![0, 1, 2].every((k) => pile.thick[i + k] === 1) || pile.n[i * 3 + 2]! < .5) continue; const p = [0, 1, 2].map((k) => pile.at.slice((i + k) * 3, (i + k) * 3 + 3) as P3), a = G.sub(p[1], p[0]), b = G.sub(p[2], p[0]); sum += G.len(G.cross(a, b)) / 2; } return sum; };
+const near = (value: number, want: number, off: number, what: string) => assert.ok(Math.abs(value - want) <= off, `${what}: ${value.toFixed(2)}, not ${want.toFixed(2)}`);
+const plan = { front: 44 * 14 - 100, back: 44 * 14 - 6, wing: 200 + 100 }, whole = (plan.front + plan.back + plan.wing) * slope;
+
+test("a layer over the whole roof covers it exactly: slopes that turn inwards and holes included", () => {
+  near(covered(H.layer(ready, { surface: "roof" }, {}, {})), whole, .5, "area");
+  const hole = ready.roof.find((face: { id: string }) => face.id === "back");
+  assert.equal(hole.rings.length, 2, "the chimney's hole is kept");
+});
+
+test("edges are what they are between two slopes, whichever way round they were drawn", () => {
+  const types: Record<string, number> = {};
+  for (const face of ready.roof) for (const edge of face.edges) { types[edge.type] = (types[edge.type] || 0) + 1; if (["ridge", "valley", "hip"].includes(edge.type)) assert.ok(edge.twin, `${face.id} ${edge.type} meets another slope`); }
+  assert.deepEqual([types.valley, types.ridge], [4, 4]);
+});
+
+test("a strip along eaves and valleys is as wide as its roll, and what is on two edges is covered once", () => {
+  const strip = H.layer(ready, { surface: "roof", cover: "edges", edges: ["eave"], width_in: 36 }, {}, {}) as Pile;
+  // Eaves: 22 + 2 and 44 on the main roof, 10 + 10 on the wing; three feet up the slope, less where a valley cuts in.
+  near(covered(strip), 3 * (22 + 2 + 44 + 10 + 10), 24, "eaves");
+  const both = covered(H.layer(ready, { surface: "roof", cover: "edges", edges: ["eave", "valley"], width_in: 36 }, {}, {})), eaves = covered(strip), valleys = covered(H.layer(ready, { surface: "roof", cover: "edges", edges: ["valley"], width_in: 36 }, {}, {}));
+  assert.ok(both < eaves + valleys - 1 && both > Math.max(eaves, valleys), "where they meet there is one layer, not two");
+  for (const mark of (H.layer(ready, { surface: "roof", cover: "edges", edges: ["valley"], width_in: 36 }, {}, { layer: "ice" }) as Pile).marks) assert.equal(mark.data.edge, "valley");
+});
+
+test("an eave strip measured from the wall takes as many whole rolls as it needs", () => {
+  const one = covered(H.layer(ready, { surface: "roof", cover: "edges", edges: ["eave"], width_in: 36 }, {}, {})), past = covered(H.layer(ready, { surface: "roof", cover: "edges", edges: ["eave"], width_in: 36, past_wall_in: 24 }, {}, {}));
+  // A foot of overhang and two feet inside is 3.35 ft up a 6/12 slope: two rolls.
+  near(past / one, 2, .16, "rolls");
+});
+
+test("sheets are 8 by 4 across every slope, and their joints are staggered", () => {
+  const back = ready.roof.find((face: { id: string }) => face.id === "back"), { pieces } = G.lifted(back, 0), strips = G.joints(back, pieces, [8, 4], 1 / 3) as Array<{ pieces: number[][][] }>;
+  const boxes = strips.map((strip) => { const p = strip.pieces.flat(); return [Math.min(...p.map((q) => q[0]!)), Math.min(...p.map((q) => q[1]!)), Math.max(...p.map((q) => q[0]!)), Math.max(...p.map((q) => q[1]!))]; });
+  const level = boxes.filter((b) => b[2]! - b[0]! > 9), upright = boxes.filter((b) => b[2]! - b[0]! < .5);
+  assert.equal(level.length >= 3, true, "a joint every four feet up a 15.6 ft slope");
+  const rows = new Map<number, number[]>(); for (const b of upright) { const row = Math.floor((b[1]! + b[3]!) / 8); rows.set(row, [...(rows.get(row) || []), (b[0]! + b[2]!) / 2]); }
+  const first = rows.get(0)!, second = rows.get(1)!;
+  assert.ok(first.every((x) => second.every((y) => Math.abs(x - y) > 1.9)), "no joint stands over the one below");
+});
+
+test("lifted off the roof, neighbouring slopes still meet at their ridge and valley", () => {
+  const seen = new Map<string, P3[]>();
+  for (const face of ready.roof) { const { rings } = G.lifted(face, .5); face.edges.filter((edge: { type: string }) => ["ridge", "valley"].includes(edge.type)).forEach((edge: { index: number; ring: number; a: P3; b: P3 }) => { const ring = rings[edge.ring], p = ring[edge.index], key = [edge.a, edge.b].map((q) => q.join()).sort().join("|"); void p; seen.set(key, [...(seen.get(key) || []), ...[edge.index, (edge.index + 1) % ring.length].map((i) => G.add(G.place(face, ring[i]), G.rising(face, ring[i]), .5) as P3)]); }); }
+  for (const [key, points] of seen) if (points.length === 4) for (const p of points.slice(0, 2)) assert.ok(points.slice(2).some((q) => G.len(G.sub(p, q)) < .02), key);
+});
+
+test("every layer has only real numbers and faces up, on a roof that is not perfect too", () => {
+  const rough = H.prepare({ faces: [{ id: "a", ring: [[0, 0, 10], [20, 0, 10.3], [20.01, 0, 10.3], [20, 12, 16.1], [0, 12, 16]] }, { id: "b", ring: [[20, 24, 10], [0, 24, 10], [0, 12, 16], [20, 12, 16.1]] }] });
+  const layers = [{ surface: "roof" }, { surface: "roof", cover: "joints" }, { surface: "roof", cover: "edges", edges: ["eave", "rake"], width_in: 36, past_wall_in: 24 }, { surface: "trim", piece: "ridge_cap" }, { surface: "trim", piece: "ridge_vent" }, { surface: "trim", piece: "gutters" }, { surface: "trim", piece: "drip_edge" }, { surface: "trim", piece: "downspouts" }, { surface: "walls" }, { surface: "walls", cover: "corners" }];
+  for (const model of [ready, rough]) for (const on of layers) { const pile = H.layer(model, on, { ribs: { every_in: 16, width_in: 1, height_in: 1.5 } }, {}) as Pile; assert.ok(pile.count > 0, JSON.stringify(on)); assert.ok([...pile.at, ...pile.n, ...pile.uv].every(Number.isFinite), JSON.stringify(on)); }
+});
+
+test("a cutaway shows an equal share of the slope for every layer", () => {
+  const front = ready.roof.find((face: { id: string }) => face.id === "front"), cuts = H.steps(front, 4) as Array<[number, number, number]>, { pieces } = G.lifted(front, 0), area = (list: number[][][]) => list.reduce((sum, piece) => sum + G.area2(piece), 0);
+  const shares = cuts.map(([a, b, c]) => area(G.split(pieces, [[a, b, c]]).outside) / area(pieces));
+  shares.forEach((share, i) => near(share, i / 4, .02, `step ${i}`));
+});
+
+test("a report's roof keeps its slopes, its holes and its own names for edges", () => {
+  const xml = `<ROOF id="R1"><FACES><FACE id="F1" children="F2"><POLYGON id="P1" path="L1,L2,L3,L4" pitch="6" size="1"/></FACE><FACE id="F2" type="WALLPENETRATION"><POLYGON id="P2" path="L5,L6,L7,L8" size="1"/></FACE></FACES><LINES><LINE id="L1" path="C1,C2" type="EAVE"/><LINE id="L2" path="C3,C2" type="RAKE"/><LINE id="L3" path="C3,C4" type="RIDGE"/><LINE id="L4" path="C4,C1" type="RAKE"/><LINE id="L5" path="C5,C6"/><LINE id="L6" path="C6,C7"/><LINE id="L7" path="C7,C8"/><LINE id="L8" path="C8,C5"/></LINES><POINTS><POINT id="C1" data="0,0,10"/><POINT id="C2" data="30,0,10"/><POINT id="C3" data="30,12,16"/><POINT id="C4" data="0,12,16"/><POINT id="C5" data="10,4,12"/><POINT id="C6" data="13,4,12"/><POINT id="C7" data="13,6,13"/><POINT id="C8" data="10,6,13"/></POINTS></ROOF>`;
+  const roof = roofFromXml(xml), count = (type: string) => roof.edges.filter((edge) => edge.type === type).length;
+  assert.equal(roof.faces.length, 1); assert.equal(roof.faces[0]!.ring.length, 4); assert.equal(roof.faces[0]!.holes!.length, 1);
+  assert.deepEqual([count("eave"), count("rake"), count("ridge"), count("chimney")], [1, 2, 1, 4]);
+  assert.equal(roofFromXml(xml, [{ path: "C2,C1", type: "PARAPET" }]).edges.find((edge) => edge.type === "parapet")?.a[2], 10);
+  const model = houseFromReport({ xml, pdfState: {} })!;
+  assert.equal(houseSchema.safeParse(model).success, true);
+  near(Math.max(...model.faces[0]!.ring.map((p) => p[0])), 15, .01, "the house is in the middle");
+  assert.equal(houseFromReport({ xml: xml.replace('"30,12,16"', '"30,12,160"').replace('"0,0,10"', '"0,0,80"'), pdfState: {} }), null, "corners at heights no roof has are not shown");
+});
+
+test("a corner saved at the wrong height is put back on its slope", () => {
+  const ring: P3[] = [[0, 0, 10], [30, 0, 10], [30, 12, 16], [15, 12, 16], [0, 12, 2]];
+  assert.ok(bent(ring) > 2);
+  near(planeHeights(ring, 6)![4]!, 16, .01, "height"); assert.equal(planeHeights([[0, 0, 10], [30, 0, 10], [30, 12, 16], [0, 12, 16]], 6), null);
+});
+
+test("a 3D file is taken only when it holds all it needs", () => {
+  const glb = (json: object) => { const text = Buffer.from(JSON.stringify(json)), pad = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, 32)]), head = Buffer.alloc(20); head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + pad.length, 8); head.writeUInt32LE(pad.length, 12); head.writeUInt32LE(0x4e4f534a, 16); return Buffer.concat([head, pad]); };
+  const good = { nodes: [{ name: "Door" }], meshes: [{ name: "Leaf", primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [{ count: 36 }], buffers: [{ byteLength: 4 }] };
+  assert.deepEqual(readGlb(glb(good)), { problem: "", names: ["Door", "Leaf"] });
+  assert.match(readGlb(glb({ ...good, images: [{ uri: "https://example.com/a.png" }] })).problem, /other files/);
+  assert.match(readGlb(glb({ ...good, buffers: [{ uri: "scene.bin" }] })).problem, /other files/);
+  assert.match(readGlb(glb({ ...good, extensionsRequired: ["KHR_draco_mesh_compression"] })).problem, /without compression/);
+  assert.match(readGlb(glb({ ...good, accessors: [{ count: 9e6 }] })).problem, /too detailed/);
+  assert.match(readGlb(Buffer.from("<svg onload=alert(1)>".padEnd(40))).problem, /not a \.glb/);
+  assert.match(readGlb(glb(good).subarray(0, 40)).problem, /not complete/);
+});
+
+test("the files that draw know surfaces and materials, never a product", () => {
+  for (const file of ["visual-geometry.js", "visual-house.js", "visual-patterns.js", "visual-canvas.js", "visual-photo.js", "visual-file.js"]) {
+    const code = readFileSync(new URL(`../../libraries/visuals/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(code, /\b(gaf|timberline|tiger|corning|malarkey|hardie|certainteed|kitchen|bathroom)\b/i, file);
+  }
+});
