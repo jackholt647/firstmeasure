@@ -1,10 +1,10 @@
 {
   "summary": {
     "routes": {
-      "total": 2554,
+      "total": 2555,
       "by_kind": {
         "any:login_only": 228,
-        "any:login_only+handler_checks": 499,
+        "any:login_only+handler_checks": 500,
         "any:permission": 877,
         "app(contact.media|portal.crew_receipts|portal.financials|portal.photos_feed|portal.viewer|project.crew_materials|project.photos):login_only+handler_checks": 1,
         "app(contact.media|portal.photos_feed|portal.viewer|project.crew_materials|project.docs|project.documents|project.materials|project.measurements|project.photos):login_only+handler_checks": 2,
@@ -40,17 +40,17 @@
       }
     },
     "data": {
-      "total": 290,
+      "total": 295,
       "by_kind": {
-        "any:membership_only": 22,
-        "any:permission": 268
+        "any:membership_only": 26,
+        "any:permission": 269
       }
     },
     "actions": {
-      "total": 506,
+      "total": 507,
       "by_kind": {
         "any:membership_only": 42,
-        "any:permission": 455,
+        "any:permission": 456,
         "app(portal.canvassing):membership_only": 3,
         "app(portal.canvassing):permission": 1,
         "app(portal.crm):permission": 5
@@ -2425,6 +2425,7 @@
     "POST /v1/training/organizations/:orgId/me/attempts": {"file":"training/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/training/organizations/:orgId/me/courses/:courseId/lessons/:lessonId/complete": {"file":"training/api.ts","gates":[{"app":"any","csrf":true}],"kind":"any:login_only"},
     "POST /v1/weather/data/pull": {"file":"weather/api.ts","kind":"no_platform_session"},
+    "POST /v1/weather/organizations/:orgId/forecast": {"file":"weather/forecast_api.ts","gates":[{"app":"any"}],"checks":["hasPermission(dynamic)","hasPermission(manage_company_settings)","hasPermission(manage_company_user_permissions)"],"kind":"any:login_only+handler_checks"},
     "POST /v1/weather/organizations/:orgId/storms/history": {"file":"weather/storms_api.ts","gates":[{"app":"any"}],"kind":"any:login_only"},
     "POST /v1/weather/reports": {"file":"weather/api.ts","kind":"no_platform_session"},
     "POST /v1/weather/reports/complex": {"file":"weather/api.ts","kind":"no_platform_session"},
@@ -2897,6 +2898,11 @@
     "training.records@1": {"app":"any","permissions":[],"capabilities":["apps.training"],"scopes":["organization"],"kind":"any:membership_only"},
     "visit-workflow.stages@1": {"app":"any","permissions":[],"scopes":["organization","project"],"kind":"any:membership_only"},
     "visit.progress@1": {"app":"any","permissions":["view_projects"],"scopes":["project"],"kind":"any:permission"},
+    "weather.customers_hit@1": {"app":"any","permissions":["view_projects"],"capabilities":["weather.storms"],"scopes":["organization"],"kind":"any:permission"},
+    "weather.forecast@1": {"app":"any","permissions":[],"capabilities":["weather.forecast"],"scopes":["organization","project"],"kind":"any:membership_only"},
+    "weather.house_history@1": {"app":"any","permissions":[],"capabilities":["weather.storms"],"scopes":["organization","project"],"kind":"any:membership_only"},
+    "weather.storms@1": {"app":"any","permissions":[],"capabilities":["weather.storms"],"scopes":["organization","project"],"kind":"any:membership_only"},
+    "weather.work_limits@1": {"app":"any","permissions":[],"capabilities":["weather.forecast"],"scopes":["organization"],"kind":"any:membership_only"},
     "websites.record@1": {"app":"any","permissions":["view_websites"],"capabilities":["apps.web_editor"],"scopes":["organization"],"kind":"any:permission"},
     "widget-objects.assignments@1": {"app":"any","permissions":["view_projects"],"scopes":["organization","project"],"kind":"any:permission"},
     "widget-objects.contact@1": {"app":"any","permissions":["view_contacts"],"scoped":true,"scopes":["project"],"kind":"any:permission"},
@@ -3391,6 +3397,7 @@
     "training.course.progress@1": {"app":"any","permissions":["manage_training"],"capabilities":["training.studio"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
     "training.courses.mine@1": {"app":"any","permissions":[],"capabilities":["apps.training"],"scopes":["organization"],"kind":"any:membership_only","effect":"read","execution_kinds":["api","module","agent","work"]},
     "visit-workflow.save@1": {"app":"any","permissions":["manage_company_settings"],"scopes":["organization","project"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
+    "weather.work_limits.save@1": {"app":"any","permissions":["manage_company_settings"],"capabilities":["weather.forecast"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","agent"]},
     "websites.page.discard@1": {"app":"any","permissions":["manage_websites"],"capabilities":["apps.web_editor"],"scopes":["organization"],"kind":"any:permission","effect":"write","execution_kinds":["api","module","agent","work"]},
     "websites.page.publish@1": {"app":"any","permissions":["publish_websites"],"capabilities":["apps.web_editor"],"scopes":["organization"],"kind":"any:permission","effect":"external","execution_kinds":["api","module","agent","work"]},
     "websites.sites.list@1": {"app":"any","permissions":["view_websites"],"capabilities":["apps.web_editor"],"scopes":["organization"],"kind":"any:permission","effect":"read","execution_kinds":["api","module","agent","work"]},
