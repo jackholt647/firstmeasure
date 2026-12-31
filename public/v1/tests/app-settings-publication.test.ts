@@ -8,7 +8,7 @@ import { closePlatformFixtureStores, enableExpandedPlatformFixture } from "./hel
 // What the assistant can change behind the apps' gears (GP-781, platform/app-settings/publication.ts): each action is
 // the page's own writer, changes only what is given and is refused for whoever could not open the page.
 const dir = await mkdtemp(path.join(os.tmpdir(), "app-settings-"));
-Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(dir, "platform"), PRICEBOOK_STORAGE_ROOT: path.join(dir, "pricebook"), FIRSTMEASURE_STORAGE_ROOT: path.join(dir, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(dir, "index.sqlite"), PLATFORM_HEARTBEAT_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0" });
+Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(dir, "platform"), CHANNELS_STORAGE_ROOT: path.join(dir, "channels"), PRICEBOOK_STORAGE_ROOT: path.join(dir, "pricebook"), FIRSTMEASURE_STORAGE_ROOT: path.join(dir, "firstmeasure"), FIRSTMEASURE_INDEX_DB_PATH: path.join(dir, "index.sqlite"), PLATFORM_HEARTBEAT_DISABLED: "1", FIRSTMEASURE_JOB_WORKERS: "0" });
 after(async () => {
   await closePlatformFixtureStores();
   await (await import("../workforce/storage.js")).closeWorkforceDatabase();

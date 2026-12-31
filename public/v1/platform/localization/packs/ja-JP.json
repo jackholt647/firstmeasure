@@ -13728,7 +13728,10 @@
     "group_company": "会社",
     "group_apps": "アプリ",
     "group_work": "作業",
-    "app_settings": "{app}の設定",
+    "app_settings": {
+      "message": "{app}の設定",
+      "format": "icu"
+    },
     "kit_search": "検索",
     "set_remove": "削除",
     "set_roles": "役割",

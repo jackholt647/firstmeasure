@@ -13720,7 +13720,10 @@
     "group_company": "Bedrift",
     "group_apps": "Apper",
     "group_work": "Arbeid",
-    "app_settings": "{app}: innstillinger",
+    "app_settings": {
+      "message": "{app}: innstillinger",
+      "format": "icu"
+    },
     "kit_search": "Søk",
     "set_remove": "Fjern",
     "set_roles": "Roller",

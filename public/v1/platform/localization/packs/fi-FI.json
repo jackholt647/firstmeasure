@@ -13712,7 +13712,10 @@
     "group_company": "Yritys",
     "group_apps": "Sovellukset",
     "group_work": "Työ",
-    "app_settings": "{app}: asetukset",
+    "app_settings": {
+      "message": "{app}: asetukset",
+      "format": "icu"
+    },
     "kit_search": "Haku",
     "set_remove": "Poista",
     "set_roles": "Roolit",

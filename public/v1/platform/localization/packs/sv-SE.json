@@ -13291,7 +13291,10 @@
     "group_company": "Företag",
     "group_apps": "Appar",
     "group_work": "Arbete",
-    "app_settings": "{app}: inställningar",
+    "app_settings": {
+      "message": "{app}: inställningar",
+      "format": "icu"
+    },
     "kit_search": "Sök",
     "set_remove": "Ta bort",
     "set_roles": "Roller",

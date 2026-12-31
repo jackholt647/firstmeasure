@@ -13712,7 +13712,10 @@
     "group_company": "Įmonė",
     "group_apps": "Programos",
     "group_work": "Darbas",
-    "app_settings": "{app}: nustatymai",
+    "app_settings": {
+      "message": "{app}: nustatymai",
+      "format": "icu"
+    },
     "kit_search": "Ieškoti",
     "set_remove": "Pašalinti",
     "set_roles": "Vaidmenys",

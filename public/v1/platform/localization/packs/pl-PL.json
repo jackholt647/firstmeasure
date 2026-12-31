@@ -13516,7 +13516,10 @@
     "group_company": "Firma",
     "group_apps": "Aplikacje",
     "group_work": "Prace",
-    "app_settings": "{app}: ustawienia",
+    "app_settings": {
+      "message": "{app}: ustawienia",
+      "format": "icu"
+    },
     "kit_search": "Szukaj",
     "set_remove": "Usuń",
     "set_roles": "Role",

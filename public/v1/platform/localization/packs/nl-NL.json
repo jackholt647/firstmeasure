@@ -13724,7 +13724,10 @@
     "group_company": "Bedrijf",
     "group_apps": "Apps",
     "group_work": "Werk",
-    "app_settings": "{app}: instellingen",
+    "app_settings": {
+      "message": "{app}: instellingen",
+      "format": "icu"
+    },
     "kit_search": "Zoeken",
     "set_remove": "Verwijderen",
     "set_roles": "Rollen",

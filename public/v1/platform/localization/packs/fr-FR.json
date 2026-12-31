@@ -13571,7 +13571,10 @@
     "group_company": "Entreprise",
     "group_apps": "Applications",
     "group_work": "Travaux",
-    "app_settings": "{app} : réglages",
+    "app_settings": {
+      "message": "{app} : réglages",
+      "format": "icu"
+    },
     "kit_search": "Rechercher",
     "set_remove": "Supprimer",
     "set_roles": "Rôles",

@@ -13221,7 +13221,10 @@
     "group_company": "Společnost",
     "group_apps": "Aplikace",
     "group_work": "Práce",
-    "app_settings": "{app}: nastavení",
+    "app_settings": {
+      "message": "{app}: nastavení",
+      "format": "icu"
+    },
     "kit_search": "Hledat",
     "set_remove": "Odebrat",
     "set_roles": "Role",

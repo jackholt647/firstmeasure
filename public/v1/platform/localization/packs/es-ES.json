@@ -13673,7 +13673,10 @@
     "group_company": "Empresa",
     "group_apps": "Aplicaciones",
     "group_work": "Trabajo",
-    "app_settings": "{app}: ajustes",
+    "app_settings": {
+      "message": "{app}: ajustes",
+      "format": "icu"
+    },
     "kit_search": "Buscar",
     "set_remove": "Eliminar",
     "set_roles": "Roles",

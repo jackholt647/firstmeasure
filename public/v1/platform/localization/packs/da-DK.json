@@ -13712,7 +13712,10 @@
     "group_company": "Virksomhed",
     "group_apps": "Apps",
     "group_work": "Arbejde",
-    "app_settings": "{app}: indstillinger",
+    "app_settings": {
+      "message": "{app}: indstillinger",
+      "format": "icu"
+    },
     "kit_search": "Søg",
     "set_remove": "Fjern",
     "set_roles": "Roller",

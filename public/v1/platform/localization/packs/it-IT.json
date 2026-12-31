@@ -13404,7 +13404,10 @@
     "group_company": "Azienda",
     "group_apps": "App",
     "group_work": "Lavoro",
-    "app_settings": "{app}: impostazioni",
+    "app_settings": {
+      "message": "{app}: impostazioni",
+      "format": "icu"
+    },
     "kit_search": "Cerca",
     "set_remove": "Rimuovi",
     "set_roles": "Ruoli",
