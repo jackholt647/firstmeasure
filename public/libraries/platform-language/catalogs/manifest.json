@@ -114,9 +114,7 @@
     "app-screens",
     "settings-kit",
     "product-requests",
-    "feed_views",
-    "weather",
-    "visuals"
+    "feed_views"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
