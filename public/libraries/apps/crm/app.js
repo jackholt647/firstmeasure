@@ -205,6 +205,13 @@
       const all = collectionLayouts(collection), own = arr(def?.layouts).filter((id) => all.includes(id));
       return own.length ? own : defaultLayouts(collection, text(def?.layout) || 'list');
     }
+    /** The icon as it can be drawn: a name the icon font does not have (the assistant can name one) is blank on screen. */
+    const drawn = new Map();
+    function iconOr(name, fallback){
+      const has = (n) => { if (!drawn.has(n)) { const el = document.createElement('i'); el.className = `fas ${n}`; el.style.cssText = 'position:absolute;visibility:hidden'; document.body.append(el); drawn.set(n, !['none', 'normal', ''].includes(getComputedStyle(el, '::before').content)); el.remove(); } return drawn.get(n); };
+      const wanted = text(name);
+      return wanted && /^fa-[a-z0-9-]+$/.test(wanted) && (has(wanted) || !has('fa-list')) ? wanted : fallback;
+    }
     const LAYOUT_LOOK = () => ({ assistant: ['fa-wand-magic-sparkles', L('assistant_layout', 'Assistant')], overview: ['fa-chart-pie', L('ov_layout', 'Overview')], list: ['fa-list', L('list', 'List')], board: ['fa-table-columns', L('board', 'Board')], calendar: ['fa-calendar-day', L('agenda', 'Agenda')], pipeline: ['fa-diagram-next', L('pipeline_layout', 'Pipeline')], tiles: ['fa-grip', L('tiles', 'Tiles')], map: ['fa-map-location-dot', L('map', 'Map')] , ...Object.fromEntries(arr(state.meta?.collections).flatMap((c) => arr(c.own_layouts)).map((l) => [l.id, [l.icon, L(`layout_${l.id}`, l.label)]])) });
     /** A layout only this kind has, drawn by the kind's own browser file. */
     const ownLayout = (layout, collection = state.draft?.collection) => arr(collectionInfo(collection).own_layouts).find((l) => l.id === layout) || null;
@@ -611,7 +618,7 @@
       };
       // A view can be dragged from here onto the left column (left-column-pins.js, GP-508), or pinned with its pin.
       const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" data-app-subview="${esc(`${APP_ID}:${v.id.toLowerCase()}`)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
-          <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span><span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
+          <i class="fas ${esc(iconOr(v.definition?.icon, collectionInfo(v.collection).icon || 'fa-list'))}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span><span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
       // On a phone the menu is a sheet with a head: New view and the settings are there, not under a long list.
       const onPhone = phone(), headButton = (attrs, icon, label) => `<button type="button" class="crm-btn icon ghost" ${attrs} aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
       const headTools = !onPhone || alone ? '' : `${headButton('data-new-view', 'fa-plus', L('new_view', 'New view'))}${state.meta?.can_share_views === true ? headButton('data-open-panel="settings"', 'fa-gear', L('views_settings', '{views} settings', { views: term('crm.portal_tab', 'Views') })) : ''}`;
@@ -657,8 +664,8 @@
       // On the map the header floats over it with no search (crm/layouts.js); the switch stays when there is another layout.
       const fixedMap = def.layout === 'map';
       const total = state.result?.total;
-      titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total));
-      showTopBarTitle(head, titleSlot, draft.definition?.icon || info.icon || 'fa-list', draft.name);
+      titleSlot.innerHTML = titleHtml(iconOr(draft.definition?.icon, info.icon || 'fa-list'), draft.name, total == null ? '' : countLabel(draft.collection, total));
+      showTopBarTitle(head, titleSlot, iconOr(draft.definition?.icon, info.icon || 'fa-list'), draft.name);
       if (onAssistant) {
         search.hidden = true;
         actions.className = 'crm-head-actions';
@@ -848,7 +855,7 @@
         summary: (rule) => ruleSummary(rule),
         change: changeDraft,
         undo: undoDraft, canUndo: () => past.of === text(state.draft?.id) && past.steps.length > 0,
-        view: () => ({ name: state.draft.name, icon: text(state.draft.definition?.icon) || kind().icon || 'fa-list' }),
+        view: () => ({ name: state.draft.name, icon: iconOr(state.draft.definition?.icon, kind().icon || 'fa-list') }),
         rename: ({ name, icon }) => { if (name !== undefined && state.fresh) state.fresh.named = true; changeDraft((def, draft) => { if (name !== undefined) draft.name = name; if (icon) def.icon = icon; }, { query: false, typing: name === undefined ? '' : 'name' }); },
         saved: () => state.saved?.id ? state.saved : null, dirty,
         quick: () => kinds()?.quickFields(definition(), kind(), fields()) || [],
@@ -1237,6 +1244,8 @@
         if (!groups.some((g) => !g.value) && staying.some((r) => !text(r.stage_id))) groups = [{ value:'', label:'', count:staying.filter((r) => !text(r.stage_id)).length, value_cents:0 }, ...groups];
       }
       const movable = boardMovable();
+      // Nothing can be dropped here, so an empty column only pushes the ones with something in them off the screen.
+      if (!movable && groupKey !== 'stage_id' && groups.some((g) => Number(g.count))) groups = groups.filter((g) => Number(g.count));
       const byValue = new Map(groups.map((g) => [text(g.value), []]));
       for (const r of result.rows) byValue.get(groupOfRow(r, groupKey))?.push(r);
       const cols = groups.map((g) => {

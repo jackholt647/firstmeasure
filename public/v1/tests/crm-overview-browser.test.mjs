@@ -1782,7 +1782,10 @@ test('the pipeline boards: sources placed under a stage unfold there, and the co
       const { page, errors } = await openPage(browser, { width: 2000, height }, HARNESS, { boards: true });
       // The tall Appointment board of Jack's map.
       await page.addStyleTag({ content: `${TILE} [data-ov-board="${where.second}"]{min-height:250px}` });
+      // From another view of the same pipeline, drawn already: only the placements differ, and they are drawn.
+      await page.waitForSelector(`${TILE} .crm-ov-src`, { timeout: 20000 }); await page.waitForTimeout(800);
       await pickView(page, 'BBB placed sources');
+      await page.waitForFunction((first) => [...document.querySelector(`.fmd-tile[data-kind="pipeline"] [data-ov-board="${first}"]`)?.parentElement.children || []].some((el) => el.classList.contains('crm-ov-src')), where.first, { timeout: 20000 });
       await page.waitForSelector(`${TILE} .crm-ov-bseg[data-ov-level="0"] .crm-ov-src`, { timeout: 20000 });
       await page.waitForTimeout(1200);
       const got = await page.locator(`${TILE} .crm-ov-bseg[data-ov-level="0"]`).evaluate((seg, w) => {

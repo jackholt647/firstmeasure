@@ -1877,6 +1877,11 @@
         const nSrc = s.querySelector(':scope > .is-sources')?.childElementCount || 0;
         toggle(s, 'is-slim-src', nSrc > 0 && (given || parseFloat(sc.getPropertyValue('--bd-h')) || 0) < nSrc * 62 + (nSrc - 1) * 8);
         if (s.style.getPropertyValue('--bd-fillh') !== value) { if (value) s.style.setProperty('--bd-fillh', value); else s.style.removeProperty('--bd-fillh'); }
+      }
+      // Measured only once every level has its height: the levels beside the first are part of its row band, and read
+      // before theirs was set they gave another answer than the next pass, which drew the pipeline over and over.
+      for (const [i, s] of segs.entries()) {
+        const nSrc = s.querySelector(':scope > .is-sources')?.childElementCount || 0;
         // The source column: as many one-line rows (28 px and a gap) as its height holds (fitRows).
         if (s.dataset.ovLevel === '0') {
           // The row band: from the level's top to the lowest board or stack drawn in this row (any level in it, a stack
@@ -2501,6 +2506,7 @@
     function draw(fresh = -1, keepMode = false){
       const list = pipelines();
       sized = null;
+      placedAs = JSON.stringify(layouts());
       // Kept, unless the levels are not the ones it was decided for.
       if (!keepMode || cols.flat().length !== Math.max(1, levels().length)) setCols(decide());
       closeMenu();
@@ -3224,6 +3230,8 @@
     // map puts them. Reset layout (⋯) forgets it; Ctrl+Z undoes a placement.
     const baseKey = (key) => text(key).replace(/^(st:|oc:)~\d+~/, '$1');
     const layouts = () => obj(obj(ctx.options).layout);
+    // The placements on screen: another view of the same pipeline has its own, and that alone draws it again (update).
+    let placedAs = '{}';
     function layoutOf(template){ return drag && drag.template === template && drag.layout ? drag.layout : obj(layouts()[template]); }
     /** The level's groups with the person's placements applied: placed boards to their column and order, the rest kept. */
     function placedGroups(groups, template, keyOf){
@@ -3240,6 +3248,7 @@
       if (value && Object.keys(value).length) next[template] = value; else delete next[template];
       const options = { ...obj(ctx.options) };
       if (Object.keys(next).length) options.layout = next; else delete options.layout;
+      placedAs = JSON.stringify(next); // who calls this draws it, with its glide
       ctx.change?.({ options });
     }
     let drag = null, press = null, swallowClick = false;
@@ -3365,7 +3374,7 @@
         const key = JSON.stringify([next.style, [...arr(next.map?.pipelines), ...arr(next.map?.linked)].map((p) => [p.id, p.editable, p.stages.map((s) => [s.id, s.title, s.color, s.icon, s.count, s.value_cents, s.avg_days_in_stage, s.column, s.automations, s.automation_list]), p.edges, p.exits, p.entry, p.lost, p.sources, p.outcomes, p.won_stage_id, arr(p.stages).map((s) => s.won)]), next.map?.automations_visible, obj(next.options).open, pipelinesOf(next).map((p) => [p.id, p.stages.map((s) => [s.id, s.count, s.value_cents])])]);
         const was = openSetting();
         ctx = next;
-        if (key === last) { scheduleArrows(); return; }
+        if (key === last && placedAs === JSON.stringify(layouts())) { scheduleArrows(); return; }
         last = key;
         // A new setting glides into its layout, like Auto does; so does the map read again after an edit.
         const slide = glideNext && boardMode; glideNext = false;
