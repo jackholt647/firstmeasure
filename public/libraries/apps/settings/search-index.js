@@ -112,7 +112,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/channels.js",
-      "b0120b6eebf595e90a5a799e12e6a96e3df7284cc6b7a8836d4c9f3a710a5143"
+      "d3fd4a98ebb8024aad0f113b954cc048a09204b2582217b21a0a9161057c7a55"
     ],
     [
       "libraries/apps/settings/configuration.js",
@@ -144,7 +144,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/notifications.js",
-      "353ccbc099dafd4e6bfb3bdfd08669aaa6072496dcaf77ee4516a78d88657045"
+      "516b8ee569aef67cec295f6cefb02e2d7cde90053c8af6a16b75b2228c520274"
     ],
     [
       "libraries/apps/settings/payroll.js",
@@ -192,7 +192,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/personal.js",
-      "96b8124efe3e5fbc42e0666a784604f4e726d58f346667b225b356cae17aebd8"
+      "bcb0d16d1c23d27f914d3bc0a65cf1333eaa95fb0a7aae9f39493ee670c2f090"
     ],
     [
       "libraries/apps/finance/settings.js",

@@ -13,7 +13,7 @@
   // ---- My Settings --------------------------------------------------------------------------------------------------------
   const COLUMN = ['left_column_apps', 'left_column_todo_list', 'left_column_channels', 'left_column_agents'];
   const LISTS = () => [['apps', t('m_66652419b041ca', 'Apps')], ['todo', t('m_4bec39f8fa90dd', 'To Dos')], ['channels', t('m_dc8b4f6c066b30', 'Channels')], ['agents', t('my_agents', 'Agents')]];
-  const my = K.create({ id:'my_settings', icon:'fa-user-gear', title:() => t('m_6e5a74a20b5ea1', 'My Settings') });
+  const my = K.create({ id:'my_settings', kept:['settings', 'profile', 'preferences'], icon:'fa-user-gear', title:() => t('m_6e5a74a20b5ea1', 'My Settings') });
   const width = () => root.Portal?.sidebarWidth;
 
   function languages({ translation = false, company = '' } = {}){
@@ -76,7 +76,7 @@
 
   // ---- AI Agents ----------------------------------------------------------------------------------------------------------
   const ABOUT_MAX = 50000, NOT_LISTED = new Set(['assistant', 'notification_assistant', 'terminology_assistant', 'insights']);
-  const ai = K.create({ id:'assistant', icon:'fa-wand-magic-sparkles', title:() => t('m_b9c1b384e304f3', 'AI Agents') });
+  const ai = K.create({ id:'assistant', kept:['settings', 'profile', 'preferences'], icon:'fa-wand-magic-sparkles', title:() => t('m_b9c1b384e304f3', 'AI Agents') });
   const api = () => root.AssistantAPI, company = (ctx) => ctx.options.company === true;
 
   ai.define({

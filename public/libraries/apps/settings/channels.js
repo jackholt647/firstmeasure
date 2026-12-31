@@ -11,7 +11,7 @@
   const manages = () => may('manage_channels|manage_company_settings');
   const api = () => root.ChannelsAPI;
 
-  const S = K.create({ id:'channels', title:() => t('channels', 'Channels'), icon:'fa-hashtag' });
+  const S = K.create({ id:'channels', kept:['me'], title:() => t('channels', 'Channels'), icon:'fa-hashtag' });
 
   S.define({
     id:'me', mine:true, icon:'fa-bell', title:() => t('channels_me', 'Your notifications'), find:'channel notifications mentions mute do not disturb', allowed:(ctx) => ctx.can('channels.attention_v2'),

@@ -68,7 +68,7 @@
     return !same;
   }
 
-  const app = K.create({ id:'notifications', icon:'fa-bell', title:() => t('m_5a9115e4033cb3', 'Notifications'),
+  const app = K.create({ id:'notifications', kept:['defaults'], icon:'fa-bell', title:() => t('m_5a9115e4033cb3', 'Notifications'),
     context(ctx, options){ ctx.data.preferences = options.preferences; ctx.data.rules = options.rules; ctx.data.defaults = options.defaults; ctx.data.kind = 'all'; ctx.data.find = ''; ctx.data.open = new Set(); } });
 
   // ---- Notifications --------------------------------------------------------------------------------------------------------
