@@ -1579,7 +1579,7 @@
       .cs-settings-search-results[hidden]{display:none}
       .cs-settings-result-description{display:block;font-size:11px;font-weight:400;line-height:1.4;color:var(--fm-text-3,#667085);white-space:normal;overflow-wrap:anywhere}
       .cs-settings-result{width:100%;border:0;border-radius:10px;background:transparent;padding:9px 10px;text-align:left;display:grid;gap:2px;cursor:pointer;color:var(--fm-text-2,#344054)}
-      .cs-settings-result:hover,.cs-settings-result[aria-selected="true"]{background:#eef2f6;outline:none}
+      .cs-settings-result:hover,.cs-settings-result[aria-selected="true"]{background:var(--fm-hover,#eef2f6);outline:none}
       .cs-settings-result strong{font-size:11.5px;font-weight:950;line-height:1.25}
       .cs-settings-result small{font-size:10px;font-weight:800;color:var(--fm-text-3,#667085)}
       .cs-settings-empty{padding:16px 10px;color:#98a2b3;font-size:11px;font-weight:850;text-align:center}
