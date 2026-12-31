@@ -13,7 +13,7 @@
   'use strict';
   if (window.FirstMateScheduleViews) return;
   const BASE = '/libraries/schedule-views/';
-  const VERSION = '20261231-gp775c';
+  const VERSION = '20261231-gp775d';
   // Each view's own files. A view loads when it is first shown.
   const FILES = {
     team:['team.css', 'team.js'],
@@ -78,11 +78,16 @@
   const format = (value, options) => date(value).toLocaleDateString(locale(), options);
   const time = (value) => date(value).toLocaleTimeString(locale(), { hour:'numeric', minute:'2-digit' });
 
+  /* The colour of an item that has none of its own, the same in every view (PlatformScheduling.eventPresentation's). */
+  const KIND_COLOR = { visit:'#16a34a', job:'#2563eb', equipment:'#2563eb', delivery:'#0f766e', other:'#64748b' };
+  const colorOf = (item) => (/^#[0-9a-f]{3,8}$/i.test(item.color || '') ? item.color : KIND_COLOR[item.kind] || KIND_COLOR.other);
+
   /* A range is how much time a view shows. `days` from its first day, which is the day looked at, or the start of its
    * week. A view names the ranges it offers; the same ids mean the same span in every view. */
   const RANGES = {
     day:{ days:1, label:() => T('range_day', 'Day'), short:() => T('range_day_short', 'D') },
     '3day':{ days:3, label:() => T('range_3day', '3 Day'), short:() => T('range_3day_short', '3D') },
+    '4day':{ days:4, label:() => T('range_4day', '4 Day'), short:() => T('range_4day_short', '4D') },
     week:{ days:7, week:true, label:() => T('range_week', 'Week'), short:() => T('range_week_short', 'W') },
     '2week':{ days:14, week:true, label:() => T('range_2week', '2 Weeks'), short:() => T('range_2week_short', '2W') },
     '6week':{ days:42, week:true, label:() => T('range_6week', '6 Weeks'), short:() => T('range_6week_short', '6W') },
@@ -186,14 +191,15 @@
       frame = requestAnimationFrame(scroll);
     };
     const follow = () => { if (ghost) ghost.style.translate = `${Math.round(point.x)}px ${Math.round(point.y)}px`; };
-    // Near an edge the view scrolls on under the pointer.
+    // Near an edge the view scrolls on under the pointer, once it has moved that way: a thing picked up beside an edge stays put.
     const scroll = () => {
       if (!active) return;
       const area = options.scroller;
       if (area) {
         const box = area.getBoundingClientRect(), EDGE = 44;
         const pull = (at, low, high) => (at < low + EDGE ? at - low - EDGE : at > high - EDGE ? at - high + EDGE : 0) / 4;
-        const dx = pull(point.x, box.left, box.right), dy = pull(point.y, box.top, box.bottom);
+        const toward = (by, moved) => (by * moved > 0 && Math.abs(moved) > 4 ? by : 0);
+        const dx = toward(pull(point.x, box.left, box.right), point.x - origin.x), dy = toward(pull(point.y, box.top, box.bottom), point.y - origin.y);
         const inside = point.x > box.left && point.x < box.right && point.y > box.top && point.y < box.bottom;
         if (inside && (dx || dy)) { area.scrollBy(dx, dy); options.move?.(point); }
       }
@@ -355,7 +361,8 @@
       title:() => view?.title?.() || definition.title?.(shown) || periodTitle(shown.range, shown.date),
       /** { actions:[{ id, label, icon, on, primary, busy, title, run }], options:[{ title, radio, items:[{ label, icon, on, run }] }] } */
       header:() => view?.header?.() || { actions:[], options:[] },
-      ranges:() => ranges.map((name) => ({ id:name, label:RANGES[name].label(), short:RANGES[name].short(), active:name === shown.range })),
+      // `offered`: the ranges that fit this width; the one shown is always among them.
+      ranges:() => ranges.filter((name) => name === shown.range || !definition.offered || definition.offered(name, ctx.phone())).map((name) => ({ id:name, label:RANGES[name].label(), short:RANGES[name].short(), active:name === shown.range })),
       /** Where a thing dragged over the page would land: { start, all_day, assignee } or null. `show` draws the target. */
       target:(point, item, show = true) => (alive ? view?.target?.(point, item, show) || null : null),
       clearTarget:() => view?.clearTarget?.(),
@@ -379,7 +386,7 @@
 
   window.FirstMateScheduleViews = {
     define, get, load, mount, file, has:(id) => !!FILES[id], ids:() => Object.keys(FILES),
-    T, esc, clean, motion, drag, doubleBooked, colored, sky, RANGES, period, periodTitle, step,
+    T, esc, clean, motion, drag, doubleBooked, colored, sky, colorOf, RANGES, period, periodTitle, step,
     days:{ date, startOfDay, addDays, weekStart, dayKey, fromKey, between:daysBetween, same:sameDay, format, time }
   };
 })();

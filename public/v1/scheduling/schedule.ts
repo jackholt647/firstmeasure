@@ -110,6 +110,8 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
   const orgId = auth.orgId, branchId = text(auth.branchId) || "default";
   const [timezone, module, records] = await Promise.all([resolveOrganizationTimezone(orgId, branchId), readBranchModule(orgId, branchId, "scheduling").catch(() => null), listAssigneeRecords(orgId)]);
   const eventTypes = obj(obj(obj(module).data).event_types), scope = branchScope(auth);
+  // An appointment type's own colour and icon, the same ones the calendar takes (`eventPresentation`).
+  const looks = new Map(list(obj(obj(obj(module).data).appointment_catalog).presets).map(obj).map((preset) => [text(preset.id), preset]));
   const everyone = new Map(records.map((record) => [record.key.toLowerCase(), record]));
   const people = new Map([...everyone].filter(([, record]) => canSeeBranches(scope, record.branch_ids, record.kind === "organization_connection")));
   const visible = (value: string) => people.has(value.toLowerCase()) || !everyone.has(value.toLowerCase());
@@ -128,7 +130,7 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
     return found;
   };
   const item = (event: JsonObject, owner: ScheduleProject | null): ScheduleItem => {
-    const kind = itemKind(event), window = eventWindow(event), typeId = eventTypeId(event), presentation = obj(event.presentation), type = obj(eventTypes[typeId]);
+    const kind = itemKind(event), window = eventWindow(event), typeId = eventTypeId(event), presentation = obj(event.presentation), look = obj(looks.get(text(event.appointment_preset_id))), type = obj(eventTypes[typeId]);
     const nameOf = (refKey: string, given: string, id: string) => people.get(refKey.toLowerCase())?.name || given || id;
     const refs = kind === "delivery" ? [] : eventAssignees(event).filter((ref) => ref.role === "crew");
     const assignees = new Map<string, ScheduleAssignee>();
@@ -149,7 +151,7 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
       start: window ? iso(window.start) : "", end: window ? iso(window.end) : "", all_day: eventIsAllDay(event, timezone), minutes: Number(event.duration_minutes) || (window ? Math.round((window.end - window.start) / 60_000) : 60),
       parent_id: eventParentId(event), depends_on: eventLinks(event).map((link) => ({ id: link.event_id, type: link.type, lag_minutes: link.lag_minutes })),
       assignees: [...assignees.values()], equipment: eventEquipment(event).map((ref) => ({ key: `equipment:${ref.id}`, id: ref.id, name: ref.name })),
-      color: text(presentation.color || event.category_color || event.event_color || event.color), icon: text(presentation.icon || event.icon),
+      color: text(presentation.color || event.category_color || event.event_color || event.color || look.color), icon: text(presentation.icon || event.icon || look.icon),
       status: eventStatus(event), locked: eventIsLocked(event), done: ["completed", "complete", "done"].includes(eventStatus(event)), finished: eventFinished(event), floating: !owner,
       repeats: !!text(event.recurrence_series_id), confirmation: text(obj(event.confirmation).status), revision: Math.max(0, Math.floor(Number(event.event_revision) || 0)), can_edit: mayManage
     };

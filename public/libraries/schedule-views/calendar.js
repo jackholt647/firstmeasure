@@ -4,7 +4,7 @@
 (function(){
   'use strict';
   const Views = window.FirstMateScheduleViews, { T, days } = Views;
-  const MODES = { day:'day', '3day':'4day', week:'week', month:'month' };
+  const MODES = { day:'day', '3day':'4day', '4day':'4day', week:'week', month:'month' };
   const month = (value) => { const day = days.startOfDay(value); day.setDate(1); return day; };
   /* What the calendar draws, made once for an item: an unchanged item is the same event. */
   const drawn = new WeakMap();
@@ -14,7 +14,7 @@
     const event = {
       id:item.id, title:item.title, project_id:item.project_id, project_title:item.project_title, project_address:item.address, secondary_label:item.title === item.project_title ? item.address : item.project_title,
       event_type_default_id:item.type_id, type_id:item.type_id, start:item.start, end:item.end, start_at:item.start.toISOString(), end_at:item.end.toISOString(),
-      all_day:item.all_day, schedule_granularity:item.all_day ? 'date' : 'time', status:item.raw?.status || 'scheduled', locked:item.locked, color:item.color, icon:item.icon,
+      all_day:item.all_day, schedule_granularity:item.all_day ? 'date' : 'time', status:item.raw?.status || 'scheduled', locked:item.locked, color:Views.colorOf(item), icon:item.icon,
       ...(item.kind === 'delivery' ? { type:'material_delivery' } : {}), assignee_label:names[0] || (item.kind === 'delivery' || item.span || item.kind === 'other' ? '' : T('assign', 'Assign')), __assignee_names:names,
       floating_event:item.floating, requirement_warnings:[], __item:item
     };
@@ -25,7 +25,9 @@
   const asked = (draft) => ({ start:days.date(draft.start), end:draft.end ? days.date(draft.end) : null, all_day:draft.all_day !== false });
 
   Views.define('calendar', {
-    ranges:['day', '3day', 'week', 'month'],
+    ranges:['day', '3day', '4day', 'week', 'month'],
+    // Several days are three on a phone and four elsewhere, as in the Scheduling tab.
+    offered:(range, phone) => range !== (phone ? '4day' : '3day'),
     defaultRange:'week',
     period({ range, date }){
       if (range !== 'month') return Views.period(range, date);
@@ -39,22 +41,20 @@
       const box = document.createElement('div');
       box.className = 'fsc';
       el.append(box);
-      let shown = '', expanded = [];
-      const scroller = () => [...box.querySelectorAll('*')].find((node) => node.scrollHeight > node.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(node).overflowY)) || null;
+      let shown = '', expanded = [], tall = false;
       const edit = () => source.canEdit() === true;
       function draw(force = false){
         const { from, until } = ctx.period(), items = source.items({ from, until }).filter((item) => !item.cancelled), narrow = ctx.phone(), booked = source.doubleBooked(items), picking = source.placing?.();
         const key = JSON.stringify([+from, ctx.range(), narrow, edit(), !!picking, items.map((item) => [item.id, +item.start, +item.end, item.all_day, item.title, item.project_title, item.locked, item.assignees.map((who) => who.name), item.color, booked.has(item.id)])]);
         if (!force && key === shown) return;
-        const same = shown && JSON.parse(shown).slice(0, 2).join() === [+from, ctx.range()].join();
-        const at = same ? scroller()?.scrollTop : null;
         shown = key;
+        tall = box.clientHeight > 0;
         const View = window.PlatformScheduleView;
         if (!View?.renderProjectRangeScheduler) { box.textContent = T('calendar_missing', 'The calendar could not be loaded'); return; }
         const count = Views.RANGES[ctx.range()]?.days || 7;
         View.renderProjectRangeScheduler(box, {
           Scheduling:window.PlatformScheduling,
-          events:items.map((item) => (booked.has(item.id) ? { ...eventOf(item), requirement_warnings:[{ label:source.warnings?.(item) || T('double_booked', 'Double-booked') }] } : eventOf(item))),
+          events:items.map((item) => (booked.has(item.id) ? { ...eventOf(item), requirement_warnings:[{ label:source.warnings?.(item) || T('double_booked', 'Double-booked'), mode:'block' }] } : eventOf(item))),
           mode:MODES[ctx.range()] || 'week', modes:[MODES[ctx.range()] || 'week'], showModeSwitch:false, showToolbar:false,
           date:ctx.date(), shortRangeDayCount:count > 1 && count < 5 ? count : 3,
           mobileLayout:narrow, touchControls:narrow, touchHoldToPlace:narrow,
@@ -72,7 +72,6 @@
           onDraftCreateComplete(draft){ if (!source.placing?.()) { void source.actions.create(asked(draft)); draw(true); } },
           onDayOpen:source.actions.openDay ? (day) => source.actions.openDay(day) : undefined
         });
-        if (at !== null && at !== undefined) requestAnimationFrame(() => { const node = scroller(); if (node) node.scrollTop = at; });
       }
       /* What waits lands on the day given when it is work, and at the time given when it is a visit, for as long as it takes. */
       function landing(row, at, dayOnly){
@@ -101,7 +100,8 @@
           draw();
           if (moved) void Views.motion.run(box, [{ opacity:.35, transform:`translateX(${(direction || 0) * 14}px)` }, { opacity:1, transform:'none' }], { duration:180 });
         },
-        resize:() => draw(),
+        // Drawn before it had a height it could not start at the working day (PlatformScheduleView keeps the place after that).
+        resize:() => draw(!tall && box.clientHeight > 0),
         header:() => ({ actions:[], options:[] }),
         reveal(id){ box.querySelector(`[data-prs-event-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block:'center', behavior:Views.motion.still() ? 'auto' : 'smooth' }); },
         destroy(){ box.remove(); }
