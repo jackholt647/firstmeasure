@@ -116,7 +116,9 @@ the browser (`GET …/meta`) read everything from it. **Never branch on a kind's
    (`libraries/view-kinds/view-kinds.js`) and is loaded with the first view that needs it. It reads its own rows
    (`host.read({ range, cursor })`); `host.definition()` is the view as it is read now, with what is tapped in its filter
    and the person's tile size; the header, the chips, search, saving and sharing stay the app's. Naming a shared layout
-   (`list`, `calendar`) in `own_layouts` replaces the CRM's drawing of it.
+   (`list`, `calendar`) in `own_layouts` replaces the CRM's drawing of it. With `movable: "own"` it also registers
+   `moves: [keys]` and `move(row, { orgId, key, value, from })`, the writer behind dragging cards on a board grouped by one
+   of those fields; a refusal puts the card back and says why.
 4. **Default view**, if everyone should have one: a `crm_view_default` entry (below).
 
 `home: { app, capability }` puts a kind in another app as well: someone with that app has its views without the CRM
@@ -164,43 +166,37 @@ work events, results), filtered by the caller's branch scope and department acce
 and never written to. Building them reads every record of the collection; that is in
 the [optimization backlog](../optimization-backlog.md).
 
-**Starting a view.** New view opens a short list of suggestions (`crm/suggestions.ts`, served by
-`GET .../view-suggestions`): leads; customers, current and past; everyone you sell to (contacts who are
-leads or customers, so suppliers and subcontractors are left out); past customers; projects in
-production; who sent you leads; to-dos due; upcoming appointments. Names use the terminology words
-and `sg_*` language keys. "Customer" is the contact types rule (the `customer` field, or the `customer`
-tag that `contact-types.js` reads), as conditions in the one contract. Picking one asks for a name and
-offers to adjust its filters before saving. **Start from scratch** asks what the view lists (people,
-projects, to-dos, appointments or outreach). A suggestion the person cannot read (by the collection's
-permission) is not offered. The pin beside a suggestion pins it into the views menu like a preset view:
-`PUT .../view-suggestions/:id/pin` reuses the view made from that suggestion (`definition.suggestion`)
-or saves a private one; someone with `manage_company_settings` may pin it for everyone. Existing presets
-and their pins are unchanged.
+**New view** (GP-774, `apps/crm/new-view.js`). New view is a place, not a form: ideas and kinds where the view will be, and
+the assistant beside them. Whatever is picked or said is drawn at once from real data as an unsaved view; Save keeps it
+and × leaves it. Nothing is asked first: the name and icon come with the idea or from the assistant, and Edit view changes both.
+
+- **Ideas** are `crm_view_default` entries with `use: "idea"` (`crm/suggestions.ts`, `GET …/view-suggestions` answers
+  `{ ideas }`), of the kinds this person may see. Adding one is a config library save. Under them is every kind the person
+  has, from its declaration, starting with its own defaults.
+- **The conversation** is the agentic flow `flow_template/view_new` played without a header or widgets, because the view
+  is the widget. Its prompt holds the view format and every offered kind with its fields and values (kept five minutes,
+  read when the conversation opens), so the first view needs no lookups. What it suggests next is the entry's
+  `editor.suggestions`, conditioned on the view as it stands (`registerTurnEditorFlow`). While it is open it is the page's
+  assistant (`dock.host`). On a phone it is a sheet that folds to its message box when a view is drawn.
+- Without the assistant, or when the flow cannot open, the ideas have the whole page.
+
+**Edit view** (GP-774, `apps/crm/edit-view.js`). The one button for everything a view is: a side panel (a sheet on a phone)
+beside the view, which changes as you change it. Name and icon; what it lists; conditions; order, group and columns;
+layouts and what a tile shows; one-tap filters; who sees it; duplicate, hide and delete. It writes the draft: Save,
+Save as new view and Undo are in the panel while it is open. A condition nobody has finished is left out of what is read
+and saved. Changing what it lists keeps every filter, order and column the new kind also has and names the filters it had
+to drop. The person's own size of tile is never part of it.
 
 **Filters** use the one condition contract (`work/conditions.ts`): chips that become
 `all`/`any` groups, the shared operators, relative times (`now-7d`). Views add three
 relative values resolved per viewer before evaluation: `$me` (the viewer's user id),
 `$my_branches` and `$my_departments`. One shared "My leads" view works for every rep.
 
-**Display** is separate from the filter: layout (`list` or `board`; `calendar`, an
-agenda, for appointments), group-by with counts and value, sort, visible columns. The
-first column can carry a second line (the address under a contact's name). **What it lists** changes the
-view's collection after it is made: filters, sort, group and columns whose fields the new collection has are
-kept, the rest are dropped with a note saying which, and it is an ordinary unsaved change. Saving a view
-checks the permission of the collection it now lists.
-
-**Nothing set at the start is final.** View › **Name, icon and description** edits those and shows the
-suggestion the view started from; View › **Start over from a suggestion** puts another suggestion's
-collection, filters, sort, grouping and layout on the open view. Both are ordinary unsaved changes (Discard
-undoes them) and keep the view's id, sharing, pins, overview widgets (unless it leaves Outreach) and what is
-scheduled on it, so a view set up wrong is fixed in place, never deleted and made again. An icon that came
-with the old suggestion follows the new one; one the person chose stays.
-
 **Who sees a view.** `private` (the owner), `roles` (named roles), `everyone`. A view
 can be pinned by default for roles; `*` pins it for everyone. Sharing a view or
 making it a role's default needs `manage_company_settings`. Changing a view in the
 browser is unsaved until the person picks **Save for everyone**, **Save as new view**
-or **Discard**. Pins are per person; a person can hide a shared view without deleting
+or **Discard**; saving checks that they may read the kind it now lists. Pins are per person; a person can hide a shared view without deleting
 it. The view and panel are in the URL (`crmView`, `crmPanel`).
 
 Saved views live in the `crm` SQL store (`crm/views.ts`, `crm.sqlite`), with
@@ -209,9 +205,9 @@ preferences, source spend and results.
 ### Default views
 
 The views a company starts with are [config library](config-library.md) entries of kind `crm_view_default` (GP-774):
-`{ name, collection, order, pinned, packs?, definition }`, edited on dev with the CLI and never in code. One per thing
+`{ name, collection, order, pinned, use?, packs?, definition }`, edited on dev with the CLI and never in code. One per thing
 people look at; what used to be more views are one-tap filters of these. `packs` keeps an entry for industries that
-apply that pack. `syncDefaultViews` (`crm/defaults.ts`) copies them when a company's views are read and keeps the hash
+apply that pack. `use: "idea"` makes it something New view offers, copied to nobody. `syncDefaultViews` (`crm/defaults.ts`) copies them when a company's views are read and keeps the hash
 of the entry each copy came from: a copy nobody saved follows its entry (an entry taken out takes it away), one somebody
 saved is theirs, and a deleted one stays deleted. The defaults from before the library are recognised by what they
 listed (`crm/retired-views.ts`): untouched ones went, changed ones stay. The CRM opens on the first pinned view.
@@ -263,7 +259,7 @@ cancellation window, becomes a cancellation. A sold lead is refused. Dragging on
 
 A view of the `assistant` collection is the page's own assistant as a page (`PlatformAssistant.mountSurface` with
 `page`, [global assistant](global-assistant.md) "As a page"), not a second chat. Every organization has one (base view
-`assistant`, pinned, last, so nobody's CRM opens on another view), and New view › Start from scratch makes more.
+`assistant`, pinned, last, so nobody's CRM opens on another view), and New view makes more.
 
 - It opens on a new conversation each time. A conversation is made when the person first sends something, never by
   opening the view. Switching tabs and back keeps it; earlier ones are under Conversations.
@@ -785,8 +781,8 @@ The CRM has no agent of its own (FM-551). The shared assistant
 - `crm_stats`: count, sum, avg, min, max, median, p25, p75, p90, stddev, distinct, filled,
   empty, true count and share of any field, overall and by up to two fields (dates by day,
   week, month, quarter, year, weekday or hour in the company's time zone; numbers in bins).
-- `crm_show`: puts a definition (or a saved view) on the CRM tab as an unsaved change; only
-  in the tab's own conversation.
+- `crm_show`: draws a definition (or a saved view) in the Views tab as an unsaved change, with a name and icon for a new
+  one. It works whenever the tab is on the person's screen, in the one conversation they are already having.
 - `crm_save_view`: the person's own Save as new view (or a save of a view they may edit),
   private unless they ask to share it and may.
 
@@ -794,12 +790,11 @@ Every read goes through the same collection reader as the tab (branch scope and 
 access), and every definition is checked against the view schema, the condition contract
 and the collection's fields before anything is shown or saved.
 
-There is no AI chip or bar of the CRM's own (GP-362): in the CRM the assistant is the
-docked assistant beside the tab, the global one, with the `crm_*` tools. `crm_show` refuses
-there and the assistant saves the view instead (`crm_save_view`), which the person opens from
-the views menu. The private `crm` conversation
-(`POST /v1/crm/organizations/:orgId/assistant/conversation`, the context that says it is
-beside the tab) is what the removed bar used; nothing in the tab opens it now.
+There is no agent, chip or bar of the CRM's own: beside the tab is the page's one assistant. Every message carries what is
+on screen (`ui_context.crm`: the page, view, its whole definition, how many match, whether it is changed;
+`PlatformAssistant.provideContext`), so "only the ones from Google" is about the view in front of them
+(`crmConversationContext`). `crm_show` reaches the page at once as the realtime event `crm.view.shown`, before the reply
+is written; the reply carries the same render for a page that missed it.
 
 **Made by the AI.** A view's definition has `origin` (`""` or `"ai"`). `crm_save_view` sets
 `"ai"`; a later save keeps it, so the
@@ -826,7 +821,7 @@ kept and shown, and are edited through the API or presets).
 
 Validation: `tests/crm-views.test.ts` (collections, views, results, sources, spend,
 the funnel, presets, tracking tags and the cancellation window),
-`tests/crm-view-suggestions.test.ts` (suggestions, pins, the projects and outreach collections,
+`tests/crm-view-suggestions.test.ts` (ideas, the projects and outreach collections,
 changing what a view lists),
 `tests/crm-rescission.test.ts` (deadlines and rules), `tests/crm-routing.test.ts` (routing
 by turns, capacity, fallback and rules, scoring, passing on untouched leads),
