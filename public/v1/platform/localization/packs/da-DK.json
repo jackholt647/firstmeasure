@@ -14337,7 +14337,11 @@
     "too_many_files": "Upload én fil ad gangen.",
     "missing_attachment": "Vælg en fil, der skal uploades.",
     "too_many_attachments": "Tilføj højst fem filer pr. besked.",
-    "attachment_not_owned": "Denne vedhæftning tilhører ikke denne samtale."
+    "attachment_not_owned": "Denne vedhæftning tilhører ikke denne samtale.",
+    "visual_photo_empty": "Der er intet tag, væg, skab eller anden overflade at se på det billede.",
+    "visual_photo_unread": "Billedet kunne ikke læses lige nu. Tegn hvad der kan ændres manuelt, eller prøv igen.",
+    "visual_photo_not_found": "Billedet er ikke længere der.",
+    "visual_photo_type": "Den fil er ikke et billede."
   },
   "notifications": {
     "document_greeting": {
@@ -16187,7 +16191,20 @@
     "picker_next": "Næste-knap",
     "picker_back": "Tilbage-knap",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Finder hvad kan ændres",
+    "area_by_hand": "Tegn det selv",
+    "part_brick": "Mursten",
+    "part_stone": "Sten",
+    "part_window": "Vindue",
+    "part_front_door": "Hoveddør",
+    "part_garage": "Garagedør",
+    "part_trim": "Lister",
+    "part_gutter": "Tagrende",
+    "part_deck": "Terrasse",
+    "part_backsplash": "Stænkplade",
+    "part_tub": "Badekar",
+    "part_shower": "Brusevæg"
   },
   "presentation-activity": {
     "part_of": {
@@ -16547,7 +16564,8 @@
     "sign_fine": "Godkend & underskriv anvender denne signatur på den viste aftale, præcis som den er nu. Aftalefingeraftryk:",
     "sign_need_consent": "Marker boksen for at acceptere elektronisk underskrift.",
     "sign_need_name": "Indtast dit fulde navn.",
-    "sign_need_drawing": "Tegn din signatur, eller skift til Skriv."
+    "sign_need_drawing": "Tegn din signatur, eller skift til Skriv.",
+    "m_eb9e082a444c49": "Kun når estimatet har, eller er"
   },
   "schedule-views": {
     "layout_calendar": "Kalender",

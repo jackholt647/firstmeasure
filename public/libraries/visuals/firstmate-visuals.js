@@ -156,10 +156,12 @@
     const full = (ref) => { const { id, color } = splitRef(ref); return id ? `${id}#${color || obj(arr(obj(obj(visual.materials)[id]).colors)[0]).id || ''}`.replace(/#$/, '') : ''; };
     const finished = () => layers.filter((layer) => !layer.old).map((layer) => layer.id), before = () => layers.filter((layer) => layer.old).map((layer) => layer.id);
     const from = { finished, cutaway: finished, layers: () => finished().slice(0, 1), before: () => (before().length ? before() : obj(obj(visual.scene).shape).type === 'photo' ? [] : finished()) };
+    // A layer's id opens on everything up to it.
+    const initial = () => { const all = finished(), at = all.indexOf(start.show); return at < 0 ? (from[start.show] || finished)() : all.slice(0, at + 1); };
     const views = [...arr(set.views), ...arr(obj(visual.scene).views)].filter((view, index, all) => all.findIndex((other) => other.id === view.id) === index);
     const choices = {}; arr(set.choices).forEach((choice) => { choices[choice.id] = obj(start.choices)[choice.id] || choice.start || full(choice.options[0]); });
     const swatch = (ref) => { const { id, color } = splitRef(ref), entry = obj(obj(visual.materials)[id]), option = arr(entry.colors).find((item) => item.id === color) || obj(arr(entry.colors)[0]); return option.hex || '#c9ced6'; };
-    return { set, layers, start, full, finished, before, from, views, choices, swatch, initial: () => (from[start.show] || finished)(), dress(view) { Object.entries(choices).forEach(([choice, ref]) => view.choose(choice, ref)); view.showLayers((from[start.show] || finished)(), true); view.look(views.find((entry) => entry.id === start.view), true); if (start.show === 'cutaway') { const face = view.cutaway(true, true); if (face) view.look({ face }, true); } } };
+    return { set, layers, start, full, finished, before, from, views, choices, swatch, initial, dress(view) { Object.entries(choices).forEach(([choice, ref]) => view.choose(choice, ref)); view.showLayers(initial(), true); view.look(views.find((entry) => entry.id === start.view), true); if (start.show === 'cutaway') { const face = view.cutaway(true, true); if (face) view.look({ face }, true); } } };
   }
 
   /** The material (`id#color`) an option of the estimate looks like: named in the link, else by its words. */

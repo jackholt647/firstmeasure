@@ -14337,7 +14337,11 @@
     "notification_declaration_required": "Tinkintos apimties kode būtina siųsti deklaruotą notification_id.",
     "notification_not_declared": "Šis pranešimas nedeklaruotas šioje apimties versijoje.",
     "custom_field_organization_branch": "Organizacijos apibrėžtys priskiriamos numatytajam filialui.",
-    "invalid_notification_defaults": "Pranešimų numatytosios reikšmės in_app ir push turi būti loginės reikšmės."
+    "invalid_notification_defaults": "Pranešimų numatytosios reikšmės in_app ir push turi būti loginės reikšmės.",
+    "visual_photo_empty": "Šioje nuotraukoje nėra stogo, sienos, spintelės ar kito paviršiaus.",
+    "visual_photo_unread": "Nuotraukos dabar nepavyko nuskaityti. Nubrėžkite pakeitimus ranka arba bandykite vėl.",
+    "visual_photo_not_found": "Nuotraukos nebėra.",
+    "visual_photo_type": "Šis failas nėra nuotrauka."
   },
   "notifications": {
     "document_greeting": {
@@ -16187,7 +16191,20 @@
     "picker_next": "Mygtukas „Toliau“",
     "picker_back": "Mygtukas „Atgal“",
     "m_e08d9959addb6f": "\nif(uLaid",
-    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)",
+    "area_finding": "Kas gali keistis",
+    "area_by_hand": "Apibrėžti pačiam",
+    "part_brick": "Plyta",
+    "part_stone": "Akmuo",
+    "part_window": "Langas",
+    "part_front_door": "Priekines durys",
+    "part_garage": "Garažo durys",
+    "part_trim": "Apdaila",
+    "part_gutter": "Latakas",
+    "part_deck": "Terasa",
+    "part_backsplash": "Fartukas",
+    "part_tub": "Vonia",
+    "part_shower": "Dušo siena"
   },
   "presentation-activity": {
     "part_of": {
@@ -16547,7 +16564,8 @@
     "sign_fine": "Patvirtinti ir pasirašyti pritaiko šį parašą rodomai sutarčiai tiksliai tokį, koks jis yra dabar. Sutarties atspaudas:",
     "sign_need_consent": "Pažymėkite langelį, kad sutinkate pasirašyti elektroniniu būdu.",
     "sign_need_name": "Įveskite savo vardą ir pavardę.",
-    "sign_need_drawing": "Nupieškite savo parašą arba perjunkite į Rašyti."
+    "sign_need_drawing": "Nupieškite savo parašą arba perjunkite į Rašyti.",
+    "m_eb9e082a444c49": "Tik kai sąmata turi arba yra"
   },
   "schedule-views": {
     "layout_calendar": "Kalendorius",

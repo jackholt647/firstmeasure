@@ -120,14 +120,21 @@
       });
     });
   }
-  /** Every slide of the library's decks. One that only titles or closes a deck is offered once, not per deck. */
+  /** Every slide of the library's decks. One that opens or closes a deck, or says the same as another, is offered once. */
   function slideThings(decks) {
     const seen = new Set();
-    return arr(decks).flatMap((deck) => arr(deck.data && deck.data.layout && deck.data.layout.pages).map((page, index) => {
+    return arr(decks).flatMap((deck) => arr(deck.data && deck.data.layout && deck.data.layout.pages).filter((page) => !page.popup).map((page, index, all) => {
       const name = String(page.name || '').trim() || `${deck.data.name} ${index + 1}`;
-      if (page.popup || seen.has(plain(name))) return null;
-      seen.add(plain(name));
-      return drop({ id: `slide:${deck.id}:${page.id}`, kind: 'slide', name, detail: deck.data.name, icon: 'fa-desktop', trades: deck.data.trades, tags: deck.data.tags, terms: deck.data.terms, deck: deck.id, page: page.id });
+      const said = []; // Its titles find it as well as its name does.
+      const read = (nodes) => arr(nodes).forEach((node) => {
+        if (node.type === 'text') { const words = arr(node.props && node.props.blocks).flatMap((block) => arr(block.runs)).map((run) => run.text || '').join(''); if (words.length > 2 && words.length < 60) said.push(words); }
+        read(node.children);
+      });
+      read(page.children);
+      const same = index === 0 || index === all.length - 1 ? plain(name) : `${plain(name)}|${plain(said.join(' '))}`;
+      if (seen.has(same)) return null;
+      seen.add(same);
+      return drop({ id: `slide:${deck.id}:${page.id}`, kind: 'slide', name, detail: deck.data.name, icon: 'fa-desktop', trades: deck.data.trades, tags: deck.data.tags, terms: [...arr(deck.data.terms), ...said.slice(0, 12)], deck: deck.id, page: page.id });
     }).filter(Boolean));
   }
   /**

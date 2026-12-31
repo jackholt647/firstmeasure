@@ -8,6 +8,7 @@ import type { PlatformAuthContext } from "../../platform/auth.js";
 import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, visualBundle, visualRows, type Found, type VisualBundle } from "../../visuals/library.js";
 import { sharedLibrary } from "../../visuals/shared.js";
 import { libraryEntries } from "../../config-library/library.js";
+import { visualFromPhoto } from "../../visuals/own.js";
 import { splitRef } from "../../visuals/schemas.js";
 import { VISUAL_WIDGET } from "../../visuals/widget.js";
 import { FMDocModel } from "../schemas.js";
@@ -17,6 +18,7 @@ type Taps = {
   ACTIONS: Action[]; POPUPS: Array<{ style: string; name: string }>;
   problem(action: JsonObject, layout: JsonObject): string; slides(layout: JsonObject): JsonObject[]; popups(layout: JsonObject): JsonObject[];
   popupOf(page: JsonObject): JsonObject | null; popupSize(page: JsonObject, paper: { w_pt: number; h_pt: number }): { style: string; w: number; h: number };
+  ruleOf(words: unknown): JsonObject | undefined; ruleWords(when: unknown): string | null;
 };
 type Widget = { id: string; title: string; version: number; category: string; defaults?: JsonObject; trades?: string[]; tags?: string[]; terms?: string[]; about?: string; guide?: string };
 type Parts = {
@@ -95,10 +97,14 @@ export async function wholeEntry(orgId: string, kind: string, id: string): Promi
   return data ? { kind, id, data: data as unknown as JsonObject } : null;
 }
 /** Makes or changes one of the company's own visualizations, materials or scenes: `change` over a copy, over what it was, or whole. */
-export async function saveOwn(ctx: PlatformAuthContext, options: { kind: string; id?: string; copy_of?: string; change?: JsonObject; remove?: boolean }) {
+export async function saveOwn(ctx: PlatformAuthContext, options: { kind: string; id?: string; copy_of?: string; photo?: string; change?: JsonObject; remove?: boolean }) {
   const stored = LIBRARY[options.kind as keyof typeof LIBRARY];
   if (!stored) throw new Error("kind is visual, material or scene.");
   if (options.remove) return deleteOwnVisual(ctx, cleanText(options.id));
+  if (options.photo) {
+    const change = asObject(options.change), made = await visualFromPhoto(ctx, options.photo, { name: cleanText(change.name), trades: asArray(change.trades).map(cleanText).filter(Boolean) }), set = made.data as { name: string; layers: { id: string; name: string }[] };
+    return { kind: "visual", id: made.id, name: set.name, found: set.layers.map((layer) => layer.name) };
+  }
   const from = cleanText(options.id || options.copy_of), base = from ? await wholeEntry(ctx.orgId, options.kind, from) : null;
   if (from && !base) throw new Error(`There is no ${options.kind} ${from}.`);
   const saved = await saveOwnVisual(ctx, stored, { ...asObject(base?.data), ...asObject(options.change) }, cleanText(options.id));
@@ -159,7 +165,7 @@ export function dropTapsTo(layout: JsonObject, gone: Set<string>) {
 
 // ── Changing them ────────────────────────────────────────────────────────────
 
-export const INTERACT_GUIDE = `- add { in, kind, id, frame?: { x, y, w, h }, config?, preset?, name? }: kind and id from presentation_find
+export const INTERACT_GUIDE = `- add { in, kind, id, frame?: { x, y, w, h }, config?, preset?, name? }: kind and id from presentation_find. Leave frame out for a visualization: it is what the slide is about and takes all of it under the title. With words beside it, give it at least half the slide
 - button { in, text, action, frame?, plain?: true for a white one }
 - config { node, config }: changes a visualization's or widget's settings; only what you give changes, null takes a setting out. A tap on one layer of a visualization: config { taps: [{ layer, action }] }
 - tap { node, action }: what a tap on any element does; action null takes it off
@@ -229,6 +235,13 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
     const whole = sizeOf(entry), w = Math.min(whole.w, Number(wanted.w) || size.w), h = Math.min(whole.h, Number(wanted.h) || size.h), within = (value: unknown, room: number) => Math.round(Math.max(0, Math.min(room, Number.isFinite(Number(value)) && value !== undefined && value !== null ? Number(value) : room / 2)));
     return { x: within(wanted.x, whole.w - w), y: within(wanted.y, whole.h - h), w, h };
   };
+  /** Where a visualization goes when nobody said: all of the slide under its title, or beside what is there already. */
+  const roomFor = (entry: JsonObject) => {
+    const whole = sizeOf(entry), things = asArray(entry.children).map(asObject).filter((node) => node.type !== "shape").map((node) => asObject(node.frame)).map((frame) => ({ top: Number(frame.y) || 0, end: (Number(frame.y) || 0) + (Number(frame.h) || 0) }));
+    const title = things.filter((thing) => thing.end <= whole.h * .32), under = Math.max(whole.h * .05, ...title.map((thing) => thing.end + whole.h * .02));
+    if (title.length < things.length) return { w: Math.round(whole.w * .62), h: Math.round(whole.h * .72) };
+    return { x: Math.round(whole.w * .04), y: Math.round(under), w: Math.round(whole.w * .92), h: Math.round(whole.h * .96 - under) };
+  };
   const put = (entry: JsonObject, node: JsonObject) => {
     const over = Math.max(0, ...asArray(entry.children).map((child) => Number(asObject(asObject(child).frame).z) || 0)) + 1;
     node.frame = { rotation: 0, ...asObject(node.frame), layout: "absolute", z: over };
@@ -252,7 +265,8 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
     const start = asObject(config.start), bad = (cleanText(start.view) && commandProblem({ do: "look", view: start.view }, set)) || Object.entries(asObject(start.choices)).map(([choice, option]) => choiceProblem(choice, cleanText(option), set)).find(Boolean)
       || Object.keys(asObject(config.links)).map((choice) => set.set.choices.some((entry) => entry.id === choice) ? "" : `${set.set.name} has no choice ${choice} to link.`).find(Boolean);
     if (bad) throw new Error(bad);
-    if (cleanText(start.show) && !["finished", "layers", "before"].includes(cleanText(start.show))) throw new Error("start.show is finished, layers or before.");
+    const shows = ["finished", "layers", "before", "cutaway", ...set.set.layers.map((layer) => layer.id)];
+    if (cleanText(start.show) && !shows.includes(cleanText(start.show))) throw new Error(`start.show is one of ${shows.join(", ")}: a layer's id opens on everything up to it.`);
     for (const tap of asArray(config.taps).map(asObject)) checkAction(asObject(tap.action), where);
   };
 
@@ -263,7 +277,7 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
       if (kind === "visual") {
         const full = { ...config, set: id };
         checkConfig(full, entry);
-        const node = FMDocModel.createNode("widget", { name: cleanText(change.name) || bundle(id)!.set.name, frame: framed(entry, asObject(change.frame), { w: Math.round(paper.w_pt * .62), h: Math.round(paper.h_pt * .72) }) }) as JsonObject;
+        const node = FMDocModel.createNode("widget", { name: cleanText(change.name) || bundle(id)!.set.name, frame: framed(entry, Object.keys(asObject(change.frame)).length ? asObject(change.frame) : roomFor(entry), { w: Math.round(paper.w_pt * .62), h: Math.round(paper.h_pt * .72) }) }) as JsonObject;
         node.props = { ...asObject(node.props), widget: `${VISUAL_WIDGET}@1`, config: full };
         return put(entry, node);
       }

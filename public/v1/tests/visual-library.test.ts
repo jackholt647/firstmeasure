@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { organization } from "./helpers/document-editor-page.js";
+import { areasOf, type Seen } from "../visuals/photo-areas.js";
 import { useVisualLibrary } from "./helpers/visual-library.js";
 
 // Finding visualizations and making the company's own, on the real server (docs/architecture/presentation-visuals.md).
@@ -100,4 +101,38 @@ test("a part starts with what its name says it wears", async () => {
   const sortOf = (name: string, trades: string[] = ["roofing"]) => visualWears(name, rows, trades, words)?.sort;
   assert.deepEqual([sortOf("Roof"), sortOf("Left slope"), sortOf("Siding"), sortOf("Counter"), sortOf("Cabinets")], ["shingle", "shingle", "siding", "countertop", "cabinet"]);
   assert.equal(visualWears("Left slope", [{ id: "a", sort: "air", trades: ["roofing"] }, { id: "b", sort: "shingle", trades: ["roofing"] }, { id: "c", sort: "shingle", trades: ["roofing"] }], [], {})?.sort, "shingle", "never a rare thing for a name that says nothing");
+});
+
+// A front of a house, 1000 by 500 pixels: a roof whose line was drawn crossing itself, a wall, a window half behind the
+// edge of the wall, a door said twice, and a speck.
+const HOUSE: Seen[] = [
+  { what: "roof", outline: [[100, 200], [500, 50], [900, 200], [500, 60], [480, 210]], flat: [[100, 50], [900, 50], [900, 200], [100, 200]], wide_ft: 40, tall_ft: 12 },
+  { what: "siding", outline: [[150, 200], [850, 200], [850, 450], [150, 450]], flat: [[150, 200], [850, 200], [850, 450], [150, 450]], wide_ft: 35, tall_ft: 9 },
+  { what: "siding", outline: [[850, 200], [990, 200], [990, 450], [850, 450]], flat: [[850, 200], [990, 200], [990, 450], [850, 450]], wide_ft: 0, tall_ft: 9 },
+  { what: "window", outline: [[100, 250], [250, 250], [250, 350], [100, 350]], flat: [], wide_ft: 4, tall_ft: 4 },
+  { what: "door", outline: [[500, 250], [580, 250], [580, 450], [500, 450]], flat: [[500, 250], [580, 250], [580, 450], [500, 450]], wide_ft: 3, tall_ft: 6.7 },
+  { what: "door", outline: [[510, 260], [570, 260], [570, 350], [510, 350]], flat: [], wide_ft: 3, tall_ft: 3 },
+  { what: "window", outline: [[700, 300], [702, 300], [702, 302]], flat: [], wide_ft: 1, tall_ft: 1 }
+];
+const size = (ring: number[][]) => Math.abs(ring.reduce((sum, p, at) => { const q = ring[(at + 1) % ring.length]!; return sum + p[0]! * q[1]! - q[0]! * p[1]!; }, 0)) / 2;
+
+test("what is seen on a photo becomes areas: openings cut out of the wall, nothing twice, no line that crosses itself", () => {
+  const { areas, parts } = areasOf(HOUSE, 1000, 500), of = (id: string) => areas.find((entry) => entry.id === id)!;
+  assert.deepEqual(parts.map((part) => part.name), ["Siding", "Siding 2", "Roof", "Front door", "Window"]);
+  assert.equal(of("siding").outlines.length, 3, "the wall, without its window and its door");
+  assert.deepEqual([...of("siding").outlines[1]!, ...of("siding").outlines[2]!].map((p) => Math.min(...p)).every((value) => value >= 0), true);
+  assert.ok(Math.abs(size(of("siding").outlines[1]!) - .1 * .2) < .16 * .4 && of("siding").outlines.slice(1).flat().every((p) => p[0]! >= .15 - 1e-6), "of a window that sticks out, only what lies on the wall");
+  assert.equal(of("siding_2").outlines.length, 1);
+  assert.deepEqual([of("roof").w, of("siding_2").w, of("window").quad], [40, undefined, undefined], "a size or a perspective that cannot be is left out");
+  assert.equal(of("window").outlines.length, 2, "of a window, its frame");
+});
+
+test("a photo that was looked at starts with what the company does, each to choose from, and the rest as photographed", async () => {
+  const { areas, parts } = areasOf(HOUSE, 1000, 500), scene = { name: "Front", shape: { type: "photo", image: "media:photo_1", credit: { owner: "Us", permission: "ours" }, parts: areas }, parts };
+  const roofer = (await call("POST", "/start", { start: { from: "photo", scene }, trades: ["roofing"] }, 201)).entry.data;
+  assert.deepEqual(roofer.layers.map((layer: Json) => [layer.name, layer.on.parts]), [["Roof", ["roof"]]]);
+  assert.equal(roofer.choices[0].id, roofer.layers[0].choice);
+  const sider = (await call("POST", "/start", { start: { from: "photo", scene }, trades: ["siding"] }, 201)).entry.data;
+  assert.deepEqual(sider.layers.find((layer: Json) => layer.name === "Siding").on.parts, ["siding", "siding_2"], "both walls are one layer");
+  await call("POST", "/photo-areas", { media_id: "gone" }, 404);
 });
