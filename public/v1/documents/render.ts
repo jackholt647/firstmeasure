@@ -132,6 +132,8 @@ export async function buildRenderHarnessHtml(input: {
   scope: JsonObject;
   title?: string;
   language_snapshot?: LanguageSnapshot;
+  /** Whose document it is: only this organization's own pictures are put in a visualization (visuals/print.ts). */
+  organization_id?: string;
   /**
    * Leave the render payload out of the HTML: the caller sends it to the page
    * (sendJsonToPage) and starts the render with window.__fmdocStart(key). A
@@ -154,6 +156,7 @@ export async function buildRenderHarnessHtml(input: {
   const languageBoot = language && (language.locale !== "en-US" || Object.keys(language.terminology?.labels || {}).length || Object.keys(language.terminology?.localized_labels || {}).length)
     ? `<script>${escapeInlineScript(await readLibraryFile("platform-language/platform-language.js"))}</script><script>${(await frozenCatalogs(language, DOCUMENT_NAMESPACES)).map(bundle => `PlatformLanguage.register(${escapeJsonPayload(bundle)});`).join("")}PlatformLanguage.configure({context:${escapeJsonPayload(language)}});PlatformLanguage.setTerminology(${escapeJsonPayload(language.terminology || {})});</script>`
     : "";
+  const visuals = await (await import("../visuals/print.js")).visualPrintScripts(input.resolved_definition, input.widgetData || {}, String(input.organization_id || ""), readLibraryFile, escapeInlineScript, escapeJsonPayload);
   const boot = `
 (function () {
   window.__fmdocReady = false;
@@ -214,6 +217,7 @@ ${languageBoot}
 <script>${escapeInlineScript(sources.markdown)}</script>
 <script>${escapeInlineScript(sources.docModel)}</script>
 <script>${escapeInlineScript(sources.docWidgets)}</script>
+${visuals}
 <script>${escapeInlineScript(sources.docRenderer)}</script>
 <script type="application/json" id="fmdoc-payload">${payload}</script>
 <script>${escapeInlineScript(boot)}</script>

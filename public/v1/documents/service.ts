@@ -2550,6 +2550,7 @@ async function generateDocumentPdfLocked(orgId: string, documentId: string, inpu
   let rendered: { bytes: Buffer; fileName: string; pageCount: number };
   try {
     const html = await buildRenderHarnessHtml({
+      organization_id: orgId,
       resolved_definition: resolvedDefinition,
       language_snapshot: snapshot.language_snapshot as LanguageSnapshot | undefined,
       theme: asObject(snapshot.theme),
