@@ -21,6 +21,7 @@
   const CSS_TEXT = `
 .fmpe .fmwe-ch-pstrip.fmpe-tall:not(.hidden){max-height:156px}.fmpe .fmwe-ch-pagecard .label{flex:none}
 .fmpe-pops{flex:none;display:flex;justify-content:center;gap:3px;height:22px;padding:0 2px}
+.fmpe .fmde-stage .fmdoc-page[data-fmde-current]{left:var(--fmpe-mid,0)}
 .fmpe .fmpe-pop{display:flex;align-items:center;gap:5px;min-width:22px;height:20px;padding:0 6px;border:0;border-radius:7px;background:var(--fm-surface-3,#eef0f3);color:var(--fm-text-3,#667085);font:inherit;font-size:9.5px;font-weight:700;line-height:1;cursor:pointer;overflow:hidden;transition:background .14s ease,color .14s ease}
 .fmpe-pop i{flex:none;font-size:9px}.fmpe-pop span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmpe .fmpe-pop:hover{color:var(--fm-text,#101828)}.fmpe .fmpe-pop.on{background:var(--fmwe-primary);color:#fff}
@@ -407,6 +408,9 @@
       const stage = pageEl(), doc = getDoc(), page = obj(M.findPage(doc, current())).page;
       awayDoc = null;
       up.hidden = !(page && isPopup(page));
+      // The canvas is as wide as the widest page: a smaller one goes in the middle of it.
+      const widths = arr(doc.pages).map((entry) => (isPopup(entry) ? popupSize(doc, entry).w : M.paperDimensions(doc).w_pt));
+      holder.style.setProperty('--fmpe-mid', up.hidden ? '0' : `${(Math.max(M.paperDimensions(doc).w_pt, ...widths) - popupSize(doc, page).w) / 2}pt`);
       if (!up.hidden) up.innerHTML = `${icon('fa-arrow-left')}<span>${esc(`Slide ${slides(doc).findIndex((entry) => entry.id === ownerOf(doc, page.id)) + 1}`)}</span>`;
       sides.hidden = true;
       if (!stage) return;
