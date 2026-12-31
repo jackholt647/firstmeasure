@@ -941,10 +941,12 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       const anchor = ctx.target.querySelector('.fmde-inspector-head')?.closest('.fmde-section') || null;
       const place = (el) => ctx.target.insertBefore(el, anchor ? anchor.nextSibling : ctx.target.firstChild);
 
-      place(taps.clickSection(ctx, node));
+      const visualNode = text(obj(node.props).widget).split('@')[0] === 'doc.visual';
+      // A tap on a visualization is for what is in it: its own settings say what each layer and part does.
+      if (!visualNode || text(obj(obj(node.props).action).type)) place(taps.clickSection(ctx, node));
       const parts = taps.partsSection(ctx, node);
       if (parts) place(parts);
-      if (text(obj(node.props).widget).split('@')[0] === 'doc.visual') { place(visualSettings(ctx, node)); return; }
+      if (visualNode) { place(visualSettings(ctx, node)); return; }
 
       // A piece of a widget, or the widget itself.
       const assemblyId = assemblyOf(doc, node);

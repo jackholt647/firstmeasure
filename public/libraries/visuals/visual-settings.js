@@ -23,7 +23,7 @@
 .fmvs .fmvs-start{position:absolute;left:50%;bottom:10px;translate:-50% 0;z-index:3;min-height:32px;padding:0 14px;border:0;border-radius:16px;background:var(--fm-primary,#2563eb);color:var(--on-primary,#fff);font:700 12px/1 inherit;font-family:inherit;box-shadow:0 8px 20px rgba(16,24,40,.24);cursor:pointer;transition:opacity .18s,translate .18s}
 .fmvs .fmvs-start.away{opacity:0;translate:-50% 10px;pointer-events:none}
 .fmvs-row{display:flex;align-items:center;gap:8px;min-width:0;min-height:34px}
-.fmvs-row>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmvs-row>span:first-child{flex:1 1 auto;min-width:0;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmvs-row>strong{flex:1;min-width:0;font-size:13.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fmvs .fmvs-ib{flex:none;display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--fm-text-2,#475467);font-size:13px;cursor:pointer}
 .fmvs .fmvs-ib:hover{background:var(--fm-surface-3,#f2f4f7);color:inherit}
@@ -32,7 +32,7 @@
 .fmvs-chips{display:flex;flex-wrap:wrap;gap:6px}
 .fmvs .fmvs-chip{min-height:30px;padding:0 12px;border:1px solid var(--fm-border,#e4e7ec);border-radius:15px;background:transparent;color:var(--fm-text-3,#667085);font:700 12px/1 inherit;font-family:inherit;cursor:pointer;transition:background .14s,color .14s,border-color .14s}
 .fmvs .fmvs-chip[aria-pressed=true]{border-color:transparent;background:color-mix(in srgb,var(--primary-readable,var(--fm-primary,#2563eb)) 13%,transparent);color:var(--primary-readable,var(--fm-primary,#2563eb))}
-.fmvs select{flex:0 1 56%;min-width:0;min-height:34px;padding:0 8px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:inherit;font:600 12.5px/1.2 inherit;font-family:inherit}
+.fmvs select{flex:1 1 44%;min-width:0;min-height:34px;padding:0 8px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:inherit;font:600 12.5px/1.2 inherit;font-family:inherit}
 .fmvs .fmvs-look{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;padding:3px 6px;border:0;border-radius:9px;background:none;color:inherit;font:600 12.5px/1.25 inherit;font-family:inherit;text-align:left;cursor:pointer}
 .fmvs .fmvs-look:hover{background:var(--fm-surface-3,#f2f4f7)}
 .fmvs-look span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

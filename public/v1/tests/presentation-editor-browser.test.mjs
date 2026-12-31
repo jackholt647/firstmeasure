@@ -52,7 +52,7 @@ test('the canvas shows one slide, the strip switches and reorders slides, and Pr
   assert.deepEqual(await page.locator('[data-editor-action]').evaluateAll(all=>all.map(el=>[el.dataset.editorAction,el.classList.contains('is-primary')])),[['present',true]]);
   // The + offers a blank slide or a duplicate (how Match & move is authored).
   await page.locator('[data-ch-page-new]').click();
-  assert.deepEqual(await page.locator('.efr-pop button').allTextContents(),['Blank slide','Duplicate this slide']);
+  assert.deepEqual(await page.locator('.efr-pop button').allTextContents(),['Blank slide','Duplicate this slide','Pop-up under this slide']);
   await page.locator('.efr-pop button').nth(1).click();
   await frame(page);
   const pages=await page.evaluate(()=>editor.getDocument().pages.map(entry=>({id:entry.id,name:entry.name,steps:(entry.steps||[]).length})));
@@ -285,12 +285,12 @@ test('a pop-up is made from When clicked, hangs under its slide, goes with a cop
   const {page,errors}=await open(browser);page.acceptDialogs=true;
   const pages=()=>page.evaluate(()=>editor.getDocument().pages.map(entry=>({id:entry.id,name:entry.name,popup:entry.popup||null,size:entry.children.length}))),settle=()=>page.waitForTimeout(500);
   const opens=()=>page.evaluate(()=>{const out=[];FMDocModel.walkNodes(editor.getDocument(),node=>{if(node.props?.action?.type==='open')out.push(node.props.action.page);});return out;});
-  const button=await page.evaluate(()=>{editor.insertButton('next');return editor.selected().id;});await settle();
+  const button=await page.evaluate(()=>{editor.insertButton('next');return editor.selected().id;});await settle();await openPanel(page,'Design');
   await page.locator('[data-fmpe-action]').first().selectOption('new');await settle();
   let all=await pages();const made=all[1];assert.equal(all.length,11);assert.ok(made.popup,'it comes right after the slide it belongs to');assert.deepEqual(await opens(),[made.id]);
   assert.deepEqual(await shown(page),[made.id],'the canvas goes there');
   assert.equal(await page.locator('.fmwe-ch-pagecard[data-ch-page-card]').count(),10,'a pop-up is not a slide');assert.match(await page.locator('[data-ch-pages-label]').textContent(),/\/10$/);
-  const middle=async()=>{const canvas=await page.locator('.fmde-canvas').boundingBox(),box=await page.locator('.fmde-stage .fmdoc-page[data-fmde-current]').boundingBox();return Math.abs(box.x+box.width/2-canvas.x-canvas.width/2);};
+  const middle=async()=>{const canvas=await page.locator('.fmde-canvas').boundingBox(),panel=await page.locator('.fmde-inspector').boundingBox(),box=await page.locator('.fmde-stage .fmdoc-page[data-fmde-current]').boundingBox();const right=panel?Math.min(canvas.x+canvas.width,panel.x):canvas.x+canvas.width;return Math.abs(box.x+box.width/2-(canvas.x+right)/2);};
   assert.ok(await middle()<3,'at its own size, in the middle');
   // Starting from a template, then another shape: what is in it still fits.
   await page.locator('[data-fmpe-popup-start="questions"]').click();await settle();

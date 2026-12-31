@@ -172,7 +172,8 @@ slide opens them too.
 in it; the server loads it with `sharedLibrary`). `things({ visuals, parts, decks, widgets })` makes the list: visualization
 sets, choices and prices (`FMDocParts`, by preset), ready slides (every slide of the library's decks, one of each name),
 buttons and widgets, each `{ id, kind, name, trades, tags, terms }`. Something new to add is a source there, never a second list.
-A widget that should not be offered says `offer: false`.
+A widget that should not be offered says `offer: false`. `starters` (`FMSlideWidgets.starters`) are widgets that come with something in
+them; each stands in for the bare widget it `covers`.
 
 `find` orders a search and `arrange` what is seen before typing. The company's own trades (`visuals/library.ts companyTrades`,
 from what it said it does) come first, what suits everyone with them; what only another trade would use comes back in
@@ -181,15 +182,17 @@ the names of what its estimate lets the customer choose, puts a few that fit at 
 
 `libraries/visuals/picker.js` (`FMPicker`) is the one picker. The visual editor's Library tab mounts it for presentations,
 documents and websites, the set builder for sets and materials; a host adds its own things with `chrome.picker` and gives
-each a `paint(stage)`: **a tile is the thing itself**, drawn by the document renderer with the widget's sample, or a still of
-the set, never an icon standing in for it. Tiles are drawn when seen and kept by `stamp`, which changes when a set's
+each a `paint(stage)`: **a tile is the thing itself**, drawn by the document renderer with the widget's sample
+(`FMDocWidgetPreviews.tile`, for the picker only, never what is placed), or a still of the set. An icon stands in only where
+there is nothing to draw (a web page, a PDF). Tiles are drawn when seen and kept by `stamp`, which changes when a set's
 scene or any material in it does. `FMPicker.popover` and `choose` are the same picker in a card, or a sheet on a phone.
 
 ## Settings
 
 `libraries/visuals/visual-settings.js` (`FMVisualSettings`) is the Design panel's part for one visualization. The small picture
 in it is live: turning and opening it, then "Start here", writes `start` (with `start.camera`, `{ at, around, above, fill }`,
-which wins over `start.view`); tapping a layer or part chooses what a tap on it does (`taps`, with the host's `actionField`).
+which wins over `start.view`); tapping a layer or part chooses what a tap on it does (`taps`, with
+the host's `actionField`, which reads and writes through `info.read` and `info.write`). A visualization has no "When clicked" of its own.
 **The link to the estimate** is made when a set is placed (`FMVisualLibrary.linksOf`, by the words of the choice and its
 materials against the selection and its options) and corrected by hand. An option with no look is marked: picking it on the
 slide would leave the picture as it was.
@@ -204,7 +207,8 @@ routes below with the entry's `revision`; when somebody else changed it first, t
 - **Layers** are dragged into order; each is put where the person taps the model (`placeOf` turns the engine's tap into `on`).
 - **Choices** hold materials; `material-maker.js` (`FMMaterialMaker`) makes one from a photo of a sample: crop, evened light and
   a seamless edge (`photo-tools.js`), how wide the sample really is, colors. The width is asked because nothing in a photo says it.
-- **Photo** areas are outlined by tapping corners; four corners of something square give the plane, and its real width the scale.
+- **Photo** areas are outlined by tapping corners; four corners of something square give the plane, and its real width the scale. A new
+  area starts with what its name says it wears (`FMFind.wears`: a counter a countertop, a roof shingles).
 - **Views** are where the camera is when "Keep this view" is pressed.
 
 | Route (`visuals/api.ts`) | |

@@ -26,7 +26,6 @@ test("finding, adding, linking, and a visualization of one's own from a photo th
   let own = "";
   await openStudio(TAB, async ({ page, shot }) => {
     page.setDefaultTimeout(30_000);
-    await page.locator('[data-card="presentation"]').first().waitFor();
     await page.locator("[data-studio-new]").click();
     await page.locator('[data-make-option="roofing_itemized"]').click();
     await page.locator(".fmpeh .fmde-stage .fmdoc-page").first().waitFor();
