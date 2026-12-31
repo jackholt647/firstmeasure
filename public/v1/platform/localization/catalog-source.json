@@ -2279,7 +2279,11 @@
     "set_saved": "Saved",
     "set_nothing": "There is nothing here for you to set.",
     "app_title": "Communications",
-    "set_follow_ups": "Follow-ups"
+    "set_follow_ups": "Follow-ups",
+    "set_call_next": "The next call",
+    "set_next_call_time": "Time of day",
+    "set_next_call_time_tip": "Leave it empty for any time that day.",
+    "set_next_call_name": "Name on the to-do list"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
@@ -17671,7 +17675,10 @@
     "m_5cae097f8759ce": "Width",
     "m_d68ed61b2e134a": "With no value",
     "m_a25476d36a5f79": "Work orders",
-    "m_27e7304d784063": "Registering the company's number with the carriers."
+    "m_27e7304d784063": "Registering the company's number with the carriers.",
+    "m_541062754041b8": "Name on the to-do list",
+    "m_50df8f45563414": "The next call",
+    "m_f747ec5ccea4d5": "Time of day"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",

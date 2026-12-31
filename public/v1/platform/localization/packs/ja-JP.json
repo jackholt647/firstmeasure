@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "コミュニケーション",
-    "set_follow_ups": "フォローアップ"
+    "set_follow_ups": "フォローアップ",
+    "set_call_next": "次の通話",
+    "set_next_call_time": "時刻",
+    "set_next_call_time_tip": "その日のいつでもよい場合は空欄のままにしてください。",
+    "set_next_call_name": "ToDoリストの名前"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

@@ -367,33 +367,55 @@
     id:'lists', icon:'fa-list-check', title:() => t('calls_lists', 'Call lists'), find:'call workflows follow up retry outcomes results', allowed:(ctx) => (hub(ctx) || alone(ctx, 'lists')) && company(),
     async load(ctx){
       const [lists, work] = await Promise.all([hub(ctx) ? ctx.read('lists', () => ctx.v1(`call-lists/${org(ctx, 'call-lists')}`)) : {}, ctx.read('work', () => workConfiguration(ctx)), people(ctx)]);
+      if (hub(ctx)) { if (!root.FirstMateAppSettings) await root.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/settings-kit/apps.js']); await root.FirstMateAppSettings.styled(); }
       ctx.data.lists = array(lists.call_lists).filter((one) => !clean(one.owner_user_id) && (clean(one.list_kind) || 'call') === 'call'); ctx.data.work ||= work;
     },
     draw(ctx, page){
       if (page) return listPage(ctx, page.replace(/^call-list:/, ''));
-      const all = ctx.data.lists, on = all.filter((one) => one.status === 'active'), off = all.filter((one) => one.status !== 'active');
+      const { grip, sortable, shift } = root.FirstMateAppSettings || {}, order = orderDoc(ctx), all = inOrder(ctx), on = all.filter((one) => one.status === 'active'), off = all.filter((one) => one.status !== 'active');
       const line = (one) => { const who = [...array(one.assigned_role_ids).map(ctx.roleName), ...array(one.assigned_user_ids).map(ctx.personName)]; return row({ tag:'button', icon:one.icon || 'fa-phone', label:one.title, note:who.length ? who.slice(0, 3).join(', ') + (who.length > 3 ? ` +${who.length - 3}` : '') : t('set_everyone', 'Everyone'), attrs:`data-go="lists|${esc(one.key)}"`, control:Number(one.pending_count) ? chip(t('set_list_waiting', '{count} to call', { count:one.pending_count })) : '', chevron:true }); };
+      const placed = (one) => `<div class="fmst-row fmas-ordered">${grip()}${line(one).replace('class="fmst-row"', 'class="fmas-open"')}</div>`;
       followDoc(ctx);
       return { ...(hub(ctx) ? { tools:button(t('set_new_list', 'New list'), 'data-go="lists|new:"', { icon:'fa-plus', tone:'primary' }) } : { title:t('set_follow_ups', 'Follow-ups') }), html:`
-        ${!hub(ctx) ? '' : on.length ? group('', on.map(line).join('')) : group('', `<p class="fmst-note fmst-block">${esc(t('set_no_lists', 'No call lists yet'))}</p>`)}
+        ${!hub(ctx) ? '' : on.length ? group('', on.length > 1 ? `<div data-call-lists>${on.map(placed).join('')}</div>` : on.map(line).join('')) : group('', `<p class="fmst-note fmst-block">${esc(t('set_no_lists', 'No call lists yet'))}</p>`)}
         <div data-doc="work:follow">
         ${group(t('set_nobody_answers', 'When nobody answers'), `${toggle('retry_policy.enabled', t('set_try_again', 'Put them back on the list'), { icon:'fa-rotate-right' })}${fold('retry_policy.enabled', `<div class="fmst-block"><span class="fmst-label">${esc(t('set_wait', 'Wait before each try'))}</span>${part('waits', 'retry_policy.steps', { chain:true })}</div>${row({ label:t('set_after_last', 'After the last one'), control:seg('retry_policy.after_last', [['repeat_last', t('set_keep_trying', 'Keep trying')], ['stop', t('set_stop', 'Stop')]], t('set_after_last', 'After the last one')) })}`)}`)}
         ${group(t('set_call_back', 'Call back choices after a call'), `<div class="fmst-block">${part('waits', 'quick_options')}</div>`)}
+        ${group(t('set_call_next', 'The next call'), `${row({ label:t('set_next_call_time', 'Time of day'), tip:t('set_next_call_time_tip', 'Leave it empty for any time that day.'), control:input('default_time', { type:'time', label:t('set_next_call_time', 'Time of day'), width:'128px' }) })}${row({ label:t('set_next_call_name', 'Name on the to-do list'), control:input('default_title', { label:t('set_next_call_name', 'Name on the to-do list'), width:'min(240px,52cqw)', attrs:'maxlength="500" data-needed' }) })}`)}
         ${group(t('set_outcomes', 'How a call went'), `<div class="fmst-block">${part('outcomes', 'outcomes')}</div>`)}</div>
-        ${off.length ? group(t('set_lists_off', 'Turned off'), off.map(line).join('')) : ''}` };
+        ${off.length ? group(t('set_lists_off', 'Turned off'), off.map(line).join('')) : ''}`,
+        ready:(view) => { const place = view.querySelector('[data-call-lists]'); if (place) sortable(place, (from, to) => { order.set('keys', [...shift(on, from, to), ...off].map((one) => one.key)); ctx.refresh(); }); } };
     }
   });
+  /** The order the lists are in, for everyone: the server keeps a number on each. */
+  function orderDoc(ctx){
+    return ctx.doc('lists:order', () => ({
+      value:{ keys:ctx.data.lists.map((one) => one.key) },
+      write:async () => {
+        for (const [index, one] of inOrder(ctx).entries()) {
+          const sort_order = (index + 1) * 10;
+          if (Number(one.sort_order) === sort_order) continue;
+          await ctx.v1(`call-lists/${org(ctx, 'call-lists')}`, { key:one.key, sort_order });
+          one.sort_order = sort_order;
+        }
+        ctx.fresh('lists'); root.dispatchEvent(new CustomEvent('fm:comms:lists-changed'));
+        return null;
+      }
+    }));
+  }
+  /** As they were dragged; one made since is last, where the server puts it too. */
+  function inOrder(ctx){ const keys = array(orderDoc(ctx).get('keys')), at = (one) => { const index = keys.indexOf(one.key); return index < 0 ? keys.length : index; }; return ctx.data.lists.slice().sort((a, b) => at(a) - at(b)); }
   function listPage(ctx, page){
     const fresh = page === 'new:', found = ctx.data.lists.find((one) => one.key === page), name = `list:${page}`;
     if (!fresh && !found) return empty('fa-list-check', t('set_list_gone', 'This list is not here anymore.'), button(t('kit_back', 'Back'), 'data-go="lists"'));
     if (fresh) ctx.forget(name);
     const which = ctx.doc(name, () => ({
-      value:fresh ? { key:`list-${Date.now().toString(36)}`, title:'', description:'', kind:'general', icon:'fa-phone', tone:'default', status:'active', assigned_user_ids:[], assigned_role_ids:[] } : clone(found),
+      value:fresh ? { key:`list-${Date.now().toString(36)}`, title:'', description:'', kind:'general', icon:'fa-phone', tone:'default', status:'active', sort_order:Math.max(0, ...ctx.data.lists.map((one) => Number(one.sort_order) || 0)) + 10, assigned_user_ids:[], assigned_role_ids:[] } : clone(found),
       view:(value) => ({ ...value, live:value.live ?? value.status === 'active', tell:value.tell || (array(value.assigned_user_ids).length + array(value.assigned_role_ids).length ? 'some' : 'all'), tell_users:array(value.tell_users || value.assigned_user_ids), tell_roles:array(value.tell_roles || value.assigned_role_ids) }),
       valid:(value) => clean(value.title) ? chosen(value) : t('set_name_it', 'Give it a name'),
       write:async (value) => {
         const everyone = value.tell === 'all', live = value.live ?? value.status === 'active';
-        await ctx.v1(`call-lists/${org(ctx, 'call-lists')}`, { key:value.key, title:clean(value.title), description:value.description || '', kind:value.kind || 'general', icon:value.icon || 'fa-phone', tone:value.tone || 'default', status:live ? 'active' : 'archived', sort_order:Number(value.sort_order) || 0, metadata:object(value.metadata), settings:object(value.settings), assigned_user_ids:everyone ? [] : array(value.tell_users || value.assigned_user_ids), assigned_role_ids:everyone ? [] : array(value.tell_roles || value.assigned_role_ids) });
+        await ctx.v1(`call-lists/${org(ctx, 'call-lists')}`, { key:value.key, title:clean(value.title), description:value.description || '', kind:value.kind || 'general', icon:value.icon || 'fa-phone', tone:value.tone || 'default', status:live ? 'active' : 'archived', ...(fresh ? { sort_order:value.sort_order } : {}), metadata:object(value.metadata), settings:object(value.settings), assigned_user_ids:everyone ? [] : array(value.tell_users || value.assigned_user_ids), assigned_role_ids:everyone ? [] : array(value.tell_roles || value.assigned_role_ids) });
         ctx.fresh('lists'); root.dispatchEvent(new CustomEvent('fm:comms:lists-changed'));
         return null;
       }

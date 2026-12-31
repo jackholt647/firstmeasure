@@ -584,7 +584,11 @@
       "format": "icu"
     },
     "app_title": "Comunicazioni",
-    "set_follow_ups": "Follow-up"
+    "set_follow_ups": "Follow-up",
+    "set_call_next": "Prossima chiamata",
+    "set_next_call_time": "Ora del giorno",
+    "set_next_call_time_tip": "Lascialo vuoto per qualsiasi ora quel giorno.",
+    "set_next_call_name": "Nome nell'elenco cose da fare"
   },
   "contacts": {
     "m_bdd2018a2c9640": {

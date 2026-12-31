@@ -588,7 +588,11 @@
       "format": "icu"
     },
     "app_title": "Viestintä",
-    "set_follow_ups": "Seurannat"
+    "set_follow_ups": "Seurannat",
+    "set_call_next": "Seuraava soitto",
+    "set_next_call_time": "Kellonaika",
+    "set_next_call_time_tip": "Jätä tyhjäksi, jos mikä tahansa aika käy.",
+    "set_next_call_name": "Nimi tehtävälistalla"
   },
   "contacts": {
     "m_bdd2018a2c9640": {
