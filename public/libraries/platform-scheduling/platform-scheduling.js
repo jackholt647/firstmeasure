@@ -1054,7 +1054,7 @@
         }, id),
         duration_minutes: Math.max(1, Number(eventType?.duration_minutes || eventType?.duration || DEFAULT_EVENT_TYPES[id]?.duration_minutes || 60)),
         slot_minutes: Math.max(1, Number(eventType?.slot_minutes || eventType?.slot || DEFAULT_EVENT_TYPES[id]?.slot_minutes || 30)),
-        buffer_minutes: Math.max(0, Number(eventType?.buffer_minutes || eventType?.travel_buffer_minutes || eventType?.gap_minutes || DEFAULT_EVENT_TYPES[id]?.buffer_minutes || 0)),
+        buffer_minutes: Math.max(0, Number(eventType?.buffer_minutes ?? eventType?.travel_buffer_minutes ?? eventType?.gap_minutes ?? DEFAULT_EVENT_TYPES[id]?.buffer_minutes ?? 0) || 0),
       };
       eventTypes[id].role_ids = unique([...eventTypes[id].required_role_ids, ...eventTypes[id].allowed_role_ids, ...(eventTypes[id].role_ids || [])]);
     });

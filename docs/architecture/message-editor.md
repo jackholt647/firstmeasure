@@ -9,14 +9,16 @@ buttons, a character meter or a separate preview.
 | --- | --- | --- | --- |
 | Message templates, automatic texts | `apps/comms/settings-messages.js` | the template's channel | `subject`, `body` |
 | Feedback request | `apps/settings/feedback.js` | text, email, portal | `messages.*` |
-| Appointment confirmation | `apps/settings/company.js` | text, email | `messages.*` |
+| Appointment confirmation, visit reminder, on the way | `apps/scheduling/settings.js` | text, email | `messages.*` |
+| What a customer reads while moving a visit | `apps/scheduling/settings.js` | the portal and email | `messages.*` of the rescheduling rules |
 | Blast | `libraries/blast/blast.js` | text or email | nothing until it is sent |
 | Scheduled text, email or post | `apps/crm/overview-schedule.js` | the action's | the action's `input` |
 | Automatic payment reminders | `apps/finance/settings.js` | email | the `steps` of `PUT /reminders` |
 | All of them but the two one-off ones, large | `apps/documents/messages.js` | each one's | where its settings store it |
 
 What each place gives the editor (its values, sample, limits, what the sender adds) is written once, in the editor's
-`places`: `template()`, `feedback()`, `confirmation({ portal })`, `onMyWay()`, `reminder(step)`. The settings page and
+`places`: `template()`, `feedback()`, `confirmation({ portal })`, `visitReminder()`, `visitChange(id)`,
+`onMyWay()`, `reminder(step)`. The settings page and
 the Messages tab both mount with it, so they cannot differ.
 
 ## The Messages tab
@@ -29,7 +31,7 @@ writes it back through the same API its settings use, with that record's revisio
 | --- | --- | --- | --- |
 | `templates` | the templates people pick | manage company settings; texts or email on | `CommsAPI.templates` |
 | `replies` | the replies while open and closed, and after a missed call | manage communications; texts on | `phone/messaging` |
-| `visits` | the appointment confirmation, the "on my way" text | manage company settings; scheduling on | appointment settings |
+| `visits` | the appointment confirmation, the visit reminder, the "on my way" text | manage company settings; scheduling on | appointment settings |
 | `feedback` | the feedback request | manage company settings; Feedback on | feedback settings |
 | `reminders` | one per payment reminder | manage company settings; invoices on | `/reminders` |
 | `forms` | the email a form sends its customer | open Forms | the form: the card opens the form |

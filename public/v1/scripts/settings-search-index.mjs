@@ -190,8 +190,8 @@ for(const [file,section]of fileSections){
  });
 }
 // Communications' pages (apps/comms/settings-*.js) are registered with define({ id, title, ... }) on the shared settings frame:
-// a page is a view of the comms section, and its groups, switches and rows are found by their words. Team posts' is the same.
-const DEFINED=[{section:'comms',files:/apps[\\/]comms[\\/]settings-/,marker:'FirstMateCommsSettings',call:'t',namespace:'comms'},{section:'feed',files:/apps[\\/]settings[\\/]feed\.js$/,marker:'FirstMateTeamSettings',call:'L',namespace:'feed_views'}];
+// a page is a view of the comms section, and its groups, switches and rows are found by their words. Scheduling's and Team posts' are the same.
+const DEFINED=[{section:'comms',files:/apps[\\/]comms[\\/]settings-/,marker:'FirstMateCommsSettings',call:'t',namespace:'comms'},{section:'scheduling',files:/apps[\\/]scheduling[\\/]settings\.js$/,marker:'FirstMateSchedulingSettings',call:'t',namespace:'scheduling'},{section:'feed',files:/apps[\\/]settings[\\/]feed\.js$/,marker:'FirstMateTeamSettings',call:'L',namespace:'feed_views'}];
 for(const own of DEFINED)if(sections.some(s=>s.id===own.section))for(const [file,sf]of sources){
  if(!own.files.test(file)||!sf.text.includes(own.marker))continue;
  const source=path.relative(root,file).replaceAll('\\','/');
@@ -210,7 +210,7 @@ for(const own of DEFINED)if(sections.some(s=>s.id===own.section))for(const [file
    const name=c.expression.text,args=c.arguments;
    if(name==='toggle'&&ts.isStringLiteralLike(args[0]))add(said(args[1]),'control',`[data-path="${args[0].text}"]`);
    else if(name==='group')add(said(args[0]),'heading');
-   else if(name==='row'&&args[0]&&ts.isObjectLiteralExpression(args[0]))add(said(args[0].properties.find(p=>p.name?.text==='label')?.initializer),'control');
+   else if((name==='row'||name==='step')&&args[0]&&ts.isObjectLiteralExpression(args[0]))add(said(args[0].properties.find(p=>p.name?.text==='label')?.initializer),'control');
   });
  });
 }

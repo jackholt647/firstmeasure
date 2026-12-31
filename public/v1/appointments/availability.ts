@@ -39,6 +39,8 @@ export type CustomerSchedulingPolicy = JsonObject & {
   enabled: boolean;
   actions: string[];
   min_notice_minutes: number;
+  /** How long before a visit its customer may still move or cancel it; min_notice_minutes is how soon a time may be. */
+  change_notice_minutes: number;
   booking_horizon_days: number;
   max_reschedules: number;
   hold_minutes: number;
@@ -62,6 +64,7 @@ export function normalizeCustomerSchedulingPolicy(value: unknown, defaults: unkn
     enabled: bool(raw.enabled, bool(base.enabled, false)),
     actions: actions.length ? actions : ["reschedule"],
     min_notice_minutes: Math.round(clamp(raw.min_notice_minutes ?? base.min_notice_minutes, 0, 43_200, 120)),
+    change_notice_minutes: Math.round(clamp(raw.change_notice_minutes ?? base.change_notice_minutes ?? raw.min_notice_minutes ?? base.min_notice_minutes, 0, 43_200, 120)),
     booking_horizon_days: Math.round(clamp(raw.booking_horizon_days ?? base.booking_horizon_days, 1, 365, 45)),
     max_reschedules: Math.round(clamp(raw.max_reschedules ?? base.max_reschedules, 0, 20, 3)),
     hold_minutes: Math.round(clamp(raw.hold_minutes ?? base.hold_minutes, 1, 30, 5)),
@@ -98,7 +101,8 @@ export function normalizeSchedulingAvailabilitySettings(value: unknown) {
     self_service: {
       enabled: bool(self.enabled, false),
       deterministic_workflow: bool(self.deterministic_workflow, false),
-      portal_enabled: bool(self.portal_enabled, false),
+      // On unless it was turned off: the portal offered changes before this switch did anything (GP-786).
+      portal_enabled: bool(self.portal_enabled, true),
       agent_read_enabled: bool(self.agent_read_enabled, false),
       agent_write_enabled: bool(self.agent_write_enabled, false),
       default_policy: normalizeCustomerSchedulingPolicy(self.default_policy),
@@ -117,6 +121,10 @@ export function normalizeSchedulingAvailabilitySettings(value: unknown) {
       reserve_count: Math.round(clamp(asObject(raw.redundancy).reserve_count, 0, 20, 0)),
       reserve_percent: clamp(asObject(raw.redundancy).reserve_percent, 0, 90, 0)
     },
+    /** How many visits one assignee takes in a day; 0 is no limit. */
+    daily_limit: Math.round(clamp(asObject(raw.availability).daily_limit, 0, 50, 0)),
+    /** Whether notice, how far ahead and the daily limit also hold for the team's own bookings. */
+    limits_team: bool(asObject(raw.availability).apply_limits_to_internal_users, false),
     resource_availability: asObject(raw.resource_availability)
   };
 }
@@ -255,7 +263,8 @@ type AvailabilityOptions = {
   exclude_reschedule_request_id?: string;
   limit?: number;
 };
-type AvailabilityInternal = { assignmentPolicy?:JsonObject; slotMinutes?:number; fullDay?:boolean; timezone?:string };
+/** `staff`: a person of the team is booking, whom the customer limits bind only when the organization says so. */
+type AvailabilityInternal = { assignmentPolicy?:JsonObject; slotMinutes?:number; fullDay?:boolean; timezone?:string; staff?:boolean };
 type ScheduledEntry = { event: JsonObject; project: JsonObject; project_id: string; request_id: string; start: number; end: number; keys: string[]; type_id: string };
 type PreparedHold = { start_at: string; end_at: string; start: number; end: number; resource_key: string };
 
@@ -302,7 +311,7 @@ export async function prepareAppointmentAvailability(orgId: string, branchIdValu
   const policy = effectiveCustomerSchedulingPolicy({ ...sourceEvent, customer_scheduling:{ ...scopePolicy, ...asObject(sourceEvent.customer_scheduling), ...(options.min_notice_minutes == null ? {} : { min_notice_minutes:options.min_notice_minutes }) } }, eventType, scheduling);
   const durationMinutes = Math.round(clamp(options.duration_minutes || sourceEvent.duration_minutes || eventType.duration_minutes, 5, 1440, 60));
   const slotMinutes = Math.round(clamp(internal.slotMinutes || eventType.slot_minutes || asObject(scheduling.availability).sales_appointment_slot_minutes, 5, 240, 30));
-  const bufferMinutes = clamp(eventType.buffer_minutes || asObject(scheduling.availability).sales_appointment_buffer_minutes, 0, 240, 0);
+  const bufferMinutes = clamp(eventType.buffer_minutes ?? asObject(scheduling.availability).sales_appointment_buffer_minutes, 0, 240, 0);
   const entries: ScheduledEntry[] = [];
   const add = (event: JsonObject, project: JsonObject, project_id: string, request_id: string) => {
     if (project_id === projectId && cleanText(event.id) === eventId) return;
@@ -368,6 +377,7 @@ export async function prepareAppointmentAvailability(orgId: string, branchIdValu
     slotMinutes,
     bufferMinutes,
     fullDay: internal.fullDay === true,
+    limited: internal.staff !== true || settings.limits_team,
     subjects,
     unassigned: entries.filter((entry) => !entry.keys.length && entry.type_id === eventTypeId),
     holds,
@@ -405,6 +415,10 @@ export function evaluateAppointmentAvailability(prepared: PreparedAvailability, 
     events: entry.events.filter(inRange),
     holds: holds.filter((hold) => !hold.resource_key || hold.resource_key === entry.key)
   }));
+  const now = Date.now();
+  const earliest = now + (prepared.limited ? policy.min_notice_minutes * 60_000 : 0);
+  const latest = prepared.limited ? instantFor(addLocalDays(localDateKey(new Date(now), timezone), policy.booking_horizon_days + 1), 0, timezone).getTime() : Infinity;
+  const dailyLimit = prepared.limited ? settings.daily_limit : 0;
   const travelOn = prepared.travelEnabled && settings.travel.enabled;
   const limit = Math.round(clamp(options.limit, 1, 500, 240));
   const slots: JsonObject[] = [];
@@ -413,14 +427,16 @@ export function evaluateAppointmentAvailability(prepared: PreparedAvailability, 
     const window = availabilityWindow(scheduling.availability, eventTypeId, dateKey);
     if (window) {
       const bookingMinutes = fullDay ? window.end - window.start : durationMinutes;
-      const dayStart = fullDay ? instantFor(dateKey, 0, timezone).getTime() : 0;
-      const dayEnd = fullDay ? instantFor(addLocalDays(dateKey, 1), 0, timezone).getTime() : 0;
-      const working = subjects.filter((entry) => entry.rule.enabled);
+      const dayStart = fullDay || dailyLimit ? instantFor(dateKey, 0, timezone).getTime() : 0;
+      const dayEnd = fullDay || dailyLimit ? instantFor(addLocalDays(dateKey, 1), 0, timezone).getTime() : 0;
+      const onDay = (entry: { start: number; end: number }) => entry.start < dayEnd && entry.end > dayStart;
+      const working = subjects.filter((entry) => entry.rule.enabled
+        && (!dailyLimit || entry.events.filter(onDay).length + entry.holds.filter((hold) => hold.resource_key && onDay(hold)).length < dailyLimit));
       for (let minute = window.start; minute + bookingMinutes <= window.end; minute += fullDay ? bookingMinutes : slotMinutes) {
         const startAt = instantFor(dateKey, minute, timezone);
         const start = startAt.getTime();
         const end = new Date(start + bookingMinutes * 60_000).getTime();
-        if (start < Date.now() + policy.min_notice_minutes * 60_000) continue;
+        if (start < earliest || start >= latest) continue;
         const candidateRows: JsonObject[] = [];
         for (const { subject, key, rule, capacity, events, holds: subjectHolds, availability } of working) {
           if (availability && !availableThroughout(availability, start, end)) continue;
@@ -521,7 +537,7 @@ export async function holdAppointmentSlot(orgId: string, branchId: string, input
     end_date: date,
     duration_minutes: Number(input.duration_minutes) || undefined,
     address: asObject(input.address)
-  });
+  }, { staff: cleanText(input.source) === "staff_booking" });
   const slot = result.slots.find((entry) => cleanText(asObject(entry).start_at) === startAt.toISOString() && asObject(entry).available === true);
   if (!slot) throw conflict("appointment_slot_unavailable", "That appointment time is no longer available. Choose another time.");
   const requestedKey = cleanText(input.resource_key).toLowerCase();
@@ -606,6 +622,15 @@ export async function rescheduleWords(orgId: string, policy: CustomerSchedulingP
   if (channel !== "sms") return messages;
   const saved = policy.text_messages, before = Object.keys(messages).some((key) => typeof saved[key] !== "string") && await hasTextedBefore(orgId, "reschedule");
   return Object.fromEntries(Object.entries(messages).map(([key, words]) => [key, typeof saved[key] === "string" ? cleanText(saved[key]) : before ? words : ""]));
+}
+
+/** Whether a customer may still change this visit: until `change_notice_minutes` before it starts. */
+export function changeInTime(eventValue: unknown, policy: Pick<CustomerSchedulingPolicy, "change_notice_minutes">, now = Date.now()) {
+  const start = Date.parse(cleanText(asObject(eventValue).start_at || asObject(eventValue).start));
+  return !Number.isFinite(start) || now + policy.change_notice_minutes * 60_000 <= start;
+}
+function assertChangeInTime(event: JsonObject, policy: CustomerSchedulingPolicy) {
+  if (!changeInTime(event, policy)) throw forbidden("appointment_change_too_late", "It is too close to the appointment to change it online. Please contact the team.");
 }
 
 function policyMessage(policy: CustomerSchedulingPolicy, key: string, appointmentTime: string) {
@@ -725,6 +750,7 @@ export async function commitAppointmentReschedule(orgId: string, holdId: string,
   const current = events[index]!;
   if (cleanText(asObject(current.reschedule_request).status) === "pending") throw conflict("appointment_reschedule_pending", "This appointment already has a change waiting for review.");
   const history = asArray(current.schedule_history).map(asObject);
+  const byStaff = cleanText(meta.actor) === "staff" || cleanText(meta.source) === "staff";
   const date = localDateKey(new Date(hold.start_at), await resolveOrganizationTimezone(orgId, cleanText(hold.branch_id)));
   const availability = await appointmentAvailability(orgId, cleanText(hold.branch_id), {
     project_id: cleanText(hold.project_id),
@@ -733,8 +759,9 @@ export async function commitAppointmentReschedule(orgId: string, holdId: string,
     start_date: date,
     end_date: date,
     exclude_hold_id: cleanText(hold.id)
-  });
+  }, { staff: byStaff });
   const policy = asObject(availability.policy) as CustomerSchedulingPolicy;
+  if (!byStaff) assertChangeInTime(current, policy);
   if (!policy.enabled || !asArray(policy.actions).map(cleanText).includes("reschedule")) throw forbidden("customer_rescheduling_disabled", "This appointment cannot be rescheduled online.");
   if (Number(policy.max_reschedules) >= 0 && history.filter((entry) => cleanText(entry.action) === "customer_rescheduled").length >= Number(policy.max_reschedules)) {
     throw forbidden("appointment_reschedule_limit", "This appointment has reached its online rescheduling limit. Please contact the team.");
@@ -756,7 +783,7 @@ export async function commitAppointmentReschedule(orgId: string, holdId: string,
     source: cleanText(meta.source) || cleanText(hold.source) || "customer_portal",
     actor: cleanText(meta.actor) || "customer"
   };
-  const approvalRequired = policy.reschedule_approval === "required" && cleanText(meta.actor || "customer") !== "staff" && cleanText(meta.source) !== "staff";
+  const approvalRequired = policy.reschedule_approval === "required" && !byStaff;
   if (approvalRequired) {
     const nextEvent = {
       ...current,
@@ -834,7 +861,7 @@ export async function reviewAppointmentReschedule(orgId: string, projectId: stri
     start_date: localDateKey(new Date(cleanText(request.requested_start_at)), await resolveOrganizationTimezone(orgId, branchId)),
     end_date: localDateKey(new Date(cleanText(request.requested_start_at)), await resolveOrganizationTimezone(orgId, branchId)),
     exclude_reschedule_request_id: cleanText(request.id)
-  });
+  }, { staff: true });
   const policy = asObject(availability.policy) as CustomerSchedulingPolicy;
   const now = new Date().toISOString();
   let nextEvent: JsonObject;
@@ -879,12 +906,7 @@ export async function cancelAppointmentRescheduleRequest(orgId: string, projectI
   const request = asObject(current.reschedule_request);
   if (cleanText(request.status) !== "pending") throw conflict("reschedule_request_not_pending", "This appointment change can no longer be canceled.");
   const branchId = cleanText(meta.branch_id || data.branch_id || "default") || "default";
-  const { scheduling } = await readSchedulingAvailabilitySettings(orgId, branchId);
-  const eventType = asObject(asObject(scheduling.event_types)[cleanText(current.event_type_default_id || current.type_id) || "sales_appointment"]);
-  const activeScope = asArray(asObject(data.work_projection).active_instances).map(asObject)[0] || {};
-  const scopeTemplateId = cleanText(current.scope_template_id || data.scope_template_id || data.sales_scope_template_id || activeScope.template_id || activeScope.scope_template_id);
-  const scopeTemplate = scopeTemplateId ? asObject((await Promise.resolve().then(async () => (await readScopeTemplate(orgId, branchId, scopeTemplateId))).catch(() => null))?.definition) : {};
-  const policy = effectiveCustomerSchedulingPolicy({ ...current, customer_scheduling:{ ...asObject(scopeTemplate.customer_scheduling), ...asObject(current.customer_scheduling) } }, eventType, scheduling);
+  const policy = await eventSchedulingPolicy(orgId, branchId, data, current);
   const now = new Date().toISOString();
   const canceledRequest = { ...request, status:"canceled", canceled_at:now, canceled_by:cleanText(meta.actor) || "customer" };
   const nextEvent = {
@@ -926,12 +948,76 @@ export async function cancelAppointmentRescheduleRequest(orgId: string, projectI
   return { ok:true, status:"canceled", event:nextEvent, project_id:projectId, request:canceledRequest };
 }
 
+/**
+ * A customer cancels their visit from the portal (GP-786): only where the policy's `actions` has "cancel" and in time.
+ * The visit stays on the project, canceled; its confirmation and reminder are withdrawn and the team is told.
+ */
+export async function cancelAppointmentByCustomer(orgId: string, projectId: string, eventId: string, meta: JsonObject = {}) {
+  const document = await readDocument(orgId, "projects", projectId);
+  const data = asObject(document.data);
+  const events = asArray(data.events).map(asObject);
+  const index = events.findIndex((event) => cleanText(event.id) === eventId);
+  if (index < 0) throw notFound("appointment_not_found", "The appointment is no longer available.");
+  const current = events[index]!;
+  const status = cleanText(current.status).toLowerCase();
+  if (["cancelled", "canceled"].includes(status)) return { ok: true, status: "canceled", event: current, project_id: projectId };
+  if (["completed", "complete", "done", "unscheduled"].includes(status)) throw conflict("appointment_not_open", "This appointment can no longer be canceled.");
+  const branchId = cleanText(meta.branch_id || data.branch_id || "default") || "default";
+  const policy = await eventSchedulingPolicy(orgId, branchId, data, current);
+  if (!policy.enabled || !policy.actions.includes("cancel")) throw forbidden("customer_cancel_disabled", "This appointment cannot be canceled online.");
+  assertChangeInTime(current, policy);
+  const now = new Date().toISOString(), requestId = cleanText(asObject(current.reschedule_request).id);
+  const pending = cleanText(asObject(current.reschedule_request).status) === "pending";
+  const nextEvent: JsonObject = {
+    ...current,
+    status: "cancelled",
+    cancelled_at: now,
+    ...(pending ? { reschedule_request: { ...asObject(current.reschedule_request), status: "canceled", canceled_at: now, canceled_by: "customer" } } : {}),
+    schedule_history: [...asArray(current.schedule_history).map(asObject), { action: "customer_canceled", from_start_at: cleanText(current.start_at), source: cleanText(meta.source) || "customer_portal", actor: cleanText(meta.actor) || "customer", at: now }]
+  };
+  events[index] = nextEvent;
+  await upsertDocument(orgId, "projects", { id: projectId, expected_revision: Number(document.revision || 0), data: { ...data, events, updated_at: now }, metadata: document.metadata }, { replace: true });
+  if (pending && requestId) await resolveRescheduleReviewTodo(orgId, projectId, requestId, "canceled", "customer");
+  try { const { syncAppointmentConfirmation } = await import("./service.js"); await syncAppointmentConfirmation(orgId, branchId, projectId, nextEvent, data); } catch { /* the queue skips a canceled visit when it sends */ }
+  // A canceled visit is always told: nobody drives to it.
+  try {
+    const timezone = await resolveOrganizationTimezone(orgId, branchId);
+    const { createPlatformNotification } = await import("../platform/api.js");
+    await createPlatformNotification(orgId, {
+      id: `notification_visit_canceled_${eventId}_${Date.parse(now)}`,
+      title: `${customerName(data)} canceled an appointment`,
+      body: `${cleanText(current.title) || "The appointment"} on ${appointmentTimeLabel(current.start_at, timezone)} was canceled by the customer.`,
+      kind: "appointment_canceled",
+      channel: "passive",
+      push: true,
+      manual_dismissible: true,
+      branch_id: branchId,
+      source: "appointment_rescheduling",
+      target_role_ids: policy.reschedule_review_role_ids,
+      frontend_action: { kind: "open_project", project_id: projectId, tab: "schedule", event_id: eventId },
+      context: { project_id: projectId, event_id: eventId }
+    });
+  } catch (error) { console.error("appointment cancellation notification failed", error); }
+  return { ok: true, status: "canceled", event: nextEvent, project_id: projectId };
+}
+
+/** The policy one visit has: its own, over its work plan's, its event type's and the organization's. */
+async function eventSchedulingPolicy(orgId: string, branchId: string, project: JsonObject, event: JsonObject) {
+  const { scheduling } = await readSchedulingAvailabilitySettings(orgId, branchId);
+  const eventType = asObject(asObject(scheduling.event_types)[cleanText(event.event_type_default_id || event.type_id) || "sales_appointment"]);
+  const activeScope = asArray(asObject(project.work_projection).active_instances).map(asObject)[0] || {};
+  const scopeTemplateId = cleanText(event.scope_template_id || project.scope_template_id || project.sales_scope_template_id || activeScope.template_id || activeScope.scope_template_id);
+  const scopeTemplate = scopeTemplateId ? asObject((await Promise.resolve().then(async () => (await readScopeTemplate(orgId, branchId, scopeTemplateId))).catch(() => null))?.definition) : {};
+  return effectiveCustomerSchedulingPolicy({ ...event, customer_scheduling: { ...asObject(scopeTemplate.customer_scheduling), ...asObject(event.customer_scheduling) } }, eventType, scheduling);
+}
+
 export function publicSchedulingPolicy(eventValue: unknown, eventTypeValue: unknown, schedulingValue: unknown) {
   const policy = effectiveCustomerSchedulingPolicy(eventValue, eventTypeValue, schedulingValue);
   return {
-    enabled: policy.enabled,
+    enabled: policy.enabled && changeInTime(eventValue, policy),
     actions: policy.actions,
     min_notice_minutes: policy.min_notice_minutes,
+    change_notice_minutes: policy.change_notice_minutes,
     booking_horizon_days: policy.booking_horizon_days,
     max_reschedules: policy.max_reschedules,
     assignment_mode: policy.assignment_mode,

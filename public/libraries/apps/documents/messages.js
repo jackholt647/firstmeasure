@@ -102,9 +102,10 @@ export function openMessages(host) {
       read: () => window.PlatformAPI.appointments.settings(host.orgId, host.branchId),
       list: (record) => {
         const settings = obj(record.settings), channels = obj(settings.channels), words = obj(settings.messages);
-        const about = kit.places.confirmation({ portal: () => settings.include_portal_link === true }), way = kit.places.onMyWay(), where = { tab: 'company_settings', sub: 'scheduling', settingsView: 'confirmations', settingsEntity: '' };
-        const one = (channel) => ({ id: `confirmation.${channel}`, name: about.label, channel, by: 'scheduling', off: settings.enabled !== true || channels[channel] === false, keys: channel === 'email' ? { subject: 'email_subject', body: 'email_body' } : { body: 'sms_text' }, about, settings: where });
-        return [one('sms'), one('email'), { id: 'on_my_way', name: way.label, channel: 'sms', by: 'scheduling', keys: { body: 'on_my_way_text' }, about: way, settings: where }]
+        const about = kit.places.confirmation({ portal: () => settings.include_portal_link === true }), way = kit.places.onMyWay(), soon = kit.places.visitReminder(), reminder = obj(settings.reminder), where = (page) => ({ tab: 'company_settings', sub: 'scheduling', settingsView: 'messages', settingsEntity: page });
+        const one = (channel) => ({ id: `confirmation.${channel}`, name: about.label, channel, by: 'scheduling', off: settings.enabled !== true || channels[channel] === false, keys: channel === 'email' ? { subject: 'email_subject', body: 'email_body' } : { body: 'sms_text' }, about, settings: where('confirm') });
+        const early = (channel) => ({ id: `visit_reminder.${channel}`, name: soon.label, channel, by: 'scheduling', off: reminder.enabled !== true || obj(reminder.channels)[channel] !== true, keys: channel === 'email' ? { subject: 'reminder_email_subject', body: 'reminder_email_body' } : { body: 'reminder_sms_text' }, about: soon, settings: where('reminder') });
+        return [one('sms'), one('email'), early('sms'), early('email'), { id: 'on_my_way', name: way.label, channel: 'sms', by: 'scheduling', keys: { body: 'on_my_way_text' }, about: way, settings: where('way') }]
           .map((row) => ({ ...row, value: named(words, row.keys) }));
       },
       value: (record, row) => named(obj(obj(record.settings).messages), row.keys),

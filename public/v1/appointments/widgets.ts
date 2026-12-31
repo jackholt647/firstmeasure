@@ -50,11 +50,11 @@ export async function readAppointmentTypes(ctx: PublicationContext) {
   const auth = person(ctx);
   const { catalog } = await readAppointmentCatalog(auth);
   const departments = (catalog.departments || []) as Obj[];
-  const types = (catalog.presets as { id: string; label: string; configuration: AppointmentConfiguration }[])
+  const types = (catalog.presets as { id: string; label: string; color?: string; configuration: AppointmentConfiguration }[])
     .filter((preset) => canViewAppointmentDepartment(auth, { department_ids: preset.configuration.department_ids || [] }))
     .map((preset) => {
       const configuration = object(preset.configuration);
-      return { id: preset.id, label: text(preset.label), color: typeColor(departments, configuration), duration: durationLabel(configuration),
+      return { id: preset.id, label: text(preset.label), color: text(preset.color) || typeColor(departments, configuration), duration: durationLabel(configuration),
         timing_mode: configuration.timing_mode === "days" ? "days" : "timed", duration_minutes: Number(configuration.duration_minutes) || 60,
         duration_days: Number(configuration.duration_days) || 1, requires_project: configuration.requires_project === true,
         department_ids: (configuration.department_ids || []).map(String) };

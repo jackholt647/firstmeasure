@@ -2557,22 +2557,15 @@
       entityWindow:!!settingsEntity
     });
   }
-  /* GP-91: the gear beside the view switch opens Settings › Scheduling (appointment types first) here, in the same
-   * embedded Settings the crew window uses; closing it reloads the appointment types the event editor offers. */
+  /* The gear beside the view switch opens Scheduling's settings (settings.js), the same pages as in the main Settings;
+   * closing it reloads the appointment types the event editor offers. */
   function canOpenSchedulingSettings(){
-    return !crewMode && window.Portal?.util?.hasPerm?.('manage_company_settings') === true && typeof window.FirstMateEmbeddableApps?.mount === 'function' && typeof window.AppChrome?.settingsModal === 'function';
+    return !crewMode && window.Portal?.util?.hasPerm?.('manage_company_settings') === true && typeof window.AppChrome?.settingsModal === 'function';
   }
-  function openSchedulingSettings(){
-    // GP-617: the shared settings window every app's gear opens (AppChrome.settingsModal). GP-603: no header of its
-    // own; Settings draws the title and the tabs in its bar, and the X sits at the end of it.
-    window.AppChrome.settingsModal({
-      id:'schedule-scheduling-settings',
-      source:'scheduling-settings-modal',
-      title:(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings"),
-      settingsTab:'scheduling',
-      params:{ embedded:true, settingsTab:'scheduling' },
-      onClose:() => { void loadAppointmentTypes(true); }
-    });
+  function openSchedulingSettings(section = ''){
+    void window.FirstMateScheduling.settings()
+      .then((pages) => pages.open(section, { onClose:() => { void loadAppointmentTypes(true); } }))
+      .catch((error) => showToast(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings", error?.message || '', false));
   }
   /* A Settings tab in a window over the schedule (portal.company_settings mounted embedded on one tab). */
   function openEmbeddedSettingsModal({ modalId, source, label, headHtml, loadingHtml, unavailableHtml, failText, params, onClose = null, entityWindow = false }){
@@ -5530,6 +5523,8 @@
   // Crew's Schedule tab: one crew instance for the page, made when the tab is first opened.
   let crewSchedulingApp = null;
   let crewSchedulingOpenProject = (project) => window.Portal?.modules?.request?.openProject?.(project, { tab:'crew_overview' });
+  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261230-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261230-gp786';
+  let settingsPages = null;
   window.FirstMateScheduling = {
     /** The Scheduling tab's schedule as schedule views read it (docs/architecture/schedule-views.md). */
     source:officeSchedulingApp?.source || null,
@@ -5538,6 +5533,10 @@
       crewSchedulingApp ||= createSchedulingApp({ crew:true, openProject:(project) => crewSchedulingOpenProject(project) });
       return crewSchedulingApp.mount(root);
     },
-    showCrew(){ crewSchedulingApp?.onShow?.(); }
+    showCrew(){ crewSchedulingApp?.onShow?.(); },
+    /** Scheduling's settings, the same pages in the gear's window and in the main Settings (settings.js, on the settings kit). */
+    settings:() => (settingsPages ||= window.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js'])
+      .then(() => Promise.all([window.FirstMateEmbeddableApps.ensureFiles([SETTINGS_FILE]), window.FirstMateEmbeddableApps.stylesheet(SETTINGS_STYLES, { id:'scheduling-settings-css' }), window.FirstMateSettingsKit.styled()]))
+      .then(() => window.FirstMateSchedulingSettings).catch((error) => { settingsPages = null; throw error; }))
   };
 })();

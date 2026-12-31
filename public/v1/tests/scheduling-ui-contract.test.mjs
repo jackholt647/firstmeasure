@@ -10,6 +10,7 @@ const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 const readSource = async (relativePath) => (await readFile(path.join(publicRoot, relativePath), 'utf8')).replace(/\r\n/g, '\n');
 const projectScheduleSource = await readSource('libraries/apps/project-schedule/panel.js');
 const schedulingSource = await readSource('libraries/apps/scheduling/app.js');
+const schedulingSettingsSource = await readSource('libraries/apps/scheduling/settings.js');
 const scheduleViewSource = await readSource('libraries/platform-schedule-view/platform-schedule-view.js');
 const scheduleHeaderSource = await readSource('libraries/platform-schedule-view/schedule-header.js');
 const portalIndexSource = await readSource('portal/index.php');
@@ -1146,7 +1147,7 @@ test('customer rescheduling is feature gated and uses the canonical live-slot wo
   assert.match(capabilityDefsSource, /key: "scheduling\.resource_availability"/);
   assert.match(schedulingSource, /data-event-self-schedule/);
   assert.match(schedulingSource, /Customer can reschedule/);
-  assert.match(companySettingsSource, /Customers can reschedule online/);
+  assert.match(schedulingSettingsSource, /toggle\('can_move', t\('set_can_move', 'Move a visit'\)/);
   assert.match(companySettingsSource, /data-scope-scheduling-enabled/);
   assert.match(customerPortalSource, /function openReschedule\(eventId\)/);
   assert.match(customerPortalSource, /publicAppointmentAvailability/);
@@ -1548,36 +1549,17 @@ test('the event editor offers the organization\'s appointment types, and the gea
   assert.match(toolbar[1], /settings:canOpenSchedulingSettings\(\) \? \{ label:settingsLabel, attrs:'data-schedule-settings' \} : null/);
   assert.match(scheduleHeaderSource, /newEventHtml\(options\.newEvent\),\n\s*columnToggleHtml\(options\.column\),\n[^\n]*\n\s*settingsHtml\(options\.settings\)/);
   const open = fn('openSchedulingSettings');
-  assert.match(open, /params:\{ embedded:true, settingsTab:'scheduling' \}/);
+  assert.match(open, /FirstMateScheduling\.settings\(\)/);
   assert.match(open, /onClose:\(\) => \{ void loadAppointmentTypes\(true\); \}/);
-  assert.match(companySettingsSource, /FirstMateAppointmentSettings\.mount\(presetHost, orgId\)/);
 });
 
-test('GP-603: Scheduling settings are tabs of setting rows in a window with no header of its own', () => {
-  // GP-617: the shared settings window every app's gear opens, Settings embedded with no header of its own.
-  const open = schedulingSource.match(/function openSchedulingSettings\(\)\{[\s\S]*?\n  \}/)?.[0] || '';
-  assert.match(open, /window\.AppChrome\.settingsModal\(\{/);
-  assert.match(open, /settingsTab:'scheduling',/);
-  assert.doesNotMatch(open, /dash-sub|headHtml/);
-  assert.match(appChromeSource, /\.fm-settings-modal-bare \.cs-wrap\.embedded-tab-only \.cs-layout\{[^}]*grid-template-areas:'title subtabs' 'content content'/);
-  const start = companySettingsSource.indexOf('    async function renderSchedulingSettings(){');
-  const pane = companySettingsSource.slice(start, companySettingsSource.indexOf('    function callListsApiBase(){', start));
-  // One tab strip in the shared Settings sub-tab form; each view is its own panel.
-  for (const view of ['types', 'availability', 'confirmations', 'rescheduling', 'assignment']) {
-    assert.match(pane, new RegExp(`\\['${view}', `));
-  }
-  assert.match(pane, /class="fm-settings-subtabs" role="tablist"/);
-  assert.match(pane, /data-sched-pane="confirmations"/);
-  // The old dark hero card, two-column cards and literal greys are gone; colours are the theme tokens.
-  assert.doesNotMatch(pane, /ss-hero|ss-card|wf-card/);
-  assert.doesNotMatch(pane.replace(/var\(--fm-[\w-]+,#[0-9a-f]+\)/gi, ''), /#101828|#667085|#e4e7ec|#d0d5dd|#f9fafb/);
-  assert.match(pane, /var\(--fm-border,#e4e7ec\)/);
-  // Autosave clicks a hidden Save in the edited tab; a save never redraws the pane (it used to, after every pause in typing).
-  assert.match(pane, /data-sched-save="\$\{view\}"/);
-  assert.match(pane, /saving = saving\.then\(saveScheduling\)/);
-  assert.doesNotMatch(pane.slice(pane.indexOf('const saveScheduling = async')), /\brender\(\);\n\s*schedulingButtonFeedback/);
-  // A row hidden because its feature is off keeps what is stored.
-  assert.match(pane, /portal_enabled:checkedOr\('\[data-ss-portal\]', selfService\.portal_enabled\)/);
+test('GP-786: Scheduling settings are four pages of the shared kit, the same behind the gear and in Settings', () => {
+  const pages = schedulingSettingsSource;
+  assert.deepEqual([...pages.matchAll(/S\.define\(\{\s*id:'([a-z]+)'/g)].map((match) => match[1]), ['types', 'rules', 'messages', 'rescheduling']);
+  assert.match(companySettingsSource, /hostKitSettings\('scheduling', paneScheduling, \(\) => window\.FirstMateScheduling\.settings\(\)/);
+  // Nothing of the old panes is left, and nothing saves the whole module.
+  assert.doesNotMatch(companySettingsSource, /data-sched-pane|renderAppointmentConfirmations|FirstMateAppointmentSettings|ss-hero/);
+  assert.doesNotMatch(pages, /saveBranchModule|\/modules\/scheduling|saveCatalog/);
 });
 
 test('GP-570: the app width is the tab less the docked column, whatever layout is drawn', () => {
