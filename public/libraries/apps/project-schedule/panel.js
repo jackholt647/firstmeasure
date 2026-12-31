@@ -413,7 +413,7 @@
       host.replaceChildren(node);
       scheduleWidgetHost = host;
       state.panelRoot = node;
-      state.mounted = true;
+      state.mounted = true; followOthers();
       if (!scheduleWidgetViewChosen) scheduleViewMode = '4day';
     }
     state.active = true;
@@ -5942,7 +5942,7 @@
   let timelineLoading = null;
   function loadTimeline(){
     return timelineLoading ||= Promise.all([
-      window.FirstMateScheduleViews || timelineScript('/libraries/schedule-views/core.js?v=20261231-gp775d'),
+      window.FirstMateScheduleViews || timelineScript('/libraries/schedule-views/core.js?v=20261231-gp775e'),
       window.PlatformUndo || timelineScript('/libraries/platform-undo/platform-undo.js?v=20261230-gp784')
     ]).then(async () => { await window.FirstMateScheduleViews.load('jobs'); return window.FirstMateScheduleViews; })
       .catch((error) => { timelineLoading = null; throw error; });
@@ -8769,6 +8769,20 @@
     refreshProjectFromServer({ render:state.active });
   };
   window.addEventListener('fm:project-schedule:external', refreshFromOtherSurface);
+  // Saved by someone else, or in another browser window.
+  let heardOrg = '', heardStop = null, heardTimer = 0;
+  function followOthers(){
+    const orgId = scheduleOrgId();
+    if (!window.PlatformRealtime?.subscribe || !orgId || heardOrg === orgId) return;
+    heardStop?.();
+    heardOrg = orgId;
+    const heard = (event) => {
+      const payload = event?.payload || {}, ids = payload.project_ids || payload.ids || (payload.projects || []).map((project) => project?.id || project);
+      if (!state.mounted || !activeBaseProject?.id || (Array.isArray(ids) && ids.length && !ids.map(String).includes(String(activeBaseProject.id)))) return;
+      heardTimer ||= setTimeout(() => { heardTimer = 0; if (Date.now() - scheduleLastServerRefreshAt > 1500) refreshFromOtherSurface(); }, 800);
+    };
+    heardStop = window.PlatformRealtime.subscribe(orgId, 'projects.changed', heard, { onResync:() => heard() });
+  }
   // Not every surface announces its saves, so returning to this window
   // re-reads the project's items (re-rendering only when they changed).
   window.addEventListener('focus', () => {

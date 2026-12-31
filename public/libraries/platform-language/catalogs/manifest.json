@@ -120,7 +120,8 @@
     "settings-scopes",
     "app-settings",
     "settings-developer",
-    "settings-work"
+    "settings-work",
+    "schedule-views"
   ],
   "namespaces": {
     "assignee-tracking": "assignee-tracking.e1c75af7b7d2bf21.json",
@@ -147,13 +148,13 @@
     "photos": "photos.abefc769fbbdcf4d.json",
     "project-map": "project-map.e09f8fc7044a8da9.json",
     "project-request": "project-request.f63f2b3bf651f9ff.json",
-    "project-schedule": "project-schedule.3ee6b2676c49dc47.json",
+    "project-schedule": "project-schedule.a91478ea9d30a6cf.json",
     "projects": "projects.a9eb5f0171c5730c.json",
     "promo-inject": "promo-inject.e7787e4abea8da01.json",
     "proposals": "proposals.03537cbeb01380b3.json",
     "referrals": "referrals.d093660bb005ba64.json",
     "sales": "sales.df3dec6ccc1a9c21.json",
-    "scheduling": "scheduling.0b74efb1902378cf.json",
+    "scheduling": "scheduling.1a3db66f5d02b07a.json",
     "settings": "settings.f2ee6713bfc20f36.json",
     "signatures": "signatures.2aa557c430ac213e.json",
     "smoke": "smoke.a63d2948402476c8.json",
@@ -165,7 +166,7 @@
     "platform": "platform.e9b8ab8942614a6d.json",
     "channels-ui": "channels-ui.af3f5d7971d50257.json",
     "platform-action-items": "platform-action-items.9eaf717944d370fd.json",
-    "platform-schedule-view": "platform-schedule-view.3c6cc0a3378c4660.json",
+    "platform-schedule-view": "platform-schedule-view.96c036aaadcc55f0.json",
     "doc-widgets": "doc-widgets.bf625c40a85b309a.json",
     "field-visit": "field-visit.82807402b7aec8e2.json",
     "payment-intake": "payment-intake.215d15a63b8de29b.json",
@@ -193,7 +194,7 @@
     "platform-api": "platform-api.8ea0da023c80476d.json",
     "platform-assistant": "platform-assistant.59446f170825ba5d.json",
     "platform-banners": "platform-banners.c06e725270061615.json",
-    "platform-scheduling": "platform-scheduling.31df0552dc677a01.json",
+    "platform-scheduling": "platform-scheduling.f3cad5bc25c5e464.json",
     "platform-ui": "platform-ui.58a6d7612d39b3e1.json",
     "portal-widgets": "portal-widgets.a6c432482a619923.json",
     "pricebook": "pricebook.bc593bba1b43f13d.json",
@@ -269,6 +270,7 @@
     "settings-scopes": "settings-scopes.208899a04d440839.json",
     "app-settings": "app-settings.26e795fdbbcc458a.json",
     "settings-developer": "settings-developer.ff6a9e244f6eacc1.json",
-    "settings-work": "settings-work.301f3e313860d3e1.json"
+    "settings-work": "settings-work.301f3e313860d3e1.json",
+    "schedule-views": "schedule-views.5b6bc38cfeae1362.json"
   }
 }

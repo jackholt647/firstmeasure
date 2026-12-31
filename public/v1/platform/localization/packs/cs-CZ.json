@@ -4349,7 +4349,143 @@
     "m_125c945f2583c5": {
       "message": "Dodávka {v0}",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Projekt smazal někdo jiný, takže položka nebyla uložena.",
+    "m_timeline_undo_move": "Přesun",
+    "m_timeline_undo_place": "Umístění",
+    "m_timeline_undo_link": "Propojení",
+    "m_timeline_finished": "Dokončeno",
+    "m_timeline_not_finished": "Nedokončeno",
+    "m_timeline_undo": "Zpět",
+    "m_timeline_view_options": "Možnosti zobrazení",
+    "m_aa7528e9ac1a3a": " Schůzka",
+    "m_643c70118f1f36": "Zamčené položky zůstanou",
+    "m_3e2669e7323610": "Umísťování",
+    "m_94b49089150e50": "Vybavení pro část této položky",
+    "m_78b3c6c37fa9c0": "Přidat pro část této položky",
+    "m_b39841dc162a29": {
+      "message": "{v0} pro {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Vyberte jiný čas nebo někoho jiného.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Přiřazený již rezervován",
+    "m_ad0f31306728f6": "Přetáhněte tyče na události pro změnu délky.",
+    "m_ec09e8718c9fed": "Nelze uložit tuto změnu plánu.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dní",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} běží {v2}. Změňte počet dní",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 den",
+    "m_c0c4660a17eb91": "Zobrazit další projekty",
+    "m_706382522db0c5": "Odemkněte tuto položku před změnou délky běhu.",
+    "m_29c41c89d5fb81": "Přidat sekci",
+    "m_391edfb5b7d1b1": "Již umístěno",
+    "m_d9a86fd7f6df2c": {
+      "message": "Vyberte z {v0} způsobilých {v1} povolených tímto typem události.",
+      "format": "icu"
+    },
+    "m_afdcb90e88cf30": "Umožnit zákazníkovi vybrat jiný dostupný čas",
+    "m_4657bb8aa4b1c4": " Nová skupina",
+    "m_6c097c79cef08a": "Zrušit sérii",
+    "m_c83325bf2fc045": "Zahrnout položky",
+    "m_6af109c4fd5ab7": " Zamknout čas schůzky",
+    "m_05017f54f07448": "Bez názvu",
+    "m_3e1b4ef605ff70": "Nelze obnovit plán",
+    "m_0a3808dc05779a": "Rezervace ostatních projektů jsou z posledního úspěšného načtení, dostupnost může být zastaralá. Zkuste to za chvíli.",
+    "m_77706675a65db9": "Vyřazeno",
+    "m_03c3f3ccac1e9c": "Přesunout do minulosti?",
+    "m_1c8ce9b3d5f4ac": "Umístit do minulosti?",
+    "m_ff3beb82997ed7": "nová práce",
+    "m_5b52226e8794e0": {
+      "message": "Umísťování {v0}",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Zahodit umístění",
+    "m_586f9a248e27e5": "Sekce",
+    "m_13540205c8d584": "Již rezervováno",
+    "m_fcb3e75345929b": "Odemkněte položku před odebráním z kalendáře.",
+    "m_7da73fd0d4e5ff": "Odebrat z plánu",
+    "m_16908dda963dfb": "Odemkněte položku před smazáním.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} bylo odebráno z plánu.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Přeskočit tento výskyt",
+    "m_47d3ac4604e4e7": "Výskyt přeskočen",
+    "m_a6239fa7d881e6": "Zbytek série zůstává beze změny.",
+    "m_03e6d946504c88": "Nelze přeskočit výskyt",
+    "m_3412d5ecfb9426": "+ Schůzka",
+    "m_d2439aea71763b": " Přidat sekci",
+    "m_7ab592d7f0ac31": "Nelze otevřít rezervaci",
+    "m_8e790a3da446b3": "Dvojitá rezervace",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} již má „{v1}“ v tento čas.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Přesunout přesto",
+    "m_f7f2316ad1ab84": "Konflikt závislosti",
+    "m_d365ffcceeefb8": "Umístit přesto",
+    "m_1d65c1825d9900": {
+      "message": "Přesunout také {v0}",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Nelze přesunout sérii",
+    "m_1e0aba808770e4": "Opakující se série nejsou dostupné.",
+    "m_7953331a751749": "Výskyty změněné samostatně si zachovávají vlastní časy.",
+    "m_bfdc1fdb3f0455": "Plánování vráceno",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}“ čeká na opětovné naplánování.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sekce přesunuta",
+    "m_89253006d613b2": {
+      "message": "{v0} sekce",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Smazat sekci",
+    "m_63ed89896ca1fd": "Sekce smazána",
+    "m_2b971ca1f6d266": "Sekce nesmazána",
+    "m_d8055d301e18f0": "Propojit přesto",
+    "m_f0c597ac4d6e6a": {
+      "message": "Propojit a přesunout {v0} později (na {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Propojit mimo pořadí",
+    "m_20e20e12123c05": "Odebrat závislost",
+    "m_e4eb7cc1c4acdc": "Ponechat propojení",
+    "m_9fcf53a8fbd1f1": "Zrušit propojení",
+    "m_59ef362ab40231": "Název sekce",
+    "m_12fe95478537e0": "Zadejte název sekce.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Dny",
+    "m_aa9428964b380c": " Celý den",
+    "m_7dec6cba9a431a": "Načítání dostupných osob…",
+    "m_a52fa801b453f7": "Uložte podrobnosti projektu před plánováním.",
+    "m_1c904017c39da4": "Nejprve vyberte datum.",
+    "m_e4cb1e86316568": "Zařízení mimo provoz",
+    "m_ea600c018fb36c": "Ukládání…",
+    "m_7f346af890d26b": {
+      "message": "Mezitím někdo změnil položku (nyní je „{v0}“, {v1}). Vaše úpravy zůstávají uloženy — zkontrolujte je a uložte znovu.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Odeberte zařízení nebo vyberte jiný čas.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Konflikt zařízení",
+    "m_546d5605db6182": "Práce tohoto projektu",
+    "m_f90e85dc0a1229": "Umísťování ",
+    "m_f304934ce256cb": "Libovolná jednotka"
   },
   "projects": {
     "m_f6128467e18fe0": "Poznámka:",
@@ -5305,7 +5441,7 @@
     "m_b3e9ab9f7ab3c0": "Schůzka byla přidána k projektu.",
     "m_9e8700da1990da": "Práce naplánována",
     "m_c0406f40f63018": "Výrobní plán byl aktualizován.",
-    "m_ab2a08d55b6265": "Položka plánu",
+    "m_ab2a08d55b6265": "Položka rozvrhu",
     "m_5f33d082e19857": "Plán projektu vytvořen",
     "m_84d1c4fbb42b86": "Vytvoření souhrnného plánu se nezdařilo",
     "m_0c0a1a5bde2186": "Dodávka naplánována",
@@ -5365,7 +5501,800 @@
       "message": "Dodávka {v0}",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 den"
+    "m_8441977801a24a": "1 den",
+    "sch_undo_lock": "Zamknout",
+    "sch_locked": "Zamčeno",
+    "sch_unlocked": "Odemčeno",
+    "sch_undo_finish": "Dokončeno",
+    "sch_finished": "Dokončeno",
+    "sch_not_finished": "Nedokončeno",
+    "m_undo": "Zpět",
+    "sch_unscheduled": {
+      "message": "Zpět do {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Dny",
+    "sch_column": "K naplánování",
+    "sch_unassigned_tag": "Nepřiřazeno",
+    "sch_ordered": "Objednáno",
+    "sch_not_ordered": "Neobjednáno",
+    "sch_under": {
+      "message": "{count, plural, one {# položka} few {# položky} many {# položek} other {# položek}} pod {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Prodej",
+    "sch_group_production": "Výroba",
+    "sch_search": "Hledat",
+    "sch_no_match": "Žádná shoda",
+    "sch_nothing": "Nic k naplánování",
+    "m_deleted_elsewhere": "Smazáno někým jiným",
+    "m_changed_elsewhere": "Změněno někým jiným",
+    "m_saving": "Ukládání…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Událost nenalezena",
+    "m_event_not_found_detail": "Možná byla smazána nebo není na plánu, který můžete vidět.",
+    "sch_options": "Možnosti",
+    "sch_set_up": "Nastavit",
+    "sch_equipment_filled": {
+      "message": "{count} z {needed} přiřazeno",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Pouze část času",
+    "sch_needs": "Potřebuje",
+    "sch_needs_type": "Potřebuje…",
+    "sch_add_equipment": "Přidat vybavení",
+    "m_equipment_details": "Detaily vybavení",
+    "sch_pick_a_day": "Vybrat den",
+    "sch_unlock_time": "Odemknout",
+    "sch_lock_time": "Zamknout",
+    "sch_confirm_reset": "Označit jako nepotvrzené",
+    "sch_confirm_yes": "Potvrzeno",
+    "sch_confirm_no": "Odmítnuto",
+    "sch_confirm_again": "Zeptat znovu",
+    "sch_confirm_ask": "Zeptat nyní",
+    "sch_confirm_waiting": "Čeká se na odpověď",
+    "sch_text": "SMS",
+    "sch_portal_link": "Odkaz na portál",
+    "sch_send": "Odeslat",
+    "sch_send_morning": "To ráno",
+    "sch_send_time": "Ten den, v určitý čas",
+    "sch_send_before": "Hodin předem",
+    "sch_send_days": "Dnů předem",
+    "sch_hours": "Hodiny",
+    "sch_days": "Dny",
+    "sch_answer_by": "Odpovědět do, minut předem",
+    "sch_no_reply_keep": "Ponechat",
+    "sch_no_reply_tell": "Sdělte nám",
+    "sch_no_reply_release": "Odebrat z plánu",
+    "sch_no_reply_cancel": "Zrušit",
+    "sch_ask_confirm": "Požádat o potvrzení",
+    "sch_asked": "Požádáno",
+    "sch_unconfirmed": "Nepotvrzeno",
+    "sch_not_saved": "Neuloženo",
+    "sch_notice": "Upozornění, minuty",
+    "sch_ahead": "Dny dopředu",
+    "sch_max_changes": "Počet",
+    "sch_goes": "Kdo jede",
+    "sch_goes_same": "Stejná osoba",
+    "sch_goes_choice": "Zákazník vybírá",
+    "sch_review_no": "Není potřeba",
+    "sch_review_yes": "Nám",
+    "sch_tell_customer": "Sdělte jim do",
+    "sch_text_email": "Text a e-mail",
+    "sch_tell_staff": "Sdělte týmu",
+    "sch_review_todo": "Přidat úkol",
+    "sch_asked_for": {
+      "message": "Zákazník požádal o {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Přijmout",
+    "sch_decline": "Odmítnout",
+    "sch_show_title": "Název",
+    "sch_show_who": "Kdo přijde",
+    "sch_customer_note": "Poznámka pro zákazníka",
+    "sch_accepted": "Přijato",
+    "sch_declined": "Odmítnuto",
+    "sch_try_that_again": "Toto je nejnovější. Zkuste znovu.",
+    "sch_discard": "Zahodit změny?",
+    "sch_discard_ok": "Zahodit",
+    "sch_keep_editing": "Pokračovat v úpravách",
+    "sch_scope_keep": "Pokračovat v opakování",
+    "sch_scope_end": "Ukončit sérii zde",
+    "sch_scope_this": "Tento",
+    "sch_scope_following": "Tento a pozdější",
+    "sch_scope_all": "Vše",
+    "sch_scope": "Uložit pro",
+    "set_move_name": {
+      "message": "Přesunout {name}",
+      "format": "icu"
+    },
+    "set_new": "Nový",
+    "set_no_types": "Zatím žádné typy schůzek",
+    "set_archived": "Archivováno",
+    "set_restore": "Obnovit",
+    "set_archive_sure": "Archivovat?",
+    "set_counts_visit": "Návštěva",
+    "set_counts_sales": "Prodejní schůzka",
+    "set_counts_follow": "Následná prodejní schůzka",
+    "set_counts_work": "Práce na projektu",
+    "set_length": "Délka",
+    "set_new_type": "Nový typ schůzky",
+    "set_copy": "Kopírovat",
+    "set_archive": "Archivovat",
+    "set_time": "Čas",
+    "set_books": "Rezervuje",
+    "set_books_time": "Čas",
+    "set_books_days": "Celé dny",
+    "set_customer_told": "Zákazník je informován",
+    "set_exact": "Přesný čas",
+    "set_window": "Časové okno",
+    "set_window_length": "Okno",
+    "set_starts_every": "Začátky každých",
+    "set_repeats": "Opakuje se",
+    "set_every": "Každých",
+    "set_quarters": "čtvrtletí",
+    "set_quarter": "čtvrtletí",
+    "set_visits_in_all": "návštěv celkem",
+    "set_belongs": "Patří do",
+    "set_where": "Kde",
+    "set_place": "Místo",
+    "set_place_project": "Adresa projektu",
+    "set_place_office": "Naše kancelář",
+    "set_place_other": "Jiná adresa",
+    "set_place_none": "Žádné místo",
+    "set_address": "Adresa",
+    "set_no_office": "Vaše firma zatím nemá adresu",
+    "set_needs_project": "Musí být pro projekt",
+    "set_counts_as": "Počítá se jako",
+    "set_delivery": "Je to dodávka",
+    "set_timed_by": "Příjezd a odjezd označuje",
+    "set_timed_person": "Osoba",
+    "set_timed_phone": "Poloha jejich telefonu",
+    "set_timed_first": "Kterýkoli první",
+    "set_online": "Zákazníci si to mohou rezervovat na",
+    "set_no_forms": "Zatím žádný formulář na webu",
+    "set_customer_gets": "Zákazník dostane",
+    "set_msg_confirm": "Potvrzení",
+    "set_msg_reminder": "Připomenutí",
+    "set_msg_way": "Na cestě",
+    "set_messages": "Zprávy zákazníkovi",
+    "set_hours_wrong": "Konec musí být po začátku.",
+    "set_overlap_warn": "Varovat",
+    "set_overlap_block": "Blokovat",
+    "set_overlap_allow": "Povolit",
+    "set_not_bookable": "Nelze rezervovat",
+    "set_extra_between": {
+      "message": "{time} navíc mezi",
+      "format": "icu"
+    },
+    "set_no_travel": "Žádný čas na cestu",
+    "set_double": "Dvojitá rezervace",
+    "set_rules": "Pravidla rezervací",
+    "set_hours": "Hodiny",
+    "set_between": "Čas mezi návštěvami",
+    "set_one_day": "Nechat alespoň jeden den volný.",
+    "set_visits_from": "Návštěvy jsou mezi",
+    "set_from": "Od",
+    "set_to": "Do",
+    "set_by_day": "Různé hodiny v některé dny",
+    "set_limits_team": "Rezervace týmu se řídí těmito pravidly také",
+    "set_fit": "Jak návštěvy zapadají",
+    "set_travel": "Nechat čas na cestu",
+    "set_speed": "Průměrná rychlost",
+    "set_mph": "km/h",
+    "set_road": "Cesty jsou delší než přímka",
+    "set_drive_least": "Nejkratší cesta",
+    "set_drive_spare": "Rezervní čas na každou cestu",
+    "set_drive_unknown": "Když chybí adresa",
+    "set_when_customers": "Když zákazníci rezervují",
+    "set_soonest": "Nejdříve",
+    "set_from_now": "od teď",
+    "set_furthest": "Až",
+    "set_days_ahead": "dní dopředu",
+    "set_daily": "Limit návštěv za den",
+    "set_daily_most": "Nejvíc za den",
+    "set_back": "Nechat volná místa pro tým",
+    "set_back_none": "Žádné",
+    "set_back_count": "Počet",
+    "set_back_share": "Podíl",
+    "set_back_each": "Necháno volné v každém čase",
+    "set_own_rules": "Lidé a skupiny s vlastními pravidly",
+    "set_own_none": "Všichni se řídí výše uvedenými pravidly",
+    "sch_back": "Zpět",
+    "sch_series_ended": "Série skončila",
+    "sch_following_saved": "Toto a pozdější uloženo",
+    "sch_all_saved": "Vše uloženo",
+    "sch_skip_ask": {
+      "message": "Přeskočit „{name}“ dne {day}?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Přeskočit",
+    "sch_keep": "Ponechat",
+    "sch_skipped": "Přeskočeno",
+    "sch_undo_edit": "Upravit",
+    "m_title_required": "Přidejte název",
+    "sch_pick_first_day": "Vyberte první den",
+    "sch_saved": "Uloženo",
+    "sch_linked_not_moved": "Některé propojené položky nebyly přesunuty",
+    "sch_undo_delete": "Smazat",
+    "sch_deleted": "Smazáno",
+    "sch_not_deleted": "Nesmazáno",
+    "sch_this_event": "tuto událost",
+    "sch_delete": "Smazat",
+    "sch_delete_occurrence": {
+      "message": "Smazat pouze tuto „{name}“? Nelze vrátit zpět.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Někdo jiný právě změnil „{name}“. Přesto smazat?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Server nebyl dosažen",
+    "sch_also_booked": "Zarezervováno v tento čas",
+    "sch_not_eligible": "Nevhodné pro tento typ události",
+    "sch_booked": "Zarezervováno",
+    "sch_assign": "Přiřadit",
+    "sch_nobody_else": "Nikdo jiný",
+    "m_event_editor_load_failed": "Událost nelze otevřít",
+    "sch_lock_ordered": "Materiály jsou objednány",
+    "sch_notes": "Poznámky",
+    "sch_repeat": "Opakovat",
+    "sch_equipment": "Vybavení",
+    "sch_customer": "Zákazník",
+    "m_event_editor": "Detaily události",
+    "m_close_discard": "Zavřít bez uložení",
+    "sch_type_sales": "Prodej",
+    "sch_type_work": "Práce",
+    "sch_type_delivery": "Doručení",
+    "m_event_type": "Typ události",
+    "sch_cancelled": "Zrušeno",
+    "sch_changed_elsewhere": "Změnil někdo jiný. Vaše úpravy zůstávají.",
+    "sch_add_project": "Přidat projekt",
+    "sch_more": {
+      "message": "+{count} dalších",
+      "format": "icu"
+    },
+    "sch_skip": "Přeskočit tento",
+    "sch_daily": "Denně",
+    "sch_after_times": "Po",
+    "sch_times": "Počet",
+    "sch_charge_each": "Účtovat pokaždé",
+    "sch_billed": "Fakturováno",
+    "sch_cost_each": "Náklady pokaždé",
+    "m_undo_place": "Umístění",
+    "sch_pick_day": "Vyberte den pro",
+    "m_placement_saving": "Ukládání…",
+    "sch_placed_on": {
+      "message": "Umístěno {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Zkusit znovu",
+    "sch_follows_waiting": {
+      "message": "{name} je první a nemá zatím datum",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} nelze přiřadit",
+      "format": "icu"
+    },
+    "set_not_loaded": "Tato nastavení nelze načíst.",
+    "set_from_to": {
+      "message": "Od {min} do {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} od",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} do",
+      "format": "icu"
+    },
+    "set_gone": "Již zde není",
+    "set_remove_name": {
+      "message": "Odebrat {name}",
+      "format": "icu"
+    },
+    "set_anyone": "Kdokoli",
+    "set_a_person": "Osoba",
+    "set_a_group": "Skupina",
+    "set_choose_who": "Vyberte kdo",
+    "set_all_of_them": "Všichni",
+    "set_members_all": "Celá skupina volná",
+    "set_members_free": {
+      "message": "{share} skupiny volné",
+      "format": "icu"
+    },
+    "set_members_any": "Celá skupina se počítá jako jedna",
+    "set_people_groups": "Lidé nebo skupiny",
+    "set_people": "Lidé",
+    "set_groups": "Skupiny",
+    "set_nobody_goes": "Nikdo nemusí jet",
+    "set_add_who": "Přidat kdo jede",
+    "set_departments": "Oddělení",
+    "set_who": "Kdo to může vzít",
+    "set_how_many": "Kolik",
+    "set_icon_colour": "Ikona a barva",
+    "set_type_name": "Pojmenujte tuto schůzku",
+    "set_name": "Název",
+    "set_colour": "Barva",
+    "set_other_colour": "Jiná barva",
+    "set_icon": "Ikona",
+    "settings_title": "Plánování",
+    "set_name_first": "Pro uložení zadejte název.",
+    "set_address_first": "Zadejte adresu.",
+    "set_types": "Typy schůzek",
+    "set_nobody_yet": "Nikdo to nemůže vzít",
+    "set_booked_online": "Rezervováno online",
+    "m_readonly_schedule": "Můžete zobrazit rozvrh, ale nemáte oprávnění ho měnit.",
+    "m_layer_hide": {
+      "message": "Skrýt {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Zobrazit {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Pouze zobrazení",
+    "m_type_equipment_maintenance": "Údržba zařízení",
+    "m_type_equipment_reservation": "Rezervace zařízení",
+    "m_type_vehicle_booking": "Rezervace vozidla",
+    "m_type_event": "Událost",
+    "m_undo_move": "Přesun",
+    "m_scheduling_settings": "Nastavení plánování",
+    "m_undo_assign": "Přiřazení",
+    "m_assignee_toggle_hint": "Vyberte pro přidání nebo odebrání",
+    "m_undo_route": "Plán trasy",
+    "m_route_applied": "Trasa naplánována",
+    "m_undo_many": "Změna plánu",
+    "m_undo_equipment": "Zařízení",
+    "m_equipment_off": "Odebráno",
+    "m_undo_unschedule": "Odebrat z plánu",
+    "m_link_circle": "Tyto by na sebe čekaly",
+    "m_undo_link": "Propojit",
+    "m_linked": "Propojeno",
+    "m_unlinked": "Propojení odstraněno",
+    "m_view_short": "Zobrazení",
+    "m_refreshing": "Obnovování…",
+    "m_clear_filter": "Vymazat filtr",
+    "m_all_day_continues": "Celý den (pokračuje)",
+    "m_until": "Do",
+    "m_onward": "a dále",
+    "m_close": "Zavřít",
+    "m_nothing_scheduled_day": "Na tento den nic není naplánováno.",
+    "m_loading_schedule": "Načítání rozvrhu…",
+    "m_all_types_hidden": "Všechny rozvrhy jsou skryté. Zapněte Prodej, Výrobu nebo Jiné, abyste zde viděli položky.",
+    "m_schedule_load_offline": "Server není dostupný. Zkontrolujte připojení.",
+    "m_schedule_load_slow": "Server příliš dlouho odpovídá.",
+    "m_schedule_load_failed": "Server nemohl vrátit rozvrh.",
+    "m_retrying": "Opakování…",
+    "m_retry": "Zkusit znovu",
+    "m_schedule_load_error": "Rozvrh se nepodařilo načíst",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# propojená položka také přesunuta} few {# propojené položky také přesunuty} other {# propojených položek také přesunuto}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Přiřazeno {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Nepřiřazeno",
+    "sch_now_when": {
+      "message": "Nyní {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Přesunuto na {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Přesunuto na {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Všechny události",
+    "m_scope_following_short": "Tato a následující",
+    "m_scope_this": "Tato událost",
+    "m_scope_move_title": "Přesunout opakující se událost",
+    "sch_following_moved": "Tato a následující přesunuty",
+    "sch_all_moved": "Vše přesunuto",
+    "sch_undo_series": "Přesunout sérii",
+    "sch_removed_name": {
+      "message": "{name} odebrán",
+      "format": "icu"
+    },
+    "set_add": "Přidat",
+    "set_who_assigned": "Kdo může být přiřazen",
+    "set_own_off": "Použít firemní",
+    "set_can_book": "Lze rezervovat",
+    "set_any_person": "Kdokoli",
+    "set_any_group": "Jakákoli skupina",
+    "set_companies": "Externí firmy",
+    "set_nobody": "Nikdo",
+    "set_someone": "Povolit přiřazení nebo ponechat nepřiřazené.",
+    "set_unassigned": "Lze ponechat nepřiřazené",
+    "set_one_way": "Vyberte SMS, e-mail nebo obojí.",
+    "set_when_before": {
+      "message": "{time} před",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "Den předtím v {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} před v {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Téhož dne v {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "SMS čeká na schválení",
+    "set_text_attention": "SMS vyžaduje změnu",
+    "set_text_off": "SMS není nastaveno",
+    "set_pending": "Čekající",
+    "set_set_up": "Nastavit",
+    "set_email_off": "E-mail není nastaven",
+    "set_not_written": "Nenapsáno",
+    "set_ask_confirm": "Požádat o potvrzení",
+    "set_booked": "Rezervováno",
+    "set_way_when": "Když někdo klepne",
+    "set_the_visit": "Návštěva",
+    "set_follow_up": "Následná kontrola",
+    "set_follow_when": "Zeptá se, jak to dopadlo",
+    "set_off": "Vypnuto",
+    "set_send": "Odeslat",
+    "set_send_days": "Dny před",
+    "set_send_day": "Téhož dne",
+    "set_send_before": "Těsně před",
+    "set_at": "V",
+    "set_how_long": "Jak dlouho před",
+    "set_none_keep": "Ponechat návštěvu",
+    "set_none_tell": "Oznámit týmu",
+    "set_none_release": "Odebrat z plánu",
+    "set_none_cancel": "Zrušit návštěvu",
+    "set_no_answer": "Pokud neodpoví",
+    "set_then": "Pak",
+    "set_wait_for": "Dejte jim",
+    "set_wait_until": "Ale nejpozději",
+    "set_before_visit": "před návštěvou",
+    "set_who_sees": "Kdo vidí, zda potvrdili",
+    "set_everyone": "Všichni",
+    "set_only_some": "Pouze někteří",
+    "set_when": "Kdy",
+    "set_which_visits": "Které návštěvy",
+    "set_every_visit": "Každou návštěvu",
+    "set_some_types": "Některé typy",
+    "set_message": "Zpráva",
+    "set_by_text": "SMS",
+    "set_by_email": "E-mail",
+    "set_portal_link": "Přidat odkaz do portálu",
+    "set_write_text": "Napište text",
+    "set_w_intro": "Když začnou přesouvat návštěvu",
+    "set_w_choose": "S časy na výběr",
+    "set_w_none": "Když nic není volné",
+    "set_w_moved": "Když bylo přesunuto",
+    "set_w_requested": "Když požádali",
+    "set_w_approved": "Když schválíte",
+    "set_w_declined": "Když odmítnete",
+    "set_rescheduling": "Přeplánování",
+    "set_customers_can": "Zákazníci mohou",
+    "set_can_move": "Přesunout návštěvu",
+    "set_can_cancel": "Zrušit návštěvu",
+    "set_until": "Do",
+    "set_until_when": "Nejpozději",
+    "set_how": "Jak",
+    "set_in_portal": "V jejich portálu",
+    "set_then_what": "Co se stane",
+    "set_tell_team": "Oznámit týmu",
+    "set_a_move": "Přesun",
+    "set_at_once": "Stane se okamžitě",
+    "set_waits": "Čeká na vaše schválení",
+    "set_todo_for": "Pro",
+    "set_tell_customer": "Oznámit zákazníkovi přes",
+    "set_portal_only": "Pouze portál",
+    "set_text_email": "SMS a e-mail",
+    "set_words": "Co zákazníci čtou",
+    "set_the_time": "nový čas",
+    "m_deleted_elsewhere_body": "Tato položka byla smazána v jiném okně, takže vaše změny nebyly uloženy.",
+    "m_changed_elsewhere_body": "Někdo jiný změnil tuto položku. Zobrazuje se nejnovější plán — znovu použijte změnu, pokud je stále potřeba.",
+    "m_changed_elsewhere_delete": "Změněno někým jiným — přesto smazat?",
+    "m_71141eb1007090": "string",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Máte neuložené změny této události. Zahodit je a otevřít projekt?",
+    "m_c3610f5f3af0f8": "Odemkněte položku, abyste mohli změnit čas.",
+    "m_e76e4878d86c79": "Ukládání — nelze zrušit",
+    "m_f916517a1f1eb2": "Ještě neuloženo",
+    "m_58fcdc22aa8983": "Server neodpověděl včas. Koncept byl uložen — zkontrolujte připojení a klikněte na ✓.",
+    "m_98bdc875e93de4": "Neuloženo",
+    "m_52f3cd56e20ee6": "Nelze se spojit se serverem. Koncept byl uložen — zkontrolujte připojení a klikněte na ✓.",
+    "m_726e40e486f63a": "Již naplánováno někým jiným",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} obdržel {v1}, zatímco jste jej umisťovali. Kalendář jej nyní zobrazuje — nic nového nebylo vytvořeno.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} je uzamčeno a nelze jej umístit. Nic nebylo umístěno.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Umísťování rozvrhu",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Ukládání {v0} položek v závislostech… Nechte stránku otevřenou.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "Ukládání „{v0}“…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Přesto umístit",
+    "m_1d65c1825d9900": {
+      "message": "Přesunout také {v0}",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Žádné oddělení",
+    "m_2f05ff9564e552": "Načítání rozvrhu…",
+    "m_bb8ee09b13e870": "Vozidlo není v tu dobu volné",
+    "m_7503e4e8892296": {
+      "message": "{v0} je {v1} v tu dobu. Vyberte jiný čas nebo vozidlo.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Vozidlo obsazeno dvakrát",
+    "m_31bcae20c663ab": {
+      "message": "{v0} je již v tu dobu rezervováno.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "Rezervace {v0} byla aktualizována.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Nelze rezervovat: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Sekce neuložena",
+    "m_373593db262784": "Upravit sekci",
+    "m_59ef362ab40231": "Název sekce",
+    "m_02e5d73573e1b7": "Pracovní položky v této sekci",
+    "m_97ea26e2b745cd": " Odstranit sekci",
+    "m_05a530a278e186": "Sekce potřebuje název.",
+    "m_080251dc92d47a": "Pojmenujte novou sekci. Termíny se přizpůsobí položkám uvnitř.",
+    "m_29c41c89d5fb81": "Přidat sekci",
+    "m_7e40041cb4b04d": "Sekce přidána",
+    "m_33c913b12ba42f": {
+      "message": "„{v0}“ bylo přidáno do {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Sekce nepřidána",
+    "m_d7e76eafafa320": "Všechny naplánované položky tohoto projektu jsou uzamčeny nebo dokončeny.",
+    "m_aeee8bdaefab0d": "Přesouvání projektu",
+    "m_e905f3d5f84abc": {
+      "message": "Ukládání {v0} pracovních položek…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "„{v0}“ je naplánováno na {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Plánování vráceno zpět",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}“ čeká na opětovné naplánování.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Vrácení selhalo",
+    "m_d8055d301e18f0": "Přesto propojit",
+    "m_6251178cdf890f": {
+      "message": "Propojit a posunout {v0} později",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Propojení mimo pořadí",
+    "m_20e20e12123c05": "Odstranit závislost",
+    "m_e4eb7cc1c4acdc": "Ponechat propojení",
+    "m_9fcf53a8fbd1f1": "Zrušit propojení",
+    "m_570d421382fbed": "Oddělení",
+    "m_aa7528e9ac1a3a": " Schůzka",
+    "m_8a2ab0215efd91": "Nová schůzka",
+    "m_7b687eb499330d": {
+      "message": "Zobrazit vše na {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Zobrazit vše v tento den",
+    "m_4bf3626be3cad1": "Pouze zobrazení",
+    "m_6ec55d8773a9d1": "Automaticky plánovat prodejní schůzky?",
+    "m_bf4010451a9318": "Již naplánováno",
+    "m_16a303a7c9343f": {
+      "message": "Všechny schůzky na {v0} již mají prodejce s nejmenší jízdou; nic se nezměnilo.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Rezervace schůzek",
+    "m_26d9e056b279d8": "Položka vybavení přidána",
+    "m_d7659962c79d05": {
+      "message": "{v0} je nyní samostatná položka pod „{v1}“{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Drženo pro celou položku.",
+    "m_40bd76c4ba8e58": "Pro část této položky",
+    "m_82ee0192780622": {
+      "message": "{v0} Nic nebylo umístěno.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Pojmenujte novou sekci. Vložte do ní pracovní položky a nastavte termíny na časové ose: položky se přesunou s ní.",
+    "m_19b0fb98166c35": {
+      "message": "„{v0}“ je naplánováno na {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Nastavte své schůzky",
+    "m_7142a3b1d07f95": "Projekt propojen",
+    "m_55919a4199d793": {
+      "message": "{v0} je nyní na {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Projekt nepropojen",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dní",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} trvá {v2}. Změnit počet dní",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Odemkněte položku před změnou délky trvání.",
+    "m_c770b54361b506": "Posádka nepřiřazena",
+    "m_a334ca06e1243a": "Prodejce nepřiřazen",
+    "m_489747e3974c8a": "Osoba nebo tým nepřiřazeni",
+    "m_9e7e19c9e64a14": "Uložit toto umístění",
+    "m_2d8510904d5879": "Přizpůsobit",
+    "m_99c5499a328704": "Přizpůsobit vše naplánované práce",
+    "m_aaebd7ccba0b30": "Projekt",
+    "m_3b6f930315dd91": "Zdroj",
+    "m_b1ff370fe0ed2e": "Jeden řádek na posádku, osobu nebo jednotku. Tažením měníte termíny; otevřete položku pro změnu přiřazení.",
+    "m_4b99865b7d9e8d": "Typy schůzek",
+    "m_78b3c6c37fa9c0": "Přidat pro část této položky",
+    "m_324a23dfd3aab8": "Tento projekt zatím nemá žádné pracovní položky. Nejprve přidejte pracovní položky do projektu.",
+    "m_407444280ca9bb": {
+      "message": "{v21} pokročilá pole události",
+      "format": "icu"
+    },
+    "m_85c85d8d0ddcb3": "Žádné dodávky materiálu čekající na naplánování.",
+    "m_788928fd084fda": "Žádná dostupná vozidla.",
+    "m_c71ee644be52a3": "Rezervováno jinde v tomto okně",
+    "m_e97309f102e999": "Na této události není žádné vybavení.",
+    "m_c637d35dfeb2ed": "Přidat vybavení…",
+    "m_f22c771a404a1e": "Vyžadujte typ bez výběru konkrétní jednotky. Sady rozsahů mohou vyplnit stejná pole požadavků.",
+    "m_9f3d23d05302f4": "Požadovaný typ vybavení…",
+    "m_00ee416bc52e89": "Požadované množství",
+    "m_1794d866e6d945": "Přidat požadavek na vybavení",
+    "m_1c69c58f6eed2f": "Přidat požadavek",
+    "m_e9f168b05e36e6": "Hodin předem",
+    "m_3b546ab0f78697": "V",
+    "m_8af1d7ae3a4dbf": "Zákazník požádal o změnu",
+    "m_ca28a4d7fe5428": {
+      "message": "Požadováno {v0}. Aktuální schůzka zůstává rezervována, dokud nebude tato změna posouzena.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Odmítnout",
+    "m_b7af2068fe4024": "Schválit změnu",
+    "m_746250c5372a9a": " Sdílejte tuto schůzku se zákazníkem, aby se zobrazila akce portálu.",
+    "m_0a906f5bfd87a7": "Pro tento typ události není nikdo jiný způsobilý.",
+    "m_14bec9b094ca21": "Opakující se",
+    "m_477ebb1c6c5f83": "Opakuje se",
+    "m_093d55e6272fc0": "Týdně",
+    "m_d7014f792d2583": "Měsíčně",
+    "m_03e59d03617275": "Čtvrtletně",
+    "m_ef289ba5429ef5": "Ročně",
+    "m_aa2628166dd6f2": "Denně",
+    "m_b25bba33f32e79": "Každé",
+    "m_949158d13efad4": "Končí",
+    "m_35304e673f218d": "Nikdy",
+    "m_ab4cb92c128c9b": "K datu",
+    "m_58e24f3e842b25": "Po určitém počtu opakování",
+    "m_75319fcfef3f5e": "Datum ukončení",
+    "m_328e02d666e842": "Výskyty",
+    "m_0c10cb9ccabd39": "Dosud neobjednáno",
+    "m_a043dc814fd7c4": "Sdílet se zákazníkem",
+    "m_ab1e5a7c9771dd": "Výchozí vypnuto. Vyberte přesně, co se zobrazí v zákaznickém portálu.",
+    "m_aa81c572cfc2fb": "Zobrazit název události ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(vypněte, chcete-li zobrazit pouze „{v5}“)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Zobrazit přiřazenou posádku nebo člena týmu",
+    "m_413958fd110fa8": "Poznámka pro zákazníka",
+    "m_447a66c6fb0f03": "Detaily sdílení se zákazníkem",
+    "m_3bfd292017bba4": "Přidejte detaily, které by měl zákazník vidět při otevření této události",
+    "m_90a374781263be": "Hledat pro přiřazení projektu",
+    "m_89250227eee734": "Vytvořit nový projekt",
+    "m_90e27d705bee80": " Odstranit",
+    "m_438062886ff2f5": "Zobrazit projekt",
+    "m_8b9aa12deed5b3": "Žádné projekty čekající na umístění.",
+    "m_80fdf3a3a8501b": "Zobrazené položky",
+    "m_4a04382820d2e1": "Jiné",
+    "m_92e47dd97f2a57": "Rozvrhy k zobrazení",
+    "m_3955ac79d2d28d": "Dnů předem",
+    "m_07092d81e20aa1": "Účtovat při každém",
+    "m_8392c3fac72956": "Frekvence fakturace",
+    "m_1afa80926cecc4": "Cena za návštěvu",
+    "m_50ffa923d4cef5": "Přiřaďte projekt, abyste mohli přidat opakovanou fakturaci a náklady za návštěvu.",
+    "m_cea9172cdfbc16": "Toto je součástí existující série. Uložení změn aktualizuje budoucí výskyty.",
+    "m_74a7e43c28372e": " Datum je v minulosti",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Zahodit neuložené umístění?",
+    "m_f56e0b51fbba19": "Načítání čekající práce…",
+    "m_f0efcaaf4e06b5": "Zapněte Prodej nebo Výrobu, abyste viděli práci čekající na naplánování.",
+    "m_a9b0d9bd44a601": "Pouze zobrazení — můžete vidět čekající práci, ale nemůžete ji naplánovat.",
+    "m_e1310df1f3dc43": {
+      "message": "Umístit {v0} na {v1}",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Přesto přesunout",
+    "m_f7f2316ad1ab84": "Konflikt závislostí",
+    "m_812cece55bd2b8": "Přesouvání propojených položek…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} z {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sekce přesunuta",
+    "m_d24ceb31a473cf": "Sekce nepřesunuta",
+    "m_27dda9a550dc57": "Výskyty, které jste změnili samostatně, si zachovají své vlastní změny.",
+    "m_55fc0d3f9b2c46": "Některé propojené položky nebyly přesunuty",
+    "m_c0f01c57e4f867": {
+      "message": "Dolů do {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Přesto přiřadit",
+    "m_542b8612dae1ec": "Vybavení k přiřazení",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Opravdu chcete toto vybavení přiřadit k události?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Máte neuložené změny v „{v0}“. Zahodit je?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Neuložené změny",
+    "m_1e0aba808770e4": "Opakující se série nejsou dostupné.",
+    "m_e41dbeb6f22070": {
+      "message": "Přeskočit „{v0}“ dne {v1}? Zbytek série zůstane beze změny.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Přeskočit tento výskyt",
+    "m_47d3ac4604e4e7": "Výskyt přeskočen",
+    "m_a6239fa7d881e6": "Zbytek série zůstává beze změny.",
+    "m_03e6d946504c88": "Výskyt nelze přeskočit",
+    "m_1427f74f754212": "Opakující se položka vytvořena",
+    "m_7b78fd90e05b38": "Odstranit sekci",
+    "m_63ed89896ca1fd": "Sekce odstraněna",
+    "m_2b971ca1f6d266": "Sekce neodstraněna",
+    "m_6e7186064bbc75": {
+      "message": "„{v0}“ již bylo odstraněno v jiném okně.",
+      "format": "icu"
+    },
+    "set_extra": "Více času mezi návštěvami",
+    "set_as_company": "Stejné jako firma",
+    "set_with_role": "S jednou z těchto sad oprávnění",
+    "set_only_these": "Pouze tyto osoby",
+    "set_any_match": "Kdokoli, kdo vyhovuje",
+    "set_with_tags": "S těmito značkami",
+    "set_of_kind": "Těchto typů",
+    "set_only_groups": "Pouze tyto skupiny",
+    "set_any_match_group": "Jakákoli vyhovující skupina",
+    "set_times": "Kolikrát lze přesunout",
+    "set_by_reply": "Odpovědí na SMS nebo e-mail",
+    "set_agent_read": "AI agenti vidí volné časy",
+    "set_agent_write": "AI agenti přesouvají návštěvy",
+    "set_offered_every": "Nabízet časy každé",
+    "set_hold": "Podržet zvolený čas na",
+    "set_todo": "Vytvořit úkol",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# položka nyní začíná příliš brzy} few {# položky nyní začínají příliš brzy} other {# položek nyní začíná příliš brzy}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Propojit lze pouze části jedné zakázky"
   },
   "settings": {
     "m_a54bc20fe42cea": " Načítání nástěnky…",
@@ -9437,7 +10366,74 @@
     "m_048b624b01eed1": "Vybrat měsíc",
     "m_c7c9d0d1ba2803": "Přejít na dnešek",
     "m_bb31fd73cbfe3b": "Předchozí",
-    "m_5e03a7c216f500": "Další"
+    "m_5e03a7c216f500": "Další",
+    "m_place_hint_month": "Klikněte na prázdné místo v dni pro umístění",
+    "m_place_hint_timed": "Klikněte na prázdný čas nebo den pro umístění",
+    "m_place_hint_cancel": "zruší",
+    "m_empty_section": "Žádné položky",
+    "m_empty_section_hint": "Tato sekce zatím nemá žádné pracovní položky.",
+    "roster_on_event": {
+      "message": "Na této události: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "nikdo",
+    "roster_more": {
+      "message": "(+{count} dalších)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# varování} few {# varování} many {# varování} other {# varování}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Zamčeno — odemkněte položku před přesunem.",
+    "m_lane_drop_hint": "Tato položka nemůže být v tomto řádku.",
+    "m_viewonly_drag_hint": "Pouze prohlížení — zde nelze přesouvat položky.",
+    "m_readonly_drag_hint": "Tuto položku nelze přesunout.",
+    "m_open_day": "Otevřený den",
+    "m_38fb2efd2cc400": {
+      "message": "Zobrazit {v0} dalších {v1}",
+      "format": "icu"
+    },
+    "m_df608fef6e546a": {
+      "message": "Zobrazit {v0} dalších celodenních {v1}",
+      "format": "icu"
+    },
+    "m_bc0ff2f99b0574": {
+      "message": "{v1} skupina",
+      "format": "icu"
+    },
+    "m_6af109c4fd5ab7": " Uzamknout čas schůzky",
+    "m_87d3f1a9ae9c3e": " Chytré posouvání",
+    "m_c59e80991af608": "Vyberte měsíc a rok",
+    "m_f9835510940421": "Měsíc",
+    "m_844068116c424b": "Rok",
+    "m_79049afed663af": "Zamčeno",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Přizpůsobit",
+    "m_99c5499a328704": "Přizpůsobit všechny naplánované práce",
+    "m_3e2669e7323610": "Umísťování",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dní",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Trvá {v1}. Změnit počet dní",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 den",
+    "m_a7e16b714f986f": "Počet dní",
+    "m_b33a6c1de6132d": "Nová událost",
+    "m_09d2ce75222919": "K umístění",
+    "m_cdb081a86dd93c": "Zobrazit čekající na umístění",
+    "m_6804c109e7c6ba": "Skrýt čekající na umístění",
+    "m_570d421382fbed": "Oddělení",
+    "m_a99f089bfd8ec8": "Zobrazení kalendáře",
+    "m_3742924668fb10": "Zavřít",
+    "m_2cb5f708daae7f": "Ostatní projekty",
+    "m_c0c4660a17eb91": "Zobrazit ostatní projekty",
+    "m_a95b910c2fc5aa": "Skrýt ostatní projekty",
+    "m_c84f58ddcb713c": "Nic k umístění"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Zavřít",
@@ -10852,7 +11848,13 @@
     "m_5800ed31fbc525": "Zákazník potvrdil",
     "m_4ec26f7d4fc657": "Zákazník požádal o změnu termínu",
     "m_d1169ea1ee5bd9": "Potvrzení se nepodařilo odeslat",
-    "m_7aa5218edc4733": "Potvrzení bylo odvoláno"
+    "m_7aa5218edc4733": "Potvrzení bylo odvoláno",
+    "m_schedule_source_failed": "Některá data plánu se nepodařilo načíst.",
+    "m_stale_event_deleted": "Tuto položku smazal někdo jiný.",
+    "m_stale_event": "Změnil někdo jiný. Položka byla změněna v jiném okně; načtěte ji znovu a změnu opakujte.",
+    "m_save_timeout": "Server odpovídá příliš dlouho. Změna může být stále uložena — před dalším pokusem obnovte stránku.",
+    "m_project_missing": "Projekt nebyl nalezen, takže změna nebyla uložena.",
+    "m_calendar_save_failed": "Kalendářovou událost se nepodařilo uložit."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Hotovo"
@@ -15073,5 +16075,223 @@
     "sign_need_consent": "Zaškrtněte políčko pro souhlas s elektronickým podpisem.",
     "sign_need_name": "Zadejte své celé jméno.",
     "sign_need_drawing": "Nakreslete podpis nebo přepněte na Psát."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalendář",
+    "layout_team": "Tým",
+    "layout_timeline": "Časová osa",
+    "loading": "Načítání…",
+    "source_failed": "Rozvrh se nepodařilo načíst",
+    "view_options": "Možnosti zobrazení",
+    "view_options_short": "Zobrazení",
+    "today": "Dnes",
+    "tomorrow": "Zítra",
+    "all_day": "Celý den",
+    "now": "Nyní",
+    "directions": "Navigace",
+    "nothing_next": "Nic dalšího",
+    "days_short": {
+      "message": "{count}d",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}m",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}h",
+      "format": "icu"
+    },
+    "search": "Hledat",
+    "nobody": "Nikdo",
+    "no_match": "Žádná shoda",
+    "nothing_waiting": "Nic k naplánování",
+    "nothing_scheduled": "Nic nenaplánováno",
+    "group_other": "Jiné",
+    "double_booked": "Dvakrát rezervováno",
+    "starts_before": {
+      "message": "Začíná před dokončením {title}",
+      "format": "icu"
+    },
+    "no_date": "Bez data",
+    "finished": "Dokončeno",
+    "extend": "Prodloužit",
+    "not_finished": "Nedokončeno",
+    "ended_yesterday": "Skončilo včera",
+    "ended_on": {
+      "message": "Skončilo {day}",
+      "format": "icu"
+    },
+    "open_project": "Otevřít projekt",
+    "link_remove": {
+      "message": "Odebrat propojení: {from} → {to}",
+      "format": "icu"
+    },
+    "group_department": "Oddělení",
+    "group_stage": "Fáze",
+    "sort": "Řadit",
+    "sort_start": "Nejbližší začátek",
+    "sort_finish": "Nejpozdější konec",
+    "sort_crew": "Četa",
+    "group": "Seskupit",
+    "group_none": "Žádné",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} h {n}",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} h",
+      "format": "icu"
+    },
+    "team_unassigned": "Nepřiřazeno",
+    "team_late": {
+      "message": "Po {name} chybí {n} min",
+      "format": "icu"
+    },
+    "team_clash": "Rezervováno dvakrát",
+    "team_locked": "Uzamčeno",
+    "team_leaves": {
+      "message": "Přesun na {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Z {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Bez přiřazení",
+    "team_take_off": "Odebrat",
+    "team_drive_short": {
+      "message": "{time} jízda, chybí {n} min",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} jízda, odjezd do {at}",
+      "format": "icu"
+    },
+    "team_off": "Volno",
+    "team_booked": {
+      "message": "{busy} z {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} jízda",
+      "format": "icu"
+    },
+    "team_nobody": "Zatím nikdo k naplánování",
+    "team_days": {
+      "message": "{n} z {all} dnů",
+      "format": "icu"
+    },
+    "team_plan": "Naplánovat trasu",
+    "team_map": "Mapa",
+    "team_all_day": "Celý den",
+    "team_hand": "Přesunout",
+    "team_short": {
+      "message": "Chybí {n} min",
+      "format": "icu"
+    },
+    "team_free": "Volno",
+    "team_all_given": "Vše má přiřazení",
+    "team_length_days": {
+      "message": "{n} dní",
+      "format": "icu"
+    },
+    "close": "Zavřít",
+    "team_earlier": "Dříve",
+    "team_day": "Den",
+    "team_time": "Čas",
+    "team_later": "Později",
+    "team_save": "Uložit",
+    "team_busy": "Obsazeno",
+    "team_why_locked": "Uzamčeno",
+    "team_why_several": "Více osob",
+    "team_why_address": "Chybí adresa",
+    "team_why_map": "Adresa nenalezena",
+    "team_why_nobody": "Nikdo není volný",
+    "team_plan_drive": {
+      "message": "{time} jízda",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "bylo {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 návštěva změní ruce",
+    "team_plan_many": {
+      "message": "{n} návštěv změní ruce",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} vynecháno",
+      "format": "icu"
+    },
+    "team_discard": "Zahodit",
+    "team_apply": "Použít",
+    "team_plan_failed": "Trasu nelze naplánovat",
+    "team_plan_no_times": "Zatím žádné časy jízdy pro tyto adresy",
+    "team_plan_none": "Žádné návštěvy k naplánování",
+    "team_plan_best": "Již nejlepší trasa",
+    "team_equipment": "Vybavení",
+    "team_free_rows": "Volní lidé",
+    "assign": "Přiřadit",
+    "calendar_missing": "Kalendář se nepodařilo načíst",
+    "undo": "Zpět",
+    "not_saved": "Neuloženo",
+    "saved": "Uloženo",
+    "also_on": {
+      "message": "{who} je také na {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Přesunuto na {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Přiděleno {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Nikdo na něm teď není",
+    "placed_on": {
+      "message": "Naplánováno na {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Čeká na naplánování",
+    "locked": "Zamčeno",
+    "unlocked": "Odemčeno",
+    "linked": "Propojeno",
+    "unlinked": "Propojení odstraněno",
+    "equipment_off": "Odebráno",
+    "not_opened": "Nelze otevřít",
+    "route_plan": "Plán trasy",
+    "route_planned": "Trasa naplánována",
+    "range_day": "Den",
+    "range_day_short": "D",
+    "range_3day": "3 dny",
+    "range_3day_short": "3D",
+    "range_4day": "4 dny",
+    "range_4day_short": "4D",
+    "range_week": "Týden",
+    "range_week_short": "T",
+    "range_2week": "2 týdny",
+    "range_2week_short": "2T",
+    "range_6week": "6 týdnů",
+    "range_6week_short": "6T",
+    "range_month": "Měsíc",
+    "range_month_short": "M",
+    "range_quarter": "3 měsíce",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# den} few {# dny} other {# dní}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# den zpoždění} few {# dny zpoždění} other {# dní zpoždění}}",
+      "format": "icu"
+    },
+    "team_map_none": "Mapa se nenačetla"
   }
 }

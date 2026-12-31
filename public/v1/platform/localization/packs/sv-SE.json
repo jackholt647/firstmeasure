@@ -4365,7 +4365,143 @@
     "m_125c945f2583c5": {
       "message": "{v0} leverans",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Projektet raderades av någon annan, så objektet sparades inte.",
+    "m_timeline_undo_move": "Flytta",
+    "m_timeline_undo_place": "Placering",
+    "m_timeline_undo_link": "Länk",
+    "m_timeline_finished": "Avslutad",
+    "m_timeline_not_finished": "Inte avslutad",
+    "m_timeline_undo": "Ångra",
+    "m_timeline_view_options": "Visa alternativ",
+    "m_aa7528e9ac1a3a": " Bokning",
+    "m_643c70118f1f36": "Låsta objekt stannar",
+    "m_3e2669e7323610": "Placerar",
+    "m_94b49089150e50": "Utrustning för del av detta",
+    "m_78b3c6c37fa9c0": "Lägg till för del av detta",
+    "m_b39841dc162a29": {
+      "message": "{v0} för {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Välj annan tid eller någon annan.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Tilldelad redan bokad",
+    "m_ad0f31306728f6": "Dra staplarna på händelsen för att ändra längden.",
+    "m_ec09e8718c9fed": "Kunde inte spara schemaändringen.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dagar",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} pågår {v2}. Ändra antal dagar",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dag",
+    "m_c0c4660a17eb91": "Visa andra projekt",
+    "m_706382522db0c5": "Lås upp objektet innan du ändrar längden.",
+    "m_29c41c89d5fb81": "Lägg till avsnitt",
+    "m_391edfb5b7d1b1": "Redan placerad",
+    "m_d9a86fd7f6df2c": {
+      "message": "Välj bland {v0} behöriga {v1} som tillåts av denna händelsetyp.",
+      "format": "icu"
+    },
+    "m_afdcb90e88cf30": "Låt kunden välja en annan tillgänglig tid",
+    "m_4657bb8aa4b1c4": " Ny grupp",
+    "m_6c097c79cef08a": "Avbryt serie",
+    "m_c83325bf2fc045": "Inkludera objekt",
+    "m_6af109c4fd5ab7": " Lås bokningstid",
+    "m_05017f54f07448": "Namnlös",
+    "m_3e1b4ef605ff70": "Kunde inte uppdatera schemat",
+    "m_0a3808dc05779a": "Andra projekts bokningar är från senaste lyckade inläsningen, så tillgänglighet kan vara inaktuell. Försök igen om en stund.",
+    "m_77706675a65db9": "Pensionerad",
+    "m_03c3f3ccac1e9c": "Flytta till det förflutna?",
+    "m_1c8ce9b3d5f4ac": "Placera i det förflutna?",
+    "m_ff3beb82997ed7": "nytt arbete",
+    "m_5b52226e8794e0": {
+      "message": "Placerar {v0}",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Kassera placering",
+    "m_586f9a248e27e5": "Avsnitt",
+    "m_13540205c8d584": "Redan bokat",
+    "m_fcb3e75345929b": "Lås upp detta objekt innan du tar bort det från kalendern.",
+    "m_7da73fd0d4e5ff": "Avboka objekt",
+    "m_16908dda963dfb": "Lås upp detta objekt innan du tar bort det.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} togs bort från schemat.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Hoppa över denna förekomst",
+    "m_47d3ac4604e4e7": "Förekomst hoppad över",
+    "m_a6239fa7d881e6": "Resten av serien är oförändrad.",
+    "m_03e6d946504c88": "Kunde inte hoppa över förekomst",
+    "m_3412d5ecfb9426": "+ Bokning",
+    "m_d2439aea71763b": " Lägg till avsnitt",
+    "m_7ab592d7f0ac31": "Kunde inte öppna bokning",
+    "m_8e790a3da446b3": "Dubbelbokning",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} har redan \"{v1}\" vid den tiden.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Flytta ändå",
+    "m_f7f2316ad1ab84": "Beroendekonflikt",
+    "m_d365ffcceeefb8": "Placera ändå",
+    "m_1d65c1825d9900": {
+      "message": "Flytta {v0} också",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Kunde inte flytta serien",
+    "m_1e0aba808770e4": "Återkommande serier är inte tillgängliga.",
+    "m_7953331a751749": "Förekomster du ändrat på egen hand behåller sina egna tider.",
+    "m_bfdc1fdb3f0455": "Schemaläggning ångrad",
+    "m_8efc96f3923e56": {
+      "message": "“{v0}” väntar på att schemaläggas igen.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Avsnitt flyttat",
+    "m_89253006d613b2": {
+      "message": "{v0} avsnitt",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Ta bort avsnitt",
+    "m_63ed89896ca1fd": "Avsnitt borttaget",
+    "m_2b971ca1f6d266": "Avsnitt inte borttaget",
+    "m_d8055d301e18f0": "Länka ändå",
+    "m_f0c597ac4d6e6a": {
+      "message": "Länka och flytta {v0} senare (till {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Länka ur ordning",
+    "m_20e20e12123c05": "Ta bort beroende",
+    "m_e4eb7cc1c4acdc": "Behåll länk",
+    "m_9fcf53a8fbd1f1": "Avlänka",
+    "m_59ef362ab40231": "Avsnittsnamn",
+    "m_12fe95478537e0": "Ange ett avsnittsnamn.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Dagar",
+    "m_aa9428964b380c": " Hela dagen",
+    "m_7dec6cba9a431a": "Laddar vem som kan tilldelas…",
+    "m_a52fa801b453f7": "Spara projektdetaljerna innan du schemalägger det.",
+    "m_1c904017c39da4": "Välj ett datum först.",
+    "m_e4cb1e86316568": "Utrustning nere för service",
+    "m_ea600c018fb36c": "Sparar…",
+    "m_7f346af890d26b": {
+      "message": "Någon annan ändrade detta objekt under tiden (det är nu “{v0}”, {v1}). Dina ändringar sparas här — granska dem och spara igen.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Ta bort utrustningen eller välj en annan tid.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Utrustningskonflikt",
+    "m_546d5605db6182": "Detta projekts arbete",
+    "m_f90e85dc0a1229": "Placerar ",
+    "m_f304934ce256cb": "Valfri enhet"
   },
   "projects": {
     "m_f6128467e18fe0": "Obs:",
@@ -5380,7 +5516,801 @@
       "message": "{v0} leverans",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 dag"
+    "m_8441977801a24a": "1 dag",
+    "m_readonly_schedule": "Du kan se schemat men saknar behörighet att ändra det.",
+    "m_layer_hide": {
+      "message": "Dölj {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Visa {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Endast visning",
+    "m_type_equipment_maintenance": "Utrustningsunderhåll",
+    "m_type_equipment_reservation": "Utrustningsbokning",
+    "m_type_vehicle_booking": "Fordonbokning",
+    "m_type_event": "Händelse",
+    "m_undo_move": "Flytta",
+    "m_scheduling_settings": "Schemainställningar",
+    "m_undo_assign": "Tilldelning",
+    "m_assignee_toggle_hint": "Välj för att lägga till eller ta bort",
+    "m_undo_route": "Ruttplan",
+    "m_route_applied": "Rutt planerad",
+    "m_undo_many": "Schemaändring",
+    "m_undo_equipment": "Utrustning",
+    "m_equipment_off": "Tagen av",
+    "m_undo_unschedule": "Ta bort från schemat",
+    "m_link_circle": "Dessa väntar på varandra",
+    "m_undo_link": "Länk",
+    "m_linked": "Länkad",
+    "m_unlinked": "Länk borttagen",
+    "m_view_short": "Vy",
+    "m_refreshing": "Uppdaterar…",
+    "m_clear_filter": "Rensa filter",
+    "m_all_day_continues": "Heldag (fortsätter)",
+    "m_until": "Till",
+    "m_onward": "och framåt",
+    "m_close": "Stäng",
+    "m_nothing_scheduled_day": "Inget schemalagt denna dag.",
+    "m_loading_schedule": "Laddar schema…",
+    "m_all_types_hidden": "Alla scheman är dolda. Aktivera Försäljning, Produktion eller Övrigt för att se objekt här.",
+    "m_schedule_load_offline": "Servern kunde inte nås. Kontrollera anslutningen.",
+    "m_schedule_load_slow": "Servern tar för lång tid att svara.",
+    "m_schedule_load_failed": "Servern kunde inte returnera schemat.",
+    "m_retrying": "Försöker igen…",
+    "m_retry": "Försök igen",
+    "m_schedule_load_error": "Kunde inte ladda schemat",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# länkad post flyttad också} other {# länkade poster flyttade också}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Tilldelad till {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Otilldelad",
+    "sch_now_when": {
+      "message": "Nu {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Flyttad till {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Flyttad till {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Alla händelser",
+    "m_scope_following_short": "Denna & följande",
+    "m_scope_this": "Denna händelse",
+    "m_scope_move_title": "Flytta återkommande händelse",
+    "sch_following_moved": "Denna och följande flyttade",
+    "sch_all_moved": "Alla flyttade",
+    "sch_undo_series": "Flytta serie",
+    "sch_removed_name": {
+      "message": "{name} borttagen",
+      "format": "icu"
+    },
+    "sch_undo_lock": "Lås",
+    "sch_locked": "Låst",
+    "sch_unlocked": "Olåst",
+    "sch_undo_finish": "Klar",
+    "sch_finished": "Klar",
+    "sch_not_finished": "Inte klar",
+    "m_undo": "Ångra",
+    "sch_unscheduled": {
+      "message": "Tillbaka i {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Dagar",
+    "sch_column": "Att schemalägga",
+    "sch_unassigned_tag": "Otilldelad",
+    "sch_ordered": "Beställd",
+    "sch_not_ordered": "Inte beställd",
+    "sch_under": {
+      "message": "{count, plural, one {# objekt} other {# objekt}} under {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Försäljning",
+    "sch_group_production": "Produktion",
+    "sch_search": "Sök",
+    "sch_no_match": "Ingen träff",
+    "sch_nothing": "Inget att schemalägga",
+    "m_deleted_elsewhere": "Borttagen av någon annan",
+    "m_changed_elsewhere": "Ändrad av någon annan",
+    "m_saving": "Sparar…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Händelse hittades inte",
+    "m_event_not_found_detail": "Den kan ha tagits bort, eller så finns den inte på ett schema du kan se.",
+    "sch_options": "Alternativ",
+    "sch_set_up": "Konfigurera",
+    "sch_equipment_filled": {
+      "message": "{count} av {needed} tilldelade",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Endast del av tiden",
+    "sch_needs": "Behöver",
+    "sch_needs_type": "Behöver en…",
+    "sch_add_equipment": "Lägg till utrustning",
+    "m_equipment_details": "Utrustningsdetaljer",
+    "sch_pick_a_day": "Välj dag",
+    "sch_unlock_time": "Lås upp",
+    "sch_lock_time": "Lås",
+    "sch_confirm_reset": "Markera som obekräftad",
+    "sch_confirm_yes": "Bekräftad",
+    "sch_confirm_no": "Avböjd",
+    "sch_confirm_again": "Fråga igen",
+    "sch_confirm_ask": "Fråga nu",
+    "sch_confirm_waiting": "Väntar på svar",
+    "sch_text": "Sms",
+    "sch_portal_link": "Portallänk",
+    "sch_send": "Skicka",
+    "sch_send_morning": "Den morgonen",
+    "sch_send_time": "Den dagen, vid en tid",
+    "sch_send_before": "Timmar innan",
+    "sch_send_days": "Dagar innan",
+    "sch_hours": "Timmar",
+    "sch_days": "Dagar",
+    "sch_answer_by": "Svara senast, minuter innan",
+    "sch_no_reply_keep": "Behåll den",
+    "sch_no_reply_tell": "Berätta för oss",
+    "sch_no_reply_release": "Ta bort den från schemat",
+    "sch_no_reply_cancel": "Avbryt den",
+    "sch_ask_confirm": "Be om bekräftelse",
+    "sch_asked": "Frågad",
+    "sch_unconfirmed": "Obekräftad",
+    "sch_not_saved": "Inte sparad",
+    "sch_notice": "Avisering, minuter",
+    "sch_ahead": "Dagar i förväg",
+    "sch_max_changes": "Gånger",
+    "sch_goes": "Vem som går",
+    "sch_goes_same": "Samma person",
+    "sch_goes_choice": "Kunden väljer",
+    "sch_review_no": "Inte nödvändig",
+    "sch_review_yes": "Av oss",
+    "sch_tell_customer": "Berätta för dem via",
+    "sch_text_email": "SMS och e-post",
+    "sch_tell_staff": "Berätta för personal",
+    "sch_review_todo": "Lägg till en uppgift",
+    "sch_asked_for": {
+      "message": "Kunden bad om {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Acceptera",
+    "sch_decline": "Avböj",
+    "sch_show_title": "Titel",
+    "sch_show_who": "Vem som kommer",
+    "sch_customer_note": "Anteckning för kunden",
+    "sch_accepted": "Accepterad",
+    "sch_declined": "Avböjd",
+    "sch_try_that_again": "Detta är det senaste. Försök igen.",
+    "sch_discard": "Ignorera dina ändringar?",
+    "sch_discard_ok": "Ignorera",
+    "sch_keep_editing": "Fortsätt redigera",
+    "sch_scope_keep": "Fortsätt upprepa",
+    "sch_scope_end": "Avsluta serien här",
+    "sch_scope_this": "Denna",
+    "sch_scope_following": "Denna och senare",
+    "sch_scope_all": "Alla",
+    "sch_scope": "Spara för",
+    "set_add": "Lägg till",
+    "set_who_assigned": "Vem kan tilldelas",
+    "set_own_off": "Använd företagets",
+    "set_can_book": "Kan bokas",
+    "set_any_person": "Vem som helst",
+    "set_any_group": "Vilken grupp som helst",
+    "set_companies": "Externa företag",
+    "set_nobody": "Ingen",
+    "set_someone": "Låt någon tilldelas eller lämna otilldelad.",
+    "set_unassigned": "Kan lämnas otilldelad",
+    "set_one_way": "Välj sms, e-post eller båda.",
+    "set_when_before": {
+      "message": "{time} innan",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "Dagen före kl. {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} innan kl. {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Samma dag kl. {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "Sms väntar på godkännande",
+    "set_text_attention": "Sms behöver ändras",
+    "set_text_off": "Sms är inte inställt",
+    "set_pending": "Väntar",
+    "set_set_up": "Inställt",
+    "set_email_off": "E-post är inte inställt",
+    "set_not_written": "Inte skriven",
+    "set_ask_confirm": "Be om bekräftelse",
+    "set_booked": "Bokad",
+    "set_way_when": "När någon trycker på den",
+    "set_the_visit": "Besöket",
+    "set_follow_up": "Uppföljning",
+    "set_follow_when": "Frågar hur det gick",
+    "set_off": "Av",
+    "set_send": "Skicka",
+    "set_send_days": "Dagar innan",
+    "set_send_day": "Samma dag",
+    "set_send_before": "Precis innan",
+    "set_at": "Klockan",
+    "set_how_long": "Hur länge innan",
+    "set_none_keep": "Behåll besöket",
+    "set_none_tell": "Berätta för teamet",
+    "set_none_release": "Ta bort från schemat",
+    "set_none_cancel": "Avboka besöket",
+    "set_no_answer": "Om de inte svarar",
+    "set_then": "Sedan",
+    "set_wait_for": "Ge dem",
+    "set_wait_until": "Men senast",
+    "set_before_visit": "innan besöket",
+    "set_who_sees": "Vem ser om de bekräftat",
+    "set_everyone": "Alla",
+    "set_only_some": "Endast vissa",
+    "set_when": "När",
+    "set_which_visits": "Vilka besök",
+    "set_every_visit": "Varje besök",
+    "set_some_types": "Vissa typer",
+    "set_message": "Meddelande",
+    "set_by_text": "Sms",
+    "set_by_email": "E-post",
+    "set_portal_link": "Lägg till länken till deras portal",
+    "set_write_text": "Skriv din text",
+    "set_w_intro": "När de börjar flytta ett besök",
+    "set_w_choose": "Med tider att välja bland",
+    "set_w_none": "När inget är ledigt",
+    "set_w_moved": "När det har flyttats",
+    "set_w_requested": "När de har frågat",
+    "set_w_approved": "När du godkänner",
+    "set_w_declined": "När du nekar",
+    "set_rescheduling": "Ombokning",
+    "set_customers_can": "Kunder kan",
+    "set_can_move": "Flytta ett besök",
+    "set_can_cancel": "Avboka ett besök",
+    "set_until": "Fram till",
+    "set_until_when": "Senast",
+    "set_how": "Hur",
+    "set_in_portal": "I deras portal",
+    "set_then_what": "Vad händer",
+    "set_tell_team": "Berätta för teamet",
+    "set_a_move": "En flytt",
+    "set_at_once": "Händer direkt",
+    "set_waits": "Väntar på ditt godkännande",
+    "set_todo_for": "För",
+    "set_tell_customer": "Berätta för kunden via",
+    "set_portal_only": "Endast portal",
+    "set_text_email": "Sms och e-post",
+    "set_words": "Vad kunder läser",
+    "set_the_time": "den nya tiden",
+    "m_deleted_elsewhere_body": "Objektet raderades i ett annat fönster, så dina ändringar sparades inte.",
+    "m_changed_elsewhere_body": "Någon annan ändrade objektet. Senaste schemat visas – gör ändringen igen om den behövs.",
+    "m_changed_elsewhere_delete": "Ändrad av någon annan – radera ändå?",
+    "set_move_name": {
+      "message": "Flytta {name}",
+      "format": "icu"
+    },
+    "set_new": "Ny",
+    "set_no_types": "Inga bokningstyper ännu",
+    "set_archived": "Arkiverad",
+    "set_restore": "Återställ",
+    "set_archive_sure": "Arkivera?",
+    "set_counts_visit": "Ett besök",
+    "set_counts_sales": "Ett säljmöte",
+    "set_counts_follow": "En säljuppföljning",
+    "set_counts_work": "Projektarbete",
+    "set_length": "Längd",
+    "set_new_type": "Ny bokningstyp",
+    "set_copy": "Kopiera",
+    "set_archive": "Arkivera",
+    "set_time": "Tid",
+    "set_books": "Bokar",
+    "set_books_time": "En tid",
+    "set_books_days": "Hela dagar",
+    "set_customer_told": "Kunden informeras",
+    "set_exact": "Exakt tid",
+    "set_window": "Ett tidsfönster",
+    "set_window_length": "Fönster",
+    "set_starts_every": "Starttider var",
+    "set_repeats": "Upprepas",
+    "set_every": "Var",
+    "set_quarters": "kvartal",
+    "set_quarter": "kvartal",
+    "set_visits_in_all": "besök totalt",
+    "set_belongs": "Tillhör",
+    "set_where": "Var",
+    "set_place": "Plats",
+    "set_place_project": "Projektets adress",
+    "set_place_office": "Vårt kontor",
+    "set_place_other": "Annan adress",
+    "set_place_none": "Ingen plats",
+    "set_address": "Adress",
+    "set_no_office": "Ditt företag har ingen adress ännu",
+    "set_needs_project": "Måste vara för ett projekt",
+    "set_counts_as": "Räknas som",
+    "set_delivery": "Det är en leverans",
+    "set_timed_by": "Ankomst och avresa markeras av",
+    "set_timed_person": "Personen",
+    "set_timed_phone": "Deras telefons plats",
+    "set_timed_first": "Det som kommer först",
+    "set_online": "Kunder kan boka det på",
+    "set_no_forms": "Inget webbformulär bokar det ännu",
+    "set_customer_gets": "Kunden får",
+    "set_msg_confirm": "Bekräftelse",
+    "set_msg_reminder": "Påminnelse",
+    "set_msg_way": "På väg",
+    "set_messages": "Kundmeddelanden",
+    "set_hours_wrong": "Slutet måste vara efter starten.",
+    "set_overlap_warn": "Varna",
+    "set_overlap_block": "Blockera",
+    "set_overlap_allow": "Tillåt",
+    "set_not_bookable": "Kan inte bokas",
+    "set_extra_between": {
+      "message": "{time} mer mellan",
+      "format": "icu"
+    },
+    "set_no_travel": "Ingen körtid",
+    "set_double": "Dubbelbokning",
+    "set_rules": "Bokningsregler",
+    "set_hours": "Timmar",
+    "set_between": "Tid mellan besök",
+    "set_one_day": "Håll minst en dag öppen.",
+    "set_visits_from": "Besök är mellan",
+    "set_from": "Från",
+    "set_to": "Till",
+    "set_by_day": "Olika tider vissa dagar",
+    "set_limits_team": "Ditt teams bokningar följer dessa regler också",
+    "set_fit": "Hur besök passar",
+    "set_travel": "Lämna tid för körning",
+    "set_speed": "Genomsnittshastighet",
+    "set_mph": "mph",
+    "set_road": "Vägar är längre än en rak linje",
+    "set_drive_least": "Kortast körning",
+    "set_drive_spare": "Reservtid på varje körning",
+    "set_drive_unknown": "När en adress saknas",
+    "set_when_customers": "När kunder bokar",
+    "set_soonest": "Tidigast",
+    "set_from_now": "från nu",
+    "set_furthest": "Upp till",
+    "set_days_ahead": "dagar framåt",
+    "set_daily": "Begränsa besök per dag",
+    "set_daily_most": "Flest per dag",
+    "set_back": "Reservera tider för ditt team",
+    "set_back_none": "Ingen",
+    "set_back_count": "Ett antal",
+    "set_back_share": "En andel",
+    "set_back_each": "Reserverad vid varje tid",
+    "set_own_rules": "Personer och grupper med egna regler",
+    "set_own_none": "Alla följer reglerna ovan",
+    "sch_back": "Tillbaka",
+    "sch_series_ended": "Serien avslutad",
+    "sch_following_saved": "Denna och senare sparade",
+    "sch_all_saved": "Alla sparade",
+    "sch_skip_ask": {
+      "message": "Hoppa över “{name}” den {day}?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Hoppa över",
+    "sch_keep": "Behåll",
+    "sch_skipped": "Överhoppad",
+    "sch_undo_edit": "Redigera",
+    "m_title_required": "Lägg till titel",
+    "sch_pick_first_day": "Välj första dagen",
+    "sch_saved": "Sparad",
+    "sch_linked_not_moved": "Vissa länkade objekt flyttades inte",
+    "sch_undo_delete": "Ta bort",
+    "sch_deleted": "Borttagen",
+    "sch_not_deleted": "Inte borttagen",
+    "sch_this_event": "detta evenemang",
+    "sch_delete": "Ta bort",
+    "sch_delete_occurrence": {
+      "message": "Ta bort endast detta “{name}”? Kan inte ångras.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Någon annan ändrade “{name}”. Ta bort ändå?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Servern kunde inte nås",
+    "sch_also_booked": "Bokad vid denna tid",
+    "sch_not_eligible": "Inte för denna typ",
+    "sch_booked": "Bokad",
+    "sch_assign": "Tilldela",
+    "sch_nobody_else": "Ingen annan",
+    "m_event_editor_load_failed": "Evenemanget kunde inte öppnas",
+    "sch_lock_ordered": "Material beställt",
+    "sch_notes": "Anteckningar",
+    "sch_repeat": "Upprepa",
+    "sch_equipment": "Utrustning",
+    "sch_customer": "Kund",
+    "m_event_editor": "Evenemangsuppgifter",
+    "m_close_discard": "Stäng utan att spara",
+    "sch_type_sales": "Försäljning",
+    "sch_type_work": "Arbete",
+    "sch_type_delivery": "Leverans",
+    "m_event_type": "Typ",
+    "sch_cancelled": "Avbokad",
+    "sch_changed_elsewhere": "Ändrad av någon annan. Dina ändringar finns kvar.",
+    "sch_add_project": "Lägg till projekt",
+    "sch_more": {
+      "message": "+{count} till",
+      "format": "icu"
+    },
+    "sch_skip": "Hoppa över denna",
+    "sch_daily": "Daglig",
+    "sch_after_times": "Efter",
+    "sch_times": "Gånger",
+    "sch_charge_each": "Debitera varje gång",
+    "sch_billed": "Fakturerad",
+    "sch_cost_each": "Kostnad varje gång",
+    "m_undo_place": "Placering",
+    "sch_pick_day": "Välj dag för",
+    "m_placement_saving": "Sparar…",
+    "sch_placed_on": {
+      "message": "Placerad {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Försök igen",
+    "sch_follows_waiting": {
+      "message": "{name} kommer först och saknar datum",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} kunde inte tilldelas",
+      "format": "icu"
+    },
+    "set_not_loaded": "Inställningarna kunde inte laddas.",
+    "set_from_to": {
+      "message": "Från {min} till {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} från",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} till",
+      "format": "icu"
+    },
+    "set_gone": "Inte längre här",
+    "set_remove_name": {
+      "message": "Ta bort {name}",
+      "format": "icu"
+    },
+    "set_anyone": "Vem som helst",
+    "set_a_person": "En person",
+    "set_a_group": "En grupp",
+    "set_choose_who": "Välj vem",
+    "set_all_of_them": "Alla",
+    "set_members_all": "Hela gruppen ledig",
+    "set_members_free": {
+      "message": "{share} av gruppen ledig",
+      "format": "icu"
+    },
+    "set_members_any": "Hela gruppen räknas som en",
+    "set_people_groups": "Personer eller grupper",
+    "set_people": "Personer",
+    "set_groups": "Grupper",
+    "set_nobody_goes": "Ingen behöver gå",
+    "set_add_who": "Lägg till vem som går",
+    "set_departments": "Avdelningar",
+    "set_who": "Vem kan ta det",
+    "set_how_many": "Hur många",
+    "set_icon_colour": "Ikon och färg",
+    "set_type_name": "Namnge mötet",
+    "set_name": "Namn",
+    "set_colour": "Färg",
+    "set_other_colour": "Annan färg",
+    "set_icon": "Ikon",
+    "settings_title": "Schemaläggning",
+    "set_name_first": "Ge ett namn för att spara.",
+    "set_address_first": "Ange adress.",
+    "set_types": "Mötestyper",
+    "set_nobody_yet": "Ingen kan ta det",
+    "set_booked_online": "Bokad online",
+    "m_71141eb1007090": "sträng",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Du har osparade ändringar. Kasta dem och öppna projektet?",
+    "m_c3610f5f3af0f8": "Lås upp för att ändra tid.",
+    "m_e76e4878d86c79": "Sparar – går inte att avbryta",
+    "m_f916517a1f1eb2": "Inte sparat än",
+    "m_58fcdc22aa8983": "Servern svarade inte i tid. Utkastet finns kvar – kolla anslutningen och klicka ✓ för att försöka igen.",
+    "m_98bdc875e93de4": "Inte sparat",
+    "m_52f3cd56e20ee6": "Kunde inte nå servern. Utkastet finns kvar – kolla anslutningen och klicka ✓ för att försöka igen.",
+    "m_726e40e486f63a": "Redan schemalagt av någon annan",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} fick {v1} medan du placerade det. Kalendern visar det nu – inget nytt skapades.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} är låst och kunde inte placeras. Inget placerades.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Placerar schema",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Sparar {v0} objekt i beroendeordning… Håll sidan öppen tills det är klart.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "Sparar ”{v0}”…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Placera ändå",
+    "m_1d65c1825d9900": {
+      "message": "Flytta {v0} också",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Ingen avdelning",
+    "m_2f05ff9564e552": "Laddar schema…",
+    "m_bb8ee09b13e870": "Fordonet är inte ledigt då",
+    "m_7503e4e8892296": {
+      "message": "{v0} är {v1} vid den tiden. Välj annan tid eller annat fordon.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Fordon dubbelt bokat",
+    "m_31bcae20c663ab": {
+      "message": "{v0} är redan bokat vid den tiden.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "{v0}s bokning uppdaterades.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Kan inte boka: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Avsnitt sparades inte",
+    "m_373593db262784": "Redigera avsnitt",
+    "m_59ef362ab40231": "Avsnittsnamn",
+    "m_02e5d73573e1b7": "Arbetsobjekt i det här avsnittet",
+    "m_97ea26e2b745cd": " Ta bort avsnitt",
+    "m_05a530a278e186": "Avsnittet behöver ett namn.",
+    "m_080251dc92d47a": "Namnge det nya avsnittet. Dess datum följer arbetsobjekten i det.",
+    "m_29c41c89d5fb81": "Lägg till avsnitt",
+    "m_7e40041cb4b04d": "Avsnitt tillagt",
+    "m_33c913b12ba42f": {
+      "message": "”{v0}” lades till i {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Avsnitt lades inte till",
+    "m_d7e76eafafa320": "Alla schemalagda objekt i projektet är låsta eller klara.",
+    "m_aeee8bdaefab0d": "Flyttar projekt",
+    "m_e905f3d5f84abc": {
+      "message": "Sparar {v0} arbetsobjekt…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "”{v0}” är schemalagt {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Schemaläggning ångrad",
+    "m_8efc96f3923e56": {
+      "message": "”{v0}” väntar på att schemaläggas igen.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Ångra misslyckades",
+    "m_d8055d301e18f0": "Länka ändå",
+    "m_6251178cdf890f": {
+      "message": "Länka och flytta {v0} senare",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Länka i fel ordning",
+    "m_20e20e12123c05": "Ta bort beroende",
+    "m_e4eb7cc1c4acdc": "Behåll länk",
+    "m_9fcf53a8fbd1f1": "Ta bort länk",
+    "m_570d421382fbed": "Avdelningar",
+    "m_aa7528e9ac1a3a": " Bokning",
+    "m_8a2ab0215efd91": "Ny bokning",
+    "m_7b687eb499330d": {
+      "message": "Visa allt på {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Visa allt den här dagen",
+    "m_4bf3626be3cad1": "Endast visning",
+    "m_6ec55d8773a9d1": "Auto-rutt för säljbesök?",
+    "m_bf4010451a9318": "Redan ruttad",
+    "m_16a303a7c9343f": {
+      "message": "Alla bokningar på {v0} har redan säljaren med kortast resa; inget ändrades.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Bokning av besök",
+    "m_26d9e056b279d8": "Utrustning tillagd",
+    "m_d7659962c79d05": {
+      "message": "{v0} är nu ett eget objekt under ”{v1}”{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Hålls för hela objektet.",
+    "m_40bd76c4ba8e58": "För del av detta objekt",
+    "m_82ee0192780622": {
+      "message": "{v0} Inget placerades.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Namnge det nya avsnittet. Lägg arbetsobjekt i det, ange sedan datum på tidslinjen: objekten följer med.",
+    "m_19b0fb98166c35": {
+      "message": "”{v0}” är schemalagt {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Ställ in dina bokningar",
+    "m_7142a3b1d07f95": "Projekt länkat",
+    "m_55919a4199d793": {
+      "message": "{v0} finns nu på {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Projekt inte länkat",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dagar",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} pågår {v2}. Ändra antal dagar",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Lås upp objektet innan du ändrar längd.",
+    "m_c770b54361b506": "Ingen besättning tilldelad",
+    "m_a334ca06e1243a": "Ingen säljare tilldelad",
+    "m_489747e3974c8a": "Person eller team inte tilldelat",
+    "m_9e7e19c9e64a14": "Spara placeringen",
+    "m_2d8510904d5879": "Anpassa",
+    "m_99c5499a328704": "Anpassa allt schemalagt arbete",
+    "m_aaebd7ccba0b30": "Projekt",
+    "m_3b6f930315dd91": "Resurs",
+    "m_b1ff370fe0ed2e": "En rad per besättning, person eller enhet. Dra ett fält för att ändra datum; öppna objektet för att ändra tilldelning.",
+    "m_4b99865b7d9e8d": "Bokningstyper",
+    "m_78b3c6c37fa9c0": "Lägg till för del av objektet",
+    "m_324a23dfd3aab8": "Projektet har inga arbetsobjekt än. Lägg till arbetsobjekt först.",
+    "m_407444280ca9bb": {
+      "message": "{v21} avancerade händelsefält",
+      "format": "icu"
+    },
+    "m_ab2a08d55b6265": "Ett schemalagt objekt",
+    "m_85c85d8d0ddcb3": "Inga materialleveranser väntar på att schemaläggas.",
+    "m_788928fd084fda": "Inga tillgängliga fordon.",
+    "m_c71ee644be52a3": "Bokad någon annanstans i detta fönster",
+    "m_e97309f102e999": "Ingen utrustning på denna händelse.",
+    "m_c637d35dfeb2ed": "Lägg till utrustning…",
+    "m_f22c771a404a1e": "Kräv en typ utan att välja en specifik enhet. Omfångsuppsättningar kan fylla samma kravfält.",
+    "m_9f3d23d05302f4": "Krävd utrustningstyp…",
+    "m_00ee416bc52e89": "Krävd kvantitet",
+    "m_1794d866e6d945": "Lägg till utrustningskrav",
+    "m_1c69c58f6eed2f": "Lägg till krav",
+    "m_e9f168b05e36e6": "Timmar innan",
+    "m_3b546ab0f78697": "Klockan",
+    "m_8af1d7ae3a4dbf": "Kunden begärde en ändring",
+    "m_ca28a4d7fe5428": {
+      "message": "Begärde {v0}. Den aktuella bokningen förblir reserverad tills detta granskas.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Avböj",
+    "m_b7af2068fe4024": "Godkänn ändring",
+    "m_746250c5372a9a": " Dela denna bokning med kunden för att visa portalåtgärden.",
+    "m_0a906f5bfd87a7": "Ingen annan är berättigad till denna händelsetyp.",
+    "m_14bec9b094ca21": "Återkommande",
+    "m_477ebb1c6c5f83": "Upprepar",
+    "m_093d55e6272fc0": "Veckovis",
+    "m_d7014f792d2583": "Månadsvis",
+    "m_03e59d03617275": "Kvartalsvis",
+    "m_ef289ba5429ef5": "Årligen",
+    "m_aa2628166dd6f2": "Dagligen",
+    "m_b25bba33f32e79": "Varje",
+    "m_949158d13efad4": "Slutar",
+    "m_35304e673f218d": "Aldrig",
+    "m_ab4cb92c128c9b": "På ett datum",
+    "m_58e24f3e842b25": "Efter ett antal gånger",
+    "m_75319fcfef3f5e": "Slutdatum",
+    "m_328e02d666e842": "Förekomster",
+    "m_0c10cb9ccabd39": "Inte beställt ännu",
+    "m_a043dc814fd7c4": "Dela med kund",
+    "m_ab1e5a7c9771dd": "Avstängd som standard. Välj exakt vad som visas i kundportalen.",
+    "m_aa81c572cfc2fb": "Visa händelsetiteln ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(stäng av för att visa endast “{v5}”)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Visa tilldelad besättning eller teammedlem",
+    "m_413958fd110fa8": "Kundvänd anteckning",
+    "m_447a66c6fb0f03": "Kunddelningsdetaljer",
+    "m_3bfd292017bba4": "Lägg till detaljer som kunden bör se när de öppnar denna händelse",
+    "m_90a374781263be": "Sök för att tilldela ett projekt",
+    "m_89250227eee734": "Skapa ett nytt projekt",
+    "m_90e27d705bee80": " Ta bort",
+    "m_438062886ff2f5": "Visa projekt",
+    "m_8b9aa12deed5b3": "Inga projekt väntar på att placeras.",
+    "m_80fdf3a3a8501b": "Objekt som visas",
+    "m_4a04382820d2e1": "Annat",
+    "m_92e47dd97f2a57": "Scheman att visa",
+    "m_3955ac79d2d28d": "Dagar innan",
+    "m_07092d81e20aa1": "Debitera varje gång",
+    "m_8392c3fac72956": "Faktureringsrytm",
+    "m_1afa80926cecc4": "Kostnad per besök",
+    "m_50ffa923d4cef5": "Tilldela ett projekt för att lägga till återkommande fakturering och kostnader per besök.",
+    "m_cea9172cdfbc16": "Detta är del av en befintlig serie. Sparade ändringar uppdaterar framtida förekomster.",
+    "m_74a7e43c28372e": " Datum är i det förflutna",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Kasta bort osparad placering?",
+    "m_f56e0b51fbba19": "Laddar väntande arbete…",
+    "m_f0efcaaf4e06b5": "Slå på Försäljning eller Produktion för att se arbete som väntar på att schemaläggas.",
+    "m_a9b0d9bd44a601": "Endast visning — du kan se väntande arbete men inte schemalägga det.",
+    "m_e1310df1f3dc43": {
+      "message": "Placera {v0} på {v1}",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Flytta ändå",
+    "m_f7f2316ad1ab84": "Beroendekonflikt",
+    "m_812cece55bd2b8": "Flyttar länkade objekt…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} av {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Avsnitt flyttat",
+    "m_d24ceb31a473cf": "Avsnitt inte flyttat",
+    "m_27dda9a550dc57": "Förekomster du ändrade på egen hand behåller sina egna ändringar.",
+    "m_55fc0d3f9b2c46": "Vissa länkade objekt flyttades inte",
+    "m_c0f01c57e4f867": {
+      "message": "Ner tills {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Tilldela ändå",
+    "m_542b8612dae1ec": "Utrustning att tilldela",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Är du säker på att du vill tilldela denna utrustning till händelsen?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Du har osparade ändringar i “{v0}”. Kasta bort dem?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Osparade ändringar",
+    "m_1e0aba808770e4": "Återkommande serier är inte tillgängliga.",
+    "m_e41dbeb6f22070": {
+      "message": "Hoppa över “{v0}” på {v1}? Resten av serien förblir som den är.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Hoppa över denna förekomst",
+    "m_47d3ac4604e4e7": "Förekomst hoppad över",
+    "m_a6239fa7d881e6": "Resten av serien är oförändrad.",
+    "m_03e6d946504c88": "Kunde inte hoppa över förekomst",
+    "m_1427f74f754212": "Återkommande objekt skapat",
+    "m_7b78fd90e05b38": "Ta bort avsnitt",
+    "m_63ed89896ca1fd": "Avsnitt borttaget",
+    "m_2b971ca1f6d266": "Avsnitt inte borttaget",
+    "m_6e7186064bbc75": {
+      "message": "“{v0}” har redan tagits bort i ett annat fönster.",
+      "format": "icu"
+    },
+    "set_extra": "Mer tid mellan besök",
+    "set_as_company": "Samma som företag",
+    "set_with_role": "Med en av dessa roller",
+    "set_only_these": "Endast dessa personer",
+    "set_any_match": "Alla som matchar",
+    "set_with_tags": "Med dessa taggar",
+    "set_of_kind": "Av dessa typer",
+    "set_only_groups": "Endast dessa grupper",
+    "set_any_match_group": "Alla grupper som matchar",
+    "set_times": "Tider ett besök kan flyttas",
+    "set_by_reply": "Genom att svara på sms eller mejl",
+    "set_agent_read": "AI-agenter ser lediga tider",
+    "set_agent_write": "AI-agenter flyttar besök",
+    "set_offered_every": "Erbjud tider varje",
+    "set_hold": "Håll en vald tid i",
+    "set_todo": "Skapa en uppgift",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# objekt börjar nu för tidigt} other {# objekt börjar nu för tidigt}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Endast delar av ett jobb kan länkas"
   },
   "settings": {
     "m_a54bc20fe42cea": " Läser in arbetsplanen…",
@@ -9466,12 +10396,12 @@
     "m_61df468d92e238": "Alla",
     "m_0cd216c9c0268f": "dag",
     "m_38fb2efd2cc400": {
-      "message": "Visa ytterligare {v0} {v1}",
+      "message": "Visa {v0} till {v1}",
       "format": "icu"
     },
     "m_4c1e003542095e": "Visa färre objekt",
     "m_df608fef6e546a": {
-      "message": "Visa ytterligare {v0} heldags-{v1}",
+      "message": "Visa {v0} till hela dagen {v1}",
       "format": "icu"
     },
     "m_3935fe13124b65": "Visa färre heldagsobjekt",
@@ -9496,7 +10426,66 @@
     "m_048b624b01eed1": "Välj månad",
     "m_c7c9d0d1ba2803": "Gå till i dag",
     "m_bb31fd73cbfe3b": "Föregående",
-    "m_5e03a7c216f500": "Nästa"
+    "m_5e03a7c216f500": "Nästa",
+    "m_place_hint_month": "Klicka på en tom plats på en dag för att placera den",
+    "m_place_hint_timed": "Klicka på en tom tid eller dag för att placera den",
+    "m_place_hint_cancel": "avbryter",
+    "m_empty_section": "Inga objekt",
+    "m_empty_section_hint": "Det här avsnittet har inga arbetsobjekt ännu.",
+    "roster_on_event": {
+      "message": "På detta evenemang: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "ingen",
+    "roster_more": {
+      "message": "(+{count} till)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# varning} other {# varningar}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Låst – lås upp innan du flyttar.",
+    "m_lane_drop_hint": "Kan inte placeras i den raden.",
+    "m_viewonly_drag_hint": "Endast visning – kan inte flytta objekt här.",
+    "m_readonly_drag_hint": "Kan inte flytta detta objekt.",
+    "m_open_day": "Öppen dag",
+    "m_bc0ff2f99b0574": {
+      "message": "{v1}-grupp",
+      "format": "icu"
+    },
+    "m_6af109c4fd5ab7": " Lås bokningstid",
+    "m_87d3f1a9ae9c3e": " Smart rullning",
+    "m_c59e80991af608": "Välj månad och år",
+    "m_f9835510940421": "Månad",
+    "m_844068116c424b": "År",
+    "m_79049afed663af": "Låst",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Anpassa",
+    "m_99c5499a328704": "Anpassa alla schemalagda jobb",
+    "m_3e2669e7323610": "Placerar",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dagar",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Körs {v1}. Ändra antal dagar",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dag",
+    "m_a7e16b714f986f": "Antal dagar",
+    "m_b33a6c1de6132d": "Ny händelse",
+    "m_09d2ce75222919": "Att placera",
+    "m_cdb081a86dd93c": "Visa vad som väntar på att placeras",
+    "m_6804c109e7c6ba": "Dölj vad som väntar på att placeras",
+    "m_570d421382fbed": "Avdelningar",
+    "m_a99f089bfd8ec8": "Kalendervyer",
+    "m_3742924668fb10": "Stäng",
+    "m_2cb5f708daae7f": "Andra projekt",
+    "m_c0c4660a17eb91": "Visa andra projekt",
+    "m_a95b910c2fc5aa": "Dölj andra projekt",
+    "m_c84f58ddcb713c": "Inget väntar på att placeras"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Stäng",
@@ -10922,7 +11911,13 @@
     "m_5800ed31fbc525": "Bekräftad av kunden",
     "m_4ec26f7d4fc657": "Kunden bad om att boka om",
     "m_d1169ea1ee5bd9": "Bekräftelsen kunde inte skickas",
-    "m_7aa5218edc4733": "Bekräftelsen har dragits tillbaka"
+    "m_7aa5218edc4733": "Bekräftelsen har dragits tillbaka",
+    "m_schedule_source_failed": "Viss schemadata kunde inte laddas.",
+    "m_stale_event_deleted": "Det här objektet raderades av någon annan.",
+    "m_stale_event": "Ändrad av någon annan. Detta objekt ändrades i ett annat fönster; ladda om det och tillämpa din ändring igen.",
+    "m_save_timeout": "Servern tar för lång tid att svara. Din ändring kanske fortfarande sparades — uppdatera för att kontrollera innan du försöker igen.",
+    "m_project_missing": "Projektet kunde inte hittas, så ändringen sparades inte.",
+    "m_calendar_save_failed": "Kalenderhändelsen kunde inte sparas."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Klart"
@@ -15143,5 +16138,223 @@
     "sign_need_consent": "Markera rutan för att godkänna elektronisk signering.",
     "sign_need_name": "Skriv ditt fullständiga namn.",
     "sign_need_drawing": "Rita din signatur, eller byt till Skriv."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalender",
+    "layout_team": "Team",
+    "layout_timeline": "Tidslinje",
+    "loading": "Laddar…",
+    "source_failed": "Schemat kunde inte laddas",
+    "view_options": "Visa alternativ",
+    "view_options_short": "Vy",
+    "today": "Idag",
+    "tomorrow": "Imorgon",
+    "all_day": "Hela dagen",
+    "now": "Nu",
+    "directions": "Vägbeskrivning",
+    "nothing_next": "Inget på gång",
+    "days_short": {
+      "message": "{count}d",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}m",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}h",
+      "format": "icu"
+    },
+    "search": "Sök",
+    "nobody": "Ingen",
+    "no_match": "Ingen träff",
+    "nothing_waiting": "Inget att schemalägga",
+    "nothing_scheduled": "Inget schemalagt",
+    "group_other": "Övrigt",
+    "double_booked": "Dubbelbokat",
+    "starts_before": {
+      "message": "Börjar innan {title} är klart",
+      "format": "icu"
+    },
+    "no_date": "Inget datum",
+    "finished": "Klart",
+    "extend": "Förläng",
+    "not_finished": "Inte klart",
+    "ended_yesterday": "Avslutades igår",
+    "ended_on": {
+      "message": "Avslutades {day}",
+      "format": "icu"
+    },
+    "open_project": "Öppna projekt",
+    "link_remove": {
+      "message": "Ta bort länk: {from} till {to}",
+      "format": "icu"
+    },
+    "group_department": "Avdelning",
+    "group_stage": "Steg",
+    "sort": "Sortera",
+    "sort_start": "Nästa att starta",
+    "sort_finish": "Senast avslut",
+    "sort_crew": "Arbetslag",
+    "group": "Gruppera",
+    "group_none": "Ingen",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} tim {n} min",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} tim",
+      "format": "icu"
+    },
+    "team_unassigned": "Otilldelad",
+    "team_late": {
+      "message": "{n} min kort efter {name}",
+      "format": "icu"
+    },
+    "team_clash": "Bokat dubbelt",
+    "team_locked": "Låst",
+    "team_leaves": {
+      "message": "Flyttar till {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Från {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Hade ingen",
+    "team_take_off": "Ta bort",
+    "team_drive_short": {
+      "message": "{time} körning, {n} min kort",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} körning, lämna senast {at}",
+      "format": "icu"
+    },
+    "team_off": "Ledig",
+    "team_booked": {
+      "message": "{busy} av {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} körning",
+      "format": "icu"
+    },
+    "team_nobody": "Ingen att schemalägga ännu",
+    "team_days": {
+      "message": "{n} av {all} dagar",
+      "format": "icu"
+    },
+    "team_plan": "Planera rutt",
+    "team_map": "Karta",
+    "team_all_day": "Hela dagen",
+    "team_hand": "Flytta",
+    "team_short": {
+      "message": "{n} min kort",
+      "format": "icu"
+    },
+    "team_free": "Ledig",
+    "team_all_given": "Allt har någon",
+    "team_length_days": {
+      "message": "{n} dagar",
+      "format": "icu"
+    },
+    "close": "Stäng",
+    "team_earlier": "Tidigare",
+    "team_day": "Dag",
+    "team_time": "Tid",
+    "team_later": "Senare",
+    "team_save": "Spara",
+    "team_busy": "Upptagen",
+    "team_why_locked": "Låst",
+    "team_why_several": "Fler än en person",
+    "team_why_address": "Ingen adress",
+    "team_why_map": "Adressen hittades inte",
+    "team_why_nobody": "Ingen är ledig",
+    "team_plan_drive": {
+      "message": "{time} körning",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "var {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 besök byter händer",
+    "team_plan_many": {
+      "message": "{n} besök byter händer",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} utelämnade",
+      "format": "icu"
+    },
+    "team_discard": "Kassera",
+    "team_apply": "Tillämpa",
+    "team_plan_failed": "Rutten kunde inte planeras",
+    "team_plan_no_times": "Inga körtider för adresserna ännu",
+    "team_plan_none": "Inga besök kvar att planera",
+    "team_plan_best": "Redan bästa rutten",
+    "team_equipment": "Utrustning",
+    "team_free_rows": "Lediga personer",
+    "assign": "Tilldela",
+    "calendar_missing": "Kalendern kunde inte laddas",
+    "undo": "Ångra",
+    "not_saved": "Inte sparat",
+    "saved": "Sparat",
+    "also_on": {
+      "message": "{who} är också på {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Flyttad till {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Given till {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Ingen på den nu",
+    "placed_on": {
+      "message": "Schemalagd för {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Väntar på schemaläggning",
+    "locked": "Låst",
+    "unlocked": "Upplåst",
+    "linked": "Länkad",
+    "unlinked": "Länk borttagen",
+    "equipment_off": "Tagen av",
+    "not_opened": "Kunde inte öppnas",
+    "route_plan": "Ruttplan",
+    "route_planned": "Rutt planerad",
+    "range_day": "Dag",
+    "range_day_short": "D",
+    "range_3day": "3 dagar",
+    "range_3day_short": "3D",
+    "range_4day": "4 dagar",
+    "range_4day_short": "4D",
+    "range_week": "Vecka",
+    "range_week_short": "V",
+    "range_2week": "2 veckor",
+    "range_2week_short": "2V",
+    "range_6week": "6 veckor",
+    "range_6week_short": "6V",
+    "range_month": "Månad",
+    "range_month_short": "M",
+    "range_quarter": "3 månader",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# dag} other {# dagar}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# dag sen} other {# dagar sen}}",
+      "format": "icu"
+    },
+    "team_map_none": "Kartan kunde inte laddas"
   }
 }

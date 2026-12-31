@@ -4506,7 +4506,7 @@
     "m_467e6db386c0e7": "Terminplanungstools für dieses Projekt konnten nicht geladen werden.",
     "m_e936b49093ae54": "Verfügbarkeit wird geladen …",
     "m_d9a86fd7f6df2c": {
-      "message": "Wählen Sie aus {v0} verfügbaren {v1}, die für diesen Ereignistyp zugelassen sind.",
+      "message": "Aus {v0} berechtigten {v1} wählen, die dieser Terminart erlaubt sind.",
       "format": "icu"
     },
     "m_138872c73d447c": {
@@ -4521,7 +4521,139 @@
     "m_125c945f2583c5": {
       "message": "{v0} Lieferung",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Dieses Projekt wurde von jemand anderem gelöscht, daher wurde dieses Element nicht gespeichert.",
+    "m_timeline_undo_move": "Verschieben",
+    "m_timeline_undo_place": "Platzierung",
+    "m_timeline_undo_link": "Verknüpfung",
+    "m_timeline_finished": "Abgeschlossen",
+    "m_timeline_not_finished": "Nicht abgeschlossen",
+    "m_timeline_undo": "Rückgängig",
+    "m_timeline_view_options": "Ansichtsoptionen",
+    "m_aa7528e9ac1a3a": " Termin",
+    "m_643c70118f1f36": "Gesperrte bleiben",
+    "m_3e2669e7323610": "Platzieren",
+    "m_94b49089150e50": "Gerät für Teil dieses Elements",
+    "m_78b3c6c37fa9c0": "Hinzufügen für Teil dieses Elements",
+    "m_b39841dc162a29": {
+      "message": "{v0} für {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Wählen Sie eine andere Zeit oder jemand anderen.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Zugewiesener bereits gebucht",
+    "m_ad0f31306728f6": "Ziehen Sie die Balken am Ereignis, um seine Länge zu ändern.",
+    "m_ec09e8718c9fed": "Diese Terminplanänderung konnte nicht gespeichert werden.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} Tage",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} läuft {v2}. Tage ändern",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 Tag",
+    "m_c0c4660a17eb91": "Andere Projekte anzeigen",
+    "m_706382522db0c5": "Entsperren Sie das Element, bevor Sie die Dauer ändern.",
+    "m_29c41c89d5fb81": "Abschnitt hinzufügen",
+    "m_391edfb5b7d1b1": "Bereits platziert",
+    "m_afdcb90e88cf30": "Kunden erlauben, eine andere verfügbare Zeit zu wählen",
+    "m_4657bb8aa4b1c4": " Neue Gruppe",
+    "m_6c097c79cef08a": "Serie abbrechen",
+    "m_c83325bf2fc045": "Elemente einbeziehen",
+    "m_6af109c4fd5ab7": " Terminzeit sperren",
+    "m_05017f54f07448": "Ohne Titel",
+    "m_3e1b4ef605ff70": "Zeitplan konnte nicht aktualisiert werden",
+    "m_0a3808dc05779a": "Buchungen anderer Projekte stammen aus der letzten erfolgreichen Ladung, Verfügbarkeit kann veraltet sein. Bitte gleich erneut versuchen.",
+    "m_77706675a65db9": "Ausgemustert",
+    "m_03c3f3ccac1e9c": "In die Vergangenheit verschieben?",
+    "m_1c8ce9b3d5f4ac": "In die Vergangenheit platzieren?",
+    "m_ff3beb82997ed7": "neue Arbeit",
+    "m_5b52226e8794e0": {
+      "message": "{v0} platzieren",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Platzierung verwerfen",
+    "m_586f9a248e27e5": "Abschnitt",
+    "m_13540205c8d584": "Bereits gebucht",
+    "m_fcb3e75345929b": "Element entsperren, bevor es vom Kalender entfernt wird.",
+    "m_7da73fd0d4e5ff": "Element aus Planung entfernen",
+    "m_16908dda963dfb": "Element entsperren, bevor es gelöscht wird.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} wurde aus dem Zeitplan entfernt.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Diese Wiederholung überspringen",
+    "m_47d3ac4604e4e7": "Wiederholung übersprungen",
+    "m_a6239fa7d881e6": "Der Rest der Serie bleibt unverändert.",
+    "m_03e6d946504c88": "Wiederholung konnte nicht übersprungen werden",
+    "m_3412d5ecfb9426": "+ Termin",
+    "m_d2439aea71763b": " Abschnitt hinzufügen",
+    "m_7ab592d7f0ac31": "Buchung konnte nicht geöffnet werden",
+    "m_8e790a3da446b3": "Doppelbuchung",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} hat bereits „{v1}“ zu dieser Zeit.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Trotzdem verschieben",
+    "m_f7f2316ad1ab84": "Abhängigkeitskonflikt",
+    "m_d365ffcceeefb8": "Trotzdem platzieren",
+    "m_1d65c1825d9900": {
+      "message": "{v0} auch verschieben",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Serie konnte nicht verschoben werden",
+    "m_1e0aba808770e4": "Wiederkehrende Serien nicht verfügbar.",
+    "m_7953331a751749": "Selbst geänderte Wiederholungen behalten ihre eigenen Zeiten.",
+    "m_bfdc1fdb3f0455": "Planung rückgängig gemacht",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}“ wartet darauf, erneut geplant zu werden.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Abschnitt verschoben",
+    "m_89253006d613b2": {
+      "message": "{v0}-Abschnitt",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Abschnitt löschen",
+    "m_63ed89896ca1fd": "Abschnitt gelöscht",
+    "m_2b971ca1f6d266": "Abschnitt nicht gelöscht",
+    "m_d8055d301e18f0": "Trotzdem verknüpfen",
+    "m_f0c597ac4d6e6a": {
+      "message": "{v0} verknüpfen und später verschieben (zu {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Verknüpfung außerhalb der Reihenfolge",
+    "m_20e20e12123c05": "Abhängigkeit entfernen",
+    "m_e4eb7cc1c4acdc": "Verknüpfung beibehalten",
+    "m_9fcf53a8fbd1f1": "Verknüpfung aufheben",
+    "m_59ef362ab40231": "Abschnittsname",
+    "m_12fe95478537e0": "Abschnittsnamen eingeben.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Tage",
+    "m_aa9428964b380c": " Ganztägig",
+    "m_7dec6cba9a431a": "Lade Zuweisbare…",
+    "m_a52fa801b453f7": "Projektdetails speichern, bevor es geplant wird.",
+    "m_1c904017c39da4": "Zuerst ein Datum wählen.",
+    "m_e4cb1e86316568": "Ausrüstung außer Betrieb für Wartung",
+    "m_ea600c018fb36c": "Speichern…",
+    "m_7f346af890d26b": {
+      "message": "Jemand anderes hat dieses Element inzwischen geändert (jetzt „{v0}“, {v1}). Ihre Änderungen bleiben hier – prüfen und erneut speichern.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Ausrüstung entfernen oder andere Zeit wählen.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Ausrüstungskonflikt",
+    "m_546d5605db6182": "Arbeit dieses Projekts",
+    "m_f90e85dc0a1229": "Platzieren ",
+    "m_f304934ce256cb": "Beliebige Einheit"
   },
   "projects": {
     "m_f6128467e18fe0": "Hinweis:",
@@ -5477,7 +5609,7 @@
     "m_304d419cb3596b": "Ereignis abbrechen",
     "m_aa136ecb65672f": "Beschreibung",
     "m_407444280ca9bb": {
-      "message": "{v21} erweiterte Ereignisfelder",
+      "message": "{v21} erweiterte Felder",
       "format": "icu"
     },
     "m_bec5274b269a70": "Erweiterte Ereignisfelder",
@@ -5489,7 +5621,7 @@
     "m_b3e9ab9f7ab3c0": "Der Termin wurde zum Projekt hinzugefügt.",
     "m_9e8700da1990da": "Arbeit eingeplant",
     "m_c0406f40f63018": "Der Produktionszeitplan wurde aktualisiert.",
-    "m_ab2a08d55b6265": "Ein Zeitplaneintrag",
+    "m_ab2a08d55b6265": "Termin",
     "m_5f33d082e19857": "Projektzeitplan platziert",
     "m_b1f283577c009d": {
       "message": "{v0} verknüpfte Termine{v1} wurden ab dem Projektstartdatum eingeplant.",
@@ -5581,7 +5713,796 @@
       "message": "{v0} Lieferung",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 Tag"
+    "m_8441977801a24a": "1 Tag",
+    "sch_undo_lock": "Sperren",
+    "sch_locked": "Gesperrt",
+    "sch_unlocked": "Entsperrt",
+    "sch_undo_finish": "Abgeschlossen",
+    "sch_finished": "Abgeschlossen",
+    "sch_not_finished": "Nicht abgeschlossen",
+    "m_undo": "Rückgängig",
+    "sch_unscheduled": {
+      "message": "Zurück in {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Tage",
+    "sch_column": "Zu planen",
+    "sch_unassigned_tag": "Nicht zugewiesen",
+    "sch_ordered": "Bestellt",
+    "sch_not_ordered": "Nicht bestellt",
+    "sch_under": {
+      "message": "{count, plural, one {# Element} other {# Elemente}} unter {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Verkauf",
+    "sch_group_production": "Produktion",
+    "sch_search": "Suchen",
+    "sch_no_match": "Keine Treffer",
+    "sch_nothing": "Nichts zu planen",
+    "m_deleted_elsewhere": "Von jemand anderem gelöscht",
+    "m_changed_elsewhere": "Von jemand anderem geändert",
+    "m_saving": "Speichern…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Termin nicht gefunden",
+    "m_event_not_found_detail": "Möglicherweise gelöscht oder nicht auf einem sichtbaren Plan.",
+    "sch_options": "Optionen",
+    "sch_set_up": "Einrichten",
+    "sch_equipment_filled": {
+      "message": "{count} von {needed} zugewiesen",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Nur teilweise",
+    "sch_needs": "Benötigt",
+    "sch_needs_type": "Benötigt…",
+    "sch_add_equipment": "Ausrüstung hinzufügen",
+    "m_equipment_details": "Ausrüstungsdetails",
+    "sch_pick_a_day": "Tag auswählen",
+    "sch_unlock_time": "Entsperren",
+    "sch_lock_time": "Sperren",
+    "sch_confirm_reset": "Als unbestätigt markieren",
+    "sch_confirm_yes": "Bestätigt",
+    "sch_confirm_no": "Abgelehnt",
+    "sch_confirm_again": "Erneut fragen",
+    "sch_confirm_ask": "Jetzt fragen",
+    "sch_confirm_waiting": "Warten auf Antwort",
+    "sch_text": "SMS",
+    "sch_portal_link": "Portal-Link",
+    "sch_send": "Senden",
+    "sch_send_morning": "Am Morgen",
+    "sch_send_time": "Am selben Tag, um",
+    "sch_send_before": "Stunden vorher",
+    "sch_send_days": "Tage vorher",
+    "sch_hours": "Stunden",
+    "sch_days": "Tage",
+    "sch_answer_by": "Antwort bis, Minuten vorher",
+    "sch_no_reply_keep": "Behalten",
+    "sch_no_reply_tell": "Melden",
+    "sch_no_reply_release": "Vom Plan nehmen",
+    "sch_no_reply_cancel": "Abbrechen",
+    "sch_ask_confirm": "Um Bestätigung bitten",
+    "sch_asked": "Gefragt",
+    "sch_unconfirmed": "Unbestätigt",
+    "sch_not_saved": "Nicht gespeichert",
+    "sch_notice": "Hinweis, Minuten",
+    "sch_ahead": "Tage im Voraus",
+    "sch_max_changes": "Anzahl",
+    "sch_goes": "Wer kommt",
+    "sch_goes_same": "Gleiche Person",
+    "sch_goes_choice": "Kunde wählt",
+    "sch_review_no": "Nicht nötig",
+    "sch_review_yes": "Durch uns",
+    "sch_tell_customer": "Kunden benachrichtigen bis",
+    "sch_text_email": "SMS und E-Mail",
+    "sch_tell_staff": "Team benachrichtigen",
+    "sch_review_todo": "To-do hinzufügen",
+    "sch_asked_for": {
+      "message": "Kunde hat {when} gewünscht",
+      "format": "icu"
+    },
+    "sch_accept": "Annehmen",
+    "sch_decline": "Ablehnen",
+    "sch_show_title": "Titel",
+    "sch_show_who": "Wer kommt",
+    "sch_customer_note": "Notiz für den Kunden",
+    "sch_accepted": "Angenommen",
+    "sch_declined": "Abgelehnt",
+    "sch_try_that_again": "Das ist die neueste Version. Erneut versuchen.",
+    "sch_discard": "Änderungen verwerfen?",
+    "sch_discard_ok": "Verwerfen",
+    "sch_keep_editing": "Weiter bearbeiten",
+    "sch_scope_keep": "Wiederholung beibehalten",
+    "sch_scope_end": "Serie hier beenden",
+    "sch_scope_this": "Nur diesen",
+    "sch_scope_following": "Diesen und spätere",
+    "sch_scope_all": "Alle",
+    "sch_scope": "Speichern für",
+    "set_add": "Hinzufügen",
+    "set_who_assigned": "Wer zugewiesen werden kann",
+    "set_own_off": "Eigene Firma nutzen",
+    "set_can_book": "Buchbar",
+    "set_any_person": "Jede Person",
+    "set_any_group": "Jede Gruppe",
+    "set_companies": "Externe Firmen",
+    "set_nobody": "Niemand",
+    "set_someone": "Jemand zuweisen oder frei lassen.",
+    "set_unassigned": "Kann unassigned bleiben",
+    "set_one_way": "Text, E-Mail oder beides.",
+    "set_when_before": {
+      "message": "{time} vorher",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "Am Vortag um {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} vorher um {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Am selben Tag um {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "Text wartet auf Freigabe",
+    "set_text_attention": "Text braucht Änderung",
+    "set_text_off": "Text nicht eingerichtet",
+    "set_pending": "Ausstehend",
+    "set_set_up": "Einrichten",
+    "set_email_off": "E-Mail nicht eingerichtet",
+    "set_not_written": "Nicht geschrieben",
+    "set_ask_confirm": "Bestätigung anfragen",
+    "set_booked": "Gebucht",
+    "set_way_when": "Bei Klick",
+    "set_the_visit": "Der Besuch",
+    "set_follow_up": "Nachfassen",
+    "set_follow_when": "Fragt nach dem Verlauf",
+    "set_off": "Aus",
+    "set_send": "Senden",
+    "set_send_days": "Tage vorher",
+    "set_send_day": "Am selben Tag",
+    "set_send_before": "Kurz vorher",
+    "set_at": "Um",
+    "set_how_long": "Wie lange vorher",
+    "set_none_keep": "Besuch behalten",
+    "set_none_tell": "Team informieren",
+    "set_none_release": "Vom Plan entfernen",
+    "set_none_cancel": "Besuch absagen",
+    "set_no_answer": "Bei keiner Antwort",
+    "set_then": "Dann",
+    "set_wait_for": "Zeit geben",
+    "set_wait_until": "Aber spätestens bis",
+    "set_before_visit": "vor dem Besuch",
+    "set_who_sees": "Wer sieht die Bestätigung",
+    "set_everyone": "Alle",
+    "set_only_some": "Nur einige",
+    "set_when": "Wann",
+    "set_which_visits": "Welche Besuche",
+    "set_every_visit": "Jeder Besuch",
+    "set_some_types": "Einige Typen",
+    "set_message": "Nachricht",
+    "set_by_text": "SMS",
+    "set_by_email": "E-Mail",
+    "set_portal_link": "Portal-Link hinzufügen",
+    "set_write_text": "Text schreiben",
+    "set_w_intro": "Wenn sie einen Besuch verschieben",
+    "set_w_choose": "Mit auswählbaren Zeiten",
+    "set_w_none": "Wenn nichts frei ist",
+    "set_w_moved": "Wenn verschoben wurde",
+    "set_w_requested": "Wenn sie gefragt haben",
+    "set_w_approved": "Bei Freigabe",
+    "set_w_declined": "Bei Ablehnung",
+    "set_rescheduling": "Neuplanung",
+    "set_customers_can": "Kunden können",
+    "set_can_move": "Besuch verschieben",
+    "set_can_cancel": "Besuch absagen",
+    "set_until": "Bis",
+    "set_until_when": "Spätestens bis",
+    "set_how": "Wie",
+    "set_in_portal": "Im Portal",
+    "set_then_what": "Was passiert",
+    "set_tell_team": "Team informieren",
+    "set_a_move": "Eine Verschiebung",
+    "set_at_once": "Sofort",
+    "set_waits": "Wartet auf OK",
+    "set_todo_for": "Für",
+    "set_tell_customer": "Kunden informieren per",
+    "set_portal_only": "Nur Portal",
+    "set_text_email": "Text und E-Mail",
+    "set_words": "Was Kunden lesen",
+    "set_the_time": "die neue Zeit",
+    "m_deleted_elsewhere_body": "Dieser Eintrag wurde in einem anderen Fenster gelöscht, Änderungen wurden nicht gespeichert.",
+    "m_changed_elsewhere_body": "Jemand anderes hat den Eintrag geändert. Der aktuelle Plan wird angezeigt – Änderung erneut anwenden, falls nötig.",
+    "m_changed_elsewhere_delete": "Von jemand anderem geändert – trotzdem löschen?",
+    "set_move_name": {
+      "message": "Verschiebe {name}",
+      "format": "icu"
+    },
+    "set_new": "Neu",
+    "set_no_types": "Noch keine Termintypen",
+    "set_archived": "Archiviert",
+    "set_restore": "Wiederherstellen",
+    "set_archive_sure": "Archivieren?",
+    "set_counts_visit": "Ein Besuch",
+    "set_counts_sales": "Ein Verkaufstermin",
+    "set_counts_follow": "Ein Nachfass-Termin",
+    "set_counts_work": "Projektarbeit",
+    "set_length": "Dauer",
+    "set_new_type": "Neuer Termintyp",
+    "set_copy": "Kopieren",
+    "set_archive": "Archivieren",
+    "set_time": "Zeit",
+    "set_books": "Bucht",
+    "set_books_time": "Eine Zeit",
+    "set_books_days": "Ganze Tage",
+    "set_customer_told": "Der Kunde wird informiert",
+    "set_exact": "Die Zeit",
+    "set_window": "Ein Zeitfenster",
+    "set_window_length": "Fenster",
+    "set_starts_every": "Startzeiten alle",
+    "set_repeats": "Wiederholt",
+    "set_every": "Alle",
+    "set_quarters": "Quartale",
+    "set_quarter": "Quartal",
+    "set_visits_in_all": "Besuche insgesamt",
+    "set_belongs": "Gehört zu",
+    "set_where": "Wo",
+    "set_place": "Ort",
+    "set_place_project": "Projektadresse",
+    "set_place_office": "Unser Büro",
+    "set_place_other": "Andere Adresse",
+    "set_place_none": "Kein Ort",
+    "set_address": "Adresse",
+    "set_no_office": "Ihr Unternehmen hat noch keine Adresse",
+    "set_needs_project": "Muss für ein Projekt sein",
+    "set_counts_as": "Zählt als",
+    "set_delivery": "Es ist eine Lieferung",
+    "set_timed_by": "Ankunft und Abreise markiert durch",
+    "set_timed_person": "Die Person",
+    "set_timed_phone": "Standort ihres Telefons",
+    "set_timed_first": "Was zuerst eintritt",
+    "set_online": "Kunden können es buchen auf",
+    "set_no_forms": "Noch kein Website-Formular bucht es",
+    "set_customer_gets": "Der Kunde erhält",
+    "set_msg_confirm": "Bestätigung",
+    "set_msg_reminder": "Erinnerung",
+    "set_msg_way": "Unterwegs",
+    "set_messages": "Kundennachrichten",
+    "set_hours_wrong": "Das Ende muss nach dem Start liegen.",
+    "set_overlap_warn": "Warnen",
+    "set_overlap_block": "Blockieren",
+    "set_overlap_allow": "Erlauben",
+    "set_not_bookable": "Nicht buchbar",
+    "set_extra_between": {
+      "message": "{time} mehr dazwischen",
+      "format": "icu"
+    },
+    "set_no_travel": "Keine Fahrzeit",
+    "set_double": "Doppelbuchung",
+    "set_rules": "Buchungsregeln",
+    "set_hours": "Stunden",
+    "set_between": "Zeit zwischen Besuchen",
+    "set_one_day": "Mindestens einen Tag offen halten.",
+    "set_visits_from": "Besuche sind zwischen",
+    "set_from": "Von",
+    "set_to": "Bis",
+    "set_by_day": "Unterschiedliche Stunden an manchen Tagen",
+    "set_limits_team": "Buchungen Ihres Teams folgen auch diesen Regeln",
+    "set_fit": "Wie Besuche passen",
+    "set_travel": "Fahrzeit einplanen",
+    "set_speed": "Durchschnittsgeschwindigkeit",
+    "set_mph": "km/h",
+    "set_road": "Straßen sind länger als eine gerade Linie",
+    "set_drive_least": "Kürzeste Fahrt",
+    "set_drive_spare": "Pufferzeit bei jeder Fahrt",
+    "set_drive_unknown": "Wenn eine Adresse fehlt",
+    "set_when_customers": "Wenn Kunden buchen",
+    "set_soonest": "Nicht früher als",
+    "set_from_now": "ab jetzt",
+    "set_furthest": "Bis zu",
+    "set_days_ahead": "Tage im Voraus",
+    "set_daily": "Besuche pro Tag begrenzen",
+    "set_daily_most": "Maximal pro Tag",
+    "set_back": "Termine für Ihr Team reservieren",
+    "set_back_none": "Keine",
+    "set_back_count": "Eine Anzahl",
+    "set_back_share": "Ein Anteil",
+    "set_back_each": "Bei jeder Zeit reserviert",
+    "set_own_rules": "Personen und Gruppen mit eigenen Regeln",
+    "set_own_none": "Alle folgen den obigen Regeln",
+    "m_readonly_schedule": "Sie können den Zeitplan sehen, aber nicht ändern.",
+    "m_layer_hide": {
+      "message": "{layer} ausblenden",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "{layer} anzeigen",
+      "format": "icu"
+    },
+    "m_view_only": "Nur Ansicht",
+    "m_type_equipment_maintenance": "Gerätewartung",
+    "m_type_equipment_reservation": "Gerätereservierung",
+    "m_type_vehicle_booking": "Fahrzeugbuchung",
+    "m_type_event": "Ereignis",
+    "m_undo_move": "Verschieben",
+    "m_scheduling_settings": "Termineinstellungen",
+    "m_undo_assign": "Zuweisung",
+    "m_assignee_toggle_hint": "Zum Hinzufügen oder Entfernen",
+    "m_undo_route": "Routenplan",
+    "m_route_applied": "Route geplant",
+    "m_undo_many": "Terminänderung",
+    "m_undo_equipment": "Ausrüstung",
+    "m_equipment_off": "Entfernt",
+    "m_undo_unschedule": "Vom Plan nehmen",
+    "m_link_circle": "Warten aufeinander",
+    "m_undo_link": "Verknüpfen",
+    "m_linked": "Verknüpft",
+    "m_unlinked": "Verknüpfung entfernt",
+    "m_view_short": "Ansicht",
+    "m_refreshing": "Aktualisiere…",
+    "m_clear_filter": "Filter löschen",
+    "m_all_day_continues": "Ganztägig (fortlaufend)",
+    "m_until": "Bis",
+    "m_onward": "danach",
+    "m_close": "Schließen",
+    "m_nothing_scheduled_day": "An diesem Tag nichts geplant.",
+    "m_loading_schedule": "Lade Zeitplan…",
+    "m_all_types_hidden": "Alle Pläne ausgeblendet. Verkauf, Produktion oder Sonstiges einschalten.",
+    "m_schedule_load_offline": "Server nicht erreichbar. Verbindung prüfen.",
+    "m_schedule_load_slow": "Server antwortet zu langsam.",
+    "m_schedule_load_failed": "Server konnte Zeitplan nicht senden.",
+    "m_retrying": "Erneut versuchen…",
+    "m_retry": "Erneut versuchen",
+    "m_schedule_load_error": "Zeitplan konnte nicht geladen werden",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# verknüpftes Element ebenfalls verschoben} other {# verknüpfte Elemente ebenfalls verschoben}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Zugewiesen an {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Nicht zugewiesen",
+    "sch_now_when": {
+      "message": "Jetzt {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Verschoben auf {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Verschoben auf {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Alle Ereignisse",
+    "m_scope_following_short": "Dieses & folgende",
+    "m_scope_this": "Dieses Ereignis",
+    "m_scope_move_title": "Wiederkehrendes Ereignis verschieben",
+    "sch_following_moved": "Dieses und folgende verschoben",
+    "sch_all_moved": "Alle verschoben",
+    "sch_undo_series": "Serie verschieben",
+    "sch_removed_name": {
+      "message": "{name} entfernt",
+      "format": "icu"
+    },
+    "sch_back": "Zurück",
+    "sch_series_ended": "Serie beendet",
+    "sch_following_saved": "Dieses und spätere gespeichert",
+    "sch_all_saved": "Alle gespeichert",
+    "sch_skip_ask": {
+      "message": "„{name}“ am {day} überspringen?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Überspringen",
+    "sch_keep": "Behalten",
+    "sch_skipped": "Übersprungen",
+    "sch_undo_edit": "Bearbeiten",
+    "m_title_required": "Titel hinzufügen",
+    "sch_pick_first_day": "Ersten Tag auswählen",
+    "sch_saved": "Gespeichert",
+    "sch_linked_not_moved": "Einige verknüpfte Elemente wurden nicht verschoben",
+    "sch_undo_delete": "Löschen",
+    "sch_deleted": "Gelöscht",
+    "sch_not_deleted": "Nicht gelöscht",
+    "sch_this_event": "dieses Ereignis",
+    "sch_delete": "Löschen",
+    "sch_delete_occurrence": {
+      "message": "Nur dieses „{name}“ löschen? Dies kann nicht rückgängig gemacht werden.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Jemand anderes hat „{name}“ gerade geändert. Trotzdem löschen?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Der Server konnte nicht erreicht werden",
+    "sch_also_booked": "Zu dieser Zeit gebucht",
+    "sch_not_eligible": "Nicht für diese Art von Ereignis",
+    "sch_booked": "Gebucht",
+    "sch_assign": "Zuweisen",
+    "sch_nobody_else": "Niemand sonst",
+    "m_event_editor_load_failed": "Das Ereignis konnte nicht geöffnet werden",
+    "sch_lock_ordered": "Materialien sind bestellt",
+    "sch_notes": "Notizen",
+    "sch_repeat": "Wiederholen",
+    "sch_equipment": "Ausrüstung",
+    "sch_customer": "Kunde",
+    "m_event_editor": "Ereignisdetails",
+    "m_close_discard": "Ohne Speichern schließen",
+    "sch_type_sales": "Verkauf",
+    "sch_type_work": "Arbeit",
+    "sch_type_delivery": "Lieferung",
+    "m_event_type": "Ereignistyp",
+    "sch_cancelled": "Abgesagt",
+    "sch_changed_elsewhere": "Von jemand anderem geändert. Ihre Änderungen sind noch hier.",
+    "sch_add_project": "Projekt hinzufügen",
+    "sch_more": {
+      "message": "+{count} weitere",
+      "format": "icu"
+    },
+    "sch_skip": "Dieses überspringen",
+    "sch_daily": "Täglich",
+    "sch_after_times": "Nach",
+    "sch_times": "Mal",
+    "sch_charge_each": "Jedes Mal berechnen",
+    "sch_billed": "Abgerechnet",
+    "sch_cost_each": "Kosten jedes Mal",
+    "m_undo_place": "Platzierung",
+    "sch_pick_day": "Tag auswählen für",
+    "m_placement_saving": "Speichern…",
+    "sch_placed_on": {
+      "message": "Platziert {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Erneut versuchen",
+    "sch_follows_waiting": {
+      "message": "{name} kommt zuerst und hat noch kein Datum",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} konnte nicht zugewiesen werden",
+      "format": "icu"
+    },
+    "set_not_loaded": "Diese Einstellungen konnten nicht geladen werden.",
+    "set_from_to": {
+      "message": "Von {min} bis {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} von",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} bis",
+      "format": "icu"
+    },
+    "set_gone": "Nicht mehr hier",
+    "set_remove_name": {
+      "message": "{name} entfernen",
+      "format": "icu"
+    },
+    "set_anyone": "Jeder",
+    "set_a_person": "Eine Person",
+    "set_a_group": "Eine Gruppe",
+    "set_choose_who": "Wer auswählen",
+    "set_all_of_them": "Alle",
+    "set_members_all": "Ganze Gruppe frei",
+    "set_members_free": {
+      "message": "{share} der Gruppe frei",
+      "format": "icu"
+    },
+    "set_members_any": "Ganze Gruppe zählt als eine",
+    "set_people_groups": "Personen oder Gruppen",
+    "set_people": "Personen",
+    "set_groups": "Gruppen",
+    "set_nobody_goes": "Niemand muss gehen",
+    "set_add_who": "Wer geht hinzufügen",
+    "set_departments": "Abteilungen",
+    "set_who": "Wer kann es übernehmen",
+    "set_how_many": "Wie viele",
+    "set_icon_colour": "Symbol und Farbe",
+    "set_type_name": "Termin benennen",
+    "set_name": "Name",
+    "set_colour": "Farbe",
+    "set_other_colour": "Andere Farbe",
+    "set_icon": "Symbol",
+    "settings_title": "Planung",
+    "set_name_first": "Geben Sie einen Namen ein, um es zu speichern.",
+    "set_address_first": "Adresse eingeben.",
+    "set_types": "Terminarten",
+    "set_nobody_yet": "Niemand kann es übernehmen",
+    "set_booked_online": "Online gebucht",
+    "m_71141eb1007090": "string",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Ungespeicherte Änderungen. Verwerfen und Projekt öffnen?",
+    "m_c3610f5f3af0f8": "Zum Ändern entsperren.",
+    "m_e76e4878d86c79": "Speichern – Abbruch nicht möglich",
+    "m_f916517a1f1eb2": "Noch nicht gespeichert",
+    "m_58fcdc22aa8983": "Server nicht erreicht. Entwurf bleibt erhalten – Verbindung prüfen und auf ✓ klicken.",
+    "m_98bdc875e93de4": "Nicht gespeichert",
+    "m_52f3cd56e20ee6": "Server nicht erreicht. Entwurf bleibt erhalten – Verbindung prüfen und auf ✓ klicken.",
+    "m_726e40e486f63a": "Bereits von jemand anderem geplant",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} erhielt {v1}. Kalender zeigt es jetzt – nichts neu erstellt.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} ist gesperrt und konnte nicht platziert werden.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Plan wird platziert",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Speichere {v0} Elemente in Abhängigkeitsreihenfolge… Seite offen lassen.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "„{v0}“ wird gespeichert…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Trotzdem platzieren",
+    "m_1d65c1825d9900": {
+      "message": "{v0} ebenfalls verschieben",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Keine Abteilung",
+    "m_2f05ff9564e552": "Plan wird geladen…",
+    "m_bb8ee09b13e870": "Fahrzeug dann nicht frei",
+    "m_7503e4e8892296": {
+      "message": "{v0} ist {v1} zu dieser Zeit. Andere Zeit oder Fahrzeug wählen.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Fahrzeug doppelt gebucht",
+    "m_31bcae20c663ab": {
+      "message": "{v0} ist zu dieser Zeit bereits gebucht.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "Buchung von {v0} aktualisiert.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Buchung nicht möglich: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Abschnitt nicht gespeichert",
+    "m_373593db262784": "Abschnitt bearbeiten",
+    "m_59ef362ab40231": "Abschnittsname",
+    "m_02e5d73573e1b7": "Arbeitspositionen in diesem Abschnitt",
+    "m_97ea26e2b745cd": " Abschnitt löschen",
+    "m_05a530a278e186": "Abschnitt braucht einen Namen.",
+    "m_080251dc92d47a": "Neuen Abschnitt benennen. Termine folgen den Arbeitspositionen.",
+    "m_29c41c89d5fb81": "Abschnitt hinzufügen",
+    "m_7e40041cb4b04d": "Abschnitt hinzugefügt",
+    "m_33c913b12ba42f": {
+      "message": "„{v0}“ zu {v1} hinzugefügt.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Abschnitt nicht hinzugefügt",
+    "m_d7e76eafafa320": "Alle geplanten Elemente sind gesperrt oder abgeschlossen.",
+    "m_aeee8bdaefab0d": "Projekt wird verschoben",
+    "m_e905f3d5f84abc": {
+      "message": "Speichere {v0} Arbeitspositionen…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "„{v0}“ ist für {v1} geplant.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Planung rückgängig gemacht",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}“ wartet auf erneute Planung.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Rückgängig machen fehlgeschlagen",
+    "m_d8055d301e18f0": "Trotzdem verknüpfen",
+    "m_6251178cdf890f": {
+      "message": "Verknüpfen und {v0} später verschieben",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Verknüpfung außerhalb der Reihenfolge",
+    "m_20e20e12123c05": "Abhängigkeit entfernen",
+    "m_e4eb7cc1c4acdc": "Verknüpfung behalten",
+    "m_9fcf53a8fbd1f1": "Verknüpfung lösen",
+    "m_570d421382fbed": "Abteilungen",
+    "m_aa7528e9ac1a3a": " Termin",
+    "m_8a2ab0215efd91": "Neuer Termin",
+    "m_7b687eb499330d": {
+      "message": "Alles am {v0} anzeigen",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Alles an diesem Tag anzeigen",
+    "m_4bf3626be3cad1": "Nur Ansicht",
+    "m_6ec55d8773a9d1": "Verkaufstermine automatisch routen?",
+    "m_bf4010451a9318": "Bereits geroutet",
+    "m_16a303a7c9343f": {
+      "message": "Alle Termine am {v0} haben bereits den Verkäufer mit kürzester Fahrtzeit.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Terminbuchung",
+    "m_26d9e056b279d8": "Ausrüstung hinzugefügt",
+    "m_d7659962c79d05": {
+      "message": "{v0} ist jetzt eigenständig unter „{v1}“{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Für das gesamte Element reserviert.",
+    "m_40bd76c4ba8e58": "Für einen Teil dieses Elements",
+    "m_82ee0192780622": {
+      "message": "{v0} Nichts platziert.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Neuen Abschnitt benennen. Arbeitspositionen hineinziehen, dann Termine im Zeitstrahl setzen.",
+    "m_19b0fb98166c35": {
+      "message": "„{v0}“ ist für {v1} geplant.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Termine einrichten",
+    "m_7142a3b1d07f95": "Projekt verknüpft",
+    "m_55919a4199d793": {
+      "message": "{v0} ist jetzt auf {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Projekt nicht verknüpft",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} Tage",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} läuft {v2}. Anzahl Tage ändern",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Zum Ändern der Dauer zuerst entsperren.",
+    "m_c770b54361b506": "Keine Crew zugewiesen",
+    "m_a334ca06e1243a": "Kein Verkäufer zugewiesen",
+    "m_489747e3974c8a": "Person oder Team nicht zugewiesen",
+    "m_9e7e19c9e64a14": "Platzierung speichern",
+    "m_2d8510904d5879": "Anpassen",
+    "m_99c5499a328704": "Alle geplanten Arbeiten anpassen",
+    "m_aaebd7ccba0b30": "Projekt",
+    "m_3b6f930315dd91": "Ressource",
+    "m_b1ff370fe0ed2e": "Eine Zeile pro Crew, Person oder Einheit. Balken ziehen ändert Termine; Element öffnen, um Zuweisung zu ändern.",
+    "m_4b99865b7d9e8d": "Terminarten",
+    "m_78b3c6c37fa9c0": "Für Teil dieses Elements hinzufügen",
+    "m_324a23dfd3aab8": "Dieses Projekt hat noch keine Arbeitspositionen. Zuerst welche hinzufügen.",
+    "m_85c85d8d0ddcb3": "Keine Materiallieferungen zum Planen.",
+    "m_788928fd084fda": "Keine Fahrzeuge verfügbar.",
+    "m_c71ee644be52a3": "Andernorts in diesem Zeitraum gebucht",
+    "m_e97309f102e999": "Keine Ausrüstung für diesen Termin.",
+    "m_c637d35dfeb2ed": "Ausrüstung hinzufügen…",
+    "m_f22c771a404a1e": "Typ ohne konkrete Einheit erforderlich. Bereichssets können dieselben Felder befüllen.",
+    "m_9f3d23d05302f4": "Erforderlicher Ausrüstungstyp…",
+    "m_00ee416bc52e89": "Erforderliche Menge",
+    "m_1794d866e6d945": "Ausrüstungsanforderung hinzufügen",
+    "m_1c69c58f6eed2f": "Anforderung hinzufügen",
+    "m_e9f168b05e36e6": "Stunden vorher",
+    "m_3b546ab0f78697": "Um",
+    "m_8af1d7ae3a4dbf": "Kunde wünscht Änderung",
+    "m_ca28a4d7fe5428": {
+      "message": "{v0} angefragt. Der aktuelle Termin bleibt bis zur Prüfung reserviert.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Ablehnen",
+    "m_b7af2068fe4024": "Änderung genehmigen",
+    "m_746250c5372a9a": " Termin mit dem Kunden teilen, um die Portalaktion anzuzeigen.",
+    "m_0a906f5bfd87a7": "Niemand sonst ist für diesen Termintyp berechtigt.",
+    "m_14bec9b094ca21": "Wiederkehrend",
+    "m_477ebb1c6c5f83": "Wiederholt sich",
+    "m_093d55e6272fc0": "Wöchentlich",
+    "m_d7014f792d2583": "Monatlich",
+    "m_03e59d03617275": "Vierteljährlich",
+    "m_ef289ba5429ef5": "Jährlich",
+    "m_aa2628166dd6f2": "Täglich",
+    "m_b25bba33f32e79": "Alle",
+    "m_949158d13efad4": "Endet",
+    "m_35304e673f218d": "Nie",
+    "m_ab4cb92c128c9b": "An einem Datum",
+    "m_58e24f3e842b25": "Nach einer Anzahl von Malen",
+    "m_75319fcfef3f5e": "Enddatum",
+    "m_328e02d666e842": "Vorkommen",
+    "m_0c10cb9ccabd39": "Noch nicht bestellt",
+    "m_a043dc814fd7c4": "Mit Kunden teilen",
+    "m_ab1e5a7c9771dd": "Standardmäßig aus. Wählen Sie genau, was im Kundenportal erscheint.",
+    "m_aa81c572cfc2fb": "Termintitel anzeigen ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(ausschalten, um nur „{v5}“ anzuzeigen)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Zugewiesenes Team oder Mitglied anzeigen",
+    "m_413958fd110fa8": "Kundennotiz",
+    "m_447a66c6fb0f03": "Details zur Kundenfreigabe",
+    "m_3bfd292017bba4": "Details hinzufügen, die der Kunde sehen soll",
+    "m_90a374781263be": "Projekt suchen",
+    "m_89250227eee734": "Neues Projekt anlegen",
+    "m_90e27d705bee80": " Löschen",
+    "m_438062886ff2f5": "Projekt ansehen",
+    "m_8b9aa12deed5b3": "Keine Projekte zum Einplanen.",
+    "m_80fdf3a3a8501b": "Angezeigte Einträge",
+    "m_4a04382820d2e1": "Weitere",
+    "m_92e47dd97f2a57": "Anzuzeigende Pläne",
+    "m_3955ac79d2d28d": "Tage vorher",
+    "m_07092d81e20aa1": "Jedes Mal abrechnen",
+    "m_8392c3fac72956": "Abrechnungsrhythmus",
+    "m_1afa80926cecc4": "Kosten pro Besuch",
+    "m_50ffa923d4cef5": "Projekt zuweisen, um wiederkehrende Abrechnung und Besuchskosten hinzuzufügen.",
+    "m_cea9172cdfbc16": "Teil einer bestehenden Serie. Änderungen aktualisieren künftige Vorkommen.",
+    "m_74a7e43c28372e": " Datum liegt in der Vergangenheit",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Platzierung verwerfen?",
+    "m_f56e0b51fbba19": "Wartende Arbeiten werden geladen…",
+    "m_f0efcaaf4e06b5": "Vertrieb oder Produktion aktivieren, um wartende Arbeiten zu sehen.",
+    "m_a9b0d9bd44a601": "Nur Ansicht – Sie können wartende Arbeiten sehen, aber nicht einplanen.",
+    "m_e1310df1f3dc43": {
+      "message": "{v0} am {v1} platzieren",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Trotzdem verschieben",
+    "m_f7f2316ad1ab84": "Abhängigkeitskonflikt",
+    "m_812cece55bd2b8": "Verknüpfte Einträge werden verschoben…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} von {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Abschnitt verschoben",
+    "m_d24ceb31a473cf": "Abschnitt nicht verschoben",
+    "m_27dda9a550dc57": "Einzeln geänderte Vorkommen behalten ihre Änderungen.",
+    "m_55fc0d3f9b2c46": "Einige verknüpfte Einträge wurden nicht verschoben",
+    "m_c0f01c57e4f867": {
+      "message": "Aus bis {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Trotzdem zuweisen",
+    "m_542b8612dae1ec": "Zuzuweisende Ausrüstung",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Möchten Sie diese Ausrüstung wirklich dem Termin zuweisen?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Ungespeicherte Änderungen an „{v0}“. Verwerfen?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Ungespeicherte Änderungen",
+    "m_1e0aba808770e4": "Wiederkehrende Serien nicht verfügbar.",
+    "m_e41dbeb6f22070": {
+      "message": "„{v0}“ am {v1} überspringen? Der Rest der Serie bleibt unverändert.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Dieses Vorkommen überspringen",
+    "m_47d3ac4604e4e7": "Vorkommen übersprungen",
+    "m_a6239fa7d881e6": "Der Rest der Serie bleibt unverändert.",
+    "m_03e6d946504c88": "Vorkommen konnte nicht übersprungen werden",
+    "m_1427f74f754212": "Wiederkehrender Eintrag erstellt",
+    "m_7b78fd90e05b38": "Abschnitt löschen",
+    "m_63ed89896ca1fd": "Abschnitt gelöscht",
+    "m_2b971ca1f6d266": "Abschnitt nicht gelöscht",
+    "m_6e7186064bbc75": {
+      "message": "„{v0}“ wurde bereits in einem anderen Fenster gelöscht.",
+      "format": "icu"
+    },
+    "set_extra": "Mehr Zeit zwischen Terminen",
+    "set_as_company": "Wie Firma",
+    "set_with_role": "Mit einem dieser Berechtigungssets",
+    "set_only_these": "Nur diese Personen",
+    "set_any_match": "Jeder, der passt",
+    "set_with_tags": "Mit diesen Tags",
+    "set_of_kind": "Dieser Arten",
+    "set_only_groups": "Nur diese Gruppen",
+    "set_any_match_group": "Jede passende Gruppe",
+    "set_times": "Zeiten, die ein Termin verschoben werden darf",
+    "set_by_reply": "Per SMS- oder E-Mail-Antwort",
+    "set_agent_read": "KI-Agenten sehen freie Zeiten",
+    "set_agent_write": "KI-Agenten verschieben Termine",
+    "set_offered_every": "Zeiten alle anbieten",
+    "set_hold": "Gewählte Zeit reservieren für",
+    "set_todo": "To-do anlegen",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# Eintrag beginnt jetzt zu früh} other {# Einträge beginnen jetzt zu früh}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Nur Teile eines Auftrags können verknüpft werden"
   },
   "settings": {
     "m_a54bc20fe42cea": " Arbeitsplantafel wird geladen …",
@@ -9869,7 +10790,62 @@
     "m_048b624b01eed1": "Monat auswählen",
     "m_c7c9d0d1ba2803": "Zum heutigen Tag wechseln",
     "m_bb31fd73cbfe3b": "Zurück",
-    "m_5e03a7c216f500": "Weiter"
+    "m_5e03a7c216f500": "Weiter",
+    "m_place_hint_month": "Klicken Sie auf einen leeren Bereich eines Tages, um es zu platzieren",
+    "m_place_hint_timed": "Klicken Sie auf eine freie Zeit oder einen Tag, um es zu platzieren",
+    "m_place_hint_cancel": "abbricht",
+    "m_empty_section": "Keine Einträge",
+    "m_empty_section_hint": "Dieser Bereich enthält noch keine Arbeitselemente.",
+    "roster_on_event": {
+      "message": "Bei diesem Termin: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "niemand",
+    "roster_more": {
+      "message": "(+{count} weitere)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# Warnung} other {# Warnungen}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Gesperrt – entsperren, bevor Sie verschieben.",
+    "m_lane_drop_hint": "Dieser Eintrag kann nicht in diese Zeile.",
+    "m_viewonly_drag_hint": "Nur Ansicht – hier können Sie nichts verschieben.",
+    "m_readonly_drag_hint": "Sie können diesen Eintrag nicht verschieben.",
+    "m_open_day": "Tag öffnen",
+    "m_6af109c4fd5ab7": " Terminzeit sperren",
+    "m_87d3f1a9ae9c3e": " Intelligentes Scrollen",
+    "m_c59e80991af608": "Monat und Jahr auswählen",
+    "m_f9835510940421": "Monat",
+    "m_844068116c424b": "Jahr",
+    "m_79049afed663af": "Gesperrt",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Anpassen",
+    "m_99c5499a328704": "Alle geplanten Arbeiten anpassen",
+    "m_3e2669e7323610": "Platzieren",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} Tage",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Läuft {v1}. Anzahl Tage ändern",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 Tag",
+    "m_a7e16b714f986f": "Anzahl Tage",
+    "m_b33a6c1de6132d": "Neuer Termin",
+    "m_09d2ce75222919": "Zu platzieren",
+    "m_cdb081a86dd93c": "Wartende anzeigen",
+    "m_6804c109e7c6ba": "Wartende ausblenden",
+    "m_570d421382fbed": "Abteilungen",
+    "m_a99f089bfd8ec8": "Kalenderansichten",
+    "m_3742924668fb10": "Schließen",
+    "m_2cb5f708daae7f": "Andere Projekte",
+    "m_c0c4660a17eb91": "Andere Projekte anzeigen",
+    "m_a95b910c2fc5aa": "Andere Projekte ausblenden",
+    "m_c84f58ddcb713c": "Nichts zu platzieren"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Schließen",
@@ -11299,7 +12275,13 @@
     "m_5800ed31fbc525": "Vom Kunden bestätigt",
     "m_4ec26f7d4fc657": "Kunde hat um einen neuen Termin gebeten",
     "m_d1169ea1ee5bd9": "Bestätigung konnte nicht gesendet werden",
-    "m_7aa5218edc4733": "Bestätigung zurückgezogen"
+    "m_7aa5218edc4733": "Bestätigung zurückgezogen",
+    "m_schedule_source_failed": "Einige Termindaten konnten nicht geladen werden.",
+    "m_stale_event_deleted": "Dieses Element wurde von jemand anderem gelöscht.",
+    "m_stale_event": "Von jemand anderem geändert. Dieses Element wurde in einem anderen Fenster geändert; laden Sie es neu und wenden Sie Ihre Änderung erneut an.",
+    "m_save_timeout": "Der Server antwortet zu langsam. Ihre Änderung wurde möglicherweise gespeichert – aktualisieren Sie, um zu prüfen, bevor Sie es erneut versuchen.",
+    "m_project_missing": "Das Projekt konnte nicht gefunden werden, daher wurde die Änderung nicht gespeichert.",
+    "m_calendar_save_failed": "Der Kalendertermin konnte nicht gespeichert werden."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Fertig"
@@ -15556,5 +16538,223 @@
     "sign_need_consent": "Bitte Kästchen markieren, um elektronisch zu unterschreiben.",
     "sign_need_name": "Bitte vollständigen Namen eingeben.",
     "sign_need_drawing": "Bitte Unterschrift zeichnen oder zu Tippen wechseln."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalender",
+    "layout_team": "Team",
+    "layout_timeline": "Zeitstrahl",
+    "loading": "Wird geladen…",
+    "source_failed": "Zeitplan konnte nicht geladen werden",
+    "view_options": "Ansichtsoptionen",
+    "view_options_short": "Ansicht",
+    "today": "Heute",
+    "tomorrow": "Morgen",
+    "all_day": "Ganztägig",
+    "now": "Jetzt",
+    "directions": "Wegbeschreibung",
+    "nothing_next": "Nichts anstehend",
+    "days_short": {
+      "message": "{count}T",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count} Min",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count} Std",
+      "format": "icu"
+    },
+    "search": "Suchen",
+    "nobody": "Niemand",
+    "no_match": "Keine Übereinstimmung",
+    "nothing_waiting": "Nichts zu planen",
+    "nothing_scheduled": "Nichts geplant",
+    "group_other": "Sonstige",
+    "double_booked": "Doppelt gebucht",
+    "starts_before": {
+      "message": "Beginnt vor Ende von {title}",
+      "format": "icu"
+    },
+    "no_date": "Kein Datum",
+    "finished": "Abgeschlossen",
+    "extend": "Verlängern",
+    "not_finished": "Nicht abgeschlossen",
+    "ended_yesterday": "Gestern beendet",
+    "ended_on": {
+      "message": "Beendet am {day}",
+      "format": "icu"
+    },
+    "open_project": "Projekt öffnen",
+    "link_remove": {
+      "message": "Verknüpfung entfernen: {from} zu {to}",
+      "format": "icu"
+    },
+    "group_department": "Abteilung",
+    "group_stage": "Phase",
+    "sort": "Sortieren",
+    "sort_start": "Nächster Start",
+    "sort_finish": "Spätestes Ende",
+    "sort_crew": "Team",
+    "group": "Gruppieren",
+    "group_none": "Keine",
+    "team_min": {
+      "message": "{n} Min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} Std {n}",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} Std",
+      "format": "icu"
+    },
+    "team_unassigned": "Nicht zugewiesen",
+    "team_late": {
+      "message": "{n} Min zu spät nach {name}",
+      "format": "icu"
+    },
+    "team_clash": "Doppelt gebucht",
+    "team_locked": "Gesperrt",
+    "team_leaves": {
+      "message": "Wechselt zu {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Von {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Hatte niemanden",
+    "team_take_off": "Absetzen",
+    "team_drive_short": {
+      "message": "{time} Fahrt, {n} Min zu kurz",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} Fahrt, bis {at} los",
+      "format": "icu"
+    },
+    "team_off": "Frei",
+    "team_booked": {
+      "message": "{busy} von {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} Fahrt",
+      "format": "icu"
+    },
+    "team_nobody": "Noch niemand zu planen",
+    "team_days": {
+      "message": "{n} von {all} Tagen",
+      "format": "icu"
+    },
+    "team_plan": "Route planen",
+    "team_map": "Karte",
+    "team_all_day": "Ganztägig",
+    "team_hand": "Verschieben",
+    "team_short": {
+      "message": "{n} Min zu kurz",
+      "format": "icu"
+    },
+    "team_free": "Frei",
+    "team_all_given": "Alles vergeben",
+    "team_length_days": {
+      "message": "{n} Tage",
+      "format": "icu"
+    },
+    "close": "Schließen",
+    "team_earlier": "Früher",
+    "team_day": "Tag",
+    "team_time": "Zeit",
+    "team_later": "Später",
+    "team_save": "Speichern",
+    "team_busy": "Belegt",
+    "team_why_locked": "Gesperrt",
+    "team_why_several": "Mehrere Personen",
+    "team_why_address": "Keine Adresse",
+    "team_why_map": "Adresse nicht gefunden",
+    "team_why_nobody": "Niemand frei",
+    "team_plan_drive": {
+      "message": "{time} Fahrt",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "war {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 Termin wechselt",
+    "team_plan_many": {
+      "message": "{n} Termine wechseln",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} ausgelassen",
+      "format": "icu"
+    },
+    "team_discard": "Verwerfen",
+    "team_apply": "Übernehmen",
+    "team_plan_failed": "Route konnte nicht geplant werden",
+    "team_plan_no_times": "Noch keine Fahrzeiten für diese Adressen",
+    "team_plan_none": "Keine Termine mehr zu planen",
+    "team_plan_best": "Bereits beste Route",
+    "team_equipment": "Ausrüstung",
+    "team_free_rows": "Freie Mitarbeiter",
+    "assign": "Zuweisen",
+    "calendar_missing": "Der Kalender konnte nicht geladen werden",
+    "undo": "Rückgängig",
+    "not_saved": "Nicht gespeichert",
+    "saved": "Gespeichert",
+    "also_on": {
+      "message": "{who} ist auch auf {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Verschoben auf {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Zugewiesen an {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Niemand darauf",
+    "placed_on": {
+      "message": "Geplant für {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Wartet auf Termin",
+    "locked": "Gesperrt",
+    "unlocked": "Entsperrt",
+    "linked": "Verknüpft",
+    "unlinked": "Verknüpfung entfernt",
+    "equipment_off": "Entfernt",
+    "not_opened": "Konnte nicht geöffnet werden",
+    "route_plan": "Routenplan",
+    "route_planned": "Route geplant",
+    "range_day": "Tag",
+    "range_day_short": "T",
+    "range_3day": "3 Tage",
+    "range_3day_short": "3T",
+    "range_4day": "4 Tage",
+    "range_4day_short": "4T",
+    "range_week": "Woche",
+    "range_week_short": "W",
+    "range_2week": "2 Wochen",
+    "range_2week_short": "2W",
+    "range_6week": "6 Wochen",
+    "range_6week_short": "6W",
+    "range_month": "Monat",
+    "range_month_short": "M",
+    "range_quarter": "3 Monate",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# Tag} other {# Tage}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# Tag verspätet} other {# Tage verspätet}}",
+      "format": "icu"
+    },
+    "team_map_none": "Karte konnte nicht geladen werden"
   }
 }

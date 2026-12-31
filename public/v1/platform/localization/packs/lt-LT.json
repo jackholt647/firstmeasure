@@ -4506,7 +4506,7 @@
     "m_467e6db386c0e7": "Nepavyko įkelti šio projekto planavimo įrankių.",
     "m_e936b49093ae54": "Įkeliami užimtumo duomenys...",
     "m_d9a86fd7f6df2c": {
-      "message": "Pasirinkite iš {v0} tinkamų {v1}, kuriuos leidžia šio įvykio tipas.",
+      "message": "Pasirinkite iš {v0} tinkamų {v1}, kuriuos leidžia šis įvykio tipas.",
       "format": "icu"
     },
     "m_138872c73d447c": {
@@ -4521,7 +4521,139 @@
     "m_125c945f2583c5": {
       "message": "{v0} pristatymas",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Projektą ištrynė kitas asmuo, todėl elementas neišsaugotas.",
+    "m_timeline_undo_move": "Perkelti",
+    "m_timeline_undo_place": "Patalpinimas",
+    "m_timeline_undo_link": "Susieti",
+    "m_timeline_finished": "Baigta",
+    "m_timeline_not_finished": "Nebaigta",
+    "m_timeline_undo": "Anuliuoti",
+    "m_timeline_view_options": "Peržiūros parinktys",
+    "m_aa7528e9ac1a3a": " Vizitas",
+    "m_643c70118f1f36": "Užrakinti lieka",
+    "m_3e2669e7323610": "Talpinama",
+    "m_94b49089150e50": "Įranga daliai",
+    "m_78b3c6c37fa9c0": "Pridėti daliai",
+    "m_b39841dc162a29": {
+      "message": "{v0} {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Pasirinkite kitą laiką arba kitą asmenį.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Vykdytojas jau užimtas",
+    "m_ad0f31306728f6": "Vilkite juostas, kad pakeistumėte trukmę.",
+    "m_ec09e8718c9fed": "Nepavyko išsaugoti pakeitimo.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} d.",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} trunka {v2}. Keiskite dienų skaičių",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 diena",
+    "m_c0c4660a17eb91": "Rodyti kitus projektus",
+    "m_706382522db0c5": "Atrakinkite prieš keisdami trukmę.",
+    "m_29c41c89d5fb81": "Pridėti skyrių",
+    "m_391edfb5b7d1b1": "Jau patalpinta",
+    "m_afdcb90e88cf30": "Leisti klientui pasirinkti kitą laisvą laiką",
+    "m_4657bb8aa4b1c4": " Nauja grupė",
+    "m_6c097c79cef08a": "Atšaukti seriją",
+    "m_c83325bf2fc045": "Įtraukti elementus",
+    "m_6af109c4fd5ab7": " Užrakinti susitikimo laiką",
+    "m_05017f54f07448": "Be pavadinimo",
+    "m_3e1b4ef605ff70": "Nepavyko atnaujinti tvarkaraščio",
+    "m_0a3808dc05779a": "Kitų projektų užsakymai iš paskutinio sėkmingo įkėlimo, todėl prieinamumas gali būti pasenęs. Bandykite dar kartą.",
+    "m_77706675a65db9": "Išėjęs",
+    "m_03c3f3ccac1e9c": "Perkelti į praeitį?",
+    "m_1c8ce9b3d5f4ac": "Talpinti į praeitį?",
+    "m_ff3beb82997ed7": "naujas darbas",
+    "m_5b52226e8794e0": {
+      "message": "Talpinama {v0}",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Atmesti talpinimą",
+    "m_586f9a248e27e5": "Skyrius",
+    "m_13540205c8d584": "Jau užsakytas",
+    "m_fcb3e75345929b": "Atrakinkite šį elementą prieš pašalindami iš kalendoriaus.",
+    "m_7da73fd0d4e5ff": "Pašalinti iš tvarkaraščio",
+    "m_16908dda963dfb": "Atrakinkite šį elementą prieš ištrindami.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} pašalintas iš tvarkaraščio.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Praleisti šį įvykį",
+    "m_47d3ac4604e4e7": "Įvykis praleistas",
+    "m_a6239fa7d881e6": "Likusioji serija nepakeista.",
+    "m_03e6d946504c88": "Nepavyko praleisti įvykio",
+    "m_3412d5ecfb9426": "+ Susitikimas",
+    "m_d2439aea71763b": " Pridėti skyrių",
+    "m_7ab592d7f0ac31": "Nepavyko atidaryti užsakymo",
+    "m_8e790a3da446b3": "Dvigubas užsakymas",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} jau turi \"{v1}\" tuo metu.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Vis tiek perkelti",
+    "m_f7f2316ad1ab84": "Priklausomybės konfliktas",
+    "m_d365ffcceeefb8": "Vis tiek talpinti",
+    "m_1d65c1825d9900": {
+      "message": "Taip pat perkelti {v0}",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Nepavyko perkelti serijos",
+    "m_1e0aba808770e4": "Pasikartojančios serijos nepasiekiamos.",
+    "m_7953331a751749": "Savarankiškai pakeisti įvykiai išlaiko savo laikus.",
+    "m_bfdc1fdb3f0455": "Planavimas atšauktas",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}“ laukia pakartotinio planavimo.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Skyrius perkeltas",
+    "m_89253006d613b2": {
+      "message": "{v0} skyrius",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Ištrinti skyrių",
+    "m_63ed89896ca1fd": "Skyrius ištrintas",
+    "m_2b971ca1f6d266": "Skyrius neištrintas",
+    "m_d8055d301e18f0": "Vis tiek susieti",
+    "m_f0c597ac4d6e6a": {
+      "message": "Susieti ir perkelti {v0} vėliau (į {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Susieti ne pagal tvarką",
+    "m_20e20e12123c05": "Pašalinti priklausomybę",
+    "m_e4eb7cc1c4acdc": "Išlaikyti nuorodą",
+    "m_9fcf53a8fbd1f1": "Atsieti",
+    "m_59ef362ab40231": "Skyriaus pavadinimas",
+    "m_12fe95478537e0": "Įveskite skyriaus pavadinimą.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Dienos",
+    "m_aa9428964b380c": " Visą dieną",
+    "m_7dec6cba9a431a": "Įkeliami galimi priskirti…",
+    "m_a52fa801b453f7": "Išsaugokite projekto detales prieš planuodami.",
+    "m_1c904017c39da4": "Pirmiausia pasirinkite datą.",
+    "m_e4cb1e86316568": "Įranga remontui",
+    "m_ea600c018fb36c": "Saugoma…",
+    "m_7f346af890d26b": {
+      "message": "Tuo tarpu kažkas pakeitė šį elementą (dabar „{v0}“, {v1}). Jūsų pakeitimai išsaugoti čia — peržiūrėkite ir išsaugokite dar kartą.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Pašalinkite įrangą arba pasirinkite kitą laiką.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Įrangos konfliktas",
+    "m_546d5605db6182": "Šio projekto darbai",
+    "m_f90e85dc0a1229": "Talpinama ",
+    "m_f304934ce256cb": "Bet kuris vienetas"
   },
   "projects": {
     "m_f6128467e18fe0": "Pastaba:",
@@ -5477,7 +5609,7 @@
     "m_304d419cb3596b": "Atšaukti įvykio redagavimą",
     "m_aa136ecb65672f": "Aprašymas",
     "m_407444280ca9bb": {
-      "message": "{v21} išplėstinius įvykio laukus",
+      "message": "{v21} išplėstiniai įvykio laukai",
       "format": "icu"
     },
     "m_bec5274b269a70": "Išplėstiniai įvykio laukai",
@@ -5581,7 +5713,796 @@
       "message": "{v0} pristatymas",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 diena"
+    "m_8441977801a24a": "1 diena",
+    "set_add": "Pridėti",
+    "set_who_assigned": "Kas gali būti priskirtas",
+    "set_own_off": "Naudoti įmonės",
+    "set_can_book": "Galima rezervuoti",
+    "set_any_person": "Bet kas",
+    "set_any_group": "Bet kuri grupė",
+    "set_companies": "Išorinės įmonės",
+    "set_nobody": "Niekas",
+    "set_someone": "Leisti priskirti arba palikti laisvą.",
+    "set_unassigned": "Galima palikti nepriskirtą",
+    "set_one_way": "Pasirinkite tekstą, el. paštą arba abu.",
+    "set_when_before": {
+      "message": "{time} prieš",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "Dieną prieš, {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} prieš, {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Tą dieną, {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "Tekstas laukia patvirtinimo",
+    "set_text_attention": "Tekstą reikia pakeisti",
+    "set_text_off": "Tekstas nenustatytas",
+    "set_pending": "Laukia",
+    "set_set_up": "Nustatyta",
+    "set_email_off": "El. paštas nenustatytas",
+    "set_not_written": "Ne parašyta",
+    "set_ask_confirm": "Prašyti patvirtinimo",
+    "set_booked": "Užsakyta",
+    "set_way_when": "Kai kas nors paliečia",
+    "set_the_visit": "Vizitas",
+    "set_follow_up": "Tolesnis veiksmas",
+    "set_follow_when": "Klausti, kaip praėjo",
+    "set_off": "Išjungta",
+    "set_send": "Siųsti",
+    "set_send_days": "Dienos prieš",
+    "set_send_day": "Tą dieną",
+    "set_send_before": "Prieš pat",
+    "set_at": "Laikas",
+    "set_how_long": "Kiek laiko prieš",
+    "set_none_keep": "Palikti vizitą",
+    "set_none_tell": "Pranešti komandai",
+    "set_none_release": "Pašalinti iš tvarkaraščio",
+    "set_none_cancel": "Atšaukti vizitą",
+    "set_no_answer": "Jei neatsako",
+    "set_then": "Tada",
+    "set_wait_for": "Duoti jiems",
+    "set_wait_until": "Bet ne vėliau kaip",
+    "set_before_visit": "prieš vizitą",
+    "set_who_sees": "Kas mato, ar patvirtino",
+    "set_everyone": "Visi",
+    "set_only_some": "Tik kai kurie",
+    "set_when": "Kada",
+    "set_which_visits": "Kuriuos vizitus",
+    "set_every_visit": "Kiekvieną vizitą",
+    "set_some_types": "Kai kuriuos tipus",
+    "set_message": "Pranešimas",
+    "set_by_text": "SMS",
+    "set_by_email": "El. paštas",
+    "set_portal_link": "Pridėti nuorodą į jų portalą",
+    "set_write_text": "Parašykite tekstą",
+    "set_w_intro": "Kai pradeda perkelti vizitą",
+    "set_w_choose": "Su galimais laikais",
+    "set_w_none": "Kai nieko nėra",
+    "set_w_moved": "Kai perkeltas",
+    "set_w_requested": "Kai paprašė",
+    "set_w_approved": "Kai patvirtinate",
+    "set_w_declined": "Kai atmetate",
+    "set_rescheduling": "Perkėlimas",
+    "set_customers_can": "Klientai gali",
+    "set_can_move": "Perkelti vizitą",
+    "set_can_cancel": "Atšaukti vizitą",
+    "set_until": "Iki",
+    "set_until_when": "Ne vėliau kaip",
+    "set_how": "Kaip",
+    "set_in_portal": "Jų portale",
+    "set_then_what": "Kas nutinka",
+    "set_tell_team": "Pranešti komandai",
+    "set_a_move": "Perkėlimas",
+    "set_at_once": "Įvyksta iš karto",
+    "set_waits": "Laukia jūsų patvirtinimo",
+    "set_todo_for": "Kam",
+    "set_tell_customer": "Pranešti klientui per",
+    "set_portal_only": "Tik portalas",
+    "set_text_email": "Tekstas ir el. paštas",
+    "set_words": "Ką skaito klientai",
+    "set_the_time": "naujas laikas",
+    "m_deleted_elsewhere_body": "Šis įrašas ištrintas kitame lange, todėl pakeitimai neišsaugoti.",
+    "m_changed_elsewhere_body": "Kažkas pakeitė įrašą. Rodomas naujausias tvarkaraštis — jei reikia, pritaikykite pakeitimą dar kartą.",
+    "m_changed_elsewhere_delete": "Pakeitė kitas asmuo — vis tiek ištrinti?",
+    "sch_undo_lock": "Užrakinti",
+    "sch_locked": "Užrakinta",
+    "sch_unlocked": "Atrakinta",
+    "sch_undo_finish": "Baigta",
+    "sch_finished": "Baigta",
+    "sch_not_finished": "Nebaigta",
+    "m_undo": "Atšaukti",
+    "sch_unscheduled": {
+      "message": "Grąžinti į {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Dienos",
+    "sch_column": "Planuoti",
+    "sch_unassigned_tag": "Nepriskirta",
+    "sch_ordered": "Užsakyta",
+    "sch_not_ordered": "Neužsakyta",
+    "sch_under": {
+      "message": "{count, plural, one {# elementas} few {# elementai} other {# elementų}} po {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Pardavimai",
+    "sch_group_production": "Gamyba",
+    "sch_search": "Ieškoti",
+    "sch_no_match": "Nėra atitikmenų",
+    "sch_nothing": "Nėra ką planuoti",
+    "m_deleted_elsewhere": "Ištrinta kito",
+    "m_changed_elsewhere": "Pakeista kito",
+    "m_saving": "Saugoma…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Įvykis nerastas",
+    "m_event_not_found_detail": "Gal ištrintas arba nematomas jūsų tvarkaraštyje.",
+    "sch_options": "Parinktys",
+    "sch_set_up": "Nustatyti",
+    "sch_equipment_filled": {
+      "message": "{count} iš {needed} priskirta",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Tik dalis laiko",
+    "sch_needs": "Reikia",
+    "sch_needs_type": "Reikia…",
+    "sch_add_equipment": "Pridėti įrangą",
+    "m_equipment_details": "Įrangos detalės",
+    "sch_pick_a_day": "Pasirinkti dieną",
+    "sch_unlock_time": "Atrakinti",
+    "sch_lock_time": "Užrakinti",
+    "sch_confirm_reset": "Žymėti nepatvirtintą",
+    "sch_confirm_yes": "Patvirtinta",
+    "sch_confirm_no": "Atmesta",
+    "sch_confirm_again": "Klausti dar",
+    "sch_confirm_ask": "Klausti dabar",
+    "sch_confirm_waiting": "Laukiama atsakymo",
+    "sch_text": "SMS",
+    "sch_portal_link": "Portalo nuoroda",
+    "sch_send": "Siųsti",
+    "sch_send_morning": "Tą rytą",
+    "sch_send_time": "Tą dieną, nurodytu laiku",
+    "sch_send_before": "Valandos prieš",
+    "sch_send_days": "Dienos prieš",
+    "sch_hours": "Valandos",
+    "sch_days": "Dienos",
+    "sch_answer_by": "Atsakyti, min. prieš",
+    "sch_no_reply_keep": "Palikti",
+    "sch_no_reply_tell": "Pranešti",
+    "sch_no_reply_release": "Nuimti nuo tvarkaraščio",
+    "sch_no_reply_cancel": "Atšaukti",
+    "sch_ask_confirm": "Prašyti patvirtinti",
+    "sch_asked": "Paklausta",
+    "sch_unconfirmed": "Nepatvirtinta",
+    "sch_not_saved": "Neišsaugota",
+    "sch_notice": "Pranešimas, min.",
+    "sch_ahead": "Dienos į priekį",
+    "sch_max_changes": "Kartai",
+    "sch_goes": "Kas važiuoja",
+    "sch_goes_same": "Tas pats asmuo",
+    "sch_goes_choice": "Klientas pasirenka",
+    "sch_review_no": "Nereikia",
+    "sch_review_yes": "Mūsų",
+    "sch_tell_customer": "Pranešti jiems",
+    "sch_text_email": "Žinutė ir el. paštas",
+    "sch_tell_staff": "Pranešti komandai",
+    "sch_review_todo": "Pridėti užduotį",
+    "sch_asked_for": {
+      "message": "Klientas prašė {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Priimti",
+    "sch_decline": "Atmesti",
+    "sch_show_title": "Pavadinimas",
+    "sch_show_who": "Kas atvyksta",
+    "sch_customer_note": "Pastaba klientui",
+    "sch_accepted": "Priimta",
+    "sch_declined": "Atmesta",
+    "sch_try_that_again": "Tai naujausia. Bandykite dar.",
+    "sch_discard": "Atmesti pakeitimus?",
+    "sch_discard_ok": "Atmesti",
+    "sch_keep_editing": "Tęsti redagavimą",
+    "sch_scope_keep": "Palikti pasikartojimą",
+    "sch_scope_end": "Baigti seriją čia",
+    "sch_scope_this": "Šis",
+    "sch_scope_following": "Šis ir vėlesni",
+    "sch_scope_all": "Visi",
+    "sch_scope": "Išsaugoti",
+    "m_readonly_schedule": "Galite peržiūrėti tvarkaraštį, bet neturite teisės jo keisti.",
+    "m_layer_hide": {
+      "message": "Slėpti {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Rodyti {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Tik peržiūra",
+    "m_type_equipment_maintenance": "Įrangos priežiūra",
+    "m_type_equipment_reservation": "Įrangos rezervacija",
+    "m_type_vehicle_booking": "Transporto rezervacija",
+    "m_type_event": "Įvykis",
+    "m_undo_move": "Perkėlimas",
+    "m_scheduling_settings": "Tvarkaraščio nustatymai",
+    "m_undo_assign": "Priskyrimas",
+    "m_assignee_toggle_hint": "Pasirinkite, kad pridėtumėte arba pašalintumėte",
+    "m_undo_route": "Maršruto planas",
+    "m_route_applied": "Maršrutas suplanuotas",
+    "m_undo_many": "Tvarkaraščio keitimas",
+    "m_undo_equipment": "Įranga",
+    "m_equipment_off": "Nuimta",
+    "m_undo_unschedule": "Pašalinti iš tvarkaraščio",
+    "m_link_circle": "Šie laukia vienas kito",
+    "m_undo_link": "Ryšys",
+    "m_linked": "Susieta",
+    "m_unlinked": "Ryšys pašalintas",
+    "m_view_short": "Rodinys",
+    "m_refreshing": "Atnaujinama…",
+    "m_clear_filter": "Išvalyti filtrą",
+    "m_all_day_continues": "Visą dieną (tęsiasi)",
+    "m_until": "Iki",
+    "m_onward": "toliau",
+    "m_close": "Uždaryti",
+    "m_nothing_scheduled_day": "Šią dieną nieko nesuplanuota.",
+    "m_loading_schedule": "Įkeliamas tvarkaraštis…",
+    "m_all_types_hidden": "Visi tvarkaraščiai paslėpti. Įjunkite Pardavimus, Gamybą arba Kitą, kad matytumėte elementus.",
+    "m_schedule_load_offline": "Nepavyko pasiekti serverio. Patikrinkite ryšį.",
+    "m_schedule_load_slow": "Serveris per ilgai atsako.",
+    "m_schedule_load_failed": "Serveris nepateikė tvarkaraščio.",
+    "m_retrying": "Bandoma dar kartą…",
+    "m_retry": "Bandyti dar kartą",
+    "m_schedule_load_error": "Nepavyko įkelti tvarkaraščio",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# susietas elementas taip pat perkeltas} few {# susieti elementai taip pat perkelti} many {# susietų elementų taip pat perkelti} other {# susietų elementų taip pat perkelti}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Priskirta {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Nepriskirta",
+    "sch_now_when": {
+      "message": "Dabar {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Perkelta į {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Perkelta į {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Visi įvykiai",
+    "m_scope_following_short": "Šis ir tolesni",
+    "m_scope_this": "Šis įvykis",
+    "m_scope_move_title": "Perkelti pasikartojantį įvykį",
+    "sch_following_moved": "Šis ir tolesni perkelti",
+    "sch_all_moved": "Visi perkelti",
+    "sch_undo_series": "Perkelti seriją",
+    "sch_removed_name": {
+      "message": "{name} pašalintas",
+      "format": "icu"
+    },
+    "sch_back": "Atgal",
+    "sch_series_ended": "Serija baigėsi",
+    "sch_following_saved": "Tai ir vėliau išsaugota",
+    "sch_all_saved": "Viskas išsaugota",
+    "sch_skip_ask": {
+      "message": "Praleisti „{name}“ {day}?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Praleisti",
+    "sch_keep": "Palikti",
+    "sch_skipped": "Praleista",
+    "sch_undo_edit": "Redaguoti",
+    "m_title_required": "Pridėti pavadinimą",
+    "sch_pick_first_day": "Pasirinkite pirmą dieną",
+    "sch_saved": "Išsaugota",
+    "sch_linked_not_moved": "Kai kurie susieti elementai neperkelti",
+    "sch_undo_delete": "Ištrinti",
+    "sch_deleted": "Ištrinta",
+    "sch_not_deleted": "Neištrinta",
+    "sch_this_event": "šį įvykį",
+    "sch_delete": "Ištrinti",
+    "sch_delete_occurrence": {
+      "message": "Ištrinti tik „{name}“? Negalima atšaukti.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Kažkas kitas pakeitė „{name}“. Vistiek ištrinti?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Serveris nepasiekiamas",
+    "sch_also_booked": "Užimta šiuo metu",
+    "sch_not_eligible": "Netinka šiam tipui",
+    "sch_booked": "Užsakyta",
+    "sch_assign": "Priskirti",
+    "sch_nobody_else": "Niekas kitas",
+    "m_event_editor_load_failed": "Nepavyko atidaryti įvykio",
+    "sch_lock_ordered": "Medžiagos užsakytos",
+    "sch_notes": "Pastabos",
+    "sch_repeat": "Kartoti",
+    "sch_equipment": "Įranga",
+    "sch_customer": "Klientas",
+    "m_event_editor": "Įvykio detalės",
+    "m_close_discard": "Uždaryti neišsaugojus",
+    "sch_type_sales": "Pardavimai",
+    "sch_type_work": "Darbas",
+    "sch_type_delivery": "Pristatymas",
+    "m_event_type": "Įvykio tipas",
+    "sch_cancelled": "Atšaukta",
+    "sch_changed_elsewhere": "Pakeitė kažkas kitas. Jūsų keitimai liko.",
+    "sch_add_project": "Pridėti projektą",
+    "sch_more": {
+      "message": "+{count} daugiau",
+      "format": "icu"
+    },
+    "sch_skip": "Praleisti šį",
+    "sch_daily": "Kasdien",
+    "sch_after_times": "Po",
+    "sch_times": "Kartų",
+    "sch_charge_each": "Apmokestinti kiekvieną kartą",
+    "sch_billed": "Sąskaita",
+    "sch_cost_each": "Kaina kiekvieną kartą",
+    "m_undo_place": "Talpinimas",
+    "sch_pick_day": "Pasirinkite dieną",
+    "m_placement_saving": "Saugoma…",
+    "sch_placed_on": {
+      "message": "Patalpinta {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Bandyti vėl",
+    "sch_follows_waiting": {
+      "message": "{name} pirmas, datos dar nėra",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} nepavyko priskirti",
+      "format": "icu"
+    },
+    "set_not_loaded": "Nustatymų nepavyko įkelti.",
+    "set_from_to": {
+      "message": "Nuo {min} iki {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} nuo",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} iki",
+      "format": "icu"
+    },
+    "set_gone": "Jau ne čia",
+    "set_remove_name": {
+      "message": "Pašalinti {name}",
+      "format": "icu"
+    },
+    "set_anyone": "Bet kas",
+    "set_a_person": "Asmuo",
+    "set_a_group": "Grupė",
+    "set_choose_who": "Pasirinkite kas",
+    "set_all_of_them": "Visi",
+    "set_members_all": "Visa grupė laisva",
+    "set_members_free": {
+      "message": "{share} grupės laisva",
+      "format": "icu"
+    },
+    "set_members_any": "Visa grupė kaip vienas",
+    "set_people_groups": "Žmonės arba grupės",
+    "set_people": "Žmonės",
+    "set_groups": "Grupės",
+    "set_nobody_goes": "Niekas neturi eiti",
+    "set_add_who": "Pridėti kas eina",
+    "set_departments": "Skyriai",
+    "set_who": "Kas gali paimti",
+    "set_how_many": "Kiek",
+    "set_icon_colour": "Piktograma ir spalva",
+    "set_type_name": "Pavadinkite susitikimą",
+    "set_name": "Pavadinimas",
+    "set_colour": "Spalva",
+    "set_other_colour": "Kita spalva",
+    "set_icon": "Piktograma",
+    "settings_title": "Planavimas",
+    "set_name_first": "Suteikite pavadinimą, kad išsaugotumėte.",
+    "set_address_first": "Įveskite adresą.",
+    "set_types": "Susitikimų tipai",
+    "set_nobody_yet": "Niekas negali paimti",
+    "set_booked_online": "Užsakyta internetu",
+    "set_move_name": {
+      "message": "Perkelti {name}",
+      "format": "icu"
+    },
+    "set_new": "Naujas",
+    "set_no_types": "Dar nėra susitikimų tipų",
+    "set_archived": "Archyvuota",
+    "set_restore": "Grąžinti",
+    "set_archive_sure": "Archyvuoti?",
+    "set_counts_visit": "Apsilankymas",
+    "set_counts_sales": "Pardavimų susitikimas",
+    "set_counts_follow": "Pardavimų tęsinys",
+    "set_counts_work": "Projekto darbas",
+    "set_length": "Trukmė",
+    "set_new_type": "Naujas susitikimo tipas",
+    "set_copy": "Kopijuoti",
+    "set_archive": "Archyvuoti",
+    "set_time": "Laikas",
+    "set_books": "Rezervuoja",
+    "set_books_time": "Laiką",
+    "set_books_days": "Visas dienas",
+    "set_customer_told": "Klientas informuojamas",
+    "set_exact": "Tikslus laikas",
+    "set_window": "Langas",
+    "set_window_length": "Langas",
+    "set_starts_every": "Pradžios kas",
+    "set_repeats": "Kartojasi",
+    "set_every": "Kas",
+    "set_quarters": "ketvirčiai",
+    "set_quarter": "ketvirtis",
+    "set_visits_in_all": "apsilankymai iš viso",
+    "set_belongs": "Priklauso",
+    "set_where": "Kur",
+    "set_place": "Vieta",
+    "set_place_project": "Projekto adresas",
+    "set_place_office": "Mūsų biuras",
+    "set_place_other": "Kitas adresas",
+    "set_place_none": "Nėra vietos",
+    "set_address": "Adresas",
+    "set_no_office": "Jūsų įmonė dar neturi adreso",
+    "set_needs_project": "Turi būti projektui",
+    "set_counts_as": "Skaičiuojama kaip",
+    "set_delivery": "Tai pristatymas",
+    "set_timed_by": "Atvykimas ir išvykimas žymimas",
+    "set_timed_person": "Asmuo",
+    "set_timed_phone": "Jų telefono vieta",
+    "set_timed_first": "Kas pirmiau",
+    "set_online": "Klientai gali užsakyti",
+    "set_no_forms": "Dar nėra svetainės formos",
+    "set_customer_gets": "Klientas gauna",
+    "set_msg_confirm": "Patvirtinimas",
+    "set_msg_reminder": "Priminimas",
+    "set_msg_way": "Pakeliui",
+    "set_messages": "Kliento pranešimai",
+    "set_hours_wrong": "Pabaiga turi būti po pradžios.",
+    "set_overlap_warn": "Įspėti",
+    "set_overlap_block": "Blokuoti",
+    "set_overlap_allow": "Leisti",
+    "set_not_bookable": "Negalima užsakyti",
+    "set_extra_between": {
+      "message": "{time} daugiau tarp",
+      "format": "icu"
+    },
+    "set_no_travel": "Nėra važiavimo laiko",
+    "set_double": "Dviguba rezervacija",
+    "set_rules": "Rezervavimo taisyklės",
+    "set_hours": "Valandos",
+    "set_between": "Laikas tarp apsilankymų",
+    "set_one_day": "Palikti bent vieną dieną atvirą.",
+    "set_visits_from": "Apsilankymai tarp",
+    "set_from": "Nuo",
+    "set_to": "Iki",
+    "set_by_day": "Skirtingos valandos kai kuriomis dienomis",
+    "set_limits_team": "Jūsų komandos rezervacijos taip pat laikosi šių taisyklių",
+    "set_fit": "Kaip telpa apsilankymai",
+    "set_travel": "Palikti laiko važiavimui",
+    "set_speed": "Vidutinis greitis",
+    "set_mph": "km/h",
+    "set_road": "Keliai ilgesni nei tiesė",
+    "set_drive_least": "Trumpiausias važiavimas",
+    "set_drive_spare": "Atsarginis laikas kiekvienam važiavimui",
+    "set_drive_unknown": "Kai trūksta adreso",
+    "set_when_customers": "Kai klientai užsako",
+    "set_soonest": "Ne anksčiau nei",
+    "set_from_now": "nuo dabar",
+    "set_furthest": "Iki",
+    "set_days_ahead": "dienų į priekį",
+    "set_daily": "Riboti apsilankymus per dieną",
+    "set_daily_most": "Daugiausiai per dieną",
+    "set_back": "Palikti laisvų vietų komandai",
+    "set_back_none": "Nėra",
+    "set_back_count": "Skaičius",
+    "set_back_share": "Dalis",
+    "set_back_each": "Palikta kiekvieną kartą",
+    "set_own_rules": "Žmonės ir grupės su savo taisyklėmis",
+    "set_own_none": "Visi laikosi aukščiau esančių taisyklių",
+    "m_71141eb1007090": "string",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Turite neišsaugotų šio įvykio pakeitimų. Atmesti ir atidaryti projektą?",
+    "m_c3610f5f3af0f8": "Atrakinkite elementą, kad pakeistumėte laiką.",
+    "m_e76e4878d86c79": "Saugoma — dabar atšaukti negalima",
+    "m_f916517a1f1eb2": "Dar neišsaugota",
+    "m_58fcdc22aa8983": "Serveris laiku neatsakė. Juodraštis išsaugotas — patikrinkite ryšį, tada spustelėkite ✓, kad bandytumėte dar kartą.",
+    "m_98bdc875e93de4": "Neišsaugota",
+    "m_52f3cd56e20ee6": "Nepavyko pasiekti serverio. Juodraštis išsaugotas — patikrinkite ryšį, tada spustelėkite ✓, kad bandytumėte dar kartą.",
+    "m_726e40e486f63a": "Jau suplanavo kitas asmuo",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} gavo {v1}, kol jį talpinote. Kalendorius dabar rodo tai — nieko naujo nesukurta.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} užrakintas ir negalėjo būti patalpintas. Nieko nepatalpinta.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Talpinamas grafikas",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Saugomi {v0} elementai priklausomybės tvarka… Laikykite puslapį atidarytą, kol baigsis.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "Saugoma „{v0}“…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Vis tiek talpinti",
+    "m_1d65c1825d9900": {
+      "message": "Perkelti ir {v0}",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Nėra skyriaus",
+    "m_2f05ff9564e552": "Įkeliamas grafikas…",
+    "m_bb8ee09b13e870": "Transporto priemonė tuo metu užimta",
+    "m_7503e4e8892296": {
+      "message": "{v0} yra {v1} tuo metu. Pasirinkite kitą laiką arba transporto priemonę.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Transporto priemonė užsakyta du kartus",
+    "m_31bcae20c663ab": {
+      "message": "{v0} tuo metu jau užsakyta.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "{v0} užsakymas atnaujintas.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Negalima užsakyti: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Skyrius neišsaugotas",
+    "m_373593db262784": "Redaguoti skyrių",
+    "m_59ef362ab40231": "Skyriaus pavadinimas",
+    "m_02e5d73573e1b7": "Darbo elementai šiame skyriuje",
+    "m_97ea26e2b745cd": " Ištrinti skyrių",
+    "m_05a530a278e186": "Skyriui reikia pavadinimo.",
+    "m_080251dc92d47a": "Pavadinkite naują skyrių. Jo datos seks darbo elementus jame.",
+    "m_29c41c89d5fb81": "Pridėti skyrių",
+    "m_7e40041cb4b04d": "Skyrius pridėtas",
+    "m_33c913b12ba42f": {
+      "message": "„{v0}“ pridėtas į {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Skyrius nepridėtas",
+    "m_d7e76eafafa320": "Visi suplanuoti šio projekto elementai užrakinti arba baigti.",
+    "m_aeee8bdaefab0d": "Perkeliamas projektas",
+    "m_e905f3d5f84abc": {
+      "message": "Saugomi {v0} darbo elementai…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "„{v0}“ suplanuotas {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Planavimas atšauktas",
+    "m_8efc96f3923e56": {
+      "message": "„{v0}“ laukia pakartotinio planavimo.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Atšaukti nepavyko",
+    "m_d8055d301e18f0": "Vis tiek susieti",
+    "m_6251178cdf890f": {
+      "message": "Susieti ir perkelti {v0} vėliau",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Susieti ne pagal tvarką",
+    "m_20e20e12123c05": "Pašalinti priklausomybę",
+    "m_e4eb7cc1c4acdc": "Palikti nuorodą",
+    "m_9fcf53a8fbd1f1": "Atsieti",
+    "m_570d421382fbed": "Skyriai",
+    "m_aa7528e9ac1a3a": " Susitikimas",
+    "m_8a2ab0215efd91": "Naujas susitikimas",
+    "m_7b687eb499330d": {
+      "message": "Rodyti viską {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Rodyti viską šią dieną",
+    "m_4bf3626be3cad1": "Tik peržiūra",
+    "m_6ec55d8773a9d1": "Automatiškai maršrutizuoti pardavimų susitikimus?",
+    "m_bf4010451a9318": "Jau maršrutizuota",
+    "m_16a303a7c9343f": {
+      "message": "Visi {v0} susitikimai jau turi pardavėją su mažiausiu važiavimo laiku; niekas nepasikeitė.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Susitikimo užsakymas",
+    "m_26d9e056b279d8": "Įranga pridėta",
+    "m_d7659962c79d05": {
+      "message": "{v0} dabar yra atskiras elementas po „{v1}“{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Užlaikyta visam elementui.",
+    "m_40bd76c4ba8e58": "Šio elemento daliai",
+    "m_82ee0192780622": {
+      "message": "{v0} Nieko nepatalpinta.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Pavadinkite naują skyrių. Įdėkite darbo elementus į jį, tada nustatykite datas laiko juostoje: elementai judės kartu.",
+    "m_19b0fb98166c35": {
+      "message": "„{v0}“ suplanuotas {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Nustatykite susitikimus",
+    "m_7142a3b1d07f95": "Projektas susietas",
+    "m_55919a4199d793": {
+      "message": "{v0} dabar yra {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Projektas nesusietas",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} d.",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} trunka {v2}. Keisti dienų skaičių",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Atrakinkite elementą prieš keisdami trukmę.",
+    "m_c770b54361b506": "Komanda nepriskirta",
+    "m_a334ca06e1243a": "Pardavėjas nepriskirtas",
+    "m_489747e3974c8a": "Asmuo ar komanda nepriskirta",
+    "m_9e7e19c9e64a14": "Išsaugoti šį talpinimą",
+    "m_2d8510904d5879": "Talpinti",
+    "m_99c5499a328704": "Talpinti visus suplanuotus darbus",
+    "m_aaebd7ccba0b30": "Projektas",
+    "m_3b6f930315dd91": "Resursas",
+    "m_b1ff370fe0ed2e": "Viena eilutė vienai komandai, asmeniui ar vienetui. Vilkdami juostą keičiate datas; atidarykite elementą, kad pakeistumėte priskyrimą.",
+    "m_4b99865b7d9e8d": "Susitikimų tipai",
+    "m_78b3c6c37fa9c0": "Pridėti daliai šio elemento",
+    "m_324a23dfd3aab8": "Šis projektas dar neturi darbo elementų. Pirmiausia pridėkite darbo elementus prie projekto.",
+    "m_85c85d8d0ddcb3": "Nėra laukiančių medžiagų pristatymų.",
+    "m_788928fd084fda": "Nėra laisvų transporto priemonių.",
+    "m_c71ee644be52a3": "Užimta kitur šiame lange",
+    "m_e97309f102e999": "Nėra įrangos šiame įvykyje.",
+    "m_c637d35dfeb2ed": "Pridėti įrangą…",
+    "m_f22c771a404a1e": "Reikalauti tipo nepasirenkant konkretaus vieneto. Apimties rinkiniai gali užpildyti tuos pačius reikalavimų laukus.",
+    "m_9f3d23d05302f4": "Reikalingas įrangos tipas…",
+    "m_00ee416bc52e89": "Reikalingas kiekis",
+    "m_1794d866e6d945": "Pridėti įrangos reikalavimą",
+    "m_1c69c58f6eed2f": "Pridėti reikalavimą",
+    "m_e9f168b05e36e6": "Valandos iki",
+    "m_3b546ab0f78697": "At",
+    "m_8af1d7ae3a4dbf": "Klientas paprašė pakeitimo",
+    "m_ca28a4d7fe5428": {
+      "message": "Prašoma {v0}. Dabartinis susitikimas lieka rezervuotas, kol tai bus peržiūrėta.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Atmesti",
+    "m_b7af2068fe4024": "Patvirtinti pakeitimą",
+    "m_746250c5372a9a": " Pasidalinkite šiuo susitikimu su klientu, kad parodytumėte portalo veiksmą.",
+    "m_0a906f5bfd87a7": "Niekas kitas netinka šiam įvykio tipui.",
+    "m_14bec9b094ca21": "Pasikartojantis",
+    "m_477ebb1c6c5f83": "Kartojasi",
+    "m_093d55e6272fc0": "Kas savaitę",
+    "m_d7014f792d2583": "Kas mėnesį",
+    "m_03e59d03617275": "Kas ketvirtį",
+    "m_ef289ba5429ef5": "Kasmet",
+    "m_aa2628166dd6f2": "Kasdien",
+    "m_b25bba33f32e79": "Kas",
+    "m_949158d13efad4": "Baigiasi",
+    "m_35304e673f218d": "Niekada",
+    "m_ab4cb92c128c9b": "Nustatyta data",
+    "m_58e24f3e842b25": "Po tam tikro skaičiaus kartų",
+    "m_75319fcfef3f5e": "Pabaigos data",
+    "m_328e02d666e842": "Pasikartojimai",
+    "m_0c10cb9ccabd39": "Dar neužsakyta",
+    "m_a043dc814fd7c4": "Dalintis su klientu",
+    "m_ab1e5a7c9771dd": "Išjungta pagal numatytuosius nustatymus. Pasirinkite tiksliai, kas rodoma klientų portale.",
+    "m_aa81c572cfc2fb": "Rodyti įvykio pavadinimą ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(išjunkite, kad būtų rodoma tik „{v5}“)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Rodyti paskirtą komandą arba komandos narį",
+    "m_413958fd110fa8": "Pastaba klientui",
+    "m_447a66c6fb0f03": "Kliento dalinimosi detalės",
+    "m_3bfd292017bba4": "Pridėti detales, kurias klientas turėtų matyti atidarydamas šį įvykį",
+    "m_90a374781263be": "Ieškoti projekto priskyrimui",
+    "m_89250227eee734": "Sukurti naują projektą",
+    "m_90e27d705bee80": " Ištrinti",
+    "m_438062886ff2f5": "Peržiūrėti projektą",
+    "m_8b9aa12deed5b3": "Nėra laukiančių projektų.",
+    "m_80fdf3a3a8501b": "Rodomi elementai",
+    "m_4a04382820d2e1": "Kita",
+    "m_92e47dd97f2a57": "Tvarkaraščiai rodyti",
+    "m_3955ac79d2d28d": "Dienos iki",
+    "m_07092d81e20aa1": "Apmokestinti kiekvieną kartą",
+    "m_8392c3fac72956": "Sąskaitų siuntimo dažnis",
+    "m_1afa80926cecc4": "Kaina už vizitą",
+    "m_50ffa923d4cef5": "Priskirkite projektą, kad pridėtumėte pasikartojantį atsiskaitymą ir išlaidas už vizitą.",
+    "m_cea9172cdfbc16": "Tai yra esamos serijos dalis. Išsaugojus pakeitimus, atnaujinami būsimi pasikartojimai.",
+    "m_74a7e43c28372e": " Data yra praeityje",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Atmesti neišsaugotą išdėstymą?",
+    "m_f56e0b51fbba19": "Įkeliama laukiančių darbų…",
+    "m_f0efcaaf4e06b5": "Įjunkite Pardavimus arba Gamybą, kad matytumėte laukiančius darbus.",
+    "m_a9b0d9bd44a601": "Tik peržiūra — galite matyti laukiančius darbus, bet negalite jų planuoti.",
+    "m_e1310df1f3dc43": {
+      "message": "Padėti {v0} į {v1}",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Vis tiek perkelti",
+    "m_f7f2316ad1ab84": "Priklausomybės konfliktas",
+    "m_812cece55bd2b8": "Perkeliami susieti elementai…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} iš {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Skyrius perkeltas",
+    "m_d24ceb31a473cf": "Skyrius neperkeltas",
+    "m_27dda9a550dc57": "Pasikartojimai, kuriuos pakeitėte atskirai, išlaiko savo pakeitimus.",
+    "m_55fc0d3f9b2c46": "Kai kurie susieti elementai nebuvo perkelti",
+    "m_c0f01c57e4f867": {
+      "message": "Žemyn iki {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Vis tiek priskirti",
+    "m_542b8612dae1ec": "Priskiriama įranga",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Ar tikrai norite priskirti šią įrangą įvykiui?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Turite neišsaugotų pakeitimų „{v0}“. Atmesti?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Neišsaugoti pakeitimai",
+    "m_1e0aba808770e4": "Pasikartojančios serijos nepasiekiamos.",
+    "m_e41dbeb6f22070": {
+      "message": "Praleisti „{v0}“ {v1}? Likusi serija lieka tokia pati.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Praleisti šį pasikartojimą",
+    "m_47d3ac4604e4e7": "Pasikartojimas praleistas",
+    "m_a6239fa7d881e6": "Likusi serija nepakeista.",
+    "m_03e6d946504c88": "Nepavyko praleisti pasikartojimo",
+    "m_1427f74f754212": "Sukurtas pasikartojantis elementas",
+    "m_7b78fd90e05b38": "Ištrinti skyrių",
+    "m_63ed89896ca1fd": "Skyrius ištrintas",
+    "m_2b971ca1f6d266": "Skyrius neištrintas",
+    "m_6e7186064bbc75": {
+      "message": "„{v0}“ jau ištrintas kitame lange.",
+      "format": "icu"
+    },
+    "set_extra": "Daugiau laiko tarp vizitų",
+    "set_as_company": "Kaip įmonėje",
+    "set_with_role": "Su vienu iš šių leidimų",
+    "set_only_these": "Tik šie žmonės",
+    "set_any_match": "Bet kas, kas atitinka",
+    "set_with_tags": "Su šiomis žymomis",
+    "set_of_kind": "Šių tipų",
+    "set_only_groups": "Tik šios grupės",
+    "set_any_match_group": "Bet kuri atitinkanti grupė",
+    "set_times": "Kartai, kai vizitą galima perkelti",
+    "set_by_reply": "Atsakant tekstu ar el. paštu",
+    "set_agent_read": "DI agentai mato laisvus laikus",
+    "set_agent_write": "DI agentai perkelia vizitus",
+    "set_offered_every": "Siūlyti laikus kas",
+    "set_hold": "Užlaikyti pasirinktą laiką",
+    "set_todo": "Sukurti užduotį",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# įrašas dabar prasideda per anksti} few {# įrašai dabar prasideda per anksti} many {# įrašų dabar prasideda per anksti} other {# įrašų dabar prasideda per anksti}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Galima susieti tik vienos darbo dalis"
   },
   "settings": {
     "m_a54bc20fe42cea": " Įkeliama jūsų darbų lenta…",
@@ -9843,12 +10764,12 @@
     "m_61df468d92e238": "Visa",
     "m_0cd216c9c0268f": "diena",
     "m_38fb2efd2cc400": {
-      "message": "Rodyti dar {v0}: {v1}",
+      "message": "Rodyti dar {v0} {v1}",
       "format": "icu"
     },
     "m_4c1e003542095e": "Rodyti mažiau elementų",
     "m_df608fef6e546a": {
-      "message": "Rodyti dar {v0} visos dienos įvykių: {v1}",
+      "message": "Rodyti dar {v0} visos dienos {v1}",
       "format": "icu"
     },
     "m_3935fe13124b65": "Rodyti mažiau visos dienos įvykių",
@@ -9877,7 +10798,62 @@
     "m_048b624b01eed1": "Pasirinkti mėnesį",
     "m_c7c9d0d1ba2803": "Pereiti į šiandieną",
     "m_bb31fd73cbfe3b": "Ankstesnis",
-    "m_5e03a7c216f500": "Kitas"
+    "m_5e03a7c216f500": "Kitas",
+    "m_locked_drag_hint": "Užrakinta — atrakinkite prieš perkeldami.",
+    "m_lane_drop_hint": "Šio įrašo negalima perkelti į tą eilutę.",
+    "m_viewonly_drag_hint": "Tik peržiūra — čia negalima perkelti įrašų.",
+    "m_readonly_drag_hint": "Šio įrašo perkelti negalima.",
+    "m_open_day": "Atvira diena",
+    "m_place_hint_month": "Spustelėkite tuščią vietą dienoje, kad įdėtumėte",
+    "m_place_hint_timed": "Spustelėkite tuščią laiką arba dieną, kad įdėtumėte",
+    "m_place_hint_cancel": "atšaukia",
+    "m_empty_section": "Nėra elementų",
+    "m_empty_section_hint": "Šiame skyriuje dar nėra darbų.",
+    "roster_on_event": {
+      "message": "Šiame įvykyje: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "niekas",
+    "roster_more": {
+      "message": "(+{count} daugiau)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# įspėjimas} few {# įspėjimai} other {# įspėjimų}}",
+      "format": "icu"
+    },
+    "m_6af109c4fd5ab7": " Užrakinti susitikimo laiką",
+    "m_87d3f1a9ae9c3e": " Išmanus slinkimas",
+    "m_c59e80991af608": "Pasirinkite mėnesį ir metus",
+    "m_f9835510940421": "Mėnuo",
+    "m_844068116c424b": "Metai",
+    "m_79049afed663af": "Užrakinta",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Talpinti",
+    "m_99c5499a328704": "Talpinti visus suplanuotus darbus",
+    "m_3e2669e7323610": "Talpinama",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} d.",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Trunka {v1}. Keisti dienų skaičių",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 diena",
+    "m_a7e16b714f986f": "Kiek dienų",
+    "m_b33a6c1de6132d": "Naujas įvykis",
+    "m_09d2ce75222919": "Talpinti",
+    "m_cdb081a86dd93c": "Rodyti laukiančius talpinimo",
+    "m_6804c109e7c6ba": "Slėpti laukiančius talpinimo",
+    "m_570d421382fbed": "Skyriai",
+    "m_a99f089bfd8ec8": "Kalendoriaus rodiniai",
+    "m_3742924668fb10": "Uždaryti",
+    "m_2cb5f708daae7f": "Kiti projektai",
+    "m_c0c4660a17eb91": "Rodyti kitus projektus",
+    "m_a95b910c2fc5aa": "Slėpti kitus projektus",
+    "m_c84f58ddcb713c": "Nieko nelaukia talpinimo"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Uždaryti",
@@ -11307,7 +12283,13 @@
     "m_5800ed31fbc525": "Klientas patvirtino",
     "m_4ec26f7d4fc657": "Klientas paprašė perkelti į kitą laiką",
     "m_d1169ea1ee5bd9": "Nepavyko išsiųsti patvirtinimo",
-    "m_7aa5218edc4733": "Patvirtinimas atšauktas"
+    "m_7aa5218edc4733": "Patvirtinimas atšauktas",
+    "m_schedule_source_failed": "Nepavyko įkelti kai kurių tvarkaraščio duomenų.",
+    "m_stale_event_deleted": "Elementą ištrynė kitas asmuo.",
+    "m_stale_event": "Pakeitė kitas asmuo. Elementas pakeistas kitame lange; įkelkite iš naujo ir vėl pritaikykite pakeitimą.",
+    "m_save_timeout": "Serveris per ilgai atsako. Pakeitimas galbūt išsaugotas — atnaujinkite prieš bandydami dar kartą.",
+    "m_project_missing": "Projekto nerasta, todėl pakeitimas neišsaugotas.",
+    "m_calendar_save_failed": "Kalendoriaus įvykio nepavyko išsaugoti."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Atlikta"
@@ -15564,5 +16546,223 @@
     "sign_need_consent": "Pažymėkite langelį, kad sutinkate pasirašyti elektroniniu būdu.",
     "sign_need_name": "Įveskite savo vardą ir pavardę.",
     "sign_need_drawing": "Nupieškite savo parašą arba perjunkite į Rašyti."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalendorius",
+    "layout_team": "Komanda",
+    "layout_timeline": "Laiko juosta",
+    "loading": "Įkeliama…",
+    "source_failed": "Tvarkaraščio nepavyko įkelti",
+    "view_options": "Rodymo parinktys",
+    "view_options_short": "Rodinys",
+    "today": "Šiandien",
+    "tomorrow": "Rytoj",
+    "all_day": "Visą dieną",
+    "now": "Dabar",
+    "directions": "Maršrutas",
+    "nothing_next": "Nieko nenumatyta",
+    "days_short": {
+      "message": "{count}d",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}m",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}h",
+      "format": "icu"
+    },
+    "search": "Ieškoti",
+    "nobody": "Niekas",
+    "no_match": "Nėra atitikmenų",
+    "nothing_waiting": "Nėra ko planuoti",
+    "nothing_scheduled": "Nieko neplanuota",
+    "group_other": "Kita",
+    "double_booked": "Dvigubas užsakymas",
+    "starts_before": {
+      "message": "Prasideda anksčiau nei baigiasi {title}",
+      "format": "icu"
+    },
+    "no_date": "Nėra datos",
+    "finished": "Baigta",
+    "extend": "Pratęsti",
+    "not_finished": "Nebaigta",
+    "ended_yesterday": "Baigėsi vakar",
+    "ended_on": {
+      "message": "Baigėsi {day}",
+      "format": "icu"
+    },
+    "open_project": "Atidaryti projektą",
+    "link_remove": {
+      "message": "Šalinti saitą: {from} → {to}",
+      "format": "icu"
+    },
+    "group_department": "Skyrius",
+    "group_stage": "Etapas",
+    "sort": "Rūšiuoti",
+    "sort_start": "Pagal pradžią",
+    "sort_finish": "Pagal pabaigą",
+    "sort_crew": "Komanda",
+    "group": "Grupuoti",
+    "group_none": "Nėra",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} h {n}",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} h",
+      "format": "icu"
+    },
+    "team_unassigned": "Nepriskirta",
+    "team_late": {
+      "message": "{n} min vėluoja po {name}",
+      "format": "icu"
+    },
+    "team_clash": "Užsakyta du kartus",
+    "team_locked": "Užrakinta",
+    "team_leaves": {
+      "message": "Persikelia į {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Iš {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Nieko nebuvo",
+    "team_take_off": "Nuimti",
+    "team_drive_short": {
+      "message": "{time} važiuoti, {n} min trūksta",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} važiuoti, išvykti iki {at}",
+      "format": "icu"
+    },
+    "team_off": "Laisva",
+    "team_booked": {
+      "message": "{busy} iš {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} važiuoja",
+      "format": "icu"
+    },
+    "team_nobody": "Dar nėra kam planuoti",
+    "team_days": {
+      "message": "{n} iš {all} dienų",
+      "format": "icu"
+    },
+    "team_plan": "Planuoti maršrutą",
+    "team_map": "Žemėlapis",
+    "team_all_day": "Visą dieną",
+    "team_hand": "Perkelti",
+    "team_short": {
+      "message": "{n} min trūksta",
+      "format": "icu"
+    },
+    "team_free": "Laisva",
+    "team_all_given": "Viskam yra kas nors",
+    "team_length_days": {
+      "message": "{n} d.",
+      "format": "icu"
+    },
+    "close": "Uždaryti",
+    "team_earlier": "Anksčiau",
+    "team_day": "Diena",
+    "team_time": "Laikas",
+    "team_later": "Vėliau",
+    "team_save": "Išsaugoti",
+    "team_busy": "Užimta",
+    "team_why_locked": "Užrakinta",
+    "team_why_several": "Daugiau nei vienas asmuo",
+    "team_why_address": "Nėra adreso",
+    "team_why_map": "Adresas nerastas",
+    "team_why_nobody": "Niekas laisvas",
+    "team_plan_drive": {
+      "message": "{time} važiuoti",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "buvo {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 vizitas keičia rankas",
+    "team_plan_many": {
+      "message": "{n} vizitai keičia rankas",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} liko neįtraukta",
+      "format": "icu"
+    },
+    "team_discard": "Atmesti",
+    "team_apply": "Taikyti",
+    "team_plan_failed": "Maršruto suplanuoti nepavyko",
+    "team_plan_no_times": "Dar nėra važiavimo laikų šiems adresams",
+    "team_plan_none": "Nebeliko vizitų planuoti",
+    "team_plan_best": "Jau geriausias maršrutas",
+    "team_equipment": "Įranga",
+    "team_free_rows": "Laisvi žmonės",
+    "assign": "Priskirti",
+    "calendar_missing": "Kalendoriaus nepavyko įkelti",
+    "undo": "Atšaukti",
+    "not_saved": "Neišsaugota",
+    "saved": "Išsaugota",
+    "also_on": {
+      "message": "{who} taip pat yra {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Perkelta į {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Perduota {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Dabar niekas nepriskirtas",
+    "placed_on": {
+      "message": "Suplanuota {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Laukia planavimo",
+    "locked": "Užrakinta",
+    "unlocked": "Atrakinta",
+    "linked": "Susieta",
+    "unlinked": "Ryšys pašalintas",
+    "equipment_off": "Nuimta",
+    "not_opened": "Nepavyko atidaryti",
+    "route_plan": "Maršruto planas",
+    "route_planned": "Maršrutas suplanuotas",
+    "range_day": "Diena",
+    "range_day_short": "D",
+    "range_3day": "3 dienos",
+    "range_3day_short": "3D",
+    "range_4day": "4 dienos",
+    "range_4day_short": "4D",
+    "range_week": "Savaitė",
+    "range_week_short": "S",
+    "range_2week": "2 savaitės",
+    "range_2week_short": "2S",
+    "range_6week": "6 savaičių",
+    "range_6week_short": "6S",
+    "range_month": "Mėnuo",
+    "range_month_short": "M",
+    "range_quarter": "3 mėnesiai",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# diena} few {# dienos} many {# dienų} other {# dienų}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# diena vėluoja} few {# dienos vėluoja} many {# dienų vėluoja} other {# dienų vėluoja}}",
+      "format": "icu"
+    },
+    "team_map_none": "Žemėlapis neįkeltas"
   }
 }

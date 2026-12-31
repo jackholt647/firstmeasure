@@ -114,7 +114,7 @@
   };
   function glyph(condition, night = false){
     const name = night && GLYPHS[`${condition}_night`] ? `${condition}_night` : condition;
-    return GLYPHS[name] ? `<svg class="fmf-glyph" data-sky="${name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${GLYPHS[name]}</svg>` : '<span class="fmf-glyph"></span>';
+    return GLYPHS[name] ? `<svg class="fmf-glyph" data-sky="${name}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" aria-hidden="true" focusable="false">${GLYPHS[name]}</svg>` : '<span class="fmf-glyph"></span>';
   }
 
   /* ---------- Drawing: a piece is a few named parts, and only a part that changed is drawn again ---------- */

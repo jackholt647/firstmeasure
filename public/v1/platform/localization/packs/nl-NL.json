@@ -4514,7 +4514,7 @@
     "m_467e6db386c0e7": "De planningstools voor dit project konden niet worden geladen.",
     "m_e936b49093ae54": "Beschikbaarheid laden...",
     "m_d9a86fd7f6df2c": {
-      "message": "Kies uit {v0} geschikte {v1} die voor dit gebeurtenistype zijn toegestaan.",
+      "message": "Kies uit {v0} geschikte {v1} toegestaan door dit gebeurtenistype.",
       "format": "icu"
     },
     "m_138872c73d447c": {
@@ -4529,7 +4529,139 @@
     "m_125c945f2583c5": {
       "message": "Levering van {v0}",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Dit project is door iemand anders verwijderd, dus dit item is niet opgeslagen.",
+    "m_timeline_undo_move": "Verplaatsen",
+    "m_timeline_undo_place": "Plaatsing",
+    "m_timeline_undo_link": "Koppelen",
+    "m_timeline_finished": "Voltooid",
+    "m_timeline_not_finished": "Niet voltooid",
+    "m_timeline_undo": "Ongedaan maken",
+    "m_timeline_view_options": "Weergaveopties",
+    "m_aa7528e9ac1a3a": " Afspraak",
+    "m_643c70118f1f36": "Vergrendelde items blijven",
+    "m_3e2669e7323610": "Inplannen",
+    "m_94b49089150e50": "Apparatuur voor deel van dit item",
+    "m_78b3c6c37fa9c0": "Toevoegen voor deel van dit item",
+    "m_b39841dc162a29": {
+      "message": "{v0} voor {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Kies een ander tijdstip of iemand anders.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Persoon al geboekt",
+    "m_ad0f31306728f6": "Sleep de balken om de lengte te wijzigen.",
+    "m_ec09e8718c9fed": "Kon wijziging niet opslaan.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dagen",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} loopt {v2}. Wijzig aantal dagen",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dag",
+    "m_c0c4660a17eb91": "Andere projecten tonen",
+    "m_706382522db0c5": "Ontgrendel item om duur te wijzigen.",
+    "m_29c41c89d5fb81": "Sectie toevoegen",
+    "m_391edfb5b7d1b1": "Al geplaatst",
+    "m_afdcb90e88cf30": "Laat klant een andere beschikbare tijd kiezen",
+    "m_4657bb8aa4b1c4": " Nieuwe groep",
+    "m_6c097c79cef08a": "Reeks annuleren",
+    "m_c83325bf2fc045": "Items opnemen",
+    "m_6af109c4fd5ab7": " Afspraaktijd vergrendelen",
+    "m_05017f54f07448": "Naamloos",
+    "m_3e1b4ef605ff70": "Kon planning niet vernieuwen",
+    "m_0a3808dc05779a": "Boekingen van andere projecten zijn van de laatste succesvolle laadbeurt, beschikbaarheid kan verouderd zijn. Probeer het zo opnieuw.",
+    "m_77706675a65db9": "Uit dienst",
+    "m_03c3f3ccac1e9c": "Verplaatsen naar het verleden?",
+    "m_1c8ce9b3d5f4ac": "Plaatsen in het verleden?",
+    "m_ff3beb82997ed7": "nieuw werk",
+    "m_5b52226e8794e0": {
+      "message": "{v0} plaatsen",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Plaatsing annuleren",
+    "m_586f9a248e27e5": "Sectie",
+    "m_13540205c8d584": "Al geboekt",
+    "m_fcb3e75345929b": "Ontgrendel dit item voordat u het verwijdert.",
+    "m_7da73fd0d4e5ff": "Item uit planning halen",
+    "m_16908dda963dfb": "Ontgrendel dit item voordat u het verwijdert.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} is uit de planning verwijderd.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Deze herhaling overslaan",
+    "m_47d3ac4604e4e7": "Herhaling overgeslagen",
+    "m_a6239fa7d881e6": "De rest van de reeks blijft ongewijzigd.",
+    "m_03e6d946504c88": "Kon herhaling niet overslaan",
+    "m_3412d5ecfb9426": "+ Afspraak",
+    "m_d2439aea71763b": " Sectie toevoegen",
+    "m_7ab592d7f0ac31": "Kon boeking niet openen",
+    "m_8e790a3da446b3": "Dubbele boeking",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} heeft al \"{v1}\" op dat tijdstip.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Toch verplaatsen",
+    "m_f7f2316ad1ab84": "Afhankelijkheidsconflict",
+    "m_d365ffcceeefb8": "Toch plaatsen",
+    "m_1d65c1825d9900": {
+      "message": "Verplaats {v0} ook",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Kon de reeks niet verplaatsen",
+    "m_1e0aba808770e4": "Terugkerende reeksen zijn niet beschikbaar.",
+    "m_7953331a751749": "Afzonderlijk gewijzigde herhalingen behouden hun eigen tijden.",
+    "m_bfdc1fdb3f0455": "Planning ongedaan gemaakt",
+    "m_8efc96f3923e56": {
+      "message": "“{v0}” wacht om opnieuw ingepland te worden.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sectie verplaatst",
+    "m_89253006d613b2": {
+      "message": "{v0}-sectie",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Sectie verwijderen",
+    "m_63ed89896ca1fd": "Sectie verwijderd",
+    "m_2b971ca1f6d266": "Sectie niet verwijderd",
+    "m_d8055d301e18f0": "Toch koppelen",
+    "m_f0c597ac4d6e6a": {
+      "message": "Koppel en verplaats {v0} later (naar {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Koppeling buiten volgorde",
+    "m_20e20e12123c05": "Afhankelijkheid verwijderen",
+    "m_e4eb7cc1c4acdc": "Koppeling behouden",
+    "m_9fcf53a8fbd1f1": "Ontkoppelen",
+    "m_59ef362ab40231": "Sectienaam",
+    "m_12fe95478537e0": "Voer een sectienaam in.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Dagen",
+    "m_aa9428964b380c": " Hele dag",
+    "m_7dec6cba9a431a": "Laden van toewijsbare personen…",
+    "m_a52fa801b453f7": "Sla projectdetails op voordat u het plant.",
+    "m_1c904017c39da4": "Kies eerst een datum.",
+    "m_e4cb1e86316568": "Apparatuur buiten dienst voor onderhoud",
+    "m_ea600c018fb36c": "Opslaan…",
+    "m_7f346af890d26b": {
+      "message": "Iemand anders heeft dit item ondertussen gewijzigd (het is nu “{v0}”, {v1}). Uw wijzigingen worden hier bewaard — controleer ze en sla opnieuw op.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Verwijder de apparatuur of kies een ander tijdstip.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Apparatuurconflict",
+    "m_546d5605db6182": "Werk van dit project",
+    "m_f90e85dc0a1229": "Plaatsen ",
+    "m_f304934ce256cb": "Elke eenheid"
   },
   "projects": {
     "m_f6128467e18fe0": "Let op:",
@@ -5485,7 +5617,7 @@
     "m_304d419cb3596b": "Gebeurtenis annuleren",
     "m_aa136ecb65672f": "Beschrijving",
     "m_407444280ca9bb": {
-      "message": "{v21} geavanceerde gebeurtenisvelden",
+      "message": "{v21} geavanceerde velden",
       "format": "icu"
     },
     "m_bec5274b269a70": "Geavanceerde gebeurtenisvelden",
@@ -5497,7 +5629,7 @@
     "m_b3e9ab9f7ab3c0": "De afspraak is aan het project toegevoegd.",
     "m_9e8700da1990da": "Werk ingepland",
     "m_c0406f40f63018": "De productieplanning is bijgewerkt.",
-    "m_ab2a08d55b6265": "Een planningitem",
+    "m_ab2a08d55b6265": "Planningitem",
     "m_5f33d082e19857": "Projectplanning geplaatst",
     "m_b1f283577c009d": {
       "message": "Vanaf de startdatum van het project zijn {v0} gerelateerde planningitems ingepland {v1}.",
@@ -5589,7 +5721,796 @@
       "message": "Levering van {v0}",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 dag"
+    "m_8441977801a24a": "1 dag",
+    "sch_undo_lock": "Vergrendelen",
+    "sch_locked": "Vergrendeld",
+    "sch_unlocked": "Ontgrendeld",
+    "sch_undo_finish": "Afronden",
+    "sch_finished": "Afgerond",
+    "sch_not_finished": "Niet afgerond",
+    "m_undo": "Ongedaan maken",
+    "sch_unscheduled": {
+      "message": "Terug in {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Dagen",
+    "sch_column": "Te plannen",
+    "sch_unassigned_tag": "Niet toegewezen",
+    "sch_ordered": "Besteld",
+    "sch_not_ordered": "Niet besteld",
+    "sch_under": {
+      "message": "{count, plural, one {# item} other {# items}} onder {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Verkoop",
+    "sch_group_production": "Productie",
+    "sch_search": "Zoeken",
+    "sch_no_match": "Geen match",
+    "sch_nothing": "Niets te plannen",
+    "m_deleted_elsewhere": "Verwijderd door iemand anders",
+    "m_changed_elsewhere": "Gewijzigd door iemand anders",
+    "m_saving": "Opslaan…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Afspraak niet gevonden",
+    "m_event_not_found_detail": "Mogelijk verwijderd, of niet op een planning die je kunt zien.",
+    "sch_options": "Opties",
+    "sch_set_up": "Instellen",
+    "sch_equipment_filled": {
+      "message": "{count} van {needed} toegewezen",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Alleen deel van de tijd",
+    "sch_needs": "Nodig",
+    "sch_needs_type": "Heeft een… nodig",
+    "sch_add_equipment": "Apparatuur toevoegen",
+    "m_equipment_details": "Apparatuurdetails",
+    "sch_pick_a_day": "Kies een dag",
+    "sch_unlock_time": "Ontgrendelen",
+    "sch_lock_time": "Vergrendelen",
+    "sch_confirm_reset": "Markeer onbevestigd",
+    "sch_confirm_yes": "Bevestigd",
+    "sch_confirm_no": "Geweigerd",
+    "sch_confirm_again": "Opnieuw vragen",
+    "sch_confirm_ask": "Nu vragen",
+    "sch_confirm_waiting": "Wachten op antwoord",
+    "sch_text": "Sms",
+    "sch_portal_link": "Portaallink",
+    "sch_send": "Versturen",
+    "sch_send_morning": "Die ochtend",
+    "sch_send_time": "Die dag, op tijdstip",
+    "sch_send_before": "Uren van tevoren",
+    "sch_send_days": "Dagen van tevoren",
+    "sch_hours": "Uren",
+    "sch_days": "Dagen",
+    "sch_answer_by": "Antwoord uiterlijk, minuten van tevoren",
+    "sch_no_reply_keep": "Houden",
+    "sch_no_reply_tell": "Melden",
+    "sch_no_reply_release": "Van planning halen",
+    "sch_no_reply_cancel": "Annuleren",
+    "sch_ask_confirm": "Bevestiging vragen",
+    "sch_asked": "Gevraagd",
+    "sch_unconfirmed": "Onbevestigd",
+    "sch_not_saved": "Niet opgeslagen",
+    "sch_notice": "Kennisgeving, minuten",
+    "sch_ahead": "Dagen vooruit",
+    "sch_max_changes": "Aantal keren",
+    "sch_goes": "Wie gaat",
+    "sch_goes_same": "Zelfde persoon",
+    "sch_goes_choice": "Klant kiest",
+    "sch_review_no": "Niet nodig",
+    "sch_review_yes": "Door ons",
+    "sch_tell_customer": "Hun laten weten via",
+    "sch_text_email": "Sms en e-mail",
+    "sch_tell_staff": "Personeel informeren",
+    "sch_review_todo": "To-do toevoegen",
+    "sch_asked_for": {
+      "message": "Klant vroeg om {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Accepteren",
+    "sch_decline": "Weigeren",
+    "sch_show_title": "Titel",
+    "sch_show_who": "Wie komt",
+    "sch_customer_note": "Notitie voor klant",
+    "sch_accepted": "Geaccepteerd",
+    "sch_declined": "Geweigerd",
+    "sch_try_that_again": "Dit is de laatste versie. Probeer opnieuw.",
+    "sch_discard": "Wijzigingen verwijderen?",
+    "sch_discard_ok": "Verwijderen",
+    "sch_keep_editing": "Bewerken blijven",
+    "sch_scope_keep": "Herhaling behouden",
+    "sch_scope_end": "Serie hier beëindigen",
+    "sch_scope_this": "Deze",
+    "sch_scope_following": "Deze en latere",
+    "sch_scope_all": "Alle",
+    "sch_scope": "Opslaan voor",
+    "set_move_name": {
+      "message": "Verplaats {name}",
+      "format": "icu"
+    },
+    "set_new": "Nieuw",
+    "set_no_types": "Nog geen afspraaktypes",
+    "set_archived": "Gearchiveerd",
+    "set_restore": "Terugzetten",
+    "set_archive_sure": "Archiveren?",
+    "set_counts_visit": "Een bezoek",
+    "set_counts_sales": "Een verkoopafspraak",
+    "set_counts_follow": "Een verkoopvervolg",
+    "set_counts_work": "Projectwerk",
+    "set_length": "Duur",
+    "set_new_type": "Nieuw afspraaktype",
+    "set_copy": "Kopiëren",
+    "set_archive": "Archiveren",
+    "set_time": "Tijd",
+    "set_books": "Reserveert",
+    "set_books_time": "Een tijd",
+    "set_books_days": "Hele dagen",
+    "set_customer_told": "De klant wordt verteld",
+    "set_exact": "De tijd",
+    "set_window": "Een venster",
+    "set_window_length": "Venster",
+    "set_starts_every": "Starttijden elke",
+    "set_repeats": "Herhaalt",
+    "set_every": "Elke",
+    "set_quarters": "kwartalen",
+    "set_quarter": "kwartaal",
+    "set_visits_in_all": "bezoeken in totaal",
+    "set_belongs": "Behoort tot",
+    "set_where": "Waar",
+    "set_place": "Locatie",
+    "set_place_project": "Het projectadres",
+    "set_place_office": "Ons kantoor",
+    "set_place_other": "Ander adres",
+    "set_place_none": "Geen locatie",
+    "set_address": "Adres",
+    "set_no_office": "Je bedrijf heeft nog geen adres",
+    "set_needs_project": "Moet voor een project zijn",
+    "set_counts_as": "Telt als",
+    "set_delivery": "Het is een levering",
+    "set_timed_by": "Aankomst en vertrek gemarkeerd door",
+    "set_timed_person": "De persoon",
+    "set_timed_phone": "Locatie van hun telefoon",
+    "set_timed_first": "Degene die het eerst komt",
+    "set_online": "Klanten kunnen het boeken op",
+    "set_no_forms": "Nog geen websiteformulier boekt het",
+    "set_customer_gets": "De klant krijgt",
+    "set_msg_confirm": "Bevestiging",
+    "set_msg_reminder": "Herinnering",
+    "set_msg_way": "Onderweg",
+    "set_messages": "Klantberichten",
+    "set_hours_wrong": "Het einde moet na de start zijn.",
+    "set_overlap_warn": "Waarschuwen",
+    "set_overlap_block": "Blokkeren",
+    "set_overlap_allow": "Toestaan",
+    "set_not_bookable": "Kan niet geboekt worden",
+    "set_extra_between": {
+      "message": "{time} meer ertussen",
+      "format": "icu"
+    },
+    "set_no_travel": "Geen reistijd",
+    "set_double": "Dubbele boeking",
+    "set_rules": "Boekingsregels",
+    "set_hours": "Uren",
+    "set_between": "Tijd tussen bezoeken",
+    "set_one_day": "Houd minstens één dag open.",
+    "set_visits_from": "Bezoeken zijn tussen",
+    "set_from": "Van",
+    "set_to": "Tot",
+    "set_by_day": "Andere uren op sommige dagen",
+    "set_limits_team": "Boekingen van je team volgen ook deze regels",
+    "set_fit": "Hoe bezoeken passen",
+    "set_travel": "Laat tijd om te rijden",
+    "set_speed": "Gemiddelde snelheid",
+    "set_mph": "km/u",
+    "set_road": "Wegen zijn langer dan een rechte lijn",
+    "set_drive_least": "Kortste rit",
+    "set_drive_spare": "Extra tijd per rit",
+    "set_drive_unknown": "Als een adres ontbreekt",
+    "set_when_customers": "Wanneer klanten boeken",
+    "set_soonest": "Niet eerder dan",
+    "set_from_now": "vanaf nu",
+    "set_furthest": "Tot",
+    "set_days_ahead": "dagen vooruit",
+    "set_daily": "Limiteer bezoeken per dag",
+    "set_daily_most": "Maximaal per dag",
+    "set_back": "Houd openingen vrij voor je team",
+    "set_back_none": "Geen",
+    "set_back_count": "Een aantal",
+    "set_back_share": "Een aandeel",
+    "set_back_each": "Vrijgehouden op elk tijdstip",
+    "set_own_rules": "Personen en groepen met eigen regels",
+    "set_own_none": "Iedereen volgt de bovenstaande regels",
+    "set_add": "Toevoegen",
+    "set_who_assigned": "Wie kan worden toegewezen",
+    "set_own_off": "Gebruik van het bedrijf",
+    "set_can_book": "Kan worden geboekt",
+    "set_any_person": "Iedereen",
+    "set_any_group": "Elke groep",
+    "set_companies": "Externe bedrijven",
+    "set_nobody": "Niemand",
+    "set_someone": "Laat iemand toewijzen of ontoegewezen laten.",
+    "set_unassigned": "Kan ontoegewezen blijven",
+    "set_one_way": "Kies sms, e-mail of beide.",
+    "set_when_before": {
+      "message": "{time} van tevoren",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "De dag ervoor om {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} van tevoren om {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Die dag om {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "Sms'en wacht op goedkeuring",
+    "set_text_attention": "Sms'en moet worden aangepast",
+    "set_text_off": "Sms'en is niet ingesteld",
+    "set_pending": "In behandeling",
+    "set_set_up": "Instellen",
+    "set_email_off": "E-mail is niet ingesteld",
+    "set_not_written": "Niet geschreven",
+    "set_ask_confirm": "Vragen om bevestiging",
+    "set_booked": "Geboekt",
+    "set_way_when": "Wanneer iemand erop tikt",
+    "set_the_visit": "Het bezoek",
+    "set_follow_up": "Vervolg",
+    "set_follow_when": "Vraagt hoe het ging",
+    "set_off": "Uit",
+    "set_send": "Verzenden",
+    "set_send_days": "Dagen van tevoren",
+    "set_send_day": "Die dag",
+    "set_send_before": "Net ervoor",
+    "set_at": "Om",
+    "set_how_long": "Hoe lang van tevoren",
+    "set_none_keep": "Behoud het bezoek",
+    "set_none_tell": "Vertel het team",
+    "set_none_release": "Haal het van het rooster",
+    "set_none_cancel": "Annuleer het bezoek",
+    "set_no_answer": "Als ze niet antwoorden",
+    "set_then": "Dan",
+    "set_wait_for": "Geef hun",
+    "set_wait_until": "Maar niet later dan",
+    "set_before_visit": "voor het bezoek",
+    "set_who_sees": "Wie ziet of ze hebben bevestigd",
+    "set_everyone": "Iedereen",
+    "set_only_some": "Alleen sommigen",
+    "set_when": "Wanneer",
+    "set_which_visits": "Welke bezoeken",
+    "set_every_visit": "Elk bezoek",
+    "set_some_types": "Sommige typen",
+    "set_message": "Bericht",
+    "set_by_text": "Sms",
+    "set_by_email": "E-mail",
+    "set_portal_link": "Voeg de link toe aan hun portaal",
+    "set_write_text": "Schrijf je tekst",
+    "set_w_intro": "Wanneer ze een bezoek willen verplaatsen",
+    "set_w_choose": "Met tijden om uit te kiezen",
+    "set_w_none": "Wanneer niets open is",
+    "set_w_moved": "Wanneer het is verplaatst",
+    "set_w_requested": "Wanneer ze hebben gevraagd",
+    "set_w_approved": "Wanneer je goedkeurt",
+    "set_w_declined": "Wanneer je afwijst",
+    "set_rescheduling": "Opnieuw plannen",
+    "set_customers_can": "Klanten kunnen",
+    "set_can_move": "Een bezoek verplaatsen",
+    "set_can_cancel": "Een bezoek annuleren",
+    "set_until": "Tot",
+    "set_until_when": "Niet later dan",
+    "set_how": "Hoe",
+    "set_in_portal": "In hun portaal",
+    "set_then_what": "Wat gebeurt er",
+    "set_tell_team": "Vertel het team",
+    "set_a_move": "Een verplaatsing",
+    "set_at_once": "Gebeurt direct",
+    "set_waits": "Wacht op jouw OK",
+    "set_todo_for": "Voor",
+    "set_tell_customer": "Vertel de klant via",
+    "set_portal_only": "Alleen portaal",
+    "set_text_email": "Sms en e-mail",
+    "set_words": "Wat klanten lezen",
+    "set_the_time": "de nieuwe tijd",
+    "m_deleted_elsewhere_body": "Dit item is in een ander venster verwijderd, dus je wijzigingen zijn niet opgeslagen.",
+    "m_changed_elsewhere_body": "Iemand anders heeft dit item gewijzigd. Het laatste rooster wordt getoond — pas je wijziging opnieuw toe als dat nog nodig is.",
+    "m_changed_elsewhere_delete": "Gewijzigd door iemand anders — toch verwijderen?",
+    "m_readonly_schedule": "Je kunt de planning bekijken, maar je hebt geen toestemming om deze te wijzigen.",
+    "m_layer_hide": {
+      "message": "Verberg {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Toon {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Alleen bekijken",
+    "m_type_equipment_maintenance": "Apparatuuronderhoud",
+    "m_type_equipment_reservation": "Apparatuurreservering",
+    "m_type_vehicle_booking": "Voertuigboeking",
+    "m_type_event": "Evenement",
+    "m_undo_move": "Verplaatsen",
+    "m_scheduling_settings": "Planninginstellingen",
+    "m_undo_assign": "Toewijzing",
+    "m_assignee_toggle_hint": "Kies om toe te voegen of te verwijderen",
+    "m_undo_route": "Routeplan",
+    "m_route_applied": "Route gepland",
+    "m_undo_many": "Planningwijziging",
+    "m_undo_equipment": "Apparatuur",
+    "m_equipment_off": "Afgehaald",
+    "m_undo_unschedule": "Van de planning halen",
+    "m_link_circle": "Deze zouden op elkaar wachten",
+    "m_undo_link": "Koppelen",
+    "m_linked": "Gekoppeld",
+    "m_unlinked": "Koppeling verwijderd",
+    "m_view_short": "Weergave",
+    "m_refreshing": "Vernieuwen…",
+    "m_clear_filter": "Filter wissen",
+    "m_all_day_continues": "Hele dag (gaat door)",
+    "m_until": "Tot",
+    "m_onward": "verder",
+    "m_close": "Sluiten",
+    "m_nothing_scheduled_day": "Niets gepland op deze dag.",
+    "m_loading_schedule": "Planning laden…",
+    "m_all_types_hidden": "Alle planningen zijn verborgen. Schakel Verkoop, Productie of Overig in om items hier te zien.",
+    "m_schedule_load_offline": "De server is niet bereikbaar. Controleer je verbinding.",
+    "m_schedule_load_slow": "De server reageert te langzaam.",
+    "m_schedule_load_failed": "De server kon de planning niet teruggeven.",
+    "m_retrying": "Opnieuw proberen…",
+    "m_retry": "Opnieuw proberen",
+    "m_schedule_load_error": "Kon de planning niet laden",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# gekoppeld item ook verplaatst} other {# gekoppelde items ook verplaatst}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Toegewezen aan {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Niet toegewezen",
+    "sch_now_when": {
+      "message": "Nu {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Verplaatst naar {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Verplaatst naar {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Alle gebeurtenissen",
+    "m_scope_following_short": "Deze & volgende",
+    "m_scope_this": "Deze gebeurtenis",
+    "m_scope_move_title": "Terugkerende gebeurtenis verplaatsen",
+    "sch_following_moved": "Deze en volgende verplaatst",
+    "sch_all_moved": "Alles verplaatst",
+    "sch_undo_series": "Serie verplaatsen",
+    "sch_removed_name": {
+      "message": "{name} verwijderd",
+      "format": "icu"
+    },
+    "sch_back": "Terug",
+    "sch_series_ended": "Serie beëindigd",
+    "sch_following_saved": "Dit en later opgeslagen",
+    "sch_all_saved": "Alles opgeslagen",
+    "sch_skip_ask": {
+      "message": "Sla “{name}” over op {day}?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Overslaan",
+    "sch_keep": "Behouden",
+    "sch_skipped": "Overgeslagen",
+    "sch_undo_edit": "Bewerken",
+    "m_title_required": "Voeg een titel toe",
+    "sch_pick_first_day": "Kies de eerste dag",
+    "sch_saved": "Opgeslagen",
+    "sch_linked_not_moved": "Sommige gekoppelde items zijn niet verplaatst",
+    "sch_undo_delete": "Verwijderen",
+    "sch_deleted": "Verwijderd",
+    "sch_not_deleted": "Niet verwijderd",
+    "sch_this_event": "deze afspraak",
+    "sch_delete": "Verwijderen",
+    "sch_delete_occurrence": {
+      "message": "Alleen deze “{name}” verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Iemand anders heeft net “{name}” gewijzigd. Toch verwijderen?",
+      "format": "icu"
+    },
+    "sch_no_answer": "De server kon niet worden bereikt",
+    "sch_also_booked": "Bezet op dit tijdstip",
+    "sch_not_eligible": "Niet voor dit soort afspraak",
+    "sch_booked": "Geboekt",
+    "sch_assign": "Toewijzen",
+    "sch_nobody_else": "Niemand anders",
+    "m_event_editor_load_failed": "De afspraak kon niet worden geopend",
+    "sch_lock_ordered": "Materialen zijn besteld",
+    "sch_notes": "Notities",
+    "sch_repeat": "Herhalen",
+    "sch_equipment": "Apparatuur",
+    "sch_customer": "Klant",
+    "m_event_editor": "Afspraakdetails",
+    "m_close_discard": "Sluiten zonder opslaan",
+    "sch_type_sales": "Verkoop",
+    "sch_type_work": "Werk",
+    "sch_type_delivery": "Levering",
+    "m_event_type": "Afspraaktype",
+    "sch_cancelled": "Geannuleerd",
+    "sch_changed_elsewhere": "Gewijzigd door iemand anders. Je bewerkingen zijn nog hier.",
+    "sch_add_project": "Project toevoegen",
+    "sch_more": {
+      "message": "+{count} meer",
+      "format": "icu"
+    },
+    "sch_skip": "Deze overslaan",
+    "sch_daily": "Dagelijks",
+    "sch_after_times": "Na",
+    "sch_times": "Keren",
+    "sch_charge_each": "Elke keer berekenen",
+    "sch_billed": "Gefactureerd",
+    "sch_cost_each": "Kosten elke keer",
+    "m_undo_place": "Plaatsing",
+    "sch_pick_day": "Kies een dag voor",
+    "m_placement_saving": "Opslaan…",
+    "sch_placed_on": {
+      "message": "Gepland {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Probeer opnieuw",
+    "sch_follows_waiting": {
+      "message": "{name} komt eerst en heeft nog geen datum",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} kon niet worden toegewezen",
+      "format": "icu"
+    },
+    "set_not_loaded": "Deze instellingen konden niet worden geladen.",
+    "set_from_to": {
+      "message": "Van {min} tot {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} van",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} tot",
+      "format": "icu"
+    },
+    "set_gone": "Niet meer hier",
+    "set_remove_name": {
+      "message": "{name} verwijderen",
+      "format": "icu"
+    },
+    "set_anyone": "Iedereen",
+    "set_a_person": "Een persoon",
+    "set_a_group": "Een groep",
+    "set_choose_who": "Kies wie",
+    "set_all_of_them": "Allemaal",
+    "set_members_all": "Hele groep vrij",
+    "set_members_free": {
+      "message": "{share} van de groep vrij",
+      "format": "icu"
+    },
+    "set_members_any": "Hele groep telt als één",
+    "set_people_groups": "Personen of groepen",
+    "set_people": "Personen",
+    "set_groups": "Groepen",
+    "set_nobody_goes": "Niemand hoeft te gaan",
+    "set_add_who": "Voeg toe wie gaat",
+    "set_departments": "Afdelingen",
+    "set_who": "Wie kan het doen",
+    "set_how_many": "Hoeveel",
+    "set_icon_colour": "Pictogram en kleur",
+    "set_type_name": "Geef deze afspraak een naam",
+    "set_name": "Naam",
+    "set_colour": "Kleur",
+    "set_other_colour": "Andere kleur",
+    "set_icon": "Pictogram",
+    "settings_title": "Planning",
+    "set_name_first": "Geef het een naam om op te slaan.",
+    "set_address_first": "Voer het adres in.",
+    "set_types": "Afspraaktypes",
+    "set_nobody_yet": "Niemand kan het doen",
+    "set_booked_online": "Online geboekt",
+    "m_85c85d8d0ddcb3": "Geen leveringen wachtend op planning.",
+    "m_788928fd084fda": "Geen beschikbare voertuigen.",
+    "m_c71ee644be52a3": "Al geboekt in dit venster",
+    "m_e97309f102e999": "Geen apparatuur bij dit item.",
+    "m_c637d35dfeb2ed": "Apparatuur toevoegen…",
+    "m_f22c771a404a1e": "Vereis een type zonder specifieke unit. Scope-sets vullen dezelfde velden.",
+    "m_9f3d23d05302f4": "Vereist apparaattype…",
+    "m_00ee416bc52e89": "Vereiste hoeveelheid",
+    "m_1794d866e6d945": "Apparatuurvereiste toevoegen",
+    "m_1c69c58f6eed2f": "Vereiste toevoegen",
+    "m_e9f168b05e36e6": "Uren van tevoren",
+    "m_3b546ab0f78697": "Om",
+    "m_8af1d7ae3a4dbf": "Klant vroeg wijziging aan",
+    "m_ca28a4d7fe5428": {
+      "message": "Gevraagd: {v0}. Huidige afspraak blijft gereserveerd tot beoordeling.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Weigeren",
+    "m_b7af2068fe4024": "Wijziging goedkeuren",
+    "m_746250c5372a9a": " Deel deze afspraak met de klant om portal-actie te tonen.",
+    "m_0a906f5bfd87a7": "Niemand anders komt in aanmerking voor dit type.",
+    "m_14bec9b094ca21": "Terugkerend",
+    "m_477ebb1c6c5f83": "Herhaalt",
+    "m_093d55e6272fc0": "Wekelijks",
+    "m_d7014f792d2583": "Maandelijks",
+    "m_03e59d03617275": "Per kwartaal",
+    "m_ef289ba5429ef5": "Jaarlijks",
+    "m_aa2628166dd6f2": "Dagelijks",
+    "m_b25bba33f32e79": "Elke",
+    "m_949158d13efad4": "Eindigt",
+    "m_35304e673f218d": "Nooit",
+    "m_ab4cb92c128c9b": "Op een datum",
+    "m_58e24f3e842b25": "Na aantal keren",
+    "m_75319fcfef3f5e": "Einddatum",
+    "m_328e02d666e842": "Aantal keren",
+    "m_0c10cb9ccabd39": "Nog niet besteld",
+    "m_a043dc814fd7c4": "Delen met klant",
+    "m_ab1e5a7c9771dd": "Standaard uit. Kies precies wat in het klantportaal verschijnt.",
+    "m_aa81c572cfc2fb": "Toon gebeurtenistitel ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(uit om alleen “{v5}” te tonen)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Toon toegewezen crew of teamlid",
+    "m_413958fd110fa8": "Klantnotitie",
+    "m_447a66c6fb0f03": "Klantdeel-details",
+    "m_3bfd292017bba4": "Voeg details toe die de klant moet zien",
+    "m_90a374781263be": "Zoek om project toe te wijzen",
+    "m_89250227eee734": "Nieuw project maken",
+    "m_90e27d705bee80": " Verwijderen",
+    "m_438062886ff2f5": "Project bekijken",
+    "m_8b9aa12deed5b3": "Geen projecten wachtend op plaatsing.",
+    "m_80fdf3a3a8501b": "Getoonde items",
+    "m_4a04382820d2e1": "Overig",
+    "m_92e47dd97f2a57": "Planningen tonen",
+    "m_3955ac79d2d28d": "Dagen van tevoren",
+    "m_07092d81e20aa1": "Elke keer factureren",
+    "m_8392c3fac72956": "Factuurritme",
+    "m_1afa80926cecc4": "Kosten per bezoek",
+    "m_50ffa923d4cef5": "Wijs een project toe om terugkerende facturatie en per-bezoekkosten toe te voegen.",
+    "m_cea9172cdfbc16": "Dit maakt deel uit van een bestaande reeks. Wijzigingen slaan toekomstige keren op.",
+    "m_74a7e43c28372e": " Datum ligt in het verleden",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Onopgeslagen plaatsing negeren?",
+    "m_f56e0b51fbba19": "Werk laden…",
+    "m_f0efcaaf4e06b5": "Zet Verkoop of Productie aan om werk te zien.",
+    "m_a9b0d9bd44a601": "Alleen bekijken — je kunt werk zien maar niet inplannen.",
+    "m_e1310df1f3dc43": {
+      "message": "Plaats {v0} op {v1}",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Toch verplaatsen",
+    "m_f7f2316ad1ab84": "Afhankelijkheidsconflict",
+    "m_812cece55bd2b8": "Gekoppelde items verplaatsen…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} van {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sectie verplaatst",
+    "m_d24ceb31a473cf": "Sectie niet verplaatst",
+    "m_27dda9a550dc57": "Afzonderlijk gewijzigde keren behouden hun eigen wijzigingen.",
+    "m_55fc0d3f9b2c46": "Sommige gekoppelde items zijn niet verplaatst",
+    "m_c0f01c57e4f867": {
+      "message": "Omlaag tot {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Toch toewijzen",
+    "m_542b8612dae1ec": "Toe te wijzen apparatuur",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Weet je zeker dat je deze apparatuur aan het item wilt toewijzen?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Onopgeslagen wijzigingen in “{v0}”. Negeren?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Onopgeslagen wijzigingen",
+    "m_1e0aba808770e4": "Terugkerende reeksen niet beschikbaar.",
+    "m_e41dbeb6f22070": {
+      "message": "“{v0}” op {v1} overslaan? De rest van de reeks blijft hetzelfde.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Deze keer overslaan",
+    "m_47d3ac4604e4e7": "Keer overgeslagen",
+    "m_a6239fa7d881e6": "De rest van de reeks is ongewijzigd.",
+    "m_03e6d946504c88": "Kon keer niet overslaan",
+    "m_1427f74f754212": "Terugkerend item gemaakt",
+    "m_7b78fd90e05b38": "Sectie verwijderen",
+    "m_63ed89896ca1fd": "Sectie verwijderd",
+    "m_2b971ca1f6d266": "Sectie niet verwijderd",
+    "m_6e7186064bbc75": {
+      "message": "“{v0}” is al verwijderd in een ander venster.",
+      "format": "icu"
+    },
+    "m_71141eb1007090": "string",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Je hebt niet-opgeslagen wijzigingen in dit event. Deze negeren en het project openen?",
+    "m_c3610f5f3af0f8": "Ontgrendel dit item om de tijd te wijzigen.",
+    "m_e76e4878d86c79": "Opslaan — kan nu niet annuleren",
+    "m_f916517a1f1eb2": "Nog niet opgeslagen",
+    "m_58fcdc22aa8983": "De server reageerde niet op tijd. Je concept is bewaard — controleer je verbinding en klik daarna op ✓ om opnieuw te proberen.",
+    "m_98bdc875e93de4": "Niet opgeslagen",
+    "m_52f3cd56e20ee6": "Kon de server niet bereiken. Je concept is bewaard — controleer je verbinding en klik daarna op ✓ om opnieuw te proberen.",
+    "m_726e40e486f63a": "Al ingepland door iemand anders",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} kreeg {v1} terwijl je het plaatste. De kalender toont het nu — er is niets nieuws gemaakt.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} is vergrendeld en kon niet worden geplaatst. Niets geplaatst.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Planning plaatsen",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "{v0} items opslaan in afhankelijkheidsvolgorde… Houd deze pagina open tot het klaar is.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "“{v0}” opslaan…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Toch plaatsen",
+    "m_1d65c1825d9900": {
+      "message": "{v0} ook verplaatsen",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Geen afdeling",
+    "m_2f05ff9564e552": "Planning laden…",
+    "m_bb8ee09b13e870": "Voertuig dan niet vrij",
+    "m_7503e4e8892296": {
+      "message": "{v0} is {v1} op dat moment. Kies een andere tijd of voertuig.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Voertuig dubbel geboekt",
+    "m_31bcae20c663ab": {
+      "message": "{v0} is al geboekt op dat moment.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "Boeking van {v0} is bijgewerkt.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Kan niet boeken: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Sectie niet opgeslagen",
+    "m_373593db262784": "Sectie bewerken",
+    "m_59ef362ab40231": "Sectienaam",
+    "m_02e5d73573e1b7": "Werkitems in deze sectie",
+    "m_97ea26e2b745cd": " Sectie verwijderen",
+    "m_05a530a278e186": "Een sectie heeft een naam nodig.",
+    "m_080251dc92d47a": "Geef de nieuwe sectie een naam. De datums volgen de werkitems erin.",
+    "m_29c41c89d5fb81": "Sectie toevoegen",
+    "m_7e40041cb4b04d": "Sectie toegevoegd",
+    "m_33c913b12ba42f": {
+      "message": "“{v0}” is toegevoegd aan {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Sectie niet toegevoegd",
+    "m_d7e76eafafa320": "Elk gepland item in dit project is vergrendeld of voltooid.",
+    "m_aeee8bdaefab0d": "Project verplaatsen",
+    "m_e905f3d5f84abc": {
+      "message": "{v0} werkitems opslaan…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "“{v0}” is ingepland voor {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Planning ongedaan gemaakt",
+    "m_8efc96f3923e56": {
+      "message": "“{v0}” wacht om opnieuw ingepland te worden.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Ongedaan maken mislukt",
+    "m_d8055d301e18f0": "Toch koppelen",
+    "m_6251178cdf890f": {
+      "message": "Koppelen en {v0} later verplaatsen",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Koppelen buiten volgorde",
+    "m_20e20e12123c05": "Afhankelijkheid verwijderen",
+    "m_e4eb7cc1c4acdc": "Koppeling behouden",
+    "m_9fcf53a8fbd1f1": "Ontkoppelen",
+    "m_570d421382fbed": "Afdelingen",
+    "m_aa7528e9ac1a3a": " Afspraak",
+    "m_8a2ab0215efd91": "Nieuwe afspraak",
+    "m_7b687eb499330d": {
+      "message": "Alles tonen op {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Alles tonen op deze dag",
+    "m_4bf3626be3cad1": "Alleen bekijken",
+    "m_6ec55d8773a9d1": "Verkoopafspraken automatisch routeren?",
+    "m_bf4010451a9318": "Al gerouteerd",
+    "m_16a303a7c9343f": {
+      "message": "Elke afspraak op {v0} heeft al de verkoper met de minste reistijd; niets gewijzigd.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Afspraak boeken",
+    "m_26d9e056b279d8": "Apparatuur-item toegevoegd",
+    "m_d7659962c79d05": {
+      "message": "{v0} is nu een eigen item onder “{v1}”{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Geheel voor dit item gereserveerd.",
+    "m_40bd76c4ba8e58": "Voor deel van dit item",
+    "m_82ee0192780622": {
+      "message": "{v0} Niets geplaatst.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Geef de nieuwe sectie een naam. Plaats werkitems erin en stel daarna de datums in op de Tijdlijn: de items verplaatsen mee.",
+    "m_19b0fb98166c35": {
+      "message": "“{v0}” is ingepland voor {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Je afspraken instellen",
+    "m_7142a3b1d07f95": "Project gekoppeld",
+    "m_55919a4199d793": {
+      "message": "{v0} staat nu op {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Project niet gekoppeld",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dagen",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} loopt van {v2}. Aantal dagen wijzigen",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Ontgrendel dit item voordat je de duur wijzigt.",
+    "m_c770b54361b506": "Geen crew toegewezen",
+    "m_a334ca06e1243a": "Geen verkoper toegewezen",
+    "m_489747e3974c8a": "Geen persoon of team toegewezen",
+    "m_9e7e19c9e64a14": "Deze plaatsing opslaan",
+    "m_2d8510904d5879": "Passend maken",
+    "m_99c5499a328704": "Alle ingeplande werkzaamheden passend maken",
+    "m_aaebd7ccba0b30": "Project",
+    "m_3b6f930315dd91": "Resource",
+    "m_b1ff370fe0ed2e": "Eén rij per crew, persoon of eenheid. Sleep een balk om de datums te wijzigen; open het item om de toewijzing te veranderen.",
+    "m_4b99865b7d9e8d": "Afspraaktypes",
+    "m_78b3c6c37fa9c0": "Toevoegen voor deel van dit item",
+    "m_324a23dfd3aab8": "Dit project heeft nog geen werkitems. Voeg eerst werkitems toe aan het project.",
+    "set_extra": "Extra tijd tussen bezoeken",
+    "set_as_company": "Zelfde als bedrijf",
+    "set_with_role": "Met een van deze rechten",
+    "set_only_these": "Alleen deze personen",
+    "set_any_match": "Iedereen die matcht",
+    "set_with_tags": "Met deze tags",
+    "set_of_kind": "Van deze soorten",
+    "set_only_groups": "Alleen deze groepen",
+    "set_any_match_group": "Elke groep die matcht",
+    "set_times": "Keer dat een bezoek kan verschuiven",
+    "set_by_reply": "Door te antwoorden op sms of mail",
+    "set_agent_read": "AI-agenten zien open tijden",
+    "set_agent_write": "AI-agenten verplaatsen bezoeken",
+    "set_offered_every": "Bied tijden aan elke",
+    "set_hold": "Houd gekozen tijd vast voor",
+    "set_todo": "Maak een taak",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# item begint nu te vroeg} other {# items beginnen nu te vroeg}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Alleen onderdelen van één klus kunnen worden gekoppeld"
   },
   "settings": {
     "m_a54bc20fe42cea": " Uw bord laden…",
@@ -9855,12 +10776,12 @@
     "m_61df468d92e238": "Hele",
     "m_0cd216c9c0268f": "dag",
     "m_38fb2efd2cc400": {
-      "message": "{v0} extra {v1} weergeven",
+      "message": "Toon {v0} meer {v1}",
       "format": "icu"
     },
     "m_4c1e003542095e": "Minder items weergeven",
     "m_df608fef6e546a": {
-      "message": "{v0} extra {v1} voor de hele dag weergeven",
+      "message": "Toon {v0} meer hele-dag {v1}",
       "format": "icu"
     },
     "m_3935fe13124b65": "Minder items voor de hele dag weergeven",
@@ -9878,7 +10799,7 @@
     },
     "m_29c41c89d5fb81": "Sectie toevoegen",
     "m_bc0ff2f99b0574": {
-      "message": "Groep {v1}",
+      "message": "{v1}-groep",
       "format": "icu"
     },
     "m_05017f54f07448": "Naamloos",
@@ -9889,7 +10810,62 @@
     "m_048b624b01eed1": "Maand kiezen",
     "m_c7c9d0d1ba2803": "Naar vandaag gaan",
     "m_bb31fd73cbfe3b": "Vorige",
-    "m_5e03a7c216f500": "Volgende"
+    "m_5e03a7c216f500": "Volgende",
+    "m_place_hint_month": "Klik op een lege plek op een dag om het te plaatsen",
+    "m_place_hint_timed": "Klik op een lege tijd of dag om het te plaatsen",
+    "m_place_hint_cancel": "annuleert",
+    "m_empty_section": "Geen items",
+    "m_empty_section_hint": "Deze sectie heeft nog geen werkitems.",
+    "roster_on_event": {
+      "message": "Op dit evenement: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "niemand",
+    "roster_more": {
+      "message": "(+{count} meer)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# waarschuwing} other {# waarschuwingen}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Vergrendeld - ontgrendel dit item voordat je het verplaatst.",
+    "m_lane_drop_hint": "Dit item kan niet in die rij.",
+    "m_viewonly_drag_hint": "Alleen bekijken - je kunt hier geen items verplaatsen.",
+    "m_readonly_drag_hint": "Je kunt dit item niet verplaatsen.",
+    "m_open_day": "Open dag",
+    "m_6af109c4fd5ab7": " Afspraaktijd vergrendelen",
+    "m_87d3f1a9ae9c3e": " Slim scrollen",
+    "m_c59e80991af608": "Kies maand en jaar",
+    "m_f9835510940421": "Maand",
+    "m_844068116c424b": "Jaar",
+    "m_79049afed663af": "Vergrendeld",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Passend",
+    "m_99c5499a328704": "Alle geplande werkzaamheden passend",
+    "m_3e2669e7323610": "Plaatsen",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dagen",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Loopt {v1}. Wijzig aantal dagen",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dag",
+    "m_a7e16b714f986f": "Aantal dagen",
+    "m_b33a6c1de6132d": "Nieuwe gebeurtenis",
+    "m_09d2ce75222919": "Te plaatsen",
+    "m_cdb081a86dd93c": "Toon te plaatsen items",
+    "m_6804c109e7c6ba": "Verberg te plaatsen items",
+    "m_570d421382fbed": "Afdelingen",
+    "m_a99f089bfd8ec8": "Kalenderweergaven",
+    "m_3742924668fb10": "Sluiten",
+    "m_2cb5f708daae7f": "Andere projecten",
+    "m_c0c4660a17eb91": "Toon andere projecten",
+    "m_a95b910c2fc5aa": "Verberg andere projecten",
+    "m_c84f58ddcb713c": "Niets te plaatsen"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Sluiten",
@@ -11319,7 +12295,13 @@
     "m_5800ed31fbc525": "Bevestigd door klant",
     "m_4ec26f7d4fc657": "Klant heeft om een nieuwe afspraak gevraagd",
     "m_d1169ea1ee5bd9": "Bevestiging kon niet worden verzonden",
-    "m_7aa5218edc4733": "Bevestiging ingetrokken"
+    "m_7aa5218edc4733": "Bevestiging ingetrokken",
+    "m_schedule_source_failed": "Sommige planninggegevens konden niet worden geladen.",
+    "m_stale_event_deleted": "Dit item is door iemand anders verwijderd.",
+    "m_stale_event": "Gewijzigd door iemand anders. Dit item is in een ander venster gewijzigd; laad het opnieuw en pas je wijziging opnieuw toe.",
+    "m_save_timeout": "De server doet er te lang over om te antwoorden. Je wijziging is mogelijk nog opgeslagen — vernieuw om te controleren voordat je het opnieuw probeert.",
+    "m_project_missing": "Het project kon niet worden gevonden, dus de wijziging is niet opgeslagen.",
+    "m_calendar_save_failed": "Het agenda-evenement kon niet worden opgeslagen."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Klaar"
@@ -15576,5 +16558,223 @@
     "sign_need_consent": "Vink het vakje aan om akkoord te gaan met elektronisch ondertekenen.",
     "sign_need_name": "Typ je volledige naam.",
     "sign_need_drawing": "Teken je handtekening, of schakel over naar Typen."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalender",
+    "layout_team": "Team",
+    "layout_timeline": "Tijdlijn",
+    "loading": "Laden…",
+    "source_failed": "De planning kon niet worden geladen",
+    "view_options": "Weergaveopties",
+    "view_options_short": "Weergave",
+    "today": "Vandaag",
+    "tomorrow": "Morgen",
+    "all_day": "Hele dag",
+    "now": "Nu",
+    "directions": "Route",
+    "nothing_next": "Niets gepland",
+    "days_short": {
+      "message": "{count}d",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}m",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}u",
+      "format": "icu"
+    },
+    "search": "Zoeken",
+    "nobody": "Niemand",
+    "no_match": "Geen match",
+    "nothing_waiting": "Niets te plannen",
+    "nothing_scheduled": "Niets gepland",
+    "group_other": "Overig",
+    "double_booked": "Dubbel geboekt",
+    "starts_before": {
+      "message": "Start voordat {title} klaar is",
+      "format": "icu"
+    },
+    "no_date": "Geen datum",
+    "finished": "Klaar",
+    "extend": "Verlengen",
+    "not_finished": "Niet klaar",
+    "ended_yesterday": "Gisteren geëindigd",
+    "ended_on": {
+      "message": "Geëindigd {day}",
+      "format": "icu"
+    },
+    "open_project": "Project openen",
+    "link_remove": {
+      "message": "Link verwijderen: {from} naar {to}",
+      "format": "icu"
+    },
+    "group_department": "Afdeling",
+    "group_stage": "Fase",
+    "sort": "Sorteren",
+    "sort_start": "Volgende start",
+    "sort_finish": "Laatste einde",
+    "sort_crew": "Ploeg",
+    "group": "Groep",
+    "group_none": "Geen",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} u {n}",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} u",
+      "format": "icu"
+    },
+    "team_unassigned": "Niet toegewezen",
+    "team_late": {
+      "message": "{n} min tekort na {name}",
+      "format": "icu"
+    },
+    "team_clash": "Dubbel geboekt",
+    "team_locked": "Vergrendeld",
+    "team_leaves": {
+      "message": "Verplaatst naar {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Van {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Had niemand",
+    "team_take_off": "Afnemen",
+    "team_drive_short": {
+      "message": "{time} rijden, {n} min tekort",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} rijden, vertrek voor {at}",
+      "format": "icu"
+    },
+    "team_off": "Vrij",
+    "team_booked": {
+      "message": "{busy} van {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} rijden",
+      "format": "icu"
+    },
+    "team_nobody": "Nog niemand te plannen",
+    "team_days": {
+      "message": "{n} van {all} dagen",
+      "format": "icu"
+    },
+    "team_plan": "Route plannen",
+    "team_map": "Kaart",
+    "team_all_day": "Hele dag",
+    "team_hand": "Verplaatsen",
+    "team_short": {
+      "message": "{n} min tekort",
+      "format": "icu"
+    },
+    "team_free": "Vrij",
+    "team_all_given": "Alles heeft iemand",
+    "team_length_days": {
+      "message": "{n} dagen",
+      "format": "icu"
+    },
+    "close": "Sluiten",
+    "team_earlier": "Eerder",
+    "team_day": "Dag",
+    "team_time": "Tijd",
+    "team_later": "Later",
+    "team_save": "Opslaan",
+    "team_busy": "Bezet",
+    "team_why_locked": "Vergrendeld",
+    "team_why_several": "Meer dan één persoon",
+    "team_why_address": "Geen adres",
+    "team_why_map": "Adres niet gevonden",
+    "team_why_nobody": "Niemand is vrij",
+    "team_plan_drive": {
+      "message": "{time} rijden",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "was {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 bezoek wisselt van handen",
+    "team_plan_many": {
+      "message": "{n} bezoeken wisselen van handen",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} weggelaten",
+      "format": "icu"
+    },
+    "team_discard": "Verwerpen",
+    "team_apply": "Toepassen",
+    "team_plan_failed": "De route kon niet worden gepland",
+    "team_plan_no_times": "Nog geen rijtijden voor deze adressen",
+    "team_plan_none": "Geen bezoeken meer te plannen",
+    "team_plan_best": "Al de beste route",
+    "team_equipment": "Uitrusting",
+    "team_free_rows": "Beschikbare mensen",
+    "assign": "Toewijzen",
+    "calendar_missing": "De kalender kon niet worden geladen",
+    "undo": "Ongedaan maken",
+    "not_saved": "Niet opgeslagen",
+    "saved": "Opgeslagen",
+    "also_on": {
+      "message": "{who} is ook op {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Verplaatst naar {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Gegeven aan {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Niemand er nu op",
+    "placed_on": {
+      "message": "Gepland voor {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Wachten op planning",
+    "locked": "Vergrendeld",
+    "unlocked": "Ontgrendeld",
+    "linked": "Gekoppeld",
+    "unlinked": "Koppeling verwijderd",
+    "equipment_off": "Afgehaald",
+    "not_opened": "Kon niet worden geopend",
+    "route_plan": "Routeplan",
+    "route_planned": "Route gepland",
+    "range_day": "Dag",
+    "range_day_short": "D",
+    "range_3day": "3 dagen",
+    "range_3day_short": "3D",
+    "range_4day": "4 dagen",
+    "range_4day_short": "4D",
+    "range_week": "Week",
+    "range_week_short": "W",
+    "range_2week": "2 weken",
+    "range_2week_short": "2W",
+    "range_6week": "6 weken",
+    "range_6week_short": "6W",
+    "range_month": "Maand",
+    "range_month_short": "M",
+    "range_quarter": "3 maanden",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# dag} other {# dagen}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# dag te laat} other {# dagen te laat}}",
+      "format": "icu"
+    },
+    "team_map_none": "De kaart kon niet laden"
   }
 }

@@ -4506,7 +4506,7 @@
     "m_467e6db386c0e7": "Kunne ikke indlæse planlægningsværktøjerne for dette projekt.",
     "m_e936b49093ae54": "Indlæser tilgængelighed...",
     "m_d9a86fd7f6df2c": {
-      "message": "Vælg blandt {v0} kvalificerede {v1}, som denne hændelsestype tillader.",
+      "message": "Vælg blandt {v0} gyldige {v1} tilladt af denne begivenhedstype.",
       "format": "icu"
     },
     "m_138872c73d447c": {
@@ -4521,7 +4521,139 @@
     "m_125c945f2583c5": {
       "message": "{v0}-levering",
       "format": "icu"
-    }
+    },
+    "m_project_deleted_not_saved": "Dette projekt blev slettet af en anden, så elementet blev ikke gemt.",
+    "m_timeline_undo_move": "Flyt",
+    "m_timeline_undo_place": "Placering",
+    "m_timeline_undo_link": "Link",
+    "m_timeline_finished": "Afsluttet",
+    "m_timeline_not_finished": "Ikke afsluttet",
+    "m_timeline_undo": "Fortryd",
+    "m_timeline_view_options": "Visningsindstillinger",
+    "m_aa7528e9ac1a3a": " Aftale",
+    "m_643c70118f1f36": "Låste elementer forbliver",
+    "m_3e2669e7323610": "Placerer",
+    "m_94b49089150e50": "Udstyr til del af dette element",
+    "m_78b3c6c37fa9c0": "Tilføj til del af dette element",
+    "m_b39841dc162a29": {
+      "message": "{v0} for {v1}",
+      "format": "icu"
+    },
+    "m_4c1d73d5ab79d1": {
+      "message": "{v0} Vælg et andet tidspunkt eller en anden.",
+      "format": "icu"
+    },
+    "m_3857d0627a9a94": "Tildelt allerede booket",
+    "m_ad0f31306728f6": "Træk i bjælkerne på begivenheden for at ændre længden.",
+    "m_ec09e8718c9fed": "Kunne ikke gemme denne planændring.",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dage",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} varer {v2}. Skift antal dage",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dag",
+    "m_c0c4660a17eb91": "Vis andre projekter",
+    "m_706382522db0c5": "Lås dette element op, før du ændrer hvor længe det varer.",
+    "m_29c41c89d5fb81": "Tilføj sektion",
+    "m_391edfb5b7d1b1": "Allerede placeret",
+    "m_afdcb90e88cf30": "Tillad kunden at vælge et andet tilgængeligt tidspunkt",
+    "m_4657bb8aa4b1c4": " Ny gruppe",
+    "m_6c097c79cef08a": "Annuller serie",
+    "m_c83325bf2fc045": "Inkluder elementer",
+    "m_6af109c4fd5ab7": " Lås aftaletid",
+    "m_05017f54f07448": "Uden titel",
+    "m_3e1b4ef605ff70": "Kunne ikke opdatere tidsplanen",
+    "m_0a3808dc05779a": "Andre projekters bookinger er fra sidste succesfulde indlæsning, så tilgængelighed kan være forældet. Prøv igen om et øjeblik.",
+    "m_77706675a65db9": "Udgået",
+    "m_03c3f3ccac1e9c": "Flyt til fortiden?",
+    "m_1c8ce9b3d5f4ac": "Placer i fortiden?",
+    "m_ff3beb82997ed7": "nyt arbejde",
+    "m_5b52226e8794e0": {
+      "message": "Placerer {v0}",
+      "format": "icu"
+    },
+    "m_599ee0337c48ca": "Kassér placering",
+    "m_586f9a248e27e5": "Sektion",
+    "m_13540205c8d584": "Allerede booket",
+    "m_fcb3e75345929b": "Lås op for dette element, før det fjernes fra kalenderen.",
+    "m_7da73fd0d4e5ff": "Fjern planlægning af element",
+    "m_16908dda963dfb": "Lås op for dette element, før det slettes.",
+    "m_f3d1e253b03fec": {
+      "message": "{v0} blev fjernet fra tidsplanen.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Spring denne forekomst over",
+    "m_47d3ac4604e4e7": "Forekomst sprunget over",
+    "m_a6239fa7d881e6": "Resten af serien er uændret.",
+    "m_03e6d946504c88": "Kunne ikke springe forekomst over",
+    "m_3412d5ecfb9426": "+ Aftale",
+    "m_d2439aea71763b": " Tilføj sektion",
+    "m_7ab592d7f0ac31": "Kunne ikke åbne booking",
+    "m_8e790a3da446b3": "Dobbeltbooking",
+    "m_0d9ab74b01176d": {
+      "message": "{v0} har allerede \"{v1}\" på det tidspunkt.",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Flyt alligevel",
+    "m_f7f2316ad1ab84": "Afhængighedskonflikt",
+    "m_d365ffcceeefb8": "Placer alligevel",
+    "m_1d65c1825d9900": {
+      "message": "Flyt også {v0}",
+      "format": "icu"
+    },
+    "m_097dfe32460ffa": "Kunne ikke flytte serien",
+    "m_1e0aba808770e4": "Gentagende serier er ikke tilgængelige.",
+    "m_7953331a751749": "Forekomster du ændrede selv, beholder deres egne tider.",
+    "m_bfdc1fdb3f0455": "Planlægning fortrydt",
+    "m_8efc96f3923e56": {
+      "message": "“{v0}” venter på at blive planlagt igen.{v1}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sektion flyttet",
+    "m_89253006d613b2": {
+      "message": "{v0} sektion",
+      "format": "icu"
+    },
+    "m_7b78fd90e05b38": "Slet sektion",
+    "m_63ed89896ca1fd": "Sektion slettet",
+    "m_2b971ca1f6d266": "Sektion ikke slettet",
+    "m_d8055d301e18f0": "Link alligevel",
+    "m_f0c597ac4d6e6a": {
+      "message": "Link og flyt {v0} senere (til {v1})",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Link ud af rækkefølge",
+    "m_20e20e12123c05": "Fjern afhængighed",
+    "m_e4eb7cc1c4acdc": "Behold link",
+    "m_9fcf53a8fbd1f1": "Fjern link",
+    "m_59ef362ab40231": "Sektionsnavn",
+    "m_12fe95478537e0": "Indtast et sektionsnavn.",
+    "m_97813e82c67c81": {
+      "message": "&nbsp; {v0}",
+      "format": "icu"
+    },
+    "m_d674899969da48": "Dage",
+    "m_aa9428964b380c": " Hele dagen",
+    "m_7dec6cba9a431a": "Indlæser hvem der kan tildeles…",
+    "m_a52fa801b453f7": "Gem projektdetaljerne, før det planlægges.",
+    "m_1c904017c39da4": "Vælg en dato først.",
+    "m_e4cb1e86316568": "Udstyr nede til service",
+    "m_ea600c018fb36c": "Gemmer…",
+    "m_7f346af890d26b": {
+      "message": "Nogen ændrede dette element imens (det er nu “{v0}”, {v1}). Dine ændringer beholdes her — gennemgå dem og gem igen.",
+      "format": "icu"
+    },
+    "m_9646d025bd1c50": {
+      "message": "{v0} Fjern udstyret eller vælg et andet tidspunkt.",
+      "format": "icu"
+    },
+    "m_7ccde50eeb747e": "Udstyrskonflikt",
+    "m_546d5605db6182": "Dette projekts arbejde",
+    "m_f90e85dc0a1229": "Placerer ",
+    "m_f304934ce256cb": "Enhver enhed"
   },
   "projects": {
     "m_f6128467e18fe0": "Bemærk:",
@@ -5581,7 +5713,796 @@
       "message": "{v0}-levering",
       "format": "icu"
     },
-    "m_8441977801a24a": "1 dag"
+    "m_8441977801a24a": "1 dag",
+    "set_add": "Tilføj",
+    "set_who_assigned": "Hvem kan tildeles",
+    "set_own_off": "Brug virksomhedens",
+    "set_can_book": "Kan bookes",
+    "set_any_person": "Enhver",
+    "set_any_group": "Enhver gruppe",
+    "set_companies": "Eksterne virksomheder",
+    "set_nobody": "Ingen",
+    "set_someone": "Lad nogen tildeles, eller lad det være utildelt.",
+    "set_unassigned": "Kan efterlades utildelt",
+    "set_one_way": "Vælg tekst, mail eller begge.",
+    "set_when_before": {
+      "message": "{time} før",
+      "format": "icu"
+    },
+    "set_when_day_before": {
+      "message": "Dagen før kl. {at}",
+      "format": "icu"
+    },
+    "set_when_days_before": {
+      "message": "{time} før kl. {at}",
+      "format": "icu"
+    },
+    "set_when_same_day": {
+      "message": "Samme dag kl. {at}",
+      "format": "icu"
+    },
+    "set_text_waiting": "Tekst afventer godkendelse",
+    "set_text_attention": "Tekst kræver ændring",
+    "set_text_off": "Tekst er ikke sat op",
+    "set_pending": "Afventer",
+    "set_set_up": "Opsæt",
+    "set_email_off": "Mail er ikke sat op",
+    "set_not_written": "Ikke skrevet",
+    "set_ask_confirm": "Bed om bekræftelse",
+    "set_booked": "Booket",
+    "set_way_when": "Når nogen trykker på den",
+    "set_the_visit": "Besøget",
+    "set_follow_up": "Opfølgning",
+    "set_follow_when": "Spørg hvordan det gik",
+    "set_off": "Slået fra",
+    "set_send": "Send",
+    "set_send_days": "Dage før",
+    "set_send_day": "Samme dag",
+    "set_send_before": "Lige før",
+    "set_at": "Kl.",
+    "set_how_long": "Hvor lang tid før",
+    "set_none_keep": "Behold besøget",
+    "set_none_tell": "Fortæl teamet",
+    "set_none_release": "Fjern fra planen",
+    "set_none_cancel": "Aflys besøget",
+    "set_no_answer": "Hvis de ikke svarer",
+    "set_then": "Så",
+    "set_wait_for": "Giv dem",
+    "set_wait_until": "Men senest",
+    "set_before_visit": "før besøget",
+    "set_who_sees": "Hvem ser om de bekræftede",
+    "set_everyone": "Alle",
+    "set_only_some": "Kun nogle",
+    "set_when": "Hvornår",
+    "set_which_visits": "Hvilke besøg",
+    "set_every_visit": "Hvert besøg",
+    "set_some_types": "Nogle typer",
+    "set_message": "Besked",
+    "set_by_text": "Sms",
+    "set_by_email": "Mail",
+    "set_portal_link": "Tilføj link til deres portal",
+    "set_write_text": "Skriv din tekst",
+    "set_w_intro": "Når de begynder at flytte et besøg",
+    "set_w_choose": "Med tidspunkter at vælge imellem",
+    "set_w_none": "Når intet er ledigt",
+    "set_w_moved": "Når det er flyttet",
+    "set_w_requested": "Når de har anmodet",
+    "set_w_approved": "Når du godkender",
+    "set_w_declined": "Når du afviser",
+    "set_rescheduling": "Ombookning",
+    "set_customers_can": "Kunder kan",
+    "set_can_move": "Flytte et besøg",
+    "set_can_cancel": "Aflyse et besøg",
+    "set_until": "Indtil",
+    "set_until_when": "Senest",
+    "set_how": "Hvordan",
+    "set_in_portal": "I deres portal",
+    "set_then_what": "Hvad sker der",
+    "set_tell_team": "Fortæl teamet",
+    "set_a_move": "En flytning",
+    "set_at_once": "Sker med det samme",
+    "set_waits": "Venter på din godkendelse",
+    "set_todo_for": "For",
+    "set_tell_customer": "Fortæl kunden via",
+    "set_portal_only": "Kun portal",
+    "set_text_email": "Tekst og mail",
+    "set_words": "Hvad kunderne læser",
+    "set_the_time": "det nye tidspunkt",
+    "m_deleted_elsewhere_body": "Dette element blev slettet i et andet vindue, så dine ændringer blev ikke gemt.",
+    "m_changed_elsewhere_body": "En anden ændrede dette element. Den nyeste plan vises — anvend din ændring igen, hvis den stadig er nødvendig.",
+    "m_changed_elsewhere_delete": "Ændret af en anden — slet alligevel?",
+    "sch_back": "Tilbage",
+    "sch_series_ended": "Serie afsluttet",
+    "sch_following_saved": "Dette og senere gemt",
+    "sch_all_saved": "Alle gemt",
+    "sch_skip_ask": {
+      "message": "Spring “{name}” over på {day}?",
+      "format": "icu"
+    },
+    "sch_skip_ok": "Spring over",
+    "sch_keep": "Behold",
+    "sch_skipped": "Sprunget over",
+    "sch_undo_edit": "Rediger",
+    "m_title_required": "Tilføj en titel",
+    "sch_pick_first_day": "Vælg første dag",
+    "sch_saved": "Gemt",
+    "sch_linked_not_moved": "Nogle tilknyttede kunne ikke flyttes",
+    "sch_undo_delete": "Slet",
+    "sch_deleted": "Slettet",
+    "sch_not_deleted": "Ikke slettet",
+    "sch_this_event": "denne begivenhed",
+    "sch_delete": "Slet",
+    "sch_delete_occurrence": {
+      "message": "Slet kun “{name}”? Kan ikke fortrydes.",
+      "format": "icu"
+    },
+    "sch_delete_changed": {
+      "message": "Nogen ændrede “{name}”. Slet alligevel?",
+      "format": "icu"
+    },
+    "sch_no_answer": "Serveren kunne ikke nås",
+    "sch_also_booked": "Booket på dette tidspunkt",
+    "sch_not_eligible": "Ikke til denne type",
+    "sch_booked": "Booket",
+    "sch_assign": "Tildel",
+    "sch_nobody_else": "Ingen andre",
+    "m_event_editor_load_failed": "Begivenheden kunne ikke åbnes",
+    "sch_lock_ordered": "Materialer bestilt",
+    "sch_notes": "Noter",
+    "sch_repeat": "Gentag",
+    "sch_equipment": "Udstyr",
+    "sch_customer": "Kunde",
+    "m_event_editor": "Begivenhedsdetaljer",
+    "m_close_discard": "Luk uden at gemme",
+    "sch_type_sales": "Salg",
+    "sch_type_work": "Arbejde",
+    "sch_type_delivery": "Levering",
+    "m_event_type": "Type",
+    "sch_cancelled": "Annulleret",
+    "sch_changed_elsewhere": "Ændret af andre. Dine ændringer er stadig her.",
+    "sch_add_project": "Tilføj projekt",
+    "sch_more": {
+      "message": "+{count} flere",
+      "format": "icu"
+    },
+    "sch_skip": "Spring denne over",
+    "sch_daily": "Daglig",
+    "sch_after_times": "Efter",
+    "sch_times": "Gange",
+    "sch_charge_each": "Opkræv hver gang",
+    "sch_billed": "Faktureret",
+    "sch_cost_each": "Omkostning hver gang",
+    "m_undo_place": "Placering",
+    "sch_pick_day": "Vælg dag til",
+    "m_placement_saving": "Gemmer…",
+    "sch_placed_on": {
+      "message": "Placeret {when}",
+      "format": "icu"
+    },
+    "sch_try_again": "Prøv igen",
+    "sch_follows_waiting": {
+      "message": "{name} først og har ingen dato endnu",
+      "format": "icu"
+    },
+    "sch_not_assigned": {
+      "message": "{name} kunne ikke tildeles",
+      "format": "icu"
+    },
+    "set_not_loaded": "Indstillingerne kunne ikke indlæses.",
+    "set_from_to": {
+      "message": "Fra {min} til {max}",
+      "format": "icu"
+    },
+    "set_day_from": {
+      "message": "{day} fra",
+      "format": "icu"
+    },
+    "set_day_to": {
+      "message": "{day} til",
+      "format": "icu"
+    },
+    "set_gone": "Ikke længere her",
+    "set_remove_name": {
+      "message": "Fjern {name}",
+      "format": "icu"
+    },
+    "set_anyone": "Enhver",
+    "set_a_person": "En person",
+    "set_a_group": "En gruppe",
+    "set_choose_who": "Vælg hvem",
+    "set_all_of_them": "Alle",
+    "set_members_all": "Hele gruppen fri",
+    "set_members_free": {
+      "message": "{share} af gruppen fri",
+      "format": "icu"
+    },
+    "set_members_any": "Hele gruppen tæller som én",
+    "set_people_groups": "Personer eller grupper",
+    "set_people": "Personer",
+    "set_groups": "Grupper",
+    "set_nobody_goes": "Ingen skal med",
+    "set_add_who": "Tilføj hvem der går",
+    "set_departments": "Afdelinger",
+    "set_who": "Hvem kan tage det",
+    "set_how_many": "Hvor mange",
+    "set_icon_colour": "Ikon og farve",
+    "set_type_name": "Navngiv aftalen",
+    "set_name": "Navn",
+    "set_colour": "Farve",
+    "set_other_colour": "Anden farve",
+    "set_icon": "Ikon",
+    "settings_title": "Planlægning",
+    "set_name_first": "Giv et navn for at gemme.",
+    "set_address_first": "Indtast adressen.",
+    "set_types": "Aftaletyper",
+    "set_nobody_yet": "Ingen kan tage det",
+    "set_booked_online": "Booket online",
+    "sch_undo_lock": "Lås",
+    "sch_locked": "Låst",
+    "sch_unlocked": "Låst op",
+    "sch_undo_finish": "Afslut",
+    "sch_finished": "Afsluttet",
+    "sch_not_finished": "Ikke afsluttet",
+    "m_undo": "Fortryd",
+    "sch_unscheduled": {
+      "message": "Tilbage i {column}",
+      "format": "icu"
+    },
+    "sch_undo_days": "Dage",
+    "sch_column": "Til planlægning",
+    "sch_unassigned_tag": "Ikke tildelt",
+    "sch_ordered": "Bestilt",
+    "sch_not_ordered": "Ikke bestilt",
+    "sch_under": {
+      "message": "{count, plural, one {# vare} other {# varer}} under {name}",
+      "format": "icu"
+    },
+    "sch_group_sales": "Salg",
+    "sch_group_production": "Produktion",
+    "sch_search": "Søg",
+    "sch_no_match": "Intet match",
+    "sch_nothing": "Intet at planlægge",
+    "m_deleted_elsewhere": "Slettet af en anden",
+    "m_changed_elsewhere": "Ændret af en anden",
+    "m_saving": "Gemmer…",
+    "m_recurrence_summary": {
+      "message": "{cadence} · {ending}",
+      "format": "icu"
+    },
+    "m_event_not_found": "Begivenhed ikke fundet",
+    "m_event_not_found_detail": "Den kan være slettet, eller den er ikke på en plan, du kan se.",
+    "sch_options": "Indstillinger",
+    "sch_set_up": "Opsæt",
+    "sch_equipment_filled": {
+      "message": "{count} af {needed} tildelt",
+      "format": "icu"
+    },
+    "sch_part_of_time": "Kun del af tiden",
+    "sch_needs": "Brug for",
+    "sch_needs_type": "Brug for en…",
+    "sch_add_equipment": "Tilføj udstyr",
+    "m_equipment_details": "Udstyrsdetaljer",
+    "sch_pick_a_day": "Vælg en dag",
+    "sch_unlock_time": "Lås op",
+    "sch_lock_time": "Lås",
+    "sch_confirm_reset": "Markér ubekræftet",
+    "sch_confirm_yes": "Bekræftet",
+    "sch_confirm_no": "Afvist",
+    "sch_confirm_again": "Spørg igen",
+    "sch_confirm_ask": "Spørg nu",
+    "sch_confirm_waiting": "Venter på svar",
+    "sch_text": "Sms",
+    "sch_portal_link": "Portallink",
+    "sch_send": "Send",
+    "sch_send_morning": "Den morgen",
+    "sch_send_time": "Den dag, på et tidspunkt",
+    "sch_send_before": "Timer før",
+    "sch_send_days": "Dage før",
+    "sch_hours": "Timer",
+    "sch_days": "Dage",
+    "sch_answer_by": "Svar inden, minutter før",
+    "sch_no_reply_keep": "Behold det",
+    "sch_no_reply_tell": "Fortæl os",
+    "sch_no_reply_release": "Tag det af planen",
+    "sch_no_reply_cancel": "Annullér det",
+    "sch_ask_confirm": "Bed om bekræftelse",
+    "sch_asked": "Spurgt",
+    "sch_unconfirmed": "Ubekræftet",
+    "sch_not_saved": "Ikke gemt",
+    "sch_notice": "Varsel, minutter",
+    "sch_ahead": "Dage frem",
+    "sch_max_changes": "Gange",
+    "sch_goes": "Hvem kommer",
+    "sch_goes_same": "Samme person",
+    "sch_goes_choice": "Kunden vælger",
+    "sch_review_no": "Ikke nødvendig",
+    "sch_review_yes": "Af os",
+    "sch_tell_customer": "Fortæl dem inden",
+    "sch_text_email": "Tekst og e-mail",
+    "sch_tell_staff": "Fortæl personale",
+    "sch_review_todo": "Tilføj en opgave",
+    "sch_asked_for": {
+      "message": "Kunden bad om {when}",
+      "format": "icu"
+    },
+    "sch_accept": "Accepter",
+    "sch_decline": "Afvis",
+    "sch_show_title": "Titel",
+    "sch_show_who": "Hvem kommer",
+    "sch_customer_note": "Note til kunden",
+    "sch_accepted": "Accepteret",
+    "sch_declined": "Afvist",
+    "sch_try_that_again": "Dette er det seneste. Prøv igen.",
+    "sch_discard": "Kassér dine ændringer?",
+    "sch_discard_ok": "Kassér",
+    "sch_keep_editing": "Fortsæt redigering",
+    "sch_scope_keep": "Fortsæt gentagelse",
+    "sch_scope_end": "Afslut serien her",
+    "sch_scope_this": "Denne",
+    "sch_scope_following": "Denne og senere",
+    "sch_scope_all": "Alle",
+    "sch_scope": "Gem for",
+    "set_move_name": {
+      "message": "Flyt {name}",
+      "format": "icu"
+    },
+    "set_new": "Ny",
+    "set_no_types": "Ingen aftaletyper endnu",
+    "set_archived": "Arkiveret",
+    "set_restore": "Gendan",
+    "set_archive_sure": "Arkiver den?",
+    "set_counts_visit": "Et besøg",
+    "set_counts_sales": "En salgsaftale",
+    "set_counts_follow": "En salgsopfølgning",
+    "set_counts_work": "Projektarbejde",
+    "set_length": "Længde",
+    "set_new_type": "Ny aftaletype",
+    "set_copy": "Kopier",
+    "set_archive": "Arkiver",
+    "set_time": "Tid",
+    "set_books": "Reserverer",
+    "set_books_time": "Et tidspunkt",
+    "set_books_days": "Hele dage",
+    "set_customer_told": "Kunden får besked",
+    "set_exact": "Tidspunktet",
+    "set_window": "Et tidsrum",
+    "set_window_length": "Tidsrum",
+    "set_starts_every": "Starttidspunkter hver",
+    "set_repeats": "Gentages",
+    "set_every": "Hver",
+    "set_quarters": "kvartaler",
+    "set_quarter": "kvartal",
+    "set_visits_in_all": "besøg i alt",
+    "set_belongs": "Tilhører",
+    "set_where": "Hvor",
+    "set_place": "Sted",
+    "set_place_project": "Projektets adresse",
+    "set_place_office": "Vores kontor",
+    "set_place_other": "En anden adresse",
+    "set_place_none": "Intet sted",
+    "set_address": "Adresse",
+    "set_no_office": "Din virksomhed har ingen adresse endnu",
+    "set_needs_project": "Skal være til et projekt",
+    "set_counts_as": "Tæller som",
+    "set_delivery": "Det er en levering",
+    "set_timed_by": "Ankomst og afgang markeres af",
+    "set_timed_person": "Personen",
+    "set_timed_phone": "Deres telefons placering",
+    "set_timed_first": "Hvad der kommer først",
+    "set_online": "Kunder kan booke det på",
+    "set_no_forms": "Intet webformular booker det endnu",
+    "set_customer_gets": "Kunden får",
+    "set_msg_confirm": "Bekræftelse",
+    "set_msg_reminder": "Påmindelse",
+    "set_msg_way": "På vej",
+    "set_messages": "Kundemeddelelser",
+    "set_hours_wrong": "Sluttidspunktet skal være efter starttidspunktet.",
+    "set_overlap_warn": "Advar",
+    "set_overlap_block": "Bloker",
+    "set_overlap_allow": "Tillad",
+    "set_not_bookable": "Kan ikke bookes",
+    "set_extra_between": {
+      "message": "{time} mere mellem",
+      "format": "icu"
+    },
+    "set_no_travel": "Ingen køretid",
+    "set_double": "Dobbeltbooking",
+    "set_rules": "Bookingsregler",
+    "set_hours": "Timer",
+    "set_between": "Tid mellem besøg",
+    "set_one_day": "Hold mindst én dag åben.",
+    "set_visits_from": "Besøg er mellem",
+    "set_from": "Fra",
+    "set_to": "Til",
+    "set_by_day": "Forskellige timer på nogle dage",
+    "set_limits_team": "Dit teams bookinger følger også disse regler",
+    "set_fit": "Hvordan besøg passer",
+    "set_travel": "Lad tid til at køre",
+    "set_speed": "Gennemsnitshastighed",
+    "set_mph": "km/t",
+    "set_road": "Vejene er længere end en lige linje",
+    "set_drive_least": "Korteste kørsel",
+    "set_drive_spare": "Spare tid på hver kørsel",
+    "set_drive_unknown": "Når en adresse mangler",
+    "set_when_customers": "Når kunder booker",
+    "set_soonest": "Ikke tidligere end",
+    "set_from_now": "fra nu",
+    "set_furthest": "Op til",
+    "set_days_ahead": "dage frem",
+    "set_daily": "Begræns besøg på en dag",
+    "set_daily_most": "Flest på en dag",
+    "set_back": "Hold åbninger tilbage til dit team",
+    "set_back_none": "Ingen",
+    "set_back_count": "Et antal",
+    "set_back_share": "En andel",
+    "set_back_each": "Holdt tilbage ved hvert tidspunkt",
+    "set_own_rules": "Personer og grupper med egne regler",
+    "set_own_none": "Alle følger reglerne ovenfor",
+    "m_readonly_schedule": "Du kan se tidsplanen, men du må ikke ændre den.",
+    "m_layer_hide": {
+      "message": "Skjul {layer}",
+      "format": "icu"
+    },
+    "m_layer_show": {
+      "message": "Vis {layer}",
+      "format": "icu"
+    },
+    "m_view_only": "Kun visning",
+    "m_type_equipment_maintenance": "Udstyrsvedligeholdelse",
+    "m_type_equipment_reservation": "Udstyrsreservation",
+    "m_type_vehicle_booking": "Køretøjsreservation",
+    "m_type_event": "Begivenhed",
+    "m_undo_move": "Flyt",
+    "m_scheduling_settings": "Planlægningsindstillinger",
+    "m_undo_assign": "Tildeling",
+    "m_assignee_toggle_hint": "Vælg for at tilføje eller fjerne",
+    "m_undo_route": "Ruteplan",
+    "m_route_applied": "Rute planlagt",
+    "m_undo_many": "Planlægningsændring",
+    "m_undo_equipment": "Udstyr",
+    "m_equipment_off": "Taget af",
+    "m_undo_unschedule": "Tag af tidsplanen",
+    "m_link_circle": "Disse ville vente på hinanden",
+    "m_undo_link": "Link",
+    "m_linked": "Linket",
+    "m_unlinked": "Link fjernet",
+    "m_view_short": "Visning",
+    "m_refreshing": "Opdaterer…",
+    "m_clear_filter": "Ryd filter",
+    "m_all_day_continues": "Hele dagen (fortsætter)",
+    "m_until": "Indtil",
+    "m_onward": "og frem",
+    "m_close": "Luk",
+    "m_nothing_scheduled_day": "Intet planlagt på denne dag.",
+    "m_loading_schedule": "Indlæser tidsplan…",
+    "m_all_types_hidden": "Alle tidsplaner er skjult. Slå Salg, Produktion eller Andet til for at se elementer her.",
+    "m_schedule_load_offline": "Serveren kunne ikke nås. Tjek din forbindelse.",
+    "m_schedule_load_slow": "Serveren tager for lang tid at svare.",
+    "m_schedule_load_failed": "Serveren kunne ikke returnere tidsplanen.",
+    "m_retrying": "Prøver igen…",
+    "m_retry": "Prøv igen",
+    "m_schedule_load_error": "Kunne ikke indlæse tidsplanen",
+    "sch_linked_moved": {
+      "message": "{count, plural, one {# linket element flyttet også} other {# linkede elementer flyttet også}}",
+      "format": "icu"
+    },
+    "sch_assigned_to": {
+      "message": "Tildelt til {name}",
+      "format": "icu"
+    },
+    "sch_unassigned": "Ikke tildelt",
+    "sch_now_when": {
+      "message": "Nu {when}",
+      "format": "icu"
+    },
+    "sch_moved_to_with": {
+      "message": "Flyttet til {when}, {name}",
+      "format": "icu"
+    },
+    "sch_moved_to": {
+      "message": "Flyttet til {when}",
+      "format": "icu"
+    },
+    "m_scope_all": "Alle begivenheder",
+    "m_scope_following_short": "Denne & følgende",
+    "m_scope_this": "Denne begivenhed",
+    "m_scope_move_title": "Flyt gentagen begivenhed",
+    "sch_following_moved": "Denne og følgende flyttet",
+    "sch_all_moved": "Alle flyttet",
+    "sch_undo_series": "Flyt serie",
+    "sch_removed_name": {
+      "message": "{name} fjernet",
+      "format": "icu"
+    },
+    "m_71141eb1007090": "streng",
+    "m_29a71fe4dadd97": {
+      "message": "{v4} (Esc)",
+      "format": "icu"
+    },
+    "m_305bbbf2643e91": "Du har ændringer, der ikke er gemt. Vil du kassere dem og åbne projektet?",
+    "m_c3610f5f3af0f8": "Lås elementet op for at ændre tidspunktet.",
+    "m_e76e4878d86c79": "Gemmer – kan ikke annulleres nu",
+    "m_f916517a1f1eb2": "Ikke gemt endnu",
+    "m_58fcdc22aa8983": "Serveren svarede ikke i tide. Dit udkast er gemt – tjek din forbindelse, og klik derefter på ✓ for at prøve igen.",
+    "m_98bdc875e93de4": "Ikke gemt",
+    "m_52f3cd56e20ee6": "Kunne ikke nå serveren. Dit udkast er gemt – tjek din forbindelse, og klik derefter på ✓ for at prøve igen.",
+    "m_726e40e486f63a": "Allerede planlagt af en anden",
+    "m_a3b2dbc414d7d8": {
+      "message": "{v0} fik {v1}, mens du placerede det. Kalenderen viser det nu – intet nyt blev oprettet.",
+      "format": "icu"
+    },
+    "m_9223fd1d01ad28": {
+      "message": "{v0} er låst og kunne ikke placeres. Intet blev placeret.",
+      "format": "icu"
+    },
+    "m_00d4dd1a0bf4b8": "Placerer plan",
+    "m_ba7a6f1ef4e1b3": {
+      "message": "Gemmer {v0} elementer i afhængighedsrækkefølge… Hold siden åben, indtil det er færdigt.",
+      "format": "icu"
+    },
+    "m_fcd2a4ca25df12": {
+      "message": "Gemmer “{v0}”…",
+      "format": "icu"
+    },
+    "m_d365ffcceeefb8": "Placer alligevel",
+    "m_1d65c1825d9900": {
+      "message": "Flyt {v0} også",
+      "format": "icu"
+    },
+    "m_1219b46c201c34": "Ingen afdeling",
+    "m_2f05ff9564e552": "Indlæser plan…",
+    "m_bb8ee09b13e870": "Køretøj ikke ledigt på det tidspunkt",
+    "m_7503e4e8892296": {
+      "message": "{v0} er {v1} på det tidspunkt. Vælg et andet tidspunkt eller køretøj.",
+      "format": "icu"
+    },
+    "m_d4e0a2cef4011f": "Køretøj dobbeltbooket",
+    "m_31bcae20c663ab": {
+      "message": "{v0} er allerede booket på det tidspunkt.",
+      "format": "icu"
+    },
+    "m_69878b6870022c": {
+      "message": "{v0}-booking blev opdateret.",
+      "format": "icu"
+    },
+    "m_ff7a9cdc44bd95": {
+      "message": "Kan ikke booke: {v0}",
+      "format": "icu"
+    },
+    "m_53ae351f59cfcf": "Sektion ikke gemt",
+    "m_373593db262784": "Rediger sektion",
+    "m_59ef362ab40231": "Sektionsnavn",
+    "m_02e5d73573e1b7": "Arbejdselementer i denne sektion",
+    "m_97ea26e2b745cd": " Slet sektion",
+    "m_05a530a278e186": "En sektion skal have et navn.",
+    "m_080251dc92d47a": "Navngiv den nye sektion. Dens datoer følger arbejdselementerne i den.",
+    "m_29c41c89d5fb81": "Tilføj sektion",
+    "m_7e40041cb4b04d": "Sektion tilføjet",
+    "m_33c913b12ba42f": {
+      "message": "“{v0}” blev tilføjet til {v1}.",
+      "format": "icu"
+    },
+    "m_8f7bd25fc8e34c": "Sektion ikke tilføjet",
+    "m_d7e76eafafa320": "Alle planlagte elementer i dette projekt er låst eller afsluttede.",
+    "m_aeee8bdaefab0d": "Flytter projekt",
+    "m_e905f3d5f84abc": {
+      "message": "Gemmer {v0} arbejdselementer…",
+      "format": "icu"
+    },
+    "m_624835a2490de8": {
+      "message": "“{v0}” er planlagt til {v1}.{v2}{v3}",
+      "format": "icu"
+    },
+    "m_bfdc1fdb3f0455": "Planlægning fortrydt",
+    "m_8efc96f3923e56": {
+      "message": "“{v0}” venter på at blive planlagt igen.{v1}",
+      "format": "icu"
+    },
+    "m_08791bb06c9b3b": "Fortrydelse mislykkedes",
+    "m_d8055d301e18f0": "Link alligevel",
+    "m_6251178cdf890f": {
+      "message": "Link og flyt {v0} senere",
+      "format": "icu"
+    },
+    "m_392c706a57bff2": "Link uden for rækkefølge",
+    "m_20e20e12123c05": "Fjern afhængighed",
+    "m_e4eb7cc1c4acdc": "Behold link",
+    "m_9fcf53a8fbd1f1": "Fjern link",
+    "m_570d421382fbed": "Afdelinger",
+    "m_aa7528e9ac1a3a": " Aftale",
+    "m_8a2ab0215efd91": "Ny aftale",
+    "m_7b687eb499330d": {
+      "message": "Vis alt på {v0}",
+      "format": "icu"
+    },
+    "m_c13764a781fee4": "Vis alt på denne dag",
+    "m_4bf3626be3cad1": "Kun visning",
+    "m_6ec55d8773a9d1": "Auto-rute salgsaftaler?",
+    "m_bf4010451a9318": "Allerede ruteret",
+    "m_16a303a7c9343f": {
+      "message": "Alle aftaler på {v0} har allerede den sælger med mindst rejsetid; intet ændret.{v1}",
+      "format": "icu"
+    },
+    "m_5d03d08c601e54": "Aftalebooking",
+    "m_26d9e056b279d8": "Udstyrselement tilføjet",
+    "m_d7659962c79d05": {
+      "message": "{v0} er nu sit eget element under “{v1}”{v2}{v3}",
+      "format": "icu"
+    },
+    "m_4270355cef79db": "Reserveret til hele elementet.",
+    "m_40bd76c4ba8e58": "For en del af dette element",
+    "m_82ee0192780622": {
+      "message": "{v0} Intet blev placeret.",
+      "format": "icu"
+    },
+    "m_135d97ee2b122e": "Navngiv den nye sektion. Sæt arbejdselementer i den, og angiv derefter datoer på Tidslinjen: elementerne flytter med den.",
+    "m_19b0fb98166c35": {
+      "message": "“{v0}” er planlagt til {v1}.{v2}{v3}{v4}{v5}",
+      "format": "icu"
+    },
+    "m_a5481224995f93": "Opsæt dine aftaler",
+    "m_7142a3b1d07f95": "Projekt linket",
+    "m_55919a4199d793": {
+      "message": "{v0} er nu på {v1}.",
+      "format": "icu"
+    },
+    "m_14ae42747fae7c": "Projekt ikke linket",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dage",
+      "format": "icu"
+    },
+    "m_8b01958ce966ea": {
+      "message": "{v1} løber {v2}. Skift antal dage",
+      "format": "icu"
+    },
+    "m_706382522db0c5": "Lås elementet op, før du ændrer varighed.",
+    "m_c770b54361b506": "Mandskab ikke tildelt",
+    "m_a334ca06e1243a": "Sælger ikke tildelt",
+    "m_489747e3974c8a": "Person eller team ikke tildelt",
+    "m_9e7e19c9e64a14": "Gem denne placering",
+    "m_2d8510904d5879": "Tilpas",
+    "m_99c5499a328704": "Tilpas alt planlagt arbejde",
+    "m_aaebd7ccba0b30": "Projekt",
+    "m_3b6f930315dd91": "Ressource",
+    "m_b1ff370fe0ed2e": "En række pr. mandskab, person eller enhed. Træk en bjælke for at ændre datoer; åbn elementet for at ændre tildeling.",
+    "m_4b99865b7d9e8d": "Aftaletyper",
+    "m_78b3c6c37fa9c0": "Tilføj for del af dette element",
+    "m_324a23dfd3aab8": "Dette projekt har endnu ingen arbejdselementer. Tilføj arbejdselementer til projektet først.",
+    "m_85c85d8d0ddcb3": "Ingen materialeleverancer venter på planlægning.",
+    "m_788928fd084fda": "Ingen tilgængelige køretøjer.",
+    "m_c71ee644be52a3": "Booket andetsteds i dette vindue",
+    "m_e97309f102e999": "Intet udstyr på denne hændelse.",
+    "m_c637d35dfeb2ed": "Tilføj udstyr…",
+    "m_f22c771a404a1e": "Kræv en type uden at vælge en specifik enhed. Scope-sæt kan udfylde de samme kravfelter.",
+    "m_9f3d23d05302f4": "Krævet udstyrstype…",
+    "m_00ee416bc52e89": "Krævet mængde",
+    "m_1794d866e6d945": "Tilføj udstyrskrav",
+    "m_1c69c58f6eed2f": "Tilføj krav",
+    "m_e9f168b05e36e6": "Timer før",
+    "m_3b546ab0f78697": "Kl.",
+    "m_8af1d7ae3a4dbf": "Kunden anmodede om en ændring",
+    "m_ca28a4d7fe5428": {
+      "message": "Anmodet {v0}. Den aktuelle aftale forbliver reserveret, indtil dette er gennemgået.",
+      "format": "icu"
+    },
+    "m_0bba16c1fd1444": "Afvis",
+    "m_b7af2068fe4024": "Godkend ændring",
+    "m_746250c5372a9a": " Del denne aftale med kunden for at vise portalhandlingen.",
+    "m_0a906f5bfd87a7": "Ingen andre er kvalificerede til denne hændelsestype.",
+    "m_14bec9b094ca21": "Tilbagevendende",
+    "m_477ebb1c6c5f83": "Gentager",
+    "m_093d55e6272fc0": "Ugentligt",
+    "m_d7014f792d2583": "Månedligt",
+    "m_03e59d03617275": "Kvartalsvis",
+    "m_ef289ba5429ef5": "Årligt",
+    "m_aa2628166dd6f2": "Dagligt",
+    "m_b25bba33f32e79": "Hver",
+    "m_949158d13efad4": "Slutter",
+    "m_35304e673f218d": "Aldrig",
+    "m_ab4cb92c128c9b": "På en dato",
+    "m_58e24f3e842b25": "Efter et antal gange",
+    "m_75319fcfef3f5e": "Slutdato",
+    "m_328e02d666e842": "Forekomster",
+    "m_0c10cb9ccabd39": "Endnu ikke bestilt",
+    "m_a043dc814fd7c4": "Del med kunde",
+    "m_ab1e5a7c9771dd": "Slået fra som standard. Vælg præcis, hvad der vises i kundeportalen.",
+    "m_aa81c572cfc2fb": "Vis hændelsestitlen ",
+    "m_8e8f7e1056f5d2": {
+      "message": "(sluk for kun at vise “{v5}”)",
+      "format": "icu"
+    },
+    "m_0a4066db1bfb68": "Vis det tildelte hold eller teammedlem",
+    "m_413958fd110fa8": "Kundefokuseret note",
+    "m_447a66c6fb0f03": "Kundedelingsdetaljer",
+    "m_3bfd292017bba4": "Tilføj detaljer, kunden skal se, når de åbner denne hændelse",
+    "m_90a374781263be": "Søg for at tildele et projekt",
+    "m_89250227eee734": "Opret et nyt projekt",
+    "m_90e27d705bee80": " Slet",
+    "m_438062886ff2f5": "Vis projekt",
+    "m_8b9aa12deed5b3": "Ingen projekter venter på placering.",
+    "m_80fdf3a3a8501b": "Elementer vist",
+    "m_4a04382820d2e1": "Andet",
+    "m_92e47dd97f2a57": "Skemaer at vise",
+    "m_3955ac79d2d28d": "Dage før",
+    "m_07092d81e20aa1": "Opkræv hver gang",
+    "m_8392c3fac72956": "Faktureringskadence",
+    "m_1afa80926cecc4": "Omkostning pr. besøg",
+    "m_50ffa923d4cef5": "Tildel et projekt for at tilføje tilbagevendende fakturering og omkostninger pr. besøg.",
+    "m_cea9172cdfbc16": "Dette er en del af en eksisterende serie. Gemning af ændringer opdaterer fremtidige forekomster.",
+    "m_74a7e43c28372e": " Dato er i fortiden",
+    "m_f69f05e2099da1": "· Esc",
+    "m_79a5da2157852d": "Kassér ikke-gemte placering?",
+    "m_f56e0b51fbba19": "Indlæser ventende arbejde…",
+    "m_f0efcaaf4e06b5": "Slå Salg eller Produktion til for at se arbejde, der venter på planlægning.",
+    "m_a9b0d9bd44a601": "Kun visning — du kan se ventende arbejde, men ikke planlægge det.",
+    "m_e1310df1f3dc43": {
+      "message": "Placer {v0} på {v1}",
+      "format": "icu"
+    },
+    "m_1beb27943ccbcc": "Flyt alligevel",
+    "m_f7f2316ad1ab84": "Afhængighedskonflikt",
+    "m_812cece55bd2b8": "Flytter linkede elementer…",
+    "m_8615af9bed16e7": {
+      "message": "{v0} af {v1}: {v2}",
+      "format": "icu"
+    },
+    "m_8afdc8d5f49750": "Sektion flyttet",
+    "m_d24ceb31a473cf": "Sektion ikke flyttet",
+    "m_27dda9a550dc57": "Forekomster, du ændrede selv, beholder deres egne ændringer.",
+    "m_55fc0d3f9b2c46": "Nogle linkede elementer blev ikke flyttet",
+    "m_c0f01c57e4f867": {
+      "message": "Nede indtil {v0}",
+      "format": "icu"
+    },
+    "m_df409d3af8ced4": "Tildel alligevel",
+    "m_542b8612dae1ec": "Udstyr at tildele",
+    "m_2bec0ed8287112": {
+      "message": "{v0} Er du sikker på, at du vil tildele dette udstyr til hændelsen?",
+      "format": "icu"
+    },
+    "m_4d82f3aea25496": {
+      "message": "Du har ikke-gemte ændringer til “{v0}”. Kassér dem?",
+      "format": "icu"
+    },
+    "m_b3ebdfc21e717e": "Ikke-gemte ændringer",
+    "m_1e0aba808770e4": "Tilbagevendende serier er ikke tilgængelige.",
+    "m_e41dbeb6f22070": {
+      "message": "Spring “{v0}” over på {v1}? Resten af serien forbliver som den er.",
+      "format": "icu"
+    },
+    "m_5077e1ccd2528c": "Spring denne forekomst over",
+    "m_47d3ac4604e4e7": "Forekomst sprunget over",
+    "m_a6239fa7d881e6": "Resten af serien er uændret.",
+    "m_03e6d946504c88": "Kunne ikke springe forekomst over",
+    "m_1427f74f754212": "Tilbagevendende element oprettet",
+    "m_7b78fd90e05b38": "Slet sektion",
+    "m_63ed89896ca1fd": "Sektion slettet",
+    "m_2b971ca1f6d266": "Sektion ikke slettet",
+    "m_6e7186064bbc75": {
+      "message": "“{v0}” blev allerede slettet i et andet vindue.",
+      "format": "icu"
+    },
+    "set_extra": "Mere tid mellem besøg",
+    "set_as_company": "Samme som firma",
+    "set_with_role": "Med en af disse tilladelsessæt",
+    "set_only_these": "Kun disse personer",
+    "set_any_match": "Enhver der matcher",
+    "set_with_tags": "Med disse tags",
+    "set_of_kind": "Af disse typer",
+    "set_only_groups": "Kun disse grupper",
+    "set_any_match_group": "Enhver gruppe der matcher",
+    "set_times": "Tider et besøg kan flyttes",
+    "set_by_reply": "Ved at svare på sms eller email",
+    "set_agent_read": "AI-agenter ser ledige tider",
+    "set_agent_write": "AI-agenter flytter besøg",
+    "set_offered_every": "Tilbyd tider hver",
+    "set_hold": "Hold en valgt tid i",
+    "set_todo": "Opret en opgave",
+    "sch_out_of_order": {
+      "message": "{count, plural, one {# element starter nu for tidligt} other {# elementer starter nu for tidligt}}",
+      "format": "icu"
+    },
+    "sch_link_one_job": "Kun dele af ét job kan linkes"
   },
   "settings": {
     "m_a54bc20fe42cea": " Indlæser din tavle…",
@@ -9848,7 +10769,7 @@
     },
     "m_4c1e003542095e": "Vis færre elementer",
     "m_df608fef6e546a": {
-      "message": "Vis {v0} flere heldags{v1}",
+      "message": "Vis {v0} flere heldags {v1}",
       "format": "icu"
     },
     "m_3935fe13124b65": "Vis færre heldagselementer",
@@ -9877,7 +10798,62 @@
     "m_048b624b01eed1": "Vælg måned",
     "m_c7c9d0d1ba2803": "Gå til i dag",
     "m_bb31fd73cbfe3b": "Forrige",
-    "m_5e03a7c216f500": "Næste"
+    "m_5e03a7c216f500": "Næste",
+    "m_place_hint_month": "Klik på et tomt sted på en dag for at placere det",
+    "m_place_hint_timed": "Klik på et tomt tidspunkt eller en dag for at placere det",
+    "m_place_hint_cancel": "annuller",
+    "m_empty_section": "Ingen elementer",
+    "m_empty_section_hint": "Denne sektion har ingen arbejdsopgaver endnu.",
+    "roster_on_event": {
+      "message": "På denne begivenhed: {names}",
+      "format": "icu"
+    },
+    "roster_nobody": "ingen",
+    "roster_more": {
+      "message": "(+{count} flere)",
+      "format": "icu"
+    },
+    "roster_warning_count": {
+      "message": "{count, plural, one {# advarsel} other {# advarsler}}",
+      "format": "icu"
+    },
+    "m_locked_drag_hint": "Låst – lås op før flytning.",
+    "m_lane_drop_hint": "Dette element kan ikke placeres i den række.",
+    "m_viewonly_drag_hint": "Kun visning – du kan ikke flytte elementer her.",
+    "m_readonly_drag_hint": "Du kan ikke flytte dette element.",
+    "m_open_day": "Åben dag",
+    "m_6af109c4fd5ab7": " Lås aftaletid",
+    "m_87d3f1a9ae9c3e": " Smart rulning",
+    "m_c59e80991af608": "Vælg måned og år",
+    "m_f9835510940421": "Måned",
+    "m_844068116c424b": "År",
+    "m_79049afed663af": "Låst",
+    "m_4f7747b8977b82": "&lsaquo;",
+    "m_6e4c87d6b652fd": "Esc",
+    "m_2d8510904d5879": "Tilpas",
+    "m_99c5499a328704": "Tilpas alt planlagt arbejde",
+    "m_3e2669e7323610": "Placerer",
+    "m_fae5f7b0e82d12": {
+      "message": "{v1} dage",
+      "format": "icu"
+    },
+    "m_ff5b026d658a09": {
+      "message": "Varer {v1}. Skift antal dage",
+      "format": "icu"
+    },
+    "m_8441977801a24a": "1 dag",
+    "m_a7e16b714f986f": "Antal dage",
+    "m_b33a6c1de6132d": "Ny begivenhed",
+    "m_09d2ce75222919": "Til placering",
+    "m_cdb081a86dd93c": "Vis ventende placeringer",
+    "m_6804c109e7c6ba": "Skjul ventende placeringer",
+    "m_570d421382fbed": "Afdelinger",
+    "m_a99f089bfd8ec8": "Kalendervisninger",
+    "m_3742924668fb10": "Luk",
+    "m_2cb5f708daae7f": "Andre projekter",
+    "m_c0c4660a17eb91": "Vis andre projekter",
+    "m_a95b910c2fc5aa": "Skjul andre projekter",
+    "m_c84f58ddcb713c": "Intet venter på placering"
   },
   "doc-widgets": {
     "m_3742924668fb10": "Luk",
@@ -11307,7 +12283,13 @@
     "m_5800ed31fbc525": "Bekræftet af kunden",
     "m_4ec26f7d4fc657": "Kunden bad om at ændre tidspunktet",
     "m_d1169ea1ee5bd9": "Bekræftelse kunne ikke sendes",
-    "m_7aa5218edc4733": "Bekræftelse trukket tilbage"
+    "m_7aa5218edc4733": "Bekræftelse trukket tilbage",
+    "m_schedule_source_failed": "Nogle planlægningsdata kunne ikke indlæses.",
+    "m_stale_event_deleted": "Dette element blev slettet af en anden.",
+    "m_stale_event": "Ændret af en anden. Dette element blev ændret i et andet vindue; genindlæs det og anvend din ændring igen.",
+    "m_save_timeout": "Serveren tager for lang tid at svare. Din ændring er muligvis stadig gemt – opdater for at tjekke, før du prøver igen.",
+    "m_project_missing": "Projektet kunne ikke findes, så ændringen blev ikke gemt.",
+    "m_calendar_save_failed": "Kalenderbegivenheden kunne ikke gemmes."
   },
   "platform-ui": {
     "m_8cb6b086a0e69c": "Færdig"
@@ -15564,5 +16546,223 @@
     "sign_need_consent": "Marker boksen for at acceptere elektronisk underskrift.",
     "sign_need_name": "Indtast dit fulde navn.",
     "sign_need_drawing": "Tegn din signatur, eller skift til Skriv."
+  },
+  "schedule-views": {
+    "layout_calendar": "Kalender",
+    "layout_team": "Team",
+    "layout_timeline": "Tidslinje",
+    "loading": "Indlæser…",
+    "source_failed": "Skemaet kunne ikke indlæses",
+    "view_options": "Visningsvalg",
+    "view_options_short": "Visning",
+    "today": "I dag",
+    "tomorrow": "I morgen",
+    "all_day": "Hele dagen",
+    "now": "Nu",
+    "directions": "Vejvisning",
+    "nothing_next": "Intet på vej",
+    "days_short": {
+      "message": "{count}d",
+      "format": "icu"
+    },
+    "minutes_short": {
+      "message": "{count}m",
+      "format": "icu"
+    },
+    "hours_short": {
+      "message": "{count}t",
+      "format": "icu"
+    },
+    "search": "Søg",
+    "nobody": "Ingen",
+    "no_match": "Intet match",
+    "nothing_waiting": "Intet at planlægge",
+    "nothing_scheduled": "Intet planlagt",
+    "group_other": "Andet",
+    "double_booked": "Dobbeltbooket",
+    "starts_before": {
+      "message": "Starter før {title} er færdig",
+      "format": "icu"
+    },
+    "no_date": "Ingen dato",
+    "finished": "Færdig",
+    "extend": "Forlæng",
+    "not_finished": "Ikke færdig",
+    "ended_yesterday": "Sluttede i går",
+    "ended_on": {
+      "message": "Sluttede {day}",
+      "format": "icu"
+    },
+    "open_project": "Åbn projekt",
+    "link_remove": {
+      "message": "Fjern link: {from} til {to}",
+      "format": "icu"
+    },
+    "group_department": "Afdeling",
+    "group_stage": "Fase",
+    "sort": "Sortér",
+    "sort_start": "Næste til start",
+    "sort_finish": "Seneste slut",
+    "sort_crew": "Hold",
+    "group": "Gruppér",
+    "group_none": "Ingen",
+    "team_min": {
+      "message": "{n} min",
+      "format": "icu"
+    },
+    "team_hour_min": {
+      "message": "{h} t {n}",
+      "format": "icu"
+    },
+    "team_hour": {
+      "message": "{h} t",
+      "format": "icu"
+    },
+    "team_unassigned": "Ikke tildelt",
+    "team_late": {
+      "message": "{n} min forsinket efter {name}",
+      "format": "icu"
+    },
+    "team_clash": "Booket to gange",
+    "team_locked": "Låst",
+    "team_leaves": {
+      "message": "Flytter til {name}",
+      "format": "icu"
+    },
+    "team_comes": {
+      "message": "Fra {name}",
+      "format": "icu"
+    },
+    "team_comes_new": "Havde ingen",
+    "team_take_off": "Tag af",
+    "team_drive_short": {
+      "message": "{time} kørsel, {n} min for kort",
+      "format": "icu"
+    },
+    "team_drive_leave": {
+      "message": "{time} kørsel, kør senest {at}",
+      "format": "icu"
+    },
+    "team_off": "Fri",
+    "team_booked": {
+      "message": "{busy} af {all}",
+      "format": "icu"
+    },
+    "team_driving": {
+      "message": "{time} kørsel",
+      "format": "icu"
+    },
+    "team_nobody": "Ingen at planlægge endnu",
+    "team_days": {
+      "message": "{n} af {all} dage",
+      "format": "icu"
+    },
+    "team_plan": "Planlæg rute",
+    "team_map": "Kort",
+    "team_all_day": "Hele dagen",
+    "team_hand": "Flyt",
+    "team_short": {
+      "message": "{n} min for kort",
+      "format": "icu"
+    },
+    "team_free": "Ledig",
+    "team_all_given": "Alt har nogen",
+    "team_length_days": {
+      "message": "{n} dage",
+      "format": "icu"
+    },
+    "close": "Luk",
+    "team_earlier": "Tidligere",
+    "team_day": "Dag",
+    "team_time": "Tid",
+    "team_later": "Senere",
+    "team_save": "Gem",
+    "team_busy": "Optaget",
+    "team_why_locked": "Låst",
+    "team_why_several": "Mere end én person",
+    "team_why_address": "Ingen adresse",
+    "team_why_map": "Adresse ikke fundet",
+    "team_why_nobody": "Ingen er ledige",
+    "team_plan_drive": {
+      "message": "{time} kørsel",
+      "format": "icu"
+    },
+    "team_plan_was": {
+      "message": "var {time}",
+      "format": "icu"
+    },
+    "team_plan_one": "1 besøg skifter hænder",
+    "team_plan_many": {
+      "message": "{n} besøg skifter hænder",
+      "format": "icu"
+    },
+    "team_plan_left": {
+      "message": "{n} udeladt",
+      "format": "icu"
+    },
+    "team_discard": "Kassér",
+    "team_apply": "Anvend",
+    "team_plan_failed": "Ruten kunne ikke planlægges",
+    "team_plan_no_times": "Ingen køretider for disse adresser endnu",
+    "team_plan_none": "Ingen besøg tilbage at planlægge",
+    "team_plan_best": "Allerede den bedste rute",
+    "team_equipment": "Udstyr",
+    "team_free_rows": "Ledige personer",
+    "assign": "Tildel",
+    "calendar_missing": "Kalenderen kunne ikke indlæses",
+    "undo": "Fortryd",
+    "not_saved": "Ikke gemt",
+    "saved": "Gemt",
+    "also_on": {
+      "message": "{who} er også på {what}",
+      "format": "icu"
+    },
+    "moved_to": {
+      "message": "Flyttet til {when}",
+      "format": "icu"
+    },
+    "given_to": {
+      "message": "Givet til {who}",
+      "format": "icu"
+    },
+    "nobody_on": "Ingen på den nu",
+    "placed_on": {
+      "message": "Planlagt til {when}",
+      "format": "icu"
+    },
+    "unscheduled": "Venter på planlægning",
+    "locked": "Låst",
+    "unlocked": "Låst op",
+    "linked": "Linket",
+    "unlinked": "Link fjernet",
+    "equipment_off": "Taget af",
+    "not_opened": "Kunne ikke åbnes",
+    "route_plan": "Ruteplan",
+    "route_planned": "Rute planlagt",
+    "range_day": "Dag",
+    "range_day_short": "D",
+    "range_3day": "3 dage",
+    "range_3day_short": "3D",
+    "range_4day": "4 dage",
+    "range_4day_short": "4D",
+    "range_week": "Uge",
+    "range_week_short": "U",
+    "range_2week": "2 uger",
+    "range_2week_short": "2U",
+    "range_6week": "6 uger",
+    "range_6week_short": "6U",
+    "range_month": "Måned",
+    "range_month_short": "M",
+    "range_quarter": "3 måneder",
+    "range_quarter_short": "3M",
+    "days_count": {
+      "message": "{count, plural, one {# dag} other {# dage}}",
+      "format": "icu"
+    },
+    "days_late": {
+      "message": "{count, plural, one {# dag forsinket} other {# dage forsinket}}",
+      "format": "icu"
+    },
+    "team_map_none": "Kortet blev ikke indlæst"
   }
 }

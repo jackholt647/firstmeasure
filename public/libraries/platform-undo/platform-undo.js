@@ -107,7 +107,8 @@
       return;
     }
     const title = direction === 'undo' ? `Undid ${command.label}` : `Redid ${command.label}`;
-    const hint = direction === 'undo' ? 'Press Ctrl+Y to redo.' : 'Press Ctrl+Z to undo.';
+    // A finger has no Ctrl+Y.
+    const hint = root.matchMedia?.('(hover:none) and (pointer:coarse)').matches ? '' : direction === 'undo' ? 'Press Ctrl+Y to redo.' : 'Press Ctrl+Z to undo.';
     showToast(title, hint, true);
   }
 

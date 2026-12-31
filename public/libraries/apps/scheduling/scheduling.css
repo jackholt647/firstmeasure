@@ -362,6 +362,8 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-ev-chip>i { flex: none; font-size: 11px; color: var(--fm-text-3,#667085); }
 .dash-ev-chip:not(:has(>button)) { padding-right: 9px; }
 .dash-ev-chip>button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-3,#667085); font-size: 11px; cursor: pointer; }
+.dash-ev-chip>button { position: relative; }
+@media (pointer:coarse) { .dash-ev-chip>button { width: 30px; height: 34px; } .dash-ev-chip>button:after { content: ""; position: absolute; inset: -5px -4px; } .dash-ev-add { min-width: 38px; } }
 .dash-ev-chip>button:hover { background: var(--fm-pressed,#e4e7ec); color: var(--fm-text,#101828); }
 .dash-ev-chip.is-warn { background: var(--fm-warning-soft,#fffaeb); color: var(--fm-warning,#b54708); }
 :is(.dash-ev-chip.is-down, .dash-ev-chip.is-booked) { background: var(--fm-danger-soft,#fef3f2); color: var(--fm-danger,#b42318); }
@@ -373,12 +375,13 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-ev-chips>.dash-ev-add:first-child, .dash-ev-chips>details:first-child>.dash-ev-add { margin-left: -9px; }
 .dash-ev-add:is(:hover,[aria-expanded="true"]) { background: var(--fm-surface-3,#f2f4f7); color: var(--fm-text,#101828)!important; }
 .dash-ev-add.is-missing { margin-left: 0!important; background: var(--fm-warning-soft,#fffaeb); color: var(--fm-warning,#b54708)!important; }
-.dash-ev-menu { display: grid; max-height: 208px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 2px 0 4px; padding: 4px; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 10px; }
+.dash-ev-menu { display: grid; grid-template-columns: minmax(0,1fr); max-height: 208px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 2px 0 4px; padding: 4px; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 10px; }
 .dash-ev-menu>p { margin: 0; padding: 6px 8px; color: var(--fm-text-3,#667085); }
 .dash-ev-menu>button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; text-align: left; cursor: pointer; }
 .dash-ev-menu>button:is(:hover,:focus-visible) { background: var(--fm-surface-3,#f2f4f7); outline: none; }
 .dash-ev-menu>button>i { flex: none; width: 14px; text-align: center; font-size: 12px; color: var(--fm-text-4,#98a2b3); }
 .dash-ev-menu>button>strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dash-ev-menu>[data-event-project-id]>strong { flex: 0 0 auto; max-width: 70%; }
 .dash-ev-menu>button>small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fm-text-3,#667085); }
 .dash-ev-menu>button>small.is-booked, .dash-equipment-option.booked>small { color: var(--fm-danger,#b42318); }
 .dash-equipment-option.down>:is(strong,small) { color: var(--fm-danger,#b42318); }

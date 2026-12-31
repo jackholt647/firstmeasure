@@ -40,8 +40,10 @@
   const t = (key, english, values) => { const out = root.PlatformLanguage?.text?.('app-settings', key, english, values) ?? english; return values ? String(out).replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : String(out); };
   const term = (key, english) => root.PlatformTerminology?.get?.(key, english) || root.Portal?.terminology?.get?.(key, english) || english;
   const may = (permission) => { try { return root.Portal?.util?.mayUse?.(permission) !== false; } catch (_) { return true; } };
+  /** One press is one change, however often it is sent: an action that writes refuses a call without its key. */
+  const once = (action) => ({ idempotencyKey:`${action}:${root.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}` });
   /** A published action, as the person: what the assistant uses to change the same thing. */
-  const save = (ctx, action, value) => root.PlatformAPI.publication.invoke(ctx.org, action, { scope:'organization', organizationId:ctx.org, ...(ctx.branch ? { branchId:ctx.branch } : {}) }, value).then((result) => result?.value ?? result?.result ?? result);
+  const save = (ctx, action, value) => root.PlatformAPI.publication.invoke(ctx.org, action, { scope:'organization', organizationId:ctx.org, ...(ctx.branch ? { branchId:ctx.branch } : {}) }, value, once(action)).then((result) => result?.value ?? result?.result ?? result);
   /** The last row of a list: a name typed, and Enter or Add puts it in. onAdd(view, run) gives run(name). */
   const adder = (label, { max = 80, before = '' } = {}) => { const { esc } = root.FirstMateSettingsKit; return `<form class="fmst-block fmst-inline" data-adder style="display:flex"><span class="fmst-input" style="flex:1">${before ? `<i>${esc(before)}</i>` : ''}<input type="text" maxlength="${max}" autocomplete="off" placeholder="${esc(label)}" aria-label="${esc(label)}"></span><button type="submit" class="fmst-btn">${esc(t('add', 'Add'))}</button></form>`; };
   let typing = false, moved = -1;
@@ -101,5 +103,5 @@
   const open = (id, page = '', options = {}) => load(id).then((app) => app.open(page, options));
   /** The styles of the helpers above, for settings that have a file of their own. */
   const styled = () => Promise.resolve(root.FirstMateEmbeddableApps?.stylesheet?.(STYLES, { id:'settings-apps-css' }));
-  root.FirstMateAppSettings = { load, open, styled, t, term, may, save, adder, onAdd, swatches, grip, sortable, shift };
+  root.FirstMateAppSettings = { load, open, styled, t, term, may, once, save, adder, onAdd, swatches, grip, sortable, shift };
 })(window);

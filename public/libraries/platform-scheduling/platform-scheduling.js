@@ -1626,6 +1626,14 @@
     return parentTitle || listTitle || own || 'Materials';
   }
 
+  /* What a delivery's chip says in a calendar of many jobs: the job first, then what comes ("Navarro roof · Shingle").
+   * The truck already says it is a delivery. */
+  function deliveryChipTitle(title, job){
+    const what = cleanText(title).replace(/\s*(?:material\s+)?deliver(?:y|ies)$/i, ''), name = cleanText(job);
+    if (!name) return cleanText(title);
+    return !what || /^materials?$/i.test(what) || what.toLowerCase().includes(name.toLowerCase()) ? name : `${name} · ${what}`;
+  }
+
   const LOOK_BY_CATEGORY = { sales:'#16a34a', production:'#2563eb', materials:'#0f766e', other:'#64748b' };
   /* How an event looks, the same in every view: its own colour and icon, else its appointment type's, else its first
    * department's (`catalog` is the scheduling settings' appointment catalog), else the plain one of its kind. */
@@ -2476,7 +2484,7 @@
     eventResourceType,
     materialListId,
     materialDeliveryName,
-    eventPresentation,
+    deliveryChipTitle, eventPresentation,
     eventFinished,
     eventFinishedFields,
     eventIsType,
