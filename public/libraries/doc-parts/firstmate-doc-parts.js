@@ -587,6 +587,25 @@
     ];
   }
 
+  /**
+   * A row of cards drawn for three and an estimate with two: the ones there are take the room of the ones there are not,
+   * up to a third wider again than drawn. What a card has across it grows with it, what stands at its right stays there.
+   * Only where cards keep the place they were drawn at (a phone lays them out itself), and always from that place.
+   */
+  function fillRow(cards) {
+    const px = (el, key) => parseFloat(el.style[key]) || 0, place = (el) => (el.fmDrawn ||= { left: px(el, 'left'), width: px(el, 'width') }), sized = (el) => /\d(px|pt)$/.test(el.style.width) && /\d(px|pt)$/.test(el.style.left), unit = cards[0]?.style.width.slice(-2);
+    if (cards.length < 2 || cards.some((card) => !sized(card) || card.closest('[data-view-stacked]') || card.closest('.fmdp[data-column]'))) return;
+    const at = cards.map(place), wide = at[0].width, gap = at[1].left - at[0].left - wide, there = cards.filter((card) => !card.hasAttribute('data-part-empty'));
+    if (!there.length || gap < 0 || cards.some((card, index) => card.style.top !== cards[0].style.top || Math.abs(at[index].width - wide) > 1 || (index && Math.abs(at[index].left - at[index - 1].left - wide - gap) > 1))) return;
+    const across = at.at(-1).left + wide - at[0].left, now = Math.min(wide * 1.6, (across - gap * (there.length - 1)) / there.length), more = now - wide;
+    there.forEach((card, index) => {
+      card.style.left = `${at[0].left + index * (now + gap)}${unit}`; card.style.width = `${now}${unit}`;
+      [...card.querySelectorAll('[data-part-role]')].filter(sized).forEach((el) => {
+        const drawn = place(el);
+        if (drawn.width > wide * .6) el.style.width = `${drawn.width + more}${unit}`; else if (drawn.left > wide / 2) el.style.left = `${drawn.left + more}${unit}`;
+      });
+    });
+  }
   register('choice_selection', {
     title: 'Selection',
     icon: 'fa-hand-pointer',
@@ -629,6 +648,7 @@
           e.fitLine(el);
         });
       });
+      fillRow(e.keys('option').flatMap((key) => e.parts('option', key).slice(0, 1)));
     },
     click(e, role, key) {
       if (role !== 'option' && role !== 'option.more') return false;

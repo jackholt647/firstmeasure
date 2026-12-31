@@ -197,6 +197,7 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   assert.deepEqual([found.found[0].kind, found.found[0].id], ["visual", roofId]);
   assert.equal((await use("presentation_find", { query: "our roof system shown layer by layer with ice and water shield" })).found[0].kind, "visual", "asked in a sentence");
   assert.ok((await use("presentation_find", { query: "zzz" })).all.some((entry: Json) => entry.id === roofId));
+  assert.equal((await use("presentation_find", { query: "youtube video" })).found[0].id, "starter:video", "a video is found like the rest");
   assert.ok((await use("presentation_find", { kind: "choices" })).found.some((entry: Json) => entry.id.startsWith("choice_selection:")));
   const about = await use("presentation_find", { kind: "visual", id: roofId });
   assert.deepEqual([about.layers.map((layer: Json) => layer.id), about.choices[0].options[0].colors.map((color: Json) => color.id)], [["old", "deck", "shingles"], ["gray", "brown"]]);

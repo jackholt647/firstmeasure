@@ -197,13 +197,15 @@
     const stop = () => { clearTimeout(timer); timer = null; state.playing = false; };
     const upTo = (id) => { const at = finished().indexOf(id); return at < 0 ? [id] : finished().slice(0, at + 1); };
     let ordered = null, turned = ''; // where the slide last asked to look, and what a finger turned to since
-    const home = () => { turned = ''; el.classList.remove('close'); view?.look(ordered || views.find((entry) => entry.id === state.view)); };
+    let edge = null; // the picture's soft edge while close, kept until the view is back
+    const soft = (on) => { clearTimeout(edge); if (on) el.classList.add('close'); else edge = setTimeout(() => el.classList.remove('close'), 700); };
+    const home = () => { turned = ''; soft(false); view?.look(ordered || views.find((entry) => entry.id === state.view)); };
 
     function command(input, by) {
       const ask = obj(input);
       if (ask.do !== 'play') stop();
       if (by === 'tap' && turned && ask.do !== 'look') home();
-      if (ask.do === 'look') { turned = ''; el.classList.remove('close'); state.view = ask.view || ''; const at = ask.view ? views.find((entry) => entry.id === ask.view) : ask; if (by !== 'person') ordered = at; else if (ask.view) ordered = null; view?.look(at); }
+      if (ask.do === 'look') { turned = ''; soft(false); state.view = ask.view || ''; const at = ask.view ? views.find((entry) => entry.id === ask.view) : ask; if (by !== 'person') ordered = at; else if (ask.view) ordered = null; view?.look(at); }
       else if (ask.do === 'choose') choose(ask.choice, sameColor(ask.option, ask.choice), by);
       else if (ask.do === 'layers') { const wanted = ask.show; layersTo(Array.isArray(wanted) ? wanted : wanted === 'none' ? [] : from[wanted] && wanted !== 'layers' ? from[wanted]() : upTo(wanted), typeof wanted === 'string' && !from[wanted] ? wanted : wanted === 'before' ? 'before' : ''); }
       else if (ask.do === 'step') { const all = finished(), at = all.filter((id) => state.layers.includes(id)).length + (Number(ask.by) || 1), next = Math.max(1, Math.min(all.length, at)); layersTo(all.slice(0, next), all[next - 1]); }
@@ -350,7 +352,7 @@
       if (event.type === 'missed' || (what && what === turned)) { if (turned || event.type !== 'missed') { stop(); if (!stepped) state.active = ''; home(); draw(); } return; }
       const layer = layers.find((entry) => entry.id === event.layer); if (event.layer) state.active = event.layer; if (layer?.choice && choices.some((choice) => choice.id === layer.choice)) current = layer.choice;
       const surface = event.face || event.wall;
-      if (state.cut && surface && surface !== view.opened()) cutaway(surface); else if (event.part || surface || event.layer) { turned = what; el.classList.add('close'); view.look(event.part ? { part: event.part } : event.face ? { face: event.face } : event.wall ? { wall: event.wall } : { layer: event.layer }); }
+      if (state.cut && surface && surface !== view.opened()) cutaway(surface); else if (event.part || surface || event.layer) { turned = what; soft(true); view.look(event.part ? { part: event.part } : event.face ? { face: event.face } : event.wall ? { wall: event.wall } : { layer: event.layer }); }
       stop(); draw(); tapped(event);
     }
     async function open() {

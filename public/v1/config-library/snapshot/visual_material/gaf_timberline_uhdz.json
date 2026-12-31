@@ -1,10 +1,10 @@
 {
   "kind": "visual_material",
   "id": "gaf_timberline_uhdz",
-  "revision": 1,
-  "sha256": "73f19d64e166fec8b3ed44315571399cc56211d4a2fc7052bc019a38a3dffca0",
+  "revision": 2,
+  "sha256": "b3c2ae661fdee493f6dd5d41dcccf8d86fcd9854c0e29264cbd2aaebd6d16c9b",
   "title": "GAF Timberline UHDZ",
-  "updated_at": "2026-12-31T07:09:39.626Z",
+  "updated_at": "2026-12-31T13:46:03.463Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "GAF Timberline UHDZ",
@@ -57,10 +57,10 @@
       {
         "id": "charcoal",
         "name": "Charcoal",
-        "hex": "#313b37",
+        "hex": "#383b3d",
         "look": {
           "type": "image",
-          "image": "asset:55f403f906616b588c8e97152c826796b07fde983e877088d3d470649b27605d",
+          "image": "asset:0bbf6e22add6f7bc1f2279f7bd0ae800db007bd78a8b2121d1022ca571c523c5",
           "w": 6.5625,
           "h": 3.75,
           "normal": "asset:d8f40558b185b4a61805c2a0a1427340abb99cbe6bdc573507d6f5ea4ea8c1bc",
