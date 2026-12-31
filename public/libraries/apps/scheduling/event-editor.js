@@ -1382,7 +1382,6 @@
     const id = String(ctx?.event?.id || '');
     const fromDepth = scheduleNavDepth;
     const arrivedDepth = currentNavDepth();
-    const label = clean(ctx?.event?.title) || 'this event';
     settleEditorAfterRouteChange.pending = true;
     let discard = true;
     try {
@@ -1438,7 +1437,6 @@
     if (settleEditorAfterRouteChange.pending) return;
     settleEditorAfterRouteChange.pending = true;
     try {
-      const label = clean(ctx.event?.title) || 'this event';
       const discard = window.PlatformUI?.confirm
         ? await window.PlatformUI.confirm(T('sch_discard', 'Discard your changes?'), { okLabel:T('sch_discard_ok', 'Discard'), cancelLabel:T('sch_keep_editing', 'Keep editing'), danger:true, defaultFocus:'cancel' })
         : true;
