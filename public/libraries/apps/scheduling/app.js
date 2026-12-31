@@ -5523,8 +5523,14 @@
   // Crew's Schedule tab: one crew instance for the page, made when the tab is first opened.
   let crewSchedulingApp = null;
   let crewSchedulingOpenProject = (project) => window.Portal?.modules?.request?.openProject?.(project, { tab:'crew_overview' });
-  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261230-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261230-gp786';
+  const SETTINGS_FILE = '/libraries/apps/scheduling/settings.js?v=20261231-gp786', SETTINGS_STYLES = '/libraries/apps/scheduling/settings.css?v=20261231-gp786';
   let settingsPages = null;
+  /** The Weather page (docs/architecture/weather.md, "Work limits") is weather's own: settings.js adds it when it is there. */
+  const weatherSettings = () => {
+    const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
+    if (has?.('weather', 'forecast') !== true) return null;
+    return window.FirstMateEmbeddableApps.ensureFiles(['/libraries/platform-weather/weather.js', '/libraries/platform-weather/settings.js']).catch((error) => { console.warn('Weather settings', error); });
+  };
   window.FirstMateScheduling = {
     /** The Scheduling tab's schedule as schedule views read it (docs/architecture/schedule-views.md). */
     source:officeSchedulingApp?.source || null,
@@ -5536,6 +5542,7 @@
     showCrew(){ crewSchedulingApp?.onShow?.(); },
     /** Scheduling's settings, the same pages in the gear's window and in the main Settings (settings.js, on the settings kit). */
     settings:() => (settingsPages ||= window.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js'])
+      .then(weatherSettings)
       .then(() => Promise.all([window.FirstMateEmbeddableApps.ensureFiles([SETTINGS_FILE]), window.FirstMateEmbeddableApps.stylesheet(SETTINGS_STYLES, { id:'scheduling-settings-css' }), window.FirstMateSettingsKit.styled()]))
       .then(() => window.FirstMateSchedulingSettings).catch((error) => { settingsPages = null; throw error; }))
   };

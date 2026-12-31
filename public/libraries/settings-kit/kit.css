@@ -160,7 +160,7 @@ a.fmst-row{color:inherit;text-decoration:none}
 .fmst .fmst-btn.quiet:hover{background:var(--fmst-tint)}
 .fmst .fmst-btn.danger{color:var(--fmst-danger)}
 .fmst .fmst-btn.danger:hover{background:var(--fmst-danger-soft)}
-.fmst .fmst-btn.sure{border-color:transparent;background:var(--fmst-danger);color:#fff}
+.fmst .fmst-btn.sure,.fmst .fmst-btn.sure:hover{border-color:transparent;background:var(--fmst-danger);color:#fff}
 .fmst .fmst-btn.live{border-color:transparent;background:var(--fmst-danger-soft);color:var(--fmst-danger)}
 .fmst .fmst-btn:disabled,.fmst .fmst-btn.off{opacity:.5;cursor:default;pointer-events:none}
 .fmst-chip{flex:none;padding:2px 8px;border-radius:99px;background:var(--fmst-chip);color:var(--fmst-muted);font-size:12px;font-weight:550;white-space:nowrap}
@@ -216,6 +216,7 @@ a.fmst-row{color:inherit;text-decoration:none}
 @keyframes fmst-menu{from{opacity:0;transform:scale(.96)}}
 .fmst-menu-find{flex:none;display:flex;align-items:center;gap:9px;padding:0 13px;border-bottom:1px solid var(--fmst-line);color:var(--fmst-faint);font-size:12px}
 .fmst-menu .fmst-menu-find input{flex:1;min-width:0;height:40px;border:0;background:none;outline:0;color:var(--fmst-text);font-size:13.5px}
+.fmst-menu .fmst-menu-find input:focus-visible{outline:0}
 .fmst-menu-find input::-webkit-search-cancel-button{display:none}
 .fmst-menu-list{min-height:0;padding:5px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
 .fmst-menu-list p{margin:0;padding:8px 9px 4px;color:var(--fmst-muted);font-size:12px;font-weight:600}
@@ -263,6 +264,8 @@ a.fmst-row{color:inherit;text-decoration:none}
 .fmst[data-size=small] .fmst-btn{min-height:38px}
 .fmst[data-size=small] .fmst-day{grid-template-columns:32px 48px minmax(0,1fr) 24px;gap:7px}
 .fmst[data-size=small] .fmst-span input{width:92px;padding:0 5px;font-size:14px}
+/* The whole field opens the picker on a phone; its icon would push AM or PM out of sight. */
+.fmst[data-size=small] .fmst-span input::-webkit-calendar-picker-indicator{display:none}
 .fmst[data-size=small] .fmst-words{min-height:86px}
 
 @media(prefers-reduced-motion:reduce){.fmst,.fmst *,.fmst *::before,.fmst *::after,.fmst-menu{animation:none!important;transition:none!important}}
