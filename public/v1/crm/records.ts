@@ -29,9 +29,7 @@ export type CrmField = {
   column?: boolean; sortable?: boolean; groupable?: boolean; filterable?: boolean; writable?: boolean;
 };
 export type CrmRow = JsonObject & { id: string };
-export type CollectionResult = { rows: CrmRow[]; fields: CrmField[]; labels: Record<string, string>;
-  /** Leads: when each lost one was lost, by row id (crm/ends.ts). A scope's loss is dated on its plan, which a row's own `lost_at` does not show. */
-  lostOn?: Map<string, string> };
+export type CollectionResult = { rows: CrmRow[]; fields: CrmField[]; labels: Record<string, string> };
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -179,7 +177,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
   const now = Date.now();
   const customDefs = new Map<string, CustomFieldDef>(templateFields.filter(f => FIELD_TYPE[f.type]).map(f => [f.path, f]));
   const fieldsOfBranch = await branchFields(src), paths = new Map<string, string[]>();
-  const rows: CrmRow[] = [], lostOn = new Map<string, string>();
+  const rows: CrmRow[] = [];
   for (const project of src.projects) {
     const plans = src.plansByProject.get(text(project.id)) || [];
     if (!isOpportunityProject(project, plans) || !access.project(project)) continue;
@@ -227,7 +225,8 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     };
     row.days_in_stage = Number.isFinite(time(row.stage_entered_at)) ? Math.max(0, Math.floor((now - time(row.stage_entered_at)) / DAY)) : null;
     projectCustomValues(row, project, fieldsOfBranch.get(text(project.branch_id) || "default") || [], customDefs, paths);
-    if (row.state === "lost") lostOn.set(row.id, latest(row.lost_at, ...plans.filter(p => p.outcome === "lost").map(p => p.outcome_at || p.canceled_at)));
+    // A scope's loss is dated on its plan: a lead every scope of which was lost is lost on that day, as the pipeline says.
+    if (row.state === "lost") row.lost_at = latest(row.lost_at, ...plans.filter(p => p.outcome === "lost").map(p => p.outcome_at || p.canceled_at));
     const reached = extras.milestones?.get(text(project.id)) || {};
     for (const [id, at] of Object.entries(reached)) row[`milestone.${id}`] = at;
     rows.push(row);
@@ -265,7 +264,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
     { key: "tags", label: "Tags", type: "multi", groupable: false }
   ];
   fields.push(...customFields(customDefs, src.people));
-  return { rows, fields, labels, lostOn };
+  return { rows, fields, labels };
 }
 
 /** Project fields each branch declares for every project (Settings, Custom fields; the lead owner and score), for the branches the projects are in. */

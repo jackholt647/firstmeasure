@@ -555,6 +555,7 @@ flow and connection) to count automations per stage; the inventory is not cached
 People, money and documents (GP-790) are built whole on every query too: the money kind reads every payment record of the
 company through Financials' own read, the people kind every assignee and a year of schedule, and only
 document rows are kept by write stamp. A view that never shows how busy people are still reads the schedule.
+The first documents read after a process starts opens and prices every document: 12 s for 699 on dev on 12/31, 0.15 s after.
 
 **Where the change goes.** Keep the row builders as the one definition of a row, and make them incremental: a
 `crm_rows` table per collection refreshed from the domain events that change a row (project and plan writes,
