@@ -6498,7 +6498,9 @@
       "message": "{count, plural, one {# elemento ahora empieza demasiado pronto} other {# elementos ahora empiezan demasiado pronto}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Solo se pueden vincular partes de un trabajo"
+    "sch_link_one_job": "Solo se pueden vincular partes de un trabajo",
+    "sch_day_off": "Día libre",
+    "sch_day_on": "Laborable"
   },
   "settings": {
     "m_a54bc20fe42cea": " Cargando tu tablero…",
@@ -16736,6 +16738,10 @@
       "message": "{count, plural, one {# día de retraso} other {# días de retraso}}",
       "format": "icu"
     },
-    "team_map_none": "El mapa no se cargó"
+    "team_map_none": "El mapa no se cargó",
+    "team_day_on": "Hacer día laborable",
+    "team_day_off": "Dar día libre",
+    "day_off": "Día libre",
+    "day_on": "Laborable"
   }
 }

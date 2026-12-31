@@ -6510,7 +6510,9 @@
       "message": "{count, plural, one {# element starter nå for tidlig} other {# elementer starter nå for tidlig}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Bare deler av én jobb kan kobles"
+    "sch_link_one_job": "Bare deler av én jobb kan kobles",
+    "sch_day_off": "Fridag",
+    "sch_day_on": "Arbeid"
   },
   "settings": {
     "m_a54bc20fe42cea": " Laster inn tavlen din …",
@@ -16771,6 +16773,10 @@
       "message": "{count, plural, one {# dag forsinket} other {# dager forsinket}}",
       "format": "icu"
     },
-    "team_map_none": "Kartet ble ikke lastet"
+    "team_map_none": "Kartet ble ikke lastet",
+    "team_day_on": "Gjør til arbeidsdag",
+    "team_day_off": "Gi fri",
+    "day_off": "Fridag",
+    "day_on": "Arbeid"
   }
 }

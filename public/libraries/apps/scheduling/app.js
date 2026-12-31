@@ -1320,7 +1320,10 @@
     }
     const key = subjectAvailabilityRow(id, date)?.assignee_id || (id.includes(':') ? id : `organization_user:${id}`);
     try {
-      await window.FirstMateAvailability.toggleDay(orgId(), key, date);
+      const change = await window.FirstMateAvailability.flipDay(orgId(), key, date);
+      const name = buildLanes().find((lane) => lane.key === key)?.name || '';
+      showToast(change.off ? T('sch_day_off', 'Day off') : T('sch_day_on', 'Working'), [name, new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' })].filter(Boolean).join(' · '), true);
+      appendToastAction(T('m_undo', 'Undo'), change.undo);
     } catch (error) {
       showToast((globalThis.PlatformLanguage?.text("scheduling","m_6ac7483c379968","Availability update failed") ?? "Availability update failed"), error?.message || 'Could not save the availability change.', false);
     }

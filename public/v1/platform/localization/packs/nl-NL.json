@@ -6510,7 +6510,9 @@
       "message": "{count, plural, one {# item begint nu te vroeg} other {# items beginnen nu te vroeg}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Alleen onderdelen van één klus kunnen worden gekoppeld"
+    "sch_link_one_job": "Alleen onderdelen van één klus kunnen worden gekoppeld",
+    "sch_day_off": "Vrije dag",
+    "sch_day_on": "Werkdag"
   },
   "settings": {
     "m_a54bc20fe42cea": " Uw bord laden…",
@@ -16775,6 +16777,10 @@
       "message": "{count, plural, one {# dag te laat} other {# dagen te laat}}",
       "format": "icu"
     },
-    "team_map_none": "De kaart kon niet laden"
+    "team_map_none": "De kaart kon niet laden",
+    "team_day_on": "Werkdag maken",
+    "team_day_off": "Vrije dag geven",
+    "day_off": "Vrije dag",
+    "day_on": "Werkdag"
   }
 }

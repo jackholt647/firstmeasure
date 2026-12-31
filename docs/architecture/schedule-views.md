@@ -102,7 +102,8 @@ every view. Draw a lane with `lane.color`; never make a colour of your own from 
 
 `actions` are the only way a view changes anything: `move`, `moveAll`, `place`, `select`, `cancelPlacing`, `unschedule`,
 `link`, `lock`, `toggleAvailability`, `create`, `open`, `openAssignees`, `openProject`, `openDay`. Each goes through the
-ordinary [event writers](schedule-events.md), says what happened, and can be undone.
+ordinary [event writers](schedule-events.md), says what happened, and can be undone. `toggleAvailability(lane, day)` gives a person,
+crew or company a day off, or takes it back, through `FirstMateAvailability.flipDay`; Team's Day has the button beside each name.
 
 ## Finished
 

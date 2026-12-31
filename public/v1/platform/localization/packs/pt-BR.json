@@ -6514,7 +6514,9 @@
       "message": "{count, plural, one {# item agora começa muito cedo} other {# itens agora começam muito cedo}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Apenas partes de um único serviço podem ser vinculadas"
+    "sch_link_one_job": "Apenas partes de um único serviço podem ser vinculadas",
+    "sch_day_off": "Folga",
+    "sch_day_on": "Trabalho"
   },
   "settings": {
     "m_a54bc20fe42cea": " Carregando seu quadro…",
@@ -16779,6 +16781,10 @@
       "message": "{count, plural, one {# dia atrasado} other {# dias atrasados}}",
       "format": "icu"
     },
-    "team_map_none": "O mapa não carregou"
+    "team_map_none": "O mapa não carregou",
+    "team_day_on": "Tornar dia útil",
+    "team_day_off": "Dar folga",
+    "day_off": "Folga",
+    "day_on": "Trabalho"
   }
 }

@@ -6334,7 +6334,9 @@
       "message": "{count, plural, one {# element zaczyna się za wcześnie} few {# elementy zaczynają się za wcześnie} many {# elementów zaczyna się za wcześnie} other {# elementów zaczyna się za wcześnie}}",
       "format": "icu"
     },
-    "sch_link_one_job": "Można powiązać części tylko jednego zlecenia"
+    "sch_link_one_job": "Można powiązać części tylko jednego zlecenia",
+    "sch_day_off": "Dzień wolny",
+    "sch_day_on": "Roboczy"
   },
   "settings": {
     "m_a54bc20fe42cea": " Ładowanie tablicy…",
@@ -16575,6 +16577,10 @@
       "message": "{count, plural, one {# dzień spóźnienia} few {# dni spóźnienia} many {# dni spóźnienia} other {# dni spóźnienia}}",
       "format": "icu"
     },
-    "team_map_none": "Mapa nie została załadowana"
+    "team_map_none": "Mapa nie została załadowana",
+    "team_day_on": "Ustaw jako roboczy",
+    "team_day_off": "Daj wolne",
+    "day_off": "Dzień wolny",
+    "day_on": "Roboczy"
   }
 }

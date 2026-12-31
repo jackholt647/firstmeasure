@@ -186,12 +186,19 @@
     }
     function dayMeter(lane){
       if (!lane.key) return '';
-      if (lane.work.off) return `<span class="fst-sub">${esc(T('team_off', 'Off'))}</span>`;
+      // Its button already says so, and the name needs the room.
+      if (lane.work.off) return dayOff(lane) ? '' : `<span class="fst-sub">${esc(T('team_off', 'Off'))}</span>`;
       const full = lane.work.minutes ? (lane.busy + lane.driving) / lane.work.minutes : 0;
       const words = [T('team_booked', '{busy} of {all}', { busy:span(lane.busy), all:span(lane.work.minutes) }), lane.driving ? T('team_driving', '{time} driving', { time:span(lane.driving) }) : ''].filter(Boolean).join('\n');
       return `<span class="fst-sub" title="${esc(words)}"><span class="fst-meter${full > 1.02 || lane.clash ? ' over' : ''}" role="img" aria-label="${esc(words.replace('\n', ', '))}"><i style="width:${Math.min(100, Math.round(full * 100))}%"></i></span>${lane.driving ? `<span class="fst-drive"><i class="fas fa-car" aria-hidden="true"></i> ${esc(span(lane.driving))}</span>` : ''}</span>`;
     }
-    const whoHtml = (lane, meter) => `<div class="fst-who">${face(lane)}<span class="fst-id"><b title="${esc(lane.name)}">${esc(lane.name)}</b>${meter}</span></div>`;
+    /* The day shown, off for this row or working again. */
+    function dayOff(lane){
+      if (!isDay() || !lane.key || lane.kind === 'equipment' || !editable() || !source.actions.toggleAvailability) return '';
+      const words = lane.work.off ? T('team_day_on', 'Make it a working day') : T('team_day_off', 'Give the day off');
+      return `<button type="button" class="fst-dayoff${lane.work.off ? ' on' : ''}" data-dayoff="${esc(lane.key)}" aria-pressed="${lane.work.off}" aria-label="${esc(`${lane.name}: ${words}`)}" title="${esc(words)}"><i class="fas fa-umbrella-beach" aria-hidden="true"></i></button>`;
+    }
+    const whoHtml = (lane, meter) => `<div class="fst-who">${face(lane)}<span class="fst-id"><b title="${esc(lane.name)}">${esc(lane.name)}</b>${meter}</span>${dayOff(lane)}</div>`;
     const rowAttrs = (lane, extra = '') => `data-lane="${esc(lane.key)}" data-key="${esc(`lane:${lane.key}`)}" style="--c:${lane.color}${extra}"`;
     const STOP = 42, GAP = 4, PAD = 7, STRIP = 24, THIN = 32;
     const stripsTop = (lane) => PAD + lane.whole.length * (STRIP + GAP);
@@ -266,7 +273,7 @@
     function oneHtml(){
       const lane = personShown();
       const faces = `<div class="fst-faces" role="tablist">${model.lanes.map((other) => `<button type="button" role="tab" class="fst-pick${other.key === lane.key ? ' on' : ''}" aria-selected="${other.key === lane.key}" data-pick="${esc(other.key)}" data-lane="${esc(other.key)}" style="--c:${other.color}">${face(other)}${worked(other) ? `<em>${worked(other)}</em>` : ''}<span>${esc(other.kind === 'person' ? other.name.split(/\s+/)[0] : other.name)}</span></button>`).join('')}</div>`;
-      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayIcon(model.days[0], 'chip') : ''}${isDay() ? dayMeter(lane) : weekMeter(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
+      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayIcon(model.days[0], 'chip') : ''}${isDay() ? dayMeter(lane) : weekMeter(lane)}${dayOff(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
       let list = '';
       if (isDay()) {
         list = [...lane.whole, ...lane.timed].map((entry) => `${entry.leg ? `<div class="fst-li-leg${entry.leg.short ? ' short' : ''}" data-key="${esc(`leg:${entry.leg.after.id}>${entry.item.id}`)}"><i class="fas fa-car" aria-hidden="true"></i> ${esc(span(entry.leg.minutes))}${entry.leg.short ? ` · ${esc(T('team_short', '{n} min short', { n:entry.leg.short }))}` : ''}</div>` : ''}${pieceHtml(entry, lane)}`).join('')
@@ -603,6 +610,13 @@
     const onClick = (event) => {
       const take = event.target.closest('[data-take]');
       if (take) { event.stopPropagation(); source.actions.holdEquipment?.(take.dataset.take, take.closest('[data-lane]').dataset.lane, null); return; }
+      const rest = event.target.closest('[data-dayoff]');
+      if (rest) {
+        if (rest.disabled) return;
+        rest.disabled = true;
+        Promise.resolve(source.actions.toggleAvailability(rest.dataset.dayoff, model.days[0].key)).finally(() => { rest.disabled = false; });
+        return;
+      }
       const hand = event.target.closest('[data-hand]');
       if (hand) { openTray(hand.dataset.hand, hand.closest('[data-lane]').dataset.lane); return; }
       if (event.target.closest('[data-map]')) { toggleMap(); return; }
