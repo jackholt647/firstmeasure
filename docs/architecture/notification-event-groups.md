@@ -29,6 +29,9 @@ organization records, existing rules or recipient preferences.
 
 ## Guided registrations
 
+Settings › Notifications draws the choices and the Add notification page (`libraries/apps/settings/notifications.js`). It has no
+chat of its own: the page's assistant adds one through the same actions.
+
 `GET /organizations/:orgId/notification-rules` returns authorized event choices,
 their notification metadata, safe grouping paths, supported tag path, document
 tag catalog and branch scope choices. `POST /notification-registrations` accepts

@@ -88,15 +88,21 @@
    * A control names what it changes with data-path; the record is the nearest [data-doc]. data-when="path" (or
    * "path=value", "!path") folds a part away with a motion while that is not so.
    */
-  const row = ({ icon = '', label = '', note = '', control = '', attrs = '', tag = 'div', chevron = false }) => `<${tag} class="fmst-row" ${tag === 'button' ? 'type="button"' : ''} ${attrs}>${icon ? `<span class="fmst-row-icon">${icon.startsWith('<') ? icon : fa(icon)}</span>` : ''}<span class="fmst-row-text"><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${control}${chevron ? `<span class="fmst-go">${fa('fa-chevron-right')}</span>` : ''}</${tag}>`;
+  /** More about a row, where its label cannot say it: a tooltip on the words. */
+  const tipOn = (tip) => (tip ? ` data-fm-tooltip="${esc(tip)}"` : '');
+  const row = ({ icon = '', label = '', note = '', control = '', attrs = '', tag = 'div', chevron = false, tip = '' }) => `<${tag} class="fmst-row" ${tag === 'button' ? 'type="button"' : ''} ${attrs}>${icon ? `<span class="fmst-row-icon">${icon.startsWith('<') ? icon : fa(icon)}</span>` : ''}<span class="fmst-row-text"${tipOn(tip)}><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${control}${chevron ? `<span class="fmst-go">${fa('fa-chevron-right')}</span>` : ''}</${tag}>`;
   const group = (title, inner, { tools = '', attrs = '', tip = '' } = {}) => `<section class="fmst-group" ${attrs}>${title || tools ? `<header><h3${tip ? ` title="${esc(tip)}"` : ''}>${esc(title)}</h3>${tools}</header>` : ''}<div class="fmst-card">${inner}</div></section>`;
   const sw = (path, label, attrs = '') => `<label class="fmst-switch"><input type="checkbox" role="switch" data-path="${esc(path)}" data-as="bool" aria-label="${esc(label)}" ${attrs}><span></span></label>`;
-  const toggle = (path, label, { note = '', icon = '', attrs = '' } = {}) => `<label class="fmst-row">${icon ? `<span class="fmst-row-icon">${fa(icon)}</span>` : ''}<span class="fmst-row-text"><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><span class="fmst-switch"><input type="checkbox" role="switch" data-path="${esc(path)}" data-as="bool" ${attrs}><span></span></span></label>`;
+  const toggle = (path, label, { note = '', icon = '', attrs = '', tip = '' } = {}) => `<label class="fmst-row">${icon ? `<span class="fmst-row-icon">${fa(icon)}</span>` : ''}<span class="fmst-row-text"${tipOn(tip)}><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><span class="fmst-switch"><input type="checkbox" role="switch" data-path="${esc(path)}" data-as="bool" ${attrs}><span></span></span></label>`;
   const seg = (path, options, label = '') => `<span class="fmst-seg" role="radiogroup" aria-label="${esc(label)}" data-seg="${esc(path)}">${options.map(([value, name]) => `<button type="button" role="radio" data-value="${esc(value)}">${esc(name)}</button>`).join('')}</span>`;
   const input = (path, { type = 'text', as = '', label = '', placeholder = '', after = '', before = '', width = '', attrs = '' } = {}) => `<span class="fmst-input"${width ? ` style="width:${width}"` : ''}>${before ? `<i>${esc(before)}</i>` : ''}<input type="${type}" data-path="${esc(path)}" data-as="${as || (type === 'number' ? 'number' : 'text')}" aria-label="${esc(label)}" placeholder="${esc(placeholder)}" autocomplete="off" ${attrs}>${after ? `<i>${esc(after)}</i>` : ''}</span>`;
   const words = (path, { label = '', placeholder = '', max = 1500 } = {}) => `<textarea class="fmst-words" rows="2" data-path="${esc(path)}" data-as="text" aria-label="${esc(label)}" placeholder="${esc(placeholder)}" maxlength="${max}"></textarea>`;
   const fold = (when, inner) => `<div class="fmst-fold" data-when="${esc(when)}"><div>${inner}</div></div>`;
   const part = (kind, path, options = {}) => `<div class="fmst-part" data-part="${kind}" data-path-of="${esc(path)}" data-options="${esc(JSON.stringify(options))}"></div>`;
+  /** One of a list: [{ id, label, note?, icon? }]. */
+  const pick = (path, items, { label = '', empty: none = '' } = {}) => `<span class="fmst-part" data-part="pick" data-path-of="${esc(path)}" data-options="${esc(JSON.stringify({ items, label, none }))}"></span>`;
+  /** Several that can be on together: [[path, label]]. */
+  const flips = (list, label = '') => `<span class="fmst-flips" role="group" aria-label="${esc(label)}">${list.map(([path, name]) => `<button type="button" class="fmst-choice" data-flip="${esc(path)}" aria-pressed="false">${esc(name)}</button>`).join('')}</span>`;
   const button = (label, attrs = '', { icon = '', tone = '' } = {}) => `<button type="button" class="fmst-btn ${tone}" ${attrs}>${icon ? fa(icon) : ''}${esc(label)}</button>`;
   const chip = (label, tone = '') => `<span class="fmst-chip ${tone}">${esc(label)}</span>`;
   const empty = (icon, label, action = '') => `<div class="fmst-empty">${fa(icon)}<b>${esc(label)}</b>${action}</div>`;
@@ -176,6 +182,14 @@
   }
 
   const SHARED = {
+    /* One of a list, in a menu. */
+    pick(host, at){
+      const { items, label, none } = at.options, now = () => items.find((one) => String(one.id) === String(at.get() ?? ''));
+      const draw = () => { const one = now(); host.innerHTML = `<button type="button" class="fmst-pick" aria-label="${esc(`${label}: ${one?.label || none}`)}">${one?.icon ? fa(one.icon) : ''}<span>${esc(one?.label || none)}</span>${fa('fa-chevron-down')}</button>`; };
+      draw(); at.redraw(draw);
+      host.addEventListener('click', (event) => { const hit = event.target.closest('button'); if (hit) menu(hit, items.map((one) => ({ ...one, on:one === now() })), (item) => { at.set(item.id, { told:true }); draw(); host.querySelector('button').focus({ preventScroll:true }); }, { label }); });
+    },
+
     /* Hours: one line that opens into the week. options.inherit names what "no hours of its own" means. */
     hours(host, at, ctx){
       const { inherit = '', fallback = null, own = '', holidays = true } = at.options;
@@ -339,6 +353,7 @@
     function fill(scope){
       for (const field of scope.querySelectorAll('[data-path]')) { const which = docOf(field); if (!which || field === doc.activeElement) continue; const now = which.get(field.dataset.path); if (field.type === 'checkbox') field.checked = !!now; else field.value = field.dataset.as === 'phone' ? phoneText(now) : now ?? ''; if (field.tagName === 'TEXTAREA') grow(field); }
       for (const choice of scope.querySelectorAll('[data-seg]')) { const which = docOf(choice), now = String(which?.get(choice.dataset.seg) ?? ''); choice.querySelectorAll('[data-value]').forEach((one) => one.setAttribute('aria-checked', String(one.dataset.value.split('|').includes(now)))); }
+      for (const flip of scope.querySelectorAll('[data-flip]')) flip.setAttribute('aria-pressed', String(!!docOf(flip)?.get(flip.dataset.flip)));
       folds(scope);
     }
     function folds(scope){ for (const one of scope.querySelectorAll('[data-when]')) { const which = docOf(one); if (which) { const open = isOn(which, one.dataset.when); one.classList.toggle('open', open); one.inert = !open; } } }
@@ -347,7 +362,7 @@
         if (place.dataset.done !== undefined) continue;
         place.dataset.done = '';
         const which = docOf(place), path = place.dataset.pathOf, settings = JSON.parse(place.dataset.options || '{}');
-        const at = { doc:which, options:settings, get:() => which.get(path), set:(next, how) => which.set(path, next, how), shown:() => which.shown?.(path), redraw:(run) => { (which.redraws ||= new Set()).add(run); cleanups.push(() => which.redraws.delete(run)); } };
+        const at = { doc:which, options:settings, get:() => which.get(path), set:(next, how) => { which.set(path, next, how); if (how?.told) { folds(stage); sections.find((one) => one.id === section)?.changed?.(ctx, which, path, stage.lastElementChild); } }, shown:() => which.shown?.(path), redraw:(run) => { (which.redraws ||= new Set()).add(run); cleanups.push(() => which.redraws.delete(run)); } };
         const stop = PARTS[place.dataset.part]?.(place, at, ctx);
         if (typeof stop === 'function') cleanups.push(stop);
       }
@@ -383,6 +398,7 @@
       if (hit.dataset.go) { const [to, sub = ''] = hit.dataset.go.split('|'); if (to !== section || sub !== page) go(to, sub); return; }
       const choice = hit.closest('[data-seg]');
       if (choice && hit.dataset.value !== undefined) { const which = docOf(choice), next = hit.dataset.value.split('|')[0]; if (!which || hit.getAttribute('aria-checked') === 'true') return; which.set(choice.dataset.seg, next); fill(stage); which.redraws?.forEach((run) => run()); sections.find((one) => one.id === section)?.changed?.(ctx, which, choice.dataset.seg, stage.lastElementChild); return; }
+      if (hit.dataset.flip) { const which = docOf(hit), path = hit.dataset.flip; if (!which) return; which.set(path, !which.get(path)); fill(stage); sections.find((one) => one.id === section)?.changed?.(ctx, which, path, stage.lastElementChild); return; }
       if (hit.dataset.act) void sections.find((one) => one.id === section)?.act?.(ctx, hit.dataset.act, hit, stage.lastElementChild);
     });
     frame.addEventListener('keydown', (event) => {
@@ -517,6 +533,6 @@
   let look = null;
   const styled = () => (look ||= Promise.resolve(root.FirstMateEmbeddableApps?.stylesheet?.(STYLES, { id:'settings-kit-css' })).catch(() => null));
 
-  const kit = { t, esc, clean, object, array, clone, fa, row, group, sw, toggle, seg, input, words, fold, part, button, chip, empty, menu, phoneText, phoneValue, hoursLine, initials, locale, grow, record };
+  const kit = { t, esc, clean, object, array, clone, fa, row, group, sw, toggle, seg, input, words, fold, part, pick, flips, button, chip, empty, menu, phoneText, phoneValue, hoursLine, initials, locale, grow, record };
   root.FirstMateSettingsKit = { create, rail, styled, app:(id) => apps.get(id) || null, ...kit };
 })(window);

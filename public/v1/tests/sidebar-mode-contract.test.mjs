@@ -7,7 +7,7 @@ const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 const portalIndex = await readFile(path.join(publicRoot, 'portal/index.php'), 'utf8');
 const portalCore = await readFile(path.join(publicRoot, 'portal/scripts/core.js'), 'utf8');
 const capabilityDefs = await readFile(path.join(publicRoot, 'v1/platform/capability_defs.ts'), 'utf8');
-const companySettings = await readFile(path.join(publicRoot, 'libraries/apps/settings/company.js'), 'utf8');
+const companySettings = await readFile(path.join(publicRoot, 'libraries/apps/settings/personal.js'), 'utf8');
 const documentStudio = await readFile(path.join(publicRoot, 'libraries/apps/documents/studio.js'), 'utf8');
 const webEditor = await readFile(path.join(publicRoot, 'libraries/apps/web-editor/app.js'), 'utf8');
 const webEditorCss = await readFile(path.join(publicRoot, 'libraries/apps/web-editor/web-editor.css'), 'utf8');
@@ -56,8 +56,8 @@ test('the arrow lock state persists locally per organization and user', () => {
 
 test('My Settings owns left-column layout controls', () => {
   assert.doesNotMatch(capabilityDefs, /key: "platform\.left_column_expansion_mode"/);
-  assert.match(companySettings, /data-my-left-column-expansion-mode/);
-  assert.match(companySettings, /data-my-left-column-behavior/);
+  assert.match(companySettings, /seg\('left_column_expansion_mode'/);
+  assert.match(companySettings, /pick\('left_column_behavior'/);
 });
 
 test('compact sidebar ignores a pointer exit through the browser left edge', () => {
