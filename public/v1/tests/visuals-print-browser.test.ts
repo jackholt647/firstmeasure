@@ -11,7 +11,7 @@ const visual = { id: "roof", brands: {}, scene: { name: "House", shape: { type: 
   materials: { red: { name: "Metal", sort: "x", look: { type: "color" }, colors: [{ id: "red", name: "Red", hex: "#b02418" }], finish, thickness_in: .2, matches: [], trades: [], tags: [], terms: [], about: "" } },
   set: { name: "Roof", source: "property", choices: [], views: [], start: { show: "finished", view: "top" }, layers: [{ id: "top", name: "Metal", on: { surface: "roof", cover: "all" }, material: "red#red" }] } };
 const definition = { schema_version: 1, kind: "document", settings: { paper: { size: "letter", orientation: "portrait" }, base_font_pt: 11 }, params: {}, outputs: {}, metadata: {}, chains: {},
-  pages: [{ id: "pg", role: "body", children: [{ id: "nd_visual", type: "widget", name: "", frame: { x: 56, y: 56, w: 500, h: 320, rotation: 0, z: 0, layout: "absolute" }, style: {}, visible: true, props: { widget_id: "doc.visual", config: { set: "roof" } } }] }] };
+  pages: [{ id: "pg", role: "body", children: [{ id: "nd_visual", type: "widget", name: "", frame: { x: 56, y: 56, w: 500, h: 320, rotation: 0, z: 0, layout: "absolute" }, style: {}, visible: true, props: { widget: "doc.visual@1", config: { set: "roof", start: { show: "finished", view: "top" } } } }] }] };
 
 test("a printed page shows the visualization, never a blank box", async (t) => {
   process.env.NODE_ENV = "test";

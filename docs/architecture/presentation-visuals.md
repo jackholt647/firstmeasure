@@ -40,7 +40,8 @@ drawn look or color, the logo is not drawn. Never add a maker's picture without 
 slate), `shake`, `slate`, `barrel_tile`, `seams`, `corrugated`, `sheets` (osb, old), `joints`, `roll`, `membrane`, `boards`,
 `batts`, `lap_siding`, `upright`, `brick`, `laid_stone`, `stucco`, `concrete`, `tiles`, `planks`, `wood`, `stone`, `brushed`,
 `ripples`, `cloth`, `grass`, `mesh`, `panels`, `plain`. `w` and `h` are feet of one repeat. A color's `hex` is what the surface
-averages to; `blend` mixes several, as granules are. `ribs` stand up from a surface in rows (standing seams, battens). `fit` is
+averages to, and what a pattern drawn in its own color takes unless `options.color` says another; `courses` left out means rows of
+the real height; `blend` mixes several, as granules are. `ribs` stand up from a surface in rows (standing seams, battens). `fit` is
 one picture of a whole thing, such as a door. `turn` turns it on the surface.
 
 An organization's own entries are the same data in its `visual_library` collection, under ids that start with `org.`, read
@@ -69,7 +70,7 @@ node tools/config-library/cli.mjs upload shingle.webp     # prints asset:<sha256
 - A home's report corner saved at an impossible height is put back on its slope (`planeHeights`); a report whose roof still
   does not hold together gives no model, and the set falls back to its scene.
 - Openings and chimneys of a full exterior report are drawn from it. Without one, walls are plain: nothing is made up.
-- `parapet` edges get a low wall with a cap.
+- `parapet` edges get a low wall with a cap. A set with nothing on the roof (siding, windows) still shows a finished roof.
 
 **Photos.** A `photo` scene's part has `outlines` (0..1 across and down; an outline inside another is a hole) and a `quad`:
 the corners of a flat rectangle on the photo, from its upper left, clockwise, whose real size is `w` by `h` feet. A material
@@ -134,7 +135,8 @@ typed, or a slide's text; a preview from the editor is not recorded.
 
 ## Checking a change
 
-`tests/visuals.test.ts`, `tests/visual-geometry.test.ts`, `tests/visuals-browser.test.mjs` (with `CHROME_PATH`) and
+`tests/visuals.test.ts`, `tests/visual-geometry.test.ts`, `tests/visuals-browser.test.mjs` (with `CHROME_PATH`),
+`tests/visuals-print-browser.test.ts` and
 `tests/doc-present-popups-browser.test.mjs` in `public/v1`. To look at one set by itself:
 `/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves out the motion, `&scene=house_hip` lays it on another
-scene, `&house=<url>` on a report's house).
+scene, `&house=<url>` on a report's house, `&dark` puts it on a dark slide).

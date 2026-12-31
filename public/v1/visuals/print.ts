@@ -23,7 +23,7 @@ function shown(visual: VisualBundle, start: JsonObject): string[] {
 export async function visualPrintScripts(definition: JsonObject, widgetData: Record<string, unknown>, orgId: string, readFile: (path: string) => Promise<string>, inline: (source: string) => string, json: (value: unknown) => string) {
   const bundles = Object.entries(widgetData).filter((entry): entry is [string, VisualBundle] => { const value = entry[1] as VisualBundle | null; return !!value?.set?.layers && !!value.scene?.shape && !!value.materials; });
   if (!bundles.length) return "";
-  const starts = new Map<string, JsonObject>(), visit = (node: unknown) => { if (Array.isArray(node)) { node.forEach(visit); return; } if (!node || typeof node !== "object") return; const entry = node as JsonObject, props = entry.props as JsonObject | undefined; if (props?.widget_id === "doc.visual") starts.set(String(entry.id), ((props.config as JsonObject | undefined)?.start || {}) as JsonObject); Object.values(entry).forEach(visit); };
+  const starts = new Map<string, JsonObject>(), visit = (node: unknown) => { if (Array.isArray(node)) { node.forEach(visit); return; } if (!node || typeof node !== "object") return; const entry = node as JsonObject, props = entry.props as JsonObject | undefined; if (String(props?.widget || "").split("@")[0] === "doc.visual") starts.set(String(entry.id), ((props.config as JsonObject | undefined)?.start || {}) as JsonObject); Object.values(entry).forEach(visit); };
   visit(definition);
   const pictures: Record<string, string> = {}; let size = 0;
   for (const address of new Set(bundles.flatMap(([node, visual]) => shown(visual, starts.get(node) || {})))) {
