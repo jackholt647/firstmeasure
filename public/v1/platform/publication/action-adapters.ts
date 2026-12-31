@@ -55,7 +55,8 @@ async function authorizeDomainTarget(action: string, ctx: PublicationContext, ta
   if (action.startsWith("channels.feed.") && action!=="channels.feed.resolve") {
     const {root}=await (await import("../../channels/feed.js")).readFeedThread(principal,id(target));
     const refs=((root?.metadata as Input)?.feed_source || []) as Input[];
-    if(ctx.projectId && refs.some(ref=>ref.project_id!==ctx.projectId))throw forbidden("publication_project_denied","This Feed post is outside the project context.");
+    const about=(root?.metadata as Input)?.feed_project_id;
+    if(ctx.projectId && (refs.some(ref=>ref.project_id!==ctx.projectId) || about && about!==ctx.projectId))throw forbidden("publication_project_denied","This Feed post is outside the project context.");
   }
   if (action === "channels.messages.list") await (await import("../../channels/service.js")).requireChannelAccess(principal,id(target));
   if (action === "channels.note.create") {

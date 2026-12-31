@@ -163,13 +163,12 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     overflow: "none",
     legacy: { container_class: "ct-tools" }
   },
-  // ---- Wave 1c (2026-11-29): the shared media gallery (photos/feed.js mountProjectGallery) -----------------------
+  // ---- Wave 1c (2026-11-29): the shared media gallery (view-kinds/photo-gallery.js) -----------------------
   {
-    // The shared media gallery's toolbar tools (P30 Docs, P34 Photos, C13 contact media, C15 contact docs; also Trash,
-    // a person's uploaded media, receipts, company Documents and a channel's Files): the search, the density switch,
-    // Tags (or Filter) with its menu (the gallery's, adopted), the host's toolbarActions (a source) and Upload. Its app
-    // is the project's Photos, the first of the apps that draw it. The gallery's own phone and narrow rules stay
-    // (`overflow: "none"`).
+    // The photo gallery's header tools (a project's Photos, a contact's media and Docs, a project's and the company's
+    // Docs, a channel's Files, Trash): the search, the size (and tiles or a list), the filter by tag and kind, the
+    // host's own tools (a source) and Upload. Its app is the project's Photos, the first of the apps that draw it. What
+    // does not fit goes into the menu.
     id: "photos.gallery.toolbar",
     style: "app_header",
     side: "end",
@@ -178,16 +177,13 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     context: ["app"],
     sources: ["photos.gallery.toolbar_actions"],
     overlay: "organization",
-    overflow: "none",
-    legacy: { container_class: "pf-tools" }
+    overflow: "more_menu"
   },
   {
-    // The shared gallery's selection dock (P31, C14), floating over the gallery while media is ticked: the count with
-    // Clear and Select all; the host's selectionActions (a source: Docs' Move and Move to trash, Photos' Pin to top and
-    // the portal's Share / Remove) with More, in their own group element as today; Download with its menu (or Restore
-    // in Trash); Delete (or Delete forever). An action the host puts in More (`menu: 'more'`) is `overflow_priority: 0`
-    // and listed in that menu. Hidden by the host's options today (deleteEnabled, downloadEnabled, trashMode), which the
-    // template still decides. The dock's own compact rule (under 560 px of gallery) stays (`overflow: "none"`).
+    // The Photos view's selection bar, over the photos while any are selected: the count with Select all and Clear; the
+    // host's own actions (a source: Docs' Move and Move to trash, Photos' Pin to top and the portal's Share); Share,
+    // Move, Tag and Download, or Restore in Trash; Delete, or Delete forever. Which are there follows what the photos'
+    // host allows. What does not fit goes into the menu, the host's `last` ones first.
     id: "photos.gallery.dock",
     style: "selection_dock",
     app: "project.photos",
@@ -196,8 +192,7 @@ export const SLOT_DECLARATIONS: readonly SlotDeclaration[] = Object.freeze(<Slot
     groups: [{ id: "status", overlay_add: false }, { id: "host" }, { id: "primary" }, { id: "danger" }],
     sources: ["photos.gallery.selection_actions"],
     overlay: "organization",
-    overflow: "none",
-    legacy: { container_class: "pf-seldock", group_wrappers: { host: { tag: "div", class: "pf-seldock-group", role: "group" } } }
+    overflow: "more_menu"
   },
   // ---- Wave 1c: the document viewer's rail (libraries/doc-viewer/firstmate-doc-viewer.js; C19) --------------------
   {

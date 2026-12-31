@@ -37,6 +37,9 @@
   const widgetBundles = [gifDisplayBundle,...['scope-data','runtime','project-widgets'].map(name=>versionedBundle('../platform-widgets/'+name+'.js',name==='runtime'?'20261201-gp449':name==='project-widgets'?'20261124-gp212-grow':'20261003-project-widgets-v1'))];
   // Saving a tick, switch or rating the person can flip faster than the server answers (GP-249).
   const latestWriteBundle = versionedBundle('../platform-latest-write/platform-latest-write.js', '20261125-gp249');
+  // The Photos view as a gallery (docs/architecture/feed-views.md, "Galleries"); its viewer, what can be done with photos
+  // and adding them come when they are first needed (FirstMateViewKinds.library).
+  const photoGalleryBundles = ['view-kinds', 'photos', 'photo-gallery', 'photo-actions', 'photo-viewer', 'photo-add'].map((name) => versionedBundle(`../view-kinds/${name}.js`, '20261230-gp776e'));
   const channelsLibBundles = [
     latestWriteBundle,
     ...widgetBundles, bookingBundle, priorityFieldsBundle,
@@ -49,9 +52,9 @@
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
-    versionedBundle('photos/feed.js', '20261207-gp583'),
-    versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
+    versionedBundle('photos/feed.js', '20261230-gp776e'), ...photoGalleryBundles,
+    versionedBundle('../markup/firstmate-markup.js', '20261230-gp776e'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp776e'),
     versionedBundle('../project-notes/project-notes.js', '20261207-gp583'),
     versionedBundle('../project-trays/activity-presenter.js', '20261205-gp533-contact'),
     versionedBundle('../project-trays/project-trays.js', '20261227-gp743b')
@@ -126,11 +129,11 @@
       fullBleed: true,
       // Its "Search ..." field searches the open view; on a phone the header search folds into an icon (topbar.js).
       presentation: { phoneSearch: 'icon' },
-      params: { crmView: { history:'push' }, crmPanel: { values:['reports','duplicates','sources','settings'], history:'push' }, crmSettings: { values:['forms','general','automations','flows'], history:'replace' } },
+      params: { photo: { history:'push' }, photoScope: { history:'replace' }, crmView: { history:'push' }, crmPanel: { values:['reports','duplicates','sources','settings'], history:'push' }, crmSettings: { values:['forms','general','automations','flows'], history:'replace' } },
       // Its saved views are pinnable subviews, declared by crm/app.js from the organization's views (GP-508).
       dynamicSubviews: true,
       access: { capability: 'apps.crm' },
-      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261230-gp774'), versionedBundle('../view-kinds/view-kinds.js', '20261230-gp774'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261230-gp774')]
+      bundles: [versionedBundle('../stage-board/stage-board.js', '20261215-stage-head'), bookingBundle, versionedBundle('crm/actions.js', '20261215-stage-menu'), versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'), versionedBundle('../automation-marks/marks.js', '20261215-rows2'), versionedBundle('crm/flow-router.js', '20261215-hot1'), versionedBundle('crm/overview.js', '20261221-gp700b'), versionedBundle('crm/overview-schedule.js', '20261228-message-editor'), versionedBundle('crm/map-widget.js', '20261221-gp700'), versionedBundle('crm/layouts.js', '20261230-gp774'), versionedBundle('../view-kinds/view-kinds.js', '20261230-gp776e'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('../automation-editor/automation-editor.js', '20261215-ae17'), versionedBundle('crm/app.js', '20261230-gp776e')]
     },
     {
       id: 'portal.contacts',
@@ -141,17 +144,24 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261206-view-editor-order'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('contacts/app.js', '20261205-gp572')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), ...photoGalleryBundles, versionedBundle('contacts/modal.js', '20261230-gp776e'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('contacts/app.js', '20261205-gp572')]
     },
     {
+      // Photos, Activity and Team (GP-776, docs/architecture/feed-views.md "The Photos app"): the id is the old Feed's.
       id: 'portal.photos_feed',
       package: 'photos',
-      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","m_3eea4dfd8e947d","Feed") ?? "Feed"),
+      title: (globalThis.PlatformLanguage?.text("firstmate-apps-manifest","photos_app","Photos") ?? "Photos"),
       terminologyKey: 'photos.portal_tab',
+      icon: 'fa-images',
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', financeRev), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261207-gp583')]
+      fullBleed: true,
+      presentation: { phoneSearch: 'icon' },
+      // Its views are pinnable subviews, declared by photos/app.js.
+      dynamicSubviews: true,
+      access: { capability: 'platform.photos_feed' },
+      bundles: [versionedBundle('../view-kinds/view-kinds.js', '20261230-gp776e'), versionedBundle('crm/kinds.js', '20261230-gp774'), versionedBundle('photos/app.js', '20261230-gp776e')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -174,7 +184,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261229-gp750n'), versionedBundle('photos/project.js', '20261207-gp583')]
+      bundles: [versionedBundle('../camera-capture/camera-capture.js', '20261229-gp750n'), ...photoGalleryBundles, versionedBundle('photos/project.js', '20261230-gp776e')]
     },
     {
       // DEPRECATED (2026-08): legacy Proposals project tab — hidden by its
@@ -201,7 +211,7 @@
       kind: 'project_modal_app',
       surfaces: ['project_modal'],
       requiresContext: ['project'],
-      bundles: [versionedBundle('docs/project.js', '20261207-gp583')]
+      bundles: [...photoGalleryBundles, versionedBundle('docs/project.js', '20261230-gp776e')]
     },
     {
       id: 'project.documents',
@@ -232,7 +242,7 @@
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
         versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
-        versionedBundle('photos/feed.js', '20261207-gp583'),
+        versionedBundle('photos/feed.js', '20261230-gp776e'), ...photoGalleryBundles,
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
@@ -274,7 +284,7 @@
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
         versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
-        versionedBundle('photos/feed.js', '20261207-gp583'),
+        versionedBundle('photos/feed.js', '20261230-gp776e'), ...photoGalleryBundles,
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
@@ -343,7 +353,7 @@
       kind: 'modal_app',
       surfaces: ['modal', 'project_modal'],
       dependencies: ['firstmeasure.order', 'project.map', 'project.photos', 'project.proposal', 'project.materials', 'project.money', 'project.customer_portal', 'project.schedule', 'project.measurements', 'project.checklists'],
-      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261229-gp746f')]
+      bundles: [...channelsLibBundles, versionedBundle('../window-manager/project-windows.js', '20261201-gp440'), versionedBundle('project-request/app.js', '20261230-gp776e')]
     },
     {
       id: 'firstmeasure.order',
@@ -637,9 +647,9 @@
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
-        versionedBundle('photos/feed.js', '20261207-gp583'),
-    versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
+        versionedBundle('photos/feed.js', '20261230-gp776e'), ...photoGalleryBundles,
+    versionedBundle('../markup/firstmate-markup.js', '20261230-gp776e'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp776e'),
     versionedBundle('../project-notes/project-notes.js', '20261207-gp583'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')
@@ -680,12 +690,13 @@
         versionedBundle('../select-list/select-list.js', '20261118-fm-576'),
         versionedBundle('../phone-input/phone-input.js', '20261118-fm-576'),
         versionedBundle('../vendor/polygon-clipping-0.15.7/polygon-clipping.umd.min.js', '0.15.7'),
-        versionedBundle('canvassing/map-layer.js', '20261215-ui7'),
-        versionedBundle('canvassing/knock-sheet.js', '20261215-ui8'),
-        versionedBundle('canvassing/territories.js', '20261215-ui3'),
+        versionedBundle('canvassing/map-layer.js', '20261230-storms'),
+        versionedBundle('canvassing/knock-sheet.js', '20261230-storms'),
+        versionedBundle('canvassing/territories.js', '20261230-storms'),
         versionedBundle('canvassing/settings.js', '20261215-ui'),
         versionedBundle('canvassing/appointment.js', '20261215-ui3'),
-        versionedBundle('canvassing/app.js', '20261215-ui8')
+        versionedBundle('canvassing/storms.js', '20261230-1'),
+        versionedBundle('canvassing/app.js', '20261230-storms')
       ]
     },
     {
@@ -1061,6 +1072,7 @@
   const initialAppDefinitions = {
     'portal.partners': { visible:true, icon:'fa-handshake', order:12 },
     'portal.feedback': { visible:true, fullBleed:true },
+    'portal.photos_feed': { visible:true, fullBleed:true, icon:'fa-images', order:12 },
     // GP-642: listed (and offered) before its files load; canvassing/app.js registers the same definition with its mount.
     'portal.canvassing': { visible:true, fullBleed:true, icon:'fa-map-location-dot', order:55 },
     'project.feedback': { visible:true },
@@ -1106,7 +1118,7 @@
       projectBoard:{ history:'push' }
     },
     contacts: { contact:{ history:'push' }, contactView:{ default:'list', values:['tiles','list'], history:'replace' }, contactsWorkspace:{ values:['import','settings'], history:'push' }, contactsSettingsView:{ values:['import','history','settings','tags','preferences'], history:'push' } },
-    photos: { photo:{ history:'push' }, photoScope:{ history:'replace' }, mediaTags:{ history:'replace', apps:['portal.photos_feed'] }, feedDensity:{ default:'small', values:['list','small','large','mosaic','posts','loose','comfortable','compact'], history:'replace', apps:['portal.photos_feed'] }, feedListOrganize:{ default:'time', values:['time','project'], history:'replace', apps:['portal.photos_feed'] }, feedShown:{ history:'replace', apps:['portal.photos_feed'] }, user:{ history:'push', apps:['portal.photos_feed'] }, userTab:{ default:'photos', values:['photos','activity'], history:'push', apps:['portal.photos_feed'] } },
+    photos: { photo:{ history:'push' }, photoScope:{ history:'replace' }, photosView:{ history:'push', apps:['portal.photos_feed'], about:'the view: photos, activity (what happened) or team (posts), or a saved view of them by its view_id' }, user:{ history:'push', apps:['portal.photos_feed'], who:'user', about:'only this person: their photos, or with photosView activity what they did; their name or user id' }, photosFind:{ history:'push', apps:['portal.photos_feed'], about:'only what its search finds: a job, a customer, a tag or what is in the picture' }, photosWhen:{ history:'push', apps:['portal.photos_feed'], values:['day','week','month','quarter'], about:'only the last day, 7 days, 30 days or 90 days' }, photosKind:{ history:'push', apps:['portal.photos_feed'], values:['photo','video'], about:'only photos or only videos' }, feedPost:{ history:'push', apps:['portal.photos_feed'] } },
     proposals: { proposal:{ history:'push' }, proposalProject:{ history:'push', apps:['portal.proposals'] }, proposalMode:{ default:'list', values:['list','builder','edit','send'], history:'push' } },
     scheduling: { scheduleView:{ default:'week', values:['day','4day','week','month','appointment_schedule','gantt','calendar'], history:'push' }, date:{ history:'replace' }, day:{ history:'push' }, scheduleType:{ history:'push' }, scheduleGroup:{ history:'replace' }, scheduleResource:{ history:'replace' } },
     // GP-564: Crew's Schedule tab is the Scheduling calendar in its crew mode and routes like it (no Routing, Timeline or filters).
@@ -1119,7 +1131,7 @@
     timesheets: { payrollWhy:{ history:'push' }, payrollWhyTab:{ history:'replace' }, payrollWeek:{ history:'replace', about:'the week it shows: the date of its Monday' }, payrollPerson:{ history:'push', who:'user', about:'whose hours are open: their name or user id, then ~<date> for one day' } },
     chat: { callQueue:{ history:'push' },callIndex:{ history:'replace' },callStep:{ history:'replace' },chatConversation:{ history:'push', about:'one conversation, by its conversation_id' },chatFilter:{history:'replace',about:'which conversations: a comms_view entry of the config library',values:['inbox','needs_reply','mine','unassigned','missed_calls','calls','upcoming','snoozed','closed','open','unclaimed']},chatChannel:{history:'replace',values:['all','email','sms','call','webchat']} },
     channels: { channel:{ history:'push' }, channelThread:{ history:'replace' }, channelMessage:{ history:'replace' }, channelsView:{ default:'channel', values:['channel','saved','search'], history:'replace' } },
-    canvassing: { door:{ history:'push' }, door_list:{ history:'push' } },
+    canvassing: { door:{ history:'push' }, door_list:{ history:'push' }, storm:{ history:'replace', about:'a storm by its day (YYYY-MM-DD): its hail on the map and the doors it hit' } },
     settings: { sub:{ history:'push' }, settingsView:{ history:'push' }, settingsEntity:{ history:'push' }, scopeTemplateView:{ default:'details', values:['details','boards','scheduling','developer','automations','todos','checklists','documents','materials','events','notifications','communications','resources','fields','calls','transitions','workflows','portal','payments','other','assistant'], history:'push' }, scopeArtifact:{ history:'replace' }, scopeArtifactFilter:{ default:'all', values:['all','conditional','inactive'], history:'replace' }, scopeAutomation:{ history:'push' }, scopeEventFocus:{ history:'push' }, scopeEventFilter:{ default:'all', values:['all','connected','unused','actions','documents','todos','events','materials','checklists','notifications'], history:'replace' }, previewMode:{ history:'replace' }, terminologyQuery:{ history:'replace' }, terminologySection:{ history:'replace' }, terminologyStatus:{ history:'replace' }, workflow:{ history:'push' }, workflow_step:{ history:'push' } },
     // Financials in a project (GP-750). moneyView and receipt are links made before it: read once and rewritten (finance/app.js).
     money: { financeList:{ history:'push', about:'the list: all, in or out' }, financeRecord:{ history:'push', about:'one record: its type and id, like invoice:inv_1' }, financeNew:{ history:'push', values:financeForms, about:'a form to fill in. payment, invoice, statement, bill, expense and receipt make a new record; the others are about the record in financeRecord' }, moneyView:{ history:'replace' }, receipt:{ history:'replace' } },

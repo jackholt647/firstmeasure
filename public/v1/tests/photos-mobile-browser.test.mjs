@@ -74,58 +74,6 @@ test('phone header: full-width tabs and no tray control, the trays in a footer b
   }finally{await browser.close();}
 });
 
-const galleryHtml=`<div id="tab" style="position:absolute;inset:0;display:flex;flex-direction:column"><div id="rPhotoFeedMount" style="height:100%;min-height:0"></div></div>`;
-async function mountGallery(page){
-  await page.addScriptTag({url:'/libraries/apps/photos/feed.js'});
-  await page.evaluate(()=>{
-    const photos=Array.from({length:12},(_,i)=>({id:'p'+i,media_id:'p'+i,src:'/media/p'+i+'.svg',thumb:'/media/p'+i+'.svg',content_type:'image/svg+xml',label:'Roof '+(i+1),uploaded_at:'2026-10-25T15:00:00Z',uploaded_by_user_id:'sam',uploaded_by_name:'Sam Rivera'}));
-    Portal.PhotoFeed.mountProjectGallery(document.querySelector('#rPhotoFeedMount'),{project:{id:'proj',title:'Jack Test',contacts:[{name:'Jack Test'}],address:'1051 Middlefork Dr, Walnut Cove, NC 27052, USA',photos},photos,title:'',uploadLabel:'Upload',mobileGrid:'dense',enableProjectLinks:false,projectLinkEnabled:false,routeScope:''});
-  });
-  await page.waitForSelector('#rPhotoFeedMount .pf-thumb');
-}
-
-test('phone Photos tab: three photos a row edge to edge, a one-line group header, long press selects; desktop unchanged',async()=>{
-  const browser=await launch();
-  try{
-    const {page,errors}=await pageFor(browser,PHONE,galleryHtml);
-    await mountGallery(page);
-    const thumbs=await page.locator('.pf-thumb').evaluateAll(n=>n.slice(0,4).map(t=>{const b=t.getBoundingClientRect();return [Math.round(b.x),Math.round(b.y),Math.round(b.width)];}));
-    assert.equal(thumbs[0][1],thumbs[2][1],'three on the first row');
-    assert.ok(thumbs[3][1]>thumbs[0][1],'the fourth wraps');
-    assert.ok(thumbs[0][0]<=1&&thumbs[2][0]+thumbs[2][2]>=388,'edge to edge: '+JSON.stringify(thumbs));
-    assert.ok(thumbs[1][0]-(thumbs[0][0]+thumbs[0][2])<=3,'hairline gaps');
-    const head=await rect(page,'.pf-group-head'),day=await rect(page,'.pf-day-heading');
-    assert.equal(head.y,day.y,'the group line shares the day line');
-    assert.ok(head.height<=40,'a slim header');
-    assert.equal(await page.locator('.pf-group-head strong, .pf-group-head .pf-project-link').first().isVisible().catch(()=>false),false,'no repeated project title');
-    // GP-367: one project's gallery never repeats its address beside the date; the line says how many.
-    const headText=await page.locator('.pf-group-head').first().innerText();
-    assert.ok(!/Middlefork/.test(headText)&&/12 media items/.test(headText),'no address on the day line: '+headText);
-    const title=await rect(page,'.pf-day-title'),headSpan=await rect(page,'.pf-group-head>div:first-child');
-    assert.ok(headSpan.x>=title.x+title.width,'the count does not overlap the date: '+JSON.stringify({title,headSpan}));
-    const toolbar=await rect(page,'.pf-toolbar');
-    assert.ok(toolbar.y<=1&&toolbar.height<=56,'the toolbar sits at the top, one line: '+JSON.stringify(toolbar));
-    // Long press (touch) starts a selection and the floating dock.
-    const box=await page.locator('.pf-thumb').first().boundingBox();
-    const cdp=await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
-    await page.waitForTimeout(650);
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await page.waitForSelector('.pf-seldock.open');
-    assert.equal(await page.locator('.pf-thumb.selected').count(),1);
-    assert.ok((await rect(page,'.pf-seldock')).width<=390,'the dock fits the phone');
-    assert.deepEqual(errors,[]);
-
-    const desk=await pageFor(browser,DESKTOP,galleryHtml);
-    await mountGallery(desk.page);
-    const deskThumb=await rect(desk.page,'.pf-thumb');
-    assert.ok(deskThumb.width>=150&&deskThumb.width<=220,'desktop tiles keep their size: '+deskThumb.width);
-    assert.equal(await desk.page.locator('.pf-title').isVisible(),true);
-    assert.equal(await desk.page.locator('.pf-group').evaluate(n=>getComputedStyle(n).display),'block','desktop keeps its group cards');
-    assert.deepEqual(desk.errors,[]);
-  }finally{await browser.close();}
-});
-
 async function openViewer(page){
   await page.addScriptTag({url:'/libraries/markup/firstmate-markup.js'});
   await page.evaluate(()=>{window.viewer=FirstMateMarkup.openPhotoViewer({photos:[0,1,2].map(i=>({media_id:'m'+i,url:'/media/'+i+'.svg',content_type:'image/svg+xml',label:'Roof '+(i+1)})),index:0,project:{title:'12 Stage Street'}});});

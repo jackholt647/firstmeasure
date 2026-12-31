@@ -27,6 +27,8 @@ export const workLimitSchema = z.object({
   /** Flag from this value up, or from this value down. */
   when: z.enum(["at_least", "at_most"]),
   value: z.number().min(-60).max(200),
+  /** What to look at where the forecast does not tell `metric`: outside the United States nobody says how likely rain is, only how much. */
+  otherwise: z.object({ metric: z.enum(WORK_LIMIT_METRICS), value: z.number().min(-60).max(200) }).strict().optional(),
   on: z.boolean().default(true)
 }).strict();
 export type WorkLimit = z.infer<typeof workLimitSchema>;

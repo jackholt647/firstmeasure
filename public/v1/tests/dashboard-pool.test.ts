@@ -96,7 +96,9 @@ test("the scope resolver merges the host's scope and the widget's own wins; the 
 
   // The picker: takes at least one provided scope (organization does not count), needs nothing missing.
   const crm = offeredKinds(["organization", "crm_view"], "crm"), stats = offeredKinds(["organization", "period"], "stats");
-  assert.deepEqual(crm.sort(), ["automations", "board", "list", "map", "pipeline", "schedule", "summary", "tiles"]);
+  assert.deepEqual(crm.sort(), ["activity", "automations", "board", "list", "map", "photos", "pipeline", "schedule", "summary", "team_posts", "tiles"]);
+  // Photos, Activity and Team follow a day or a period where there is one (GP-800).
+  assert.ok(["photos", "activity", "team_posts"].every((kind) => stats.includes(kind)));
   assert.ok(stats.includes("kpi") && stats.includes("heatmap") && !stats.includes("pipeline"));
   // A platform widget takes a period (a catalog entry may fill its config from it), so a Stats page offers one.
   assert.ok(stats.includes("platform_widget"));

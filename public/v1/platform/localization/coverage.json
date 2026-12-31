@@ -1,7 +1,7 @@
 {
-  "files": 523,
-  "namespaces": 138,
-  "messages": 23465,
+  "files": 549,
+  "namespaces": 141,
+  "messages": 24318,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -235,6 +235,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/canvassing/storms.js",
+      "namespace": "canvassing",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/canvassing/territories.js",
       "namespace": "canvassing",
       "references": 22,
@@ -377,9 +384,9 @@
     {
       "file": "public/libraries/apps/contacts/modal.js",
       "namespace": "contacts",
-      "references": 15,
-      "candidates": 88,
-      "edits": 35
+      "references": 16,
+      "candidates": 87,
+      "edits": 34
     },
     {
       "file": "public/libraries/apps/crew/app.js",
@@ -445,6 +452,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/crm/kinds.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/crm/layouts.js",
       "namespace": "crm",
       "references": 0,
@@ -482,7 +496,7 @@
     {
       "file": "public/libraries/apps/docs/project.js",
       "namespace": "docs",
-      "references": 62,
+      "references": 42,
       "candidates": 0,
       "edits": 0
     },
@@ -1159,16 +1173,23 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/photos/app.js",
+      "namespace": "photos",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/photos/feed.js",
       "namespace": "photos",
-      "references": 98,
-      "candidates": 103,
-      "edits": 68
+      "references": 9,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/photos/project.js",
       "namespace": "photos",
-      "references": 44,
+      "references": 37,
       "candidates": 0,
       "edits": 0
     },
@@ -1308,9 +1329,9 @@
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 1064,
-      "candidates": 56,
-      "edits": 81
+      "references": 929,
+      "candidates": 24,
+      "edits": 48
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -1336,9 +1357,9 @@
     {
       "file": "public/libraries/apps/settings/domains.js",
       "namespace": "settings",
-      "references": 140,
-      "candidates": 43,
-      "edits": 26
+      "references": 94,
+      "candidates": 40,
+      "edits": 25
     },
     {
       "file": "public/libraries/apps/settings/equipment.js",
@@ -1351,8 +1372,8 @@
       "file": "public/libraries/apps/settings/feed.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 16,
-      "edits": 4
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/feedback.js",
@@ -1383,11 +1404,11 @@
       "edits": 0
     },
     {
-      "file": "public/libraries/apps/settings/notification-registration.js",
+      "file": "public/libraries/apps/settings/notifications.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 34,
-      "edits": 11
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/payroll.js",
@@ -1397,9 +1418,16 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/settings/personal.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
       "file": "public/libraries/apps/settings/platform-billing.js",
       "namespace": "settings",
-      "references": 214,
+      "references": 151,
       "candidates": 2,
       "edits": 3
     },
@@ -1428,8 +1456,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1137,
-      "edits": 1137
+      "candidates": 1097,
+      "edits": 1097
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -1672,9 +1700,9 @@
     {
       "file": "public/libraries/channels-ui/channels-ui.js",
       "namespace": "channels-ui",
-      "references": 168,
-      "candidates": 120,
-      "edits": 98
+      "references": 171,
+      "candidates": 119,
+      "edits": 97
     },
     {
       "file": "public/libraries/chat-embed/firstmate-chat-embed.js",
@@ -3147,6 +3175,62 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/platform-weather/forecast.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/house-storms.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/settings.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-layer.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-map.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-marks.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/storm-strip.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/platform-weather/weather.js",
+      "namespace": "platform-weather",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-widgets/automations-widgets.js",
       "namespace": "platform-widgets",
       "references": 0,
@@ -3259,6 +3343,13 @@
       "edits": 19
     },
     {
+      "file": "public/libraries/platform-widgets/request-widgets.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/platform-widgets/runtime.js",
       "namespace": "platform-widgets",
       "references": 0,
@@ -3301,6 +3392,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/platform-widgets/weather-widgets.js",
+      "namespace": "platform-widgets",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/portal-widgets/firstmate-portal-widgets.js",
       "namespace": "portal-widgets",
       "references": 86,
@@ -3327,6 +3425,20 @@
       "references": 0,
       "candidates": 39,
       "edits": 9
+    },
+    {
+      "file": "public/libraries/product-requests/requests.js",
+      "namespace": "product-requests",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/product-requests/staff.js",
+      "namespace": "product-requests",
+      "references": 0,
+      "candidates": 50,
+      "edits": 46
     },
     {
       "file": "public/libraries/project-notes/project-notes.js",
@@ -3556,6 +3668,76 @@
       "file": "public/libraries/video-editor/firstmate-video-editor.js",
       "namespace": "video-editor",
       "references": 39,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/activity.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/photo-actions.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/photo-add.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/photo-gallery.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/photo-viewer.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/photos.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/team-compose.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/team.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/view-kinds.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/view-kinds/widgets.js",
+      "namespace": "view-kinds",
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },

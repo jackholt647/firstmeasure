@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../public/libraries/${path}`, import.meta.url), 'utf8');
 const docs = read('apps/docs/project.js');
-const feed = read('apps/photos/feed.js');
+const gallery = read('view-kinds/photo-gallery.js');
+const photos = read('view-kinds/photos.js');
 const panel = read('apps/documents/program-panel.js');
 const slice = (source, start, end) => {
   const from = source.indexOf(start);
@@ -18,21 +19,12 @@ const slice = (source, start, end) => {
 };
 const fn = (source, name) => slice(source, `function ${name}(`, '\n  }\n');
 
-test('the gallery mount can take new items in place', () => {
-  const setItems = slice(feed, 'const setItems = (photos = [], next = {}) => {', '\n    };\n');
-  assert.match(setItems, /if \(scroller && html === local\.renderedBody\) return \[\];/, 'nothing drawn differently, nothing touched');
-  assert.match(setItems, /live\.get\(id\)\.replaceWith\(tile\)/, 'a changed tile is swapped alone');
-  assert.match(setItems, /tile\.replaceWith\(kept\)/, 'kept tiles are moved, not drawn again');
-  assert.match(setItems, /\(\?:src\|href\)/, 'a fresh URL signature is not a change');
-  assert.doesNotMatch(setItems, /(?<!template)\.innerHTML\s*=/, 'no innerHTML in the page (only a detached template is parsed)');
-  assert.match(feed, /return \{ refresh: \(\) => \{ if \(panel\.isConnected\) renderBody\(\); \}, setItems \};/);
-  // Moving kept tiles must not bind them twice.
-  assert.match(feed, /const unbound = \(selector\) => \[\.\.\.panel\.querySelectorAll\(selector\)\]\.filter\(\(node\) => !bound\.has\(node\) && bound\.add\(node\)\);/);
-  for (const selector of ['[data-photo-select]', '[data-photo-feed-id]', '[data-photo-project-open]', '[data-photo-user-open]']) {
-    assert.ok(feed.includes(`unbound('${selector}').forEach(`), selector);
-  }
-  assert.match(feed, /body\.innerHTML = local\.renderedBody = bodyHtml\(\);/);
-  assert.match(feed, /const bodyMarkup = local\.renderedBody = bodyHtml\(\);/);
+test('the gallery takes new items in place', () => {
+  // What it draws, end to end: public/v1/tests/photo-gallery-browser.test.mjs, "a list read again draws only what differs".
+  const set = slice(gallery, 'set(photos, next = {}){', '\n');
+  assert.match(set, /api\?\.set\(shown\(\)\)/);
+  assert.doesNotMatch(set, /innerHTML|V\.mount|replaceChildren/);
+  assert.match(photos, /\n      set: \(next\) => \{ settle\(/, 'the view settles the new list into the tiles it has');
 });
 
 test('documents are compared as drawn, without URL signatures or raw records', () => {
@@ -47,22 +39,22 @@ test('documents are compared as drawn, without URL signatures or raw records', (
 });
 
 test("a project's Docs tab patches the gallery when only documents changed", () => {
-  const refresh = fn(docs, 'renderIfChanged');
-  assert.match(refresh, /state\.renderedFrame === galleryFrameKey\(\)/);
-  assert.match(refresh, /patchGallery\(root\);/);
-  const patch = fn(docs, 'patchGallery');
-  assert.match(patch, /state\.gallery\.setItems\(/);
-  assert.doesNotMatch(patch, /innerHTML|render\(|mountProjectGallery/);
-  assert.match(docs, /state\.gallery = Portal\.PhotoFeed\.mountProjectGallery\(gallery, \{/);
+  const render = fn(docs, 'render');
+  assert.match(render, /state\.renderedFrame === frame/);
+  assert.match(render, /patchGallery\(\);/);
+  assert.match(fn(docs, 'renderIfChanged'), /state\.renderedKey === key && gallery\) return;/, 'nothing changed: nothing is drawn');
+  const patch = slice(docs, 'function patchGallery(', '\n  }\n');
+  assert.match(patch, /state\.gallery\.set\(/);
+  assert.doesNotMatch(patch, /innerHTML|render\(|FirstMatePhotoGallery/);
 });
 
 test('the company Documents gallery updates in place', () => {
   const update = slice(docs, 'const update = (next = {}) => {', '\n    };\n');
-  assert.match(update, /if \(key === local\.key && drawn\) return;/);
-  assert.match(update, /if \(drawn && local\.gallery\?\.setItems\) patch\(\);/);
+  assert.match(update, /if \(key === local\.key && [^)]+\) return;/);
+  assert.match(update, /if \(drawn && local\.gallery\) patch\(\);/);
   const patch = slice(docs, 'const patch = () => {', '\n    };\n');
-  assert.match(patch, /local\.gallery\.setItems\(photos, copy\)/);
-  assert.doesNotMatch(patch, /innerHTML|render\(|mountProjectGallery/);
+  assert.match(patch, /local\.gallery\?\.set\(photos, \{ empty:copy \}\)/);
+  assert.doesNotMatch(patch, /innerHTML|render\(/);
 });
 
 test('the Documents & workflows freshness tick is quiet and patches', () => {

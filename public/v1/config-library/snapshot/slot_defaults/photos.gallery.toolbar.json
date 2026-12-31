@@ -1,0 +1,63 @@
+{
+  "kind": "slot_defaults",
+  "id": "photos.gallery.toolbar",
+  "revision": 1,
+  "sha256": "4a9dc17820d7c834c9f92df4c3643b0e1703d445139a4ccc2e8816d1d662b1ae",
+  "title": "photos.gallery.toolbar",
+  "updated_at": "2026-11-29T22:35:30.795Z",
+  "updated_by": "key:ck_7897b5259beb4fa3 agents:jack-pc",
+  "data": {
+    "slot": "photos.gallery.toolbar",
+    "items": [
+      {
+        "id": "search",
+        "kind": "control",
+        "label": {
+          "key": "photos.slot_gallery_search",
+          "fallback": "Search"
+        },
+        "group": "filters",
+        "priority": 100,
+        "control": "photos.gallery_part"
+      },
+      {
+        "id": "density",
+        "kind": "control",
+        "label": {
+          "key": "photos.slot_gallery_density",
+          "fallback": "Tile size"
+        },
+        "group": "filters",
+        "priority": 200,
+        "control": "photos.gallery_part"
+      },
+      {
+        "id": "tags",
+        "kind": "control",
+        "label": {
+          "key": "photos.slot_gallery_tags",
+          "fallback": "Tags"
+        },
+        "group": "filters",
+        "priority": 300,
+        "control": "photos.gallery_part"
+      },
+      {
+        "id": "upload",
+        "kind": "button",
+        "label": {
+          "key": "photos.slot_gallery_upload",
+          "fallback": "Upload"
+        },
+        "icon": "fa-arrow-up-from-bracket",
+        "group": "actions",
+        "emphasis": "primary",
+        "priority": 800,
+        "action": {
+          "type": "handler",
+          "id": "photos.gallery_upload"
+        }
+      }
+    ]
+  }
+}

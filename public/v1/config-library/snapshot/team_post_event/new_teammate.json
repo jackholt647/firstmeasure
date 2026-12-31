@@ -1,0 +1,29 @@
+{
+  "kind": "team_post_event",
+  "id": "new_teammate",
+  "revision": 1,
+  "sha256": "2f43a5dadbabd25db1981e9c073efb60b2259604aa69da3f0154d057064c4f8f",
+  "title": "New teammate",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
+  "data": {
+    "label": {
+      "key": "team_auto_new_teammate",
+      "text": "New teammate"
+    },
+    "icon": "fa-user-plus",
+    "order": 40,
+    "on": true,
+    "event": "organization.user.joined",
+    "once_per": "person",
+    "by": {
+      "key": "team_auto_new_teammate_by",
+      "text": "{person} joined the team"
+    },
+    "said": {
+      "key": "team_auto_new_teammate_said",
+      "text": "Someone joined the team"
+    },
+    "shows": ""
+  }
+}

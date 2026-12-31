@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type PlatformAuthContext } from "../platform/auth.js";
+import type { PlatformAuthContext } from "../platform/auth.js";
 import { conflict, forbidden, notFound } from "../platform/errors.js";
 import { readDocument, upsertDocument } from "../platform/storage.js";
 import { resolveOrganizationStructure } from "../workforce/organization-structure.js";
@@ -8,16 +8,26 @@ import { canManageFeed, canViewAllFeedDepartments } from "./feed-permissions.js"
 import { listWorkEventDefinitions, workEventDefinition } from "../work/events.js";
 import { eventGroups } from "../platform/notification_catalog.js";
 import { isAppFlagEnabled } from "../platform/app_flags.js";
+import { libraryEntries, libraryEntry } from "../config-library/library.js";
+import { TEAM_POST_EVENT, type TeamPostEvent } from "../config-library/kinds/team_post_event.js";
 
-export const defaultFeedPostActivityTypes = ["media.uploaded", "note.created", "project.created", "project.event_scheduled", "crew.checklist.completed", "payment.received"];
-
+/**
+ * The company's Team settings (docs/architecture/feed-views.md, "Team"). `automatic` holds only what the company chose;
+ * what it has not chosen follows the config library entry (`team_post_event`), so a better default reaches it.
+ */
 const settingsSchema = z.object({
   /** Team posts: the Team view, its widget and the assistant's posting. On until the organization turns it off (GP-776). */
   enabled: z.boolean().default(true),
-  company_activity_types: z.array(z.string().max(120)).max(200).nullable().default(null),
-  department_activity_types: z.record(z.string().max(120), z.array(z.string().max(120)).max(200)).default({})
-}).strict();
-const saveSchema = settingsSchema.extend({ revision: z.number().int().nonnegative() }).strict();
+  who_can_post: z.enum(["everyone", "managers"]).default("everyone"),
+  automatic: z.record(z.string().regex(/^[a-z][a-z0-9_]{1,39}$/), z.boolean()).default({})
+});
+const saveSchema = settingsSchema.partial().extend({ revision: z.number().int().nonnegative() }).strict();
+export type TeamSettings = z.infer<typeof settingsSchema> & { revision: number };
+
+/** What can be posted by itself, in order, with whether this company has it on. */
+export function teamPostEvents(settings: Pick<TeamSettings, "automatic">) {
+  return libraryEntries<TeamPostEvent>(TEAM_POST_EVENT).map(({ id, data }) => ({ ...data, id, on: settings.automatic[id] ?? data.on })).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
 
 export async function feedGroupDirectory(orgId: string) {
   const structure = await resolveOrganizationStructure(orgId);
@@ -34,7 +44,7 @@ export function requireFeedDepartment(directory: Awaited<ReturnType<typeof feedG
   if (!(ctx && canViewAllFeedDepartments(ctx)) && !allowedFeedDepartments(directory, userId).includes(departmentId)) throw forbidden("feed_department_denied", "You are not a member of this department.");
 }
 
-export async function readFeedPostSettings(orgId: string) {
+export async function readFeedPostSettings(orgId: string): Promise<TeamSettings> {
   const stored = await readDocument(orgId, "organization_feed_settings", "posts").catch((error: { statusCode?: number }) => {
     if (error.statusCode === 404) return null;
     throw error;
@@ -45,24 +55,31 @@ export async function readFeedPostSettings(orgId: string) {
 /** Whether this organization has Team posts. */
 export async function teamPostsEnabled(orgId: string) { return (await readFeedPostSettings(orgId)).enabled; }
 
+/** The settings as their page and the assistant read them. */
+export async function feedSettingsView(orgId: string) {
+  const settings = await readFeedPostSettings(orgId);
+  return { settings, automatic: teamPostEvents(settings).map(({ id, label, icon, on }) => ({ id, label, icon, on })) };
+}
+
+/** Saves what the input names and leaves the rest. */
 export async function saveFeedPostSettings(ctx: PlatformAuthContext, input: unknown) {
   if (!canManageFeed(ctx)) throw forbidden("feed_settings_denied", "Feed manager permission is required.");
-  const body = saveSchema.parse(input);
-  const current = await readFeedPostSettings(ctx.orgId);
-  if (current.revision !== body.revision) throw conflict("feed_settings_stale", "Feed settings changed. Reload before saving.");
-  const directory = await feedGroupDirectory(ctx.orgId);
-  const departmentIds = new Set(directory.departments.map(department => department.id));
-  if (Object.keys(body.department_activity_types).some(id => !departmentIds.has(id))) throw notFound("feed_department_missing", "A department no longer exists.");
-  const { revision, ...data } = body;
+  const { revision, ...patch } = saveSchema.parse(input);
+  const { revision: held, ...current } = await readFeedPostSettings(ctx.orgId);
+  if (held !== revision) throw conflict("feed_settings_stale", "Feed settings changed. Reload before saving.");
+  const unknown = Object.keys(patch.automatic || {}).find(id => !(id in current.automatic) && !libraryEntry(TEAM_POST_EVENT, id));
+  if (unknown) throw notFound("team_post_event_missing", `There is no "${unknown}" post to turn on or off.`);
+  const data = { ...current, ...patch, automatic: { ...current.automatic, ...(patch.automatic || {}) } };
   try {
     await upsertDocument(ctx.orgId, "organization_feed_settings", { id: "posts", data, expected_revision: revision }, { replace: true, createOnly: revision === 0 });
   } catch (error) {
     if ((error as { statusCode?: number }).statusCode === 409) throw conflict("feed_settings_stale", "Feed settings changed. Reload before saving.");
     throw error;
   }
-  return readFeedPostSettings(ctx.orgId);
+  return feedSettingsView(ctx.orgId);
 }
 
+/** The kinds of activity the Feed's catalog names. */
 export function feedActivityOptions(extraTypes: string[] = []) {
   const labels: Record<string, string> = {"proposal.signed":"Proposal signed", "contract.signed":"Contract signed", "project.event.completed":"Scheduled event completed", "work.node.completed":"Task or stage completed", "work.plan.completed":"Scope completed", "work.plan.started":"Scope started", "work.plan.stage_manually_set":"Stage moved manually"};
   const types = listWorkEventDefinitions().filter(event => event.visibility === "activity").map(event => event.name);

@@ -1067,6 +1067,8 @@
     pinSuggestion(orgId, suggestionId, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/view-suggestions/${enc(suggestionId)}/pin`), { method:'PUT', body }); },
     setViewPreference(orgId, viewId, preference = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/views/${enc(viewId)}/preference`), { method:'PUT', body:preference }); },
     query(orgId, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/query`), { method:'POST', body }); },
+    /* A page of a kind that draws itself where the Views app is not its host (view-kinds.js, crm/kinds/api.ts). */
+    kindQuery(orgId, kind, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/kinds/${enc(kind)}/query`), { method:'POST', body }); },
     /* How many rows each saved view has (the views menu's numbers): one request, each collection built once. */
     counts(orgId, viewIds = []){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/counts`), { method:'POST', body:{ view_ids: viewIds } }); },
     /* The person's private assistant conversation behind the CRM tab's magic button (FM-551). */
@@ -1962,6 +1964,10 @@
     // Pins a photo to the top of its project's Photos tab (metadata.pinned, pinned_at), or unpins it.
     setPinned(orgId, mediaId, pinned){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ pinned: pinned === true } });
+    },
+    // A photo with no project: `state` is trash, restore or delete. One on a project is trashed in the project's list.
+    trash(orgId, mediaId, state){
+      return request(orgPath(orgId, `/media/${enc(mediaId)}/trash`), { method:'POST', body:{ state } });
     },
     rename(orgId, mediaId, name){
       return request(orgPath(orgId, `/media/${enc(mediaId)}`), { method:'PATCH', body:{ name: cleanText(name) } });

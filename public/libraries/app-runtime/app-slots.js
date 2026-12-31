@@ -998,14 +998,16 @@
     if (!clipped && typeof doc.elementFromPoint === 'function') {
       // Cut off further out: its top or bottom edge is not what the page shows there.
       const box = popup.getBoundingClientRect(), x = box.left + box.width / 2;
-      clipped = [box.top + 4, box.bottom - 4].some((y) => y >= 0 && y < root.innerHeight && !popup.contains(doc.elementFromPoint(x, y)));
+      clipped = box.bottom > root.innerHeight - 4 || [box.top + 4, box.bottom - 4].some((y) => y >= 0 && y < root.innerHeight && !popup.contains(doc.elementFromPoint(x, y)));
     }
     if (!clipped) return;
     Object.assign(popup.style, { position: 'fixed', left: '0px', top: '0px', right: 'auto', width: 'max-content', maxWidth: 'calc(100vw - 16px)' });
     const origin = popup.getBoundingClientRect(), at = button.getBoundingClientRect();
     const view = doc.documentElement.clientWidth;
     const left = Math.max(8, Math.min(at.right - popup.offsetWidth, view - popup.offsetWidth - 8));
-    Object.assign(popup.style, { left: `${Math.round(left - origin.left)}px`, top: `${Math.round(at.bottom + 6 - origin.top)}px` });
+    // Under its button, or above it where a bar sits at the bottom of the window.
+    const tall = popup.offsetHeight, above = at.bottom + 6 + tall > root.innerHeight - 8 && at.top - 6 - tall >= 8;
+    Object.assign(popup.style, { left: `${Math.round(left - origin.left)}px`, top: `${Math.round((above ? at.top - 6 - tall : at.bottom + 6) - origin.top)}px` });
     popup.dataset.slotFixed = '';
   }
   /** A menu's entries as they stand: one whose own handler says it is hidden (its part is off) is not offered. */

@@ -32,11 +32,11 @@ export function mediaBranchId(mediaValue: unknown) {
  * Who may see (and so rename, tag or mark up) an unpaired photo: whoever took it, and anyone with `view_media` whose
  * branches include the photo's branch. A photo marked as a receipt also needs what receipts need.
  */
-export function canSeeUnassignedPhoto(contextValue: unknown, mediaValue: unknown) {
+export function canSeeUnassignedPhoto(contextValue: unknown, mediaValue: unknown, options: { trashed?: boolean } = {}) {
   const media = asObject(mediaValue), metadata = asObject(media.metadata);
   const context = asObject(contextValue) as unknown as PlatformAuthContext;
   if (!isUnassignedPhoto(media)) return false;
-  if (media.deleted_at || media.trashed_at || media.in_trash || metadata.deleted_at || metadata.trashed_at || metadata.in_trash) return false;
+  if (!options.trashed && (media.deleted_at || media.trashed_at || media.in_trash || metadata.deleted_at || metadata.trashed_at || metadata.in_trash)) return false;
   if (cleanText(media.organization_id) && cleanText(context.orgId) && cleanText(media.organization_id) !== cleanText(context.orgId)) return false;
   const uploader = cleanText(metadata.uploaded_by_user_id);
   if (uploader && uploader === cleanText(context.userId)) return true;
@@ -45,6 +45,17 @@ export function canSeeUnassignedPhoto(contextValue: unknown, mediaValue: unknown
   const branchId = mediaBranchId(media);
   const departmentIds = Array.isArray(metadata.department_ids) ? metadata.department_ids.map(cleanText).filter(Boolean) : [];
   return hasResourcePermission(context, "view_media", { branch_id: branchId, department_ids: departmentIds }) && canSeeBranches(branchScope(context), [branchId]);
+}
+
+/**
+ * Who may put an unpaired photo in the trash, see it there, take it out or delete it for good: whoever took it, and
+ * anyone with `manage_projects` who may see it. A photo on a project is in that project's own list instead.
+ */
+export function canTrashUnassignedPhoto(contextValue: unknown, mediaValue: unknown) {
+  const media = asObject(mediaValue), context = asObject(contextValue) as unknown as PlatformAuthContext;
+  if (media.deleted_at || !canSeeUnassignedPhoto(contextValue, media, { trashed: true })) return false;
+  const uploader = cleanText(asObject(media.metadata).uploaded_by_user_id);
+  return (!!uploader && uploader === cleanText(context.userId)) || hasResourcePermission(context, "manage_projects", { branch_id: mediaBranchId(media) });
 }
 
 /**

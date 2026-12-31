@@ -164,7 +164,35 @@
     "m_4f524800833039": " Ανανέωση",
     "m_d220fd8b0204c9": " Εφαρμογή",
     "m_0d3ee333048643": "Η ανανέωση απέτυχε",
-    "m_5998d9f05fec0a": "Η επιτόπια αναζήτηση πελατών δεν είναι διαθέσιμη"
+    "m_5998d9f05fec0a": "Η επιτόπια αναζήτηση πελατών δεν είναι διαθέσιμη",
+    "storm_pin": {
+      "message": "Χαλάζι {size}",
+      "format": "icu"
+    },
+    "storm_door_hit": "Χτυπήθηκε 1 σπίτι",
+    "storm_doors_hit": {
+      "message": "Χτυπήθηκαν {count} σπίτια",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Δεν ήταν δυνατή η φόρτωση των καταιγίδων",
+    "storm_make_tip": "Σχεδίασε το σημείο που χτύπησε αυτή η καταιγίδα και αποθήκευσέ το ως περιοχή",
+    "storm_make": "Δημιουργία περιοχής",
+    "storm_covered": "Οι περιοχές σου το καλύπτουν ήδη",
+    "storm_no_outline": {
+      "message": "Δεν υπάρχει χαλάζι {size} στην προβολή",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "Χαλάζι {date}, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Δεν ήταν δυνατή η οριοθέτηση της καταιγίδας",
+    "storm_button": "Καταιγίδες",
+    "storm_none_hit": "Δεν χτυπήθηκαν σπίτια εδώ"
   },
   "channels": {
     "m_15c39359df33c7": "Παράθυρο συνομιλίας",
@@ -8184,7 +8212,218 @@
     "contacts_settings_title": "Ρυθμίσεις επαφών",
     "contacts_settings_saved": "Αποθηκεύτηκε.",
     "contacts_tag_new": "Νέα ετικέτα",
-    "financials": "Οικονομικά"
+    "financials": "Οικονομικά",
+    "my_agents": "Πράκτορες",
+    "my_adaptive": "Ανοίγει όταν το δείχνετε",
+    "my_tooltip": "Μικρό, με ονόματα",
+    "my_locked": "Μένει όπως το αφήνετε",
+    "my_small": "Πάντα μικρό",
+    "my_wide": "Πάντα φαρδύ",
+    "my_language_group": "Γλώσσα",
+    "my_language_tip": "Οι αναφορές χρησιμοποιούν τη γλώσσα της εταιρείας.",
+    "my_translate_to": "Μετάφραση μηνυμάτων σε",
+    "my_shows": "Εμφανίζει",
+    "my_opens_on": "Ανοίγει σε",
+    "my_behavior": "Μέγεθος",
+    "my_shrinks": "Μικραίνει μόνο του σε",
+    "my_expands": "Όταν ανοίγει",
+    "my_push": "Μετακίνηση σελίδας",
+    "my_over": "Κάλυψη σελίδας",
+    "my_drag": "Σύρετε το άκρο για αλλαγή πλάτους",
+    "ai_assistant": "Βοηθός",
+    "ai_about_hint": "Τι κάνετε, πού δουλεύετε, ποιοι είναι οι πελάτες σας",
+    "ai_messages_tip": "Πάντα ρωτά πριν στείλει.",
+    "ai_you": "Για εσάς",
+    "ai_memory_empty": "Αφαιρέστε το αντί να το αφήσετε κενό.",
+    "ai_memory": "Μνήμη",
+    "ai_forget": "Ξεχάστε",
+    "ai_with_you": "Πώς να δουλεύει μαζί σας",
+    "ai_remembers": "Θυμάται πράγματα για εσάς",
+    "ai_add_memory": "Κάτι να θυμάται",
+    "ai_add": "Προσθήκη",
+    "ai_forget_all": "Ξεχάστε όλα",
+    "ai_forget_sure": "Να ξεχάσει τα πάντα;",
+    "ai_in_apps": "Στις εφαρμογές σας",
+    "ai_on": "Ενεργό",
+    "ai_every_company": "Κάθε εταιρεία",
+    "nt_general": "Γενικά",
+    "nt_messages": "Μηνύματα",
+    "nt_work": "Εργασία",
+    "nt_mine": "Προστέθηκαν από εσάς",
+    "nt_bell": "Στο κουδούνι",
+    "nt_badge": "Μετρά ως αδιάβαστο",
+    "nt_email": "Email",
+    "nt_text": "Κείμενο",
+    "nt_toast": "Αναδυόμενο",
+    "nt_confetti": "Κομφετί",
+    "nt_other": "Άλλα",
+    "nt_free": "Δική τους επιλογή",
+    "nt_keep": "Δεν μπορεί να αφαιρεθεί",
+    "nt_locked": "Κλειδωμένο",
+    "nt_paused": "Σε παύση",
+    "nt_off": "Απενεργοποίηση",
+    "nt_silent": "Στην εφαρμογή",
+    "nt_loud": "Στην εφαρμογή, με ήχο",
+    "nt_more": "Περισσότερα",
+    "nt_for_everyone": "Για όλους",
+    "nt_remove": "Αφαίρεση",
+    "nt_none_found": "Δεν υπάρχει με αυτό το όνομα",
+    "nt_none": "Δεν υπάρχει ακόμη περιεχόμενο εδώ",
+    "nt_add": "Προσθήκη ειδοποίησης",
+    "nt_all": "Όλα",
+    "nt_add_short": "Προσθήκη",
+    "nt_this_phone": "Push σε αυτό το τηλέφωνο",
+    "nt_turn_on": "Ενεργοποίηση",
+    "nt_turn_off": "Απενεργοποίηση",
+    "nt_find": "Αναζήτηση ειδοποιήσεων",
+    "nt_find_short": "Αναζήτηση",
+    "nt_phone_off": "Το push είναι απενεργοποιημένο σε αυτό το τηλέφωνο",
+    "nt_phone_on": "Το push είναι ενεργό σε αυτό το τηλέφωνο",
+    "nt_phone_settings": "Επιτρέψτε ειδοποιήσεις στις ρυθμίσεις του τηλεφώνου σας.",
+    "nt_remove_sure": "Να αφαιρεθεί;",
+    "nt_by_project": "Έργο",
+    "nt_by_document": "Έγγραφο",
+    "nt_by_template": "Πρότυπο εγγράφου",
+    "nt_by_flow": "Ροή εργασίας εγγράφου",
+    "nt_by_scope": "Πεδίο εργασιών",
+    "nt_by_plan": "Ροή εργασίας",
+    "nt_sound": "Ήχος",
+    "nt_any_scope": "Οποιοδήποτε πεδίο εργασιών",
+    "nt_any_flow": "Οποιαδήποτε ροή εργασίας εγγράφου",
+    "nt_separate": "Διατήρηση χωριστά",
+    "nt_every": "Κάθε φορά",
+    "nt_first": "Μία φορά ανά ομάδα",
+    "nt_digest": "Όταν λήξει ο χρόνος",
+    "nt_from": "Από",
+    "nt_when": "Πότε",
+    "nt_tags": "Ετικέτες εγγράφου",
+    "nt_how": "Ειδοποιήστε με μέσω",
+    "nt_group_by": "Ομαδοποίηση κατά",
+    "nt_when_more": "Όταν έρθουν περισσότερα",
+    "nt_window": "Ομαδοποιεί για",
+    "nt_seconds": "δευτερόλεπτα",
+    "nt_need_way": "Επιλέξτε τουλάχιστον έναν τρόπο ειδοποίησης.",
+    "nt_need_name": "Δώστε ένα όνομα.",
+    "nt_need_seconds": "Μεταξύ 1 δευτερολέπτου και μιας ημέρας.",
+    "nt_quiet": "Ήσυχες ώρες",
+    "nt_between": "Μεταξύ",
+    "nt_from_time": "Από",
+    "nt_until": "Έως",
+    "nt_zone": "Ζώνη ώρας",
+    "nt_holds": "Συγκρατεί",
+    "nt_changes": "Πρόσφατες αλλαγές",
+    "nt_show_more": "Εμφάνιση περισσότερων",
+    "nt_managed": "Η εταιρεία σας τα διαχειρίζεται.",
+    "nt_new_people": "Νέα άτομα",
+    "nt_start_with": "Τα νέα άτομα ξεκινούν με",
+    "nt_use_mine": "Τις ίδιες ειδοποιήσεις με εσάς",
+    "nt_only_new": "Μόνο άτομα που προστίθενται από τώρα. Οι επιλογές κανενός δεν αλλάζουν.",
+    "nt_use": "Χρήση των δικών μου",
+    "nt_use_ours": "Με τι ξεκινάει το FirstMate για όλους",
+    "nt_reset": "Επαναφορά",
+    "nt_locked_for_all": "Κλειδωμένο για όλους",
+    "nt_unlock": "Ξεκλείδωμα",
+    "nt_mine_sure": "Χρήση για νέα άτομα;",
+    "nt_reset_sure": "Επαναφορά για νέα άτομα;",
+    "bl_paid": "Πληρωμένα",
+    "bl_paid_tip": "Οι παλιότερες αγορές χωρίς καταγεγραμμένο ποσό δεν υπολογίζονται.",
+    "bl_due": "Οφειλόμενα",
+    "bl_not_recorded": "Δεν καταγράφηκε",
+    "bl_some_unavailable": "Κάποια στοιχεία χρέωσης δεν είναι διαθέσιμα.",
+    "bl_nothing": "Δεν υπάρχει τίποτα σε αυτόν τον μήνα.",
+    "bl_until": {
+      "message": "Πρόσβαση έως {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Ανανέωση {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Εκκρεμεί πληρωμή",
+    "bl_sms": "SMS",
+    "bl_sms_paused_tip": "Αλλάξτε το πρόγραμμα SMS ή περιμένετε να ανανεωθεί.",
+    "bl_paused": "Σε παύση",
+    "bl_of": {
+      "message": "{used} από {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} σε χρήση, {included} περιλαμβάνονται",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} όταν κάτω από {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Απενεργοποίηση",
+    "bl_card_credits": "Κάρτα για πιστώσεις",
+    "bl_no_card": "Καμία αποθηκευμένη κάρτα",
+    "bl_card_subscriptions": "Κάρτα για συνδρομές",
+    "bl_attention": "Χρειάζεται προσοχή",
+    "bl_saved": "Αποθηκεύτηκε",
+    "bl_card_first": "Την προσθέτετε όταν πληρώνετε την πρώτη σας συνδρομή.",
+    "bl_unavailable": "Μη διαθέσιμο",
+    "bl_included": "Περιλαμβάνεται",
+    "bl_subs_unavailable": "Οι συνδρομές δεν είναι διαθέσιμες",
+    "bl_payment": "Πληρωμή",
+    "bl_statement_tip": {
+      "message": "Τι καταχωρήθηκε τον {month}. Η χρήση χρεώνεται μετά το τέλος του μήνα.",
+      "format": "icu"
+    },
+    "dm_no_website": "Χωρίς ιστότοπο",
+    "dm_expires": {
+      "message": "Λήγει {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Προς το παρόν μπορούν να συνδεθούν εδώ μόνο domain που ήδη έχετε.",
+    "dm_add_domain": "Προσθήκη domain",
+    "dm_none": "Δεν υπάρχουν ακόμη domain",
+    "dm_unchecked": "Δεν ελέγχθηκε",
+    "dm_nameservers": "Nameservers",
+    "dm_records": "Εγγραφές email",
+    "dm_check": "Έλεγχος εγγραφών",
+    "dm_checked": {
+      "message": "Τελευταίος έλεγχος {date}",
+      "format": "icu"
+    },
+    "dm_slow": "Οι αλλαγές DNS μπορεί να χρειαστούν έως μία ημέρα για να εμφανιστούν.",
+    "dm_elsewhere": "Ορίστε εκεί όπου είναι καταχωρημένο το domain",
+    "dm_used_for": "Χρησιμοποιείται για",
+    "dm_no_email": "Δεν ρυθμίστηκε",
+    "dm_renew_tip": "Ανανεώνεται πριν λήξει.",
+    "dm_lock_tip": "Κανείς δεν μπορεί να μεταφέρει το domain αλλού όσο είναι κλειδωμένο.",
+    "dm_on": "Ενεργοποίηση",
+    "dm_privacy_tip": "Το όνομα και η διεύθυνσή σας δεν εμφανίζονται στον δημόσιο κατάλογο όπου αυτό είναι δυνατό.",
+    "dm_transfer": "Μεταφορά σε άλλο καταχωρητή",
+    "dm_transfer_tip": "Ξεκλειδώνει το domain και στέλνει με email τον κωδικό μεταφοράς στον καταχωρημένο υπεύθυνο. Δεν ακυρώνει το domain.",
+    "dm_disconnect": "Αφαίρεση από το FirstMate",
+    "dm_disconnect_do": "Αποσύνδεση",
+    "dm_disconnect_tip": "Ο ιστότοπος σταματά να το χρησιμοποιεί. Το ίδιο το domain δεν ακυρώνεται.",
+    "bst_get_more": "Απόκτηση περισσότερου χώρου",
+    "bst_bar_label": "Χρήση ανά είδος",
+    "bst_per_month": " / μήνα",
+    "bst_free": "Δωρεάν",
+    "bst_storage": "Αποθηκευτικός χώρος",
+    "bst_loading": "Μέτρηση χώρου…",
+    "bst_load_error": "Δεν ήταν δυνατή η μέτρηση χώρου.",
+    "bst_retry": "Δοκιμάστε ξανά",
+    "bst_ends": "λήγει",
+    "bst_no_plan_detail": "Μόνο δωρεάν χώρος",
+    "bst_not_measured": "Δεν μετρήθηκε",
+    "bst_free_included": "Δωρεάν χώρος",
+    "bst_breakdown": "Τι χρησιμοποιεί τον χώρο σας",
+    "bst_incomplete_retry": "Δεν ήταν δυνατή η μέτρηση κάποιου χώρου αυτή τη στιγμή, οπότε το σύνολο μπορεί να είναι χαμηλό.",
+    "bst_where": "Πού αποθηκεύεται",
+    "bst_trash": "Κάδος",
+    "bst_trash_checking": "Έλεγχος…",
+    "bst_go_trash": "Μετάβαση στον Κάδο",
+    "bst_empty_trash": "Άδειασμα κάδου",
+    "nt_failed": "Δεν ήταν δυνατή η φόρτωση ειδοποιήσεων.",
+    "my_failed": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεών σας.",
+    "rp_portrait": "Κατακόρυφος",
+    "rp_landscape": "Οριζόντιος",
+    "rp_group_customer": "PDF πελάτη",
+    "rp_group_customer_note": "Επιλέξτε και τι περιλαμβάνει το PDF πελάτη. Το εσωτερικό PDF έχει πάντα όλες τις σελίδες."
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Προσθήκη εργασίας",
@@ -12763,7 +13002,9 @@
     "android_test": "Λήψη δοκιμαστικής έκδοσης Android",
     "ios_test": "Εγκατάσταση δοκιμαστικής έκδοσης iPhone με TestFlight",
     "testing_note": "Οι δοκιμαστικές εκδόσεις χρησιμοποιούν το περιβάλλον ανάπτυξης. Για εγκατάσταση iPhone απαιτείται TestFlight ή έκδοση υπογεγραμμένη από την Apple για την καταχωρισμένη συσκευή σας.",
-    "retry": "Δοκιμάστε ξανά"
+    "retry": "Δοκιμάστε ξανά",
+    "not_yet": "Δεν έχει δημοσιευτεί ακόμη",
+    "your_device": "Η συσκευή σας"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Συνέχεια με σύνδεση μέσω προγράμματος περιήγησης"
@@ -13149,5 +13390,160 @@
     "set_saved": "Αποθηκεύτηκε",
     "kit_try_again": "Δοκιμάστε ξανά",
     "group_you": "Εσείς"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Αίθριος",
+    "sky_partly_cloudy": "Λίγες νεφώσεις",
+    "sky_cloudy": "Νεφελώδης",
+    "sky_fog": "Ομίχλη",
+    "sky_rain": "Βροχή",
+    "sky_storms": "Καταιγίδες",
+    "sky_snow": "Χιόνι",
+    "sky_ice": "Πάγος",
+    "sky_wind": "Με αέρα",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Ριπές {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Άνεμος {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Υψηλή {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Χαμηλή {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "έως {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Νύχτα {value}",
+      "format": "icu"
+    },
+    "hours_label": "Ανά ώρα",
+    "house_reported": {
+      "message": "Αναφέρθηκε χαλάζι {size} σε απόσταση {distance}",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "Χαλάζι {size} κοντά",
+      "format": "icu"
+    },
+    "house_failed": "Δεν ήταν δυνατή η ανάγνωση του ιστορικού χαλαζιού",
+    "house_none": "Δεν υπάρχει καταγραφή χαλαζιού εδώ",
+    "house_about": {
+      "message": "Περίπου {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} καταιγίδες",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Η πιθανότητα βροχής μέσα στη μέρα εργασίας",
+    "limit_about_rain_in": "Η βροχή που πέφτει εκείνη τη μέρα",
+    "limit_about_gust": "Η ισχυρότερη ριπή μέσα στη μέρα εργασίας",
+    "limit_about_wind": "Ο ισχυρότερος άνεμος μέσα στη μέρα εργασίας",
+    "limit_about_high": "Η υψηλότερη θερμοκρασία μέσα στη μέρα εργασίας",
+    "limit_about_low": "Η χαμηλότερη θερμοκρασία μέσα στη μέρα εργασίας",
+    "limit_rain": "Βροχή",
+    "limit_wind": "Ριπές ανέμου",
+    "limit_cold": "Κρύο",
+    "limit_heat": "Ζέστη",
+    "limit_between": {
+      "message": "Το {limit} είναι από {min} έως {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Καιρός",
+    "settings_failed": "Δεν ήταν δυνατή η φόρτωση αυτών των ρυθμίσεων.",
+    "limits_reset": "Χρησιμοποίησε τις προεπιλογές του FirstMate",
+    "limits_title": "Σήμανε μια μέρα ως ριψοκίνδυνη όταν φτάσει:",
+    "map_house": "Το σπίτι",
+    "map_failed": "Δεν ήταν δυνατή η φόρτωση του χάρτη",
+    "mark_hail": {
+      "message": "Αναφέρθηκε χαλάζι {size}",
+      "format": "icu"
+    },
+    "mark_hail_any": "Αναφέρθηκε χαλάζι",
+    "mark_wind": {
+      "message": "Αναφέρθηκε άνεμος {speed}",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Αναφέρθηκαν ζημιές από άνεμο",
+    "mark_tornado": "Αναφέρθηκε ανεμοστρόβιλος",
+    "mark_warning_tornado": "Προειδοποίηση ανεμοστρόβιλου",
+    "mark_warning_severe": "Προειδοποίηση ισχυρής καταιγίδας",
+    "strip_all": "Όλα",
+    "strip_storms": "Καταιγίδες",
+    "strip_sizes": "Μέγεθος χαλαζιού",
+    "strip_failed": "Δεν ήταν δυνατή η ανάγνωση των καταιγίδων",
+    "strip_too_far": "Κάντε ζουμ για να δείτε καταιγίδες",
+    "strip_live": "Τώρα",
+    "strip_up_to": {
+      "message": "έως {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "εκτός προβολής",
+    "strip_none": "Δεν υπάρχει χαλάζι εδώ",
+    "strip_one": "1 καταιγίδα",
+    "strip_many": {
+      "message": "{count} καταιγίδες",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "από {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} και πάνω",
+      "format": "icu"
+    },
+    "strip_all_storms": "Όλες οι καταιγίδες",
+    "read_failed": "Δεν ήταν δυνατή η ανάγνωση του καιρού.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Άνοιγμα στο Canvassing"
   }
 }

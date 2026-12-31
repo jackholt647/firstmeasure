@@ -347,7 +347,35 @@
     "m_ed30453c714219": "Your tags",
     "m_d4d0446a8f866a": "An outcome has at most 12 tags.",
     "m_53a88147a7ddf9": "New tag",
-    "m_c807a71e1c06f5": "Add"
+    "m_c807a71e1c06f5": "Add",
+    "storm_pin": {
+      "message": "{size} hail",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 door hit",
+    "storm_doors_hit": {
+      "message": "{count} doors hit",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Storms could not load",
+    "storm_make_tip": "Outline where this storm hit and save it as a territory",
+    "storm_make": "Make territory",
+    "storm_covered": "Your territories already cover it",
+    "storm_no_outline": {
+      "message": "No {size} hail in view",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} hail, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "The storm could not be outlined",
+    "storm_button": "Storms",
+    "storm_none_hit": "No doors hit here"
   },
   "channels": {
     "m_15c39359df33c7": "Conversation window",
@@ -16888,7 +16916,236 @@
     "m_468e6e642acc83": "Sort into categories automatically",
     "m_7d64e0f6996d9a": "Terms shown when paying online",
     "m_e4386777d77ffe": "This project",
-    "m_4eb2637b27ec95": "Ways to pay online"
+    "m_4eb2637b27ec95": "Ways to pay online",
+    "m_aebba86ed79273": "Send a request",
+    "m_aa023eafa9863a": "Post by itself when",
+    "m_036ace5ad45460": "Team posts",
+    "m_9f69f715488231": "Who can post, and what is posted by itself.",
+    "m_06d03866494828": "Who can post",
+    "m_da7fe3d0b14b5a": "Had it been so for the last 30 days",
+    "m_8294849a4829b8": "Its latest",
+    "m_60e80621d8a281": "Options",
+    "m_0473f4327faac1": "Overtime",
+    "m_08a0fa08cf10ce": "The stop time they give",
+    "m_18ca9aadb33ec4": "Usual pay",
+    "m_c2df44dff8ca71": "When someone forgets to clock out",
+    "m_9104dca8c7b671": "Who it pays",
+    "m_e1a375f1a36530": "Who’s paid",
+    "my_agents": "Agents",
+    "my_adaptive": "Opens when you point at it",
+    "my_tooltip": "Small, with names",
+    "my_locked": "Stays how you leave it",
+    "my_small": "Always small",
+    "my_wide": "Always wide",
+    "my_language_group": "Language",
+    "my_language_tip": "Reports use the company language.",
+    "my_translate_to": "Translate messages to",
+    "my_shows": "Shows",
+    "my_opens_on": "Opens on",
+    "my_behavior": "Size",
+    "my_shrinks": "Shrinks by itself in",
+    "my_expands": "When it opens",
+    "my_push": "Move the page",
+    "my_over": "Cover the page",
+    "my_drag": "Drag its edge to change the width",
+    "ai_assistant": "Assistant",
+    "ai_about_hint": "What you do, where you work, who your customers are",
+    "ai_messages_tip": "It always asks before it sends.",
+    "ai_you": "For you",
+    "ai_memory_empty": "Remove it instead of leaving it empty.",
+    "ai_memory": "Memory",
+    "ai_forget": "Forget",
+    "ai_with_you": "How it should work with you",
+    "ai_remembers": "Remembers things about you",
+    "ai_add_memory": "Something to remember",
+    "ai_add": "Add",
+    "ai_forget_all": "Forget all",
+    "ai_forget_sure": "Forget everything?",
+    "ai_in_apps": "In your apps",
+    "ai_on": "On",
+    "ai_every_company": "Every company",
+    "nt_general": "General",
+    "nt_messages": "Messages",
+    "nt_work": "Work",
+    "nt_mine": "Added by you",
+    "nt_bell": "In the bell",
+    "nt_badge": "Counts as unread",
+    "nt_email": "Email",
+    "nt_text": "Text",
+    "nt_toast": "Pops up",
+    "nt_confetti": "Confetti",
+    "nt_other": "Other",
+    "nt_free": "Their choice",
+    "nt_keep": "Cannot be removed",
+    "nt_locked": "Locked",
+    "nt_paused": "Paused",
+    "nt_off": "Off",
+    "nt_silent": "In the app",
+    "nt_loud": "In the app, with sound",
+    "nt_more": "More",
+    "nt_for_everyone": "For everyone",
+    "nt_remove": "Remove",
+    "nt_none_found": "Nothing with that name",
+    "nt_none": "Nothing here yet",
+    "nt_add": "Add notification",
+    "nt_all": "All",
+    "nt_add_short": "Add",
+    "nt_this_phone": "Push on this phone",
+    "nt_turn_on": "Turn on",
+    "nt_turn_off": "Turn off",
+    "nt_find": "Search notifications",
+    "nt_find_short": "Search",
+    "nt_phone_off": "Push is off on this phone",
+    "nt_phone_on": "Push is on on this phone",
+    "nt_phone_settings": "Allow notifications in your phone settings.",
+    "nt_remove_sure": "Remove it?",
+    "nt_by_project": "Project",
+    "nt_by_document": "Document",
+    "nt_by_template": "Document template",
+    "nt_by_flow": "Document workflow",
+    "nt_by_scope": "Scope",
+    "nt_by_plan": "Workflow",
+    "nt_sound": "Sound",
+    "nt_any_scope": "Any scope",
+    "nt_any_flow": "Any document workflow",
+    "nt_separate": "Keep separate",
+    "nt_every": "Every time",
+    "nt_first": "Once per group",
+    "nt_digest": "When the time is up",
+    "nt_from": "From",
+    "nt_when": "When",
+    "nt_tags": "Document tags",
+    "nt_how": "Tell me by",
+    "nt_group_by": "Group by",
+    "nt_when_more": "When more come",
+    "nt_window": "Groups for",
+    "nt_seconds": "seconds",
+    "nt_need_way": "Choose at least one way to be told.",
+    "nt_need_name": "Give it a name.",
+    "nt_need_seconds": "Between 1 second and a day.",
+    "nt_quiet": "Quiet hours",
+    "nt_between": "Between",
+    "nt_from_time": "From",
+    "nt_until": "Until",
+    "nt_zone": "Time zone",
+    "nt_holds": "Holds back",
+    "nt_changes": "Recent changes",
+    "nt_show_more": "Show more",
+    "nt_managed": "Your company manages these.",
+    "nt_new_people": "New people",
+    "nt_start_with": "New people start with",
+    "nt_use_mine": "The same notifications as you",
+    "nt_only_new": "Only people added from now on. Nobody’s own choices change.",
+    "nt_use": "Use mine",
+    "nt_use_ours": "What FirstMate starts everyone with",
+    "nt_reset": "Reset",
+    "nt_locked_for_all": "Locked for everyone",
+    "nt_unlock": "Unlock",
+    "nt_mine_sure": "Use for new people?",
+    "nt_reset_sure": "Reset for new people?",
+    "bl_paid": "Paid",
+    "bl_paid_tip": "Older purchases with no recorded amount are not counted.",
+    "bl_due": "Due",
+    "bl_not_recorded": "Not recorded",
+    "bl_some_unavailable": "Some billing records are unavailable.",
+    "bl_nothing": "Nothing in this month.",
+    "bl_until": {
+      "message": "Access until {date}",
+      "format": "icu"
+    },
+    "bl_renews": {
+      "message": "Renews {date}",
+      "format": "icu"
+    },
+    "bl_pending": "Payment pending",
+    "bl_sms": "Text messages",
+    "bl_sms_paused_tip": "Change your SMS plan or wait for it to renew.",
+    "bl_paused": "Paused",
+    "bl_of": {
+      "message": "{used} of {limit}",
+      "format": "icu"
+    },
+    "bl_units": {
+      "message": "{used} used, {included} included",
+      "format": "icu"
+    },
+    "bl_topup": {
+      "message": "{amount} when under {threshold}",
+      "format": "icu"
+    },
+    "bl_off": "Off",
+    "bl_card_credits": "Card for credits",
+    "bl_no_card": "No saved card",
+    "bl_card_subscriptions": "Card for subscriptions",
+    "bl_attention": "Needs attention",
+    "bl_saved": "Saved",
+    "bl_card_first": "You add it when you pay for your first subscription.",
+    "bl_unavailable": "Unavailable",
+    "bl_included": "Included",
+    "bl_subs_unavailable": "Subscriptions unavailable",
+    "bl_payment": "Payment",
+    "bl_statement_tip": {
+      "message": "What was posted in {month}. Usage is billed after the month ends.",
+      "format": "icu"
+    },
+    "dm_no_website": "No website",
+    "dm_expires": {
+      "message": "Expires {date}",
+      "format": "icu"
+    },
+    "dm_connect_only": "Only domains you already own can be connected here right now.",
+    "dm_add_domain": "Add domain",
+    "dm_none": "No domains yet",
+    "dm_unchecked": "Not checked",
+    "dm_nameservers": "Nameservers",
+    "dm_records": "Email records",
+    "dm_check": "Check records",
+    "dm_checked": {
+      "message": "Last checked {date}",
+      "format": "icu"
+    },
+    "dm_slow": "DNS changes can take up to a day to appear.",
+    "dm_elsewhere": "Set where the domain is registered",
+    "dm_used_for": "Used for",
+    "dm_no_email": "Not set up",
+    "dm_renew_tip": "Renews before it expires.",
+    "dm_lock_tip": "Nobody can move the domain away while it is locked.",
+    "dm_on": "On",
+    "dm_privacy_tip": "Your name and address stay out of the public directory where that is possible.",
+    "dm_transfer": "Move to another registrar",
+    "dm_transfer_tip": "Unlocks the domain and emails its transfer code to the registered contact. It does not cancel the domain.",
+    "dm_disconnect": "Take it out of FirstMate",
+    "dm_disconnect_do": "Disconnect",
+    "dm_disconnect_tip": "The website stops using it. The domain itself is not cancelled.",
+    "bst_get_more": "Get more storage",
+    "bst_bar_label": "Storage used by kind",
+    "bst_per_month": " / month",
+    "bst_free": "Free",
+    "bst_storage": "Storage",
+    "bst_loading": "Measuring storage…",
+    "bst_load_error": "Storage could not be measured.",
+    "bst_retry": "Try again",
+    "bst_ends": "ends",
+    "bst_no_plan_detail": "Only free storage",
+    "bst_not_measured": "Not measured",
+    "bst_free_included": "Free storage",
+    "bst_breakdown": "What is using your storage",
+    "bst_incomplete_retry": "Some storage could not be measured just now, so the total may be low.",
+    "bst_where": "Where it is stored",
+    "bst_trash": "Trash",
+    "bst_trash_checking": "Checking…",
+    "bst_go_trash": "Go to Trash",
+    "bst_empty_trash": "Empty Trash",
+    "nt_failed": "Notifications could not be loaded.",
+    "my_failed": "Your settings could not be loaded.",
+    "rp_portrait": "Portrait",
+    "rp_landscape": "Landscape",
+    "rp_group_customer": "Customer PDF",
+    "rp_group_customer_note": "Choose what the customer PDF includes as well. The internal PDF always has every page.",
+    "m_58294aa15ee2b0": {
+      "message": "{v0} px",
+      "format": "icu"
+    }
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -19074,7 +19331,7 @@
     "contacts.settings_tab": "Contacts",
     "contacts.org": "Org",
     "contacts.field_customer_tab": "Customer",
-    "photos.portal_tab": "Feed",
+    "photos.portal_tab": "Photos",
     "photos.project_tab": "Photos",
     "photos.photos_view": "Photos",
     "photos.activity_view": "Activity",
@@ -23883,7 +24140,7 @@
     "contact_identity_missing": "A contact needs a name, email, phone or address.",
     "contact_exists": "A contact with this id already exists.",
     "contact_time_zone_invalid": "Choose a valid time zone.",
-    "crm_collection_unknown": "Choose people, projects, to-dos, appointments, outreach or the assistant.",
+    "crm_collection_unknown": "That kind of view does not exist.",
     "crm_collection_denied": "You cannot see that collection.",
     "crm_preset_unknown": "Choose one of the industry presets.",
     "crm_funnel_duplicate": "Each milestone needs its own id.",
@@ -24096,7 +24353,7 @@
     "feed_mention_missing": "A tagged employee was not found.",
     "feed_mention_denied": "Tagged employees must belong to this department.",
     "feed_post_upload_denied": "Only the author can add images to this post.",
-    "feed_post_file_too_large": "Images must be 10 MB or smaller; other files must be 25 MB or smaller.",
+    "feed_post_file_too_large": "Images must be 25 MB or smaller; videos and other files must be 100 MB or smaller.",
     "photo_comments_denied": "This media discussion is not available to you.",
     "polish_references_changed": "The polish could not preserve your draft. Your original text is unchanged.",
     "polish_unavailable": "AI assistance is not enabled for Channels.",
@@ -25125,7 +25382,22 @@
     "request_topic_changed": "Someone else changed this just now.",
     "merge_needs_another": "Choose at least one other request to merge.",
     "topic_would_be_empty": "Nothing would be left here. Rename this one instead.",
-    "request_already_alone": "This request is already on its own."
+    "request_already_alone": "This request is already on its own.",
+    "feed_department_missing": "This department does not exist.",
+    "team_posts_off": "Team posts are turned off for this company.",
+    "team_post_denied": "Only people who manage the Team page can post here.",
+    "team_post_one_project": "A post can have pictures of one job.",
+    "team_pin_denied": "Only people who manage the Team page can pin posts.",
+    "view_kind_unknown": "That kind of view is not read here.",
+    "view_kind_denied": "You cannot see that.",
+    "view_kind_mismatch": "That view shows something else.",
+    "photos_user_required": "This needs a signed-in person.",
+    "view_kind_needs_viewer": "This kind of view is read as a person.",
+    "view_cursor_invalid": "Load this view again.",
+    "media_not_movable": "Only photos can be moved to another project.",
+    "invalid_day": "A storm day is written YYYY-MM-DD.",
+    "media_trash_state_invalid": "state must be trash, restore or delete.",
+    "media_trash_forbidden": "This photo cannot be deleted here."
   },
   "notifications": {
     "document_greeting": {
@@ -25151,7 +25423,9 @@
     "android_test": "Download Android test build",
     "ios_test": "Install iPhone test build with TestFlight",
     "testing_note": "Test builds use the development environment. iPhone installation requires TestFlight or an Apple-signed build for your registered device.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "not_yet": "Not published yet",
+    "your_device": "Your device"
   },
   "google-auth": {
     "m_f9f23fe0070310": "Continue with browser sign-in"
@@ -29395,6 +29669,1435 @@
     "requests_form_too_many": {
       "message": "You can add up to {count} files.",
       "format": "icu"
-    }
+    },
+    "m_00a31a1578f918": "Companies",
+    "m_cbeb8bb32d481a": "Request",
+    "m_1352cafa75b8da": "Status",
+    "m_57420a03b49adf": "People",
+    "m_279d8466274541": "Last asked",
+    "m_2e88df13ca7101": "Type",
+    "m_49f035e526e932": "Source",
+    "m_500872d3c049f6": "Company",
+    "m_ef39ad5e614a24": "Try again",
+    "m_afed7b8a73a7b8": "Loading more",
+    "m_4b740d0b3ec319": {
+      "message": "{v0} selected",
+      "format": "icu"
+    },
+    "m_149f30755bd146": "Only FirstMate administrators can open this.",
+    "m_88670555effbb5": "Nothing found",
+    "m_506191e24dd383": "Clear",
+    "m_99a1c8e2654e6d": "No requests yet",
+    "m_af9c2fc5d8e180": "Title that stays",
+    "m_0d8247840db54d": "Filters",
+    "m_2a0b11100c22a4": "Date",
+    "m_f57025acd22a28": "Any time",
+    "m_4c2c0e8156984b": "Between two days",
+    "m_65208058e51ff9": "All open",
+    "m_c313c42d1f7a10": "From",
+    "m_af8bc9e774b68c": "To",
+    "m_29dbd3d8b69f55": "Title",
+    "m_670d77de84cc14": "Keep mine",
+    "m_210c9f363822be": "Take out",
+    "m_5cd4a4ffd31208": "Undo this merge",
+    "m_963906ea70bf9a": "Note",
+    "m_5e49bd1e65c54b": {
+      "message": "{v1}History",
+      "format": "icu"
+    },
+    "m_3742924668fb10": "Close",
+    "m_e5320a878e22c4": "Keys for agents",
+    "m_45c67f3cceb08b": "Revoke",
+    "m_06afa86b5ac922": "Make key",
+    "m_8cf345002184e5": "Name",
+    "m_16841202d17c7c": "Copied",
+    "m_9302911bb13773": "Copy",
+    "m_1ce86b88eeecf2": "Revoke this key?",
+    "m_f2ece2fa160ac7": "Sort",
+    "m_284e580b5cc6ed": "Loading",
+    "m_07e4e3fcf8d344": "Requests",
+    "m_9c8a4504b68e83": "Selected requests"
+  },
+  "feed_views": {
+    "activity_a_document": "a document",
+    "activity_a_lead": "A new lead",
+    "activity_a_step": "a step",
+    "activity_an_appointment": "an appointment",
+    "activity_another_stage": "another stage",
+    "activity_area": {
+      "message": "The area {title} was handed out",
+      "format": "icu"
+    },
+    "activity_area_by": {
+      "message": "{who} handed out the area {title}",
+      "format": "icu"
+    },
+    "activity_areas": {
+      "message": "{count, plural, one {# area was handed out} other {# areas were handed out}}",
+      "format": "icu"
+    },
+    "activity_areas_by": {
+      "message": "{who} handed out {count, plural, one {# area} other {# areas}}",
+      "format": "icu"
+    },
+    "activity_booked": {
+      "message": "{title} was booked",
+      "format": "icu"
+    },
+    "activity_booked_auto": {
+      "message": "FirstMate booked {title}",
+      "format": "icu"
+    },
+    "activity_booked_by": {
+      "message": "{who} booked {title}",
+      "format": "icu"
+    },
+    "activity_booked_many": {
+      "message": "{count, plural, one {# appointment was booked} other {# appointments were booked}}",
+      "format": "icu"
+    },
+    "activity_booked_many_auto": {
+      "message": "FirstMate booked {count, plural, one {# appointment} other {# appointments}}",
+      "format": "icu"
+    },
+    "activity_booked_many_by": {
+      "message": "{who} booked {count, plural, one {# appointment} other {# appointments}}",
+      "format": "icu"
+    },
+    "activity_call_by": {
+      "message": "{who} was on a call with {customer}",
+      "format": "icu"
+    },
+    "activity_calls": {
+      "message": "{count, plural, one {A call was made} other {# calls were made}}",
+      "format": "icu"
+    },
+    "activity_calls_by": {
+      "message": "{who} made {count, plural, one {# call} other {# calls}}",
+      "format": "icu"
+    },
+    "activity_cannot_come": {
+      "message": "{customer} cannot make the appointment",
+      "format": "icu"
+    },
+    "activity_change": {
+      "message": "{count, plural, one {A change order was started} other {# change orders were started}}",
+      "format": "icu"
+    },
+    "activity_change_by": {
+      "message": "{who} started {count, plural, one {a change order} other {# change orders}}",
+      "format": "icu"
+    },
+    "activity_chat": {
+      "message": "{count, plural, one {Someone started a chat on your website} other {# people started a chat on your website}}",
+      "format": "icu"
+    },
+    "activity_chat_closed": "A chat ended",
+    "activity_chat_handed": "FirstMate handed a chat to your team",
+    "activity_chat_linked": "A chat was put with its customer",
+    "activity_chat_message": {
+      "message": "{count, plural, one {Someone left a message on your website} other {# people left a message on your website}}",
+      "format": "icu"
+    },
+    "activity_checklist": {
+      "message": "The checklist {title} was finished",
+      "format": "icu"
+    },
+    "activity_checklist_by": {
+      "message": "{who} finished the checklist {title}",
+      "format": "icu"
+    },
+    "activity_checklists": {
+      "message": "{count, plural, one {# checklist was finished} other {# checklists were finished}}",
+      "format": "icu"
+    },
+    "activity_checklists_by": {
+      "message": "{who} finished {count, plural, one {# checklist} other {# checklists}}",
+      "format": "icu"
+    },
+    "activity_clocked_in": "Someone clocked in",
+    "activity_clocked_in_by": {
+      "message": "{who} clocked in",
+      "format": "icu"
+    },
+    "activity_clocked_in_many": {
+      "message": "{people, plural, one {# person} other {# people}} clocked in",
+      "format": "icu"
+    },
+    "activity_clocked_out": "Someone clocked out",
+    "activity_clocked_out_by": {
+      "message": "{who} clocked out",
+      "format": "icu"
+    },
+    "activity_clocked_out_many": {
+      "message": "{people, plural, one {# person} other {# people}} clocked out",
+      "format": "icu"
+    },
+    "activity_closed": "The project was closed out",
+    "activity_closed_by": {
+      "message": "{who} closed out the project",
+      "format": "icu"
+    },
+    "activity_closeout_reopened": "The project was reopened",
+    "activity_closeout_reopened_by": {
+      "message": "{who} reopened the project",
+      "format": "icu"
+    },
+    "activity_comments": {
+      "message": "{customer} wrote {count, plural, one {a comment on a photo} other {# comments on photos}}",
+      "format": "icu"
+    },
+    "activity_company": "Your company started with FirstMate",
+    "activity_confirmed": {
+      "message": "{customer} confirmed the appointment",
+      "format": "icu"
+    },
+    "activity_contact": {
+      "message": "The contact {name} was added",
+      "format": "icu"
+    },
+    "activity_contact_attached": {
+      "message": "{count, plural, one {A contact was added} other {# contacts were added}} to the project",
+      "format": "icu"
+    },
+    "activity_contact_attached_by": {
+      "message": "{who} added {count, plural, one {a contact} other {# contacts}} to the project",
+      "format": "icu"
+    },
+    "activity_contact_by": {
+      "message": "{who} added the contact {name}",
+      "format": "icu"
+    },
+    "activity_contacts": {
+      "message": "{count, plural, one {A contact was added} other {# contacts were added}}",
+      "format": "icu"
+    },
+    "activity_contacts_by": {
+      "message": "{who} added {count, plural, one {a contact} other {# contacts}}",
+      "format": "icu"
+    },
+    "activity_delivery": {
+      "message": "{count, plural, one {Materials were delivered} other {# deliveries arrived}}",
+      "format": "icu"
+    },
+    "activity_doc_added": {
+      "message": "{document} was added",
+      "format": "icu"
+    },
+    "activity_doc_added_auto": {
+      "message": "FirstMate filed {document}",
+      "format": "icu"
+    },
+    "activity_doc_added_by": {
+      "message": "{who} added {document}",
+      "format": "icu"
+    },
+    "activity_doc_complete": {
+      "message": "{document} is complete",
+      "format": "icu"
+    },
+    "activity_doc_declined": {
+      "message": "{customer} declined {document}",
+      "format": "icu"
+    },
+    "activity_doc_expired": {
+      "message": "The time to sign {document} ran out",
+      "format": "icu"
+    },
+    "activity_doc_made": {
+      "message": "{document} was made",
+      "format": "icu"
+    },
+    "activity_doc_made_auto": {
+      "message": "FirstMate made {document}",
+      "format": "icu"
+    },
+    "activity_doc_made_by": {
+      "message": "{who} made {document}",
+      "format": "icu"
+    },
+    "activity_doc_opened": {
+      "message": "{customer} opened {document}",
+      "format": "icu"
+    },
+    "activity_doc_opened_times": {
+      "message": "{customer} opened {document} {count, plural, one {# time} other {# times}}",
+      "format": "icu"
+    },
+    "activity_doc_sent": {
+      "message": "{document} was sent to {customer}",
+      "format": "icu"
+    },
+    "activity_doc_sent_auto": {
+      "message": "FirstMate sent {document} to {customer}",
+      "format": "icu"
+    },
+    "activity_doc_sent_by": {
+      "message": "{who} sent {document} to {customer}",
+      "format": "icu"
+    },
+    "activity_doc_signature": {
+      "message": "{signer} signed one place in {document}",
+      "format": "icu"
+    },
+    "activity_doc_signed": {
+      "message": "{signer} signed {document}",
+      "format": "icu"
+    },
+    "activity_doc_voided": {
+      "message": "{document} was voided",
+      "format": "icu"
+    },
+    "activity_doc_voided_by": {
+      "message": "{who} voided {document}",
+      "format": "icu"
+    },
+    "activity_door": {
+      "message": "{count, plural, one {A door became a lead} other {# doors became leads}}",
+      "format": "icu"
+    },
+    "activity_door_by": {
+      "message": "{who} turned {count, plural, one {a door into a lead} other {# doors into leads}}",
+      "format": "icu"
+    },
+    "activity_earned": "Pay was earned",
+    "activity_earnings_changed": "What someone is owed changed",
+    "activity_email": {
+      "message": "{customer} was sent an email",
+      "format": "icu"
+    },
+    "activity_email_auto": {
+      "message": "FirstMate emailed {customer}",
+      "format": "icu"
+    },
+    "activity_email_by": {
+      "message": "{who} emailed {customer}",
+      "format": "icu"
+    },
+    "activity_estimate": {
+      "message": "{customer} got {count, plural, one {an instant estimate} other {# instant estimates}}",
+      "format": "icu"
+    },
+    "activity_event_done": {
+      "message": "{title} is over",
+      "format": "icu"
+    },
+    "activity_event_done_by": {
+      "message": "{who} finished {title}",
+      "format": "icu"
+    },
+    "activity_event_started": {
+      "message": "{title} started",
+      "format": "icu"
+    },
+    "activity_event_started_by": {
+      "message": "{who} started {title}",
+      "format": "icu"
+    },
+    "activity_expense": {
+      "message": "{count, plural, one {An expense was added} other {# expenses were added}}",
+      "format": "icu"
+    },
+    "activity_expense_auto": {
+      "message": "FirstMate added {count, plural, one {an expense} other {# expenses}}",
+      "format": "icu"
+    },
+    "activity_expense_by": {
+      "message": "{who} added {count, plural, one {an expense} other {# expenses}}",
+      "format": "icu"
+    },
+    "activity_files": {
+      "message": "{count, plural, one {a file} other {# files}}",
+      "format": "icu"
+    },
+    "activity_flow": "A flow was finished",
+    "activity_flow_by": {
+      "message": "{who} finished a flow",
+      "format": "icu"
+    },
+    "activity_form": {
+      "message": "{customer} filled in a form",
+      "format": "icu"
+    },
+    "activity_from_chat": "Website chat",
+    "activity_from_email": "Email",
+    "activity_from_referral": "Referral",
+    "activity_from_sign": "Yard sign",
+    "activity_from_website": "Website",
+    "activity_hold": "The work is held until an invoice is paid",
+    "activity_hold_by": {
+      "message": "{who} held the work until an invoice is paid",
+      "format": "icu"
+    },
+    "activity_hold_off": "The work can go ahead",
+    "activity_hold_off_by": {
+      "message": "{who} let the work go ahead",
+      "format": "icu"
+    },
+    "activity_hours": {
+      "message": "{hours} h {minutes} min",
+      "format": "icu"
+    },
+    "activity_invite": {
+      "message": "{person} was invited",
+      "format": "icu"
+    },
+    "activity_invite_by": {
+      "message": "{who} invited {person}",
+      "format": "icu"
+    },
+    "activity_invites": {
+      "message": "{count, plural, one {Someone was invited} other {# people were invited}}",
+      "format": "icu"
+    },
+    "activity_invoice": {
+      "message": "Invoice {number} was made",
+      "format": "icu"
+    },
+    "activity_invoice_auto": {
+      "message": "FirstMate made invoice {number}",
+      "format": "icu"
+    },
+    "activity_invoice_by": {
+      "message": "{who} made invoice {number}",
+      "format": "icu"
+    },
+    "activity_invoice_sent": {
+      "message": "Invoice {number} was sent",
+      "format": "icu"
+    },
+    "activity_invoice_sent_auto": {
+      "message": "FirstMate sent invoice {number}",
+      "format": "icu"
+    },
+    "activity_invoice_sent_by": {
+      "message": "{who} sent invoice {number}",
+      "format": "icu"
+    },
+    "activity_invoice_voided": {
+      "message": "Invoice {number} was voided",
+      "format": "icu"
+    },
+    "activity_invoice_voided_by": {
+      "message": "{who} voided invoice {number}",
+      "format": "icu"
+    },
+    "activity_invoices": {
+      "message": "{count, plural, one {An invoice was made} other {# invoices were made}}",
+      "format": "icu"
+    },
+    "activity_invoices_auto": {
+      "message": "FirstMate made {count, plural, one {an invoice} other {# invoices}}",
+      "format": "icu"
+    },
+    "activity_invoices_by": {
+      "message": "{who} made {count, plural, one {an invoice} other {# invoices}}",
+      "format": "icu"
+    },
+    "activity_invoices_sent": {
+      "message": "{count, plural, one {An invoice was sent} other {# invoices were sent}}",
+      "format": "icu"
+    },
+    "activity_invoices_sent_auto": {
+      "message": "FirstMate sent {count, plural, one {an invoice} other {# invoices}}",
+      "format": "icu"
+    },
+    "activity_invoices_sent_by": {
+      "message": "{who} sent {count, plural, one {an invoice} other {# invoices}}",
+      "format": "icu"
+    },
+    "activity_invoices_voided": {
+      "message": "{count, plural, one {An invoice was voided} other {# invoices were voided}}",
+      "format": "icu"
+    },
+    "activity_invoices_voided_by": {
+      "message": "{who} voided {count, plural, one {an invoice} other {# invoices}}",
+      "format": "icu"
+    },
+    "activity_items": {
+      "message": "{count, plural, one {# item} other {# items}}",
+      "format": "icu"
+    },
+    "activity_joined": {
+      "message": "{count, plural, one {Someone joined} other {# people joined}}",
+      "format": "icu"
+    },
+    "activity_joined_by": {
+      "message": "{who} joined",
+      "format": "icu"
+    },
+    "activity_knock": {
+      "message": "Knocked at {address}",
+      "format": "icu"
+    },
+    "activity_knock_by": {
+      "message": "{who} knocked at {address}",
+      "format": "icu"
+    },
+    "activity_knocks": {
+      "message": "{count, plural, one {A door was knocked on} other {# doors were knocked on}}",
+      "format": "icu"
+    },
+    "activity_knocks_by": {
+      "message": "{who} knocked on {count, plural, one {a door} other {# doors}}",
+      "format": "icu"
+    },
+    "activity_lead": {
+      "message": "New lead: {lead}",
+      "format": "icu"
+    },
+    "activity_lead_called": {
+      "message": "{customer} called",
+      "format": "icu"
+    },
+    "activity_lead_talks": {
+      "message": "{customer} was in touch {count, plural, one {# time} other {# times}}",
+      "format": "icu"
+    },
+    "activity_lead_wrote": {
+      "message": "{customer} sent a message",
+      "format": "icu"
+    },
+    "activity_leads": {
+      "message": "{count, plural, one {# new lead} other {# new leads}}",
+      "format": "icu"
+    },
+    "activity_list": "The material list was made",
+    "activity_list_auto": "FirstMate made the material list",
+    "activity_list_by": {
+      "message": "{who} made the material list",
+      "format": "icu"
+    },
+    "activity_lists": {
+      "message": "{count, plural, one {# material list was made} other {# material lists were made}}",
+      "format": "icu"
+    },
+    "activity_lists_auto": {
+      "message": "FirstMate made {count, plural, one {# material list} other {# material lists}}",
+      "format": "icu"
+    },
+    "activity_lists_by": {
+      "message": "{who} made {count, plural, one {# material list} other {# material lists}}",
+      "format": "icu"
+    },
+    "activity_lost": "The sale was lost",
+    "activity_lost_by": {
+      "message": "{who} marked the sale as lost",
+      "format": "icu"
+    },
+    "activity_media": {
+      "message": "Added: {files}",
+      "format": "icu"
+    },
+    "activity_media_auto": {
+      "message": "FirstMate added {files}",
+      "format": "icu"
+    },
+    "activity_media_by": {
+      "message": "{who} added {files}",
+      "format": "icu"
+    },
+    "activity_media_shared": {
+      "message": "Shared with {customer}: {files}",
+      "format": "icu"
+    },
+    "activity_media_shared_by": {
+      "message": "{who} shared {files} with {customer}",
+      "format": "icu"
+    },
+    "activity_mention": "Someone was mentioned",
+    "activity_mention_by": {
+      "message": "{who} mentioned someone",
+      "format": "icu"
+    },
+    "activity_merged": "Contacts that were the same were merged",
+    "activity_merged_auto": "FirstMate merged contacts that were the same",
+    "activity_merged_by": {
+      "message": "{who} merged contacts that were the same",
+      "format": "icu"
+    },
+    "activity_messages": {
+      "message": "{count, plural, one {# message was sent} other {# messages were sent}}",
+      "format": "icu"
+    },
+    "activity_messages_auto": {
+      "message": "FirstMate sent {count, plural, one {# message} other {# messages}}",
+      "format": "icu"
+    },
+    "activity_messages_by": {
+      "message": "{who} sent {count, plural, one {# message} other {# messages}}",
+      "format": "icu"
+    },
+    "activity_minutes": {
+      "message": "{minutes} min",
+      "format": "icu"
+    },
+    "activity_moved": {
+      "message": "It moved to {stage}",
+      "format": "icu"
+    },
+    "activity_moved_auto": {
+      "message": "FirstMate moved it to {stage}",
+      "format": "icu"
+    },
+    "activity_moved_by": {
+      "message": "{who} moved it to {stage}",
+      "format": "icu"
+    },
+    "activity_note": {
+      "message": "{count, plural, one {A note was written} other {# notes were written}}",
+      "format": "icu"
+    },
+    "activity_note_by": {
+      "message": "{who} wrote {count, plural, one {a note} other {# notes}}",
+      "format": "icu"
+    },
+    "activity_note_deleted": "A note was deleted",
+    "activity_note_deleted_by": {
+      "message": "{who} deleted a note",
+      "format": "icu"
+    },
+    "activity_note_edited": "A note was changed",
+    "activity_note_edited_by": {
+      "message": "{who} changed a note",
+      "format": "icu"
+    },
+    "activity_note_pinned": "A note was pinned",
+    "activity_note_pinned_by": {
+      "message": "{who} pinned a note",
+      "format": "icu"
+    },
+    "activity_note_restored": "A note was brought back",
+    "activity_note_restored_by": {
+      "message": "{who} brought back a note",
+      "format": "icu"
+    },
+    "activity_note_shared": {
+      "message": "{count, plural, one {A note was shared} other {# notes were shared}}",
+      "format": "icu"
+    },
+    "activity_note_shared_by": {
+      "message": "{who} shared {count, plural, one {a note} other {# notes}}",
+      "format": "icu"
+    },
+    "activity_note_unpinned": "A note was unpinned",
+    "activity_note_unpinned_by": {
+      "message": "{who} unpinned a note",
+      "format": "icu"
+    },
+    "activity_open_document": "Open document",
+    "activity_open_photo": "Open photo",
+    "activity_open_video": "Open video",
+    "activity_order": {
+      "message": "{count, plural, one {Materials were ordered} other {# material orders were placed}}",
+      "format": "icu"
+    },
+    "activity_order_auto": {
+      "message": "FirstMate placed {count, plural, one {a material order} other {# material orders}}",
+      "format": "icu"
+    },
+    "activity_order_by": {
+      "message": "{who} placed {count, plural, one {a material order} other {# material orders}}",
+      "format": "icu"
+    },
+    "activity_pay_later": {
+      "message": "{customer} chose to pay later",
+      "format": "icu"
+    },
+    "activity_payment_failed": {
+      "message": "{count, plural, one {A payment did not go through} other {# payments did not go through}}",
+      "format": "icu"
+    },
+    "activity_payment_received": {
+      "message": "{count, plural, one {Payment received} other {# payments received}}",
+      "format": "icu"
+    },
+    "activity_payroll": {
+      "message": "{count, plural, one {Payroll was run} other {# payrolls were run}}",
+      "format": "icu"
+    },
+    "activity_payroll_auto": {
+      "message": "FirstMate ran {count, plural, one {payroll} other {# payrolls}}",
+      "format": "icu"
+    },
+    "activity_payroll_by": {
+      "message": "{who} ran {count, plural, one {payroll} other {# payrolls}}",
+      "format": "icu"
+    },
+    "activity_payroll_paid": {
+      "message": "{count, plural, one {Payroll was paid} other {# payrolls were paid}}",
+      "format": "icu"
+    },
+    "activity_payroll_paid_by": {
+      "message": "{who} marked {count, plural, one {payroll} other {# payrolls}} as paid",
+      "format": "icu"
+    },
+    "activity_photos": {
+      "message": "{count, plural, one {a photo} other {# photos}}",
+      "format": "icu"
+    },
+    "activity_photos_videos": {
+      "message": "{count} photos and videos",
+      "format": "icu"
+    },
+    "activity_portal": {
+      "message": "{customer} opened their portal",
+      "format": "icu"
+    },
+    "activity_portal_times": {
+      "message": "{customer} opened their portal {count, plural, one {# time} other {# times}}",
+      "format": "icu"
+    },
+    "activity_project": {
+      "message": "{count, plural, one {The project was made} other {# projects were made}}",
+      "format": "icu"
+    },
+    "activity_project_by": {
+      "message": "{who} made {count, plural, one {this project} other {# projects}}",
+      "format": "icu"
+    },
+    "activity_project_deleted": {
+      "message": "{count, plural, one {A project was deleted} other {# projects were deleted}}",
+      "format": "icu"
+    },
+    "activity_project_deleted_by": {
+      "message": "{who} deleted {count, plural, one {a project} other {# projects}}",
+      "format": "icu"
+    },
+    "activity_proposal": {
+      "message": "{count, plural, one {A proposal was made} other {# proposals were made}}",
+      "format": "icu"
+    },
+    "activity_proposal_archived": {
+      "message": "{count, plural, one {A proposal was archived} other {# proposals were archived}}",
+      "format": "icu"
+    },
+    "activity_proposal_archived_by": {
+      "message": "{who} archived {count, plural, one {a proposal} other {# proposals}}",
+      "format": "icu"
+    },
+    "activity_proposal_by": {
+      "message": "{who} made {count, plural, one {a proposal} other {# proposals}}",
+      "format": "icu"
+    },
+    "activity_proposal_choice": {
+      "message": "{customer} chose an option in the proposal",
+      "format": "icu"
+    },
+    "activity_proposal_opened": {
+      "message": "{customer} opened the proposal",
+      "format": "icu"
+    },
+    "activity_proposal_opened_times": {
+      "message": "{customer} opened the proposal {count, plural, one {# time} other {# times}}",
+      "format": "icu"
+    },
+    "activity_proposal_sent": {
+      "message": "{customer} was sent {count, plural, one {a proposal} other {# proposals}}",
+      "format": "icu"
+    },
+    "activity_proposal_sent_by": {
+      "message": "{who} sent {customer} {count, plural, one {a proposal} other {# proposals}}",
+      "format": "icu"
+    },
+    "activity_punch_accepted": {
+      "message": "{customer} accepted the punch list",
+      "format": "icu"
+    },
+    "activity_punch_asked": {
+      "message": "{customer} was asked for a punch list",
+      "format": "icu"
+    },
+    "activity_punch_asked_auto": {
+      "message": "FirstMate asked {customer} for a punch list",
+      "format": "icu"
+    },
+    "activity_punch_asked_by": {
+      "message": "{who} asked {customer} for a punch list",
+      "format": "icu"
+    },
+    "activity_punch_done": "The punch list is done",
+    "activity_punch_done_by": {
+      "message": "{who} finished the punch list",
+      "format": "icu"
+    },
+    "activity_punch_reopened": "The punch list was reopened",
+    "activity_punch_reopened_by": {
+      "message": "{who} reopened the punch list",
+      "format": "icu"
+    },
+    "activity_punch_sent": {
+      "message": "{customer} sent the punch list",
+      "format": "icu"
+    },
+    "activity_rated": {
+      "message": "{customer} gave a rating",
+      "format": "icu"
+    },
+    "activity_rating": {
+      "message": "{customer} gave {rating} of {scale} stars",
+      "format": "icu"
+    },
+    "activity_receipt": {
+      "message": "{count, plural, one {A receipt was added} other {# receipts were added}}",
+      "format": "icu"
+    },
+    "activity_receipt_by": {
+      "message": "{who} added {count, plural, one {a receipt} other {# receipts}}",
+      "format": "icu"
+    },
+    "activity_refund": {
+      "message": "{count, plural, one {A payment was refunded} other {# payments were refunded}}",
+      "format": "icu"
+    },
+    "activity_refund_by": {
+      "message": "{who} refunded {count, plural, one {a payment} other {# payments}}",
+      "format": "icu"
+    },
+    "activity_replies": {
+      "message": "FirstMate answered {count, plural, one {# message} other {# messages}}",
+      "format": "icu"
+    },
+    "activity_reply": {
+      "message": "FirstMate answered {customer}",
+      "format": "icu"
+    },
+    "activity_report": {
+      "message": "{count, plural, one {A measurement report was ordered} other {# measurement reports were ordered}}",
+      "format": "icu"
+    },
+    "activity_report_auto": {
+      "message": "FirstMate ordered {count, plural, one {a measurement report} other {# measurement reports}}",
+      "format": "icu"
+    },
+    "activity_report_by": {
+      "message": "{who} ordered {count, plural, one {a measurement report} other {# measurement reports}}",
+      "format": "icu"
+    },
+    "activity_report_ready": {
+      "message": "{count, plural, one {The measurements are ready} other {# measurement reports are ready}}",
+      "format": "icu"
+    },
+    "activity_result": {
+      "message": "{count, plural, one {A result was written down} other {# results were written down}}",
+      "format": "icu"
+    },
+    "activity_result_by": {
+      "message": "{who} wrote down {count, plural, one {a result} other {# results}}",
+      "format": "icu"
+    },
+    "activity_review": {
+      "message": "{customer} was asked for a review",
+      "format": "icu"
+    },
+    "activity_review_auto": {
+      "message": "FirstMate asked {customer} for a review",
+      "format": "icu"
+    },
+    "activity_review_by": {
+      "message": "{who} asked {customer} for a review",
+      "format": "icu"
+    },
+    "activity_review_open": {
+      "message": "{customer} went to write a review",
+      "format": "icu"
+    },
+    "activity_reviews": {
+      "message": "{count, plural, one {# customer was asked} other {# customers were asked}} for a review",
+      "format": "icu"
+    },
+    "activity_reviews_auto": {
+      "message": "FirstMate asked {count, plural, one {# customer} other {# customers}} for a review",
+      "format": "icu"
+    },
+    "activity_reviews_by": {
+      "message": "{who} asked {count, plural, one {# customer} other {# customers}} for a review",
+      "format": "icu"
+    },
+    "activity_sale_reopened": "The sale was reopened",
+    "activity_sale_reopened_by": {
+      "message": "{who} reopened the sale",
+      "format": "icu"
+    },
+    "activity_scope_done": {
+      "message": "{title} is finished",
+      "format": "icu"
+    },
+    "activity_scope_started": {
+      "message": "{title} started",
+      "format": "icu"
+    },
+    "activity_scopes_done": {
+      "message": "{count, plural, one {# scope is} other {# scopes are}} finished",
+      "format": "icu"
+    },
+    "activity_series": {
+      "message": "The repeating visit {title} was set up",
+      "format": "icu"
+    },
+    "activity_series_by": {
+      "message": "{who} set up the repeating visit {title}",
+      "format": "icu"
+    },
+    "activity_series_off": {
+      "message": "The repeating visit {title} was stopped",
+      "format": "icu"
+    },
+    "activity_series_off_by": {
+      "message": "{who} stopped the repeating visit {title}",
+      "format": "icu"
+    },
+    "activity_signoff": {
+      "message": "{customer} signed off the job",
+      "format": "icu"
+    },
+    "activity_signoff_asked": {
+      "message": "{customer} was asked to sign off the job",
+      "format": "icu"
+    },
+    "activity_signoff_asked_auto": {
+      "message": "FirstMate asked {customer} to sign off the job",
+      "format": "icu"
+    },
+    "activity_signoff_asked_by": {
+      "message": "{who} asked {customer} to sign off the job",
+      "format": "icu"
+    },
+    "activity_someone": "someone",
+    "activity_stage": {
+      "message": "The stage {title} is done",
+      "format": "icu"
+    },
+    "activity_stage_by": {
+      "message": "{who} finished the stage {title}",
+      "format": "icu"
+    },
+    "activity_step": {
+      "message": "{title} was finished",
+      "format": "icu"
+    },
+    "activity_step_auto": {
+      "message": "FirstMate marked {title} as done",
+      "format": "icu"
+    },
+    "activity_step_by": {
+      "message": "{who} finished {title}",
+      "format": "icu"
+    },
+    "activity_steps": {
+      "message": "{count, plural, one {# step was finished} other {# steps were finished}}",
+      "format": "icu"
+    },
+    "activity_steps_auto": {
+      "message": "FirstMate marked {count, plural, one {# step} other {# steps}} as done",
+      "format": "icu"
+    },
+    "activity_steps_by": {
+      "message": "{who} finished {count, plural, one {# step} other {# steps}}",
+      "format": "icu"
+    },
+    "activity_tag": {
+      "message": "A contact was tagged {tag}",
+      "format": "icu"
+    },
+    "activity_tag_by": {
+      "message": "{who} tagged a contact {tag}",
+      "format": "icu"
+    },
+    "activity_tags": {
+      "message": "{count, plural, one {A tag was added} other {# tags were added}} to contacts",
+      "format": "icu"
+    },
+    "activity_tags_by": {
+      "message": "{who} added {count, plural, one {a tag} other {# tags}} to contacts",
+      "format": "icu"
+    },
+    "activity_text": {
+      "message": "{customer} was sent a text",
+      "format": "icu"
+    },
+    "activity_text_auto": {
+      "message": "FirstMate texted {customer}",
+      "format": "icu"
+    },
+    "activity_text_by": {
+      "message": "{who} texted {customer}",
+      "format": "icu"
+    },
+    "activity_the_customer": "the customer",
+    "activity_the_work": "the work",
+    "activity_times": {
+      "message": "{count, plural, one {# time} other {# times}}",
+      "format": "icu"
+    },
+    "activity_upload": {
+      "message": "{customer} sent {count, plural, one {a file} other {# files}}",
+      "format": "icu"
+    },
+    "activity_upload_back": {
+      "message": "{customer} took back {count, plural, one {a file} other {# files}}",
+      "format": "icu"
+    },
+    "activity_videos": {
+      "message": "{count, plural, one {a video} other {# videos}}",
+      "format": "icu"
+    },
+    "activity_visit_done": {
+      "message": "{count, plural, one {A repeating visit is done} other {# repeating visits are done}}",
+      "format": "icu"
+    },
+    "activity_visit_done_by": {
+      "message": "{who} finished {count, plural, one {a repeating visit} other {# repeating visits}}",
+      "format": "icu"
+    },
+    "activity_visit_skipped": {
+      "message": "{count, plural, one {A repeating visit was skipped} other {# repeating visits were skipped}}",
+      "format": "icu"
+    },
+    "activity_visit_skipped_by": {
+      "message": "{who} skipped {count, plural, one {a repeating visit} other {# repeating visits}}",
+      "format": "icu"
+    },
+    "activity_won": "The sale was won",
+    "activity_won_by": {
+      "message": "{who} won the sale",
+      "format": "icu"
+    },
+    "activity_work_back": {
+      "message": "The work was taken back from {assignee}",
+      "format": "icu"
+    },
+    "activity_work_back_by": {
+      "message": "{who} took the work back from {assignee}",
+      "format": "icu"
+    },
+    "activity_work_done": {
+      "message": "The work of {assignee} is finished",
+      "format": "icu"
+    },
+    "activity_work_given": {
+      "message": "The work went to {assignee}",
+      "format": "icu"
+    },
+    "activity_work_given_by": {
+      "message": "{who} gave the work to {assignee}",
+      "format": "icu"
+    },
+    "activity_work_reached": {
+      "message": "The work order reached {assignee}",
+      "format": "icu"
+    },
+    "activity_work_reopened": {
+      "message": "The work of {assignee} was reopened",
+      "format": "icu"
+    },
+    "activity_work_reopened_by": {
+      "message": "{who} reopened the work of {assignee}",
+      "format": "icu"
+    },
+    "activity_wrote_email": {
+      "message": "{customer} sent an email",
+      "format": "icu"
+    },
+    "activity_wrote_many": {
+      "message": "{customer} sent {count, plural, one {# message} other {# messages}}",
+      "format": "icu"
+    },
+    "activity_wrote_text": {
+      "message": "{customer} sent a text",
+      "format": "icu"
+    },
+    "files_many": {
+      "message": "{count} files",
+      "format": "icu"
+    },
+    "files_one": "1 file",
+    "load_failed": "This could not be loaded.",
+    "no_activity": "No activity",
+    "no_date": "No date",
+    "photo": "Photo",
+    "photos_add_near": {
+      "message": "Add {photos} to {project}",
+      "format": "icu"
+    },
+    "photos_add_tag": "Add a tag",
+    "photos_again": "Try again",
+    "photos_as_list": "List",
+    "photos_as_tiles": "Tiles",
+    "photos_ask_delete": {
+      "message": "{count, plural, one {Delete it?} other {Delete # items?}}",
+      "format": "icu"
+    },
+    "photos_ask_delete_why": "You can restore from the trash.",
+    "photos_ask_forever": {
+      "message": "{count, plural, one {Delete it forever?} other {Delete # items forever?}}",
+      "format": "icu"
+    },
+    "photos_ask_forever_why": "This cannot be undone.",
+    "photos_ask_no": "Cancel",
+    "photos_ask_yes": "Delete",
+    "photos_clear": "Clear selection",
+    "photos_count": {
+      "message": "{count} photos",
+      "format": "icu"
+    },
+    "photos_delete": "Delete",
+    "photos_delete_forever": "Delete forever",
+    "photos_done": "Done",
+    "photos_download": "Download",
+    "photos_download_failed": "The download did not work",
+    "photos_download_markup": "With markup",
+    "photos_download_plain": "Without markup",
+    "photos_empty_trash": "Empty the trash?",
+    "photos_filter": "Filter",
+    "photos_gone_forever": "Deleted forever",
+    "photos_here": "Here",
+    "photos_in_trash": "Moved to the trash",
+    "photos_items": {
+      "message": "{count, plural, one {# item} other {# items}}",
+      "format": "icu"
+    },
+    "photos_kind_audio": "Audio",
+    "photos_kind_file": "Files",
+    "photos_kind_photo": "Photos",
+    "photos_kind_video": "Videos",
+    "photos_link_copied": "Link copied",
+    "photos_links_copied": "Links copied",
+    "photos_many": {
+      "message": "{count} photos",
+      "format": "icu"
+    },
+    "photos_more": "More",
+    "photos_move": "Move to a project",
+    "photos_move_failed": "The photos were not moved",
+    "photos_moved": {
+      "message": "Moved to {project}",
+      "format": "icu"
+    },
+    "photos_new": {
+      "message": "{count} new photos",
+      "format": "icu"
+    },
+    "photos_new_one": "1 new photo",
+    "photos_no_files": "No files yet",
+    "photos_no_project": "On no project",
+    "photos_none": "No photos yet",
+    "photos_none_found": "No photos found",
+    "photos_none_yet": "No photos yet",
+    "photos_not_now": "Not now",
+    "photos_not_saved": "Not saved",
+    "photos_one": "1 photo",
+    "photos_open_project": "Open the project",
+    "photos_pinned": "Pinned",
+    "photos_restore": "Restore",
+    "photos_restored": "Restored",
+    "photos_satellite": "Satellite",
+    "photos_search": "Search",
+    "photos_select": "Select",
+    "photos_select_all": "Select all",
+    "photos_selected": {
+      "message": "{count} selected",
+      "format": "icu"
+    },
+    "photos_selected_actions": "Selected photos",
+    "photos_selected_one": "1 selected",
+    "photos_share": "Share",
+    "photos_share_failed": "This could not be shared",
+    "photos_show_all": "Show all",
+    "photos_tag": "Tag",
+    "photos_tag_failed": "Not every tag was saved",
+    "photos_take": "Take photos",
+    "photos_trash": "Trash",
+    "photos_trash_empty": "The trash is empty",
+    "photos_unread": "The photos could not be loaded",
+    "photos_upload": "Upload",
+    "photos_upload_failed": "Not uploaded",
+    "photos_video": "Video",
+    "photos_walk_lost": "Walkthrough not kept",
+    "photos_walk_why": "It is saved as a note on a project.",
+    "photos_which_project": "Add to a project?",
+    "place_activity": "Activity",
+    "place_all": "All",
+    "place_done": "Done",
+    "place_keep_view": "Save as a view",
+    "place_name": "Name",
+    "place_name_view": "Name",
+    "place_not_done": "Not done",
+    "place_not_saved": "That could not be saved. Try again.",
+    "place_nothing": "Nothing to show here",
+    "place_off": {
+      "message": "{name} is turned off",
+      "format": "icu"
+    },
+    "place_open": "Open",
+    "place_photos": "Photos",
+    "place_size_1": "Extra small",
+    "place_size_2": "Small",
+    "place_size_3": "Medium",
+    "place_size_4": "Large",
+    "place_size_5": "Extra large",
+    "place_team": "Team",
+    "place_view": "View",
+    "size": "Size",
+    "team_a_project": "a project",
+    "team_add": "Add",
+    "team_auto_job_finished": "Job finished",
+    "team_auto_job_finished_said": {
+      "message": "{project} is finished",
+      "format": "icu"
+    },
+    "team_auto_new_review": "New review",
+    "team_auto_new_review_said": {
+      "message": "New review from {project}",
+      "format": "icu"
+    },
+    "team_auto_new_teammate": "New teammate",
+    "team_auto_new_teammate_by": {
+      "message": "{person} joined the team",
+      "format": "icu"
+    },
+    "team_auto_new_teammate_said": "Someone joined the team",
+    "team_auto_photos_added": "Photos added to a job",
+    "team_auto_photos_added_by": {
+      "message": "{person} added photos to {project}",
+      "format": "icu"
+    },
+    "team_auto_photos_added_said": {
+      "message": "New photos on {project}",
+      "format": "icu"
+    },
+    "team_auto_sale_won": "Sale won",
+    "team_auto_sale_won_by": {
+      "message": "{person} won {project}",
+      "format": "icu"
+    },
+    "team_auto_sale_won_said": {
+      "message": "{project} was won",
+      "format": "icu"
+    },
+    "team_by_itself": "Post by itself when",
+    "team_cancel": "Cancel",
+    "team_cannot_post": "You cannot post here.",
+    "team_close": "Close",
+    "team_comment": "Comment",
+    "team_comments": "Comments",
+    "team_delete": "Delete",
+    "team_delete_comment": "Delete this comment?",
+    "team_delete_post": "Delete this post?",
+    "team_discard": "Discard",
+    "team_draft": "Draft",
+    "team_edit": "Edit",
+    "team_edited": "edited",
+    "team_emoji": "Emoji",
+    "team_everyone": "Everyone",
+    "team_first": "Say hello to the team",
+    "team_from_camera": "Camera",
+    "team_from_device": "From this device",
+    "team_from_named": {
+      "message": "From {project}",
+      "format": "icu"
+    },
+    "team_from_project": "From a project",
+    "team_gif": "GIF",
+    "team_managers": "Managers",
+    "team_more": "More",
+    "team_most_files": "A post can hold 40 files.",
+    "team_new_many": {
+      "message": "{count} new posts",
+      "format": "icu"
+    },
+    "team_new_one": "1 new post",
+    "team_no_photos": "No photos on this project",
+    "team_none": "No posts yet",
+    "team_none_found": "No posts",
+    "team_not_sent": "Not sent",
+    "team_photo": "Photo",
+    "team_photos": "Photos or video",
+    "team_pin": "Pin",
+    "team_pinned": "Pinned",
+    "team_post": "Post",
+    "team_post_gone": "This post is not available.",
+    "team_project": "Project",
+    "team_prompt": "Share something with the team",
+    "team_rating": {
+      "message": "{rating} out of {scale}",
+      "format": "icu"
+    },
+    "team_react": "React",
+    "team_read_more": "Read more",
+    "team_remove": "Remove",
+    "team_save": "Save",
+    "team_send": "Send",
+    "team_settings": "Team posts",
+    "team_too_large": {
+      "message": "{name} is too large. Photos can be 25 MB, other files 100 MB.",
+      "format": "icu"
+    },
+    "team_unpin": "Unpin",
+    "team_untold": {
+      "message": "{names} cannot see this project and was not told.",
+      "format": "icu"
+    },
+    "team_video": "Video",
+    "team_voice": "Voice note",
+    "team_who_can_post": "Who can post",
+    "today": "Today",
+    "try_again": "Try again",
+    "yesterday": "Yesterday"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Clear",
+    "sky_partly_cloudy": "Partly cloudy",
+    "sky_cloudy": "Cloudy",
+    "sky_fog": "Fog",
+    "sky_rain": "Rain",
+    "sky_storms": "Thunderstorms",
+    "sky_snow": "Snow",
+    "sky_ice": "Ice",
+    "sky_wind": "Windy",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Gusts {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Wind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "High {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Low {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "until {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Night {value}",
+      "format": "icu"
+    },
+    "hours_label": "Hour by hour",
+    "house_reported": {
+      "message": "{size} reported {distance} away",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} close by",
+      "format": "icu"
+    },
+    "house_failed": "Hail history could not be read",
+    "house_none": "No hail on record here",
+    "house_about": {
+      "message": "About {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "The chance of rain in the working day",
+    "limit_about_rain_in": "The rain that falls that day",
+    "limit_about_gust": "The strongest gust in the working day",
+    "limit_about_wind": "The strongest wind in the working day",
+    "limit_about_high": "The warmest the working day gets",
+    "limit_about_low": "The coldest the working day gets",
+    "limit_rain": "Rain",
+    "limit_wind": "Wind gusts",
+    "limit_cold": "Cold",
+    "limit_heat": "Heat",
+    "limit_between": {
+      "message": "{limit} is from {min} to {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Weather",
+    "settings_failed": "These settings could not be loaded.",
+    "limits_reset": "Use FirstMate’s",
+    "limits_title": "Mark a day that reaches",
+    "map_house": "The house",
+    "map_failed": "The map could not load",
+    "mark_hail": {
+      "message": "{size} hail reported",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hail reported",
+    "mark_wind": {
+      "message": "{speed} wind reported",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Wind damage reported",
+    "mark_tornado": "Tornado reported",
+    "mark_warning_tornado": "Tornado warning",
+    "mark_warning_severe": "Severe thunderstorm warning",
+    "strip_all": "All",
+    "strip_storms": "Storms",
+    "strip_sizes": "Hail size",
+    "strip_failed": "Storms could not be read",
+    "strip_too_far": "Zoom in to see storms",
+    "strip_live": "Now",
+    "strip_up_to": {
+      "message": "up to {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "not in view",
+    "strip_none": "No hail here",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "since {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} and up",
+      "format": "icu"
+    },
+    "strip_all_storms": "All storms",
+    "read_failed": "Weather could not be read.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Open in Canvassing"
   }
 }

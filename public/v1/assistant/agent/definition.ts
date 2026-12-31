@@ -39,6 +39,7 @@ import { documentsSetupInstructions, documentsSetupTools } from '../../documents
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentTemplateInstructions, documentTemplateTools } from '../../documents/template-lookup.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
+import { photosInstructions, photosTools } from '../../crm/kinds/assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { automationsTools, automationsInstructions, automationsConversationContext } from '../../automations/assistant.js';
 import { automationEditorTools } from '../../automations/editor.js';
@@ -81,6 +82,7 @@ import { buildAgentInstructions } from "../../platform/agent_instructions.js";
 import { projectWorkProjection, transitionWorkNode } from "../../work/service.js";
 import { emitWorkEvent } from "../../work/engine.js";
 import { listWorkEventDefinitions } from "../../work/events.js";
+import { eventsTurnedOff } from "../../work/events-off.js";
 import { listEventRecords } from "../../work/storage.js";
 import { createProjectScheduleRequirement } from "../../work/automations/builtins.js";
 import { executeStatsQueries } from "../../stats/metrics.js";
@@ -247,6 +249,8 @@ const TOOLS: AgentTool[] = [
   ...marketingTools,
   ...flowsTools,
   ...crmTools,
+  // Photos, what happened, and a post for the team as a draft (GP-800, docs/architecture/feed-views.md).
+  ...photosTools.map((tool): AgentTool => ({ ...tool, gate: (run) => tool.name === "activity_find" && !dataScope(run).activity ? scopeDisabled("the activity feed") : true })),
   // Every automation in plain English, by ref (docs/architecture/automations-app.md).
   ...automationsTools,
   // The automation editor's one tool: fills its form; the person saves (docs/architecture/automation-editor.md).
@@ -554,7 +558,7 @@ const TOOLS: AgentTool[] = [
   {
     name: "list_activity",
     permission: "view_projects",
-    description: "Read the recent activity/event feed for the org or one project. Optional type_prefix filter (e.g. 'payment.' or 'communication.').",
+    description: "The raw event records behind the activity feed, for the org or one project, as automations see them. For what happened, in words, use activity_find. Optional type_prefix filter (e.g. 'payment.' or 'communication.').",
     parameters: { type: "object", properties: { project_id: { type: "string" }, type_prefix: { type: "string" }, include_system: { type: "boolean" }, limit: { type: "number" } }, required: [], additionalProperties: false },
     gate: (run) => dataScope(run).activity ? true : scopeDisabled("the activity feed"),
     async execute(run, args) {
@@ -903,7 +907,7 @@ registerAgent({
     const placement = await placementInstructions(run).catch(() => "");
     return `You are ${current.assistant_name || "the FirstMate Assistant"}, the company-wide AI assistant for "${orgName || "this company"}" on the FirstMate platform. You are talking to ${run.userName || "a team member"}, a business owner, manager, or crew member, not a developer.
 
-${buildAssistantManifest()}
+${buildAssistantManifest(await eventsTurnedOff(run.orgId))}
 ${navigationInstructions}
 ${threadMoveInstructions}
 ${placement}
@@ -943,6 +947,7 @@ ${marketingInstructions}
 ${run.scratch.agenticFlowContext || ''}
 ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
+${photosInstructions}
 
 ${automationsInstructions}
 ${run.scratch.automationsContext || ''}

@@ -1,0 +1,39 @@
+{
+  "kind": "team_post_event",
+  "id": "photos_added",
+  "revision": 1,
+  "sha256": "e4e76866dc69ce5af8730e41afc1eb40881a13e8c1072a6f6a6064d63bdde6a4",
+  "title": "Photos added to a job",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
+  "data": {
+    "label": {
+      "key": "team_auto_photos_added",
+      "text": "Photos added to a job"
+    },
+    "icon": "fa-images",
+    "order": 50,
+    "on": false,
+    "event": "media.uploaded",
+    "conditions": {
+      "match": "all",
+      "rules": [
+        {
+          "field": "media.photo",
+          "operator": "equals",
+          "value": true
+        }
+      ]
+    },
+    "once_per": "person_project_day",
+    "by": {
+      "key": "team_auto_photos_added_by",
+      "text": "{person} added photos to {project}"
+    },
+    "said": {
+      "key": "team_auto_photos_added_said",
+      "text": "New photos on {project}"
+    },
+    "shows": "photos"
+  }
+}
