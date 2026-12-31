@@ -72,7 +72,7 @@ test('the hail is painted where it fell, in the band of its size, and a picked s
   await page.waitForSelector('.fmw-mark[data-id="w:w"]:not(.is-new) > span');
   assert.match(await strip(page), /Apr 25, 2026[\s\S]*2\.2 in/);
   const said = await page.locator('.fmw-mark > span').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')).sort());
-  assert.deepEqual(said, ['1.8 in hail reported, 10:10 PM', 'Severe thunderstorm warning, 10:00 PM–10:45 PM, 1.8 in, 60 mph', 'Tornado reported, 10:30 PM']);
+  assert.deepEqual(said, ['1.75 in hail reported, 10:10 PM', 'Severe thunderstorm warning, 10:00 PM–10:45 PM, 1.75 in, 60 mph', 'Tornado reported, 10:30 PM']);
   assert.equal(await page.locator('.fmw-mark[data-id="r:a"] > span').evaluate((one) => getComputedStyle(one).backgroundColor), 'rgb(190, 24, 93)', 'a report has the colour of its size');
   assert.equal(await page.evaluate(() => window.made.lines.filter((one) => one.map).length), 1);
   await page.locator('[data-fmw-all]').click();
@@ -112,6 +112,10 @@ test('a house says its largest hail first and opens into the rest; close by is s
   await head.click();
   assert.equal(await page.locator('.fmw-fold').getAttribute('class'), 'fmw-fold is-open');
   assert.match(await page.locator('.fmw-row').nth(1).innerText(), /Jun 1, 2025[\s\S]*0\.9 in close by/);
+}));
+
+test('a size never reads as the band above it', () => opened({}, async (page) => {
+  assert.deepEqual(await page.evaluate(() => { const W = window.FirstMateWeather; return [W.size(1.46), W.shortSize(1.46), W.size(1.5), W.size(1.75), W.shortSize(2.2), W.size(0.98)]; }), ['1.4 in', '1.4″', '1.5 in', '1.75 in', '2.2″', '0.9 in']);
 }));
 
 test('every width keeps the facts, the sizes and the time line inside', () => opened({ width: 900 }, async (page) => {

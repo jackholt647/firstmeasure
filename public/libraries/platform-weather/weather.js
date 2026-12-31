@@ -123,12 +123,15 @@
   }
   const decimal = (value, digits) => { try { return formatOf(digits).format(value); } catch { return String(Math.round(value * 10 ** digits) / 10 ** digits); } };
   /** "1.4 in", or "3.6 cm" for a person who uses metric. */
-  const size = (inches) => metric() ? t('size_cm', '{size} cm', { size: decimal(inches * 2.54, 1) }) : t('size_in', '{size} in', { size: decimal(inches, 1) });
+  /** Cut, not rounded: 1.46 is under the 1.5 band, so it never reads 1.5. A size people report comes in quarters and is said whole. */
+  const cut = (value) => Math.floor(value * 10 + 1e-6) / 10, quarter = (inches) => Math.abs(inches * 4 - Math.round(inches * 4)) < 1e-6;
+  const told = (inches) => metric() ? decimal(cut(inches * 2.54), 1) : quarter(inches) ? decimal(inches, 2) : decimal(cut(inches), 1);
+  const size = (inches) => metric() ? t('size_cm', '{size} cm', { size: told(inches) }) : t('size_in', '{size} in', { size: told(inches) });
   /** For a pin or a legend, where there is room for the number only: 1.4″ or 3.6. */
   const FRACTIONS = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
   function shortSize(inches, exact = true){
-    if (metric()) return decimal(inches * 2.54, 1);
-    if (exact) return `${decimal(inches, 1)}″`;
+    if (metric()) return told(inches);
+    if (exact) return `${decimal(cut(inches), 1)}″`;
     const whole = Math.floor(inches), part = FRACTIONS[Math.round((inches - whole) * 100) / 100] || '';
     return `${whole || !part ? whole : ''}${part}`;
   }
