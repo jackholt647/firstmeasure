@@ -97,7 +97,6 @@
   let mobileTrayOpen = false;
   let mobileTrayClosing = false;
   let mobileTrayCloseTimer = null;
-  let mobileScheduleMenuOpen = false;
   let mobileLayout = null;
   // GP-479: the person opened (true) or folded (false) the waiting column from the header; null follows
   // GP-354 (folded while nothing waits).
@@ -491,9 +490,6 @@
   }
   function appointmentSetupText(){
     return (globalThis.PlatformLanguage?.text("scheduling","m_a5481224995f93","Set up your appointments") ?? "Set up your appointments");
-  }
-  function appointmentSetupTagHtml(){
-    return `<span class="dash-setup-pill" aria-hidden="true">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_b06faf127e1505","Setup") ?? "Setup")}</span>`;
   }
   /* New appointment. While the setup is to do it plays first, every time (force: a skip or a put-off does not stop the
    * next press). The click its before_action trigger held and lets through when the setup ends (a script's click, not
@@ -986,15 +982,6 @@
   function departmentFiltersOffered(){return !crewMode&&schedulingDepartments().length>0;}
   function noDepartmentFilterOffered(){return departmentFiltersOffered()&&(!showOtherSchedule||allEvents.some(event=>!eventDepartments(event).length)||floatingEvents.some(event=>!eventDepartments(event).length)||departmentTypes('other').length>0);}
   function departmentVisible(id){if(!departmentFiltersOffered())return true;if(id!=='other'&&!schedulingDepartments().some(d=>d.id===id))return true;return id==='sales'?showSalesSchedule:id==='production'?showProductionSchedule:id==='other'?showOtherSchedule:!hiddenAppointmentDepartments.has(id);}
-  function departmentFiltersHtml(){
-    if(!departmentFiltersOffered())return '';
-    return departmentFilterItems().map(scheduleFilterChipsHtml).join('')+(schedulingConfig?.appointment_catalog?.groups||[]).map(g=>`<button type="button" class="dash-btn" data-department-group="${escapeHtml(g.id)}">${escapeHtml(g.label)}</button>`).join('');
-  }
-  // A Show menu row as phone chips: the row, then its types indented under it (GP-690).
-  function scheduleFilterChipsHtml(item){
-    const chip=(row,child)=>`<button type="button" class="dash-type-chip${child?' dash-type-chip-child':''}${row.on?' active':''}${row.on==='mixed'?' mixed':''}" ${row.attrs} aria-pressed="${row.on==='mixed'?'mixed':row.on?'true':'false'}"${row.title?` title="${escapeHtml(row.title)}"`:''}>${row.icon?`<i class="fas ${escapeHtml(row.icon)}" aria-hidden="true"></i> `:''}${escapeHtml(row.label)}</button>`;
-    return chip(item,false)+(item.children||[]).map((row)=>chip(row,true)).join('');
-  }
   // The same filters as data for the shared header (GP-479): rows of its Show menu.
   function departmentFilterItems(){
     if(!departmentFiltersOffered())return [];
@@ -1096,9 +1083,6 @@
     });
   }
   // On a phone the layers are chips in the Schedules to show menu, beside the department chips (no room in the row).
-  function scheduleLayerChipsHtml(){
-    return [...appointmentTypeFilterItems(),...scheduleLayerToggles()].map(scheduleFilterChipsHtml).join('');
-  }
   function toggleScheduleLayer(id){
     if(!id)return;
     toggleScheduleParent(`layer:${id}`);
@@ -1296,7 +1280,7 @@
       assignee_label: '',
       awaiting_crew: false,
       icon: event.icon || 'fa-truck-ramp-box',
-      category_color: event.category_color || event.material_delivery_color || event.color || '#0f766e',
+      category_color: event.category_color || event.material_delivery_color || event.color || '',
       material_list_color: event.material_list_color || event.accent_color || event.material_color || event.sub_color || '#f97316',
       ordered
     };
@@ -1887,6 +1871,8 @@
       customer_description: clean(event.customer_description),
     };
   }
+  // The calendar draws an item in the colour the other views read from the source.
+  const withLook = (event) => ({ ...event, __color:window.PlatformScheduling?.eventPresentation?.(event, schedulingConfig?.appointment_catalog)?.color || '' });
   function eventCalendarItems(){
     return [
       // Sections (schedule groups) decorate as work: no assignee pill.
@@ -1896,7 +1882,7 @@
           ? decorateMaterialEvent(event)
           : decorateSalesEvent(event)),
       ...floatingEvents.filter((event) => !isVehicleBooking(event) && !['cancelled', 'canceled'].includes(clean(event.status).toLowerCase())).filter(eventMatchesMode).filter(eventMatchesBreakdown).map(decorateFloatingEvent)
-    ];
+    ].map(withLook);
   }
   function updateFloatingEvent(next = {}){
     const id = String(next.id || eventDraftPopoverId || floatingEventId());
@@ -3536,30 +3522,19 @@
   function libraryRanges(){
     return (libraryView?.handle?.ranges() || []).map((range) => ({ ...range, attrs:`data-library-range="${escapeHtml(range.id)}"` }));
   }
-  /* What the view adds to the header: its action buttons and one menu of its own options. On a phone the ranges go into
-   * that menu. */
-  function libraryOptionsHtml(phone = false){
-    const Header = window.PlatformScheduleHeader;
-    if (!isLibraryView() || !libraryView?.handle || !Header) return '';
+  /* What the view adds to the header: its own buttons, and its options as the first sections of the one Show menu. On a
+   * phone its ranges go into that menu. */
+  function libraryHeaderParts(phone = false){
+    if (!isLibraryView() || !libraryView?.handle) return { actions:[], sections:[] };
     const { actions = [], options = [] } = libraryView.handle.header();
-    const button = (action) => {
-      const label = escapeHtml(action.label), title = escapeHtml(action.title || action.label);
-      const icon = `<i class="fas ${action.busy ? 'fa-spinner fa-spin' : escapeHtml(action.icon || 'fa-bolt')}" aria-hidden="true"></i>`;
-      const common = `data-library-action="${escapeHtml(action.id)}" aria-label="${title}" title="${title}"${action.busy || action.disabled ? ' disabled' : ''}${action.on === undefined ? '' : ` aria-pressed="${action.on ? 'true' : 'false'}"`}`;
-      return phone ? `<button type="button" class="psh-phone-btn" ${common}>${icon}</button>` : `<button type="button" class="${action.primary ? 'psh-new' : 'psh-btn labelled'}" ${common}>${icon}<span class="${action.primary ? 'psh-new-label' : 'psh-label'}">${label}</span></button>`;
-    };
     const ranges = phone ? libraryRanges() : [];
-    const sections = [
-      ...(ranges.length > 1 ? [{ radio:true, items:ranges.map((range) => ({ label:range.label, on:range.active, attrs:range.attrs })) }] : []),
-      ...options.map((section, index) => ({ ...section, items:section.items.map((item, position) => ({ ...item, attrs:`data-library-option="${index}:${position}"` })) }))
-    ].filter((section) => section.items.length);
-    const menu = sections.length ? Header.menuHtml({
-      key:'scheduling-view-options', phone, icon:'fa-sliders',
-      label:(globalThis.PlatformLanguage?.text("scheduling","m_view_options","View options") ?? "View options"),
-      summary:(globalThis.PlatformLanguage?.text("scheduling","m_view_options_short","View") ?? "View"),
-      body:sections.map((section) => Header.menuSectionHtml(section)).join('')
-    }) : '';
-    return `${menu}${actions.map(button).join('')}`;
+    return {
+      actions:actions.map((action) => ({ ...action, attrs:`data-library-action="${escapeHtml(action.id)}"` })),
+      sections:[
+        ...(ranges.length > 1 ? [{ own:true, radio:true, items:ranges.map((range) => ({ label:range.label, on:range.active, attrs:range.attrs })) }] : []),
+        ...options.map((section, index) => ({ ...section, own:true, items:section.items.map((item, position) => ({ ...item, attrs:`data-library-option="${index}:${position}"` })) }))
+      ]
+    };
   }
   function bindLibraryHeader(bound){
     bound.all('[data-library-range]').forEach((button) => button.addEventListener('click', () => {
@@ -3596,7 +3571,7 @@
     const kind = itemKindOf(event);
     const shown = floating ? event : kind === 'delivery' ? decorateMaterialEvent(event) : kind === 'job' ? decorateWorkEvent(event) : decorateSalesEvent(event);
     const project = eventProject(event);
-    const look = window.PlatformScheduling?.eventPresentation?.(shown) || {};
+    const look = window.PlatformScheduling?.eventPresentation?.(shown, schedulingConfig?.appointment_catalog) || {};
     const start = eventStart(event), end = eventEnd(event);
     const allDay = window.PlatformScheduling?.eventIsAllDay?.(event) ?? event.all_day !== false;
     const people = kind === 'delivery' ? [] : [...eventCrewRefs(event), ...eventAssignedPeople(event).map((user) => ({ ...user, kind:'organization_user' }))];
@@ -3615,7 +3590,7 @@
       depends_on:(window.PlatformScheduling?.eventDependencies?.(event) || []).map((link) => ({ id:String(link.event_id || ''), type:link.type || '', lag:Number(link.lag_days || link.lag || 0) })),
       assignees:people.map((ref) => ({ key:laneKey(ref.kind, ref.id), kind:ref.kind, id:ref.id, name:ref.name, unit_id:ref.unit_id || '' })),
       equipment:eventEquipRefs(event).map((ref) => ({ key:laneKey('equipment', ref.id || ref.unit_id), id:clean(ref.id || ref.unit_id), name:clean(ref.name) })),
-      color:look.color || (kind === 'delivery' ? '#0f766e' : ''), icon:look.icon || '',
+      color:look.color || '', icon:look.icon || '',
       locked:eventIsLocked(event), floating,
       done:['completed', 'complete', 'done'].includes(clean(event.status).toLowerCase()),
       cancelled:['cancelled', 'canceled'].includes(clean(event.status).toLowerCase()),
@@ -4009,7 +3984,6 @@
     const calendarShown = scheduleSurfaceShown('calendar');
     // Category filters are checkable chips, visually distinct from the view
     // switch, and shown in every view so the header never shifts.
-    const departmentChips=departmentFiltersHtml();
     const mobileViewChoices = [
       ...scheduleSurfaceItems().filter((item) => item.id !== 'calendar' && scheduleSurfaceShown(item.id)).map((item) => [item.id, item.title, item.icon]),
       ...(calendarShown ? [
@@ -4024,13 +3998,26 @@
     const settingsLabel = escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_scheduling_settings","Scheduling settings") ?? "Scheduling settings");
     // GP-479: the phone form of the shared header: the same controls after the phone toolbar, in the same order.
     const mobileViewOnly = `${canEditSchedule() || crewMode ? '' : `<button type="button" class="dash-mobile-view-only" data-view-only-info aria-label="${escapeHtml(`${(globalThis.PlatformLanguage?.text("scheduling","m_view_only","View only") ?? "View only")}: ${scheduleReadOnlyMessage()}`)}" title="${escapeHtml(scheduleReadOnlyMessage())}"><i class="fas fa-eye" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_view_short","View") ?? "View")}</span></button>`}`;
-    const mobileDepartments = `${departmentChips || scheduleLayerToggles().length || appointmentTypeFilterItems().length ? `<span class="dash-mobile-menu-wrap"><button type="button" class="dash-mobile-control dash-mobile-show" data-mobile-schedule-menu aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2ea71a7fc7dec5","Choose schedules to show") ?? "Choose schedules to show")}" aria-expanded="${String(mobileScheduleMenuOpen ? 'true' : 'false')}"><i class="fas fa-sliders"></i><i class="fas fa-chevron-down" style="font-size:8px"></i></button>${String(mobileScheduleMenuOpen ? `<div class="dash-mobile-popover schedules" role="menu" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show")}"><button type="button" class="${showSalesSchedule ? 'active' : ''}" data-schedule-type-toggle="sales" role="menuitemcheckbox" aria-checked="${showSalesSchedule ? 'true' : 'false'}"><i class="fas fa-handshake"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_2680c31facb03d","Sales") ?? "Sales")}</button><button type="button" class="${showProductionSchedule ? 'active' : ''}" data-schedule-type-toggle="production" role="menuitemcheckbox" aria-checked="${showProductionSchedule ? 'true' : 'false'}"><i class="fas fa-helmet-safety"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_c2e6380e130020","Production") ?? "Production")}</button><button type="button" class="${showOtherSchedule ? 'active' : ''}" data-schedule-type-toggle="other" role="menuitemcheckbox" aria-checked="${showOtherSchedule ? 'true' : 'false'}"${viewMode === 'appointment_schedule' ? ` disabled aria-disabled="true" title="${escapeHtml(globalThis.PlatformLanguage?.text("scheduling","m_other_not_in_routing","Routing shows sales and production lanes only") ?? "Routing shows sales and production lanes only")}"` : ''}><i class="fas fa-calendar-plus"></i>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_4a04382820d2e1","Other") ?? "Other")}</button></div>` : '')}</span>` : ''}`;
+    const filtersFor = (view) => ({
+      key:'scheduling-show',
+      label:globalThis.PlatformLanguage?.text("scheduling","m_6290719711de40","Show") ?? "Show",
+      title:globalThis.PlatformLanguage?.text("scheduling","m_6290719711de40","Show") ?? "Show",
+      sections:[
+        ...view.sections,
+        { title:globalThis.PlatformLanguage?.text("scheduling","m_570d421382fbed","Departments") ?? "Departments", items:departmentFilterItems(), html:departmentGroupButtonsHtml() },
+        { title:(globalThis.PlatformLanguage?.text("scheduling","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types"), items:appointmentTypeFilterItems() },
+        { items:scheduleLayerToggles() }
+      ].filter((section) => section.items.length)
+    });
+    const phoneParts = libraryHeaderParts(true), viewParts = libraryHeaderParts();
+    const newEvent = appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', setup:setupPending } : null;
     const mobileToolbarExtras = window.PlatformScheduleHeader?.phoneToolsHtml?.({
-      departmentsHtml:mobileDepartments,
-      extraHtml:`${mobileViewOnly}${libraryOptionsHtml(true)}`,
+      extraHtml:mobileViewOnly,
+      actions:phoneParts.actions,
+      filters:filtersFor(phoneParts),
       column:crewMode ? null : { open:mobileTrayOpen, attrs:'data-mobile-tray-open' },
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null,
-      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null
+      newEvent
     }) || '';
     const mobileToolbar = window.PlatformScheduleView?.mobileCalendarToolbarHtml?.({
       view: viewMode,
@@ -4102,19 +4089,10 @@
         ['week', terminology('scheduling.week_view', 'Week'), 'W'],
         ['month', terminology('scheduling.month_view', 'Month'), 'M']
       ] : []).map(([id, label, short]) => ({ id, label, short, active:viewMode === id, attrs:`data-dash-view="${id}"` })),
-      extraHtml:libraryOptionsHtml(),
+      actions:viewParts.actions,
       surfaces,
-      filters:{
-        key:'scheduling-show',
-        label:globalThis.PlatformLanguage?.text("scheduling","m_6290719711de40","Show") ?? "Show",
-        title:globalThis.PlatformLanguage?.text("scheduling","m_92e47dd97f2a57","Schedules to show") ?? "Schedules to show",
-        sections:[
-          { title:globalThis.PlatformLanguage?.text("scheduling","m_570d421382fbed","Departments") ?? "Departments", items:departmentFilterItems(), html:departmentGroupButtonsHtml() },
-          { title:(globalThis.PlatformLanguage?.text("scheduling","m_4b99865b7d9e8d","Appointment types") ?? "Appointment types"), items:appointmentTypeFilterItems() },
-          { items:scheduleLayerToggles() }
-        ].filter((section) => section.items.length)
-      },
-      newEvent:appointmentButton ? { attrs:`data-new-appointment${setupPending ? ' data-setup-pending' : ''}`, title:setupPending ? appointmentSetupText() : '', html:setupPending ? appointmentSetupTagHtml() : '' } : null,
+      filters:filtersFor(viewParts),
+      newEvent,
       column:!crewMode ? { open:!schedulingRailFolded(), count:schedulingRailCount(), attrs:'data-rail-toggle' } : null,
       settings:canOpenSchedulingSettings() ? { label:settingsLabel, attrs:'data-schedule-settings' } : null
     }) || '';
@@ -4161,12 +4139,11 @@
     const meta = isVehicleBooking(event)
       ? eventEquipRefs(event).map((ref) => clean(ref.name || equipmentUnits.find((unit) => clean(unit.id) === clean(ref.id))?.name)).filter((name) => name && name !== clean(event.title))
       : [project?.id ? projectTitle(project, event) : '', event.assignee_label || (currentAssignmentId(event) ? assignedLabel(event) : '')].map(clean).filter((value) => value && value !== 'Assign later' && !(value === 'Unassigned' && !event.assignee_label));
-    const category = isVehicleBooking(event) ? 'other' : calendarEventCategory(event);
     return {
       id: String(event.id || ''),
       title: clean(event.title) || eventTypeMeta(eventTypeId(event)).title,
       start, end, allDay, time, meta: meta.join(' · '),
-      color: clean(event.color) || ({ sales:'#16a34a', production:'#d97706' }[category] || '#64748b'),
+      color: window.PlatformScheduling?.eventPresentation?.(event, schedulingConfig?.appointment_catalog)?.color || '',
       event
     };
   }
@@ -4408,8 +4385,6 @@
   function bind(scopes = null){
     const bound = bindingScope(scopes);
     bound.one('[data-rail-toggle]')?.addEventListener('click', () => toggleSchedulingRail());
-    const mobileDepartments=rootEl.querySelector('.dash-mobile-popover.schedules');
-    if(mobileDepartments)mobileDepartments.innerHTML=departmentFiltersHtml()+scheduleLayerChipsHtml();
     bound.all('[data-appointment-department]').forEach(button=>button.onclick=()=>{
       toggleScheduleParent(`department:${button.dataset.appointmentDepartment}`);
       rememberScheduleVisibility();
@@ -4428,7 +4403,6 @@
       event.stopPropagation();
       mobileViewMenuOpen = !mobileViewMenuOpen;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       render();
     });
     bound.one('[data-mobile-month-menu]')?.addEventListener('click', (event) => {
@@ -4439,14 +4413,6 @@
         mobilePickerMonth = anchorDate.getMonth();
       }
       mobileViewMenuOpen = false;
-      mobileScheduleMenuOpen = false;
-      render();
-    });
-    bound.one('[data-mobile-schedule-menu]')?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      mobileScheduleMenuOpen = !mobileScheduleMenuOpen;
-      mobileViewMenuOpen = false;
-      mobileMonthMenuOpen = false;
       render();
     });
     bound.all('[data-mobile-picker-month]').forEach((btn) => btn.addEventListener('click', (event) => {
@@ -4517,7 +4483,6 @@
       openMobileTray();
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       render();
     });
     bound.one('[data-mobile-tray-close]')?.addEventListener('click', () => {
@@ -4537,10 +4502,9 @@
       // The shared mobile toolbar renders prs-* menus; taps inside them must
       // reach their buttons instead of closing and re-rendering first.
       if (!event.target.closest('.dash-mobile-popover,.dash-mobile-control,.prs-mobile-popover,.prs-mobile-control,[data-mobile-tray-open],.dash-mobile-tray')) {
-        if (!mobileViewMenuOpen && !mobileMonthMenuOpen && !mobileScheduleMenuOpen && !mobileTrayOpen) return;
+        if (!mobileViewMenuOpen && !mobileMonthMenuOpen && !mobileTrayOpen) return;
         mobileViewMenuOpen = false;
         mobileMonthMenuOpen = false;
-        mobileScheduleMenuOpen = false;
         closeMobileTray();
         render();
       }
@@ -4588,7 +4552,6 @@
       persistSchedulePreference({ ...(standaloneScheduleSurface() ? {} : { view:viewMode }), ...(CALENDAR_VIEWS.includes(viewMode) ? { calendar_view:viewMode } : {}) });
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       syncScheduleRoute({ scheduleView:viewMode, date:routeDate() }, { history:'push', source:'schedule-view', ownedKeys:['scheduleView'] });
       render();
     }));
@@ -4903,7 +4866,7 @@
   }
   // A menu, a placement in progress or a save: the patch waits for it.
   function schedulingInUse(){
-    return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen
+    return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen
       || mobileTrayClosing || railMoving || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM
@@ -5218,10 +5181,9 @@
       if (document.querySelector('.dash-event-popover') || document.querySelector('fm-date-time-picker') || document.querySelector('.fm-dialog-backdrop')) return;
       if (document.querySelector('.dash-assignee-popover')) {
         closeAssignmentMenu();
-      } else if (mobileViewMenuOpen || mobileMonthMenuOpen || mobileScheduleMenuOpen) {
+      } else if (mobileViewMenuOpen || mobileMonthMenuOpen) {
         mobileViewMenuOpen = false;
         mobileMonthMenuOpen = false;
-        mobileScheduleMenuOpen = false;
         render();
       } else if (mobileTrayOpen) {
         closeMobileTray();
@@ -5472,7 +5434,6 @@
       mobileLayout = nextMobileLayout;
       mobileViewMenuOpen = false;
       mobileMonthMenuOpen = false;
-      mobileScheduleMenuOpen = false;
       mobileTrayOpen = false;
       mobileTrayClosing = false;
       if (mobileTrayCloseTimer) window.clearTimeout(mobileTrayCloseTimer);

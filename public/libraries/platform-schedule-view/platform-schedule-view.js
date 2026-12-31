@@ -925,9 +925,8 @@
       .prs-wrap.readonly .prs-day { cursor: default; }
       .prs-day.weekend { background: var(--fm-surface-2,#f8fafc); }
       .prs-day.muted { background: var(--fm-surface-2,#f8fafc); color: var(--fm-text-4,#98a2b3); }
-      .prs-day.past { background: linear-gradient(135deg,var(--fm-pressed,#e4e7ec),rgba(248,250,252,.74)); color: var(--fm-text-3,#667085); }
-      .prs-day.past:after, .prs-resource-cell.past:after, .prs-slot.past:after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(135deg,var(--fm-hover,#f2f4f7) 0,var(--fm-hover,#f2f4f7) 1px,transparent 1px,transparent 9px); pointer-events: none; }
-      .prs-day.today { background: linear-gradient(rgba(var(--primary-rgb,217,48,37),.055),rgba(var(--primary-rgb,217,48,37),.055)),var(--fm-surface,#fff); box-shadow: inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.22); }
+      .prs-day.past { background: var(--fm-surface-2,#f8fafc); color: var(--fm-text-3,#667085) }
+      .prs-day.today { background: color-mix(in srgb,var(--primary,#d93025) 4%,var(--fm-surface,#fff)) }
       .prs-day.in-range { background: rgba(var(--primary-rgb,217,48,37),.06); }
       .prs-day.drag-over { box-shadow: inset 0 0 0 2px rgba(var(--primary-rgb,217,48,37),.32); }
       .prs-day-num { font-size: 11px; font-weight: 600; line-height: 18px; color: var(--fm-text-2,#344054); margin-bottom: 2px; }
@@ -942,75 +941,68 @@
         .prs-day-open { transition: none; }
       }
       .prs-day.today .prs-day-num { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border-radius: 999px; background: var(--primary,#d93025); color: var(--on-primary,#fff); padding: 0 5px; }
-      .prs-work-chip { position: relative; width: 100%; min-height: 30px; border: 1px solid var(--fm-text-4,#98a2b3); border-left: 4px solid var(--fm-text-4,#98a2b3); border-radius: 10px; background: var(--fm-surface-3,#f2f4f7); color: var(--fm-text,#101828); padding: 4px 8px 4px 10px; font-size: 11px; font-weight: 600; line-height: 1.2; overflow: hidden; text-align: left; cursor: grab; box-sizing: border-box; box-shadow: var(--fm-shadow,0 8px 24px rgba(15,23,42,.1)); transition: transform .14s ease,box-shadow .14s ease,opacity .14s ease; }
+      .prs-work-chip { --prs-c: var(--fm-text-3,#667085); position: relative; width: 100%; min-height: 30px; border: 1px solid transparent; border-left: 3px solid var(--prs-c); border-radius: 7px; background: color-mix(in srgb,var(--prs-c) 14%,var(--fm-surface,#fff)); background-clip: border-box; color: var(--fm-text,#101828); padding: 4px 8px 4px 8px; font-size: 11px; font-weight: 600; line-height: 1.25; overflow: hidden; text-align: left; cursor: grab; box-sizing: border-box; transition: background-color .15s cubic-bezier(.4,0,.2,1),box-shadow .15s cubic-bezier(.4,0,.2,1),opacity .15s cubic-bezier(.4,0,.2,1),filter .15s cubic-bezier(.4,0,.2,1); -webkit-user-select: none; user-select: none; touch-action: none }
       .prs-wrap.events-click-only .prs-work-chip:not(.draft):not(.live-preview) { cursor: pointer; }
-      .prs-work-chip.material-delivery { --prs-material-main: var(--fm-text-3,#667085); border-color: color-mix(in srgb,var(--prs-material-main) 44%,transparent); border-left-width: 1px; background: color-mix(in srgb,var(--prs-material-main) 10%,white); color: var(--fm-text,#101828); }
-      .prs-work-chip.material-delivery.material-unordered { border-style: dotted; border-width: 2px; }
-      .prs-work-chip.material-delivery.material-ordered { border-style: solid; }
-      .prs-work-chip.untyped { border-color: var(--fm-text-4,#98a2b3); border-left-color: var(--fm-text-4,#98a2b3); background: var(--fm-surface-3,#f2f4f7); }
-      .prs-work-chip.unsaved { border-style: dotted; }
-      .prs-work-chip.unconfirmed { border-style: dashed; border-width: 2px; background-image: repeating-linear-gradient(135deg,rgba(255,255,255,.5) 0,rgba(255,255,255,.5) 6px,transparent 6px,transparent 12px); }
-      .prs-work-chip.confirmation-declined { border-style: dashed; border-width: 2px; border-color: rgba(220,38,38,.6); border-left-color: var(--fm-danger,#b42318); }
+      .prs-work-chip.material-delivery.material-unordered { border: 1px dashed color-mix(in srgb,var(--prs-c) 55%,transparent); background: color-mix(in srgb,var(--prs-c) 7%,var(--fm-surface,#fff)) }
+      .prs-work-chip.unsaved { border-style: dashed }
+      .prs-work-chip.unconfirmed { border: 1px dashed color-mix(in srgb,var(--prs-c) 60%,transparent); border-left: 3px dashed var(--prs-c); background: color-mix(in srgb,var(--prs-c) 7%,var(--fm-surface,#fff)) }
+      .prs-work-chip.confirmation-declined { border: 1px dashed var(--fm-danger,#b42318); border-left: 3px solid var(--fm-danger,#b42318) }
       .prs-confirm-marker { display: inline-flex; align-items: center; margin-right: 4px; font-size: 10px; vertical-align: baseline; }
       .prs-confirm-marker.warn { color: var(--fm-warning,#b54708); }
       .prs-confirm-marker.bad { color: var(--fm-danger,#b42318); }
       .prs-requirement-warning { position: static; flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 1px; color: var(--fm-danger,#b42318); font-size: 11px; font-style: normal; cursor: help; }
       .prs-lock-badge { flex: 0 0 auto; font-size: 11px; color: var(--fm-text-3,#667085); font-style: normal; }
       .prs-continuation-mark { flex: 0 0 auto; color: var(--fm-text-3,#667085); font-weight: 600; font-style: normal; }
-      .prs-work-chip.continues-before { border-top-style: dashed; border-top-left-radius: 5px; border-top-right-radius: 5px; }
-      .prs-work-chip.continues-after { border-bottom-style: dashed; border-bottom-left-radius: 5px; border-bottom-right-radius: 5px; }
+      .prs-work-chip.is-done { opacity: .62; }
+      .prs-work-chip.awaiting-crew .prs-assignee { color: var(--fm-warning,#b54708); }
+      .prs-work-chip.continues-before { border-top-left-radius: 0; border-top-right-radius: 0 }
+      .prs-work-chip.continues-after { border-bottom-left-radius: 0; border-bottom-right-radius: 0 }
       .prs-month-item-viewport { position: absolute; inset: 0 0 auto; height: calc(100% - 22px); overflow: hidden; z-index: 5; pointer-events: none; transition: height .3s cubic-bezier(.25,.1,.25,1); }
-      .prs-month-week:not(.expanded):not(.collapsing):not(.preview-expanded) .prs-month-item-viewport { max-height: 104px; }
+      .prs-month-week:not(.expanded):not(.collapsing):not(.preview-expanded) .prs-month-item-viewport { max-height: calc(20px + var(--prs-month-lanes,3) * 28px); }
       .prs-month-week.expanded .prs-month-item-viewport, .prs-month-week.collapsing .prs-month-item-viewport { height: calc(100% - 22px); }
       .prs-month-week.preview-expanded .prs-month-item-viewport { height: calc(100% - 8px); }
       .prs-month-item-track { position: relative; display: grid; grid-template-columns: repeat(7,minmax(60px,1fr)); height: var(--prs-month-track-height,105px); min-width: 100%; pointer-events: none; }
       .prs-month-bar { grid-row: 1; z-index: 5; align-self: start; margin: 23px 4px 0; min-width: 0; pointer-events: auto; }
-      .prs-month-bar .prs-work-chip { height: 24px; min-height: 24px; border-radius: 8px; padding: 2px 5px; font-size: 11px; }
-      .prs-month-bar.continues-before .prs-work-chip { border-top-left-radius: 3px; border-bottom-left-radius: 3px; border-left-width: 1px; }
-      .prs-month-bar.continues-after .prs-work-chip { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+      .prs-month-bar .prs-work-chip { height: 24px; min-height: 24px; border-radius: 6px; padding: 2px 6px; font-size: 11px }
+      .prs-month-bar.continues-before .prs-work-chip { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 1px; border-left-color: transparent }
+      .prs-month-bar.continues-after .prs-work-chip { border-top-right-radius: 0; border-bottom-right-radius: 0 }
       .prs-month-bar.live-preview { z-index: 8; pointer-events: none; }
-      .prs-month-day-peek { grid-row: 1; align-self: start; z-index: 6; height: 82px; margin-top: 23px; padding: 0 4px; box-sizing: border-box; overflow: hidden; opacity: 0; background: var(--fm-surface,#fff); pointer-events: none; transition: height .28s cubic-bezier(.2,.75,.25,1),opacity .14s ease; }
+      .prs-month-day-peek { grid-row: 1; align-self: start; z-index: 6; height: calc(var(--prs-month-lanes,3) * 28px - 2px); margin-top: 23px; padding: 0 4px; box-sizing: border-box; overflow: hidden; opacity: 0; background: var(--fm-surface,#fff); pointer-events: none; transition: height .28s cubic-bezier(.2,.75,.25,1),opacity .14s ease; }
       .prs-month-day-peek { visibility: hidden; transition: height .28s cubic-bezier(.2,.75,.25,1),opacity .14s ease,visibility 0s linear .14s; }
       .prs-month-day-peek.active { visibility: visible; transition-delay: 0s; }
       .prs-month-week.expanded .prs-month-day-peek, .prs-month-week.collapsing .prs-month-day-peek { visibility: hidden; }
       .prs-month-day-peek.muted, .prs-month-day-peek.past { background: var(--fm-surface-2,#f8fafc); }
-      .prs-month-day-peek.today { background: var(--fm-danger-soft,#fef3f2); }
+      .prs-month-day-peek.today { background: color-mix(in srgb,var(--primary,#d93025) 4%,var(--fm-surface,#fff)) }
       .prs-month-day-peek.active { opacity: 1; pointer-events: auto; }
       .prs-month-day-peek.active .prs-month-day-peek-chip { cursor: pointer; }
       .prs-month-day-peek-track { transform: translateY(var(--prs-month-day-scroll-y,0px)); transition: transform var(--prs-month-day-scroll-duration,220ms) cubic-bezier(.2,.75,.25,1); will-change: transform; }
       .prs-month-week.expanded .prs-month-day-peek, .prs-month-week.collapsing .prs-month-day-peek { opacity: 0; pointer-events: none; }
       .prs-month-day-peek-item { height: 24px; margin-bottom: 4px; }
       .prs-month-day-peek-item.is-gap { visibility: hidden; }
-      .prs-month-day-peek-item .prs-work-chip { height: 24px; min-height: 24px; border-radius: 8px; padding: 2px 5px; font-size: 11px; box-shadow: var(--fm-shadow,0 8px 24px rgba(15,23,42,.1)); }
+      .prs-month-day-peek-item .prs-work-chip { height: 24px; min-height: 24px; border-radius: 6px; padding: 2px 6px; font-size: 11px }
       .prs-month-day-peek-chip.continues-from-previous-day { border-top-left-radius: 3px; border-bottom-left-radius: 3px; border-left-width: 1px; }
       .prs-month-day-peek-chip.continues-into-next-day { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
       .prs-month-day-peek.active .prs-month-day-peek-item [data-prs-assignee] { pointer-events: auto; }
-      .prs-month-overflow { grid-row: 1; align-self: end; justify-self: stretch; z-index: 9; width: calc(100% - 8px); height: 18px; max-width: none; margin: 0 4px 2px; padding: 0 5px; border: 0; border-radius: 6px; background: rgba(255,255,255,.92); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; line-height: 18px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; box-sizing: border-box; box-shadow: var(--fm-shadow-sm,0 1px 2px rgba(15,23,42,.08)); transition: color .16s ease,background .16s ease,opacity .2s ease,transform .2s ease; overflow-anchor: none; }
-      .prs-month-overflow:hover, .prs-month-overflow:focus-visible { background: var(--fm-surface,#fff); color: var(--primary-readable,var(--primary,#d93025)); outline: none; transform: translateY(-1px); }
+      .prs-month-overflow { grid-row: 1; align-self: end; justify-self: stretch; z-index: 9; width: calc(100% - 8px); height: 18px; margin: 0 4px 2px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-3,#667085); font: inherit; font-size: 11px; font-weight: 600; line-height: 18px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; pointer-events: auto; transition: background-color .15s cubic-bezier(.4,0,.2,1),color .15s cubic-bezier(.4,0,.2,1),opacity .15s cubic-bezier(.4,0,.2,1); }
+      .prs-month-overflow:hover, .prs-month-overflow:focus-visible { background: var(--fm-hover,#f2f4f7); color: var(--fm-text,#101828); outline: none }
       .prs-month-overflow-less { display: none; }
       .prs-month-week.expanded .prs-month-overflow:not(.is-controller), .prs-month-week.collapsing .prs-month-overflow:not(.is-controller) { opacity: 0; pointer-events: none; }
       .prs-month-week.expanded .prs-month-overflow.is-controller .prs-month-overflow-more { display: none; }
       .prs-month-week.expanded .prs-month-overflow.is-controller .prs-month-overflow-less { display: inline; }
       .prs-month-week.expanded .prs-month-overflow.is-controller { font-size: 11px; color: var(--primary-readable,var(--primary,#d93025)); background: var(--fm-surface,#fff); box-shadow: var(--fm-shadow-sm,0 1px 2px rgba(15,23,42,.08)); }
-      .prs-work-chip:hover { transform: translateY(-1px); box-shadow: var(--fm-shadow,0 8px 24px rgba(15,23,42,.1)); }
+      .prs-work-chip:hover { background: color-mix(in srgb,var(--prs-c) 24%,var(--fm-surface,#fff)) }
       .prs-work-chip.draft { border-style: dashed; color: var(--fm-text,#101828); opacity: .92; }
-      .prs-work-chip.draft.suspended { background: rgba(37,99,235,.10); border-color: rgba(37,99,235,.34); border-left-color: var(--fm-info,#175cd3); color: var(--fm-info,#175cd3); opacity: .82; }
-      .prs-work-chip.timed-month { background: var(--fm-info-soft,#eff8ff); border-color: rgba(37,99,235,.30); border-left-color: var(--fm-info,#175cd3); color: var(--fm-info,#175cd3); }
-      .prs-work-chip.timed-month .prs-time { color: var(--fm-info,#175cd3); }
-      .prs-work-chip.material-delivery.timed-month { border-color: color-mix(in srgb,var(--prs-material-main) 44%,transparent); background: color-mix(in srgb,var(--prs-material-main) 10%,white); color: var(--fm-text,#101828); }
-      .prs-work-chip.material-delivery.timed-month .prs-time { color: var(--fm-text-2,#344054); }
-      .prs-work-chip.preview { --prs-preview-color: var(--primary,#d93025); border-style: dashed; outline: 2px dashed color-mix(in srgb,var(--prs-preview-color) 55%,transparent); outline-offset: 1px; opacity: .88; box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); pointer-events: none; isolation: isolate; }
-      .prs-work-chip.untyped.preview { border-color: color-mix(in srgb,var(--prs-preview-color) 50%,transparent); border-left-color: var(--prs-preview-color); background: color-mix(in srgb,var(--prs-preview-color) 9%,white); }
-      .prs-work-chip.drag-preview { pointer-events: none; opacity: .94; outline: 2px dashed var(--fm-text-4,#98a2b3); outline-offset: -1px; box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); transform: none; }
-      .prs-work-chip.dragging { opacity: .55; transform: scale(.99); }
-      .prs-work-chip.schedule-locked { cursor: not-allowed; font-style: italic; box-shadow: 0 8px 18px rgba(15,23,42,.10),inset 0 0 0 1px rgba(15,23,42,.06); }
-      .prs-work-chip.schedule-locked:hover { transform: none; box-shadow: 0 8px 18px rgba(15,23,42,.10),inset 0 0 0 1px rgba(15,23,42,.06); }
+      .prs-work-chip.draft.suspended { opacity: .7 }
+      .prs-work-chip.preview { border: 1.5px dashed var(--prs-c); opacity: .92; box-shadow: var(--fm-shadow,0 8px 24px rgba(15,23,42,.1)); pointer-events: none; isolation: isolate }
+      .prs-work-chip.drag-preview { pointer-events: none; opacity: .96; border: 1.5px dashed var(--prs-c); box-shadow: var(--fm-shadow,0 8px 24px rgba(15,23,42,.1)); transform: none }
+      .prs-work-chip.dragging { opacity: .35 }
+      .prs-work-chip.schedule-locked { cursor: pointer }
       .prs-work-chip.has-confirm { padding-right: 54px; }
       .prs-work-chip.no-start-handle { padding-left: 8px; }
       .prs-work-chip.no-end-handle { padding-right: 8px; }
       .prs-month-bar .prs-work-chip.no-start-handle { padding-left: 6px; }
       .prs-month-bar .prs-work-chip.no-end-handle { padding-right: 6px; }
-      .prs-work-chip.timed { padding: 6px 4px; min-height: 30px; }
+      .prs-work-chip.timed { padding: 4px 4px 4px 6px; min-height: 24px; box-shadow: 0 0 0 1px var(--fm-surface,#fff) }
       .prs-work-chip.timed.has-confirm { overflow: visible; }
       .prs-work-chip.timed.has-confirm .prs-confirm { top: 3px; right: -13px; bottom: auto; width: 20px; height: 20px; border: 2px solid var(--fm-surface,#fff); border-radius: 999px; font-size: 11px; box-sizing: border-box; box-shadow: var(--fm-shadow-sm,0 1px 2px rgba(15,23,42,.08)); transform: none; z-index: 2; }
       .prs-work-chip.timed.compact-confirm:not(.prs-short) { padding-top: 3px; padding-bottom: 1px; }
@@ -1025,8 +1017,8 @@
       .prs-work-chip.no-assignee .prs-chip-top { display: block; }
       .prs-work-chip .prs-title { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
       .prs-work-chip .prs-title .prs-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .prs-days-pill { flex: 0 0 auto; display: inline-flex; align-items: center; height: 16px; margin-left: 2px; padding: 0 6px; border: 1px solid var(--fm-border-strong,#d0d5dd); border-radius: 999px; background: rgba(255,255,255,.78); color: var(--fm-text-2,#344054); font: inherit; font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
-      button.prs-days-pill:hover, button.prs-days-pill[aria-expanded="true"] { border-color: var(--fm-text-4,#98a2b3); background: var(--fm-surface,#fff); color: var(--fm-text,#101828); }
+      .prs-days-pill { flex: 0 0 auto; display: inline-flex; align-items: center; height: 16px; margin-left: 2px; padding: 0 6px; border: 0; border-radius: 5px; background: color-mix(in srgb,var(--prs-c) 16%,transparent); color: var(--fm-text-2,#344054); font: inherit; font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .15s cubic-bezier(.4,0,.2,1) }
+      button.prs-days-pill:hover, button.prs-days-pill[aria-expanded="true"] { background: color-mix(in srgb,var(--prs-c) 30%,transparent); color: var(--fm-text,#101828) }
       button.prs-days-pill:focus-visible { outline: 2px solid var(--primary,#d93025); outline-offset: 1px; }
       .prs-days-pill.readonly { cursor: inherit; }
       .prs-work-chip.is-background { opacity: .42; filter: saturate(.5); box-shadow: none; }
@@ -1048,11 +1040,31 @@
       .prs-material-marker { display: inline-flex; align-items: center; flex: 0 0 auto; color: var(--fm-text-2,#344054); font-style: normal; }
       .prs-material-marker i { font-size: 10px; line-height: 1; }
       .prs-assignee { display: inline-flex; align-items: center; justify-self: end; gap: 5px; max-width: 100%; min-width: 0; border: 0; background: transparent; color: var(--fm-text-2,#344054); font-family: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; border-radius: 8px; padding: 2px 6px; cursor: pointer; user-select: none; box-sizing: border-box; }
-      .prs-assignee:hover { background: var(--fm-pressed,#e4e7ec); color: var(--fm-text,#101828); }
+      .prs-assignee:hover { background: color-mix(in srgb,var(--prs-c) 18%,transparent); color: var(--fm-text,#101828) }
       .prs-assignee span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .prs-assignee.readonly { cursor: inherit; pointer-events: none; }
       .prs-assignee.readonly:after { display: none; }
       .prs-assignee:after { content: ""; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; opacity: .7; flex: 0 0 auto; }
+      .prs-assignee-first { display: none; }
+      .prs-work-chip.timed { container: prs-chip / inline-size; }
+      .prs-assignee-tiny { display: none; }
+      @container prs-chip (max-width: 112px) {
+        .prs-assignee-full { display: none; }
+        .prs-assignee-first { display: inline; }
+        .prs-work-chip.timed .prs-assignee { max-width: 100%; margin-top: 1px; padding: 0; }
+        .prs-assignee:after, .prs-roster-line { display: none; }
+        .prs-work-chip .prs-title .prs-title-text, .prs-work-chip .prs-time, .prs-work-chip .prs-project-title, .prs-assignee span { text-overflow: clip; }
+        .prs-chip-top, .prs-chip-bottom, .prs-assignee { -webkit-mask-image: linear-gradient(to left,transparent 0,#000 9px); mask-image: linear-gradient(to left,transparent 0,#000 9px); }
+        .prs-title :is(.prs-requirement-warning,.prs-roster) { order: 2; margin: 0 6px 0 0; }
+        .prs-title :is(.prs-requirement-warning,.prs-roster) i { font-size: 9px; }
+        .prs-title .prs-roster-warning { padding: 0; background: none; }
+      }
+      /* No room for words (a phone's week): who it is. */
+      @container prs-chip (max-width: 44px) {
+        .prs-work-chip.timed.timed .prs-chip-top, .prs-work-chip.timed.timed .prs-chip-bottom, .prs-assignee-first { display: none; }
+        .prs-assignee-tiny { display: block; }
+        .prs-work-chip.timed.timed .prs-assignee { display: block; width: 100%; margin: 0; font-size: 10px; text-align: center; -webkit-mask-image: none; mask-image: none; }
+      }
       .prs-chip-bottom { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 3px; min-width: 0; margin-top: 2px; }
       .prs-work-chip .prs-time { display: block; min-width: 0; color: var(--fm-text-2,#344054); font-size: 11px; font-weight: 600; margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .prs-work-chip .prs-project-title { display: block; min-width: 0; color: var(--fm-text-2,#344054); font-size: 11px; font-weight: 600; margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1067,19 +1079,20 @@
       .prs-work-chip.timed.sticky-head:not(.has-confirm) { overflow: hidden; overflow: clip; }
       .prs-chip-head { display: block; position: sticky; top: calc(var(--prs-timed-sticky-top,0px) + 4px); min-width: 0; }
       .prs-work-chip.timed.prs-short .prs-chip-head { display: contents; }
-      .prs-event-lock { position: static; z-index: 26; width: 14px; height: 14px; border: 0; border-radius: 3px; background: transparent; color: var(--fm-text-3,#667085); display: flex; align-items: center; justify-content: center; justify-self: end; padding: 0; cursor: pointer; font-size: 11px; line-height: 1; box-shadow: none; }
-      .prs-event-lock:hover { background: rgba(255,255,255,.72); color: var(--fm-text,#101828); }
-      .prs-event-lock.passive { pointer-events: none; box-shadow: none; background: rgba(255,255,255,.48); }
-      .prs-chip-lock-only { position: absolute; right: 3px; bottom: 3px; display: flex; }
+      .prs-event-lock { position: static; z-index: 26; width: 16px; height: 16px; border: 0; border-radius: 4px; background: transparent; color: var(--fm-text-3,#667085); display: flex; align-items: center; justify-content: center; justify-self: end; padding: 0; cursor: pointer; font-size: 10px; line-height: 1; transition: opacity .15s cubic-bezier(.4,0,.2,1),background-color .15s cubic-bezier(.4,0,.2,1) }
+      /* An open lock is an offer, not news: it shows under the pointer. */
+      .prs-event-lock.unlocked { opacity: 0; }
+      .prs-work-chip:hover .prs-event-lock.unlocked, .prs-event-lock.unlocked:focus-visible { opacity: 1; }
+      .prs-event-lock:hover { background: color-mix(in srgb,var(--prs-c) 18%,transparent); color: var(--fm-text,#101828) }
+      .prs-event-lock.passive { pointer-events: none }
+      .prs-chip-lock-only { position: absolute; right: 4px; top: 50%; display: flex; transform: translateY(-50%) }
       .prs-work-chip.has-lock-control.has-confirm { padding-right: 38px; }
       .prs-confirm { position: absolute; right: 25px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border: 0; border-radius: 8px; background: var(--primary,#d93025); color: var(--on-primary,#fff); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 11px; }
-      .prs-work-chip.material-delivery .prs-confirm { background: var(--prs-material-main); color: #fff; }
       .prs-work-chip.timed .prs-confirm { right: 7px; top: auto; bottom: 7px; transform: none; }
       .prs-month-bar .prs-work-chip.has-confirm, .prs-all-day-bar-top .prs-work-chip.has-confirm, .prs-resource-bar .prs-work-chip.has-confirm, .prs-resource-time-bar .prs-work-chip.has-confirm { padding-right: 17px; overflow: visible; }
       .prs-month-bar .prs-work-chip.has-confirm .prs-confirm, .prs-all-day-bar-top .prs-work-chip.has-confirm .prs-confirm, .prs-resource-bar .prs-work-chip.has-confirm .prs-confirm, .prs-resource-time-bar .prs-work-chip.has-confirm .prs-confirm { right: -4px; width: 20px; height: 20px; border: 2px solid var(--fm-surface,#fff); border-radius: 999px; font-size: 11px; box-sizing: border-box; box-shadow: var(--fm-shadow-sm,0 1px 2px rgba(15,23,42,.08)); z-index: 2; }
       .prs-month-bar .prs-work-chip.has-confirm .prs-assignee, .prs-all-day-grid.week-overflow .prs-work-chip.has-confirm .prs-assignee { display: none; }
-      .prs-work-chip.awaiting-crew { background: var(--fm-warning-soft,#fffaeb); border-color: rgba(245,158,11,.36); border-left-color: var(--fm-warning,#b54708); color: var(--fm-warning,#b54708); }
-      .prs-work-chip.awaiting-crew .prs-time { color: var(--fm-warning,#b54708); }
+      .prs-work-chip.awaiting-crew { border-left-style: dashed }
       .prs-time-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(var(--prs-day-min,120px),1fr)); min-width: 920px; min-height: 100%; align-content: start; }
       .prs-time-head.prs-time-zone { color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; }
       .prs-time-grid.prs-time-header-grid { min-height: 0; position: sticky; top: 0; z-index: 7; background: var(--fm-surface-2,#f8fafc); }
@@ -1090,13 +1103,13 @@
       .prs-all-day-cell { min-height: 58px; border-right: 1px solid var(--fm-border,#e4e7ec); background: var(--fm-surface,#fff); box-sizing: border-box; }
       .prs-all-day-cell.today { background: linear-gradient(rgba(var(--primary-rgb,217,48,37),.022),rgba(var(--primary-rgb,217,48,37),.022)),var(--fm-surface,#fff); }
       .prs-all-day-bar-top { z-index: 7; align-self: start; margin: 4px 3px 0; min-width: 0; }
-      .prs-all-day-bar-top .prs-work-chip { height: 42px; min-height: 42px; border-radius: 9px; padding-top: 4px; padding-bottom: 4px; }
+      .prs-all-day-bar-top .prs-work-chip { height: 42px; min-height: 42px; border-radius: 7px; padding-top: 4px; padding-bottom: 4px; }
       .prs-all-day-grid.week-overflow { overflow: hidden; overflow: clip; transition: height 300ms cubic-bezier(.22,.8,.24,1),min-height 300ms cubic-bezier(.22,.8,.24,1); }
       .prs-all-day-grid.week-overflow .prs-all-day-bar-top { transition: transform var(--prs-week-all-day-scroll-duration,180ms) cubic-bezier(.22,.8,.24,1); transform: translateY(var(--prs-week-all-day-scroll-y,0px)); }
       .prs-all-day-grid.week-overflow.expanded .prs-all-day-bar-top { transform: translateY(0); }
-      .prs-all-day-grid.week-overflow .prs-all-day-bar-top .prs-work-chip { height: 24px; min-height: 24px; border-radius: 8px; padding: 2px 5px; font-size: 11px; }
+      .prs-all-day-grid.week-overflow .prs-all-day-bar-top .prs-work-chip { height: 24px; min-height: 24px; border-radius: 6px; padding: 2px 6px; font-size: 11px }
       .prs-all-day-grid.week-overflow .prs-all-day-bar-top .prs-chip-bottom { display: none; }
-      .prs-all-day-grid.week-overflow .prs-all-day-bar-top.continues-before .prs-work-chip { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+      .prs-all-day-grid.week-overflow .prs-all-day-bar-top.continues-before .prs-work-chip { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 1px; border-left-color: transparent }
       .prs-all-day-grid.week-overflow .prs-all-day-bar-top.continues-after .prs-work-chip { border-top-right-radius: 0; border-bottom-right-radius: 0; }
       .prs-week-all-day-overflow { position: relative; grid-row: 1; align-self: end; justify-self: stretch; z-index: 10; height: 18px; margin: 0 1px 1px; padding: 0 5px; border: 0; border-radius: 6px; background: var(--fm-surface,#fff); box-shadow: none; color: var(--fm-text-2,#344054); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 18px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .16s ease; }
       .prs-week-all-day-overflow .prs-week-all-day-overflow-more, .prs-week-all-day-overflow .prs-week-all-day-overflow-less { display: block; overflow: hidden; text-overflow: ellipsis; }
@@ -1112,8 +1125,8 @@
       .prs-time-label { height: 54px; border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); background: var(--fm-surface-2,#f8fafc); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; display: flex; align-items: flex-start; justify-content: center; padding-top: 5px; box-sizing: border-box; }
       .prs-time-grid.prs-time-body { position: relative; isolation: isolate; }
       .prs-slot { position: relative; height: 54px; border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); background: var(--fm-surface,#fff); cursor: crosshair; }
-      .prs-now-line { position: absolute; height: 0; border-top: 2px solid #ea4335; z-index: 60; pointer-events: none; }
-      .prs-now-line:before { content: ""; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #ea4335; }
+      .prs-now-line { position: absolute; height: 0; border-top: 2px solid var(--primary,#d93025); z-index: 60; pointer-events: none }
+      .prs-now-line:before { content: ""; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary,#d93025) }
       .prs-slot.past { background: var(--fm-surface-2,#f8fafc); color: var(--fm-text-4,#98a2b3); }
       .prs-slot.today { background: linear-gradient(rgba(var(--primary-rgb,217,48,37),.022),rgba(var(--primary-rgb,217,48,37),.022)),var(--fm-surface,#fff); }
       .prs-wrap.readonly .prs-slot { cursor: default; }
@@ -1134,8 +1147,7 @@
       .prs-resource-label { position: sticky; left: 0; z-index: 10; background: var(--fm-surface-2,#f8fafc); padding: 5px 6px; display: flex; flex-direction: column; justify-content: center; font-size: 11px; font-weight: 600; color: var(--fm-text,#101828); overflow: hidden; border-bottom: 0; }
       .prs-resource-label small { font-size: 11px; font-weight: 600; color: var(--fm-text-3,#667085); margin-top: 3px; }
       .prs-resource-label.unassigned { background: var(--fm-surface-2,#f8fafc); color: var(--fm-text-2,#344054); }
-      .prs-work-chip.unassigned-item { border-style: dashed; border-color: var(--fm-text-4,#98a2b3); background: var(--fm-surface-2,#f8fafc); color: var(--fm-text-2,#344054); font-style: italic; box-shadow: var(--fm-shadow,0 8px 24px rgba(15,23,42,.1)); }
-      .prs-work-chip.unassigned-item .prs-time, .prs-work-chip.unassigned-item .prs-project-title { font-style: italic; }
+      .prs-work-chip.unassigned-item { border-left-style: dashed; color: var(--fm-text-2,#344054) }
       .psv-resource-label-main { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-width: 0; width: 100%; }
       .psv-resource-label-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .psv-resource-settings-btn { width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-3,#667085); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto; font-size: 12px; padding: 0; }
@@ -1233,7 +1245,9 @@
         .prs-mobile-control.nav { width: 25px; padding: 0; font-size: 11px; }
         .prs-mobile-today-date { width: 19px; height: 20px; border: 1.5px solid currentColor; border-radius: 3px; display: grid; place-items: center; padding-top: 5px; box-sizing: border-box; font-size: 11px; line-height: 1; font-weight: 600; position: relative; }
         .prs-mobile-today-date:before { content: ""; position: absolute; left: -1.5px; right: -1.5px; top: 4px; border-top: 1.5px solid currentColor; }
-        .prs-mobile-popover { position: absolute; top: calc(100% + 6px); left: 0; width: 190px; max-height: min(420px,calc(100vh - 70px)); overflow: auto; padding: 6px; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 12px; background: var(--fm-surface,#fff); box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); box-sizing: border-box; }
+        .prs-mobile-popover { position: absolute; top: calc(100% + 6px); left: 0; width: 190px; max-height: min(420px,calc(100vh - 70px)); overflow: auto; padding: 6px; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 12px; background: var(--fm-surface,#fff); box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); box-sizing: border-box;; transition: opacity .16s cubic-bezier(.4,0,.2,1),translate .16s cubic-bezier(.4,0,.2,1),visibility 0s; }
+        .prs-mobile-popover[inert] { opacity: 0; translate: 0 -6px; visibility: hidden; pointer-events: none; transition: opacity .16s cubic-bezier(.4,0,.2,1),translate .16s cubic-bezier(.4,0,.2,1),visibility 0s .16s; }
+        @media (prefers-reduced-motion:reduce) { .prs-mobile-popover, .prs-mobile-popover[inert] { transition: none; } }
         .prs-mobile-popover.months { width: min(334px,calc(100vw - 16px)); padding: 10px; }
         .prs-mobile-month-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-height: 280px; }
         .prs-mobile-month-picker section { min-width: 0; overflow: auto; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 9px; padding: 3px; }
@@ -1282,7 +1296,7 @@
         .prs-wrap.mobile-layout .prs-list-date strong { font-size: 15px; }
         .prs-wrap.mobile-layout .prs-list-meta { grid-column: 2; text-align: left; display: flex; gap: 6px; align-items: center; }
         .prs-wrap.mobile-layout .prs-list-meta span, .prs-wrap.mobile-layout .prs-list-meta small { display: inline; margin: 0; }
-        .prs-wrap.mobile-layout .prs-slot .prs-work-chip[data-prs-mode="week"] { left: 1px; right: 1px; border-left-width: 2px; border-radius: 6px; font-size: 11px; line-height: 1.08; box-shadow: var(--fm-shadow,0 8px 24px rgba(15,23,42,.1)); }
+        .prs-wrap.mobile-layout .prs-slot .prs-work-chip[data-prs-mode="week"] { left: 1px; right: 1px; border-left-width: 2px; border-radius: 5px; font-size: 11px; line-height: 1.08; }
         .prs-wrap.mobile-layout .prs-slot .prs-work-chip[data-prs-mode="week"]:not(.has-confirm) { padding: 3px 2px; }
         .prs-wrap.mobile-layout .prs-week-all-day-overflow { padding: 0 2px; font-size: 11px; }
         .prs-wrap.mobile-layout .prs-slot .prs-work-chip.timed.has-confirm { padding: 3px 2px; }
@@ -1291,7 +1305,6 @@
         .prs-wrap.mobile-layout .prs-work-chip[data-prs-mode="week"] .prs-title-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
         .prs-wrap.mobile-layout .prs-work-chip[data-prs-mode="week"] .prs-chip-bottom { margin-top: 1px; }
         .prs-wrap.mobile-layout .prs-work-chip[data-prs-mode="week"] .prs-project-title, .prs-wrap.mobile-layout .prs-work-chip[data-prs-mode="week"] .prs-time { font-size: 11px; line-height: 1.05; }
-        .prs-wrap.mobile-layout .prs-work-chip[data-prs-mode="week"] .prs-assignee { display: none; }
       `)}
       .prs-resource-travel { position: relative; left: auto; top: auto; z-index: 3; align-self: start; justify-self: start; margin: var(--prs-bar-top,3px) 0 0; width: var(--prs-travel-width,100%); height: 36px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--fm-border-strong,#d0d5dd); border-left: 0; border-radius: 0 9px 9px 0; color: var(--fm-text-2,#344054); padding: 0 4px; font-size: 11px; font-weight: 600; background: var(--fm-border,#e4e7ec); pointer-events: none; box-sizing: border-box; overflow: hidden; white-space: nowrap; }
       .prs-resource-travel.bridge { border-radius: 0; border-right: 0; }
@@ -1443,7 +1456,8 @@
       .prs-roster-line { display: flex; margin-top: 2px; min-width: 0; }
       .prs-roster-line:has(>.prs-roster:empty) { display: none; }
       .prs-roster-faces { display: inline-flex; align-items: center; flex: none; cursor: help; }
-      .prs-roster-face { display: inline-grid; place-items: center; box-sizing: border-box; width: 15px; height: 15px; margin-left: -5px; border-radius: 50%; background: hsl(var(--prs-face-hue,210) 55% 46%); box-shadow: 0 0 0 1.5px var(--fm-surface,#fff); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; font-style: normal; }
+      .prs-roster-face { display: inline-grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; margin-left: -5px; border-radius: 50%; background: hsl(var(--prs-face-hue,210) 55% 46%); box-shadow: 0 0 0 1.5px var(--fm-surface,#fff); color: #fff; font-size: 10px; letter-spacing: -.03em; font-weight: 600; line-height: 1; font-style: normal; }
+      .prs-work-chip.has-assignee .prs-roster-faces[data-one], .prs-roster-faces[data-one] .prs-roster-count { display: none; }
       .prs-roster-face:first-of-type { margin-left: 0; }
       .prs-roster-face.party { border-radius: 4px; background: var(--fm-text-3,#667085); }
       .prs-roster-count { margin-left: 3px; color: currentColor; opacity: .78; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -2510,7 +2524,7 @@
     const label = lines.join('\n');
     const faces = [...people.slice(0, 3).map((person) => `<span class="prs-roster-face" style="--prs-face-hue:${rosterHue(person.id)}" aria-hidden="true">${esc(rosterInitials(person.name))}</span>`),
       ...parties.slice(0, Math.max(0, 3 - people.length)).map((party) => `<span class="prs-roster-face party" aria-hidden="true">${esc(rosterInitials(party.name))}</span>`)].join('');
-    return `<span class="prs-roster-faces" title="${esc(label)}" aria-label="${esc(label)}" data-prs-roster-faces="${count}"><i class="fas fa-user prs-roster-icon" aria-hidden="true"></i>${faces}<span class="prs-roster-count">${count}</span></span>`;
+    return `<span class="prs-roster-faces" title="${esc(label)}" aria-label="${esc(label)}" data-prs-roster-faces="${count}"${count === 1 ? ' data-one' : ''}><i class="fas fa-user prs-roster-icon" aria-hidden="true"></i>${faces}<span class="prs-roster-count">${count}</span></span>`;
   }
   function rosterOpenWarnings(value){
     return (Array.isArray(value?.warnings) ? value.warnings : []).filter((warning) => warning && warning.accepted !== true);
@@ -2709,12 +2723,15 @@
     const assigneeAria = /^assign\b/i.test(crewLabel) ? esc(crewLabel) : ((v1) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_9e5fd4e73c5442",`Assign ${v1}`,{v1}) ?? `Assign ${v1}`)(esc(assignees.length > 1 ? assignees.join(', ') : crewLabel));
     // View-only calendars show who is assigned as plain text: no picker
     // arrow, no button semantics (a click opens the item like the rest of it).
-    const assigneeHtml = !preview && !materialDelivery && showAssignee && showDetails && !continuation && crewLabel
+    // A narrow visit has room for a first name only.
+    const firstName = assignees.length === 1 && !waitingForCrew && !item.resource_refs?.some?.((ref) => ref?.kind && ref.kind !== 'organization_user') ? crewLabel.split(/\s+/)[0] : crewLabel;
+    const crewText = `<span class="prs-assignee-full">${esc(crewLabel)}</span><span class="prs-assignee-first" aria-hidden="true">${esc(firstName)}</span><span class="prs-assignee-tiny" aria-hidden="true">${waitingForCrew || /^(unassigned|assign later)$/i.test(crewLabel) ? '?' : esc(rosterInitials(crewLabel))}</span>`;
+    const assigneeHtml = !preview && !materialDelivery && showAssignee && showDetails && (!continuation || !timed) && crewLabel
       ? (assigneeReadOnly
-        ? `<span class="prs-assignee readonly ${String(waitingForCrew ? 'waiting' : '')}"><span>${String(esc(crewLabel))}</span></span>`
+        ? `<span class="prs-assignee readonly ${String(waitingForCrew ? 'waiting' : '')}">${crewText}</span>`
         // Not a separate Tab stop: the chip is (Enter opens it), so Tab
         // moves item to item.
-        : `<button type="button" class="prs-assignee ${String(waitingForCrew ? 'waiting' : '')}" data-prs-assignee tabindex="-1" aria-label="${assigneeAria}"><span>${String(esc(crewLabel))}</span></button>`)
+        : `<button type="button" class="prs-assignee ${String(waitingForCrew ? 'waiting' : '')}" data-prs-assignee tabindex="-1" aria-label="${assigneeAria}">${crewText}</button>`)
       : '';
     const rawType = clean(item.event_type_default_id || item.type_id || item.event_type_id || item.type).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/_/g, '-');
     const typeClass = rawType ? `type-${rawType}` : 'untyped';
@@ -2722,7 +2739,7 @@
     const title = esc(titleWithoutProject(item) || (materialDelivery ? materialDeliveryTitle(item) : 'New Event'));
     // How many days it runs, as a pill beside the title ("2 days"): a menu
     // to change it where this calendar may resize the item.
-    const dayCount = !titleOnly && !materialDelivery && !timed && showDetails && !continuation && !(preview && !draft) ? itemDayCount(item, range) : 0;
+    const dayCount = !titleOnly && !materialDelivery && !timed && showDetails && !(preview && !draft) ? itemDayCount(item, range) : 0;
     const daysPill = dayCount
       ? (daysEditable
         ? `<button type="button" class="prs-days-pill" data-prs-days="${dayCount}" tabindex="-1" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(((v1) => globalThis.PlatformLanguage?.text("platform-schedule-view","m_ff5b026d658a09",`Runs ${v1}. Change how many days`,{v1}) ?? `Runs ${v1}. Change how many days`)(dayCountLabel(dayCount)))}">${esc(dayCountLabel(dayCount))}</button>`
@@ -2731,13 +2748,9 @@
     const ordered = materialDelivery && materialDeliveryIsOrdered(item);
     const locked = eventIsLocked(item);
     const presentation = materialDelivery ? materialDeliveryPresentation(item) : {};
-    const previewColor = preview ? safeCssColor(
-      item.material_list_color || item.material_color || item.accent_color || item.category_color || item.color || presentation.mainColor
-    ) : '';
-    const presentationStyle = [
-      materialDelivery && presentation.mainColor ? `--prs-material-main:${presentation.mainColor}` : '',
-      previewColor ? `--prs-preview-color:${previewColor}` : ''
-    ].filter(Boolean).join(';');
+    // One colour per item, the one Team and the Timeline draw it in: its own, its appointment type's or its department's.
+    const itemColor = safeCssColor(item.__color) || safeCssColor(root.PlatformScheduling?.eventPresentation?.(item)?.color);
+    const presentationStyle = itemColor ? `--prs-c:${itemColor}` : '';
     const mergedStyle = [presentationStyle, chipStyle].filter(Boolean).join(';');
     const styleAttr = mergedStyle ? ` style="${esc(mergedStyle)}"` : '';
     const rangeStart = new Date(range?.start);
@@ -2766,7 +2779,7 @@
       : (root.PlatformScheduling?.eventRequirementWarnings?.(item, { includeEquipment:false }) || []);
     const requirementLabel = requirementWarnings.map((warning) => clean(warning?.label || warning)).filter(Boolean).join('; ');
     // Inline in the title row so it never covers the first letters.
-    const requirementMarker = requirementLabel && !titleOnly && !preview && showDetails && !continuation
+    const requirementMarker = requirementLabel && !titleOnly && !preview && showDetails && (!continuation || !timed)
       ? `<span class="prs-requirement-warning" title="${esc(requirementLabel)}" aria-label="${esc(requirementLabel)}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i></span>`
       : '';
     const showLockControl = !titleOnly && !draft && !preview && materialDelivery && item.lock_toggle_visible !== false;
@@ -2780,7 +2793,7 @@
     // An item from elsewhere shown only for context (another project's work
     // on a project's calendar) is faded and has no roster read of its own.
     const background = item.__background === true;
-    const showRoster = !titleOnly && !preview && showDetails && !continuation && !materialDelivery && !background;
+    const showRoster = !titleOnly && !preview && showDetails && (!continuation || !timed) && !materialDelivery && !background;
     const rosterBadge = showRoster ? rosterSlotHtml(item, { draft, range, part:'badge' }) : '';
     const rosterFaces = showRoster ? rosterSlotHtml(item, { draft, range, part:'faces' }) : '';
     const tooltip = preview ? '' : chipTooltipText(item, range, allDay, { locked, continuation, assignees:assignees.length > 1 ? assignees : [] });
@@ -2791,7 +2804,7 @@
     const renderStartHandle = showStartHandle && !locked;
     const renderEndHandle = showEndHandle && !locked;
     const headWrap = timed && stickyHead;
-    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${headWrap ? 'sticky-head' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew ? 'awaiting-crew' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${titleOnly ? 'title-only' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${daysPill ? 'has-days' : ''} ${background ? 'is-background' : ''} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
+    return `<div class="prs-work-chip ${timed ? 'timed' : ''} ${headWrap ? 'sticky-head' : ''} ${typeClass} ${unsavedClass} ${chipClass ? esc(chipClass) : ''} ${materialDelivery ? `material-delivery ${ordered ? 'material-ordered' : 'material-unordered'}` : ''} ${locked ? 'schedule-locked' : ''} ${showLockControl ? 'has-lock-control' : ''} ${waitingForCrew || (!materialDelivery && !hostAssigneeNames.length && /^(unassigned|assign later)$/i.test(crewLabel)) ? 'awaiting-crew' : ''} ${/^(completed|complete|done)$/i.test(clean(item.status)) ? 'is-done' : ''} ${requirementLabel ? 'has-requirement-warning' : ''} ${draft ? 'draft' : ''} ${titleOnly ? 'title-only' : ''} ${suspended ? 'suspended' : ''} ${preview && !dragPreview ? 'preview' : ''} ${draft && confirmable ? 'has-confirm' : ''} ${confirmationClass} ${renderStartHandle ? '' : 'no-start-handle'} ${renderEndHandle ? '' : 'no-end-handle'} ${assigneeHtml ? 'has-assignee' : 'no-assignee'} ${daysPill ? 'has-days' : ''} ${background ? 'is-background' : ''} ${continuation ? 'continuation' : ''}" data-prs-event-id="${id}" data-prs-day="${esc(day)}" data-prs-mode="${esc(mode)}" data-prs-locked="${locked ? '1' : '0'}"${rangeAttrs}${styleAttr}${tooltip ? ` title="${esc(tooltip)}"` : ''}${preview ? '' : ` role="button" tabindex="${tabbable ? '0' : '-1'}"`}>
       ${headWrap ? '<span class="prs-chip-head">' : ''}<span class="prs-chip-top"><span class="prs-title">${showDetails ? `${continuationMark}${lockBadge}${requirementMarker}${rosterBadge}${titleOnly ? '' : materialMarker}${confirmationMarker}<span class="prs-title-text">${title}</span>${daysPill}${timed ? '' : rosterFaces}` : '&nbsp;'}</span>${timed ? '' : assigneeHtml}</span>
       ${showDetails && bottomLabel ? `<span class="prs-chip-bottom"><span class="${projectTitle ? 'prs-project-title' : 'prs-time'}">${esc(bottomLabel)}</span>${lockControl}</span>` : ''}
       ${timed ? assigneeHtml : ''}
@@ -2977,6 +2990,10 @@
     if (typeof options.onDayOpen === 'function') bindDayOpen(container, listenerSignal, (date, element) => options.onDayOpen(date, { element }));
     const mode = ['list','day','4day','week','month'].includes(options.mode) ? options.mode : 'month';
     const anchor = new Date(options.date || Date.now());
+    // A month's rows show as many items as they have room for, three at least; the rest open under "+N more".
+    const monthLanesFor = (height) => options.mobileLayout === true ? MONTH_VISIBLE_ITEM_COUNT
+      : Math.max(MONTH_VISIBLE_ITEM_COUNT, Math.floor(((Number(height) - 34) / monthWeekRowCount(anchor) - MONTH_ITEM_TOP_PX - 16) / MONTH_ITEM_STEP_PX) || 0);
+    const monthLanes = mode === 'month' ? monthLanesFor(container.clientHeight) : MONTH_VISIBLE_ITEM_COUNT;
     const workEvents = (options.events || []).map((event) => inferLegacyTimeGranularity(Scheduling?.normalizeEvent ? Scheduling.normalizeEvent(event, options.config || null, options.project || null) : event));
     const legacyReadOnly = options.readOnly === true;
     const allowCreate = options.allowCreate !== undefined ? options.allowCreate !== false : !legacyReadOnly;
@@ -3234,7 +3251,7 @@
                 showDetails: true,
                 titleOnly: true,
                 continuation: !beginsHere,
-                tabbable: laneIndex < MONTH_VISIBLE_ITEM_COUNT,
+                tabbable: laneIndex < monthLanes,
                 showTime: false,
                 showSecondary: false,
                 showStartHandle: timedMonth ? (timedSpan && !continuesBefore) : !continuesBefore,
@@ -3243,8 +3260,8 @@
             </div>`;
           }).join('');
         const overflowByDay = dayItems.map((items, dayIndex) => {
-          const count = items.slice(MONTH_VISIBLE_ITEM_COUNT).filter(Boolean).length;
-          const dayTrackHeight = Math.max(82, items.length * MONTH_ITEM_STEP_PX - 4);
+          const count = items.slice(monthLanes).filter(Boolean).length;
+          const dayTrackHeight = Math.max(monthLanes * MONTH_ITEM_STEP_PX - 2, items.length * MONTH_ITEM_STEP_PX - 4);
           const peekHtml = Array.from({ length:items.length }, (_, laneIndex) => items[laneIndex]).map((entry) => {
             if (!entry) return '<div class="prs-month-day-peek-item is-gap" aria-hidden="true"></div>';
             const { item, range, timedMonth, beginsHere, continuesBefore, continuesAfter } = entry;
@@ -3265,7 +3282,7 @@
             showEndHandle:false,
           })}</div>`;
           }).join('');
-          const scrollSteps = Math.max(0, items.length - MONTH_VISIBLE_ITEM_COUNT);
+          const scrollSteps = Math.max(0, items.length - monthLanes);
           return {
             count,
             scroll:scrollSteps * MONTH_ITEM_STEP_PX,
@@ -3280,7 +3297,7 @@
         overflowByDay.forEach((overflow) => { overflow.expandedHeight = expandedHeight; });
         return { html, laneCount:lanes.length, overflowByDay, trackHeight };
       };
-      return `<div class="prs-surface"><div class="prs-month">
+      return `<div class="prs-surface"><div class="prs-month" style="--prs-month-lanes:${monthLanes}">
         <div class="prs-month-head-row">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((day, index) => `<div class="prs-month-head ${index === 0 || index === 6 ? 'weekend' : ''}">${day}</div>`).join('')}</div>
         ${weeks.map((weekDays) => {
           const layout = weekBars(weekDays);
@@ -3508,6 +3525,18 @@
     // A timed item's sticky header stops under the day header and all-day
     // band (GP-548). Their heights come from the host's CSS and change when
     // the band expands, so they are measured when they resize, not on scroll.
+    if (mode === 'month' && options.mobileLayout !== true && typeof ResizeObserver === 'function') {
+      let settle = 0;
+      const roomObserver = new ResizeObserver(() => {
+        clearTimeout(settle);
+        settle = setTimeout(() => {
+          if (listenerSignal?.aborted || drag || !container.clientHeight || monthLanesFor(container.clientHeight) === monthLanes) return;
+          renderProjectRangeScheduler(container, options);
+        }, 160);
+      });
+      roomObserver.observe(container);
+      listenerSignal?.addEventListener('abort', () => { clearTimeout(settle); roomObserver.disconnect(); }, { once:true });
+    }
     if (surfaceNode && !['list','month'].includes(mode) && typeof ResizeObserver === 'function') {
       const bands = [...surfaceNode.querySelectorAll(':scope > .prs-time-header-grid, :scope > .prs-all-day-grid')];
       const syncStickyTop = () => {
@@ -3699,7 +3728,7 @@
       monthWeekRows().forEach((week) => {
         const open = week.classList.contains('expanded');
         week.querySelectorAll('.prs-month-bar[data-prs-month-lane]').forEach((bar) => {
-          const hidden = !open && Number(bar.dataset.prsMonthLane || 0) >= MONTH_VISIBLE_ITEM_COUNT;
+          const hidden = !open && Number(bar.dataset.prsMonthLane || 0) >= monthLanes;
           bar.querySelectorAll('.prs-work-chip').forEach((node) => node.setAttribute('tabindex', hidden ? '-1' : '0'));
           // Controls inside a chip hidden behind "+N" (lock, assignee) are
           // not invisible Tab stops either.
@@ -4732,7 +4761,7 @@
     /* Lanes a band row (the all-day band, or a Month week) shows without
      * "+N more". */
     const bandLaneCapacity = (rowNode, { base, step, chipHeight, monthRow = false }) => {
-      if (monthRow) return rowNode.classList.contains('expanded') ? Infinity : MONTH_VISIBLE_ITEM_COUNT;
+      if (monthRow) return rowNode.classList.contains('expanded') ? Infinity : monthLanes;
       if (rowNode.classList.contains('has-overflow') && !rowNode.classList.contains('expanded')) return WEEK_ALL_DAY_VISIBLE_ITEM_COUNT;
       const height = Number.parseFloat(rowNode.style.height || '') || rowNode.offsetHeight || 0;
       return Math.max(1, Math.floor((height - base - chipHeight) / step) + 1);
@@ -8718,6 +8747,8 @@
   }
 
   function mobileCalendarToolbarHtml(options = {}){
+    // The toolbar may be the first thing drawn here (Team or the Timeline opened straight away).
+    injectCss();
     const date = new Date(options.date || Date.now());
     const viewChoices = Array.isArray(options.viewChoices) && options.viewChoices.length
       ? options.viewChoices
@@ -8739,8 +8770,8 @@
       ...(options.attributes || {})
     };
     return `<div class="prs-mobile-toolbar"${attrs.root ? ` ${attrs.root}` : ''} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_4a6c30daa4c9b8","Schedule controls") ?? "Schedule controls")}">
-      <span class="prs-mobile-menu"><button type="button" class="prs-mobile-control view" ${String(attrs.viewMenu)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_8fb1111b363b9a","Choose calendar view") ?? "Choose calendar view")}" aria-expanded="${String(options.viewMenuOpen ? 'true' : 'false')}"><i class="fas ${String(esc(active[2]))}"></i><i class="fas fa-chevron-down"></i></button>${String(options.viewMenuOpen ? `<div class="prs-mobile-popover" role="menu">${viewChoices.map(([id, label, icon]) => `<button type="button" class="${view === id ? 'active' : ''}" ${attrs.view}="${esc(id)}" role="menuitem"><i class="fas ${esc(icon)}"></i>${esc(label)}</button>`).join('')}</div>` : '')}</span>
-      <span class="prs-mobile-menu"><button type="button" class="prs-mobile-control month" ${String(attrs.monthMenu)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_048b624b01eed1","Choose month") ?? "Choose month")}" aria-expanded="${String(options.monthMenuOpen ? 'true' : 'false')}"><span>${String(esc(date.toLocaleDateString([], { month:'long', year:'numeric' })))}</span><i class="fas fa-chevron-down"></i></button>${String(options.monthMenuOpen ? `<div class="prs-mobile-popover months" role="dialog" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_c59e80991af608","Choose month and year") ?? "Choose month and year")}"><div class="prs-mobile-month-picker"><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_f9835510940421","Month") ?? "Month")}">${months.map((label, month) => `<button type="button" class="${month === pickerMonth ? 'active' : ''}" ${attrs.month}="${month}">${esc(label)}</button>`).join('')}</section><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_844068116c424b","Year") ?? "Year")}">${years.map((year) => `<button type="button" class="${year === pickerYear ? 'active' : ''}" ${attrs.year}="${year}">${esc(year)}</button>`).join('')}</section></div></div>` : '')}</span>
+      <span class="prs-mobile-menu"><button type="button" class="prs-mobile-control view" ${String(attrs.viewMenu)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_8fb1111b363b9a","Choose calendar view") ?? "Choose calendar view")}" aria-expanded="${String(options.viewMenuOpen ? 'true' : 'false')}"><i class="fas ${String(esc(active[2]))}"></i><i class="fas fa-chevron-down"></i></button><div class="prs-mobile-popover" role="menu"${options.viewMenuOpen ? '' : ' inert'}>${viewChoices.map(([id, label, icon]) => `<button type="button" class="${view === id ? 'active' : ''}" ${attrs.view}="${esc(id)}" role="menuitem"><i class="fas ${esc(icon)}"></i>${esc(label)}</button>`).join('')}</div></span>
+      <span class="prs-mobile-menu"><button type="button" class="prs-mobile-control month" ${String(attrs.monthMenu)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_048b624b01eed1","Choose month") ?? "Choose month")}" aria-expanded="${String(options.monthMenuOpen ? 'true' : 'false')}"><span>${String(esc(date.toLocaleDateString([], { month:'long', year:'numeric' })))}</span><i class="fas fa-chevron-down"></i></button><div class="prs-mobile-popover months" role="dialog"${options.monthMenuOpen ? '' : ' inert'} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_c59e80991af608","Choose month and year") ?? "Choose month and year")}"><div class="prs-mobile-month-picker"><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_f9835510940421","Month") ?? "Month")}">${months.map((label, month) => `<button type="button" class="${month === pickerMonth ? 'active' : ''}" ${attrs.month}="${month}">${esc(label)}</button>`).join('')}</section><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_844068116c424b","Year") ?? "Year")}">${years.map((year) => `<button type="button" class="${year === pickerYear ? 'active' : ''}" ${attrs.year}="${year}">${esc(year)}</button>`).join('')}</section></div></div></span>
       <button type="button" class="prs-mobile-control today" ${String(attrs.today)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_c7c9d0d1ba2803","Go to today") ?? "Go to today")}"><span class="prs-mobile-today-date">${String(date.getDate())}</span></button>
       <button type="button" class="prs-mobile-control nav" ${String(attrs.nav)}="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button><button type="button" class="prs-mobile-control nav" ${String(attrs.nav)}="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button>${String(options.trailingHtml || '')}
     </div>`;

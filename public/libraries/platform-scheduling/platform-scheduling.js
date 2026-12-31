@@ -1626,15 +1626,25 @@
     return parentTitle || listTitle || own || 'Materials';
   }
 
-  function eventPresentation(event = {}){
+  const LOOK_BY_CATEGORY = { sales:'#16a34a', production:'#2563eb', materials:'#0f766e', other:'#64748b' };
+  /* How an event looks, the same in every view: its own colour and icon, else its appointment type's, else its first
+   * department's (`catalog` is the scheduling settings' appointment catalog), else the plain one of its kind. */
+  function eventPresentation(event = {}, catalog = null){
     const presentation = objectValue(event.presentation);
     const kind = eventKind(event);
+    const settings = objectValue(catalog);
+    const presetId = cleanText(event.appointment_preset_id);
+    const type = objectValue(presetId ? arrayValue(settings.presets).find((item) => cleanText(objectValue(item).id) === presetId) : null);
+    const departments = arrayValue(event.department_ids).map(cleanText);
+    const department = kind === 'material_delivery' ? {} : objectValue(arrayValue(settings.departments).find((item) => departments.includes(cleanText(objectValue(item).id))));
+    const plain = LOOK_BY_CATEGORY[eventCategory(event)] || LOOK_BY_CATEGORY.other;
+    const byDepartment = kind === 'material_delivery' ? '' : LOOK_BY_CATEGORY[departments.find((id) => id === 'sales' || id === 'production')] || '';
     return {
       kind,
       category: eventCategory(event),
-      color: cleanText(presentation.color || event.category_color || event.event_color || event.color || (kind === 'material_delivery' ? '#7c3aed' : '')),
+      color: cleanText(presentation.color || event.category_color || event.event_color || event.color || type.color || department.color || byDepartment || plain),
       accent_color: cleanText(presentation.accent_color || event.material_list_color || event.accent_color),
-      icon: cleanText(presentation.icon || event.icon || (kind === 'material_delivery' ? 'fa-truck-ramp-box' : '')),
+      icon: cleanText(presentation.icon || event.icon || type.icon || (kind === 'material_delivery' ? 'fa-truck-ramp-box' : '')),
       ordered: cleanText(event.order_status).toLowerCase() === 'ordered' || event.ordered === true,
       locked: eventIsLocked(event),
     };
