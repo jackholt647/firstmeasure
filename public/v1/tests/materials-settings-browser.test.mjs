@@ -81,8 +81,11 @@ async function stub(page, port, { perms = true, flags = ['platform.pricebook', '
       media: { list: async () => ({ media: [] }) }
     };
     // The price book renderer is the shared library; this stands in for it and records mounts.
+    window.bookShown = { list_money: { material_prices: false, material_costs: false, labor_prices: false, labor_costs: false }, skus: false, color_variants: true, price_variants: false, custom_variants: false, global_catalog: false };
     window.FirstMatePricebook = { configure(options){ calls.push(['pricebook-configure', options.currentOrganizationId?.()]); }, loadState: async () => {}, getState: () => ({ items: [{ id: 'p1', name: 'Architectural shingles', unit: 'bundle', internal_cost: 32 }] }),
-      mount(host){ calls.push(['pricebook-mount']); host.innerHTML = '<div data-stub-pricebook>Price book items</div>'; return { destroy(){ calls.push(['pricebook-destroy']); } }; } };
+      settings: () => JSON.parse(JSON.stringify(window.bookShown)), loadSettings: async () => window.bookShown,
+      saveSettings: async (patch) => { calls.push(['pricebook-settings', JSON.stringify(patch)]); if (window.bookRefuses) throw new Error('Not allowed'); const { list_money, ...rest } = patch; Object.assign(window.bookShown.list_money, list_money); Object.assign(window.bookShown, rest); },
+      mount(host, options){ calls.push(['pricebook-mount', options]); host.innerHTML = '<div data-stub-pricebook>Price book items</div>'; return { destroy(){ calls.push(['pricebook-destroy']); } }; } };
     window.FirstMateWidgets = { mount: (stage) => { stage.textContent = '3D model'; return { setVisible(){}, destroy(){} }; } };
     window.activeProject = { id: 'p1', title: 'Saved' };
     window.host = { kind: 'project_workspace', getProject: () => window.activeProject, getActivePreviewTab: () => 'materials' };
@@ -147,13 +150,22 @@ test('the gear opens every page a person has in the settings window, with settin
   assert.equal(await button.getAttribute('aria-label'), 'Operations settings');
   await button.evaluate((el) => el.click());
   await page.locator('.fmst-nav [data-go]').first().waitFor({ state: 'attached' });
-  assert.deepEqual(await pages(page), ['calculations', 'categories', 'pricebook', 'suppliers', 'workforce']);
+  assert.deepEqual(await pages(page), ['calculations', 'categories', 'pricebook', 'pricebook_shown', 'suppliers', 'workforce']);
   await page.locator('[data-path="materials.enabled"]').waitFor({ state: 'attached' });
   assert.equal(await title(page), 'Calculations');
   assert.equal(await page.locator('.fmaf, .fma-ws-chat, .mts-agent, textarea').count(), 0, 'the assistant is the page’s, not a part of the settings');
   await shot(page, 'gear-calculations');
   await go(page, 'pricebook');
   await page.locator('[data-stub-pricebook]').waitFor();
+  assert.equal(await page.evaluate(() => window.calls.find(([kind]) => kind === 'pricebook-mount')[1].settingsButton), false, 'its settings are the next page, so it has no gear of its own here');
+  // What of it shows: each switch saves only itself.
+  await go(page, 'pricebook_shown');
+  await page.locator('[data-path="list_money.labor_costs"]').evaluate((el) => el.click());
+  await page.waitForFunction(() => window.calls.some(([kind]) => kind === 'pricebook-settings'));
+  await page.locator('[data-path="skus"]').evaluate((el) => el.click());
+  await page.waitForFunction(() => window.calls.filter(([kind]) => kind === 'pricebook-settings').length === 2);
+  assert.deepEqual(await page.evaluate(() => window.calls.filter(([kind]) => kind === 'pricebook-settings').map(([, patch]) => JSON.parse(patch))), [{ list_money: { labor_costs: true } }, { skus: true }]);
+  await shot(page, 'gear-pricebook-shown');
   await go(page, 'suppliers');
   await page.locator('[data-go="suppliers|sup1"]').waitFor();
   assert.equal((await page.evaluate(() => window.calls)).filter(([kind]) => kind === 'pricebook-destroy').length, 1, 'the price book goes when its page is left');
@@ -275,7 +287,7 @@ test('a page plays its setup until it is done, then is its settings; leaving the
     window.FirstMateEmbeddableApps.mount = async (host, id, context) => { window.calls.push(['app', id, context.params.routed]); host.innerHTML = '<div data-stub-equipment>Fleet</div>'; return { destroy(){ window.calls.push(['app-gone', id]); } }; };
   });
   await gear(page);
-  assert.deepEqual(await pages(page), ['calculations', 'categories', 'pricebook', 'suppliers', 'equipment', 'workforce']);
+  assert.deepEqual(await pages(page), ['calculations', 'categories', 'pricebook', 'pricebook_shown', 'suppliers', 'equipment', 'workforce']);
   // The price book plays its own once, without asking for it again (GP-230).
   await go(page, 'pricebook');
   await page.locator('[data-stub-pricebook]').waitFor();

@@ -2895,7 +2895,8 @@
     "materials_settings_workforce_empty": "Der er endnu ingen sat op til at udføre arbejdet.",
     "set_change": "Skift",
     "materials_settings_workforce_unavailable": "Opsætningen er ikke tilgængelig her.",
-    "materials_sup_this_location": "denne lokation"
+    "materials_sup_this_location": "denne lokation",
+    "materials_settings_book_shown": "Priser og omkostninger"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Bolig",
@@ -14434,7 +14435,26 @@
     "gen_failed": "De kunne ikke læses.",
     "gen_replace_sure": "Erstat alt i det?",
     "pricebook": "Priskatalog",
-    "items": "Varer"
+    "items": "Varer",
+    "book_shown": "Viser",
+    "book_find_money": "Priser og omkostninger på materiale- og arbejdslister",
+    "book_find_items": "Varenumre, farver, prisadfærd, varianter",
+    "book_prices": "Priser",
+    "book_prices_tip": "Det kunden betaler.",
+    "book_costs": "Omkostninger",
+    "book_costs_tip": "Det det koster din virksomhed.",
+    "book_materials": "På materialelister",
+    "book_labor": "På arbejdslister",
+    "book_item": "På en vare",
+    "book_skus": "Varenummer",
+    "book_skus_tip": "Producentens model- eller produktnummer.",
+    "book_colors": "Farver",
+    "book_behaviors": "Prisadfærd",
+    "book_behaviors_tip": "Hvor længe en tilbudspris gælder, eller om den følger omkostningerne.",
+    "book_variants": "Dine egne varianter",
+    "book_variants_tip": "Størrelse, tykkelse og lignende, hver med sin egen pris.",
+    "book_catalog": "FirstMate-katalog",
+    "book_soon": "Kommer snart"
   },
   "settings-scopes": {
     "departments": "Afdelinger",

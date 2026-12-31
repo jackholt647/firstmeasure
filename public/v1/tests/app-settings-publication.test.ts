@@ -18,7 +18,7 @@ after(async () => {
 const ORG = "org_app_settings";
 const flags = {
   "platform.photos_feed": true, "apps.channels": true, "platform.project_docs": true, "platform.documents": true, "documents.templates_studio": true,
-  "platform.materials": true, "canvassing.app": true, "apps.stats": true, "firstmeasure.report_localization": true,
+  "platform.materials": true, "platform.pricebook": true, "canvassing.app": true, "apps.stats": true, "firstmeasure.report_localization": true,
   "platform.configuration": true, "platform.custom_fields": true, "platform.terminology_settings": true
 };
 const person = (permissions: Record<string, boolean>, userId = "owner", role = "owner") => ({
@@ -128,6 +128,15 @@ test("a stats view: renamed with its widgets kept, and deleted", async () => {
   assert.deepEqual(after.definition.widgets, view.definition.widgets); assert.equal(after.icon, view.icon);
   await run("stats.view.delete", { view_id: view.id });
   await assert.rejects(readStatsView(ORG, view.id));
+});
+
+test("the price book: what shows on lists and items, only what is given", async () => {
+  const before = await run("pricebook.settings.read");
+  assert.deepEqual(Object.keys(before).sort(), ["color_variants", "custom_variants", "list_money", "price_variants", "skus"]);
+  const now = await run("pricebook.settings.save", { list_money: { material_prices: true }, skus: true });
+  assert.deepEqual([now.list_money.material_prices, now.list_money.labor_prices, now.skus, now.custom_variants], [true, before.list_money.labor_prices, true, before.custom_variants]);
+  await assert.rejects(run("pricebook.settings.save", {}), /Say what to change/);
+  await assert.rejects(run("pricebook.settings.save", { skus: false }, person({}, "rep", "member")));
 });
 
 test("someone who may not open a page may not change it here either", async () => {

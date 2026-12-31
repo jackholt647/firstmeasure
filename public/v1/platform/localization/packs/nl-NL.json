@@ -2895,7 +2895,8 @@
     "materials_settings_workforce_empty": "Er is nog niemand ingesteld om het werk te doen.",
     "set_change": "Wijzigen",
     "materials_settings_workforce_unavailable": "Deze instelling is hier niet beschikbaar.",
-    "materials_sup_this_location": "deze locatie"
+    "materials_sup_this_location": "deze locatie",
+    "materials_settings_book_shown": "Prijzen en kosten"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Woonhuis",
@@ -14446,7 +14447,26 @@
     "gen_failed": "Ze konden niet worden gelezen.",
     "gen_replace_sure": "Alles erin vervangen?",
     "pricebook": "Prijslijst",
-    "items": "Items"
+    "items": "Items",
+    "book_shown": "Wat het laat zien",
+    "book_find_money": "Prijzen en kosten op materiaal- en arbeidslijsten",
+    "book_find_items": "SKU's, kleuren, prijsgedrag, varianten",
+    "book_prices": "Prijzen",
+    "book_prices_tip": "Wat de klant betaalt.",
+    "book_costs": "Kosten",
+    "book_costs_tip": "Wat het je bedrijf kost.",
+    "book_materials": "Op materiaallijsten",
+    "book_labor": "Op arbeidslijsten",
+    "book_item": "Op een item",
+    "book_skus": "SKU",
+    "book_skus_tip": "Het model- of productnummer van de fabrikant.",
+    "book_colors": "Kleuren",
+    "book_behaviors": "Prijsgedrag",
+    "book_behaviors_tip": "Hoe lang een offerteprijs blijft gelden, of dat die de kostprijs volgt.",
+    "book_variants": "Je eigen varianten",
+    "book_variants_tip": "Maat, dikte en dergelijke, elk met een eigen prijs.",
+    "book_catalog": "FirstMate-catalogus",
+    "book_soon": "Binnenkort beschikbaar"
   },
   "settings-scopes": {
     "departments": "Afdelingen",

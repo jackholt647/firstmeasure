@@ -2899,7 +2899,8 @@
     "materials_settings_workforce_empty": "Δεν έχει οριστεί ακόμα κανένας για να κάνει την εργασία.",
     "set_change": "Αλλαγή",
     "materials_settings_workforce_unavailable": "Η ρύθμιση δεν είναι διαθέσιμη εδώ.",
-    "materials_sup_this_location": "αυτή η τοποθεσία"
+    "materials_sup_this_location": "αυτή η τοποθεσία",
+    "materials_settings_book_shown": "Τιμές και κόστη"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Κατοικίες",
@@ -14446,7 +14447,26 @@
     "gen_failed": "Δεν ήταν δυνατή η ανάγνωση.",
     "gen_replace_sure": "Να αντικατασταθούν όλα;",
     "pricebook": "Τιμοκατάλογος",
-    "items": "Στοιχεία"
+    "items": "Στοιχεία",
+    "book_shown": "Τι εμφανίζει",
+    "book_find_money": "Τιμές και κόστη σε λίστες υλικών και εργασίας",
+    "book_find_items": "SKU, χρώματα, συμπεριφορές τιμής, παραλλαγές",
+    "book_prices": "Τιμές",
+    "book_prices_tip": "Τι πληρώνει ο πελάτης.",
+    "book_costs": "Κόστη",
+    "book_costs_tip": "Τι κοστίζει στην εταιρεία σας.",
+    "book_materials": "Σε λίστες υλικών",
+    "book_labor": "Σε λίστες εργασίας",
+    "book_item": "Σε ένα είδος",
+    "book_skus": "SKU",
+    "book_skus_tip": "Ο αριθμός μοντέλου ή προϊόντος του κατασκευαστή.",
+    "book_colors": "Χρώματα",
+    "book_behaviors": "Συμπεριφορές τιμής",
+    "book_behaviors_tip": "Πόσο διαρκεί μια προσφερόμενη τιμή ή αν ακολουθεί το κόστος.",
+    "book_variants": "Δικές σας παραλλαγές",
+    "book_variants_tip": "Μέγεθος, πάχος και παρόμοια, το καθένα με τη δική του τιμή.",
+    "book_catalog": "Κατάλογος FirstMate",
+    "book_soon": "Σύντομα διαθέσιμο"
   },
   "settings-scopes": {
     "departments": "Τμήματα",

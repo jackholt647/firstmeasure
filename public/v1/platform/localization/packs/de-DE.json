@@ -2895,7 +2895,8 @@
     "materials_settings_workforce_empty": "Noch ist niemand für diese Arbeit eingerichtet.",
     "set_change": "Ändern",
     "materials_settings_workforce_unavailable": "Diese Einrichtung ist hier nicht verfügbar.",
-    "materials_sup_this_location": "dieser Standort"
+    "materials_sup_this_location": "dieser Standort",
+    "materials_settings_book_shown": "Preise und Kosten"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Wohngebäude",
@@ -14426,7 +14427,26 @@
     "gen_failed": "Sie konnten nicht gelesen werden.",
     "gen_replace_sure": "Alles darin ersetzen?",
     "pricebook": "Preisbuch",
-    "items": "Positionen"
+    "items": "Positionen",
+    "book_shown": "Anzeige",
+    "book_find_money": "Preise und Kosten in Material- und Arbeitslisten",
+    "book_find_items": "Artikelnummern, Farben, Preisverhalten, Varianten",
+    "book_prices": "Preise",
+    "book_prices_tip": "Was der Kunde bezahlt.",
+    "book_costs": "Kosten",
+    "book_costs_tip": "Was Ihr Unternehmen bezahlt.",
+    "book_materials": "In Materiallisten",
+    "book_labor": "In Arbeitslisten",
+    "book_item": "Bei einem Artikel",
+    "book_skus": "Artikelnummer",
+    "book_skus_tip": "Modell- oder Produktnummer des Herstellers.",
+    "book_colors": "Farben",
+    "book_behaviors": "Preisverhalten",
+    "book_behaviors_tip": "Wie lange ein Angebotspreis gilt oder ob er den Kosten folgt.",
+    "book_variants": "Eigene Varianten",
+    "book_variants_tip": "Größe, Dicke und Ähnliches – jeweils mit eigenem Preis.",
+    "book_catalog": "FirstMate-Katalog",
+    "book_soon": "Demnächst verfügbar"
   },
   "settings-scopes": {
     "departments": "Abteilungen",

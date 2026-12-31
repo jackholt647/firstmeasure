@@ -77,6 +77,7 @@
   // ---- The pages ---------------------------------------------------------------------------------------------------------------
   const shared = root.FirstMatePricebookPages;
   S.define({ ...behind(shared.book('pricebook'), { guide:'materials.pricebook_setup.roofing', once:true }), allowed:has('pricebook') });
+  S.define({ ...shared.shown('pricebook_shown'), title:() => t('materials_settings_book_shown', 'Prices and costs'), allowed:has('pricebook') });
   S.define({ ...behind(shared.suppliers('suppliers'), { status:'suppliers', guide:'operations.suppliers.setup', open:(signal) => root.FirstMateSupplierColumns?.openSetup?.({ signal }) || null, label:() => t('materials_settings_setup_suppliers', 'Set up your suppliers') }), allowed:has('suppliers') });
 
   // The Equipment app itself; where it is in the app stays its own (params.routed false).
