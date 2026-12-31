@@ -32654,7 +32654,41 @@
     "team_who_can_post": "Who can post",
     "today": "Today",
     "try_again": "Try again",
-    "yesterday": "Yesterday"
+    "yesterday": "Yesterday",
+    "activity_doors": {
+      "message": "{count, plural, one {# door} other {# doors}}",
+      "format": "icu"
+    },
+    "activity_storm_at": {
+      "message": "A hailstorm hit {place}",
+      "format": "icu"
+    },
+    "activity_storm": {
+      "message": "{count, plural, one {A hailstorm} other {# hailstorms}} hit your area",
+      "format": "icu"
+    },
+    "activity_docs_made_by": {
+      "message": "{who} made {count, plural, one {# document} other {# documents}}",
+      "format": "icu"
+    },
+    "activity_docs_made": {
+      "message": "{count, plural, one {# document was made} other {# documents were made}}",
+      "format": "icu"
+    },
+    "activity_docs_made_auto": {
+      "message": "FirstMate made {count, plural, one {# document} other {# documents}}",
+      "format": "icu"
+    },
+    "activity_no_project": "Not on a project",
+    "activity_customers": "Customers",
+    "activity_by_itself": "FirstMate",
+    "activity_no_name": "No name recorded",
+    "activity_fewer": "Show fewer",
+    "activity_show_more": {
+      "message": "Show {count} more",
+      "format": "icu"
+    },
+    "activity_earlier": "Show earlier"
   },
   "weather": {
     "speed_kmh": {
