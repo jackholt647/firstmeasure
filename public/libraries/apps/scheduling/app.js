@@ -3473,7 +3473,7 @@
     return libraryLoading ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = VIEW_FILES;
-      script.onload = () => resolve(window.FirstMateScheduleViews);
+      script.onload = () => { sourceLanes = null; resolve(window.FirstMateScheduleViews); };
       script.onerror = () => { libraryLoading = null; script.remove(); reject(new Error('Could not load the view.')); };
       document.head.append(script);
     });
@@ -3684,7 +3684,8 @@
         member_ids:groupMemberIds(subject.id), raw:subject
       };
     });
-    return [...people, ...teams].filter((lane) => lane.name).map((lane) => ({ ...lane, works:{ sales:sales.has(lane.id), production:production.has(lane.id) } }));
+    const lanes = [...people, ...teams].filter((lane) => lane.name).map((lane) => ({ ...lane, works:{ sales:sales.has(lane.id), production:production.has(lane.id) } }));
+    return window.FirstMateScheduleViews?.colored(lanes) || lanes;
   }
   function equipmentLanes(){
     if (!equipmentSchedulingOn()) return [];

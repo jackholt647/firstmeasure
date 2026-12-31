@@ -70,7 +70,7 @@
   function create(el, on = {}){
     el.innerHTML = '<div class="fst-map-canvas" data-patch-opaque></div>';
     const canvas = el.firstElementChild;
-    let map = null, layer = null, alive = true, routes = [], hot = { id:'', lane:'' }, moved = false, own = 0, fitted = '', size = 0;
+    let map = null, layer = null, alive = true, routes = [], hot = { id:'', lane:'' }, moved = false, own = 0, fitted = '', size = 0, near = [], framed = false;
     const pins = new Map(), lines = new Map();
 
     const placeOf = (stop) => stop.place || pointOf(stop.address);
@@ -82,7 +82,9 @@
     function fit(){
       if (!map || !canvas.clientWidth) return;
       const box = bounds();
-      if (box.isEmpty()) return;
+      // Nothing to show: the map stays where it was, or opens on where the company works.
+      if (box.isEmpty()) { if (framed || !near.length) return; near.forEach((at) => box.extend(at)); }
+      framed = true;
       own += 1;
       const pad = Math.min(48, canvas.clientWidth / 7, canvas.clientHeight / 5);
       map.fitBounds(box, pad);
@@ -188,8 +190,9 @@
 
     return {
       /** `scope` names what is shown (the day): another scope frames the map again, and so does a new place while nobody moved it. */
-      update(next, { scope = '' } = {}){
+      update(next, { scope = '', around = [] } = {}){
         routes = next;
+        near = around;
         draw();
         const places = `${scope}|${[...new Set(next.flatMap((route) => route.stops.map((stop) => { const at = placeOf(stop); return at ? `${at.lat},${at.lng}` : ''; })))].sort().join()}`;
         const other = places.split('|')[0] !== fitted.split('|')[0];
