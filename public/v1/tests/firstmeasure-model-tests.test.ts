@@ -233,9 +233,11 @@ test("model tests run blind attempts beside the project", async (t) => {
       assert.deepEqual(calls, []);
       const mixed = await tests.quadFor("mixed", { photograph: async () => ({ ...all, east: undefined }), image });
       assert.deepEqual(mixed.images, { ...all, east: tile });
+      assert.deepEqual([full.photos, mixed.photos], [["north","south","east","west"], ["north","south","west"]]);
       assert.deepEqual(calls, ["east"]);
       const failed = await tests.quadFor("offline", { photograph: async () => { throw Error("offline"); }, image });
       assert.deepEqual(Object.values(failed.images as Json), [tile,tile,tile,tile]);
+      assert.deepEqual(failed.photos, []);
       const partial = await tests.quadFor("no-mesh", { photograph: async () => ({north: photo}), image: async () => { throw { statusCode:404 }; } });
       assert.deepEqual(partial.images, {north:photo});
       const buildings = await tests.quadPlaces("many", [{lat:1,lng:2},{lat:3,lng:4},{lat:5,lng:6}], {
