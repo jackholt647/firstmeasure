@@ -200,7 +200,8 @@ test("off means gone: the reads, the event, the how-to, the questions", async ()
     event: !(await eventsTurnedOff(orgId)).has("weather.storm.hit"),
     how_to: (await howTosFor(orgId)).some((entry) => entry.id === "work_hail_storm"), prompt: (await platformAgentInstructionsFor(orgId)).includes("work_hail_storm"),
     notification: JSON.stringify(await notificationSourceCatalog(orgId)).includes("weather.storm.hit"),
-    questions: (await questionsFor(tabFaqs("portal.canvassing")!, ctx, {} as never, new Set())).length + (await questionsFor(tabFaqs("portal.crm")!, ctx, {} as never, new Set())).length
+    // Other apps add questions to these tabs: only the ones about storms are ours.
+    questions: (await Promise.all(["portal.canvassing", "portal.crm"].map((tab) => questionsFor(tabFaqs(tab)!, ctx, {} as never, new Set())))).flat().filter((question) => /storm|hail/i.test(JSON.stringify(question))).length
   });
   assert.deepEqual(await seen(), { event: true, how_to: true, prompt: true, notification: true, questions: 4 });
   await flags(orgId, false);

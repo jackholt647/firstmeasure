@@ -25,6 +25,7 @@ import { presentationThatOpensUp } from "./entries/presentation_that_opens_up.js
 import { marketingDesignLooks } from "./entries/marketing_design_looks.js";
 import { workCanvassing } from "./entries/work_canvassing.js";
 import { workHailStorm } from "./entries/work_hail_storm.js";
+import { checkTheForecast } from "./entries/check_the_forecast.js";
 import { setAvailability } from "./entries/set_availability.js";
 import { payrollRun } from "./entries/payroll_run.js";
 import { getPaid } from "./entries/get_paid.js";
@@ -64,6 +65,7 @@ export const HOW_TO_ENTRIES: HowToEntry[] = [
   connectOutsideAgent,
   workCanvassing,
   workHailStorm,
+  checkTheForecast,
   makeMarketing,
   marketingDesignLooks,
   presentationThatOpensUp,

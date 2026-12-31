@@ -219,3 +219,41 @@ test("a company's limits: only what it changed is kept, and putting one back for
   const member = await company("member", true, "member");
   assert.equal((await member.act({ limits: { wind: { value: 25 } } })).statusCode, 403, "needs Manage company settings");
 });
+
+test("an automation on a schedule and an outside agent read the same forecast; off, neither does", async () => {
+  const mine = await company("rule", true), project = await job(mine.orgId, { title: "Roof", address: "1 Main St", ...SF });
+  await saveCapabilityValues(mine.orgId, { "apps.notifications": true });
+  (await import("../work/automations/builtins.js")).registerBuiltinWorkAutomations();
+  const { saveAutomationRules } = await import("../work/rules.js"), engine = await import("../work/engine.js"), { getWorkDatabase } = await import("../work/storage.js");
+  const target = { scope: "organization", organizationId: "$organization" }, any = { type: "object" };
+  const program = {
+    id: "rain", mode: "command", policy: "live", inputs: {}, inputSchema: any, outputSchema: any,
+    source: `const { places } = await api.data.read("forecast"); await api.actions.invoke("tell", { notification_id: "rain", title: "Rain check", body: places.map(p => p.id).join(","), target_user_ids: ["rule_user"] }); return { outputs: { places: places.length } };`,
+    bindings: {
+      forecast: { kind: "data", policy: "live", source: { provider: "weather", export: "forecast", target, args: { project_ids: [project] } } },
+      tell: { kind: "action", policy: "live", action: { action: "notification.create.v1", target } }
+    }
+  };
+  await saveAutomationRules(mine.orgId, "default", { rules: [{ id: "rain", title: "Rain check", schedule: { cron: "0 17 * * *" }, automation: "scope.code.run.v1", input: program }] }, { authorUserId: "rule_user" });
+  const fire = async (key: string) => {
+    await engine.emitWorkEvent({ organization_id: mine.orgId, branch_id: "default", type: "time.cron", idempotency_key: key, payload: { rule_id: "rain", cron: "0 17 * * *" } } as never);
+    await engine.drainWorkEvents();
+    return (await getWorkDatabase().prepare("SELECT status FROM work_automation_executions WHERE organization_id=? ORDER BY created_at").all(mine.orgId) as { status: string }[]).map((row) => row.status);
+  };
+  assert.deepEqual(await fire("one"), ["succeeded"]);
+  const told = async () => (await storage.listDocuments(mine.orgId, "notifications" as never) as any[]).filter((row) => row.data.title === "Rain check").map((row) => row.data.body);
+  assert.deepEqual(await told(), [project]);
+
+  const { clientPublicationContext } = await import("../platform/publication/context.js"), { readPublishedData } = await import("../platform/publication/providers.js"), { backgroundAuthContext } = await import("../platform/auth.js");
+  const outside = async () => readPublishedData(clientPublicationContext(await backgroundAuthContext(mine.orgId, "rule_user"), { connectionId: "key", scope: "read" }), { provider: "weather", export: "forecast", target: { scope: "project", organizationId: mine.orgId, projectId: project } } as never) as Promise<any>;
+  const seen = await outside();
+  assert.deepEqual([seen.status, seen.value.places[0].id], ["ready", project]);
+
+  const { howTosFor } = await import("../agents/how-tos/index.js"), recipe = async () => (await howTosFor(mine.orgId)).some((entry) => entry.id === "check_the_forecast");
+  assert.equal(await recipe(), true);
+  await saveCapabilityValues(mine.orgId, { "weather.forecast": false });
+  assert.equal((await outside()).status, "denied");
+  assert.equal(await recipe(), false);
+  assert.equal((await fire("two"))[1] === "succeeded", false);
+  assert.deepEqual(await told(), [project]);
+});
