@@ -347,7 +347,35 @@
     "m_ed30453c714219": "Your tags",
     "m_d4d0446a8f866a": "An outcome has at most 12 tags.",
     "m_53a88147a7ddf9": "New tag",
-    "m_c807a71e1c06f5": "Add"
+    "m_c807a71e1c06f5": "Add",
+    "storm_pin": {
+      "message": "{size} hail",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 door hit",
+    "storm_doors_hit": {
+      "message": "{count} doors hit",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Storms could not load",
+    "storm_make_tip": "Outline where this storm hit and save it as a territory",
+    "storm_make": "Make territory",
+    "storm_covered": "Your territories already cover it",
+    "storm_no_outline": {
+      "message": "No {size} hail in view",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} hail, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "The storm could not be outlined",
+    "storm_button": "Storms",
+    "storm_none_hit": "No doors hit here"
   },
   "channels": {
     "m_15c39359df33c7": "Conversation window",
@@ -30916,5 +30944,160 @@
     "today": "Today",
     "try_again": "Try again",
     "yesterday": "Yesterday"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Clear",
+    "sky_partly_cloudy": "Partly cloudy",
+    "sky_cloudy": "Cloudy",
+    "sky_fog": "Fog",
+    "sky_rain": "Rain",
+    "sky_storms": "Thunderstorms",
+    "sky_snow": "Snow",
+    "sky_ice": "Ice",
+    "sky_wind": "Windy",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Gusts {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Wind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "High {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Low {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "until {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Night {value}",
+      "format": "icu"
+    },
+    "hours_label": "Hour by hour",
+    "house_reported": {
+      "message": "{size} reported {distance} away",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} close by",
+      "format": "icu"
+    },
+    "house_failed": "Hail history could not be read",
+    "house_none": "No hail on record here",
+    "house_about": {
+      "message": "About {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "The chance of rain in the working day",
+    "limit_about_rain_in": "The rain that falls that day",
+    "limit_about_gust": "The strongest gust in the working day",
+    "limit_about_wind": "The strongest wind in the working day",
+    "limit_about_high": "The warmest the working day gets",
+    "limit_about_low": "The coldest the working day gets",
+    "limit_rain": "Rain",
+    "limit_wind": "Wind gusts",
+    "limit_cold": "Cold",
+    "limit_heat": "Heat",
+    "limit_between": {
+      "message": "{limit} is from {min} to {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Weather",
+    "settings_failed": "These settings could not be loaded.",
+    "limits_reset": "Use FirstMate’s",
+    "limits_title": "Mark a day that reaches",
+    "map_house": "The house",
+    "map_failed": "The map could not load",
+    "mark_hail": {
+      "message": "{size} hail reported",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hail reported",
+    "mark_wind": {
+      "message": "{speed} wind reported",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Wind damage reported",
+    "mark_tornado": "Tornado reported",
+    "mark_warning_tornado": "Tornado warning",
+    "mark_warning_severe": "Severe thunderstorm warning",
+    "strip_all": "All",
+    "strip_storms": "Storms",
+    "strip_sizes": "Hail size",
+    "strip_failed": "Storms could not be read",
+    "strip_too_far": "Zoom in to see storms",
+    "strip_live": "Now",
+    "strip_up_to": {
+      "message": "up to {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "not in view",
+    "strip_none": "No hail here",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} storms",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "since {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} and up",
+      "format": "icu"
+    },
+    "strip_all_storms": "All storms",
+    "read_failed": "Weather could not be read.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Open in Canvassing"
   }
 }

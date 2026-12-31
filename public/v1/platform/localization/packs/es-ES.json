@@ -164,7 +164,35 @@
     "m_4f524800833039": " Actualizar",
     "m_d220fd8b0204c9": " Aplicación",
     "m_0d3ee333048643": "Error al actualizar",
-    "m_5998d9f05fec0a": "Prospección no disponible"
+    "m_5998d9f05fec0a": "Prospección no disponible",
+    "storm_pin": {
+      "message": "Granizo de {size}",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 puerta afectada",
+    "storm_doors_hit": {
+      "message": "{count} puertas afectadas",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "No se han podido cargar las tormentas",
+    "storm_make_tip": "Dibuja dónde cayó esta tormenta y guárdalo como territorio",
+    "storm_make": "Crear territorio",
+    "storm_covered": "Tus territorios ya lo cubren",
+    "storm_no_outline": {
+      "message": "No hay granizo de {size} a la vista",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "Granizo {date}, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "No se ha podido delimitar la tormenta",
+    "storm_button": "Tormentas",
+    "storm_none_hit": "Aquí no hay puertas afectadas"
   },
   "channels": {
     "m_15c39359df33c7": "Ventana de conversación",
@@ -13311,5 +13339,160 @@
     "set_saved": "Guardado",
     "kit_try_again": "Reintentar",
     "group_you": "Tú"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Despejado",
+    "sky_partly_cloudy": "Parcialmente nublado",
+    "sky_cloudy": "Nublado",
+    "sky_fog": "Niebla",
+    "sky_rain": "Lluvia",
+    "sky_storms": "Tormentas eléctricas",
+    "sky_snow": "Nieve",
+    "sky_ice": "Hielo",
+    "sky_wind": "Viento",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Ráfagas {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Viento {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Máxima {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Mínima {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "hasta {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Noche {value}",
+      "format": "icu"
+    },
+    "hours_label": "Hora a hora",
+    "house_reported": {
+      "message": "{size} reportado a {distance}",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} cerca",
+      "format": "icu"
+    },
+    "house_failed": "No se ha podido leer el historial de granizo",
+    "house_none": "No hay granizo registrado aquí",
+    "house_about": {
+      "message": "Aprox. {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} tormentas",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "La probabilidad de lluvia durante la jornada laboral",
+    "limit_about_rain_in": "La lluvia que cae ese día",
+    "limit_about_gust": "La ráfaga más fuerte durante la jornada laboral",
+    "limit_about_wind": "El viento más fuerte durante la jornada laboral",
+    "limit_about_high": "La máxima durante la jornada laboral",
+    "limit_about_low": "La mínima durante la jornada laboral",
+    "limit_rain": "Lluvia",
+    "limit_wind": "Ráfagas de viento",
+    "limit_cold": "Frío",
+    "limit_heat": "Calor",
+    "limit_between": {
+      "message": "{limit} es de {min} a {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Tiempo",
+    "settings_failed": "No se han podido cargar estos ajustes.",
+    "limits_reset": "Usar los valores de FirstMate",
+    "limits_title": "Marca un día cuando llegue a:",
+    "map_house": "La casa",
+    "map_failed": "No se ha podido cargar el mapa",
+    "mark_hail": {
+      "message": "Granizo de {size} registrado",
+      "format": "icu"
+    },
+    "mark_hail_any": "Granizo registrado",
+    "mark_wind": {
+      "message": "Viento de {speed} registrado",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Daños por viento registrados",
+    "mark_tornado": "Tornado registrado",
+    "mark_warning_tornado": "Aviso de tornado",
+    "mark_warning_severe": "Aviso de tormenta severa",
+    "strip_all": "Todo",
+    "strip_storms": "Tormentas",
+    "strip_sizes": "Tamaño del granizo",
+    "strip_failed": "No se han podido leer las tormentas",
+    "strip_too_far": "Acerca el zoom para ver las tormentas",
+    "strip_live": "Ahora",
+    "strip_up_to": {
+      "message": "hasta {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "fuera de vista",
+    "strip_none": "Aquí no hay granizo",
+    "strip_one": "1 tormenta",
+    "strip_many": {
+      "message": "{count} tormentas",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "desde {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} o más",
+      "format": "icu"
+    },
+    "strip_all_storms": "Todas las tormentas",
+    "read_failed": "No se ha podido leer el tiempo.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Abrir en Canvassing"
   }
 }

@@ -164,7 +164,35 @@
     "m_4f524800833039": " Atnaujinti",
     "m_d220fd8b0204c9": " Programėlė",
     "m_0d3ee333048643": "Nepavyko atnaujinti",
-    "m_5998d9f05fec0a": "Potencialių klientų paieška nepasiekiama"
+    "m_5998d9f05fec0a": "Potencialių klientų paieška nepasiekiama",
+    "storm_pin": {
+      "message": "{size} kruša",
+      "format": "icu"
+    },
+    "storm_door_hit": "Paliestas 1 namas",
+    "storm_doors_hit": {
+      "message": "Paliesti {count} namai",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Nepavyko įkelti audrų",
+    "storm_make_tip": "Apibrėžkite, kur smogė ši audra, ir išsaugokite kaip teritoriją",
+    "storm_make": "Sukurti teritoriją",
+    "storm_covered": "Jūsų teritorijos jau ją apima",
+    "storm_no_outline": {
+      "message": "Nematyti {size} krušos",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} kruša, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Nepavyko apibrėžti audros",
+    "storm_button": "Audros",
+    "storm_none_hit": "Čia nepaliesta nė vieno namo"
   },
   "channels": {
     "m_15c39359df33c7": "Pokalbio langas",
@@ -13350,5 +13378,160 @@
     "set_saved": "Išsaugota",
     "kit_try_again": "Bandyti dar kartą",
     "group_you": "Jūs"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/h",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Giedra",
+    "sky_partly_cloudy": "Mažai debesuota",
+    "sky_cloudy": "Debesuota",
+    "sky_fog": "Rūkas",
+    "sky_rain": "Lietus",
+    "sky_storms": "Perkūnija",
+    "sky_snow": "Sniegas",
+    "sky_ice": "Ledas",
+    "sky_wind": "Vėjuota",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Gūsiai {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Vėjas {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Aukšta {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Žema {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "iki {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Naktį {value}",
+      "format": "icu"
+    },
+    "hours_label": "Valanda po valandos",
+    "house_reported": {
+      "message": "{size} pranešta už {distance}",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} netoliese",
+      "format": "icu"
+    },
+    "house_failed": "Nepavyko nuskaityti krušos istorijos",
+    "house_none": "Čia krušos įrašų nėra",
+    "house_about": {
+      "message": "Apie {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} audrų",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/h",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Lietaus tikimybė darbo dieną",
+    "limit_about_rain_in": "Tą dieną iškritęs kritulių kiekis",
+    "limit_about_gust": "Stipriausias gūsis darbo dieną",
+    "limit_about_wind": "Stipriausias vėjas darbo dieną",
+    "limit_about_high": "Šilčiausia darbo dienos temperatūra",
+    "limit_about_low": "Šalčiausia darbo dienos temperatūra",
+    "limit_rain": "Lietus",
+    "limit_wind": "Vėjo gūsiai",
+    "limit_cold": "Šaltis",
+    "limit_heat": "Karštis",
+    "limit_between": {
+      "message": "{limit} yra nuo {min} iki {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Orai",
+    "settings_failed": "Nepavyko įkelti šių nustatymų.",
+    "limits_reset": "Naudoti „FirstMate“ nustatymus",
+    "limits_title": "Pažymėti dieną, kai pasiekia",
+    "map_house": "Namas",
+    "map_failed": "Nepavyko įkelti žemėlapio",
+    "mark_hail": {
+      "message": "Pranešta apie {size} krušą",
+      "format": "icu"
+    },
+    "mark_hail_any": "Pranešta apie krušą",
+    "mark_wind": {
+      "message": "Pranešta apie {speed} vėją",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Pranešta apie vėjo žalą",
+    "mark_tornado": "Pranešta apie tornadą",
+    "mark_warning_tornado": "Įspėjimas apie tornadą",
+    "mark_warning_severe": "Įspėjimas apie smarkią perkūniją",
+    "strip_all": "Visos",
+    "strip_storms": "Audros",
+    "strip_sizes": "Krušos dydis",
+    "strip_failed": "Nepavyko nuskaityti audrų",
+    "strip_too_far": "Priartinkite, kad matytumėte audras",
+    "strip_live": "Dabar",
+    "strip_up_to": {
+      "message": "iki {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "nematoma",
+    "strip_none": "Čia nėra krušos",
+    "strip_one": "1 audra",
+    "strip_many": {
+      "message": "{count} audrų",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "nuo {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} ir daugiau",
+      "format": "icu"
+    },
+    "strip_all_storms": "Visos audros",
+    "read_failed": "Nepavyko nuskaityti orų.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Atidaryti „Canvassing“"
   }
 }

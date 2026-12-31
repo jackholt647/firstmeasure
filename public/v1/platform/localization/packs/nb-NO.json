@@ -164,7 +164,35 @@
     "m_4f524800833039": " Oppdater",
     "m_d220fd8b0204c9": " app",
     "m_0d3ee333048643": "Oppdatering mislyktes",
-    "m_5998d9f05fec0a": "Prospektering utilgjengelig"
+    "m_5998d9f05fec0a": "Prospektering utilgjengelig",
+    "storm_pin": {
+      "message": "{size} hagl",
+      "format": "icu"
+    },
+    "storm_door_hit": "1 dør truffet",
+    "storm_doors_hit": {
+      "message": "{count} dører truffet",
+      "format": "icu"
+    },
+    "storm_size_up": {
+      "message": "{size}+",
+      "format": "icu"
+    },
+    "storm_load_failed": "Stormer kunne ikke lastes",
+    "storm_make_tip": "Tegn inn hvor denne stormen traff og lagre det som et territorium",
+    "storm_make": "Opprett territorium",
+    "storm_covered": "Territoriene dine dekker det allerede",
+    "storm_no_outline": {
+      "message": "Ingen {size} hagl i visning",
+      "format": "icu"
+    },
+    "storm_territory_name": {
+      "message": "{date} hagl, {size}+",
+      "format": "icu"
+    },
+    "storm_outline_failed": "Stormen kunne ikke markeres",
+    "storm_button": "Stormer",
+    "storm_none_hit": "Ingen dører truffet her"
   },
   "channels": {
     "m_15c39359df33c7": "Samtalevindu",
@@ -13358,5 +13386,160 @@
     "set_saved": "Lagret",
     "kit_try_again": "Prøv igjen",
     "group_you": "Deg"
+  },
+  "weather": {
+    "speed_kmh": {
+      "message": "{speed} km/t",
+      "format": "icu"
+    },
+    "speed_mph": {
+      "message": "{speed} mph",
+      "format": "icu"
+    },
+    "amount_mm": {
+      "message": "{amount} mm",
+      "format": "icu"
+    },
+    "amount_in": {
+      "message": "{amount} in",
+      "format": "icu"
+    },
+    "sky_clear": "Klart",
+    "sky_partly_cloudy": "Delvis skyet",
+    "sky_cloudy": "Skyet",
+    "sky_fog": "Tåke",
+    "sky_rain": "Regn",
+    "sky_storms": "Tordenvær",
+    "sky_snow": "Snø",
+    "sky_ice": "Is",
+    "sky_wind": "Vind",
+    "reason_falls": {
+      "message": "{what} {value}",
+      "format": "icu"
+    },
+    "reason_gusts": {
+      "message": "Vindkast {speed}",
+      "format": "icu"
+    },
+    "reason_wind": {
+      "message": "Vind {speed}",
+      "format": "icu"
+    },
+    "reason_high": {
+      "message": "Høy {temperature}",
+      "format": "icu"
+    },
+    "reason_low": {
+      "message": "Lav {temperature}",
+      "format": "icu"
+    },
+    "alert_until": {
+      "message": "til {when}",
+      "format": "icu"
+    },
+    "night_rain": {
+      "message": "Natt {value}",
+      "format": "icu"
+    },
+    "hours_label": "Time for time",
+    "house_reported": {
+      "message": "{size} rapportert {distance} unna",
+      "format": "icu"
+    },
+    "house_near": {
+      "message": "{size} i nærheten",
+      "format": "icu"
+    },
+    "house_failed": "Haglhistorikk kunne ikke leses",
+    "house_none": "Ingen hagl registrert her",
+    "house_about": {
+      "message": "Omtrent {size}",
+      "format": "icu"
+    },
+    "house_count": {
+      "message": "{count} stormer",
+      "format": "icu"
+    },
+    "unit_mm": "mm",
+    "unit_in": "in",
+    "unit_kmh": "km/t",
+    "unit_mph": "mph",
+    "limit_about_rain_chance": "Sannsynligheten for regn i arbeidsdagen",
+    "limit_about_rain_in": "Nedbøren som faller den dagen",
+    "limit_about_gust": "Sterkeste vindkast i arbeidsdagen",
+    "limit_about_wind": "Sterkeste vind i arbeidsdagen",
+    "limit_about_high": "Varmeste det blir i arbeidsdagen",
+    "limit_about_low": "Kaldeste det blir i arbeidsdagen",
+    "limit_rain": "Regn",
+    "limit_wind": "Vindkast",
+    "limit_cold": "Kulde",
+    "limit_heat": "Varme",
+    "limit_between": {
+      "message": "{limit} er fra {min} til {max}.",
+      "format": "icu"
+    },
+    "settings_title": "Vær",
+    "settings_failed": "Disse innstillingene kunne ikke lastes inn.",
+    "limits_reset": "Bruk FirstMate’s",
+    "limits_title": "Marker en dag som når",
+    "map_house": "Huset",
+    "map_failed": "Kartet kunne ikke lastes",
+    "mark_hail": {
+      "message": "{size} hagl rapportert",
+      "format": "icu"
+    },
+    "mark_hail_any": "Hagl rapportert",
+    "mark_wind": {
+      "message": "{speed} vind rapportert",
+      "format": "icu"
+    },
+    "mark_wind_damage": "Vindskade rapportert",
+    "mark_tornado": "Tornado rapportert",
+    "mark_warning_tornado": "Tornadovarsel",
+    "mark_warning_severe": "Varsel om kraftig tordenvær",
+    "strip_all": "Alle",
+    "strip_storms": "Stormer",
+    "strip_sizes": "Haglstørrelse",
+    "strip_failed": "Stormer kunne ikke leses",
+    "strip_too_far": "Zoom inn for å se stormer",
+    "strip_live": "Nå",
+    "strip_up_to": {
+      "message": "opptil {size}",
+      "format": "icu"
+    },
+    "strip_not_here": "ikke i visning",
+    "strip_none": "Ingen hagl her",
+    "strip_one": "1 storm",
+    "strip_many": {
+      "message": "{count} stormer",
+      "format": "icu"
+    },
+    "strip_since": {
+      "message": "siden {date}",
+      "format": "icu"
+    },
+    "strip_size_up": {
+      "message": "{name}, {size} og oppover",
+      "format": "icu"
+    },
+    "strip_all_storms": "Alle stormer",
+    "read_failed": "Været kunne ikke leses.",
+    "size_cm": {
+      "message": "{size} cm",
+      "format": "icu"
+    },
+    "size_in": {
+      "message": "{size} in",
+      "format": "icu"
+    },
+    "distance_km": {
+      "message": "{distance} km",
+      "format": "icu"
+    },
+    "distance_mi": {
+      "message": "{distance} mi",
+      "format": "icu"
+    },
+    "map_open": "Åpne i Canvassing"
   }
 }
