@@ -51,6 +51,9 @@
   const formats = new Map();
   const unit = (value, of) => { const key = `${of}|${S.locale() || ''}`; if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(S.locale(), { style:'unit', unit:of, unitDisplay:'short', maximumFractionDigits:0 })); return formats.get(key).format(value); };
   const number = (value) => { const key = `n|${S.locale() || ''}`; if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(S.locale())); return formats.get(key).format(num(value)); };
+  /** "1 time", "12 times": `text` for one and `more` for others; the catalogs hold the one ICU text a language needs. */
+  const counted = (key, one, more, count, values) => t(key, num(count) === 1 ? one : more, { ...values, count:num(count) === 1 || !root.PlatformLanguage?.text ? number(count) : num(count) });
+  const times = (count) => counted('times', '{count} time', '{count} times', count), seen = (count) => counted('saw_it_n', 'Seen {count} time', 'Seen {count} times', count);
   const known = (value) => value !== null && value !== undefined;
   /** 42 sec, 3 min 20 sec, 14 min, 1 hr 20 min. */
   function lasted(ms){
@@ -256,5 +259,5 @@
     return { destroy(){ watch.stop(); } };
   }
 
-  root.FirstMatePresentationActivity = Object.assign(core, { S, name, address, request, number, known, lasted, clock, share, outOf, HOW, OUTCOME, filters, tools, figure, figures, bar, daysChart, nothing, turnOn, pictures, open, setting });
+  root.FirstMatePresentationActivity = Object.assign(core, { S, ui, name, address, request, number, counted, times, seen, known, lasted, clock, share, outOf, HOW, OUTCOME, filters, tools, figure, figures, bar, daysChart, nothing, turnOn, pictures, open, setting });
 })(window);

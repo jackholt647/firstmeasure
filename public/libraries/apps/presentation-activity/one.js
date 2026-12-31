@@ -38,7 +38,7 @@
       const best = (rows, key) => rows.reduce((top, row) => (!top || row[key] > top[key] ? row : top), null);
       return { holds:told.length > 2 ? best(told, 'typical_ms')?.id : '', loses:best(before, 'left_share')?.id || '' };
     }
-    const saw = (slide) => (known(slide.seen_share) ? t('saw_it', '{part} saw it', { part:share(slide.seen_share) }) : t('saw_it_n', 'Seen {n} times', { n:number(slide.seen) }));
+    const saw = (slide) => (known(slide.seen_share) ? t('saw_it', '{part} saw it', { part:share(slide.seen_share) }) : core.seen(slide.seen));
     const stopped = (slide) => (!slide.left ? '' : slide.index === arr(kept.slides).length ? '' : known(slide.left_share) ? t('stopped_here', '{part} stopped here', { part:share(slide.left_share) }) : '');
     function slideHtml(slide, most, mark){
       const time = known(slide.typical_ms) ? clock(slide.typical_ms) : '', says = [slide.name, time ? `${t('typical', 'Typical time')} ${lasted(slide.typical_ms)}` : '', saw(slide), stopped(slide)].filter(Boolean).join(', ');
@@ -75,15 +75,15 @@
     const useHtml = (row, { slide = true } = {}) => `<${slide && row.slide ? `button type="button" data-open="${esc(row.slide)}"` : 'div'} class="fmpa-row" data-key="${esc([row.icon, row.slide, row.node, row.what, row.value].join('-'))}">${ui.mark(row.icon)}
       <span class="fmpa-row-name">${esc(row.name)}<small>${esc([row.word, slide ? row.slide_name : ''].filter(Boolean).join(' \u00b7 '))}</small></span>
       ${core.bar(known(row.share) ? row.share / 100 : 0, known(row.share) ? share(row.share) : '', { label:t('in_sittings', 'In {n} of {of} presentations', { n:number(row.sittings), of:number(kept.figures.sittings) }) })}
-      <span class="fmpa-row-end"><b>${esc(t('times', '{n} times', { n:number(row.times) }))}</b>${row.ms ? `<small>${esc(lasted(row.ms / Math.max(1, row.times)))}</small>` : ''}</span></${slide && row.slide ? 'button' : 'div'}>`;
+      <span class="fmpa-row-end"><b>${esc(core.times(row.times))}</b>${row.ms ? `<small>${esc(lasted(row.ms / Math.max(1, row.times)))}</small>` : ''}</span></${slide && row.slide ? 'button' : 'div'}>`;
     function choiceHtml(group){
       const most = Math.max(1, ...group.options.map((option) => option.chosen));
       return `<div class="fmpa-choice" data-key="${esc(group.id)}"><h4>${esc(group.name || t('extras', 'Extras'))}</h4><div class="fmpa-rows">${group.options.map((option) => `<div class="fmpa-row" data-key="${esc(option.value)}">
-        <span class="fmpa-row-name">${esc(option.name)}<small>${esc(option.tried ? t('tried', 'Tried in {n}', { n:number(option.tried) }) : '')}</small></span>
+        <span class="fmpa-row-name">${esc(option.name)}<small>${esc(option.tried ? core.counted('tried', 'Tried {count} time', 'Tried {count} times', option.tried) : '')}</small></span>
         ${core.bar(known(option.chosen_share) ? option.chosen_share / 100 : option.chosen / most * .5, known(option.chosen_share) ? share(option.chosen_share) : outOf(option.chosen, group.customers), { label:t('chosen_by', 'Chosen by {n} of {of} customers', { n:number(option.chosen), of:number(group.customers) }) })}
         <span class="fmpa-row-end"${tip(t('signed_with', 'Signed with it: {n}', { n:number(option.signed) }))}><b>${esc(S.moneyShort(option.signed_cents))}</b><small>${esc(t('n_signed', '{n} signed', { n:number(option.signed) }))}</small></span></div>`).join('')}</div></div>`;
     }
-    const howHtml = () => arr(kept.how).map((row) => { const [icon, word] = core.HOW[row.id]; return `<div class="fmpa-how" data-key="${row.id}">${ui.mark(icon)}<span class="fmpa-row-name">${esc(word())}<small>${esc(t('times', '{n} times', { n:number(row.sittings) }))}</small></span><span class="fmpa-row-end"><b>${esc(known(row.typical_ms) ? lasted(row.typical_ms) : '\u2013')}</b><small>${esc(t('signed_n_of', '{n} signed', { n:outOf(row.signed, row.customers) }))}</small></span></div>`; }).join('');
+    const howHtml = () => arr(kept.how).map((row) => { const [icon, word] = core.HOW[row.id]; return `<div class="fmpa-how" data-key="${row.id}">${ui.mark(icon)}<span class="fmpa-row-name">${esc(word())}<small>${esc(core.times(row.sittings))}</small></span><span class="fmpa-row-end"><b>${esc(known(row.typical_ms) ? lasted(row.typical_ms) : '\u2013')}</b><small>${esc(t('signed_n_of', '{n} signed', { n:outOf(row.signed, row.customers) }))}</small></span></div>`; }).join('');
 
     function draw(){
       if (dead) return;
@@ -146,7 +146,7 @@
           core.figure({ key:'left', label:last ? t('finished', 'Finished') : t('stopped', 'Stopped here'), value:known(slide.left_share) ? share(slide.left_share) : number(slide.left), under:outOf(slide.left, slide.seen) }),
           core.figure({ key:'again', label:t('came_back', 'Looks each'), value:slide.seen ? new Intl.NumberFormat(S.locale(), { maximumFractionDigits:1 }).format(slide.times / slide.seen) : '\u2013', under:'' })
         ].join('');
-        const pair = (which, word) => `<div class="fmpa-row" data-key="${which}"><span class="fmpa-row-name">${esc(word)}<small>${esc(known(slide[which].share) ? t('saw_it', '{part} saw it', { part:share(slide[which].share) }) : t('saw_it_n', 'Seen {n} times', { n:number(slide[which].seen) }))}</small></span>${core.bar(num(slide[which].typical_ms) / most, known(slide[which].typical_ms) ? lasted(slide[which].typical_ms) : t('too_few', 'too few'), { cls:which })}</div>`;
+        const pair = (which, word) => `<div class="fmpa-row" data-key="${which}"><span class="fmpa-row-name">${esc(word)}<small>${esc(known(slide[which].share) ? t('saw_it', '{part} saw it', { part:share(slide[which].share) }) : core.seen(slide[which].seen))}</small></span>${core.bar(num(slide[which].typical_ms) / most, known(slide[which].typical_ms) ? lasted(slide[which].typical_ms) : t('too_few', 'too few'), { cls:which })}</div>`;
         ui.patch(inner, `<fmpa-picture data-key="pic-${esc(now)}" data-slide="${esc(now)}"></fmpa-picture><div class="fmpa-figures" data-key="facts">${facts}</div>
           <div class="fmpa-rows" data-key="signed">${pair('signed', t('signed', 'Signed'))}${pair('not_signed', t('not_signed', 'Not signed'))}</div>
           ${used.length ? `<section data-key="uses"><h3>${esc(t('on_it', 'On this slide'))}</h3><div class="fmpa-rows">${used.map((row) => useHtml(row, { slide:false })).join('')}</div></section>` : ''}`);

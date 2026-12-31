@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "ccdc326ebbaed24f7568532e90553201ab67692de91ec387c81477b17a7e7472"
+      "abaa4ab5012544c0161d94343769952ed085650b9d82ef4f25d5a1f9dab4cadc"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -4104,6 +4104,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-doc-req-enabled=\"\"]"
+    },
+    {
+      "section": "documents",
+      "tab": "Documents",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Presentation activity",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
     },
     {
       "section": "documents",

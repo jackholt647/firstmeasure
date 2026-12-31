@@ -4115,6 +4115,7 @@
     }
     async function renderDocumentSettings(){
       if (!paneDocuments) return;
+      let activitySetting = null;
       const orgId = currentOrgId();
       const branchId = currentBranchId();
       const moduleId = 'document_settings';
@@ -4152,9 +4153,6 @@
           return;
         }
       }
-      // The same row as behind Templates' gear (apps/presentation-activity/core.js); it saves itself.
-      const activityRow = document.createElement('div');
-      Promise.resolve(window.FirstMatePresentationActivity || window.FirstMateEmbeddableApps?.need('FirstMatePresentationActivity')).then((library) => library?.setting(activityRow, orgId)).catch(() => {});
       const renderRows = (statusText = '') => {
         paneDocuments.innerHTML = `
           <div class="cs-section">
@@ -4164,6 +4162,7 @@
               <label class="li-switch-row"><div><div class="cs-lbl">Include PDF by default</div><div class="cs-note">Preselect Attach PDF when sending any document.</div></div><span class="li-switch"><input id="docSendPdfDefault" type="checkbox" ${settings.send_include_pdf ? 'checked' : ''}><span class="li-slider"></span></span></label>
               <label class="li-switch-row"><div><div class="cs-lbl">Include portal link by default</div><div class="cs-note">Preselect the customer portal link when sending any document.</div></div><span class="li-switch"><input id="docSendPortalDefault" type="checkbox" ${settings.send_include_portal ? 'checked' : ''}><span class="li-slider"></span></span></label>
               <label class="cs-row"><span class="cs-lbl">Customer completion message</span><textarea class="cs-in" id="docCompletionMessage" style="height:76px;resize:vertical">${escapeHtml(settings.completion_message)}</textarea><span class="cs-note">Shown after required signing and initial payment steps are complete. Use {{company}} for your company name. Leave empty to hide.</span></label>
+              <div id="csPresentationActivity"><label class="cs-row"><span class="cs-lbl">${escapeHtml(globalThis.PlatformLanguage?.text("presentation-activity","setting","Presentation activity") ?? "Presentation activity")}</span></label></div>
             </div>
             <div class="cfg-actions"><button class="cs-btn" id="docReqAdd" type="button"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_16edb090d5e1de"," Add Required Document") ?? " Add Required Document")}</button></div>
             <div class="cs-grid" id="docReqRows">
@@ -4182,7 +4181,9 @@
               <span class="cs-note" id="docReqStatus">${String(escapeHtml(statusText))}</span>
             </div>
           </div>`;
-        paneDocuments.querySelector('.cs-grid').append(activityRow);
+        // The same row as behind Templates' gear (apps/presentation-activity/core.js); it saves itself.
+        const activityRow = paneDocuments.querySelector('#csPresentationActivity');
+        Promise.resolve(window.FirstMatePresentationActivity || window.FirstMateEmbeddableApps?.need('FirstMatePresentationActivity')).then((library) => { if (!activityRow.isConnected) return; activitySetting?.destroy(); activitySetting = library?.setting(activityRow, orgId); }).catch(() => {});
         const collectDefaults = () => ({ ...settings, send_include_pdf: !!paneDocuments.querySelector('#docSendPdfDefault')?.checked, send_include_portal: !!paneDocuments.querySelector('#docSendPortalDefault')?.checked, completion_message: String(paneDocuments.querySelector('#docCompletionMessage')?.value ?? '').trim() });
         paneDocuments.querySelector('#docReqAdd')?.addEventListener('click', () => {
           settings = collectDefaults();

@@ -34,7 +34,7 @@
 
   function mountStrip(host, ctx){
     const { data } = ctx;
-    host.classList.add("fmpa-strip-host");
+    host.classList.add('fmpa-strip-host');
     const watch = data.watch(['visits'], draw), live = follow(ctx);
     let panel = null;
     function draw(){
@@ -44,7 +44,7 @@
       if (!last) return;
       const words = looking ? t('looking_now', '{name} is looking at it now', { name:who(looking) }) : last.how === 'link' ? t('looked', '{name} looked', { name:who(last) }) : t('was_shown', 'Presented by {name}', { name:who(last) });
       ui.patch(host, `<button type="button" class="fmpa-strip${looking ? ' live' : ''}" data-visits data-key="strip">${looking ? '<span class="fmpa-live" aria-hidden="true"></span>' : `<i class="fas ${last.how === 'link' ? 'fa-eye' : 'fa-chalkboard-user'}" aria-hidden="true"></i>`}
-        <b>${esc(words)}</b><span>${esc([last.name, looking ? '' : when(last.began_at), lasted(last.ms)].filter(Boolean).join(' \u00b7 '))}</span><em>${esc(t('visits_n', '{n} visits', { n:number(visits.length) }))}</em><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`);
+        <b>${esc(words)}</b><span>${esc([last.name, looking ? '' : when(last.began_at), lasted(last.ms)].filter(Boolean).join(' \u00b7 '))}</span><em>${esc(core.counted('visits_n', '{count} visit', '{count} visits', visits.length))}</em><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`);
     }
     host.addEventListener('click', (event) => {
       if (!event.target.closest('[data-visits]')) return;
@@ -73,6 +73,7 @@
       </div></div></div></section>`;
   }
   function list(host, ctx){
+    host.classList.add('fmpa-visits');
     const { data } = ctx, open = new Set();
     let first = true;
     const watch = data.watch(['visits'], draw);

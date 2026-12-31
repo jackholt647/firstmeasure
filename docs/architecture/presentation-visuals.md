@@ -91,11 +91,51 @@ and `terms`. `GET /v1/visuals/organizations/:orgId/library?q=&kinds=` answers wi
 
 ## What is recorded
 
-The player says what happened (`onActivity`): a slide came up, a pop-up opened, a layer was looked at, an option chosen. The
-vocabulary is `documents/modules/presentation-activity.ts`. Time leaves out when nobody was there. Never record anything
-typed, or a slide's text; a preview from the editor is not recorded.
+The player says what happened (`onActivity`): a slide came up, a pop-up opened, a layer was looked at, an option chosen.
+`doc-present/firstmate-present-activity.js` times it and sends it in small parts. The vocabulary is
+`documents/modules/presentation-activity.ts`; what is not in the presentation shown is dropped on the server. Never record
+anything typed, or a slide's text. A preview from the editor has no presentation to post to and is not recorded.
+
+**Time** is told by signs of somebody there: a touch, a slide, a choice, a video that plays, a 3D view that is turned. Between
+two signs no more than `gap_s` apart all of it counts; of a longer stretch only `keep_s`. Beside a customer `gap_s` is six
+minutes, because people talk over a slide; alone with a link it is two. A hidden page and a sleeping device count nothing, and
+after half an hour away it is a new sitting. These numbers, the limits and the days below are the config library entry
+`presentation_activity_defaults/default`.
+
+**Sending.** Every 20 seconds and on leaving. A part has a number, so one that arrives twice counts once, and any order gives
+the same. Without a network, parts wait in the offline queue (`platform-offline/contracts/documents.js`) for up to 14 days. A
+failure is never shown. Two routes take them: `POST …/organizations/:orgId/presentations/:id/activity` (signed in, with the
+project) and `POST …/public/presentations/:token/activity`, which adds to that link's own presentation only, 16 KB at a time,
+with limits a minute and a day. Somebody signed in to the company that sent a link is not a customer and is not recorded.
+
+**Kept** (`presentation-activity-store.ts`), each layer made from the one before:
+
+| Table (`presentation_activity_…`) | What | How long |
+|---|---|---|
+| `batches` | the parts as sent | 90 days |
+| `sittings` | one row for each time it was gone through: who presented or sent it, slides and time, what was opened and chosen | 2 years |
+| `customers` | how each customer's presentation ended and what it came to | with its sittings |
+| `totals` | per presentation version, day, person, branch, way and outcome | kept |
+
+No address or device is kept; a sitting names the link's share, which is all the share already keeps. A report reads `totals`
+only, so it costs the same however much was recorded; a project's visits read that project's `sittings`. The worker makes a
+changed day's totals again (`presentation-activity-totals`, every 10 seconds), also when a document is signed later, and
+clears what is past its days (`presentation-activity-retention`).
+
+**Reports** are one app, `libraries/apps/presentation-activity`: the page under Templates › Presentations › Activity, a
+project's visits above its documents, and three dashboard widgets. They work nothing out: figures come from
+`presentation-activity-reports.ts`, with how many sittings they rest on. Medians, never averages; no typical time from fewer
+than 5 and no percentage or comparison from fewer than 10 (`report`). Everybody sees the projects they may open; comparing
+people takes `manage_company_settings` or `sales.stats.view_team`. The same figures are the published data
+`presentation-activity` (`summary`, `presentation`, `visits`). One switch in Settings › Documents and Templates › Settings
+(`presentation-activity.settings.save`) stops it, on pages that are already open too.
+
+**Made-up sittings**, for looking at it on dev: `npx tsx scripts/presentation-activity-sample.ts --org <id>` in `public/v1`,
+and `--remove` takes them out again. They carry a mark and never touch a real one.
 
 ## Checking a change
 
-`tests/visuals.test.ts` and `tests/doc-present-popups-browser.test.mjs` in `public/v1`. To look at one set by itself:
+`tests/visuals.test.ts` and `tests/doc-present-popups-browser.test.mjs` in `public/v1`; for what is recorded also
+`tests/presentation-activity.test.ts` and `tests/presentation-activity-browser.test.ts` there, and
+`tests/present-activity-recorder.test.mjs` at the root. To look at one set by itself:
 `/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves out the motion).

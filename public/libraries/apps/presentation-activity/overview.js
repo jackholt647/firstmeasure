@@ -25,7 +25,7 @@
     /** 34 % and what it is of; with too few customers only how many. */
     const signed = (row) => (num(row.customers) ? `${known(row.signed_share) ? `<b>${esc(share(row.signed_share))}</b> ` : ''}<span class="${known(row.signed_share) ? 'fms-muted' : ''}">${esc(outOf(row.signed, row.customers))}</span>` : '\u2013');
     const columns = (lead) => [lead,
-      { id:'shown', label:t('shown', 'Shown'), type:'number', main:true, min:70, priority:0, sortable:true, value:(row) => num(row.sittings), render:(row, { card }) => esc(card ? t('times', '{n} times', { n:number(row.sittings) }) : number(row.sittings)) },
+      { id:'shown', label:t('shown', 'Shown'), type:'number', main:true, min:70, priority:0, sortable:true, value:(row) => num(row.sittings), render:(row, { card }) => esc(card ? core.times(row.sittings) : number(row.sittings)) },
       { id:'typical', label:t('typical', 'Typical time'), tooltip:t('typical_tip', 'Half took less, half took more'), type:'number', min:104, priority:2, sortable:true, value:(row) => num(row.typical_ms), render:(row) => (known(row.typical_ms) ? esc(lasted(row.typical_ms)) : '\u2013') },
       { id:'signed', label:t('signed', 'Signed'), type:'number', min:124, priority:1, sortable:true, value:(row) => num(row.signed_share ?? -1), render:signed },
       { id:'value', label:t('signed_value', 'Signed value'), type:'money', min:104, priority:3, sortable:true, value:(row) => num(row.signed_cents), render:(row) => (num(row.signed_cents) ? esc(S.moneyShort(row.signed_cents)) : '\u2013') },
@@ -73,7 +73,7 @@
       grid('people', {
         label:t('people', 'People'), rows:people, onOpen:find ? (row) => head.set({ person:row.id }) : null, groupOf:(row) => (row.stopped ? 'stopped' : 'now'),
         groups:people.some((row) => row.stopped) ? [{ id:'now', label:t('presenting', 'Presenting') }, { id:'stopped', label:t('has_stopped', 'Stopped presenting'), tooltip:t('has_stopped_tip', 'Presented in the days just before these, and not since') }] : undefined,
-        columns:columns({ id:'name', lead:true, label:t('person', 'Person'), min:150, sortable:true, value:(row) => row.name, render:(row, { card }) => ui.name(row.name, row.stopped ? esc(t('stopped_since', 'Last on {day}, {n} times before', { day:dateNear(row.last_day), n:number(row.previous_sittings) })) : card ? esc(detail(row)) : '', S.kit().avatar?.({ id:row.id, name:row.name }, 32) || ui.mark('fa-user')) })
+        columns:columns({ id:'name', lead:true, label:t('person', 'Person'), min:150, sortable:true, value:(row) => row.name, render:(row, { card }) => ui.name(row.name, row.stopped ? esc(core.counted('stopped_since', 'Last on {day}, {count} time before', 'Last on {day}, {count} times before', row.previous_sittings, { day:dateNear(row.last_day) })) : card ? esc(detail(row)) : '', S.kit().avatar?.({ id:row.id, name:row.name }, 32) || ui.mark('fa-user')) })
       });
       ctx.changed();
     }
