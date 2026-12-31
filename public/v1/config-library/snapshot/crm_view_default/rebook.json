@@ -1,0 +1,51 @@
+{
+  "kind": "crm_view_default",
+  "id": "rebook",
+  "revision": 1,
+  "sha256": "da9a8f2f43d65c521f7f610402538696f38b2ae9b38b6e77dfa68ebfabe8cc7d",
+  "title": "Due to rebook",
+  "updated_at": "2026-12-30T05:29:26.562Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Due to rebook",
+    "collection": "contacts",
+    "order": 60,
+    "pinned": true,
+    "packs": [
+      "appointments"
+    ],
+    "definition": {
+      "icon": "fa-rotate",
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "customer",
+            "operator": "equals",
+            "value": true
+          },
+          {
+            "field": "next_appointment_at",
+            "operator": "is_missing"
+          },
+          {
+            "field": "last_activity_at",
+            "operator": "before",
+            "value": "now-42d"
+          }
+        ]
+      },
+      "layout": "list",
+      "layouts": [
+        "list",
+        "tiles"
+      ],
+      "sort": [
+        {
+          "key": "last_activity_at",
+          "dir": "asc"
+        }
+      ]
+    }
+  }
+}

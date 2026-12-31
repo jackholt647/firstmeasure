@@ -33,7 +33,7 @@ export type PhotoFacets = { people: { id: string; name: string; count: number }[
 const obj = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const str = (value: unknown) => String(value ?? "").trim();
 
-export type PhotoKeys = { id: string; at: string; project: string; owner: string; slot: string; person: string; person_name: string; kind: "photo" | "video" | ""; satellite: boolean; tags: string[]; name: string };
+export type PhotoKeys = { id: string; at: string; project: string; owner: string; slot: string; person: string; person_name: string; kind: "photo" | "video" | ""; satellite: boolean; tags: string[]; name: string; gone: boolean };
 /** The keys a page is filtered and ordered by, from one stored record. The SQL below says the same things. */
 export function photoKeys(record: unknown): PhotoKeys {
   const data = obj(record), meta = obj(data.metadata), owner = obj(data.owner), type = str(data.content_type).toLowerCase();
@@ -46,10 +46,11 @@ export function photoKeys(record: unknown): PhotoKeys {
     kind: type.startsWith("image/") ? "photo" : type.startsWith("video/") ? "video" : "",
     satellite: str(data.id).startsWith("satellite_") || source === "satellite_top_down",
     tags: (Array.isArray(data.tags) ? data.tags : Array.isArray(meta.tags) ? meta.tags : []).map(str).filter(Boolean),
-    name: [str(meta.label), str(data.file_name)].filter(Boolean).join(" ")
+    name: [str(meta.label), str(data.file_name)].filter(Boolean).join(" "),
+    gone: !!(str(data.trashed_at) || str(data.deleted_at))
   };
 }
-const isPhoto = (keys: PhotoKeys) => !!keys.kind && (keys.owner === "project" ? !["documents", "receipts"].includes(keys.slot) : keys.owner === "organization" && keys.slot === "photos" && !keys.project);
+const isPhoto = (keys: PhotoKeys) => !!keys.kind && !keys.gone && (keys.owner === "project" ? !["documents", "receipts"].includes(keys.slot) : keys.owner === "organization" && keys.slot === "photos" && !keys.project);
 function matches(keys: PhotoKeys, query: PhotoQuery) {
   if (!isPhoto(keys)) return false;
   if (query.after && !(keys.at < query.after.at || (keys.at === query.after.at && keys.id < query.after.id))) return false;
@@ -80,6 +81,8 @@ const TYPE = "LOWER(COALESCE(document->>'content_type',''))";
 const SATELLITE = "(id LIKE 'satellite\\_%' OR COALESCE(document#>>'{metadata,source}','')='satellite_top_down')";
 const IS_PHOTO = `(${TYPE} LIKE 'image/%' OR ${TYPE} LIKE 'video/%') AND ((document#>>'{owner,type}'='project' AND ${SLOT} NOT IN ('documents','receipts'))
   OR (document#>>'{owner,type}'='organization' AND ${SLOT}='photos' AND COALESCE(document#>>'{metadata,project_id}','')=''))`;
+// In the trash, or deleted for good. A project's photos say so in the project's own list (crm/kinds/projects.ts).
+const GONE = "COALESCE(document->>'trashed_at','')='' AND COALESCE(document->>'deleted_at','')=''";
 
 let indexed: Promise<void> | null = null;
 /** The index a page is read from. Made once, beside the table; a page still answers (more slowly) while it is not there. */
@@ -95,7 +98,7 @@ function ensureIndex() {
 }
 
 function whereOf(orgId: string, query: Omit<PhotoQuery, "limit">) {
-  const values: unknown[] = [orgId], where = ["organization_id=$1", IS_PHOTO];
+  const values: unknown[] = [orgId], where = ["organization_id=$1", IS_PHOTO, GONE];
   const bind = (value: unknown) => { values.push(value); return `$${values.length}`; };
   if (query.after) { const at = bind(query.after.at), id = bind(query.after.id); where.push(`((${AT}) COLLATE "C", id COLLATE "C") < (${at}, ${id})`); }
   if (query.unassigned === "without") where.push(`${PROJECT}<>''`);

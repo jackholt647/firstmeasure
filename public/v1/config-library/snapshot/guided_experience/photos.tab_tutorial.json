@@ -1,10 +1,10 @@
 {
   "kind": "guided_experience",
   "id": "photos.tab_tutorial",
-  "revision": 6,
-  "sha256": "c03a16ab3e0c8416251a7aebf7408de0fc3f06d8c74bc81e0f31187ea434ef0e",
+  "revision": 7,
+  "sha256": "26cadc3b56bd78d742c038e4819443386cf5ec0f2c80f0e6c5cb01f42de9bf8d",
   "title": "Photos tour",
-  "updated_at": "2026-11-25T23:26:38.373Z",
+  "updated_at": "2026-12-30T09:04:37.246Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "id": "photos.tab_tutorial",
@@ -85,9 +85,8 @@
           "text": "Add photos and videos from your computer, or take them with your phone's camera. You can pick several at once."
         },
         "targets": [
-          "#rPhotoFeedMount [data-photo-feed-upload]",
-          "#rPhotoUploadBtn",
-          "#rPhotoUploadEmpty"
+          "#rPhotoFeedMount [data-slot-item=upload]",
+          "#rPhotoFeedMount .vkp-go"
         ],
         "placement": "auto",
         "advance": "next",
@@ -104,7 +103,7 @@
           "text": "Search for anything: what's in a photo as well as its tags. AI-powered search finds a ladder, a water stain or the words on a sign, even with no tags."
         },
         "targets": [
-          "#rPhotoFeedMount .pf-search"
+          "#rPhotoFeedMount .vkg-find"
         ],
         "placement": "auto",
         "advance": "next",
@@ -121,8 +120,7 @@
           "text": "Click a photo to open it. From there you can mark it up, comment on it or share it to the customer's portal."
         },
         "targets": [
-          "#rPhotoFeedMount [data-photo-feed-dynamic]",
-          "#rPhotoGridOnly"
+          "#rPhotoFeedMount .vkg-body"
         ],
         "placement": "auto",
         "advance": "next",

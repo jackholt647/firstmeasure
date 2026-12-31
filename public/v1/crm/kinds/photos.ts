@@ -1,15 +1,14 @@
-import { can, hasPermission, type PlatformAuthContext } from "../../platform/auth.js";
+import { hasPermission, type PlatformAuthContext } from "../../platform/auth.js";
 import { normalizeMediaTags, type JsonObject } from "../../platform/storage.js";
 import { withDirectUrls } from "../../platform/media_direct.js";
 import { pagePhotos, photoFacets, photoKeys } from "../../platform/media_feed.js";
 import { queueMissingMediaDescriptions } from "../../platform/media_descriptions.js";
 import { feedPermission, resolveFeedSource } from "../../channels/feed.js";
 import { userDirectory } from "../../channels/service.js";
-import { canUseScopedPermission } from "../../workforce/department-access.js";
 import type { CrmField, CrmRow } from "../records.js";
-import type { KindModule } from "./index.js";
+import type { KindScope, ViewKind } from "./contracts.js";
 import { kindProjectIds, kindProjects } from "./projects.js";
-import { fillPage, kindDefinition, kindMatcher, kindRules, readCursor } from "./rules.js";
+import { fillPage, kindMatcher, kindRules, readCursor, viewerOf } from "./rules.js";
 
 // Photos (docs/architecture/feed-views.md, "Photos"): every photo and video of the company's projects, newest first. Who
 // may see each is the Feed's own source check (channels/feed.ts), asked for every record before it is sent.
@@ -40,20 +39,32 @@ async function searchMatch(ctx: PlatformAuthContext, search: string, scopeProjec
   return { ids: (found?.results || []).map(result => result.media_id), projectIds, text: needle };
 }
 
-export const photosKind: KindModule = {
-  offered: async ctx => await can(ctx, "platform.photos_feed").catch(() => false) && feedPermission(ctx, "view_feed") && hasPermission(ctx, "view_projects"),
+async function choices(ctx: PlatformAuthContext, scope: KindScope = {}) {
+  const [{ ids }, directory] = await Promise.all([kindProjectIds(ctx, scope), userDirectory(ctx.orgId)]), facets = await photoFacets(ctx.orgId, ids);
+  return { people: facets.people.map(person => ({ value: person.id, label: directory.get(person.id)?.name || person.name })).filter(person => person.label), tags: facets.tags.map(tag => ({ value: tag.value, label: tag.value })) };
+}
 
-  async fields(ctx) {
-    const [directory, facets] = await Promise.all([userDirectory(ctx.orgId), photosKind.facets!(ctx, {})]);
-    const people = (facets.people as { id: string; name: string }[]).map(person => ({ value: person.id, label: directory.get(person.id)?.name || person.name || person.id }));
-    return FIELDS.map(field => field.key === "person_id" ? { ...field, options: people } : field.key === "tags" ? { ...field, options: (facets.tags as { value: string }[]).map(tag => ({ value: tag.value, label: tag.value })) } : field);
+export const photosKind: ViewKind = {
+  id: "photos", order: 70, many: { label: "Photos", term: "feed.photos" }, one: { label: "Photo" }, icon: "fa-images",
+  home: { app: "portal.photos_feed", capability: "platform.photos_feed" },
+  offered: ctx => feedPermission(ctx, "view_feed") && hasPermission(ctx, "view_projects"),
+  layouts: ["mosaic", "list"], usual_layouts: ["mosaic", "list"], client: "view-kinds/photos.js",
+  own_layouts: [{ id: "mosaic", label: "Photos", icon: "fa-images", sizes: true }, { id: "list", label: "List", icon: "fa-list" }],
+  // Satellite pictures are left out by an ordinary rule, so anyone can take it off.
+  start: { filter: { match: "all", rules: [{ field: "satellite", operator: "equals", value: false }] }, sort: [{ key: "at", dir: "desc" }] },
+  group_by: "", quick: ["person_id", "tags", "kind", "at"], opens: "own",
+  about: "Photos and videos taken on projects or added to the company's own photos, newest first. Receipts and documents are not here.",
+
+  async fields(from) {
+    const { people, tags } = await choices(viewerOf(from), from.scope);
+    return { fields: FIELDS.map(field => field.key === "person_id" ? { ...field, options: people } : field.key === "tags" ? { ...field, options: tags } : field), labels: {} };
   },
 
-  async page(ctx, input) {
-    const definition = kindDefinition(input.definition), rules = kindRules(definition, ctx), scope = input.scope || {};
+  async page(from, input) {
+    const ctx = viewerOf(from), rules = kindRules(input), scope = from.scope || {};
     const limit = Math.min(MOST, Math.max(1, Number(input.limit) || PAGE));
     const [projects, { ids, only }, directory] = await Promise.all([kindProjects(ctx), kindProjectIds(ctx, scope), userDirectory(ctx.orgId)]);
-    const search = str(input.search || definition.search), matches = kindMatcher(FIELDS, definition, ctx), onProject = rules.flag("on_project");
+    const search = str(input.search || input.definition.search), matches = kindMatcher(FIELDS, input, ctx), onProject = rules.flag("on_project");
     const kinds = rules.oneOf("kind")?.filter((kind): kind is "photo" | "video" => kind === "photo" || kind === "video");
     const query = {
       projectIds: ids, unassigned: only || onProject === true ? "without" as const : onProject === false ? "only" as const : "with" as const,
@@ -62,7 +73,7 @@ export const photosKind: KindModule = {
     };
     const records: JsonObject[] = [];
     const { items, next } = await fillPage<JsonObject, CrmRow>({
-      limit, after: readCursor(input.after),
+      limit, after: readCursor(input.cursor),
       read: (after, size) => pagePhotos(ctx.orgId, { ...query, after, limit: size }),
       key: record => { const keys = photoKeys(record); return { at: keys.at, id: keys.id }; },
       async keep(record) {
@@ -83,12 +94,6 @@ export const photosKind: KindModule = {
       }
     });
     queueMissingMediaDescriptions(ctx.orgId, records);
-    return { items, next };
-  },
-
-  async facets(ctx, scope) {
-    const [{ ids }, directory] = await Promise.all([kindProjectIds(ctx, scope), userDirectory(ctx.orgId)]);
-    const facets = await photoFacets(ctx.orgId, ids);
-    return { ...facets, people: facets.people.map(person => ({ ...person, name: directory.get(person.id)?.name || person.name })).filter(person => person.name), can_assign: canUseScopedPermission(ctx, "manage_projects") };
+    return { rows: items, next, total: null };
   }
 };

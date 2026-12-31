@@ -25,7 +25,7 @@ function answerBadInput(app: FastifyInstance) {
   app.setErrorHandler((error, _request, reply) => {
     if (!(error instanceof z.ZodError)) throw error;
     const issue = error.issues[0], field = issue?.path.join(".");
-    return reply.code(400).send({ error: "request_input_invalid", message: `${field ? `${field}: ` : ""}${issue?.message || "That is not valid."}`, issues: error.issues });
+    return reply.code(400).send({ error: "request_input_invalid", message: issue?.message.endsWith(".") ? issue.message : `${field ? `${field}: ` : ""}${issue?.message || "That is not valid."}`, issues: error.issues });
   });
 }
 const submission = z.object({ input: z.record(z.unknown()), idempotencyKey: z.string().trim().min(1).max(512) }).strict();

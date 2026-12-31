@@ -370,6 +370,10 @@
   api.feed = {
     polish: (orgId,input,options={}) => request(orgPath(orgId,'/feed/compose/polish'),{method:'POST',body:input,signal:options.signal}),
     catalog: (orgId,departmentId='') => request(orgPath(orgId, '/feed/catalog')+(departmentId?`?department_id=${enc(departmentId)}`:'')),
+    team: orgId => request(orgPath(orgId, '/feed/team')),
+    row: (orgId, id) => request(orgPath(orgId, `/feed/posts/${enc(id)}/row`)),
+    publish: (orgId, id) => request(orgPath(orgId, `/feed/posts/${enc(id)}/publish`), {method:'POST',body:{}}),
+    pin: (orgId, id, pinned) => request(orgPath(orgId, `/feed/posts/${enc(id)}/pin`), {method:'PUT',body:{pinned}}),
     createPost: (orgId, body) => request(orgPath(orgId, '/feed/posts/manual'), {method:'POST',body}),
     settings: orgId => request(orgPath(orgId, '/feed/settings')),
     saveSettings: (orgId, body) => request(orgPath(orgId, '/feed/settings'), {method:'PUT',body}),

@@ -62,9 +62,8 @@
     requiredDocs: [],
     loading: false,
     visibleDocumentCategories: new Set(DOCUMENT_CATEGORIES.map((category) => category.id)),
-    categoryMenuOpen: false,
     viewMode: 'tiles',
-    galleryDensity: 'loose',
+    gallerySize: 2,
     tileSize: 128,
     viewerOpen: false,
     viewerIndex: 0,
@@ -125,6 +124,36 @@
   }
   function densityPreferenceKey(organization = orgId()){
     return `firstmate.documents.density.${organization}.${firstText(Portal.cfg?.userId,window.__APP?.userId)}`;
+  }
+  /** How documents are drawn, kept per person on this device: { layout: 'cards' | 'list', size } ("list:2"). */
+  function savedLook(organization = orgId()){
+    let saved = '';
+    try { saved = cleanText(localStorage.getItem(densityPreferenceKey(organization))); } catch { /* a browser that keeps nothing */ }
+    const [layout, size] = saved.split(':');
+    return { layout:layout === 'list' ? 'list' : 'cards', size:Number(size) || 2 };
+  }
+  function saveLook(look, organization = orgId()){
+    try { localStorage.setItem(densityPreferenceKey(organization), `${look.layout}:${look.size}`); } catch { /* as above */ }
+  }
+  /** What every gallery of documents has in common (libraries/view-kinds/photo-gallery.js). ctx: whose tiles these are. */
+  function documentGallery(ctx = () => state){
+    const card = (photo) => documentThumbnailHtml({ photo }, ctx());
+    return {
+      layouts:['cards','list'], ratio:1, keep:true, receipts:true,
+      // Documents are few: tiles sit together with their dates on them; only the list splits them into days.
+      days:(layout) => layout === 'list',
+      key:(photo) => docId(photo),
+      card, line:(photo) => documentLineHtml({ photo }, ctx()), face:(photo) => unsignedMarkup(card(photo)),
+      counted:(n) => n === 1 ? docsText('docs_count_one', '1 document') : docsText('docs_count_many', `${n.toLocaleString()} documents`, { count:n.toLocaleString() }),
+      basics:false, download:false, remove:false
+    };
+  }
+  /** Loads the gallery's files where an app's bundles did not bring them, then draws again. */
+  function galleryReady(again){
+    if (window.FirstMatePhotoGallery) return true;
+    Promise.resolve(window.FirstMateEmbeddableApps?.ensureFiles?.(['/libraries/view-kinds/view-kinds.js', '/libraries/view-kinds/photos.js', '/libraries/view-kinds/photo-gallery.js']))
+      .then(() => { if (window.FirstMatePhotoGallery) again(); }).catch((error) => console.warn('The document gallery could not be loaded', error));
+    return false;
   }
   function projectDocsEnabled(context = state.context || {}){
     if (context.projectDocsEnabled === false) return false;
@@ -379,8 +408,8 @@
     if (picked === null || picked === undefined) return null;
     return picked === '__top__' ? '' : String(picked);
   }
-  async function moveSelected(items = [], selection = {}){
-    const keys = items.map(documentFromItem).map((doc) => docId(doc)).filter(Boolean);
+  async function moveSelected(photos = [], selection = {}){
+    const keys = photos.map((photo) => documentFromItem({ photo })).map((doc) => docId(doc)).filter(Boolean);
     if (!keys.length) return;
     if (!childFolders('').length && !folders.current) {
       showToast(docsText('docs_folder_move', 'Move'), docsText('docs_folder_none', 'Make a folder first: New › Folder.'), false);
@@ -388,7 +417,7 @@
     }
     const to = await chooseFolder({ from:folders.current });
     if (to === null) return;
-    if (await moveIntoFolder({ items:keys }, to)) selection.clearSelection?.();
+    if (await moveIntoFolder({ items:keys }, to)) selection.clear?.();
     render();
   }
   async function moveFolderTo(id){
@@ -469,7 +498,7 @@
     </nav>` : '';
     const children = childFolders(folders.current);
     const fine = finePointer();
-    const cards = children.length ? `<div class="fm-doc-folder-grid">${children.map((folder) => {
+    const cards = children.length ? `<div class="fm-doc-folder-grid" data-fills>${children.map((folder) => {
       const count = folderCount(folder.id);
       return `<div class="fm-doc-folder" role="button" tabindex="0" data-doc-folder-open="${escapeHtml(folder.id)}" data-doc-drop="${escapeHtml(folder.id)}" data-doc-folder="${escapeHtml(folder.id)}"${fine ? ' draggable="true"' : ''}>
         <i class="fas fa-folder fm-doc-folder-icon" aria-hidden="true"></i>
@@ -557,16 +586,15 @@
     });
   }
   /** A document tile picked up (a mouse; touch selects and uses Move): the ticked ones go with it when it is one of them. */
-  function startDocumentDrag({ item, event, selectedItems = [] }){
-    const own = docId(documentFromItem(item));
+  function startDocumentDrag(photo, event, selected = []){
+    const own = docId(documentFromItem({ photo }));
     if (!own) { event.preventDefault(); return; }
-    const ids = selectedItems.some((entry) => entry.id === item.id)
-      ? selectedItems.map((entry) => docId(documentFromItem(entry))).filter(Boolean)
-      : [own];
+    const chosen = selected.map((entry) => docId(documentFromItem({ photo:entry }))).filter(Boolean);
+    const ids = chosen.includes(own) ? chosen : [own];
     folders.drag = { items:ids, folderIds:[] };
     try {
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', ids.length === 1 ? firstText(documentFromItem(item).title, own) : `${ids.length}`);
+      event.dataTransfer.setData('text/plain', ids.length === 1 ? firstText(documentFromItem({ photo }).title, own) : `${ids.length}`);
     } catch (error) { /* older browsers */ }
   }
   /** Something made here while a folder is open goes into that folder (New document, Upload, a scan). */
@@ -994,8 +1022,7 @@
     const pid = projectId();
     if (state.loadedForProjectId && state.loadedForProjectId !== pid) {
       state.visibleDocumentCategories = new Set(DOCUMENT_CATEGORIES.map((category) => category.id));
-      state.categoryMenuOpen = false;
-      state.reportAssets = null;
+        state.reportAssets = null;
     }
     state.loading = true;
     render();
@@ -1059,32 +1086,24 @@
 
   function injectStyles(){
     util.injectCSS?.('project_docs_tab', `
-      .fm-docs-wrap{position:relative;height:100%;min-height:0;background:#f8fafc;border-radius:0;padding:18px;box-sizing:border-box;display:flex;flex-direction:column;color:#111827;overflow:hidden}
-      .fm-docs-wrap.shared-media{padding:18px;background:#f8fafc}
-      .fm-docs-gallery{flex:1 1 auto;min-height:0}.fm-docs-gallery>.pf-wrap{height:100%;min-height:0}
-      .fm-docs-gallery [data-photo-feed-dynamic]{min-height:0;flex:1;display:flex;flex-direction:column}
-      .fm-docs-gallery .pf-wrap{max-width:none}
+      .fm-docs-wrap{position:relative;height:100%;min-height:0;background:var(--fm-surface-2,#f8fafc);border-radius:0;padding:18px;box-sizing:border-box;display:flex;flex-direction:column;color:var(--fm-text,#111827);overflow:hidden}
+      .fm-docs-wrap.shared-media{padding:18px;background:var(--fm-surface-2,#f8fafc)}
+      .fm-docs-gallery{flex:1 1 auto;min-height:0}
+      .fm-docs-gallery .vkp-photo{container-type:inline-size;isolation:isolate}
+      .fm-docs-gallery .is-card .vkp-open{border-radius:12px}
+      .fm-docs-gallery .is-line .fm-doc-preview{position:absolute;inset:0}
+      .fm-docs-gallery .is-line .fm-doc-card-mark{font-size:22px}
+      .fm-docs-gallery .is-line .fm-doc-status-badge{display:inline-block;font-style:normal}
       .fm-doc-requirements{flex:0 0 auto;margin:0 0 12px;padding:11px 12px;border:1px solid #fecaca;border-radius:8px;background:#fff7f7;display:flex;align-items:center;gap:10px;overflow-x:auto}
       .fm-doc-requirements>i{color:#b42318}.fm-doc-requirements>strong{font-size:11px;white-space:nowrap}.fm-doc-requirement{border:1px solid #fecaca;border-radius:999px;background:#fff;color:#991b1b;padding:5px 8px;font-size:10px;font-weight:1000;white-space:nowrap}
-      .fm-doc-filter-menu{position:absolute;z-index:30;right:18px;top:66px;width:min(430px,calc(100% - 36px));max-height:min(620px,calc(100% - 84px));overflow:auto;border:1px solid #e4e7ec;border-radius:16px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.22);padding:8px}
-      .fm-doc-filter-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 10px 12px}.fm-doc-filter-head strong{display:block;font-size:15px;color:#101828}.fm-doc-filter-head span{display:block;margin-top:2px;color:#667085;font-size:12px}.fm-doc-filter-head button{width:32px;height:32px;border:0;border-radius:9px;background:#f2f4f7;color:#475467;cursor:pointer}
-      .fm-doc-filter-section{padding:12px 10px;border-top:1px solid #f2f4f7}.fm-doc-filter-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}.fm-doc-filter-section-head>span{display:flex;align-items:center;gap:7px;color:#344054}.fm-doc-filter-section-head>span>i{width:20px;color:#667085;text-align:center}.fm-doc-filter-section-head strong{font-size:12px}.fm-doc-filter-section-head em{font-size:10px;color:#98a2b3;font-style:normal;font-weight:900}.fm-doc-filter-section-head button{border:0;background:transparent;color:var(--primary-readable,var(--primary,#d93025));font-size:11px;font-weight:1000;cursor:pointer;padding:4px}
-      .fm-doc-filter-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.fm-doc-filter-option{min-width:0;height:38px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;color:#475467;padding:0 9px;display:grid;grid-template-columns:18px 18px minmax(0,1fr) auto;align-items:center;gap:7px;text-align:left;font:inherit;font-size:11px;font-weight:900;cursor:pointer}.fm-doc-filter-option:hover{background:#f8fafc}.fm-doc-filter-option.active{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.06);color:#101828}.fm-doc-filter-check{width:16px;height:16px;border:1px solid #d0d5dd;border-radius:5px;background:#fff;display:flex;align-items:center;justify-content:center}.fm-doc-filter-check i{font-size:8px;opacity:0;color:#fff}.fm-doc-filter-option.active .fm-doc-filter-check{border-color:var(--primary,#d93025);background:var(--primary,#d93025);color:var(--on-primary,#fff)}.fm-doc-filter-option.active .fm-doc-filter-check i{opacity:1}.fm-doc-filter-count{color:#98a2b3;font-size:9px}.fm-doc-filter-option.active .fm-doc-filter-count{color:inherit}
-      @media(max-width:700px){.fm-doc-filter-menu{left:12px;right:12px;top:62px;width:auto;max-height:calc(100% - 74px)}.fm-doc-filter-options{grid-template-columns:1fr}}
-      .fm-docs-gallery [data-gallery-toolbar-action="new_document"]{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      .fm-docs-gallery [data-gallery-toolbar-action="new_document"]:hover{filter:brightness(.95)}
-      .pf-thumb.fm-document-tile{background:#eef2f6}
-      .pf-thumb.fm-document-tile.loaded::before{display:none}
       /* Document tiles: one card for every kind. Each tile is a size container,
          so the card rearranges with the tile's own width in every density. */
-      .fm-docs-gallery .pf-thumb{container-type:inline-size;isolation:isolate}
       .fm-doc-card{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;padding:36px 12px 11px;background:linear-gradient(165deg,#fff 0%,color-mix(in srgb,var(--doc-color,#64748b) 8%,#f8fafc) 100%);text-align:left}
       .fm-doc-card-mark{position:absolute;right:9%;top:20%;font-size:clamp(30px,34cqw,96px);color:var(--doc-color,#64748b);opacity:1;pointer-events:none}
-      .pf-thumb:hover .fm-doc-card-mark{opacity:1}
       .fm-doc-symbol{position:relative;display:inline-block;line-height:1}
       .fm-doc-symbol-badge{position:absolute;right:-.3em;top:-.2em;font-size:.36em;background:#f8fafc;border-radius:50%;padding:.2em;box-shadow:0 0 0 .08em #f8fafc}
       .fm-doc-card-body{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0}
-      .fm-doc-card-title{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:#101828;font-size:clamp(11px,6.4cqw,14px);font-weight:800;line-height:1.28}
+      .fm-doc-card-title{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--fm-text,#101828);font-size:clamp(11px,6.4cqw,14px);font-weight:800;line-height:1.28}
       .fm-doc-card-primary{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#101828;font-size:clamp(14px,10cqw,23px);font-weight:900;letter-spacing:-.015em;line-height:1.15}
       .fm-doc-card-facts{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#667085;font-size:clamp(9.5px,5.2cqw,11.5px);font-weight:700;line-height:1.35}
       .fm-doc-badges{position:absolute;left:7px;right:7px;top:7px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:5px;pointer-events:none}
@@ -1096,8 +1115,6 @@
       .fm-doc-status-badge.tone-good{background:#d7f5e3;color:#0c5f36}
       .fm-doc-status-badge.tone-bad{background:#fee4e2;color:#b42318}
       .fm-doc-amount-pill{position:absolute;left:7px;bottom:7px;z-index:2;border-radius:999px;padding:4px 8px;background:rgba(16,24,40,.78);color:#fff;font-size:11px;font-weight:900}
-      /* The card already says what the hover caption would. */
-      .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-thumb:has(>.fm-doc-card) .pf-thumb-meta{display:none}
       /* Narrow tiles (compact): the status speaks for the type, details drop. */
       @container (max-width: 170px){
         .fm-doc-badges .fm-doc-status-badge ~ *,.fm-doc-badges:has(>.fm-doc-status-badge) .fm-doc-type-badge{display:none}
@@ -1113,22 +1130,11 @@
         .fm-doc-card-title{font-size:10.5px;line-height:1.22}
         .fm-doc-card-mark{top:auto;bottom:34%;right:50%;transform:translateX(50%);font-size:34px}
       }
-      /* List: a row with the icon on the left, text beside it, status on the right. */
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-grid{grid-template-columns:1fr!important}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb{height:68px;aspect-ratio:auto}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb>img{width:68px;height:68px;object-fit:cover}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card{right:auto;width:68px;padding:0;align-items:center;justify-content:center;background:color-mix(in srgb,var(--doc-color,#64748b) 9%,#f8fafc)}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card-body{display:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card-mark{position:static;transform:none;font-size:24px;opacity:1}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-badges{left:78px;right:10px;top:9px}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-amount-pill{display:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb-meta{left:68px;top:0;bottom:0;padding:30px 10px 6px;background:#fff;color:#344054;opacity:1}
-      .fm-docs-gallery .pf-wrap[data-density="loose"] .pf-grid{grid-template-columns:repeat(auto-fill,minmax(185px,1fr))}
-      .fm-docs-gallery .fm-doc-card{padding:0;background:#fff;justify-content:flex-start}
+      .fm-docs-gallery .fm-doc-card{padding:0;background:var(--fm-surface,#fff);justify-content:flex-start}
       .fm-doc-preview{position:relative;display:block;flex:1;min-height:0;overflow:hidden;background:#edf0f4;pointer-events:none}
       .fm-doc-preview>img,.fm-doc-preview>canvas{position:absolute;top:0;left:0;width:100%;height:auto;min-height:100%;object-fit:cover;object-position:top center;background:#fff}
       .fm-docs-gallery .fm-doc-card-mark{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);font-size:clamp(28px,30cqw,70px);opacity:1}
-      .fm-docs-gallery .fm-doc-card-body{flex:none;height:54px;box-sizing:border-box;padding:8px 9px;background:#fff;border-top:1px solid #e4e7ec;display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:18px 14px;gap:3px 8px;align-content:center}
+      .fm-docs-gallery .fm-doc-card-body{flex:none;height:54px;box-sizing:border-box;padding:8px 9px;background:var(--fm-surface,#fff);border-top:1px solid var(--fm-border,#e4e7ec);display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:18px 14px;gap:3px 8px;align-content:center}
       .fm-doc-badges .fm-doc-type-badge{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
       .fm-doc-badges .fm-doc-status-badge{background:#667085;border-color:#667085;color:#fff}
       /* An agentic flow still at work on the document (GP-372): the organization's colour and a turning ring. */
@@ -1138,7 +1144,6 @@
       @media (prefers-reduced-motion: reduce){.fm-doc-agentic-spin{animation:none;border-top-color:rgba(var(--on-primary-rgb,255,255,255),.38);border-right-color:var(--on-primary,#fff)}}
       .fm-doc-detail-pills{position:absolute;bottom:61px;left:6px;right:6px;display:flex;flex-wrap:wrap;gap:4px;pointer-events:none;max-height:48px;overflow:hidden}
       .fm-doc-detail-pills>span{border-radius:999px;padding:3px 7px;background:#667085;border:1px solid #667085;color:#fff;font-size:10px;font-weight:800;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-detail-pills{display:none}
       .fm-doc-card-heading{display:contents}
       .fm-doc-title-icon{flex:none;color:var(--doc-color,#64748b);font-size:15px;width:20px;text-align:center;grid-column:1;grid-row:1 / 3;align-self:center}
       .fm-doc-card-heading .fm-doc-card-title{display:block;grid-column:2;grid-row:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1147,84 +1152,11 @@
       .fm-docs-gallery .fm-doc-badges{top:5px;left:5px;right:5px}
       .fm-doc-page-stage{position:absolute;top:0;left:0;pointer-events:none;background:#fff;overflow:hidden}
       .fm-doc-preview.has-preview>.fm-doc-card-mark{display:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-preview{width:68px;height:68px;flex:none}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .fm-doc-card-mark{position:absolute;transform:translate(-50%,-50%);font-size:24px}
-      /* Toolbar: the search narrows first, then labels give way to icons, and
-         only on a phone-width panel does it take its own row. */
-      .fm-docs-gallery{container:fm-docs / inline-size}
-      .fm-docs-gallery .pf-toolbar{flex-wrap:nowrap;gap:12px}
-      .fm-docs-gallery .pf-title{flex:none;min-width:0}
-      .fm-docs-gallery .pf-title strong{white-space:nowrap}
-      .fm-docs-gallery .pf-tools{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap}
-      .fm-docs-gallery .pf-search{flex:1 1 220px;width:auto;min-width:120px;max-width:380px}
-      .fm-docs-gallery .pf-toolbar-action,.fm-docs-gallery .pf-upload{flex:none;white-space:nowrap}
-      @container fm-docs (max-width: 1060px){
-        .fm-docs-gallery .pf-toolbar-action:not([data-gallery-toolbar-action="new_document"]) span{display:none}
-        .fm-docs-gallery .pf-toolbar-action:not([data-gallery-toolbar-action="new_document"]){padding:0 11px}
-        .fm-docs-gallery .pf-upload{font-size:0;gap:0;padding:0 12px}
-        .fm-docs-gallery .pf-upload i{font-size:13px}
-      }
-      @container fm-docs (max-width: 640px){
-        .fm-docs-gallery .pf-toolbar{flex-wrap:wrap}
-        .fm-docs-gallery .pf-tools{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}
-        .fm-docs-gallery .pf-search{flex:1 1 100%;max-width:none;order:-1}
-      }
-      .fm-docs-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-      .fm-docs-title{min-width:0;display:flex;flex-direction:column;gap:2px}
-      .fm-docs-title strong{font-size:16px;font-weight:1000}
-      .fm-docs-title span{font-size:11px;font-weight:850;color:#667085}
-      .fm-docs-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-      .fm-docs-controls button,.fm-doc-upload{height:36px;border:1px solid rgba(15,23,42,.12);border-radius:11px;background:#fff;color:#344054;padding:0 11px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:1000;text-decoration:none;cursor:pointer}
-      .fm-docs-controls button.active{background:#111827;border-color:#111827;color:#fff}
-      .fm-doc-upload{position:relative;background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      .fm-doc-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
-      .fm-doc-size{height:36px;border:1px solid rgba(15,23,42,.12);border-radius:11px;background:#fff;display:inline-flex;align-items:center;gap:8px;padding:0 10px;color:#667085}
-      .fm-doc-size input{width:84px;accent-color:var(--primary,#d93025)}
-      .fm-doc-special-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(118px,144px);gap:10px;overflow-x:auto;padding:2px 0 12px;margin-bottom:2px;flex:0 0 auto}
-      .fm-doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--doc-tile,128px),1fr));grid-auto-rows:minmax(118px,auto);gap:10px;overflow:auto;padding:2px 4px 4px 0;min-height:0}
-      .fm-doc-tile{position:relative;min-width:0;border:1px solid rgba(15,23,42,.09);border-top:4px solid var(--doc-color,#64748b);border-radius:8px;background:#fff;padding:12px 10px 10px;text-align:left;display:flex;flex-direction:column;gap:7px;cursor:pointer;box-shadow:0 12px 26px rgba(15,23,42,.055);transition:.14s ease;overflow:hidden}
-      .fm-doc-tile:hover{transform:translateY(-1px);box-shadow:0 16px 30px rgba(15,23,42,.09)}
-      .fm-doc-tile[aria-disabled="true"]{cursor:default;opacity:.72}
-      .fm-doc-icon{width:34px;height:34px;border-radius:8px;background:color-mix(in srgb,var(--doc-color,#64748b) 13%,#fff);color:var(--doc-color,#64748b);display:inline-flex;align-items:center;justify-content:center;font-size:15px;flex:0 0 auto}
-      .fm-doc-title{font-size:12px;line-height:1.25;font-weight:1000;color:#111827;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-      .fm-doc-meta{font-size:10px;line-height:1.25;font-weight:850;color:#667085;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-      .fm-doc-required{position:absolute;right:8px;top:8px;border-radius:999px;background:#fee2e2;color:#991b1b;padding:3px 6px;font-size:9px;font-weight:1000}
-      .fm-doc-remove{position:absolute;right:8px;bottom:8px;width:26px;height:26px;border-radius:8px;background:#fff;color:#b42318;border:1px solid rgba(180,35,24,.18);display:flex;align-items:center;justify-content:center;opacity:0;transition:.14s ease}
-      .fm-doc-tile:hover .fm-doc-remove{opacity:1}
-      .fm-doc-list{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0;padding-right:4px}
-      .fm-doc-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border:1px solid rgba(15,23,42,.08);border-left:4px solid var(--doc-color,#64748b);border-radius:8px;background:#fff;padding:8px}
-      .fm-doc-row-main{border:0;background:transparent;display:flex;align-items:center;gap:10px;min-width:0;text-align:left;cursor:pointer}
-      .fm-doc-row-main strong{display:block;font-size:13px;font-weight:1000;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .fm-doc-row-main em{display:block;font-style:normal;font-size:11px;font-weight:850;color:#667085;margin-top:2px}
-      .fm-doc-row-action{height:32px;border:1px solid rgba(15,23,42,.12);border-radius:9px;background:#fff;color:#344054;font-size:11px;font-weight:1000;padding:0 10px;cursor:pointer}
-      .fm-doc-row-action.danger{color:#b42318}
       .fm-doc-empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1px dashed rgba(15,23,42,.16);border-radius:18px;background:#fff;color:#667085;text-align:center;font-weight:850}
       .fm-doc-empty i{font-size:26px;color:#98a2b3}
       .fm-doc-empty strong{color:#111827}
-      @media(max-width:760px){.fm-docs-toolbar{display:flex;align-items:stretch;flex-direction:column}.fm-docs-controls{justify-content:flex-start}.fm-doc-special-row{grid-auto-columns:minmax(112px,132px)}}
       @media(max-width:720px){.fm-docs-wrap,.fm-docs-wrap.shared-media{padding:20px}}
-      /* Phone (html[data-fm-doc-phone]): the header is one row like Photos —
-         the tab icon, a flexible search that opens over the row, Tags, Shown
-         and one New (its dialog holds Upload). */
       html[data-fm-doc-phone] .fm-docs-wrap,html[data-fm-doc-phone] .fm-docs-wrap.shared-media{padding:0 12px 12px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar{flex-wrap:nowrap;gap:8px;margin:0 -12px 12px;padding:10px 12px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-title{flex:0 0 32px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-title>div{display:none}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-title i{width:32px;height:32px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-tools{position:static;flex:1 1 auto;flex-wrap:nowrap;justify-content:flex-end;gap:6px;min-width:0}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-density,html[data-fm-doc-phone] .fm-docs-gallery .pf-tools:has(>[data-gallery-toolbar-action="new_document"]) .pf-upload{display:none}
-      /* Search sizing and expansion are shared with Photos in photos/feed.js. */
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar-action{height:36px;min-width:36px;padding:0 10px;justify-content:center}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-toolbar-action:not([data-gallery-toolbar-action="new_document"]) span{display:none}
-      html[data-fm-doc-phone] .fm-docs-gallery [data-gallery-toolbar-action="new_document"]{padding:0 14px;gap:6px}
-      html[data-fm-doc-phone] .fm-docs-gallery [data-gallery-toolbar-action="new_document"] span{display:inline}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-upload{height:36px;font-size:0;gap:0;padding:0 11px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-upload i{font-size:13px}
-      /* Phone covers use the same tile structure as desktop; never squeeze the
-         preview into the former 118px full-width document row. */
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-group-head .pf-uploaders{display:none}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-grid:has(>.fm-document-tile){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px;padding:8px}
-      html[data-fm-doc-phone] .fm-docs-gallery .pf-wrap:not([data-density="list"]) .pf-thumb.fm-document-tile{width:100%;height:auto;aspect-ratio:1;border-radius:12px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-card{padding:0}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-card-body{padding:7px 8px;grid-template-columns:18px minmax(0,1fr);column-gap:6px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-card-title{font-size:12px}
@@ -1235,13 +1167,9 @@
       html[data-fm-doc-phone] .fm-docs-gallery :is(.fm-doc-type-badge,.fm-doc-status-badge){font-size:9px;padding:4px 6px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-detail-pills{bottom:60px;max-height:22px}
       html[data-fm-doc-phone] .fm-docs-gallery .fm-doc-detail-pills>span{font-size:9px;padding:3px 6px}
-      /* Selecting (GP-21): the tick box floats in the tile's bottom-right corner, over the end of the title, shown on
-         hover and on every tile once anything is ticked. */
-      .fm-docs-gallery .pf-thumb.fm-document-tile .pf-select{top:auto;left:auto;right:9px;bottom:15px;box-sizing:border-box;width:24px;height:24px;border-radius:7px;border:1.5px solid #98a2b3;background:#fff;color:#fff;backdrop-filter:none;box-shadow:-10px 0 8px 2px #fff;transition:opacity .12s ease}
-      .fm-docs-gallery .pf-thumb.fm-document-tile .pf-select:hover{border-color:var(--primary,#d93025)}
-      .fm-docs-gallery .pf-thumb.fm-document-tile:focus-visible .pf-select{opacity:1}
-      .fm-docs-gallery .pf-thumb.fm-document-tile.selected .pf-select{background:var(--primary,#d93025);border-color:var(--primary,#d93025);color:var(--on-primary,#fff)}
-      .fm-docs-gallery .pf-wrap[data-density="list"] .pf-thumb.fm-document-tile .pf-select{right:10px;bottom:10px}
+      /* Selecting (GP-21): the tick sits in the card's bottom-right corner, over the end of the title. */
+      .fm-docs-gallery .is-card .vkp-tick{top:auto;left:auto;right:2px;bottom:8px}
+      .fm-docs-gallery .is-card:not(.is-picked) .vkp-tick::before{border-color:var(--fm-text-3,#98a2b3);background:var(--fm-surface,#fff);box-shadow:-10px 0 8px 2px var(--fm-surface,#fff)}
       /* Folders (GP-272): where you are, then this folder's folders as small cards above its documents. */
       .fm-doc-folders{display:flex;flex-direction:column;gap:12px;margin:0 0 14px}
       .fm-doc-crumbs{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px 6px 6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff}
@@ -1269,7 +1197,6 @@
       .fm-doc-folder-more{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#667085;cursor:pointer}
       .fm-doc-folder-more:hover{background:#f2f4f7;color:#101828}
       :is(.fm-doc-folder,.fm-doc-crumb,.fm-doc-crumb-back).drop-over{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.08);box-shadow:0 0 0 2px rgba(var(--primary-rgb,217,48,37),.25)}
-      .fm-docs-gallery .pf-scroll:has(>.fm-doc-folders>.fm-doc-folder-grid)>.pf-empty{display:none}
       .fm-doc-menu{position:absolute;z-index:45;min-width:180px;padding:6px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;box-shadow:0 18px 50px rgba(15,23,42,.2)}
       .fm-doc-menu-item{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#344054;font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
       .fm-doc-menu-item i{width:18px;text-align:center;color:#667085}
@@ -1308,13 +1235,9 @@
     state.panelRoot = context.panelRoot || context.roots?.main || state.panelRoot;
     state.mounted = !!resolveRoot(state.panelRoot);
     state.active = context.active === true;
-    try {
-      const density = localStorage.getItem(densityPreferenceKey());
-      if (['loose','comfortable','compact','list'].includes(density)) {
-        state.galleryDensity = density;
-        state.viewMode = density === 'list' ? 'list' : 'tiles';
-      }
-    } catch {}
+    const look = savedLook();
+    state.gallerySize = look.size;
+    state.viewMode = look.layout === 'list' ? 'list' : 'tiles';
     const routedView = window.Portal?.navigation?.read?.().documentView;
     if (['tiles','list'].includes(routedView)) state.viewMode = routedView;
     render();
@@ -1540,8 +1463,8 @@
     if (doc.engine_document === true) return !!firstText(doc.__engineDoc?.id);
     return !doc.special && !!doc.media_id;
   }
-  async function trashSelectedDocs(items = [], selection = {}){
-    const docs = items.map(documentFromItem).filter((doc) => docId(doc));
+  async function trashSelectedDocs(photos = [], selection = {}){
+    const docs = photos.map((photo) => documentFromItem({ photo })).filter((doc) => docId(doc));
     const trashable = docs.filter(trashableDoc);
     const title = docsText('docs_trash_action', 'Move to trash');
     if (!trashable.length) {
@@ -1582,7 +1505,7 @@
       callHost('persistProject');
     }
     state.engineEntries = state.engineEntries.filter((entry) => !moved.has(docId(entry)));
-    selection.clearSelection?.();
+    selection.clear?.();
     render();
     if (trashable.some((doc) => doc.engine_document === true && moved.has(docId(doc)))) Promise.resolve(state.engineApi?.refresh?.()).catch(() => {});
     const failed = trashable.length - moved.size;
@@ -1668,6 +1591,14 @@
       <span class="fm-doc-detail-pills">${[summary?.amount,...facts.filter(fact=>fact!==dated)].filter(Boolean).map(fact=>`<span>${escapeHtml(fact)}</span>`).join('')}</span>`;
   }
 
+  function documentLineHtml(item = {}, ctx = state){
+    const doc = documentFromItem(item), meta = typeMeta(doc.document_type), url = fileUrl(doc), summary = tileSummary(doc, ctx);
+    const thumb = doc.media_id && window.PlatformAPI?.media?.thumbnailUrl ? window.PlatformAPI.media.thumbnailUrl(orgId(), doc.media_id, 160) : url;
+    const detail = [ctx.showProject ? documentProjectLabel(doc) : '', summary?.amount || '', ...(summary?.facts || []), doc.size_bytes ? formatBytes(doc.size_bytes) : ''].filter(Boolean).join(' · ');
+    const status = summary?.statusLabel ? `<em class="fm-doc-status-badge ${summary.agentic ? 'fm-doc-agentic-badge' : `tone-${summary.tone}`}">${escapeHtml(summary.statusLabel)}</em>` : '';
+    return `<span class="vkp-thumb"><span class="fm-doc-preview" data-doc-preview-id="${escapeHtml(docId(doc))}" data-doc-cover="${escapeHtml(coverRevision(doc))}">${documentIconHtml(doc,'fm-doc-card-mark')}${isImageDoc(doc, url) && thumb ? `<img loading="lazy" draggable="false" src="${escapeHtml(thumb)}" alt="">` : ''}</span></span><b>${escapeHtml(doc.title || meta.label)}</b><span class="vkp-who">${escapeHtml(detail)}</span><span>${status || escapeHtml(tileDate(doc) || '')}</span>`;
+  }
+
   let previewCleanup = () => {};
   let pdfPreviewLibrary;
   // Markup saved on this page, by document id and media id, so a cover redrawn right after a save shows it
@@ -1746,7 +1677,7 @@
         const lib=await loadPdfPreviewLibrary();
         if(disposed || !node.isConnected)return;
         const task=lib.getDocument({url,withCredentials:true,isEvalSupported:false});
-        cleanups.set(node,()=>task.destroy());
+        cleanups.set(node,()=>Promise.resolve(task.destroy()).catch(()=>{}));
         try {
           const pdf=await task.promise, page=await pdf.getPage(1), natural=page.getViewport({scale:1});
           const viewport=page.getViewport({scale:Math.min(640/natural.width,640/natural.height)});
@@ -1802,25 +1733,11 @@
     const item = { photo: documentPhoto(doc) };
     return [docId(doc), documentCategory(doc), cleanText(doc.title), documentProjectLabel(doc), cleanText(doc.project?.address),
       firstText(doc.uploaded_at, doc.created_at, doc.updated_at, doc.metadata?.uploaded_at, doc.metadata?.created_at),
-      fileUrl(doc).split('?')[0], unsignedMarkup(documentThumbnailHtml(item, ctx)), unsignedMarkup(documentTileMeta(item, ctx))].join('\n');
-  }
-  function documentTileMeta(item = {}, ctx = state){
-    const doc = documentFromItem(item);
-    const date = firstText(doc.uploaded_at, doc.created_at, doc.updated_at);
-    const summary = tileSummary(doc, ctx);
-    const detail = [
-      ctx.showProject ? documentProjectLabel(doc) : '',
-      summary?.statusLabel || '',
-      summary?.amount || '',
-      ...(summary?.facts || []),
-      doc.size_bytes ? formatBytes(doc.size_bytes) : '',
-      !summary && date ? (window.FirstMateMarkup?.formatDateTime?.(date) || '') : ''
-    ].filter(Boolean).join(' · ');
-    return `${documentIconHtml(doc,'fm-doc-title-icon')} ${escapeHtml(doc.title || (globalThis.PlatformLanguage?.text("docs","m_9c9b98b1f4e8c9","Document") ?? "Document"))}${detail ? `<br>${escapeHtml(detail)}` : ''}`;
+      fileUrl(doc).split('?')[0], unsignedMarkup(documentThumbnailHtml(item, ctx)), unsignedMarkup(documentLineHtml(item, ctx))].join('\n');
   }
   // Another window's own files (a contact's Docs tab, FM-547) in the gallery the project Docs tab uses: the same
   // cards and covers, search, tile and list views and viewer. Only files: the document engine (New) needs a project.
-  // options: docs (media records), onUpload, emptyMessage, boundsTarget. Returns { destroy }.
+  // options: docs (media records), onUpload, boundsTarget. Returns { destroy }.
   function mountFileGallery(panel, options = {}){
     if (!panel) return null;
     injectStyles();
@@ -1834,12 +1751,7 @@
     const docs = (Array.isArray(options.docs) ? options.docs : []).map((doc, index) => normalizeDoc({ ...doc, title:firstText(doc.title, doc.file_name, doc.label) }, index));
     const photos = docs.map(documentPhoto);
     const lookup = (id) => docs.find((doc) => docId(doc) === id);
-    if (!Portal.PhotoFeed?.mountProjectGallery) {
-      gallery.innerHTML = `<div class="fm-doc-empty"><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_78c1804ef2f854","Document browser unavailable") ?? "Document browser unavailable")}</strong></div>`;
-      return null;
-    }
-    let density = 'loose';
-    try { const saved = localStorage.getItem(densityPreferenceKey()); if (['loose','comfortable','compact','list'].includes(saved)) density = saved; } catch {}
+    if (!galleryReady(() => { if (panel.isConnected) mountFileGallery(panel, options); })) return null;
     const openViewer = (doc) => {
       const factory = window.FirstMateMarkup?.openMediaViewer || window.FirstMateMarkup?.openPhotoViewer;
       const index = docs.findIndex((entry) => docId(entry) === docId(doc));
@@ -1862,31 +1774,13 @@
         canDelete: () => false
       });
     };
-    Portal.PhotoFeed.mountProjectGallery(gallery, {
-      project:{ ...(options.project || {}), photos },
-      photos,
-      title:'',
-      icon:'fa-folder-open',
-      itemNoun:'document',
-      uploadLabel:typeof options.onUpload === 'function' ? 'Upload' : '',
-      initialDensity:density,
-      extraDensityModes:[{ id:'list', label:(globalThis.PlatformLanguage?.text("docs","m_db473980ea71b2","List") ?? "List"), icon:'list' }],
-      groupByDay:(mode) => mode === 'list',
-      searchPlaceholder:'Search documents, types, or dates',
-      emptyIcon:'fa-file-medical',
-      emptyTitle:'No documents yet',
-      emptyMessage:options.emptyMessage || 'Upload PDFs or files here.',
-      enableProjectLinks:false,
-      projectLinkEnabled:false,
-      selectionEnabled:false,
-      tileClass:'fm-document-tile loaded',
-      renderThumbnail:documentThumbnailHtml,
-      renderTileMeta:documentTileMeta,
-      renderGroupUploaders:(group) => `<i class="fas fa-folder-open"></i> ${group.items.length} document${group.items.length === 1 ? '' : 's'}`,
-      itemIdentity:(item) => docId(documentFromItem(item)),
-      onOpenItem:({ item }) => openViewer(documentFromItem(item)),
-      onUpload:options.onUpload,
-      onDensityChange:(mode) => { try { localStorage.setItem(densityPreferenceKey(), mode); } catch {} }
+    const look = savedLook(), kept = window.FirstMatePhotoGallery.of(gallery);
+    const shared = { open:(photo) => openViewer(documentFromItem({ photo })), upload:typeof options.onUpload === 'function' ? options.onUpload : undefined };
+    // Read again: what differs is drawn, what is looked at stays.
+    if (kept) kept.set(photos, shared);
+    else window.FirstMatePhotoGallery.mount(gallery, {
+      ...documentGallery(), ...shared, photos, look, onLook:saveLook, select:false,
+      empty:{ icon:'fa-folder-open', title:docsText('docs_none_yet', 'No documents yet') }
     });
     const destroy = mountDocumentPreviews(panel, { gallery, lookup, project: options.project || null });
     panel.__fmDocPreviews = destroy;
@@ -1916,11 +1810,10 @@
     const fixed = categories.find((category) => category.id === cleanText(options.category)) || null;
     const filterSpecs = () => (fixed && Array.isArray(current.filters) ? current.filters : []).filter((filter) => filter && cleanText(filter.id) && typeof filter.valueOf === 'function');
     const savedFilters = options.filterValues && typeof options.filterValues === 'object' ? options.filterValues : {};
+    const looks = savedLook(cleanText(options.orgId) || orgId());
     const local = {
       visible: fixed ? new Set([fixed.id]) : new Set(Array.isArray(options.visibleCategories) ? options.visibleCategories.filter((id) => categoryIds.includes(id)) : categoryIds),
       filterValues: Object.fromEntries(filterSpecs().map((filter) => [filter.id, cleanText(savedFilters[filter.id])]).filter(([, value]) => value)),
-      menuOpen: false,
-      density: 'loose',
       entries: [],
       key: '',
       gallery: null,
@@ -1929,7 +1822,6 @@
       disposePreviews: () => {}
     };
     const organization = () => firstText(current.orgId, orgId());
-    try { const saved = localStorage.getItem(densityPreferenceKey(organization())); if (['loose','comfortable','compact','list'].includes(saved)) local.density = saved; } catch {}
     panel.classList.add('fm-docs-wrap', 'shared-media');
     const buildEntries = () => normalizeList([
       ...(Array.isArray(current.documents) ? current.documents : [])
@@ -1960,15 +1852,7 @@
         const photo = documentPhoto(doc);
         return { ...photo, alt: [photo.alt, documentProjectLabel(doc), doc.project?.address].map(cleanText).filter(Boolean).join(' · ') };
       });
-      const copy = fixed
-        ? {
-          emptyTitle:inCategory.length ? 'No matching documents' : 'No documents yet',
-          emptyMessage:inCategory.length ? docsText('docs_filter_choose_another', 'Choose another filter.') : firstText(current.emptyMessage)
-        }
-        : {
-          emptyTitle:all.length ? 'No matching documents' : 'No documents yet',
-          emptyMessage:all.length ? 'Choose another document category from the Shown menu.' : firstText(current.emptyMessage)
-        };
+      const copy = { icon:'fa-folder-open', title:(fixed ? inCategory : all).length ? docsText('docs_none_match', 'No matching documents') : docsText('docs_none_yet', 'No documents yet') };
       return { all, counts, filterCounts, shown, photos, copy };
     };
     const openFile = (doc, shown) => {
@@ -1997,125 +1881,54 @@
       });
       return local.viewer;
     };
-    const menuHtml = (counts, filterCounts) => {
-      if (!local.menuOpen) return '';
-      if (fixed) return filterSpecs().length ? filterMenuHtml(filterSpecs(), local.filterValues, filterCounts) : '';
-      return categoryMenuHtml(local.visible, counts, current.menuDescription || '', categories);
+    const chosen = () => {
+      current.onCategoriesChange?.([...local.visible]);
+      patch();
     };
-    // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter menu when it has filters, then
+    // The toolbar: the host's buttons, then Shown, or in a one-category gallery its Filter when it has filters, then
     // the host's buttons with `placement: 'end'` (GP-512: New at the right end, as in a project's Docs tab).
     const toolbarActions = () => {
-      const given = (Array.isArray(current.toolbarActions) ? current.toolbarActions : []).filter(Boolean);
-      const actions = given.filter((action) => action.placement !== 'end'), atEnd = given.filter((action) => action.placement === 'end');
-      if (!fixed) actions.push({
-        id:'shown',
-        label:(globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown"),
-        icon:'fa-sliders',
-        tooltip:(globalThis.PlatformLanguage?.text("docs","m_13e4411a7a8b4f","Choose documents shown") ?? "Choose documents shown"),
-        showLabel:true,
-        active:local.menuOpen || local.visible.size < categoryIds.length,
-        onClick:() => { local.menuOpen = !local.menuOpen; render(); }
-      });
+      const given = (Array.isArray(current.toolbarActions) ? current.toolbarActions : []).filter(Boolean).map((action) => ({ ...action, main:action.id === 'new_document', run:(button) => action.onClick?.(button) }));
+      const atEnd = given.filter((action) => action.placement === 'end'), actions = given.filter((action) => action.placement !== 'end');
+      if (!fixed) actions.push(shownTool({ active:local.visible.size < categoryIds.length, counts:() => view().counts, visible:() => local.visible, categories,
+        toggle:(id) => { if (!local.visible.delete(id)) local.visible.add(id); chosen(); } }));
       else if (filterSpecs().length) actions.push({
-        id:'filter',
-        label:docsText('docs_filter', 'Filter'),
-        icon:'fa-filter',
-        tooltip:docsText('docs_filter_tooltip', 'Filter these documents'),
-        showLabel:true,
-        active:local.menuOpen || filtered(),
-        onClick:() => { local.menuOpen = !local.menuOpen; render(); }
+        id:'filter', label:docsText('docs_filter', 'Filter'), icon:'fa-filter', active:filtered(),
+        run:(button) => chipMenu(button, docsText('docs_filter', 'Filter'), () => filterChips(filterSpecs(), local.filterValues, view().filterCounts), (chip) => {
+          const id = chip.dataset.docFilter || '', value = chip.dataset.docFilterValue || '';
+          if (!filterSpecs().some((filter) => filter.id === id)) return;
+          // One option per filter; the chosen one pressed again, or All, clears it.
+          if (!value || local.filterValues[id] === value) delete local.filterValues[id];
+          else local.filterValues[id] = value;
+          current.onFiltersChange?.({ ...local.filterValues });
+          patch();
+        })
       });
       return [...actions, ...atEnd];
     };
     const render = () => {
       local.disposePreviews();
-      const { counts, filterCounts, photos, copy } = view();
-      panel.innerHTML = `<div class="fm-docs-gallery" data-doc-gallery></div>${menuHtml(counts, filterCounts)}`;
+      const { photos, copy } = view();
+      panel.innerHTML = '<div class="fm-docs-gallery" data-doc-gallery></div>';
       const gallery = panel.querySelector('[data-doc-gallery]');
       local.gallery = null;
-      if (!Portal.PhotoFeed?.mountProjectGallery) {
-        gallery.innerHTML = `<div class="fm-doc-empty"><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_78c1804ef2f854","Document browser unavailable") ?? "Document browser unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("docs","m_353ae41f38fb1a","The shared media gallery is not loaded.") ?? "The shared media gallery is not loaded.")}</span></div>`;
-        return;
-      }
-      local.gallery = Portal.PhotoFeed.mountProjectGallery(gallery, {
-        project:{ id:'documents', title:firstText(current.title, fixed?.label, 'Documents'), photos },
-        photos,
-        title:firstText(current.title, fixed?.label),
-        icon:firstText(current.icon, fixed?.icon, 'fa-folder-open'),
-        itemNoun:'document',
-        uploadLabel:'',
-        initialDensity:local.density,
-        extraDensityModes:[{ id:'list', label:(globalThis.PlatformLanguage?.text("docs","m_db473980ea71b2","List") ?? "List"), icon:'list' }],
-        groupByDay:(mode) => mode === 'list',
-        searchPlaceholder:firstText(current.searchPlaceholder, 'Search documents, types, or dates'),
-        emptyIcon:'fa-file-medical',
-        ...copy,
-        enableProjectLinks:false,
-        projectLinkEnabled:false,
-        // Receipts are a category of the Shown menu here, already left out when it is off.
-        includeReceipts:true,
-        selectionEnabled:false,
-        tileClass:'fm-document-tile loaded',
-        renderThumbnail:(item) => documentThumbnailHtml(item, local.context),
-        renderTileMeta:(item) => documentTileMeta(item, local.context),
-        renderGroupUploaders:(group) => `<i class="fas fa-folder-open"></i> ${group.items.length} document${group.items.length === 1 ? '' : 's'}`,
-        itemIdentity:(item) => docId(documentFromItem(item)),
-        onOpenItem:({ item }) => {
-          const doc = latest(documentFromItem(item));
+      if (!galleryReady(() => { if (panel.isConnected && !local.gallery) render(); })) return;
+      local.gallery = window.FirstMatePhotoGallery.mount(gallery, {
+        ...documentGallery(() => local.context), orgId:organization(), photos, look:looks, onLook:(look) => { Object.assign(looks, look); saveLook(look, organization()); },
+        title:firstText(current.title, fixed?.label), select:false, tools:toolbarActions, empty:copy,
+        open:(photo) => {
+          const doc = latest(documentFromItem({ photo }));
           if (doc.engine_document) return current.onOpenDocument?.(doc.__engineDoc, doc) ?? null;
           return openFile(doc, view().shown);
-        },
-        toolbarActions:toolbarActions(),
-        onDensityChange:(mode) => {
-          local.density = mode;
-          try { localStorage.setItem(densityPreferenceKey(organization()), mode); } catch {}
         }
       });
-      const chosen = () => {
-        current.onCategoriesChange?.([...local.visible]);
-        render();
-      };
-      panel.querySelectorAll('[data-doc-category-toggle]').forEach((button) => button.addEventListener('click', () => {
-        const id = button.dataset.docCategoryToggle || '';
-        if (!categoryIds.includes(id)) return;
-        if (local.visible.has(id)) local.visible.delete(id);
-        else local.visible.add(id);
-        chosen();
-      }));
-      panel.querySelector('[data-doc-category-all]')?.addEventListener('click', (event) => {
-        local.visible = event.currentTarget.dataset.docCategoryAction === 'none' ? new Set() : new Set(categoryIds);
-        chosen();
-      });
-      panel.querySelector('[data-doc-category-close]')?.addEventListener('click', () => { local.menuOpen = false; render(); });
-      // Filter menu: one option per filter; choosing the chosen one again, or All, clears it.
-      panel.querySelectorAll('[data-doc-filter-value]').forEach((button) => button.addEventListener('click', () => {
-        const id = button.dataset.docFilter || '';
-        if (!filterSpecs().some((filter) => filter.id === id)) return;
-        const value = button.dataset.docFilterValue || '';
-        if (!value || local.filterValues[id] === value) delete local.filterValues[id];
-        else local.filterValues[id] = value;
-        current.onFiltersChange?.({ ...local.filterValues });
-        render();
-      }));
       local.disposePreviews = mountDocumentPreviews(panel, { gallery, orgId:organization(), lookup:(id) => local.entries.find((entry) => docId(entry) === id) });
     };
-    // A read that changed nothing drawn does no DOM work; one that did patches: the gallery swaps only the tiles that
-    // changed (setItems) and the Shown menu's counts are rewritten, so search, scroll, density and covers stay (GP-408).
+    // A read that changed nothing drawn does no DOM work; one that did swaps only the tiles that changed, so search,
+    // scroll, size and covers stay (GP-408).
     const patch = () => {
-      const { counts, filterCounts, photos, copy } = view();
-      local.gallery.setItems(photos, copy);
-      panel.querySelectorAll('[data-doc-category-toggle]').forEach((button) => {
-        const count = button.querySelector('.fm-doc-filter-count');
-        const text = String(counts[button.dataset.docCategoryToggle] || 0);
-        if (count && count.textContent !== text) count.textContent = text;
-      });
-      panel.querySelectorAll('[data-doc-filter-value]').forEach((button) => {
-        const count = button.querySelector('.fm-doc-filter-count');
-        const tally = filterCounts[button.dataset.docFilter] || {};
-        const value = button.dataset.docFilterValue || '';
-        const text = String(value ? (tally[value] || 0) : Object.values(tally).reduce((sum, n) => sum + n, 0));
-        if (count && count.textContent !== text) count.textContent = text;
-      });
+      const { photos, copy } = view();
+      local.gallery?.set(photos, { empty:copy });
     };
     const update = (next = {}) => {
       current = { ...current, ...next };
@@ -2125,7 +1938,7 @@
       const drawn = panel.querySelector('[data-doc-gallery]');
       if (key === local.key && drawn) return;
       local.key = key;
-      if (drawn && local.gallery?.setItems) patch();
+      if (drawn && local.gallery) patch();
       else render();
     };
     update();
@@ -2133,6 +1946,7 @@
       update,
       destroy(){
         local.disposePreviews();
+        local.gallery?.destroy();
         local.viewer?.close?.();
         local.viewer = null;
         panel.classList.remove('fm-docs-wrap', 'shared-media');
@@ -2147,68 +1961,55 @@
     if (changed && !window.Portal?.navigation?.applying) window.Portal?.navigation?.replace?.({ documentView:state.viewMode }, { source:'document-view', ownedKeys:['documentView'] });
     if (options.render !== false) render();
   }
-  function tileHtml(doc, index){
-    const meta = typeMeta(doc.document_type);
-    const viewIndex = viewableDocs().findIndex((item) => docId(item) === docId(doc));
-    const disabled = doc.interactive === false || (!doc.url && !doc.media_id);
-    return `
-      <button type="button" class="fm-doc-tile ${doc.special ? 'special' : ''} ${doc.required ? 'required' : ''}" data-doc-index="${index}" ${disabled ? 'aria-disabled="true"' : ''} style="--doc-color:${escapeHtml(doc.color || meta.color)}">
-        ${documentIconHtml(doc,'fm-doc-icon')}
-        <span class="fm-doc-title">${escapeHtml(doc.title)}</span>
-        <span class="fm-doc-meta">${escapeHtml(doc.type_label || meta.label)}${doc.size_bytes ? ` · ${escapeHtml(formatBytes(doc.size_bytes))}` : ''}</span>
-        ${doc.required && disabled ? `<span class="fm-doc-required">${(globalThis.PlatformLanguage?.htmlText("docs","m_a9849df346c95d","Needed") ?? "Needed")}</span>` : ''}
-        ${!doc.special && doc.media_id ? `<span class="fm-doc-remove" data-doc-remove="${String(escapeHtml(docId(doc)))}" aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_f643f568915438","Remove") ?? "Remove")}"><i class="fas fa-trash"></i></span>` : ''}
-        <span hidden data-doc-view-index="${viewIndex}"></span>
-      </button>`;
+  // ---- Shown and Filter: a small menu of chips at its button --------------------------------------------------------
+  function chipHtml(attributes, label, count, on, icon = ''){
+    return `<button type="button" class="vkg-chip" ${attributes} aria-pressed="${on ? 'true' : 'false'}">${icon ? `<i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i>` : ''}${escapeHtml(label)}<span>${count}</span></button>`;
   }
-  function listRowHtml(doc, index){
-    const meta = typeMeta(doc.document_type);
-    const relatedLabel = relatedActionLabel(doc);
-    return `
-      <div class="fm-doc-row" data-doc-index="${index}" style="--doc-color:${escapeHtml(doc.color || meta.color)}">
-        <button type="button" class="fm-doc-row-main">
-          ${documentIconHtml(doc,'fm-doc-icon')}
-          <span><strong>${escapeHtml(doc.title)}</strong><em>${escapeHtml(doc.type_label || meta.label)}${doc.size_bytes ? ` · ${escapeHtml(formatBytes(doc.size_bytes))}` : ''}</em></span>
-        </button>
-        ${doc.related ? `<button type="button" class="fm-doc-row-action" data-doc-related>${escapeHtml(relatedLabel)}</button>` : ''}
-        ${!doc.special && doc.media_id ? `<button type="button" class="fm-doc-row-action danger" data-doc-remove="${escapeHtml(docId(doc))}"><i class="fas fa-trash"></i></button>` : ''}
-      </div>`;
+  /** html() is drawn again after each press, so the counts and what is chosen follow. */
+  function chipMenu(button, label, html, press){
+    window.FirstMateViewKinds.popover(button, { label, className:'is-form', build(node){
+      const box = document.createElement('div');
+      box.className = 'vkg-pick';
+      box.dataset.docFilterMenu = '';
+      const draw = () => { box.innerHTML = html(); };
+      draw();
+      box.addEventListener('click', (event) => {
+        const chip = event.target.closest('.vkg-chip');
+        if (!chip) return;
+        const at = [...box.querySelectorAll('.vkg-chip')].indexOf(chip);
+        press(chip);
+        draw();
+        box.querySelectorAll('.vkg-chip')[at]?.focus({ preventScroll:true });
+      });
+      node.append(box);
+    } });
   }
-  // The Shown menu: which document categories the gallery shows. description (HTML) says of what: this project, or
-  // the company (mountDocumentGallery).
-  function categoryMenuHtml(visible, counts, description, categories = DOCUMENT_CATEGORIES){
-    const allShown = categories.every((category) => visible.has(category.id));
-    return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_80fdf3a3a8501b","Items shown") ?? "Items shown")}</strong><span>${description}</span></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div><section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_5d7c7ad6033624","Documents") ?? "Documents")}</strong><em>${((v0,v1) => globalThis.PlatformLanguage?.htmlText("docs","m_1e1c07222eea9e",`${v0} of ${v1}`,{v0,v1}) ?? `${v0} of ${v1}`)(visible.size,categories.length)}</em></span><button type="button" data-doc-category-all data-doc-category-action="${String(allShown ? 'none' : 'all')}">${String(allShown ? 'Hide all' : 'Show all')}</button></div><div class="fm-doc-filter-options">${String(categories.map((category) => `<button type="button" class="fm-doc-filter-option${visible.has(category.id) ? ' active' : ''}" data-doc-category-toggle="${category.id}" aria-pressed="${visible.has(category.id) ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${category.icon}"></i><span>${escapeHtml(category.label)}</span><small class="fm-doc-filter-count">${counts[category.id] || 0}</small></button>`).join(''))}</div></section></div>`;
+  /** Which document categories are shown. */
+  function shownTool({ active, counts, visible, toggle, categories = DOCUMENT_CATEGORIES }){
+    const label = globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown";
+    return {
+      id:'shown', label, icon:'fa-sliders', active,
+      run:(button) => chipMenu(button, label, () => { const tally = counts(), on = visible(); return `<div>${categories.map((category) => chipHtml(`data-doc-category-toggle="${category.id}"`, category.label, tally[category.id] || 0, on.has(category.id), category.icon)).join('')}</div>`; }, (chip) => toggle(chip.dataset.docCategoryToggle))
+    };
   }
-  // A one-category gallery's Filter menu (GP-511): a section per filter, All and its options, each with its count.
-  function filterMenuHtml(filters, values, counts){
-    const sections = filters.map((filter) => {
+  /** A one-category gallery's filters (GP-511): All and each option, with its count. */
+  function filterChips(filters, values, counts){
+    return filters.map((filter) => {
       const tally = counts[filter.id] || {};
       const listed = (Array.isArray(filter.options) ? filter.options : []).map((option) => ({ id:cleanText(option?.id), label:firstText(option?.label, option?.id), icon:cleanText(option?.icon) })).filter((option) => option.id);
       const seen = new Set(listed.map((option) => option.id));
       Object.keys(tally).filter((id) => !seen.has(id)).sort((a, b) => tally[b] - tally[a]).forEach((id) => listed.push({ id, label:firstText(filter.labelOf?.(id), id) }));
-      const chosen = cleanText(values[filter.id]);
-      const total = Object.values(tally).reduce((sum, n) => sum + n, 0);
-      const option = (id, label, count, icon = '') => `<button type="button" class="fm-doc-filter-option${chosen === id ? ' active' : ''}" data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="${escapeHtml(id)}" aria-pressed="${chosen === id ? 'true' : 'false'}"><span class="fm-doc-filter-check"><i class="fas fa-check"></i></span><i class="fas ${escapeHtml(icon)}" aria-hidden="true"></i><span>${escapeHtml(label)}</span><small class="fm-doc-filter-count">${count}</small></button>`;
-      const chosenLabel = listed.find((entry) => entry.id === chosen)?.label || docsText('docs_filter_all', 'All');
-      return `<section class="fm-doc-filter-section"><div class="fm-doc-filter-section-head"><span><i class="fas ${escapeHtml(cleanText(filter.icon) || 'fa-filter')}"></i><strong>${escapeHtml(firstText(filter.label, filter.id))}</strong><em>${escapeHtml(chosenLabel)}</em></span>${chosen ? `<button type="button" data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="">${escapeHtml(docsText('docs_filter_clear', 'Clear'))}</button>` : ''}</div><div class="fm-doc-filter-options">${option('', docsText('docs_filter_all', 'All'), total)}${listed.map((entry) => option(entry.id, entry.label, tally[entry.id] || 0, entry.icon)).join('')}</div></section>`;
+      const chosen = cleanText(values[filter.id]), total = Object.values(tally).reduce((sum, n) => sum + n, 0);
+      const chip = (id, label, count, icon) => chipHtml(`data-doc-filter="${escapeHtml(filter.id)}" data-doc-filter-value="${escapeHtml(id)}"`, label, count, chosen === id, icon);
+      return `${filters.length > 1 ? `<strong>${escapeHtml(firstText(filter.label, filter.id))}</strong>` : ''}<div>${chip('', docsText('docs_filter_all', 'All'), total)}${listed.map((entry) => chip(entry.id, entry.label, tally[entry.id] || 0, entry.icon)).join('')}</div>`;
     }).join('');
-    return `<div class="fm-doc-filter-menu" data-doc-filter-menu><div class="fm-doc-filter-head"><div><strong>${escapeHtml(docsText('docs_filters', 'Filters'))}</strong></div><button type="button" data-doc-category-close aria-label="${(globalThis.PlatformLanguage?.htmlText("docs","m_05f07e7d7b5c38","Close filters") ?? "Close filters")}"><i class="fas fa-xmark"></i></button></div>${sections}</div>`;
   }
   function galleryEmptyCopy(availableDocs, inFolder){
-    return {
-      emptyTitle:inFolder ? docsText('docs_folder_empty', 'This folder is empty') : (availableDocs.length ? 'No matching documents' : 'No documents yet'),
-      emptyMessage:inFolder
-        ? docsText('docs_folder_empty_hint', 'Drag documents here, or Move them in. New makes a document in this folder.')
-        : availableDocs.length
-          ? 'Choose another document category from the Shown menu.'
-          : (canCreateDocuments() ? 'Create a proposal, invoice, or contract — or upload existing files.' : 'Upload PDFs or project files here.')
-    };
+    return { icon:'fa-folder-open', title:inFolder ? docsText('docs_folder_empty', 'This folder is empty') : availableDocs.length ? docsText('docs_none_match', 'No matching documents') : docsText('docs_none_yet', 'No documents yet') };
   }
   function renderGrid(root){
     const required = state.docs.filter((doc) => doc.required && doc.interactive === false);
     const availableDocs = galleryEntries();
-    const categoryCounts = Object.fromEntries(DOCUMENT_CATEGORIES.map((category) => [category.id, availableDocs.filter((doc) => documentCategory(doc) === category.id).length]));
     const galleryDocs = visibleGalleryEntries();
     const withFolders = foldersActive();
     const inFolder = withFolders && !!folders.current;
@@ -2230,94 +2031,48 @@
       return;
     }
     root.classList.add('shared-media');
-    root.innerHTML = `${required.length ? `<div class="fm-doc-requirements"><i class="fas fa-circle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_aaf584b78a6e0d","Required documents") ?? "Required documents")}</strong>${String(required.map((doc) => `<span class="fm-doc-requirement">${escapeHtml(doc.title)}</span>`).join(''))}</div>` : ''}<div class="fm-docs-gallery" data-doc-gallery></div><input type="file" data-doc-upload-input multiple accept="${escapeHtml(ACCEPT)}" hidden>${state.categoryMenuOpen ? categoryMenuHtml(state.visibleDocumentCategories, categoryCounts, `${(globalThis.PlatformLanguage?.htmlText("docs","m_db1efbf4b2ef87","Choose the document categories in this project.") ?? "Choose the document categories in this project.")}`) : ''}`;
+    root.innerHTML = `${required.length ? `<div class="fm-doc-requirements"><i class="fas fa-circle-exclamation"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_aaf584b78a6e0d","Required documents") ?? "Required documents")}</strong>${String(required.map((doc) => `<span class="fm-doc-requirement">${escapeHtml(doc.title)}</span>`).join(''))}</div>` : ''}<div class="fm-docs-gallery" data-doc-gallery></div><input type="file" data-doc-upload-input multiple accept="${escapeHtml(ACCEPT)}" hidden>`;
     reattachHosts();
     const gallery = root.querySelector('[data-doc-gallery]');
     const input = root.querySelector('[data-doc-upload-input]');
-    if (!Portal.PhotoFeed?.mountProjectGallery) {
-      gallery.innerHTML = `<div class="fm-doc-empty"><i class="fas fa-folder-open"></i><strong>${(globalThis.PlatformLanguage?.htmlText("docs","m_78c1804ef2f854","Document browser unavailable") ?? "Document browser unavailable")}</strong><span>${(globalThis.PlatformLanguage?.htmlText("docs","m_353ae41f38fb1a","The shared media gallery is not loaded.") ?? "The shared media gallery is not loaded.")}</span></div>`;
-      return;
-    }
     state.galleryEl = gallery;
-    state.gallery = Portal.PhotoFeed.mountProjectGallery(gallery, {
-      project:{ ...project(), photos:galleryDocs.map(documentPhoto) },
-      photos:galleryDocs.map(documentPhoto),
-      title:'',
-      icon:'fa-folder-open',
-      itemNoun:'document',
-      uploadLabel:'Upload',
-      initialDensity:state.viewMode === 'list' ? 'list' : (state.galleryDensity === 'list' ? 'loose' : state.galleryDensity),
-      extraDensityModes:[{ id:'list', label:(globalThis.PlatformLanguage?.text("docs","m_db473980ea71b2","List") ?? "List"), icon:'list' }],
-      // Documents are few: tiles sit together with their dates on them; only
-      // the list view splits them into days.
-      groupByDay:(density) => density === 'list',
-      searchPlaceholder:'Search documents, types, or dates',
-      emptyIcon:inFolder ? 'fa-folder-open' : 'fa-file-medical',
-      ...galleryEmptyCopy(availableDocs, inFolder),
+    if (!galleryReady(() => { if (gallery.isConnected && !state.gallery) { state.galleryEl = null; render(); } })) return;
+    state.gallery = window.FirstMatePhotoGallery.mount(gallery, {
+      ...documentGallery(), photos:galleryDocs.map(documentPhoto), look:{ layout:state.viewMode === 'list' ? 'list' : 'cards', size:state.gallerySize },
+      onLook:(look) => { state.gallerySize = look.size; saveLook(look); setDocumentView(look.layout === 'list' ? 'list' : 'tiles', { render:false }); },
+      empty:galleryEmptyCopy(availableDocs, inFolder),
       // Folders (GP-272): where you are, and this folder's folders, above its documents.
-      introHtml:foldersIntroHtml,
-      ...(withFolders && finePointer() ? { onItemDragStart:startDocumentDrag } : {}),
-      enableProjectLinks:false,
-      projectLinkEnabled:false,
-      includeReceipts:state.visibleDocumentCategories.has('receipt'),
+      top:foldersIntroHtml,
+      drag:withFolders && finePointer() ? startDocumentDrag : undefined,
+      upload:() => input?.click(), addFiles,
       // Tick documents (on hover, or a long press on a phone) to act on several at once (GP-21).
-      downloadEnabled:false,
-      deleteEnabled:false,
-      selectionActions:[
-        ...(withFolders ? [{ id:'move', label:docsText('docs_folder_move', 'Move'), icon:'fa-folder-open', showLabel:true, onClick:(items, selection) => moveSelected(items, selection) }] : []),
-        { id:'trash', label:docsText('docs_trash_action', 'Move to trash'), icon:'fa-trash', className:'danger', showLabel:true, onClick:(items, selection) => trashSelectedDocs(items, selection) }
+      actions:() => [
+        ...(foldersActive() ? [{ id:'move', label:docsText('docs_folder_move', 'Move'), icon:'fa-folder-open', run:moveSelected }] : []),
+        { id:'trash', label:docsText('docs_trash_action', 'Move to trash'), icon:'fa-trash', danger:true, run:trashSelectedDocs }
       ],
-      tileClass:'fm-document-tile loaded',
-      renderThumbnail:documentThumbnailHtml,
-      renderTileMeta:documentTileMeta,
-      renderGroupUploaders:(group) => `<i class="fas fa-folder-open"></i> ${group.items.length} document${group.items.length === 1 ? '' : 's'}`,
-      itemIdentity:(item) => docId(documentFromItem(item)),
-      initialItemId:state.viewerOpen ? firstText(window.Portal?.navigation?.read?.().document) : '',
-      onOpenItem:({ item, fromRoute }) => {
-        const doc = documentFromItem(item);
+      openId:state.viewerOpen ? firstText(window.Portal?.navigation?.read?.().document) : '',
+      open:(photo) => {
+        const doc = documentFromItem({ photo });
         // SmartDoc instances open through the embedded engine (editor for live
         // documents, rendered preview for uploads/receipts) — never the media
         // viewer. Media references keep the existing markup viewer.
         if (doc.engine_document) return openEngineDoc(doc);
         const index = viewableDocs().findIndex((entry) => docId(entry) === docId(doc));
-        if (index >= 0) return openViewer(index, { fromRoute });
-        return null;
+        return index >= 0 ? openViewer(index) : null;
       },
-      onUpload:() => input?.click(),
-      toolbarActions:[{
-        id:'shown',
-        label:(globalThis.PlatformLanguage?.text("docs","m_092ad4c2ce9c6b","Shown") ?? "Shown"),
-        icon:'fa-sliders',
-        tooltip:(globalThis.PlatformLanguage?.text("docs","m_13e4411a7a8b4f","Choose documents shown") ?? "Choose documents shown"),
-        showLabel:true,
-        active:state.categoryMenuOpen || state.visibleDocumentCategories.size < DOCUMENT_CATEGORIES.length,
-        onClick:() => { state.categoryMenuOpen = !state.categoryMenuOpen; render(); }
-      }, ...(canCreateDocuments() ? [{
-        id:'new_document',
-        label:(globalThis.PlatformLanguage?.text("docs","m_96834d2fc9c9a5","New") ?? "New"),
-        icon:'fa-plus',
-        tooltip:withFolders ? docsText('docs_new_tooltip', 'New document or folder') : (globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"),
-        showLabel:true,
-        // On a phone this is the only New/Upload button: the New dialog
-        // offers Upload beside Scan (the desktop keeps its own Upload).
-        // With folders on, Folder is in the same dialog, no menu first (GP-277); startNewDocument adds it.
-        onClick:() => startNewDocument({
-          onUploadFiles:() => input?.click(),
-          onAddFiles:(files) => addFiles(files)
-        })
-      }] : (withFolders ? [{
-        id:'new_folder',
-        label:docsText('docs_new_folder', 'Folder'),
-        icon:'fa-folder-plus',
-        tooltip:docsText('docs_folder_new', 'New folder'),
-        showLabel:true,
-        onClick:() => createFolder()
-      }] : []))],
-      onDensityChange:(density) => {
-        state.galleryDensity = density;
-        try { localStorage.setItem(densityPreferenceKey(),density); } catch {}
-        setDocumentView(density === 'list' ? 'list' : 'tiles', { render:false });
-      }
+      tools:() => [
+        shownTool({ active:state.visibleDocumentCategories.size < DOCUMENT_CATEGORIES.length, visible:() => state.visibleDocumentCategories,
+          counts:() => { const docs = galleryEntries(); return Object.fromEntries(DOCUMENT_CATEGORIES.map((category) => [category.id, docs.filter((doc) => documentCategory(doc) === category.id).length])); },
+          toggle:(id) => { if (!state.visibleDocumentCategories.delete(id)) state.visibleDocumentCategories.add(id); render(); } }),
+        ...(canCreateDocuments() ? [{
+          id:'new_document', main:true, icon:'fa-plus',
+          label:(globalThis.PlatformLanguage?.text("docs","m_96834d2fc9c9a5","New") ?? "New"),
+          tooltip:foldersActive() ? docsText('docs_new_tooltip', 'New document or folder') : (globalThis.PlatformLanguage?.text("docs","m_4e93753901b18e","New document") ?? "New document"),
+          // The New dialog offers Upload beside Scan too. With folders on, Folder is in the same dialog, no menu
+          // first (GP-277); startNewDocument adds it.
+          run:() => startNewDocument({ onUploadFiles:() => input?.click(), onAddFiles:(files) => addFiles(files) })
+        }] : foldersActive() ? [{ id:'new_folder', label:docsText('docs_new_folder', 'Folder'), icon:'fa-folder-plus', tooltip:docsText('docs_folder_new', 'New folder'), run:() => createFolder() }] : [])
+      ]
     });
     if (withFolders) bindFolders(gallery);
   }
@@ -2331,46 +2086,19 @@
       addFiles(event.target.files);
       event.target.value = '';
     });
-    root.querySelectorAll('[data-doc-category-toggle]').forEach((button) => button.addEventListener('click', () => {
-      const category = button.dataset.docCategoryToggle || '';
-      if (!DOCUMENT_CATEGORIES.some((entry) => entry.id === category)) return;
-      if (state.visibleDocumentCategories.has(category)) state.visibleDocumentCategories.delete(category);
-      else state.visibleDocumentCategories.add(category);
-      render();
-    }));
-    root.querySelector('[data-doc-category-all]')?.addEventListener('click', () => {
-      state.visibleDocumentCategories = root.querySelector('[data-doc-category-all]')?.dataset.docCategoryAction === 'none'
-        ? new Set()
-        : new Set(DOCUMENT_CATEGORIES.map((category) => category.id));
-      render();
-    });
-    root.querySelector('[data-doc-category-close]')?.addEventListener('click', () => {
-      state.categoryMenuOpen = false;
-      render();
-    });
-    root.querySelector('.fm-doc-size input')?.addEventListener('input', (event) => {
-      state.tileSize = Number(event.target.value || 128) || 128;
-      render();
-    });
-    root.querySelectorAll('[data-doc-view]').forEach((button) => {
-      button.addEventListener('click', () => setDocumentView(button.dataset.docView));
-    });
-    root.querySelectorAll('[data-doc-index]').forEach((el) => {
-      el.addEventListener('click', (event) => {
-        const remove = event.target.closest('[data-doc-remove]');
-        if (remove) return removeDoc(state.docs.find((doc) => docId(doc) === remove.dataset.docRemove));
-        const doc = state.docs[Number(el.dataset.docIndex || 0)];
-        if (event.target.closest('[data-doc-related]')) return openRelated(doc);
-        const index = viewableDocs().findIndex((item) => docId(item) === docId(doc));
-        if (index >= 0) openViewer(index);
-      });
-    });
   }
   function render(){
     if (!state.active && !state.viewerOpen && !state.loading) return;
     const root = resolveRoot();
     if (!root) return;
     if (state.activeViewer) return;
+    const frame = galleryFrameKey();
+    if (state.gallery && state.galleryEl?.isConnected && root.contains(state.galleryEl) && state.renderedFrame === frame) {
+      closeFolderMenu();
+      patchGallery();
+      state.renderedKey = galleryKey();
+      return;
+    }
     renderGrid(root);
     bind(root);
     mountDocumentPreviews(root);
@@ -2379,7 +2107,7 @@
   }
   // What frames the gallery: everything it is drawn from except the documents themselves.
   function galleryFrameKey(){
-    try { return JSON.stringify([projectId(), state.loading, state.viewMode, state.galleryDensity, state.categoryMenuOpen, [...state.visibleDocumentCategories], state.docs.filter((doc) => doc.required && doc.interactive === false).map((doc) => cleanText(doc.title)), canCreateDocuments(), foldersActive() ? [folders.current, folders.list, folders.placements] : null]); }
+    try { return JSON.stringify([projectId(), state.loading, state.docs.filter((doc) => doc.required && doc.interactive === false).map((doc) => cleanText(doc.title)), canCreateDocuments(), foldersActive() ? [folders.current, folders.list, folders.placements] : null]); }
     catch { return ''; }
   }
   // Everything the gallery is drawn from, the documents as drawn (drawnDocumentKey): a read that brings back fresh
@@ -2387,33 +2115,18 @@
   function galleryKey(){
     return `${galleryFrameKey()}\u0000${galleryEntries().map((doc) => drawnDocumentKey(doc, state)).join('\u0000')}`;
   }
-  // A read that changed nothing leaves the gallery alone. One that changed only documents patches the gallery in place
-  // (setItems swaps the tiles that changed), so its scroll, search, previews and selection stay; anything else that
-  // frames it (view, Shown, folders, required documents) draws it again. docs/architecture/incremental-refresh.md
+  // A read that changed nothing leaves the gallery alone; one that changed only documents, what is shown or how patches
+  // it in place (render), so its scroll, search, previews and selection stay. docs/architecture/incremental-refresh.md
   function renderIfChanged(){
     const root = resolveRoot();
     const gallery = root?.querySelector('[data-doc-gallery]');
     const key = galleryKey();
     if (state.renderedKey && state.renderedKey === key && gallery) return;
-    if (gallery && gallery === state.galleryEl && state.gallery?.setItems && state.renderedFrame === galleryFrameKey() && (state.active || state.viewerOpen) && !state.activeViewer) {
-      patchGallery(root);
-      state.renderedKey = key;
-      return;
-    }
     render();
   }
-  function patchGallery(root){
-    const availableDocs = galleryEntries();
-    const counts = Object.fromEntries(DOCUMENT_CATEGORIES.map((category) => [category.id, availableDocs.filter((doc) => documentCategory(doc) === category.id).length]));
-    state.gallery.setItems(visibleGalleryEntries().map(documentPhoto), {
-      includeReceipts:state.visibleDocumentCategories.has('receipt'),
-      ...galleryEmptyCopy(availableDocs, foldersActive() && !!folders.current)
-    });
-    root.querySelectorAll('[data-doc-category-toggle]').forEach((button) => {
-      const count = button.querySelector('.fm-doc-filter-count');
-      const text = String(counts[button.dataset.docCategoryToggle] || 0);
-      if (count && count.textContent !== text) count.textContent = text;
-    });
+  function patchGallery(){
+    state.gallery.look({ layout:state.viewMode === 'list' ? 'list' : 'cards' });
+    state.gallery.set(visibleGalleryEntries().map(documentPhoto), { empty:galleryEmptyCopy(galleryEntries(), foldersActive() && !!folders.current) });
   }
   function reset(){
     closeViewer(false, { fromRoute:true });
@@ -2423,7 +2136,6 @@
     state.uploadedDocs = [];
     state.invoices = [];
     state.visibleDocumentCategories = new Set(DOCUMENT_CATEGORIES.map((category) => category.id));
-    state.categoryMenuOpen = false;
     state.loadedForProjectId = '';
     clearFolders();
     render();

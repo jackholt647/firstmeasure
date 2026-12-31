@@ -1,6 +1,5 @@
 /**
- * Development-only: the demo company's CRM extras. The roofing Dashboard view (crm/presets.ts, GP-716: the first view
- * everyone sees), the referral partners preset (crm/presets.ts: the Partner stage contact field, the Referral partners
+ * Development-only: the demo company's CRM extras. The default views (crm/defaults.ts), the referral partners preset (crm/presets.ts: the Partner stage contact field, the Referral partners
  * board and its contact automations) and a few synthetic partners on it, so the board and its overview have something
  * to show. Stable contact ids; a partner that is already there is left as it is.
  */
@@ -16,9 +15,9 @@ const PARTNERS = [
 ];
 
 export async function installDemoCrm(ctx: PlatformAuthContext) {
-  const { DASHBOARD_VIEW, installReferralPartners, PARTNER_FIELD, PARTNER_TAG } = await import('../../crm/presets.js');
-  const { installPresetViews } = await import('../../crm/views.js');
-  const dashboard = await installPresetViews(ctx.orgId, [DASHBOARD_VIEW]);
+  const { installReferralPartners, PARTNER_FIELD, PARTNER_TAG } = await import('../../crm/presets.js');
+  const { syncDefaultViews } = await import('../../crm/defaults.js');
+  const views = (await syncDefaultViews(ctx.orgId, { pack: 'roofing' })).added;
   const added = await installReferralPartners(ctx.orgId, ctx.userId);
   const { createContact } = await import('../../contacts/records.js');
   let partners = 0;
@@ -35,5 +34,5 @@ export async function installDemoCrm(ctx: PlatformAuthContext) {
       if (!(error instanceof PlatformError && error.code === 'contact_exists')) throw error;
     }
   }
-  return { ...added, dashboard, partners };
+  return { ...added, views: views + added.views, partners };
 }

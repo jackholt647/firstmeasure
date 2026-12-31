@@ -50,6 +50,8 @@ async function sidebar(browser, { permissions, flags = [], capabilities = {}, wi
     ${launchers}
     renderSidebarLaunchers(document.getElementById('sidebarBottomLinks'), [{ id: 'company_settings', placement: 'settings' }]);
   ` });
+  // The form has its own test (product-requests-form-browser).
+  await page.evaluate(() => { window.FirstMateRequests = { mount: host => { host.innerHTML = '<div class="test-form"></div>'; } }; });
   await page.addScriptTag({ content: help });
   return { page, errors };
 }
@@ -71,6 +73,7 @@ const helpState = page => page.evaluate(() => {
     }),
     cardInView: !!card && card.left >= 0 && card.top >= 0 && card.right <= innerWidth && card.bottom <= innerHeight,
     clearOfSidebar: !!card && card.left >= document.getElementById('mainSidebar').getBoundingClientRect().right,
+    form: !!popup?.querySelector('[data-help-request] .test-form'),
     floatingButton: !!document.getElementById('fmHelpBtn')
   };
 });
@@ -85,13 +88,13 @@ async function opensSupport(page, errors) {
   await page.waitForTimeout(350);
   state = await helpState(page);
   assert.ok(state.open && state.cardInView && state.clearOfSidebar, JSON.stringify(state));
-  // FM-643: Help Center and the free live classes open in a new tab, above the support address.
+  // FM-643: Help Center and the free live classes open in a new tab, above the form that reaches FirstMate (GP-778).
   assert.deepEqual(state.links.map(({ text, href, target, rel }) => ({ text, href, target, rel })), [
     { text: 'Help Center', href: 'https://1m8.ai/help-center/', target: '_blank', rel: 'noopener' },
-    { text: 'Free live classes', href: 'https://1m8.ai/classes/', target: '_blank', rel: 'noopener' },
-    { text: 'support@1m8.ai', href: 'mailto:support@1m8.ai', target: '', rel: '' }
+    { text: 'Free live classes', href: 'https://1m8.ai/classes/', target: '_blank', rel: 'noopener' }
   ]);
   assert.ok(state.links.every(link => link.fits), JSON.stringify(state.links));
+  assert.equal(state.form, true, 'the request form is in the card');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(350);
   assert.equal((await helpState(page)).open, false, 'Escape closes it');
@@ -105,7 +108,7 @@ async function opensSupport(page, errors) {
   return state;
 }
 
-test('1M8-243, FM-643: a customer without Settings access has Help & support: Help Center, free live classes and support@1m8.ai', async () => {
+test('1M8-243, FM-643: a customer without Settings access has Help & support: Help Center, free live classes and the request form', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     // The default sidebar: launchers share one row with the user icon.
@@ -141,7 +144,7 @@ test('1M8-243: on a phone the card opens in the corner and closes the sidebar dr
     await page.waitForTimeout(350);
     const state = await helpState(page);
     assert.ok(state.open && state.cardInView, JSON.stringify(state));
-    assert.equal(state.links.length, 3);
+    assert.equal(state.links.length, 2);
     assert.ok(state.links.every(link => link.fits), JSON.stringify(state.links));
     assert.equal(await page.evaluate(() => window.drawerClosed), 1);
     assert.deepEqual(errors, []);
@@ -151,6 +154,6 @@ test('1M8-243: on a phone the card opens in the corner and closes the sidebar dr
 test('1M8-243: the portal loads the help card again, without its floating button', () => {
   assert.match(portal, /\n  <script src="\.\.\/libraries\/apps\/help\/app\.js\?v=<\?= portalAssetVersion\('\.\.\/libraries\/apps\/help\/app\.js'\) \?>"><\/script>\n/);
   assert.doesNotMatch(portal, /<!--[^>]*\n\s*<script src="\.\.\/libraries\/apps\/help\/app\.js/);
-  assert.doesNotMatch(help, /fmHelpBtn/);
+  assert.doesNotMatch(help, /fmHelpBtn|mailto:/);
   assert.match(launchers, /data-fm-help-open|fmHelpOpen/);
 });

@@ -1,0 +1,29 @@
+{
+  "kind": "team_post_event",
+  "id": "sale_won",
+  "revision": 1,
+  "sha256": "85b80922a9e7d66ae4fc71c01cf5f89fa368ecaafdfbfd945226afa657f36334",
+  "title": "Sale won",
+  "updated_at": "2026-12-30T09:02:57.683Z",
+  "updated_by": "snapshot",
+  "data": {
+    "label": {
+      "key": "team_auto_sale_won",
+      "text": "Sale won"
+    },
+    "icon": "fa-handshake",
+    "order": 10,
+    "on": true,
+    "event": "opportunity.won",
+    "once_per": "project",
+    "by": {
+      "key": "team_auto_sale_won_by",
+      "text": "{person} won {project}"
+    },
+    "said": {
+      "key": "team_auto_sale_won_said",
+      "text": "{project} was won"
+    },
+    "shows": ""
+  }
+}

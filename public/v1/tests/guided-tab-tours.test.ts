@@ -16,10 +16,12 @@ Object.assign(process.env, { NODE_ENV: "test", PLATFORM_STORAGE_ROOT: path.join(
 after(async () => { await closePlatformFixtureStores(); await rm(dir, { recursive: true, force: true }).catch(() => {}); });
 
 // `sources`: the files that draw the tab, where every target's hooks must be found.
+/** What draws both tabs: the one gallery, its photos and the slot its buttons come from. */
+const GALLERY = ["libraries/view-kinds/photo-gallery.js", "libraries/view-kinds/photos.js", "libraries/app-runtime/app-slots.js"];
 const TOURS = [
-  { id: "photos.tab_tutorial", tab: "project.photos", capability: "platform.project_photos", sources: ["libraries/apps/photos/project.js", "libraries/apps/photos/feed.js"] },
+  { id: "photos.tab_tutorial", tab: "project.photos", capability: "platform.project_photos", sources: ["libraries/apps/photos/project.js", ...GALLERY] },
   { id: "customer_portal.tab_tutorial", tab: "project.customer_portal", capability: "platform.customer_portal", sources: ["libraries/apps/customer-portal/project.js"] },
-  { id: "docs.tab_tutorial", tab: "project.docs", capability: "platform.documents", sources: ["libraries/apps/docs/project.js", "libraries/apps/photos/feed.js"] },
+  { id: "docs.tab_tutorial", tab: "project.docs", capability: "platform.documents", sources: ["libraries/apps/docs/project.js", ...GALLERY] },
   { id: "money.tab_tutorial", tab: "project.money", capability: "platform.money", sources: ["libraries/apps/finance/app.js", "libraries/apps/finance/list.js", "libraries/apps/finance/profit.js"] }
 ];
 /** A step's selectors: its targets, or its cases' targets. */
@@ -88,7 +90,7 @@ test("each tab tour registers, validates, and words every step with a gx_ key", 
   assert.deepEqual([photoSteps[0].title.text, photoSteps[0].targets], ["This is the Photos tab", ["#rProjectViewerTabs [data-tab=photos]"]]);
   assert.deepEqual(photoSteps[1].targets, [".fm-project-tray-tabs[data-placement=footer] [data-tray-camera]"]);
   const photoSearch = photoSteps.find((step) => step.id === "search");
-  assert.deepEqual(photoSearch.targets, ["#rPhotoFeedMount .pf-search"]);
+  assert.deepEqual(photoSearch.targets, ["#rPhotoFeedMount .vkg-find"]);
   assert.match(photoSearch.body.text, /what's in a photo/);
   assert.match(photoSearch.body.text, /AI-powered/);
   // Financials (GP-750): what the job makes, its list, New, then payment setup: a step only for someone who may set
@@ -128,7 +130,7 @@ test("each tab's questions are one library entry, checked for the limit, unique 
   const { registerAllLibraryKinds } = await import("../config-library/kinds/index.js"), { checkEntry } = await import("../config-library/writes.js"), { libraryEntries } = await import("../config-library/library.js");
   registerAllLibraryKinds();
   const t = (key: string, text: string) => ({ key, text });
-  assert.deepEqual(libraryEntries("guided_tab_faqs").map((entry) => entry.id), ["portal.canvassing", "portal.channels", "portal.contacts", "portal.crm", "portal.equipment", "portal.financials", "portal.financials.in", "portal.financials.in.overdue", "portal.financials.in.payouts", "portal.financials.in.to_invoice", "portal.financials.jobs", "portal.financials.out", "portal.financials.out.receipts", "portal.financials.overview", "project.checklists", "project.customer_portal", "project.docs", "project.map", "project.materials", "project.measurements", "project.money", "project.money.receipts", "project.photos"]);
+  assert.deepEqual(libraryEntries("guided_tab_faqs").map((entry) => entry.id), ["portal.canvassing", "portal.channels", "portal.contacts", "portal.crm", "portal.equipment", "portal.financials", "portal.financials.in", "portal.financials.in.overdue", "portal.financials.in.payouts", "portal.financials.in.to_invoice", "portal.financials.jobs", "portal.financials.out", "portal.financials.out.receipts", "portal.financials.overview", "portal.photos_feed", "project.checklists", "project.customer_portal", "project.docs", "project.map", "project.materials", "project.measurements", "project.money", "project.money.receipts", "project.photos"]);
   const ask = (i: number) => ({ id: `q.n${i}`, text: t(`gx_test_q_${i}`, "More") });
   assert.deepEqual(checkEntry("guided_tab_faqs", "test.tab", { tab: "test.tab", questions: [ask(1)] }, null).errors, []);
   assert.match(checkEntry("guided_tab_faqs", "test.tab", { tab: "test.tab", questions: [ask(1), ask(1)] }, null).errors.join(" "), /same id/);

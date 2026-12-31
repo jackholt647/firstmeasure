@@ -4,9 +4,9 @@ import { guidedTabFaqsKind } from "./guided_tab_faqs.js";
 import { setupStepKind } from "./setup_step.js";
 import { guidedCopyKind } from "./guided_copy.js";
 import { tabPromoKind } from "./tab_promo.js";
-import { feedViewPresetKind } from "./feed_view_preset.js";
 import { commsViewKind } from "./comms_view.js";
 import { editorKindKind } from "./editor_kind.js";
+import { crmViewDefaultKind } from "./crm_view_default.js";
 import { appWelcomeKind } from "./app_welcome.js";
 import { scopeTemplateKind } from "./scope_template.js";
 import { formTemplateKind } from "./form_template.js";
@@ -45,6 +45,7 @@ import { aiModelPriceKind } from "./ai_model_price.js";
 import { leadSourceKind } from "./lead_source.js";
 import { expenseCategoryKind } from "./expense_category.js";
 import { requestTypeKind } from "./request_type.js";
+import { teamPostEventKind } from "./team_post_event.js";
 import { requestStatusKind } from "./request_status.js";
 import { financingOfferKind } from "./financing_offer.js";
 import { financingPlacementKind } from "./financing_placement.js";
@@ -68,9 +69,9 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(setupStepKind);
   registerLibraryKind(guidedCopyKind);
   registerLibraryKind(tabPromoKind);
-  registerLibraryKind(feedViewPresetKind);
   registerLibraryKind(commsViewKind);
   registerLibraryKind(editorKindKind);
+  registerLibraryKind(crmViewDefaultKind);
   registerLibraryKind(appWelcomeKind);
   registerLibraryKind(scopeTemplateKind);
   registerLibraryKind(formTemplateKind);
@@ -118,4 +119,5 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(canvassingOutcomesKind);
   registerLibraryKind(weatherDefaultsKind);
   registerLibraryKind(collectionViewKind);
+  registerLibraryKind(teamPostEventKind);
 }

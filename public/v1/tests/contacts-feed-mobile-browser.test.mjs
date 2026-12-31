@@ -1,4 +1,4 @@
-// My Contacts and Feed on a phone (390x844, mobile user agent) and unchanged on a desktop.
+// My Contacts on a phone (390x844, mobile user agent) and unchanged on a desktop.
 // MOBILE_SHOTS=<dir> also saves screenshots of each state.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -171,7 +171,7 @@ test('contact window on a phone: one scrolling column, the project window\'s foo
    await page.route('https://contact.test/**',r=>r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}main{position:relative;width:100vw;height:100vh}</style><main class="main"><div id="mainPanels"></div></main>'}));
    await page.goto('https://contact.test/');
    await page.evaluate(()=>{
-    window.Portal={cfg:{orgId:'org'},modules:{},ui:{showToast(){}},PhotoFeed:{mountProjectGallery(node){node.innerHTML='<p>Media</p>';}}};
+    window.Portal={cfg:{orgId:'org'},modules:{},ui:{showToast(){}},PhotoFeed:{}};window.FirstMatePhotoGallery={of:node=>node?.gallery||null,mount(node){node.innerHTML='<p>Media</p>';return node.gallery={set(){},draw(){},destroy(){}};}};
     window.PlatformAPI={contacts:{settings:async()=>({settings:{tags:[]}}),projects:async()=>({projects:[]}),get:async(_o,id)=>({contact:{id,name:'Avery Morgan'}})}};
    });
    for(const file of ['window-manager/window-manager.js','window-manager/window-shell.js','apps/contacts/modal.js'])await page.addScriptTag({content:await readFile(new URL(file,lib),'utf8')});
@@ -219,8 +219,9 @@ async function contactWindowPage(browser,options){
  await page.route('https://contact.test/**',r=>r.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}main{position:relative;width:100vw;height:100vh}</style><main class="main"><div id="mainPanels"></div></main>'}));
  await page.goto('https://contact.test/');
  await page.evaluate(()=>{
-  window.Portal={cfg:{orgId:'org'},modules:{},ui:{showToast(){}},PhotoFeed:{mountProjectGallery(node,options){window.galleryOptions=options;node.innerHTML='<p class="media-mounted">Media</p>';}},
+  window.Portal={cfg:{orgId:'org'},modules:{},ui:{showToast(){}},PhotoFeed:{},
    ProjectDocsTab:{mountFileGallery(node,options){window.docsOptions=options;node.innerHTML='<p class="docs-mounted">Docs</p>';}}};
+  window.FirstMatePhotoGallery={of:node=>node?.gallery||null,mount(node,options){window.galleryOptions=options;node.innerHTML='<p class="media-mounted">Media</p>';return node.gallery={set(){},draw(){},destroy(){}};}};
   window.PlatformAPI={contacts:{settings:async()=>({settings:{tags:[{id:'vip',label:'VIP'},{id:'referral',label:'Referral partner'}]}}),projects:async()=>({projects:[]}),media:async()=>({media:[]}),get:async(_o,id)=>({contact:{id,name:'Avery Morgan'}}),update:async(_o,id,changes)=>{(window.saved=window.saved||[]).push(changes);return {contact:{id,...changes}};}},media:{fileUrl:()=>''}};
  });
  for(const file of ['window-manager/window-manager.js','window-manager/window-shell.js','apps/contacts/modal.js'])await page.addScriptTag({content:await readFile(new URL(file,lib),'utf8')});
@@ -273,8 +274,8 @@ test('contact window on a phone: Details is its own tab, each tab shows only its
   }
   await shot(page,'contact-tab-docs-390');
   // FM-547: Photos & Media is the project Photos tab's gallery, Docs the project Docs tab's.
-  const gallery=await page.evaluate(()=>({title:window.galleryOptions.title,mobileGrid:window.galleryOptions.mobileGrid,deleteEnabled:window.galleryOptions.deleteEnabled,selection:window.galleryOptions.selectionEnabled}));
-  assert.deepEqual(gallery,{title:'',mobileGrid:'dense',deleteEnabled:false,selection:undefined},'the project Photos tab options; selection on, no delete (contact media has no trash)');
+  const gallery=await page.evaluate(()=>({scope:window.galleryOptions.scope,remove:window.galleryOptions.remove,select:window.galleryOptions.select,upload:typeof window.galleryOptions.upload}));
+  assert.deepEqual(gallery,{scope:{contact_id:'c1'},remove:false,select:undefined,upload:'function'},'the one gallery; selection on, no delete (contact media has no trash)');
   assert.equal(await page.locator('.docs-mounted').isVisible(),true,'Docs is the project Docs gallery');
   assert.equal(await page.evaluate(()=>typeof window.docsOptions.onUpload),'function');
   await page.locator('.fm-contact-tabs>button',{hasText:'Details'}).tap();
@@ -300,173 +301,6 @@ test('contact window on a phone: Details is its own tab, each tab shows only its
   assert.equal(await d.locator('#fmContactPrimaryPhoneLabel').evaluate(e=>getComputedStyle(e).pointerEvents),'auto','the browser select on a desktop');
   await d.locator('#fmContactPrimaryPhoneLabel').click();
   assert.equal(await d.locator('[data-fm-select-menu]').count(),0);
-  assert.deepEqual(desktop.errors,[]);
- }finally{await browser.close();}
-});
-
-async function feedPage(browser,options,{views=['list','small','large','mosaic','posts'],route={},events:customEvents=null,flags=null,delay=0,camera=false,photoCount=6}={}){
- const context=await browser.newContext(options);
- const page=await context.newPage(),errors=[];
- page.on('pageerror',e=>errors.push(e.message));
- await page.route('http://feed.test/**',r=>r.fulfill({contentType:r.request().url().endsWith('.svg')?'image/svg+xml':'text/html',body:r.request().url().endsWith('.svg')?'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#87a5b8"/></svg>':'<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><main id="feed" style="height:100vh;padding:0 12px;box-sizing:border-box"></main></body></html>'}));
- await page.goto('http://feed.test/');
- await page.evaluate(({views,route,customEvents,flags,delay,photoCount})=>{
-  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  window.__APP={userOrgId:'org',userId:'sam'};window.routes=[];window.openedProjects=[];window.docLists=0;
-  window.Portal={cfg:window.__APP,util:{escapeHtml:esc,injectCSS:(id,css)=>{let s=document.getElementById('css_'+id);if(!s){s=document.createElement('style');s.id='css_'+id;document.head.append(s);}s.textContent=css;}},ui:{showToast:()=>{}},apps:{registerPortalApp:app=>window.feedApp=app},tabs:{renderTabs:()=>{}},appFlags:{has:()=>true,load:async()=>{},...(flags?{current:()=>flags,value:(group,flag)=>flags.raw?.[group]?.[flag]}:{})},navigation:{read:()=>route,replace:r=>window.routes.push(r)},routeState:{get:()=>({})},modules:{request:{openProject:async(project,options)=>{window.openedProjects.push({id:project.id,tab:options.tab,photo:options.photo||''});}}}};
-  const at=new Date().toISOString();
-  const photos=Array.from({length:photoCount},(_,i)=>({id:'photo'+i,media_id:'photo'+i,src:'/photo.svg',thumb:'/photo.svg',uploaded_at:at,uploaded_by_user_id:'sam',uploaded_by_name:'Sam Rivera',metadata:{upload_batch_id:'batch'}}));
-  const projects=[{id:'project',data:{id:'project',title:'Oak Street renovation',address:'104 Oak Street',photos}}];
-  const events=customEvents || Array.from({length:6},(_,i)=>({id:'event'+i,type:'project.created',project_id:'project',actor_user_id:'sam',created_at:new Date(Date.now()-i*60000).toISOString(),payload:{title:'Site visit confirmed'}}));
-  window.PlatformAPI={projects:{list:async()=>({documents:projects})},users:{list:async()=>({documents:[{id:'sam',data:{name:'Sam Rivera'}}]})},media:{thumbnailUrl:()=>'/photo.svg',markupThumbnailUrl:()=>'/photo.svg',fileUrl:()=>'/photo.svg'},projectDocuments:{list:async()=>{window.docLists++;return{documents:[]};}},publication:{resolveWidget:async()=>({status:'unavailable'}),read:async()=>({status:'ready',value:{}})}};
-  window.ChannelsAPI={mediaFileUrl:()=>'/photo.svg',feed:{catalog:async()=>(delay&&await new Promise(r=>setTimeout(r,delay)),{projects,media:[],events,users:[{id:'sam',name:'Sam Rivera'}],views,can_comment:true,can_react:true,can_post:true,can_view_all_departments:true,manual_posts:[],departments:[{id:'sales',label:'Sales'}],user_departments:{sam:['sales']}}),authorize:async(_o,refs)=>({sources:refs.map(ref=>({ref,key:ref.id,author:'sam',at}))}),lookup:async()=>({root:{id:'root',reactions:[],reply_count:0},replies:[]}),resolve:async()=>({root:{id:'root',reactions:[],reply_count:0},replies:[]})},gifs:{config:async()=>({enabled:false})},channels:{list:async()=>({channels:[]})},messages:{list:async()=>({messages:[]})}};
- },{views,route,customEvents,flags,delay,photoCount});
- for(const file of [...(camera?['camera-capture/camera-capture.js']:[]),'platform-tags/platform-tags.js','channels-ui/channels-ui.js','audio-notes/audio-notes.js','apps/photos/feed.js'])await page.addScriptTag({content:await readFile(new URL(file,lib),'utf8')});
- await page.waitForFunction(()=>window.feedApp);
- await page.evaluate(()=>{
-  // Whether the camera bar was already there when the first entries appeared (it must not arrive late over them).
-  const observer=new MutationObserver(()=>{if(document.querySelector('.pf-feed-grid')&&window.barBeforeGrid===undefined){window.barBeforeGrid=!!document.querySelector('.fmc-bar');observer.disconnect();}});
-  observer.observe(document.body,{childList:true,subtree:true});
-  window.feedApp.mount(document.querySelector('#feed'));
- });
- await page.waitForSelector('.pf-feed-grid');
- return {context,page,errors};
-}
-const offered=page=>page.locator('.pf-density [data-density]').evaluateAll(b=>b.map(e=>e.getAttribute('aria-label')));
-const shown=page=>page.locator('.pf-wrap').evaluate(e=>e.dataset.density);
-
-test('Feed on a phone: title only in the mobile header, one control row, List and Tiles only, saved views fall back to Tiles',async()=>{
- const browser=await chromium.launch({executablePath:CHROME,headless:true});
- try{
-  const {page,errors}=await feedPage(browser,PHONE,{route:{feedDensity:'mosaic'}});
-  assert.equal(await page.locator('.pf-title').isVisible(),false,'no in-content title or icon');
-  assert.deepEqual(await offered(page),['List','Tiles']);
-  assert.equal(await shown(page),'large','a saved mosaic view shows as Tiles');
-  const row=await page.evaluate(()=>[...document.querySelectorAll('.pf-density,[data-feed-shown]')].map(e=>{const r=e.getBoundingClientRect();return{mid:Math.round(r.top+r.height/2),right:r.right};}));
-  assert.equal(new Set(row.map(r=>r.mid)).size,1,'views and filter share one row');
-  assert.ok(row.every(r=>r.right<=390));
-  assert.ok(await noOverflow(page));
-  await shot(page,'feed-tiles-390');
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
-  await page.waitForTimeout(350);
-  const sheet=await page.locator('[data-feed-shown-menu]').evaluate(e=>{const r=e.getBoundingClientRect();return{position:getComputedStyle(e).position,bottom:Math.round(r.bottom),width:Math.round(r.width)};});
-  assert.deepEqual(sheet,{position:'fixed',bottom:844,width:390},'Filters is a bottom sheet');
-  await page.locator('[data-feed-filter-group="activity"]').first().click();
-  assert.equal(await page.evaluate(()=>window.routes.at(-1).feedDensity),'mosaic','changing a filter on a phone keeps the saved view for wider screens');
-  await page.locator('[data-feed-shown-close]').click();
-  await page.getByRole('button',{name:'List',exact:true}).click();
-  assert.equal(await shown(page),'list');
-  assert.equal(await page.evaluate(()=>window.routes.at(-1).feedDensity),'list','choosing a view on a phone saves it');
-  assert.equal(await page.locator('.pf-toolbar .pf-list-controls').count(),0,'sort moves out of the control row');
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
-  await page.locator('.pf-shown-sort [data-feed-list-organize="project"]').click();
-  assert.equal(await page.evaluate(()=>window.routes.at(-1).feedListOrganize),'project','sort by project from the Filters sheet');
-  await shot(page,'feed-list-filters-390');
-  await page.locator('[data-feed-shown-close]').click();
-  // GP-233: Activity from is part of the Filters sheet.
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
-  assert.equal(await page.locator('[data-feed-shown-menu] [data-feed-audience]').count(),2,'company and the department in the sheet');
-  assert.equal(await page.evaluate(()=>document.activeElement?.matches('input')),false,'the keyboard stays down');
-  await page.locator('[data-feed-shown-close]').click();
-  await page.setViewportSize({width:360,height:740});
-  assert.ok(await noOverflow(page),'no horizontal scroll at 360');
-  await page.setViewportSize({width:1600,height:1000});
-  await page.waitForFunction(()=>document.querySelectorAll('.pf-density [data-density]').length===5);
-  assert.equal(await page.locator('.pf-title').isVisible(),true,'a wide screen keeps its title');
-  assert.equal(await shown(page),'list');
-  assert.deepEqual(errors,[]);
-
-  const small=await feedPage(browser,PHONE);
-  assert.equal(await shown(small.page),'large','the dense default shows as Tiles');
-  const postsOnly=await feedPage(browser,PHONE,{views:['posts']});
-  assert.deepEqual(await offered(postsOnly.page),['Posts'],'a posts-only feed keeps Posts');
-
-  const desktop=await feedPage(browser,{viewport:{width:1600,height:1000}},{route:{feedDensity:'mosaic'}});
-  assert.deepEqual(await offered(desktop.page),['List','Small tiles','Large tiles','Mosaic','Posts']);
-  assert.equal(await shown(desktop.page),'mosaic');
-  assert.equal(await desktop.page.locator('.pf-title').isVisible(),true);
-  assert.deepEqual([...small.errors,...postsOnly.errors,...desktop.errors],[]);
- }finally{await browser.close();}
-});
-
-test('Feed entries on a phone: compact full-width text cards, plain copy, photo taps open the photo, calm filters with Reset and Done, a Write a post row; desktop keeps its grid',async()=>{
- const browser=await chromium.launch({executablePath:CHROME,headless:true});
- try{
-  const at=i=>new Date(Date.now()-i*60000).toISOString();
-  const events=[
-   {id:'e1',type:'project.created',project_id:'project',actor_user_id:'sam',created_at:at(1),payload:{title:'104 Oak Street',address:'104 Oak Street'}},
-   {id:'e2',type:'document.created',project_id:'project',created_at:at(2),payload:{document_type:'proposal'},feed_presentation:{description:'A document was created on a project.',group:'documents'}},
-   {id:'e3',type:'material.lines.created',project_id:'project',created_at:at(3),payload:{title:'Materials from measurements',line_count:12},feed_presentation:{description:'A material set on the project got its first lines (entered by hand, or generated from a document, the scope or measurement defaults).',group:'materials'}},
-   {id:'e4',type:'crew.change_order.drafted',project_id:'project',actor_user_id:'sam',created_at:at(4),payload:{},feed_presentation:{description:'Some internal description.',group:'field_work'}}
-  ];
-  const flags={raw:{platform:{}},effective:{platform:{}}};
-  const {page,errors}=await feedPage(browser,PHONE,{events,flags,delay:300,camera:true,photoCount:3});
-  await page.waitForTimeout(400);
-  assert.equal(await page.evaluate(()=>window.barBeforeGrid),true,'the camera bar is there before the entries');
-  assert.equal(await page.evaluate(()=>window.docLists),0,'no project file lists are asked for when Project Docs is off');
-  assert.equal(await shown(page),'large');
-  // GP-519: a text tile says what happened without the person, who is named once in its caption.
-  const copy=await page.locator('.pf-tile-event .pf-tile-what').allTextContents();
-  assert.ok(copy.includes('Created a project'),'the project address is not repeated after the action: '+copy.join(' | '));
-  assert.ok(copy.includes('Started a proposal'),'a document entry says what was started: '+copy.join(' | '));
-  assert.ok(copy.includes('Listed 12 materials: Materials from measurements'),copy.join(' | '));
-  assert.ok((await page.locator('.pf-tile-event .pf-tile-actor strong').allTextContents()).includes('Sam Rivera'),'the caption names the person');
-  assert.ok(copy.includes('Field work update'),'an event with no wording names its area, not its internal description');
-  assert.ok(copy.every(text=>!/was created on a project|got its first lines|internal description|System/.test(text)),copy.join(' | '));
-  const grid=await page.locator('.pf-feed-grid').first().boundingBox();
-  const tiles=await page.locator('.pf-feed-grid>.pf-tile').evaluateAll(cards=>cards.map(c=>Math.round(c.getBoundingClientRect().width)));
-  assert.ok(tiles.length>=1 && await page.locator('.pf-feed-media-card').count()>=1);
-  assert.ok(tiles.every(w=>w<grid.width/2+2),'text and photo tiles pair up in two columns');
-  assert.ok(await noOverflow(page));
-  await shot(page,'feed-compact-tiles-390');
-  // A photo entry opens the photo (the project's Photos tab on that photo), not the project's Overview.
-  await page.locator('.pf-feed-media-card .pf-tile-actor time').first().click();
-  await page.waitForFunction(()=>window.openedProjects.length===1);
-  assert.deepEqual(await page.evaluate(()=>window.openedProjects[0]),{id:'project',tab:'photos',photo:'photo0'});
-  await page.getByRole('button',{name:'List',exact:true}).click();
-  assert.equal(await page.locator('.pf-feed-list-row[data-feed-open-photo] img').first().getAttribute('loading'),'eager','list thumbnails paint as soon as the row shows');
-  const row=page.locator('.pf-feed-list-row[data-feed-open-photo]').first();
-  const box=await row.boundingBox();
-  await page.mouse.click(box.x+box.width-12,box.y+box.height-8);
-  await page.waitForFunction(()=>window.openedProjects.length===2);
-  assert.equal(await page.evaluate(()=>window.openedProjects[1].photo),'photo0','tapping the row opens its photo');
-  // Filters: a plain list with Reset and Done.
-  await page.getByRole('button',{name:'Filter',exact:true}).click();
-  await page.waitForTimeout(300);
-  const option=await page.locator('.pf-activity-options>button').first().evaluate(e=>({bg:getComputedStyle(e).backgroundColor,border:getComputedStyle(e).borderTopWidth,height:Math.round(e.getBoundingClientRect().height)}));
-  assert.deepEqual(option,{bg:'rgba(0, 0, 0, 0)',border:'0px',height:52},'rows are untinted and unbordered');
-  assert.equal(await page.locator('[data-feed-shown-reset]').isDisabled(),true,'nothing to reset yet');
-  await page.locator('[data-feed-filter-id="calls"]').click();
-  assert.equal(await page.locator('[data-feed-shown-reset]').isDisabled(),false);
-  await shot(page,'feed-filters-390');
-  await page.locator('[data-feed-shown-reset]').click();
-  assert.equal(await page.locator('[data-feed-filter-id="calls"]').getAttribute('aria-pressed'),'true','Reset shows everything again');
-  for(const selector of ['[data-feed-shown-reset]','[data-feed-shown-done]'])assert.ok((await page.locator(selector).boundingBox()).height>=44);
-  await page.locator('[data-feed-shown-done]').click();
-  assert.equal(await page.locator('[data-feed-shown-menu]').count(),0,'Done closes the sheet');
-  // Posting from a phone: a Write a post row opens the composer full screen.
-  const post=page.locator('.pf-mobile-post');
-  assert.equal(await post.isVisible(),true);
-  assert.deepEqual(await offered(page),['List','Tiles'],'the views stay List and Tiles');
-  await post.click();
-  await page.waitForTimeout(400);
-  const dialog=await page.locator('[data-feed-compose]').boundingBox();
-  assert.deepEqual([dialog.x,dialog.y,dialog.width,dialog.height].map(Math.round),[0,0,390,844],'the composer is a full-screen sheet');
-  assert.ok((await page.locator('[data-feed-compose-close]').boundingBox()).width>=40);
-  await shot(page,'feed-composer-390');
-  await page.locator('[data-feed-compose-close]').click();
-  await page.setViewportSize({width:360,height:740});
-  assert.ok(await noOverflow(page),'no horizontal scroll at 360');
-  assert.deepEqual(errors,[]);
-
-  const desktop=await feedPage(browser,{viewport:{width:1600,height:1000}},{events,route:{feedDensity:'large'},photoCount:3});
-  const d=desktop.page;
-  assert.equal(await d.locator('.pf-mobile-post').count(),0,'Write a post is phone-only');
-  assert.equal(await d.locator('.pf-feed-card.pf-tile-wide').count(),0,'desktop tiles keep their grid');
-  assert.equal(await d.locator('.pf-tile-event').first().evaluate(e=>getComputedStyle(e).display),'flex','desktop text tiles are cards');
-  await d.getByRole('button',{name:'Filter',exact:true}).click();
-  assert.equal(await d.locator('[data-feed-shown-done]').count(),0,'the desktop filter menu is unchanged');
-  assert.ok(await d.evaluate(()=>window.docLists)>0,'with no flags to say otherwise the project file lists are read as before');
   assert.deepEqual(desktop.errors,[]);
  }finally{await browser.close();}
 });

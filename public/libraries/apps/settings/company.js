@@ -1343,7 +1343,7 @@
       // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
       { id:'api_access', group:'company', allowed:appFlag('platform', 'api_access') && !(canCompany && appFlag('platform', 'connections')), icon:'fas fa-key', title:(globalThis.PlatformLanguage?.text("api-access","section_title","API & agents") ?? "API & agents"), subtitle:(globalThis.PlatformLanguage?.text("api-access","section_subtitle","Connect your own AI agents and programs to FirstMate.") ?? "Connect your own AI agents and programs to FirstMate."), tabId:'csTabApiAccess', paneId:'csPaneApiAccess' },
       { id:'channels', group:'apps', allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
-      { id:'feed', group:'apps', allowed:canFeed, icon:'fas fa-newspaper', title:'Feed', subtitle:'Choose which activities appear as posts on each board.', tabId:'csTabFeed', paneId:'csPaneFeed' },
+      { id:'feed', group:'apps', allowed:canFeed, icon:'fas fa-users', title:settingsText('team_posts', 'Team posts'), subtitle:settingsText('team_posts_note', 'Who can post, and what is posted by itself.'), tabId:'csTabFeed', paneId:'csPaneFeed' },
       { id:'people', group:'company', many:true, allowed:canUsers, icon:'fas fa-user-group', title:(globalThis.PlatformLanguage?.text("settings","people_title","People") ?? "People"), subtitle:(globalThis.PlatformLanguage?.text("settings","people_subtitle","Users, groups, departments and outside companies.") ?? "Users, groups, departments and outside companies."), tabId:'csTabPeople', paneId:'csPanePeople' },
       { id:'payroll', group:'apps', many:true, allowed:canPayroll, icon:'fas fa-money-check-dollar', term:'payroll.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_45e0abb75231e4","Payroll") ?? "Payroll"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_208856d6358307","Configure pay schedules, assignments, and earnings.") ?? "Configure pay schedules, assignments, and earnings."), tabId:'csTabPayroll', paneId:'csPanePayroll' },
       { id:'reports', group:'apps', allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
@@ -1531,6 +1531,25 @@
     injectCSS('company_settings', `
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Lato:wght@400;700;900&family=Montserrat:wght@400;600;700;800;900&family=Open+Sans:wght@400;700;800&family=Poppins:wght@400;600;700;800;900&family=Roboto:wght@400;700;900&family=Source+Sans+3:wght@400;700;900&display=swap');
       /* The shell (.cs-wrap, .cs-layout, .cs-sidebar, .cs-main, the list on the left) is libraries/settings-kit/kit.css. */
+      /* Send a request (GP-771), beside the title. It takes no room of its own: it is drawn over the gap after the title
+         and widens over whatever is there, so nothing moves. */
+      .cs-heading{display:flex;align-items:center;position:relative;z-index:3}
+      .cs-request{flex:0 0 36px;width:36px;margin:0 -36px 0 0;height:30px;padding:0;border:0;background:none;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      .cs-request>span{position:absolute;left:4px;top:0;display:flex;align-items:center;height:30px;border-radius:999px;color:var(--fmst-faint);font-size:12.5px;font-weight:650;white-space:nowrap;transition:background-color .2s ease,color .2s ease}
+      .cs-request i{width:30px;flex:none;text-align:center;font-size:14px}
+      .cs-request b{max-width:0;overflow:hidden;opacity:0;font-weight:inherit;transition:max-width .26s var(--fmst-ease),opacity .18s ease,padding .26s var(--fmst-ease)}
+      .cs-request:focus{outline:none}
+      .cs-request:focus-visible>span{outline:2px solid var(--fmst-ink);outline-offset:1px}
+      .cs-request:is(:focus-visible,[aria-expanded="true"])>span{color:var(--fmst-ink);background:var(--fmst-tint)}
+      .cs-request:focus-visible b{max-width:220px;opacity:1;padding-right:13px}
+      @media(hover:hover){
+        .cs-request:hover>span{color:var(--fmst-ink);background:var(--fmst-tint)}
+        .cs-request:is(:hover,[aria-expanded="true"]) b{max-width:220px;opacity:1;padding-right:13px}
+      }
+      .cs-wrap[data-size=small] .cs-request{flex-basis:44px;width:44px;margin-right:-44px;height:40px}
+      .cs-wrap[data-size=small] .cs-request>span{height:40px}
+      .cs-wrap[data-size=small] .cs-request i{width:40px;font-size:17px}
+      @media(prefers-reduced-motion:reduce){.cs-request>span,.cs-request b{transition:none}}
       #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
       #csPanePricebook.active{overflow:hidden}
       .cs-wrap #csPaneNotifications.active{box-sizing:border-box;padding:6px 26px 20px}.cs-wrap[data-size=small] #csPaneNotifications.active{padding:6px 14px 14px}
@@ -3499,11 +3518,17 @@
     const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
     const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
     const kitText = window.FirstMateSettingsKit.t;
+    // What settings search can do besides opening a page: found by its label or by any of these words, and run by
+    // FirstMateSettingsSearch.open (the index generator reads this list).
+    const settingsActions = [
+      { id:'request', label:globalThis.PlatformLanguage?.text("product-requests","requests_form_title","Send a request") ?? "Send a request", keywords:'feature request, idea, suggestion, feedback, bug, report a problem, problem, issue, question, support, help, contact support' }
+    ];
+    const requestHtml = embeddedSettings ? '' : `<button class="cs-request" type="button" data-settings-request data-settings-autosave="off" data-settings-search-ignore aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeHtml(settingsActions[0].label)}"><span><i class="fas fa-comment-dots" aria-hidden="true"></i><b aria-hidden="true">${escapeHtml(settingsActions[0].label)}</b></span></button>`;
     const headerHtml = `
       <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')}" data-size="large" data-at="page">
         <div class="cs-layout">
           <aside class="cs-sidebar" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_e22e1a31e49113","Settings categories") ?? "Settings categories")}">
-            <header class="cs-heading"><h2 class="cs-title">${escapeHtml(kitText('set_title', 'Settings'))}</h2></header>
+            <header class="cs-heading"><h2 class="cs-title">${escapeHtml(kitText('set_title', 'Settings'))}</h2>${requestHtml}</header>
             <div class="cs-settings-search">
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
               <input type="text" inputmode="search" role="combobox" aria-autocomplete="list" aria-expanded="false" data-settings-search data-settings-autosave="off" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_6232d2f546ad35","Search settings") ?? "Search settings")}" autocomplete="off">
@@ -3524,6 +3549,10 @@
     const markActivePane = () => { panel.dataset.csTab = $('.cs-main>.cs-card>.cs-pane.active', panel)?.dataset.settingsPane || ''; };
     markActivePane();
     panel.classList.remove('cs-credit-fit');
+    // Send FirstMate a request (libraries/product-requests/requests.js): loaded when the button is first reached for.
+    const requestButton = $('[data-settings-request]', panel);
+    ['pointerenter', 'focus'].forEach((name) => requestButton?.addEventListener(name, () => { window.FirstMateHelp?.requests?.().catch(() => {}); }, { once:true }));
+    requestButton?.addEventListener('click', () => { void window.FirstMateHelp?.sendRequest?.({ anchor:requestButton, place:'settings' }); });
     window.FirstMateSettingsPages?.installAutosave?.(panel, { source:'company-settings', inputDelay:350 });
     // Grab references
     const paneMySettings = $('#csPaneMySettings', panel);
@@ -3703,7 +3732,7 @@
       settingsSearchInput.removeAttribute('aria-activedescendant');
       settingsSearchResults.innerHTML = settingsSearchMatches.length ? settingsSearchMatches.map((item, index) => `
         <button class="cs-settings-result" type="button" role="option" aria-selected="false" tabindex="-1" id="${settingsSearchId}-${index}" data-settings-search-result="${index}">
-          <strong>${escapeHtml(item.destinationTitle || item.title)}</strong>${item.matchSummary || item.description ? `<span class="cs-settings-result-description">${escapeHtml((item.matchSummary || item.description).slice(0, 160))}</span>` : ''}<small>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_698af40b56ff68",`${v2} settings`,{v2}) ?? `${v2} settings`)(escapeHtml(item.tab))}</small>
+          <strong>${escapeHtml(item.destinationTitle || item.title)}</strong>${item.matchSummary || item.description ? `<span class="cs-settings-result-description">${escapeHtml((item.matchSummary || item.description).slice(0, 160))}</span>` : ''}${item.kind === 'action' ? '' : `<small>${((v2) => globalThis.PlatformLanguage?.htmlText("settings","m_698af40b56ff68",`${v2} settings`,{v2}) ?? `${v2} settings`)(escapeHtml(item.tab))}</small>`}
         </button>`).join('') : `<div class="cs-settings-empty" role="status">${globalThis.PlatformLanguage?.htmlText("settings","m_aa396b00eb8558","No matching settings") ?? "No matching settings"}</div>`;
       settingsSearchResults.querySelectorAll('[data-settings-search-result]').forEach(button => {
         button.addEventListener('mousedown', event => event.preventDefault());
@@ -3852,7 +3881,7 @@
       } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
       return frame;
     }
-    const KIT_SECTIONS = new Set(['comms', 'money']);
+    const KIT_SECTIONS = new Set(['comms', 'money', 'feed']);
     /** Pages that fill the space under the title and scroll in their own parts. */
     const FILL_SECTIONS = new Set(['pricebook', 'materials', 'notifications', 'automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
@@ -8290,35 +8319,13 @@
       materialsSettingsHandle = window.FirstMateMaterialsSettings?.mountInline?.(host, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : undefined }) || null;
       if (!materialsSettingsHandle) host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","materials_settings_unavailable","Materials settings are unavailable.") ?? "Materials settings are unavailable.")}</div>`;
     }
-    async function renderFeedSettings(){
-      if (!paneFeed || paneFeed.dataset.feedMounted === '1') return;
-      paneFeed.dataset.feedMounted = '1';
-      try {
-        if (!window.FirstMateFeedSettings?.mount) {
-          paneFeed.textContent = 'Loading Feed settings…';
-          if (!window.firstMateFeedSettingsLoading) {
-            window.firstMateFeedSettingsLoading = new Promise((resolve, reject) => {
-              const script = document.createElement('script');
-              script.src = '/libraries/apps/settings/feed.js?v=20261011-feed-settings-ui-v2';
-              script.onload = () => window.FirstMateFeedSettings?.mount ? resolve() : reject(new Error('Feed settings component unavailable.'));
-              script.onerror = () => { script.remove(); reject(new Error('Could not load Feed settings.')); };
-              document.head.appendChild(script);
-            }).catch(error => { window.firstMateFeedSettingsLoading = null; throw error; });
-          }
-          await window.firstMateFeedSettingsLoading;
-        }
-        await window.FirstMateFeedSettings.mount(paneFeed, {orgId:currentOrgId()});
-      } catch (error) {
-        delete paneFeed.dataset.feedMounted;
-        paneFeed.replaceChildren();
-        const message = document.createElement('p');
-        message.textContent = error?.message || 'Could not load Feed settings.';
-        const retry = document.createElement('button');
-        retry.type = 'button'; retry.className = 'cs-btn'; retry.textContent = 'Retry';
-        retry.onclick = () => void renderFeedSettings();
-        paneFeed.append(message, retry);
-      }
-    }
+    // Settings › Team posts: the page behind the gear of the Team view (apps/settings/feed.js), in this page.
+    const renderFeedSettings = () => hostKitSettings('feed', paneFeed, async () => {
+      const files = window.FirstMateEmbeddableApps;
+      await files.ensureFiles(['/libraries/settings-kit/kit.js', '/libraries/channels-api/channels-api.js']);
+      await Promise.all([window.FirstMateSettingsKit.styled(), files.ensureFiles(['/libraries/apps/settings/feed.js'])]);
+      return window.FirstMateTeamSettings;
+    }, settingsText('team_failed', 'Team posts settings failed to load.'));
 
     function renderChannelsSettings(){
       if (!paneChannels || paneChannels.dataset.channelsMounted === '1') return;

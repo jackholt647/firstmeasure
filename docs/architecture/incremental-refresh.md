@@ -68,9 +68,9 @@ Test: `tests/platform-ui-patch-browser.test.mjs` (with `CHROME_PATH`).
   drawn; nothing changed, nothing touched; otherwise the app's markup is patched by row id and only added nodes are
   bound (each app's binder takes a scope). Financials waits while settings, filters or a hover card is open and keeps
   the payments widget inside its `data-patch-opaque` host. A failed background read keeps what is drawn. (GP-404)
-- Docs (`apps/docs/project.js`, Company Documents): keyed on drawn tile fields; documents are updated in the PhotoFeed
-  gallery in place with `setItems` (`apps/photos/feed.js`, `mountProjectGallery`), keeping search, scroll and
-  density. Documents & workflows (`documents/program-panel.js`): the 10 s freshness poll is quiet and patches the
+- Docs (`apps/docs/project.js`, Company Documents): keyed on drawn tile fields; documents are updated in the shared
+  gallery in place with `set` (`view-kinds/photo-gallery.js`, `FirstMatePhotoGallery.mount`), keeping search, scroll and
+  size. Documents & workflows (`documents/program-panel.js`): the 10 s freshness poll is quiet and patches the
   shown instance (`patchShown`). (GP-408)
 - Stats (`drawMain`, cards signed with `data-card-sig`), People lists (`list-page.js` keyed rows and `kit.patch` in
   `people-kit.js`, used by branches, short lists and the Overview) and People Overview presence (`paintOnline`, the

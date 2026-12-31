@@ -1,0 +1,78 @@
+{
+  "kind": "crm_view_default",
+  "id": "todos",
+  "revision": 1,
+  "sha256": "e24f8f1138fff2e999448f1032d119adf44530aefb9eae1d082c4d2533881c8b",
+  "title": "To-dos",
+  "updated_at": "2026-12-30T05:29:26.573Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "To-dos",
+    "collection": "follow_ups",
+    "order": 10,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-list-check",
+      "layout": "list",
+      "layouts": [
+        "list",
+        "board"
+      ],
+      "sort": [
+        {
+          "key": "due_at",
+          "dir": "asc"
+        }
+      ],
+      "quick": [
+        "assigned_user_ids",
+        "list_key"
+      ],
+      "segment": "due",
+      "segments": [
+        {
+          "id": "due",
+          "name": "Due",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "due_at",
+                "operator": "before",
+                "value": "now+1d"
+              }
+            ]
+          }
+        },
+        {
+          "id": "mine",
+          "name": "Mine",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "assigned_user_ids",
+                "operator": "contains",
+                "value": "$me"
+              }
+            ]
+          }
+        },
+        {
+          "id": "calls",
+          "name": "Calls",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "channel",
+                "operator": "equals",
+                "value": "call"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

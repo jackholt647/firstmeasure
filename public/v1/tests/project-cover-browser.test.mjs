@@ -4,6 +4,13 @@ import {access} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium} from 'playwright-core';
 
+// The one gallery (libraries/view-kinds/photo-gallery.js), as the Photos tab uses it: its options, and a draw() that shows
+// what the tab puts above the photos and on them. The gallery itself: photo-gallery-browser.test.mjs.
+const stub=`window.stubGallery=()=>{window.FirstMatePhotoGallery={of:el=>el?.__gallery||null,mount:(el,options)=>{
+  window.gallery=options;window.shown=[];let photos=options.photos;
+  const self={set(next){photos=next;window.galleryPhotos=next;},show:id=>!!window.shown.push(id),destroy(){},draw(){el.innerHTML=options.top()+photos.filter(photo=>!photo.in_trash).map(photo=>'<button class="tile" data-photo="'+(photo.media_id||photo.id)+'">'+options.badge(photo)+'</button>').join('');}};
+  window.galleryPhotos=photos;return el.__gallery=self;}};}`;
+
 test('photo fields are pinned photos: the field editor, viewer actions and pinned row share one value',async()=>{
   let executablePath;
   for(const file of ['C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium',chromium.executablePath()]){try{await access(file);executablePath=file;break;}catch{}}
@@ -14,10 +21,12 @@ test('photo fields are pinned photos: the field editor, viewer actions and pinne
     await page.goto('http://localhost/');
     await page.setContent('<div id="fields"></div><div id="rPhotoGallery"></div>');
     await page.addScriptTag({path:path.resolve('../libraries/platform-api/platform-api.js')});
+    await page.evaluate(stub);
     await page.evaluate(()=>{
       window.project={id:'project',measurement_project_id:'roof',custom_field_values:{},photos:[{id:'a',content_type:'image/jpeg',file_name:'Front.jpg'},{id:'b',content_type:'image/png',file_name:'Back.png'},{id:'video',content_type:'video/mp4'}]};
       window.writes=[];window.toasts=[];window.revision=3;window.writable=true;window.failWrite=false;window.serverValues={};
-      window.Portal={cfg:{orgId:'org'},ui:{showToast:(...args)=>window.toasts.push(args)},PhotoFeed:{mountProjectGallery:(_el,options)=>{window.gallery=options;}}};
+      window.Portal={cfg:{orgId:'org'},ui:{showToast:(...args)=>window.toasts.push(args)},PhotoFeed:{}};
+      stubGallery();
       window.projectOrgId=()=> 'org';
       window.PlatformAPI={projectMedia:window.PlatformAPI.projectMedia,branchModules:{get:async()=>({data:{fields:[{entity:'project',key:'detail_photo',type:'photo',label:'Detail photo'}]}})},media:{list:async()=>({media:window.project.photos})},publication:{
         read:async(_org,source)=>source.export==='values'?{status:'ready',value:window.serverValues}:({status:'ready',value:{recordRevision:window.revision,fields:[{path:'cover_photo',writable:window.writable},{path:'detail_photo',writable:window.writable}]}}),
@@ -63,14 +72,14 @@ test('photo fields are pinned photos: the field editor, viewer actions and pinne
     assert.equal(await page.evaluate(()=>window.changes),2);
     // Photos: every photo field is a pinned photo, the cover included. One action pair per field in the viewer; the
     // cover's pair reads "Set as cover photo" and "Remove cover photo".
-    const run=async(id,index)=>page.evaluate(async([id,index])=>{const photo=window.project.photos[index];await window.gallery.viewerActions.find(a=>a.id===id).onClick({photo,viewer:{refreshActions(){},refreshIndicators(){}}});},[id,index]);
-    const visible=(id,index)=>page.evaluate(([id,index])=>window.gallery.viewerActions.find(a=>a.id===id).visible({photo:window.project.photos[index]}),[id,index]);
-    assert.deepEqual(await page.evaluate(()=>window.gallery.viewerActions.filter(a=>a.pinField).map(a=>[a.id,a.label])),[
+    const run=async(id,index)=>page.evaluate(async([id,index])=>{const photo=window.project.photos[index];await window.gallery.viewer().actions.find(a=>a.id===id).onClick({photo,viewer:{refreshActions(){},refreshIndicators(){}}});},[id,index]);
+    const visible=(id,index)=>page.evaluate(([id,index])=>window.gallery.viewer().actions.find(a=>a.id===id).visible({photo:window.project.photos[index]}),[id,index]);
+    assert.deepEqual(await page.evaluate(()=>window.gallery.viewer().actions.filter(a=>a.pinField).map(a=>[a.id,a.label])),[
       ['pin_top','Pin to top'],['unpin_top','Unpin from top'],
       ['pin_field:cover_photo','Set as cover photo'],['unpin_field:cover_photo','Remove cover photo'],
       ['pin_field:detail_photo','Pin as Detail photo'],['unpin_field:detail_photo','Unpin from Detail photo']
     ]);
-    assert.equal(await page.evaluate(()=>window.gallery.viewerActions.some(a=>/cover/i.test(a.id)&&!a.pinField)),false,'no cover-only action');
+    assert.equal(await page.evaluate(()=>window.gallery.viewer().actions.some(a=>/cover/i.test(a.id)&&!a.pinField)),false,'no cover-only action');
     await run('pin_field:cover_photo',0);
     assert.equal(await page.locator('[data-fm-cf-input="cover_photo"]').inputValue(),'{"media_id":"a"}','a mounted field editor follows');
     assert.deepEqual(await page.evaluate(()=>window.project.custom_fields.cover_photo),{media_id:'a'});
@@ -80,7 +89,7 @@ test('photo fields are pinned photos: the field editor, viewer actions and pinne
     assert.equal(await visible('unpin_field:cover_photo',0),true);
     assert.equal(await visible('pin_field:cover_photo',2),false,'a video is never pinned to a photo field');
     await run('pin_field:detail_photo',0);
-    const indicator=()=>page.evaluate(()=>{const i=window.gallery.viewerIndicators.find(i=>i.id==='pinned_fields');const photo=window.project.photos[0];return i.visible({photo})?i.label({photo}):'';});
+    const indicator=()=>page.evaluate(()=>{const i=window.gallery.viewer().indicators.find(i=>i.id==='pinned_fields');const photo=window.project.photos[0];return i.visible({photo})?i.label({photo}):'';});
     assert.equal(await indicator(),'Cover photo, Detail photo');
     await run('pin_field:cover_photo',1);
     assert.deepEqual(await page.evaluate(()=>window.project.custom_fields.cover_photo),{media_id:'b'});
@@ -100,7 +109,7 @@ test('photo fields are pinned photos: the field editor, viewer actions and pinne
     assert.equal(await page.evaluate(()=>window.project.thumbnail_photo_id),'top_down_thumbnail');
     // A trashed pinned photo: the server decides what each field keeps (it clears the cover, keeps other references).
     await run('pin_field:cover_photo',0);
-    await page.evaluate(()=>{window.serverValues={cover_photo:null,detail_photo:{media_id:'a'}};window.gallery.onProjectPhotosChanged([{...window.project.photos[0],in_trash:true},window.project.photos[1],window.project.photos[2]]);});
+    await page.evaluate(()=>{window.serverValues={cover_photo:null,detail_photo:{media_id:'a'}};window.gallery.onList([{...window.project.photos[0],in_trash:true},window.project.photos[1],window.project.photos[2]]);});
     await page.waitForFunction(()=>window.project.custom_fields.cover_photo===null);
     assert.equal(await page.locator('[data-fm-cf-input="cover_photo"]').inputValue(),'');
     assert.deepEqual(await page.evaluate(()=>window.project.custom_fields.detail_photo),{media_id:'a'});
@@ -109,10 +118,7 @@ test('photo fields are pinned photos: the field editor, viewer actions and pinne
 
     // The pinned row sits above the gallery groups: one tile per photo field but the cover, labelled with the field's
     // name. The cover has no tile there: its gallery tile carries a "Cover" pill in its top-right corner.
-    await page.evaluate(()=>{
-      document.querySelector('#rPhotoFeedMount').innerHTML=(window.gallery.pinnedTiles()?.html||'')+window.project.photos.map(photo=>`<button class="pf-thumb" data-photo-feed-id="project::${photo.id}">${window.gallery.renderTileBadge({photo})}</button>`).join('');
-      window.writes=[];
-    });
+    await page.evaluate(()=>{window.FirstMatePhotoGallery.of(document.querySelector('#rPhotoFeedMount')).draw();window.writes=[];});
     assert.deepEqual(await page.locator('[data-pinned-field] .r-pinned-label').allTextContents(),['Detail photo']);
     assert.equal(await page.locator('[data-pinned-field="cover_photo"]').count(),0,'no cover section in the corner');
     assert.equal(await page.locator('[data-project-cover-set],.r-photo-cover-chip').count(),0,'no "Set as cover" chip');
@@ -141,11 +147,10 @@ test('photo fields are pinned photos: the field editor, viewer actions and pinne
     assert.equal(await coverPin.locator('[data-pinned-open]').count(),1,'a filled field shows its photo');
     assert.equal(await page.locator('[data-pinned-chip="b"]').textContent(),'Detail photo');
     assert.equal(await page.locator('[data-pinned-chip="a"]').isHidden(),true);
-    assert.equal(await page.evaluate(()=>window.gallery.renderTileBadge({photo:window.project.photos[2]})),'');
+    assert.equal(await page.evaluate(()=>window.gallery.badge(window.project.photos[2])),'');
     // Clicking a filled tile opens its photo in the gallery's viewer.
-    await page.evaluate(()=>{window.opened=[];document.querySelectorAll('[data-photo-feed-id]').forEach(tile=>tile.addEventListener('click',()=>window.opened.push(tile.dataset.photoFeedId)));});
     await coverPin.locator('[data-pinned-open]').click();
-    assert.deepEqual(await page.evaluate(()=>window.opened),['project::b']);
+    assert.deepEqual(await page.evaluate(()=>window.shown),['b']);
     // Change or remove from the tile's menu.
     await coverPin.locator('[data-pinned-menu]').click();
     assert.deepEqual(await page.locator('.r-pinned-menu button').allTextContents(),['Change photo','Remove']);
@@ -172,14 +177,15 @@ test('the saved satellite photo pinned as the cover is an ordinary photo field v
     const page=await browser.newPage();
     await page.route('http://localhost/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body></body></html>'}));
     await page.goto('http://localhost/');
-    await page.setContent('<style>.pf-thumb{position:relative;display:inline-block;width:160px;height:120px;margin:4px}</style><div id="rPhotoGallery"></div>');
+    await page.setContent('<style>.tile{position:relative;display:inline-block;width:160px;height:120px;margin:4px}</style><div id="rPhotoGallery"></div>');
     await page.addScriptTag({path:path.resolve('../libraries/platform-api/platform-api.js')});
+    await page.evaluate(stub);
     await page.evaluate(()=>{
       const satellite={id:'sat',media_id:'sat',kind:'media_reference',content_type:'image/jpeg',label:'Top-down satellite',source:'satellite_top_down',metadata:{source:'satellite_top_down',satellite_source:'firstmeasure'}};
       window.satellite=satellite;
       window.project={id:'project',measurement_project_id:'roof',custom_field_values:{},photos:[{id:'a',media_id:'a',content_type:'image/jpeg',file_name:'Front.jpg'}]};
       window.ensureCalls=0;window.writes=[];window.revision=1;window.contractReads=0;
-      window.Portal={cfg:{orgId:'org'},PhotoFeed:{mountProjectGallery:(_el,options)=>{window.gallery=options;window.galleryPhotos=options.photos;}}};
+      window.Portal={cfg:{orgId:'org'},PhotoFeed:{}};stubGallery();
       window.projectOrgId=()=> 'org';
       const projectMedia=window.PlatformAPI.projectMedia;
       // The server saves the photo and names it the cover (projects/satellite-media.ts).
@@ -206,20 +212,20 @@ test('the saved satellite photo pinned as the cover is an ordinary photo field v
     assert.deepEqual(await page.evaluate(()=>window.project.photos.map(photo=>photo.media_id||photo.id)),['a','sat'],'the satellite photo is in the library like any other');
     assert.equal(await page.evaluate(()=>window.project.photos.some(photo=>photo.id==='top_down_thumbnail')),false,'no generated stand-in beside it');
     assert.deepEqual(await page.evaluate(()=>window.project.custom_fields.cover_photo),{media_id:'sat'});
-    await page.waitForFunction(()=>(window.galleryPhotos||[]).some(photo=>photo.media_id==='sat') && window.gallery.viewerActions.some(a=>a.id==='pin_field:site_photos'));
-    const paint=()=>page.evaluate(()=>{document.querySelector('#rPhotoFeedMount').innerHTML=(window.gallery.pinnedTiles()?.html||'')+window.project.photos.map(photo=>`<button class="pf-thumb" data-photo-feed-id="project::${photo.id}">${window.gallery.renderTileBadge({photo})}</button>`).join('');});
+    await page.waitForFunction(()=>(window.galleryPhotos||[]).some(photo=>photo.media_id==='sat') && window.gallery.viewer().actions.some(a=>a.id==='pin_field:site_photos'));
+    const paint=()=>page.evaluate(()=>window.FirstMatePhotoGallery.of(document.querySelector('#rPhotoFeedMount')).draw());
     await paint();
     // Only the contract's enabled, shown photo fields are pinned; the cover is a pill on its tile, not a pinned tile.
     assert.deepEqual(await page.locator('[data-pinned-field] .r-pinned-label').allTextContents(),['Site photos']);
     assert.equal(await page.locator('[data-pinned-field="cover_photo"]').count(),0);
     assert.equal(await page.locator('[data-pinned-chip="sat"]').textContent(),'Cover');
-    const visible=(id,photoId)=>page.evaluate(([id,photoId])=>window.gallery.viewerActions.find(a=>a.id===id).visible({photo:window.project.photos.find(photo=>(photo.media_id||photo.id)===photoId)}),[id,photoId]);
+    const visible=(id,photoId)=>page.evaluate(([id,photoId])=>window.gallery.viewer().actions.find(a=>a.id===id).visible({photo:window.project.photos.find(photo=>(photo.media_id||photo.id)===photoId)}),[id,photoId]);
     assert.equal(await visible('pin_field:cover_photo','sat'),false);
     assert.equal(await visible('unpin_field:cover_photo','sat'),false,'the satellite photo is the fallback: nothing to remove');
     assert.equal(await visible('pin_field:cover_photo','a'),true);
-    assert.equal(await page.evaluate(()=>window.gallery.viewerActions.some(a=>/satellite/i.test(a.label))),false,'no "Use satellite image"');
+    assert.equal(await page.evaluate(()=>window.gallery.viewer().actions.some(a=>/satellite/i.test(a.label))),false,'no "Use satellite image"');
     // A field that holds several photos adds to its list and shows how many.
-    const run=(id,photoId)=>page.evaluate(async([id,photoId])=>{await window.gallery.viewerActions.find(a=>a.id===id).onClick({photo:window.project.photos.find(photo=>(photo.media_id||photo.id)===photoId),viewer:null});},[id,photoId]);
+    const run=(id,photoId)=>page.evaluate(async([id,photoId])=>{await window.gallery.viewer().actions.find(a=>a.id===id).onClick({photo:window.project.photos.find(photo=>(photo.media_id||photo.id)===photoId),viewer:null});},[id,photoId]);
     await run('pin_field:site_photos','a');
     await run('pin_field:site_photos','sat');
     assert.deepEqual(await page.evaluate(()=>window.project.custom_fields.site_photos),[{media_id:'a'},{media_id:'sat'}]);
