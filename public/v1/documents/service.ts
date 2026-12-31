@@ -57,6 +57,7 @@ import { valuesOf } from "../custom_fields/records.js";
 import { jobDocuments } from "./variables/project-documents.js";
 import { documentType, documentTypeIsPrivate, type DocumentTypeDefinition } from "./types/registry.js";
 import { registerBuiltinDocumentWidgetResolvers, publicDocumentPortalUrl } from "./widgets/builtins.js";
+import { registerVisualWidget } from "../visuals/widget.js";
 import {
   resolveDocumentWidgetData,
   documentWidgetResolver,
@@ -93,6 +94,7 @@ import {
 } from "./capability_policy.js";
 
 registerBuiltinDocumentWidgetResolvers();
+registerVisualWidget();
 registerBuiltinDocumentSources();
 
 function asObject(value: unknown): JsonObject {

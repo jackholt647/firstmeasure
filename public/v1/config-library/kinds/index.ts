@@ -55,6 +55,7 @@ import { documentWidgetKind } from "./document_widget.js";
 import { canvassingOutcomesKind } from "./canvassing_outcomes.js";
 import { weatherDefaultsKind } from "./weather_defaults.js";
 import { collectionViewKind } from "./collection_view.js";
+import { visualKinds } from "./visuals.js";
 
 /**
  * Every config library kind, registered once. One import and one call per kind file; a kind's file belongs to the
@@ -120,4 +121,5 @@ export function registerAllLibraryKinds() {
   registerLibraryKind(weatherDefaultsKind);
   registerLibraryKind(collectionViewKind);
   registerLibraryKind(teamPostEventKind);
+  for (const kind of visualKinds) registerLibraryKind(kind);
 }
