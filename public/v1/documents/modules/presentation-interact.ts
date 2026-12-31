@@ -169,7 +169,7 @@ export const INTERACT_GUIDE = `- add { in, kind, id, frame?: { x, y, w, h }, con
 - button { in, text, action, frame?, plain?: true for a white one }
 - config { node, config }: changes a visualization's or widget's settings; only what you give changes, null takes a setting out. A tap on one layer of a visualization: config { taps: [{ layer, action }] }
 - tap { node, action }: what a tap on any element does; action null takes it off
-- hide { node, hidden, group? }: an element a tap shows. Elements with the same group take each other's place with show and mode only (tabs)
+- hide { node, hidden, group? }: an element a tap shows. Never to take something away: presentation_edit's layout remove does that. Elements with the same group take each other's place with show and mode only (tabs)
 - popup { name, style? (${taps.POPUPS.map((entry) => entry.style).join(", ")}), title?, text?, w_pt?, h_pt?, background? }: a new pop-up with that title and text laid out in it. Anything else goes in as on a slide, with its id. popup { popup: its id, ... } changes one. It opens only from a tap
 Each may carry as: "a name"; later changes in the same call use its new id as "$a name".
 action: ${taps.ACTIONS.filter((entry) => entry.type !== "custom").map((entry) => `${entry.type}${Object.keys(entry.fields).length ? ` { ${Object.entries(entry.fields).map(([name, field]) => `${name}${field.required ? "" : "?"}${field.options ? `: ${field.options.join("|")}` : ""}`).join(", ")} }` : ""}`).join(", ")}, each as { type, ... }.
@@ -225,7 +225,7 @@ function covering(layout: JsonObject, created: string[]) {
 }
 /** Applies the changes in order to `layout`, in place. Throws what is wrong, saying which change; the caller saves nothing then. */
 export async function applyInteractions(orgId: string, layout: JsonObject, changes: JsonObject[], makePopup: (options: JsonObject) => JsonObject): Promise<Interacted> {
-  const visuals = await readVisuals(orgId), bundles = new Map<string, VisualBundle | null>(), created: string[] = [], touched = new Set<string>(), names = new Map<string, string>();
+  const visuals = await readVisuals(orgId), bundles = new Map<string, VisualBundle | null>(), created: string[] = [], hid: string[] = [], touched = new Set<string>(), names = new Map<string, string>();
   const bundle = (id: string) => { if (!bundles.has(id)) bundles.set(id, visualBundle(visuals, id)); return bundles.get(id) ?? null; };
   const paper = FMDocModel.paperDimensions(layout) as { w_pt: number; h_pt: number };
   const page = (id: string) => { const found = pagesOf(layout).find((entry) => idOf(entry) === id); if (!found) throw new Error(`There is no slide or pop-up ${id || "given (in)"}.`); return found; };
@@ -332,7 +332,7 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
     }
     if (what === "hide") {
       const { node, page: where } = at(cleanText(change.node)), props: JsonObject = { ...asObject(node.props) };
-      if (change.hidden === true) props.hidden = true; else delete props.hidden;
+      if (change.hidden === true) { props.hidden = true; if (!cleanText(change.group) && !cleanText(props.group)) hid.push(idOf(node)); } else delete props.hidden;
       if (change.group !== undefined) { if (cleanText(change.group)) props.group = cleanText(change.group).slice(0, 60); else delete props.group; }
       node.props = props; touched.add(idOf(where));
       return idOf(node);
@@ -374,5 +374,7 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
   }
   const checked = FMDocModel.validateDocument(layout);
   if (!checked.ok) throw new Error(`That would break the presentation: ${checked.errors.slice(0, 3).map((entry) => `${entry.path}: ${entry.message}`).join("; ")}.`);
-  return { created, names: Object.fromEntries(names), pages: [...touched], covers: covering(layout, created) };
+  // Kept hidden with nothing that brings it back (nothing else in the presentation names it): it was meant to go.
+  const written = JSON.stringify(layout), lost = hid.filter((id) => written.split(`"${id}"`).length < 3).map((id) => `${id} is hidden and nothing shows it. Give something a tap that shows it, or take it away with presentation_edit: layout remove.`);
+  return { created, names: Object.fromEntries(names), pages: [...touched], covers: [...lost, ...covering(layout, created)] };
 }

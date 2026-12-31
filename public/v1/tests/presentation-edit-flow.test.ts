@@ -221,6 +221,10 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   const pictures = await (await import("../documents/modules/presentation-picture.js")).presentationPagesInput(orgId, await now() as any);
   assert.equal((pictures.input.widgetData as Json)[roof.id].set.name, "Test roof layers");
 
+  // Hidden with nothing that shows it: said, so it is taken away instead.
+  assert.match(JSON.stringify((await use("presentation_interact", { changes: [{ do: "hide", node: made.names.show, hidden: true }] })).to_fix), / is hidden and nothing shows it/);
+  assert.equal((await use("presentation_interact", { changes: [{ do: "hide", node: made.names.show, hidden: false }] })).to_fix, undefined);
+
   // A pop-up is not a slide.
   const read = await use("presentation_read", { slides: ["one"] });
   assert.deepEqual([read.order.length, read.popups[0].popup, read.popups[0].opened_from], [2, more, ["one"]]);
