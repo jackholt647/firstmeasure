@@ -55,6 +55,8 @@ export type ViewKind = {
   order: number;
   many: KindWord;
   one: KindWord;
+  /** What its rows are counted in ("5 records") when `many` is not a word that counts (Money). */
+  counted?: KindWord;
   icon: string;
   /** The app and feature it belongs to when that is not the CRM: someone with that app has its views without the CRM. */
   home?: { app: string; capability: string };

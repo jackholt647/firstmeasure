@@ -478,11 +478,6 @@ test('the CRM tab: no AI chip beside Filter, the assistant is the left column; v
     const box = (selector) => page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, left: r.left, right: r.right, bottom: r.bottom }; });
     const search = await box('.crm-search'), filter = await box('[data-view-pop]');
     assert.ok(filter.left >= search.right && Math.abs(search.top - filter.top) < 2 && filter.right <= 433, `search and Filter in one row: ${JSON.stringify({ search, filter })}`);
-    // A view the AI made carries the magic tag in the views list and by the title.
-    assert.equal(await page.locator(`.crm-rail [data-open-view="${made.id}"] .crm-ai-tag`).count(), 1, 'the magic tag in the views list');
-    assert.equal(await page.locator('.crm-rail [data-open-view] .crm-ai-tag').count(), 1, 'only on views the AI made');
-    assert.equal(await page.locator('.crm-pick-line .crm-ai-tag').count(), 1, 'and by the title');
-    assert.equal(await page.locator('.crm-pick-line .crm-ai-tag').isVisible(), true, 'the tag stays in view beside a long name');
     // A list the assistant made is an ordinary view: it has the view's action button, with the same actions.
     assert.equal(await page.locator('.crm-head [data-crm-actions] [data-fla-button]').count(), 1, 'an AI-made view has the action button');
     if (await page.locator('.crm-head [data-crm-actions] [data-fla-button]').isEnabled()) {

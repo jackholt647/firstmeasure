@@ -4,7 +4,7 @@ import type { ViewKind } from "./contracts.js";
 
 /** The company's money as Financials reads it (docs/architecture/financials-app.md). To look at: a row opens there (crm/money-rows.ts). */
 export const MONEY_KIND: ViewKind = {
-  id: "money", order: 70, many: { label: "Money" }, one: { label: "Record" }, icon: "fa-file-invoice-dollar",
+  id: "money", order: 70, many: { label: "Money" }, one: { label: "Record" }, counted: { label: "Records" }, icon: "fa-file-invoice-dollar",
   // The same as opening Financials: the permission (in one department or branch is enough), the feature and the app.
   offered: async ctx => canUseScopedPermission(ctx, "view_financials") && hasAppAccess(ctx, "portal.financials")
     && await can(ctx, "platform.money") && await can(ctx, "money.profitability"),

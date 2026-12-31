@@ -128,6 +128,9 @@ function definitionFrom(value: unknown, collection: CrmCollection, fields: CrmFi
     if (!field) errors.push(`group_by: "${definition.group_by}" is not a field of ${collection}.`);
     else if (field.groupable === false) errors.push(`group_by: "${field.label}" cannot group a view. Use crm_stats to break it down instead.`);
   }
+  // A column's own second line (a person's title under their name) is not a column again.
+  const under = new Set(fields.filter(field => field.sub && definition.columns.includes(field.key)).map(field => field.sub));
+  definition.columns = definition.columns.filter(key => !under.has(key));
   const dropped = definition.columns.filter(key => !known.has(key));
   if (dropped.length) { definition.columns = definition.columns.filter(key => known.has(key)); warnings.push(`Left out unknown columns: ${dropped.join(", ")}.`); }
   if (definition.layout === "board" && !definition.group_by) definition.group_by = defaultGroup(collection);
@@ -440,9 +443,9 @@ export const crmTools: AgentTool[] = [
     collection: collectionArg,
     definition: definitionArg,
     view_id: { type: "string", description: "Open this saved view instead." },
-    name: { type: "string", description: "A short name in the user's words (\"Overdue invoices\"): always for a new view, otherwise only when they want it renamed." },
+    name: { type: "string", description: "A new view: a short name in the user's words (\"Overdue invoices\", never just \"Invoices\"). One on screen: the name it has, or a new one when what it shows changed." },
     icon: { type: "string", description: "A Font Awesome solid icon for a new view, such as fa-file-invoice-dollar." }
-  }, [], "read", async (run, args) => {
+  }, ["name"], "read", async (run, args) => {
     if (!inCrm(run)) return toolError("The Views tab is not beside this conversation. Save the view with crm_save_view instead when they asked for one; it is then in the Views menu.");
     if (cleanText(args.view_id)) {
       const view = await readView(auth(run), cleanText(args.view_id));

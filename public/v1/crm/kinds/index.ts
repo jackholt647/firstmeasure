@@ -53,7 +53,7 @@ export async function offeredKinds(ctx: PlatformAuthContext) {
 /** A kind as the browser gets it (GET …/meta): everything it needs to draw, filter and open one. */
 export function describeKind(kind: ViewKind) {
   return {
-    id: kind.id, label: kind.many.label, term: kind.many.term || "", one: kind.one, icon: kind.icon,
+    id: kind.id, label: kind.many.label, term: kind.many.term || "", one: kind.one, counted: kind.counted || null, icon: kind.icon,
     layouts: kind.layouts, usual_layouts: kind.usual_layouts, own_layouts: kind.own_layouts || [], app: kind.home?.app || "portal.crm",
     group_by: kind.group_by, quick: kind.quick || [], card: kind.card || null, start: kind.start || null, row_keys: kind.row_keys || null,
     rowless: kind.rowless === true, paged: !!kind.page, movable: kind.movable || "", opens: kind.opens, subject: kind.subject || "", client: kind.client || ""

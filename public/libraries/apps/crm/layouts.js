@@ -58,6 +58,7 @@
 
 /* Tiles: a card per row. */
 .crm-tiles{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile-w,240px),100%),1fr));gap:12px;align-content:start}
+@media (max-width:640px){.crm-tiles{grid-template-columns:repeat(auto-fill,minmax(min(calc(var(--tile-w,240px)*.66),100%),1fr));gap:9px;padding:10px}}
 .crm-tiles-group{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:6px 2px -2px;font-size:12px;font-weight:800;color:var(--crm-soft,#344054)}
 .crm-tiles-group:first-child{margin-top:0}
 .crm-tiles-group .dot{width:9px;height:9px;border-radius:50%;background:var(--tile-color,#667085)}

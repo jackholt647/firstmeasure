@@ -61,6 +61,7 @@
 .crm-head-actions .crm-filters-btn .crm-filter-count{display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--crm-accent);color:var(--on-primary,#fff);font-size:11px;font-weight:800;line-height:1}
 @container crm-head (max-width:1100px){
   .crm-head-actions{gap:6px}
+  .crm-head>.crm-search{flex-basis:110px}
   .crm-head-actions .crm-btn{width:34px;padding:0}
   .crm-head-actions .crm-btn>span,.crm-head-actions .crm-btn>.fla-caret,.crm-head-actions .crm-seg button>span{display:none}
   .crm-head-actions .crm-seg button{width:34px;padding:0;justify-content:center}
@@ -81,7 +82,6 @@
 .crm-rail-item.crm-rail-phone-only{display:none}
 .crm-pick-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
 .crm-pick-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:24px;font-weight:650;line-height:1.2;color:var(--text,#202124)}
-.crm-pick-line .crm-ai-tag{font-size:13px;margin-left:8px}
 /* The name truncates; the magic tag after it stays in view. */
 .crm-pick-line{display:flex;align-items:center;min-width:0;max-width:100%}
 .crm-pick-line>.crm-pick-name{min-width:0}
@@ -113,8 +113,6 @@
 .crm-chip .crm-chip-x:hover{background:var(--crm-hover);color:var(--crm-text)}
 .crm-chip.add{border-style:dashed;padding:0 10px;color:var(--crm-muted)}
 /* A view the assistant made carries the magic tag (FM-551). */
-.crm-ai-tag{flex:none;margin-left:6px;font-size:10.5px;color:var(--crm-accent-ink);opacity:.85}
-.crm-rail-item i.crm-ai-tag{width:auto;margin-left:-3px;font-size:10.5px;color:var(--crm-accent-ink)}
 .crm-match{border:0;background:none;color:var(--crm-muted);font-weight:700;font-size:12px;cursor:pointer;padding:0 4px}
 .crm-search{display:flex;align-items:center;gap:6px;height:34px;border:1px solid var(--crm-line-strong);border-radius:8px;padding:0 9px;background:var(--fm-surface,#fff);min-width:0;box-sizing:border-box}
 .crm-search input{border:0;outline:0;background:none!important;font:inherit;width:100%;min-width:0}
@@ -381,7 +379,6 @@ a.crm-btn{text-decoration:none}
   .crm-pick-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:rgba(var(--crm-accent-rgb),.1);color:var(--crm-accent-ink);font-size:14px}
   .crm-pick-text{flex:1;flex-direction:column;align-items:flex-start;gap:0;line-height:1.2}
   .crm-pick-name{max-width:100%;font-size:15px;font-weight:800;line-height:1.2;color:inherit}
-  .crm-pick-line .crm-ai-tag{font-size:10.5px;margin-left:6px}
   .crm-title .crm-count{font-size:12px;font-weight:700}
   .crm-pick-caret{display:block;flex:none;color:var(--crm-muted);font-size:12px}
   .crm-head-actions .crm-settings-btn{display:none}
@@ -739,14 +736,15 @@ a.crm-btn{text-decoration:none}
 @keyframes crm-nv-in{from{opacity:0;transform:translateY(10px)}}
 .crm-content.is-fresh{animation:crm-nv-in .3s cubic-bezier(.22,.8,.3,1) both}
 .crm-starting .crm-content{border-color:transparent}
-.crm-nv-chat{position:absolute;z-index:32;top:0;bottom:0;left:0;display:flex;flex-direction:column;width:var(--crm-nv-w,348px);border-right:1px solid var(--crm-line);background:var(--fm-surface,#fff);transform:translateX(-101%);transition:transform .34s cubic-bezier(.22,.8,.3,1);visibility:visible}
+.crm-nv-chat{position:absolute;z-index:32;top:0;bottom:0;left:0;display:flex;flex-direction:column;width:var(--crm-nv-w,clamp(272px,32%,348px));border-right:1px solid var(--crm-line);background:var(--fm-surface,#fff);transform:translateX(-101%);transition:transform .34s cubic-bezier(.22,.8,.3,1);visibility:visible}
 .crm-nv-chat.in{transform:none}
-.crm-chatting .crm-main{margin-left:var(--crm-nv-w,348px)}
+.crm-chatting .crm-main{margin-left:var(--crm-nv-w,clamp(272px,32%,348px))}
 .crm .crm-nv-grab{display:none}
 .crm-nv-talk{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;padding:0 14px 12px}
 .crm-nv-talk>.fmaf{flex:1 1 auto;min-height:0;height:100%;border:0;border-radius:0;background:transparent;box-shadow:none}
 .crm-nv-talk .fmaf-ws[data-side] :is(.fma-ws-agent,.fma-ws-compose){padding:0}
 .crm-nv-talk .fmaf-ws[data-side] .fmaf-replies-slot{padding:0 0 8px}
+.crm-nv-chat.is-picked .fmaf-replies-slot{display:none}
 .crm-nv-talk .fma-msgs{overflow-x:hidden;scrollbar-width:thin}
 @media (max-width:820px){
   .crm-nv{padding:4px 12px 24px}

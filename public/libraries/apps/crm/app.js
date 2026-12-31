@@ -36,7 +36,6 @@
    */
   const infoTip = (tip) => text(tip) ? `<button type="button" class="crm-hint" data-crm-tip aria-expanded="false" aria-label="${esc(tip)}"><i class="fas fa-circle-info" aria-hidden="true"></i><span class="crm-hint-tip" role="tooltip">${esc(tip)}</span></button>` : '';
   /** The magic tag on a view the assistant made (FM-551). */
-  const aiTag = (view) => view?.definition?.origin === 'ai' ? `<i class="fas fa-wand-magic-sparkles crm-ai-tag" title="${esc(L('ai_made', 'Made by the AI'))}" aria-label="${esc(L('ai_made', 'Made by the AI'))}" role="img"></i>` : '';
   /** A time relative to now, by calendar day: "12 min ago", "Today 3:00 PM", "Tomorrow 9:30 AM", "3 days ago". */
   function when(value){
     const t = Date.parse(text(value)); if (!Number.isFinite(t)) return '';
@@ -611,7 +610,7 @@
       };
       // A view can be dragged from here onto the left column (left-column-pins.js, GP-508), or pinned with its pin.
       const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" data-app-subview="${esc(`${APP_ID}:${v.id.toLowerCase()}`)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
-          <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span>${aiTag(v)}<span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
+          <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span><span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
       rail.innerHTML = `
         <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'Views'))}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
         <div class="crm-rail-scroll">
@@ -654,7 +653,7 @@
       // On the map the header floats over it with no search (crm/layouts.js); the switch stays when there is another layout.
       const fixedMap = def.layout === 'map';
       const total = state.result?.total;
-      titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total), aiTag(draft));
+      titleSlot.innerHTML = titleHtml(draft.definition?.icon || info.icon || 'fa-list', draft.name, total == null ? '' : countLabel(draft.collection, total));
       showTopBarTitle(head, titleSlot, draft.definition?.icon || info.icon || 'fa-list', draft.name);
       if (onAssistant) {
         search.hidden = true;
@@ -1024,7 +1023,7 @@
     function countLabel(collection, n){
       const kind = collectionInfo(collection), one = n === 1;
       if (rowless(collection)) return '';
-      return `${Number(n).toLocaleString()} ${(one ? term(kind.one.term, kind.one.label) : term(kind.term, kind.label)).toLowerCase()}`;
+      return `${Number(n).toLocaleString()} ${(one ? term(kind.one.term, kind.one.label) : kind.counted ? term(kind.counted.term, kind.counted.label) : term(kind.term, kind.label)).toLowerCase()}`;
     }
     /** What a group with no value is called: leads with no scope are new leads. */
     function emptyGroupLabel(key){
@@ -1978,7 +1977,7 @@
       state.draft = { ...blank, name: name || term(info.term, info.label), definition: { ...blank.definition, ...(definition ? clone(definition) : {}) } };
       state.result = null; state.resultCollection = ''; state.segment = null; state.picks = {}; forget();
       const content = host.querySelector('.crm-content'); content.classList.remove('is-fresh'); void content.offsetWidth; content.classList.add('is-fresh');
-      freshChat?.peek();
+      freshChat?.peek(); freshChat?.picked();
       renderShell(); void query();
       // With nobody to tell, what is left to say is in Edit view.
       if (!freshChat && !definition) void openEdit('only');

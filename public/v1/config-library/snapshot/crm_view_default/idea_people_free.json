@@ -2,9 +2,9 @@
   "kind": "crm_view_default",
   "id": "idea_people_free",
   "revision": 1,
-  "sha256": "8090498d0ae31b4c608c12df98dd2a54b68ed17271f5fc4490a8060f1ad55d92",
+  "sha256": "000d937561c121922b2082341a8fde360dec94f38442f47cfd9b6e4e4c637e62",
   "title": "Who is free next week",
-  "updated_at": "2026-12-31T05:25:33.517Z",
+  "updated_at": "2026-12-31T05:48:28.985Z",
   "updated_by": "gp-774",
   "data": {
     "name": "Who is free next week",
@@ -40,9 +40,15 @@
           "dir": "asc"
         }
       ],
+      "tiles": {
+        "image": "photo",
+        "pills": [
+          "department_ids"
+        ],
+        "text": "hours_next_week"
+      },
       "columns": [
         "name",
-        "title",
         "department_ids",
         "hours_next_week",
         "jobs_next_week",

@@ -78,9 +78,9 @@
     player().then((agentic) => {
       if (closed) return;
       flow = agentic.open(talk, {
-        orgId:() => orgId, flowId:FLOW_ID, title:L('new_view', 'New view'), reopen:true, header:false, phone:false,
+        orgId:() => orgId, flowId:FLOW_ID, title:L('new_view', 'New view'), reopen:true, header:false, phone:false, themed:true,
         style:{ chat_side:'right', chat_width:100 }, widgets:{}, getContext:() => ({ crm:getContext() }),
-        onTurn:(phase) => { if (phase === 'sent') onView(null); }, onReply:shown,
+        onTurn:(phase) => { if (phase === 'sent') { el.classList.remove('is-picked'); onView(null); } }, onReply:shown,
         // Without the flow (it is off, or could not open) the ideas are enough.
         onError:off
       });
@@ -89,6 +89,8 @@
       element: el,
       /** A phone shows the view that was just drawn; the conversation keeps its last line and the message box. */
       peek: () => size(false),
+      /** An idea was picked instead of asked for: the questions it opened with no longer fit. */
+      picked: () => el.classList.add('is-picked'),
       close(){
         if (closed) return;
         closed = true; sync(); host.classList.remove('crm-chat-peek');

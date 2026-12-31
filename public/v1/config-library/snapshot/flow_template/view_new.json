@@ -2,9 +2,9 @@
   "kind": "flow_template",
   "id": "view_new",
   "revision": 1,
-  "sha256": "e6126724ddda9a19b304d4c98a071228ba1086456692c19d3a86f6de6de55e65",
+  "sha256": "3c46651544cea710648a0d025e1023a4bddc641f01802014afe639cc2439ed2e",
   "title": "New view",
-  "updated_at": "2026-12-31T05:25:33.529Z",
+  "updated_at": "2026-12-31T05:48:29.019Z",
   "updated_by": "gp-774",
   "data": {
     "name": "New view",
@@ -111,6 +111,16 @@
                     "value": true
                   },
                   {
+                    "field": "lists",
+                    "operator": "in",
+                    "value": [
+                      "opportunities",
+                      "projects",
+                      "follow_ups",
+                      "appointments"
+                    ]
+                  },
+                  {
                     "field": "filtered",
                     "operator": "equals",
                     "value": false
@@ -163,6 +173,16 @@
                     "field": "started",
                     "operator": "equals",
                     "value": true
+                  },
+                  {
+                    "field": "lists",
+                    "operator": "in",
+                    "value": [
+                      "opportunities",
+                      "projects",
+                      "follow_ups",
+                      "appointments"
+                    ]
                   },
                   {
                     "field": "grouped",
