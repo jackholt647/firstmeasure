@@ -5941,7 +5941,7 @@
   let timelineLoading = null;
   function loadTimeline(){
     return timelineLoading ||= Promise.all([
-      window.FirstMateScheduleViews || timelineScript('/libraries/schedule-views/core.js?v=20261230-gp775'),
+      window.FirstMateScheduleViews || timelineScript('/libraries/schedule-views/core.js?v=20261231-gp787'),
       window.PlatformUndo || timelineScript('/libraries/platform-undo/platform-undo.js?v=20261230-gp784')
     ]).then(async () => { await window.FirstMateScheduleViews.load('jobs'); return window.FirstMateScheduleViews; })
       .catch((error) => { timelineLoading = null; throw error; });

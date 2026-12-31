@@ -223,6 +223,8 @@ test("a day off warns about what they are on, shows in free time, and is taken b
   await setup();
   const preview = await act("schedule.changes.preview", { changes: [{ day_off: { assignee: "organization_user:ana", from: D(0) } }] });
   assert.ok(preview.warnings.some((entry: any) => entry.code === "still_on" && /Ana is on/.test(entry.message)), JSON.stringify(preview));
+  const covered = await act("schedule.changes.preview", { changes: [{ day_off: { assignee: "organization_user:ana", from: D(0) } }, { id: "visit", assignees: ["organization_user:ben"] }] });
+  assert.ok(!covered.warnings.some((entry: any) => entry.code === "still_on" && entry.event_id === "visit"), "what the same change gives to somebody else, they are no longer on");
   const free = async () => (await read("free_time", { from: D(0), until: D(0), minutes: 60, who: ["organization_user:ana", "organization_user:ben"] })).rows.map((row: any) => [row.name, row.free.map((gap: any) => `${new Date(gap.from).toLocaleTimeString("en-GB", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" })}-${new Date(gap.until).toLocaleTimeString("en-GB", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" })}`)]).sort();
   assert.deepEqual(await free(), [["Ana", ["08:00-10:00", "11:00-17:00"]], ["Ben", ["08:00-10:30", "11:30-17:00"]]]);
   const done = await change({ day_off: { assignee: "organization_user:ana", from: D(0), until: D(1), reason: "Dentist" } });

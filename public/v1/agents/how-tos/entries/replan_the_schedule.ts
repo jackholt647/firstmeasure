@@ -4,8 +4,8 @@ import type { HowToEntry } from "../types.js";
 export const replanTheSchedule: HowToEntry = {
   id: "replan_the_schedule",
   title: "Rearrange the schedule: someone is away, rain, or jobs waiting for a date",
-  use_when: "Several things on the schedule have to change together: \"Ana's out sick tomorrow, cover her visits\", \"rain Tuesday, slide the blue crew a day\", \"get everything that's waiting on the board\".",
-  keywords: ["dispatch", "dispatcher", "reschedule", "sick", "day off", "cover", "weather", "double booked", "waiting", "unscheduled", "crew", "swap", "route", "calendar"],
+  use_when: "Several things on the schedule have to change together: \"Ana's out sick tomorrow, cover her visits\", \"rain Tuesday, slide everyone a day\", \"get everything that's waiting on the board\".",
+  keywords: ["dispatch", "dispatcher", "reschedule", "sick", "day off", "cover", "weather", "double booked", "waiting", "unscheduled", "swap", "route", "calendar"],
   steps: [
     {
       title: "Read what is there",

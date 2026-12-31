@@ -44,6 +44,8 @@ after(async () => { await browser?.close(); });
 async function open(width, height, more = {}) {
   const context = await browser.newContext({ viewport: { width, height }, timezoneId: 'America/New_York', reducedMotion: 'reduce', ...more }), page = await context.newPage(), errors = [], files = [];
   page.setDefaultTimeout(12000);
+  // A Tuesday morning: what is planned for the next two days is in the same week.
+  await page.clock.setFixedTime(new Date('2027-01-05T14:00:00Z'));
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('**/*', async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -61,7 +63,7 @@ test('one widget draws the calendar, Team and the Timeline, without the Scheduli
   await put('schedule.view', { layout: 'team', range: 'week' }, 1200);
   await page.waitForSelector('.fsw-host [data-item]');
   const words = await text(page);
-  assert.match(words, /Ana Ruiz/); assert.match(words, /Red crew/); assert.match(words, /Brandt/);
+  assert.match(words, /Ana Ruiz/); assert.match(words, /Red crew/); assert.match(words, /10:00\s+Oak St/);
   await shot('team');
   await page.click('[data-fsw-layout="timeline"]');
   await page.waitForFunction(() => /Okafor roof/.test(document.querySelector('.fsw-body').innerText) && document.querySelector('[data-fsw-range="6week"]'));

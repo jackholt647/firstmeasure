@@ -13,12 +13,19 @@
   'use strict';
   if (window.FirstMateScheduleViews) return;
   const BASE = '/libraries/schedule-views/';
-  const VERSION = '20261230-gp775';
+  const VERSION = '20261231-gp787';
   // Each view's own files. A view loads when it is first shown.
   const FILES = {
     team:['team.css', 'team.js'],
     jobs:['jobs.css', 'jobs.js'],
     calendar:['calendar.css', 'calendar.js']
+  };
+  // What a view draws with that the portal has at start. A page of its own (a pop-out) loads it with the view.
+  const NEEDS = {
+    calendar:[
+      ['../platform-scheduling/platform-scheduling.js', () => window.PlatformScheduling],
+      ['../platform-schedule-view/platform-schedule-view.js', () => window.PlatformScheduleView]
+    ]
   };
   const NS = 'schedule-views';
   const views = new Map();
@@ -50,6 +57,7 @@
   const get = (id) => views.get(id) || null;
   async function load(id){
     if (!FILES[id]) throw new Error(`Unknown schedule view: ${id}`);
+    for (const [name, ready] of NEEDS[id] || []) if (!ready()) await file(name);
     await Promise.all([file('core.css'), ...FILES[id].map(file)]);
     return views.get(id);
   }

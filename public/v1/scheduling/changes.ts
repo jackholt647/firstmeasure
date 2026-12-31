@@ -16,6 +16,7 @@ import { scheduleIndexReady, type ScheduleOverlay } from "./event-store.js";
 import { eventIsAllDay, eventLinks, linkWouldCircle, linkedMoves, shiftLocalDays } from "./links.js";
 import { placeChildren } from "./placement.js";
 import { MAX_ROSTER_EVENTS, readEventRosters } from "./roster.js";
+import type { AssigneeRecord } from "../assignees/contract.js";
 import { eventTypeId, itemKind, readScheduleRangeItems, scheduleContext, waitingPiles, type ScheduleContext, type ScheduleProject } from "./schedule.js";
 
 /**
@@ -215,7 +216,8 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
   const parsed = scheduleChangesSchema.parse(input), ctx = await scheduleContext(auth), work = new Working(ctx), { timezone } = ctx;
   const problems: PlanNote[] = [], warnings: PlanNote[] = [];
   const warn = (code: string, message: string, event_id = "") => { if (!warnings.some((entry) => entry.code === code && entry.event_id === event_id && entry.message === message)) warnings.push({ code, message, event_id }); };
-  const titleOf = (event: JsonObject, projectId: string) => { const item = ctx.item(event, projectId ? work.projects.get(projectId)!.project : null); return item.project_title && item.project_title !== item.title ? `${item.title} (${item.project_title})` : item.title; };
+  const itemOf = (event: JsonObject, projectId: string) => ctx.item(event, projectId ? work.projects.get(projectId)!.project : null);
+  const titleOf = (event: JsonObject, projectId: string) => { const item = itemOf(event, projectId); return item.project_title && item.project_title !== item.title ? `${item.title} (${item.project_title})` : item.title; };
   const allowed = new Map<string, Promise<Awaited<ReturnType<typeof resolveAssignableSubjects>>>>();
   const assignable = (type: string) => { if (!allowed.has(type)) allowed.set(type, resolveAssignableSubjects(auth.orgId, ctx.branchId, assignmentPolicyForEventType(obj(ctx.eventTypes[type]), type), { lean_users: true })); return allowed.get(type)!; };
   const daysOff: PlannedDayOff[] = [];
@@ -238,6 +240,7 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
     for (const stuck of impact.blocked) warn("linked_stays", `${titleOf(stuck.event, projectId)} is linked to it but ${stuck.reason === "locked" ? "locked" : "finished"}, so it stays and is now out of order.`, text(stuck.event.id));
   };
 
+  const leaving: Array<{ person: AssigneeRecord; start: Date; end: Date }> = [];
   for (const change of parsed.changes) {
     if (change.day_off) {
       const { from, until = from, off = true, reason = "" } = change.day_off, key = keyOf(change.day_off.assignee), person = ctx.people.get(key.toLowerCase());
@@ -252,11 +255,7 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
       }
       const days = whenText({ start: iso(start), end: iso(end), all_day: true }, timezone);
       daysOff.push({ assignee: person.key, name: person.name, from, until, off, reason, when: days });
-      if (off) {
-        const reaches = new Set([person.key.toLowerCase(), ...[...ctx.people.values()].filter((record) => person.kind === "organization_user" && record.members.some((member) => member.user_id === person.ref.id)).map((record) => record.key.toLowerCase())]);
-        const { items } = await readScheduleRangeItems(ctx, { from: start, until: end });
-        for (const item of items.filter((entry) => entry.assignees.some((held) => reaches.has(held.key.toLowerCase())))) warn("still_on", `${person.name} is on ${item.title}${item.project_title && item.project_title !== item.title ? ` (${item.project_title})` : ""}, ${whenText(item, timezone)}. It stays where it is.`, item.id);
-      }
+      if (off) leaving.push({ person, start, end });
       continue;
     }
     let eventId = text(change.id).replace(/^(?:event|child):/, ""), projectId = text(change.project_id);
@@ -349,7 +348,15 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
   }
 
   // ---- Who is on two things, off, or missing, with every planned move in place ----
-  const slots = work.slots(), checked = slots.filter((slot) => slot.after && eventWindow(slot.after) && (datesKey(slot.after) !== (slot.before ? datesKey(slot.before) : "") || !slot.before || whoKeys(slot.after).join() !== whoKeys(slot.before).join())).slice(0, MAX_ROSTER_EVENTS);
+  const slots = work.slots();
+  // What somebody is still on once they are off: what this plan gives to somebody else, or moves away, is not.
+  for (const { person, start, end } of leaving) {
+    const reaches = new Set([person.key.toLowerCase(), ...[...ctx.people.values()].filter((record) => person.kind === "organization_user" && record.members.some((member) => member.user_id === person.ref.id)).map((record) => record.key.toLowerCase())]);
+    const planned = new Set(slots.map((slot) => slot.id)), { items } = await readScheduleRangeItems(ctx, { from: start, until: end });
+    const then = slots.filter((slot) => slot.after && eventWindow(slot.after)).map((slot) => itemOf(slot.after!, slot.projectId)).filter((item) => Date.parse(item.start) < end.getTime() && Date.parse(item.end) > start.getTime());
+    for (const item of [...items.filter((entry) => !planned.has(entry.id)), ...then]) if (item.assignees.some((held) => reaches.has(held.key.toLowerCase()))) warn("still_on", `${person.name} is on ${item.title}${item.project_title && item.project_title !== item.title ? ` (${item.project_title})` : ""}, ${whenText(item, timezone)}. It stays where it is.`, item.id);
+  }
+  const checked = slots.filter((slot) => slot.after && eventWindow(slot.after) && (datesKey(slot.after) !== (slot.before ? datesKey(slot.before) : "") || !slot.before || whoKeys(slot.after).join() !== whoKeys(slot.before).join())).slice(0, MAX_ROSTER_EVENTS);
   if (checked.length) {
     const rosters = await readEventRosters(auth.orgId, auth, ctx.branchId, { events: checked.map((slot) => ({ ...(slot.projectId ? { project_id: slot.projectId } : {}), event_id: slot.id })), include_children: false }, work.overlay());
     for (const entry of rosters.events) {
@@ -370,7 +377,7 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
   };
   const order = { asked: 0, under: 1, linked: 2 };
   const changes = slots.map((slot): PlannedChange => {
-    const event = (slot.after || slot.before)!, item = ctx.item(event, slot.projectId ? work.projects.get(slot.projectId)!.project : null);
+    const event = (slot.after || slot.before)!, item = itemOf(event, slot.projectId);
     return { id: slot.id, project_id: slot.projectId, kind: item.kind, title: item.title, project_title: item.project_title, because: slot.because, action: !slot.before ? "added" : !slot.after ? "removed" : "changed", before: side(slot.before, slot.projectId), after: side(slot.after, slot.projectId) };
   }).sort((a, b) => order[a.because] - order[b.because]);
   if (!changes.length && !daysOff.length && !problems.length) problems.push({ code: "nothing_changes", message: "It is already like that; nothing would change.", event_id: "" });
