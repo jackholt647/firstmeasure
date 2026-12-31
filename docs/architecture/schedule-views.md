@@ -72,11 +72,44 @@ its own with the same shape.
 
 An item is `{ id, kind, span, title, project_id, address, place, start, end, all_day, minutes, parent_id, depends_on,
 assignees, equipment, color, icon, locked, done, cancelled, warnings, raw }`; `kind` is `job`, `visit`, `delivery`,
-`equipment` or `other`. `span` marks a job that other items sit under. Lane keys are `<assignee kind>:<id>`.
+`equipment` or `other`. `span` marks a job that other items sit under. Lane keys are `<assignee kind>:<id>`. A lane's `color` is
+always filled: both sources pass their lanes through `FirstMateScheduleViews.colored`, so a person or crew has one colour in
+every view. Draw a lane with `lane.color`; never make a colour of your own from its name or key.
 
 `actions` are the only way a view changes anything: `move`, `moveAll`, `place`, `select`, `cancelPlacing`, `unschedule`,
 `link`, `lock`, `toggleAvailability`, `create`, `open`, `openAssignees`, `openProject`, `openDay`. Each goes through the
 ordinary [event writers](schedule-events.md), says what happened, and can be undone.
+
+## Team
+
+A row per person, crew or company of the departments switched on in Show, whether they have work or not (the option Free
+people leaves the others out). What has no assignee is the first row, **Unassigned**, so an empty row never hides it. A row
+with nothing on it is one thin line.
+
+- **Day** is to scale. Visits are numbered in the order they are driven, with the drive before each when it is known; one
+  that cannot be reached in time after the one before is marked, and its tooltip has the minutes short. Hours nobody works
+  are shaded. An all-day job is a strip that leaves the hours usable. The map beside the rows has a pin a stop, in the lane's
+  colour and number; it is one saved setting (`state.map`), and pins and rows light each other up.
+- **Week** and **2 Weeks** draw everything as bars on its days, with a meter a day under the name.
+- **Narrow** (under 560 px, or a phone) is one person at a time: a swipe or a face changes who. A held finger drags a visit
+  between stops or onto a face, and the button on a visit opens a tray with its time and who could take it.
+- While something is dragged, the place it would land says when, and shows a double booking or time off. A drop is
+  `actions.move` with only what changed: another person at the same time sends no times.
+
+### Plan route
+
+Plan route changes **who** goes, never **when**: the times were promised. `POST /routing/preview` (`previewDayRoutes`,
+`public/v1/routing/service.ts`) only reads. It answers `ready`, `no_change`, `no_visits` or `no_travel_times`; with no known
+drive between any two visits it proposes nothing.
+
+- Everything a person holds blocks their time: visits without an address, jobs their crew is on, all-day events.
+- Working hours count for part of a day. Locked visits, days off, departments, branches and the event type's assignment
+  policy are respected. What could not take part is in `left_out` with a reason.
+- A change must save more than five minutes of driving, or seat a visit nobody had, before anyone is told of it.
+
+The view draws the answer as ghosts in place (`routes.preview`), and drops it when one of its visits changes meanwhile.
+`routes.apply` refuses a plan that no longer matches the schedule, saves the rest through the ordinary writers, each person
+free before they are given something at that time, and is one undo. `GET /routing/travel` gives the drives between a day's visits.
 
 ## Undo
 
@@ -89,3 +122,9 @@ the change touched, linked work included. Wrap any new change to scheduled items
 Add its files to `FILES` in `core.js`, its entry to `LIBRARY_VIEWS` in the Scheduling app, and its id to `scheduleView` in
 `apps/firstmate-apps-manifest.js`, in **both** the scheduling and the crew entry: a URL parameter has one list of values,
 and the last one read wins.
+
+## Tests
+
+`tests/schedule-views.test.mjs` holds the contract, `tests/schedule-team-browser.test.mjs` and
+`tests/schedule-timeline-browser.test.mjs` (with `CHROME_PATH`) use the views on a made-up source, and in `public/v1`
+`tests/routing-day.test.ts`, `tests/routing-optimizer.test.ts` and `tests/routing-travel-legs.test.ts` cover Plan route.
