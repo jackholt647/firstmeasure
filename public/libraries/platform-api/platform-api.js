@@ -1074,7 +1074,11 @@
     recordResult(orgId, result = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/results`), { method:'POST', body:result }); },
     projectResults(orgId, projectId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/projects/${enc(projectId)}/results`)); },
     sources(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/sources`)); },
-    saveSources(orgId, sources = []){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/sources`), { method:'PUT', body:{ sources } }); },
+    /* The Lead sources page: how many leads each brought, and one source changed at a time. Each answers { sources }. */
+    sourcesWithLeads(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/sources?leads=1`)); },
+    saveSource(orgId, source = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/sources`), { method:'POST', body:source }); },
+    mergeSource(orgId, sourceId, intoId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/sources/${enc(sourceId)}/merge`), { method:'POST', body:{ into_id:intoId } }); },
+    removeSource(orgId, sourceId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/sources/${enc(sourceId)}`), { method:'DELETE' }); },
     spend(orgId, options = {}){ const p = new URLSearchParams(); if (options.from) p.set('from', options.from); if (options.to) p.set('to', options.to); return request(siblingPath('crm', `/organizations/${enc(orgId)}/spend${p.toString() ? `?${p}` : ''}`)); },
     saveSpend(orgId, spendId, spend = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/spend/${enc(spendId || 'new')}`), { method:'PUT', body:spend }); },
     deleteSpend(orgId, spendId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/spend/${enc(spendId)}`), { method:'DELETE' }); },
@@ -1084,12 +1088,16 @@
     insight(orgId, body = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/insights`), { method:'POST', body }); },
     rescission(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/rescission`)); },
     saveRescission(orgId, rescission = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/rescission`), { method:'PUT', body:rescission }); },
-    /* Lead routing and scoring: settings that become organization rules running sandbox programs. */
-    routing(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/routing`)); },
-    saveRouting(orgId, settings = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/routing`), { method:'PUT', body:settings }); },
+    /* Who gets leads (crm/lead-routes.ts): the rows, everyone else, the limits and the lead score. */
+    leadRoutes(orgId, branchId = 'default'){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/lead-routes?branch_id=${enc(branchId)}`)); },
+    saveLeadRoutes(orgId, branchId = 'default', value = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/lead-routes?branch_id=${enc(branchId)}`), { method:'PUT', body:value }); },
+    /* Which row a lead like this would take, and whose it would be: { source_id, kind, city, state }. */
+    tryLead(orgId, branchId = 'default', lead = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/lead-routes/try?${new URLSearchParams({ ...lead, branch_id:branchId })}`)); },
+    formRoutes(orgId, branchId = 'default', formIds = []){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/lead-routes/forms?${new URLSearchParams({ branch_id:branchId, ids:formIds.join(',') })}`)); },
     /* Contact automations: rules that start from a contact (created, changed, tagged, merged, or a date on it). */
     contactRules(orgId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules`)); },
-    saveContactRules(orgId, settings = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules`), { method:'PUT', body:settings }); },
+    saveContactRule(orgId, rule = {}){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules/rule`), { method:'POST', body:rule }); },
+    removeContactRule(orgId, ruleId){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/contact-rules/${enc(ruleId)}`), { method:'DELETE' }); },
     /* The customer cancelled inside the cancellation window: the won sale becomes lost and production never starts. */
     /* Industry presets and the CRM features a team size starts with. */
     presets(orgId, employees = 0){ return request(siblingPath('crm', `/organizations/${enc(orgId)}/presets${employees ? `?employees=${enc(employees)}` : ''}`)); },

@@ -283,7 +283,7 @@ const definitions: CapabilityDefinition[] = [
     icon: "fa-gauge-high",
     category: "Sales & Customers",
     label: "CRM",
-    description: "Leads, contacts, follow-ups and appointments as views and worklists, with sources, the funnel and CRM settings.",
+    description: "Leads, contacts, follow-ups and appointments as views and worklists, with sources, the funnel and their settings.",
     catalog_stub: "Work every lead and customer from saved lists.",
     runtime_app_id: "crm"
   },

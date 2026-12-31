@@ -20,7 +20,7 @@ category with several pages (`many:true`) opens in the list first.
 
 A category gets its content in one of three ways:
 
-- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`): Communications and Financials. The kit draws the title, the status and
+- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`): Communications, Financials and Views. The kit draws the title, the status and
   the page.
 - **A page that fills the space** and scrolls in its own parts (`FILL_SECTIONS`): the price book, material calculations,
   payroll, automations, connections, lead import.
@@ -45,15 +45,28 @@ S.define({ id, title, icon, allowed(ctx), load(ctx), draw(ctx, sub) });
   `ctx.told({ error, flush }, 'saving' | 'saved' | 'failed', words)`: the header shows it, on another page too, with Try again.
 - Controls: `group`, `row`, `toggle`, `seg`, `input`, `words`, `fold`, `button`, `chip`, `menu`, `empty`. A page is groups of
   rows: a label, its control, and a tooltip only where the label cannot say it. No paragraphs, no boxes in boxes.
+- `menu(anchor, items, pick, { search, make })`: an item may have a `depth` (a tree), and `make(words)` offers what was typed when
+  no item is it. `ctx.loadPeople()` reads who can be picked.
+- Someone else saving first is recognised by the server's code (a `revision` conflict, any 409): give a record `read` as well as
+  `write`, or their change is refused instead of merged.
+- Older pages press the Save buttons of a pane when a field in it changes; the kit's frame is marked
+  `data-settings-autosave="off"`, so a kit page may sit in one.
 - A page lays itself out by its own width (`data-size`), so it is right in a window, beside the assistant and on a phone.
 - The kit loads on demand: `FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js'])`, then
   `FirstMateSettingsKit.styled()` before anything is drawn. Code that may run before it must do that itself.
 - Words are in the language namespace `settings-kit`; an app's own are in the app's.
+
+### Conditions
+
+`settings-kit/conditions.js` (`FirstMateSettingsKit.conditions`) picks conditions of the one contract (`work/conditions.ts`) as lines of
+words: `edit(host, { fields, value, onChange })` in a page, `open(anchor, { fields, value, onApply })` at a button, and
+`say(value, fields)` for the words. Never write another condition editor in a settings page. A line with no value yet stays on
+screen and is not saved.
 
 What a page saves is a published action the assistant has as well; settings never have an AI button of their own.
 [Settings search](settings-search.md) reads the source of the pages, so a new way of declaring them needs its reader in
 `public/v1/scripts/settings-search-index.mjs`.
 
 Run `tests/settings-layout-contract.test.mjs`, `tests/comms-settings-browser.test.mjs`,
-`tests/finance-settings-browser.test.mjs` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
+`tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

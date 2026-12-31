@@ -320,7 +320,7 @@ export async function saveSourceRouting(ctx: PlatformAuthContext, sourceId: stri
       delete rule.conditions;
     }
     const next = object(rule.formula);
-    if (text(next.match).toLowerCase() === "any") throw badRequest("routing_split_any", `“${text(rule.title) || id}” matches any of its conditions, so it cannot leave out one source. Change it in Settings › Lead routing.`, { rule_id: id });
+    if (text(next.match).toLowerCase() === "any") throw badRequest("routing_split_any", `“${text(rule.title) || id}” matches any of its conditions, so it cannot leave out one source. Change it in Views settings › Who gets leads.`, { rule_id: id });
     const clauses = list(next.conditions).map(object);
     const named = clauses.find((clause) => sourceIds(clause as unknown as Clause, key.field)?.includes(key.value));
     if (named) {

@@ -23,7 +23,7 @@ Code: [`public/v1/forms`](../../public/v1/forms/README.md) (API),
 `public/libraries/forms-embed` (public renderer), `public/libraries/forms-api`
 (authenticated client), `public/libraries/platform-widgets/forms-widgets.js`
 (the preview and submissions widgets), `public/libraries/apps/settings/forms.js`
-(the list and starting points, in Templates › Forms since GP-728; CRM settings shows it too),
+(the list and starting points, in Templates › Forms since GP-728; Views settings shows it too),
 `public/libraries/apps/settings/form-editor.js` (the editor, GP-754).
 
 ## Model
@@ -259,7 +259,7 @@ while there is nothing yet. A form's editor opens in Templates' editor space (`c
 The list has website forms only (GP-754); workflows and call scripts are Templates › Workflows'. The mount's handle gives
 the page its rows (`rows()`), search (`query(text)`) and "Shown" (`shown()`, for `AppSlots.shown`). The section shows to those with
 `manage_company_settings` while `platform.website_embed_import` and a `lead_forms.*` switch are on (the old Settings
-gate); old Settings links (`sub=forms`, a `form:<id>` in them too) open it. CRM settings keeps its own tab, where the
+gate); old Settings links (`sub=forms`, a `form:<id>` in them too) open it. Views settings has it as a page, where the
 editor uses `FirstMateSettingsFullScreen`.
 
 **The form editor** (GP-754, `FirstMateFormEditor.open`) edits a form on the form itself; there is no Build and no

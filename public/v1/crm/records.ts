@@ -210,7 +210,7 @@ export async function opportunityRows(src: CrmSources, ctx: PlatformAuthContext 
       // A stage set by hand counts from when it was set; otherwise from the stage node (stageEntered) or the projection.
       stage_entered_at: text(plan?.template_id) && text(instance.stage_id) ? text(instance.manually_set_at || extras.stageEntered?.get(`${text(plan?.id)}:${text(instance.stage_id)}`) || instance.stage_entered_at) : text(project.created_at),
       source_kind: text(facts.source_kind), source_provider: text(facts.source_provider), source_label: text(facts.source_label),
-      source_id: sourceId, source_channel: text(source?.channel), referrer_contact_id: text(lead.referrer_contact_id),
+      source_id: sourceId, route_id: text(lead.route_id), source_channel: text(source?.channel), referrer_contact_id: text(lead.referrer_contact_id),
       value_cents: proposalValue(project),
       next_appointment_at: text(future[0]?.start_at), next_appointment_title: text(future[0]?.title),
       last_appointment_at: text(past[0]?.start_at),

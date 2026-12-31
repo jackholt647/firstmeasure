@@ -203,7 +203,7 @@ named set of those parameters inside a style; `density: compact` is one.
 | `filter_bar` | Users and pay-sheet lists, CRM, Inbox chips, History, Earnings, Timesheets, Financials, pricebook search | — | chips scroll; filters move into a sheet |
 | `top_bar` | `#platformTopbar` (S14–S18, S22) | `icon_row` (28–32px square toggles with badges: project trays, launcher row, assistant header) | phone: one More button and a grouped sheet |
 | `left_column` | left column and pins (S5) | — | thin: icons with tooltips; never More |
-| `tab_strip` | `AppChrome.tabStrip`, project and contact window tabs, settings, People, Billing, CRM settings sub-tabs, studios' folder rows | `segmented`, `pill_track`, `pills`, `underline`, `rail` | full labels, short labels, icons, scroll; phone: equal stacked columns |
+| `tab_strip` | `AppChrome.tabStrip`, project and contact window tabs, settings, People, Billing, studios' folder rows | `segmented`, `pill_track`, `pills`, `underline`, `rail` | full labels, short labels, icons, scroll; phone: equal stacked columns |
 | `menu` | New menu, ⋯ menus, the top bar More sheet | — | scroll; bottom sheet on phone |
 | `selection_dock` | CRM bulk actions, Feed selection bar, gallery dock (P31, C14, C23) | — | bottom dock, icon over label |
 | `detail_actions` | invoice detail, CRM drawer, contact Call/Text/Email, document viewer rail, receipts, partners | `column` (document viewer rail, settings category nav) | 2–3 per row, sticky in sheets |

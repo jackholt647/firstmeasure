@@ -12,7 +12,7 @@ const runtime = await readFile(path.join(publicRoot, 'libraries/settings-pages/f
 const guide = await readFile(path.resolve(publicRoot, '..', 'docs/settings-layout.md'), 'utf8');
 
 const expectedSections = [
-  'my_settings', 'notifications', 'company', 'money', 'calls', 'contacts', 'connections', 'equipment', 'comms',
+  'my_settings', 'notifications', 'company', 'money', 'views', 'calls', 'contacts', 'connections', 'equipment', 'comms',
   'assistant', 'api_access', 'channels', 'feed', 'people', 'payroll', 'reports', 'documents', 'automations',
   'configuration', 'scheduling', 'project_scopes', 'storage', 'sms', 'domains', 'app_flags', 'pricebook', 'materials',
   'lead_import', 'billing', 'app_download', 'offline'
@@ -90,8 +90,8 @@ test('Project Scopes owns scope selection, availability, and per-scope automatio
   assert.match(company, /data-scope-disable/);
   assert.match(company, /data-scope-advanced/);
   assert.match(company, /data-routing-default/);
-  assert.match(company, /data-routing-mode="formula"/);
-  assert.match(company, /data-scope-assignment/);
+  assert.match(company, /data-scope-leads/);
+  assert.doesNotMatch(company, /data-routing-mode=/);
   assert.match(company, /PlatformAPI\.scopes\.saveRouting/);
   assert.match(company, /settingsView:'library'/);
   assert.match(company, /backOrClose\?\.\(\['settingsView'\]/);
@@ -134,6 +134,7 @@ test('the settings inventory stays checked off with the code contract', () => {
 test('an app is set up on the same pages behind its gear and in Settings (GP-750)', () => {
   assert.match(company, /hostKitSettings\('comms', paneComms, \(\) => window\.Portal\.CommunicationsUI\.settings\(\)/);
   assert.match(company, /hostKitSettings\('money', paneMoney, \(\) => window\.FirstMateFinance\.settings\(\)/);
+  assert.match(company, /hostKitSettings\('views', paneViews, .*\/libraries\/apps\/crm\/settings\.js/);
   assert.match(company, /window\.FirstMatePayrollSettings\?\.mount\(host, /);
   // Financials' pages are drawn by Financials alone: no processor's page behind cut-outs, no second set of money screens.
   assert.doesNotMatch(company, /data-money-|money-overlay|merchantPortal|renderPaymentSettings|renderMerchantProcessing/);

@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { badRequest, PlatformError } from "../platform/errors.js";
+import { badRequest, notFound, PlatformError } from "../platform/errors.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { validateConditions } from "../work/conditions.js";
 
-// Contact automations (docs/architecture/crm.md, "Contact automations"). CRM settings saves these as the
+// Contact automations (docs/architecture/crm.md, "Contact automations"). The Automations app saves these as the
 // crm_contact_rules module and turns each into one organization rule (id contact_rule_<id>) on a contact
 // event or a contact date. Nothing here acts on a contact: the engine runs the generated rules like any other,
 // with `contact` in their conditions and {{contact.*}} in their inputs (work/engine.ts).
@@ -99,7 +99,7 @@ export function contactRulesAsRules(settings: ContactRulesSettings): JsonObject[
       enabled: rule.enabled,
       title: rule.title,
       ...(rule.description ? { description: rule.description } : {}),
-      explainer: `Contact automation in CRM settings: ${rule.title}.`,
+      explainer: `Contact automation: ${rule.title}.`,
       ...(t.kind === "date"
         ? { schedule: { cron: `${minute} ${hour} * * *`, contact_date: { field: t.date_field, offset_days: t.offset_days, yearly: t.yearly } } }
         : { event: EVENTS[t.kind] }),
@@ -115,8 +115,40 @@ export async function saveContactRules(orgId: string, value: unknown, authorUser
   await saveBranchModule(orgId, "default", CONTACT_RULES_MODULE, { data: settings, metadata: { kind: "crm_contact_rules" },
     ...(options.expectedRevision !== undefined ? { expected_revision: options.expectedRevision } : {}) }, { replace: true });
   const { readAutomationRules, saveAutomationRules } = await import("../work/rules.js");
-  const current = await readAutomationRules(orgId, "default");
-  const kept = current.rules.filter((rule) => !text(rule.id).startsWith(CONTACT_RULE_PREFIX));
-  await saveAutomationRules(orgId, "default", { expected_revision: current.revision, rules: [...kept, ...contactRulesAsRules(settings)] }, { authorUserId });
+  // Made from the settings as they are by then, and again when the rules changed meanwhile: two people saving at once end with both.
+  for (let attempt = 0; ; attempt++) {
+    const current = await readAutomationRules(orgId, "default"), now = await readContactRules(orgId);
+    const kept = current.rules.filter((rule) => !text(rule.id).startsWith(CONTACT_RULE_PREFIX));
+    try { await saveAutomationRules(orgId, "default", { expected_revision: current.revision, rules: [...kept, ...contactRulesAsRules(now)] }, { authorUserId }); break; }
+    catch (error) { if (error instanceof PlatformError && error.code === "revision_conflict" && attempt < 4) continue; throw error; }
+  }
   return settings;
+}
+
+/** One contact automation as it is saved on its own: without an id it is a new one. */
+export const contactRuleInput = ruleSchema.extend({ id: id.optional().describe("Leave out for a new one.") });
+/** Changes the list as it is now, again when somebody else saved in between. */
+async function changeContactRules<T>(orgId: string, authorUserId: string, change: (rules: ContactRule[]) => { rules: unknown[]; value: T }): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const module = await readBranchModule(orgId, "default", CONTACT_RULES_MODULE).catch((error) => { if (error instanceof PlatformError && error.statusCode === 404) return null; throw error; });
+    const { rules, value } = change(normalizeContactRules(module?.data ?? {}).rules);
+    try { await saveContactRules(orgId, { rules }, authorUserId, { expectedRevision: Number(module?.revision || 0) }); return value; }
+    catch (error) { if (error instanceof PlatformError && error.code === "revision_conflict" && attempt < 4) continue; throw error; }
+  }
+}
+export async function saveContactRule(orgId: string, input: unknown, authorUserId: string) {
+  const given = contactRuleInput.parse(input);
+  return changeContactRules(orgId, authorUserId, (rules) => {
+    if (given.id && !rules.some((rule) => rule.id === given.id)) throw notFound("contact_rule_missing", "That automation is gone.");
+    let ruleId = given.id || "";
+    if (!ruleId) {
+      const base = given.title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "automation";
+      ruleId = base; for (let n = 2; rules.some((rule) => rule.id === ruleId); n++) ruleId = `${base}_${n}`;
+    }
+    const rule = { ...given, id: ruleId };
+    return { rules: given.id ? rules.map((one) => one.id === ruleId ? rule : one) : [...rules, rule], value: { rule } };
+  });
+}
+export async function removeContactRule(orgId: string, ruleId: string, authorUserId: string) {
+  return changeContactRules(orgId, authorUserId, (rules) => ({ rules: rules.filter((rule) => rule.id !== ruleId), value: { removed: rules.some((rule) => rule.id === ruleId) } }));
 }

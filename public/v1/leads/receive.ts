@@ -129,7 +129,7 @@ export async function receiveLead(org: string, submission: LeadSubmission) {
 
   // The source's suggestion; the organization's rules on lead.received decide what is sent.
   const options = object(submission.notification), first = resolved[0]?.contact;
-  const notice = submission.notification === false ? { notify: false } : {
+  const notice: JsonObject = submission.notification === false ? { notify: false } : {
     notify: true,
     title: text(options.title) || "Contact new lead",
     body: text(options.body) || [address, first?.name, first?.phone, first?.email].filter(Boolean).join(" · ") || summary || "A new lead came in.",
@@ -138,6 +138,12 @@ export async function receiveLead(org: string, submission: LeadSubmission) {
     source: text(options.source || `${sourceKind}_lead_import`),
     context: object(options.context)
   };
+  // The row of "Who gets leads" this lead took may say who hears about it (crm/lead-routes.ts), beside whom the source names.
+  const told = submission.notification === false ? null : await (await import("../crm/lead-routes.js")).toldByRoute(org, branchId, text(object(object(fresh.data).lead_source).route_id)).catch(() => null);
+  if (told) {
+    const roles = [...new Set([...strings(notice.target_role_ids), ...told.role_ids])], users = [...new Set([...strings(notice.target_user_ids), ...told.user_ids])];
+    Object.assign(notice, { notify: false, by_route: roles.length + users.length > 0, target_role_ids: roles, target_user_ids: users });
+  }
   const payload = { project_id: project.id, source_kind: sourceKind, address, title: text(object(fresh.data).title), contact_ids: resolved.map(r => r.contact.id), matched_contact_ids: resolved.filter(r => r.matched).map(r => r.contact.id), new_lead: object(object(fresh.data).lifecycle).new_lead === true };
   await emitWorkEvent({ organization_id: org, branch_id: branchId, project_id: project.id, type: "project.created", idempotency_key: `project.created:${project.id}`, payload });
   await emitWorkEvent({ organization_id: org, branch_id: branchId, project_id: project.id, type: "lead.received", idempotency_key: `lead.received:${project.id}`, payload: { ...payload, notice } });

@@ -9,7 +9,7 @@ through the routes Settings > Project Scopes uses.
 (requires Projects), off by default (`capability_defaults/platform`) and off in every signup configuration and the Full
 Platform preset; an organization gets it only with `node tools/feature-flags/cli.mjs set <org> apps.automations_hub on`.
 What linked to it now opens the automations settings ([Automations app](automations-app.md), Settings › Automations and
-CRM settings › Automations): Checklist settings' "See Advanced Controls" opens Settings › Automations, and the agent's
+a stage's menu in Views): Checklist settings' "See Advanced Controls" opens Settings › Automations, and the agent's
 `automations` widget (the CRM setup's last step) shows the app instead of the chart.
 
 | On the chart | What it is |

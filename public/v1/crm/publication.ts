@@ -6,6 +6,7 @@ import { readDocument } from "../platform/storage.js";
 import { forbidden } from "../platform/errors.js";
 import type { PublicationContext } from "../platform/publication/contracts.js";
 import type { JsonObject } from "../platform/storage.js";
+import { crmSettingsExports, registerCrmSettingsActions } from "./settings-publication.js";
 
 // The `projects` collection and outreach views are not published yet: programs read projects through the projects provider.
 type CrmCollection = "opportunities" | "contacts" | "follow_ups" | "appointments";
@@ -139,7 +140,10 @@ export function registerCrmPublication() {
     description,
     read: async (ctx: PublicationContext, ref: { args?: Record<string, unknown> }) => ({ value: JSON.parse(JSON.stringify(await (await import("./insights.js")).readInsight(ctx.auth || null, ctx.organizationId, { ...(ref.args || {}), insight }))) as JsonObject })
   };
+  Object.assign(exports, crmSettingsExports());
   registerDataProvider({ id: "crm", version: "1", apps: ["crm"], exports } as never);
+
+  registerCrmSettingsActions();
 
   // Writing a lead's fields from a program that works across many leads (routing, a reassignment
   // sweep, a score): one organization-level action that names the project, built on the project

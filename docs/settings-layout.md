@@ -19,6 +19,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Notifications — per-app in-app and phone push preferences, including Measurements report events
 - [x] Company
 - [x] Financials — Online payments (with Payment account), Invoices, Payment reminders, Costs, Accounting ([Financials](architecture/financials-app.md)); drawn by `apps/finance/settings.js`, the same pages as the gear in Financials
+- [x] Views — Who gets leads, Lead sources, Forms, Cancellations ([CRM](architecture/crm.md)); drawn by `apps/crm/settings.js`, the same pages as the gear in Views
 - [x] Calls — call queues, assignments, follow-up cadence, and outcomes, for an organization without Communications
 - [x] Contacts — Import contacts, Import history
 - [x] Equipment
@@ -32,7 +33,7 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Documents
 - [x] Configuration — Custom Fields, Terminology, Projects, Celebrations, Insights, Apps
 - [x] Scheduling
-- [x] Project Scopes — data-driven scope groups (Sales and Production by default), starred new-project fallback, conditional lead-field routing, a two-step catalog-to-scope creation workflow that can reuse already-installed templates, and per-scope Details and Boards & Automations views (scope commission views were removed; pay comes from [pay rules](architecture/pay-rules.md))
+- [x] Project Scopes — data-driven scope groups (Sales and Production by default), starred new-project fallback, a link to Views › Who gets leads for where new leads go, a two-step catalog-to-scope creation workflow that can reuse already-installed templates, and per-scope Details and Boards & Automations views (scope commission views were removed; pay comes from [pay rules](architecture/pay-rules.md))
 - [x] Storage
 - [x] SMS — carrier registration, for an organization without Communications
 - [x] Domains & Hosting

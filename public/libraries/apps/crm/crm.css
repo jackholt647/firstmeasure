@@ -3,8 +3,7 @@
 .crm{--crm-text:#101828;--crm-soft:#344054;--crm-muted:#667085;--crm-faint:#98a2b3;--crm-line:#eaecf0;--crm-line-strong:#d0d5dd;--crm-bg:#f9fafb;--crm-hover:#f2f4f7;--crm-accent:var(--primary,#d93025);--crm-accent-rgb:var(--primary-rgb,217,48,37);--crm-accent-ink:var(--primary-readable,var(--primary,#d93025));
   position:relative;display:grid;grid-template-columns:minmax(0,1fr);height:100%;min-height:560px;color:var(--crm-text);font-size:13px;line-height:1.45;background:var(--bg,#f0f2f5);font-family:inherit;box-sizing:border-box;overflow:hidden;overflow:clip}
 .crm *,.crm *::before,.crm *::after{box-sizing:border-box}
-/* The forms list and editor (settings/forms.js) bring their own buttons. */
-.crm button:where(:not(.crm-forms-settings *)){font:inherit;color:inherit}
+.crm button{font:inherit;color:inherit}
 .crm :focus-visible{outline:2px solid rgba(var(--crm-accent-rgb),.55);outline-offset:1px}
 .crm [hidden]{display:none!important}
 
@@ -75,7 +74,7 @@
 .crm-pick-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:var(--radius-md,10px);background:var(--crm-accent);color:var(--on-primary,#fff);font-size:18px}
 .crm-pick-caret{flex:none;color:var(--crm-muted);font-size:13px;transition:transform .15s ease}
 .crm-view-pick[aria-expanded="true"] .crm-pick-caret{transform:rotate(180deg)}
-/* GP-508: a view opened from its left-column pin is titled, not picked; CRM settings is the gear at the right. */
+/* GP-508: a view opened from its left-column pin is titled, not picked; its settings are the gear at the right. */
 .crm-settings-btn[aria-pressed="true"]{background:var(--crm-hover);color:var(--crm-text)}
 .crm-rail-item.crm-rail-phone-only{display:none}
 .crm-pick-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
@@ -242,16 +241,10 @@
 .crm-pop-item .crm-pop-hint{margin-left:auto;color:var(--crm-faint);font-size:12px}
 .crm-pop input[type=search],.crm-pop input[type=text],.crm-pop input[type=number],.crm-pop input[type=date],.crm-pop select,.crm-field input,.crm-field select,.crm-field textarea{width:100%;height:32px;border:1px solid var(--crm-line-strong);border-radius:8px;padding:0 9px;font:inherit;background:#fff;color:var(--crm-text)}
 .crm-field textarea{height:auto;min-height:72px;padding:8px 9px;resize:vertical}
-.crm-pop-row{display:flex;gap:6px;align-items:center;padding:4px 4px}
-.crm-pop-foot{display:flex;justify-content:flex-end;gap:6px;padding:8px 4px 2px;border-top:1px solid var(--crm-line);margin-top:6px}
 .crm-options{max-height:240px;overflow:auto;padding:2px}
 .crm-option{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:7px;cursor:pointer}
 .crm-option:hover{background:var(--crm-hover)}
 .crm-option input{accent-color:var(--crm-accent)}
-.crm-fgroup{border:1px solid var(--crm-line);border-radius:10px;padding:6px;margin:6px 0;background:var(--crm-bg)}
-.crm-frow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1.2fr) 28px;gap:6px;align-items:center;margin:4px 0}
-.crm-frow select,.crm-frow input{height:30px}
-.crm-frow .crm-btn.icon{width:28px;height:28px}
 
 /* Drawer */
 .crm-drawer{position:absolute;top:0;right:0;bottom:0;width:min(460px,100%);z-index:30;background:#fff;border-left:1px solid var(--crm-line);box-shadow:-12px 0 32px rgba(16,24,40,.08);display:flex;flex-direction:column}
@@ -329,22 +322,10 @@ a.crm-btn{text-decoration:none}
 .crm-wl-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 20px;background:#fff;border-top:1px solid var(--crm-line)}
 .crm-kbd{display:inline-flex;min-width:18px;height:18px;padding:0 4px;align-items:center;justify-content:center;border:1px solid var(--crm-line-strong);border-bottom-width:2px;border-radius:5px;font-size:10px;color:var(--crm-muted);font-weight:700}
 
-/* Reports and settings */
+/* Reports */
 .crm-page{padding:16px 20px 32px;max-width:1280px}
-/* CRM settings in the shared settings window (GP-617, AppChrome.settingsModal): a .crm layer of its own in the window's
-   body, so the CRM's styles, popovers and tips work there; the window gives the padding. */
-.crm.crm-settings-window{display:block;height:auto;min-height:100%;overflow:visible;background:none}
-.crm-settings-window .crm-page{padding:0;max-width:none}
-/* The Automations app fills the settings window and scrolls inside itself. */
-.crm.crm-settings-window:has(>.crm-fill){display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}
-.crm-settings-window>.crm-fill{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.crm-settings-window>.crm-fill>.fmau-shell{flex:1 1 auto;min-height:0}
-/* CRM settings › Forms: settings/forms.js fills the tab; its editor covers the window under its tabs (data-fms-space). */
-.crm-forms-panel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .crm-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .crm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-.crm-tree{list-style:none;margin:0;padding:0}
-.crm-tree li{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--crm-line)}
 /* Duplicates (crm/duplicates.js): the badge on a view of contacts and its window. */
 .crm-dups-badge b{font-variant-numeric:tabular-nums}
 .crm-head-duplicates:empty{display:none}
@@ -364,22 +345,6 @@ a.crm-btn{text-decoration:none}
 .crm-page textarea{height:auto;padding:8px 9px}
 .crm-page :is(input,select,textarea):not(.crm-btn):not([type=checkbox]):not([type=radio]):focus{outline:0;border-color:rgba(var(--crm-accent-rgb),.6);box-shadow:0 0 0 3px rgba(var(--crm-accent-rgb),.12)}
 .crm-page select:not(.crm-btn):not([multiple]),.crm-pop select:not([multiple]),.crm-field select:not([multiple]){-webkit-appearance:none;appearance:none;padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23667085' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:12px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.crm-page .crm-multi>summary.crm-btn{display:flex;height:32px;padding:0 10px 0 9px;font-weight:500;font-size:inherit;color:var(--crm-text)}
-.crm-page .crm-multi>summary.crm-btn>i{color:var(--crm-muted);font-size:12px}
-/* Funnel steps and cancellation rules: one row each on a desktop. */
-.crm-step{grid-template-columns:24px minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) 28px;grid-template-areas:"n name event note x"}
-.crm-step>.crm-step-n{grid-area:n;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:99px;background:rgba(var(--crm-accent-rgb),.09);color:var(--crm-accent-ink);font-size:11px;font-weight:800}
-.crm-step>input{grid-area:name}
-.crm-step>select{grid-area:event}
-.crm-step>.crm-step-note{grid-area:note;display:inline-flex;align-items:center;gap:5px;min-width:0;color:var(--crm-muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-step>.crm-step-note i{font-size:10px;color:var(--crm-faint)}
-.crm-step>.crm-btn.icon{grid-area:x}
-.crm-rrow{grid-template-columns:minmax(0,1.4fr) 70px minmax(0,1fr) minmax(0,1fr) 28px}
-.crm-rwhen{flex-wrap:wrap}
-.crm-rwhen>span.crm-dim{white-space:nowrap}
-.crm-rwhen>select[data-rcf]{flex:0 1 200px}
-.crm-rwhen>select[data-rco]{flex:0 1 130px}
-.crm-rwhen>input{flex:1 1 140px}
 .crm-toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:60;background:#101828;color:#fff;border-radius:10px;padding:8px 14px;font-weight:600;box-shadow:0 10px 24px rgba(16,24,40,.25)}
 
 /* Phone width: the patterns of the other phone apps (My Contacts, Feed): one row of icon controls under the
@@ -500,38 +465,14 @@ a.crm-btn{text-decoration:none}
   .crm-pop-item i{width:18px;text-align:center}
   .crm-pop input[type=search],.crm-pop input[type=text],.crm-pop input[type=number],.crm-pop input[type=date],.crm-pop select,.crm-field input,.crm-field select{height:44px;border-radius:10px}
   .crm-pop .crm-btn.small{height:40px;padding:0 14px;font-size:14px;border-radius:10px}
-  .crm-pop-foot{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom,0px));margin:8px -14px calc(-16px - env(safe-area-inset-bottom,0px));padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px));background:#fff}
-  .crm-pop-foot .crm-btn{flex:1}
   .crm-pop select[data-ddir]{width:auto!important;flex:0 0 40%}
   .crm-options{max-height:none}
   .crm-option{min-height:44px;padding:8px}
   .crm-option input{width:20px;height:20px}
   /* A condition: field and condition side by side, the value under them. */
-  .crm-frow{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
-  .crm-frow>*{flex:1 1 40%;min-width:0}
-  .crm-frow>.crm-btn.icon,.crm-frow>span.crm-dim:first-child{flex:0 0 auto}
-  .crm-frow select,.crm-frow input{height:44px}
-  .crm-frow .crm-btn.icon{width:44px;height:44px}
   .crm-page input:is([type=text],[type=number],[type=date],[type=email],[type=search],[type=url],[type=tel]):not(.crm-btn),.crm-page select:not(.crm-btn),.crm-page textarea{height:44px;border-radius:10px;padding-left:12px;font-size:16px}
   .crm-page textarea{height:auto}
-  .crm-page .crm-multi>summary.crm-btn{height:44px;border-radius:10px;padding:0 14px 0 12px;font-size:16px}
   .crm-page select:not(.crm-btn):not([multiple]){padding-right:34px;background-position:right 12px center}
-  /* A funnel step is a card: number, name and remove on top, the event that reaches it under the name. */
-  .crm-frow.crm-step{display:grid;grid-template-columns:28px minmax(0,1fr) 44px;grid-template-areas:"n name x" ". event ." ". note note";gap:8px 6px;align-items:center;margin:0 0 8px;padding:8px 6px 8px 8px;border:1px solid var(--crm-line);border-radius:12px;background:var(--crm-bg)}
-  .crm-step>.crm-step-n{width:24px;height:24px;font-size:12px}
-  .crm-step>.crm-step-note{white-space:normal;margin-top:-2px}
-  /* A cancellation rule: name and remove, then days and how they count, then holidays. */
-  .crm-frow.crm-rrow{display:grid;grid-template-columns:76px minmax(0,1fr) 44px;grid-template-areas:"label label x" "days count count" "hol hol hol";gap:8px 6px;margin:2px 0 8px}
-  .crm-rrow>[data-rl]{grid-area:label}
-  .crm-rrow>[data-rdays]{grid-area:days}
-  .crm-rrow>[data-rc]{grid-area:count}
-  .crm-rrow>[data-rh]{grid-area:hol}
-  .crm-rrow>.crm-btn.icon{grid-area:x}
-  .crm-rwhen{gap:8px;padding:4px 0}
-  .crm-rwhen>span.crm-dim{flex-basis:100%}
-  .crm-rwhen>select[data-rcf],.crm-rwhen>select[data-rco]{flex:1 1 40%}
-  .crm-rwhen>input{flex:1 1 100%}
-  .crm-fgroup{padding:8px;border-radius:12px}
   /* The record is a full sheet: actions as round icons with a label. */
   .crm-drawer{width:100%;border-left:0;box-shadow:none;animation:crm-slide-in .24s cubic-bezier(.22,1,.36,1)}
   .crm-drawer-head{padding:12px 12px 12px 16px}
@@ -566,12 +507,10 @@ a.crm-btn{text-decoration:none}
   .crm-wl-foot>.crm-dim{display:none}
   .crm-wl-foot>div{flex:1}
   .crm-wl-foot .crm-btn{flex:1;height:44px;border-radius:12px}
-  /* Funnel, duplicates, sources and settings. */
+  /* Funnel and duplicates. */
   .crm-page{padding:4px 12px calc(24px + env(safe-area-inset-bottom,0px))}
   .crm-toolbar .crm-btn{height:40px;border-radius:10px}
   .crm-toolbar>span[style*="flex:1"]{display:none}
-  .crm-tree{border:1px solid var(--crm-line);border-radius:14px;background:#fff;overflow:hidden}
-  .crm-tree li:last-child{border-bottom:0}
   .crm-packs{grid-template-columns:minmax(0,1fr)}
   .crm-empty{padding:40px 20px}
 }
@@ -580,20 +519,10 @@ a.crm-btn{text-decoration:none}
 @media (prefers-reduced-motion:reduce){.crm-pop,.crm-drawer,.crm-rail{animation:none!important;transition:none!important}.crm-card,.crm-card:hover{transition:none;transform:none}}
 .crm-callout{display:flex;align-items:center;gap:10px;margin:12px 0 0;padding:10px 12px;border:1px solid #fde68a;background:#fffbeb;border-radius:10px;color:#92400e;font-size:13px}
 .crm-callout>i{color:#d97706}
-.crm-multi{position:relative}
-.crm-multi>summary{list-style:none;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crm-multi>summary::-webkit-details-marker{display:none}
-.crm-multi[open]>.crm-options{position:absolute;z-index:3;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--crm-line-strong);border-radius:10px;box-shadow:0 12px 32px rgba(16,24,40,.14);padding:4px;max-height:240px;overflow:auto}
-.crm-packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
-.crm-pack{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--crm-line-strong);border-radius:12px;cursor:pointer;background:#fff;transition:border-color .12s,box-shadow .12s}
-.crm-pack:hover{border-color:var(--crm-faint)}
-.crm-pack.on{border-color:var(--crm-accent);box-shadow:0 0 0 3px rgba(var(--crm-accent-rgb),.12)}
-.crm-pack input{position:absolute;opacity:0;pointer-events:none}
-.crm-pack .crm-dim{font-size:12px}
 .crm-stars{color:#f5a524;letter-spacing:1px}
 .crm-cell-sub{margin-top:2px;color:var(--crm-muted);font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
 .crm-kv a{color:var(--crm-accent-ink);text-decoration:none;font-weight:600}.crm-kv a:hover{text-decoration:underline}
-/* CRM settings: headings with an (i) instead of a paragraph under them (FM-494). The tip hangs from its host's
+/* Headings with an (i) instead of a paragraph under them (FM-494). The tip hangs from its host's
    left edge and is no wider than it, so it never runs past the panel; hover shows it where there is a mouse,
    a tap opens and closes it (aria-expanded). `.crm .crm-hint` because `.crm button` sets colour and font. */
 .crm-h{display:flex;align-items:center;gap:4px;margin:0 0 12px;font-size:15px}
@@ -604,10 +533,6 @@ a.crm-btn{text-decoration:none}
 .crm-hint-tip{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:20;width:max-content;max-width:min(360px,100%);box-sizing:border-box;padding:8px 10px;border-radius:9px;background:#101828;color:#fff;font-size:12.5px;font-weight:400;line-height:1.45;letter-spacing:0;text-align:left;text-transform:none;white-space:normal;cursor:auto;box-shadow:0 8px 24px rgba(16,24,40,.18)}
 .crm-hint[aria-expanded="true"] .crm-hint-tip,.crm-hint:focus-visible .crm-hint-tip{display:block}
 @media (hover:hover){.crm-hint:hover .crm-hint-tip{display:block}}
-details[data-rt-custom][open]>summary{margin-bottom:10px}
-/* A business kind's description shows on the chosen one only. */
-.crm-packs{align-items:start}
-.crm-pack:not(.on) .crm-dim{display:none}
 @media (max-width:820px){.crm .crm-hint{width:36px;height:36px;margin:-10px -4px;font-size:16px}}
 
 /* CRM settings subtabs */

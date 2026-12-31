@@ -255,7 +255,7 @@ above stays. Nothing is per trade or per organization; it comes from the scopes,
   with no open leads shows only when a rule routes it into this pipeline. At most `MAX_SOURCES` (8), most leads
   first, "No source" after named boards of the same count; past that the smallest fold into one "Other" board
   (`kind: "other"`, routing's default). A display cap, not a shortcut. To attribute raw kinds to real sources, add
-  catalog sources whose rules match them (CRM settings › Sources, e.g. `lead_source.kind equals referral`).
+  catalog sources whose rules match them (Views › Settings › Lead sources, e.g. `lead_source.kind equals referral`).
 - **`color` and `icon`** on every pipeline, stage and outcome. A scope pipeline's are its template's own (set in the
   scope editor; library scopes bring theirs as data); a template with none gets a colour from `MAP_PALETTE` keyed by
   its id (no red or green near Lost and won) and a generic icon. A stage uses its own (`color`/`metadata.color`,

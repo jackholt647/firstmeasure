@@ -431,7 +431,7 @@
     }
   };
 
-  // ---- source: automations. The organization's automations as CRM settings › Automations shows them (the Automations
+  // ---- source: automations. The organization's automations as the Automations app shows them (the Automations
   // app, apps/automations/app.js, docs/architecture/automations-app.md): new leads, its pipelines and contacts, each in
   // words with its switch, without the app's own assistant (the agent is beside it). GP-618: it was the Automations
   // Hub's chart (GP-337); the hub is off unless an organization turns it on.
