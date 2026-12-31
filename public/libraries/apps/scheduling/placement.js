@@ -1417,7 +1417,7 @@ return { kind, label:projectTitle(eventProject(event), event), start:app.appoint
     placementBannerHtml, placementDefaultDurationMs, placementDrawnRange, placementEscapeHandler,
     placementNaturalRange, placementSaveBusy, placementWaitingItem, renderedPlacementDraft, salesOverlapWarning,
     savePicked, scheduleBundleDrafts, selectWaiting, selectedEventCalendarDraft, selectedMaterialEvent,
-    selectedMaterialProject, selectedPlacementKind, selectedProductionEvent, selectedProductionProject,
+    selectedMaterialProject, selectedPlacementKind, selectedProductionBundle, selectedProductionEvent, selectedProductionProject,
     selectedScheduleEvent, settlePlacementSelectionAfterSave
   };
   };

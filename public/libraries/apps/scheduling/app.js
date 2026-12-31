@@ -238,7 +238,7 @@
     placementBannerHtml, placementDefaultDurationMs, placementDrawnRange, placementEscapeHandler,
     placementNaturalRange, placementSaveBusy, placementWaitingItem, renderedPlacementDraft, salesOverlapWarning,
     savePicked, scheduleBundleDrafts, selectWaiting, selectedEventCalendarDraft, selectedMaterialEvent,
-    selectedMaterialProject, selectedPlacementKind, selectedProductionEvent, selectedProductionProject,
+    selectedMaterialProject, selectedPlacementKind, selectedProductionBundle, selectedProductionEvent, selectedProductionProject,
     selectedScheduleEvent, settlePlacementSelectionAfterSave
   } = window.FirstMateSchedulingPlacement({
     T, addDays, applyRelatedEvents, assignedLabel, assigneeConflictNote, assigneeSetPatch, assignmentPayloadForEvent,
