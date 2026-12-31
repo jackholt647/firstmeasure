@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "90b4d27fe053725209f139625ef0e6f46de5048ee9a80eae13ebc1413ed9b354"
+      "a087543b1d25c71edab268408ee936546b0a314be71daf5f1d03b4999afe6df8"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -184,7 +184,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/comms/settings-messages.js",
-      "e5b39919c0ead22289c0d23686b6befc172b3341aae3dc8b359db87a0b5a4fd0"
+      "5f2a53d379af4cd44700dbba1698fd76539a73e618a0187ec559365e13572e95"
     ],
     [
       "libraries/apps/comms/settings-phone.js",
@@ -199,6 +199,18 @@ window.FirstMateSettingsIndex = {
       "1997099512cb94b0af85d9db450b93eaf205f1f085a9291fad049e289e91e044"
     ],
     [
+      "libraries/apps/crm/settings-contacts.js",
+      "60e5b4626592354509fa17e4a2ff7558547ff3f734fa9028870aeab3876f4991"
+    ],
+    [
+      "libraries/apps/crm/settings-leads.js",
+      "a03ae11ca063feb24217520ad60b1913a4ca0ba74f82cb4f33b9ca53d93d0bff"
+    ],
+    [
+      "libraries/apps/crm/settings-sources.js",
+      "8b087f7e11e439895d15b9cd21fa1b17859fe07a1e0fdc0b7cd5f48b7443b10a"
+    ],
+    [
       "libraries/apps/materials/settings-pages.js",
       "acbd1565b466216d570b5f46e00f442c4e834e7e67758f346d93d0c79cede977"
     ],
@@ -208,7 +220,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/scopes.js",
-      "432a4d58e0135e492c7ccad4b60d0d40b1d1952e536eac1eae7ba7f2f80f2870"
+      "8428ebfb5423de59978e3d05d109fc5d124c9ea33ad4d287a15afaefea7098ba"
     ]
   ],
   "entries": [
@@ -9687,6 +9699,21 @@ window.FirstMateSettingsIndex = {
       ]
     },
     {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Who gets leads",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "who_gets_leads",
+        "Who gets leads"
+      ]
+    },
+    {
       "section": "reports",
       "tab": "Reports",
       "view": "report",
@@ -10673,6 +10700,109 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "heading",
       "selector": ""
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "leads",
+      "source": "libraries/apps/crm/settings-leads.js",
+      "title": "Calls and added by hand",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-go=\"leads|calls\"]",
+      "translation": [
+        "crm",
+        "set_calls_and_hand",
+        "Calls and added by hand"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "cancellations",
+      "source": "libraries/apps/crm/settings-sources.js",
+      "title": "Cancellations",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "rescission cooling off right to cancel three day window state law",
+      "translation": [
+        "crm",
+        "set_cancellations",
+        "Cancellations"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "sources",
+      "source": "libraries/apps/crm/settings-sources.js",
+      "title": "Lead sources",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "marketing channel campaign utm google facebook referral where leads come from ad spend cost",
+      "translation": [
+        "crm",
+        "set_sources",
+        "Lead sources"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "leads",
+      "source": "libraries/apps/crm/settings-leads.js",
+      "title": "Limits",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-go=\"leads|limits\"]",
+      "translation": [
+        "crm",
+        "set_limits",
+        "Limits"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "title": "Views",
+      "description": "Who gets leads, where they come from, forms and cancellations.",
+      "view": "",
+      "kind": "section",
+      "selector": ""
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "forms",
+      "source": "libraries/apps/crm/settings-sources.js",
+      "title": "Website forms",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "website form booking estimate embed lead capture",
+      "translation": [
+        "crm",
+        "set_forms_find",
+        "Website forms"
+      ]
+    },
+    {
+      "section": "views",
+      "tab": "Views",
+      "view": "leads",
+      "source": "libraries/apps/crm/settings-leads.js",
+      "title": "Who gets new leads",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "lead routing assign owner round robin rotation distribution territory new lead notification first call missed call lead score scoring pass on reassign",
+      "translation": [
+        "crm",
+        "set_leads_find",
+        "Who gets new leads"
+      ]
     }
   ]
 };

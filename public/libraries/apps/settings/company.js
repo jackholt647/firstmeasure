@@ -1207,6 +1207,7 @@
       { id:'notifications', group:'you', allowed:appFlag('apps', 'notifications'), icon:'fas fa-bell', title:(globalThis.PlatformLanguage?.text("settings","m_5a9115e4033cb3","Notifications") ?? "Notifications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c5f15c570faa05","Choose which updates appear here and on your phone.") ?? "Choose which updates appear here and on your phone."), tabId:'csTabNotifications', paneId:'csPaneNotifications' },
       { id:'company', group:'company', allowed:canCompany, icon:'fas fa-building', term:'settings.company_tab', title:(globalThis.PlatformLanguage?.text("settings","m_500872d3c049f6","Company") ?? "Company"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_b21fe34fffb4ad","Company identity, contact details, branding, and defaults.") ?? "Company identity, contact details, branding, and defaults."), tabId:'csTabCompany', paneId:'csPaneCompany' },
       { id:'money', group:'apps', many:true, allowed:canPayments, icon:'fas fa-chart-line', title:settingsText('financials', 'Financials'), subtitle:settingsText('financials_note', 'Online payments, invoices, reminders, costs and accounting.'), tabId:'csTabMoney', paneId:'csPaneMoney' },
+      { id:'views', group:'apps', many:true, allowed:canCrm, icon:'fas fa-gauge-high', term:'crm.portal_tab', title:settingsText('views', 'Views'), subtitle:settingsText('views_note', 'Who gets leads, where they come from, forms and cancellations.'), tabId:'csTabViews', paneId:'csPaneViews' },
       { id:'calls', group:'work', many:true, allowed:canCallWorkflows, icon:'fas fa-rotate-right', title:settingsText("follow_ups","Follow-ups"), subtitle:settingsText("follow_ups_note","When nobody answers, call back choices and how a call went."), tabId:'csTabCalls', paneId:'csPaneCalls' },
       { id:'contacts', group:'apps', many:true, allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
       { id:'connections', group:'company', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Manage API & agents, MCP, social posts, lead imports and calendar sync.', tabId:'csTabConnections', paneId:'csPaneConnections' },
@@ -3335,6 +3336,7 @@
     });
     const paneCompany = $('#csPaneCompany', panel);
     const paneMoney = $('#csPaneMoney', panel);
+    const paneViews = $('#csPaneViews', panel);
     const paneCalls = $('#csPaneCalls', panel);
     const paneComms = $('#csPaneComms', panel);
     const paneAssistant = $('#csPaneAssistant', panel);
@@ -3659,12 +3661,12 @@
       const kit = window.FirstMateSettingsKit;
       if (!kit.app(which)) await window.FirstMateEmbeddableApps.ensureFiles([`/libraries/apps/${KIT_FILES[which]}`]);
       return kit.app(which);
-    }, settingsText('page_failed', 'These settings could not be loaded.'), { toast:showToast });
+    }, settingsText('page_failed', 'These settings could not be loaded.'), { toast:showToast, leadsInViews:canCrm });
     /** The apps whose settings pages are in settings-kit/apps.js: feed, contacts and the rest are drawn by their own files. */
     const APP_SETTINGS = new Set(['feed', 'channels', 'contacts', 'documents', 'equipment', 'reports', 'checklists', 'canvassing', 'configuration']);
     const renderAppSettings = (which) => hostKitSettings(which, $(`#${sectionFor(which)?.paneId}`, panel), () => window.FirstMateAppSettings.load(which), settingsText('app_settings_failed', 'These settings could not be loaded.'),
       which === 'reports' ? { brand:() => ({ logo:logoKey(state.logo), primary:state.primary, secondary:state.secondary }) } : which === 'configuration' ? { onWords:refreshSettingsTabLabels } : {});
-    const KIT_SECTIONS = new Set(['comms', 'calls', 'sms', 'money', 'my_settings', 'notifications', 'assistant', ...Object.keys(KIT_FILES), ...APP_SETTINGS]);
+    const KIT_SECTIONS = new Set(['comms', 'calls', 'sms', 'money', 'views', 'my_settings', 'notifications', 'assistant', ...Object.keys(KIT_FILES), ...APP_SETTINGS]);
     /** Pages that fill the space under the title and scroll in their own parts. */
     const FILL_SECTIONS = new Set(['automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
@@ -3799,6 +3801,8 @@
       await hostKitSettings('money', paneMoney, () => window.FirstMateFinance.settings(), settingsText('financials_failed', 'Financials settings failed to load.'), { context:{ orgId:currentOrgId() }, scope:{} });
       if (workflow === 'money_onboarding') void window.FirstMatePaymentsSetup?.open?.({ orgId:currentOrgId() });
     }
+    // Views' own settings (apps/crm/settings.js), the pages behind its gear.
+    const renderViewsSettings = () => hostKitSettings('views', paneViews, () => window.FirstMateEmbeddableApps.ensureFiles(['/libraries/apps/crm/settings.js']).then(() => window.FirstMateViewsSettingsLoad()), settingsText('views_failed', 'These settings failed to load.'));
 
     /* GP-603: Scheduling settings are lists of rows (label left, control right) under small group titles; extra
      * explanation sits in a ? tooltip. Shared by the Scheduling pane and its Confirmations tab. */
@@ -4887,6 +4891,7 @@
       if (which === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});
       if (which === 'offline') mountOfflineSettings();
       if (which === 'money' && canPayments) renderMoneySettings();
+      if (which === 'views' && canCrm) void renderViewsSettings();
       if (which === 'calls' && canCallWorkflows) renderCallsSettings();
       if (which === 'connections' && canCompany) renderConnectionsSettings();
       if (which === 'comms' && canComms) renderCommsSettings();
@@ -4986,12 +4991,15 @@
     let automationsAppHandle = null;
     async function renderAutomationsApp(){
       const host = panel.querySelector('#csPaneAutomationsApp');
-      if (!host || (automationsAppHandle && host.firstElementChild)) return;
+      if (!host) return;
+      // A link to a pipeline's or a stage's automations: pipeline:<scope template>[:<stage>].
+      const [, template_id = '', stage_id = ''] = /^pipeline:([^:]+)(?::(.+))?$/.exec(String(readSettingsRoute().settingsEntity || '')) || [], focus = template_id ? { template_id, stage_id } : {};
+      if (automationsAppHandle && host.firstElementChild) { if (template_id) automationsAppHandle.focus?.(focus); return; }
       automationsAppHandle = {};
       try {
         const library = window.FirstMateAutomations?.mount ? window.FirstMateAutomations : await (window.FirstMateEmbeddableApps?.need ? window.FirstMateEmbeddableApps.need('FirstMateAutomations') : null);
         if (!library?.mount) throw new Error((globalThis.PlatformLanguage?.text("settings","automations_app_unavailable","Automations could not be loaded.") ?? "Automations could not be loaded."));
-        automationsAppHandle = library.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), toast:(message, ok) => showToast(message, '', ok !== false) });
+        automationsAppHandle = library.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), focus, toast:(message, ok) => showToast(message, '', ok !== false) });
       } catch (error) {
         automationsAppHandle = null;
         host.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || '')}</div>`;
@@ -6960,6 +6968,7 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
       if (activeTab === 'offline') mountOfflineSettings();
       if (KIT_FILES[activeTab]) void openKitFile(activeTab);
       if (canPayments && activeTab === 'money') renderMoneySettings();
+      if (canCrm && activeTab === 'views') void renderViewsSettings();
       if (APP_SETTINGS.has(activeTab)) void renderAppSettings(activeTab);
       if (canCallWorkflows && activeTab === 'calls') renderCallsSettings();
       if (canCompany && activeTab === 'connections') renderConnectionsSettings();

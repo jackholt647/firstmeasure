@@ -152,8 +152,12 @@
 .fmd-item.is-danger{color:var(--fm-danger,#b42318)}.fmd-item.is-danger>i{color:inherit}
 .fmd-blank{visibility:hidden}
 /* A popover as a bottom tray (narrow containers: phones). */
-.fmd-tray{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-height:75vh!important;overflow:auto!important;border-radius:16px 16px 0 0!important;box-shadow:0 -12px 40px rgba(16,24,40,.22)!important;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;animation:fmd-tray-in .2s cubic-bezier(.2,.8,.2,1) both}
+.fmd-tray{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:75vh!important;overflow:auto!important;border-radius:16px 16px 0 0!important;box-shadow:0 -12px 40px rgba(16,24,40,.22)!important;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;animation:fmd-tray-in .2s cubic-bezier(.2,.8,.2,1) both}
 @keyframes fmd-tray-in{from{transform:translateY(32px);opacity:0}}
+.fmd-pop.is-leaving{animation:fmd-pop-out .14s ease-in both!important;pointer-events:none}
+.fmd-tray.is-leaving{animation:fmd-tray-out .14s ease-in both!important}
+@keyframes fmd-pop-out{to{opacity:0;transform:translateY(-4px) scale(.98)}}
+@keyframes fmd-tray-out{to{opacity:0;transform:translateY(32px)}}
 @media (prefers-reduced-motion:reduce){.fmd-tray{animation:none}}
 .fmd-item>.fmd-hint{margin-left:auto;padding-left:8px;font-size:11.5px;color:var(--fm-text-4,#98a2b3);white-space:nowrap}
 .fmd-settings{width:320px;padding:12px}
@@ -1462,7 +1466,9 @@
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
       if (follow) cancelAnimationFrame(follow);
-      el.remove();
+      // options.leave: it goes the way it came (its own animation, backwards) before it is taken out.
+      const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (opts.leave && !calm && el.isConnected) { el.inert = true; el.classList.add('is-leaving'); setTimeout(() => el.remove(), 140); } else el.remove();
       try { opts.onClose?.(reason); } catch (error) { console.error(error); }
     }
     const handle = { el, place, close: () => close('close'), get open(){ return open; }, hover: !!opts.hover };

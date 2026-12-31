@@ -77,11 +77,11 @@ test("The assistant reads, counts, shows and saves CRM views with its crm tools"
   const { backgroundAuthContext } = await import("../platform/auth.js");
   const ctx = await backgroundAuthContext(orgId, userId);
   const tool = (name: string) => crmTools.find((entry) => entry.name === name)!;
-  const newRun = (subject = "main"): any => ({ agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: subject, input: {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
+  const newRun = (screen: Record<string, unknown> | null = null): any => ({ agentId: "assistant", orgId, branchId: "default", userId, ctx, subjectId: "main", input: screen ? { ui_context: { crm: screen } } : {}, scratch: {}, settings: {}, actions: [], changeLog: [], renders: [], trace: [] });
   const run = newRun();
 
   const fields: any = await tool("crm_fields").execute(run, { collection: "opportunities" });
-  assert.match(fields.guide, /condition contract/);
+  assert.match(fields.guide, /\$me/);
   const stateField = fields.fields.find((f: any) => f.key === "state");
   assert.ok(stateField.values.some((v: any) => v.value === "new_lead") && stateField.operators.includes("in"), "choice fields list their values and operators");
 
@@ -103,9 +103,9 @@ test("The assistant reads, counts, shows and saves CRM views with its crm tools"
   const unknown: any = await tool("crm_stats").execute(run, { collection: "opportunities", group_by: ["nope"] });
   assert.equal(unknown.ok, false);
 
-  // crm_show changes the CRM tab only from its own conversation, and checks the definition first.
+  // crm_show changes the Views tab only while it is on the person's screen, and checks the definition first.
   assert.equal((await tool("crm_show").execute(run, { collection: "opportunities", definition: newLeads }) as any).ok, false);
-  const inCrm = newRun("crm");
+  const inCrm = newRun({ page: "p1", panel: "view", view_id: "", view_name: "Leads", collection: "opportunities", matching: 3 });
   const bad: any = await tool("crm_show").execute(inCrm, { collection: "opportunities", definition: JSON.stringify({ filter: { match: "all", rules: [{ field: "made_up", operator: "equals", value: "x" }] } }) });
   assert.equal(bad.ok, false);
   assert.match(bad.errors.join(" "), /made_up/);
@@ -140,11 +140,7 @@ test("The assistant reads, counts, shows and saves CRM views with its crm tools"
   assert.equal(listed.views.find((v: any) => v.view_id === saved.view_id).ai_generated, true);
   assert.equal(listed.views.find((v: any) => v.view_id === own.view.id).ai_generated, false);
 
-  // The CRM conversation (the tab's former AI bar): one per person, with the CRM context.
-  const first = await client.request("POST", `${base}/assistant/conversation`, {});
-  const again = await client.request("POST", `${base}/assistant/conversation`, {});
-  assert.equal(first.thread.subject_id, "crm");
-  assert.equal(first.thread.id, again.thread.id);
-  assert.match(await crmConversationContext(ctx, "crm"), /CRM tab/);
-  assert.equal(await crmConversationContext(ctx, "main"), "");
+  // The view on screen travels with every message, so the one conversation knows it; elsewhere there is nothing to say.
+  assert.match(await crmConversationContext(inCrm), /Leads/);
+  assert.equal(await crmConversationContext(run), "");
 });

@@ -1,7 +1,7 @@
 {
-  "files": 558,
-  "namespaces": 145,
-  "messages": 25549,
+  "files": 572,
+  "namespaces": 146,
+  "messages": 25599,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -452,11 +452,32 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/crm/duplicates.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/crm/edit-view.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/crm/flow-router.js",
       "namespace": "crm",
       "references": 0,
       "candidates": 0,
       "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/crm/insight-widgets.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 4,
+      "edits": 4
     },
     {
       "file": "public/libraries/apps/crm/kinds.js",
@@ -480,6 +501,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/crm/new-view.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/crm/overview-schedule.js",
       "namespace": "crm",
       "references": 0,
@@ -492,6 +520,34 @@
       "references": 0,
       "candidates": 1,
       "edits": 1
+    },
+    {
+      "file": "public/libraries/apps/crm/settings-contacts.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/crm/settings-leads.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/crm/settings-sources.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/crm/settings.js",
+      "namespace": "crm",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/customer-portal/project.js",
@@ -1512,8 +1568,8 @@
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 904,
-      "edits": 904
+      "candidates": 913,
+      "edits": 913
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -2121,8 +2177,15 @@
       "file": "public/libraries/doc-present/firstmate-doc-present.js",
       "namespace": "doc-present",
       "references": 0,
-      "candidates": 30,
-      "edits": 21
+      "candidates": 31,
+      "edits": 22
+    },
+    {
+      "file": "public/libraries/doc-present/firstmate-present-actions.js",
+      "namespace": "doc-present",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/doc-present/firstmate-present-signing.js",
@@ -3464,7 +3527,7 @@
     {
       "file": "public/libraries/pricebook/firstmate-pricebook.js",
       "namespace": "pricebook",
-      "references": 231,
+      "references": 226,
       "candidates": 8,
       "edits": 8
     },
@@ -3610,6 +3673,13 @@
     },
     {
       "file": "public/libraries/settings-kit/apps.js",
+      "namespace": "settings-kit",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/settings-kit/conditions.js",
       "namespace": "settings-kit",
       "references": 0,
       "candidates": 0,
@@ -3777,6 +3847,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/view-kinds/records.js",
+      "namespace": "view-kinds",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/view-kinds/team-compose.js",
       "namespace": "view-kinds",
       "references": 0,
@@ -3810,6 +3887,27 @@
       "references": 153,
       "candidates": 3,
       "edits": 3
+    },
+    {
+      "file": "public/libraries/visuals/find.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/visuals/firstmate-visuals.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
+    },
+    {
+      "file": "public/libraries/visuals/visual-engine.js",
+      "namespace": "visuals",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/web-widgets/firstmate-web-widgets.js",

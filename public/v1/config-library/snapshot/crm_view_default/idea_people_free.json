@@ -1,0 +1,60 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_people_free",
+  "revision": 1,
+  "sha256": "000d937561c121922b2082341a8fde360dec94f38442f47cfd9b6e4e4c637e62",
+  "title": "Who is free next week",
+  "updated_at": "2026-12-31T05:48:28.985Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Who is free next week",
+    "use": "idea",
+    "collection": "people",
+    "order": 24,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-user-clock",
+      "layout": "list",
+      "layouts": [
+        "list",
+        "tiles"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "assignee_kind",
+            "operator": "equals",
+            "value": "person"
+          },
+          {
+            "field": "account",
+            "operator": "equals",
+            "value": "active"
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "hours_next_week",
+          "dir": "asc"
+        }
+      ],
+      "tiles": {
+        "image": "photo",
+        "pills": [
+          "department_ids"
+        ],
+        "text": "hours_next_week"
+      },
+      "columns": [
+        "name",
+        "department_ids",
+        "hours_next_week",
+        "jobs_next_week",
+        "open_todos",
+        "away"
+      ]
+    }
+  }
+}

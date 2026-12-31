@@ -112,7 +112,7 @@ event carries, and every action's typed input schema.
   cf.<field>, offset_days (-14: two weeks before), yearly}}. Conditions read
   contact.<field>; inputs use {{contact.phone}}, {{contact.first_name}};
   contacts.startLead.v1 starts a lead for the contact; a to-do from a contact
-  rule opens the contact. CRM settings > Contact automations writes rules
+  rule opens the contact. The Automations app writes contact rules
   with ids starting contact_rule_; leave those to that screen.
 - Testing: dry_run_automations replays events, status changes and time
   against a draft or saved definition and reports what would happen without

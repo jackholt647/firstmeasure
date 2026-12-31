@@ -50,7 +50,7 @@ after(async () => {
   try { await rm(storageRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (error: any) { if (error?.code !== "EBUSY" && error?.code !== "EPERM") throw error; }
 });
 
-test("routing assigns new leads by rotation, capacity and rules; scoring adds points; untouched leads are passed on", async () => {
+test("who gets leads: turns, limits and rows; scoring adds points; untouched leads are passed on", async () => {
   const client = createSessionClient();
   const suffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const registered = await client.request("POST", "/v1/platform/auth/register", { phone: nextTestPhone(), email: `owner-${suffix}@example.test`, password: "correct horse battery staple", name: "Owner User", company: "Routing Test Co", organization_id: `org_route_${suffix}` });
@@ -75,21 +75,24 @@ test("routing assigns new leads by rotation, capacity and rules; scoring adds po
     await drainWorkEvents();
   };
 
-  // Rotation between Ada and Bo, with no more than two open leads each; Cy is the fallback.
-  const saved = await client.request("PUT", `${base}/routing`, { routing: { enabled: true, method: "rotation", user_ids: [ada, bo], max_open_leads: 2, fallback_user_ids: [cy] } });
-  assert.equal(saved.routing.routing.method, "rotation");
+  // Everyone else: turns between Ada and Bo, with no more than two open leads each; Cy takes what they cannot.
+  const put = (body: Record<string, unknown>) => client.request("PUT", `${base}/lead-routes`, body);
+  const saved = (await put({ everyone: { user_ids: [ada, bo] }, limits: { max_open_leads: 2, fallback_user_ids: [cy] } })).lead_routes;
+  assert.deepEqual([saved.everyone.method, saved.everyone.user_ids], ["rotation", [ada, bo]]);
   const rules = (await client.request("GET", `/v1/work/organizations/${orgId}/branches/default/automation-rules`)).rules;
-  assert.ok(rules.some((r: any) => r.id === "crm_routing_assign" && r.automation === "scope.code.run.v1"), "the settings became an organization rule running a program");
+  assert.ok(rules.some((r: any) => r.id === "crm_routing_assign" && r.automation === "scope.code.run.v1"), "naming somebody turns routing on: an organization rule running a program");
   for (const id of ["r1", "r2", "r3", "r4", "r5"]) await lead(id);
   assert.deepEqual([await ownerOf("r1"), await ownerOf("r2"), await ownerOf("r3"), await ownerOf("r4"), await ownerOf("r5")], [ada, bo, ada, bo, cy], "turns alternate, a full person is skipped, the fallback takes the rest");
 
-  // Rules: a referral goes to Cy; anything else rotates between Ada and Bo (no capacity limit now).
-  await client.request("PUT", `${base}/routing`, { routing: { enabled: true, method: "rules", user_ids: [ada, bo], rules: [{ id: "referrals", label: "Referrals", conditions: { match: "all", rules: [{ field: "source_kind", operator: "equals", value: "referral" }] }, user_ids: [cy] }] } });
+  // A row: a referral goes to Cy; anything else is still Ada's and Bo's (no limit now).
+  await put({ limits: { max_open_leads: 0 }, routes: [{ id: "referrals", when: [{ field: "lead_source.kind", operator: "in", value: ["referral"] }], entry: "unscoped", user_ids: [cy] }] });
   await lead("r6", { kind: "referral" });
-  assert.equal(await ownerOf("r6"), cy, "the first matching rule picks the people");
+  assert.equal(await ownerOf("r6"), cy, "the first row that matches names the people");
+  await lead("r7");
+  assert.notEqual(await ownerOf("r7"), cy);
 
   // Scoring: referrals +20, missed calls -5.
-  await client.request("PUT", `${base}/routing`, { routing: { enabled: false }, scoring: { enabled: true, rules: [
+  await client.request("PUT", `${base}/lead-routes`, { everyone: { user_ids: [] }, limits: { fallback_user_ids: [] }, routes: [], score: { enabled: true, rules: [
     { id: "referral", label: "Referral", conditions: { match: "all", rules: [{ field: "source_kind", operator: "equals", value: "referral" }] }, points: 20 },
     { id: "missed", label: "Missed call", conditions: { match: "all", rules: [{ field: "source_kind", operator: "equals", value: "missed_call" }] }, points: -5 }
   ] } });
@@ -101,7 +104,7 @@ test("routing assigns new leads by rotation, capacity and rules; scoring adds po
   assert.deepEqual(rows.map((r: any) => r.id), ["s1"], "the score is a field views filter on");
 
   // Reassignment: a lead nobody touched 30 minutes after it was routed goes to the next person.
-  await client.request("PUT", `${base}/routing`, { routing: { enabled: true, method: "rotation", user_ids: [ada, bo], reassign_after_minutes: 30 } });
+  await put({ everyone: { user_ids: [ada, bo] }, limits: { reassign_after_minutes: 30 } });
   await lead("t1");
   const first = await ownerOf("t1");
   const { updateProjectData } = await import("../platform/project_document_mutation.js");

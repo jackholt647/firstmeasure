@@ -334,9 +334,8 @@ test('the CRM overview: layout switch, default arrangement, widget menu, stage c
     await settle(page);
     // Overview comes first, then List, Board, Pipeline (GP-717), Tiles and Map.
     assert.deepEqual(await page.locator('.crm-head .crm-seg [data-layout]').evaluateAll((els) => els.map((el) => el.dataset.layout)), ['board', 'overview', 'list', 'pipeline', 'tiles', 'map']);
-    // One header row: the title, search, View (filters, display, widgets), the layout switch, Actions, the view menu.
-    assert.equal(await page.locator('.crm-head [data-display], .crm-head [data-add-filter]').count(), 0, 'View replaces Filters and Display');
-    const row = await page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '[data-view-pop]', '.crm-head .crm-seg', '[data-crm-actions] button', '[data-view-menu]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [sel, Math.round(r.left), Math.round(r.top + r.height / 2)]; }));
+    // One header row: the title, search, the layout switch, Actions, Edit view (everything a view is, GP-774).
+    const row = await page.evaluate(() => ['.crm-view-pick', '.crm-head > .crm-search', '.crm-head .crm-seg', '[data-crm-actions] button', '.crm-head [data-edit-view]'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [sel, Math.round(r.left), Math.round(r.top + r.height / 2)]; }));
     assert.ok(row.every(([, , mid]) => Math.abs(mid - row[0][2]) <= 4), `one row: ${JSON.stringify(row)}`);
     assert.ok(row.every(([, left], i) => i === 0 || left > row[i - 1][1]), `in order: ${JSON.stringify(row)}`);
     assert.equal(await page.locator('.crm-filterbar, .crm-chips').count(), 0, 'no second row of filters');
@@ -2030,7 +2029,7 @@ test('the overview settles: no tile changes height more than once after load or 
   } finally { bigCounts = false; await browser.close(); }
 });
 
-test('View › Edit layout: insert from the library, resize with the neighbour, and the summary\'s settings', async () => {
+test('Edit view › Edit layout: insert from the library, resize with the neighbour, and the summary\'s settings', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
@@ -2040,12 +2039,11 @@ test('View › Edit layout: insert from the library, resize with the neighbour, 
     await page.locator('.crm-head [data-layout="overview"]').click();
     await page.waitForSelector('.fmd-tile[data-kind="pipeline"] .crm-ov-stage', { timeout: 20000 });
     await settle(page);
-    // One View button: Filters, Display, the overview's widgets and This view (name, icon, description; start over).
-    await page.locator('.crm-head [data-view-pop]').click();
-    await page.waitForSelector('.crm-pop [data-vp="edit"]');
-    assert.deepEqual(await page.locator('.crm-pop [data-vp]').evaluateAll((els) => els.map((el) => el.dataset.vp)), ['filters', 'display', 'edit', 'add', 'details', 'start_over']);
-    await shot(page, 'ov-10-view-menu');
-    await page.locator('.crm-pop [data-vp="edit"]').click();
+    // Edit view holds the overview's widgets too: Edit layout closes it and starts arranging.
+    await page.locator('.crm-head [data-edit-view]').click();
+    await page.waitForSelector('.crm-ev.in [data-ev="widget-edit"]');
+    await shot(page, 'ov-10-edit-view');
+    await page.locator('.crm-ev [data-ev="widget-edit"]').click();
     await page.waitForSelector('.crm-ov.is-editing .fmd-gap');
     await page.waitForTimeout(300);
     assert.equal(await page.evaluate(() => { const c = document.querySelector('.crm-content'); return c.scrollHeight - c.clientHeight; }), 0, 'edit mode still fits the height');

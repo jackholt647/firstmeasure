@@ -239,8 +239,7 @@ test("routing, sources and organization rules keep versions too, and restore thr
   assert.equal((await client.raw("POST", `${api}/config/routing/restore`, { version: before, expected_version: before })).statusCode, 409, "a stale version is refused");
 
   // Sources: add one, restore the catalog without it.
-  const sources = (await client.request("GET", `${api}/sources`)).sources;
-  await client.request("PUT", `${api}/sources`, { sources: [...sources, { id: "mailer", label: "Mailer", channel: "other", parent_id: "", active: true }] });
+  await client.request("POST", `${api}/sources`, { label: "Mailer", channel: "other" });
   let history = await client.request("GET", `${api}/config/sources/versions`);
   assert.deepEqual(history.versions[0].changes, ["Added source “Mailer”"]);
   const baseline = history.versions.at(-1).version;

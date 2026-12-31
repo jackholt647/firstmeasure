@@ -723,6 +723,10 @@
     };
     G.ready?.(api);
     load();
+    // Photos added elsewhere come in by themselves, one edited or renamed at once, wherever the view is (a gallery's host reads its own).
+    const again = () => { if (!dead && root.getClientRects().length) void refresh(); }, CHANGES = ['fm:media-photo-edited', 'fm:media-video-saved', 'fm:media-renamed', 'fm:media-markup-saved'];
+    const watch = host.gallery ? null : window.PlatformAttention?.every?.(45_000, again) || null;
+    if (!host.gallery) CHANGES.forEach((name) => window.addEventListener(name, again));
     return {
       update(){
         const next = V.sizeOf(host.definition()), now = look(); slider?.set(next);
@@ -732,7 +736,7 @@
       },
       refresh,
       focus: () => scroll.focus({ preventScroll: true }),
-      destroy(){ dead = true; strip?.remove(); if (host.chips?.node) host.chips.changed(); near.stop(); resized.disconnect(); cancelAnimationFrame(frame); clearTimeout(settled); bars.delete(key); bar?.slot?.destroy(); camera?.destroy?.(); unroute?.(); window.removeEventListener('fm:photos:changed', heard); window.removeEventListener('fm:media-markup-saved', drawn); window.removeEventListener('pointermove', pointed); window.removeEventListener('pointerup', lifted); window.removeEventListener('pointercancel', lifted); }
+      destroy(){ dead = true; watch?.stop(); CHANGES.forEach((name) => window.removeEventListener(name, again)); strip?.remove(); if (host.chips?.node) host.chips.changed(); near.stop(); resized.disconnect(); cancelAnimationFrame(frame); clearTimeout(settled); bars.delete(key); bar?.slot?.destroy(); camera?.destroy?.(); unroute?.(); window.removeEventListener('fm:photos:changed', heard); window.removeEventListener('fm:media-markup-saved', drawn); window.removeEventListener('pointermove', pointed); window.removeEventListener('pointerup', lifted); window.removeEventListener('pointercancel', lifted); }
     };
   }
   /** A photo pressed where the host draws the rows. */

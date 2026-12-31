@@ -552,6 +552,10 @@ process starts reads everything (about 3.5 s at 5,000 leads). The overview's pip
 builds the collection once more per view drawn, and reads the whole automations inventory (every scope template, rule,
 flow and connection) to count automations per stage; the inventory is not cached between requests.
 
+People, money and documents (GP-790) are built whole on every query too: the money kind reads every payment record of the
+company through Financials' own read, the people kind every assignee and a year of schedule, and only
+document rows are kept by write stamp. A view that never shows how busy people are still reads the schedule.
+
 **Where the change goes.** Keep the row builders as the one definition of a row, and make them incremental: a
 `crm_rows` table per collection refreshed from the domain events that change a row (project and plan writes,
 `work_events`, results), with an index on the fields views filter and sort on most (state, stage, source, dates). A
@@ -1175,8 +1179,8 @@ not change. See [list actions](architecture/list-actions.md).
 
 ## Automation totals and counts read plans and work items per request
 
-**Today.** `automationTotals` (`crm/automation-activity.ts`, the "n texts in the last 30 days" on CRM settings ›
-Automations and the `crm.automation_totals` export) reads up to 20,000 executions of the period joined to their
+**Today.** `automationTotals` (`crm/automation-activity.ts`, the "n texts in the last 30 days" in the pipeline automation
+list and the `crm.automation_totals` export) reads up to 20,000 executions of the period joined to their
 events, every plan of the organization to name the pipeline, the work items of each plan that sent something to find
 its stage, and every project to apply the viewer's access. `leadAutomationActivity` reads one project's plans, work
 items and executions plus the events of each cadence's work item, on every open of a lead. The `opportunities` rows

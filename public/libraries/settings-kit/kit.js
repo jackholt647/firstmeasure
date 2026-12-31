@@ -12,7 +12,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateSettingsKit?.create) return;
-  const STYLES = '/libraries/settings-kit/kit.css?v=20261231-gp750';
+  const STYLES = '/libraries/settings-kit/kit.css?v=20261231-gp774';
   const doc = root.document, Portal = root.Portal = root.Portal || {};
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
@@ -20,7 +20,8 @@
   const array = (value) => Array.isArray(value) ? value : [];
   const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const t = (key, english, values) => { const out = root.PlatformLanguage?.text?.('settings-kit', key, english, values) ?? english; return values ? String(out).replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : String(out); };
-  const fa = (name, style = 'fa-solid') => `<i class="${style} ${name}" aria-hidden="true"></i>`;
+  /** An icon by its name; a brand's is named with its style ('fa-brands fa-google'). */
+  const fa = (name, style = 'fa-solid') => `<i class="${String(name).includes(' ') ? '' : `${style} `}${name}" aria-hidden="true"></i>`;
   const still = () => { try { return root.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const locale = () => root.PlatformLanguage?.locale?.() || doc.documentElement.lang || undefined;
   const phoneText = (value) => Portal.PhoneTray?.formatPhone?.(value) || clean(value).replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
@@ -109,8 +110,12 @@
 
   // ---- A menu ---------------------------------------------------------------------------------------------------------------
   let openMenu = null;
-  /** items: [{ id, label, note?, icon?, on?, head? }]. pick(item) may return false to keep it open. */
-  function menu(anchor, items, pick, { search = items.length > 9, label = '' } = {}){
+  /**
+   * items: [{ id, label, note?, icon?, on?, head?, depth? }]. pick(item) may return false to keep it open.
+   * make(words) -> item: what was typed and is in no line can be picked as it is (null: not this).
+   */
+  function menu(anchor, items, pick, { search = items.length > 9, label = '', make = null } = {}){
+    let typed = null;
     const again = openMenu?.anchor === anchor;
     openMenu?.close();
     if (again) return null;
@@ -119,8 +124,10 @@
     box.innerHTML = `${search ? `<label class="fmst-menu-find">${fa('fa-magnifying-glass')}<input type="search" placeholder="${esc(t('kit_search', 'Search'))}" aria-label="${esc(t('kit_search', 'Search'))}"></label>` : ''}<div class="fmst-menu-list" role="listbox"></div>`;
     const list = box.lastElementChild, find = box.querySelector('input');
     const draw = () => {
-      const say = clean(find?.value).toLowerCase(), shown = items.filter((item) => item.head ? !say : !say || `${item.label} ${item.note || ''}`.toLowerCase().includes(say)).slice(0, 200);
-      list.innerHTML = shown.map((item) => item.head ? `<p>${esc(item.head)}</p>` : `<button type="button" role="option" aria-selected="${!!item.on}" data-item="${items.indexOf(item)}">${item.avatar ? `<span class="fmst-avatar">${esc(initials(item.label))}</span>` : item.icon ? `<span class="fmst-menu-icon">${fa(item.icon)}</span>` : ''}<span><b>${esc(item.label)}</b>${item.note ? `<small>${esc(item.note)}</small>` : ''}</span>${fa('fa-check')}</button>`).join('') || `<p>${esc(t('set_none_found', 'Nothing found'))}</p>`;
+      const words = clean(find?.value), say = words.toLowerCase(), shown = items.filter((item) => item.head ? !say : !say || `${item.label} ${item.note || ''}`.toLowerCase().includes(say)).slice(0, 200);
+      typed = make && words && !items.some((item) => !item.head && item.label.toLowerCase() === say) ? make(words) : null;
+      const line = (item, at) => `<button type="button" role="option" aria-selected="${!!item.on}" data-item="${at}"${item.depth ? ` style="--depth:${item.depth}"` : ''}>${item.avatar ? `<span class="fmst-avatar">${esc(initials(item.label))}</span>` : item.icon ? `<span class="fmst-menu-icon">${fa(item.icon)}</span>` : ''}<span><b>${esc(item.label)}</b>${item.note ? `<small>${esc(item.note)}</small>` : ''}</span>${fa('fa-check')}</button>`;
+      list.innerHTML = `${shown.map((item) => item.head ? `<p>${esc(item.head)}</p>` : line(item, items.indexOf(item))).join('')}${typed ? line({ icon:'fa-plus', ...typed }, 'typed') : ''}` || `<p>${esc(t('set_none_found', 'Nothing found'))}</p>`;
     };
     draw();
     const host = anchor.closest('.fm-settings-modal-backdrop,dialog') || doc.body;
@@ -138,7 +145,8 @@
       const all = [...list.querySelectorAll('button')], here = all.indexOf(doc.activeElement);
       event.preventDefault(); all[(here + (event.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
     };
-    const moved = (event) => { if (!box.contains(event.target)) close(); };
+    // Only a scroll that carries its button away closes it: rows arriving elsewhere on the page scroll too.
+    const moved = (event) => { if (!event.target.contains?.(anchor)) return; const now = anchor.getBoundingClientRect(); if (Math.abs(now.top - at.top) > 2 || Math.abs(now.left - at.left) > 2) close(); };
     function close(focus = false){
       if (openMenu?.box !== box) return;
       openMenu = null;
@@ -153,11 +161,13 @@
     list.addEventListener('click', (event) => {
       const hit = event.target.closest('[data-item]');
       if (!hit) return;
-      const item = items[Number(hit.dataset.item)];
+      const item = hit.dataset.item === 'typed' ? typed : items[Number(hit.dataset.item)];
+      if (item === typed && make) { items.unshift(item); if (find) find.value = ''; }
       if (pick(item) === false) { draw(); return; }
       close(true);
     });
     find?.addEventListener('input', draw);
+    find?.addEventListener('keydown', (event) => { if (event.key === 'Enter' && clean(find.value)) { event.preventDefault(); list.querySelector('button')?.click(); } });
     openMenu = { box, anchor, close };
     (find || list.querySelector('[aria-selected=true]') || list.querySelector('button'))?.focus({ preventScroll:true });
     return openMenu;
@@ -307,6 +317,14 @@
       data:{}, people:() => array(ctx.data.everyone), roles:() => array(ctx.data.roles), teams:() => [],
       personName:(id) => ctx.people().find((one) => one.id === id)?.name || t('set_gone_person', 'Former user'),
       roleName:(id) => ctx.roles().find((one) => one.id === id)?.name || clean(id).replace(/[_-]+/g, ' ').replace(/^./, (ch) => ch.toUpperCase()),
+      /** Everyone who can be chosen and their roles, read once: ctx.people() and ctx.roles() have them after it. */
+      loadPeople:() => ctx.read('people', async () => {
+        const api = root.PlatformAPI?.workforce, [users, roles] = await Promise.all([api?.users(ctx.org, ctx.branch).catch(() => ({})), api?.accessRoles(ctx.org).catch(() => ({}))]);
+        const nameOf = (one) => clean(one.display_name || one.name || [one.first_name, one.last_name].filter(Boolean).join(' ') || object(one.profile).display_name) || clean(one.email);
+        ctx.data.roles = array(roles?.roles).filter((one) => one.status !== 'archived').map((one) => ({ id:clean(one.id), name:clean(one.name) }));
+        ctx.data.everyone = array(users?.users || users?.items).filter((one) => !['disabled', 'inactive', 'archived'].includes(clean(one.status)) && one.disabled !== true).map((one) => ({ id:clean(one.id || one.user_id), name:nameOf(one) })).filter((one) => one.id).sort((a, b) => a.name.localeCompare(b.name));
+        return true;
+      }),
       teamName:(id) => ctx.teams().find((one) => one.id === id)?.label || t('set_gone_team', 'Deleted team'),
       /** An `overlay` page says which window is open over it: that is the second half of the address, and nothing is drawn again. */
       at(sub){ if (page === clean(sub)) return; page = clean(sub); options.onView?.(section, page, { replace:true }); },
@@ -321,6 +339,8 @@
     const only = clean(options.only), allowed = () => sections.filter((one) => (only ? one.id === only : !one.alone) && one.allowed?.(ctx) !== false);
 
     // Phone: the list of pages, then the page. Wider: both.
+    // Everything here saves itself: the older autosave of the page around it, which presses Save buttons, keeps out.
+    frame.dataset.settingsAutosave = 'off';
     const size = () => { const wide = frame.clientWidth; if (!wide) return; const next = wide < 640 ? 'small' : wide < 860 ? 'medium' : 'large'; if (frame.dataset.size !== next) { frame.dataset.size = next; if ((next !== 'small' || options.rail === false) && !section) go(allowed()[0]?.id, '', { quiet:true }); } };
     const watch = new ResizeObserver(size); watch.observe(frame);
 

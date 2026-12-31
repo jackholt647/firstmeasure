@@ -56,10 +56,23 @@ S.define({ id, title, icon, allowed(ctx), load(ctx), draw(ctx, sub) });
   `ctx.told({ error, flush }, 'saving' | 'saved' | 'failed', words)`: the header shows it, on another page too, with Try again.
 - Controls: `group`, `row`, `toggle`, `seg`, `input`, `words`, `pick` (a list to choose one from), `flips` (small things that are
   each on or off), `tip`, `fold`, `button`, `chip`, `menu`, `empty`. A page is groups of rows: a label, its control, and a tooltip only where the label cannot say it. No paragraphs, no boxes in boxes.
+- `menu(anchor, items, pick, { search, make })`: an item may have a `depth` (a tree), and `make(words)` offers what was typed when
+  no item is it. `ctx.loadPeople()` reads who can be picked.
+- Someone else saving first is recognised by the server's code (a `revision` conflict, any 409): give a record `read` as well as
+  `write`, or their change is refused instead of merged.
+- Older pages press the Save buttons of a pane when a field in it changes; the kit's frame is marked
+  `data-settings-autosave="off"`, so a kit page may sit in one.
 - A page lays itself out by its own width (`data-size`), so it is right in a window, beside the assistant and on a phone.
 - The kit loads on demand: `FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js'])`, then
   `FirstMateSettingsKit.styled()` before anything is drawn. Code that may run before it must do that itself.
 - Words are in the language namespace `settings-kit`; an app's own are in the app's.
+
+### Conditions
+
+`settings-kit/conditions.js` (`FirstMateSettingsKit.conditions`) picks conditions of the one contract (`work/conditions.ts`) as lines of
+words: `edit(host, { fields, value, onChange })` in a page, `open(anchor, { fields, value, onApply })` at a button, and
+`say(value, fields)` for the words. Never write another condition editor in a settings page. A line with no value yet stays on
+screen and is not saved.
 
 Notification choices changed on another page or by the assistant arrive as the `notifications.settings` realtime event, sent by
 the writers themselves; an open page updates only the rows that differ.
@@ -70,5 +83,5 @@ own. The price book's are `pricebook.settings.*`. Configuration's are `configura
 `public/v1/scripts/settings-search-index.mjs`.
 
 Run `tests/settings-layout-contract.test.mjs`, `tests/configuration-settings-browser.test.mjs`, `tests/app-settings-publication.test.ts`, `tests/comms-settings-browser.test.mjs`,
-`tests/finance-settings-browser.test.mjs`, `tests/personal-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
+`tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs`, `tests/personal-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

@@ -1020,7 +1020,7 @@ async function writeContactRule(orgId: string, ruleId: string, revision: number,
 
 async function writeRoutingRule(orgId: string, key: string, revision: number, patch: TextPatch, auth: PlatformAuthContext) {
   const { readRouting, saveRouting, ROUTING_MODULE } = await import("../crm/routing.js");
-  noSwitch(patch, "Lead routing and scoring are turned on and off in CRM settings › Lead routing.");
+  noSwitch(patch, "Lead routing and scoring are turned on and off in Views settings › Who gets leads.");
   if (await moduleRevision(orgId, ROUTING_MODULE) !== revision) throw conflict("automation_changed", "This automation changed since it was read. Reload it.");
   const settings = await readRouting(orgId);
   const texts = { ...settings.texts };

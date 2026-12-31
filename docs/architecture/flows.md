@@ -1571,8 +1571,7 @@ and requests with no `Origin` (a direct link) are always allowed. Staff routes a
 The embed's old renderer stays as the fallback until phase 5 removes it.
 
 **Website forms have their own list** (GP-754): `libraries/apps/settings/forms.js` (`FirstMateFormsSettings`), in
-Templates › Forms and in CRM settings' Forms tab (`crm/app.js`, behind `can_share_views`; `crmSettings=flows` links open
-it). Call scripts and staff workflows are listed in Templates › Workflows. Website forms need `manage_company_settings`.
+Templates › Forms and on the Forms page of Views settings (`apps/crm/settings.js`; `crmSettings=flows` links open it). Call scripts and staff workflows are listed in Templates › Workflows. Website forms need `manage_company_settings`.
 
 **Tests.** `npm run test:forms:flows` (`tests/forms-flows.test.ts`: every form template decoded, the condition
 equivalence matrix, replay equals `collectAnswers` and the embed's path over random answers; and the whole forms API
@@ -2027,8 +2026,8 @@ Asked on the first visit to the CRM or the Automations Hub (`requires`, setup st
 4. `leads.questions`: "If they do answer, what do you want to find out?" (suggested
    questions for the company type, each saved to a field, plus their own).
 5. `leads.script`: "Here's your new lead call script": the flow those answers make, in the
-   editor, played in preview, editable there. Says where to edit it later (CRM settings ›
-   Flows, call center settings).
+   editor, played in preview, editable there. Says where to edit it later (Templates ›
+   Workflows, call center settings).
 6. `leads.new_menu`: how a lead is added by hand: the New menu with its items and order,
    drawn as it will look; New › Lead starts the new-lead flow in a modal.
 

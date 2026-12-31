@@ -53,3 +53,17 @@ export async function nextTodos(org: string) {
   }
   return out;
 }
+
+/** How long finished stays in each stage took, in days, over the last year: `<template>:<stage>` -> every stay. */
+export async function stageStays(org: string, now = Date.now()) {
+  const out = new Map<string, number[]>();
+  for (const node of await getWorkDatabase().prepare(`SELECT p.template_id,n.template_node_id,n.started_at,n.ready_at,n.completed_at FROM work_nodes n
+    JOIN work_plans p ON p.organization_id=n.organization_id AND p.id=n.plan_id
+    WHERE n.organization_id=? AND n.status='completed' AND n.terminology_key LIKE '%stage' AND n.completed_at>=?`).all(org, new Date(now - 365 * 86_400_000).toISOString())) {
+    const from = Date.parse(text(node.started_at || node.ready_at)), to = Date.parse(text(node.completed_at));
+    if (!text(node.template_id) || !(to >= from)) continue;
+    const key = `${text(node.template_id)}:${text(node.template_node_id)}`, stays = out.get(key), days = (to - from) / 86_400_000;
+    if (stays) stays.push(days); else out.set(key, [days]);
+  }
+  return out;
+}

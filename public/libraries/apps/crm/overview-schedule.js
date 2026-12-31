@@ -78,8 +78,8 @@
 .crm-sch-chip.is-off,.crm-sch-chip.is-ran{background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);border-left-color:var(--crm-faint,#98a2b3)}
 .crm-sch-chip.is-off>i,.crm-sch-chip.is-ran>i{color:var(--crm-faint,#98a2b3)}
 .crm-sch-chip.is-off>span{text-decoration:line-through}
-.crm-sch-chip.is-failed{border-left-color:#b42318;background:color-mix(in srgb,#b42318 10%,var(--fm-surface,#fff));color:#b42318}
-.crm-sch-chip.is-failed>i:first-child{color:#b42318}
+.crm-sch-chip.is-failed{border-left-color:var(--fm-danger,#b42318);background:color-mix(in srgb,var(--fm-danger,#b42318) 10%,var(--fm-surface,#fff));color:var(--fm-danger,#b42318)}
+.crm-sch-chip.is-failed>i:first-child{color:var(--fm-danger,#b42318)}
 /* What is over (a past day, or already ran) reads as done: faded, grey, no hover; a failed run stays loud */
 .crm-sch-wday.is-past .crm-sch-chip:not(.is-failed),.crm-sch-wday .crm-sch-chip.is-ran:not(.is-failed){opacity:.5;filter:grayscale(1);cursor:default}
 .crm-sch-wday.is-past .crm-sch-chip:not(.is-failed):hover,.crm-sch-wday .crm-sch-chip.is-ran:not(.is-failed):hover{box-shadow:none}
@@ -93,7 +93,7 @@
 .crm-sch-more:hover,.crm-sch-more:focus-visible{color:var(--primary-readable,#d93025);outline:none}
 .crm-sch-daylist{display:flex;flex-direction:column;gap:4px;padding:12px 14px 14px}
 .crm-sch-daylist .crm-sch-chip{height:30px;font-size:12.5px}
-.crm-sch-error-line{display:flex;align-items:center;gap:8px;margin:0;color:#b42318;font-size:12px;font-weight:700}
+.crm-sch-error-line{display:flex;align-items:center;gap:8px;margin:0;color:var(--fm-danger,#b42318);font-size:12px;font-weight:700}
 
 /* Agenda */
 .crm-sch-agenda{display:flex;flex-direction:column;gap:10px;max-height:260px;overflow:auto}
@@ -140,8 +140,8 @@
 .crm-sch-card-dim{color:var(--crm-muted,#667085);font-size:12.5px}
 .crm-sch-card-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:10px 16px 14px;border-top:1px solid var(--crm-line,#eaecf0)}
 .crm-sch-card-foot .crm-sch-btn:first-child{margin-right:auto}
-.crm-sch-danger,.crm-sch-danger:hover{color:#b42318}
-.crm-sch-error{margin:0;color:#b42318;font-size:12.5px;font-weight:700}
+.crm-sch-danger,.crm-sch-danger:hover{color:var(--fm-danger,#b42318)}
+.crm-sch-error{margin:0;color:var(--fm-danger,#b42318);font-size:12.5px;font-weight:700}
 .crm-sch-error[hidden]{display:none}
 
 /* Buttons (the widget's own, so a dialog never depends on another library's styles being on the page) */
@@ -177,7 +177,7 @@
 .crm-sch-field>span,.crm-sch-field>legend{padding:0;font-size:13px;font-weight:700;color:var(--fm-text,#101828)}
 .crm-sch-field>span small,.crm-sch-field>legend small{font-weight:600;color:var(--crm-muted,#667085)}
 .crm-sch-input,.crm-sch-dlg select{width:100%;min-height:42px;padding:9px 12px;border:1px solid var(--crm-line-strong,#d0d5dd);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text,#101828);font:inherit;font-size:14px;line-height:1.45}
-.crm-sch-dlg select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,#667085 50%),linear-gradient(135deg,#667085 50%,transparent 50%);background-position:calc(100% - 17px) 18px,calc(100% - 12px) 18px;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
+.crm-sch-dlg select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,var(--fm-text-3,#667085) 50%),linear-gradient(135deg,var(--fm-text-3,#667085) 50%,transparent 50%);background-position:calc(100% - 17px) 18px,calc(100% - 12px) 18px;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer}
 .crm-sch-input:focus,.crm-sch-dlg select:focus{outline:none;border-color:var(--primary-readable,#d93025);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary-readable,#d93025) 14%,transparent)}
 .crm-sch-input:disabled{background:var(--fm-surface-muted,#f2f4f7);color:var(--crm-muted,#667085);cursor:not-allowed}
 

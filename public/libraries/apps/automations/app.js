@@ -396,6 +396,10 @@
     }
     return crmLoading;
   }
+  const files = (list) => root.FirstMateEmbeddableApps?.ensureFiles ? root.FirstMateEmbeddableApps.ensureFiles(list) : Promise.reject(new Error(L('crm_editor_missing', 'The CRM automation editor could not be loaded.')));
+  /** Choosing conditions, as everywhere in the settings (settings-kit/conditions.js). */
+  const conditionsLibrary = () => files(['/libraries/settings-kit/kit.js']).then(() => Promise.all([root.FirstMateSettingsKit.styled(), files(['/libraries/settings-kit/conditions.js'])]));
+  const viewsSettings = () => files(['/libraries/apps/crm/settings.js']).then(() => root.FirstMateViewsSettingsLoad());
   /** Gives a host's native selects (the CRM editor's) our select list. */
   function upgradeSelects(host){
     if (!root.FirstMateSelectList?.attach) return;
@@ -411,10 +415,10 @@
     const edit = obj(entry.edit), nav = root.Portal?.navigation;
     const routes = {
       project_scopes: { tab: 'company_settings', sub: 'project_scopes', settingsView: edit.template_id ? 'editor' : '', settingsEntity: edit.template_id ? `scope:${edit.template_id}` : '', scopeTemplateView: edit.template_id ? 'automations' : '' },
-      lead_routing: { tab: 'company_settings', sub: 'project_scopes', settingsView: 'start', settingsEntity: '', scopeTemplateView: '' },
+      // A row of Views' Who gets leads; without a rule it is Everyone else.
+      lead_routing: { tab: 'company_settings', sub: 'views', settingsView: 'leads', settingsEntity: text(edit.rule_id) || '*' },
       flows: { tab: 'documents_studio', studioSection: 'workflows', studioFolder: null, studioDocument: null },
-      connections: { tab: 'company_settings', sub: 'connections' },
-      contact_automations: { tab: 'crm' }
+      connections: { tab: 'company_settings', sub: 'connections' }
     };
     const route = routes[edit.where];
     if (!route || !nav?.navigate) return false;
@@ -920,7 +924,7 @@
       pane.innerHTML = `<div class="fmau-pane-head"><button type="button" class="fmau-btn ghost small" data-fmau-editor-back><i class="fas fa-arrow-left" aria-hidden="true"></i><span>${esc(L('back', 'All automations'))}</span></button></div><div class="fmau-pane-body" data-fmau-editor-host><div class="fmau-empty">${esc(L('loading_one', 'Loading…'))}</div></div>`;
       pane.querySelector('[data-fmau-editor-back]').addEventListener('click', () => closeEditor());
       try {
-        const crm = await crmEditorLibrary();
+        const [crm] = await Promise.all([crmEditorLibrary(), conditionsLibrary().catch(() => null)]);
         if (state.editor !== editor) return;
         const slot = pane.querySelector('[data-fmau-editor-host]');
         if (!document.getElementById('crm-app-styles')) {
@@ -937,7 +941,7 @@
           orgId, branchId, toast, target: { template_id: editor.template_id || focus.template_id || '' },
           editor: { where: editor.where, stage_id: editor.stage_id, automation_id: editor.automation_id, rule_id: editor.rule_id },
           upgradeControls: upgradeSelects,
-          conditionEditor: options.conditionEditor,
+          conditionEditor: root.FirstMateSettingsKit?.conditions ? (anchor, { fields, filter, title, onApply }) => root.FirstMateSettingsKit.conditions.open(anchor, { fields, value: filter, title, onApply }) : null,
           onClose: ({ saved } = {}) => { if (state.editor !== editor) return; closeEditor(); if (saved) void load().then(() => { if (editor.ref) void openEntry(editor.ref, { quiet: true }); }); }
         });
       } catch (error) {
@@ -945,8 +949,24 @@
         if (target) target.innerHTML = `<div class="fmau-empty">${esc(error?.message || '')}</div>`;
       }
     }
+    /** A contact automation, in place of the list too (apps/crm/settings-contacts.js, a page of the settings kit). It saves itself. */
+    async function openContactEditor(ref, ruleId){
+      if (!pane) return;
+      const editor = state.editor = { ref, where: 'contact' };
+      let saved = false, page = null;
+      const back = () => { if (state.editor !== editor) return; const wait = page?.flush(); closeEditor(); void Promise.resolve(wait).then(() => { page?.destroy(); return saved ? load() : null; }).then(() => { if (saved && ref) void openEntry(ref, { quiet: true }); }); };
+      list.hidden = true; pane.hidden = false;
+      pane.innerHTML = `<div class="fmau-pane-head"><button type="button" class="fmau-btn ghost small" data-fmau-editor-back><i class="fas fa-arrow-left" aria-hidden="true"></i><span>${esc(L('back', 'All automations'))}</span></button></div><div class="fmau-pane-body" data-fmau-editor-host></div>`;
+      pane.querySelector('[data-fmau-editor-back]').addEventListener('click', back);
+      const slot = pane.querySelector('[data-fmau-editor-host]');
+      try {
+        const settings = await viewsSettings();
+        if (state.editor === editor) page = settings.mount(slot, { orgId, branchId, only: 'contact_automation', section: 'contact_automation', page: ruleId || 'new', onSaved: () => { saved = true; }, onClosed: () => { saved = true; ref = ''; back(); } });
+      } catch (error) { slot.innerHTML = `<div class="fmau-empty">${esc(error?.message || '')}</div>`; }
+    }
     function editEntry(entry){
       const edit = obj(entry.edit);
+      if (edit.where === 'contact_automations' && pane) return openContactEditor(entry.ref, text(edit.rule_id).replace(/^contact_rule_/, ''));
       if (edit.where === 'crm_automation' && pane) return openCrmEditor({ ref: entry.ref, where: edit.rule_id ? 'new_leads' : 'stage', template_id: edit.template_id, stage_id: obj(entry.group).stage_id || '', automation_id: edit.crm_automation_id || edit.automation_id, rule_id: edit.rule_id });
       if (typeof options.openEditor === 'function' && options.openEditor(entry) !== false) return;
       if (defaultOpenEditor(entry)) return;
@@ -957,7 +977,8 @@
       const items = [
         ...(crm ? [
           { id: 'stage', icon: 'fa-diagram-next', label: L('new_stage', 'In a {stage}', { stage: term('work.stage', 'stage').toLowerCase() }), hint: L('new_stage_hint', 'Text, email, call or a to-do when a {lead} enters a {stage}, or a follow-up over days.', { lead: term('crm.lead', 'lead').toLowerCase(), stage: term('work.stage', 'stage').toLowerCase() }) },
-          { id: 'new_leads', icon: 'fa-inbox', label: L('new_lead_arrives', 'When a new {lead} arrives', { lead: term('crm.lead', 'lead').toLowerCase() }), hint: L('new_lead_arrives_hint', 'Before any {pipeline}: greet them, tell someone.', { pipeline: term('crm.pipeline', 'pipeline').toLowerCase() }) }
+          { id: 'new_leads', icon: 'fa-inbox', label: L('new_lead_arrives', 'When a new {lead} arrives', { lead: term('crm.lead', 'lead').toLowerCase() }), hint: L('new_lead_arrives_hint', 'Before any {pipeline}: greet them, tell someone.', { pipeline: term('crm.pipeline', 'pipeline').toLowerCase() }) },
+          { id: 'contact', icon: 'fa-address-book', label: L('new_contact', 'For a contact'), hint: L('new_contact_hint', 'When one is added, changed or tagged, or on a date such as a birthday.') }
         ] : []),
         ...(surface ? [{ id: 'assistant', icon: 'fa-wand-magic-sparkles', label: L('new_other', 'Something else'), hint: L('new_other_hint', 'Tell the assistant what should happen and when.') }] : [])
       ];
@@ -965,6 +986,7 @@
       popMenu(anchor, items, (item) => {
         if (item.id === 'assistant') return void askAssistant(L('new_draft', 'I want a new automation: '), { send: false });
         closeEntry();
+        if (item.id === 'contact') return void openContactEditor('', 'new');
         void openCrmEditor({ where: item.id, template_id: focus.template_id || arr(scope.template_ids)[0] || '', stage_id: focus.stage_id || '' });
       });
     }
@@ -1046,7 +1068,7 @@
       reload: () => load({ background: true }),
       open: (ref) => openEntry(text(ref)),
       close: () => closeEntry(),
-      focus(target = {}){ Object.assign(focus, obj(target)); scrollToFocus(); if (target.ref) void openEntry(text(target.ref)); },
+      focus(target = {}){ Object.assign(focus, obj(target)); app.querySelectorAll('.focus').forEach((one) => one.classList.remove('focus')); scrollToFocus(); if (target.ref) void openEntry(text(target.ref)); },
       select(refs = []){ state.selected = new Set(arr(refs).map(text).filter(Boolean)); renderList(); renderChips(); notifySelection(); },
       selection: () => [...state.selected],
       context,
