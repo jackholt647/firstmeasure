@@ -310,67 +310,46 @@ test('a page plays its setup until it is done, then is its settings; leaving the
   await page.waitForFunction(() => window.aborted.length === 2);
 }));
 
-// FM-394: Calculations is also Settings › Reports › Default materials and labor (company.js). It belongs to the Materials
-// app too: without platform.materials (every customer today) the Reports pane has no such sub-tab and settings search
-// finds none of it. This runs company.js's own Reports pane code and the real settings search over the shipped index.
-const companySource = (await readFile(new URL('libraries/apps/settings/company.js', publicRoot), 'utf8')).replaceAll('\r\n', '\n');
-const reportDefaultsGate = companySource.match(/\n\s*(const canReportDefaults = [^\n]+)/)?.[1];
-const reportsPane = companySource.slice(companySource.indexOf('    // **** Reports pane ----'), companySource.indexOf('    // **** Billing pane ----'));
-
-test('Settings › Reports shows Default materials and labor, and search finds it, only with the Materials app', async () => {
-  assert.ok(reportDefaultsGate, 'company.js declares canReportDefaults');
-  assert.match(reportsPane, /\$\{canReportDefaults \? `[\s\S]*data-rp-subtab="defaults"[\s\S]*` : ''\}/, 'the sub-tab renders only behind canReportDefaults');
-  const server = await serve();
-  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
-  const open = async (materials) => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto(`http://127.0.0.1:${server.address().port}/`);
-    await page.evaluate((materials) => {
-      const flags = ['apps.firstmeasure', 'platform.pricebook', ...(materials ? ['platform.materials'] : [])];
-      window.Portal = { util: { hasPerm: () => true }, navigation: { navigate(){} },
-        appFlags: { current: () => ({}), has: (group, flag) => flags.includes(`${group}.${flag}`), value: (group, flag, fallback) => flags.includes(`${group}.${flag}`) || fallback } };
-      window.FirstMateSettingsKit = { app:() => ({ async mount(host, options){ host.textContent = `Calculations editor ${options.only}`; } }) };
+// FM-394: Calculations is also Settings › Reports › Default materials and labor (settings/reports.js). It belongs to the
+// Materials app too: without platform.materials (every customer today) Reports has no such page and settings search finds
+// none of it. This runs the Reports pages themselves and the real settings search over the shipped index.
+test('Settings › Reports shows Default materials and labor, and search finds it, only with the Materials app', () => withPage({ flags: ['platform.pricebook', 'apps.firstmeasure'] }, async (page, { open }) => {
+  const reports = async (page, materials) => {
+    await page.evaluate(async (materials) => {
+      window.Portal.can = (key) => key !== 'platform.materials' || materials;
+      window.PlatformAPI.branches = { get: async () => ({ document: { data: {} } }), save: async () => ({}) };
+      await window.FirstMateEmbeddableApps.ensureFiles(['/libraries/settings-kit/kit.js', '/libraries/settings-kit/apps.js', '/libraries/apps/settings/search-index.js', '/libraries/apps/settings/search.js']);
+      // materials/settings.js was read before the search was: it says there what search leaves out.
+      delete window.FirstMateMaterialsSettings;
+      const again = document.createElement('script'); again.src = '/libraries/apps/materials/settings.js?v=again';
+      await new Promise((done) => { again.onload = done; document.head.append(again); });
+      const host = document.getElementById('settingsPane'); host.style.cssText = 'position:fixed;inset:0;z-index:99;background:#fff';
+      (await window.FirstMateAppSettings.load('reports')).mount(host, { orgId: 'org' });
     }, materials);
-    for (const file of ['settings/search-index.js', 'settings/search.js', 'materials/settings.js']) await page.addScriptTag({ url: `/libraries/apps/${file}?v=test` });
-    await page.evaluate(({ gate, pane, materials }) => {
-      document.getElementById('settingsPane').innerHTML = '<div id="paneReports"></div>';
-      const appFlag = (group, flag) => group === 'apps' ? flag === 'firstmeasure' : group === 'platform' && (flag === 'pricebook' || (materials && flag === 'materials'));
-      const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      new Function('canReports', 'appFlag', 'paneReports', 'escapeHtml', 'settingsText', 'currentOrgId', 'currentBranchId', 'showToast', `${gate}\n${pane}`)(
-        true, appFlag, document.getElementById('paneReports'), escapeHtml, (key, fallback) => fallback, () => 'org', () => '', () => {});
-    }, { gate: reportDefaultsGate, pane: reportsPane, materials });
-    return { page, errors };
+    await page.locator('.fmst-view [data-doc="reports"]').waitFor();
   };
-  // What settings search offers in Reports for this text, from the generated index (the Calculations editor's own
-  // controls included), for the Settings sidebar and the top bar alike.
   const found = (page, query) => page.evaluate((query) => window.FirstMateSettingsSearch.search(query, { sections: ['reports'] })
-    .filter((item) => item.view === 'defaults'
-      || [item.title, item.destinationTitle, ...(item.matchLabels || [])].some((label) => /default (materials|labor)/i.test(label)))
+    .filter((item) => item.view === 'defaults' || [item.title, item.destinationTitle, ...(item.matchLabels || [])].some((label) => /default (materials|labor)/i.test(label)))
     .map((item) => item.destinationTitle || item.title), query);
-  try {
-    const off = await open(false);
-    assert.equal(await off.page.locator('[data-rp-subtab]').count(), 0, 'no Report settings / Default materials and labor tabs');
-    assert.equal(await off.page.locator('[data-rp-subpane="defaults"]').count(), 0);
-    assert.equal(await off.page.getByText('Default materials and labor').count(), 0);
-    assert.equal(await off.page.locator('[data-rp-subpane="report"] #rpToggles').count(), 1, 'the report settings are still there');
-    for (const query of ['Default materials and labor', 'Default materials', 'Default labor']) assert.deepEqual(await found(off.page, query), [], `search "${query}" finds nothing`);
-    assert.ok((await off.page.evaluate(() => window.FirstMateSettingsSearch.search('Customer info', { sections: ['reports'] }))).length > 0, 'other report settings are still found');
-    assert.deepEqual(off.errors, []);
 
-    const on = await open(true);
-    assert.deepEqual(await on.page.locator('[data-rp-subtab]').evaluateAll((tabs) => tabs.map((tab) => tab.dataset.rpSubtab)), ['report', 'defaults']);
-    await on.page.locator('[data-rp-subtab="defaults"]').click();
-    assert.equal(await on.page.locator('[data-rp-subpane="defaults"]').innerText(), 'Calculations editor calculations');
-    assert.equal(await on.page.locator('[data-rp-subpane="report"]').isHidden(), true);
-    assert.ok((await found(on.page, 'Default materials and labor')).length > 0, 'search finds it with the Materials app');
-    // GP-73: Settings search finds Material calculations and its sub-tabs, not the ones only a project's Operations
-    // settings show (the price book and suppliers are found in Pricebook).
-    const materials = (query) => on.page.evaluate((query) => window.FirstMateSettingsSearch.search(query, { sections: ['materials'] }).map((item) => item.title), query);
-    assert.ok((await materials('Material calculations')).includes('Material calculations'), 'the section is found by its name');
-    assert.ok((await materials('Resource categories')).includes('Resource categories'));
-    for (const query of ['Equipment', 'Crews and Subcontractors', 'Suppliers, locations and delivery', 'Operations settings']) assert.deepEqual(await materials(query), [], `search "${query}" finds nothing in Material calculations`);
-    assert.deepEqual(on.errors, []);
-  } finally { await browser.close(); server.close(); }
-});
+  await reports(page, false);
+  assert.deepEqual(await pages(page), ['report']);
+  assert.equal(await page.getByText('Default materials and labor').count(), 0);
+  for (const query of ['Default materials and labor', 'Default materials', 'Default labor']) assert.deepEqual(await found(page, query), [], `search "${query}" finds nothing`);
+  assert.ok((await page.evaluate(() => window.FirstMateSettingsSearch.search('Customer info', { sections: ['reports'] }))).length > 0, 'other report settings are still found');
+
+  const { page: on, errors } = await open({ flags: ['platform.pricebook', 'apps.firstmeasure', 'platform.materials'] });
+  await reports(on, true);
+  assert.deepEqual(await pages(on), ['report', 'defaults']);
+  await go(on, 'defaults');
+  // The same page as Settings › Material calculations, by itself: no list of pages inside the page.
+  await on.locator('.fmst-view .fmst[data-alone] .fmst-view > *').first().waitFor();
+  assert.ok((await found(on, 'Default materials and labor')).length > 0, 'search finds it with the Materials app');
+  // GP-73: Settings search finds Material calculations and its sub-tabs, not the ones only a project's Operations
+  // settings show (the price book and suppliers are found in Pricebook).
+  const materials = (query) => on.evaluate((query) => window.FirstMateSettingsSearch.search(query, { sections: ['materials'] }).map((item) => item.title), query);
+  assert.ok((await materials('Material calculations')).includes('Material calculations'), 'the section is found by its name');
+  assert.ok((await materials('Resource categories')).includes('Resource categories'));
+  for (const query of ['Equipment', 'Crews and Subcontractors', 'Suppliers, locations and delivery', 'Operations settings']) assert.deepEqual(await materials(query), [], `search "${query}" finds nothing in Material calculations`);
+  assert.deepEqual(errors, []);
+}));

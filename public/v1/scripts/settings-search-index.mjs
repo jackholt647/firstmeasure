@@ -264,7 +264,7 @@ if(sections.some(s=>s.id==='money'))for(const [file,sf]of sources){
 // its pages as S.define({ id, title, ... }), and what they draw with toggle, group and row, in the page or in a function it calls.
 for(const [file,sf]of sources){
  const owner=/(?:\.create\(\{\s*id:|SettingsKit\.app\()\s*'(\w+)'/.exec(sf.text)?.[1],section=sections.find(s=>s.id===owner);
- if(!section||!sf.text.includes('S.define(')||['comms','money'].includes(section.id))continue;
+ if(!section||!sf.text.includes('S.define(')||section.id==='money'||KIT_APPS.some(one=>one.file.test(file.replaceAll('\\','/'))))continue;
  // People's pages are its own lists (apps/people), read above.
  if(section.id==='people')continue;
  const language=/PlatformLanguage\?\.text\?\.\('([\w-]+)', key/.exec(sf.text)?.[1];if(!language)throw Error(`${file} has no t(key, english) of its own language namespace`);

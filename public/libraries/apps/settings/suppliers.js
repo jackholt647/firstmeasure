@@ -534,7 +534,7 @@
         host.querySelector('.sup-locs ~ .sup-fields [data-sup-field="name"]')?.select();
       }
       else if ('supRemoveloc' in data) {
-        const location = currentLocation(); if (!location || !await root.confirm(t('materials_sup_remove_location_confirm', 'Remove {name}?', { name: location.name || t('materials_sup_location', 'this location') }))) return;
+        const location = currentLocation(); if (!location || !await root.confirm(t('materials_sup_remove_location_confirm', 'Remove {name}?', { name: location.name || t('materials_sup_this_location', 'this location') }))) return;
         try { await flush(); if (!String(location.id).startsWith('new:')) await api().archiveLocation(orgId(), draft.id, location.id); draft.locations = draft.locations.filter((entry) => entry !== location); state.locationId = ''; render(); }
         catch (error) { toast(t('materials_sup_remove_location_failed', 'Could not remove the location'), error?.message || '', false); }
       }

@@ -14,7 +14,7 @@ const guide = await readFile(path.resolve(publicRoot, '..', 'docs/settings-layou
 
 const expectedSections = [
   'my_settings', 'notifications', 'company', 'money', 'calls', 'contacts', 'connections', 'equipment', 'comms',
-  'assistant', 'api_access', 'channels', 'feed', 'people', 'payroll', 'reports', 'documents', 'automations',
+  'assistant', 'api_access', 'channels', 'feed', 'checklists', 'canvassing', 'people', 'payroll', 'reports', 'documents', 'automations',
   'configuration', 'scheduling', 'project_scopes', 'storage', 'sms', 'domains', 'app_flags', 'pricebook', 'materials',
   'lead_import', 'billing', 'app_download', 'offline'
 ];

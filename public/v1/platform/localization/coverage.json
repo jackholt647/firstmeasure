@@ -1,7 +1,7 @@
 {
-  "files": 539,
-  "namespaces": 140,
-  "messages": 24191,
+  "files": 549,
+  "namespaces": 144,
+  "messages": 25289,
   "migration": [
     {
       "file": "public/libraries/account-switcher/account-switcher.js",
@@ -202,7 +202,7 @@
     {
       "file": "public/libraries/apps/canvassing/app.js",
       "namespace": "canvassing",
-      "references": 61,
+      "references": 59,
       "candidates": 0,
       "edits": 0
     },
@@ -230,7 +230,7 @@
     {
       "file": "public/libraries/apps/canvassing/settings.js",
       "namespace": "canvassing",
-      "references": 1,
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -258,9 +258,16 @@
     {
       "file": "public/libraries/apps/checklists/app.js",
       "namespace": "checklists",
-      "references": 234,
-      "candidates": 3,
-      "edits": 2
+      "references": 181,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/checklists/settings.js",
+      "namespace": "checklists",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/comms/call-tray.js",
@@ -363,7 +370,7 @@
     {
       "file": "public/libraries/apps/contacts/app.js",
       "namespace": "contacts",
-      "references": 43,
+      "references": 40,
       "candidates": 7,
       "edits": 4
     },
@@ -837,11 +844,25 @@
       "edits": 19
     },
     {
+      "file": "public/libraries/apps/materials/settings-operations.js",
+      "namespace": "materials",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/materials/settings-pages.js",
+      "namespace": "materials",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/materials/settings.js",
       "namespace": "materials",
       "references": 0,
-      "candidates": 6,
-      "edits": 6
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/measurements/holiday-lights.js",
@@ -1152,6 +1173,13 @@
       "edits": 0
     },
     {
+      "file": "public/libraries/apps/people/settings.js",
+      "namespace": "people",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/people/slots.js",
       "namespace": "people",
       "references": 0,
@@ -1315,16 +1343,16 @@
     {
       "file": "public/libraries/apps/settings/channels.js",
       "namespace": "settings",
-      "references": 55,
-      "candidates": 2,
-      "edits": 1
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/company.js",
       "namespace": "settings",
-      "references": 929,
-      "candidates": 24,
-      "edits": 48
+      "references": 497,
+      "candidates": 9,
+      "edits": 41
     },
     {
       "file": "public/libraries/apps/settings/connections.js",
@@ -1336,9 +1364,9 @@
     {
       "file": "public/libraries/apps/settings/contacts.js",
       "namespace": "settings",
-      "references": 42,
-      "candidates": 3,
-      "edits": 3
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/crm.js",
@@ -1346,6 +1374,20 @@
       "references": 126,
       "candidates": 8,
       "edits": 7
+    },
+    {
+      "file": "public/libraries/apps/settings/developer.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/settings/documents.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/domains.js",
@@ -1357,7 +1399,7 @@
     {
       "file": "public/libraries/apps/settings/equipment.js",
       "namespace": "settings",
-      "references": 33,
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
@@ -1384,13 +1426,6 @@
     },
     {
       "file": "public/libraries/apps/settings/forms.js",
-      "namespace": "settings",
-      "references": 0,
-      "candidates": 0,
-      "edits": 0
-    },
-    {
-      "file": "public/libraries/apps/settings/measurement-defaults.js",
       "namespace": "settings",
       "references": 0,
       "candidates": 0,
@@ -1425,6 +1460,13 @@
       "edits": 3
     },
     {
+      "file": "public/libraries/apps/settings/pricebook.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/settings/report-preview.js",
       "namespace": "settings",
       "references": 0,
@@ -1432,25 +1474,39 @@
       "edits": 23
     },
     {
+      "file": "public/libraries/apps/settings/reports.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
+    },
+    {
       "file": "public/libraries/apps/settings/scope-artifacts.js",
       "namespace": "settings",
-      "references": 68,
+      "references": 0,
       "candidates": 0,
       "edits": 0
     },
     {
       "file": "public/libraries/apps/settings/scope-events.js",
       "namespace": "settings",
-      "references": 29,
+      "references": 0,
       "candidates": 0,
       "edits": 0
+    },
+    {
+      "file": "public/libraries/apps/settings/scopes.js",
+      "namespace": "settings",
+      "references": 0,
+      "candidates": 1,
+      "edits": 1
     },
     {
       "file": "public/libraries/apps/settings/search-index.js",
       "namespace": "settings",
       "references": 0,
-      "candidates": 1140,
-      "edits": 1140
+      "candidates": 946,
+      "edits": 946
     },
     {
       "file": "public/libraries/apps/settings/search.js",
@@ -1497,9 +1553,16 @@
     {
       "file": "public/libraries/apps/stats/app.js",
       "namespace": "stats",
-      "references": 111,
+      "references": 96,
       "candidates": 23,
       "edits": 32
+    },
+    {
+      "file": "public/libraries/apps/stats/settings.js",
+      "namespace": "stats",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/apps/tab-promos/project.js",
@@ -3481,6 +3544,13 @@
       "references": 0,
       "candidates": 34,
       "edits": 29
+    },
+    {
+      "file": "public/libraries/settings-kit/apps.js",
+      "namespace": "settings-kit",
+      "references": 0,
+      "candidates": 0,
+      "edits": 0
     },
     {
       "file": "public/libraries/settings-kit/kit.js",

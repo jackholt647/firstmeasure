@@ -29,6 +29,7 @@ const owner = person({ "*": true });
 const storage = await import("../platform/storage.js");
 await storage.createOrganization({ id: ORG, name: "App settings" }).catch(() => {});
 await storage.upsertDocument(ORG, "branch", { id: "default", data: { name: "Main", phone: "5125550100", localization: { currency: "USD", pitch_notation: "degrees" } } }, { replace: true });
+await storage.upsertDocument(ORG, "users", { id: "owner", data: { email: "owner@example.test", name: "Olive Owner", status: "active", org_permissions: { level: "owner", items: {} } } });
 await enableExpandedPlatformFixture(ORG, flags);
 (await import("../platform/publication/bootstrap.js")).initializePublication();
 const { invokeAction, listActions } = await import("../platform/publication/actions.js");

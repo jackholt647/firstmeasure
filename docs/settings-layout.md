@@ -41,7 +41,9 @@ All currently reachable broad categories use the shared title/subtitle, sidebar 
 - [x] Lead Import
 - [x] Automations
 - [x] Connections
-- [x] Feed
+- [x] Team posts
+- [x] Checklists — default checklists, what each stage adds
+- [x] Canvassing — outcomes, appointments
 - [x] Material calculations — Calculations, Resource categories
 - [x] Billing
 - [x] App download — store links and organization-gated development builds
