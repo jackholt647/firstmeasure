@@ -252,7 +252,11 @@
       marks.forEach((mark, i) => { const end = marks[i + 1] ? marks[i + 1].from * 3 : at.count, part = mark.data?.part; if (!part) return; const list = seen.get(part) || []; const box = new T.Box3(); for (let v = mark.from * 3; v < end; v += 1) box.expandByPoint(new T.Vector3().fromBufferAttribute(at, v)); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) list.push(new T.Vector3(x, y, z)); seen.set(part, list); });
       seen.forEach((list, part) => targets.set(`part:${part}`, list)); void pile;
     }
-    function addFixed(name, pile, hex, look, finish) { drop(fixed.get(name)); fixed.delete(name); if (!pile.count) return null; const made = plain(hex, look, finish), mesh = meshOf(pile, made.material, {}); world.add(mesh); fixed.set(name, mesh); return mesh; }
+    function addFixed(name, pile, hex, look, finish) {
+      drop(fixed.get(name)); fixed.delete(name); if (!pile.count) return null;
+      const made = plain(hex, look, finish), mesh = meshOf(pile, made.material, {}); if (/^roof/.test(name)) { made.u.uLift.value = .05; made.u.uThick.value = .03; } // clear of the boards along its edges
+      world.add(mesh); fixed.set(name, mesh); return mesh;
+    }
     function buildFixed() {
       if (house) {
         const laid = (surface, piece) => layerList.some((layer) => obj(layer.on).surface === surface && (!piece || (obj(layer.on).piece || 'all') === piece || obj(layer.on).piece === 'all' || (!obj(layer.on).piece && surface === 'openings')));

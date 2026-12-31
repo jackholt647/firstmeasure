@@ -37,7 +37,9 @@
     // A hole in a roof that nothing stands in: what the report says goes through it.
     const near = (p, wall) => { const [a, b] = wall.box2 ||= [0, 1].map((i) => [Math.min(...wall.rings[0].map((q) => G.place(wall, q)[i])) - .4, Math.max(...wall.rings[0].map((q) => G.place(wall, q)[i])) + .4]); return p[0] > a[0] && p[0] < a[1] && p[1] > b[0] && p[1] < b[1]; };
     const drawn = (ring) => measured && walls.some((wall) => wall.area < 400 && near(ring.reduce((sum, p) => add(sum, p, 1 / ring.length), [0, 0, 0]), wall) && Math.max(...wall.rings[0].map((q) => G.place(wall, q)[2])) > ring[0][2]) || arr(model.openings).some((opening) => opening.type === 'skylight' && len(sub(opening.ring[0], ring[0])) < 3);
-    const stands = roof.flatMap((face) => face.rings.slice(1).map((ring, i) => ({ id: `${face.id}_${i}`, face, ring, kind: face.edges.some((edge) => edge.ring === i + 1 && edge.type === 'skylight') ? 'skylight' : 'chimney' })).filter((item) => !drawn(item.ring)));
+    // Nor where another roof stands over it: the hole a turret or a dormer comes up through.
+    const roofed = (ring, own) => { const mid = ring.reduce((sum, p) => add(sum, p, 1 / ring.length), [0, 0, 0]), low = Math.min(...ring.map((p) => p[2])); return roof.some((face) => face !== own && face.n[2] > .05 && inside(face, mid) && G.heightAt(face, mid[0], mid[1]) > low + .5); };
+    const stands = roof.flatMap((face) => face.rings.slice(1).map((ring, i) => ({ id: `${face.id}_${i}`, face, ring, kind: face.edges.some((edge) => edge.ring === i + 1 && edge.type === 'skylight') ? 'skylight' : 'chimney' })).filter((item) => !drawn(item.ring) && !roofed(item.ring, item.face)));
     for (const item of stands.filter((entry) => entry.kind === 'skylight')) { const frame = G.prepare([{ id: item.id, ring: item.ring, normal: [0, 0, 1] }], null)[0]; if (frame) openings.push({ id: item.id, type: 'skylight', frame }); }
     return { roof, walls, openings, ground, measured, chimneys: stands.filter((entry) => entry.kind === 'chimney'), rims: G.rims(roof) };
   }
