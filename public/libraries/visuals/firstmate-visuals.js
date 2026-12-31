@@ -55,10 +55,10 @@
 
   const CSS = `
 .fmv{--ink:var(--fmdoc-text,#1b2430);--key:var(--fmdoc-primary,var(--fm-primary,#2563eb));--on-key:#fff;--pane:rgba(255,255,255,.82);--line:color-mix(in srgb,var(--ink) 16%,transparent);--quiet:color-mix(in srgb,var(--ink) 62%,transparent);position:absolute;inset:0;overflow:hidden;font-family:inherit;color:var(--ink);-webkit-tap-highlight-color:transparent}
-.fmv[data-dark]{--pane:rgba(24,28,36,.78)}
+.fmv[data-dark]{--pane:rgba(38,44,55,.82);--key:color-mix(in srgb,var(--fmdoc-primary,var(--fm-primary,#2563eb)) 62%,#fff)}
 .fmv-view{position:absolute;inset:0;opacity:0;transition:opacity .35s ease}
 .fmv.ready .fmv-view{opacity:1}
-.fmv-wait{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;color:var(--quiet);opacity:.5;animation:fmv-breathe 1.6s ease-in-out infinite;transition:opacity .25s}
+.fmv-wait{position:absolute;pointer-events:none;left:50%;top:50%;width:26px;height:26px;margin:-13px;color:var(--quiet);opacity:.5;animation:fmv-breathe 1.6s ease-in-out infinite;transition:opacity .25s}
 .fmv.ready .fmv-wait{opacity:0;animation:none}
 @keyframes fmv-breathe{50%{opacity:.15}}
 .fmv-ui{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;font-size:12.5px;line-height:1.25;opacity:0;transition:opacity .35s ease}
@@ -71,14 +71,14 @@
 @media (pointer:coarse){.fmv-edge{width:20px}}
 .fmv svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
 .fmv-rail{position:absolute;left:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;max-width:42%}
-.fmv-rail button{position:relative;display:flex;align-items:center;min-height:30px;padding:4px 10px 4px 24px;text-align:left;color:var(--quiet);font-weight:500;transition:color .2s}
+.fmv-rail button{position:relative;display:flex;align-items:center;min-height:30px;padding:4px 10px 4px 24px;text-align:left;color:var(--quiet);font-weight:500;text-shadow:0 0 5px var(--back),0 0 2px var(--back);transition:color .2s}
 .fmv-rail button::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--line);transition:background .3s}
 .fmv-rail button:first-child::before{top:50%}.fmv-rail button:last-child::before{bottom:50%}
 .fmv-rail button::after{content:"";position:absolute;left:8px;top:50%;width:9px;height:9px;margin:-4.5px;border-radius:50%;box-sizing:border-box;background:var(--tint,var(--ink));box-shadow:0 0 0 2px var(--halo);opacity:0;transform:scale(.4);transition:opacity .25s,transform .25s,box-shadow .2s}
 .fmv-rail i{position:absolute;left:8px;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;box-sizing:border-box;border:1.5px solid var(--quiet);background:var(--halo);z-index:0;transition:opacity .2s}
 .fmv-rail button.in{color:var(--ink)}.fmv-rail button.in::after{opacity:1;transform:none;z-index:1}
 .fmv-rail button.on{font-weight:700;color:var(--ink)}.fmv-rail button.on::after{box-shadow:0 0 0 2px var(--halo),0 0 0 4px var(--key)}
-.fmv{--halo:#fff}.fmv[data-dark]{--halo:#171b22}
+.fmv{--halo:#fff;--back:rgba(255,255,255,.75)}.fmv[data-dark]{--halo:#171b22;--back:rgba(14,18,24,.75)}
 .fmv-rail span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 @media (hover:hover){.fmv-rail button:hover{color:var(--ink)}.fmv-tools button:hover,.fmv-pick:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}}
 .fmv-ui.narrow .fmv-rail{left:12px;right:12px;top:auto;bottom:var(--under,10px);transform:none;max-width:none;flex-direction:row-reverse;align-items:center;justify-content:center;height:30px}
@@ -133,8 +133,20 @@
     spread: '<path d="m3 6 7-3 7 3-7 3zM3 10.2l7 3 7-3M3 14l7 3 7-3"/>', views: '<path d="M1.8 10S4.8 4.8 10 4.8 18.2 10 18.2 10 15.2 15.2 10 15.2 1.8 10 1.8 10z"/><circle cx="10" cy="10" r="2.3"/>', down: '<path d="m4 12.5 6-6 6 6"/>', cube: '<path d="m10 2 7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8"/>'
   };
   const icon = (name) => { const box = document.createElement('span'); box.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[name]}</svg>`; return box.firstChild; };
-  /** Light words mean a dark slide. */
-  function isDark(el) { const c = (getComputedStyle(el).color.match(/[\d.]+/g) || [0, 0, 0]).map(Number), k = /^color\(/.test(getComputedStyle(el).color) ? 255 : 1; return (.299 * c[0] + .587 * c[1] + .114 * c[2]) * k > 150; }
+  const rgba = (value) => { const got = /(rgba?|color)\(([^)]*)\)/.exec(value || ''); if (!got) return null; const c = (got[2].replace(/^\s*[a-z][\w-]*/i, '').match(/[\d.]+/g) || []).map(Number), k = got[1] === 'color' ? 255 : 1; return c.length < 3 ? null : { light: (.299 * c[0] + .587 * c[1] + .114 * c[2]) * k, alpha: c[3] ?? 1 }; };
+  /** Dark or light goes by what is behind the picture (the page, or a shape lying under it); on a photo, by the slide's own words. */
+  function tune(el) {
+    el.removeAttribute('data-dark'); el.style.removeProperty('--ink');
+    const words = (rgba(getComputedStyle(el).color)?.light ?? 0) > 150, box = el.getBoundingClientRect(), under = el.ownerDocument.elementsFromPoint?.(box.left + box.width * .06, box.top + box.height / 2) || [], first = under.indexOf(under.find((node) => el.contains(node))), behind = first < 0 ? [] : under.slice(first).filter((node) => !el.contains(node));
+    for (let node = el.parentElement; node; node = node.parentElement) if (!behind.includes(node)) behind.push(node);
+    let dark = null;
+    for (const node of behind) {
+      if (/^(img|video|canvas)$/i.test(node.tagName)) break;
+      const look = getComputedStyle(node), back = rgba(look.backgroundColor), blend = /gradient/.test(look.backgroundImage) && !/url\(/.test(look.backgroundImage) ? rgba(look.backgroundImage) : null;
+      if (/url\(/.test(look.backgroundImage)) break; if (blend?.alpha > .5) { dark = blend.light < 128; break; } if (back?.alpha > .5) { dark = back.light < 128; break; }
+    }
+    el.toggleAttribute('data-dark', dark ?? words); if (dark !== null && dark !== words) el.style.setProperty('--ink', dark ? '#f3f5f8' : '#1b2430');
+  }
 
   /** What a set starts as: the same for the live view and its still. */
   function plan(visual, config) {
@@ -153,7 +165,7 @@
     const opts = Object.assign({}, options || {}), config = obj(opts.config), visual = obj(opts.visual), set = obj(visual.set);
     styles(host.ownerDocument);
     const el = h('div', 'fmv'), stage = h('div', 'fmv-view');
-    el.append(stage); host.appendChild(el); el.toggleAttribute('data-dark', isDark(el));
+    el.append(stage); host.appendChild(el); tune(el);
     if (!set.layers) { el.append(h('div', 'fmv-none', 'Choose a visualization')); return { command() {}, follow() {}, pause() {}, resume() {}, picture: () => '', destroy: () => el.remove(), state: () => ({}) }; }
 
     const made = plan(visual, config), { layers, start, full, finished, before, from, views } = made;
@@ -309,14 +321,14 @@
       waiting ||= engine(visual).then(async (kind) => {
         if (gone) return;
         const next = kind.create(stage, { visual, reduced: opts.reduced }); await next.ready; if (gone) { next.destroy(); return; }
-        view = next; drawn = ''; goods.replaceChildren(); place();
+        view = next; drawn = ''; goods.replaceChildren(); tune(el); place();
         Object.entries(state.choices).forEach(([choice, ref]) => view.choose(choice, ref));
         view.showLayers(state.layers, true); view.look(views.find((entry) => entry.id === state.view), true);
         if (start.show === 'cutaway') { const face = view.cutaway(true, true); state.cut = !!face; if (face) view.look({ face }, true); }
         view.on((event) => { if (event.type === 'tap') touched(event); else if (event.type === 'moved') emit({ type: 'turned' }); });
         view.canvas.style.touchAction = scrolls() ? 'pan-y' : 'none';
         draw(); requestAnimationFrame(() => el.classList.add('ready')); emit({ type: 'ready' });
-      }).catch((error) => { waiting = null; if (!gone) { wait.remove(); el.append(h('div', 'fmv-none', error?.message || 'This cannot be shown here.')); } });
+      }).catch((error) => { waiting = null; if (!gone) { wait.remove(); el.append(h('div', 'fmv-none', error?.constructor === Error ? error.message : 'This cannot be shown here.')); } });
       await waiting;
     }
     /** On a page that scrolls, up and down stays the page's. */
@@ -331,7 +343,7 @@
     draw();
     return {
       element: el, command, follow, open, state: () => JSON.parse(JSON.stringify(state)), picture: (w, hgt, type) => view?.picture(w, hgt, type) || '', view: () => view,
-      pause: () => { stop(); view?.pause(); }, resume: () => { el.toggleAttribute('data-dark', isDark(el)); place(); view?.resume(); },
+      pause: () => { stop(); view?.pause(); }, resume: () => { tune(el); place(); view?.resume(); },
       destroy() { gone = true; stop(); seen.disconnect(); size.disconnect(); view?.destroy(); el.remove(); }
     };
   }
@@ -351,7 +363,7 @@
     asked.catch(() => stills.delete(key)); stills.set(key, asked); return asked;
   }
   function drawStill(host, visual, config) {
-    styles(host.ownerDocument); host.replaceChildren(); const el = h('div', 'fmv'); host.append(el); if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; el.toggleAttribute('data-dark', isDark(el));
+    styles(host.ownerDocument); host.replaceChildren(); const el = h('div', 'fmv'); host.append(el); if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; tune(el);
     if (!obj(visual).set?.layers) return Promise.resolve();
     const w = Math.max(80, host.clientWidth || 560), hgt = Math.max(60, host.clientHeight || 360), made = plan(visual, config);
     return still(visual, config, w, hgt).then((src) => new Promise((resolve) => { const image = h('img', 'fmv-still'); image.alt = made.set.name || ''; image.onload = image.onerror = resolve; image.src = src; el.append(image); })).then(() => {

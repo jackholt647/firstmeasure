@@ -87,7 +87,7 @@
 
   // ------------------------------------------------------------------ along edges
   /** Cap pieces bent over ridges and hips, each lapped over the last, from the low end up. */
-  function caps(pile, house, types, { width, piece, front, back, ends = 0 }, data) {
+  function caps(pile, house, types, { width, piece, front, back, ends = 0, over = 0 }, data) {
     house.roof.forEach((surface, index) => surface.edges.forEach((edge) => {
       if (!edge.twin || !types.includes(edge.type) || house.roof.indexOf(edge.twin.surface) < index) return;
       const flip = edge.b[2] < edge.a[2] - .01, whole = len(sub(edge.b, edge.a)), from = Math.min(ends, whole / 4), length = whole - from * 2; if (length < .3) return;
@@ -100,7 +100,7 @@
         // `t` runs from the low end up whichever way the slope's own edge runs.
         const at = (t0, w, h) => { const t = Math.min(Math.max(t0, w * low), whole - w * high), x = dot(d, way) > 0 ? t : whole - t, k = x / whole, l = add(lean(own.index).map((v) => v * (1 - k)), lean(own.index + 1), k), rise = w ? s.n : l; return { p: add(add(add(own.a, d, x), inward, w), rise, h), rise, thick: 1, uv: [w, t], lay: [(t - from) / length, (t - from) / length] }; };
         for (let i = 0; i < count; i += 1) {
-          const t0 = from + i * step, t1 = Math.min(whole - from, t0 + step * (piece ? 1.06 : 1)), h0 = front, h1 = piece ? back : front;
+          const t0 = from + i * step, t1 = Math.min(whole - from, t0 + step * (piece ? 1.06 : 1)), up = edge.type === 'ridge' ? over : 0, h0 = front + up, h1 = (piece ? back : front) + up;
           pile.quad(at(t0, 0, h0), at(t0, wide, h0), at(t1, wide, h1), at(t1, 0, h1), s.n);
           pile.quad(at(t0, 0, 0), at(t0, wide, 0), at(t0, wide, h0), at(t0, 0, h0), way.map((v) => -v));
           pile.quad(at(t0, wide, 0), at(t1, wide, 0), at(t1, wide, h1), at(t0, wide, h0), inward);
@@ -150,13 +150,13 @@
     pile.quad(at(a, -1, -1, 0), at(a, 1, -1, 0), at(a, 1, 1, 0), at(a, -1, 1, 0), way.map((x) => -x)); pile.quad(at(b, -1, -1, 0), at(b, 1, -1, 0), at(b, 1, 1, 0), at(b, -1, 1, 0), way);
   }
   const GUTTER = [[.02, -.06], [.02, -.42], [.2, -.42], [.3, -.36], [.34, -.24], [.42, -.17], [.42, -.06], [.37, -.06], [.37, -.15], [.3, -.21], [.26, -.33], [.18, -.38], [.06, -.38], [.06, -.06]];
-  function trim(pile, house, piece, data) {
+  function trim(pile, house, piece, data, spec = {}) {
     if (piece === 'gutters') sweep(pile, house, ['eave'], GUTTER, { closed: true }, data);
     else if (piece === 'fascia') sweep(pile, house, ['eave', 'rake', 'other'], [[0, -.01], [0, -FASCIA], [-.08, -FASCIA], [-.08, -.01]], { closed: true }, data);
     else if (piece === 'soffit') sweep(pile, house, ['eave', 'rake', 'other'], [[-.08, -FASCIA + .03], [-OVERHANG - .05, -FASCIA + .03]], {}, data);
     else if (piece === 'drip_edge') { house.roof.forEach((surface, index) => onSurface(pile, surface, { cover: 'line', edges: ['eave', 'rake'], width_in: 3 }, index, data)); sweep(pile, house, ['eave', 'rake'], [[.01, .03], [.03, -.16], [.06, -.2]], { lift: true }, data); }
     else if (piece === 'ridge_vent') caps(pile, house, ['ridge'], { width: .46, front: .06, ends: 1.2 }, data);
-    else if (piece === 'ridge_cap') caps(pile, house, ['ridge', 'hip'], { width: .5, piece: .47, front: .028, back: .012 }, data);
+    else if (piece === 'ridge_cap') caps(pile, house, ['ridge', 'hip'], { width: .5, piece: .47, front: .028, back: .012, over: spec.vented ? .06 : 0 }, data);
     else if (piece === 'downspouts') for (const run of runs(house, ['eave'])) {
       const length = run.edges.reduce((sum, edge) => sum + len(sub(edge.b, edge.a)), 0); if (length < 6) continue;
       const first = run.edges[0], last = run.edges[run.edges.length - 1];
@@ -209,7 +209,7 @@
       const kinds = { corners: ['corner'], base: ['base'], around_openings: ['opening'] };
       house.walls.forEach((surface, index) => { const target = kinds[on.cover] ? { cover: 'edges', edges: kinds[on.cover], width_in: on.width_in || (on.cover === 'base' ? 8 : 4) } : on; onSurface(pile, surface, target, index, { ...data, wall: surface.id }); if (bars && (on.cover || 'all') === 'all') ribs(pile, surface, bars); });
     } else if (on.surface === 'openings') { const wanted = on.piece && on.piece !== 'all' ? [on.piece] : ['trim', 'frame', 'panel']; for (const item of house.openings) if (!on.types || on.types.includes(item.type)) for (const piece of wanted) opening(pile, item, piece, spec.base || 0, spec.fit, data); }
-    else if (on.surface === 'trim') trim(pile, house, on.piece, data);
+    else if (on.surface === 'trim') trim(pile, house, on.piece, data, spec);
     return pile;
   }
   /** What is there whatever the set says: framing under a roof laid open, walls and trim no layer covers, chimneys. */

@@ -375,7 +375,8 @@ presentation is shown. A trade, product, room or diagram is config library data 
 are laid at their real size in each surface's own plane. A maker's picture or logo always carries a `credit` with its
 permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
 slides with `FMPresentActions.slides`. Run `tests/visuals.test.ts`, `tests/presentation-library.test.ts`, `tests/visual-geometry.test.ts`,
-`tests/visuals-browser.test.mjs`, `tests/visuals-print-browser.test.ts` and `tests/doc-present-popups-browser.test.mjs` in `public/v1` for changes here.
+`tests/visuals-browser.test.mjs`, `tests/visuals-print-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs` and
+`tests/presentation-edit-flow.test.ts` in `public/v1` for changes here.
 
 ## Website pages on phones and tablets
 

@@ -99,8 +99,24 @@
       list.splice(pick, 1);
     }
     if (list.length === 3 && Math.abs(turn(...list)) > 1e-10) out.push(list.slice());
+    return rounder(out, turn);
+  }
+  /** Turns the shared side of two triangles where the other way round leaves no sliver: on a slope that is slightly bent, a sliver stands up like a wall. */
+  function rounder(out, turn) {
+    const cosine = (p, a, b) => { const x = [a[0] - p[0], a[1] - p[1]], y = [b[0] - p[0], b[1] - p[1]]; return (x[0] * y[0] + x[1] * y[1]) / (Math.hypot(...x) * Math.hypot(...y) || 1); };
+    for (let round = 0, again = out.length > 1; again && round < 40; round += 1) {
+      again = false;
+      for (let i = 0; i < out.length; i += 1) for (let j = i + 1; j < out.length; j += 1) {
+        const k = out[i].findIndex((p, at) => { const q = out[i][(at + 1) % 3], m = out[j].indexOf(q); return m >= 0 && out[j][(m + 1) % 3] === p; }); if (k < 0) continue;
+        const a = out[i][k], b = out[i][(k + 1) % 3], c = out[i][(k + 2) % 3], d = out[j].find((p) => p !== a && p !== b);
+        // The two corners across from the side, together more than half a turn: the other side is the better one.
+        if (!d || Math.acos(clampOne(cosine(c, a, b))) + Math.acos(clampOne(cosine(d, a, b))) < Math.PI + 1e-6 || turn(c, d, b) < 1e-9 || turn(d, c, a) < 1e-9) continue;
+        out[i] = [c, d, b]; out[j] = [d, c, a]; again = true;
+      }
+    }
     return out;
   }
+  const clampOne = (v) => Math.min(1, Math.max(-1, v));
 
   // ------------------------------------------------------------------ surfaces
   /**
@@ -152,15 +168,20 @@
     }
     return surfaces;
   }
-  /** Which way a corner goes, per foot of lift, to stay on every lifted plane that meets there: the shortest x with n·x = 1 for each. */
+  /**
+   * Which way a corner goes, per foot of lift, to stay on every lifted plane that meets there: the shortest x with n·x = 1
+   * for each. Where more planes meet than one point can stay on, the nearest to all. Every surface there gets the same
+   * answer, so no light shows between two of them.
+   */
   function leanOf(p, surface, met) {
-    const planes = [surface.n];
-    for (const other of [...(met || [])].sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1))) if (other !== surface && planes.length < 3 && planes.every((n) => Math.abs(dot(n, other.n)) < .9985) && (planes.length < 2 || Math.abs(dot(cross(planes[0], planes[1]), other.n)) > .05)) planes.push(other.n);
-    if (planes.length === 1) return surface.n;
-    let x;
-    if (planes.length === 2) { const d = dot(planes[0], planes[1]); x = add([planes[0][0] / (1 + d), planes[0][1] / (1 + d), planes[0][2] / (1 + d)], planes[1], 1 / (1 + d)); }
-    else { const [a, b, c] = planes, det = dot(a, cross(b, c)); x = add(add(cross(b, c), cross(c, a)), cross(a, b)).map((v) => v / det); }
-    if (len(x) < 2.6) return x;
+    const planes = []; for (const { n } of [...(met || [surface])].sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1))) if (planes.every((other) => dot(n, other) < .99999)) planes.push(n);
+    if (planes.length < 2) return surface.n;
+    const sum = planes.reduce((all, n) => add(all, n), [0, 0, 0]);
+    for (const soft of [1e-7, 1e-3, .01, .05, .2]) {
+      const [a, b, c] = [0, 1, 2].map((i) => [0, 1, 2].map((j) => planes.reduce((all, n) => all + n[i] * n[j], i === j ? soft : 0))), ab = cross(a, b), det = dot(ab, c); if (Math.abs(det) < 1e-18) continue;
+      const bc = cross(b, c), ca = cross(c, a), x = [0, 1, 2].map((i) => (bc[i] * sum[0] + ca[i] * sum[1] + ab[i] * sum[2]) / det);
+      if (len(x) < 2.6) return dot(x, surface.n) > .3 ? x : surface.n;
+    }
     return surface.n;
   }
   /**
