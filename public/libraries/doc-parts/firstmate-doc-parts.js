@@ -249,6 +249,11 @@
 [data-part-role="column.pick"]{transition:background .18s ease}
 [data-part-role="column.pick"][data-part-selected]{background:var(--fmparts-column,var(--fm-primary,#2563eb))!important}
 [data-part-role="column.pick"][data-part-selected] *{color:#fff!important}
+[data-part-role="option"][data-option-bare]:not([data-bare-card]):not([data-view-stacked])>:is([data-part-role="option.title"],[data-part-role="option.description"]){transform:translateY(calc(-1*var(--bare-h)))}
+[data-part-role="detail"][data-detail-narrow]:not([data-detail-stacked]){clip-path:inset(-60px var(--bare-w) -60px -60px round 16px)}
+[data-part-role="detail"][data-detail-bare]:not([data-detail-stacked])>:not([data-part-role="detail.close"]){transform:translate(calc(-1*var(--bare-w)),calc(-1*var(--bare-h)))}
+[data-part-role="detail"][data-detail-bare]:not([data-detail-stacked])>[data-part-role="detail.close"],[data-part-role="detail"][data-detail-bare]:not([data-detail-stacked])>[data-part-role="detail.price"]{transform:translateX(calc(-1*var(--bare-w)))}
+[data-part-role="detail"][data-detail-stacked]>[data-part-bare]{display:none!important}
 [data-part-role="detail"][data-part-live]{transition:opacity .22s ease,transform .26s cubic-bezier(.3,.8,.3,1);opacity:0;pointer-events:none;transform:translateY(12px) scale(.98)}
 [data-part-role="detail"][data-part-live][data-part-open]{opacity:1;pointer-events:auto;transform:none}
 @media (prefers-reduced-motion:reduce){[data-part-role="option"],[data-part-role="option.mark"],[data-part-role="column"]{transition:none}}
@@ -281,8 +286,8 @@
     const box = el.getBoundingClientRect().width;
     const need = run.getBoundingClientRect().width;
     if (!box || !need || need <= box) return;
-    const align = getComputedStyle(run.parentElement || el).textAlign;
-    run.style.transformOrigin = align === 'right' || align === 'end' ? '100% 60%' : (align === 'center' ? '50% 60%' : '0 60%');
+    // A line too long for its box starts at the box's left edge, however it is aligned: from there it shrinks to fit.
+    run.style.transformOrigin = '0 60%';
     run.style.transform = `scale(${Math.max(0.4, box / need)})`;
   }
   /** Keep a one-line name on one line: an ellipsis when it is too long, the full name on hover and for screen readers. */
@@ -396,6 +401,7 @@
     render();
     return {
       state: () => state,
+      detailsOpen: () => !!focus,
       /** Close whatever details are open; true when something was. */
       closeDetails() { if (!focus) return false; focus = null; render(); return true; },
       /** New state from outside (another device changed a choice), or the same assemblies in a re-rendered DOM. */
@@ -480,36 +486,35 @@
     const deposit = before > 0 ? Math.round((Number(totals.deposit_cents) || 0) * total / before) : Number(totals.deposit_cents) || 0;
     state.totals = Object.assign({}, totals, { total_cents: total, subtotal_cents: (Number(totals.subtotal_cents) || 0) + delta, deposit_cents: deposit, balance_cents: total - deposit });
   }
-  /** Report a pick: one of a group, or an add-on on or off. */
-  function choose(e, source, option, presented) {
-    const known = (value) => value !== undefined && value !== null && Number.isFinite(Number(value));
-    if (source.multiple) {
-      e.input({ type: 'addon', addon: option.id, selected: !option.selected, presented }, (state) => {
-        arr(state.addons).forEach((entry) => {
-          if (entry.id !== option.id) return;
-          const price = Number(entry.price_cents) || 0;
-          shiftTotals(state, known(entry.delta_cents) ? Number(entry.delta_cents) : (entry.selected ? -price : price));
-          entry.selected = !entry.selected;
-          // Toggling it back would undo exactly this.
-          if (known(entry.delta_cents)) entry.delta_cents = -Number(entry.delta_cents);
-        });
-        return state;
-      });
-    } else if (!option.selected) {
-      e.input({ type: 'choice', group: source.group, group_id: text(groupOf(e.state(), source.group).id), option: option.id, presented }, (state) => {
-        const options = arr(groupOf(state, source.group).options);
-        const from = obj(options.find((entry) => entry.selected));
-        const to = obj(options.find((entry) => entry.id === option.id));
-        const delta = known(to.delta_cents) ? Number(to.delta_cents) : (Number(to.price_cents) || 0) - (Number(from.price_cents) || 0);
-        shiftTotals(state, delta);
-        options.forEach((entry) => {
-          // Every other option's difference is now measured from the new choice.
-          if (known(entry.delta_cents)) entry.delta_cents = Number(entry.delta_cents) - delta;
-          entry.selected = entry.id === option.id;
-        });
-        return state;
+  const known = (value) => value !== undefined && value !== null && Number.isFinite(Number(value));
+  /** `state` as it is right after this pick, before the server has answered: changed in place and returned. */
+  function applyInput(state, input) {
+    if (input.type === 'addon') {
+      const entry = arr(state.addons).find((one) => text(one.id) === text(input.addon));
+      if (!entry || !!entry.selected === !!input.selected) return state;
+      const price = Number(entry.price_cents) || 0;
+      shiftTotals(state, known(entry.delta_cents) ? Number(entry.delta_cents) : (entry.selected ? -price : price));
+      entry.selected = !entry.selected;
+      // Toggling it back would undo exactly this.
+      if (known(entry.delta_cents)) entry.delta_cents = -Number(entry.delta_cents);
+    } else if (input.type === 'choice') {
+      const options = arr(groupOf(state, input.group).options), from = obj(options.find((entry) => entry.selected)), to = options.find((entry) => entry.id === input.option);
+      if (!to || to.selected) return state;
+      const delta = known(to.delta_cents) ? Number(to.delta_cents) : (Number(to.price_cents) || 0) - (Number(from.price_cents) || 0);
+      shiftTotals(state, delta);
+      options.forEach((entry) => {
+        // Every other option's difference is now measured from the new choice.
+        if (known(entry.delta_cents)) entry.delta_cents = Number(entry.delta_cents) - delta;
+        entry.selected = entry.id === input.option;
       });
     }
+    return state;
+  }
+  /** Report a pick: one of a group, or an add-on on or off. */
+  function choose(e, source, option, presented) {
+    const input = source.multiple ? { type: 'addon', addon: option.id, selected: !option.selected, presented }
+      : option.selected ? null : { type: 'choice', group: source.group, group_id: text(groupOf(e.state(), source.group).id), option: option.id, presented };
+    if (input) e.input(input, (state) => applyInput(state, input));
   }
   /** An option's picture: its photo, else a texture of its kind in its color. */
   function optionBackground(option, kind, index) {
@@ -612,7 +617,7 @@
         });
         each('option.title', (el) => e.setText(el, option.title));
         each('option.description', (el) => e.setText(el, option.description));
-        each('option.image', (el) => { const art = optionBackground(option, text(e.config.texture) || textureKind(group), index); el.toggleAttribute('data-part-bare', !option.image_url && !art); e.setImage(el, option.image_url, art); });
+        each('option.image', (el) => { const art = optionBackground(option, text(e.config.texture) || textureKind(group), index); const bare = !option.image_url && !art, card = el.parentElement, over = bare && !!card?.matches('[data-part-role="option"]') && parseFloat(el.style.top) < 2 && parseFloat(el.style.width) >= parseFloat(card.style.width) * 0.9; el.toggleAttribute('data-part-bare', bare); e.setImage(el, option.image_url, art); if (card) { card.toggleAttribute('data-option-bare', over); if (over) card.style.setProperty('--bare-h', el.style.height); } });
         each('option.more', (el) => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'More about ' + text(option.title)); el.setAttribute('aria-expanded', looking(option) ? 'true' : 'false'); });
         each('option.mark', (el) => el.toggleAttribute('data-part-selected', !!option.selected));
         // "difference": what choosing this one adds to or takes off the current price.
@@ -773,7 +778,17 @@
       e.parts('detail.title').forEach((el) => e.setText(el, match.option.title));
       e.parts('detail.body').forEach((el) => e.setText(el, text(match.option.details) || text(match.option.description) || arr(match.option.includes).join('\n')));
       e.parts('detail.price').forEach((el) => { e.setText(el, (match.multiple ? '+' : '') + money(match.option.price_cents)); e.fitLine(el); });
-      e.parts('detail.image').forEach((el) => e.setImage(el, match.option.image_url, optionBackground(match.option, match.kind, match.index)));
+      e.parts('detail.image').forEach((el) => {
+        const art = optionBackground(match.option, match.kind, match.index), bare = !match.option.image_url && !art, card = el.parentElement;
+        e.setImage(el, match.option.image_url, art);
+        // Nothing to show: its words stand where the picture was.
+        el.style.visibility = bare ? 'hidden' : '';
+        el.toggleAttribute('data-part-bare', bare);
+        if (!card || !card.matches('[data-part-role="detail"]')) return;
+        const across = parseFloat(el.style.width) >= parseFloat(card.style.width) * 0.9;
+        card.style.setProperty('--bare-w', bare && !across ? el.style.width : '0px'); card.style.setProperty('--bare-h', bare && across ? el.style.height : '0px');
+        card.toggleAttribute('data-detail-bare', bare); card.toggleAttribute('data-detail-narrow', bare && !across);
+      });
       e.parts('detail.close').forEach((el) => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Close details'); });
     },
     click(e, role) {
@@ -988,5 +1003,5 @@
     return '';
   }
 
-  return { register, get, list, build, insert, attach, money, pageForTarget, pageIsEmpty, stateFromPresentation, inputWrite, texture, textureKind, applyTextures };
+  return { register, get, list, build, insert, attach, money, pageForTarget, pageIsEmpty, stateFromPresentation, inputWrite, applyInput, texture, textureKind, applyTextures };
 });

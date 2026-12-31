@@ -369,6 +369,9 @@ test("the presentation is optional: straight to the document, or a presentation 
   assert.match(submitted.signing.portalUrl, /\/customer_portal\/\?.*document=.*#sign=/);
   assert.equal(submitted.signTarget.documentId, document.id);
   assert.equal(submitted.presentation.frozen, true); assert.equal(submitted.presentation.contract.state, "sent");
+  // They left before signing: the same link goes on to the same agreement, and a link given to look at does not.
+  const again = any(await presentations.publicPresentationSubmit(share.token, { expectedRevision: customer.revision }));
+  assert.equal(again.signing.state, "open"); assert.match(again.signing.portalUrl, /\/customer_portal\/\?.*document=.*#sign=/); assert.notEqual(again.signing.portalUrl, submitted.signing.portalUrl);
   const contract = any(await documentStore.readDocumentInstance(orgId, document.id));
   assert.equal(contract.status, "sent");
   assert.equal(await documentTotal(document.id), customer.pricing.totals.total_cents);

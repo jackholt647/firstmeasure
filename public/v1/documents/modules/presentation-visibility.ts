@@ -4,6 +4,7 @@
 // can bring a slide or take one away. What a customer is sent leaves those slides out altogether, notes included; what we
 // see says which they are and why.
 
+import { stableStringify } from "../versions/patch.js";
 import { asArray, asObject, cleanText, type JsonObject } from "../../agents/util.js";
 import { evaluateConditions, validateConditions, type ConditionContext } from "../../work/conditions.js";
 
@@ -81,7 +82,8 @@ export function slideFieldProblems(layout: unknown): string[] {
   });
 }
 
-const comparable = (page: JsonObject) => { const { section: _section, ...rest } = page; return JSON.stringify(rest); };
+// The store keeps fields in an order of its own, so the order says nothing.
+const comparable = (page: JsonObject) => { const { section: _section, ...rest } = page; return stableStringify(rest); };
 /** Locked slides somebody without the right to unlock would change, by name. Moving one, or naming its section, is not a change. */
 export function lockedSlidesChanged(before: unknown, after: unknown): string[] {
   const now = new Map(pagesOf(after).map((page) => [cleanText(page.id), page]));

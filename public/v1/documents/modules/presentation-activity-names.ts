@@ -60,7 +60,7 @@ export async function deckNames(orgId: string, moduleId: string, versions: strin
     }
   }
   return {
-    id: moduleId, name: text(module.name) || "Presentation", version: current, archived: text(module.status) === "archived", slides, layout,
+    id: moduleId, name: text(object(module.draft).name) || text(module.name) || "Presentation", version: current, archived: text(module.status) === "archived", slides, layout,
     page: (id) => pages.get(id) || "", node: (id) => nodes.get(id)?.name || "",
     // Nothing is said of something the picture does not have.
     visual: (node, what, value) => { const known = words.get(nodes.get(node)?.set || ""); return known?.get(value ? `${what}|${value}` : what) || ""; }

@@ -320,7 +320,7 @@
       return { at, far: Math.max(.8, (a + b) / 2 - z, (c + d) / 2 - z) };
     }
     function lookAt(view, soon) {
-      const entry = obj(view), key = ['face', 'wall', 'part', 'layer'].filter((name) => entry[name]).map((name) => `${name}:${entry[name]}`).find((name) => targets.has(name)) || '', points = entry.at ? [V(entry.at)] : targets.get(key);
+      const entry = obj(view), key = ['face', 'wall', 'part', 'layer'].filter((name) => entry[name]).map((name) => `${name}:${entry[name]}`).find((name) => targets.get(name)?.length) || '', points = entry.at ? [V(entry.at)] : targets.get(key);
       let around = entry.around === undefined ? base.around : entry.around * Math.PI / 180, above = entry.above === undefined ? base.above : entry.above * Math.PI / 180;
       const surface = house && (entry.face ? house.roof.find((face) => face.id === entry.face) : entry.wall ? house.walls.find((wall) => wall.id === entry.wall) : null);
       if (surface && entry.around === undefined) {
@@ -473,7 +473,7 @@
       if (!start) return;
       if (start.far >= 6) { if (!reduced && !start.pinch && now() - start.time < 60) { eye.around.goal = eye.around.value - start.vx * 160; eye.above.goal = clamp(eye.above.value + start.vy * 130, 0, 1.5); } redraw(); emit({ type: 'moved' }); return; }
       if (event.type === 'pointercancel') return;
-      const hit = hitAt(event.clientX, event.clientY); if (hit) emit({ type: 'tap', ...hit });
+      const hit = hitAt(event.clientX, event.clientY); emit(hit ? { type: 'tap', ...hit } : { type: 'missed' });
     }
     function hitAt(x, y) {
       const { box } = seenAt(); aim(camera, canvas.width, canvas.height); camera.updateMatrixWorld();

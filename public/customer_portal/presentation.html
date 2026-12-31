@@ -131,14 +131,18 @@ html,body{margin:0;height:100%;background:#0b0d12;font-family:Inter,"Segoe UI",s
     /** Sign or send: the agreement is made from what was chosen, exactly as when we present it. */
     async function finish(name) {
       if (finishing) return;
-      if (!canChoose) { toast('This presentation is for viewing. Contact us and we will send your agreement.'); return; }
+      if (current.access !== 'choose') { toast('This presentation is for viewing. Contact us and we will send your agreement.'); return; }
       finishing = true;
       try {
         await writes.catch(() => {});
         const result = await call('/submit', 'POST', { expectedRevision: current.revision });
         current = result.presentation || current;
         const url = (result.signing && result.signing.portalUrl) || (result.signTarget && result.signTarget.signers && result.signTarget.signers[0] && result.signTarget.signers[0].portalUrl) || '';
-        if (name === 'sign' && url) { location.assign(url); return; }
+        // They came back after saying yes: on to the agreement that is waiting, whichever button it was.
+        const state = (result.signing && result.signing.state) || '';
+        if (url && (name === 'sign' || state === 'open')) { location.assign(url); return; }
+        if (state === 'signed') { ending('This is signed.', 'Your signed copy was emailed to you.', ''); return; }
+        if (state === 'sent') { ending('Your agreement is on its way.', 'It was sent to the person who signs it. Look for our email.', ''); return; }
         // The customer is already on their own device with the link we sent: there is
         // nothing to hand back and no address to ask for. Say where it went, and let them open it.
         ending(url ? 'Thank you. Your estimate is ready.' : 'Thank you.', url ? 'We have emailed it to you with everything you chose. You can also open it now to read, save or approve it.' : 'We have your selections and will be in touch with your agreement.', url);

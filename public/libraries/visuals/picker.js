@@ -100,7 +100,8 @@
     const pad = input.page ? 0 : 6, w = input.w + pad * 2, h = input.h + pad * 2;
     const document_ = input.document || M.createDocument({ kind: 'document' });
     if (!input.document) {
-      document_.settings.paper = { size: { w_pt: w, h_pt: h } };
+      // Print set: the sheet is only this, without the theme's own header and lines.
+      document_.settings.paper = { size: { w_pt: w, h_pt: h } }; document_.settings.print = {};
       document_.assemblies = obj(input.assemblies);
       document_.pages = [M.createPage('custom', { children: arr(input.nodes).map((node) => ({ ...node, frame: { ...node.frame, x: (Number(node.frame.x) || 0) + pad, y: (Number(node.frame.y) || 0) + pad } })) })];
     }

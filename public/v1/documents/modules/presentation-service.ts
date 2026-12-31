@@ -815,13 +815,29 @@ export async function publicPresentationChange(token: string, input: { expectedR
   const changed = await change({ kind: "customer", organizationId: found.organizationId, shareId: text(found.share.id), access: found.access, audit }, found.organizationId, found.instance.id, input);
   return forCustomer({ ...changed, access: found.access }, found.organizationId, token);
 }
+/**
+ * The agreement this presentation became, for a link that was given to the person who signs it: where they sign, or
+ * that it is signed. A link given to anybody else is not told where to sign.
+ */
+async function waitingAgreement(organizationId: string, instance: ModuleInstance, contract: JsonObject): Promise<JsonObject> {
+  const documentId = text(meta(instance).contract?.documentId), document = documentId ? await (await documentStore()).readDocumentInstance(organizationId, documentId).catch(error => missingRecord<JsonObject>(error)) : null;
+  if (["signed", "completed"].includes(text(document?.status))) return { state: "signed" };
+  const signing = await import("../signing/service.js"), open = document && contract.mode === "direct" ? (await (await import("../signing/store.js")).packagesForDocument(organizationId, documentId)).find(entry => entry.status === "open") : null;
+  const outside = (open?.signers || []).filter(signer => !signer.user_id), theirs = list(contract.signers).map(object).some(signer => outside.some(one => text(one.email).toLowerCase() === text(signer.email).toLowerCase()));
+  if (!theirs) return { state: "sent" };
+  const access = await signing.issuePortalSigningAccess(organizationId, documentId).catch(error => { if (error instanceof PlatformError && error.statusCode < 500) return null; throw error; });
+  return access ? { state: "open", portalUrl: await (await documents()).customerSigningUrl(organizationId, documentId, access.token) } : { state: "sent" };
+}
 /** Customer finished choosing. review: staff take it from here. direct: the contract goes out for signature. */
 export async function publicPresentationSubmit(token: string, input: { expectedRevision: number }, audit: JsonObject = {}) {
   const found = await publicAccess(token, "submit"), organizationId = found.organizationId, definition = found.definition;
   const actor: PresentationActor = { kind: "customer", organizationId, shareId: text(found.share.id), access: found.access, audit };
+  const contract = object(found.share.contract);
+  // They said yes before and left before signing: the same link goes on to the same agreement.
+  if (found.instance.frozen) return { presentation: forCustomer(await state(found.instance, definition, "customer", found.access), organizationId, token), signing: await waitingAgreement(organizationId, found.instance, contract), signTarget: null };
   let instance = await editable(organizationId, found.instance, input.expectedRevision);
   if (!meta(instance).ready) throw conflict("presentation_incomplete", "Complete the presentation before submitting it.", { missing: meta(instance).missing });
-  const contract = object(found.share.contract), stateHash = contentHash(instance.inputs);
+  const stateHash = contentHash(instance.inputs);
   if (contract.mode !== "direct" || definition.presentation.customer.contract !== "direct") {
     const receipt = await record(organizationId, instance, actor, "submitted", { stateHash, totalAfterCents: total(instance.outputs) });
     instance = await save(organizationId, instance, { lastAttemptId: receipt.id, presentation: { submitted: { at: new Date().toISOString(), shareId: found.share.id, stateHash, totalCents: total(instance.outputs) } } });

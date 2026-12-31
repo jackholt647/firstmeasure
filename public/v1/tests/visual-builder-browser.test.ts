@@ -71,12 +71,12 @@ test("finding, adding, linking, and a visualization of one's own from a photo th
     await page.locator(".fmpt-photo").waitFor();
     await page.waitForTimeout(500);
     await outline(page, [[.421, .42], [.62, .293], [.658, .358], [.569, .42], [.633, .648]]);
-    await page.locator("[data-fmsb-area-name]").fill("Right slope");
+    await page.locator(".fmpk-pop:not(.is-leaving) [data-fmsb-area-name]").fill("Right slope");
     await page.keyboard.press("Enter");
     await saved(page);
     await page.locator('[data-fmsb-add="area"]').click();
     await outline(page, [[.417, .418], [.118, .648], [.417, .965]]);
-    await page.locator("[data-fmsb-area-name]").fill("Left slope");
+    await page.locator(".fmpk-pop:not(.is-leaving) [data-fmsb-area-name]").fill("Left slope");
     await page.keyboard.press("Enter");
     await page.locator('[data-fmsb-part="left_slope"] [data-fmsb-pick="flat"]').click();
     await shot("builder-areas");

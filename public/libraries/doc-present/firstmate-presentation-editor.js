@@ -102,11 +102,17 @@
 .fmpe-present-on{position:absolute;inset:0}
 .fmpe-present[data-phone] .fmpe-present-on{inset:auto;left:50%;top:50%;width:min(390px,100%);height:min(844px,calc(100% - 32px));translate:-50% -50%;border-radius:34px;overflow:hidden;box-shadow:0 0 0 9px #1d222c,0 0 0 10px #3a414f}
 .fmpe-present-phone{position:absolute;right:14px;top:14px;z-index:60;width:42px;height:42px;border:0;border-radius:12px;background:rgba(29,34,44,.86);color:#e7eaf0;font-size:16px;cursor:pointer;opacity:.4;transition:opacity .15s}
+[data-covered]~.fmpe-present-phone{opacity:0!important;pointer-events:none}
 .fmpe-present-phone:hover,.fmpe-present-phone:focus-visible,.fmpe-present[data-phone] .fmpe-present-phone{opacity:1}
 @media (max-width:820px),(max-height:560px){.fmpe-present-phone{display:none}}
 .fmpe-present-phone:focus-visible{outline:2.5px solid #fff;outline-offset:2px}
 .fmwe-ch-pagecard[data-fmpe-kept] .stage{opacity:.35}
-.fmpe .fmwe-ch-pagecard.new{position:sticky;right:0;z-index:5;background:linear-gradient(to right,transparent,var(--fm-bg,#f0f2f5) 14px)}
+.fmpe .fmwe-ch-pagecard.new{position:sticky;right:0;z-index:5;width:58px;padding-left:14px;box-sizing:border-box;background:linear-gradient(to right,transparent,var(--fm-bg,#f0f2f5) 14px)}
+.fmpe .fmwe-ch-pagecard.new .thumb{width:44px;aspect-ratio:auto}
+.fmpe .fmwe-ch-pagecard.new .label{display:none}
+.fmpe .fmwe-ch-pagecard{scroll-margin-inline:14px 72px}
+/* In a narrower window the settings stand beside the slide, never over it: it is drawn smaller. */
+.fmpe .fmde-shell-open.fmde-open-mid:not(.fmde-open-small,.fmde-insp-collapsed,.fmde-mode-preview) .fmde-canvas{margin-right:348px}
 .fmpe-marks{position:absolute;left:5px;top:5px;z-index:3;display:flex;gap:3px;pointer-events:auto}
 .fmpe-marks span{display:grid;place-items:center;width:19px;height:19px;border-radius:6px;background:rgba(17,24,39,.78);color:#fff;font-size:9px}
 .fmpe-section{position:absolute;left:5px;bottom:5px;z-index:3;max-width:calc(100% - 10px);box-sizing:border-box;padding:0 6px;border-radius:6px;background:rgba(17,24,39,.78);font-size:10px;font-weight:700;line-height:17px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -245,6 +251,25 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
   function blankSlide(doc, name) {
     return global.FMDocModel.createPage('custom', { name, children: [backgroundNode(doc, '#ffffff')] });
   }
+  /** The name a person gave a slide; "Slide 3" is only where it once stood. */
+  const ownName = (page) => (/^Slide \d+$/.test(text(obj(page).name)) ? '' : text(obj(page).name));
+  /** Words that would be lost on a new background change with it: { type: 'node.set' } for each. Words on a card or a picture stay as they are. */
+  function inkCommands(doc, page, before, after) {
+    const M = global.FMDocModel, dark = (color) => M.readableOn(color) === '#ffffff';
+    if (!/^(#|rgb)/i.test(text(after)) || dark(after) === dark(text(before) || '#ffffff')) return [];
+    const ground = slideBackground(doc, page), out = [], box = (node) => obj(node.frame), kids = arr(page.children);
+    const filled = kids.filter((node) => node !== ground && (node.type === 'image' || node.type === 'widget' || obj(obj(node.style).fill).color || obj(obj(node.style).fill).type === 'image'));
+    const covered = (node) => { const f = box(node), x = (Number(f.x) || 0) + (Number(f.w) || 0) / 2, y = (Number(f.y) || 0) + Math.min(20, (Number(f.h) || 0) / 2); return filled.some((other) => { const b = box(other); return x >= b.x && x <= b.x + (Number(b.w) || 0) && y >= b.y && y <= b.y + (Number(b.h) || 0); }); };
+    // Quiet words stay quieter than the others.
+    const turn = (color, base) => { const now = text(color) || base; if (now && !/^(#|rgb|var\(--fm-(text|color-text|muted))/i.test(now)) return null; if (/^(#|rgb)/i.test(now) && dark(now) !== dark(after)) return null; const quiet = /muted/.test(now) || (/^#/.test(now) && !/^#(0|1|2|f)/i.test(now)); return dark(after) ? (quiet ? '#c9d1dc' : '#ffffff') : (quiet ? '#475467' : '#111827'); };
+    kids.filter((node) => node.type === 'text' && !covered(node)).forEach((node) => {
+      const base = text(obj(obj(node.style).font).color), own = turn(base, dark(after) ? '#111827' : '#ffffff');
+      if (own) out.push({ type: 'node.set', node_id: node.id, prop: 'style.font', value: { ...obj(obj(node.style).font), color: own } });
+      let changed = false; const blocks = arr(obj(node.props).blocks).map((block) => ({ ...block, ...(arr(block.runs).length ? { runs: block.runs.map((run) => { const next = text(run.color) && turn(run.color); if (!next) return run; changed = true; return { ...run, color: next }; }) } : {}) }));
+      if (changed) out.push({ type: 'node.set', node_id: node.id, prop: 'props.blocks', value: blocks });
+    });
+    return out;
+  }
   /** A slide's background is a full-bleed rectangle named "Background", first on the page. */
   function slideBackground(doc, page) {
     const paper = global.FMDocModel.pagePaper(doc, page);
@@ -369,7 +394,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     };
     const icon = (name) => `<i class="fas ${esc(name)}" aria-hidden="true"></i>`;
     const taps = global.FMPresentationTaps.create({
-      M, opts, holder: root, visual: () => visual, current: () => currentId(), page: () => pageEl(), getDoc, getDocCached: () => getDocCached(), apply, toast, esc, icon, nodeName, findNode, slideBackground,
+      M, opts, holder: root, visual: () => visual, current: () => currentId(), page: () => pageEl(), getDoc, getDocCached: () => getDocCached(), apply, toast, esc, icon, nodeName, findNode, inkCommands, slideBackground,
       background: backgroundNode, copyOf: (doc, page) => copyOf(doc, page), frame: () => global.FirstMateEditorFrame,
       pickMedia: async (what) => { const pick = opts.pickMedia || obj(opts.media).pick; if (typeof pick !== 'function') { toast('There is no media library here.', false); return null; } try { return await pick(what); } catch (e) { return null; } },
       banner(words, label, run) { ask = words ? { words, label, run } : null; drawBanner(); }
@@ -595,7 +620,8 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         start: { page: taps.slideId(doc), step: 0 },
         presenter: true, fullscreenEl: overlay, openPresentation: opts.openPresentation,
         live: sample ? { state: clone(sample), onInput: () => (price ? price(clone(instance.state())) : undefined) } : undefined,
-        onAction: (name) => { if (typeof opts.onAction === 'function') opts.onAction(name); },
+        // Nobody signs a presentation that is only being tried: the button says what it does.
+        onAction: (name) => { if (typeof opts.onAction === 'function') opts.onAction(name); else instance.say(name === 'sign' ? 'With a customer, the agreement opens here to sign' : name === 'send' ? 'With a customer, the estimate is sent to them here' : 'This works when it is shown to a customer'); },
         onExit: close
       });
       player = { instance, overlay, close };
@@ -613,7 +639,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     }
     function addBlank(afterId) {
       const doc = getDoc();
-      const page = blankSlide(doc, `Slide ${slidesOf(doc).length + 1}`);
+      const page = blankSlide(doc, '');
       const result = apply([{ type: 'page.insert', page, index: indexAfter(doc, afterId) }]);
       if (result && result.ok === false) { toast('Could not add a slide here.', false); return; }
       visual.showPage(page.id);
@@ -701,7 +727,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       canRemove: (id) => obj(obj(M.findPage(getDoc(), id)).page).locked !== true,
       list() {
         const doc = getDoc();
-        return slidesOf(doc).map((page, index) => ({ id: text(page.id) || String(index), title: text(page.name) || `Slide ${index + 1}`, definition: Object.assign({}, doc, { pages: [page] }) }));
+        return slidesOf(doc).map((page, index) => ({ id: text(page.id) || String(index), title: ownName(page) || `Slide ${index + 1}`, definition: Object.assign({}, doc, { pages: [page] }) }));
       },
       current: currentId,
       select(id) { if (visual && id !== currentId()) visual.showPage(id); },
@@ -1004,7 +1030,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         if (taps.isPopup(page)) { taps.popupPanel(ctx, page); return; }
         const head = ui.sectionBox(null);
         head.body.appendChild(ui.el('div', { class: 'fmde-inspector-head' }, ui.el('span', { class: 'fmde-inspector-type', html: icon('fa-desktop') }), ui.el('span', { text: `Slide ${pageIndex(doc) + 1} of ${slidesOf(doc).length}` })));
-        head.body.appendChild(ui.fieldRow('Name', ui.textInputField(page.name || '', (value) => { ctx.apply({ type: 'page.set', page_id: page.id, prop: 'name', value: text(value) }, 'slide-name'); }, { placeholder: `Slide ${pageIndex(doc) + 1}` })));
+        head.body.appendChild(ui.fieldRow('Name', ui.textInputField(ownName(page), (value) => { ctx.apply({ type: 'page.set', page_id: page.id, prop: 'name', value: text(value) }, 'slide-name'); }, { placeholder: `Slide ${pageIndex(doc) + 1}` })));
         ctx.target.appendChild(head.root);
         const slide = section('Slide', 'slide');
         const background = slideBackground(doc, page);
@@ -1012,8 +1038,8 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         slide.body.appendChild(ui.fieldRow('Background', ui.colorField(typeof fill.color === 'string' ? fill.color : '', (value) => {
           if (!text(value)) return;
           const now = slideBackground(getDoc(), currentPage(getDoc()));
-          ctx.apply(now ? { type: 'node.set', node_id: now.id, prop: 'style.fill', value: { type: 'solid', color: value } }
-            : { type: 'node.insert', node: backgroundNode(doc, value), page_id: page.id, index: 0 }, 'slide-background');
+          ctx.apply([...inkCommands(getDoc(), currentPage(getDoc()), obj(obj(obj(now).style).fill).color, value), now ? { type: 'node.set', node_id: now.id, prop: 'style.fill', value: { type: 'solid', color: value } }
+            : { type: 'node.insert', node: backgroundNode(doc, value), page_id: page.id, index: 0 }], 'slide-background');
         })));
         const steps = Present.pageSteps(page).length;
         const transition = Present.TRANSITIONS.find((item) => item.id === Present.pageTransition(page).type) || {};
@@ -1376,6 +1402,14 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
       if (next) { event.preventDefault(); visual.showPage(next.id); }
     };
     root.addEventListener('keydown', onKey);
+    // Undo works right after something was placed or removed too, when nothing on the page has the focus.
+    const onUndo = (event) => {
+      const key = String(event.key).toLowerCase();
+      if (player || event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey) || !['z', 'y'].includes(key) || !root.isConnected) return;
+      const from = event.target; if (from !== document.body && !root.contains(from) || from.closest?.('input,textarea,select,[contenteditable="true"],.fmde-root')) return;
+      event.preventDefault(); if (key === 'y' || event.shiftKey) visual.redo(); else visual.undo();
+    };
+    document.addEventListener('keydown', onUndo);
     requestAnimationFrame(() => { if (!destroyed) { visual.refreshPages(); decorateCanvas(); } });
 
     return {
@@ -1423,7 +1457,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         stopPlaying();
         taps.destroy();
         cancelAnimationFrame(hoverFrame);
-        root.removeEventListener('keydown', onKey);
+        root.removeEventListener('keydown', onKey); document.removeEventListener('keydown', onUndo);
         if (canvasParts) { try { canvasParts.destroy(); } catch (e) { /* gone */ } }
         visualPanel?.handle.destroy();
         try { visual.destroy(); } catch (e) { /* already gone */ }

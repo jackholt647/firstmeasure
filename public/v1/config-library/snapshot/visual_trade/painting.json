@@ -1,10 +1,10 @@
 {
   "kind": "visual_trade",
   "id": "painting",
-  "revision": 1,
-  "sha256": "c8ba4fd17564c2cc47f19e85ce30c24fddbf184e3d53699daa0c9c69e4358fc1",
+  "revision": 2,
+  "sha256": "36b7689d0be872be1aebcdaf02be6f0cb6775775658e2fd3326cb5453d137652",
   "title": "Painting",
-  "updated_at": "2026-12-31T06:19:31.912Z",
+  "updated_at": "2026-12-31T12:49:39.915Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Painting",
@@ -18,7 +18,12 @@
     ],
     "terms": [
       "paint",
-      "color"
+      "color",
+      "fence",
+      "deck",
+      "railing",
+      "shed",
+      "stain"
     ]
   }
 }

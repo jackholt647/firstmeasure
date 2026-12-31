@@ -169,9 +169,9 @@
   /**
    * Draws slides in the `fmpa-picture` elements given, each when it comes into view: the layout as published, in the
    * company's look. The element is one of its own, so a redraw of the page around it leaves the picture alone.
-   * `answer` is `slides?id=…`. Returns { ratio, draw(elements), destroy }.
+   * `answer` is `slides?id=…`; `orgId` is what a 3D view on a slide reads its products with. Returns { ratio, draw(elements), destroy }.
    */
-  function pictures(answer){
+  function pictures(answer, orgId){
     const M = root.FMDocModel, company = obj(answer.company), scope = { org:company.org, params:{ org:company.org }, outputs:{}, computed:{}, customer:company.customer, project:{} };
     const layout = M ? M.resolveBindings(M.deepClone(answer.layout), scope) : answer.layout, paper = M ? M.paperDimensions(layout) : {}, W = num(paper.w_pt) || 960, H = num(paper.h_pt) || 540;
     const width = W * 96 / 72, height = H * 96 / 72, drawn = new Map(), waiting = [];
@@ -194,7 +194,7 @@
       Object.assign(stage.style, { width:`${width}px`, height:`${height}px`, transform:`scale(${el.clientWidth / width})` });
       el.replaceChildren(stage);
       try {
-        const handle = root.FMDocRenderer.render(stage, { document:{ ...layout, pages:[page] }, theme:company.theme || null, themeContext:{ overrides:obj(company.theme_vars) }, mode:'static', readonly:true, widgetData:{}, widgetContext:{ preview:true }, scale:1 });
+        const handle = root.FMDocRenderer.render(stage, { document:{ ...layout, pages:[page] }, theme:company.theme || null, themeContext:{ overrides:obj(company.theme_vars) }, mode:'static', readonly:true, widgetData:{}, widgetContext:{ preview:true }, orgId, scale:1 });
         drawn.set(el, handle); fit.observe(el);
         Promise.resolve(handle?.ready?.()).catch(() => {}).then(() => stage.classList.add('shown'));
       } catch (error) { console.warn('[presentation-activity] a slide could not be drawn', error); el.replaceChildren(); }

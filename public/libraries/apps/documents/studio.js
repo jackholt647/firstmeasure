@@ -1402,7 +1402,7 @@
     function renderPresentationList(body){
       const again = () => { state.presentationsError = null; state.presentationsReading ||= readPresentations().finally(() => { state.presentationsReading = null; if (!state.destroyed) render(); }); };
       const page = (html) => { body.innerHTML = `<div class="fmdx-state">${html}</div>`; };
-      if (!state.presentations && !state.presentationsError) { page('<div class="fmdx-spinner"></div>'); again(); return; }
+      if ((!state.presentations || !state.presentationKit) && !state.presentationsError) { page('<div class="fmdx-spinner"></div>'); again(); return; }
       if (!state.presentations) {
         page(`<i class="fas fa-triangle-exclamation"></i><strong>${esc(errorMessage(state.presentationsError, 'Could not load.'))}</strong><button type="button" class="fmdx-btn" data-retry><i class="fas fa-rotate-right"></i>${esc(themeText('m_cbfbb44ff35f0f', ' Try again'))}</button>`);
         body.querySelector('[data-retry]').addEventListener('click', () => { again(); render(); });
@@ -1511,10 +1511,12 @@
     function listOrder(kind){
       const filter = FILTERED[kind] ? filterOf(kind) : newFilter(), pins = kind === 'template' ? pinnedIds() : [];
       const words = cleanText(filter.query).toLowerCase().split(/\s+/).filter(Boolean);
+      // As typed, or with one letter wrong in a word (FMFind, once the pictures brought it).
+      const says = (value) => words.every((word) => value.toLowerCase().includes(word)) || !!window.FMFind?.score({ name: value }, filter.query);
       const entries = listRows(kind).map((row) => ({ row, type: typeOfRow(kind, row), tags: arrayValue(row.tags).map(cleanText).filter(Boolean) }))
         .filter(({ row, type, tags }) => !filter.hiddenTypes.has(type.id)
           && (tags.length ? tags : [NO_TAG]).some((tag) => !filter.hiddenTags.has(tag))
-          && words.every((word) => [row.name, type.label, ...tags.map((tag) => tagLabel(tag, kind)), ...(kind === 'message' ? [row.value.subject, row.value.body] : [])].join(' ').toLowerCase().includes(word)));
+          && says([row.name, type.label, ...tags.map((tag) => tagLabel(tag, kind)), ...(kind === 'message' ? [row.value.subject, row.value.body] : [])].join(' ')));
       const pinAt = (entry) => isArchived(entry.row) ? -1 : pins.indexOf(cleanText(entry.row.id));
       const name = (entry) => firstText(entry.row.name, 'Untitled'), typeAt = (entry) => kind === 'message' ? state.messages.place(entry.row) : entry.type.at;
       return {
@@ -1842,7 +1844,7 @@
         if (pin.hidden !== isArchived(row)) pin.hidden = isArchived(row);
       }
       const picture = card.querySelector('[data-card-picture]');
-      if (row.visual) state.presentationKit.paintVisual(picture, row);
+      if (row.visual) state.presentationKit?.paintVisual(picture, row);
       else if (kind === 'message') state.messages.paint(picture, row);
       else if (kind === 'item' && !isDocItem(row)) paintUpload(picture, row);
       else if (kind === 'workflow') api()?.thumbnails?.icon(picture, scriptsOnly && (!row.icon || row.icon_source === 'default') ? 'fa-phone-volume' : row.icon);
@@ -1855,7 +1857,7 @@
       const details = (parts, extra = '', more = '') => `<strong>${esc(firstText(row.name, 'Untitled'))}</strong><small>${extra}<span${more ? ` title="${esc(more)}"` : ''}>${esc(parts.filter(Boolean).join(' · '))}</span></small>`;
       if (kind === 'message') { const type = typeOfRow(kind, row); return details([type.label, row.by === 'team' ? '' : tagLabel(row.by, kind)], `<i class="fas ${esc(type.icon)}" aria-hidden="true"></i>`); }
       if (kind === 'item') return details([objectValue(row.piece).product || (ITEM_TYPE_META[cleanText(row.item_type)] || ITEM_TYPE_META.file).label, updated]);
-      if (kind === 'presentation') { const { parts, title } = state.presentationKit.cardDetails(row); return details(parts, '', title); }
+      if (kind === 'presentation') { const { parts, title } = state.presentationKit?.cardDetails(row) || { parts: [updated], title: '' }; return details(parts, '', title); }
       const draft = objectValue(objectValue(row.draft).definition);
       const edited = row.has_draft === true || Object.keys(draft).length > 0;
       // One short line: what it is, and what is out of the ordinary about it. An active, published one says only its type.

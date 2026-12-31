@@ -160,7 +160,7 @@
       const lettered = !patch.style || Math.abs(wide - 1) < .1 ? 1 : wide < 1 ? Math.max(.6, wide) : Math.min(1 / .6, wide);
       const pt = (value) => (typeof value === 'number' ? Math.max(9, Math.round(value * lettered * 2) / 2) : value);
       const letter = (props) => ({ ...props, blocks: arr(obj(props).blocks).map((block) => ({ ...block, ...(arr(block.runs).length ? { runs: block.runs.map((run) => ('size_pt' in run ? { ...run, size_pt: pt(run.size_pt) } : run)) } : {}) })) });
-      const fit = (node) => { const f = obj(node.frame), high = typeof f.h === 'number', still = node.type === 'text'; return { ...f, x: near(f.x * wide), y: near(f.y * tall), w: near(f.w * wide), ...(high ? { h: near(still ? Math.max(f.h, f.h * tall) : f.h * tall) } : {}) }; };
+      const fit = (node) => { const f = obj(node.frame), high = typeof f.h === 'number', still = node.type === 'text'; return { ...f, x: near(f.x * wide), y: near(f.y * tall), w: near(f.w * wide), ...(high ? { h: near(still ? Math.max(f.h * tall, Math.min(f.h * lettered, Math.max(0, size.h - f.y * tall))) : f.h * tall) } : {}) }; };
       const inner = (list) => arr(list).map((child) => ({ ...child, frame: fit(child), ...(child.type === 'text' && lettered !== 1 ? { props: letter(child.props) } : {}), ...(arr(child.children).length ? { children: inner(child.children) } : {}) }));
       if (Math.abs(wide - 1) > .002 || Math.abs(tall - 1) > .002) arr(page.children).forEach((node) => {
         const f = obj(node.frame), whole = Math.abs(f.w - before.w) < 1.5 && !f.x;
@@ -242,7 +242,7 @@
         look.body.appendChild(pair);
       }
       const ground = host.slideBackground(doc, page), color = obj(obj(obj(ground).style).fill).color;
-      look.body.appendChild(ui.fieldRow('Background', ui.colorField(typeof color === 'string' ? color : '', (value) => { if (text(value)) ctx.apply(ground ? { type: 'node.set', node_id: ground.id, prop: 'style.fill', value: { type: 'solid', color: value } } : { type: 'node.insert', node: background(doc, value, size), page_id: page.id, index: 0 }, 'popup-background'); })));
+      look.body.appendChild(ui.fieldRow('Background', ui.colorField(typeof color === 'string' ? color : '', (value) => { if (text(value)) ctx.apply([...host.inkCommands(getDoc(), obj(M.findPage(getDoc(), page.id)).page, color, value), ground ? { type: 'node.set', node_id: ground.id, prop: 'style.fill', value: { type: 'solid', color: value } } : { type: 'node.insert', node: background(doc, value, size), page_id: page.id, index: 0 }], 'popup-background'); })));
       if (!['beside', 'full'].includes(size.style)) look.body.appendChild(ui.fieldRow('Dim behind', ui.toggleField(popup.scrim !== false, (value) => setPopup(page.id, { scrim: value ? undefined : false }))));
       look.body.appendChild(ui.fieldRow('Close button', ui.toggleField(popup.close !== false, (value) => setPopup(page.id, { close: value ? undefined : false }))));
       ctx.target.appendChild(look.root);
