@@ -6,15 +6,19 @@
  * outcome colours come from data as --chip, --outcome and --pin-color. backdrop-filter only on desktop panels, never
  * at phone widths; no :has() (docs/architecture/frontend-performance.md).
  */
-.cv-app{--cv-glass:color-mix(in srgb,var(--fm-surface-2,#f2f4f7) 86%,transparent);--cv-glass-strong:color-mix(in srgb,var(--fm-surface,#fff) 94%,transparent);--cv-line:color-mix(in srgb,var(--fm-text,#101828) 8%,transparent);--cv-tray-w:360px;--cv-panel-w:392px;--cv-ease:cubic-bezier(.2,.8,.2,1);--cv-pop:cubic-bezier(.2,.9,.3,1.3);--cv-left:0px;--cv-right:0px;
+.cv-app{--cv-glass:color-mix(in srgb,var(--fm-surface-2,#f2f4f7) 86%,transparent);--cv-glass-strong:color-mix(in srgb,var(--fm-surface,#fff) 94%,transparent);--cv-line:color-mix(in srgb,var(--fm-text,#101828) 8%,transparent);--cv-tray-w:360px;--cv-panel-w:392px;--cv-ease:cubic-bezier(.2,.8,.2,1);--cv-pop:cubic-bezier(.2,.9,.3,1.3);--cv-dock-l:var(--fma-dock-inset-left,0px);--cv-dock-r:var(--fma-dock-inset-right,0px);--cv-left:var(--cv-dock-l);--cv-right:var(--cv-dock-r);
   position:relative;height:100%;min-height:0;overflow:hidden;isolation:isolate;background:#e9edf1;color:var(--fm-text,#101828);font-size:14px}
 .cv-app[hidden]{display:none}
-.cv-app.is-tray-open{--cv-left:calc(var(--cv-tray-w) + 12px)}
-.cv-app.has-panel{--cv-right:calc(var(--cv-panel-w) + 12px)}
+/* --cv-left and --cv-right are how much of each side is covered. The docked assistant floats over the map as a panel like
+   the tray, beside it (GP-809; data-fma-dock-edge in app.js): it sets the --fma-dock-inset-* and everything moves over. */
+.cv-app.is-tray-open{--cv-left:calc(var(--cv-dock-l) + var(--cv-tray-w) + 12px)}
+.cv-app.has-panel{--cv-right:calc(var(--cv-dock-r) + var(--cv-panel-w) + 12px)}
 .cv-map{position:absolute;inset:0;min-width:0;min-height:0;overflow:hidden}
 .cv-map-host,.cv-map-canvas{position:absolute;inset:0}
 .cv-map-canvas{background:#e9edf1}
 .cv-map-canvas .gm-style{font-family:inherit}
+/* Google's zoom buttons stay beside an assistant docked on the right. */
+.cv-map-canvas .gm-bundled-control{translate:calc(-1 * var(--cv-dock-r)) 0;transition:translate .34s var(--cv-ease)}
 .cv-phone-only,[data-cv-phone-ctl]{display:none!important}
 @keyframes cv-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes cv-fade{from{opacity:0}to{opacity:1}}
@@ -28,7 +32,7 @@
 }
 
 /* The tray (desktop) */
-.cv-tray{position:absolute;z-index:4;left:12px;top:12px;bottom:12px;width:var(--cv-tray-w);max-width:calc(100% - 90px);box-sizing:border-box;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;transition:transform .34s var(--cv-ease),opacity .26s ease}
+.cv-tray{position:absolute;z-index:4;left:calc(12px + var(--cv-dock-l));top:12px;bottom:12px;width:var(--cv-tray-w);max-width:calc(100% - 90px - var(--cv-dock-l) - var(--cv-dock-r));box-sizing:border-box;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;transition:left .34s var(--cv-ease),transform .34s var(--cv-ease),opacity .26s ease}
 .cv-app:not(.is-tray-open) .cv-tray{transform:translateX(calc(-100% - 24px));opacity:0;pointer-events:none}
 .cv-tray-head{flex:none;display:flex;align-items:center;gap:8px;padding:12px 12px 10px}
 .cv-search{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 0 0 1px var(--fm-border,#e4e7ec),0 1px 2px rgba(16,24,40,.05);color:var(--fm-text-3,#667085);transition:box-shadow .16s ease}
@@ -36,7 +40,7 @@
 .cv-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:14px;color:var(--fm-text,#101828)}
 .cv-tray-toggle{flex:none;width:36px;height:36px;border:1px solid var(--fm-border,#e4e7ec);border-radius:10px;background:var(--fm-surface,#fff);color:var(--fm-text-3,#667085);cursor:pointer;transition:background .16s ease,color .16s ease}
 .cv-tray-toggle:hover{color:var(--fm-text,#101828)}
-.cv-reopen{position:absolute;z-index:3;left:12px;top:12px;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 13px;border:0;border-radius:12px;color:var(--fm-text-2,#344054);font:inherit;font-size:12px;font-weight:800;cursor:pointer;transition:transform .3s var(--cv-ease),opacity .24s ease}
+.cv-reopen{position:absolute;z-index:3;left:calc(12px + var(--cv-dock-l));top:12px;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 13px;border:0;border-radius:12px;color:var(--fm-text-2,#344054);font:inherit;font-size:12px;font-weight:800;cursor:pointer;transition:left .34s var(--cv-ease),transform .3s var(--cv-ease),opacity .24s ease}
 .cv-reopen:hover{color:var(--primary-readable,var(--primary,#d93025))}
 .cv-reopen-count{padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.8);color:var(--fm-text-3,#667085);font-size:10px}
 .cv-app.is-tray-open .cv-reopen{opacity:0;transform:translateX(-12px);pointer-events:none}
@@ -355,8 +359,7 @@
 .cv-app.is-drawing .cv-locate,.cv-app.is-drawing .cv-today-float{display:none!important}
 
 /* The map's floating controls (right) */
-.cv-controls{position:absolute;z-index:3;top:12px;right:12px;display:flex;flex-direction:column;gap:8px;transition:right .34s var(--cv-ease)}
-.cv-app.has-panel .cv-controls{right:calc(var(--cv-panel-w) + 24px)}
+.cv-controls{position:absolute;z-index:3;top:12px;right:calc(var(--cv-right) + 12px);display:flex;flex-direction:column;gap:8px;transition:right .34s var(--cv-ease)}
 .cv-ctl-group{display:flex;flex-direction:column;border-radius:12px;overflow:hidden}
 .cv-ctl-group[hidden]{display:none}
 .cv-ctl{position:relative;width:40px;height:40px;flex:none;display:grid;place-items:center;border:0;background:transparent;color:var(--fm-text-2,#475467);font-size:14px;cursor:pointer;touch-action:manipulation;transition:background .16s ease,color .16s ease}
@@ -374,16 +377,15 @@
 .cv-fab-badge[hidden]{display:none}
 .cv-fab-dot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--primary,#d93025);box-shadow:0 0 0 2px var(--fm-surface,#fff)}
 .cv-fab-dot[hidden]{display:none}
-.cv-locate{position:absolute;z-index:3;right:12px;bottom:128px;transition:right .34s var(--cv-ease),bottom .3s ease,transform .16s ease}
+.cv-locate{position:absolute;z-index:3;right:calc(var(--cv-right) + 12px);bottom:128px;transition:right .34s var(--cv-ease),bottom .3s ease,transform .16s ease}
 .cv-locate.is-on{background:#2563eb;color:#fff}
-.cv-app.has-panel .cv-locate{right:calc(var(--cv-panel-w) + 24px)}
 .cv-status{position:absolute;z-index:4;left:calc(var(--cv-left) + (100% - var(--cv-left) - var(--cv-right)) / 2);top:16px;transform:translateX(-50%);max-width:min(420px,calc(100% - 32px));display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 16px;border-radius:14px;text-align:center;animation:cv-rise .28s ease both}
 .cv-status[hidden]{display:none}
 .cv-status span{color:var(--fm-text-3,#667085);font-size:13px}
 
 [data-cv-work-group]{display:none}
 /* The panel (desktop): a glass card sliding in from the right */
-.cv-panel{position:absolute;z-index:5;right:12px;top:12px;bottom:12px;width:var(--cv-panel-w);max-width:calc(100% - 24px);box-sizing:border-box;display:flex;flex-direction:column;min-height:0;border-radius:18px;overflow:hidden;opacity:0;transform:translateX(calc(100% + 24px));transition:transform .34s var(--cv-ease),opacity .24s ease;pointer-events:none}
+.cv-panel{position:absolute;z-index:5;right:calc(12px + var(--cv-dock-r));top:12px;bottom:12px;width:var(--cv-panel-w);max-width:calc(100% - 24px - var(--cv-dock-l) - var(--cv-dock-r));box-sizing:border-box;display:flex;flex-direction:column;min-height:0;border-radius:16px;overflow:hidden;opacity:0;transform:translateX(calc(100% + 24px));transition:right .34s var(--cv-ease),transform .34s var(--cv-ease),opacity .24s ease;pointer-events:none}
 .cv-panel.is-open{opacity:1;transform:none;pointer-events:auto}
 .cv-panel[hidden]{display:none}
 .cv-panel-head{flex:none;display:flex;align-items:center;gap:10px;padding:12px 10px 10px 14px;border-bottom:1px solid var(--cv-line)}
@@ -441,7 +443,7 @@
 
 /* Phone: the map fills the tab; the tray's content moves into bottom sheets */
 @media (max-width: 820px){
-  .cv-app{--cv-left:0px!important;--cv-right:0px!important}
+  .cv-app{--cv-dock-l:0px!important;--cv-dock-r:0px!important;--cv-left:0px!important;--cv-right:0px!important}
   .cv-phone-only{display:flex!important}
   [data-cv-phone-ctl]{display:grid!important}
   [data-cv-phone-ctl][hidden]{display:none!important}
