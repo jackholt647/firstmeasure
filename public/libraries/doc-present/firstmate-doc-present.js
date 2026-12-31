@@ -33,6 +33,14 @@
  *     start: { page, step }, controls: true, onNavigate, onExit
  *   });
  *   player.next() / back() / goTo(pageIndex, stepIndex) / position()
+ *   player.open(popupId) / close() / run(action)
+ *
+ * A page with `popup` ({ style, w_pt?, h_pt?, scrim?, close? }) is not a slide: a tap opens it over the slide
+ * (`props.action = { type: 'open', page }`). What a tap can do is one list, firstmate-present-actions.js. An element with
+ * `props.hidden` waits for a tap to show it, and elements with the same `props.group` can take each other's place (tabs).
+ * Widgets talk to the player with events on their element: they send `fmdp:action`, `fmdp:activity` and `fmdp:input`, and
+ * an element inside them marked `data-fmdp-commands` hears `fmdp:command` and `fmdp:state`. Their page hears `fmdp:shown`
+ * and `fmdp:hidden`. docs/architecture/presentation-visuals.md.
  *   player.update({ widgetData, widgetContext })   // re-render in place
  *   player.fullscreen() / destroy()
  */
@@ -155,6 +163,16 @@
 .fmdp-seg:hover .fmdp-tip{opacity:1}
 .fmdp-seg:first-child .fmdp-tip{left:0;transform:none}
 .fmdp-seg:last-child .fmdp-tip{left:auto;right:0;transform:none}
+/* pop-ups: pages of their own size, over the slide */
+.fmdp-pop{position:absolute;inset:0;z-index:24}
+.fmdp-scrim{position:absolute;inset:0;background:rgba(8,10,15,.55)}
+.fmdp-box{position:absolute;overflow:hidden;background:#fff;box-shadow:0 24px 80px rgba(0,0,0,.42);will-change:transform,opacity}
+.fmdp-box .fmdoc-root{position:absolute;left:0;top:0}
+.fmdp-box .fmdoc-scale{position:relative}
+.fmdp-box .fmdoc-page{position:absolute!important;left:0;top:0;margin:0!important;box-shadow:none!important}
+.fmdp-x{position:absolute;right:10px;top:10px;z-index:3;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(17,20,28,.62);color:#fff;cursor:pointer}
+.fmdp-x:hover{background:rgba(17,20,28,.85)}
+.fmdp-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 @media (prefers-reduced-motion:reduce){.fmdp-top,.fmdp-bottom,.fmdp-seg i{transition:none}}
 `;
   function ensureStyles() {
@@ -184,7 +202,14 @@
     if (!renderer || !model) throw new Error('FMDocPresent needs FMDocModel and FMDocRenderer');
     ensureStyles();
     let opts = Object.assign({}, options || {});
-    const doc = () => obj(opts.document);
+    const taps = root.FMPresentActions || null;
+    /** The slides alone: pop-ups are pages too, drawn only when something opens them. */
+    let slidesOf = null, slidesDoc = null;
+    const doc = () => {
+      const full = obj(opts.document);
+      if (slidesOf !== full) { slidesOf = full; slidesDoc = taps && taps.popups(full).length ? Object.assign({}, full, { pages: taps.slides(full) }) : full; }
+      return slidesDoc;
+    };
     const pages = () => arr(doc().pages);
     const reduced = () => opts.reducedMotion === true || (opts.reducedMotion !== false && !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const time = (value, fallback) => (reduced() ? 0 : ms(value, fallback));
@@ -209,6 +234,11 @@
     let parts = null;
     let liveState = obj(obj(opts.live).state);
     let actions = new Map();
+    let popup = null;
+    /** What was shown or hidden by a tap, until the slide is left: node id -> visible. */
+    let tapped = new Map();
+    /** Elements that wait for a tap (`props.hidden`). */
+    let waiting = new Set();
 
     // ------------------------------------------------------------- layout
     const paperPx = () => {
@@ -226,6 +256,7 @@
       stage.style.top = `${(el.clientHeight - h * scale) / 2}px`;
       const rootEl = stage.querySelector('.fmdoc-root');
       if (rootEl) { rootEl.style.width = `${w * scale}px`; rootEl.style.height = `${h * scale}px`; }
+      placePopup();
     }
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
     resize?.observe(el);
@@ -261,8 +292,16 @@
         node.toggleAttribute('data-fmdp-dim', value.dim);
         node.toggleAttribute('data-fmdp-highlight', value.highlight);
       }
+      waiting.forEach((id) => { if (!tapped.has(id)) nodeEl(host, id)?.setAttribute('data-fmdp-hidden', ''); });
+      tapped.forEach((visible, id) => nodeEl(host, id)?.toggleAttribute('data-fmdp-hidden', !visible));
     }
+    /** Tells what is on a page that it can be seen now, or no longer: a 3D view draws, a video stops. */
+    const tell = (host, name) => host?.dispatchEvent(new CustomEvent(name));
+    /** What happened, for the host to time and record (documents/modules/presentation-activity.ts). */
+    const note = (type, data) => { try { opts.onActivity?.(Object.assign({ type, slide: obj(pages()[pageIndex]).id || '' }, data || {})); } catch (e) { /* host callback */ } };
+    let shown = null;
     function show(index) {
+      if (shown !== pageEl(index)) { tell(shown, 'fmdp:hidden'); shown = pageEl(index); tell(shown, 'fmdp:shown'); }
       stage.querySelectorAll('.fmdoc-page[data-fmdp-on]').forEach((node) => node.removeAttribute('data-fmdp-on'));
       pageEl(index)?.setAttribute('data-fmdp-on', '');
     }
@@ -422,7 +461,7 @@
       stop();
       const from = pageIndex;
       // Details opened on one slide do not follow to the next.
-      if (target !== from) parts?.closeDetails();
+      if (target !== from) { parts?.closeDetails(); tapped = new Map(); closePopup({ animate: false }); }
       // Arriving at the start of a slide plays its opening auto steps; landing
       // anywhere else, or without animation, goes straight to the resting state.
       const opening = animate && wanted === 0 && steps[0] && steps[0].auto && !reduced();
@@ -432,6 +471,7 @@
       if (animate && from !== target) transitionTo(from, target, target < from);
       else show(target);
       announce();
+      if (from !== target) note('slide');
       if (opening) autoTimer = setTimeout(playStep, from !== target ? pageTransition(pages()[target]).duration_ms * 0.7 : 0);
     }
     function next() {
@@ -468,13 +508,131 @@
       const index = pages().findIndex((page) => page.id === id);
       if (index >= 0) goTo(index, 'end');
     }
-    function runAction(action) {
+    /** `from`: the element that was tapped, where a pop-up grows out of and beside which one is placed. */
+    function runAction(action, from) {
       const type = String(obj(action).type || '');
-      if (type === 'next') next();
+      if (type && type !== 'open') note('action', { what: type, ...(from?.getAttribute?.('data-node-id') ? { node: from.getAttribute('data-node-id') } : {}) });
+      if (type === 'open') openPopup(String(action.page || ''), from);
+      else if (type === 'close') closePopup();
+      else if (type === 'visual' || type === 'play') command(action.node, type === 'play' ? { do: 'play' } : obj(action.command));
+      else if (type === 'show') showNodes(arr(action.nodes), action.mode);
+      else if (type === 'link' || type === 'file') {
+        const url = type === 'file' ? String(opts.mediaUrl?.(action.file) || obj(action.file).url || '') : taps?.safeLink(action.url);
+        if (url) { if (/^(tel|sms|mailto):/i.test(url)) root.location.href = url; else root.open(url, '_blank', 'noopener,noreferrer'); }
+      }
+      else if (type === 'next') next();
       else if (type === 'back') back();
       else if (type === 'first') goTo(0, 0);
       else if (type === 'goto') navigate(String(action.page || ''));
       else if (type === 'custom') { try { opts.onAction?.(String(action.name || ''), position(), action); } catch (e) { /* host action */ } }
+    }
+
+    /** Tells an element's widget to do something: turn, open a layer, play. It answers `fmdp:command` on its element. */
+    function command(node, detail) {
+      [...arr(node), node].filter((id) => typeof id === 'string').forEach((id) => {
+        const target = nodeEl(popup?.box, id) || nodeEl(pageEl(pageIndex), id);
+        (target?.querySelector('[data-fmdp-commands]') || target)?.dispatchEvent(new CustomEvent('fmdp:command', { detail }));
+      });
+    }
+    /** Shows or hides elements where they are; `only` hides the rest of the same group (tabs). */
+    function showNodes(ids, mode) {
+      const host = popup?.box || pageEl(pageIndex);
+      const set = (id, visible) => {
+        const node = nodeEl(host, id);
+        if (!node || !node.hasAttribute('data-fmdp-hidden') === visible) return;
+        tapped.set(id, visible);
+        if (visible) { node.removeAttribute('data-fmdp-hidden'); play(node, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: time(220, 220) }); return; }
+        const animation = play(node, [{ opacity: 1 }, { opacity: 0 }], { duration: time(140, 140) });
+        const done = () => { if (tapped.get(id) === false) node.setAttribute('data-fmdp-hidden', ''); };
+        if (animation) animation.finished.then(done, done); else done();
+      };
+      ids.forEach((id) => set(id, mode === 'show' || mode === 'only' ? true : mode === 'hide' ? false : !!nodeEl(host, id)?.hasAttribute('data-fmdp-hidden')));
+      if (mode === 'only') {
+        const siblings = new Set(ids.flatMap((id) => { const group = nodeEl(host, id)?.getAttribute('data-fmdp-group'); return group ? Array.from(host.querySelectorAll(`[data-fmdp-group="${CSS_ESCAPE(group)}"]`)).map((node) => node.getAttribute('data-node-id')) : []; }));
+        siblings.forEach((id) => { if (!ids.includes(id)) set(id, false); });
+      }
+    }
+
+    // ------------------------------------------------------------ pop-ups
+    /** Where a pop-up sits, in the player's own pixels. On a phone it uses the screen, not the small slide. */
+    function popupPlace() {
+      const paper = model.paperDimensions(doc()), size = taps.popupSize(popup.page, paper), pt = renderer.PT_TO_PX;
+      const W = el.clientWidth, H = el.clientHeight, at = { l: stage.offsetLeft, t: stage.offsetTop, w: stage.offsetWidth, h: stage.offsetHeight };
+      const w = size.w * pt, h = size.h * pt, small = at.w < 720;
+      const frame = small ? { l: 0, t: 0, w: W, h: H } : at;
+      const most = Math.min(frame.w * (size.style === 'window' || size.style === 'beside' ? .94 : 1) / w, frame.h * (size.style === 'full' || size.style === 'side' ? 1 : .92) / h);
+      const scale = small ? Math.min(most, 1.25) : Math.min(most, at.w / (paper.w_pt * pt));
+      const bw = w * scale, bh = h * scale;
+      const place = { side: [frame.l + frame.w - bw, frame.t + (frame.h - bh) / 2], bottom: [frame.l + (frame.w - bw) / 2, frame.t + frame.h - bh] }[size.style] || [frame.l + (frame.w - bw) / 2, frame.t + (frame.h - bh) / 2];
+      if (size.style === 'beside' && popup.from?.isConnected && !small) {
+        const base = el.getBoundingClientRect(), from = popup.from.getBoundingClientRect(), gap = 12;
+        const right = from.right - base.left + gap, left = from.left - base.left - gap - bw;
+        place[0] = right + bw <= frame.l + frame.w - 8 ? right : left >= frame.l + 8 ? left : clamp(from.left - base.left + from.width / 2 - bw / 2, frame.l + 8, frame.l + frame.w - bw - 8);
+        place[1] = clamp(from.top - base.top + from.height / 2 - bh / 2, frame.t + 8, Math.max(frame.t + 8, frame.t + frame.h - bh - 8));
+      }
+      return { style: size.style, scale, l: place[0], t: place[1], w: bw, h: bh, edge: small ? 0 : 1 };
+    }
+    function placePopup() {
+      if (!popup) return;
+      const at = popupPlace(), corner = { window: 18, beside: 14, full: 0, side: 0, bottom: 0 }[at.style];
+      Object.assign(popup.box.style, { left: `${at.l}px`, top: `${at.t}px`, width: `${at.w}px`, height: `${at.h}px`, borderRadius: at.style === 'bottom' && at.w < el.clientWidth - 2 ? '18px 18px 0 0' : `${corner}px` });
+      popup.at = at;
+      popup.handle?.setScale(at.scale);
+    }
+    /** How it comes and goes: a window grows out of what was tapped, panels slide from their edge. Closing is the same way back. */
+    function popupMotion() {
+      const { style, l, t, w, h } = popup.at;
+      if (style === 'side') return [{ transform: 'translateX(100%)' }, { transform: 'none' }];
+      if (style === 'bottom') return [{ transform: 'translateY(100%)' }, { transform: 'none' }];
+      if (style === 'full') return [{ opacity: 0 }, { opacity: 1 }];
+      const from = popup.from?.isConnected ? popup.from.getBoundingClientRect() : null, base = el.getBoundingClientRect();
+      const origin = from ? `${from.left - base.left + from.width / 2 - l}px ${from.top - base.top + from.height / 2 - t}px` : `${w / 2}px ${h / 2}px`;
+      return [{ opacity: 0, transform: `scale(${style === 'beside' ? .7 : .84})`, transformOrigin: origin }, { opacity: 1, transform: 'none', transformOrigin: origin }];
+    }
+    function openPopup(pageId, from) {
+      const page = taps?.popups(opts.document).find((entry) => entry.id === pageId);
+      if (!page || destroyed) return false;
+      if (popup?.page.id === pageId) { closePopup(); return true; }
+      closePopup({ animate: false });
+      const layer = document.createElement('div'), scrim = document.createElement('div'), box = document.createElement('div');
+      layer.className = 'fmdp-pop'; scrim.className = 'fmdp-scrim'; box.className = 'fmdp-box';
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', String(page.name || 'Pop-up')); box.tabIndex = -1;
+      if (obj(page.popup).scrim === false || obj(page.popup).style === 'beside') scrim.style.background = 'transparent';
+      layer.append(scrim, box);
+      el.insertBefore(layer, controls ? edge : null);
+      const size = taps.popupSize(page, model.paperDimensions(doc())), full = obj(opts.document);
+      const own = Object.assign({}, full, { pages: [page], settings: Object.assign({}, full.settings, { paper: { size: { w_pt: size.w, h_pt: size.h }, orientation: 'portrait' } }) });
+      popup = { page, layer, scrim, box, from: from || null, back: document.activeElement, opened: Date.now() };
+      placePopup();
+      popup.handle = renderer.render(box, Object.assign(renderOptions(), { document: own, scale: popup.at.scale }));
+      const mine = popup;
+      Promise.resolve(mine.handle.ready?.()).then(() => { if (popup !== mine) return; placePopup(); wire(); mine.parts = attachParts(box, own); tell(box.querySelector('.fmdoc-page'), 'fmdp:shown'); });
+      if (obj(page.popup).close !== false) {
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = 'fmdp-x'; x.setAttribute('aria-label', 'Close'); x.dataset.fmdp = 'close-popup'; x.innerHTML = ICON.close;
+        box.appendChild(x);
+      }
+      const timing = { duration: time(260, 260) };
+      play(box, popupMotion(), timing); play(scrim, [{ opacity: 0 }, { opacity: 1 }], timing);
+      box.focus({ preventScroll: true });
+      note('open', { what: pageId, ...(from?.getAttribute?.('data-node-id') ? { node: from.getAttribute('data-node-id') } : {}) });
+      return true;
+    }
+    function closePopup({ animate = true } = {}) {
+      if (!popup) return false;
+      const { layer, scrim, box, handle: own, parts: live, page, back: focus, opened } = popup;
+      const motion = animate ? popupMotion().reverse() : null;
+      popup = null;
+      tell(box.querySelector('.fmdoc-page'), 'fmdp:hidden');
+      note('close', { what: page.id, ms: Date.now() - opened });
+      const done = () => { live?.destroy(); try { own?.destroy(); } catch (e) { /* renderer already gone */ } layer.remove(); };
+      layer.style.pointerEvents = 'none';
+      const timing = { duration: time(200, 200), fill: 'both' };
+      const last = motion && play(box, motion, timing);
+      if (motion) play(scrim, [{ opacity: 1 }, { opacity: 0 }], timing);
+      if (last) last.finished.then(done, done); else done();
+      (focus?.isConnected ? focus : el).focus?.({ preventScroll: true });
+      return true;
     }
 
     // ----------------------------------------------------------- controls
@@ -525,10 +683,11 @@
       const button = event.target.closest?.('[data-fmdp],[data-fmdp-action],[data-fmdp-page]');
       if (!button) {
         // A node with props.action is a button on the slide.
-        for (let node = event.target.closest?.('[data-node-id]'); node && stage.contains(node); node = node.parentElement?.closest('[data-node-id]')) {
+        for (let node = event.target.closest?.('[data-node-id]'); node && el.contains(node); node = node.parentElement?.closest('[data-node-id]')) {
           const action = actions.get(node.getAttribute('data-node-id'));
-          if (action) { event.preventDefault(); runAction(action); return; }
+          if (action) { event.preventDefault(); runAction(action, node); return; }
         }
+        if (popup && event.target === popup.scrim) closePopup();
         return;
       }
       if (!el.contains(button)) return;
@@ -538,11 +697,13 @@
         return;
       }
       if (button.dataset.fmdpAction != null) { try { obj(arr(opts.actions)[Number(button.dataset.fmdpAction)]).run?.(position()); } catch (e) { /* host action */ } return; }
-      ({ back, next, restart: () => goTo(0, 0), full: fullscreen, close: exit }[button.dataset.fmdp] || (() => {}))();
+      ({ back, next, 'close-popup': () => closePopup(), restart: () => goTo(0, 0), full: fullscreen, close: exit }[button.dataset.fmdp] || (() => {}))();
     }
     function onKey(event) {
       if (event.defaultPrevented || event.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
       const key = event.key;
+      // A pop-up is put away first; the slides move on with the next press.
+      if (popup && ['Escape', 'ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', 'Home', 'End'].includes(key)) { event.preventDefault(); closePopup(); return; }
       if ((key === 'Enter' || key === ' ') && event.target !== el && event.target.closest?.('[data-part-action],[data-part-assembly],button,a')) {
         if (event.target.matches?.('[data-part-action]')) { event.preventDefault(); event.target.click(); }
         return;
@@ -563,6 +724,7 @@
     function onPointerDown(event) {
       suppressClick = false;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (popup) return;
       swipe = { x: event.clientX, y: event.clientY, top: event.clientY - el.getBoundingClientRect().top < 48, touch: event.pointerType !== 'mouse', interactive: !!event.target.closest?.('button,a,input,textarea,select,video,audio,canvas,[data-fmdp-no-swipe],[role=button],[role=radio],[role=checkbox],.fmdp-top,.fmdp-bottom') };
     }
     function onPointerUp(event) {
@@ -586,6 +748,16 @@
       if (document.fullscreenElement) document.exitFullscreen?.();
       try { opts.onExit?.(position()); } catch (e) { /* host callback */ }
     }
+    // A widget runs an action, or says what was done in it, for something inside itself.
+    el.addEventListener('fmdp:action', (event) => runAction(obj(event.detail), event.target.closest?.('[data-node-id]') || event.target));
+    el.addEventListener('fmdp:activity', (event) => { const { type, ...data } = obj(event.detail); if (type) note(String(type), { node: event.target.closest?.('[data-node-id]')?.getAttribute('data-node-id') || '', ...data }); });
+    // A choice made in a 3D view is the same choice a card on the slide makes.
+    el.addEventListener('fmdp:input', async (event) => {
+      if (!opts.live || obj(opts.live).readonly === true) return;
+      const input = obj(event.detail);
+      note('choice', { what: String(input.group || input.addon || ''), value: String(input.option ?? input.selected ?? '') });
+      try { const result = await obj(opts.live).onInput?.(input, position()); if (result && typeof result === 'object') { liveState = result; share(null); } } catch (error) { try { obj(opts.live).onError?.(error); } catch (e) { /* host callback */ } }
+    });
     el.addEventListener('click', onClick, true);
     el.addEventListener('keydown', onKey);
     el.addEventListener('pointerdown', onPointerDown);
@@ -595,13 +767,49 @@
     top.addEventListener('pointerleave', () => revealControls());
 
     // ------------------------------------------------------------- render
-    function renderDocument() {
-      const renderOptions = {
-        document: opts.document, theme: opts.theme, themeContext: opts.themeContext, widgetData: opts.widgetData,
+    const renderOptions = () => ({
+        document: doc(), theme: opts.theme, themeContext: opts.themeContext, widgetData: opts.widgetData,
         widgetContext: opts.widgetContext, widgetRegistry: opts.widgetRegistry, mediaUrl: opts.mediaUrl, orgId: opts.orgId,
         capabilities: opts.capabilities, mode: 'interactive', scale: 1
-      };
-      if (handle) handle.update(renderOptions); else handle = renderer.render(stage, renderOptions);
+    });
+    /** Finds everything a tap does something on, on the slides and in the open pop-up. */
+    function wire() {
+      actions = new Map();
+      waiting = new Set();
+      model.walkNodes(obj(opts.document), (node) => {
+        const props = obj(node.props), action = obj(props.action);
+        const targets = [nodeEl(stage, node.id), nodeEl(popup?.box, node.id)].filter(Boolean);
+        if (props.group) targets.forEach((target) => target.setAttribute('data-fmdp-group', String(props.group)));
+        if (props.hidden === true) waiting.add(node.id);
+        if (props.hidden === true && !tapped.has(node.id)) targets.forEach((target) => target.setAttribute('data-fmdp-hidden', ''));
+        if (!action.type) return;
+        actions.set(node.id, action);
+        targets.forEach((target) => { target.setAttribute('data-part-action', String(action.type)); target.setAttribute('role', 'button'); target.tabIndex = 0; });
+      });
+    }
+    /** Selections, prices and the review are assemblies wired to the live state. */
+    function attachParts(host, document) {
+      if (!root.FMDocParts || !opts.live) return null;
+      return root.FMDocParts.attach(host, {
+        document, state: liveState, readonly: obj(opts.live).readonly === true, navigate,
+        onInput: async (input) => {
+          note('choice', { what: String(input.group || input.addon || ''), value: String(input.option ?? input.selected ?? '') });
+          const result = await obj(opts.live).onInput?.(input, position());
+          if (result && typeof result === 'object') { liveState = result; share(host); }
+          return result;
+        },
+        onError: obj(opts.live).onError
+      });
+    }
+    /** A choice made in one place shows everywhere: the slide, the open pop-up and the 3D views. */
+    function share(except) {
+      if (except !== stage) parts?.update({ state: liveState });
+      if (popup && except !== popup.box) popup.parts?.update({ state: liveState });
+      el.querySelectorAll('[data-fmdp-commands]').forEach((node) => node.dispatchEvent(new CustomEvent('fmdp:state', { detail: liveState })));
+    }
+    function renderDocument() {
+      closePopup({ animate: false });
+      if (handle) handle.update(renderOptions()); else handle = renderer.render(stage, renderOptions());
       const settle = () => {
         if (destroyed) return;
         pageIndex = clamp(pageIndex, 0, Math.max(0, pages().length - 1));
@@ -610,34 +818,21 @@
         applyState(pageIndex, stepIndex);
         show(pageIndex);
         renderControls();
-        actions = new Map();
-        model.walkNodes(doc(), (node) => {
-          const action = obj(obj(node.props).action);
-          if (!action.type) return;
-          actions.set(node.id, action);
-          const target = nodeEl(stage, node.id);
-          if (target) { target.setAttribute('data-part-action', String(action.type)); target.setAttribute('role', 'button'); target.tabIndex = 0; }
-        });
-        // Selections, prices and the review are assemblies wired to the live state.
+        wire();
+        applyState(pageIndex, stepIndex);
         if (root.FMDocParts && opts.live) {
           if (parts) liveState = parts.state();
           parts?.destroy();
-          parts = root.FMDocParts.attach(stage, {
-            document: doc(), state: liveState, readonly: obj(opts.live).readonly === true, navigate,
-            onInput: async (input) => {
-              const result = await obj(opts.live).onInput?.(input, position());
-              if (result && typeof result === 'object') liveState = result;
-              return result;
-            },
-            onError: obj(opts.live).onError
-          });
+          parts = attachParts(stage, doc());
         }
+        el.querySelectorAll('[data-fmdp-commands]').forEach((node) => node.dispatchEvent(new CustomEvent('fmdp:state', { detail: liveState })));
       };
       settle();
       return Promise.resolve(handle.ready?.()).then(settle, settle);
     }
     let ready = renderDocument().then(() => {
       announce();
+      note('slide');
       const steps = pageSteps(pages()[pageIndex]);
       if (stepIndex === 0 && steps[0] && steps[0].auto) {
         if (reduced()) { stepIndex = rest(pageIndex, 0); applyState(pageIndex, stepIndex); announce(); }
@@ -654,7 +849,9 @@
       /** The live state as the slides currently show it. */
       state: () => (parts ? parts.state() : liveState),
       /** New live state from outside (no re-render), e.g. another device changed a choice. */
-      setState(state) { liveState = obj(state); parts?.update({ state: liveState }); },
+      setState(state) { liveState = obj(state); share(null); },
+      /** Open or close a pop-up; run any action (firstmate-present-actions.js). */
+      open: (pageId) => openPopup(String(pageId || ''), null), close: () => closePopup(), run: (action) => runAction(action, null),
       /** Re-render with a new document or data without losing the place. */
       update(nextOptions) {
         opts = Object.assign({}, opts, nextOptions || {});
@@ -665,6 +862,8 @@
       },
       destroy() {
         if (destroyed) return;
+        closePopup({ animate: false });
+        tell(shown, 'fmdp:hidden');
         destroyed = true;
         stop();
         clearTimeout(hideControls);
