@@ -67,7 +67,7 @@
       .pp-app-switch[aria-checked="true"]{background:var(--pp-ok)}
       .pp-app-switch[aria-checked="true"]::after{transform:translateX(12px)}
       .pp-app-switch:disabled{cursor:default;opacity:.6}
-      .pp-apps-heading{grid-column:1/-1;margin:8px 0 1px 2px;color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+      .pp-apps-heading{grid-column:1/-1;margin:8px 0 1px 2px;color:var(--pp-muted);font-size:12.5px;font-weight:600}
       .pp-apps-heading:first-child{margin-top:0}
       .pp-app-reset,.pp-app-restrict{width:22px;height:26px;font-size:10px}
       .pp-app-reset{visibility:hidden}

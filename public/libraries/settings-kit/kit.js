@@ -266,6 +266,7 @@
    *   instead, returning { destroy }; ctx.say('saving' | 'saved' | 'failed' | 'wait', words) is how it says it is saved.
    *   Search in Settings finds a page by its title, or `search` where that says more, and the words in `find`
    *   (v1/scripts/settings-search-index.mjs). A page may be there for who may use it (`allowed`); `mine` is about the person.
+   *   An `overlay` page opens what the second half of its address names in a window over it, so it has no Back; ctx.at(id) says which is open.
    *   An `alone` page is in no list: it is drawn by itself with mount({ only:id }), as a project's own settings are.
    */
   function create(app){
@@ -276,7 +277,7 @@
   function mount(host, options = {}){
     const org = clean(options.orgId || root.__APP?.userOrgId || root.__APP?.orgId), can = (key) => Portal.can?.(key) !== false;
     const reads = new Map(), docs = new Map();
-    let shown = Promise.resolve(), gone = false, section = '', page = '', cleanups = [], ticket = 0, saidTimer = 0, last = null;
+    let shown = Promise.resolve(), gone = false, section = '', page = '', live = null, cleanups = [], ticket = 0, saidTimer = 0, last = null;
     const ctx = {
       org, branch:clean(options.branchId || root.__APP?.userBranchId) || 'default', can, host, menu, still,
       /** One read, shared by the pages; again() reads it anew. */
@@ -291,6 +292,10 @@
       personName:(id) => ctx.people().find((one) => one.id === id)?.name || t('set_gone_person', 'Former user'),
       roleName:(id) => ctx.roles().find((one) => one.id === id)?.name || clean(id).replace(/[_-]+/g, ' ').replace(/^./, (ch) => ch.toUpperCase()),
       teamName:(id) => ctx.teams().find((one) => one.id === id)?.label || t('set_gone_team', 'Deleted team'),
+      /** An `overlay` page says which window is open over it: that is the second half of the address, and nothing is drawn again. */
+      at(sub){ if (page === clean(sub)) return; page = clean(sub); options.onView?.(section, page, { replace:true }); },
+      /** The pages' names have changed: the list of pages and the title follow. */
+      names(){ const to = sections.find((one) => one.id === section); drawNav(); if (to) title.textContent = to.title(); },
       say, told, go, refresh:() => show('none'), confirm:ask, close:options.close || null, project:clean(options.projectId), options
     };
     app.context?.(ctx, options);
@@ -411,7 +416,7 @@
       const before = stage.lastElementChild, view = doc.createElement('div');
       view.className = 'fmst-view'; view.dataset.page = section;
       title.textContent = to.title();
-      frame.toggleAttribute('data-sub', !!page);
+      frame.toggleAttribute('data-sub', !!page && !to.overlay);
       const wait = setTimeout(() => { if (mine === ticket && !gone) { stage.replaceChildren(view); view.innerHTML = `<div class="fmst-wait" role="status">${fa('fa-circle-notch fa-spin')}</div>`; } }, before ? 220 : 0);
       try {
         await to.load?.(ctx);
@@ -420,6 +425,7 @@
         if (mine !== ticket || gone) { clearTimeout(wait); return; }
         clearTimeout(wait);
         cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } });
+        live = null;
         const made = typeof drawn === 'string' ? { html:drawn } : drawn;
         view.innerHTML = made.html || ''; view.classList.toggle('is-wide', !!made.wide);
         title.textContent = made.title || to.title();
@@ -429,7 +435,7 @@
         view.scrollTop = at;
         parts(view); fill(view);
         const stop = await made.ready?.(view);
-        if (typeof stop === 'function') cleanups.push(stop); else if (stop?.destroy) cleanups.push(() => stop.destroy());
+        if (typeof stop === 'function') cleanups.push(stop); else if (stop?.destroy) { live = stop; cleanups.push(() => stop.destroy()); }
         frame.dispatchEvent(new CustomEvent('fm:settings-page', { bubbles:true, detail:{ app:app.id, page:section } }));
         if (way !== 'none' && !still()) { view.dataset.come = way; view.addEventListener('animationend', () => delete view.dataset.come, { once:true }); }
       } catch (error) {
@@ -449,7 +455,9 @@
       pages:() => allowed().map((one) => ({ id:one.id, title:one.title(), icon:one.icon, mine:!!one.mine })),
       go, get section(){ return section; }, get page(){ return page; },
       /** Escape: the page a page was opened from, or false. */
-      back(){ if (openMenu) { openMenu.close(true); return true; } if (page) { go(section, ''); return true; } return !!sections.find((one) => one.id === section)?.back?.(ctx); },
+      back(){ if (openMenu) { openMenu.close(true); return true; } const on = sections.find((one) => one.id === section); if (page && !on?.overlay) { go(section, ''); return true; } return !!on?.back?.(ctx); },
+      /** Come back to: a mounted page that keeps itself current is told (its seen()). */
+      seen(){ live?.seen?.(); },
       /** Presses a page's button once the page is there: a link that opens something in it. */
       press:(act) => shown.then(() => stage.querySelector(`[data-act="${act}"]`)?.click()),
       flush:() => Promise.all([...docs.values()].map((one) => one.flush())),

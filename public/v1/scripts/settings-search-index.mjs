@@ -245,6 +245,8 @@ if(sections.some(s=>s.id==='money'))for(const [file,sf]of sources){
 for(const [file,sf]of sources){
  const owner=/(?:\.create\(\{\s*id:|SettingsKit\.app\()\s*'(\w+)'/.exec(sf.text)?.[1],section=sections.find(s=>s.id===owner);
  if(!section||!sf.text.includes('S.define(')||['comms','money'].includes(section.id))continue;
+ // People's pages are its own lists (apps/people), read above.
+ if(section.id==='people')continue;
  const language=/PlatformLanguage\?\.text\?\.\('([\w-]+)', key/.exec(sf.text)?.[1];if(!language)throw Error(`${file} has no t(key, english) of its own language namespace`);
  const source=path.relative(root,file).replaceAll('\\','/');if(!inputs.some(([name])=>name===source))inputs.push([source,createHash('sha256').update(sf.text.replaceAll('\r\n','\n')).digest('hex')]);
  const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!=='t')return;const [key,english]=c.arguments;if(key&&english&&ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=[language,key.text,english.text];});return found;};

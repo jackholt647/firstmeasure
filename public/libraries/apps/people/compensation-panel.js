@@ -83,7 +83,7 @@
     style.textContent = `
       .pp-comp{display:flex;flex-direction:column;gap:10px;min-height:0;font-size:12.5px;container-type:inline-size}
       .pp-comp-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-      .pp-comp-bar>strong{font-size:12px;font-weight:700;color:var(--pp-strong,#344054);text-transform:uppercase;letter-spacing:.04em}
+      .pp-comp-bar>strong{font-size:13px;font-weight:650;color:var(--pp-strong,#344054)}
       .pp-comp-bar .grow{flex:1}
       .pp-comp-link{font-size:12px;font-weight:600;color:var(--pp-accent,#1d4ed8);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
       .pp-comp-bar label{display:inline-flex;align-items:center;gap:6px;color:var(--pp-muted,#667085);font-weight:600}

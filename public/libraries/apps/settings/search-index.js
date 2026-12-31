@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "2c46d0294450807f5448122ae4ccda5e24e80b24eac14f38060025221a55cdb4"
+      "49bad11291444dac62e7d1574ce927a6ee5b9fe7a8ad47a74e4389364af0b895"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -16,27 +16,27 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/app-grid.js",
-      "bf4a1f422513d13e087b34ae9d3e4efdcc50c44a53675173faaa973484d99f47"
+      "dd14857888fd444aa36f0b6b475b9acb83a5ff00fb79c26d905dc22940946bc5"
     ],
     [
       "libraries/apps/people/branches.js",
-      "22118c8a450f9a2b82c9de2ea146c0b70b4f9d0037de322ff978f29525ea9fcc"
+      "f16fa95a317186fdcef936e665894c504ef3238dfab7d04844ec637bae9fb7da"
     ],
     [
       "libraries/apps/people/companies-page.js",
-      "207707bd894a0799f1964d6109a3333af0e7467559970d95bc2cf64fe2e3cd0f"
+      "561805d52c40f50e92c094657af3214bf15f224ee55815062df8b86b87c9bb74"
     ],
     [
       "libraries/apps/people/compensation-panel.js",
-      "1401dc28f6847ab6bc691317ae01def2baec4952ecddb048aa82cc0bfe25c792"
+      "e2ff2d76bf20fc1cb1351c1184ad4ca9822521f08bb09fb73d2bba4573bd9b8c"
     ],
     [
       "libraries/apps/people/departments-page.js",
-      "612b895b6577458b6c36f4a129d01c1c19f280da91a0fdb23d0fcabbb266c483"
+      "e7edc194477f6f6f664666472faad197e247599498f78641ae9b5d6f8683ecd7"
     ],
     [
       "libraries/apps/people/entity-modal.js",
-      "dc3ed8589e32a3d166f289c97f5db7e1c4bb120bc104e30beb5479f8587f8b71"
+      "c42d755cafd7587184b699fe636300fce7686806ad1091022ba1cbebb238d5bd"
     ],
     [
       "libraries/apps/people/fields-panel.js",
@@ -44,7 +44,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/groups-page.js",
-      "ffa81e1c5f70237dad2bd76bd8e4b3b29136e4536f63f559f5fdcf758dacc30f"
+      "4ad1f37636b55290ad50916abdf1a0f896a773e37b3315019d33a4ceb3973d3b"
     ],
     [
       "libraries/apps/people/hover-card.js",
@@ -52,7 +52,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/list-page.js",
-      "7a72904eb584be19101e57de602fc0c41ee0bb7454aa0b90045e068d0ea351d4"
+      "59e26c1552dcf31e7ab6d4a6efa4b318feb4028ef6ec314fd73332e34ac5dc07"
     ],
     [
       "libraries/apps/people/onboarding.js",
@@ -60,15 +60,15 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/page-kit.js",
-      "13e8898d432a16c27a67070b9fded1990df819353d8e97f5867d1e45616422d4"
+      "782c5474d03f47c93624533fe2ebb539914c1b49a8db78ee01c0f290c9695ada"
     ],
     [
       "libraries/apps/people/pay-sheets-editor.js",
-      "6753d6210f7d85b786ef3d2a2d907348e31296424035e33afae9200d8d485720"
+      "dde35b9f04acbad1870dc62d328e592fe3ba389d745a3522e964f724604678eb"
     ],
     [
       "libraries/apps/people/pay-sheets-list.js",
-      "67b7a10269784999cbbf6deb420e742867141875cda1bbc307bfc23e53092517"
+      "02a47dc46601e06cb3efa8356e3d866af04554fe21d62f5f53cc4d0d7b6b82d0"
     ],
     [
       "libraries/apps/people/pay-sheets-model.js",
@@ -84,23 +84,27 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-home.js",
-      "dfba63026078e4b84d2548e3a254bec0a99ac3828bf43bd16ec8362544cbc266"
+      "a239fb1242570362e00570744de8e93e14ef8641f477d6b03ca644916e208035"
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "5d8195489123150c4a41486642540d62ce07675bdb07725c92b7b38d8807b992"
+      "0ab97d3f75c07d100ec12ff670abf7f1218e47f76ab27610c6e46828e76a2b06"
     ],
     [
       "libraries/apps/people/people-lists.js",
-      "d1966c404f7f473cb9e5bea4193183235e5fb0e2a195014cd9c9ea6b41c2837d"
+      "576927293277925bccfd0427eaf50e96abc5ae276741373efdf81b0dae33f8a7"
     ],
     [
       "libraries/apps/people/people-settings.js",
-      "251e5d8fa4da9eec860715a1f65d7735e91305e575b5766c561e865353673b5f"
+      "529ab00826fad0838492580a68d529dcf49d121becbd2482ed03a0fafc530ece"
     ],
     [
       "libraries/apps/people/permissions-panel.js",
-      "8cbe8dace141113aaa912a67710d94fae32cc82608f78ca556557e6eb5673ebb"
+      "2fb8cb570e294e4840992b137b2922a917fef21aa2390063d09958dfc535c104"
+    ],
+    [
+      "libraries/apps/people/settings.js",
+      "5f84ec482d6e7adbbdbbe880b92f68e72140fb3b9546108fd737c9917bac7c72"
     ],
     [
       "libraries/apps/people/slots.js",
@@ -108,7 +112,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/users-page.js",
-      "eb709a894db9d9d9b16fc8d25be9fba49dcf4d50bab591b6199f39b8cb56514e"
+      "c219e6aaa5b36d838585b7fe8df7b8fc52d93939b9a4e8a0538708e40067d211"
     ],
     [
       "libraries/apps/settings/automations.js",
@@ -205,6 +209,10 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/finance/settings.js",
       "3a38608cd36a5db4a1b49603c4f2a1926691862aa62aa2e562702b45da208e87"
+    ],
+    [
+      "libraries/apps/settings/developer.js",
+      "9d8520b69223de55eada89529b812352891eb376bdbcbbe153f3911f9e7824c4"
     ]
   ],
   "entries": [
@@ -789,22 +797,18 @@ window.FirstMateSettingsIndex = {
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "App Locations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "app_locations",
-      "source": "libraries/apps/settings/company.js",
-      "title": "App Locations",
+      "view": "apps",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Apps",
       "description": "",
       "kind": "view",
-      "selector": "[data-cap-view=\"app_locations\"]"
+      "selector": "",
+      "keywords": "manage my apps add app turn off set up",
+      "translation": [
+        "settings-developer",
+        "apps",
+        "Apps"
+      ]
     },
     {
       "section": "app_flags",
@@ -818,92 +822,141 @@ window.FirstMateSettingsIndex = {
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Developer Settings",
+      "view": "features",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Features",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "keywords": "feature flags capabilities switches turn on off",
+      "translation": [
+        "settings-developer",
+        "features",
+        "Features"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
       "view": "features",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Developer Settings",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-cap-view=\"features\"]"
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Developer Settings Manage My Apps App Locations Presets Permission Sets Reload",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-cap-search=\"\"]"
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Left column",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-placement=\"sidebar\"]"
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Manage My Apps",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Other",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "other",
+        "Other"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "manage_apps",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Manage My Apps",
+      "view": "apps",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Other",
       "description": "",
-      "kind": "view",
-      "selector": "[data-cap-view=\"manage_apps\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "other",
+        "Other"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "permissions",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Permission Sets",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Other",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "other",
+        "Other"
+      ]
+    },
+    {
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Permission sets",
       "description": "",
       "kind": "view",
-      "selector": "[data-cap-view=\"permissions\"]"
+      "selector": "",
+      "keywords": "roles permissions access switch role duplicate archive",
+      "translation": [
+        "settings-developer",
+        "permission_sets",
+        "Permission sets"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
       "view": "presets",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/developer.js",
       "title": "Presets",
       "description": "",
       "kind": "view",
-      "selector": "[data-cap-view=\"presets\"]"
+      "selector": "",
+      "keywords": "feature presets apply configuration new companies signup",
+      "translation": [
+        "settings-developer",
+        "presets",
+        "Presets"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Settings",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Sets",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "sets_title",
+        "Sets"
+      ]
+    },
+    {
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "places",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Where apps are",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "app locations placement left column menu",
+      "translation": [
+        "settings-developer",
+        "places",
+        "Where apps are"
+      ]
+    },
+    {
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Your access",
       "description": "",
       "kind": "control",
-      "selector": "[data-placement=\"settings\"]"
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "your_access",
+        "Your access"
+      ]
     },
     {
       "section": "assistant",
@@ -8058,16 +8111,6 @@ window.FirstMateSettingsIndex = {
       "description": "Users, groups, departments and outside companies.",
       "view": "",
       "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "people",
-      "tab": "People",
-      "view": "home",
-      "source": "libraries/apps/people/people-home.js",
-      "title": "People",
-      "description": "",
-      "kind": "heading",
       "selector": ""
     },
     {

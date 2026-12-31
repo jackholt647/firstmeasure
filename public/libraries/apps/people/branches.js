@@ -70,7 +70,7 @@
       .pp-bf-branches.loose{margin-left:0}
       .pp-bf-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .pp-bf-mine{color:var(--pp-muted);font-size:11px}
-      .pp-bf-heading{margin:4px 0 0;color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+      .pp-bf-heading{margin:4px 0 0;color:var(--pp-muted);font-size:12.5px;font-weight:600}
       .pp-br{display:grid;gap:18px}
       .pp-br-section>h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;font-weight:700}
       .pp-br-section>h4>i{color:var(--pp-faint);font-size:12px}
@@ -267,8 +267,7 @@
         <div class="pp-br">${regionSections}${loose.length || !regions.length ? section('none', regions.length ? bt('not_in_region', 'Not in a {w_region}') : branchWord(), 'fa-location-dot', loose.map(branchRow).join('')) : ''}${archivedBranches.length ? section('archived', t('archived', 'Archived'), 'fa-box-archive', archivedBranches.map(branchRow).join(''), '', ' archived') : ''}</div>`, { key:branchesKey });
     }
     const modal = People.entityModal.open({
-      label:branchWord(), icon:'fa-location-dot', opener:options.opener, footer:false,
-      summary(summaryHost){ summaryHost.innerHTML = kit.summary({ kind:'list', id:'branches', name:branchWord(), icon:'fa-location-dot', color:'#0e7090', pills:[], facts:[], sections:[] }, 'panel'); },
+      label:branchWord(), icon:'fa-location-dot', opener:options.opener, footer:false, plain:true,
       actions:() => [],
       tabs:[{ id:'branches', needs:'branches.view', label:branchWord(), icon:'fa-location-dot', mount(panel){ host = panel; draw(); return {}; } }],
       onClose(){ unsubscribe(); }

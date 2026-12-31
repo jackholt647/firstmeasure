@@ -132,6 +132,7 @@
     }
     const memberCount = (department) => data.departmentMembers(department).users.length;
     const list = People.listPage.mount(container, {
+      frame:options.frame,
       // Few departments, each with several roles and groups: full-width rows.
       columns:false,
       section:placeSection,

@@ -3481,9 +3481,7 @@
         }
       }
     `);
-    // An embedded pane says so, with its sub-page, so a self-mounting category (People) opens there and leaves the page's route alone.
-    const embeddedPaneAttrs = (section) => embeddedSettings && section.id === activeTab ? ` data-settings-embedded="1" data-settings-view="${escapeHtml(embeddedRoute.settingsView)}" data-settings-entity="${escapeHtml(embeddedRoute.settingsEntity)}"` : '';
-    const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"${embeddedPaneAttrs(section)}></div>`;
+    const sectionPaneHtml = (section) => `<div class="cs-pane ${activeTab === section.id ? 'active' : ''}" id="${section.paneId}" role="tabpanel" data-settings-pane="${section.id}"></div>`;
     const kitText = window.FirstMateSettingsKit.t;
     const headerHtml = `
       <div class="cs-wrap ${String(embeddedSettings ? 'embedded-tab-only' : '')}" data-size="large" data-at="page">
@@ -3825,7 +3823,7 @@
           frame = app.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), rail:false, section:at.settingsView, page:entity, ...more,
             onBack:showSettingsList,
             onPages(handle){ kitFrames.set(which, handle); if (activeTab === which) { kitPages = handle.pages(); drawRail(); } },
-            onView(view, id){ if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:view, settingsEntity:id }, { history:'push', source:`${which}-settings-view`, ownedKeys:['settingsView', 'settingsEntity'] }); } });
+            onView(view, id, how){ if (!window.Portal?.navigation?.applying) writeSettingsRoute({ sub:which, settingsView:view, settingsEntity:id }, { history:how?.replace ? 'replace' : 'push', source:`${which}-settings-view`, ownedKeys:['settingsView', 'settingsEntity'] }); } });
           kitFrames.set(which, frame);
           if (activeTab === which) { kitPages = frame.pages(); drawRail(); }
         } catch (error) {
@@ -3834,6 +3832,7 @@
           return null;
         }
       } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
+      else frame.seen?.();
       return frame;
     }
     /**
@@ -3842,7 +3841,8 @@
      * category's id.
      */
     const KIT_FILES = {
-      app_flags:'settings/developer.js'
+      app_flags:'settings/developer.js',
+      people:'people/settings.js'
     };
     const openKitFile = (which) => hostKitSettings(which, panel.querySelector(`[data-settings-pane="${which}"]`), async () => {
       const kit = window.FirstMateSettingsKit;
@@ -9673,6 +9673,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
         state.report_general = mergeGeneralReportSettings(state.report_general);
         state.report_customer = mergeCustomerReportSettings(state.report_customer);
       }
+      if (KIT_FILES[activeTab]) void openKitFile(activeTab);
       if (canReports) renderReports();
       if (canMySettings && activeTab === 'my_settings') renderMySettings();
       if (activeTab === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});

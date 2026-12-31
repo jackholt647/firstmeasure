@@ -80,11 +80,11 @@
       .pp-switch[aria-checked="true"]::after{transform:translateX(14px)}
       .pp-switch:disabled{cursor:default;opacity:.6}
       .pp-perm-empty{grid-column:1/-1}
-      .pp-perm-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:6px;margin:10px 0 1px 2px;color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+      .pp-perm-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:6px;margin:10px 0 1px 2px;color:var(--pp-muted);font-size:12.5px;font-weight:600}
       .pp-perm-heading:first-child{margin-top:0}
       .pp-perm-heading>span{color:var(--pp-faint);font-weight:650}
       .pp-perm-heading>span::after{content:'\\203A';margin-left:6px}
-      .pp-perm-fold{grid-column:1/-1;display:flex;align-items:center;gap:7px;margin:12px 0 1px;padding:6px 2px;border:0;border-top:1px dashed var(--pp-line);background:transparent;color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-align:left;cursor:pointer}
+      .pp-perm-fold{grid-column:1/-1;display:flex;align-items:center;gap:7px;margin:12px 0 1px;padding:6px 2px;border:0;border-top:1px dashed var(--pp-line);background:transparent;color:var(--pp-muted);font-size:12.5px;font-weight:600;text-align:left;cursor:pointer}
       .pp-perm-fold:hover{color:var(--pp-text)}
       .pp-perm-fold>i{width:10px;font-size:9.5px;transition:transform .12s ease}
       .pp-perm-fold[aria-expanded="true"]>i{transform:rotate(90deg)}

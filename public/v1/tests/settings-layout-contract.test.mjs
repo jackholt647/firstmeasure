@@ -120,7 +120,7 @@ test('nested settings views have one reusable bubble-tab primitive', () => {
   assert.match(runtime, /function bindSubTabs\(root, id, onChange\)/);
   assert.match(runtime, /class="fm-settings-subtabs" role="tablist"/);
   assert.match(runtime, /class="fm-settings-subtab /);
-  for (const legacySystem of ['crm-subtabs', 'cti-subtabs', 'fb-subtabs', 'lc-subtabs', 'fmcos-tabs', 'cu-subnav', 'wf-subtabs', 'cs-pb-tabs', 'li-subtabs', 'cap-views']) {
+  for (const legacySystem of ['crm-subtabs', 'cti-subtabs', 'fb-subtabs', 'lc-subtabs', 'fmcos-tabs', 'cu-subnav', 'wf-subtabs', 'cs-pb-tabs', 'li-subtabs']) {
     assert.match(company, new RegExp(`\\.${legacySystem.replace('-', '\\-')}`), `${legacySystem} must inherit the shared bubble treatment`);
   }
 });
@@ -143,6 +143,17 @@ test('an app is set up on the same pages behind its gear and in Settings (GP-750
   assert.match(company, /payments:\['online', ''\], accounts:\['online', ''\], manage:\['online', 'account'\]/);
   assert.match(company, /workflow === 'money_onboarding'\) void window\.FirstMatePaymentsSetup\?\.open\?\.\(/);
   assert.match(company, /location\.sub === 'payments' && tabAllowed\('money'\) \? 'money'/);
+});
+
+test('Developer Settings and People are pages of the settings frame, each in a file of its own (GP-789)', async () => {
+  const [developer, people] = await Promise.all(['settings/developer.js', 'people/settings.js'].map((file) => readFile(path.join(publicRoot, 'libraries/apps', file), 'utf8')));
+  assert.match(company, /app_flags:'settings\/developer\.js'/);
+  assert.match(company, /people:'people\/settings\.js'/);
+  // Opened by a link, a category's file is read by the first draw, not only by a press in the list.
+  assert.match(company, /if \(KIT_FILES\[activeTab\]\) void openKitFile\(activeTab\);/);
+  for (const [old, page] of [['manage_apps', 'apps'], ['app_locations', 'places'], ['permissions', 'sets']]) assert.match(developer, new RegExp(`${old}:'${page}'`), `${old} still opens`);
+  assert.match(people, /FirstMateSettingsKit\.create\(\{ id:'people'/);
+  assert.doesNotMatch(company, /renderAppFlags|renderManageApps|renderAppLocations|\.cap-/);
 });
 
 test('every category is in one of the groups of the one list, whose look is the kit', () => {

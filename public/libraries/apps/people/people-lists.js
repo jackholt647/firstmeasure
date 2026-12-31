@@ -35,14 +35,14 @@
     style.textContent = `
       .pp-type-open{flex:0 1 240px;min-width:90px;margin:0;padding:0;border:0;background:transparent;color:var(--pp-text);font:inherit;font-size:13px;font-weight:650;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
       .pp-type-open:hover{color:var(--pp-accent)}
-      .pp-sum-switch{display:flex;align-items:center;gap:7px;min-height:28px;margin-top:2px;color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+      .pp-sum-switch{display:flex;align-items:center;gap:7px;min-height:28px;margin-top:2px;color:var(--pp-muted);font-size:12.5px;font-weight:600}
       .pp-sum-switch>span{flex:1}
       .pp-sum-switch>i{width:14px;text-align:center;color:var(--pp-faint);font-size:11px}
       .pp-sum-extra{display:grid;gap:4px;margin-top:14px}
       .pp-type-faces{flex:none;display:inline-flex}
       .pp-wording{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:8px 10px;align-items:center;width:400px;max-width:100%;margin:0;padding:14px}
       .pp-wording>strong{grid-column:1/-1;font-size:14px;font-weight:700}
-      .pp-wording>em{color:var(--pp-muted);font-size:11px;font-weight:700;font-style:normal;letter-spacing:.04em;text-transform:uppercase}
+      .pp-wording>em{color:var(--pp-muted);font-size:12.5px;font-weight:600;font-style:normal}
       .pp-wording>i{color:var(--pp-faint);font-size:12px;text-align:center}
       .pp-wording .pp-form-foot{grid-column:1/-1}
       @media (max-width:760px){.pp-wording{width:calc(100vw - 16px)}}
@@ -67,8 +67,7 @@
         </div>`).join('') || `<div class="pp-state"><i class="fas ${esc(options.icon || 'fa-list')}" aria-hidden="true"></i><strong>${esc(options.empty || t('nothing_here', 'Nothing here yet'))}</strong>${options.onNew ? `<button type="button" class="pp-btn" data-list-new>${esc(options.newLabel || t('new', 'New'))}</button>` : ''}</div>`}</div>`, { key:(node) => node.dataset?.typeId ?? null });
     };
     const modal = People.entityModal.open({
-      label:options.title, icon:options.icon || 'fa-list', opener:options.opener, footer:false,
-      summary(summaryHost){ summaryHost.innerHTML = kit.summary({ kind:'list', id:options.title, name:options.title, icon:options.icon || 'fa-list', color:options.color || '#475467', pills:[], facts:[], sections:[] }, 'panel'); },
+      label:options.title, icon:options.icon || 'fa-list', opener:options.opener, footer:false, plain:true,
       actions:() => [],
       tabs:[{ id:'list', needs:null, label:options.title, icon:options.icon || 'fa-list', mount(panel){ host = panel; draw(); return {}; } }],
       onClose(){ unsubscribe(); options.onClose?.(); }
