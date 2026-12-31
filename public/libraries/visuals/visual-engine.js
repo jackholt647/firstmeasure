@@ -118,7 +118,7 @@
   /** A flat piece of a material as a small picture, and its color: { image, hex }. Nothing while its picture is still on its way. */
   function sample(visual, ref, w, h, feet) {
     const { option, look, blend, entry } = lookFor(visual, ref); if (!entry.name) return null;
-    const made = look.type && look.type !== 'color' ? pictures(look, blend, () => {}) : null, base = new T.Color(option?.hex || '#ffffff').convertSRGBToLinear(), c = document.createElement('canvas').getContext('2d'); if (made && !made.map) return null;
+    const made = look.type && look.type !== 'color' ? pictures(look, blend, () => {}) : null, base = new T.Color(option?.hex || '#ffffff').convertSRGBToLinear(), c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); if (made && !made.map) return null;
     c.canvas.width = w * 2; c.canvas.height = h * 2; const mean = made ? made.mean : [1, 1, 1], tinted = !made || made.tint;
     if (made) { const source = made.map.image, wide = Math.max(feet || 5, made.fit ? made.w : 0), k = w * 2 / wide, W = made.w * k, H = made.h * k; for (let y = h * 2; y > -H; y -= H) for (let x = 0; x < w * 2; x += W) c.drawImage(source, x, y - H, W + .5, H + .5); }
     if (tinted) { const l = made ? clamp(.2126 * mean[0] + .7152 * mean[1] + .0722 * mean[2], .15, 1) : 1; c.globalCompositeOperation = made ? 'multiply' : 'source-over'; c.fillStyle = `#${base.clone().multiplyScalar(Math.min(1 / l, 1 / Math.max(base.r, base.g, base.b, .01))).convertLinearToSRGB().getHexString()}`; c.fillRect(0, 0, w * 2, h * 2); }

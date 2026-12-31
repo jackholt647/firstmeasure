@@ -21,8 +21,8 @@
   /** One tile of fine noise, 256 across, used at every size. */
   function noiseTile() {
     if (grain) return grain;
-    grain = document.createElement('canvas'); grain.width = grain.height = 256;
-    const c = grain.getContext('2d'), data = c.createImageData(256, 256), rnd = random(11);
+    grain = document.createElement('canvas'); grain.width = grain.height = 256; // kept off the graphics card: reading back what it was drawn into would wait for everything drawn there
+    const c = grain.getContext('2d', { willReadFrequently: true }), data = c.createImageData(256, 256), rnd = random(11);
     for (let i = 0; i < data.data.length; i += 4) { const v = rnd() > .5 ? 255 : 0; data.data[i] = data.data[i + 1] = data.data[i + 2] = v; data.data[i + 3] = Math.round(rnd() ** 2 * 255); }
     c.putImageData(data, 0, 0);
     return grain;
@@ -201,7 +201,7 @@
     upright: { tint: true, deep: .25, about: 6, draw(p, o, rnd, unit) { const w = unit.w / num(o.boards, 1), count = Math.round(p.w / w); p.fill(gray(.95), .6); for (let k = 0; k < count; k += 1) { p.box(k * w, 0, w, p.h, over(rnd() > .5 ? '255,255,255' : '0,0,0', rnd() * .04)).box(k * w, 0, .02, p.h, over('0,0,0', .45), .1); if (o.grain) for (let i = 0; i < 8; i += 1) p.fade(k * w + rnd() * w, 0, .012, p.h, [[0, over('0,0,0', .07)], [.5, over('0,0,0', .02)], [1, over('0,0,0', .07)]]); } p.speck(.025, .03); } },
     /** Options: grout, across, courses, running (offset, default .5). Without a color of its own it is clay. */
     brick: { tint: true, deep: .35, about: 5, draw(p, o, rnd, unit, blend) {
-      const row = unit.h / num(o.courses, 3), rows = Math.max(2, Math.round(p.h / row / 2) * 2), step = p.h / rows, w = unit.w / num(o.across, 1), count = Math.round(p.w / w), gap = num(o.grout_in, .375) / 12;
+      const row = unit.h / num(o.courses, Math.max(1, Math.round(unit.h / .222))), rows = Math.max(2, Math.round(p.h / row / 2) * 2), step = p.h / rows, w = unit.w / num(o.across, Math.max(1, Math.round(unit.w / .667))), count = Math.round(p.w / w), gap = num(o.grout_in, .375) / 12;
       p.fill(String(o.grout || '#c9c4bb'), .15).speck(.12, .1);
       for (let r = 0; r < rows; r += 1) for (let k = 0; k < count; k += 1) { const x = (k + (r % 2) * num(o.running, .5)) * w + gap / 2, y = r * step + gap / 2; p.box(x, y, w - gap, step - gap, pick(blend, rnd, .74, 1.06), .7 + rnd() * .25); if (rnd() > .4) p.dot(x + rnd() * w, y + rnd() * step, .12, rnd() > .5 ? '0,0,0' : '255,235,215', undefined, .5, .16); }
       p.speck(.12, .14);
@@ -288,7 +288,7 @@
         to[at + x] = (0xff000000 | ((k + 128) << 16) | ((dy * k + 128) << 8) | (dx * k + 128)) >>> 0;
       }
     }
-    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; canvas.getContext('2d').putImageData(out, 0, 0);
+    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; canvas.getContext('2d', { willReadFrequently: true }).putImageData(out, 0, 0);
     return canvas;
   }
   /**

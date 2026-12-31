@@ -79,6 +79,7 @@
 .fmv-rail button.in{color:var(--ink)}.fmv-rail button.in::after{opacity:1;transform:none;z-index:1}
 .fmv-rail button.on{font-weight:700;color:var(--ink)}.fmv-rail button.on::after{box-shadow:0 0 0 2px var(--halo),0 0 0 4px var(--key)}
 .fmv{--halo:#fff;--back:rgba(255,255,255,.75)}.fmv[data-dark]{--halo:#171b22;--back:rgba(14,18,24,.75)}
+.fmv[data-over] .fmv-ui:not(.narrow) .fmv-rail{padding:5px 2px 5px 6px;border-radius:12px;background:var(--pane)}.fmv[data-over] .fmv-rail button{text-shadow:none}
 .fmv-rail span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 @media (hover:hover){.fmv-rail button:hover{color:var(--ink)}.fmv-tools button:hover,.fmv-pick:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}}
 .fmv-ui.narrow .fmv-rail{left:12px;right:12px;top:auto;bottom:var(--under,10px);transform:none;max-width:none;flex-direction:row-reverse;align-items:center;justify-content:center;height:30px}
@@ -139,13 +140,13 @@
     el.removeAttribute('data-dark'); el.style.removeProperty('--ink');
     const words = (rgba(getComputedStyle(el).color)?.light ?? 0) > 150, box = el.getBoundingClientRect(), under = el.ownerDocument.elementsFromPoint?.(box.left + box.width * .06, box.top + box.height / 2) || [], first = under.indexOf(under.find((node) => el.contains(node))), behind = first < 0 ? [] : under.slice(first).filter((node) => !el.contains(node));
     for (let node = el.parentElement; node; node = node.parentElement) if (!behind.includes(node)) behind.push(node);
-    let dark = null;
+    let dark = null, over = el.classList.contains('photo');
     for (const node of behind) {
-      if (/^(img|video|canvas)$/i.test(node.tagName)) break;
+      if (/^(img|video|canvas)$/i.test(node.tagName)) { over = true; break; }
       const look = getComputedStyle(node), back = rgba(look.backgroundColor), blend = /gradient/.test(look.backgroundImage) && !/url\(/.test(look.backgroundImage) ? rgba(look.backgroundImage) : null;
-      if (/url\(/.test(look.backgroundImage)) break; if (blend?.alpha > .5) { dark = blend.light < 128; break; } if (back?.alpha > .5) { dark = back.light < 128; break; }
+      if (/url\(/.test(look.backgroundImage)) { over = true; break; } if (blend?.alpha > .5) { dark = blend.light < 128; break; } if (back?.alpha > .5) { dark = back.light < 128; break; }
     }
-    el.toggleAttribute('data-dark', dark ?? words); if (dark !== null && dark !== words) el.style.setProperty('--ink', dark ? '#f3f5f8' : '#1b2430');
+    el.toggleAttribute('data-over', over); el.toggleAttribute('data-dark', dark ?? words); if (dark !== null && dark !== words) el.style.setProperty('--ink', dark ? '#f3f5f8' : '#1b2430');
   }
 
   /** What a set starts as: the same for the live view and its still. */
@@ -165,7 +166,7 @@
     const opts = Object.assign({}, options || {}), config = obj(opts.config), visual = obj(opts.visual), set = obj(visual.set);
     styles(host.ownerDocument);
     const el = h('div', 'fmv'), stage = h('div', 'fmv-view');
-    el.append(stage); host.appendChild(el); tune(el);
+    el.classList.toggle('photo', !visual.house && obj(obj(visual.scene).shape).type === 'photo'); el.append(stage); host.appendChild(el); tune(el);
     if (!set.layers) { el.append(h('div', 'fmv-none', 'Choose a visualization')); return { command() {}, follow() {}, pause() {}, resume() {}, picture: () => '', destroy: () => el.remove(), state: () => ({}) }; }
 
     const made = plan(visual, config), { layers, start, full, finished, before, from, views } = made;
