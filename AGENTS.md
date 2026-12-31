@@ -376,8 +376,9 @@ are laid at their real size in each surface's own plane. A maker's picture or lo
 permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
 slides with `FMPresentActions.slides`. On a phone a slide is one column the renderer makes from the slide itself: it is never
 saved, and no slide has a second version. What a customer is not shown (hidden, left out for them, a rule) never leaves the
-server. Run `tests/visuals.test.ts`, `tests/presentation-presenting.test.ts`, `tests/doc-present-presenting-browser.test.mjs`
-and `tests/doc-present-popups-browser.test.mjs` in `public/v1` for changes here.
+server. Run `tests/visuals.test.ts`, `tests/presentation-presenting.test.ts`, `tests/presentation-edit-flow.test.ts`,
+`tests/doc-present-presenting-browser.test.mjs` and `tests/doc-present-popups-browser.test.mjs` in `public/v1` for changes
+here.
 
 ## Website pages on phones and tablets
 

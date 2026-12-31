@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
 import { assetUrl } from "../config-library/assets.js";
 import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { deleteDocument, listDocuments, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { sharedLibrary } from "./shared.js";
 import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type VisualData, type VisualKind, type VisualMaterial, type VisualScene, type VisualSet, type VisualTrade } from "./schemas.js";
 
 /**
@@ -15,7 +15,7 @@ import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type Visual
 export const VISUAL_COLLECTION = "visual_library";
 export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean };
 type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string> };
-const { find } = createRequire(import.meta.url)("../../libraries/visuals/find.js") as { find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } };
+const { find } = sharedLibrary<{ find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
 export { find as findVisuals };
 
 type Row<K extends VisualKind = VisualKind> = { kind: K; id: string; data: VisualData[K]; own: boolean; revision: number };
