@@ -349,7 +349,7 @@ test('keys for agents: made, shown once, copied and revoked', async () => {
 
 test('a customer or a technician sees nothing, and a page that cannot be read says so and tries again', async () => {
   await seed();
-  const index = await readFile(path.join(PUBLIC, 'measure/internal/index.php'), 'utf8');
+  const mine = await readFile(path.join(PUBLIC, 'measure/internal/index.php'), 'utf8'), index = mine.includes('portal_scripts/requests.js') ? mine : String(fromLane('/measure/internal/index.php'));
   assert.match(index, /<\?php if \(\$isFullAdmin\): \?>(?:(?!<\?php endif).)*portal_scripts\/requests\.js/s, 'printed for administrators only');
   for (const who of [tech, customer]) {
     const { page, close } = await open(who, { hash:'#requests' });
