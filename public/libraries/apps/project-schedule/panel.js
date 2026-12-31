@@ -5412,6 +5412,7 @@
       end_date:allDay ? scheduleLocalDate(scheduleAddDays(new Date(moved.end_at), -1)) : '',
       schedule_history:[...(Array.isArray(source.schedule_history) ? source.schedule_history : []), scheduleHistoryEntry(source, 'rescheduled')].filter(Boolean),
       status:'scheduled',
+      ...(new Date(moved.end_at) > new Date() ? { completed_at:'' } : {}),
       updated_at:new Date().toISOString()
     };
     const moved_ = scheduleRangeMoved(source, next);
@@ -5985,7 +5986,7 @@
       // A delivery keeps its own colour, else the Scheduling tab's.
       color:kind === 'delivery' ? event.presentation?.color || event.category_color || event.material_delivery_color || event.color || '#0f766e' : look.color || '', icon:look.icon || '',
       locked:materialEventIsLocked(event),
-      done:['completed', 'complete', 'done'].includes(String(event.status || '').toLowerCase()), cancelled:false,
+      done:['completed', 'complete', 'done'].includes(String(event.status || '').toLowerCase()), finished:Scheduling.eventFinished?.(event) ?? null, cancelled:false,
       warnings:span ? [] : Scheduling.eventRequirementWarnings?.(event, { equipmentUnits:scheduleCachedEquipmentUnits, includeEquipment:equipmentSchedulingEnabled() }) || [],
       raw:event
     };
@@ -6008,13 +6009,20 @@
     timelineOthers = { projects:scheduleCachedProjects, project, items };
     return items;
   }
+  // Its production pipeline's stage, else the one the project shows: the Scheduling tab's rule (projectWorkStage).
+  function timelineStage(){
+    const project = activeBaseProject || {}, text = (value) => String(value ?? '').trim();
+    const work = (project.work_projection?.instances || []).find((entry) => entry?.sales !== true && text(entry?.stage_id) && !['completed', 'canceled'].includes(text(entry.status)));
+    const shown = project.mapped_stage || {}, id = text(work?.stage_id || shown.id), label = text(work ? work.stage_title : shown.label);
+    return id && label ? { id, label, color:text(work ? work.stage_color : shown.color) } : null;
+  }
   const timelineSource = {
     get single(){ return String(activeBaseProject?.id || ''); },
     canEdit:() => canEditSchedule(),
     items:() => timelineAll().filter((item) => item.start),
     item:(id) => { const event = timelineEvent(id); return event ? timelineItem(event) : null; },
     projectItems:timelineAll,
-    project:(id) => ({ id, title:projectScheduleTitle(), address:String(activeBaseProject?.address || ''), stage:null, done:false }),
+    project:(id) => ({ id, title:projectScheduleTitle(), address:String(activeBaseProject?.address || ''), stage:timelineStage(), done:false }),
     follows(id, range = {}){
       const event = timelineEvent(id), Scheduling = window.PlatformScheduling;
       if (!event) return { moves:[], blocked:[] };
@@ -6042,6 +6050,17 @@
         if (materialScheduleDraft?.start) await saveMaterialScheduleDraft(materialScheduleDraft);
       }),
       link:(id, afterId, on) => withTimelineUndo(timelineText('m_timeline_undo_link', 'Link'), () => (on ? createProjectGanttDependency({ id:afterId }, { id }) : removeProjectGanttDependency({ id }, afterId))),
+      finish:(ids, on = true) => withTimelineUndo(timelineText('m_timeline_finished', 'Finished'), async () => {
+        const list = ids.map(timelineEvent).filter(Boolean).map((event) => ({ shown:event, next:{ ...event, ...window.PlatformScheduling.eventFinishedFields(on), updated_at:new Date().toISOString() }, version:beginScheduleEventSave(event.id) }));
+        if (!list.length || !requireScheduleEdit()) return;
+        list.forEach(({ next }) => upsertLocalProjectEvent(next));
+        renderSchedulePanelPreservingScroll();
+        for (const { shown, next, version } of list) {
+          const saved = await saveProjectEventQuiet(next, { successTitle:on ? timelineText('m_timeline_finished', 'Finished') : timelineText('m_timeline_not_finished', 'Not finished'), successMessage:'', preserveLocalEvents:true, mutationVersion:version });
+          if (!saved && scheduleEventSaveVersions.get(String(next.id)) === version) upsertLocalProjectEvent(shown);
+        }
+        renderSchedulePanelPreservingScroll();
+      }),
       open:(id, element) => { const event = timelineEvent(id); if (event) openScheduleEventPopover(event, element); }
     }
   };
@@ -6051,19 +6070,20 @@
     if (timelineLaneRead.users === scheduleCachedUsers && timelineLaneRead.resources === scheduleCachedWorkResources) return timelineLaneRead.lanes;
     const text = (value) => String(value ?? '').trim();
     const lanes = [
-      ...scheduleCachedUsers.map((user) => ({ key:`organization_user:${user.id}`, kind:'person', id:text(user.id), name:text(user.name || user.email), photo:text(user.photo_url || user.avatar_url || user.picture), color:text(user.color) })),
-      ...scheduleCachedWorkResources.map((resource) => { const kind = text(resource.resource_kind || resource.subject_type) || 'resource_group'; return { key:`${kind}:${resource.id}`, kind:kind === 'organization_connection' ? 'company' : 'group', id:text(resource.id), name:text(resource.name), photo:text(resource.logo_url || resource.photo_url), color:text(resource.color) }; })
+      ...scheduleCachedUsers.filter((user) => text(user.status || 'active') !== 'disabled').map((user) => ({ key:`organization_user:${user.id}`, kind:'person', id:text(user.id), name:text(user.name || user.email), photo:text(user.photo_url || user.avatar_url || user.picture), color:text(user.color) })),
+      ...scheduleCachedWorkResources.filter((resource) => text(resource.resource_kind || resource.subject_type) !== 'organization_user').map((resource) => { const kind = text(resource.resource_kind || resource.subject_type) || 'resource_group'; return { key:`${kind}:${resource.id}`, kind:kind === 'organization_connection' ? 'company' : 'group', id:text(resource.id), name:text(resource.name), photo:text(resource.logo_url || resource.photo_url), color:text(resource.color) }; })
     ].filter((lane) => lane.id && lane.name);
-    timelineLaneRead = { users:scheduleCachedUsers, resources:scheduleCachedWorkResources, lanes };
-    return lanes;
+    // The colours the Scheduling tab gives them.
+    timelineLaneRead = { users:scheduleCachedUsers, resources:scheduleCachedWorkResources, lanes:window.FirstMateScheduleViews?.colored?.(lanes) || lanes };
+    return timelineLaneRead.lanes;
   }
 
   /* Undo: what a change touched, linked work included, is compared with what it was, and written back as it was. */
-  const TIMELINE_FIELDS = ['start', 'start_at', 'end', 'end_at', 'start_date', 'end_date', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'depends_on'];
+  const TIMELINE_FIELDS = ['start', 'start_at', 'end', 'end_at', 'start_date', 'end_date', 'all_day', 'schedule_granularity', 'duration_minutes', 'status', 'completed_at', 'depends_on'];
   async function withTimelineUndo(label, task){
     const Scheduling = window.PlatformScheduling;
     const read = () => new Map(scheduleProjectEvents().map((event) => [String(event.id || ''), event]));
-    const held = (event) => JSON.stringify([materialEventIsScheduled(event) ? [Scheduling.eventStart(event)?.getTime(), Scheduling.eventEnd(event)?.getTime(), event.all_day !== false] : null, (Scheduling.eventDependencies?.(event) || []).map((link) => String(link.event_id)).sort()]);
+    const held = (event) => JSON.stringify([materialEventIsScheduled(event) ? [Scheduling.eventStart(event)?.getTime(), Scheduling.eventEnd(event)?.getTime(), event.all_day !== false] : null, String(event.completed_at || ''), (Scheduling.eventDependencies?.(event) || []).map((link) => String(link.event_id)).sort()]);
     const before = read();
     const result = await task();
     const after = read();
