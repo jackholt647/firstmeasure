@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { addGallery } from './helpers/photo-gallery.mjs';
 
 // The Documents tab and a document on a phone (the platform's 760px window
 // breakpoint): the tab's header is one row with a single New that holds
@@ -46,16 +47,17 @@ async function mountDocsTab(page) {
     window.FirstMateEmbeddableApps = { escapeHtml, registerApp() {}, unregisterApp() {}, mount: async (host, id, context) => { window.docsEmbed=context.params.embed; context.params.embed.onReady(engineApi); return { destroy() {}, setActive() {} }; } };
   });
   await page.addScriptTag({ url: '/libraries/apps/photos/feed.js' });
+  await addGallery(page);
   await page.addScriptTag({ url: '/libraries/apps/docs/project.js' });
   await page.evaluate(() => window.Portal.ProjectDocsTab.mount({ panelRoot: document.querySelector('#tab'), active: true, host: { getProject: () => ({ id: 'p1', name: '2205 Mimosa Pl' }), projectOrgId: () => 'org' } }));
-  await page.waitForSelector('[data-gallery-toolbar-action="new_document"]');
+  await page.waitForSelector('[data-slot-item="new_document"]');
 }
 
 const headerControls = (page) => page.evaluate(() => {
-  const bar = document.querySelector('.fm-docs-gallery .pf-toolbar');
+  const bar = document.querySelector('.fm-docs-gallery .vkg-head');
   const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
   const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height) }; };
-  const named = { icon: bar.querySelector('.pf-title i'), search: bar.querySelector('.pf-search'), tags: bar.querySelector('[data-local-tags]'), shown: bar.querySelector('[data-gallery-toolbar-action="shown"]'), new: bar.querySelector('[data-gallery-toolbar-action="new_document"]'), upload: bar.querySelector('.pf-upload') };
+  const named = { count: bar.querySelector('.vkg-name'), search: bar.querySelector('.vkg-find'), shown: bar.querySelector('[data-slot-item="shown"]'), new: bar.querySelector('[data-slot-item="new_document"]'), upload: bar.querySelector('[data-slot-item="upload"]') };
   return { bar: { ...box(bar), scrollWidth: bar.scrollWidth, clientWidth: bar.clientWidth }, controls: Object.fromEntries(Object.entries(named).map(([key, el]) => [key, shown(el) ? box(el) : null])), phone: document.documentElement.hasAttribute('data-fm-doc-phone') };
 });
 
@@ -64,29 +66,33 @@ test('on a phone the Docs header is one row, search opens over it, and New holds
   try {
     const { page, errors } = await pageFor(browser, PHONE);
     await mountDocsTab(page);
+    await page.evaluate(() => docsEmbed.onDocsChanged([{ id: 'd1', title: 'Roof proposal', document_type: 'proposal', status: 'draft' }]));
+    await page.waitForSelector('.vkp-photo');
     const { bar, controls, phone } = await headerControls(page);
     assert.equal(phone, true);
-    for (const key of ['icon', 'search', 'tags', 'shown', 'new']) assert.ok(controls[key], `${key} is in the header`);
+    for (const key of ['count', 'search', 'shown', 'new']) assert.ok(controls[key], `${key} is in the header`);
     assert.equal(controls.upload, null, 'Upload is not its own button');
     const tops = Object.values(controls).filter(Boolean).map((entry) => entry.top + entry.height / 2);
     assert.ok(Math.max(...tops) - Math.min(...tops) < 6, `one row: ${JSON.stringify(controls)}`);
     assert.ok(bar.scrollWidth <= bar.clientWidth && Object.values(controls).filter(Boolean).every((entry) => entry.right <= 390), 'nothing runs off the screen');
     assert.ok(bar.height <= 64, `a single header row: ${bar.height}`);
-    assert.ok(controls.search.width > 36, 'search starts as an inline field');
-    await page.locator('.fm-docs-gallery .pf-search').tap();
+    assert.ok(controls.search.width >= 36 && controls.search.width <= 48, 'search starts as its icon');
+    await page.locator('.fm-docs-gallery .vkg-find').tap();
     await page.waitForTimeout(350);
     const open = await headerControls(page);
     assert.ok(open.controls.search.width > controls.search.width, 'search expands to the right');
-    assert.ok(open.controls.search.left >= open.controls.icon.right+6, 'left icon remains clear of the focus ring');
-    assert.ok(open.controls.search.right+4 <= bar.right-8, 'focus ring keeps the outer margin');
-    await page.locator('.fm-docs-gallery .pf-search input').fill('roof');
-    // Leaving the field restores its inline width, retaining the query.
-    await page.locator('.fm-docs-gallery .pf-search input').evaluate((input) => input.blur());
-    await page.waitForTimeout(100);
-    const folded = await headerControls(page);
-    assert.equal(folded.controls.search.width,controls.search.width,'search restores its inline width');
-    assert.equal(await page.locator('.fm-docs-gallery .pf-search input').inputValue(), 'roof');
-    await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
+    assert.ok(open.controls.search.left >= 8 && open.controls.search.right <= bar.right - 8, 'over the whole row, inside its margins');
+    await page.locator('.fm-docs-gallery .vkg-find input').fill('roof');
+    // What was searched stays in sight; emptied and left, the field is its icon again.
+    await page.locator('.fm-docs-gallery .vkg-find input').evaluate((input) => input.blur());
+    await page.waitForTimeout(350);
+    assert.equal((await headerControls(page)).controls.search.width, open.controls.search.width, 'a search stays open');
+    assert.equal(await page.locator('.fm-docs-gallery .vkg-find input').inputValue(), 'roof');
+    await page.locator('.fm-docs-gallery .vkg-find input').fill('');
+    await page.locator('.fm-docs-gallery .vkg-find input').evaluate((input) => input.blur());
+    await page.waitForTimeout(350);
+    assert.equal((await headerControls(page)).controls.search.width, controls.search.width);
+    await page.locator('[data-slot-item="new_document"]').tap();
     const created = await page.evaluate(() => window.created.map((entry) => typeof entry.opts?.onUploadFiles));
     assert.deepEqual(created, ['function'], 'New opens the New dialog with Upload in it');
     const picked = await page.evaluate(() => { const input = document.querySelector('[data-doc-upload-input]'); let clicked = false; input.click = () => { clicked = true; }; window.created[0].opts.onUploadFiles(); return clicked; });
@@ -95,38 +101,16 @@ test('on a phone the Docs header is one row, search opens over it, and New holds
   } finally { await browser.close(); }
 });
 
-test('phone Photos and Docs expanded searches retain the icon and focus-ring margins',async()=>{
-  const browser=await launch();
-  try {
-    for(const kind of ['Photos','Docs'])for(const width of [320,390,430]){
-      const {page}=await pageFor(browser,{...PHONE,viewport:{width,height:844}});
-      await mountDocsTab(page);
-      if(kind==='Photos')await page.evaluate(()=>{document.querySelector('#tab').innerHTML='<div id="photos" style="height:100%;padding:0 12px"></div>';Portal.PhotoFeed.mountProjectGallery(document.querySelector('#photos'),{project:{id:'p1'},photos:[],title:'Photos',icon:'fa-images',uploadLabel:'Upload photos',onUpload:()=>{window.uploadRequested=true;},selectionEnabled:false});});
-      if(kind==='Photos'){
-        const upload=page.locator('[data-photo-feed-upload]');
-        assert.equal(await upload.locator('.fa-arrow-up-from-bracket').count(),1);
-        const centered=await upload.evaluate(button=>{const b=button.getBoundingClientRect(),i=button.querySelector('i').getBoundingClientRect();return Math.abs(b.x+b.width/2-i.x-i.width/2)<1;});
-        assert.ok(centered,'upload icon is centered');
-        await upload.click();assert.equal(await page.evaluate(()=>window.uploadRequested),true);
-      }
-      const field=page.locator('.pf-search input').first();await field.focus();
-      await page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
-      const boxes=await field.evaluate(input=>{const bar=input.closest('.pf-toolbar'),icon=bar.querySelector('.pf-title i');const rect=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right};};return {input:rect(input),icon:rect(icon),bar:rect(bar),screen:innerWidth};});
-      assert.ok(boxes.input.left>=boxes.icon.right+6,`${kind} ${width}: icon stays visible ${JSON.stringify(boxes)}`);
-      assert.ok(boxes.input.right+4<=Math.min(boxes.screen,boxes.bar.right)-8,`${kind} ${width}: right focus margin ${JSON.stringify(boxes)}`);
-      await page.close();
-    }
-  }finally{await browser.close();}
-});
-
 test('on a desktop the Docs header keeps its search field, New and Upload', async () => {
   const browser = await launch();
   try {
     const { page, errors } = await pageFor(browser, DESKTOP);
     await mountDocsTab(page);
+    await page.evaluate(() => docsEmbed.onDocsChanged([{ id: 'd1', title: 'Roof proposal', document_type: 'proposal', status: 'draft' }]));
+    await page.waitForSelector('.vkp-photo');
     const { controls, phone } = await headerControls(page);
     assert.equal(phone, false);
-    for (const key of ['icon', 'search', 'tags', 'shown', 'new', 'upload']) assert.ok(controls[key], `${key} is in the header`);
+    for (const key of ['count', 'search', 'shown', 'new', 'upload']) assert.ok(controls[key], `${key} is in the header`);
     assert.ok(controls.search.width >= 200, 'the search field is a field');
     assert.ok(controls.upload.left > controls.new.right, 'Upload sits after New');
     assert.deepEqual(errors, []);
@@ -152,15 +136,16 @@ test('a blank new project shows New, and New saves the project before its dialog
       window.FirstMateEmbeddableApps = { escapeHtml, registerApp() {}, unregisterApp() {}, mount: async (host, id, context) => { window.steps.push(['engine', context.projectId]); context.params.embed.onReady(engineApi); return { destroy() {}, setActive() {} }; } };
     });
     await page.addScriptTag({ url: '/libraries/apps/photos/feed.js' });
+    await addGallery(page);
     await page.addScriptTag({ url: '/libraries/apps/docs/project.js' });
     await page.evaluate(() => window.Portal.ProjectDocsTab.mount({ panelRoot: document.querySelector('#tab'), active: true, host: {
       getProject: () => window.theProject,
       projectOrgId: () => 'org',
       ensureProject: async () => { window.steps.push(['saved']); window.theProject = { id: 'p_new' }; return window.theProject; }
     } }));
-    await page.waitForSelector('[data-gallery-toolbar-action="new_document"]');
+    await page.waitForSelector('[data-slot-item="new_document"]');
     assert.deepEqual(await page.evaluate(() => window.steps), [], 'nothing is saved or mounted by opening the tab');
-    await page.locator('[data-gallery-toolbar-action="new_document"]').click();
+    await page.locator('[data-slot-item="new_document"]').click();
     await page.waitForFunction(() => window.steps.some((step) => step[0] === 'dialog'));
     assert.deepEqual(await page.evaluate(() => window.steps), [['saved'], ['engine', 'p_new'], ['dialog', 'p_new']]);
     assert.deepEqual(errors, []);
@@ -231,7 +216,7 @@ test('Documents shows delivered roof PDFs and XML once, defaults to loose tiles,
       window.Portal.ProjectDocsTab.mount(window.docContext);
     });
     await page.getByText('Roof Report XML',{exact:true}).first().waitFor();
-    assert.equal(await page.locator('.fm-document-tile').count(),3,'existing PDF entries are not duplicated');
+    assert.equal(await page.locator('.fm-docs-gallery .vkp-photo').count(),3,'existing PDF entries are not duplicated');
     assert.ok(await page.getByText('Customer Roof Report',{exact:true}).first().isVisible());
     assert.ok(await page.getByText('Roof Measurement Report',{exact:true}).first().isVisible());
     assert.equal(await page.locator('.fm-doc-card-mark .fa-ruler-combined').count(),3);
@@ -244,16 +229,19 @@ test('Documents shows delivered roof PDFs and XML once, defaults to loose tiles,
       await page.evaluate(()=>document.fonts.ready);
       await page.screenshot({path:process.env.REPORT_ICONS_SHOT});
     }
-    assert.equal(await page.locator('.fm-docs-gallery .pf-wrap').getAttribute('data-density'),'loose');
+    const wide=()=>page.locator('.fm-docs-gallery .vkp-photo').first().evaluate(tile=>tile.offsetWidth);
+    const first=await wide();
     await page.evaluate(()=>{window.FirstMateMarkup={openMediaViewer:options=>{window.openedDocument=options.photos[options.index].__document;window.closeDocument=options.onClose;return {close(){},updateBounds(){},updateMarkupLayerBounds(){}};}};});
     await page.getByText('Roof Report XML',{exact:true}).first().click();
     assert.deepEqual(await page.evaluate(()=>({url:openedDocument.url,type:openedDocument.content_type})),{url:'/model_data.xml',type:'application/xml'});
     await page.evaluate(()=>window.closeDocument());
-    await page.locator('.pf-density [data-density="compact"]').click();
+    await page.locator('.fmvk-size input').evaluate(input=>{input.value='1';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));});
+    await page.waitForTimeout(400);
+    const small=await wide();assert.ok(small<first*.8,`smaller tiles: ${first} -> ${small}`);
     await page.evaluate(()=>window.Portal.ProjectDocsTab.mount(window.docContext));
-    assert.equal(await page.locator('.fm-docs-gallery .pf-wrap').getAttribute('data-density'),'compact');
-    await page.evaluate(()=>{window.reportAssets={reportUrl:'',summaryUrl:'',xmlUrl:''};window.Portal.ProjectDocsTab.setActive(true,window.docContext);});
-    await page.waitForFunction(()=>document.querySelectorAll('.fm-document-tile').length===0);
+    assert.equal(await wide(),small,'the size is remembered');
+    await page.evaluate(()=>{window.reportAssets={reportUrl:'',summaryUrl:'',xmlUrl:''};window.Portal.ProjectDocsTab.mount(window.docContext);});
+    await page.waitForFunction(()=>document.querySelectorAll('.fm-docs-gallery .vkp-photo').length===0);
     assert.equal(await page.getByText('Old report title',{exact:true}).count(),0,'a withheld report is not revived from the older project references');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
@@ -310,7 +298,7 @@ for (const device of [DESKTOP,PHONE]) test(`document covers use PDF page one, mo
       const preview=await page.locator('[data-doc-preview-id="pdf"]').evaluate(node=>({width:node.clientWidth,canvas:node.querySelector('canvas').getBoundingClientRect().width}));
       assert.ok(Math.abs(preview.width-preview.canvas)<1,'PDF cover fills the available width');
       if(device===PHONE && width===390){
-        const layout=await page.locator('.fm-document-tile').evaluateAll(tiles=>tiles.map(tile=>{const preview=tile.querySelector('.fm-doc-preview').getBoundingClientRect(),box=tile.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height,preview:preview.height};}));
+        const layout=await page.locator('.fm-docs-gallery .vkp-photo').evaluateAll(tiles=>tiles.map(tile=>{const preview=tile.querySelector('.fm-doc-preview').getBoundingClientRect(),box=tile.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height,preview:preview.height};}));
         assert.equal(layout[0].y,layout[1].y,'phone has two tiles per row');
         assert.ok(layout.every(tile=>tile.preview>=85 && Math.abs(tile.width-tile.height)<2),JSON.stringify(layout));
       }
@@ -365,7 +353,7 @@ test('Documents keeps delivered reports when the legacy document list is unavail
       }});
     });
     await page.getByText('Roof Report XML',{exact:true}).first().waitFor({timeout:3000});
-    assert.equal(await page.locator('.fm-document-tile').count(),3);
+    assert.equal(await page.locator('.fm-docs-gallery .vkp-photo').count(),3);
     assert.ok(await page.getByText('Customer Roof Report',{exact:true}).first().isVisible());
     assert.ok(await page.getByText('Roof Measurement Report',{exact:true}).first().isVisible());
     assert.deepEqual(errors,[]);
@@ -774,21 +762,21 @@ for (const device of [DESKTOP, PHONE]) test(`ticked documents move to trash toge
       window.PaymentsAPI = { invoices: { list: async () => ({ invoices: [{ id: 'inv_1', invoice_number: 'INV-1001', total_cents: 50000 }] }), pdfUrl: () => '/inv.pdf' } };
       window.Portal.ProjectDocsTab.mount({ panelRoot: document.querySelector('#tab'), active: true, host: { getProject: () => ({ id: 'p1' }), projectOrgId: () => 'org' } });
     });
-    const tile = (name) => page.locator('.fm-document-tile').filter({ hasText: name });
-    await page.addStyleTag({ content: '.pf-select{transition:none!important}' });
+    const tile = (name) => page.locator('.fm-docs-gallery .vkp-photo').filter({ hasText: name });
+    await page.addStyleTag({ content: '.vkp-tick,.vkp-tick::before{transition:none!important}' });
     await tile('Site plan.pdf').waitFor();
     await page.evaluate(() => docsEmbed.onDocsChanged([{ id: 'draft_1', title: 'Roof proposal', document_type: 'proposal', status: 'draft' }, { id: 'sent_1', title: 'Gutter contract', document_type: 'contract', status: 'sent' }]));
     await tile('Gutter contract').waitFor();
-    assert.equal(await page.locator('.fm-document-tile').count(), 4);
-    const boxes = () => page.locator('.fm-document-tile .pf-select').evaluateAll((nodes) => nodes.map((node) => {
-      const tile = node.closest('.pf-thumb').getBoundingClientRect(), box = node.getBoundingClientRect();
+    assert.equal(await page.locator('.fm-docs-gallery .vkp-photo').count(), 4);
+    const boxes = () => page.locator('.fm-docs-gallery .vkp-photo .vkp-tick').evaluateAll((nodes) => nodes.map((node) => {
+      const tile = node.closest('.vkp-photo').getBoundingClientRect(), box = node.getBoundingClientRect();
       return { opacity: Number(getComputedStyle(node).opacity), right: Math.round(tile.right - box.right), bottom: Math.round(tile.bottom - box.bottom), width: Math.round(box.width) };
     }));
     await page.mouse.move(0, 0);
     const before = await boxes();
     assert.ok(before.every((box) => box.opacity === 0), `no boxes until a tile is hovered or ticked: ${JSON.stringify(before)}`);
     assert.ok(before.every((box) => box.width === 24 && box.right > 0 && box.right < 16 && box.bottom > 0 && box.bottom < 24), `bottom-right corner: ${JSON.stringify(before)}`);
-    assert.equal(await page.locator('[data-selection-dock]').count(), 0, 'no actions until something is ticked');
+    assert.equal(await page.locator('.vkp-bar').count(), 0, 'no actions until something is ticked');
     if (device === PHONE) {
       // A long press ticks on a phone.
       const box = await tile('Roof proposal').boundingBox();
@@ -799,28 +787,28 @@ for (const device of [DESKTOP, PHONE]) test(`ticked documents move to trash toge
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     } else {
       await tile('Roof proposal').hover();
-      assert.equal(await tile('Roof proposal').locator('.pf-select').evaluate((node) => getComputedStyle(node).opacity), '1', 'hovering shows its box');
-      await tile('Roof proposal').locator('.pf-select').click();
+      assert.equal(await tile('Roof proposal').locator('.vkp-tick').evaluate((node) => getComputedStyle(node).opacity), '1', 'hovering shows its box');
+      await tile('Roof proposal').locator('.vkp-tick').click();
     }
-    await page.locator('[data-selection-dock].open').waitFor();
+    await page.locator('.vkp-bar:not(.off)').waitFor();
     await page.mouse.move(0, 0);
     assert.ok((await boxes()).every((box) => box.opacity === 1), 'every box shows once one is ticked');
-    const dock = page.locator('[data-selection-dock]');
-    assert.equal(await dock.locator('[data-selection-download]').count(), 0, 'documents have no Download');
-    assert.equal(await dock.locator('[data-selection-delete]').count(), 0, 'no photo Delete');
-    const trash = dock.locator('[data-selection-extra="trash"]');
+    const dock = page.locator('.vkp-bar');
+    assert.equal(await dock.locator('[data-id="download"]').count(), 0, 'documents have no Download');
+    assert.equal(await dock.locator('[data-id="delete"]').count(), 0, 'no photo Delete');
+    const trash = dock.locator('[data-id="trash"]');
     assert.equal(await trash.count(), 1);
     assert.equal(await trash.getAttribute('aria-label') || await trash.getAttribute('data-fm-tooltip'), 'Move to trash');
     if (process.env.DOC_TRASH_SHOT) { await page.addStyleTag({ url: 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css' }); await page.evaluate(() => document.fonts.ready); if (device === DESKTOP) await tile('Gutter contract').hover(); await page.screenshot({ path: process.env.DOC_TRASH_SHOT.replace('.png', device === PHONE ? '-phone.png' : '-desktop.png') }); }
-    await dock.locator('[data-selection-all]').click();
-    assert.equal(await page.locator('.fm-document-tile.selected').count(), 4);
+    await dock.locator('[data-id="select_all"]').click();
+    assert.equal(await page.locator('.fm-docs-gallery .vkp-photo.is-picked').count(), 4);
     await trash.click();
-    await page.waitForFunction(() => document.querySelectorAll('.fm-document-tile').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.fm-docs-gallery .vkp-photo').length === 1);
     const calls = await page.evaluate(() => window.calls);
     assert.deepEqual(calls[0], ['confirm', 'Move 3 documents to trash? Customers will no longer be able to open the ones you sent. Invoices, reports and receipts stay.', 'Move to trash']);
     assert.deepEqual(calls.slice(1).map((call) => call.join(':')).sort(), ['archive:draft_1', 'archive:sent_1', 'remove:file_1']);
     assert.ok(await tile('INV-1001').isVisible(), 'the invoice stays');
-    assert.equal(await page.locator('[data-selection-dock].open').count(), 0, 'the selection is cleared');
+    assert.equal(await page.locator('.vkp-bar:not(.off)').count(), 0, 'the selection is cleared');
     assert.deepEqual(await page.evaluate(() => window.toasts.at(-1).slice(0, 2)), ['Moved to trash', '3 documents moved to trash.']);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

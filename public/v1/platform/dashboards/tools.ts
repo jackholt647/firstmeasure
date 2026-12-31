@@ -143,6 +143,18 @@ const string = { type: "string" };
 const where = { host: { type: "string", description: "The dashboard's host: crm (a CRM view's overview) or stats (a Stats dashboard). dashboard_list gives both." }, dashboard_id: { type: "string", description: "The dashboard's id from dashboard_list (a CRM view id, a Stats view id)." } };
 const move = { before_widget_id: string, after_widget_id: string, position: { type: "number", description: "Its place in the order, 0 first." } };
 
+/** Draws one widget of the pool in the conversation, with its own live data (also photos_find, crm/kinds/assistant.ts). */
+export async function showPoolWidget(run: AgentRun, widget: JsonObject & { kind: string }, scope: JsonObject): Promise<JsonObject> {
+  const resolved = resolveScope(poolKind(widget.kind), widget, { ...scope, organization: run.orgId });
+  if (resolved.missing.length) return toolError(`A ${widget.kind} needs ${resolved.missing.join(", ")}: give it in scope or on the widget (${resolved.missing.map((s) => poolKind(widget.kind)?.own[s]).filter(Boolean).join(", ")}).`);
+  if (panelsFrom(run.renders).length >= MAX_PANELS_PER_TURN) return toolError("Display at most four panels per response.");
+  const panelWidget = await authorizePanelWidget(run, { id: "dashboard.widget", version: "1", target: { scope: "organization", organizationId: run.orgId }, config: { kind: widget.kind, widget, scope: resolved.scope } });
+  const panel = panelEnvelope({ title: cleanText(widget.title) || poolKind(widget.kind)?.title || widget.kind }, [panelWidget]);
+  run.renders.push(panel);
+  const figures = await figuresOf(run, widget, resolved.scope);
+  return { ok: true, status: "presentation_requested", panel_id: panel.id, kind: widget.kind, scope: resolved.scope, ...(figures ? { figures } : {}) };
+}
+
 export function dashboardTools(options: { statsGate?: AgentTool["gate"] } = {}): AgentTool[] {
   const HOSTS: DashboardHost[] = [crmHost, statsHost(options.statsGate)];
   const hostOf = (id: unknown) => HOSTS.find((host) => host.id === cleanText(id)) || null;
@@ -269,14 +281,7 @@ export function dashboardTools(options: { statsGate?: AgentTool["gate"] } = {}):
           const { kind, ...rest } = widget;
           return presentStatsWidget(run, { ...rest, ...own, type: kind });
         }
-        const resolved = resolveScope(poolKind(widget.kind), widget, { ...scope, organization: run.orgId });
-        if (resolved.missing.length) return toolError(`A ${widget.kind} needs ${resolved.missing.join(", ")}: give it in scope or on the widget (${resolved.missing.map((s) => poolKind(widget.kind)?.own[s]).filter(Boolean).join(", ")}).`);
-        if (panelsFrom(run.renders).length >= MAX_PANELS_PER_TURN) return toolError("Display at most four panels per response.");
-        const panelWidget = await authorizePanelWidget(run, { id: "dashboard.widget", version: "1", target: { scope: "organization", organizationId: run.orgId }, config: { kind: widget.kind, widget, scope: resolved.scope } });
-        const panel = panelEnvelope({ title: cleanText(widget.title) || poolKind(widget.kind)?.title || widget.kind }, [panelWidget]);
-        run.renders.push(panel);
-        const figures = await figuresOf(run, widget, resolved.scope);
-        return { ok: true, status: "presentation_requested", panel_id: panel.id, kind: widget.kind, scope: resolved.scope, ...(figures ? { figures } : {}) };
+        return showPoolWidget(run, widget, scope);
       }
     })
   ];

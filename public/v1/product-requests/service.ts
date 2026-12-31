@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { libraryEntries } from "../config-library/library.js";
 import { REQUEST_TYPE, type RequestTypeDefault } from "../config-library/kinds/request_type.js";
 import { deliverableEmailAddress } from "../email/engine.js";
@@ -43,8 +43,16 @@ export function titleFrom(body: string) {
   return `${cut.slice(0, cut.lastIndexOf(" ") > 40 ? cut.lastIndexOf(" ") : 100)}…`;
 }
 
+const seedOf = (value: string) => value.replace(/[^a-z0-9]/gi, "").slice(0, 32).toLowerCase();
+/**
+ * The id of the request a draft becomes. The assistant shows a filled-in form under a draft id; whichever way that draft
+ * is sent, and however often, it is this one request of this person's, which is also how the form knows it was sent.
+ */
+const draftSeed = (orgId: string, userId: string, draftId: string) => createHash("sha256").update(`${orgId}\n${userId}\n${draftId}`).digest("hex").slice(0, 32);
+export const DRAFT_ID = /^[a-z0-9-]{16,64}$/;
+
 /** Only the person's own files: one uploaded for a request, or one they attached to their assistant conversation. */
-async function ownAttachments(auth: PlatformAuthContext, ids: string[]) {
+export async function ownAttachments(auth: PlatformAuthContext, ids: string[]) {
   const unique = [...new Set(ids.map(text).filter(Boolean))];
   if (unique.length > MAX_ATTACHMENTS) throw badRequest("too_many_attachments", `Add up to ${MAX_ATTACHMENTS} files.`);
   return await Promise.all(unique.map(async (mediaId) => {
@@ -71,8 +79,9 @@ export async function submitRequest(auth: PlatformAuthContext, input: SubmitInpu
   const name = text(obj(auth.user).name) || text(auth.identity?.name) || email;
   const now = new Date().toISOString();
   const status = firstStatus();
-  // The action's receipt names the request, so a retried send can never make a second one.
-  const seed = (options.receiptId || randomUUID()).replace(/[^a-z0-9]/gi, "").slice(0, 32).toLowerCase();
+  // The draft or the action's receipt names the request, so a repeated send can never make a second one.
+  const { draft_id: draftId, ...context } = input.context ?? {};
+  const seed = text(draftId) ? draftSeed(auth.orgId, auth.userId, text(draftId)) : seedOf(options.receiptId || randomUUID());
   const id = `req_${seed}`, topicId = `top_${seed}`;
   const emails = type.emails_support && deliverableEmailAddress(email);
   const created = await db.transaction(async (tx) => {
@@ -80,7 +89,7 @@ export async function submitRequest(auth: PlatformAuthContext, input: SubmitInpu
       (id, topic_id, created_at, organization_id, organization_name, user_id, user_name, user_email, type, body, source, context_json, attachments_json, email_state)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING`)
       .run(id, topicId, now, auth.orgId, text(organization.name).slice(0, 200), auth.userId, name.slice(0, 200), email, type.id, body, options.source,
-        JSON.stringify(input.context ?? {}), JSON.stringify(attachments), emails ? "sending" : type.emails_support ? "no_reply_address" : "");
+        JSON.stringify(context), JSON.stringify(attachments), emails ? "sending" : type.emails_support ? "no_reply_address" : "");
     if (!inserted.changes) return false;
     await tx.prepare("INSERT INTO product_request_topics (id, title, type, status, created_at, updated_at) VALUES (?,?,?,?,?,?)")
       .run(topicId, (text(input.title) || titleFrom(body)).slice(0, 160), type.id, status, now, now);
@@ -88,8 +97,16 @@ export async function submitRequest(auth: PlatformAuthContext, input: SubmitInpu
   }, id);
   // Saved first, emailed after: a mail outage never loses a request, and the staff page shows what was not sent.
   if (created && emails) void outsideSqlTransactions(() => emailSupport({ id, body, type, email, name, organization: text(organization.name), attachments: attachments.length }));
+  if (!created) {
+    const { sent_by: _by, ...earlier } = sentRow((await db.prepare("SELECT * FROM product_requests WHERE id=?").get(id))!);
+    return earlier;
+  }
   return { id, type: type.id, text: body, source: options.source, sent_at: now, attachments: attachments.length };
 }
+const sentRow = (row: Obj) => ({
+  id: text(row.id), type: text(row.type), text: text(row.body), source: text(row.source), sent_at: text(row.created_at), sent_by: text(row.user_name),
+  attachments: (JSON.parse(text(row.attachments_json) || "[]") as unknown[]).length
+});
 
 async function emailSupport(request: { id: string; body: string; type: RequestType; email: string; name: string; organization: string; attachments: number }) {
   const subject = titleFrom(request.body).replace(/[\r\n]+/g, " ");
@@ -100,6 +117,12 @@ async function emailSupport(request: { id: string; body: string; type: RequestTy
     metadata: { product_request_id: request.id }
   }).catch(() => ({ ok: false }));
   await productRequestStore().prepare("UPDATE product_requests SET email_state=? WHERE id=?").run(result.ok ? "sent" : "failed", request.id).catch(() => undefined);
+}
+
+/** The request one of this person's drafts became, or none yet. */
+export async function sentDraft(orgId: string, userId: string, draftId: string) {
+  const row = await productRequestStore().prepare("SELECT * FROM product_requests WHERE id=?").get(`req_${draftSeed(orgId, userId, draftId)}`);
+  return row ? [sentRow(row)] : [];
 }
 
 /** What this person sent, or with `everyone` what their organization sent. Never another organization's, never its status. */
@@ -113,10 +136,7 @@ export async function sentRequests(orgId: string, userId: string, page: { everyo
     where += " AND (created_at<? OR (created_at=? AND id<?))"; values.push(at, at, id);
   }
   const rows = await productRequestStore().prepare(`SELECT * FROM product_requests WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ?`).all(...values, page.limit + 1);
-  const items = rows.slice(0, page.limit).map((row) => ({
-    id: text(row.id), type: text(row.type), text: text(row.body), source: text(row.source), sent_at: text(row.created_at), sent_by: text(row.user_name),
-    attachments: (JSON.parse(text(row.attachments_json) || "[]") as unknown[]).length
-  }));
+  const items = rows.slice(0, page.limit).map(sentRow);
   const last = rows.length > page.limit ? items.at(-1) : undefined;
   return { items, ...(last ? { nextCursor: Buffer.from(`${last.sent_at}|${last.id}`).toString("base64url") } : {}) };
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { addGallery } from './helpers/photo-gallery.mjs';
 
 // Folders in a project's Docs tab (GP-272), over the shared gallery with the server stubbed: folders show above the
 // documents of the folder you are in, a folder opens with a breadcrumb and Back, New's sheet offers Folder (GP-277), a
@@ -74,6 +75,7 @@ async function mountDocsTab(page, { flag = true, newProject = false } = {}) {
     } };
   }, flag);
   await page.addScriptTag({ url: '/libraries/apps/photos/feed.js' });
+  await addGallery(page);
   await page.addScriptTag({ url: '/libraries/apps/docs/project.js' });
   // A new project has no id until something needs one (ensureProject, as the project window does).
   await page.evaluate((isNew) => {
@@ -81,12 +83,12 @@ async function mountDocsTab(page, { flag = true, newProject = false } = {}) {
     const host = { getProject: () => window.projectRecord, projectOrgId: () => 'org', ensureProject: async () => { window.projectRecord = { id: 'p1', name: 'New Project' }; } };
     window.Portal.ProjectDocsTab.mount({ panelRoot: document.querySelector('#tab'), active: true, host });
   }, newProject);
-  await page.waitForSelector('[data-gallery-toolbar-action="new_document"]');
-  if (!newProject) await page.waitForFunction(() => document.querySelectorAll('.fm-docs-gallery [data-photo-feed-id]').length > 0);
+  await page.waitForSelector('[data-slot-item="new_document"]');
+  if (!newProject) await page.waitForFunction(() => document.querySelectorAll('.fm-docs-gallery .vkp-photo').length > 0);
 }
 
 const shown = (page) => page.evaluate(() => ({
-  tiles: [...document.querySelectorAll('.fm-docs-gallery [data-photo-feed-id]')].map((el) => el.dataset.photoFeedId.split('::').pop()).sort(),
+  tiles: [...document.querySelectorAll('.fm-docs-gallery .vkp-photo')].map((el) => el.dataset.photo).sort(),
   folders: [...document.querySelectorAll('.fm-doc-folder strong')].map((el) => el.textContent),
   crumbs: [...document.querySelectorAll('.fm-doc-crumbs li')].map((el) => el.textContent.trim())
 }));
@@ -112,7 +114,7 @@ test('on a phone: folders above the documents, open one, Back, Folder in the New
 
     // New opens the one New sheet at once, with Folder in it (GP-277): no menu first. A folder made here is made
     // inside Permits.
-    await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
+    await page.locator('[data-slot-item="new_document"]').tap();
     assert.equal(await page.locator('.fm-doc-menu').count(), 0, 'no Document/Folder menu first');
     assert.equal(await page.evaluate(() => window.created.length), 1, 'the New sheet opened');
     assert.equal(await page.evaluate(() => typeof window.created[0].opts.onCreateFolder), 'function', 'the sheet offers Folder');
@@ -123,7 +125,7 @@ test('on a phone: folders above the documents, open one, Back, Folder in the New
     assert.deepEqual((await shown(page)).folders, ['Signed']);
 
     // A document started from the New sheet is filed here.
-    await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
+    await page.locator('[data-slot-item="new_document"]').tap();
     assert.equal(await page.evaluate(() => window.created.length), 2, 'the New sheet opened');
     await page.evaluate(() => window.docsEmbed.onDocumentCreated({ id: 'd9', title: 'Change order' }));
     await page.waitForFunction(() => window.store.placements['engine:d9'] === 'dfo_permits');
@@ -149,7 +151,7 @@ test('a new project (no id until New is pressed) still gets Folder in the New sh
     const { page, errors } = await pageFor(browser, PHONE);
     await mountDocsTab(page, { newProject: true });
     assert.deepEqual(await page.evaluate(() => window.store.calls), [], 'no folders to read before the project is saved');
-    await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
+    await page.locator('[data-slot-item="new_document"]').tap();
     await page.waitForFunction(() => window.created.length === 1);
     assert.equal(await page.evaluate(() => window.projectRecord.id), 'p1', 'New saved the project');
     assert.equal(await page.evaluate(() => typeof window.created[0].opts.onCreateFolder), 'function', 'the sheet offers Folder');
@@ -164,19 +166,19 @@ test('ticked documents Move into a folder; a folder renames, moves and deletes f
     const { page, errors } = await pageFor(browser, PHONE);
     await mountDocsTab(page);
     // A long press ticks a document; the dock offers Move.
-    const tile = page.locator('[data-photo-feed-id$="::engine:d1"]');
+    const tile = page.locator('.vkp-photo[data-photo="engine:d1"]');
     const box = await tile.boundingBox();
     const cdp = await page.context().newCDPSession(page);
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await page.waitForTimeout(650);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.waitForSelector('[data-selection-extra="move"]');
+    await page.waitForSelector('.vkp-bar [data-id="move"]');
     await page.evaluate(() => window.answers.push('dfo_permits'));
-    await page.locator('[data-selection-extra="move"]').tap();
+    await page.locator('.vkp-bar [data-id="move"]').tap();
     await page.waitForFunction(() => window.store.placements['engine:d1'] === 'dfo_permits');
     assert.deepEqual(await page.evaluate(() => window.offered), ['Permits', 'Cancel'], 'Move offers every folder but the one they are in');
-    await page.waitForFunction(() => !document.querySelector('[data-photo-feed-id$="::engine:d1"]'));
+    await page.waitForFunction(() => !document.querySelector('.vkp-photo[data-photo="engine:d1"]'));
     assert.match(String((await page.evaluate(() => window.toasts.at(-1)))[1]), /Moved to Permits/);
 
     // The folder's menu: Rename and Delete (its documents go back to the top).
@@ -197,16 +199,16 @@ test('on a desktop a document is dragged onto a folder, and the ticked ones go w
   try {
     const { page, errors } = await pageFor(browser, DESKTOP);
     await mountDocsTab(page);
-    assert.equal(await page.locator('[data-photo-feed-id$="::up1"]').getAttribute('draggable'), 'true');
-    await page.locator('[data-photo-feed-id$="::up1"]').dragTo(page.locator('.fm-doc-folder'));
+    assert.equal(await page.locator('.vkp-photo[data-photo="up1"]').getAttribute('draggable'), 'true');
+    await page.locator('.vkp-photo[data-photo="up1"]').dragTo(page.locator('.fm-doc-folder'));
     await page.waitForFunction(() => window.store.placements.up1 === 'dfo_permits');
-    await page.waitForFunction(() => !document.querySelector('[data-photo-feed-id$="::up1"]'));
+    await page.waitForFunction(() => !document.querySelector('.vkp-photo[data-photo="up1"]'));
     assert.deepEqual((await calls(page)).at(-1), ['move', ['up1'], [], 'dfo_permits']);
-    assert.equal(await page.evaluate(() => document.querySelectorAll('.pf-wrap.selection-mode,.pf-thumb.selected').length), 0, 'a drag selects nothing');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('.vkp-photo.is-picked').length), 0, 'a drag selects nothing');
     // Inside the folder, its documents drag back out onto the breadcrumb's top.
     await page.locator('.fm-doc-folder').click();
     await page.waitForSelector('.fm-doc-crumbs');
-    await page.locator('[data-photo-feed-id$="::up1"]').dragTo(page.locator('.fm-doc-crumb', { hasText: 'Documents' }));
+    await page.locator('.vkp-photo[data-photo="up1"]').dragTo(page.locator('.fm-doc-crumb', { hasText: 'Documents' }));
     await page.waitForFunction(() => !window.store.placements.up1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -221,7 +223,7 @@ test('with the flag off the tab is flat and New opens the New document sheet at 
     assert.deepEqual(view.folders, []);
     assert.deepEqual(view.tiles, ['engine:d1', 'engine:d2', 'up1'], 'every document shows, wherever it was filed');
     assert.deepEqual(await page.evaluate(() => window.store.calls), [], 'no folder is read');
-    await page.locator('[data-gallery-toolbar-action="new_document"]').tap();
+    await page.locator('[data-slot-item="new_document"]').tap();
     assert.equal(await page.locator('.fm-doc-menu').count(), 0, 'no menu');
     assert.equal(await page.evaluate(() => window.created.length), 1, 'the New document sheet opened');
     assert.equal(await page.evaluate(() => window.created[0].opts.onCreateFolder), undefined, 'no Folder in it');

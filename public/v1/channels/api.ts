@@ -62,8 +62,7 @@ export const registerChannelsApi: FastifyPluginAsync = async (app) => {
   registerFeedRoutes(app);
 
   app.get("/organizations/:orgId/gifs/config", async request => {
-    try { await noteAuth(request,getParam(request.params,"orgId")); }
-    catch(error){const ctx=await auth(request,getParam(request.params,"orgId"),{capability:"platform.photos_feed"});if(!feedPermission(ctx,"view_feed") || !feedPermission(ctx,"comment_feed"))throw error;}
+    await writerAuth(request,getParam(request.params,"orgId"));
     // GIPHY's browser SDK requires its web application key in the client.
     // This is not an account credential; keep it out of source and logs.
     const key = String(process.env.GIPHY_WEB_SDK_KEY || "").trim();
@@ -100,11 +99,17 @@ export const registerChannelsApi: FastifyPluginAsync = async (app) => {
     return service.limitToProjectNotes(ctx);
   }
 
+  /** Who writes to colleagues here: in a conversation or a project note, or on the Team page, which needs neither. */
+  async function writerAuth(request: Parameters<typeof requirePlatformAuth>[0], orgId: string) {
+    try { return await noteAuth(request, orgId); }
+    catch (error) { const ctx = await auth(request, orgId, { capability: "platform.photos_feed" }); if (!feedPermission(ctx, "view_feed") || !feedPermission(ctx, "comment_feed")) throw error; return ctx; }
+  }
+
   // --- channels ---------------------------------------------------------------
 
   app.get("/organizations/:orgId/directory", async (request) => {
     const orgId = getParam(request.params, "orgId");
-    const ctx = await noteAuth(request, orgId);
+    const ctx = await writerAuth(request, orgId);
     const users = await service.listDirectoryUsers(ctx);
     const structure=await (await import('../workforce/organization-structure.js')).resolveOrganizationStructure(ctx.orgId);
     const selection=(await import('../workforce/department-access.js')).relevantDepartmentContext(ctx);

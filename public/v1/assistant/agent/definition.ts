@@ -39,6 +39,7 @@ import { documentsSetupInstructions, documentsSetupTools } from '../../documents
 import { documentEditingInstructions, documentEditingTools } from '../../documents/editing-assistant.js';
 import { documentTemplateInstructions, documentTemplateTools } from '../../documents/template-lookup.js';
 import { documentUndoPresetReply, finishDocumentTurn } from '../../documents/agent-turn.js';
+import { photosInstructions, photosTools } from '../../crm/kinds/assistant.js';
 import { crmTools, crmInstructions, crmConversationContext } from '../../crm/assistant.js';
 import { automationsTools, automationsInstructions, automationsConversationContext } from '../../automations/assistant.js';
 import { automationEditorTools } from '../../automations/editor.js';
@@ -54,6 +55,7 @@ import { threadMoveTools, threadMoveInstructions } from '../thread-move.js';
 import { navigationTools, navigationInstructions } from '../navigation.js';
 import { placementInstructions, placementTools } from '../placement.js';
 import { commsInstructions, commsTools } from '../../comms/assistant.js';
+import { productRequestInstructions, productRequestTools } from '../../product-requests/assistant.js';
 import { tutorialTools, tutorialInstructions } from '../tutorial.js';
 import { assistantViewContext, inAssistantView } from '../page-view.js';
 import { widgetMenu } from '../../agents/platform_tools.js';
@@ -246,6 +248,8 @@ const TOOLS: AgentTool[] = [
   ...marketingTools,
   ...flowsTools,
   ...crmTools,
+  // Photos, what happened, and a post for the team as a draft (GP-800, docs/architecture/feed-views.md).
+  ...photosTools.map((tool): AgentTool => ({ ...tool, gate: (run) => tool.name === "activity_find" && !dataScope(run).activity ? scopeDisabled("the activity feed") : true })),
   // Every automation in plain English, by ref (docs/architecture/automations-app.md).
   ...automationsTools,
   // The automation editor's one tool: fills its form; the person saves (docs/architecture/automation-editor.md).
@@ -289,6 +293,8 @@ const TOOLS: AgentTool[] = [
   ...placementTools,
   // Communications (GP-748): a draft into the person's reply box, their calling panel ready to dial.
   ...commsTools.map((tool): AgentTool => ({ ...tool, gate: (run) => run.ctx && !actionsAllowed(run) ? ACTIONS_DISABLED : tool.gate!(run) })),
+  // Ideas, problems and questions for FirstMate itself (GP-780): the form filled in, or sent when told to.
+  ...productRequestTools,
   ...tutorialTools,
   {
     name: "open_payment_setup",
@@ -551,7 +557,7 @@ const TOOLS: AgentTool[] = [
   {
     name: "list_activity",
     permission: "view_projects",
-    description: "Read the recent activity/event feed for the org or one project. Optional type_prefix filter (e.g. 'payment.' or 'communication.').",
+    description: "The raw event records behind the activity feed, for the org or one project, as automations see them. For what happened, in words, use activity_find. Optional type_prefix filter (e.g. 'payment.' or 'communication.').",
     parameters: { type: "object", properties: { project_id: { type: "string" }, type_prefix: { type: "string" }, include_system: { type: "boolean" }, limit: { type: "number" } }, required: [], additionalProperties: false },
     gate: (run) => dataScope(run).activity ? true : scopeDisabled("the activity feed"),
     async execute(run, args) {
@@ -940,6 +946,7 @@ ${marketingInstructions}
 ${run.scratch.agenticFlowContext || ''}
 ${run.scratch.agenticEditorContext || ''}
 ${crmInstructions}
+${photosInstructions}
 
 ${automationsInstructions}
 ${run.scratch.automationsContext || ''}
@@ -951,6 +958,8 @@ ${supplierInstructions}
 ${smsSetupInstructions}
 
 ${commsInstructions}
+
+${productRequestInstructions}
 ${run.scratch.crmContext || ''}
 ${statsInstructions}
 

@@ -333,3 +333,58 @@ test("the derived thumbnail follows the browser's order", async () => {
   const first = withDerivedThumbnail({}, [photo("v", { media_type: "video" }), photo("a")]);
   assert.equal(first.thumbnail_photo_id, "a", "videos are skipped");
 });
+
+test("a photo moves from one project to another, and a stale copy of the first cannot put it back", async () => {
+  const { client, orgId, media } = await registerOwner(), other = await registerOwner();
+  const { upsertDocument, readDocument } = await import("../platform/storage.js");
+  const project = async (id: string, extra: Json) => { await upsertDocument(orgId, "projects", { id, data: { id, title: id, branch_id: "default", ...extra } }); return id; };
+  const from = await project("move_a", { lat: 40, lng: -75 }), to = await project("move_b", { location: { latitude: 40.01, longitude: -75 } });
+  await project("move_far", { lat: 42, lng: -75 });
+  const porch = (await client.request("POST", media, upload({ owner_type: "project", owner_id: from, slot: "photos" }))).media;
+  const loose = (await client.request("POST", media, upload({ owner_type: "organization", slot: "photos" }))).media;
+  const paper = (await client.request("POST", media, upload({ owner_type: "project", owner_id: from, slot: "documents" }))).media;
+  await client.request("POST", `/v1/platform/organizations/${orgId}/projects/${from}/photos`, { photos: [{ id: porch.id, media_id: porch.id, label: "Porch" }] });
+  const read = async (id: string) => (await readDocument(orgId, "projects", id)).data as Json, stale = await read(from);
+  const ids = async (id: string) => ((await read(id)).photos || []).map((photo: Json) => photo.media_id).sort();
+  assert.equal((await client.raw("POST", `${media}/move`, { project_id: to, media_ids: [porch.id, paper.id] })).statusCode, 409, "a document is not a photo");
+  assert.deepEqual(await ids(from), [porch.id], "nothing moved when one could not");
+  const moved = await client.request("POST", `${media}/move`, { project_id: to, media_ids: [porch.id, loose.id] });
+  assert.deepEqual([...moved.moved].sort(), [porch.id, loose.id].sort());
+  assert.deepEqual([await ids(from), await ids(to)], [[], [porch.id, loose.id].sort()]);
+  assert.equal((await client.request("GET", `${media}/${porch.id}`)).media.metadata.project_id, to);
+  await client.request("PUT", `/v1/platform/organizations/${orgId}/projects/${from}`, { data: { ...stale, title: "Renamed" } });
+  assert.deepEqual(await ids(from), [], "a save from before the move does not bring it back");
+  const again = await client.request("POST", `${media}/move`, { project_id: to, media_ids: [porch.id] });
+  assert.deepEqual([again.moved, again.already_assigned], [[], [porch.id]]);
+  assert.deepEqual((await client.request("GET", `${media}/projects-near?lat=40.001&lng=-75`)).projects.map((entry: Json) => entry.id), [from, to]);
+  assert.ok((await other.client.raw("POST", `${media}/move`, { project_id: to, media_ids: [porch.id] })).statusCode >= 400);
+});
+
+test("a photo on no project goes to the trash, comes back, and is deleted for good (GP-776)", async () => {
+  const { client, orgId, media, feed, setPermissions } = await registerOwner();
+  const { storeMediaUpload, readMediaMetadata, upsertDocument } = await import("../platform/storage.js");
+  const mine = (await client.request("POST", media, upload({ owner_type: "organization", slot: "photos" }))).media;
+  const theirs = await storeMediaUpload(orgId, { ownerType: "organization", ownerId: orgId, slot: "photos", fileName: "theirs.png", contentType: "image/png", bytes: Buffer.from(PNG, "base64"), metadata: { uploaded_by_user_id: "other_user", branch_id: "default" } }) as Json;
+  await upsertDocument(orgId, "projects", { id: "trash_project", data: { title: "Has photos", branch_id: "default" } });
+  const paired = (await client.request("POST", media, upload({ owner_type: "project", owner_id: "trash_project", slot: "photos" }))).media;
+  const put = (id: string, state: string) => client.raw("POST", `${media}/${id}/trash`, { state });
+  const shown = async () => { const catalog = await client.request("GET", `${feed}/catalog`); return { here: catalog.unassigned_media.map((m: Json) => m.id).sort(), trash: catalog.trashed_media.map((m: Json) => m.id).sort() }; };
+
+  assert.equal((await put(mine.id, "gone")).statusCode, 400);
+  assert.equal((await put(paired.id, "trash")).statusCode, 403, "a project's photo is trashed in the project's list");
+  assert.equal((await put(mine.id, "trash")).statusCode, 200);
+  assert.deepEqual(await shown(), { here: [theirs.id], trash: [mine.id] });
+  assert.equal((await client.raw("GET", `${media}/${mine.id}`)).statusCode, 403, "it is in no list and opens nowhere but the trash");
+  assert.equal((await client.raw("GET", `${media}/${mine.id}/file`)).statusCode, 200, "the trash can draw it");
+  assert.equal((await put(mine.id, "restore")).statusCode, 200);
+  assert.deepEqual(await shown(), { here: [mine.id, theirs.id].sort(), trash: [] });
+  assert.equal((await readMediaMetadata(orgId, mine.id) as Json).trashed_at, undefined);
+
+  // Without manage_projects: your own, and nobody else's.
+  await setPermissions({ manage_projects: false });
+  assert.equal((await put(theirs.id, "trash")).statusCode, 403);
+  assert.equal((await put(mine.id, "trash")).statusCode, 200);
+  assert.equal((await put(mine.id, "delete")).statusCode, 200);
+  assert.deepEqual((await shown()).trash, []);
+  assert.equal((await put(mine.id, "restore")).statusCode, 403, "deleted for good");
+});

@@ -1,19 +1,19 @@
 {
   "kind": "terminology_namespace",
   "id": "photos",
-  "revision": 1,
-  "sha256": "051223537d9aa0cc18e5a702f009c854b2f3b7988c826bb334cfea43668eb95f",
+  "revision": 2,
+  "sha256": "765ff1f7a0f072a8e6fba1aca9d281953c1d4f2f6ccc1e8e71effcbfcbaeb757",
   "title": "Photos",
-  "updated_at": "2026-10-28T00:40:02.983Z",
-  "updated_by": "generator",
+  "updated_at": "2026-12-30T09:04:36.675Z",
+  "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "title": "Photos",
-    "note": "Photo navigation, galleries, and activity views.",
+    "note": "The Photos app, a project's photos, and what they are called.",
     "position": 30,
     "terms": [
       {
         "key": "portal_tab",
-        "label": "Feed",
+        "label": "Photos",
         "kind": "navigation"
       },
       {

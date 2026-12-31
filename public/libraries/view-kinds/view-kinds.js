@@ -17,6 +17,9 @@
   'use strict';
   if (window.FirstMateViewKinds) return;
 
+  // The words come with the library, whichever app draws a view first.
+  window.PlatformLanguage?.ensure?.(['feed_views']);
+
   const text = (v) => String(v ?? '').trim();
   const arr = (v) => Array.isArray(v) ? v : [];
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -46,11 +49,30 @@
 .fmvk-size input::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--primary,#d93025) var(--at,50%),var(--fm-border,#d0d5dd) var(--at,50%))}
 .fmvk-size input::-moz-range-track{height:4px;border-radius:4px;background:var(--fm-border,#d0d5dd)}
 .fmvk-size input::-moz-range-progress{height:4px;border-radius:4px;background:var(--primary,#d93025)}
-.fmvk-size input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;border:0;background:var(--fm-surface,#fff);box-shadow:0 0 0 1px rgba(16,24,40,.12),0 1px 4px rgba(16,24,40,.28);transition:transform .15s ease}
-.fmvk-size input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:0;background:var(--fm-surface,#fff);box-shadow:0 0 0 1px rgba(16,24,40,.12),0 1px 4px rgba(16,24,40,.28)}
+.fmvk-size input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;border:0;background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.12),0 1px 4px rgba(16,24,40,.28);transition:transform .15s ease}
+.fmvk-size input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:0;background:#fff;box-shadow:0 0 0 1px rgba(16,24,40,.12),0 1px 4px rgba(16,24,40,.28)}
 .fmvk-size input:active::-webkit-slider-thumb{transform:scale(1.15)}
 .fmvk-size input:focus-visible{outline:2px solid var(--primary,#d93025);outline-offset:2px;border-radius:6px}
 @container vk (max-width:560px){.fmvk-scroll{padding:0 10px 18px}}
+.fmvk-pop{position:fixed;z-index:2147483200;box-sizing:border-box;min-width:180px;max-width:min(360px,calc(100vw - 16px));max-height:min(480px,calc(100dvh - 16px));overflow:auto;padding:6px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-elevated,#fff);color:var(--fm-text,#101828);box-shadow:var(--fm-shadow-lg,0 18px 50px rgba(16,24,40,.18));font:500 14px/1.35 inherit;animation:fmvkPop .16s cubic-bezier(.2,.8,.2,1)}
+.fmvk-pop.is-form{width:320px;padding:12px}
+.fmvk-pop *{box-sizing:border-box}
+.fmvk-pop.leaving{animation:fmvkPop .12s ease-in reverse forwards}
+.fmvk-pop[data-sheet]{left:0!important;right:0;bottom:0;top:auto!important;width:100%;max-width:none;max-height:82dvh;padding:8px 12px max(14px,env(safe-area-inset-bottom));border:0;border-radius:18px 18px 0 0;animation-name:fmvkSheet;animation-duration:.28s}
+.fmvk-pop[data-sheet]::before{content:'';display:block;width:36px;height:4px;margin:2px auto 10px;border-radius:4px;background:var(--fm-border-strong,#d0d5dd)}
+.fmvk-shade{position:fixed;inset:0;z-index:2147483199;background:var(--fm-scrim,rgba(15,23,42,.42));animation:fmvkFade .2s ease-out}
+.fmvk-shade.leaving{animation:fmvkFade .14s ease-in reverse forwards}
+.fmvk-item{display:flex;align-items:center;gap:11px;width:100%;min-height:36px;padding:7px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.fmvk-item:hover,.fmvk-item:focus-visible{background:var(--fm-hover,rgba(16,24,40,.05));outline:none}
+.fmvk-item i{width:16px;flex:none;text-align:center;color:var(--fm-text-3,#667085)}
+.fmvk-item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmvk-item.danger,.fmvk-item.danger i{color:var(--fm-danger,#b42318)}
+.fmvk-item[disabled]{opacity:.5;cursor:default}
+[data-sheet] .fmvk-item{min-height:48px;font-size:16px}
+@keyframes fmvkPop{from{opacity:0;transform:scale(.96)}}
+@keyframes fmvkSheet{from{transform:translateY(100%)}}
+@keyframes fmvkFade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.fmvk-pop,.fmvk-shade{animation:none!important}}
 @media (prefers-reduced-motion:reduce){.fmvk *{transition:none!important;animation:none!important}}
 `;
   const styled = new Set();
@@ -61,9 +83,8 @@
   }
 
   // ---- The server ------------------------------------------------------------------------------------------------
-  const request = (path, options) => window.PlatformAPI.request(path, options);
   /** A page of a kind where the Views app is not its host (crm/kinds/api.ts); in Views, `host.read` asks. */
-  const api = { query: (orgId, kind, body) => request(`/v1/crm/organizations/${encodeURIComponent(orgId)}/kinds/${encodeURIComponent(kind)}/query`, { method:'POST', body }) };
+  const api = { query: (orgId, kind, body) => window.PlatformAPI.crm.kindQuery(orgId, kind, body) };
 
   /**
    * The items of a view, a page at a time. `load()` starts again from the newest, `more()` reads the next page, and
@@ -75,7 +96,7 @@
     const p = { items: [], next: '', first: null, fields: [], loading: false, error: null, done: false, load, more, refresh, drop };
     let fieldsKey = '';
     const ask = async (cursor) => {
-      const more = { limit, ...(fieldsKey ? { fields_key: fieldsKey } : {}), ...(cursor ? { cursor } : {}) };
+      const more = { limit: typeof limit === 'function' ? limit(cursor) : limit, ...(fieldsKey ? { fields_key: fieldsKey } : {}), ...(cursor ? { cursor } : {}) };
       const page = await (host.read ? host.read(more) : api.query(host.orgId, host.kind, { definition: only(host.definition()), search: host.search?.() || '', scope: host.scope || {}, ...more }));
       if (page.fields) { p.fields = page.fields; fieldsKey = text(page.fields_key); }
       arrived?.(arr(page.rows)); return page;
@@ -126,15 +147,18 @@
   // ---- Words for times -------------------------------------------------------------------------------------------
   const dayKey = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const locale = () => globalThis.PlatformLanguage?.locale?.() || undefined;
+  /** Times are written on every tile that scrolls in: one formatter for each way of writing them. */
+  const formats = new Map();
+  const format = (options) => { const key = `${locale() || ''}|${JSON.stringify(options)}`; let one = formats.get(key); if (!one) formats.set(key, one = new Intl.DateTimeFormat(locale(), options)); return one; };
   function dayLabel(key){
     const today = new Date(), yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
     if (key === dayKey(today)) return L('today', 'Today');
     if (key === dayKey(yesterday)) return L('yesterday', 'Yesterday');
     const [y, m, d] = key.split('-').map(Number), date = new Date(y, m - 1, d);
     if (!y) return L('no_date', 'No date');
-    return date.toLocaleDateString(locale(), { weekday:'long', month:'long', day:'numeric', ...(y === today.getFullYear() ? {} : { year:'numeric' }) });
+    return format({ weekday:'long', month:'long', day:'numeric', ...(y === today.getFullYear() ? {} : { year:'numeric' }) }).format(date);
   }
-  const clock = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(locale(), { hour:'numeric', minute:'2-digit' }); };
+  const clock = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : format({ hour:'numeric', minute:'2-digit' }).format(d); };
   /** Items under their day, in order. */
   function byDay(items){
     const days = [];
@@ -176,9 +200,9 @@
    * Rows of pictures at their own shape, every full row exactly `width` wide and near `height` high. The last row keeps
    * the row height. Returns [{ items: [{ item, width }], height }]. Pure: the renderer reads the width once and writes.
    */
+  const shapeOf = (item) => { const r = Number(item.width) / Number(item.height); return Number.isFinite(r) && r > 0 ? Math.min(2.6, Math.max(.55, r)) : 4 / 3; };
   function justify(items, width, height, gap = 6){
-    const rows = []; let row = [], ratios = 0;
-    const shape = (item) => { const r = Number(item.width) / Number(item.height); return Number.isFinite(r) && r > 0 ? Math.min(2.6, Math.max(.55, r)) : 4 / 3; };
+    const rows = [], shape = shapeOf; let row = [], ratios = 0;
     const close = (full) => {
       const room = width - gap * (row.length - 1), h = full ? room / ratios : Math.min(height, room / ratios);
       let used = 0;
@@ -188,6 +212,91 @@
     for (const item of items) { row.push(item); ratios += shape(item); if ((width - gap * (row.length - 1)) / ratios <= height) close(true); }
     if (row.length) close(false);
     return rows;
+  }
+
+  // ---- Parts loaded when they are first needed ------------------------------------------------------------------------
+  const LIBRARIES = {
+    markup: { file: '/libraries/markup/firstmate-markup.js', has: () => window.FirstMateMarkup },
+    'photo-viewer': { file: '/libraries/view-kinds/photo-viewer.js', has: () => window.FirstMatePhotoViewer?.ready && window.FirstMatePhotoViewer },
+    'photo-add': { file: '/libraries/view-kinds/photo-add.js', has: () => window.FirstMatePhotoAdd },
+    'photo-gallery': { file: '/libraries/view-kinds/photo-gallery.js', has: () => window.FirstMatePhotoGallery },
+    'photo-actions': { file: '/libraries/view-kinds/photo-actions.js', has: () => window.FirstMatePhotoActions }
+  };
+  /** One of the above, loaded if it is not here yet. */
+  async function library(name){
+    const part = LIBRARIES[name];
+    if (!part.has()) await window.FirstMateEmbeddableApps?.ensureFiles?.([part.file]);
+    const found = part.has(); if (!found) throw new Error(L('load_failed', 'This could not be loaded.'));
+    return found;
+  }
+  // The viewer waits for the first photo opened; until then these bring it. Activity, Team, a widget and the assistant
+  // call the same open() (photo-viewer.js says what it takes).
+  if (!window.FirstMatePhotoViewer) window.FirstMatePhotoViewer = {
+    open: async (options) => {
+      // Where the photo was pressed, before anything is awaited.
+      const tile = options?.tile?.(options.id), origin = options?.origin || tile || document.activeElement?.closest?.('button,a') || undefined;
+      return (await library('photo-viewer')).open({ ...options, origin });
+    },
+    restore: async (options) => window.Portal?.navigation?.read?.()?.photo ? (await library('photo-viewer')).restore(options) : null
+  };
+
+  // ---- A small window at a button: a menu or a short form; a sheet from the bottom on a phone ---------------------------
+  let popped = null;
+  /** build(node, close) fills it. Closes on a press outside, Escape, or close(). */
+  function popover(anchor, { label = '', className = '', build, onClose } = {}){
+    const again = popped?.anchor === anchor; popped?.close(false); if (again) return null;
+    addStyles('shared', STYLES);
+    const node = document.createElement('div'), sheet = innerWidth <= 700, shade = sheet ? Object.assign(document.createElement('div'), { className: 'fmvk-shade' }) : null;
+    node.className = `fmvk-pop ${className}`; node.setAttribute('role', className === 'is-form' ? 'dialog' : 'menu'); node.setAttribute('aria-label', label); node.style.fontFamily = getComputedStyle(anchor).fontFamily;
+    if (sheet) node.dataset.sheet = '';
+    const close = (focus = true) => {
+      if (popped?.node !== node) return; popped = null; sized?.disconnect();
+      removeEventListener('keydown', key, true); removeEventListener('pointerdown', down, true); removeEventListener('resize', away);
+      anchor.setAttribute?.('aria-expanded', 'false'); onClose?.();
+      for (const part of [node, shade]) if (part) { part.classList.add('leaving'); setTimeout(() => part.remove(), reduced() ? 0 : 130); }
+      if (focus) anchor.focus?.({ preventScroll:true });
+    };
+    const away = () => { if (!node.contains(document.activeElement) || !sheet) close(false); };
+    const down = (event) => { if (!node.contains(event.target) && !anchor.contains?.(event.target)) { if (sheet) { event.preventDefault(); event.stopPropagation(); } close(false); } };
+    const key = (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key) || className === 'is-form') return;
+      const items = [...node.querySelectorAll('button:not([disabled])')]; if (!items.length) return;
+      event.preventDefault(); event.stopPropagation(); items[(items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : items.length - 1) + (items.includes(document.activeElement) ? 0 : event.key === 'ArrowDown' ? 0 : 1)) % items.length].focus();
+    };
+    popped = { anchor, node, close };
+    if (shade) document.body.append(shade);
+    document.body.append(node); build?.(node, close);
+    // Under its button, or above it where there is no room; again when what is in it changes its height.
+    const place = () => {
+      const at = anchor.getBoundingClientRect(), wide = node.offsetWidth, tall = node.offsetHeight; if (!at.width && !at.height) return;
+      const under = at.bottom + 6 + tall <= innerHeight - 8 || at.top < tall + 14 && innerHeight - at.bottom >= at.top;
+      node.style.left = `${Math.max(8, Math.min(at.left + wide > innerWidth - 8 ? at.right - wide : at.left, innerWidth - wide - 8))}px`;
+      node.style.top = `${under ? Math.max(8, Math.min(at.bottom + 6, innerHeight - tall - 8)) : Math.max(8, at.top - tall - 6)}px`; node.style.transformOrigin = under ? 'top' : 'bottom';
+    };
+    const sized = sheet ? null : new ResizeObserver(place); if (!sheet) { place(); sized.observe(node); }
+    anchor.setAttribute?.('aria-expanded', 'true');
+    // The press that opened it is over by the next task.
+    setTimeout(() => { if (popped?.node !== node) return; addEventListener('keydown', key, true); addEventListener('pointerdown', down, true); addEventListener('resize', away); });
+    if (!sheet || className !== 'is-form') node.querySelector('input,button')?.focus({ preventScroll:true });
+    return popped;
+  }
+  /** items: [{ id, icon, label, danger, run() }] */
+  const menu = (anchor, items, options = {}) => popover(anchor, { ...options, build(node, close){
+    node.innerHTML = items.map((item, i) => `<button type="button" class="fmvk-item${item.danger ? ' danger' : ''}" role="menuitem" data-i="${i}"${item.disabled ? ' disabled' : ''}><i class="fas ${esc(item.icon)}" aria-hidden="true"></i><span>${esc(item.label)}</span></button>`).join('');
+    node.addEventListener('click', (event) => { const item = items[event.target.closest('[data-i]')?.dataset.i]; if (item) { close(); item.run?.(); } });
+  } });
+
+  // ---- What is behind a view ------------------------------------------------------------------------------------------
+  /** A sticky heading covers what scrolls under it, so it is the colour of whatever the host put behind the view, on this
+   *  width and in this colour scheme (`--vk-back`). Returns stop(). */
+  function backdrop(root){
+    let timer = 0;
+    const read = () => { if (!root.isConnected) return; for (let node = root.parentElement; node; node = node.parentElement) { const color = getComputedStyle(node).backgroundColor; if (color && !/^(transparent|rgba\(.*,\s*0\))$/.test(color)) { if (root.style.getPropertyValue('--vk-back') !== color) root.style.setProperty('--vk-back', color); return; } } };
+    const later = () => { clearTimeout(timer); timer = setTimeout(read, 60); };
+    const theme = new MutationObserver(later); theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-fm-theme'] });
+    addEventListener('resize', later); read(); later();
+    return () => { clearTimeout(timer); theme.disconnect(); removeEventListener('resize', later); };
   }
 
   // ---- Kinds -------------------------------------------------------------------------------------------------------
@@ -200,8 +309,9 @@
     root.className = `fmvk fmvk-${options.kind}`; root.dataset.surface = options.surface || 'view';
     node.replaceChildren(root);
     const host = { surface:'view', scope:{}, search: () => '', tools: null, canChange: true, change(){}, open:{}, ...options };
-    let handle; try { handle = kind.mount(root, host); } catch (error) { root.remove(); throw error; }
-    return { root, kind: options.kind, update: () => handle?.update?.(), refresh: () => handle?.refresh?.(), focus: () => handle?.focus?.(), destroy(){ try { handle?.destroy?.(); } finally { root.remove(); host.tools?.replaceChildren?.(); } } };
+    const unback = backdrop(root);
+    let handle; try { handle = kind.mount(root, host); } catch (error) { unback(); root.remove(); throw error; }
+    return { root, kind: options.kind, update: () => handle?.update?.(), refresh: () => handle?.refresh?.(), focus: () => handle?.focus?.(), destroy(){ unback(); try { handle?.destroy?.(); } finally { root.remove(); host.tools?.replaceChildren?.(); } } };
   }
 
   /** What a pressed row of a kind opens, where the host draws the rows (a list, a board, tiles). */
@@ -211,5 +321,5 @@
   const movable = (id, key) => !!kinds.get(id)?.move && arr(kinds.get(id).moves).includes(key);
   const move = (id, { row, ...to }) => kinds.get(id).move(row, to);
 
-  window.FirstMateViewKinds = { register, movable, move, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, addStyles, reduced, el, esc, text, arr, L };
+  window.FirstMateViewKinds = { register, movable, move, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, shapeOf, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
 })();

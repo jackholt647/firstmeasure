@@ -66,4 +66,9 @@ export async function checkTriage() {
   let cursor: string | undefined;
   do { const next = await topics.listRequests({}, { limit: 2, cursor }); seen.push(...next.requests.map((request) => request.id)); cursor = next.next_cursor; } while (cursor);
   assert.deepEqual([seen.length, new Set(seen).size], [4, 4]);
+
+  // Thirty an hour from one person; a colleague is not held up by them.
+  for (let count = 0; count < 30; count += 1) await send("tri_d", "dan", "idea", `Idea ${count}`);
+  await assert.rejects(send("tri_d", "dan", "idea", "One more"), { statusCode: 429 });
+  await send("tri_d", "eve", "idea", "Mine");
 }

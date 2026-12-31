@@ -21,7 +21,7 @@ which refuses to start on a malformed declaration) read the same file. A kind's 
 its family's files (through the apps runtime on the portal: content versions, language namespace) and shows
 "Loading…" until it registers. Kind ids are platform-wide. Families today: `crm` (pipeline, schedule, summary, list,
 automations, map, tiles, board, attention, lead_sources, lead_funnel, workload), `stats` (kpi, progress, line, area, bar, stacked_bar, donut, table, leaderboard, funnel, heatmap) and
-`platform` (`platform_widget`, in dashboard.js).
+`platform` (`platform_widget`, in dashboard.js) and `feed` (photos, activity, team_posts: [feed views](feed-views.md#widgets)).
 
 **Scope** is declared, never inferred from tags. The vocabulary (`FirstMateDashboard.SCOPES`, pool.json `scopes`; extend
 it only by adding to it):
