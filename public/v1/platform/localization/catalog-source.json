@@ -5003,7 +5003,8 @@
     "pres_showroom_make": "Get a link",
     "pres_showroom_failed": "The link could not be made.",
     "pres_showroom_off_failed": "The link could not be turned off.",
-    "pres_showroom_copied": "Copied."
+    "pres_showroom_copied": "Copied.",
+    "m_d44d446ed84aff": "This needs a connection."
   },
   "equipment": {
     "m_f326bdcd77881a": "Available",
@@ -17712,7 +17713,9 @@
     "m_27e7304d784063": "Registering the company's number with the carriers.",
     "m_541062754041b8": "Name on the to-do list",
     "m_50df8f45563414": "The next call",
-    "m_f747ec5ccea4d5": "Time of day"
+    "m_f747ec5ccea4d5": "Time of day",
+    "m_b5e8c49a9f40bb": "Presentations",
+    "m_a1bb9368e37f03": "Record what customers look at"
   },
   "signatures": {
     "m_2ebfdc1730afd2": "Add Work",
@@ -19732,7 +19735,24 @@
     "m_e582e6c2daa378": "Roof replacement",
     "m_965a46c6df8779": "Change order 1",
     "m_4de896f9d84417": "Deposit paid",
-    "m_9d5853688e5646": "Job list"
+    "m_9d5853688e5646": "Job list",
+    "m_96881dff6fa9a6": "YouTube, Vimeo, Loom, Wistia…",
+    "m_24cf90e0f2f838": "English",
+    "m_9bd0e675df5a56": "en",
+    "m_4f6721770452db": "area",
+    "m_970ed5bc93bf9e": "area * 1.2",
+    "m_de640c90c8d483": "Google",
+    "m_1c200628fa8b42": "Ridge vent",
+    "m_0b3666d6758ecd": "Gutters",
+    "m_d071c548205be7": "Siding",
+    "m_83790275e0c8cb": "Inspection",
+    "m_1dfbdf402547aa": "Agreement",
+    "m_dc44b82cda00e8": "Installation",
+    "m_33ff25af932648": "Walk around",
+    "m_93e33fba318e33": "Wind rating",
+    "m_9769c0ea60f671": "Impact rated",
+    "m_f7d9b60d47e781": "Colors",
+    "m_a5e023bc9ac53b": "years in business"
   },
   "field-visit": {
     "m_ae8e4953e07d70": "Customer",
@@ -25188,7 +25208,7 @@
     "config_library_denied": "The config library is edited by platform administrators and the development tools audience, in development.",
     "config_library_kind_unknown": "No such readable kind.",
     "config_library_key_missing": "No such active key.",
-    "config_library_asset_type": "Only PNG, JPEG, WebP, GIF and AVIF images are taken.",
+    "config_library_asset_type": "Only PNG, JPEG, WebP, GIF and AVIF images and .glb files are taken.",
     "config_library_asset_missing": "No such asset.",
     "sandbox_org_required": "Only sandbox test organizations keep a starting state.",
     "initial_state_missing": "This test organization has no starting state recorded. Record the current state first.",
@@ -26001,7 +26021,22 @@
     "custom_field_name": "A new field needs a name.",
     "custom_field_calculated": "This field is filled in from other data; its kind of answer follows that.",
     "custom_field_choices": "Say what the choices are.",
-    "custom_field_builtin": "This field is always there. It cannot be deleted."
+    "custom_field_builtin": "This field is always there. It cannot be deleted.",
+    "presentation_required": "Choose the presentation.",
+    "presentation_activity_subject": "These figures were read by someone else, who may see others.",
+    "presentation_sitting_long": "This presentation has been open too long to record.",
+    "presentation_activity_mark": "Name what is to be taken out.",
+    "presentation_media_not_found": "This is not part of the presentation.",
+    "presentation_slide_missing": "That slide is not in this presentation any more.",
+    "presentation_drawing_failed": "The slide could not be drawn.",
+    "presentation_slide_locked": "That slide is locked: it is always shown.",
+    "presentation_share_expiry": "Choose a date that is still to come.",
+    "presentation_share_message": "Write the message that goes with the link.",
+    "embed_url": "That is not a web address.",
+    "embed_unreachable": "That page did not answer.",
+    "visual_no_material": "There is no material to start with yet.",
+    "visual_no_part": "Mark what can change first.",
+    "visual_property_house": "This customer's model needs a house for when there is none."
   },
   "notifications": {
     "document_greeting": {
@@ -27199,7 +27234,23 @@
     "sign_step_mailed": {
       "message": "A copy is on its way to {email}",
       "format": "icu"
-    }
+    },
+    "m_8febdba32a4da9": "Move the 3D view",
+    "m_cf4a785ce26bf2": "That slide is locked. Unlock it first.",
+    "m_d600d91b2cf414": "There is no media library here.",
+    "m_7639a3a60d39bc": "That could not be changed.",
+    "m_586f9a248e27e5": "Section",
+    "m_204a582c886d4b": "Only when the estimate has",
+    "m_7a08eb1698cf08": "Pop-up under this slide",
+    "m_1adb0ba732e679": "Could not add a pop-up here.",
+    "m_e32e6dab52dcf9": "Rename",
+    "m_24fc1d3519ef6a": "Duplicate",
+    "m_4fc60207629a44": "Delete",
+    "m_8cbe39d7f067b8": "Pop-up",
+    "m_91bafee6c2cda3": "That address cannot be opened.",
+    "m_5ae3066eb753c1": "Ice and water barrier",
+    "m_0b3666d6758ecd": "Gutters",
+    "m_84ac23f07fcb66": "Guards"
   },
   "image-viewer": {
     "m_2d8510904d5879": "Fit",

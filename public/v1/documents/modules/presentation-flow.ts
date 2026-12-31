@@ -15,7 +15,7 @@ import { applyLayoutChanges, drawDocumentPages, LAYOUT_OPS, layoutChanges, outli
 import { editText } from "../marketing/assistant.js";
 import { FMDocModel } from "../schemas.js";
 import { presentationPagesInput } from "./presentation-picture.js";
-import { applyInteractions, describeForSlide, dropTapsTo, eachAction, findForSlide, INTERACT_GUIDE, interactionsOf, popupsOpenedBy, saveOwn, taps, visualOffers, wholeEntry } from "./presentation-interact.js";
+import { applyInteractions, describeForSlide, dropTapsTo, eachAction, findForSlide, INTERACT_GUIDE, interactionsOf, popupsOpenedBy, readySlide, saveOwn, taps, visualCommandProblem, visualOffers, wholeEntry } from "./presentation-interact.js";
 import { discardPresentationDraft, publishPresentationDraft, requirePresentationEditing, savePresentationDraft, tidySlides, type PresentationForEditing } from "./presentation-editing.js";
 
 export const PRESENTATION_EDIT_FLOW_ID = "presentation_edit";
@@ -38,7 +38,7 @@ export async function presentationRecord(ctx: PlatformAuthContext, id: string): 
   const context = `The open presentation: "${open.name}", ${pages.length} slide(s)${open.has_draft ? ", with changes not published yet" : ""}.
 Its slides: ${pages.map((page, index) => `${index + 1}. ${slideName(page, index)} (${cleanText(page.id)})`).join("; ")}${popups.length ? `\nIts pop-ups, which only a tap opens: ${popups.map((page) => `${cleanText(page.name) || "Pop-up"} (${cleanText(page.id)})`).join("; ")}` : ""}
 
-You are beside this presentation in its editor. A rep shows it to a homeowner to go through an estimate. Read it with presentation_read before changing it (the person may have changed it by hand), change words and layout with presentation_edit and the slides themselves with presentation_slides. 3D and layer-by-layer views, widgets, choices with prices, buttons, pop-ups and what a tap does are presentation_find and then presentation_interact. Every change is saved as its draft and shows in the open editor at once, where the person can undo it. New proposals use it after Publish, which the person presses, or you do with presentation_publish when they ask for it.
+You are beside this presentation in its editor. A rep shows it to a homeowner to go through an estimate. Read it with presentation_read before changing it (the person may have changed it by hand), change words and layout with presentation_edit and the slides themselves with presentation_slides. 3D and layer-by-layer views, widgets, choices with prices, buttons, pop-ups and what a tap does are presentation_find and then presentation_interact. How long customers look at each slide and what they open is presentation_activity. Every change is saved as its draft and shows in the open editor at once, where the person can undo it. New proposals use it after Publish, which the person presses, or you do with presentation_publish when they ask for it.
 Prices, options and add-ons on a slide come from each estimate: never type an amount or an option's name over one. Never write a claim the company has not made (years, ratings, licenses, warranties, discounts); ask for it.`;
   return { name: open.name || "this presentation", context, facts: { ...pageFacts(open.layout), kind: "presentation", slides: pages.length, has_draft: open.has_draft, moving: pages.filter((page) => cleanText(asObject(page.transition).type) || asArray(page.steps).length).length, notes: pages.filter((page) => cleanText(page.notes)).length, popups: popups.length, visuals: pages.concat(popups).filter((page) => asArray(interactionsOf(open.layout, page).visuals).length).length } };
 }
@@ -48,7 +48,7 @@ registerEditorFlow(PRESENTATION_EDIT_FLOW_ID, "presentation_id", presentationRec
 
 // What the player knows (libraries/doc-present/firstmate-doc-present.js TRANSITIONS, EFFECTS and DIRECTIONS).
 const TRANSITIONS = ["none", "fade", "slide", "push", "zoom", "morph"], DIRECTIONS = ["left", "right", "up", "down"];
-const EFFECTS = ["fade_in", "rise", "slide_in", "zoom_in", "wipe", "draw", "fade_out", "slide_out", "zoom_out", "pulse", "highlight", "unhighlight", "dim", "undim"];
+const EFFECTS = ["fade_in", "rise", "slide_in", "zoom_in", "wipe", "draw", "fade_out", "slide_out", "zoom_out", "pulse", "highlight", "unhighlight", "dim", "undim", "visual"];
 
 const model = FMDocModel as unknown as {
   createPage(role: string, overrides?: JsonObject): JsonObject; reassignIds<T>(fragment: T): T; nodePart(node: JsonObject): { assembly: string; role: string } | null;
@@ -92,7 +92,21 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
   if (what !== "add" && !page) return `There is no slide ${cleanText(change.slide) || "given"}. Slides: ${pages.map((entry, index) => `${cleanText(entry.id)} (${slideName(entry, index)})`).join(", ")}.`;
   const after = cleanText(change.after), place = after ? pages.findIndex((entry) => cleanText(entry.id) === after) : pages.length - 1;
   if (after && place < 0) return `There is no slide ${after} to put it after.`;
-  if (what === "add") {
+  if (what === "add" && cleanText(change.from)) {
+    const ready = readySlide(cleanText(change.from));
+    if (!ready) return `There is no ready slide ${cleanText(change.from)}. Find one with presentation_find, kind slide.`;
+    // Its pop-ups and choices come along; its links to slides that are not here go on to the next.
+    const source: JsonObject = { ...layout, assemblies: { ...asObject(ready.layout.assemblies), ...asObject(layout.assemblies) }, pages: [ready.page, ...popupsOf(ready.layout)] }, renamed = new Map<string, string>(), made = copyOfSlide(source, ready.page), hung: JsonObject[] = [];
+    for (const id of popupsOpenedBy(source, ready.page)) { const twin = copyOfSlide(source, popupsOf(ready.layout).find((entry) => cleanText(entry.id) === id)!); renamed.set(id, cleanText(twin.id)); hung.push(twin); }
+    for (const entry of [made, ...hung]) eachAction(source, entry, (action) => {
+      if (action.type === "open" && renamed.has(cleanText(action.page))) action.page = renamed.get(cleanText(action.page));
+      if (action.type === "goto" && !pages.some((other) => cleanText(other.id) === cleanText(action.page))) { delete action.page; action.type = "next"; }
+    });
+    made.name = cleanText(change.name).slice(0, 80) || cleanText(ready.page.name);
+    layout.assemblies = asObject(source.assemblies);
+    pages.splice(place + 1, 0, made); popups.push(...hung); created.push(cleanText(made.id));
+    layout.assemblies = asObject((FMDocModel as unknown as { pruneAssemblies(layout: JsonObject): JsonObject }).pruneAssemblies({ ...layout, pages: [...pages, ...popups] }).assemblies);
+  } else if (what === "add") {
     const made = model.createPage("custom", { name: cleanText(change.name).slice(0, 80) || `Slide ${pages.length + 1}`, children: [background(layout, cleanText(change.background) || "#ffffff")] });
     pages.splice(place + 1, 0, made); created.push(cleanText(made.id));
   } else if (what === "copy") {
@@ -131,6 +145,10 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
         page!.children = [size ? { ...fill, frame: { ...asObject(fill.frame), w: size.w, h: size.h } } : fill, ...asArray(page!.children)];
       }
     }
+    if (change.hidden !== undefined) { if (change.hidden === true) page!.hidden = true; else delete page!.hidden; }
+    if (change.locked !== undefined) { if (change.locked === true) page!.locked = true; else delete page!.locked; }
+    if (change.section !== undefined) { if (cleanText(change.section)) page!.section = cleanText(change.section).slice(0, 80); else delete page!.section; }
+    if (change.only_when !== undefined) { if (cleanText(change.only_when)) page!.when = { match: "all", rules: [{ field: "estimate.text", operator: "contains", value: cleanText(change.only_when).slice(0, 80) }] }; else delete page!.when; }
     if (change.transition !== undefined) {
       const type = cleanText(change.transition);
       if (!TRANSITIONS.includes(type)) return `transition is one of ${TRANSITIONS.join(", ")}.`;
@@ -144,6 +162,8 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
         for (const action of asArray(step.actions).map(asObject)) {
           if (!here.has(cleanText(action.node))) return `${cleanText(action.node) || "A step's node"} is not on this slide.`;
           if (!EFFECTS.includes(cleanText(action.effect))) return `effect is one of ${EFFECTS.join(", ")}.`;
+          // The one effect that is about what is in the element: checked against its set before this is applied (stepCommands).
+          if (action.effect === "visual") { actions.push({ node: cleanText(action.node), effect: "visual", command: asObject(action.command) }); continue; }
           actions.push({ node: cleanText(action.node), effect: cleanText(action.effect), ...(DIRECTIONS.includes(cleanText(action.direction)) ? { direction: cleanText(action.direction) } : {}), ...(Number(action.duration_ms) > 0 ? { duration_ms: Math.min(10000, Number(action.duration_ms)) } : {}), ...(Number(action.delay_ms) > 0 ? { delay_ms: Math.min(10000, Number(action.delay_ms)) } : {}) });
         }
         if (actions.length) steps.push({ id: cleanText(step.id) || FMDocModel.generateId("step"), name: cleanText(step.name).slice(0, 80), auto: step.auto === true, actions });
@@ -153,6 +173,15 @@ function changeSlides(layout: JsonObject, change: JsonObject, created: string[])
   } else return `Say what each change does: add, copy, remove, move or set (not "${what}").`;
   layout.pages = [...pages, ...popups];
   return null;
+}
+
+/** What a step tells a visualization, against what that one has. */
+async function stepProblem(orgId: string, layout: JsonObject, change: JsonObject) {
+  const page = change.do === "set" && change.steps !== undefined ? pagesOf(layout).find((entry) => cleanText(entry.id) === cleanText(change.slide)) : null;
+  if (!page) return "";
+  const nodes = new Map<string, JsonObject>(); FMDocModel.walkNodes({ ...layout, pages: [page] }, (node: JsonObject) => { nodes.set(cleanText(node.id), node); });
+  for (const action of asArray(page.steps).map(asObject).flatMap((step) => asArray(step.actions).map(asObject)).filter((entry) => entry.effect === "visual")) { const wrong = await visualCommandProblem(orgId, nodes.get(cleanText(action.node)), asObject(action.command)); if (wrong) return wrong; }
+  return "";
 }
 
 /** The elements on these pages, so that what was just made can be changed without reading it again. */
@@ -187,6 +216,7 @@ function tool(name: string, description: string, properties: JsonObject, require
     }
   };
 }
+const daysBack = (days: unknown) => Number(days) > 0 ? { from: new Date(Date.now() - Math.min(1000, Number(days)) * 86_400_000).toISOString().slice(0, 10) } : {};
 const UNDO_KIND = "presentation";
 registerEditorRestore(UNDO_KIND, async (run, id, layout) => {
   if (!run.ctx) throw forbidden("presentation_edit_user", "A signed-in user is required to change presentations.");
@@ -211,7 +241,7 @@ export const presentationEditTools: AgentTool[] = [
     const shown = pages.concat(popupsOf(open.layout)).filter((page) => !wanted.length || wanted.includes(cleanText(page.id)));
     const parts = outline({ ...open.layout, pages: shown }, { ...open.layout, pages: shown }, 600);
     return { name: open.name, unpublished_changes: open.has_draft, size_pt: FMDocModel.paperDimensions(open.layout), order, ...(popupsOf(open.layout).length ? { popups: popupsOf(open.layout).map((page) => popupRow(open.layout, page)) } : {}),
-      slides: parts.map((part, index) => ({ slide: part.page_id, name: slideName(shown[index]!, index), nodes: part.nodes, transition: cleanText(asObject(shown[index]!.transition).type) || "none", steps: asArray(shown[index]!.steps), ...interactionsOf(open.layout, shown[index]!, offers), ...(cleanText(shown[index]!.notes) ? { notes: shown[index]!.notes } : {}) })), ...stylesInUse(open.layout) };
+      slides: parts.map((part, index) => ({ slide: part.page_id, name: slideName(shown[index]!, index), nodes: part.nodes, transition: cleanText(asObject(shown[index]!.transition).type) || "none", steps: asArray(shown[index]!.steps), ...Object.fromEntries(["hidden", "locked", "section", "when"].filter((key) => shown[index]![key]).map((key) => [key, shown[index]![key]])), ...interactionsOf(open.layout, shown[index]!, offers), ...(cleanText(shown[index]!.notes) ? { notes: shown[index]!.notes } : {}) })), ...stylesInUse(open.layout) };
   }),
   tool("presentation_view", "Look at slides of the open presentation as pictures. Options and prices are filled in for each estimate, so here they show the words the slide was made with.", { slides: slideIds }, [], false, async (run, args, _ctx, open) => draw(run, open, asArray(args.slides).map(cleanText).filter(Boolean))),
   tool("presentation_edit", `Change the words and layout on slides (ids from presentation_read), all in one call; it answers with the pictures. text: edits that find and replace, or give a node's whole new text. layout: changes applied in order:
@@ -231,19 +261,20 @@ A slide has a fixed size and its elements are placed on it: put new text with in
   }),
   tool("presentation_slides", `Add, copy, move, remove or set up slides, all in one call, in order. changes, each with do:
 - copy { slide, after?, name? }: how a new slide is made when the others have a look of their own (a band, a logo, a background): copy the one closest to it and change its words with presentation_edit. Its id is in new_slides.
+- add { from, after?, name? }: a ready slide from presentation_find (kind slide), with its pop-ups and choices. Best for a slide the presentation has nothing like
 - add { after?, name?, background? }: an empty slide with none of that; text you put on it takes the size and place it has on the other slides.
 - move { slide, after | first: true }
 - remove { slide }: a slide with the pop-ups only it opens, or a pop-up (its id)
-- set { slide, name?, notes?, background?, transition? (${TRANSITIONS.join(", ")}), direction? (${DIRECTIONS.join(", ")}), duration_ms?, steps? }: steps replaces them all: [{ name?, auto?, actions: [{ node, effect, direction?, duration_ms?, delay_ms? }] }], one click each, in order. effect: ${EFFECTS.join(", ")}. morph moves elements with the same name from the slide before.`, {
+- set { slide, name?, notes?, background?, transition? (${TRANSITIONS.join(", ")}), direction? (${DIRECTIONS.join(", ")}), duration_ms?, hidden? (nobody is shown it), only_when? (words the estimate must have for the slide to be shown, like gutters; "" takes it off), section? (a section of the slide menu starts here), locked? (stays as it is until unlocked), steps? }: steps replaces them all: [{ name?, auto?, actions: [{ node, effect, direction?, duration_ms?, delay_ms? }] }], one click each, in order. effect: ${EFFECTS.join(", ")}. morph moves elements with the same name from the slide before; visual { node, effect: visual, command } tells a visualization to do something, its command as in presentation_interact: one step per layer builds a roof up with Next.`, {
     changes: { type: "array", items: { type: "object" } }
   }, ["changes"], true, async (run, args, ctx, open) => {
     const layout = FMDocModel.deepClone(open.layout) as JsonObject, changes = asArray(args.changes).map(asObject).slice(0, 40), created: string[] = [];
     if (!changes.length) return toolError("Say what to change.");
-    for (const change of changes) { const wrong = changeSlides(layout, change, created); if (wrong) return toolError(`${wrong} Nothing was saved.`); }
+    for (const change of changes) { const wrong = changeSlides(layout, change, created) || await stepProblem(run.orgId, layout, change); if (wrong) return toolError(`${wrong} Nothing was saved.`); }
     return saved(run, ctx, open, layout, [...created, ...changes.map((change) => cleanText(change.slide))].filter(Boolean), "Changed a presentation's slides.", { ...(created.length ? { new_slides: created, on_them: outlined(layout, created) } : {}), order: slidesOf(layout).map((page, index) => ({ slide: cleanText(page.id), name: slideName(page, index) })) });
   }),
-  tool("presentation_find", "Find what can be put on a slide: visualizations (a home or room in 3D, opened layer by layer, with materials to choose), widgets, and choices with prices from the estimate. The company's own trades come first; others are what another trade would use. Search with one to three words (\"roof layers\", \"before and after\", \"kitchen counters\"); never draw layers or a product with shapes when there is a visualization of it. With kind and id: everything about that one (its layers, choices with their options and colors, views, settings): read it before you use one.", {
-    query: { type: "string" }, kind: { type: "string", enum: ["visual", "widget", "choices", "material", "scene"] }, id: { type: "string" }, whole: { type: "boolean", description: "With kind and id: the entry as presentation_make takes it." }
+  tool("presentation_find", "Find what can be put on a slide: visualizations (a home or room in 3D, opened layer by layer, with materials to choose), widgets, choices with prices from the estimate, and ready slides (kind slide: put in with presentation_slides). The company's own trades come first; others are what another trade would use. Search with one to three words (\"roof layers\", \"before and after\", \"kitchen counters\"); never draw layers or a product with shapes when there is a visualization of it. With kind and id: everything about that one (its layers, choices with their options and colors, views, settings): read it before you use one.", {
+    query: { type: "string" }, kind: { type: "string", enum: ["visual", "widget", "choices", "slide", "material", "scene"] }, id: { type: "string" }, whole: { type: "boolean", description: "With kind and id: the entry as presentation_make takes it." }
   }, [], false, async (run, args) => {
     const kind = cleanText(args.kind), id = cleanText(args.id);
     if (id) {
@@ -251,8 +282,10 @@ A slide has a fixed size and its elements are placed on it: put new text with in
       return about || whole ? { ...about, ...(whole ? { entry: whole.data } : {}) } : toolError(`There is no ${kind || "visual"} ${id}.`);
     }
     const found = await findForSlide(run.orgId, { query: cleanText(args.query), ...(kind ? { kinds: [kind] } : {}) }), row = (entry: (typeof found.items)[number]) => ({ kind: entry.kind, id: entry.id, name: entry.name, ...(entry.about ? { about: entry.about } : {}), ...(entry.brand ? { brand: entry.brand } : {}), ...(entry.own ? { made_by_the_company: true } : {}) });
+    // A ready slide is another way to get there, not another thing to put on a slide: told apart, unless they were asked for.
+    const ready = kind ? [] : found.items.filter((entry) => entry.kind === "slide"), things = found.items.filter((entry) => !ready.includes(entry));
     if (!found.items.length && !found.others.length) { const all = await findForSlide(run.orgId, kind ? { kinds: [kind] } : {}); return { found: [], note: "Nothing is called that. This is everything there is; use the closest, or presentation_make.", all: all.items.slice(0, 60).map(({ kind: sort, id, name }) => ({ kind: sort, id, name })) }; }
-    return { ...("near" in found ? { note: "Nothing has all of those words. These are the closest." } : {}), found: found.items.slice(0, 24).map(row), ...(found.items.length > 24 ? { more: found.items.length - 24 } : {}), ...(found.others.length ? { others: found.others.slice(0, 12).map((entry) => ({ ...row(entry), trade: (entry.trades || []).map((trade) => found.trade_names[trade] || trade).join(", ") })) } : {}) };
+    return { ...("near" in found ? { note: "Nothing has all of those words. These are the closest." } : {}), found: things.slice(0, 24).map(row), ...(things.length > 24 ? { more: things.length - 24 } : {}), ...(ready.length ? { ready_slides: ready.slice(0, 6).map((entry) => ({ id: entry.id, name: entry.name })) } : {}), ...(found.others.length ? { others: found.others.slice(0, 12).map((entry) => ({ ...row(entry), trade: (entry.trades || []).map((trade) => found.trade_names[trade] || trade).join(", ") })) } : {}) };
   }),
   tool("presentation_interact", `Put visualizations, widgets, choices, buttons and pop-ups on the slides, and decide what a tap does. changes, applied in order, each with do:
 ${INTERACT_GUIDE}
@@ -277,6 +310,10 @@ material: { name, about?, trades, sort, look: { type: "color" } | { type: "image
     const made = await saveOwn(ctx, { kind: cleanText(args.kind), id: cleanText(args.id), copy_of: cleanText(args.copy_of), change: asObject(args.change), remove: args.remove === true }).catch((error) => { throw new Error([errorMessage(error), ...asArray(asObject(asObject(error).details).errors).map(String).slice(0, 8)].filter((line, index, all) => all.indexOf(line) === index).join(" ")); });
     noteDone(run, "deleted" in made ? "Removed one of the company's visualizations." : `Saved ${made.name} to the company's visualizations.`);
     return { ok: true, ...made };
+  }),
+  tool("presentation_activity", "How this presentation did when it was shown to customers: how long each slide is really looked at, where people stop, what was opened, played and chosen, and what those who signed did differently. Read it before advising on what to cut, move or explain better. Percentages and typical times are null when too few customers stand behind them: say how few, never work one out.", { days: { type: "number", description: "How far back; 30 when left out." }, how: { type: "string", enum: ["in_person", "link"] }, outcome: { type: "string", enum: ["signed", "not_signed"] } }, [], false, async (_run, args, ctx, open) => {
+    const { readActivityPresentation } = await import("./presentation-activity-reports.js");
+    return await readActivityPresentation(ctx, open.id, { ...(args.how ? { how: args.how as "link" } : {}), ...(args.outcome ? { outcome: args.outcome as "signed" } : {}), ...daysBack(args.days) }) as unknown as JsonObject;
   }),
   tool("presentation_rename", "Name the open presentation.", { name: { type: "string" } }, ["name"], true, async (run, args, ctx, open) => {
     const name = cleanText(args.name).slice(0, 200);

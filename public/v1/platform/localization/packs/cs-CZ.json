@@ -1438,9 +1438,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Nepodařilo se smazat.",
-    "settings_presentations": "Prezentace",
     "pres_activity": "Aktivita",
-    "studio_list_activity": "Aktivita"
+    "studio_list_activity": "Aktivita",
+    "pb_present_offline_ready": "Připraveno offline",
+    "pb_present_offline": "Připravit offline",
+    "pb_present_offline_again": {
+      "message": "Uloženo na tomto zařízení {when}. Klepněte pro uložení znovu.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Uloží snímky, obrázky, 3D a videa na toto zařízení",
+    "pb_present_here_note": "Na celou obrazovku, ceny tohoto návrhu. Vyberou možnosti a podepíšou na konci.",
+    "pb_present_send": "Poslat jim",
+    "pb_present_send_note": "Projdou si to sami. Zkontrolujete volby před odesláním smlouvy.",
+    "pb_present_send_go": "Odeslat",
+    "pb_present_offline_saving": "Ukládání",
+    "pres_showroom": "Obrazovka showroomu",
+    "pres_showroom_code": "Kód pro skenování na obrazovce",
+    "pres_showroom_about": "Přehrává se samo, spustí znovu bez dotyku a vždy ukazuje publikované.",
+    "pres_showroom_off": "Vypnout odkaz",
+    "pres_showroom_off_all": {
+      "message": "Vypnout všech {n} odkazů",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopírovat odkaz",
+    "pres_showroom_make": "Získat odkaz",
+    "pres_showroom_failed": "Odkaz se nepodařilo vytvořit.",
+    "pres_showroom_off_failed": "Odkaz se nepodařilo vypnout.",
+    "pres_showroom_copied": "Zkopírováno."
   },
   "equipment": {
     "m_f326bdcd77881a": "Dostupné",
@@ -13790,7 +13814,13 @@
     "conf_insights_tip": "Malá značka vedle toho, čeho se doporučení týká",
     "conf_insights_ask": "Otázky lze pokládat v jedné",
     "conf_party_large_words": "Velká oslava",
-    "conf_party_small_words": "Malá oslava"
+    "conf_party_small_words": "Malá oslava",
+    "documents_presentations": "Prezentace",
+    "documents_activity": "Zaznamenávat, co zákazníci prohlížejí",
+    "documents_activity_tip": {
+      "message": "Které snímky jsou prohlíženy a jak dlouho, co je otevřeno a co je vybráno. Nikdy ne to, co někdo píše nebo čí zařízení je. Uchováváno {days} dní, pak pouze součty.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Nastavení pro vývojáře",
@@ -14680,7 +14710,9 @@
     "picker_3d": "3D a vrstvy",
     "picker_fits_page": "Hodí se na tuto stránku",
     "picker_next": "Tlačítko Další",
-    "picker_back": "Tlačítko Zpět"
+    "picker_back": "Tlačítko Zpět",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -14738,11 +14770,6 @@
     "off": "Sledování prezentací je vypnuto",
     "turn_on": "Zapnout",
     "nothing_shown": "V těchto datech nic nebylo prezentováno",
-    "setting": "Sledování prezentací",
-    "setting_tip": {
-      "message": "Zaznamenává, které snímky se prohlížejí a jak dlouho, co se otevírá a vybírá. Nikdy ne, co někdo píše nebo čí zařízení to je. Ukládá se {days} dní, pak jen součty.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {#krát} other {#krát}}",
       "format": "icu"
@@ -14892,6 +14919,159 @@
     "no_difference_tip": "U tohoto počtu může být rozdíl náhodný"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Aktivita prezentací"
+    "sync_presentation_activity": "Aktivita prezentací",
+    "sync_presentation_choice": "Volba v prezentaci",
+    "sync_presentation_slides": "Snímky pro tohoto zákazníka",
+    "sync_presentation_drawing": "Kresba na snímku"
+  },
+  "doc-present": {
+    "need_message": "Napište zprávu. Odkaz se přidá za ni.",
+    "failed": "To se nepodařilo. Zkuste to znovu.",
+    "copied": "Zkopírováno",
+    "find": "Najít snímek",
+    "locked": "Uzamčeno: vždy zobrazeno",
+    "hidden_always": "Skryto v prezentaci",
+    "show_again": "Zobrazit tento snímek",
+    "keep_back": "Skrýt pro tohoto zákazníka",
+    "none_found": "Žádný snímek to nemá",
+    "not_saved": "To se nepodařilo uložit.",
+    "pointer": "Ukazovátko",
+    "black": "Černá obrazovka",
+    "notes": "Poznámky a další snímek",
+    "send_menu": "Odeslat…",
+    "full_leave": "Opustit celou obrazovku",
+    "restart": "Začít znovu",
+    "pen": "Pero",
+    "marker": "Zvýrazňovač",
+    "erase": "Guma",
+    "undo": "Zpět",
+    "save_picture": "Uložit do projektu",
+    "done": "Hotovo",
+    "saved_later": "Uloženo. Přidá se do projektu při připojení.",
+    "saved_picture": "Uloženo do projektu",
+    "black_off": "Zobrazit snímek znovu",
+    "notes_blocked": "Prohlížeč zablokoval okno poznámek.",
+    "next_is": {
+      "message": "Další: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Poslední snímek",
+    "sign_intro_company_read": {
+      "message": "Vaše smlouva s {company}. Přečtěte si ji celou a poté podepište.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Vaše smlouva s {company}, {total}. Přečtěte si ji celou a poté podepište.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} stránek",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Strana {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Podepisujete jako zákazník · zapečetěná kopie odejde na {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Podepsáno. Děkujeme, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Odesíláme vaši kopii na {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopie je na cestě na {email}",
+      "format": "icu"
+    },
+    "sign_recording": "Podepisování…",
+    "sign_changed": "Smlouva se změnila, zatímco byla otevřená. Byla znovu načtena: prosím zkontrolujte ji a podepište znovu.",
+    "sign_failed": "Váš podpis se nepodařilo zaznamenat. Zkuste to prosím znovu.",
+    "sign_step_signed": "Váš podpis byl zaznamenán na smlouvě",
+    "sign_step_sealing": "Zapečeťování a časové razítko podepsané kopie",
+    "sign_finish": "Hotovo",
+    "sign_step_sealed": "Podepsaná kopie je zapečetěna a opatřena časovým razítkem",
+    "sign_step_seal_later": "Zapečetěná kopie bude brzy odeslána e-mailem",
+    "sign_unavailable_detail": "Smlouvu nebylo možné připravit k podpisu.",
+    "region": "prezentace",
+    "slide": "snímek",
+    "spoken": {
+      "message": "Snímek {n} z {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Zavřít",
+    "back": "Zpět",
+    "next": "Další",
+    "back_key": "Zpět (←)",
+    "slides": "Snímky",
+    "next_key": "Další (→)",
+    "draw": "Kreslit",
+    "more": "Více",
+    "full": "Celá obrazovka",
+    "close_key": "Zavřít (Esc)",
+    "slides_at": {
+      "message": "Snímky, nyní {n} z {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Snímek {n}",
+      "format": "icu"
+    },
+    "prices_last": "Poslední známé ceny",
+    "prices_last_why": "Žádné připojení. Volby jsou zachovány a ceny budou přepočítány, až se vrátí.",
+    "send": "Odeslat",
+    "way_link": "Odkaz",
+    "way_text": "Text",
+    "way_email": "E-mail",
+    "sent": "Odesláno",
+    "qr": "Kód ke skenování telefonem",
+    "copy": "Kopírovat odkaz",
+    "phone": "Telefonní číslo",
+    "email": "E-mailová adresa",
+    "message": "Zpráva",
+    "ends": "Platí pro",
+    "days": {
+      "message": "{n} dní",
+      "format": "icu"
+    },
+    "they_can": "Mohou",
+    "can_choose": "Vybrat a podepsat",
+    "can_view": "Pouze prohlížet",
+    "from_here": "Otevřít na tomto snímku",
+    "make_link": "Získat odkaz",
+    "need_phone": "Zadejte telefonní číslo.",
+    "need_email": "Zadejte e-mailovou adresu.",
+    "m_e7caff65df9a61": "Tento snímek nelze přidat.",
+    "m_ab0aa4be627e5f": "Knihovna",
+    "sign_dialog": "Podepsat smlouvu",
+    "sign_contract": "Smlouva",
+    "sign_read": "Číst",
+    "sign_preparing": "Připravuje se vaše smlouva…",
+    "sign_disclosure_title": "Sdělení o elektronických záznamech a podpisech",
+    "sign_disclosure_close": "Zpět na smlouvu",
+    "sign_read_done": "Podepsat",
+    "sign_one_page": "1 stránka",
+    "sign_pdf_failed": "Smlouvu nelze otevřít.",
+    "sign_unavailable": "Toto zde nyní nelze podepsat",
+    "sign_back": "Zpět na prezentaci",
+    "sign_title": "Zkontrolovat a podepsat",
+    "sign_intro_read": "Přečtěte vše a poté podepište.",
+    "sign_consent": "Souhlasím s elektronickým podpisem a přijímáním záznamů.",
+    "sign_disclosure": "Sdělení",
+    "sign_full_name": "Celé jméno",
+    "sign_type": "Psát",
+    "sign_draw": "Kreslit",
+    "sign_draw_hint": "Podepište se zde prstem nebo myší",
+    "sign_clear": "Vymazat",
+    "sign_adopt": "Přijmout a podepsat",
+    "sign_fine": "Přijmout a podepsat použije tento podpis na zobrazenou smlouvu přesně tak, jak je nyní. Otisk smlouvy:",
+    "sign_need_consent": "Zaškrtněte políčko pro souhlas s elektronickým podpisem.",
+    "sign_need_name": "Zadejte své celé jméno.",
+    "sign_need_drawing": "Nakreslete podpis nebo přepněte na Psát."
   }
 }

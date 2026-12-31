@@ -180,14 +180,7 @@
   const alike = (a, b) => { const left = plain(a).split(' ').filter(Boolean).map(single), right = plain(b).split(' ').filter(Boolean).map(single); return left.some((word) => word.length > 2 && right.includes(word)); };
   const single = (word) => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word);
   /** The material that shows one option of the estimate: named by hand, else by its own names. '' when there is none. */
-  function lookOf(option, choice, materials, link) {
-    const named = obj(obj(link).options)[option.id];
-    if (named) return named;
-    // Whole words, and the longest name that fits: "Timberline UHDZ" is not Timberline HDZ, nor just any Timberline.
-    const title = ` ${plain(option.title)} `, fits = (name) => (name && title.trim() && (title.includes(` ${name} `) || ` ${name} `.includes(title)) ? Math.min(name.length, title.length - 2) : 0);
-    const best = arr(choice.options).map((ref) => { const material = obj(obj(materials)[splitRef(ref).id]); return { ref, points: Math.max(0, ...[material.name, ...arr(material.matches)].map(plain).map(fits)) }; }).reduce((most, one) => (one.points > most.points ? one : most), { ref: '', points: 0 });
-    return best.ref;
-  }
+  const lookOf = (option, choice, materials, link) => root.FMVisuals.lookOf(option, choice, materials, link);
   /** Which selection of the estimate a choice follows: the one whose options it can show, else the one named like it. */
   function groupFor(choice, groups, materials) {
     const scored = arr(groups).map((group) => ({ group, points: arr(group.options).filter((option) => lookOf(option, choice, materials)).length * 2 + (alike(choice.name, group.title) || alike(choice.name, group.id) || alike(choice.id, group.id) ? 3 : 0) }));

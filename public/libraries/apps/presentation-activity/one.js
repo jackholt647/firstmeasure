@@ -94,10 +94,10 @@
       head.offer({ ...obj(answer.options), versions:answer.versions });
       const slides = data.get(SLIDES), empty = !num(answer.figures.sittings);
       if (slides && !paintings) void ready().then(() => { if (dead || paintings) return; paintings = core.pictures(slides); host.style.setProperty('--fmpa-ratio', paintings.ratio); drawPictures(body); if (panel) drawPictures(panel.body); });
-      const shape = empty ? 'empty' : 'page';
+      const shape = `${empty ? 'empty' : 'page'}${answer.on}`;
       if (shape !== drawnAs) {
         drawnAs = shape;
-        body.innerHTML = empty ? core.nothing(ctx, answer) : `<div class="fmpa-in fms-enter"><div class="fmpa-figures" data-part="figures"></div>
+        body.innerHTML = empty ? core.nothing(ctx, answer) : `<div class="fmpa-in fms-enter">${core.stopped(ctx, answer)}<div class="fmpa-figures" data-part="figures"></div>
           <section><div class="fmpa-head"><h3>${esc(t('slides', 'Slides'))}</h3><span data-part="look"></span></div><div class="fmpa-slides" data-part="slides"></div><div data-part="removed"></div></section>
           <section><h3>${esc(t('when_they_sign', 'When they sign'))}</h3><div data-part="signed"></div></section>
           <section data-has="uses"><h3>${esc(t('what_was_used', 'What was opened'))}</h3><div class="fmpa-rows" data-part="uses"></div><div data-part="more"></div></section>

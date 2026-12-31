@@ -65,9 +65,10 @@ test("a project says who is looking now, and its visits say what was looked at a
 test("the switch stops it, and the page says so and turns it on again", async () => {
   const { ctx, inject } = await activityCompany(), path = `organizations/${ctx.orgId}/presentation-activity/settings`;
   await inject("PUT", path, { on: false });
-  await openActivity({ view: "page" }, async ({ page }) => {
+  await openActivity({ view: "page" }, async ({ page, shot }) => {
     const on = page.locator("[data-turn-on]"); await on.waitFor(); assert.match(await page.locator("body").innerText(), /Presentation activity is off/);
-    await on.click(); await page.locator(".fmpa-figures, .fmpa-figure").first().waitFor();
+    assert.ok(await page.locator('.fmpa-figures').isVisible(), 'what was recorded before stays'); await shot('off');
+    await on.click(); await on.waitFor({ state: 'detached' });
     assert.deepEqual((await inject("GET", path)).settings, { on: true });
   });
 });

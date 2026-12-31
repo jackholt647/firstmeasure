@@ -162,17 +162,26 @@
     return { set, layers, start, full, finished, before, from, views, choices, swatch, initial: () => (from[start.show] || finished)(), dress(view) { Object.entries(choices).forEach(([choice, ref]) => view.choose(choice, ref)); view.showLayers((from[start.show] || finished)(), true); view.look(views.find((entry) => entry.id === start.view), true); if (start.show === 'cutaway') { const face = view.cutaway(true, true); if (face) view.look({ face }, true); } } };
   }
 
+  /** The material (`id#color`) an option of the estimate looks like: named in the link, else by its words. */
+  function lookOf(option, choice, materials, link) {
+    const named = obj(obj(link).options)[option.id];
+    if (named) return named;
+    // Whole words, and the longest name that fits: "Timberline UHDZ" is not Timberline HDZ, nor just any Timberline.
+    const title = ` ${plain(option.title)} `, fits = (name) => (name && title.trim() && (title.includes(` ${name} `) || ` ${name} `.includes(title)) ? Math.min(name.length, title.length - 2) : 0);
+    const best = arr(choice.options).map((ref) => { const material = obj(obj(materials)[splitRef(ref).id]); return { ref, points: Math.max(0, ...[material.name, ...arr(material.matches)].map(plain).map(fits)) }; }).reduce((most, one) => (one.points > most.points ? one : most), { ref: '', points: 0 });
+    return best.ref;
+  }
   function mount(host, options) {
     const opts = Object.assign({}, options || {}), config = obj(opts.config), visual = obj(opts.visual), set = obj(visual.set);
     styles(host.ownerDocument);
     const el = h('div', 'fmv'), stage = h('div', 'fmv-view');
     el.classList.toggle('photo', !visual.house && obj(obj(visual.scene).shape).type === 'photo'); el.append(stage); host.appendChild(el); tune(el);
-    if (!set.layers) { el.append(h('div', 'fmv-none', 'Choose a visualization')); return { command() {}, follow() {}, pause() {}, resume() {}, picture: () => '', destroy: () => el.remove(), state: () => ({}) }; }
+    if (!set.layers) { if (opts.authoring) el.append(h('div', 'fmv-none', 'Choose a visualization')); return { command() {}, follow() {}, pause() {}, resume() {}, picture: () => '', destroy: () => el.remove(), state: () => ({}) }; }
 
     const made = plan(visual, config), { layers, start, full, finished, before, from, views } = made;
     const show = Object.assign({ choices: true, layers: true, views: true }, obj(config.show));
     const state = { choices: made.choices, layers: made.initial(), active: '', view: start.view || '', cut: false, spread: false, playing: false };
-    let view = null, gone = false, timer = null, waiting = null, current = layers.slice().reverse().find((layer) => layer.choice)?.choice || arr(set.choices)[0]?.id || '';
+    let view = null, gone = false, timer = null, waiting = null, current = arr(set.choices)[0]?.id || '';
 
     const emit = (event) => { try { opts.onEvent?.(event); } catch (e) { /* host callback */ } };
     const stop = () => { clearTimeout(timer); timer = null; state.playing = false; };
@@ -207,21 +216,21 @@
       state.choices[choice] = ref; view?.choose(choice, ref);
       if (by !== 'person') return;
       emit({ type: 'choice', choice, option: ref });
-      const link = obj(obj(config.links)[choice]), option = link.group ? optionFor(link, ref) : '';
+      const link = obj(obj(config.links)[choice]), option = link.group ? optionFor(arr(set.choices).find((entry) => entry.id === choice), link, ref) : '';
       if (option) emit({ type: 'input', input: { type: 'choice', group: link.group, option } });
     }
     /** The estimate's option a material stands for, and the material an option stands for: named in the link, else by its names. */
     let groups = [];
     const optionsOf = (link) => arr(groups.find((group) => group.id === link.group)?.options);
-    const optionFor = (link, ref) => Object.entries(obj(link.options)).find(([, material]) => splitRef(material).id === splitRef(ref).id)?.[0] || optionsOf(link).find((option) => matches(option, splitRef(ref).id))?.id || '';
-    function matches(option, id) { const entry = obj(obj(visual.materials)[id]), title = plain(option.title); return !!title && [entry.name, ...arr(entry.matches)].map(plain).some((name) => name && (title.includes(name) || name.includes(title))); }
+    const shows = (option, choice, link) => splitRef(lookOf(option, choice, visual.materials, link)).id;
+    const optionFor = (choice, link, ref) => Object.entries(obj(link.options)).find(([, material]) => splitRef(material).id === splitRef(ref).id)?.[0] || optionsOf(link).find((option) => shows(option, choice, link) === splitRef(ref).id)?.id || '';
     /** Another part of the slide changed the estimate: the picture follows. */
     function follow(live) {
       groups = arr(obj(live).groups);
       arr(set.choices).forEach((choice) => {
         const link = obj(obj(config.links)[choice.id]), picked = link.group && optionsOf(link).find((option) => option.selected);
-        if (!picked || optionFor(link, state.choices[choice.id]) === picked.id) return;
-        const named = obj(link.options)[picked.id], found = named || choice.options.find((ref) => matches(picked, splitRef(ref).id));
+        if (!picked || optionFor(choice, link, state.choices[choice.id]) === picked.id) return;
+        const found = lookOf(picked, choice, visual.materials, link);
         if (found) choose(choice.id, full(found), 'estimate');
       });
       draw();
@@ -420,6 +429,6 @@
       }
     });
   }
-  root.FMVisuals = { mount, still, register, COMMANDS };
+  root.FMVisuals = { mount, still, register, lookOf, COMMANDS };
   if (root.FMDocWidgets) register(root.FMDocWidgets);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

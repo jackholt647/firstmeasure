@@ -1183,13 +1183,15 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     }
     /** A slide from another presentation: after this one, its widgets with it, its elements as they were. */
     function insertSlide(source) {
-      const doc = getDoc(), after = M.findPage(doc, currentId());
-      const copy = copyOf(Object.assign({}, doc, { assemblies: Object.assign({}, obj(source.document.assemblies), obj(doc.assemblies)) }), source.page);
+      const doc = getDoc();
+      const from = Object.assign({}, source.document, { pages: [source.page].concat(pagesOf(source.document).filter((page) => taps.isPopup(page))), assemblies: Object.assign({}, obj(source.document.assemblies), obj(doc.assemblies)) });
+      const copy = copyOf(from, source.page);
       copy.page.name = text(source.page.name) || copy.page.name;
-      // Its links to slides that are not here lead nowhere: they become "next".
-      (function visit(nodes) { arr(nodes).forEach((node) => { if (text(obj(obj(node.props).action).type) === 'goto' && !M.findPage(doc, node.props.action.page)) node.props.action = { type: 'next' }; visit(node.children); }); })(copy.page.children);
-      const kept = M.pruneAssemblies(Object.assign({}, clone(doc), { assemblies: copy.assemblies || obj(doc.assemblies), pages: pagesOf(doc).concat([copy.page]) })).assemblies;
-      const result = apply([copy.assemblies ? { type: 'doc.set', prop: 'assemblies', value: kept } : null, { type: 'page.insert', page: copy.page, index: after ? after.index + 1 : undefined }], 'insert-slide');
+      // The pop-ups it opens come along; its links to slides that are not here lead nowhere: they become "next".
+      const hung = taps.copyHung(copy.assemblies ? Object.assign({}, from, { assemblies: copy.assemblies }) : from, source.page.id, copy.page), added = [copy.page, ...hung.pages], assemblies = hung.assemblies || copy.assemblies;
+      added.forEach((page) => (function visit(nodes) { arr(nodes).forEach((node) => { const props = global.FMPresentActions.rewrite(node, (action) => (action.type === 'goto' && !M.findPage(doc, action.page) ? { type: 'next' } : action)); if (props) node.props = props; visit(node.children); }); })(page.children));
+      const kept = M.pruneAssemblies(Object.assign({}, clone(doc), { assemblies: assemblies || obj(doc.assemblies), pages: arr(doc.pages).concat(added) })).assemblies, at = indexAfter(doc, currentId());
+      const result = apply([assemblies ? { type: 'doc.set', prop: 'assemblies', value: kept } : null, ...added.map((page, index) => ({ type: 'page.insert', page, index: at === undefined ? undefined : at + index }))], 'insert-slide');
       if (result && result.ok === false) { toast('Could not add that slide.', false); return null; }
       visual.showPage(copy.page.id);
       return copy.page.id;

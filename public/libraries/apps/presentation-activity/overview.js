@@ -51,10 +51,11 @@
       kept = answer;
       head?.offer(answer.options);
       const { figures, needs } = answer, people = arr(answer.people), shows = arr(answer.presentations), empty = !num(figures.sittings) && !(part('people') && people.length);
-      const shape = empty ? `empty${answer.on}` : ['page', num(figures.sittings) >= needs.typical_from ? 'chart' : 'few', part('people') && answer.compares && people.length ? 'people' : ''].join(' ');
+      const shape = empty ? `empty${answer.on}` : ['page', answer.on === false ? 'off' : '', num(figures.sittings) >= needs.typical_from ? 'chart' : 'few', part('people') && answer.compares && people.length ? 'people' : ''].join(' ');
       if (shape !== drawnAs) {
         clear(); drawnAs = shape;
         body.innerHTML = empty ? core.nothing(ctx, answer) : `<div class="fmpa-in fms-enter">
+          ${tile ? '' : core.stopped(ctx, answer)}
           ${part('figures') ? '<div class="fmpa-figures" data-figures></div><div class="fmpa-chart" data-chart></div>' : ''}
           ${part('presentations') ? `<section>${tile ? '' : `<h3>${esc(t('presentations', 'Presentations'))}</h3>`}<div data-grid="presentations"></div></section>` : ''}
           ${shape.includes('people') ? `<section>${tile ? '' : `<h3>${esc(t('people', 'People'))}</h3>`}<div data-grid="people"></div></section>` : ''}</div>`;

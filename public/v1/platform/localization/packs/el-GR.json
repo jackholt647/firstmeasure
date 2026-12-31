@@ -1494,9 +1494,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Δεν ήταν δυνατή η διαγραφή.",
-    "settings_presentations": "Παρουσιάσεις",
     "pres_activity": "Δραστηριότητα",
-    "studio_list_activity": "Δραστηριότητα"
+    "studio_list_activity": "Δραστηριότητα",
+    "pb_present_offline_ready": "Έτοιμο για εκτός σύνδεσης",
+    "pb_present_offline": "Προετοιμασία για εκτός σύνδεσης",
+    "pb_present_offline_again": {
+      "message": "Αποθηκεύτηκε στη συσκευή {when}. Πατήστε για νέα αποθήκευση.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Αποθηκεύει διαφάνειες, εικόνες, 3D και βίντεο στη συσκευή",
+    "pb_present_here_note": "Πλήρης οθόνη, στις τιμές του σχεδίου. Επιλέγουν και υπογράφουν στο τέλος.",
+    "pb_present_send": "Αποστολή",
+    "pb_present_send_note": "Το βλέπουν μόνοι τους. Ελέγχετε τις επιλογές πριν το συμβόλαιο.",
+    "pb_present_send_go": "Αποστολή",
+    "pb_present_offline_saving": "Αποθήκευση",
+    "pres_showroom": "Οθόνη εκθεσιακού χώρου",
+    "pres_showroom_code": "Κωδικός για σάρωση",
+    "pres_showroom_about": "Παίζει μόνο του, ξαναρχίζει αν δεν αγγίζεται και δείχνει πάντα το δημοσιευμένο.",
+    "pres_showroom_off": "Απενεργοποίηση συνδέσμου",
+    "pres_showroom_off_all": {
+      "message": "Απενεργοποίηση όλων των {n} συνδέσμων",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Αντιγραφή συνδέσμου",
+    "pres_showroom_make": "Λήψη συνδέσμου",
+    "pres_showroom_failed": "Ο σύνδεσμος δεν δημιουργήθηκε.",
+    "pres_showroom_off_failed": "Ο σύνδεσμος δεν απενεργοποιήθηκε.",
+    "pres_showroom_copied": "Αντιγράφηκε."
   },
   "equipment": {
     "m_f326bdcd77881a": "Διαθέσιμο",
@@ -14293,7 +14317,13 @@
     "conf_insights_tip": "Ένα μικρό σημάδι δίπλα σε αυτό που αφορά μια πρόταση",
     "conf_insights_ask": "Οι ερωτήσεις μπορούν να γίνουν σε μία",
     "conf_party_large_words": "Ένας μεγάλος εορτασμός",
-    "conf_party_small_words": "Ένας μικρός εορτασμός"
+    "conf_party_small_words": "Ένας μικρός εορτασμός",
+    "documents_presentations": "Παρουσιάσεις",
+    "documents_activity": "Καταγραφή όσων βλέπουν οι πελάτες",
+    "documents_activity_tip": {
+      "message": "Ποιες διαφάνειες βλέπονται και για πόσο, τι ανοίγεται και επιλέγεται. Ποτέ τι πληκτρολογεί κάποιος ή ποια συσκευή. Διατηρείται για {days} ημέρες, μετά μόνο τα σύνολα.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Ρυθμίσεις προγραμματιστών",
@@ -15183,7 +15213,9 @@
     "picker_3d": "3D και στρώσεις",
     "picker_fits_page": "Ταιριάζει σε αυτή τη σελίδα",
     "picker_next": "Κουμπί Επόμενο",
-    "picker_back": "Κουμπί Πίσω"
+    "picker_back": "Κουμπί Πίσω",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15241,11 +15273,6 @@
     "off": "Η δραστηριότητα παρουσιάσεων είναι απενεργοποιημένη",
     "turn_on": "Ενεργοποίηση",
     "nothing_shown": "Δεν παρουσιάστηκε τίποτα σε αυτές τις ημερομηνίες",
-    "setting": "Δραστηριότητα παρουσιάσεων",
-    "setting_tip": {
-      "message": "Καταγράφει ποιες διαφάνειες βλέπονται και για πόσο, τι ανοίγεται και τι επιλέγεται. Ποτέ τι πληκτρολογεί κάποιος ή σε ποια συσκευή. Διατηρείται για {days} ημέρες, μετά μόνο τα σύνολα.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {# φορά} other {# φορές}}",
       "format": "icu"
@@ -15395,6 +15422,159 @@
     "no_difference_tip": "Με τόσα, η διαφορά μπορεί να είναι τυχαία"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Δραστηριότητα παρουσιάσεων"
+    "sync_presentation_activity": "Δραστηριότητα παρουσιάσεων",
+    "sync_presentation_choice": "Επιλογή σε παρουσίαση",
+    "sync_presentation_slides": "Διαφάνειες για τον πελάτη",
+    "sync_presentation_drawing": "Σχέδιο σε διαφάνεια"
+  },
+  "doc-present": {
+    "sign_recording": "Υπογραφή…",
+    "sign_changed": "Η συμφωνία άλλαξε ενώ ήταν ανοιχτή. Φορτώθηκε ξανά: ελέγξτε και υπογράψτε.",
+    "sign_failed": "Η υπογραφή δεν καταγράφηκε. Δοκιμάστε ξανά.",
+    "sign_step_signed": "Η υπογραφή καταγράφηκε στη συμφωνία",
+    "sign_step_sealing": "Σφράγιση και χρονοσήμανση του αντιγράφου",
+    "sign_finish": "Ολοκληρώθηκε",
+    "sign_step_sealed": "Το αντίγραφο σφραγίστηκε και χρονοσημάνθηκε",
+    "sign_step_seal_later": "Το σφραγισμένο αντίγραφο θα σταλεί σύντομα με email",
+    "sign_unavailable_detail": "Η συμφωνία δεν προετοιμάστηκε για υπογραφή.",
+    "region": "παρουσίαση",
+    "slide": "διαφάνεια",
+    "spoken": {
+      "message": "Διαφάνεια {n} από {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Αναδυόμενο",
+    "close": "Κλείσιμο",
+    "back": "Πίσω",
+    "next": "Επόμενο",
+    "back_key": "Πίσω (←)",
+    "slides": "Διαφάνειες",
+    "next_key": "Επόμενο (→)",
+    "draw": "Σχεδίαση",
+    "more": "Περισσότερα",
+    "full": "Πλήρης οθόνη",
+    "close_key": "Κλείσιμο (Esc)",
+    "slides_at": {
+      "message": "Διαφάνειες, τώρα {n} από {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Διαφάνεια {n}",
+      "format": "icu"
+    },
+    "prices_last": "Τελευταίες γνωστές τιμές",
+    "prices_last_why": "Χωρίς σύνδεση. Οι επιλογές διατηρούνται και οι τιμές υπολογίζονται ξανά.",
+    "send": "Αποστολή",
+    "way_link": "Σύνδεσμος",
+    "way_text": "Μήνυμα",
+    "way_email": "Email",
+    "sent": "Απεστάλη",
+    "qr": "Κωδικός για σάρωση με τηλέφωνο",
+    "copy": "Αντιγραφή συνδέσμου",
+    "phone": "Αριθμός τηλεφώνου",
+    "email": "Διεύθυνση email",
+    "message": "Μήνυμα",
+    "ends": "Ισχύει για",
+    "days": {
+      "message": "{n} ημέρες",
+      "format": "icu"
+    },
+    "they_can": "Μπορούν",
+    "can_choose": "Επιλογή και υπογραφή",
+    "can_view": "Μόνο προβολή",
+    "from_here": "Άνοιγμα σε αυτή τη διαφάνεια",
+    "make_link": "Λήψη συνδέσμου",
+    "need_phone": "Εισαγάγετε αριθμό τηλεφώνου.",
+    "need_email": "Εισαγάγετε διεύθυνση email.",
+    "m_e7caff65df9a61": "Δεν προστέθηκε η διαφάνεια.",
+    "m_ab0aa4be627e5f": "Βιβλιοθήκη",
+    "sign_dialog": "Υπογραφή συμφωνίας",
+    "sign_contract": "Η συμφωνία",
+    "sign_read": "Ανάγνωση",
+    "sign_preparing": "Προετοιμασία συμφωνίας…",
+    "sign_disclosure_title": "Γνωστοποίηση ηλεκτρονικών αρχείων και υπογραφής",
+    "sign_disclosure_close": "Πίσω στη συμφωνία",
+    "sign_read_done": "Υπογραφή",
+    "sign_one_page": "1 σελίδα",
+    "sign_pdf_failed": "Η συμφωνία δεν άνοιξε.",
+    "sign_unavailable": "Δεν μπορεί να υπογραφεί εδώ τώρα",
+    "sign_back": "Πίσω στην παρουσίαση",
+    "sign_title": "Έλεγχος και υπογραφή",
+    "sign_intro_read": "Διαβάστε το όλο και υπογράψτε.",
+    "sign_consent": "Συμφωνώ να υπογράψω και να λαμβάνω αρχεία ηλεκτρονικά.",
+    "sign_disclosure": "Γνωστοποίηση",
+    "sign_full_name": "Πλήρες όνομα",
+    "sign_type": "Πληκτρολόγηση",
+    "sign_draw": "Σχεδίαση",
+    "sign_draw_hint": "Υπογράψτε εδώ με το δάχτυλο ή το ποντίκι",
+    "sign_clear": "Καθαρισμός",
+    "sign_adopt": "Υιοθέτηση & υπογραφή",
+    "sign_fine": "Η υιοθέτηση & υπογραφή εφαρμόζει αυτή την υπογραφή ακριβώς όπως φαίνεται. Αποτύπωμα συμφωνίας:",
+    "sign_need_consent": "Επιλέξτε το πλαίσιο για ηλεκτρονική υπογραφή.",
+    "sign_need_name": "Πληκτρολογήστε το πλήρες όνομά σας.",
+    "sign_need_drawing": "Σχεδιάστε την υπογραφή ή αλλάξτε σε Πληκτρολόγηση.",
+    "need_message": "Γράψτε ένα μήνυμα. Ο σύνδεσμος προστίθεται μετά.",
+    "failed": "Δεν πέρασε. Προσπαθήστε ξανά.",
+    "copied": "Αντιγράφηκε",
+    "find": "Βρείτε διαφάνεια",
+    "locked": "Κλειδωμένο: πάντα εμφανίζεται",
+    "hidden_always": "Κρυμμένο στην παρουσίαση",
+    "show_again": "Εμφάνιση διαφάνειας",
+    "keep_back": "Απόκρυψη για τον πελάτη",
+    "none_found": "Καμία διαφάνεια",
+    "not_saved": "Δεν αποθηκεύτηκε.",
+    "pointer": "Δείκτης",
+    "black": "Μαύρη οθόνη",
+    "notes": "Σημειώσεις και επόμενη",
+    "send_menu": "Αποστολή…",
+    "full_leave": "Έξοδος πλήρους οθόνης",
+    "restart": "Επανεκκίνηση",
+    "pen": "Στυλό",
+    "marker": "Μαρκαδόρος",
+    "erase": "Γόμα",
+    "undo": "Αναίρεση",
+    "save_picture": "Αποθήκευση στο έργο",
+    "done": "Τέλος",
+    "saved_later": "Αποθηκεύτηκε. Πηγαίνει στο έργο με σύνδεση.",
+    "saved_picture": "Αποθηκεύτηκε στο έργο",
+    "black_off": "Εμφάνιση διαφάνειας",
+    "notes_blocked": "Ο περιηγητής απέκλεισε το παράθυρο σημειώσεων.",
+    "next_is": {
+      "message": "Επόμενο: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Τελευταία διαφάνεια",
+    "sign_intro_company_read": {
+      "message": "Η συμφωνία σας με την {company}. Διαβάστε την όλη, μετά υπογράψτε.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Η συμφωνία σας με την {company}, {total}. Διαβάστε την όλη, μετά υπογράψτε.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} σελίδες",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Σελίδα {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Υπογραφή ως πελάτης · σφραγισμένο αντίγραφο στο {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Υπογράφηκε. Ευχαριστούμε, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Αποστολή αντιγράφου στο {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Αντίγραφο στάλθηκε στο {email}",
+      "format": "icu"
+    }
   }
 }

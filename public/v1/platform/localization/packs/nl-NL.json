@@ -1494,9 +1494,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Verwijderen is niet gelukt.",
-    "settings_presentations": "Presentaties",
     "pres_activity": "Activiteit",
-    "studio_list_activity": "Activiteit"
+    "studio_list_activity": "Activiteit",
+    "pb_present_offline_ready": "Klaar voor offline",
+    "pb_present_offline": "Offline maken",
+    "pb_present_offline_again": {
+      "message": "Opgeslagen op dit apparaat {when}. Druk om opnieuw op te slaan.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Slaat de dia's, foto's, 3D en video's op dit apparaat op",
+    "pb_present_here_note": "Volledig scherm, op de prijzen van dit concept. Ze kiezen hun opties en tekenen aan het eind.",
+    "pb_present_send": "Verstuur naar hen",
+    "pb_present_send_note": "Ze bekijken het zelf. Jij beoordeelt hun keuzes voordat een contract wordt verstuurd.",
+    "pb_present_send_go": "Verstuur",
+    "pb_present_offline_saving": "Opslaan",
+    "pres_showroom": "Showroomscherm",
+    "pres_showroom_code": "Code om met het scherm te scannen",
+    "pres_showroom_about": "Speelt vanzelf af, begint opnieuw als niemand het aanraakt, en toont altijd wat gepubliceerd is.",
+    "pres_showroom_off": "Link uitschakelen",
+    "pres_showroom_off_all": {
+      "message": "Schakel alle {n} links uit",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Link kopiëren",
+    "pres_showroom_make": "Link ophalen",
+    "pres_showroom_failed": "De link kon niet worden gemaakt.",
+    "pres_showroom_off_failed": "De link kon niet worden uitgeschakeld.",
+    "pres_showroom_copied": "Gekopieerd."
   },
   "equipment": {
     "m_f326bdcd77881a": "Beschikbaar",
@@ -14293,7 +14317,13 @@
     "conf_insights_tip": "Een klein markeringetje naast waar een aanbeveling over gaat",
     "conf_insights_ask": "Vragen kunnen in één worden gesteld",
     "conf_party_large_words": "Een groot feestelijk effect",
-    "conf_party_small_words": "Een klein feestelijk effect"
+    "conf_party_small_words": "Een klein feestelijk effect",
+    "documents_presentations": "Presentaties",
+    "documents_activity": "Registreer wat klanten bekijken",
+    "documents_activity_tip": {
+      "message": "Welke dia's worden bekeken en hoe lang, wat wordt geopend en gekozen. Nooit wat iemand typt of van wie het apparaat is. Bewaard voor {days} dagen, daarna alleen de totalen.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Ontwikkelaarsinstellingen",
@@ -15183,7 +15213,9 @@
     "picker_3d": "3D en lagen",
     "picker_fits_page": "Past op deze pagina",
     "picker_next": "Volgende-knop",
-    "picker_back": "Terug-knop"
+    "picker_back": "Terug-knop",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15241,11 +15273,6 @@
     "off": "Presentatieactiviteit uit",
     "turn_on": "Inschakelen",
     "nothing_shown": "Niets gepresenteerd in deze periode",
-    "setting": "Presentatieactiviteit",
-    "setting_tip": {
-      "message": "Registreert welke dia's worden bekeken en hoe lang, wat wordt geopend en gekozen. Nooit wat iemand typt of van welk apparaat. Bewaard voor {days} dagen, daarna alleen totalen.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {# keer} other {# keer}}",
       "format": "icu"
@@ -15395,6 +15422,159 @@
     "no_difference_tip": "Bij dit aantal kan verschil toeval zijn"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Presentatieactiviteit"
+    "sync_presentation_activity": "Presentatieactiviteit",
+    "sync_presentation_choice": "Keuze in een presentatie",
+    "sync_presentation_slides": "Dia's voor deze klant",
+    "sync_presentation_drawing": "Tekening op een dia"
+  },
+  "doc-present": {
+    "sign_recording": "Ondertekenen…",
+    "sign_changed": "De overeenkomst is gewijzigd terwijl deze openstond. Deze is opnieuw geladen: bekijk deze opnieuw en teken opnieuw.",
+    "sign_failed": "Uw handtekening kon niet worden vastgelegd. Probeer het opnieuw.",
+    "sign_step_signed": "Uw handtekening is vastgelegd op de overeenkomst",
+    "sign_step_sealing": "De ondertekende kopie wordt verzegeld en voorzien van een tijdstempel",
+    "sign_finish": "Klaar",
+    "sign_step_sealed": "De ondertekende kopie is verzegeld en voorzien van een tijdstempel",
+    "sign_step_seal_later": "De verzegelde kopie volgt binnenkort per e-mail",
+    "sign_unavailable_detail": "De overeenkomst kon niet worden voorbereid voor ondertekening.",
+    "region": "presentatie",
+    "slide": "dia",
+    "spoken": {
+      "message": "Dia {n} van {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Sluiten",
+    "back": "Terug",
+    "next": "Volgende",
+    "back_key": "Terug (←)",
+    "slides": "Dia's",
+    "next_key": "Volgende (→)",
+    "draw": "Tekenen",
+    "more": "Meer",
+    "full": "Volledig scherm",
+    "close_key": "Sluiten (Esc)",
+    "slides_at": {
+      "message": "Dia's, nu {n} van {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Dia {n}",
+      "format": "icu"
+    },
+    "prices_last": "Laatst bekende prijzen",
+    "prices_last_why": "Geen verbinding. Keuzes worden bewaard en prijzen worden opnieuw berekend wanneer de verbinding terug is.",
+    "send": "Verzenden",
+    "way_link": "Link",
+    "way_text": "Sms",
+    "way_email": "E-mail",
+    "sent": "Verzonden",
+    "qr": "Code om te scannen met een telefoon",
+    "copy": "Link kopiëren",
+    "phone": "Telefoonnummer",
+    "email": "E-mailadres",
+    "message": "Bericht",
+    "ends": "Geldig voor",
+    "days": {
+      "message": "{n} dagen",
+      "format": "icu"
+    },
+    "they_can": "Zij kunnen",
+    "can_choose": "Kiezen en ondertekenen",
+    "can_view": "Alleen bekijken",
+    "from_here": "Openen bij deze dia",
+    "make_link": "Link ophalen",
+    "need_phone": "Voer een telefoonnummer in.",
+    "need_email": "Voer een e-mailadres in.",
+    "need_message": "Schrijf een bericht. De link wordt erachter toegevoegd.",
+    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+    "copied": "Gekopieerd",
+    "find": "Zoek een dia",
+    "locked": "Vergrendeld: altijd getoond",
+    "hidden_always": "Verborgen in de presentatie",
+    "show_again": "Toon deze dia",
+    "keep_back": "Verberg voor deze klant",
+    "none_found": "Geen dia heeft dat",
+    "not_saved": "Dat kon niet worden opgeslagen.",
+    "pointer": "Aanwijzer",
+    "black": "Zwart scherm",
+    "notes": "Notities en volgende dia",
+    "send_menu": "Verzenden…",
+    "full_leave": "Volledig scherm verlaten",
+    "restart": "Opnieuw starten",
+    "pen": "Pen",
+    "marker": "Markeerstift",
+    "erase": "Gum",
+    "undo": "Ongedaan maken",
+    "save_picture": "Opslaan in het project",
+    "done": "Klaar",
+    "saved_later": "Opgeslagen. Het gaat naar het project als er verbinding is.",
+    "saved_picture": "Opgeslagen in het project",
+    "black_off": "Toon de dia opnieuw",
+    "notes_blocked": "De browser blokkeerde het notitievenster.",
+    "next_is": {
+      "message": "Volgende: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Laatste dia",
+    "sign_intro_company_read": {
+      "message": "Uw overeenkomst met {company}. Lees alles en teken dan.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Uw overeenkomst met {company}, {total}. Lees alles en teken dan.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} pagina's",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Pagina {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Ondertekenen als klant · een gewaarmerkt exemplaar gaat naar {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Getekend. Bedankt, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Uw exemplaar e-mailen naar {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Een exemplaar is onderweg naar {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Kon die dia niet toevoegen.",
+    "m_ab0aa4be627e5f": "Bibliotheek",
+    "sign_dialog": "Overeenkomst ondertekenen",
+    "sign_contract": "De overeenkomst",
+    "sign_read": "Lezen",
+    "sign_preparing": "Overeenkomst voorbereiden…",
+    "sign_disclosure_title": "Verklaring elektronische documenten en handtekeningen",
+    "sign_disclosure_close": "Terug naar de overeenkomst",
+    "sign_read_done": "Ondertekenen",
+    "sign_one_page": "1 pagina",
+    "sign_pdf_failed": "De overeenkomst kon niet worden geopend.",
+    "sign_unavailable": "Dit kan hier nu niet worden ondertekend",
+    "sign_back": "Terug naar de presentatie",
+    "sign_title": "Beoordelen en ondertekenen",
+    "sign_intro_read": "Lees alles, en teken dan.",
+    "sign_consent": "Ik ga akkoord om elektronisch te tekenen en documenten te ontvangen.",
+    "sign_disclosure": "Verklaring",
+    "sign_full_name": "Volledige naam",
+    "sign_type": "Typen",
+    "sign_draw": "Tekenen",
+    "sign_draw_hint": "Teken hier je handtekening met je vinger of muis",
+    "sign_clear": "Wissen",
+    "sign_adopt": "Overnemen & ondertekenen",
+    "sign_fine": "Overnemen & ondertekenen past deze handtekening toe op de getoonde overeenkomst, precies zoals nu. Vingerafdruk overeenkomst:",
+    "sign_need_consent": "Vink het vakje aan om akkoord te gaan met elektronisch ondertekenen.",
+    "sign_need_name": "Typ je volledige naam.",
+    "sign_need_drawing": "Teken je handtekening, of schakel over naar Typen."
   }
 }

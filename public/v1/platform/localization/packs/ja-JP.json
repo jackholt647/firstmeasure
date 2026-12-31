@@ -1494,9 +1494,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "削除できませんでした。",
-    "settings_presentations": "提示",
     "pres_activity": "アクティビティ",
-    "studio_list_activity": "アクティビティ"
+    "studio_list_activity": "アクティビティ",
+    "pb_present_offline_ready": "オフライン対応済み",
+    "pb_present_offline": "オフライン準備",
+    "pb_present_offline_again": {
+      "message": "このデバイスに保存済み {when}。再度保存するには押してください。",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "スライド・画像・3D・動画をこのデバイスに保存",
+    "pb_present_here_note": "フルスクリーンで下書きの価格を表示。最後にオプション選択と署名。",
+    "pb_present_send": "相手に送信",
+    "pb_present_send_note": "相手が自分で確認。契約前に選択内容をレビュー。",
+    "pb_present_send_go": "送信",
+    "pb_present_offline_saving": "保存中",
+    "pres_showroom": "ショールーム画面",
+    "pres_showroom_code": "画面でスキャンするコード",
+    "pres_showroom_about": "自動再生、放置で最初から繰り返し、公開された内容のみ表示。",
+    "pres_showroom_off": "リンクをオフ",
+    "pres_showroom_off_all": {
+      "message": "すべての{n}件のリンクをオフ",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "リンクをコピー",
+    "pres_showroom_make": "リンクを作成",
+    "pres_showroom_failed": "リンクを作成できませんでした。",
+    "pres_showroom_off_failed": "リンクをオフにできませんでした。",
+    "pres_showroom_copied": "コピーしました。"
   },
   "equipment": {
     "m_f326bdcd77881a": "利用可能",
@@ -14297,7 +14321,13 @@
     "conf_insights_tip": "おすすめ対象の横に小さなマークを表示します",
     "conf_insights_ask": "質問を1つで聞けます",
     "conf_party_large_words": "大きなお祝い演出",
-    "conf_party_small_words": "小さなお祝い演出"
+    "conf_party_small_words": "小さなお祝い演出",
+    "documents_presentations": "プレゼンテーション",
+    "documents_activity": "顧客の閲覧記録",
+    "documents_activity_tip": {
+      "message": "どのスライドをどれだけ見たか、開いたものや選んだもの。入力内容や端末情報は記録しません。{days}日間保持後、合計のみ残ります。",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "開発者設定",
@@ -15187,7 +15217,9 @@
     "picker_3d": "3Dとレイヤー",
     "picker_fits_page": "このページに合う",
     "picker_next": "次へボタン",
-    "picker_back": "戻るボタン"
+    "picker_back": "戻るボタン",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15245,11 +15277,6 @@
     "off": "提示履歴はオフ",
     "turn_on": "オンにする",
     "nothing_shown": "この期間の提示はありません",
-    "setting": "提示履歴",
-    "setting_tip": {
-      "message": "どのスライドをどれだけ見たか、開いたものや選んだものを記録。入力内容や端末情報は記録しません。{days}日間保持後、合計のみ残ります。",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, other {#回}}",
       "format": "icu"
@@ -15399,6 +15426,159 @@
     "no_difference_tip": "この数では差は偶然の可能性"
   },
   "platform-offline": {
-    "sync_presentation_activity": "提示履歴"
+    "sync_presentation_activity": "提示履歴",
+    "sync_presentation_choice": "プレゼンでの選択",
+    "sync_presentation_slides": "この顧客用のスライド",
+    "sync_presentation_drawing": "スライドへの描画"
+  },
+  "doc-present": {
+    "sign_recording": "署名中…",
+    "sign_changed": "契約書が開いている間に変更されました。再読み込み済みです。内容を確認して再度署名してください。",
+    "sign_failed": "署名を記録できませんでした。もう一度お試しください。",
+    "sign_step_signed": "署名が契約書に記録されました",
+    "sign_step_sealing": "署名済みコピーを封印・タイムスタンプ中",
+    "sign_finish": "完了",
+    "sign_step_sealed": "署名済みコピーが封印・タイムスタンプされました",
+    "sign_step_seal_later": "封印済みコピーはまもなくメールで送信されます",
+    "sign_unavailable_detail": "契約書を署名用に準備できませんでした。",
+    "region": "プレゼン",
+    "slide": "スライド",
+    "spoken": {
+      "message": "スライド {n}/{of}: {name}",
+      "format": "icu"
+    },
+    "popup": "ポップアップ",
+    "close": "閉じる",
+    "back": "戻る",
+    "next": "次へ",
+    "back_key": "戻る (←)",
+    "slides": "スライド",
+    "next_key": "次へ (→)",
+    "draw": "描画",
+    "more": "その他",
+    "full": "フルスクリーン",
+    "close_key": "閉じる (Esc)",
+    "slides_at": {
+      "message": "スライド、現在 {n}/{of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "スライド {n}",
+      "format": "icu"
+    },
+    "prices_last": "前回の価格",
+    "prices_last_why": "接続なし。選択は保持され、復帰時に価格を再計算します。",
+    "send": "送信",
+    "way_link": "リンク",
+    "way_text": "SMS",
+    "way_email": "メール",
+    "sent": "送信済み",
+    "qr": "スマホで読み取るコード",
+    "copy": "リンクをコピー",
+    "phone": "電話番号",
+    "email": "メールアドレス",
+    "message": "メッセージ",
+    "ends": "有効期限",
+    "days": {
+      "message": "{n} 日間",
+      "format": "icu"
+    },
+    "they_can": "相手ができること",
+    "can_choose": "選択して署名",
+    "can_view": "閲覧のみ",
+    "from_here": "このスライドから開始",
+    "make_link": "リンクを取得",
+    "need_phone": "電話番号を入力してください。",
+    "need_email": "メールアドレスを入力してください。",
+    "need_message": "メッセージを書いてください。リンクが後に追加されます。",
+    "failed": "送信できませんでした。もう一度お試しください。",
+    "copied": "コピーしました",
+    "find": "スライドを探す",
+    "locked": "ロック中: 常に表示",
+    "hidden_always": "プレゼンで非表示",
+    "show_again": "このスライドを表示",
+    "keep_back": "この顧客には非表示",
+    "none_found": "該当するスライドがありません",
+    "not_saved": "保存できませんでした。",
+    "pointer": "ポインター",
+    "black": "黒画面",
+    "notes": "メモと次のスライド",
+    "send_menu": "送信…",
+    "full_leave": "全画面を終了",
+    "restart": "最初から",
+    "pen": "ペン",
+    "marker": "マーカー",
+    "erase": "消しゴム",
+    "undo": "元に戻す",
+    "save_picture": "プロジェクトに保存",
+    "done": "完了",
+    "saved_later": "保存しました。接続時にプロジェクトへ反映されます。",
+    "saved_picture": "プロジェクトに保存しました",
+    "black_off": "スライドを再表示",
+    "notes_blocked": "ブラウザがメモ画面をブロックしました。",
+    "next_is": {
+      "message": "次: {name}",
+      "format": "icu"
+    },
+    "last_slide": "最後のスライド",
+    "sign_intro_company_read": {
+      "message": "{company}との契約書です。すべてお読みの上、署名してください。",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "{company}との契約書（{total}）です。すべてお読みの上、署名してください。",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count}ページ",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "{number}ページ目",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "お客様として署名 · 控えが{email}に送信されます",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "署名が完了しました。ありがとうございます、{name}さん。",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "控えを{email}にメール送信中",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "控えを{email}に送信しました",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "スライドを追加できませんでした。",
+    "m_ab0aa4be627e5f": "ライブラリ",
+    "sign_dialog": "契約書に署名",
+    "sign_contract": "契約書",
+    "sign_read": "読む",
+    "sign_preparing": "契約書を準備しています…",
+    "sign_disclosure_title": "電子記録および署名の開示",
+    "sign_disclosure_close": "契約書に戻る",
+    "sign_read_done": "署名",
+    "sign_one_page": "1ページ",
+    "sign_pdf_failed": "契約書を開けませんでした。",
+    "sign_unavailable": "今ここでは署名できません",
+    "sign_back": "プレゼンテーションに戻る",
+    "sign_title": "確認して署名",
+    "sign_intro_read": "すべてを読んでから署名してください。",
+    "sign_consent": "電子的に署名し記録を受け取ることに同意します。",
+    "sign_disclosure": "開示",
+    "sign_full_name": "氏名",
+    "sign_type": "入力",
+    "sign_draw": "手書き",
+    "sign_draw_hint": "指またはマウスでここに署名",
+    "sign_clear": "クリア",
+    "sign_adopt": "採用して署名",
+    "sign_fine": "採用して署名はこの署名を現在表示中の契約書にそのまま適用します。契約書フィンガープリント:",
+    "sign_need_consent": "電子署名に同意するチェックボックスをオンにしてください。",
+    "sign_need_name": "氏名を入力してください。",
+    "sign_need_drawing": "署名を手書きするか、入力に切り替えてください。"
   }
 }

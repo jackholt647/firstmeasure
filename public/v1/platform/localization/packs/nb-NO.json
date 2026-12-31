@@ -1494,9 +1494,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Kunne ikke slettes.",
-    "settings_presentations": "Presentasjoner",
     "pres_activity": "Aktivitet",
-    "studio_list_activity": "Aktivitet"
+    "studio_list_activity": "Aktivitet",
+    "pb_present_offline_ready": "Klar for frakoblet",
+    "pb_present_offline": "Gjør klar for frakoblet",
+    "pb_present_offline_again": {
+      "message": "Lagret på denne enheten {when}. Trykk for å lagre igjen.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Lagrer lysbilder, bilder, 3D og videoer på denne enheten",
+    "pb_present_here_note": "Fullskjerm, på prisene i dette utkastet. De velger alternativer og signerer til slutt.",
+    "pb_present_send": "Send til dem",
+    "pb_present_send_note": "De går gjennom det selv. Du ser over valgene deres før en kontrakt sendes ut.",
+    "pb_present_send_go": "Send",
+    "pb_present_offline_saving": "Lagrer",
+    "pres_showroom": "Showroom-skjerm",
+    "pres_showroom_code": "Kode å skanne med skjermen",
+    "pres_showroom_about": "Den spiller av seg selv, starter på nytt når ingen rører den, og viser alltid det som er publisert.",
+    "pres_showroom_off": "Slå av lenken",
+    "pres_showroom_off_all": {
+      "message": "Slå av alle {n} lenker",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopier lenke",
+    "pres_showroom_make": "Få en lenke",
+    "pres_showroom_failed": "Lenken kunne ikke opprettes.",
+    "pres_showroom_off_failed": "Lenken kunne ikke slås av.",
+    "pres_showroom_copied": "Kopiert."
   },
   "equipment": {
     "m_f326bdcd77881a": "Tilgjengelig",
@@ -14289,7 +14313,13 @@
     "conf_insights_tip": "Et lite merke ved siden av det en anbefaling handler om",
     "conf_insights_ask": "Spørsmål kan stilles i én",
     "conf_party_large_words": "En stor feiring",
-    "conf_party_small_words": "En liten feiring"
+    "conf_party_small_words": "En liten feiring",
+    "documents_presentations": "Presentasjoner",
+    "documents_activity": "Registrer hva kunder ser på",
+    "documents_activity_tip": {
+      "message": "Hvilke lysbilder som sees på og hvor lenge, hva som åpnes og velges. Aldri hva noen skriver eller hvilken enhet. Lagres i {days} dager, deretter bare totalene.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Utviklerinnstillinger",
@@ -15179,7 +15209,9 @@
     "picker_3d": "3D og lag",
     "picker_fits_page": "Passer denne siden",
     "picker_next": "Neste-knapp",
-    "picker_back": "Tilbake-knapp"
+    "picker_back": "Tilbake-knapp",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15237,11 +15269,6 @@
     "off": "Presentasjonsaktivitet er av",
     "turn_on": "Slå på",
     "nothing_shown": "Ingenting ble vist i disse datoene",
-    "setting": "Presentasjonsaktivitet",
-    "setting_tip": {
-      "message": "Registrerer hvilke lysbilder som blir sett på og hvor lenge, hva som åpnes og hva som velges. Aldri hva noen skriver eller hvilken enhet det er. Lagres i {days} dager, deretter bare totalene.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {# gang} other {# ganger}}",
       "format": "icu"
@@ -15391,6 +15418,159 @@
     "no_difference_tip": "Med så mange kan forskjeller være tilfeldige"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Presentasjonsaktivitet"
+    "sync_presentation_activity": "Presentasjonsaktivitet",
+    "sync_presentation_choice": "Valg i presentasjon",
+    "sync_presentation_slides": "Lysbilder for denne kunden",
+    "sync_presentation_drawing": "Tegning på lysbilde"
+  },
+  "doc-present": {
+    "sign_recording": "Signerer…",
+    "sign_changed": "Avtalen ble endret mens den var åpen. Den er lastet på nytt: vennligst gjennomgå og signer på nytt.",
+    "sign_failed": "Signaturen din kunne ikke registreres. Vennligst prøv igjen.",
+    "sign_step_signed": "Signaturen din er registrert på avtalen",
+    "sign_step_sealing": "Forsegler og tidsstempler den signerte kopien",
+    "sign_finish": "Ferdig",
+    "sign_step_sealed": "Den signerte kopien er forseglet og tidsstemplet",
+    "sign_step_seal_later": "Den forseglede kopien sendes på e-post snart",
+    "sign_unavailable_detail": "Avtalen kunne ikke klargjøres for signering.",
+    "region": "presentasjon",
+    "slide": "lysbilde",
+    "spoken": {
+      "message": "Lyskilde {n} av {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Lukk",
+    "back": "Tilbake",
+    "next": "Neste",
+    "back_key": "Tilbake (←)",
+    "slides": "Lysbilder",
+    "next_key": "Neste (→)",
+    "draw": "Tegn",
+    "more": "Mer",
+    "full": "Fullskjerm",
+    "close_key": "Lukk (Esc)",
+    "slides_at": {
+      "message": "Lysbilder, nå {n} av {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Lyskilde {n}",
+      "format": "icu"
+    },
+    "prices_last": "Siste kjente priser",
+    "prices_last_why": "Ingen tilkobling. Valg beholdes, og priser beregnes på nytt når tilkoblingen er tilbake.",
+    "send": "Send",
+    "way_link": "Lenke",
+    "way_text": "Tekst",
+    "way_email": "E-post",
+    "sent": "Sendt",
+    "qr": "Kode å skanne med telefon",
+    "copy": "Kopier lenke",
+    "phone": "Telefonnummer",
+    "email": "E-postadresse",
+    "message": "Melding",
+    "ends": "Gjelder i",
+    "days": {
+      "message": "{n} dager",
+      "format": "icu"
+    },
+    "they_can": "De kan",
+    "can_choose": "Velge og signere",
+    "can_view": "Bare se",
+    "from_here": "Åpne på dette lysbildet",
+    "make_link": "Få lenken",
+    "need_phone": "Skriv inn et telefonnummer.",
+    "need_email": "Skriv inn en e-postadresse.",
+    "need_message": "Skriv en melding. Lenken legges til etterpå.",
+    "failed": "Det gikk ikke. Prøv igjen.",
+    "copied": "Kopiert",
+    "find": "Finn lysbilde",
+    "locked": "Låst: alltid vist",
+    "hidden_always": "Skjult i presentasjonen",
+    "show_again": "Vis dette lysbildet",
+    "keep_back": "Skjul for denne kunden",
+    "none_found": "Ingen lysbilder treffer",
+    "not_saved": "Kunne ikke lagres.",
+    "pointer": "Peker",
+    "black": "Svart skjerm",
+    "notes": "Notater og neste",
+    "send_menu": "Send…",
+    "full_leave": "Avslutt fullskjerm",
+    "restart": "Start på nytt",
+    "pen": "Penn",
+    "marker": "Markering",
+    "erase": "Viskelær",
+    "undo": "Angre",
+    "save_picture": "Lagre til prosjektet",
+    "done": "Ferdig",
+    "saved_later": "Lagret. Legges til prosjektet når det er tilkobling.",
+    "saved_picture": "Lagret til prosjektet",
+    "black_off": "Vis lysbildet igjen",
+    "notes_blocked": "Nettleseren blokkerte notatvinduet.",
+    "next_is": {
+      "message": "Neste: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Siste lysbilde",
+    "sign_intro_company_read": {
+      "message": "Din avtale med {company}. Les alt, så signer.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Din avtale med {company}, {total}. Les alt, så signer.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} sider",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Side {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Signerer som kunde · forseglet kopi sendes til {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Signert. Takk, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Sender kopien din til {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "En kopi er på vei til {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Kunne ikke legge til det lysbildet.",
+    "m_ab0aa4be627e5f": "Bibliotek",
+    "sign_dialog": "Signer avtalen",
+    "sign_contract": "Avtalen",
+    "sign_read": "Les",
+    "sign_preparing": "Forbereder avtalen din…",
+    "sign_disclosure_title": "Opplysninger om elektroniske registre og signatur",
+    "sign_disclosure_close": "Tilbake til avtalen",
+    "sign_read_done": "Signer",
+    "sign_one_page": "1 side",
+    "sign_pdf_failed": "Avtalen kunne ikke åpnes.",
+    "sign_unavailable": "Dette kan ikke signeres her nå",
+    "sign_back": "Tilbake til presentasjonen",
+    "sign_title": "Se gjennom og signer",
+    "sign_intro_read": "Les alt, deretter signer.",
+    "sign_consent": "Jeg godtar å signere og motta dokumenter elektronisk.",
+    "sign_disclosure": "Opplysninger",
+    "sign_full_name": "Fullt navn",
+    "sign_type": "Skriv",
+    "sign_draw": "Tegn",
+    "sign_draw_hint": "Signer her med finger eller mus",
+    "sign_clear": "Tøm",
+    "sign_adopt": "Godta og signer",
+    "sign_fine": "Godta og signer bruker denne signaturen på den viste avtalen, nøyaktig som nå. Avtalefingeravtrykk:",
+    "sign_need_consent": "Vennligst kryss av for å godta elektronisk signering.",
+    "sign_need_name": "Vennligst skriv fullt navn.",
+    "sign_need_drawing": "Vennligst tegn signaturen din, eller bytt til Skriv."
   }
 }

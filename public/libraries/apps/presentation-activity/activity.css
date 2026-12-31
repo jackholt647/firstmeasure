@@ -17,6 +17,7 @@
 .fms-view-overview .fmdg{margin:0 max(-16px,calc(-1*var(--fms-pad)))}
 
 /* Figures: a row that wraps, no boxes. */
+.fmpa-off{display:flex;align-items:center;gap:10px;color:var(--fm-text-2,#475467)}.fmpa-off>span{flex:1;min-width:0}
 .fmpa-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:20px 24px}
 .fmpa-figure{display:grid;gap:1px;align-content:start;min-width:0}
 .fmpa-figure>span{overflow:hidden;color:var(--fm-text-3,#667085);font-size:12px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}

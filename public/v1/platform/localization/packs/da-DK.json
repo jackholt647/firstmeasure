@@ -1494,9 +1494,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Den kunne ikke slettes.",
-    "settings_presentations": "Præsentationer",
     "pres_activity": "Aktivitet",
-    "studio_list_activity": "Aktivitet"
+    "studio_list_activity": "Aktivitet",
+    "pb_present_offline_ready": "Klar til offline",
+    "pb_present_offline": "Gør klar til offline",
+    "pb_present_offline_again": {
+      "message": "Gemt på denne enhed {when}. Tryk for at gemme igen.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Gemmer slides, billeder, 3D og videoer på denne enhed",
+    "pb_present_here_note": "Fuld skærm på priserne i dette udkast. De vælger og underskriver til sidst.",
+    "pb_present_send": "Send det til dem",
+    "pb_present_send_note": "De gennemgår det selv. Du gennemgår deres valg, før en kontrakt sendes.",
+    "pb_present_send_go": "Send",
+    "pb_present_offline_saving": "Gemmer",
+    "pres_showroom": "Showroom-skærm",
+    "pres_showroom_code": "Kode til at scanne med skærmen",
+    "pres_showroom_about": "Afspiller automatisk, starter forfra når ingen rører den, og viser altid det publicerede.",
+    "pres_showroom_off": "Slå linket fra",
+    "pres_showroom_off_all": {
+      "message": "Slå alle {n} links fra",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopiér link",
+    "pres_showroom_make": "Få et link",
+    "pres_showroom_failed": "Linket kunne ikke oprettes.",
+    "pres_showroom_off_failed": "Linket kunne ikke slås fra.",
+    "pres_showroom_copied": "Kopieret."
   },
   "equipment": {
     "m_f326bdcd77881a": "Tilgængelig",
@@ -14281,7 +14305,13 @@
     "conf_insights_tip": "Et lille mærke ved siden af det, en anbefaling handler om",
     "conf_insights_ask": "Spørgsmål kan stilles i en",
     "conf_party_large_words": "En stor fejring",
-    "conf_party_small_words": "En lille fejring"
+    "conf_party_small_words": "En lille fejring",
+    "documents_presentations": "Præsentationer",
+    "documents_activity": "Registrer hvad kunder ser på",
+    "documents_activity_tip": {
+      "message": "Hvilke slides der ses på og hvor længe, hvad der åbnes og vælges. Aldrig hvad nogen skriver eller hvilken enhed det er. Opbevares i {days} dage, derefter kun totalerne.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Udviklerindstillinger",
@@ -15171,7 +15201,9 @@
     "picker_3d": "3D og lag",
     "picker_fits_page": "Passer til denne side",
     "picker_next": "Næste-knap",
-    "picker_back": "Tilbage-knap"
+    "picker_back": "Tilbage-knap",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15229,11 +15261,6 @@
     "off": "Præsentationsaktivitet er slået fra",
     "turn_on": "Slå til",
     "nothing_shown": "Intet blev præsenteret i disse datoer",
-    "setting": "Præsentationsaktivitet",
-    "setting_tip": {
-      "message": "Registrerer hvilke slides der ses og hvor længe, hvad der åbnes og vælges. Aldrig hvad nogen skriver eller hvilken enhed det er. Gemmes i {days} dage, derefter kun totaler.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {# gang} other {# gange}}",
       "format": "icu"
@@ -15383,6 +15410,159 @@
     "no_difference_tip": "Med så mange kunne forskellene være tilfældige"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Præsentationsaktivitet"
+    "sync_presentation_activity": "Præsentationsaktivitet",
+    "sync_presentation_choice": "Valg i en præsentation",
+    "sync_presentation_slides": "Slides til denne kunde",
+    "sync_presentation_drawing": "Tegning på en slide"
+  },
+  "doc-present": {
+    "sign_recording": "Underskriver…",
+    "sign_changed": "Aftalen blev ændret, mens den var åben. Den er blevet genindlæst: gennemgå den og underskriv igen.",
+    "sign_failed": "Din underskrift kunne ikke registreres. Prøv igen.",
+    "sign_step_signed": "Din underskrift er registreret på aftalen",
+    "sign_step_sealing": "Forsegler og tidsstempler den underskrevne kopi",
+    "sign_finish": "Færdig",
+    "sign_step_sealed": "Den underskrevne kopi er forseglet og tidsstemplet",
+    "sign_step_seal_later": "Den forseglede kopi følger snart via e-mail",
+    "sign_unavailable_detail": "Aftalen kunne ikke klargøres til underskrift.",
+    "region": "præsentation",
+    "slide": "slide",
+    "spoken": {
+      "message": "Slide {n} af {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Pop-up",
+    "close": "Luk",
+    "back": "Tilbage",
+    "next": "Næste",
+    "back_key": "Tilbage (←)",
+    "slides": "Slides",
+    "next_key": "Næste (→)",
+    "draw": "Tegn",
+    "more": "Mere",
+    "full": "Fuld skærm",
+    "close_key": "Luk (Esc)",
+    "slides_at": {
+      "message": "Slides, nu {n} af {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Slide {n}",
+      "format": "icu"
+    },
+    "prices_last": "Sidst kendte priser",
+    "prices_last_why": "Ingen forbindelse. Valg gemmes, og priser beregnes igen, når den er tilbage.",
+    "send": "Send",
+    "way_link": "Link",
+    "way_text": "Tekst",
+    "way_email": "E-mail",
+    "sent": "Sendt",
+    "qr": "Kode til at scanne med telefon",
+    "copy": "Kopiér link",
+    "phone": "Telefonnummer",
+    "email": "E-mailadresse",
+    "message": "Besked",
+    "ends": "Gælder i",
+    "days": {
+      "message": "{n} dage",
+      "format": "icu"
+    },
+    "they_can": "De kan",
+    "can_choose": "Vælge og underskrive",
+    "can_view": "Kun se",
+    "from_here": "Åbn på denne slide",
+    "make_link": "Få linket",
+    "need_phone": "Indtast et telefonnummer.",
+    "need_email": "Indtast en e-mailadresse.",
+    "need_message": "Skriv en besked. Linket føjes til efter.",
+    "failed": "Det gik ikke igennem. Prøv igen.",
+    "copied": "Kopieret",
+    "find": "Find en slide",
+    "locked": "Låst: vises altid",
+    "hidden_always": "Skjult i præsentationen",
+    "show_again": "Vis denne slide",
+    "keep_back": "Skjul for denne kunde",
+    "none_found": "Ingen slide har det",
+    "not_saved": "Det kunne ikke gemmes.",
+    "pointer": "Pointer",
+    "black": "Sort skærm",
+    "notes": "Noter og næste slide",
+    "send_menu": "Send…",
+    "full_leave": "Forlad fuldskærm",
+    "restart": "Start forfra",
+    "pen": "Pen",
+    "marker": "Markeringspen",
+    "erase": "Viskelæder",
+    "undo": "Fortryd",
+    "save_picture": "Gem til projektet",
+    "done": "Færdig",
+    "saved_later": "Gemt. Det føjes til projektet, når der er forbindelse.",
+    "saved_picture": "Gemt til projektet",
+    "black_off": "Vis sliden igen",
+    "notes_blocked": "Browseren blokerede notesvinduet.",
+    "next_is": {
+      "message": "Næste: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Sidste slide",
+    "sign_intro_company_read": {
+      "message": "Din aftale med {company}. Læs det hele, og skriv så under.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Din aftale med {company}, {total}. Læs det hele, og skriv så under.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} sider",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Side {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Underskriver som kunden · en forseglet kopi sendes til {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Underskrevet. Tak, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Sender din kopi til {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "En kopi er på vej til {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Kunne ikke tilføje den slide.",
+    "m_ab0aa4be627e5f": "Bibliotek",
+    "sign_dialog": "Underskriv aftalen",
+    "sign_contract": "Aftalen",
+    "sign_read": "Læs",
+    "sign_preparing": "Forbereder din aftale…",
+    "sign_disclosure_title": "Oplysning om elektroniske dokumenter og signatur",
+    "sign_disclosure_close": "Tilbage til aftalen",
+    "sign_read_done": "Underskriv",
+    "sign_one_page": "1 side",
+    "sign_pdf_failed": "Aftalen kunne ikke åbnes.",
+    "sign_unavailable": "Kan ikke underskrives her lige nu",
+    "sign_back": "Tilbage til præsentationen",
+    "sign_title": "Gennemgå og underskriv",
+    "sign_intro_read": "Læs det hele, og underskriv derefter.",
+    "sign_consent": "Jeg accepterer at underskrive og modtage dokumenter elektronisk.",
+    "sign_disclosure": "Oplysning",
+    "sign_full_name": "Fulde navn",
+    "sign_type": "Skriv",
+    "sign_draw": "Tegn",
+    "sign_draw_hint": "Underskriv her med finger eller mus",
+    "sign_clear": "Ryd",
+    "sign_adopt": "Godkend & underskriv",
+    "sign_fine": "Godkend & underskriv anvender denne signatur på den viste aftale, præcis som den er nu. Aftalefingeraftryk:",
+    "sign_need_consent": "Marker boksen for at acceptere elektronisk underskrift.",
+    "sign_need_name": "Indtast dit fulde navn.",
+    "sign_need_drawing": "Tegn din signatur, eller skift til Skriv."
   }
 }

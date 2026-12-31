@@ -1454,9 +1454,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Nie udało się usunąć.",
-    "settings_presentations": "Prezentacje",
     "pres_activity": "Aktywność",
-    "studio_list_activity": "Aktywność"
+    "studio_list_activity": "Aktywność",
+    "pb_present_offline_ready": "Gotowe do trybu offline",
+    "pb_present_offline": "Przygotuj do trybu offline",
+    "pb_present_offline_again": {
+      "message": "Zapisano na tym urządzeniu {when}. Naciśnij, aby zapisać ponownie.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Zapisuje slajdy, zdjęcia, 3D i filmy na tym urządzeniu",
+    "pb_present_here_note": "Pełny ekran na cenach tej wersji. Wybierają opcje i podpisują na końcu.",
+    "pb_present_send": "Wyślij im",
+    "pb_present_send_note": "Przechodzą samodzielnie. Sprawdzasz wybory przed wysłaniem umowy.",
+    "pb_present_send_go": "Wyślij",
+    "pb_present_offline_saving": "Zapisywanie",
+    "pres_showroom": "Ekran showroom",
+    "pres_showroom_code": "Kod do zeskanowania na ekranie",
+    "pres_showroom_about": "Odtwarza się automatycznie, zaczyna od początku bez dotyku i zawsze pokazuje opublikowane.",
+    "pres_showroom_off": "Wyłącz link",
+    "pres_showroom_off_all": {
+      "message": "Wyłącz wszystkie {n} linki",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopiuj link",
+    "pres_showroom_make": "Pobierz link",
+    "pres_showroom_failed": "Nie można utworzyć linku.",
+    "pres_showroom_off_failed": "Nie można wyłączyć linku.",
+    "pres_showroom_copied": "Skopiowano."
   },
   "equipment": {
     "m_f326bdcd77881a": "Dostępny",
@@ -14085,7 +14109,13 @@
     "conf_insights_tip": "Mały znacznik obok tego, czego dotyczy rekomendacja",
     "conf_insights_ask": "Pytania można zadać w jednym",
     "conf_party_large_words": "Duże świętowanie",
-    "conf_party_small_words": "Małe świętowanie"
+    "conf_party_small_words": "Małe świętowanie",
+    "documents_presentations": "Prezentacje",
+    "documents_activity": "Rejestruj co oglądają klienci",
+    "documents_activity_tip": {
+      "message": "Które slajdy są oglądane i jak długo, co jest otwierane i wybierane. Nigdy nie to, co ktoś wpisuje ani czyje to urządzenie. Przechowywane przez {days} dni, potem tylko podsumowania.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Ustawienia deweloperskie",
@@ -14975,7 +15005,9 @@
     "picker_3d": "3D i warstwy",
     "picker_fits_page": "Pasuje do tej strony",
     "picker_next": "Przycisk Dalej",
-    "picker_back": "Przycisk Wstecz"
+    "picker_back": "Przycisk Wstecz",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15033,11 +15065,6 @@
     "off": "Aktywność prezentacji wyłączona",
     "turn_on": "Włącz",
     "nothing_shown": "Nic nie pokazano w tym okresie",
-    "setting": "Aktywność prezentacji",
-    "setting_tip": {
-      "message": "Rejestruje, które slajdy są oglądane i jak długo, co otwarto i wybrano. Nigdy nie zapisuje tekstu ani danych urządzenia. Przechowywane {days} dni, potem tylko sumy.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {# raz} few {# razy} many {# razy} other {# razy}}",
       "format": "icu"
@@ -15187,6 +15214,159 @@
     "no_difference_tip": "Przy tej liczbie różnice mogą być przypadkowe"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Aktywność prezentacji"
+    "sync_presentation_activity": "Aktywność prezentacji",
+    "sync_presentation_choice": "Wybór w prezentacji",
+    "sync_presentation_slides": "Slajdy dla tego klienta",
+    "sync_presentation_drawing": "Rysunek na slajdzie"
+  },
+  "doc-present": {
+    "sign_recording": "Podpisywanie…",
+    "sign_changed": "Umowa zmieniła się podczas otwarcia. Została ponownie załadowana: przejrzyj ją i podpisz ponownie.",
+    "sign_failed": "Nie można zapisać podpisu. Spróbuj ponownie.",
+    "sign_step_signed": "Twój podpis został zapisany w umowie",
+    "sign_step_sealing": "Pieczętowanie i oznaczanie czasem podpisanej kopii",
+    "sign_finish": "Gotowe",
+    "sign_step_sealed": "Podpisana kopia jest opieczętowana i oznaczona czasem",
+    "sign_step_seal_later": "Opieczętowana kopia zostanie wkrótce wysłana e-mailem",
+    "sign_unavailable_detail": "Nie można przygotować umowy do podpisania.",
+    "region": "prezentacja",
+    "slide": "slajd",
+    "spoken": {
+      "message": "Slajd {n} z {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Wyskakujące okno",
+    "close": "Zamknij",
+    "back": "Wstecz",
+    "next": "Dalej",
+    "back_key": "Wstecz (←)",
+    "slides": "Slajdy",
+    "next_key": "Dalej (→)",
+    "draw": "Rysuj",
+    "more": "Więcej",
+    "full": "Pełny ekran",
+    "close_key": "Zamknij (Esc)",
+    "slides_at": {
+      "message": "Slajdy, teraz {n} z {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Slajd {n}",
+      "format": "icu"
+    },
+    "prices_last": "Ostatnie znane ceny",
+    "prices_last_why": "Brak połączenia. Wybory są zachowane, ceny przeliczane po powrocie.",
+    "send": "Wyślij",
+    "way_link": "Link",
+    "way_text": "SMS",
+    "way_email": "E-mail",
+    "sent": "Wysłano",
+    "qr": "Kod do zeskanowania telefonem",
+    "copy": "Kopiuj link",
+    "phone": "Numer telefonu",
+    "email": "Adres e-mail",
+    "message": "Wiadomość",
+    "ends": "Działa przez",
+    "days": {
+      "message": "{n} dni",
+      "format": "icu"
+    },
+    "they_can": "Mogą",
+    "can_choose": "Wybierać i podpisywać",
+    "can_view": "Tylko przeglądać",
+    "from_here": "Otwórz na tym slajdzie",
+    "make_link": "Pobierz link",
+    "need_phone": "Podaj numer telefonu.",
+    "need_email": "Podaj adres e-mail.",
+    "need_message": "Napisz wiadomość. Link zostanie dodany po niej.",
+    "failed": "Nie udało się wysłać. Spróbuj ponownie.",
+    "copied": "Skopiowano",
+    "find": "Znajdź slajd",
+    "locked": "Zablokowany: zawsze widoczny",
+    "hidden_always": "Ukryty w prezentacji",
+    "show_again": "Pokaż ten slajd",
+    "keep_back": "Ukryj dla tego klienta",
+    "none_found": "Nie znaleziono slajdu",
+    "not_saved": "Nie można zapisać.",
+    "pointer": "Wskaźnik",
+    "black": "Czarny ekran",
+    "notes": "Notatki i następny slajd",
+    "send_menu": "Wyślij…",
+    "full_leave": "Wyjdź z pełnego ekranu",
+    "restart": "Zacznij od nowa",
+    "pen": "Pióro",
+    "marker": "Zakreślacz",
+    "erase": "Gumka",
+    "undo": "Cofnij",
+    "save_picture": "Zapisz do projektu",
+    "done": "Gotowe",
+    "saved_later": "Zapisano. Zostanie dodane do projektu po połączeniu.",
+    "saved_picture": "Zapisano do projektu",
+    "black_off": "Pokaż slajd ponownie",
+    "notes_blocked": "Przeglądarka zablokowała okno notatek.",
+    "next_is": {
+      "message": "Następny: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Ostatni slajd",
+    "sign_intro_company_read": {
+      "message": "Twoja umowa z {company}. Przeczytaj ją całą, a następnie podpisz.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Twoja umowa z {company}, {total}. Przeczytaj ją całą, a następnie podpisz.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} stron",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Strona {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Podpisujesz jako klient · kopia trafi na {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Podpisano. Dziękujemy, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Wysyłanie kopii na {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopia została wysłana na {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Nie można dodać tego slajdu.",
+    "m_ab0aa4be627e5f": "Biblioteka",
+    "sign_dialog": "Podpisz umowę",
+    "sign_contract": "Umowa",
+    "sign_read": "Czytaj",
+    "sign_preparing": "Przygotowywanie umowy…",
+    "sign_disclosure_title": "Oświadczenie o dokumentach i podpisie elektronicznym",
+    "sign_disclosure_close": "Powrót do umowy",
+    "sign_read_done": "Podpisz",
+    "sign_one_page": "1 strona",
+    "sign_pdf_failed": "Nie można otworzyć umowy.",
+    "sign_unavailable": "Nie można teraz podpisać tutaj",
+    "sign_back": "Powrót do prezentacji",
+    "sign_title": "Przejrzyj i podpisz",
+    "sign_intro_read": "Przeczytaj wszystko, potem podpisz.",
+    "sign_consent": "Zgadzam się na podpis i otrzymywanie dokumentów elektronicznie.",
+    "sign_disclosure": "Oświadczenie",
+    "sign_full_name": "Imię i nazwisko",
+    "sign_type": "Wpisz",
+    "sign_draw": "Narysuj",
+    "sign_draw_hint": "Podpisz tutaj palcem lub myszką",
+    "sign_clear": "Wyczyść",
+    "sign_adopt": "Przyjmij i podpisz",
+    "sign_fine": "Przyjmij i podpisz stosuje ten podpis do pokazanej umowy dokładnie takiej, jaka jest teraz. Odcisk umowy:",
+    "sign_need_consent": "Zaznacz pole, aby zgodzić się na podpis elektroniczny.",
+    "sign_need_name": "Wpisz imię i nazwisko.",
+    "sign_need_drawing": "Narysuj podpis lub przełącz na Wpisz."
   }
 }

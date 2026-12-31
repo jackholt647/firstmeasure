@@ -160,6 +160,8 @@
     if (answer.on === false) return ui.state({ icon:'fa-circle-pause', title:t('off', 'Presentation activity is off'), action:ctx.can('settings') ? ui.button({ label:t('turn_on', 'Turn on'), tone:'primary', attrs:'data-turn-on' }) : '' });
     return ui.state({ icon:'fa-chalkboard-user', title:t('nothing_shown', 'Nothing was presented in these dates') });
   }
+  /** Above figures from before it was switched off, so nobody waits for new ones. */
+  const stopped = (ctx, answer) => (answer.on === false ? `<div class="fmpa-off"><i class="fas fa-circle-pause" aria-hidden="true"></i><span>${esc(t('off', 'Presentation activity is off'))}</span>${ctx.can('settings') ? ui.button({ label:t('turn_on', 'Turn on'), attrs:'data-turn-on' }) : ''}</div>` : '');
   const turnOn = (ctx, on = true) => ctx.perform(() => request(ctx.orgId, '/presentation-activity/settings', null, { method:'PUT', body:{ on } }));
 
   // ---- The slides as pictures --------------------------------------------------------------------------------
@@ -234,5 +236,5 @@
     return { show:(id) => go(id, true), refresh:() => (over || overview).refresh(), destroy(){ overview.destroy(); pages.destroy(); host.classList.remove('fms', 'fmpa-page'); } };
   }
 
-  root.FirstMatePresentationActivity = Object.assign(core, { S, ui, name, address, request, number, counted, times, seen, known, lasted, clock, share, outOf, HOW, OUTCOME, filters, tools, figure, figures, bar, daysChart, nothing, turnOn, pictures, open });
+  root.FirstMatePresentationActivity = Object.assign(core, { S, ui, name, address, request, number, counted, times, seen, known, lasted, clock, share, outOf, HOW, OUTCOME, filters, tools, figure, figures, bar, daysChart, nothing, stopped, turnOn, pictures, open });
 })(window);

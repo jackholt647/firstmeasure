@@ -1494,9 +1494,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Sitä ei voitu poistaa.",
-    "settings_presentations": "Esitykset",
     "pres_activity": "Toiminta",
-    "studio_list_activity": "Toiminta"
+    "studio_list_activity": "Toiminta",
+    "pb_present_offline_ready": "Valmis offline-käyttöön",
+    "pb_present_offline": "Valmistaudu offline-käyttöön",
+    "pb_present_offline_again": {
+      "message": "Tallennettu tälle laitteelle {when}. Paina tallentaaksesi uudelleen.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Tallentaa diat, kuvat, 3D-näkymät ja videot tälle laitteelle",
+    "pb_present_here_note": "Koko näyttö, tämän luonnoksen hinnat. He valitsevat vaihtoehtonsa ja allekirjoittavat lopuksi.",
+    "pb_present_send": "Lähetä se heille",
+    "pb_present_send_note": "He käyvät sen läpi itse. Tarkistat heidän valintansa ennen sopimuksen lähettämistä.",
+    "pb_present_send_go": "Lähetä",
+    "pb_present_offline_saving": "Tallennetaan",
+    "pres_showroom": "Näyttelytilan näyttö",
+    "pres_showroom_code": "Koodi skannattavaksi näytöllä",
+    "pres_showroom_about": "Toistaa itsestään, alkaa alusta kun kukaan ei koske siihen, ja näyttää aina julkaistun sisällön.",
+    "pres_showroom_off": "Poista linkki käytöstä",
+    "pres_showroom_off_all": {
+      "message": "Poista kaikki {n} linkkiä käytöstä",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopioi linkki",
+    "pres_showroom_make": "Hanki linkki",
+    "pres_showroom_failed": "Linkkiä ei voitu luoda.",
+    "pres_showroom_off_failed": "Linkkiä ei voitu poistaa käytöstä.",
+    "pres_showroom_copied": "Kopioitu."
   },
   "equipment": {
     "m_f326bdcd77881a": "Käytettävissä",
@@ -14281,7 +14305,13 @@
     "conf_insights_tip": "Pieni merkki sen vieressä, mihin suositus liittyy",
     "conf_insights_ask": "Kysymyksiä voi esittää yhdessä",
     "conf_party_large_words": "Suuri juhlaefekti",
-    "conf_party_small_words": "Pieni juhlaefekti"
+    "conf_party_small_words": "Pieni juhlaefekti",
+    "documents_presentations": "Esittelyt",
+    "documents_activity": "Tallenna mitä asiakkaat katsovat",
+    "documents_activity_tip": {
+      "message": "Mitkä diat katsotaan ja kuinka kauan, mitä avataan ja mitä valitaan. Ei koskaan mitä joku kirjoittaa tai kenen laite se on. Säilytetään {days} päivää, sitten vain kokonaissummat.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Kehittäjäasetukset",
@@ -15171,7 +15201,9 @@
     "picker_3d": "3D ja kerrokset",
     "picker_fits_page": "Sopii tälle sivulle",
     "picker_next": "Seuraava-painike",
-    "picker_back": "Takaisin-painike"
+    "picker_back": "Takaisin-painike",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15229,11 +15261,6 @@
     "off": "Esitystoiminto pois päältä",
     "turn_on": "Ota käyttöön",
     "nothing_shown": "Ei esitetty mitään näinä päivinä",
-    "setting": "Esitystoiminto",
-    "setting_tip": {
-      "message": "Tallentaa mitkä diat nähdään ja kuinka kauan, mitä avataan ja mitä valitaan. Ei koskaan mitä kirjoitetaan tai kenen laite on kyseessä. Säilytetään {days} päivää, sen jälkeen vain yhteenveto.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {# kerta} other {# kertaa}}",
       "format": "icu"
@@ -15383,6 +15410,159 @@
     "no_difference_tip": "Tällä määrällä ero voi olla sattumaa"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Esitystoiminta"
+    "sync_presentation_activity": "Esitystoiminta",
+    "sync_presentation_choice": "Valinta esityksessä",
+    "sync_presentation_slides": "Diat tälle asiakkaalle",
+    "sync_presentation_drawing": "Piirros dialla"
+  },
+  "doc-present": {
+    "sign_recording": "Allekirjoitetaan…",
+    "sign_changed": "Sopimus muuttui sen ollessa auki. Se on ladattu uudelleen: tarkista ja allekirjoita uudelleen.",
+    "sign_failed": "Allekirjoitustasi ei voitu tallentaa. Yritä uudelleen.",
+    "sign_step_signed": "Allekirjoituksesi on tallennettu sopimukseen",
+    "sign_step_sealing": "Sinetöidään ja aikaleimataan allekirjoitettu kappale",
+    "sign_finish": "Valmis",
+    "sign_step_sealed": "Allekirjoitettu kappale on sinetöity ja aikaleimattu",
+    "sign_step_seal_later": "Sinetöity kappale lähetetään sähköpostitse pian",
+    "sign_unavailable_detail": "Sopimusta ei voitu valmistella allekirjoitusta varten.",
+    "region": "esitys",
+    "slide": "dia",
+    "spoken": {
+      "message": "Dia {n} / {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Ponnahdus",
+    "close": "Sulje",
+    "back": "Takaisin",
+    "next": "Seuraava",
+    "back_key": "Takaisin (←)",
+    "slides": "Diat",
+    "next_key": "Seuraava (→)",
+    "draw": "Piirrä",
+    "more": "Lisää",
+    "full": "Koko näyttö",
+    "close_key": "Sulje (Esc)",
+    "slides_at": {
+      "message": "Diat, nyt {n} / {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Dia {n}",
+      "format": "icu"
+    },
+    "prices_last": "Viimeisimmät tunnetut hinnat",
+    "prices_last_why": "Ei yhteyttä. Valinnat säilytetään, hinnat lasketaan uudelleen yhteyden palattua.",
+    "send": "Lähetä",
+    "way_link": "Linkki",
+    "way_text": "Tekstiviesti",
+    "way_email": "Sähköposti",
+    "sent": "Lähetetty",
+    "qr": "Puhelimella skannattava koodi",
+    "copy": "Kopioi linkki",
+    "phone": "Puhelinnumero",
+    "email": "Sähköpostiosoite",
+    "message": "Viesti",
+    "ends": "Voimassa",
+    "days": {
+      "message": "{n} päivää",
+      "format": "icu"
+    },
+    "they_can": "He voivat",
+    "can_choose": "Valita ja allekirjoittaa",
+    "can_view": "Vain katsella",
+    "from_here": "Avaa tästä diasta",
+    "make_link": "Hae linkki",
+    "need_phone": "Anna puhelinnumero.",
+    "need_email": "Anna sähköpostiosoite.",
+    "need_message": "Kirjoita viesti. Linkki lisätään sen jälkeen.",
+    "failed": "Se ei onnistunut. Yritä uudelleen.",
+    "copied": "Kopioitu",
+    "find": "Etsi dia",
+    "locked": "Lukittu: aina näkyvissä",
+    "hidden_always": "Piilotettu esityksessä",
+    "show_again": "Näytä tämä dia",
+    "keep_back": "Piilota tältä asiakkaalta",
+    "none_found": "Ei diaa, jossa on se",
+    "not_saved": "Sitä ei voitu tallentaa.",
+    "pointer": "Osoitin",
+    "black": "Musta näyttö",
+    "notes": "Muistiinpanot ja seuraava dia",
+    "send_menu": "Lähetä…",
+    "full_leave": "Poistu koko näytöstä",
+    "restart": "Aloita alusta",
+    "pen": "Kynä",
+    "marker": "Korostuskynä",
+    "erase": "Pyyhekumi",
+    "undo": "Kumoa",
+    "save_picture": "Tallenna projektiin",
+    "done": "Valmis",
+    "saved_later": "Tallennettu. Siirtyy projektiin kun yhteys on.",
+    "saved_picture": "Tallennettu projektiin",
+    "black_off": "Näytä dia uudelleen",
+    "notes_blocked": "Selain esti muistiinpanoikkunan.",
+    "next_is": {
+      "message": "Seuraava: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Viimeinen dia",
+    "sign_intro_company_read": {
+      "message": "Sopimuksesi yrityksen {company} kanssa. Lue se kokonaan ja allekirjoita.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Sopimuksesi yrityksen {company} kanssa, {total}. Lue se kokonaan ja allekirjoita.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} sivua",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "Sivu {number}",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Allekirjoitat asiakkaana · suljettu kopio lähetetään osoitteeseen {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Allekirjoitettu. Kiitos, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Lähetetään kopio sähköpostiin {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopio on matkalla osoitteeseen {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Dian lisääminen epäonnistui.",
+    "m_ab0aa4be627e5f": "Kirjasto",
+    "sign_dialog": "Allekirjoita sopimus",
+    "sign_contract": "Sopimus",
+    "sign_read": "Lue",
+    "sign_preparing": "Valmistellaan sopimustasi…",
+    "sign_disclosure_title": "Sähköisten asiakirjojen ja allekirjoituksen tiedoksianto",
+    "sign_disclosure_close": "Takaisin sopimukseen",
+    "sign_read_done": "Allekirjoita",
+    "sign_one_page": "1 sivu",
+    "sign_pdf_failed": "Sopimusta ei voitu avata.",
+    "sign_unavailable": "Tätä ei voi allekirjoittaa täällä juuri nyt",
+    "sign_back": "Takaisin esitykseen",
+    "sign_title": "Tarkista ja allekirjoita",
+    "sign_intro_read": "Lue kaikki, sitten allekirjoita.",
+    "sign_consent": "Hyväksyn allekirjoittavani ja vastaanottavani asiakirjat sähköisesti.",
+    "sign_disclosure": "Tiedoksianto",
+    "sign_full_name": "Koko nimi",
+    "sign_type": "Kirjoita",
+    "sign_draw": "Piirrä",
+    "sign_draw_hint": "Allekirjoita tässä sormella tai hiirellä",
+    "sign_clear": "Tyhjennä",
+    "sign_adopt": "Hyväksy ja allekirjoita",
+    "sign_fine": "Hyväksy ja allekirjoita käyttää tätä allekirjoitusta näytettyyn sopimukseen, juuri sellaisena kuin se nyt on. Sopimuksen sormenjälki:",
+    "sign_need_consent": "Rastita ruutu hyväksyäksesi sähköisen allekirjoituksen.",
+    "sign_need_name": "Kirjoita koko nimesi.",
+    "sign_need_drawing": "Piirrä allekirjoituksesi tai vaihda Kirjoita-tilaan."
   }
 }

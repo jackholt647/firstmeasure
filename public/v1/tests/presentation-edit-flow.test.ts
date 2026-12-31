@@ -195,7 +195,7 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   assert.deepEqual([found.found[0].kind, found.found[0].id], ["visual", roofId]);
   assert.equal((await use("presentation_find", { query: "our roof system shown layer by layer with ice and water shield" })).found[0].id, roofId, "asked in a sentence");
   assert.ok((await use("presentation_find", { query: "zzz" })).all.some((entry: Json) => entry.id === roofId));
-  assert.ok((await use("presentation_find", { kind: "choices" })).found.some((entry: Json) => entry.id === "choice_selection"));
+  assert.ok((await use("presentation_find", { kind: "choices" })).found.some((entry: Json) => entry.id.startsWith("choice_selection:")));
   const about = await use("presentation_find", { kind: "visual", id: roofId });
   assert.deepEqual([about.layers.map((layer: Json) => layer.id), about.choices[0].options[0].colors.map((color: Json) => color.id)], [["old", "deck", "shingles"], ["gray", "brown"]]);
 
@@ -246,6 +246,26 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   await use("presentation_slides", { changes: [{ do: "remove", slide: all[4]!.id }] });
   all = await pages();
   assert.deepEqual([all.length, JSON.stringify(all).includes('"open"')], [2, false], "a tap that opened it goes with it");
+
+  // Slides kept back, sections, a rule in words, and Next that builds the roof up.
+  const first = all[0]!.id, wrongStep = await use("presentation_slides", { changes: [{ do: "set", slide: first, steps: [{ actions: [{ node: twinRoof.id, effect: "visual", command: { do: "layers", show: "gold" } }] }] }] });
+  assert.match(JSON.stringify(wrongStep), /show is finished.*deck/);
+  await use("presentation_slides", { changes: [{ do: "set", slide: first, section: "Our roofs", only_when: "Gutters", steps: ["deck", "shingles"].map((show) => ({ actions: [{ node: twinRoof.id, effect: "visual", command: { do: "layers", show } }] })) }, { do: "set", slide: all[1]!.id, hidden: true }] });
+  all = await pages();
+  assert.deepEqual([all[0]!.section, all[0]!.when.rules[0].value, all[0]!.steps.map((step: Json) => step.actions[0].command.show), all[1]!.hidden], ["Our roofs", "Gutters", ["deck", "shingles"], true]);
+  await use("presentation_slides", { changes: [{ do: "set", slide: first, section: "", only_when: "" }, { do: "set", slide: all[1]!.id, hidden: false }] });
+  all = await pages();
+  assert.deepEqual([all[0]!.section, all[0]!.when, all[1]!.hidden], [undefined, undefined, undefined]);
+
+  // A ready slide of the library comes with its pop-ups, and its taps lead to them.
+  const { taps } = await import("../documents/modules/presentation-interact.js"), ready = (await use("presentation_find", { kind: "slide", query: "layers" })).found;
+  if (ready.length) {
+    const added = await use("presentation_slides", { changes: [{ do: "add", from: ready[0].id }] });
+    assert.equal(added.ok, true, JSON.stringify(added));
+    const layout = await now(), ids = new Set((layout.pages as Json[]).map((page) => page.id));
+    assert.ok(ids.has(added.new_slides[0]) && taps.slides(layout as any).length === 3);
+    JSON.stringify(layout, (_key, value) => { if (value?.type === "open") assert.ok(ids.has(value.page), "every pop-up it opens is here"); return value; });
+  }
 });
 
 test("a marketing piece's conversation is about that piece, for those who may change it", async () => {

@@ -7,6 +7,7 @@ import { asArray, asObject, cleanText, type JsonObject } from "../../agents/util
 import type { PlatformAuthContext } from "../../platform/auth.js";
 import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, visualBundle, visualRows, type Found, type VisualBundle } from "../../visuals/library.js";
 import { sharedLibrary } from "../../visuals/shared.js";
+import { libraryEntries } from "../../config-library/library.js";
 import { splitRef } from "../../visuals/schemas.js";
 import { VISUAL_WIDGET } from "../../visuals/widget.js";
 import { FMDocModel } from "../schemas.js";
@@ -33,16 +34,17 @@ const isVisual = (node: JsonObject | undefined) => cleanText(asObject(node?.prop
 
 // ── Finding things ───────────────────────────────────────────────────────────
 
-/** Widgets that make sense on a slide. One made for slides says so with tags; the rest are the ones that show something. */
-const forSlides = (widget: Widget) => widget.id !== VISUAL_WIDGET && widget.id !== "doc.layers_diagram" && (!!widget.tags?.length || widget.category === "media" || ["doc.qr", "doc.financing"].includes(widget.id));
+type Starter = { id: string; name: string; widget?: string; about?: string; size: { w: number; h: number }; build(model: unknown, at: JsonObject): JsonObject };
+const starters = () => sharedLibrary<{ starters: Starter[] }>("doc-widgets/slide-widgets.js").starters;
+type Thing = Found & { widget?: string; starter?: string; part?: string; preset?: string; deck?: string; page?: string; detail?: string };
+const things = (rows: Found[]) => sharedLibrary<{ things(sources: JsonObject): Thing[] }>("visuals/find.js").things({ visuals: rows, parts: parts().list(), decks: libraryEntries("presentation_deck"), widgets: widgets(), starters: starters(), buttons: false } as unknown as JsonObject);
+/** The picker's kinds, as the assistant is told them. */
+const KINDS: Record<string, string> = { visual_set: "visual", visual_material: "material", choice: "choices", widget: "widget", slide: "slide" };
+/** The picker's own list (FMFind.things): what somebody can add by hand is what the assistant can add, and the other way round. */
 export async function findForSlide(orgId: string, options: { query?: string; kinds?: string[] }) {
   const [visuals, trades] = await Promise.all([readVisuals(orgId), companyTrades(orgId)]), names = tradeNames(visuals);
-  const rows: Found[] = [
-    ...visualRows(visuals, ["visual_set", "visual_material"]).map((row) => ({ ...row, kind: row.kind === "visual_set" ? "visual" : "material" })),
-    ...widgets().filter(forSlides).map((widget) => ({ id: widget.id, kind: "widget", name: widget.title, about: widget.about, trades: widget.trades, tags: widget.tags, terms: widget.terms })),
-    ...parts().list().map((part) => ({ id: part.id, kind: "choices", name: part.title, about: part.description, trades: part.trades, tags: part.tags, terms: part.terms }))
-  ];
-  const kinds = options.kinds?.length ? options.kinds : ["visual", "widget", "choices"];
+  const rows: Found[] = things(visualRows(visuals, ["visual_set", "visual_material"])).map((row) => ({ ...row, kind: KINDS[row.kind] || row.kind }));
+  const kinds = options.kinds?.length ? options.kinds : ["visual", "widget", "choices", "slide"];
   const look = (query: string) => findVisuals(rows, { query, kinds, trades, names }), exact = look(options.query || "");
   if (exact.items.length || !options.query) return { ...exact, trade_names: names };
   // An assistant asks in sentences: when no thing has every word, the ones with the most of them, the rarer words counting more.
@@ -76,9 +78,15 @@ export async function describeForSlide(orgId: string, kind: string, id: string):
     } as JsonObject;
   }
   if (kind === "material") { const data = (await readVisuals(orgId)).get("visual_material", id); return data ? { kind, id, data: data as unknown as JsonObject } : null; }
-  if (kind === "widget") { const widget = widgets().find((entry) => entry.id === id); return widget ? { kind, id, name: widget.title, ...(widget.guide ? { guide: widget.guide } : {}), ...asObject(widget.defaults) } : null; }
-  if (kind === "choices") { const part = parts().list().find((entry) => entry.id === id); return part ? { kind, id, name: part.title, about: part.description || "", presets: part.presets.map((preset) => ({ id: preset.id, name: preset.title || preset.label || preset.id, size: preset.size })), config: asObject(part.defaults) } : null; }
+  if (kind === "widget") { const starter = starters().find((entry) => `starter:${entry.id}` === id), widget = widgets().find((entry) => entry.id === (starter ? starter.widget : id)); if (starter && !widget) return { kind, id, name: starter.name, about: starter.about || "", holds: "Elements of their own, one side at a time: add it, then change what is in it with presentation_edit." }; return widget ? { kind, id, name: widget.title, ...(widget.guide ? { guide: widget.guide } : {}), ...asObject(widget.defaults) } : null; }
+  if (kind === "choices") { const part = parts().list().find((entry) => entry.id === id.split(":")[0]); return part ? { kind, id, name: part.title, about: part.description || "", presets: part.presets.map((preset) => ({ id: preset.id, name: preset.title || preset.label || preset.id, size: preset.size })), config: asObject(part.defaults) } : null; }
+  if (kind === "slide") { const ready = readySlide(id); return ready ? { kind, id, name: cleanText(ready.page.name), add: "presentation_slides: add with from: this id. It comes with its pop-ups; then change its words." } : null; }
   return null;
+}
+/** A ready slide of the library's decks, with the deck it is in. */
+export function readySlide(id: string) {
+  const [, deck, page] = id.split(":"), layout = asObject(asObject(libraryEntries("presentation_deck").find((entry) => entry.id === deck)?.data).layout), found = pagesOf(layout).find((entry) => idOf(entry) === page);
+  return found ? { layout, page: found } : null;
 }
 const LIBRARY = { visual: "visual_set", material: "visual_material", scene: "visual_scene" } as const;
 /** An entry as it is stored: what a copy or a change starts from. */
@@ -161,6 +169,11 @@ Each may carry as: "a name"; later changes in the same call use its new id as "$
 action: ${taps.ACTIONS.filter((entry) => entry.type !== "custom").map((entry) => `${entry.type}${Object.keys(entry.fields).length ? ` { ${Object.entries(entry.fields).map(([name, field]) => `${name}${field.required ? "" : "?"}${field.options ? `: ${field.options.join("|")}` : ""}`).join(", ")} }` : ""}`).join(", ")}, each as { type, ... }.
 command of a visual action (node is the visualization): { do: "look", view|layer|part }, { do: "choose", choice, option }, { do: "layers", show: "finished"|"before"|"none"|a layer's id (everything up to it) }, { do: "step", by }, { do: "play" } (builds it layer by layer), { do: "spread", on } (pulls the layers apart), { do: "reset" }.`;
 
+/** What is wrong with telling this element (a visualization) to do something, or ''. */
+export async function visualCommandProblem(orgId: string, node: JsonObject | undefined, command: JsonObject) {
+  const set = isVisual(node) ? visualBundle(await readVisuals(orgId), cleanText(asObject(asObject(node!.props).config).set)) : null;
+  return set ? commandProblem(command, set) : `${idOf(node) || "That"} is not a visualization.`;
+}
 /** The names in a set, for whatever points into it. '' when all of them are there. */
 function commandProblem(command: JsonObject, bundle: VisualBundle): string {
   const what = cleanText(command.do), layers = bundle.set.layers.map((layer) => layer.id), views = viewsOf(bundle).map((view) => view.id), list = (ids: string[]) => ids.join(", ") || "none";
@@ -255,7 +268,14 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
         return put(entry, node);
       }
       if (kind === "widget") {
-        const widget = widgets().find((item) => item.id === id && forSlides(item));
+        const starter = starters().find((item) => `starter:${item.id}` === id);
+        if (starter) {
+          const node = starter.build(FMDocModel, framed(entry, asObject(change.frame), starter.size)), props = asObject(node.props);
+          if (cleanText(change.name)) node.name = cleanText(change.name);
+          if (Object.keys(config).length) { if (node.type !== "widget") throw new Error(`${starter.name} has no config: change what is in it with presentation_edit.`); node.props = { ...props, config: merged(asObject(props.config), config) }; }
+          return put(entry, node);
+        }
+        const widget = widgets().find((item) => item.id === id && sharedLibrary<{ offered(widget: Widget): boolean }>("visuals/find.js").offered(item));
         if (!widget) throw new Error(`There is no widget ${id || "given"} for a slide. Find one with presentation_find.`);
         const defaults = asObject(widget.defaults), size = asObject(defaults.frame);
         const node = FMDocModel.createNode("widget", { name: cleanText(change.name) || widget.title, frame: framed(entry, asObject(change.frame), { w: Number(size.w) || 320, h: Number(size.h) || 200 }) }) as JsonObject;
@@ -263,10 +283,10 @@ export async function applyInteractions(orgId: string, layout: JsonObject, chang
         return put(entry, node);
       }
       if (kind === "choices") {
-        const part = parts().list().find((item) => item.id === id);
+        const [type, preselected] = id.split(":"), part = parts().list().find((item) => item.id === type);
         if (!part) throw new Error(`There is no ${id || "part given"}. They are: ${parts().list().map((item) => item.id).join(", ")}.`);
-        const preset = part.presets.find((item) => item.id === cleanText(change.preset)) || part.presets[0]!, frame = framed(entry, asObject(change.frame), preset.size);
-        const built = parts().build(id, preset.id, { ...frame, name: cleanText(change.name) || undefined, config });
+        const preset = part.presets.find((item) => item.id === (cleanText(change.preset) || preselected)) || part.presets[0]!, frame = framed(entry, asObject(change.frame), preset.size);
+        const built = parts().build(type!, preset.id, { ...frame, name: cleanText(change.name) || undefined, config });
         layout.assemblies = { ...asObject(layout.assemblies), [built.id]: built.entry };
         return put(entry, built.node);
       }

@@ -1494,9 +1494,33 @@
       "format": "icu"
     },
     "pres_visual_delete_failed": "Nepavyko ištrinti.",
-    "settings_presentations": "Pristatymai",
     "pres_activity": "Veikla",
-    "studio_list_activity": "Veikla"
+    "studio_list_activity": "Veikla",
+    "pb_present_offline_ready": "Paruošta neprisijungus",
+    "pb_present_offline": "Paruošti neprisijungus",
+    "pb_present_offline_again": {
+      "message": "Išsaugota šiame įrenginyje {when}. Spustelėkite, kad išsaugotumėte dar kartą.",
+      "format": "icu"
+    },
+    "pb_present_offline_tip": "Išsaugo skaidres, nuotraukas, 3D ir vaizdo įrašus šiame įrenginyje",
+    "pb_present_here_note": "Visas ekranas su šio juodraščio kainomis. Jie pasirenka ir pasirašo pabaigoje.",
+    "pb_present_send": "Siųsti jiems",
+    "pb_present_send_note": "Jie peržiūri patys. Jūs patikrinate jų pasirinkimus prieš siunčiant sutartį.",
+    "pb_present_send_go": "Siųsti",
+    "pb_present_offline_saving": "Išsaugoma",
+    "pres_showroom": "Parodų salės ekranas",
+    "pres_showroom_code": "Kodas nuskaityti su ekranu",
+    "pres_showroom_about": "Pats groja, pradeda iš naujo, kai niekas neliečia, ir visada rodo publikuotą turinį.",
+    "pres_showroom_off": "Išjungti nuorodą",
+    "pres_showroom_off_all": {
+      "message": "Išjungti visas {n} nuorodas",
+      "format": "icu"
+    },
+    "pres_showroom_copy": "Kopijuoti nuorodą",
+    "pres_showroom_make": "Gauti nuorodą",
+    "pres_showroom_failed": "Nepavyko sukurti nuorodos.",
+    "pres_showroom_off_failed": "Nepavyko išjungti nuorodos.",
+    "pres_showroom_copied": "Nukopijuota."
   },
   "equipment": {
     "m_f326bdcd77881a": "Laisva",
@@ -14281,7 +14305,13 @@
     "conf_insights_tip": "Maža žyma šalia to, apie ką yra rekomendacija",
     "conf_insights_ask": "Vienoje galima užduoti klausimus",
     "conf_party_large_words": "Didelė šventė",
-    "conf_party_small_words": "Maža šventė"
+    "conf_party_small_words": "Maža šventė",
+    "documents_presentations": "Pristatymai",
+    "documents_activity": "Įrašyti, ką peržiūri klientai",
+    "documents_activity_tip": {
+      "message": "Kurių skaidrių peržiūra ir kiek laiko, kas atidaroma ir pasirenkama. Niekada ne tai, ką kas nors rašo ar kieno įrenginys. Saugoma {days} dienas, tada tik bendri duomenys.",
+      "format": "icu"
+    }
   },
   "settings-developer": {
     "title": "Kūrėjo nustatymai",
@@ -15171,7 +15201,9 @@
     "picker_3d": "3D ir sluoksniai",
     "picker_fits_page": "Tinka šiam puslapiui",
     "picker_next": "Mygtukas „Toliau“",
-    "picker_back": "Mygtukas „Atgal“"
+    "picker_back": "Mygtukas „Atgal“",
+    "m_e08d9959addb6f": "\nif(uLaid",
+    "m_0984aebccfd81a": "=0.&&abs(vLay.w-uFace)"
   },
   "presentation-activity": {
     "part_of": {
@@ -15229,11 +15261,6 @@
     "off": "Pristatymo veikla išjungta",
     "turn_on": "Įjungti",
     "nothing_shown": "Šiomis datomis niekas nepateikta",
-    "setting": "Pristatymo veikla",
-    "setting_tip": {
-      "message": "Įrašo, kurias skaidres žiūri ir kiek laiko, kas atidaroma ir kas pasirenkama. Niekada ne tai, ką kas rašo ar kieno įrenginys. Saugoma {days} dienas, tada tik bendros sumos.",
-      "format": "icu"
-    },
     "times": {
       "message": "{count, plural, one {# kartą} few {# kartus} other {# kartų}}",
       "format": "icu"
@@ -15383,6 +15410,159 @@
     "no_difference_tip": "Esant tokiam kiekiui, skirtumai gali būti atsitiktiniai"
   },
   "platform-offline": {
-    "sync_presentation_activity": "Pristatymo veikla"
+    "sync_presentation_activity": "Pristatymo veikla",
+    "sync_presentation_choice": "Pasirinkimas pristatyme",
+    "sync_presentation_slides": "Skaidrės šiam klientui",
+    "sync_presentation_drawing": "Piešimas ant skaidrės"
+  },
+  "doc-present": {
+    "sign_recording": "Pasirašoma…",
+    "sign_changed": "Sutartis pasikeitė, kol ji buvo atidaryta. Ji buvo įkelta iš naujo: peržiūrėkite ir pasirašykite dar kartą.",
+    "sign_failed": "Parašo nepavyko įrašyti. Bandykite dar kartą.",
+    "sign_step_signed": "Jūsų parašas įrašytas sutartyje",
+    "sign_step_sealing": "Užantspauduojama ir žymima laiku pasirašyta kopija",
+    "sign_finish": "Atlikta",
+    "sign_step_sealed": "Pasirašyta kopija užantspauduota ir su laiko žyma",
+    "sign_step_seal_later": "Užantspauduota kopija netrukus bus išsiųsta el. paštu",
+    "sign_unavailable_detail": "Sutarties nepavyko paruošti pasirašymui.",
+    "region": "pristatymas",
+    "slide": "skaidrė",
+    "spoken": {
+      "message": "Skaidrė {n} iš {of}: {name}",
+      "format": "icu"
+    },
+    "popup": "Iššokantis langas",
+    "close": "Uždaryti",
+    "back": "Atgal",
+    "next": "Kitas",
+    "back_key": "Atgal (←)",
+    "slides": "Skaidrės",
+    "next_key": "Kitas (→)",
+    "draw": "Piešti",
+    "more": "Daugiau",
+    "full": "Visas ekranas",
+    "close_key": "Uždaryti (Esc)",
+    "slides_at": {
+      "message": "Skaidrės, dabar {n} iš {of}",
+      "format": "icu"
+    },
+    "slide_n": {
+      "message": "Skaidrė {n}",
+      "format": "icu"
+    },
+    "prices_last": "Paskutinės žinomos kainos",
+    "prices_last_why": "Nėra ryšio. Pasirinkimai išsaugoti, kainos bus perskaičiuotos, kai ryšys atsiras.",
+    "send": "Siųsti",
+    "way_link": "Nuoroda",
+    "way_text": "Tekstas",
+    "way_email": "El. paštas",
+    "sent": "Išsiųsta",
+    "qr": "Kodas nuskaityti telefonu",
+    "copy": "Kopijuoti nuorodą",
+    "phone": "Telefono numeris",
+    "email": "El. pašto adresas",
+    "message": "Žinutė",
+    "ends": "Galioja",
+    "days": {
+      "message": "{n} dienų",
+      "format": "icu"
+    },
+    "they_can": "Jie gali",
+    "can_choose": "Pasirinkti ir pasirašyti",
+    "can_view": "Tik peržiūrėti",
+    "from_here": "Atidaryti nuo šios skaidrės",
+    "make_link": "Gauti nuorodą",
+    "need_phone": "Įveskite telefono numerį.",
+    "need_email": "Įveskite el. pašto adresą.",
+    "need_message": "Parašykite žinutę. Nuoroda bus pridėta po jos.",
+    "failed": "Nepavyko. Bandykite dar kartą.",
+    "copied": "Nukopijuota",
+    "find": "Rasti skaidrę",
+    "locked": "Užrakinta: visada rodoma",
+    "hidden_always": "Paslėpta pristatyme",
+    "show_again": "Rodyti šią skaidrę",
+    "keep_back": "Slėpti šiam klientui",
+    "none_found": "Nėra tokios skaidrės",
+    "not_saved": "Nepavyko išsaugoti.",
+    "pointer": "Rodyklė",
+    "black": "Juodas ekranas",
+    "notes": "Pastabos ir kita skaidrė",
+    "send_menu": "Siųsti…",
+    "full_leave": "Išeiti iš viso ekrano",
+    "restart": "Pradėti iš naujo",
+    "pen": "Rašiklis",
+    "marker": "Markeris",
+    "erase": "Trintukas",
+    "undo": "Atšaukti",
+    "save_picture": "Išsaugoti projektui",
+    "done": "Atlikta",
+    "saved_later": "Išsaugota. Prisijungus bus pridėta prie projekto.",
+    "saved_picture": "Išsaugota projektui",
+    "black_off": "Rodyti skaidrę vėl",
+    "notes_blocked": "Naršyklė užblokavo pastabų langą.",
+    "next_is": {
+      "message": "Kita: {name}",
+      "format": "icu"
+    },
+    "last_slide": "Paskutinė skaidrė",
+    "sign_intro_company_read": {
+      "message": "Jūsų sutartis su {company}. Perskaitykite visą ir pasirašykite.",
+      "format": "icu"
+    },
+    "sign_intro_company_total": {
+      "message": "Jūsų sutartis su {company}, {total}. Perskaitykite visą ir pasirašykite.",
+      "format": "icu"
+    },
+    "sign_pages": {
+      "message": "{count} puslapiai",
+      "format": "icu"
+    },
+    "sign_page_label": {
+      "message": "{number} puslapis",
+      "format": "icu"
+    },
+    "sign_copy_to": {
+      "message": "Pasirašote kaip klientas · užantspauduota kopija siunčiama {email}",
+      "format": "icu"
+    },
+    "sign_done": {
+      "message": "Pasirašyta. Ačiū, {name}.",
+      "format": "icu"
+    },
+    "sign_step_mail": {
+      "message": "Siunčiama jūsų kopija {email}",
+      "format": "icu"
+    },
+    "sign_step_mailed": {
+      "message": "Kopija siunčiama {email}",
+      "format": "icu"
+    },
+    "m_e7caff65df9a61": "Nepavyko pridėti tos skaidrės.",
+    "m_ab0aa4be627e5f": "Biblioteka",
+    "sign_dialog": "Pasirašyti sutartį",
+    "sign_contract": "Sutartis",
+    "sign_read": "Skaityti",
+    "sign_preparing": "Ruošiama jūsų sutartis…",
+    "sign_disclosure_title": "Elektroninių įrašų ir parašo atskleidimas",
+    "sign_disclosure_close": "Atgal į sutartį",
+    "sign_read_done": "Pasirašyti",
+    "sign_one_page": "1 puslapis",
+    "sign_pdf_failed": "Nepavyko atidaryti sutarties.",
+    "sign_unavailable": "Šiuo metu čia negalima pasirašyti",
+    "sign_back": "Atgal į pristatymą",
+    "sign_title": "Peržiūrėti ir pasirašyti",
+    "sign_intro_read": "Perskaitykite viską, tada pasirašykite.",
+    "sign_consent": "Sutinku pasirašyti ir gauti įrašus elektroniniu būdu.",
+    "sign_disclosure": "Atskleidimas",
+    "sign_full_name": "Vardas ir pavardė",
+    "sign_type": "Rašyti",
+    "sign_draw": "Piešti",
+    "sign_draw_hint": "Pasirašykite čia pirštu arba pele",
+    "sign_clear": "Išvalyti",
+    "sign_adopt": "Patvirtinti ir pasirašyti",
+    "sign_fine": "Patvirtinti ir pasirašyti pritaiko šį parašą rodomai sutarčiai tiksliai tokį, koks jis yra dabar. Sutarties atspaudas:",
+    "sign_need_consent": "Pažymėkite langelį, kad sutinkate pasirašyti elektroniniu būdu.",
+    "sign_need_name": "Įveskite savo vardą ir pavardę.",
+    "sign_need_drawing": "Nupieškite savo parašą arba perjunkite į Rašyti."
   }
 }

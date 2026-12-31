@@ -318,6 +318,11 @@ out; taps, checked with `FMPresentActions.problem` and against the set's own lay
 there: its `guide` and `defaults` are what the assistant reads. Slides and pop-ups are kept apart in all of them; a copied
 slide gets its own pop-ups, and taps to something removed go with it. The how-to is `presentation_that_opens_up`.
 
+A ready slide (from a deck in the library) is found apart from things (`ready_slides`) and added with its pop-ups. What a
+slide has beside its content is set the same way: `hidden`, `locked`, `section`, `only_when`; a step can move a
+visualization (effect `visual` with a `command` from `FMVisuals.COMMANDS`). What was recorded is read with
+`presentation_activity`, from the same totals as the page.
+
 ## What is recorded
 
 The player says what happened (`onActivity`): a slide came up, a pop-up opened, a layer was looked at, an option chosen.
