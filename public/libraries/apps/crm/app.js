@@ -612,15 +612,17 @@
       // A view can be dragged from here onto the left column (left-column-pins.js, GP-508), or pinned with its pin.
       const viewItem = (v) => `<button type="button" class="crm-rail-item" data-open-view="${esc(v.id)}" data-app-subview="${esc(`${APP_ID}:${v.id.toLowerCase()}`)}" aria-current="${state.panel === 'view' && state.draft?.id === v.id}">
           <i class="fas ${esc(v.definition?.icon || collectionInfo(v.collection).icon || 'fa-list')}" aria-hidden="true"></i><span class="crm-rail-name">${esc(v.name)}</span><span class="crm-rail-count">${state.counts[v.id] ?? ''}</span>${pinHtml(v)}</button>`;
+      // On a phone the menu is a sheet with a head: New view and the settings are there, not under a long list.
+      const onPhone = phone(), headButton = (attrs, icon, label) => `<button type="button" class="crm-btn icon ghost" ${attrs} aria-label="${esc(label)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+      const headTools = !onPhone || alone ? '' : `${headButton('data-new-view', 'fa-plus', L('new_view', 'New view'))}${state.meta?.can_share_views === true ? headButton('data-open-panel="settings"', 'fa-gear', L('views_settings', '{views} settings', { views: term('crm.portal_tab', 'Views') })) : ''}`;
       rail.innerHTML = `
-        <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'Views'))}</h1><button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
+        <div class="crm-rail-head"><h1>${esc(term('crm.portal_tab', 'Views'))}</h1>${headTools}<button type="button" class="crm-btn icon ghost crm-rail-close" data-rail-toggle aria-label="${esc(L('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
         <div class="crm-rail-scroll">
-          <div class="crm-rail-section"><span>${esc(term('crm.views', 'Views'))}</span></div>
+          ${onPhone ? '' : `<div class="crm-rail-section"><span>${esc(term('crm.views', 'Views'))}</span></div>`}
           ${shown.filter((v) => !v.hidden).map(viewItem).join('')}
-          ${alone ? '' : `<button type="button" class="crm-rail-item crm-rail-add" data-new-view aria-current="${!!state.fresh}"><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>`}
+          ${alone || onPhone ? '' : `<button type="button" class="crm-rail-item crm-rail-add" data-new-view aria-current="${!!state.fresh}"><i class="fas fa-plus" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('new_view', 'New view'))}</span></button>`}
           ${hiddenViews.length && !alone ? `<button type="button" class="crm-rail-item crm-rail-hidden" data-hidden-views aria-expanded="${!!state.showHidden}"><i class="fas fa-chevron-right" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('hidden', 'Hidden'))}</span><span class="crm-rail-count">${hiddenViews.length}</span></button><div class="crm-ev-fold${state.showHidden ? ' is-open' : ''}"><div>${hiddenViews.map(viewItem).join('')}</div></div>` : ''}
-          ${alone ? '' : `${listsRailHtml()}
-          ${state.meta?.can_share_views === true ? `<button type="button" class="crm-rail-item crm-rail-phone-only" data-open-panel="settings"><i class="fas fa-gear" aria-hidden="true"></i><span class="crm-rail-name">${esc(L('views_settings', '{views} settings', { views: term('crm.portal_tab', 'Views') }))}</span></button>` : ''}`}
+          ${alone ? '' : listsRailHtml()}
         </div>`;
       if (focusKey) rail.querySelector(focusKey)?.focus({ preventScroll:true });
     }
@@ -641,10 +643,11 @@
       const onAssistant = state.panel === 'view' && isAssistant();
       head.classList.toggle('is-assistant', onAssistant);
       if (!onAssistant) head.querySelector(':scope > .fma-page-tabs')?.remove();
+      head.classList.remove('is-picking');
       const draft = state.draft; if (!draft) return;
       if (state.fresh?.picking) {
         titleSlot.innerHTML = titleHtml('fa-plus', L('new_view', 'New view')); showTopBarTitle(head, titleSlot, 'fa-plus', L('new_view', 'New view'));
-        search.hidden = true; actions.className = 'crm-head-actions'; actions.innerHTML = closeNewHtml(); return;
+        search.hidden = true; actions.className = 'crm-head-actions'; actions.innerHTML = closeNewHtml(); head.classList.toggle('is-picking', !!window.Portal?.mobileHeader?.set); return;
       }
       const def = normalizedDefinition(draft.definition);
       const info = collectionInfo(draft.collection);
@@ -1057,7 +1060,7 @@
     const isNumber = (f) => ['number', 'money'].includes(f.type);
     function rowHtml(r, cols){
       const on = state.selected.has(r.id);
-      return `<tr data-row="${esc(r.id)}" aria-selected="${on}" class="${state.openRow === r.id ? 'crm-row-open' : ''}"><td class="crm-check"><input type="checkbox" data-select="${esc(r.id)}" aria-label="${esc(L('select', 'Select'))}" ${on ? 'checked' : ''}></td>${cols.map((f, i) => `<td data-label="${esc(term(f.term, f.label))}" class="${i === 0 ? 'crm-primary-cell' : ''} ${isNumber(f) ? 'crm-num' : ''}">${cellHtml(f, r)}${i === 0 && f.sub && text(r[f.sub]) && text(r[f.sub]) !== text(r[f.key]) ? `<div class="crm-cell-sub">${esc(r[f.sub])}</div>` : ''}</td>`).join('')}</tr>`;
+      return `<tr data-row="${esc(r.id)}" aria-selected="${on}" class="${state.openRow === r.id ? 'crm-row-open' : ''}"><td class="crm-check"><input type="checkbox" data-select="${esc(r.id)}" aria-label="${esc(L('select', 'Select'))}" ${on ? 'checked' : ''}></td>${cols.map((f, i) => `<td data-label="${esc(term(f.term, f.label))}" class="${i === 0 ? 'crm-primary-cell' : ''} ${isNumber(f) ? 'crm-num' : ''}">${i === 0 && f.sub && !text(r[f.key]) && text(r[f.sub]) ? esc(text(r[f.sub])) : cellHtml(f, r)}${i === 0 && f.sub && text(r[f.key]) && text(r[f.sub]) && text(r[f.sub]) !== text(r[f.key]) ? `<div class="crm-cell-sub">${esc(r[f.sub])}</div>` : ''}</td>`).join('')}</tr>`;
     }
     const moreRowHtml = (value, left, span) => left ? `<tr class="crm-more-line"><td colspan="${span}">${moreHtml(value, left)}</td></tr>` : '';
     const safeColor = (color) => /^#[0-9a-f]{3,8}$/i.test(text(color)) ? text(color) : '#667085';
@@ -1446,6 +1449,8 @@
       });
       overview = { handle, content, node, only };
       if (state.loading && !state.quietLoading) renderLoading();
+      // Edit view opened before the widgets were here: their buttons join it now.
+      editPanel()?.refresh();
     }
     // ---- A kind's own layout and its own way to open a row (crm/kinds.js) ----------------------------------------------
     let own = null;
@@ -1777,7 +1782,7 @@
     function setRailOpen(open){
       if (open === host.classList.contains('rail-open')) return;
       if (open) {
-        closePop();
+        closePop(); renderRail();
         // On a desktop the menu drops down from the title.
         const pick = host.querySelector('.crm-view-pick');
         if (pick && !phone()) {
@@ -1965,7 +1970,7 @@
       await ideasRead; if (state.fresh?.picking) renderView();
     }
     function endFresh(){ state.fresh = null; freshChat?.close(); freshChat = null; }
-    function leaveFresh(){ const next = viewById(state.fresh?.from) || defaultView(); endFresh(); if (next) openView(next.id); }
+    function leaveFresh(options = {}){ const next = viewById(state.fresh?.from) || defaultView(); endFresh(); if (next) openView(next.id, options); }
     function renderStarters(content){
       const html = window.FirstMateCrmNewView.startersHtml({ ideas: arr(renderStarters.ideas), kinds: arr(state.meta.collections).filter((kind) => kind.id !== 'assistant'), L, term });
       if (content.dataset.starters !== html || !content.querySelector('.crm-nv')) { content.dataset.starters = html; content.innerHTML = html; }
@@ -1977,7 +1982,7 @@
       state.fresh = { ...state.fresh, picking:false, named: !!name };
       state.draft = { ...blank, name: name || term(info.term, info.label), definition: { ...blank.definition, ...(definition ? clone(definition) : {}) } };
       state.result = null; state.resultCollection = ''; state.segment = null; state.picks = {}; forget();
-      const content = host.querySelector('.crm-content'); content.classList.remove('is-fresh'); void content.offsetWidth; content.classList.add('is-fresh');
+      const content = host.querySelector('.crm-content'); content.scrollTop = 0; content.classList.remove('is-fresh'); void content.offsetWidth; content.classList.add('is-fresh');
       freshChat?.peek(); freshChat?.picked();
       renderShell(); void query();
       // With nobody to tell, what is left to say is in Edit view.
@@ -2429,6 +2434,8 @@
         if (settingsLink(route)) return;
         else if (text(route.crmView) === 'new') { if (!state.fresh) void openNewView({ history:false }); }
         else if (text(route.crmView) && text(route.crmView) !== state.draft?.id) openView(text(route.crmView), { history:false });
+        // Back past New view: the view it was opened from.
+        else if (!text(route.crmView) && state.fresh) leaveFresh({ history:false });
       }
     });
     // A view pinned, unpinned, or opened from or left for its pin (GP-508): open it alone, or leave a view that is

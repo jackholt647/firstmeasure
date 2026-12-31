@@ -53,7 +53,9 @@
 .crm-map-mount{position:absolute;inset:0}
 @media (max-width:820px){
   .crm.crm-map-on .crm-taps{left:8px;right:8px}
-  .crm.crm-map-on .crm-head{top:8px;left:8px;right:8px;background:rgba(248,249,251,.96);-webkit-backdrop-filter:none;backdrop-filter:none}
+  /* The title is in the top bar here: only the buttons float over the map. */
+  .crm.crm-map-on .crm-head{top:8px;left:8px;right:8px;padding:0;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
+  .crm.crm-map-on .crm-head-actions{padding:6px;border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 2px 10px rgba(15,23,42,.16);pointer-events:auto}
 }
 
 /* Tiles: a card per row. */
@@ -95,6 +97,7 @@
 /* The full view has no card under the tiles: they sit on the page's grey (a widget keeps its own background). */
 .crm-content.crm-bare{border:0;border-radius:0;background:none}
 .crm-content.crm-bare>.crm-tiles{padding:4px 2px 18px}
+@media (max-width:820px){.crm-content.crm-bare>.crm-tiles{padding:4px 12px 18px}}
 
 /* The map widget on an overview: the map fills the tile's body. */
 .crm-ov-map{position:relative;height:100%;min-height:240px;border-radius:0 0 12px 12px;overflow:hidden}

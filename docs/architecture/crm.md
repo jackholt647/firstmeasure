@@ -88,7 +88,7 @@ grouped by a choice field): the overview mounted with `only: 'pipeline'`, one wi
 the legend). Its style and options are the view's own `definition.pipeline` (`{ style, options }`), apart from any
 pipeline widget on its overview, and kept when the layout changes; Pipeline ↔ Board morphs like Overview ↔ Board.
 
-What a tile shows is the view's `tiles` setting (`{ image, pills, text }`, Display › Group, sort and tiles): the
+What a tile shows is the view's `tiles` setting (`{ image, pills, text }`, Edit view › Look): the
 picture (`cover`, the project's cover photo from `cover_photo`, carried on rows as `cover_media_id`; `icon`; `initials`,
 a round avatar that is a contact's profile photo, `profile_media_id`, when there is one), up to four select or multi
 fields as pills, and one field as text (none by default on Project tiles; days in stage is the default elsewhere). A
@@ -222,7 +222,7 @@ making it a role's default needs `manage_company_settings`. Changing a view in t
 browser is unsaved until the person picks **Save for everyone**, **Save as new view**
 or **Discard**; saving checks that they may read the kind it now lists. Pins are per person; a person can hide a shared view without deleting
 it. The view is in the URL (`crmView`); `crmPanel=settings` opens CRM settings over it. An old link to a page that
-is gone (`crmPanel=reports`, `duplicates`, `sources`) opens the first view.
+is gone (`crmPanel=reports`, `duplicates`) opens the first view; `sources` opens the Lead sources page.
 
 Saved views live in the `crm` SQL store (`crm/views.ts`, `crm.sqlite`), with
 preferences, source spend and results.

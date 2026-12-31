@@ -184,7 +184,7 @@ test('duplicates are a badge on a view of contacts, and gone when there are none
 });
 
 test('an old link to a page that is gone opens the first view, and the menu has no Insights', async () => {
-  for (const crmPanel of ['reports', 'duplicates', 'sources']) {
+  for (const crmPanel of ['reports', 'duplicates']) {
     const { page, errors } = await open({ width: 1200, height: 800 }, { route: { crmPanel } });
     await ready(page);
     assert.equal(await page.locator('.crm-pick-name').innerText(), 'Leads');

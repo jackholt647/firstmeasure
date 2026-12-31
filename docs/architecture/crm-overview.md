@@ -51,7 +51,7 @@ Styles: `pipeline`: `board` (default) or `flowchart`; `schedule`: `timeline` (de
 back to the default. Changing a widget is an ordinary unsaved view change (Save for everyone /
 Save as new view / Discard), like changing a filter.
 
-Base and preset views keep the layout they have. `blankDraft` (New view) starts on `overview`.
+Base and preset views keep the layout they have. A new view opens on its kind's first usual layout.
 The agent (`crm/assistant.ts`) documents and validates `layout: "overview"` and
 `overview.widgets` in `crm_show` / `crm_save_view`, so "show this as a flowchart" works.
 

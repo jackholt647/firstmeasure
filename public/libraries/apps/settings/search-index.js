@@ -4,7 +4,7 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "ef8c5b59beebf84c77730661afea1419526af878476e554b690fc690027db6f0"
+      "96e00cb5f0cad351d17fa46f8beee9f1048fcd78fc0f0c6e6f668d0cf7efd1b6"
     ],
     [
       "libraries/appointment-booking/settings.js",
@@ -140,7 +140,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/feed.js",
-      "bf986e171a7c79250c5358d05a08a8a1ecd0481ab7a041ee73b3b8315e43833f"
+      "ae1a8c5541904cf20c91cd9032b97df9f36a84ca2cd646d52372c2e6a2c1cf5d"
     ],
     [
       "libraries/apps/settings/measurement-defaults.js",

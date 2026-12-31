@@ -59,7 +59,7 @@
   function chat(host, { orgId, L, getContext, onView, onRoom }){
     if (!available()) return null;
     const el = doc.createElement('aside');
-    el.className = 'crm-nv-chat'; el.setAttribute('aria-label', L('nv_assistant', 'Assistant'));
+    el.className = 'crm-nv-chat is-start'; el.setAttribute('aria-label', L('nv_assistant', 'Assistant'));
     el.innerHTML = '<button type="button" class="crm-nv-grab" aria-expanded="true"></button><div class="crm-nv-talk"></div>';
     const talk = el.querySelector('.crm-nv-talk'), grab = el.querySelector('.crm-nv-grab');
     grab.setAttribute('aria-label', L('nv_conversation', 'Conversation'));
@@ -67,12 +67,20 @@
     let flow = null, closed = false, open = true, release = null;
     const sync = () => { el.classList.toggle('in', open && !closed); onRoom(open && !closed); try { root.PlatformAssistant?.dock?.syncButton?.(); } catch { /* no top bar */ } };
     const setOpen = (on) => { open = on; sync(); };
-    const size = (tall) => { host.classList.toggle('crm-chat-peek', !tall); el.classList.toggle('is-peek', !tall); grab.setAttribute('aria-expanded', String(tall)); };
+    // On a phone it starts small, with what it could be asked: the ideas get the room until someone types.
+    const size = (tall) => { if (tall) el.classList.remove('is-start'); host.classList.toggle('crm-chat-peek', !tall); el.classList.toggle('is-peek', !tall); grab.setAttribute('aria-expanded', String(tall)); };
+    size(false);
     // Its first frame is off to the side, so it slides in.
     void el.offsetWidth; requestAnimationFrame(sync);
     release = root.PlatformAssistant.dock?.host?.(el, { tray:true, isOpen:() => open && !closed, toggle:() => setOpen(!open), setSide:() => {} }) || null;
     grab.addEventListener('click', () => size(el.classList.contains('is-peek')));
-    talk.addEventListener('focusin', (event) => { if (event.target.matches('textarea, input, [contenteditable="true"]')) size(true); });
+    // A tap in the message box makes room for the conversation; the box taking the focus by itself would open the keyboard over the ideas.
+    let tapped = 0;
+    talk.addEventListener('pointerdown', () => { tapped = Date.now(); }, true);
+    talk.addEventListener('focusin', (event) => {
+      if (!event.target.matches('textarea, input, [contenteditable="true"]')) return;
+      if (Date.now() - tapped < 1200) size(true); else if (root.matchMedia?.('(max-width: 820px)').matches) event.target.blur();
+    });
     const shown = (message) => { for (const render of arr(message?.data?.renders)) if (render?.type === 'crm_view') onView(render); };
     const off = () => { if (closed) return; api.close(); };
     player().then((agentic) => {
@@ -80,7 +88,7 @@
       flow = agentic.open(talk, {
         orgId:() => orgId, flowId:FLOW_ID, title:L('new_view', 'New view'), reopen:true, header:false, phone:false, themed:true,
         style:{ chat_side:'right', chat_width:100 }, widgets:{}, getContext:() => ({ crm:getContext() }),
-        onTurn:(phase) => { if (phase === 'sent') { el.classList.remove('is-picked'); onView(null); } }, onReply:shown,
+        onTurn:(phase) => { if (phase === 'sent') { el.classList.remove('is-picked', 'is-start'); host.classList.remove('crm-chat-picked'); onView(null); } }, onReply:shown,
         // Without the flow (it is off, or could not open) the ideas are enough.
         onError:off
       });
@@ -90,10 +98,10 @@
       /** A phone shows the view that was just drawn; the conversation keeps its last line and the message box. */
       peek: () => size(false),
       /** An idea was picked instead of asked for: the questions it opened with no longer fit. */
-      picked: () => el.classList.add('is-picked'),
+      picked: () => { el.classList.remove('is-start'); el.classList.add('is-picked'); host.classList.add('crm-chat-picked'); },
       close(){
         if (closed) return;
-        closed = true; sync(); host.classList.remove('crm-chat-peek');
+        closed = true; sync(); host.classList.remove('crm-chat-peek', 'crm-chat-picked');
         try { release?.(); } catch { /* already gone */ }
         const done = () => { try { flow?.close?.({ quiet:true }); } catch { /* already gone */ } flow = null; el.remove(); };
         if (root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 320);
