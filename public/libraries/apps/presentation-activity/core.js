@@ -127,6 +127,7 @@
   /** A figure, its name, and what it rests on. */
   const figure = ({ key, label, value, under = '', tooltip = '' }) => `<div class="fmpa-figure" data-key="${key}"${tip(tooltip)}><span>${esc(label)}</span><b>${esc(value)}</b><small>${esc(under)}</small></div>`;
   function figures(now, before, needs){
+    if (!num(before?.sittings)) before = null; // nothing was recorded yet to set it beside
     const customers = num(now.customers), few = (from) => t('needs', 'Needs {n}', { n:number(from) });
     return [
       figure({ key:'shown', label:t('shown', 'Shown'), value:number(now.sittings), under:before ? t('before', '{n} before', { n:number(before.sittings) }) : '', tooltip:before ? t('before_tip', 'The same number of days just before: {n}', { n:number(before.sittings) }) : '' }),

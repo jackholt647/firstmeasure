@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { openStudio } from "./helpers/document-editor-page.js";
 import { activityCompany, closeActivityBrowser, openActivity, PEOPLE } from "./helpers/presentation-activity-page.js";
 
 // What presentations did (libraries/apps/presentation-activity) in the browser, on the whole server with a few hundred
@@ -78,4 +79,18 @@ test("nothing runs over at any width, light or dark, and each dashboard piece st
   }
   for (const tile of ["presentation_activity", "presentation_activity_presentations", "presentation_activity_people"]) for (const w of ["300", "640"])
     await openActivity({ tile, w, h: "340" }, async ({ page, shot }) => { await page.locator("#host [data-figures] > *, #host [data-grid] > *").first().waitFor(); assert.deepEqual(await wide(page), [], `${tile} ${w}`); await shot(`${tile}-${w}`); }, { width: 700, height: 420 });
+});
+
+test("Template Studio opens it from a presentation's menu, at an address of its own, and Back leads out", async () => {
+  const { ids } = await activityCompany();
+  await openStudio({ studioSection: "presentations" }, async ({ page, route }) => {
+    await page.evaluate(() => { const files = new Map(); Object.assign((window as any).FirstMateEmbeddableApps, { ensureFiles: (urls: string[]) => Promise.all(urls.map((url) => { if (!files.has(url)) files.set(url, new Promise((done, no) => { const script = document.createElement("script"); script.src = url; script.onload = done; script.onerror = no; document.head.append(script); })); return files.get(url); })) }); });
+    for (const file of ["app-screens/app-screens.js", "apps/presentation-activity/core.js"]) await page.addScriptTag({ url: `/libraries/${file}` });
+    const card = page.locator(`[data-card-id="${ids.itemized}"]`); await card.waitFor();
+    await card.locator("[data-card-menu]").click(); await page.getByRole("menuitem", { name: "Activity", exact: true }).click();
+    await page.locator(".fmpa-slide").first().waitFor(); assert.equal((await route()).studioDocument, `activity:${ids.itemized}`);
+    // Out of the presentation to the company's page, then out to the list.
+    await page.locator("[data-back]:visible").click(); await page.locator('[data-grid="people"]').waitFor(); assert.equal((await route()).studioDocument, "activity");
+    await page.locator("[data-back]:visible").click(); await card.waitFor(); assert.equal((await route()).studioDocument, undefined); await page.locator(".fmpa-page").waitFor({ state: "detached" });
+  });
 });

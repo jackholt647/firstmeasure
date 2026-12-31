@@ -92,6 +92,7 @@ button.fmpa-row:hover .fmpa-row-name{color:var(--primary-readable,#d93025)}
 button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px;border-radius:8px}
 .fmpa-row-name{min-width:0;overflow:hidden;font-weight:650;overflow-wrap:anywhere;transition:color .14s ease}
 .fmpa-row-name>small,.fmpa-row-end>small{display:block;color:var(--fm-text-3,#667085);font-size:12px;font-weight:500}
+.fmpa-in [data-part="more"]>.fms-btn{margin-inline-start:-13px}
 .fmpa-same{padding-top:12px}
 .fmpa-row-end{text-align:end;font-variant-numeric:tabular-nums}
 .fmpa-row-end>b{font-weight:650}
