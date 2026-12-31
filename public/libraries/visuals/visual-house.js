@@ -37,7 +37,9 @@
     // A hole in a roof that nothing stands in: what the report says goes through it.
     const near = (p, wall) => { const [a, b] = wall.box2 ||= [0, 1].map((i) => [Math.min(...wall.rings[0].map((q) => G.place(wall, q)[i])) - .4, Math.max(...wall.rings[0].map((q) => G.place(wall, q)[i])) + .4]); return p[0] > a[0] && p[0] < a[1] && p[1] > b[0] && p[1] < b[1]; };
     const drawn = (ring) => measured && walls.some((wall) => wall.area < 400 && near(ring.reduce((sum, p) => add(sum, p, 1 / ring.length), [0, 0, 0]), wall) && Math.max(...wall.rings[0].map((q) => G.place(wall, q)[2])) > ring[0][2]) || arr(model.openings).some((opening) => opening.type === 'skylight' && len(sub(opening.ring[0], ring[0])) < 3);
-    const stands = roof.flatMap((face) => face.rings.slice(1).map((ring, i) => ({ id: `${face.id}_${i}`, face, ring, kind: face.edges.some((edge) => edge.ring === i + 1 && edge.type === 'skylight') ? 'skylight' : 'chimney' })).filter((item) => !drawn(item.ring)));
+    // Nor where another roof stands over it: the hole a turret or a dormer comes up through.
+    const roofed = (ring, own) => { const mid = ring.reduce((sum, p) => add(sum, p, 1 / ring.length), [0, 0, 0]), low = Math.min(...ring.map((p) => p[2])); return roof.some((face) => face !== own && face.n[2] > .05 && inside(face, mid) && G.heightAt(face, mid[0], mid[1]) > low + .5); };
+    const stands = roof.flatMap((face) => face.rings.slice(1).map((ring, i) => ({ id: `${face.id}_${i}`, face, ring, kind: face.edges.some((edge) => edge.ring === i + 1 && edge.type === 'skylight') ? 'skylight' : 'chimney' })).filter((item) => !drawn(item.ring) && !roofed(item.ring, item.face)));
     for (const item of stands.filter((entry) => entry.kind === 'skylight')) { const frame = G.prepare([{ id: item.id, ring: item.ring, normal: [0, 0, 1] }], null)[0]; if (frame) openings.push({ id: item.id, type: 'skylight', frame }); }
     return { roof, walls, openings, ground, measured, chimneys: stands.filter((entry) => entry.kind === 'chimney'), rims: G.rims(roof) };
   }
@@ -92,9 +94,11 @@
       const dir = unit(sub(edge.b, edge.a)), step = piece ? length / Math.max(1, Math.round(length / piece)) : length, count = Math.round(length / step), way = flip ? dir.map((v) => -v) : dir;
       pile.mark({ ...data, edge: edge.type });
       for (const own of [edge, edge.twin]) {
-        const s = own.surface, d = unit(sub(own.b, own.a)), inward = unit(cross(s.n, d)), lean = (i) => s.lean[own.ring][i % s.lean[own.ring].length], wide = Math.min(width, Math.sqrt(s.area) / 3);
+        const s = own.surface, d = unit(sub(own.b, own.a)), inward = unit(cross(s.n, d)), lean = (i) => s.lean[own.ring][i % s.lean[own.ring].length], wide = Math.min(width, Math.sqrt(s.area) / 3), sides = s.edges.filter((other) => other.ring === own.ring), rising = dot(d, way) > 0;
+        // At a corner a piece is cut along the slope's own other side, so nothing hangs over the eave.
+        const slant = (other, end) => { const e = unit(sub(end ? other.a : other.b, end ? other.b : other.a)), into = dot(e, inward); return into > .05 ? Math.max(0, dot(e, d) * (end ? 1 : -1) / into) : 0; }, atA = slant(sides[(own.index + sides.length - 1) % sides.length], true), atB = slant(sides[(own.index + 1) % sides.length], false), [low, high] = rising ? [atA, atB] : [atB, atA];
         // `t` runs from the low end up whichever way the slope's own edge runs.
-        const at = (t, w, h) => { const x = dot(d, way) > 0 ? t : whole - t, k = x / whole, l = add(lean(own.index).map((v) => v * (1 - k)), lean(own.index + 1), k), rise = w ? s.n : l; return { p: add(add(add(own.a, d, x), inward, w), rise, h), rise, thick: 1, uv: [w, t], lay: [(t - from) / length, (t - from) / length] }; };
+        const at = (t0, w, h) => { const t = Math.min(Math.max(t0, w * low), whole - w * high), x = dot(d, way) > 0 ? t : whole - t, k = x / whole, l = add(lean(own.index).map((v) => v * (1 - k)), lean(own.index + 1), k), rise = w ? s.n : l; return { p: add(add(add(own.a, d, x), inward, w), rise, h), rise, thick: 1, uv: [w, t], lay: [(t - from) / length, (t - from) / length] }; };
         for (let i = 0; i < count; i += 1) {
           const t0 = from + i * step, t1 = Math.min(whole - from, t0 + step * (piece ? 1.06 : 1)), h0 = front, h1 = piece ? back : front;
           pile.quad(at(t0, 0, h0), at(t0, wide, h0), at(t1, wide, h1), at(t1, 0, h1), s.n);
@@ -151,8 +155,8 @@
     else if (piece === 'fascia') sweep(pile, house, ['eave', 'rake', 'other'], [[0, -.01], [0, -FASCIA], [-.08, -FASCIA], [-.08, -.01]], { closed: true }, data);
     else if (piece === 'soffit') sweep(pile, house, ['eave', 'rake', 'other'], [[-.08, -FASCIA + .03], [-OVERHANG - .05, -FASCIA + .03]], {}, data);
     else if (piece === 'drip_edge') { house.roof.forEach((surface, index) => onSurface(pile, surface, { cover: 'line', edges: ['eave', 'rake'], width_in: 3 }, index, data)); sweep(pile, house, ['eave', 'rake'], [[.01, .03], [.03, -.16], [.06, -.2]], { lift: true }, data); }
-    else if (piece === 'ridge_vent') caps(pile, house, ['ridge'], { width: .46, front: .085, ends: 1.2 }, data);
-    else if (piece === 'ridge_cap') caps(pile, house, ['ridge', 'hip'], { width: .5, piece: .47, front: .06, back: .012 }, data);
+    else if (piece === 'ridge_vent') caps(pile, house, ['ridge'], { width: .46, front: .06, ends: 1.2 }, data);
+    else if (piece === 'ridge_cap') caps(pile, house, ['ridge', 'hip'], { width: .5, piece: .47, front: .028, back: .012 }, data);
     else if (piece === 'downspouts') for (const run of runs(house, ['eave'])) {
       const length = run.edges.reduce((sum, edge) => sum + len(sub(edge.b, edge.a)), 0); if (length < 6) continue;
       const first = run.edges[0], last = run.edges[run.edges.length - 1];
@@ -212,6 +216,7 @@
   function fixed(house, what, spec = {}) {
     const pile = new Pile();
     if (what === 'walls') house.walls.forEach((surface, index) => { pile.mark({ wall: surface.id }, index); slab(pile, surface, G.lifted(surface, 0).pieces); });
+    else if (what === 'roof') house.roof.forEach((surface, index) => { if ((surface.n[2] > .996) !== !!spec.flat) return; pile.mark({ face: surface.id }, index); slab(pile, surface, G.lifted(surface, 0).pieces); });
     else if (what === 'framing') house.roof.forEach((surface, index) => { pile.mark({ face: surface.id }, index); if (surface.n[2] > .05) ribs(pile, surface, { every: 2, width: .125, height: -.46 }); });
     else if (['glass', 'frame', 'panel', 'trim'].includes(what)) for (const item of house.openings) if (!spec.types || spec.types.includes(item.type)) opening(pile, item, what, spec.base || 0, spec.fit, {});
     if (what === 'fascia' || what === 'soffit') trim(pile, house, what, {});

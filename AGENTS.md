@@ -375,9 +375,9 @@ presentation is shown. A trade, product, room or diagram is config library data 
 are laid at their real size in each surface's own plane. A maker's picture or logo always carries a `credit` with its
 permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
 slides with `FMPresentActions.slides`. What can be added is one list, `FMFind.things`, drawn by one picker (`FMPicker`), never
-a second list or an icon for a tile. Run `tests/visuals.test.ts`, `tests/visual-library.test.ts`,
-`tests/visual-builder-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs` and
-`tests/presentation-edit-flow.test.ts` in `public/v1` for changes here.
+a second list or an icon for a tile. Run `tests/visuals.test.ts`, `tests/visual-geometry.test.ts`, `tests/visual-library.test.ts`,
+`tests/visuals-browser.test.mjs`, `tests/visuals-print-browser.test.ts`, `tests/visual-builder-browser.test.ts`,
+`tests/doc-present-popups-browser.test.mjs` and `tests/presentation-edit-flow.test.ts` in `public/v1` for changes here.
 
 ## Website pages on phones and tablets
 

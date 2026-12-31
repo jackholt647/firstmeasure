@@ -226,6 +226,7 @@
   ],
   "libraries/doc-present/firstmate-presentation-editor.js": [
    "libraries/editor-frame/editor-frame.js",
+   "libraries/visuals/find.js",
    "libraries/visuals/library.js",
    "libraries/visuals/picker.js",
    "libraries/visual-editor/firstmate-visual-editor.js",
@@ -246,6 +247,7 @@
   "libraries/visual-editor/firstmate-visual-editor.js": [
    "libraries/doc-editor/firstmate-doc-editor.js",
    "libraries/doc-widgets/widget-previews.js",
+   "libraries/visuals/find.js",
    "libraries/visuals/library.js",
    "libraries/visuals/picker.js"
   ],

@@ -109,8 +109,10 @@
   const eased = (t) => (t < .5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
 
   function lookFor(visual, ref) {
-    const { id, color } = splitRef(ref), entry = obj(obj(visual.materials)[id]), option = arr(entry.colors).find((item) => item.id === color) || arr(entry.colors)[0];
-    return { entry, option, look: obj(option?.look || entry.look), blend: arr(option?.blend) };
+    const { id, color } = splitRef(ref), entry = obj(obj(visual.materials)[id]), option = arr(entry.colors).find((item) => item.id === color) || arr(entry.colors)[0]; let look = obj(option?.look || entry.look);
+    // A pattern drawn in its own colors takes the material's, unless it says another.
+    if (look.type === 'pattern' && option?.hex && !P.PATTERNS[look.pattern]?.tint && !obj(look.options).color) look = { ...look, options: { ...obj(look.options), color: option.hex } };
+    return { entry, option, look, blend: arr(option?.blend) };
   }
 
   /** A flat piece of a material as a small picture, and its color: { image, hex }. Nothing while its picture is still on its way. */
@@ -232,7 +234,7 @@
       if (was) { if (was.ref !== ref) { mesh.material.dispose(); mesh.material = materialOf(ref, u); } mesh.visible = was.mesh.visible; mesh.position.copy(was.mesh.position); drop(was.mesh); }
       mesh.renderOrder = -index; if (mesh.material.transparent) mesh.renderOrder = 50;
       world.add(mesh);
-      const made = { layer, mesh, u, key, ref, thick: spec.thick, lip: was?.lip || null }; u.uThick.value = stackOf(layer) === 'openings' ? 0 : spec.thick;
+      const made = { layer, mesh, u, key, ref, thick: spec.thick, lip: was?.lip || null, flat: stackOf(layer) === 'openings' };
       layers.set(layer.id, made); remember(`layer:${layer.id}`, mesh); if (!house) partTargets(mesh); shadows = true; redraw();
       return made;
     }
@@ -250,7 +252,11 @@
       marks.forEach((mark, i) => { const end = marks[i + 1] ? marks[i + 1].from * 3 : at.count, part = mark.data?.part; if (!part) return; const list = seen.get(part) || []; const box = new T.Box3(); for (let v = mark.from * 3; v < end; v += 1) box.expandByPoint(new T.Vector3().fromBufferAttribute(at, v)); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) list.push(new T.Vector3(x, y, z)); seen.set(part, list); });
       seen.forEach((list, part) => targets.set(`part:${part}`, list)); void pile;
     }
-    function addFixed(name, pile, hex, look, finish) { drop(fixed.get(name)); fixed.delete(name); if (!pile.count) return null; const made = plain(hex, look, finish), mesh = meshOf(pile, made.material, {}); world.add(mesh); fixed.set(name, mesh); return mesh; }
+    function addFixed(name, pile, hex, look, finish) {
+      drop(fixed.get(name)); fixed.delete(name); if (!pile.count) return null;
+      const made = plain(hex, look, finish), mesh = meshOf(pile, made.material, {}); if (/^roof/.test(name)) { made.u.uLift.value = .05; made.u.uThick.value = .03; } // clear of the boards along its edges
+      world.add(mesh); fixed.set(name, mesh); return mesh;
+    }
     function buildFixed() {
       if (house) {
         const laid = (surface, piece) => layerList.some((layer) => obj(layer.on).surface === surface && (!piece || (obj(layer.on).piece || 'all') === piece || obj(layer.on).piece === 'all' || (!obj(layer.on).piece && surface === 'openings')));
@@ -261,6 +267,8 @@
         addFixed('parapets', H.fixed(house, 'parapets'), '#dcdad5'); addFixed('coping', H.fixed(house, 'coping'), '#8d939b', null, { roughness: .45, metalness: .4 });
         addFixed('chimneys', H.fixed(house, 'chimneys'), '#a4715b', { type: 'pattern', pattern: 'brick', w: .667, h: .667 });
         addFixed('framing', H.fixed(house, 'framing'), '#d8b888', null);
+        // A set about something else still shows a finished house.
+        if (!layerList.some((layer) => obj(layer.on).surface === 'roof' && (obj(layer.on).cover || 'all') === 'all')) { addFixed('roof', H.fixed(house, 'roof'), '#5d6167', { type: 'pattern', pattern: 'shingles', w: 6, h: 5.6 }); addFixed('roof_flat', H.fixed(house, 'roof', { flat: true }), '#d5d7d8', { type: 'pattern', pattern: 'membrane', w: 10, h: 10 }); }
         const types = (piece) => { const list = layerList.filter((layer) => obj(layer.on).surface === 'openings' && [undefined, 'all', piece].includes(obj(layer.on).piece)); return { base, types: list.length || piece === 'panel' ? ['window', 'door', 'garage', 'skylight', 'vent', 'other'].filter((type) => !list.some((layer) => !layer.on.types || layer.on.types.includes(type))) : undefined }; };
         addFixed('opening_trim', H.fixed(house, 'trim', types('trim')), '#f6f6f4'); addFixed('opening_frame', H.fixed(house, 'frame', types('frame')), '#eceeef', null, { roughness: .5 }); addFixed('opening_glass', H.fixed(house, 'glass', { base }), '#5f7685', null, { roughness: .06, metalness: .35 });
         const leaves = types('panel'), only = (list) => ({ base, types: leaves.types.filter((type) => list.includes(type)) });
@@ -349,10 +357,10 @@
         if (move) {
           made.u.uLaid.value = move.show ? (t < 1 ? k : 1) : 1 - k; made.mesh.visible = made.mesh.visible || move.show; if (t >= 1) { moving.delete(id); made.mesh.visible = move.show; made.u.uLaid.value = 1; } shadows = true;
         }
-        made.u.uLift.value = made.lift * squeeze.value + (move && !move.show ? k * .5 : 0);
+        made.u.uLift.value = made.lift * squeeze.value + (move && !move.show ? k * .5 : 0); made.u.uThick.value = made.flat ? 0 : made.thick * squeeze.value; // both, or a thick layer comes through the one on it
         const index = layerList.indexOf(made.layer); made.mesh.position.y = pulled * index * (house ? 1.15 : .25);
       });
-      const under = fixed.get('framing'); if (under) under.visible = !covers() || pulled > .02;
+      const under = fixed.get('framing'); if (under) under.visible = !fixed.has('roof') && !fixed.has('roof_flat') && (!covers() || pulled > .02);
     }
     /** Is there a layer over the whole roof, so nothing under it can be seen? */
     const covers = () => layerList.some((layer) => visible.has(layer.id) && obj(layer.on).surface === 'roof' && (layer.on.cover || 'all') === 'all' && !moving.has(layer.id));
@@ -497,7 +505,7 @@
       hit: hitAt,
       pause() { running = false; if (frame) cancelAnimationFrame(frame); frame = 0; last = 0; moving.forEach((move, id) => { const made = layers.get(id); if (made) { made.mesh.visible = move.show; made.u.uLaid.value = 1; } }); moving.clear(); }, resume() { if (running) return; running = true; resize(); redraw(); },
       /** A still for a PDF, a list or a device without 3D. */
-      picture(width, height, type) { const to = document.createElement('canvas'); to.width = width; to.height = height; const was = { ...inset }, state = Object.fromEntries(Object.entries(eye).map(([name, glide]) => [name, { ...glide }])), aspect = camera.aspect; Object.assign(inset, { left: 0, right: 0, top: 0, bottom: 0 }); camera.aspect = width / height; if (!touched) lookAt(looked, true); settle(now() + 1e6); aim(camera, width, height); light(); own.fresh(); own.draw(scene, camera, width, height, to.getContext('2d'), lights, 'fine'); shadows = true; Object.assign(inset, was); camera.aspect = aspect; Object.entries(state).forEach(([name, glide]) => Object.assign(eye[name], glide)); redraw(); return to.toDataURL(type || 'image/webp', .9); },
+      picture(width, height, type) { const to = document.createElement('canvas'); to.width = width; to.height = height; const was = { ...inset }, state = Object.fromEntries(Object.entries(eye).map(([name, glide]) => [name, { ...glide }])), aspect = camera.aspect; Object.assign(inset, { left: 0, right: 0, top: 0, bottom: 0 }); camera.aspect = width / height; if (!touched) lookAt(looked, true); settle(now() + 1e6); if (opened) carve(); aim(camera, width, height); light(); own.fresh(); own.draw(scene, camera, width, height, to.getContext('2d'), lights, 'fine'); shadows = true; Object.assign(inset, was); camera.aspect = aspect; Object.entries(state).forEach(([name, glide]) => Object.assign(eye[name], glide)); redraw(); return to.toDataURL(type || 'image/webp', .9); },
       stats: () => ({ triangles: world.children.reduce((sum, mesh) => sum + (mesh.geometry?.attributes.position?.count || 0) / 3, 0), meshes: world.children.length, ...own.info() }),
       paint: () => { settle(now()); paint(); },
       destroy() { gone = true; running = false; if (frame) cancelAnimationFrame(frame); world.children.slice().forEach((mesh) => { mesh.geometry?.dispose(); mesh.material?.dispose?.(); }); sun.shadow.map?.dispose(); canvas.remove(); listeners.clear(); own.leave(view); }

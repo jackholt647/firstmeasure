@@ -239,16 +239,22 @@
     if (surface.n[2] > .999) return 'eave';
     return !level ? 'rake' : a[2] < surface.o[2] + surface.up[2] * (surface.box[3] - surface.box[1]) * .5 ? 'eave' : 'ridge';
   }
+  /** Reports call every open side of a small roof an eave. Water runs off the low one only: a sloped side is a rake, the top one is where a wall stands. */
+  function low(surface, edge) {
+    if (edge.twin || edge.ring || surface.n[2] > .996) return 'eave';
+    const d = unit(sub(edge.b, edge.a)); if (Math.abs(d[2]) > .16) return 'rake';
+    return cross(surface.n, d)[2] < -.05 ? 'wall_head' : 'eave';
+  }
   function roofOf(house) {
     const said = new Map(), side = (face, a, b) => `${face}|${[key3(a), key3(b)].sort().join('|')}`, known = new Set();
     arr(house.edges).forEach((edge) => { said.set(side(edge.face, edge.a, edge.b), edge.type); known.add(edge.face); });
     return prepare(arr(house.faces), () => [0, 0, 1], (surface, edge) => {
       const type = said.get(side(surface.id, edge.a, edge.b));
-      if (type) return type;
+      if (type) return type === 'eave' ? low(surface, edge) : type;
       if (edge.ring || !known.has(surface.id)) return guess(surface, edge);
       // A side cut in two by another surface's corner keeps the kind of the whole side.
       const whole = arr(house.edges).find((entry) => { if (entry.face !== surface.id) return false; const d = sub(entry.b, entry.a), l = len(d); return l > .1 && [edge.a, edge.b].every((p) => { const t = dot(sub(p, entry.a), d) / l; return t > -.05 && t < l + .05 && len(sub(p, add(entry.a, d, t / l))) < .06; }); });
-      return whole?.type || 'other';
+      return whole?.type === 'eave' ? low(surface, edge) : whole?.type || 'other';
     });
   }
   /**
@@ -272,9 +278,22 @@
   /** Height of a surface over a point of the plan. */
   const heightAt = (surface, x, y) => surface.o[2] - (surface.n[0] * (x - surface.o[0]) + surface.n[1] * (y - surface.o[1])) / (surface.n[2] || 1);
 
+  /** The same on the slope as it is drawn: a report's corners are not always in one plane. */
+  function drawnAt(surface, x, y) {
+    const plane = heightAt(surface, x, y);
+    if (!surface.uv.some((ring) => ring.some((p) => Math.abs(p[2]) > .05))) return plane;
+    let best = null;
+    for (const piece of lifted(surface, 0).pieces) {
+      const [a, b, c] = piece.map((p) => place(surface, p)), t = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(t) < 1e-9) continue;
+      const k = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / t, m = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / t, off = Math.max(0, -k, -m, k + m - 1), z = a[2] + (b[2] - a[2]) * k + (c[2] - a[2]) * m;
+      if (!best || off < best.off) best = { off, z };
+    }
+    return best && best.off < .05 ? best.z : plane;
+  }
+
   /** Plain walls under the eaves and rakes, an overhang in from them, when only the roof was measured. */
   function plainWalls(roof, ground, overhang = 1) {
-    const out = [], stands = (edge) => ['eave', 'rake', 'parapet', 'other', 'transition', 'ridge'].includes(edge.type);
+    const out = [], stands = (edge) => ['eave', 'rake', 'parapet', 'other', 'transition', 'ridge', 'wall_head'].includes(edge.type);
     for (const rim of rims(roof)) {
       const xs = rim.edges.flatMap((edge) => [edge.a[0], edge.b[0]]), ys = rim.edges.flatMap((edge) => [edge.a[1], edge.b[1]]), small = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
       const over = Math.min(overhang, small * .12), into = (edge) => (stands(edge) && edge.type !== 'parapet' ? over : .05);
@@ -284,24 +303,36 @@
         const l = Math.hypot(entry.b[0] - entry.a[0], entry.b[1] - entry.a[1]), after = rim.closed || i + 1 < count ? line[(i + 1) % count] : null, before = rim.closed || i ? line[(i + count - 1) % count] : null;
         const end = after && meets(entry.a, entry.d, after.a, after.d), start = before && meets(entry.a, entry.d, before.a, before.d), t1 = end == null || Math.abs(end - l) > 6 ? l : end, t0 = start == null || Math.abs(start) > 6 ? 0 : start;
         if (t1 - t0 < .15 || !stands(entry.edge)) return;
-        const at = (t) => [entry.a[0] + entry.d[0] * t, entry.a[1] + entry.d[1] * t], p = at(t0), q = at(t1), under = (x) => Math.max(ground + .1, heightAt(entry.edge.surface, x[0], x[1]) - .12 / Math.max(.3, entry.edge.surface.n[2])), o = outOf(entry.edge);
+        const at = (t) => [entry.a[0] + entry.d[0] * t, entry.a[1] + entry.d[1] * t], p = at(t0), q = at(t1), under = (x) => Math.max(ground + .1, drawnAt(entry.edge.surface, x[0], x[1]) - .12 / Math.max(.3, entry.edge.surface.n[2])), o = outOf(entry.edge);
         out.push({ id: `side_${out.length}`, normal: [o[0], o[1], 0], ring: [[p[0], p[1], ground], [q[0], q[1], ground], [q[0], q[1], under(q)], [p[0], p[1], under(p)]] });
       });
     }
     return out;
   }
-  /** Which way is out of a wall: count the walls a level line from it goes through. */
+  /**
+   * Which way is out of a wall: from places all over it, the side that sees the open air. A wall with a garage against its
+   * lower half is only outside above it; one that sees no air either way goes by how many walls a level line crosses.
+   */
   function outward(walls) {
     const plan = walls.map((wall) => { const zs = wall.ring.map((p) => p[2]); return { wall, low: Math.min(...zs), high: Math.max(...zs) }; });
+    const hits = (own, from, d) => {
+      const z = from[2]; let count = 0;
+      for (const { wall, low, high } of plan) {
+        if (wall === own || z < low || z > high) continue;
+        const cut = []; wall.ring.forEach((p, i) => { const q = wall.ring[(i + 1) % wall.ring.length]; if ((p[2] > z) !== (q[2] > z)) { const t = (z - p[2]) / (q[2] - p[2]); cut.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
+        cut.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        for (let i = 0; i + 1 < cut.length; i += 2) { const [p, q] = [cut[i], cut[i + 1]], e = [q[0] - p[0], q[1] - p[1]], t = d[0] * e[1] - d[1] * e[0]; if (Math.abs(t) < 1e-6) continue; const s = ((p[0] - from[0]) * e[1] - (p[1] - from[1]) * e[0]) / t, k = ((p[0] - from[0]) * d[1] - (p[1] - from[1]) * d[0]) / t; if (s > 0 && k >= 0 && k < 1) count += 1; }
+      }
+      return count;
+    };
     return (entry, n) => {
       if (Math.hypot(n[0], n[1]) < .3) return n;
-      const mid = entry.ring.reduce((sum, p) => add(sum, p, 1 / entry.ring.length), [0, 0, 0]), d = unit([n[0], n[1], 0]), from = add(mid, d, .05), z = mid[2]; let hits = 0;
-      for (const { wall, low, high } of plan) {
-        if (wall === entry || z < low || z > high) continue;
-        const cut = []; wall.ring.forEach((p, i) => { const q = wall.ring[(i + 1) % wall.ring.length]; if ((p[2] > z) !== (q[2] > z)) { const t = (z - p[2]) / (q[2] - p[2]); cut.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
-        for (let i = 0; i + 1 < cut.length; i += 2) { const [p, q] = [cut[i], cut[i + 1]], e = [q[0] - p[0], q[1] - p[1]], t = d[0] * e[1] - d[1] * e[0]; if (Math.abs(t) < 1e-6) continue; const s = ((p[0] - from[0]) * e[1] - (p[1] - from[1]) * e[0]) / t, k = ((p[0] - from[0]) * d[1] - (p[1] - from[1]) * d[0]) / t; if (s > 0 && k >= 0 && k < 1) hits += 1; }
+      const d = unit([n[0], n[1], 0]), back = [-d[0], -d[1], 0], along = [-d[1], d[0], 0], o = entry.ring[0], uv = entry.ring.map((p) => [dot(sub(p, o), along), p[2]]); let open = 0, odd = 0;
+      for (const piece of triangulate([uv])) for (const [a, b, c] of [[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) {
+        const k = a + b + c, size = Math.abs(area2(piece)), u = (piece[0][0] * a + piece[1][0] * b + piece[2][0] * c) / k, z = (piece[0][1] * a + piece[1][1] * b + piece[2][1] * c) / k, at = [o[0] + along[0] * u, o[1] + along[1] * u, z];
+        const ahead = hits(entry, add(at, d, .05), d), behind = hits(entry, add(at, back, .05), back); open += size * ((ahead ? 0 : 1) - (behind ? 0 : 1)); odd += size * (ahead % 2 ? -1 : 1);
       }
-      return hits % 2 ? n.map((v) => -v) : n;
+      return (Math.abs(open) > .5 ? open : odd) < 0 ? n.map((v) => -v) : n;
     };
   }
   /** Walls with their openings cut out, facing out. Edge kinds: corner, inside, base, top, opening, end. */
