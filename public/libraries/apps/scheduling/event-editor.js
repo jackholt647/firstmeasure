@@ -2307,7 +2307,8 @@
         primary:readOnly ? null : { label:T('m_5bab3e72de1ebf', 'Save') }
       },
       handlers:{
-        close:() => cancelEventEditor({ restoreFocus:true }),
+        // What was typed is not thrown away unasked, by × either.
+        close:() => (Object.keys(app.eventEditorDraft?.patch || {}).length && editorHasUnsavedEdits() ? dismissEventEditor() : cancelEventEditor({ restoreFocus:true })),
         next:() => saveEventEditor(eventRecurrenceOptions(pop)),
         more:(id) => { open.parts.add(id); if (id === 'recurrence') stageEditorEdit(eventEditorContext() || ctx, { __recurrence_enabled:true }); renderEventDraftPopover(editorAnchorFor(draft.id), { arrived:id }); },
         action:(id, button) => { if (id === 'delete') void deleteEventEditor(ctx, draft, button); }
@@ -2417,8 +2418,8 @@
       pop.style.overflow = 'hidden';
       void motion.run(pop, [{ height:`${previous.height}px` }, { height:`${height}px` }], { duration:200 }).then(() => { pop.style.overflow = ''; });
     };
-    if (isMobileScheduleLayout() && window.PlatformScheduleView?.presentEventTray?.(pop, { anchor:anchor || editorAnchorFor(draft.id), eventId:draft.id, onClose:() => dismissEventEditor() }) === true) { resize(); return; }
-    if (isMobileScheduleLayout()) { trayAlone(pop, anchor || editorAnchorFor(draft.id), previous); resize(); return; }
+    if (isMobileScheduleLayout() && window.PlatformScheduleView?.presentEventTray?.(pop, { anchor:anchor || editorAnchorFor(draft.id), eventId:draft.id, onClose:() => dismissEventEditor() }) === true) { resize(); window.PlatformUI?.liftToast?.(); return; }
+    if (isMobileScheduleLayout()) { trayAlone(pop, anchor || editorAnchorFor(draft.id), previous); resize(); window.PlatformUI?.liftToast?.(); return; }
     const around = (app.rootEl?.querySelector('.dash-body') || app.rootEl)?.getBoundingClientRect?.() || { left:0, right:window.innerWidth, top:0, bottom:window.innerHeight };
     const room = { left:Math.max(0, around.left) + 8, right:Math.min(window.innerWidth, around.right) - 8, top:Math.max(0, around.top) + 8, bottom:Math.min(window.innerHeight, around.bottom) - 8 };
     // The banner (bottom of the calendar) stays readable: the editor keeps above it.

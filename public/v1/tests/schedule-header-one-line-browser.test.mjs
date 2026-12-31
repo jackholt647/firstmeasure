@@ -88,7 +88,7 @@ test('what the organization has is offered: its own active departments with thei
     var eventDepartments=(event)=>event.department_ids||[], appointmentTypes=()=>presets, appointmentTypeTitle=(preset)=>preset.label, eventTypeId=(event)=>event.type_id||'';
     var rememberShownSchedules=()=>{}, persistSchedulePreference=()=>{};
     ${['schedulingDepartments', 'departmentFiltersOffered', 'noDepartmentFilterOffered', 'departmentVisible', 'departmentFilterItems', 'scheduleLayerToggles',
-      'eventHiddenType', 'departmentTypes', 'scheduleTypeRows', 'appointmentTypeFilterItems', 'scheduleParentTypeIds', 'scheduleParentOn', 'setDepartmentShown',
+      'eventTypeHidden', 'departmentTypes', 'scheduleTypeRows', 'appointmentTypeFilterItems', 'scheduleParentTypeIds', 'scheduleParentOn', 'setDepartmentShown',
       'toggleScheduleParent', 'toggleScheduleType', 'rememberScheduleVisibility', 'eventMatchesMode'].map(take).join('')}`, scope);
   const rows = () => vm.runInContext(`JSON.stringify([...departmentFilterItems(),...appointmentTypeFilterItems(),...scheduleLayerToggles()].map((item)=>[item.label,item.on,...(item.children||[]).map((child)=>child.label+':'+child.on)]))`, scope);
   // GP-690: layers are offered before any of their events is planned, with their types under them.
@@ -119,6 +119,13 @@ test('what the organization has is offered: its own active departments with thei
   vm.runInContext("toggleScheduleType('apt_warranty','department:service')", scope);
   assert.equal(JSON.parse(rows())[0].join(), 'Service,mixed,Repair:false,Warranty:true');
   assert.deepEqual([shown(repair), shown(warranty)], [false, true]);
+  // An event that names no appointment type goes with the types of its kind, once all of them are off (GP-775).
+  const plain = { department_ids: ['service'], type_id: 'visit' };
+  vm.runInContext("presets=presets.map((preset)=>preset.id==='apt_walk'?preset:{...preset,configuration:{...preset.configuration,event_type_id:'visit'}})", scope);
+  assert.equal(shown(plain), true);
+  vm.runInContext("hiddenScheduleTypes.add('apt_warranty')", scope);
+  assert.equal(shown(plain), false);
+  vm.runInContext("hiddenScheduleTypes.delete('apt_warranty')", scope);
   // A layer's type is hidden the same way.
   assert.equal(shown(post), true);
   vm.runInContext("toggleScheduleType('marketing_post','layer:marketing')", scope);

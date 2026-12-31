@@ -23,14 +23,14 @@
   // The portal can load Scheduling directly, without the app-manifest bundles.
   const bookingScriptUrl = new URL('../../appointment-booking/booking.js?v=20261129-gp325', document.currentScript?.src || new URL('/libraries/apps/scheduling/app.js', location.href)).href;
   let bookingScriptLoading;
-  async function openBookingWidget(){
+  async function openBookingWidget(date = ''){
     if (!window.FirstMateBooking) await (bookingScriptLoading ||= new Promise((resolve, reject) => {
       const script = document.createElement('script'); script.src = bookingScriptUrl;
       script.onload = resolve;
       script.onerror = () => { bookingScriptLoading = null; script.remove(); reject(new Error('Could not load appointment booking.')); };
       document.head.append(script);
     }));
-    return window.FirstMateBooking.open({orgId:orgId(), onBooked:() => scheduleLoad()});
+    return window.FirstMateBooking.open({orgId:orgId(), ...(date ? { date } : {}), onBooked:() => scheduleLoad()});
   }
 
   const cfg = window.Portal.cfg || {};
@@ -514,7 +514,8 @@
         if (outcome?.status === 'busy') return;
       }
     }
-    await openBookingWidget();
+    // On the day the calendar shows, unless that has passed.
+    await openBookingWidget(anchorDate > new Date() ? routeDate(anchorDate) : '');
   }
   function scheduleReadOnlyMessage(){
     return (globalThis.PlatformLanguage?.text("scheduling","m_readonly_schedule","You can view the schedule, but you don't have permission to change it.") ?? "You can view the schedule, but you don't have permission to change it.");
@@ -1003,8 +1004,15 @@
     hiddenScheduleTypes.clear();
     prefs.hidden_types.map(clean).filter(Boolean).forEach((id)=>hiddenScheduleTypes.add(id));
   }
-  // The type an event is hidden by: its appointment type, else its layer's type.
-  function eventHiddenType(event){return clean(event?.appointment_preset_id)||(clean(event?.schedule_layer)?eventTypeId(event):'');}
+  // An event is hidden by its appointment type, else by its layer's type.
+  // One that names no appointment type goes with the types of its kind: hidden once every one of them is.
+  function eventTypeHidden(event){
+    if(!hiddenScheduleTypes.size)return false;
+    const type=clean(event?.appointment_preset_id)||(clean(event?.schedule_layer)?eventTypeId(event):'');
+    if(type)return hiddenScheduleTypes.has(type);
+    const kind=eventTypeId(event),same=kind?appointmentTypes().filter((preset)=>clean(preset.configuration?.event_type_id)===kind):[];
+    return same.length>0&&same.every((preset)=>hiddenScheduleTypes.has(clean(preset.id)));
+  }
   // The appointment types filed under a department ('other': the types with no department).
   function departmentTypes(id){
     const known=new Set(schedulingDepartments().map((d)=>d.id));
@@ -1099,8 +1107,7 @@
   function eventMatchesMode(event){
     const layer=clean(event?.schedule_layer);
     if(layer&&hiddenScheduleLayers.has(layer))return false;
-    const type=eventHiddenType(event);
-    if(type&&hiddenScheduleTypes.has(type))return false;
+    if(eventTypeHidden(event))return false;
     const departments=eventDepartments(event);
     return departments.length?departments.some(departmentVisible):showOtherSchedule;
   }
