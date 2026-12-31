@@ -669,7 +669,23 @@
       tray = null;
       document.removeEventListener('keydown', escape, true);
       motion.run(shade, [{ opacity:1 }, { opacity:0 }], { duration:180, fill:'forwards' }).then(() => shade.remove());
-      motion.run(sheet, [{ transform:'none' }, { transform:'translateY(100%)' }], { duration:200, fill:'forwards' }).then(() => sheet.remove());
+      motion.run(sheet, [{ transform:sheet.style.transform || 'none' }, { transform:'translateY(100%)' }], { duration:200, fill:'forwards' }).then(() => sheet.remove());
+    }
+    /* The tray follows a finger down, and closes when it is let go far enough or fast enough. */
+    function pull(down, sheet){
+      let dy = 0;
+      const started = performance.now();
+      const move = (event) => { if (event.pointerId !== down.pointerId) return; dy = Math.max(0, event.clientY - down.clientY); sheet.style.transform = dy ? `translateY(${dy}px)` : ''; };
+      const end = (event) => {
+        if (event.pointerId !== down.pointerId) return;
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+        if (tray?.sheet !== sheet) return;
+        if (event.type === 'pointerup' && (dy > sheet.clientHeight * .3 || (dy > 30 && performance.now() - started < 260))) { closeTray(); return; }
+        const from = sheet.style.transform;
+        sheet.style.transform = '';
+        if (from) motion.run(sheet, [{ transform:from }, { transform:'none' }], { duration:180 });
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
     }
     function openTray(id, from){
       closeTray();
@@ -681,13 +697,15 @@
       sheet.setAttribute('role', 'dialog');
       sheet.setAttribute('aria-label', item.title);
       let start = item.start;
-      const length = item.end - item.start, step = (by) => (item.all_day || !isDay() ? moveDays(start, by) : days.date(+start + by * SNAP * MINUTE));
-      const words = () => (item.all_day || !isDay() ? days.format(start, { weekday:'short', month:'short', day:'numeric' }) : days.time(start));
+      const byDay = item.all_day || !isDay(), length = item.end - item.start, step = (by) => (byDay ? moveDays(start, by) : days.date(+start + by * SNAP * MINUTE));
+      const words = () => (byDay ? days.format(start, { weekday:'short', month:'short', day:'numeric' }) : days.time(start));
+      const clockOf = (value) => { const at = days.date(value); return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`; };
+      const typed = () => (byDay ? days.dayKey(start) : clockOf(start));
       const endAt = () => (item.all_day ? moveDays(item.end, days.between(item.start, start)) : days.date(+start + length));
       const draw = () => {
         const lanes = model.lanes.filter((lane) => lane.kind !== 'equipment' && (!lane.key || lane.key === from || model.invited.includes(lane.key)));
-        const html = `<div class="fst-tray-grip"></div><div class="fst-tray-head"><b>${esc(called(item))}</b><button type="button" data-close aria-label="${esc(T('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`
-          + `<div class="fst-tray-when"><button type="button" data-step="-1" aria-label="${esc(T('team_earlier', 'Earlier'))}"><i class="fas fa-minus" aria-hidden="true"></i></button><strong>${esc(words())}</strong><button type="button" data-step="1" aria-label="${esc(T('team_later', 'Later'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>${+start !== +item.start ? `<button type="button" class="fst-go" data-save>${esc(T('team_save', 'Save'))}</button>` : ''}</div>`
+        const html = `<div class="fst-tray-top"><div class="fst-tray-grip"></div><div class="fst-tray-head"><b>${esc(called(item))}</b><button type="button" data-close aria-label="${esc(T('close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div></div>`
+          + `<div class="fst-tray-when"><button type="button" data-step="-1" aria-label="${esc(T('team_earlier', 'Earlier'))}"><i class="fas fa-minus" aria-hidden="true"></i></button><label class="fst-when"><span>${esc(words())}</span><input type="${byDay ? 'date' : 'time'}" data-when value="${typed()}" aria-label="${esc(byDay ? T('team_day', 'Day') : T('team_time', 'Time'))}"></label><button type="button" data-step="1" aria-label="${esc(T('team_later', 'Later'))}"><i class="fas fa-plus" aria-hidden="true"></i></button>${+start !== +item.start ? `<button type="button" class="fst-go" data-save>${esc(T('team_save', 'Save'))}</button>` : ''}</div>`
           + `<div class="fst-tray-who">${lanes.map((lane) => { const seen = judge(item, lane, { start, end:endAt(), all_day:item.all_day }); return `<button type="button" data-give="${esc(lane.key)}" class="${lane.key === from ? 'on' : ''}" style="--c:${lane.color}">${face(lane)}<span>${esc(lane.name)}</span>${seen.clash ? `<em class="bad">${esc(T('team_busy', 'Busy'))}</em>` : seen.away ? `<em>${esc(T('team_off', 'Off'))}</em>` : ''}${lane.key === from ? '<i class="fas fa-check" aria-hidden="true"></i>' : ''}</button>`; }).join('')}</div>`;
         if (window.PlatformUI?.patchChildren && sheet.childElementCount) window.PlatformUI.patchChildren(sheet, html); else sheet.innerHTML = html;
       };
@@ -701,6 +719,15 @@
         closeTray();
         settle(item, { lane:to, start, end:endAt(), all_day:item.all_day }, from);
       });
+      // The shared date and time picker opens from the field; a cleared one keeps what it was.
+      sheet.addEventListener('change', (event) => {
+        if (!event.target.matches('[data-when]')) return;
+        const value = event.target.value;
+        if (value && byDay) start = moveDays(start, days.between(start, days.fromKey(value)));
+        else if (value) { const [h, m] = value.split(':').map(Number), at = days.date(start); at.setHours(h, m, 0, 0); start = at; }
+        draw();
+      });
+      sheet.addEventListener('pointerdown', (event) => { if (!event.button && event.target.closest('.fst-tray-top') && !event.target.closest('button')) pull(event, sheet); });
       shade.addEventListener('click', closeTray);
       const escape = (event) => { if (event.key === 'Escape') { event.stopPropagation(); closeTray(); } };
       document.addEventListener('keydown', escape, true);
