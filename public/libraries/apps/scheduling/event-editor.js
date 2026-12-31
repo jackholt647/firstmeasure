@@ -644,6 +644,7 @@
   function discardEventEditorDraft(eventId = ''){
     if (eventId && app.eventEditorDraft && String(app.eventEditorDraft.id || '') !== String(eventId)) return;
     app.eventEditorDraft = null;
+    app.eventDraftTyped = '';
   }
   /* True while the editor still shows `eventId` (or nothing at all): only
    * then may a finished save close it and clear its placement. */
@@ -1388,6 +1389,13 @@
     // of a Back/Forward, whose depth is the one being decided on.
     if (detail.history !== 'apply' || detail.applying === false) rememberScheduleNavDepth();
   });
+  /* Something the person put in would be lost: edits to an event, or text typed into one that is not saved yet. A new event
+   * nobody typed in goes without a question. */
+  function editorHasTyped(){
+    if (!editorHasUnsavedEdits()) return false;
+    const id = String(eventEditorContext()?.event?.id || '');
+    return app.eventDraftTyped === id || (String(app.eventEditorDraft?.id || '') === id && Object.keys(app.eventEditorDraft.patch || {}).length > 0);
+  }
   function editorHasUnsavedEdits(){
     if (!document.querySelector('.dash-event-popover')) return false;
     const ctx = eventEditorContext();
@@ -1480,14 +1488,13 @@
   const EDITOR_GUARDED_CONTROLS = ['data-dash-nav', 'data-dash-today', 'data-dash-view', 'data-schedule-type-toggle'];
   /* Another item is opened while this one has unsaved edits: true when the person is asked first (the press is spent). */
   function askBeforeLeaving(eventId = ''){
-    const id = String(app.eventEditorDraft?.id || '');
-    if (!id || id === String(eventId) || !document.querySelector('.dash-event-popover') || !Object.keys(app.eventEditorDraft.patch || {}).length || !editorHasUnsavedEdits()) return false;
+    if (!editorHasTyped() || String(eventEditorContext()?.event?.id || '') === String(eventId)) return false;
     dismissEventEditor(null);
     return true;
   }
   function dismissEventEditor(target){
     const control = target?.closest?.(EDITOR_GUARDED_CONTROLS.map((attr) => `[${attr}]`).join(','));
-    const typedEdits = !!app.eventEditorDraft && Object.keys(app.eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits();
+    const typedEdits = editorHasTyped();
     if (!typedEdits || !window.PlatformUI?.confirm) {
       cancelEventEditor({ deferRender:true });
       return;
@@ -1520,7 +1527,7 @@
     const control = event.target?.closest?.(EDITOR_GUARDED_CONTROLS.map((attr) => `[${attr}]`).join(','));
     const pop = document.querySelector('.dash-event-popover');
     if (!control || !pop || pop.contains(control) || (!app.eventEditorEventId && !app.eventDraftPopoverId)) return;
-    const typedEdits = !!app.eventEditorDraft && Object.keys(app.eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits();
+    const typedEdits = editorHasTyped();
     if (!typedEdits) { cancelEventEditor({ deferRender:true }); return; }
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1561,7 +1568,7 @@
       scopeBack.click();
       return consume();
     }
-    cancelEventEditor({ deferRender:true, restoreFocus:true });
+    if (editorHasTyped()) dismissEventEditor(); else cancelEventEditor({ deferRender:true, restoreFocus:true });
     return consume();
   }
   function eventRecurrenceOptions(popover){
@@ -2308,7 +2315,7 @@
       },
       handlers:{
         // What was typed is not thrown away unasked, by × either.
-        close:() => (Object.keys(app.eventEditorDraft?.patch || {}).length && editorHasUnsavedEdits() ? dismissEventEditor() : cancelEventEditor({ restoreFocus:true })),
+        close:() => (editorHasTyped() ? dismissEventEditor() : cancelEventEditor({ restoreFocus:true })),
         next:() => saveEventEditor(eventRecurrenceOptions(pop)),
         more:(id) => { open.parts.add(id); if (id === 'recurrence') stageEditorEdit(eventEditorContext() || ctx, { __recurrence_enabled:true }); renderEventDraftPopover(editorAnchorFor(draft.id), { arrived:id }); },
         action:(id, button) => { if (id === 'delete') void deleteEventEditor(ctx, draft, button); }
@@ -2366,6 +2373,10 @@
       if (!pop.isConnected || eventDraftDocHandler) return;
       eventDraftDocHandler = bindOutsidePointerDismiss(pop, dismissEventEditor, [anchor].filter(Boolean));
     }, 0);
+    if (pop.dataset.typedWatch !== '1') {
+      pop.dataset.typedWatch = '1';
+      pop.addEventListener('input', (event) => { if (event.target.matches('textarea,input:not([type=checkbox],[type=radio],[data-event-project-search])')) app.eventDraftTyped = String(draft.id || ''); });
+    }
     eventDraftKeyHandler = (event) => {
       if (event.key === 'Escape') {
         handleEventEditorEscape(pop, event);
