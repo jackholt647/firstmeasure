@@ -54,12 +54,12 @@ const clock = (value: string, timezone: string) => { const at = Date.parse(value
 const itemRow = (item: ScheduleItem, timezone: string) => ({
   id: item.id, kind: item.kind, title: item.title, ...(item.project_id ? { project_id: item.project_id, project: item.project_title } : {}), ...(item.address && item.address !== item.project_title ? { address: item.address } : {}),
   when: whenText(item, timezone), start: item.all_day ? clock(item.start, timezone).slice(0, 10) : clock(item.start, timezone), who: item.assignees.map((entry) => entry.name),
-  ...(item.equipment.length ? { equipment: item.equipment.map((entry) => entry.name) } : {}), ...(item.locked ? { locked: true } : {}), ...(item.done ? { done: true } : {}), ...(item.repeats ? { repeats: true } : {}),
+  ...(item.equipment.length ? { equipment: item.equipment.map((entry) => entry.name) } : {}), ...(item.locked ? { locked: true } : {}), ...(item.finished !== null ? { finished: item.finished } : item.done ? { time_is_over: true } : {}), ...(item.repeats ? { repeats: true } : {}),
   ...(item.parent_id ? { under: item.parent_id } : {}), ...(item.depends_on.length ? { after: item.depends_on.map((link) => link.id) } : {})
 });
 const waitingRow = (row: WaitingRow) => ({ id: row.id, kind: row.kind, title: row.title, project_id: row.project_id, project: row.project_title, ...(row.address && row.address !== row.project_title ? { address: row.address } : {}), takes: row.days ? `${row.days} ${row.days === 1 ? "day" : "days"}` : `${row.minutes} minutes`, needs: row.needs === "date" ? "a date" : "somebody on it", ...(row.assignees.length ? { who: row.assignees.map((entry) => entry.name) } : {}), ...(row.children.length ? { with_it: row.children.map((child) => child.title) } : {}) });
 /** One side of a change in words; that nobody is on it only where somebody should be. */
-const sideText = (side: PlannedChange["before"], kind: string) => (side ? [side.when, side.assignees.length ? `with ${side.assignees.map((entry) => entry.name).join(", ")}` : ["job", "visit"].includes(kind) ? "nobody on it" : "", ...(side.equipment.length ? [side.equipment.join(", ")] : []), ...(side.locked ? ["locked"] : [])].filter(Boolean).join("; ") : "");
+const sideText = (side: PlannedChange["before"], kind: string) => (side ? [side.when, side.assignees.length ? `with ${side.assignees.map((entry) => entry.name).join(", ")}` : ["job", "visit"].includes(kind) ? "nobody on it" : "", ...(side.equipment.length ? [side.equipment.join(", ")] : []), ...(side.locked ? ["locked"] : []), ...(side.finished ? ["finished"] : [])].filter(Boolean).join("; ") : "");
 const notes = (list: PlanNote[]) => [...new Set(list.map((entry) => entry.message))].slice(0, 20);
 const planRows = (plan: SchedulePlan) => ({
   changes: plan.changes.slice(0, 40).map((change) => ({ what: change.title, ...(change.project_title && change.project_title !== change.title ? { project: change.project_title } : {}), ...(change.because === "under" ? { because: "it belongs to what moves" } : change.because === "linked" ? { because: "it is linked to what moves" } : {}), ...(change.action === "changed" ? { from: sideText(change.before, change.kind), to: sideText(change.after, change.kind) } : change.action === "added" ? { added: sideText(change.after, change.kind) } : { removed: sideText(change.before, change.kind) }) })),
@@ -91,6 +91,7 @@ const changeProperties = {
   add: { ...names, description: "Joins whoever is on it already (\"put Sam on it too\", or when nobody is on it)." }, remove: names, assignees: { ...names, description: "Who has it from now on, instead of whoever has it now: \"give it to Ben\", \"hand it to the red crew\", \"swap them\"." },
   unschedule: { type: "boolean", enum: [true], description: "Back to waiting: no date." },
   after: { type: "array", items: text, description: "Ids of items of the same project it starts after." }, not_after: { type: "array", items: text, description: "Ids it no longer waits on." },
+  finished: { type: "boolean", description: "Somebody says the work is done (\"mark it finished\"), or with false that it is not after all. Its time being over does not make it finished." },
   locked: { type: "boolean", description: "Lock or unlock it. A locked item moves only with false." }, leave_linked: { type: "boolean", description: "Linked items stay where they are." },
   create: { type: "object", properties: { title: text, notes: text }, required: ["title"], additionalProperties: false, description: "Add something new: work on a project_id, or without one an event of the company (a meeting)." },
   delete: { type: "boolean", enum: [true] },
@@ -103,7 +104,7 @@ async function readChange(run: AgentRun, value: unknown): Promise<JsonObject> {
   for (const field of ["add", "remove"]) if (asArray(given[field]).length) change[field] = await keysOf(run, given[field]);
   if (Array.isArray(given.assignees)) change.assignees = await keysOf(run, given.assignees);
   for (const field of ["unschedule", "delete", "leave_linked"]) if (given[field] === true) change[field] = true;
-  if (typeof given.locked === "boolean") change.locked = given.locked;
+  for (const field of ["locked", "finished"]) if (typeof given[field] === "boolean") change[field] = given[field];
   if (asArray(given.after).length) change.after = asArray(given.after).map((entry) => ({ id: cleanText(entry) }));
   if (asArray(given.not_after).length) change.not_after = asArray(given.not_after).map(cleanText);
   if (cleanText(asObject(given.create).title)) change.create = { title: cleanText(asObject(given.create).title), ...(cleanText(asObject(given.create).notes) ? { notes: cleanText(asObject(given.create).notes) } : {}) };
@@ -262,6 +263,7 @@ You can do on the schedule what the person can do there by hand. Names work ever
 - "Fix it", "sort it out": you choose. Move the one that is easier to move (shorter, later, nothing linked to it) to its first free days, or give it to somebody free, work that out with schedule_change and ask whether to save it. The other way is a suggested reply. Do not ask which of the two they want moved.
 - "Slide everything the Blue crew has by a day" is everything of theirs from that day on, two weeks at least, in one schedule_change with by_days on each: moving only the first lands it on the next.
 - Somebody is sick or takes a day off: one schedule_change with day_off and, when they have something then, who takes each of those over (schedule_free_time finds who can). Not platform_invoke: it is saved without asking and undone by nothing.
+- "Mark it finished", "that job is done", "it is not done after all": schedule_change with finished, for each piece of work of that job (kind job; the pieces under it, too). time_is_over only says that its time has passed: nobody has said it is finished, so never answer that it already is. Only finished: true means that.
 - "Who can take it", "when is Ana free", "first day the Red crew has three days": schedule_free_time. "What's wrong tomorrow", "what still needs scheduling": schedule_check, schedule_waiting.
 - A new appointment with a customer is booked in its own window (Appointment booking below), because the type, the customer and their confirmation belong to it. Use schedule_change's create for work on a project and for the company's own events.
 - Show it when a picture says it better, a day, a week, who is on what: the widget schedule.view (platform_show_widget, organization target, config {layout: "team" | "timeline" | "calendar", range, date, who}; date is the first day it is about, or it opens on today); schedule.today is one person's next visits and schedule.waiting what waits. Team is a row per person or crew, Timeline a row per job. They can drag and open there, and it follows what you change by itself. A question with a one-line answer needs no widget.

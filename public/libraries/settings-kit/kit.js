@@ -356,7 +356,8 @@
     }
 
     // ---- Saying it is saved ----
-    function told(which, state, words){ last = which; say(state, words); }
+    // What the server made of it may be more than what was asked (one choice can end another): the page shows that.
+    function told(which, state, words){ last = which; say(state, words); if (state === 'saved' && !gone) { fill(stage); which.redraws?.forEach((run) => run()); } }
     function say(state, words = ''){
       if (gone) return;
       clearTimeout(saidTimer);
@@ -380,7 +381,7 @@
     const convert = (field) => { const as = field.dataset.as, raw = field.type === 'checkbox' ? field.checked : field.value; return as === 'bool' ? !!raw : as === 'number' ? Number(raw) : as === 'phone' ? phoneValue(raw) : as === 'money' ? (Number(String(raw).replace(/[^\d.]/g, '')) || 0).toFixed(2) : raw; };
     const isOn = (which, when) => { const not = when.startsWith('!'), [path, value] = when.replace(/^!/, '').split('='), now = which.get(path); return (value === undefined ? !!now : value.split('|').includes(String(now ?? ''))) !== not; };
     function fill(scope){
-      for (const field of scope.querySelectorAll('[data-path]')) { const which = docOf(field); if (!which || field === doc.activeElement) continue; const now = which.get(field.dataset.path); if (field.type === 'checkbox') field.checked = !!now; else field.value = field.dataset.as === 'phone' ? phoneText(now) : now ?? ''; if (field.tagName === 'TEXTAREA') grow(field); }
+      for (const field of scope.querySelectorAll('[data-path]')) { const which = docOf(field); if (!which || (field === doc.activeElement && field.type !== 'checkbox')) continue; const now = which.get(field.dataset.path); if (field.type === 'checkbox') field.checked = !!now; else field.value = field.dataset.as === 'phone' ? phoneText(now) : now ?? ''; if (field.tagName === 'TEXTAREA') grow(field); }
       for (const choice of scope.querySelectorAll('[data-seg]')) { const which = docOf(choice), now = String(which?.get(choice.dataset.seg) ?? ''); choice.querySelectorAll('[data-value]').forEach((one) => one.setAttribute('aria-checked', String(one.dataset.value.split('|').includes(now)))); }
       for (const flip of scope.querySelectorAll('[data-flip]')) flip.setAttribute('aria-pressed', String(!!docOf(flip)?.get(flip.dataset.flip)));
       folds(scope);

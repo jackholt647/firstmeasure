@@ -644,6 +644,7 @@
   function discardEventEditorDraft(eventId = ''){
     if (eventId && app.eventEditorDraft && String(app.eventEditorDraft.id || '') !== String(eventId)) return;
     app.eventEditorDraft = null;
+    app.eventDraftTyped = '';
   }
   /* True while the editor still shows `eventId` (or nothing at all): only
    * then may a finished save close it and clear its placement. */
@@ -826,7 +827,7 @@
     if (holder.offsetHeight !== from) window.FirstMateScheduleViews?.motion.run(holder, [{ height:`${from}px`, opacity:from ? 1 : 0 }, { height:`${holder.offsetHeight}px`, opacity:1 }]);
   }
   /** The When row: what it says is the field. The shared date and time picker opens from it; typing works too. */
-  function editorWhenHtml(draft = {}, { locked = false, canLock = false, lockReason = '', allDayChoice = true } = {}){
+  function editorWhenHtml(draft = {}, { locked = false, canLock = false, lockReason = '', allDayChoice = true, finished = null } = {}){
     const allDay = editorIsAllDay(draft), start = eventStart(draft), end = editorDisplayEnd(draft);
     const field = (attr, type, value, text, label) => `<label class="dash-ev-when"><span aria-hidden="true">${escapeHtml(text)}</span><input type="${type}" ${attr} value="${escapeHtml(value)}" aria-label="${escapeHtml(label)}" ${locked ? 'disabled' : ''}></label>`;
     const dayField = (attr, date, label) => field(attr, 'date', dateInputValue(date), editorDayText(date), label);
@@ -835,7 +836,9 @@
       : allDay ? `${dayField('data-event-date', start, startLabel)}${dash}${dayField('data-event-end-date', end, endLabel)}`
         : `${dayField('data-event-date', start, startLabel)}<span class="dash-ev-times">${field('data-event-start', 'time', timeInputValue(start), fmtTime(start), startLabel)}${dash}${field('data-event-end', 'time', timeInputValue(end), fmtTime(end), endLabel)}</span>${end && !sameDay(start, end) ? dayField('data-event-end-date', end, endLabel) : ''}`;
     const lockLabel = locked ? T('sch_unlock_time', 'Unlock') : T('sch_lock_time', 'Lock');
-    const side = canLock ? `<button type="button" class="dash-ev-icon-btn" data-event-lock-toggle aria-pressed="${locked ? 'true' : 'false'}" aria-label="${escapeHtml(lockLabel)}" title="${escapeHtml([lockLabel, locked ? lockReason : ''].filter(Boolean).join('. '))}"><i class="fas fa-${locked ? 'lock' : 'lock-open'}" aria-hidden="true"></i></button>` : '';
+    // Work that has begun can be said to be finished, or not after all.
+    const done = finished === null ? '' : `<button type="button" class="dash-ev-icon-btn is-finish" data-event-finished-toggle aria-pressed="${finished}" aria-label="${escapeHtml(T('sch_finished', 'Finished'))}" title="${escapeHtml(finished ? T('sch_not_finished', 'Not finished') : T('sch_finished', 'Finished'))}"><i class="fas fa-circle-check" aria-hidden="true"></i></button>`;
+    const side = done + (canLock ? `<button type="button" class="dash-ev-icon-btn" data-event-lock-toggle aria-pressed="${locked ? 'true' : 'false'}" aria-label="${escapeHtml(lockLabel)}" title="${escapeHtml([lockLabel, locked ? lockReason : ''].filter(Boolean).join('. '))}"><i class="fas fa-${locked ? 'lock' : 'lock-open'}" aria-hidden="true"></i></button>` : '');
     return editorRowHtml('fa-clock', `<div class="dash-ev-when-line">${line}</div>${start && allDayChoice ? `<label class="dash-ev-switch is-inline"><input type="checkbox" data-event-allday ${allDay ? 'checked' : ''} ${locked ? 'disabled' : ''}><i aria-hidden="true"></i><span>${escapeHtml(T('m_42b02bf1587e27', 'All day'))}</span></label>` : ''}<div class="dash-ev-sky" data-event-sky>${editorSkyHtml(draft)}</div>`, { side, attrs:'data-event-when' });
   }
   /* Keep the When row and the equipment in step with the draft after an edit (the end can move with the start). */
@@ -996,12 +999,13 @@
       if (state.confirmed) return by ? `Marked confirmed by ${by}` : 'Marked confirmed by staff';
       return by ? `Marked declined by ${by}` : 'Marked declined by staff';
     }
-    return clean(state?.label);
+    // One that failed says why.
+    return [clean(state?.label), state?.status === 'failed' ? clean(state.last_error) : ''].filter(Boolean).join('. ');
   }
   function confirmationPillHtml(event = {}){
     const state = window.PlatformScheduling?.visibleConfirmationState?.(event);
     if (!state) return '';
-    return `<span class="dash-event-status-pill confirm-${escapeHtml(state.tone)}" title="${escapeHtml(state.label)}"><i class="fas ${escapeHtml(state.icon)}"></i> ${escapeHtml(state.short)}</span>`;
+    return `<span class="dash-event-status-pill confirm-${escapeHtml(state.tone)}" title="${escapeHtml(confirmationStatusLabel(state))}"><i class="fas ${escapeHtml(state.icon)}"></i> ${escapeHtml(state.short)}</span>`;
   }
 
   function confirmationEditorHtml(ctx, draft = {}, project = {}){
@@ -1388,6 +1392,13 @@
     // of a Back/Forward, whose depth is the one being decided on.
     if (detail.history !== 'apply' || detail.applying === false) rememberScheduleNavDepth();
   });
+  /* Something the person put in would be lost: edits to an event, or text typed into one that is not saved yet. A new event
+   * nobody typed in goes without a question. */
+  function editorHasTyped(){
+    if (!editorHasUnsavedEdits()) return false;
+    const id = String(eventEditorContext()?.event?.id || '');
+    return app.eventDraftTyped === id || (String(app.eventEditorDraft?.id || '') === id && Object.keys(app.eventEditorDraft.patch || {}).length > 0);
+  }
   function editorHasUnsavedEdits(){
     if (!document.querySelector('.dash-event-popover')) return false;
     const ctx = eventEditorContext();
@@ -1480,14 +1491,13 @@
   const EDITOR_GUARDED_CONTROLS = ['data-dash-nav', 'data-dash-today', 'data-dash-view', 'data-schedule-type-toggle'];
   /* Another item is opened while this one has unsaved edits: true when the person is asked first (the press is spent). */
   function askBeforeLeaving(eventId = ''){
-    const id = String(app.eventEditorDraft?.id || '');
-    if (!id || id === String(eventId) || !document.querySelector('.dash-event-popover') || !Object.keys(app.eventEditorDraft.patch || {}).length || !editorHasUnsavedEdits()) return false;
+    if (!editorHasTyped() || String(eventEditorContext()?.event?.id || '') === String(eventId)) return false;
     dismissEventEditor(null);
     return true;
   }
   function dismissEventEditor(target){
     const control = target?.closest?.(EDITOR_GUARDED_CONTROLS.map((attr) => `[${attr}]`).join(','));
-    const typedEdits = !!app.eventEditorDraft && Object.keys(app.eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits();
+    const typedEdits = editorHasTyped();
     if (!typedEdits || !window.PlatformUI?.confirm) {
       cancelEventEditor({ deferRender:true });
       return;
@@ -1520,7 +1530,7 @@
     const control = event.target?.closest?.(EDITOR_GUARDED_CONTROLS.map((attr) => `[${attr}]`).join(','));
     const pop = document.querySelector('.dash-event-popover');
     if (!control || !pop || pop.contains(control) || (!app.eventEditorEventId && !app.eventDraftPopoverId)) return;
-    const typedEdits = !!app.eventEditorDraft && Object.keys(app.eventEditorDraft.patch || {}).length > 0 && editorHasUnsavedEdits();
+    const typedEdits = editorHasTyped();
     if (!typedEdits) { cancelEventEditor({ deferRender:true }); return; }
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1561,7 +1571,7 @@
       scopeBack.click();
       return consume();
     }
-    cancelEventEditor({ deferRender:true, restoreFocus:true });
+    if (editorHasTyped()) dismissEventEditor(); else cancelEventEditor({ deferRender:true, restoreFocus:true });
     return consume();
   }
   function eventRecurrenceOptions(popover){
@@ -2289,7 +2299,8 @@
     // blocks (event-blocks.js), the window, × and the footer are its style's (event_editor).
     const partsHtml = {
       title:`${editorTitleHtml(ctx, draft, { newEvent, readOnly })}${editorNoticesHtml({ readOnly, cancelledItem, saveError, stale:renderOptions.stale === true })}${readOnly ? '' : rescheduleRequestHtml(draft, project)}`,
-      when:editorWhenHtml(draft, { locked:lockedTime || readOnly, canLock, lockReason, allDayChoice:!equipmentWindow || editorIsAllDay(draft) }),
+      when:editorWhenHtml(draft, { locked:lockedTime || readOnly, canLock, lockReason, allDayChoice:!equipmentWindow || editorIsAllDay(draft),
+        finished:canLock && !!project?.id && isProductionEvent(draft) && (eventStart(draft) <= new Date() || window.PlatformScheduling?.eventFinished?.(draft) === true) ? window.PlatformScheduling?.eventFinished?.(draft) === true : null }),
       who:`${assigneeSectionHtml}${requirementAlertHtml(draft, { assigneeShown:!!assigneeSectionHtml })}${equipmentHtml && shown('equipment') ? equipmentHtml : ''}`,
       project:editorProjectHtml(ctx, draft, project, { newEvent, readOnly, equipmentWindow }),
       details:shown('details') ? editorRowHtml('fa-align-left', `<textarea class="dash-ev-text" data-event-description rows="1" placeholder="${escapeHtml(T('sch_notes', 'Notes'))}" aria-label="${escapeHtml(T('sch_notes', 'Notes'))}">${escapeHtml(draft.description || draft.notes || '')}</textarea>`, { attrs:'data-event-details' }) : '',
@@ -2308,7 +2319,7 @@
       },
       handlers:{
         // What was typed is not thrown away unasked, by × either.
-        close:() => (Object.keys(app.eventEditorDraft?.patch || {}).length && editorHasUnsavedEdits() ? dismissEventEditor() : cancelEventEditor({ restoreFocus:true })),
+        close:() => (editorHasTyped() ? dismissEventEditor() : cancelEventEditor({ restoreFocus:true })),
         next:() => saveEventEditor(eventRecurrenceOptions(pop)),
         more:(id) => { open.parts.add(id); if (id === 'recurrence') stageEditorEdit(eventEditorContext() || ctx, { __recurrence_enabled:true }); renderEventDraftPopover(editorAnchorFor(draft.id), { arrived:id }); },
         action:(id, button) => { if (id === 'delete') void deleteEventEditor(ctx, draft, button); }
@@ -2327,6 +2338,13 @@
     bindEditorWhen(pop);
     pop.querySelector('[data-event-allday]')?.addEventListener('change', (event) => { updateEditorAllDay(event.target.checked === true); redrawEditor(); });
     pop.querySelector('[data-event-lock-toggle]')?.addEventListener('click', (event) => toggleLockFromEditor(pop, draft, event.currentTarget));
+    pop.querySelector('[data-event-finished-toggle]')?.addEventListener('click', async ({ currentTarget:button }) => {
+      button.disabled = true;
+      // A group's work is finished with it, and goes on with it.
+      const under = (window.PlatformScheduling?.eventDescendants?.(app.allEvents, String(draft.id)) || []).filter(isProductionEvent).map((item) => String(item.id));
+      await app.finishScheduleItems([String(draft.id), ...under], button.getAttribute('aria-pressed') !== 'true');
+      if (document.querySelector('.dash-event-popover') === pop || !document.querySelector('.dash-event-popover')) redrawEditor();
+    });
     bindEditorAssignees(pop, draft);
     bindEventEquipmentSection(pop, draft);
     bindEditorCustomer(pop);
@@ -2366,6 +2384,10 @@
       if (!pop.isConnected || eventDraftDocHandler) return;
       eventDraftDocHandler = bindOutsidePointerDismiss(pop, dismissEventEditor, [anchor].filter(Boolean));
     }, 0);
+    if (pop.dataset.typedWatch !== '1') {
+      pop.dataset.typedWatch = '1';
+      pop.addEventListener('input', (event) => { if (event.target.matches('textarea,input:not([type=checkbox],[type=radio],[data-event-project-search])')) app.eventDraftTyped = String(draft.id || ''); });
+    }
     eventDraftKeyHandler = (event) => {
       if (event.key === 'Escape') {
         handleEventEditorEscape(pop, event);

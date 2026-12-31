@@ -349,6 +349,14 @@ test("the assistant's tools: a day off is asked about with who covers it, a yes 
   const { scheduleTools } = await import("../assistant/agent/schedule-tools.js"), { authorizePanelWidget } = await import("../agents/platform_tools.js");
   const turn = (): any => ({ agentId: "assistant", orgId: ORG, userId: "owner", ctx: owner, settings: { data_scope: {} }, scratch: { threadId: "tools", actionsAllowed: true }, renders: [], changeLog: [], suggestedReplies: [] });
   const use = async (run: any, name: string, args: unknown) => await scheduleTools.find((tool) => tool.name === name)!.execute(run, args as any, `${name}:${Math.random()}`) as any;
+  // Its time being over is not finished: the assistant sees which, and can say that it is.
+  await change({ id: "gutters", start: D(-3), locked: false });
+  const seen = async () => (await use(turn(), "get_schedule", { from: D(-7), through: D(0), text: "gutters" })).events.find((row: any) => row.id === "gutters");
+  assert.ok(!("done" in await seen()) && (await seen()).finished !== true, JSON.stringify(await seen()));
+  const over = await use(turn(), "schedule_change", { changes: [{ id: "gutters", finished: true }] });
+  assert.match(JSON.stringify(over.changes), /finished/, JSON.stringify(over));
+  assert.ok((await use(turn(), "schedule_save", {})).saved);
+  assert.equal((await seen()).finished, true);
   const first = turn(), off = { day_off: { who: "Ana", from: D(0) } };
   const bare = await use(first, "schedule_change", { changes: [off] });
   assert.match(bare.next, /who takes it over/, JSON.stringify(bare));

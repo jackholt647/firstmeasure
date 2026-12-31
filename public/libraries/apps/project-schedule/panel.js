@@ -8583,6 +8583,7 @@
     state.panelRoot = resolveRoot(context);
     state.sidebarRoot = context.sidebarRoot || context.roots?.sidebar || state.sidebarRoot;
     state.mounted = !!state.panelRoot;
+    if (state.mounted) followOthers();
     trackScheduleTabScroll(state.panelRoot);
     state.active = contextScheduleActive(context);
     const route = window.Portal?.navigation?.read?.() || {};

@@ -11,12 +11,13 @@
   function eventOf(item){
     if (drawn.has(item)) return drawn.get(item);
     const names = item.assignees.map((who) => who.name).filter(Boolean);
+    const nobody = !names.length && !item.span && ['job', 'visit'].includes(item.kind); // drawn as Scheduling draws it: dashed, and said
     const event = {
       id:item.id, title:item.title, project_id:item.project_id, project_title:item.project_title, project_address:item.address, secondary_label:item.title === item.project_title ? item.address : item.project_title,
       event_type_default_id:item.type_id, type_id:item.type_id, start:item.start, end:item.end, start_at:item.start.toISOString(), end_at:item.end.toISOString(),
       all_day:item.all_day, schedule_granularity:item.all_day ? 'date' : 'time', status:item.raw?.status || 'scheduled', locked:item.locked, color:Views.colorOf(item), icon:item.icon,
-      ...(item.kind === 'delivery' ? { type:'material_delivery', __chip_title:window.PlatformScheduling?.deliveryChipTitle?.(item.title, item.project_title) || '' } : {}), assignee_label:names[0] || (item.kind === 'delivery' || item.span || item.kind === 'other' ? '' : T('assign', 'Assign')), __assignee_names:names,
-      floating_event:item.floating, requirement_warnings:[], __item:item
+      ...(item.kind === 'delivery' ? { type:'material_delivery', __chip_title:window.PlatformScheduling?.deliveryChipTitle?.(item.title, item.project_title) || '' } : {}), assignee_label:names[0] || (nobody ? T('team_unassigned', 'Unassigned') : ''), __assignee_names:names,
+      awaiting_crew:nobody, floating_event:item.floating, requirement_warnings:[], __item:item
     };
     drawn.set(item, event);
     return event;

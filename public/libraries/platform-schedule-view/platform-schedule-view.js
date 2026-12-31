@@ -301,7 +301,9 @@
       // counts (half the way to the edge, at most START_ZONE_TRAVEL_PX).
       const travel = step < 0 ? origin[axis] - value : value - origin[axis];
       const room = step < 0 ? origin[axis] - low : high - origin[axis];
-      return travel >= Math.max(3, Math.min(START_ZONE_TRAVEL_PX, room / 2)) ? step : 0;
+      if (travel < Math.max(3, Math.min(START_ZONE_TRAVEL_PX, room / 2))) return 0;
+      // And only right at the edge: a small pull of something that ends near the bottom lands where it is let go.
+      return room - travel <= 10 ? step : 0;
     };
     const zoneBounds = (rect) => ({
       top: rect.top + Math.max(0, Number(topInset()) || 0),
@@ -332,7 +334,7 @@
       if (!dx && !dy) zoneEnteredAt = 0;
       else if (!zoneEnteredAt) zoneEnteredAt = now;
       // It starts slowly and gathers speed, so an edge reached by a small pull moves the hours a little, not to the day's end.
-      const waited = zoneEnteredAt ? now - zoneEnteredAt - 260 : -1, ready = waited >= 0, pace = Math.min(1, .12 + waited / 1600);
+      const waited = zoneEnteredAt ? now - zoneEnteredAt - 260 : -1, ready = waited >= 0, pace = Math.min(1, (waited / 2200) ** 2);
       const gently = (step) => Math.sign(step) * Math.max(1, Math.round(Math.abs(step) * pace));
       const beforeTop = scroller.scrollTop;
       const beforeLeft = scroller.scrollLeft;

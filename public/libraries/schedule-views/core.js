@@ -249,10 +249,10 @@
     }
   }
 
-  /* Two of one assignee's things at the same time: a Set of item ids. */
+  /* Two of one assignee's things at the same time: a Set of item ids. What is over or finished is in nobody's way. */
   function doubleBooked(items = []){
     const ids = new Set(), byLane = new Map();
-    items.forEach((item) => { if (item.start) item.assignees.forEach(({ key }) => { if (!byLane.has(key)) byLane.set(key, []); byLane.get(key).push(item); }); });
+    items.forEach((item) => { if (item.start && !item.done && item.finished !== true) item.assignees.forEach(({ key }) => { if (!byLane.has(key)) byLane.set(key, []); byLane.get(key).push(item); }); });
     // An item never overlaps its own parent or the items under it.
     const family = (a, b) => a.parent_id === b.id || b.parent_id === a.id || (!!a.parent_id && a.parent_id === b.parent_id && a.all_day !== b.all_day);
     byLane.forEach((list) => {

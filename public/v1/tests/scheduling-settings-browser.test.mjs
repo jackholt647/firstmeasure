@@ -83,6 +83,26 @@ test('a length is said as it counts: 1 hour, 2 hours', async () => {
   await at.close();
 });
 
+test('the page shows what the save came to: nowhere to do it is also no moving and no cancelling', async () => {
+  const at = await open({ page:'rescheduling' }), on = (words) => at.row(words).locator('input').isChecked();
+  await at.page.evaluate(() => { const invoke = PlatformAPI.publication.invoke; PlatformAPI.publication.invoke = async (...args) => { const [, action, , input] = args; return invoke(args[0], action, args[2], action === 'scheduling.rescheduling.save' && input.portal === false ? { ...input, can_move:false, can_cancel:false } : input); }; });
+  assert.equal(await on('Move a visit'), true);
+  await at.row('In their portal').locator('.fmst-switch').click(); await at.said('saved');
+  assert.equal(await on('Move a visit'), false);
+  assert.equal(await at.page.locator('[data-when="any"].open').count(), 0, 'and what depends on it folds away');
+  assert.deepEqual(at.errors, []); await at.close();
+});
+
+test('how a type repeats is kept while the switch is off', async () => {
+  const at = await open({ page:'types', sub:'repair' }), every = at.page.locator('[data-path="configuration.recurrence.interval"]'), repeats = at.row('Repeats').locator('.fmst-switch');
+  await repeats.click(); await at.said('saved');
+  await every.fill('3'); await every.blur(); await at.said('saved');
+  await repeats.click(); await at.page.waitForFunction(() => calls.at(-1)[1].configuration?.recurrence === null);
+  await repeats.click(); await at.page.waitForFunction(() => calls.at(-1)[1].configuration?.recurrence);
+  assert.equal((await at.last())[1].configuration.recurrence.interval, 3);
+  assert.deepEqual(at.errors, []); await at.close();
+});
+
 test('another address opens its field, and nothing is saved until there is one', async () => {
   const at = await open({ page:'types', sub:'repair' }), address = at.page.locator('[data-path="configuration.location.address"]');
   assert.equal(await address.isVisible(), false);

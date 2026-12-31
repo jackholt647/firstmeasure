@@ -4158,7 +4158,11 @@
           }
         ]
       }
-    ]
+    ],
+    "dashboard": {
+      "group": "production",
+      "span": 12
+    }
   },
   {
     "id": "schedule.today",
@@ -4201,7 +4205,10 @@
     ],
     "actions": [],
     "icon": "fa-location-dot",
-    "drawsOwnData": true
+    "drawsOwnData": true,
+    "dashboard": {
+      "group": "production"
+    }
   },
   {
     "id": "schedule.waiting",
@@ -4304,7 +4311,10 @@
           }
         ]
       }
-    ]
+    ],
+    "dashboard": {
+      "group": "production"
+    }
   },
   {
     "id": "schedule.day_availability",

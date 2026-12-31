@@ -209,7 +209,7 @@
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
-    visibleProjects, withScheduleUndo, withTimeout,
+    visibleProjects, withScheduleUndo, withTimeout, finishScheduleItems:(ids, on) => scheduleSource.actions.finish(ids, on),
     get CALENDAR_VIEWS(){ return CALENDAR_VIEWS; },
     get SALES_TEAM_SETUP_GUIDE(){ return SALES_TEAM_SETUP_GUIDE; },
     get VIEW_ONLY_TOAST(){ return VIEW_ONLY_TOAST; },
@@ -1016,12 +1016,15 @@
     prefs.hidden_types.map(clean).filter(Boolean).forEach((id)=>hiddenScheduleTypes.add(id));
   }
   // An event is hidden by its appointment type, else by its layer's type.
-  // One that names no appointment type goes with the types of its kind: hidden once every one of them is.
+  // One that names no appointment type goes with the types of its kind (work in whole days, deliveries, or the event type a
+  // type books): hidden once every one of them is.
   function eventTypeHidden(event){
     if(!hiddenScheduleTypes.size)return false;
     const type=clean(event?.appointment_preset_id)||(clean(event?.schedule_layer)?eventTypeId(event):'');
     if(type)return hiddenScheduleTypes.has(type);
-    const kind=eventTypeId(event),same=kind?appointmentTypes().filter((preset)=>clean(preset.configuration?.event_type_id)===kind):[];
+    const kind=isMaterialEvent(event)?'material_delivery':isProductionEvent(event)||isProjectSection(event)?'project_work':eventTypeId(event);
+    const kindOf=({delivery,timing_mode,event_type_id}={})=>clean(event_type_id)||(delivery?'material_delivery':timing_mode==='days'?'project_work':'');
+    const same=kind?appointmentTypes().filter((preset)=>kindOf(preset.configuration)===kind):[];
     return same.length>0&&same.every((preset)=>hiddenScheduleTypes.has(clean(preset.id)));
   }
   // The appointment types filed under a department ('other': the types with no department).
@@ -3849,11 +3852,13 @@
       link:(id, afterId, on = true) => linkScheduleItems(id, afterId, on),
       /** Says work is finished, or that it is not after all. One change, however many items. */
       async finish(ids, on = true){
-        const list = ids.map(scheduleEventById).filter(Boolean);
+        let list = ids.map(scheduleEventById).filter(Boolean);
         if (!list.length || !canEditSchedule()) return;
         await withScheduleUndo(T('sch_undo_finish', 'Finished'), ids, async () => {
+          const save = () => restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })), { reload:false });
           try {
-            await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })), { reload:false });
+            // Changed in between: it is said of the item as it is now.
+            await save().catch(async (error) => { if (!isStaleSaveError(error)) throw error; await loadData({ force:true, background:true }); list = ids.map(scheduleEventById).filter(Boolean); await save(); });
             showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), projectJobName(eventProject(list[0]), list[0]), true);
           } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, ''), false);
             // Put back before this ends, so there is nothing to undo.
@@ -3953,13 +3958,18 @@
     events = visibleEvents();
     refreshActiveScheduleSurface();
     try {
+      const placed = new Map(); // what a parent's save placed with it, as it is stored now
       const save = async (entry) => {
         const next = target(entry);
         const project = projects.find((item) => clean(item.id) === entry.project_id);
         if (entry.floating) {
           if (next) put(entry, { ...next, ...(await persistFloatingEvent(next) || {}) });
           else await window.PlatformAPI.calendarEvents.remove(orgId(), entry.id);
-        } else if (next) put(entry, (await Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(next), schedulingConfig))?.event || next);
+        } else if (next) {
+          const saved = await Scheduling.saveProjectEvent(orgId(), project, projectEventSavePayload(next), schedulingConfig);
+          put(entry, saved?.event || next);
+          (saved?.related_events || []).forEach((event) => placed.set(String(event.id), event));
+        }
         else await Scheduling.removeProjectEvent(orgId(), project, entry.id, schedulingConfig);
       };
       // A project is one record, so its items are saved one after the other; different projects go side by side.
@@ -3967,6 +3977,11 @@
       list.filter((entry) => !entry.follows).forEach((entry) => { const key = entry.floating ? `floating:${entry.id}` : entry.project_id; byProject.set(key, [...(byProject.get(key) || []), entry]); });
       const failed = (await Promise.allSettled([...byProject.values()].map(async (entries) => { for (const entry of entries) await save(entry); }))).find((entry) => entry.status === 'rejected');
       if (failed) throw failed.reason;
+      // What follows its parent is placed by the parent's rule. Where that is not where it was, it is put there itself.
+      for (const entry of list.filter((item) => item.follows && item.fields)) {
+        const stored = placed.get(entry.id) || shown.get(entry.id), at = (event, side) => +(side(event || {}) || 0);
+        if (at(stored, eventStart) !== at(target(entry), eventStart) || at(stored, eventEnd) !== at(target(entry), eventEnd)) await save(entry);
+      }
     } finally {
       if (reload) await loadData({ force:true, background:true }).catch(() => null);
       render();
@@ -3991,7 +4006,7 @@
       links.push({ event_id:String(afterId), type:'finish_to_start' });
     }
     await withScheduleUndo((globalThis.PlatformLanguage?.text("scheduling","m_undo_link","Link") ?? "Link"), [id], async () => {
-      await restoreScheduleItems([{ id:String(id), project_id:clean(event.project_id), floating:false, event, fields:{ ...heldFields(event), depends_on:links } }]);
+      await restoreScheduleItems([{ id:String(id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), depends_on:links } }]);
       showToast(on ? (globalThis.PlatformLanguage?.text("scheduling","m_linked","Linked") ?? "Linked") : (globalThis.PlatformLanguage?.text("scheduling","m_unlinked","Link removed") ?? "Link removed"), '', true);
     });
     return true;

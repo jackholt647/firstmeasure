@@ -551,6 +551,8 @@ const CATALOG = [
   { id: 'sched.day', version: '1', title: 'The day', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' }, hosts: ['schedule_day'] },
   { id: 'who.on', version: '1', title: 'Who is on', surfaces: ['dashboard'], targets: ['organization'], scopeConfig: { date: 'period.day' } },
   { id: 'forms.preview', version: '1', title: 'Form', surfaces: ['dashboard'], targets: ['organization'] },
+  // It asks for a card of its own in the picker.
+  { id: 'next.visits', version: '2', title: 'Next visits', surfaces: ['dashboard'], targets: ['organization'], dashboard: { group: 'production' } },
   // Dates it uses when the dashboard has them, and does without (a path that ends in "?").
   { id: 'pay.shifts', version: '1', title: 'Shifts', surfaces: ['dashboard'], targets: ['organization'], hosts: ['money'], scopeConfig: { from: 'period.from?', through: 'period.through?' } },
   // A full tile from data alone: its icon, a menu item the renderer runs, and settings whose choices the host gives.
@@ -609,7 +611,7 @@ test("hosts: host-bound kinds stay in their host's picker; platform_widget fills
   await day.evaluate(() => window.dash.edit(true));
   await day.click('[data-fmd-widget="w"] [data-fmd-menu]');
   await day.click('[data-fmd-settings]');
-  assert.deepEqual(await day.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'sched.day@1', 'who.on@1', 'forms.preview@1', 'day.numbers@1']);
+  assert.deepEqual(await day.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'sched.day@1', 'who.on@1', 'forms.preview@1', 'next.visits@2', 'day.numbers@1']);
   assert.deepEqual(day.errors, []);
   await day.close();
 
@@ -622,9 +624,21 @@ test("hosts: host-bound kinds stay in their host's picker; platform_widget fills
   await stats.evaluate(() => window.dash.edit(true));
   await stats.click('[data-fmd-widget="w"] [data-fmd-menu]');
   await stats.click('[data-fmd-settings]');
-  assert.deepEqual(await stats.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'forms.preview@1']);
+  assert.deepEqual(await stats.$$eval('.fmd-settings select option', (os) => os.map((o) => o.value)), ['', 'forms.preview@1', 'next.visits@2']);
   assert.deepEqual(stats.errors, []);
   await stats.close();
+});
+
+test('a catalog entry can have a card of its own in the picker, and picking it adds that widget', async () => {
+  const page = await openHosted('stats', 'this_month');
+  await page.evaluate(() => { window.dash.edit(true); window.dash.openLibrary(); });
+  const card = page.locator('.fmd-lib .fmd-card').filter({ hasText: 'Next visits' });
+  await card.waitFor();
+  assert.equal(await page.locator('.fmd-lib .fmd-card').filter({ hasText: 'Who is on' }).count(), 0, 'the others are chosen in the general card');
+  await card.click(); await page.click('[data-fmd-lib-add]');
+  const added = await page.evaluate(() => window.widgets.at(-1));
+  assert.deepEqual([added.kind, added.options], ['platform_widget', { widget: 'next.visits@2' }]);
+  assert.deepEqual(page.errors, []); await page.close();
 });
 
 test('platform_widget: the widget sizes its tile with onSize, its entry adds menu items and settings, and titles the tile', async () => {
@@ -658,7 +672,7 @@ test('platform_widget: the widget sizes its tile with onSize, its entry adds men
   await page.click('[data-fmd-settings]');
   const text = await page.textContent('.fmd-settings');
   assert.ok(/Show/.test(text) && /Sales/.test(text) && /Jobs/.test(text), text);
-  assert.deepEqual(await page.$$eval('.fmd-settings select', (ss) => ss.map((s) => [...s.options].map((o) => o.value))), [['', 'sched.day@1', 'who.on@1', 'forms.preview@1', 'day.numbers@1'], ['', 'tiles', 'row']]);
+  assert.deepEqual(await page.$$eval('.fmd-settings select', (ss) => ss.map((s) => [...s.options].map((o) => o.value))), [['', 'sched.day@1', 'who.on@1', 'forms.preview@1', 'next.visits@2', 'day.numbers@1'], ['', 'tiles', 'row']]);
   await page.selectOption('.fmd-settings select >> nth=1', 'row');
   await page.waitForFunction(() => window.widgets[0].options?.config?.look === 'row');
   // A configuration change updates the widget in place with its scope's date kept.

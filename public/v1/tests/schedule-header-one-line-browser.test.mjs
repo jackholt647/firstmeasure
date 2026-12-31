@@ -85,7 +85,7 @@ test('what the organization has is offered: its own active departments with thei
   const scope = vm.createContext({ clean: (value) => String(value ?? '').trim(), escapeHtml: String });
   vm.runInContext(`var crewMode=false, schedulingConfig=null, allEvents=[], floatingEvents=[], showSalesSchedule=false, showProductionSchedule=true, showOtherSchedule=true, presets=[];
     var hiddenAppointmentDepartments=new Set(), hiddenScheduleLayers=new Set(), hiddenScheduleTypes=new Set(), scheduleLayerList=[{id:'sales',title:'Sales actions'},{id:'marketing',title:'Marketing',types:[{id:'marketing_post',title:'Post'},{id:'marketing_text',title:'Text blast'}]}];
-    var eventDepartments=(event)=>event.department_ids||[], appointmentTypes=()=>presets, appointmentTypeTitle=(preset)=>preset.label, eventTypeId=(event)=>event.type_id||'';
+    var eventDepartments=(event)=>event.department_ids||[], appointmentTypes=()=>presets, appointmentTypeTitle=(preset)=>preset.label, eventTypeId=(event)=>event.type_id||'', isMaterialEvent=(event)=>event.type_id==='material_delivery', isProductionEvent=(event)=>event.type_id==='project_work', isProjectSection=(event)=>event.type_id==='schedule_group';
     var rememberShownSchedules=()=>{}, persistSchedulePreference=()=>{};
     ${['schedulingDepartments', 'departmentFiltersOffered', 'noDepartmentFilterOffered', 'departmentVisible', 'departmentFilterItems', 'scheduleLayerToggles',
       'eventTypeHidden', 'departmentTypes', 'scheduleTypeRows', 'appointmentTypeFilterItems', 'scheduleParentTypeIds', 'scheduleParentOn', 'setDepartmentShown',
@@ -126,6 +126,13 @@ test('what the organization has is offered: its own active departments with thei
   vm.runInContext("hiddenScheduleTypes.add('apt_warranty')", scope);
   assert.equal(shown(plain), false);
   vm.runInContext("hiddenScheduleTypes.delete('apt_warranty')", scope);
+  // Work in whole days and deliveries name none either: they go with the type booked in days, and the one for deliveries.
+  vm.runInContext("var kept=presets; presets=[{id:'install',label:'Installation',configuration:{department_ids:['service'],timing_mode:'days'}},{id:'delivery',label:'Delivery',configuration:{department_ids:['service'],delivery:true}},{id:'fix',label:'Fix',configuration:{department_ids:['service']}}]; hiddenScheduleTypes.add('install')", scope);
+  const [work, section, delivery] = ['project_work', 'schedule_group', 'material_delivery'].map((type_id) => ({ department_ids: ['service'], type_id }));
+  assert.deepEqual([work, section, delivery].map(shown), [false, false, true]);
+  vm.runInContext("hiddenScheduleTypes.delete('install');hiddenScheduleTypes.add('delivery')", scope);
+  assert.deepEqual([work, section, delivery].map(shown), [true, true, false]);
+  vm.runInContext("hiddenScheduleTypes.delete('delivery');presets=kept", scope);
   // A layer's type is hidden the same way.
   assert.equal(shown(post), true);
   vm.runInContext("toggleScheduleType('marketing_post','layer:marketing')", scope);
