@@ -1,10 +1,10 @@
 {
   "kind": "visual_scene",
   "id": "house_gable",
-  "revision": 2,
-  "sha256": "d5d7a21753001725093594c4eec152b084b25936491b9bc63101620b602b5c2c",
+  "revision": 4,
+  "sha256": "3984d06617587f9c116732414c538824a52600ae729b053e2bd084e9e893478d",
   "title": "One floor, front wing",
-  "updated_at": "2026-12-31T09:12:45.707Z",
+  "updated_at": "2026-12-31T14:41:32.827Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "One floor, front wing",
@@ -1085,6 +1085,12 @@
         "name": "From above",
         "around": 30,
         "above": 56
+      },
+      {
+        "id": "chimney",
+        "name": "Chimney",
+        "part": "chimney",
+        "fill": 0.5
       }
     ]
   }

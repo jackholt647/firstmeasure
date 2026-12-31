@@ -107,6 +107,7 @@
 @media (max-width:820px),(max-height:560px){.fmpe-present-phone{display:none}}
 .fmpe-present-phone:focus-visible{outline:2.5px solid #fff;outline-offset:2px}
 .fmwe-ch-pagecard[data-fmpe-kept] .stage{opacity:.35}
+.fmpe .fmwe-ch-pagecard:not(.new){scroll-margin:0 62px 0 6px}
 .fmpe .fmwe-ch-pagecard.new{position:sticky;right:0;z-index:5;width:58px;padding-left:14px;box-sizing:border-box;background:linear-gradient(to right,transparent,var(--fm-bg,#f0f2f5) 14px)}
 .fmpe .fmwe-ch-pagecard.new .thumb{width:44px;aspect-ratio:auto}
 .fmpe .fmwe-ch-pagecard.new .label{display:none}
@@ -804,7 +805,9 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         // Thumbnails show the same sample data as the slide.
         if (sampleOn && sample && Parts() && Object.keys(obj(doc.assemblies)).length) {
           const stage = card.querySelector('.stage');
-          setTimeout(() => { if (stage && stage.isConnected) { try { Parts().attach(stage, { document: doc, state: sample, readonly: true }); } catch (e) { /* thumbnail only */ } } }, 120);
+          // The strip draws its pictures when it gets to them: the sample goes in once a page is there.
+          const fill = () => { if (!stage.querySelector('.fmdoc-page')) return false; try { Parts().attach(stage, { document: doc, state: sample, readonly: true }); } catch (e) { /* thumbnail only */ } return true; };
+          if (stage && !fill()) { const drawn = new MutationObserver(() => { if (stage.querySelector('.fmdoc-page')) { drawn.disconnect(); fill(); } }); drawn.observe(stage, { childList: true, subtree: true }); }
         }
         syncChips();
       }

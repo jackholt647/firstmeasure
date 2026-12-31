@@ -1,10 +1,10 @@
 {
   "kind": "visual_scene",
   "id": "house_hip",
-  "revision": 1,
-  "sha256": "77a601b58557a7e1b3cb303988cef91e795559bbd27f5f2bfdb83d75dcf97d35",
+  "revision": 3,
+  "sha256": "203688822c03b82b0054a873d9336d64fc286639afa179664fca9a70232c4bc1",
   "title": "Hip roof",
-  "updated_at": "2026-12-31T09:12:46.186Z",
+  "updated_at": "2026-12-31T14:41:33.210Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Hip roof",
@@ -1032,6 +1032,12 @@
         "name": "From above",
         "around": 28,
         "above": 58
+      },
+      {
+        "id": "chimney",
+        "name": "Chimney",
+        "part": "chimney",
+        "fill": 0.5
       }
     ]
   }

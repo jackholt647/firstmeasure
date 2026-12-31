@@ -47,7 +47,11 @@ function firstLayer(visuals: Visuals, scene: VisualScene, trades: string[]): Pic
   };
   const dressed = [...same].flatMap(([name, parts]) => { const material = wornBy(name, parts[0]!); return material ? [{ name, parts, material }] : []; });
   if (!dressed.length) throw badRequest("visual_no_part", "Mark what can change first.");
-  if (scene.shape.type !== "photo" || ids.length < 2) { const [{ name, parts, material }] = dressed as [typeof dressed[number]]; return { choices: [], layers: [{ id: parts[0]!, name, about: "", on: { surface: "parts", parts: [parts[0]!] }, material: material.id }] }; }
+  if (scene.shape.type !== "photo" || ids.length < 2) {
+    // Of a model, the first of its parts (in the order it names them: the outside first) that says what it wears.
+    const order = scene.parts.map((part) => part.name), byOrder = [...dressed].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+    const { name, parts, material } = byOrder.find((entry) => visualWears(entry.name, rows, own, words, true)) || byOrder[0]!; return { choices: [], layers: [{ id: parts[0]!, name, about: "", on: { surface: "parts", parts: [parts[0]!] }, material: material.id }] };
+  }
   // Everything on the photo the company does, each with its materials to choose from. The rest stays as photographed.
   const theirs = dressed.filter((entry) => entry.material.trades.some((trade) => own.includes(trade))), used = theirs.length ? theirs : dressed.slice(0, 1), choices: VisualSet["choices"] = [];
   for (const { material } of used) if (!choices.some((choice) => choice.id === material.sort)) choices.push({ id: material.sort, name: tidy(material.sort), options: [], sorts: [material.sort], start: material.id });

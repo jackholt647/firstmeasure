@@ -174,6 +174,10 @@ test("a pop-up is never one of the slides: it is copied and goes with the slide 
   now = await pages();
   assert.deepEqual(now.map((page) => page.id).sort(), ["two", copy!.id, copied!.id].sort());
   assert.equal(now[0]!.children[0].props.action, undefined);
+  // A locked slide stays as it is, and the assistant is told to say so rather than to unlock it.
+  await use("presentation_slides", { changes: [{ do: "set", slide: "two", locked: true }] });
+  const held = await use("presentation_interact", { changes: [{ do: "button", in: "two", text: "More", action: { type: "next" } }] });
+  assert.match(JSON.stringify(held), /is locked.*Nothing was saved.*do not unlock it unless they ask/);
 });
 
 test("the assistant finds things for a slide, puts them on it and decides what a tap does", async () => {

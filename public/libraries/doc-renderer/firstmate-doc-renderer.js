@@ -2272,7 +2272,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       const keys = Object.keys(elm.__fmViewBase || {});
       for (const key of keys.filter((name) => PARTS_OF[name]).concat(keys.filter((name) => !PARTS_OF[name]))) elm.style[key] = elm.__fmViewBase[key];
       elm.__fmViewBase = null;
-      elm.removeAttribute("data-view-stacked"); elm.removeAttribute("data-detail-stacked");
+      for (const mark of ["data-view-stacked", "data-detail-stacked", "data-list-in-column"]) elm.removeAttribute(mark);
     }
     state.viewStyled = [];
     for (const entry of state.viewShapes || []) syncShapeSvg(entry.svg, entry.node);
@@ -2585,7 +2585,7 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
   // turned. The elements stay the same ones, so a video goes on playing and a 3D view keeps its place.
   // ---------------------------------------------------------------------------
 
-  const NARROW_WIDGETS = /^(doc\.visual|doc\.(video|media|image|photo|gallery|map|before)[a-z_]*)/;
+  const NARROW_WIDGETS = /^(doc\.visual|doc\.(video|media|image|photo|gallery|map|before|hotspots)[a-z_]*)/;
 
   function sizeSlideText(elm) {
     if (!elm.__fmTextSize) {
@@ -2740,11 +2740,24 @@ a.fmdoc-run { color: var(--fmdoc-primary); text-decoration: underline; }
       if (item.role === "panel") {
         if (child.frame && child.frame.layout === "flow") { trimViewPadding(state, elm, child, 18, 1); elm.querySelectorAll(".fmdoc-text").forEach(sizeSlideText); }
         else stackSlideFrame(state, elm, child, room, null);
+        // The sides of a card that turns are the card: about as tall for its width as it was made, with its words in the middle.
+        if (node.props && node.props.turns) overlayStyle(state, elm, { minHeight: clampPx(room * ratio, 160, 320) + "px", alignContent: "center" });
       }
       if (child.type === "shape") shapes.push([elm, child]);
     }
+    stackList(state, elements, node, tracks.length);
     if (leadEl && lead.node.type === "shape") shapes.push([leadEl, lead.node]);
     for (const entry of shapes) fitShape(state, entry[0], entry[1]);
+  }
+
+  /** A list that opens, in a column: each heading with its own part right under it, instead of all the headings in one box. */
+  function stackList(state, elements, node, after) {
+    const head = (node.children || []).find((child) => child && /^doc\.accordion@/.test(String((child.props && child.props.widget) || ""))), headEl = head && elements.get(String(head.id));
+    if (!headEl) return;
+    headEl.setAttribute("data-list-in-column", "");
+    const items = (head.props.config && head.props.config.items) || [];
+    headEl.querySelectorAll("[data-fmsw-pane]").forEach((button, index) => overlayStyle(state, button, { gridRow: String(after + index * 2 + 1) }));
+    items.forEach((item, index) => { const pane = elements.get(String(item && item.pane)); if (pane) overlayStyle(state, pane, { gridRow: String(after + index * 2 + 2), margin: "2px 4px 16px" }); });
   }
 
   /** The details of an option in a column: its picture small at the top, its words under it, its ✕ large enough for a finger. */

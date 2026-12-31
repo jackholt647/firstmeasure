@@ -29,7 +29,7 @@
   "gutters":{"name":"Gutters","icon":"fa-droplet","order":30,"services":["gutters","gutter_guards","gutter_cleaning"],"terms":["downspouts"]},
   "kitchen":{"name":"Kitchens","icon":"fa-sink","order":60,"services":["kitchen_remodeling","cabinetry","remodeling","tile"],"terms":["cabinets","countertops","backsplash"]},
   "painting":{"name":"Painting","icon":"fa-paint-roller","order":50,"services":["painting_exterior","painting_interior","cabinet_painting","staining"],"terms":["paint","color"]},
-  "roofing":{"name":"Roofing","icon":"fa-house-chimney","order":10,"services":["roof_replacement","roof_repair","roof_inspection","storm_insurance","commercial_low_slope","skylights"],"terms":["roof","shingles","reroof"]},
+  "roofing":{"name":"Roofing","icon":"fa-house-chimney","order":10,"services":["roof_replacement","roof_repair","roof_inspection","storm_insurance","commercial_low_slope","skylights"],"terms":["roof","shingles","reroof","slope"]},
   "siding":{"name":"Siding","icon":"fa-layer-group","order":20,"services":["siding","siding_repair","soffit_fascia"],"terms":["cladding","exterior"]},
   "windows_doors":{"name":"Windows and doors","icon":"fa-door-open","order":40,"services":["windows","doors","patio_doors","garage_doors","skylights"],"terms":["glass","entry","garage"]}
 }

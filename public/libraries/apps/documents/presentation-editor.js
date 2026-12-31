@@ -20,7 +20,7 @@
   const lt = (key, fallback) => global.PlatformLanguage?.text?.('documents', key, fallback) ?? fallback;
   const STYLE_ID = 'fm-presentation-editor-host-styles';
   const CSS = `
-.fmpeh{position:fixed;inset:0;z-index:2147483210;display:flex;flex-direction:column;background:var(--fm-bg,#f4f6f8);color:var(--fm-text,#101828);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px));animation:fmpeh-in .28s cubic-bezier(.2,.8,.25,1) both}
+.fmpeh{position:fixed;inset:0;z-index:2147483210;display:flex;flex-direction:column;background:var(--fm-bg,#f4f6f8);color:var(--fm-text,#101828);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding-top:var(--fm-window-safe-top,env(safe-area-inset-top,0px));animation:fmpeh-in .28s cubic-bezier(.2,.8,.25,1) backwards}
 .fmpeh.is-inline{position:absolute;z-index:5;padding-top:0}
 .fmpeh.is-leaving{animation:fmpeh-out .18s ease both;pointer-events:none}
 .fmpeh-body{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}

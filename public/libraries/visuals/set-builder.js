@@ -491,7 +491,7 @@
         const box = el('div', 'fmsb-optbox'), tile = el('button', 'fmsb-opt'), id = splitRef(ref).id, on = splitRef(now).id === id, shown = on ? now : full(ref);
         paint(tile, shown); tile.setAttribute('aria-pressed', String(on)); tile.setAttribute('aria-label', materialName(id)); tile.dataset.fmsbOption = id; tile.addEventListener('click', () => see(ref));
         if (splitRef(startOf(entry)).id === id) { const star = el('span', 'star'); star.append(icon('fa-star')); star.title = lt('starts_with', 'Starts with this'); tile.append(star); }
-        box.append(tile, el('span', '', looksLike(ref).name || '')); grid.append(box);
+        const row = looksLike(ref), name = row.name || '', by = `${row.brand || ''} `; box.append(tile, el('span', '', by.length > 1 && name.startsWith(by) ? name.slice(by.length) : name)); grid.append(box);
       });
       const box = el('div', 'fmsb-optbox'), add = button('fmsb-opt add', lt('add_option', 'Add an option'), 'fa-plus', () => pickMaterial(add, { layerId: set.layers.find((one) => one.choice === entry.id)?.id, sort, onPick: (ref) => { const { id } = splitRef(ref); change(() => { if (!optionsOf(entry).some((one) => splitRef(one).id === id)) entry.options.push(id); }); see(ref); } })); box.append(add); grid.append(box);
       const top = el('div', 'fmsb-line'), starts = startOf(entry) === now, star = button(`fmsb-ib${starts ? ' on' : ''}`, lt('start_with', 'Start with this one'), starts ? 'fa-star' : 'far fa-star', () => { change(() => { entry.start = now; }); drawList(); }), id = splitRef(now).id, named = entry.options.find((ref) => splitRef(ref).id === id);
@@ -638,7 +638,8 @@
       });
     }
     async function remove() {
-      const sure = await (root.Portal?.ui?.confirm ? root.Portal.ui.confirm(lt('delete_sure', 'Delete “{name}”? Slides that show it will say it is gone.', { name: set.name })) : Promise.resolve(root.confirm(lt('delete_sure', 'Delete “{name}”? Slides that show it will say it is gone.', { name: set.name }))));
+      const ask = (root.PlatformLanguage?.text?.('documents', 'msg_delete_sure', 'Delete “{name}”?', { name: set.name }) ?? 'Delete “{name}”?').replace('{name}', set.name);
+      const sure = await (root.Portal?.ui?.confirm ? root.Portal.ui.confirm(ask) : Promise.resolve(root.confirm(ask)));
       if (!sure) return;
       try { await saver.flush(); await library.remove(setId); setId = ''; setDirty = sceneDirty = changedAny = false; deleted = true; close(); } catch (error) { root.FirstMateEditorFrame.toast(text(error.message), false); }
     }

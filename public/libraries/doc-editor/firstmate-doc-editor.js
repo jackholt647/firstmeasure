@@ -17059,7 +17059,9 @@
             const place = function (to) {
               if (o.disabled || to === index || to < 0 || to >= items.length) return;
               items.splice(to, 0, items.splice(index, 1)[0]);
-              if (state.listOpen[openKey] === index) state.listOpen[openKey] = to;
+              const was = state.listOpen[openKey];
+              if (was === index) state.listOpen[openKey] = to;
+              else if (Number.isInteger(was)) state.listOpen[openKey] = was + (index < was && to >= was ? -1 : index > was && to <= was ? 1 : 0);
               give(); renderObjects();
             };
             grip.addEventListener("keydown", function (ev) { if (ev.key === "ArrowUp" || ev.key === "ArrowDown") { ev.preventDefault(); ev.stopPropagation(); place(index + (ev.key === "ArrowUp" ? -1 : 1)); } });

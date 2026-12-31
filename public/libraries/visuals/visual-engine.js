@@ -298,7 +298,7 @@
       // Layers are built when they are first wanted; what they will lie on counts from the start.
       if (parts) bounds.union(parts.box());
       else if (!house) { const lain = new Set(layerList.flatMap((layer) => arr(obj(layer.on).parts))), { at } = pileOf(solids.filter((solid) => lain.has(solid.part))), p = new T.Vector3(); for (let i = 0; i < at.length; i += 3) bounds.expandByPoint(p.set(at[i], at[i + 1], at[i + 2])); }
-      if (house) { house.roof.forEach((face) => { const points = face.rings[0].map(V); targets.set(`face:${face.id}`, points); everything.push(...points); }); house.walls.forEach((wall) => { const points = wall.rings[0].map(V); targets.set(`wall:${wall.id}`, points); everything.push(...points); }); targets.set('surface:roof', house.roof.flatMap((face) => face.rings[0].map(V))); }
+      if (house) { house.roof.forEach((face) => { const points = face.rings[0].map(V); targets.set(`face:${face.id}`, points); everything.push(...points); }); house.walls.forEach((wall) => { const points = wall.rings[0].map(V); targets.set(`wall:${wall.id}`, points); everything.push(...points); }); targets.set('surface:roof', house.roof.flatMap((face) => face.rings[0].map(V))); const stack = H.chimney(house); if (stack) targets.set('part:chimney', stack.points.map(V)); }
       else { const { min, max } = bounds; for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) everything.push(new T.Vector3(x, y, z)); }
       targets.set('', everything.length ? everything : [new T.Vector3()]);
       const size = Math.max(1, bounds.getSize(new T.Vector3()).length() / 2), mid = bounds.getCenter(new T.Vector3());
@@ -322,12 +322,14 @@
     function lookAt(view, soon) {
       const entry = obj(view), key = ['face', 'wall', 'part', 'layer'].filter((name) => entry[name]).map((name) => `${name}:${entry[name]}`).find((name) => targets.get(name)?.length) || '', points = entry.at ? [V(entry.at)] : targets.get(key);
       let around = entry.around === undefined ? base.around : entry.around * Math.PI / 180, above = entry.above === undefined ? base.above : entry.above * Math.PI / 180;
+      const stack = key === 'part:chimney' && house && H.chimney(house);
       const surface = house && (entry.face ? house.roof.find((face) => face.id === entry.face) : entry.wall ? house.walls.find((wall) => wall.id === entry.wall) : null);
       if (surface && entry.around === undefined) {
         const n = surface.n; if (Math.hypot(n[0], n[1]) > .05) around = Math.atan2(n[0], -n[1]) + (entry.wall ? .22 : 0); else around = eye.around.value;
         above = entry.wall ? .2 : clamp(Math.asin(clamp(n[2], 0, 1)) * .92, .35, 1.2);
-      } else if (key.startsWith('layer:') && entry.around === undefined) { around = eye.around.goal; above = house ? Math.max(eye.above.goal, .55) : eye.above.goal; }
-      const place = entry.at ? { at: points[0], far: 16 / (entry.fill || 1) } : fit(points, around, above, (entry.fill ? 1 / entry.fill : 1) * (key ? 1.12 : 1.08));
+      } else if (stack && entry.around === undefined) { around = Math.atan2(stack.n[0], -stack.n[1]) + .42; above = .5; }
+      else if (key.startsWith('layer:') && entry.around === undefined) { around = eye.around.goal; above = house ? Math.max(eye.above.goal, .55) : eye.above.goal; }
+      const place = entry.at ? { at: points[0], far: 16 / (entry.fill || 1) } : fit(points, around, above, (entry.fill && (key || !entry.part) ? 1 / entry.fill : 1) * (key ? 1.12 : 1.08));
       const whole = place.far < 2.4 ? 2.4 : place.far;
       // The short way round.
       around = eye.around.value + Math.atan2(Math.sin(around - eye.around.value), Math.cos(around - eye.around.value));
