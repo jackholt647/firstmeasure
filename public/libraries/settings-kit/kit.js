@@ -12,7 +12,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateSettingsKit?.create) return;
-  const STYLES = '/libraries/settings-kit/kit.css?v=20261230-gp792';
+  const STYLES = '/libraries/settings-kit/kit.css?v=20261231-gp774';
   const doc = root.document, Portal = root.Portal = root.Portal || {};
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
@@ -67,12 +67,12 @@
           try { saved = await write(clone(me.value)); }
           catch (error) {
             // Someone else saved first: theirs, with these changes on top, once.
-            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.data?.code} ${error?.data?.error} ${error?.message}`)) throw error;
+            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.data?.code} ${error?.data?.error?.code || error?.data?.error} ${error?.message}`)) throw error;
             take(await read());
             saved = await write(clone(me.value));
           }
           edits = edits.slice(sent);
-          if (saved && typeof saved === 'object') take(edits.length ? saved : { ...me.value, ...clone(saved) });
+          if (saved && typeof saved === 'object') take({ ...me.value, ...clone(saved) });
           me.error = ''; told(me, 'saved');
         } catch (error) { me.error = clean(error?.message) || t('set_not_saved', 'Not saved'); told(me, 'failed', me.error); }
         me.busy = false; running = null;
@@ -89,15 +89,21 @@
    * A control names what it changes with data-path; the record is the nearest [data-doc]. data-when="path" (or
    * "path=value", "!path") folds a part away with a motion while that is not so.
    */
-  const row = ({ icon = '', label = '', note = '', control = '', attrs = '', tag = 'div', chevron = false }) => `<${tag} class="fmst-row" ${tag === 'button' ? 'type="button"' : ''} ${attrs}>${icon ? `<span class="fmst-row-icon">${icon.startsWith('<') ? icon : fa(icon)}</span>` : ''}<span class="fmst-row-text"><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${control}${chevron ? `<span class="fmst-go">${fa('fa-chevron-right')}</span>` : ''}</${tag}>`;
+  /** More about a row, where its label cannot say it: a tooltip on the words. */
+  const tipOn = (tip) => (tip ? ` data-fm-tooltip="${esc(tip)}"` : '');
+  const row = ({ icon = '', label = '', note = '', control = '', attrs = '', tag = 'div', chevron = false, tip = '' }) => `<${tag} class="fmst-row" ${tag === 'button' ? 'type="button"' : ''} ${attrs}>${icon ? `<span class="fmst-row-icon">${icon.startsWith('<') ? icon : fa(icon)}</span>` : ''}<span class="fmst-row-text"${tipOn(tip)}><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${control}${chevron ? `<span class="fmst-go">${fa('fa-chevron-right')}</span>` : ''}</${tag}>`;
   const group = (title, inner, { tools = '', attrs = '', tip = '' } = {}) => `<section class="fmst-group" ${attrs}>${title || tools ? `<header><h3${tip ? ` title="${esc(tip)}"` : ''}>${esc(title)}</h3>${tools}</header>` : ''}<div class="fmst-card">${inner}</div></section>`;
   const sw = (path, label, attrs = '') => `<label class="fmst-switch"><input type="checkbox" role="switch" data-path="${esc(path)}" data-as="bool" aria-label="${esc(label)}" ${attrs}><span></span></label>`;
-  const toggle = (path, label, { note = '', icon = '', attrs = '' } = {}) => `<label class="fmst-row">${icon ? `<span class="fmst-row-icon">${fa(icon)}</span>` : ''}<span class="fmst-row-text"><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><span class="fmst-switch"><input type="checkbox" role="switch" data-path="${esc(path)}" data-as="bool" ${attrs}><span></span></span></label>`;
+  const toggle = (path, label, { note = '', icon = '', attrs = '', tip = '' } = {}) => `<label class="fmst-row">${icon ? `<span class="fmst-row-icon">${fa(icon)}</span>` : ''}<span class="fmst-row-text"${tipOn(tip)}><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span><span class="fmst-switch"><input type="checkbox" role="switch" data-path="${esc(path)}" data-as="bool" ${attrs}><span></span></span></label>`;
   const seg = (path, options, label = '') => `<span class="fmst-seg" role="radiogroup" aria-label="${esc(label)}" data-seg="${esc(path)}">${options.map(([value, name]) => `<button type="button" role="radio" data-value="${esc(value)}">${esc(name)}</button>`).join('')}</span>`;
   const input = (path, { type = 'text', as = '', label = '', placeholder = '', after = '', before = '', width = '', attrs = '' } = {}) => `<span class="fmst-input"${width ? ` style="width:${width}"` : ''}>${before ? `<i>${esc(before)}</i>` : ''}<input type="${type}" data-path="${esc(path)}" data-as="${as || (type === 'number' ? 'number' : 'text')}" aria-label="${esc(label)}" placeholder="${esc(placeholder)}" autocomplete="off" ${attrs}>${after ? `<i>${esc(after)}</i>` : ''}</span>`;
   const words = (path, { label = '', placeholder = '', max = 1500 } = {}) => `<textarea class="fmst-words" rows="2" data-path="${esc(path)}" data-as="text" aria-label="${esc(label)}" placeholder="${esc(placeholder)}" maxlength="${max}"></textarea>`;
   const fold = (when, inner) => `<div class="fmst-fold" data-when="${esc(when)}"><div>${inner}</div></div>`;
   const part = (kind, path, options = {}) => `<div class="fmst-part" data-part="${kind}" data-path-of="${esc(path)}" data-options="${esc(JSON.stringify(options))}"></div>`;
+  /** One of a list: [{ id, label, note?, icon? }]. */
+  const pick = (path, items, { label = '', empty: none = '' } = {}) => `<span class="fmst-part" data-part="pick" data-path-of="${esc(path)}" data-options="${esc(JSON.stringify({ items, label, none }))}"></span>`;
+  /** Several that can be on together: [[path, label]]. */
+  const flips = (list, label = '') => `<span class="fmst-flips" role="group" aria-label="${esc(label)}">${list.map(([path, name]) => `<button type="button" class="fmst-choice" data-flip="${esc(path)}" aria-pressed="false">${esc(name)}</button>`).join('')}</span>`;
   const button = (label, attrs = '', { icon = '', tone = '' } = {}) => `<button type="button" class="fmst-btn ${tone}" ${attrs}>${icon ? fa(icon) : ''}${esc(label)}</button>`;
   const chip = (label, tone = '') => `<span class="fmst-chip ${tone}">${esc(label)}</span>`;
   const empty = (icon, label, action = '') => `<div class="fmst-empty">${fa(icon)}<b>${esc(label)}</b>${action}</div>`;
@@ -185,6 +191,14 @@
   }
 
   const SHARED = {
+    /* One of a list, in a menu. */
+    pick(host, at){
+      const { items, label, none } = at.options, now = () => items.find((one) => String(one.id) === String(at.get() ?? ''));
+      const draw = () => { const one = now(); host.innerHTML = `<button type="button" class="fmst-pick" aria-label="${esc(`${label}: ${one?.label || none}`)}">${one?.icon ? fa(one.icon) : ''}<span>${esc(one?.label || none)}</span>${fa('fa-chevron-down')}</button>`; };
+      draw(); at.redraw(draw);
+      host.addEventListener('click', (event) => { const hit = event.target.closest('button'); if (hit) menu(hit, items.map((one) => ({ ...one, on:one === now() })), (item) => { at.set(item.id, { told:true }); draw(); host.querySelector('button').focus({ preventScroll:true }); }, { label }); });
+    },
+
     /* Hours: one line that opens into the week. options.inherit names what "no hours of its own" means. */
     hours(host, at, ctx){
       const { inherit = '', fallback = null, own = '', holidays = true } = at.options;
@@ -270,11 +284,14 @@
    *   title     words, or a function giving them
    *   old       what older links call its pages: { oldId: id }
    *   context   adds what its pages share to ctx (reads, names)
-   * define({ id, title, icon, mine?, alone?, allowed(ctx), load(ctx), draw(ctx, page), act(ctx, name, button, view), changed(ctx, doc, path, view), back(ctx) })
+   * define({ id, title, icon, mine?, alone?, allowed(ctx), load(ctx), draw(ctx, page), act(ctx, name, button, view), changed(ctx, doc, path, view), back(ctx), up(page) })
    *   draw returns html, or { html, title, tools, wide, ready(view) }. A page that draws itself has mount(view, ctx, page)
    *   instead, returning { destroy }; ctx.say('saving' | 'saved' | 'failed' | 'wait', words) is how it says it is saved.
+   *   A page inside a page of a section names the one it was opened from with up(page) ('scope:a/todos' -> 'scope:a'):
+   *   Back goes there. ctx.at(page) says what is open on the page, so a link leads to it, without drawing it again.
    *   Search in Settings finds a page by its title, or `search` where that says more, and the words in `find`
    *   (v1/scripts/settings-search-index.mjs). A page may be there for who may use it (`allowed`); `mine` is about the person.
+   *   An `overlay` page opens what the second half of its address names in a window over it, so it has no Back; ctx.at(id) says which is open.
    *   An `alone` page is in no list: it is drawn by itself with mount({ only:id }), as a project's own settings are.
    */
   function create(app){
@@ -285,7 +302,7 @@
   function mount(host, options = {}){
     const org = clean(options.orgId || root.__APP?.userOrgId || root.__APP?.orgId), can = (key) => Portal.can?.(key) !== false;
     const reads = new Map(), docs = new Map();
-    let shown = Promise.resolve(), gone = false, section = '', page = '', cleanups = [], ticket = 0, saidTimer = 0, last = null;
+    let shown = Promise.resolve(), gone = false, section = '', page = '', live = null, cleanups = [], ticket = 0, saidTimer = 0, last = null;
     const ctx = {
       org, branch:clean(options.branchId || root.__APP?.userBranchId) || 'default', can, host, menu, still,
       /** One read, shared by the pages; again() reads it anew. */
@@ -308,6 +325,10 @@
         return true;
       }),
       teamName:(id) => ctx.teams().find((one) => one.id === id)?.label || t('set_gone_team', 'Deleted team'),
+      /** An `overlay` page says which window is open over it: that is the second half of the address, and nothing is drawn again. */
+      at(sub){ if (page === clean(sub)) return; page = clean(sub); options.onView?.(section, page, { replace:true }); },
+      /** The pages' names have changed: the list of pages and the title follow. */
+      names(){ const to = sections.find((one) => one.id === section); drawNav(); if (to) title.textContent = to.title(); },
       say, told, go, refresh:() => show('none'), confirm:ask, close:options.close || null, project:clean(options.projectId), options
     };
     app.context?.(ctx, options);
@@ -358,6 +379,7 @@
     function fill(scope){
       for (const field of scope.querySelectorAll('[data-path]')) { const which = docOf(field); if (!which || field === doc.activeElement) continue; const now = which.get(field.dataset.path); if (field.type === 'checkbox') field.checked = !!now; else field.value = field.dataset.as === 'phone' ? phoneText(now) : now ?? ''; if (field.tagName === 'TEXTAREA') grow(field); }
       for (const choice of scope.querySelectorAll('[data-seg]')) { const which = docOf(choice), now = String(which?.get(choice.dataset.seg) ?? ''); choice.querySelectorAll('[data-value]').forEach((one) => one.setAttribute('aria-checked', String(one.dataset.value.split('|').includes(now)))); }
+      for (const flip of scope.querySelectorAll('[data-flip]')) flip.setAttribute('aria-pressed', String(!!docOf(flip)?.get(flip.dataset.flip)));
       folds(scope);
     }
     function folds(scope){ for (const one of scope.querySelectorAll('[data-when]')) { const which = docOf(one); if (which) { const open = isOn(which, one.dataset.when); one.classList.toggle('open', open); one.inert = !open; } } }
@@ -366,7 +388,7 @@
         if (place.dataset.done !== undefined) continue;
         place.dataset.done = '';
         const which = docOf(place), path = place.dataset.pathOf, settings = JSON.parse(place.dataset.options || '{}');
-        const at = { doc:which, options:settings, get:() => which.get(path), set:(next, how) => which.set(path, next, how), shown:() => which.shown?.(path), redraw:(run) => { (which.redraws ||= new Set()).add(run); cleanups.push(() => which.redraws.delete(run)); } };
+        const at = { doc:which, options:settings, get:() => which.get(path), set:(next, how) => { which.set(path, next, how); if (how?.told) { folds(stage); sections.find((one) => one.id === section)?.changed?.(ctx, which, path, stage.lastElementChild); } }, shown:() => which.shown?.(path), redraw:(run) => { (which.redraws ||= new Set()).add(run); cleanups.push(() => which.redraws.delete(run)); } };
         const stop = PARTS[place.dataset.part]?.(place, at, ctx);
         if (typeof stop === 'function') cleanups.push(stop);
       }
@@ -398,10 +420,11 @@
       const hit = event.target.closest('button,[data-go]');
       if (!hit || !frame.contains(hit)) return;
       if (hit.dataset.again !== undefined) { void last?.flush(); return; }
-      if (hit.dataset.back !== undefined) { if (page) go(section, ''); else if (options.rail === false) options.onBack?.(); else { frame.dataset.at = 'list'; section = ''; drawNav(); options.onView?.('', ''); } return; }
+      if (hit.dataset.back !== undefined) { if (page) go(section, parent()); else if (options.rail === false) options.onBack?.(); else { frame.dataset.at = 'list'; section = ''; drawNav(); options.onView?.('', ''); } return; }
       if (hit.dataset.go) { const [to, sub = ''] = hit.dataset.go.split('|'); if (to !== section || sub !== page) go(to, sub); return; }
       const choice = hit.closest('[data-seg]');
       if (choice && hit.dataset.value !== undefined) { const which = docOf(choice), next = hit.dataset.value.split('|')[0]; if (!which || hit.getAttribute('aria-checked') === 'true') return; which.set(choice.dataset.seg, next); fill(stage); which.redraws?.forEach((run) => run()); sections.find((one) => one.id === section)?.changed?.(ctx, which, choice.dataset.seg, stage.lastElementChild); return; }
+      if (hit.dataset.flip) { const which = docOf(hit), path = hit.dataset.flip; if (!which) return; which.set(path, !which.get(path)); fill(stage); sections.find((one) => one.id === section)?.changed?.(ctx, which, path, stage.lastElementChild); return; }
       if (hit.dataset.act) void sections.find((one) => one.id === section)?.act?.(ctx, hit.dataset.act, hit, stage.lastElementChild);
     });
     frame.addEventListener('keydown', (event) => {
@@ -412,10 +435,11 @@
     });
 
     // ---- Going from page to page ----
+    const parent = () => clean(sections.find((one) => one.id === section)?.up?.(page));
     function go(id, sub = '', { quiet = false } = {}){
       const to = allowed().find((one) => one.id === (OLD[id] || id)) || allowed()[0];
       if (!to) { stage.innerHTML = empty('fa-lock', t('set_nothing', 'There is nothing here for you to set.')); return; }
-      const order = allowed(), forward = to.id === section ? !!sub : order.indexOf(to) >= order.findIndex((one) => one.id === section);
+      const order = allowed(), forward = to.id === section ? !!sub && !page.startsWith(`${sub}/`) : order.indexOf(to) >= order.findIndex((one) => one.id === section);
       const first = !section;
       section = to.id; page = clean(sub);
       frame.dataset.at = 'page';
@@ -430,7 +454,7 @@
       const before = stage.lastElementChild, view = doc.createElement('div');
       view.className = 'fmst-view'; view.dataset.page = section;
       title.textContent = to.title();
-      frame.toggleAttribute('data-sub', !!page);
+      frame.toggleAttribute('data-sub', !!page && !to.overlay);
       const wait = setTimeout(() => { if (mine === ticket && !gone) { stage.replaceChildren(view); view.innerHTML = `<div class="fmst-wait" role="status">${fa('fa-circle-notch fa-spin')}</div>`; } }, before ? 220 : 0);
       try {
         await to.load?.(ctx);
@@ -439,6 +463,7 @@
         if (mine !== ticket || gone) { clearTimeout(wait); return; }
         clearTimeout(wait);
         cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } });
+        live = null;
         const made = typeof drawn === 'string' ? { html:drawn } : drawn;
         view.innerHTML = made.html || ''; view.classList.toggle('is-wide', !!made.wide);
         title.textContent = made.title || to.title();
@@ -448,7 +473,7 @@
         view.scrollTop = at;
         parts(view); fill(view);
         const stop = await made.ready?.(view);
-        if (typeof stop === 'function') cleanups.push(stop); else if (stop?.destroy) cleanups.push(() => stop.destroy());
+        if (typeof stop === 'function') cleanups.push(stop); else if (stop?.destroy) { live = stop; cleanups.push(() => stop.destroy()); }
         frame.dispatchEvent(new CustomEvent('fm:settings-page', { bubbles:true, detail:{ app:app.id, page:section } }));
         if (way !== 'none' && !still()) { view.dataset.come = way; view.addEventListener('animationend', () => delete view.dataset.come, { once:true }); }
       } catch (error) {
@@ -461,14 +486,16 @@
       }
     }
 
-    const start = () => { size(); drawNav(); const to = only || clean(options.section); if (to || options.rail === false || frame.dataset.size !== 'small') go(to || allowed()[0]?.id, options.page, { quiet:true }); };
+    const start = () => { size(); drawNav(); const to = only || clean(options.section); if (to || options.rail === false || frame.dataset.size !== 'small' || allowed().length === 1) go(to || allowed()[0]?.id, options.page, { quiet:true }); };
     let handle = null;
     handle = {
       /** The pages this person has here, for a list drawn elsewhere (the main Settings): [{ id, title, icon, mine }]. */
       pages:() => allowed().map((one) => ({ id:one.id, title:one.title(), icon:one.icon, mine:!!one.mine })),
       go, get section(){ return section; }, get page(){ return page; },
       /** Escape: the page a page was opened from, or false. */
-      back(){ if (openMenu) { openMenu.close(true); return true; } if (page) { go(section, ''); return true; } return !!sections.find((one) => one.id === section)?.back?.(ctx); },
+      back(){ if (openMenu) { openMenu.close(true); return true; } const on = sections.find((one) => one.id === section); if (page && !on?.overlay) { go(section, parent()); return true; } return !!on?.back?.(ctx); },
+      /** Come back to: a mounted page that keeps itself current is told (its seen()). */
+      seen(){ live?.seen?.(); },
       /** Presses a page's button once the page is there: a link that opens something in it. */
       press:(act) => shown.then(() => stage.querySelector(`[data-act="${act}"]`)?.click()),
       flush:() => Promise.all([...docs.values()].map((one) => one.flush())),
@@ -536,6 +563,6 @@
   let look = null;
   const styled = () => (look ||= Promise.resolve(root.FirstMateEmbeddableApps?.stylesheet?.(STYLES, { id:'settings-kit-css' })).catch(() => null));
 
-  const kit = { t, esc, clean, object, array, clone, fa, row, group, sw, toggle, seg, input, words, fold, part, button, chip, empty, menu, phoneText, phoneValue, hoursLine, initials, locale, grow, record };
+  const kit = { t, esc, clean, object, array, clone, fa, row, group, sw, toggle, seg, input, words, fold, part, pick, flips, button, chip, empty, menu, phoneText, phoneValue, hoursLine, initials, locale, grow, record };
   root.FirstMateSettingsKit = { create, rail, styled, app:(id) => apps.get(id) || null, ...kit };
 })(window);

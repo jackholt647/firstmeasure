@@ -338,6 +338,11 @@ edited as data on dev, not code:
   (routing, contact rules, the editor, the Automations Agent) do not freeze a
   default into the organization's rules.
 
+An event may name a `capability` (`work/events.ts`). While an organization has it off, the event is not offered in any
+editor, agent catalog or notification setting, and rules that start from it, defaults included, are left out of what is
+read; a rule the organization had changed is kept for when it is switched on again. `weather.storm.hit` is one
+([weather](weather.md#alerts)).
+
 Feedback timing is three such defaults, all off until the feedback setup switches one on for the organization
 ([guided experiences](guided-experiences.md#feedback-setup), `feedback/setup.ts`).
 

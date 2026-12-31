@@ -14,6 +14,7 @@
  *                                             // the label is short ("New" for "New group")
  *                                             // list.controlHost: an empty slot between the search and the actions (the branch filter)
  *     empty: { icon, title, action:{ label, onClick(button) } },   // no rows: one line and one action
+ *     frame: { head, tools },                 // a page of the settings frame (settings-kit): its header shows the title, the count and the tools
  *     embedded: true,                         // inside a modal tab: no icon or title, the count leads the line
  *     row(item, { section }) => ({            // how one item becomes a row; section is the key of the section it is drawn in, if any
  *       key,                                  // stable id
@@ -68,7 +69,7 @@
       /* Stuck over scrolled rows, the header covers everything up to the top of its card and fades into the rows below. */
       .pp-list-head::before,.pp-list-head::after{content:"";position:absolute;left:0;right:0;pointer-events:none;opacity:0;transition:opacity .12s ease}
       .pp-list-head::before{bottom:100%;height:var(--pp-head-cover,0px);background:var(--pp-panel)}
-      .pp-list-head::after{top:100%;height:18px;background:linear-gradient(to bottom,var(--pp-panel),rgba(255,255,255,0))}
+      .pp-list-head::after{top:100%;height:18px;background:linear-gradient(to bottom,var(--pp-panel),transparent)}
       .pp-list-head.stuck::before,.pp-list-head.stuck::after{opacity:1}
       .pp-list.embedded .pp-list-head::before,.pp-list.embedded .pp-list-head::after{display:none}
       /* One line (GP-498). The tools start after a spacer, so whatever does not fit overflows to the right, where
@@ -77,13 +78,25 @@
       .pp-list-tools::before{content:"";flex:1 0 0;margin-right:-8px}
       .pp-list-tools>*,.pp-list-control>*{flex:none}
       .pp-list-tools>.pp-search{flex:0 1 240px;min-width:180px}
-      .pp-list-head.compact .pp-list-tools>.pp-search{min-width:130px}
+      :is(.pp-list-head,.fmst-head).compact .pp-list-tools>.pp-search{min-width:130px}
       .pp-list-control{display:contents}
+      /* In a settings frame (settings-kit) the frame's header is this list's header: the title once, the count beside it,
+         the tools at its end. It stays put by itself, so nothing here is sticky. */
+      .fmst-head[data-list]{gap:10px}
+      .fmst-head[data-list]>h2{flex:none;max-width:45%}
+      .fmst-head[data-list]>.pp-list-sub{order:-2;flex:none;align-self:center;margin-top:2px;font-size:12.5px}
+      .fmst-head[data-list]>.fmst-tools{flex:1 1 0;min-width:0}
+      .fmst-head[data-list].compact>.pp-list-sub{flex:0 1000 auto;min-width:0}
+      .fmst-head[data-list].compact>.fmst-tools{flex:1 1 auto}
+      .fmst[data-size=small] .fmst-head[data-list]{flex-wrap:wrap;row-gap:8px;padding-bottom:6px}
+      .fmst[data-size=small] .fmst-head[data-list]>h2{max-width:70%}
+      .fmst[data-size=small] .fmst-head[data-list]>.pp-list-sub{flex:1 1 0;min-width:0;margin-left:4px}
+      .fmst[data-size=small] .fmst-head[data-list]>.fmst-tools{flex:1 1 100%}
       .pp-row-title>.pp-name-mark{flex:none;margin-left:0}
       .pp-list-filter.on{border-color:rgba(var(--pp-accent-rgb,217,48,37),.32);background:rgba(var(--pp-accent-rgb,217,48,37),.09);color:var(--pp-accent)}
-      .pp-list-head.compact .pp-list-tools .pp-btn:not(.primary){padding:0 10px}
-      .pp-list-head.compact .pp-list-tools .pp-btn:not(.primary)>.pp-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-      .pp-list-head.compact .pp-list-tools .pp-branch-text{display:none}
+      :is(.pp-list-head,.fmst-head).compact .pp-list-tools .pp-btn:not(.primary){padding:0 10px}
+      :is(.pp-list-head,.fmst-head).compact .pp-list-tools .pp-btn:not(.primary)>.pp-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      :is(.pp-list-head,.fmst-head).compact .pp-list-tools .pp-branch-text{display:none}
 
       /* Two columns of rows, read down the first and then the second. A grid, not CSS columns: a row holds positioned controls, and those misplace inside fragmented columns. */
       .pp-list-body,.pp-list-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr);column-gap:28px;margin:0;padding:0}
@@ -128,7 +141,7 @@
       .pp-row-chips .pp-chip{flex:none}
       .pp-row-chips .pp-chip.squeeze{flex:0 1 auto}
       .pp-row-aside{display:flex;align-items:center;flex:none}
-      .pp-row-actions{position:absolute;right:4px;top:50%;display:flex;align-items:center;gap:1px;padding:3px 3px 3px 22px;border-radius:9px;background:linear-gradient(to right,rgba(248,250,252,0),var(--pp-soft) 20px);transform:translateY(-50%);opacity:0;pointer-events:none;transition:opacity .1s ease}
+      .pp-row-actions{position:absolute;right:4px;top:50%;display:flex;align-items:center;gap:1px;padding:3px 3px 3px 22px;border-radius:9px;background:linear-gradient(to right,transparent,var(--pp-soft) 20px);transform:translateY(-50%);opacity:0;pointer-events:none;transition:opacity .1s ease}
       .pp-row:hover .pp-row-actions,.pp-row:focus-within .pp-row-actions{opacity:1;pointer-events:auto}
       .pp-row-more{display:none}
       .pp-list-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -152,6 +165,13 @@
         .pp-list-tools .pp-btn.primary>.pp-btn-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
         .pp-row{height:48px;padding:0 4px}
       }
+      .fmst[data-size=small] .pp-list-tools::before{display:none}
+      .fmst[data-size=small] .pp-list-tools>.pp-search{flex:1 1 auto;min-width:96px}
+      .fmst[data-size=small] .pp-list-tools .pp-branch-text{display:none}
+      .fmst[data-size=small] .pp-list-tools :is(.pp-btn,.pp-search>input){height:38px}
+      .fmst[data-size=small] .pp-list-tools .pp-search>input{font-size:16px}
+      .fmst[data-size=small] .pp-list-tools .pp-btn:not(.primary){padding:0 11px}
+      .fmst[data-size=small] .pp-list-tools .pp-btn:not(.primary)>.pp-btn-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
       @media (hover:none){
         .pp-row-actions{display:none}
         .pp-row-more{display:inline-grid}
@@ -174,22 +194,33 @@
     /* Actions and row actions say what they need (data.ACTIONS); what this organization or user cannot do is never drawn. */
     const gate = ((list, where) => (window.FirstMatePeople?.data?.gate ? window.FirstMatePeople.data.gate(list, where) : (list || []).filter(Boolean)));
     const actions = gate(options.actions, 'list');
-    container.innerHTML = `<div class="pp pp-list${options.embedded ? ' embedded' : ''}" data-settings-autosave="off">
-      <header class="pp-list-head">
-        <div class="pp-list-heading">${options.embedded ? '' : `<i class="fas ${esc(options.icon || 'fa-users')}" aria-hidden="true"></i>`}<div>${options.embedded ? '' : `<h2>${esc(options.title || '')}</h2>`}<p class="pp-list-sub" aria-live="polite">${esc(options.subtitle || '')}</p></div></div>
-        <div class="pp-list-tools">
+    /* frame: the header of the settings frame this list is a page of (settings-kit): { head, tools }. Without one the list draws its own. */
+    const frame = options.frame || null;
+    const toolsHtml = `
           ${options.filters ? `<button type="button" class="pp-btn pp-list-filter" data-list-filters aria-haspopup="menu" aria-expanded="false" hidden><i class="fas fa-sliders" aria-hidden="true"></i><span class="pp-btn-label"></span></button>` : ''}
           ${options.search ? `<label class="pp-search"><i class="fas ${kit.ICONS.search}" aria-hidden="true"></i><input type="search" data-list-search placeholder="${esc(options.search.placeholder || t('search', 'Search'))}" aria-label="${esc(options.search.placeholder || t('search', 'Search'))}" value="${esc(options.search.value || '')}" autocomplete="off" spellcheck="false"></label>` : ''}
           <div class="pp-list-control" data-list-control></div>
           ${actions.map((action, index) => `<button type="button" class="pp-btn ${action.primary ? 'primary' : ''}" data-list-action="${index}" ${action.menu ? 'aria-haspopup="menu" aria-expanded="false"' : ''} aria-label="${esc(action.name || action.label)}"${tip(action.tooltip)}>${action.icon ? `<i class="fas ${esc(action.icon)}" aria-hidden="true"></i>` : ''}<span class="pp-btn-label">${esc(action.label)}</span>${action.menu ? `<i class="fas fa-chevron-down pp-caret" aria-hidden="true"></i>` : ''}</button>`).join('')}
-        </div>
-      </header>
+        `;
+    const subtitleHtml = (extra = '') => `<p class="${extra}pp-list-sub" aria-live="polite">${esc(options.subtitle || '')}</p>`;
+    container.innerHTML = `<div class="pp pp-list${options.embedded ? ' embedded' : ''}" data-settings-autosave="off">
+      ${frame ? '' : `<header class="pp-list-head">
+        <div class="pp-list-heading">${options.embedded ? '' : `<i class="fas ${esc(options.icon || 'fa-users')}" aria-hidden="true"></i>`}<div>${options.embedded ? '' : `<h2>${esc(options.title || '')}</h2>`}${subtitleHtml()}</div></div>
+        <div class="pp-list-tools">${toolsHtml}</div>
+      </header>`}
       <div class="pp-list-body" role="list" aria-label="${esc(options.title || '')}" aria-busy="true"></div>
       <input type="file" class="pp-list-file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true">
     </div>`;
+    if (frame) {
+      frame.head.setAttribute('data-list', '');
+      frame.head.querySelector('[data-title]').insertAdjacentHTML('afterend', subtitleHtml('pp '));
+      frame.tools.innerHTML = `<div class="pp pp-list-tools" data-settings-autosave="off">${toolsHtml}</div>`;
+    }
     const root = container.firstElementChild;
     const body = root.querySelector('.pp-list-body');
-    const head = root.querySelector('.pp-list-head');
+    const head = frame ? frame.head : root.querySelector('.pp-list-head');
+    const tools = head.querySelector('.pp-list-tools');
+    const sub = head.querySelector('.pp-list-sub');
     /* The header is sticky inside whatever scrolls the page. When rows pass under it, it covers the gap up to the top of
        its card (the card's padding is not part of the header) and shows a fade at its bottom edge. */
     const scroller = (() => { for (let node = root.parentElement; node && node !== document.body; node = node.parentElement) { const overflow = getComputedStyle(node).overflowY; if (overflow === 'auto' || overflow === 'scroll') return node; } return window; })();
@@ -206,7 +237,7 @@
       head.style.setProperty('--pp-head-cover', `${Math.max(0, Math.min(120, headBox.top - top))}px`);
     };
     const onScroll = () => { if (!headFrame) headFrame = requestAnimationFrame(paintHead); };
-    scroller.addEventListener('scroll', onScroll, { passive:true });
+    if (!frame) scroller.addEventListener('scroll', onScroll, { passive:true });
     const fileInput = root.querySelector('.pp-list-file');
     let photoKey = '';
 
@@ -477,7 +508,7 @@
       if (file && byKey.has(photoKey)) options.onPhoto?.(byKey.get(photoKey), file);
     });
     let searchTimer = 0;
-    root.querySelector('[data-list-search]')?.addEventListener('input', (event) => {
+    tools.querySelector('[data-list-search]')?.addEventListener('input', (event) => {
       window.clearTimeout(searchTimer);
       const value = event.target.value;
       searchTimer = window.setTimeout(() => { searching = value.trim() !== ''; options.search.onInput?.(value); }, 90);
@@ -490,7 +521,7 @@
     let filterValue = options.filters?.value || options.filters?.items?.[0]?.id || '';
     let filterItems = (options.filters?.items || []).filter(Boolean);
     let filterMenu = null;
-    const filterButton = root.querySelector('[data-list-filters]');
+    const filterButton = tools.querySelector('[data-list-filters]');
     function drawFilters(items){
       if (!filterButton) return;
       if (items) filterItems = items.filter(Boolean);
@@ -522,7 +553,7 @@
         onClose(){ filterMenu = null; }
       });
     }
-    root.querySelector('.pp-list-tools').addEventListener('click', (event) => {
+    tools.addEventListener('click', (event) => {
       if (filterButton && event.target.closest('[data-list-filters]') === filterButton) { openFilters(); return; }
       const button = event.target.closest('[data-list-action]');
       if (button) actions[Number(button.dataset.listAction)]?.onClick?.(button);
@@ -532,7 +563,6 @@
      * one (and the Filter and branch buttons) shows only its icon, its label kept as the accessible name and
      * tooltip. Measured, not a fixed width, because each page has its own actions and languages differ.
      */
-    const tools = root.querySelector('.pp-list-tools');
     let headFitFrame = 0;
     let headWidth = 0;
     function fitHead(){
@@ -559,17 +589,17 @@
     headObserver?.observe(head);
     // The branch filter draws its own button into the control slot and renames it as the choice changes.
     const controlObserver = typeof MutationObserver === 'function' ? new MutationObserver(scheduleFitHead) : null;
-    controlObserver?.observe(root.querySelector('[data-list-control]'), { childList:true, subtree:true, characterData:true });
+    controlObserver?.observe(tools.querySelector('[data-list-control]'), { childList:true, subtree:true, characterData:true });
     if (options.filters) drawFilters();
     render();
 
     return {
       el:root,
-      controlHost:root.querySelector('[data-list-control]'),
+      controlHost:tools.querySelector('[data-list-control]'),
       setItems(next){ items = Array.isArray(next) ? next : []; state = 'ready'; error = null; render(); },
       setLoading(loading = true){ state = loading ? 'loading' : 'ready'; render(); },
       setError(message, retry){ state = 'error'; error = { message, retry }; render(); },
-      setSubtitle(text){ const sub = root.querySelector('.pp-list-sub'); if (sub.textContent !== (text || '')) sub.textContent = text || ''; },
+      setSubtitle(text){ if (sub.textContent !== (text || '')) sub.textContent = text || ''; },
       setFilters(items, value){ if (value !== undefined) filterValue = value; drawFilters(items); },
       filter:() => filterValue,
       refreshRow(key, next){
@@ -585,9 +615,9 @@
         fit(fresh);
       },
       rowElement:(key) => body.querySelector(`[data-row-key="${CSS.escape(String(key))}"]`),
-      actionButton:(id) => root.querySelector(`[data-list-action="${actions.findIndex((action) => action.id === id)}"]`),
-      focusSearch(){ root.querySelector('[data-list-search]')?.focus(); },
-      destroy(){ window.clearTimeout(searchTimer); cancelAnimationFrame(fitFrame); cancelAnimationFrame(headFrame); cancelAnimationFrame(headFitFrame); filterMenu?.close(); scroller.removeEventListener('scroll', onScroll); resizeObserver?.disconnect(); headObserver?.disconnect(); controlObserver?.disconnect(); container.replaceChildren(); }
+      actionButton:(id) => tools.querySelector(`[data-list-action="${actions.findIndex((action) => action.id === id)}"]`),
+      focusSearch(){ tools.querySelector('[data-list-search]')?.focus(); },
+      destroy(){ window.clearTimeout(searchTimer); cancelAnimationFrame(fitFrame); cancelAnimationFrame(headFrame); cancelAnimationFrame(headFitFrame); filterMenu?.close(); scroller.removeEventListener('scroll', onScroll); resizeObserver?.disconnect(); headObserver?.disconnect(); controlObserver?.disconnect(); if (frame) { sub.remove(); tools.remove(); frame.head.removeAttribute('data-list'); frame.head.classList.remove('compact'); } container.replaceChildren(); }
     };
   }
 

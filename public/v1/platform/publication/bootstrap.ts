@@ -50,6 +50,7 @@ import { registerSupplierSetupPublication } from '../../materials/suppliers-setu
 import { registerLaborSetupPublication } from '../../labor/labor-setup.js';
 import { registerWorkforceUserPublication } from '../../workforce/user-publication.js';
 import { registerWorkforceRolePublication } from '../../workforce/role-publication.js';
+import { registerFeaturePublication } from '../feature-publication.js';
 import { registerMaterialsInputs } from '../../materials/calculus-inputs.js';
 import { registerNotificationProvider } from "../notifications/provider.js";
 import { registerBuiltinDataProviders } from "./provider-adapters.js";
@@ -71,6 +72,7 @@ import { registerGroupMmsPublication } from "../../messaging/publication.js";
 import { registerConferencePublication } from '../../comms/calls/conference-publication.js';
 import { registerAssigneePublication } from "../../assignees/publication.js";
 import { registerSchedulePublication } from "../../scheduling/publication.js";
+import { registerWeatherPublication } from "../../weather/publication.js";
 import { registerCloseoutPublication } from "../../closeout/publication.js";
 import { registerAutomationsPublication } from "../../automations/publication.js";
 import { registerProjectHistoryPublication } from "../../history/publication.js";
@@ -83,6 +85,8 @@ import { registerListMessagingPublication } from "../../comms/list-messaging-pub
 import { registerCommsAgentPublication } from "../../comms/agent-publication.js";
 import { registerPhotosPublication } from "../../crm/kinds/publication.js";
 import { registerCommsSettingsPublication } from "../../comms/settings-publication.js";
+import { registerScopesPublication } from "../../scopes/publication.js";
+import { registerAppSettingsPublication } from "../app-settings/publication.js";
 
 import { assertExposureClassified } from "./exposure.js";
 import { listActions } from "./actions.js";
@@ -116,6 +120,8 @@ export function initializePublication() {
   registerCommsAgentPublication();
   registerPhotosPublication();
   registerCommsSettingsPublication();
+  registerScopesPublication();
+  registerAppSettingsPublication();
   registerPayrollPublication();
   registerFinancialsPublication();
   registerFinancialsActions();
@@ -127,6 +133,7 @@ export function initializePublication() {
   registerDepartmentPublication();
   registerAssigneePublication();
   registerSchedulePublication();
+  registerWeatherPublication();
   registerDatasetActions();
   registerModuleDataProvider();
   registerMaterialsCalculusPublication();
@@ -150,6 +157,7 @@ export function initializePublication() {
   registerLaborSetupPublication();
   registerWorkforceUserPublication();
   registerWorkforceRolePublication();
+  registerFeaturePublication();
   registerOperationsSetupPublication();
   registerMeasurementOperationsPublication();
   registerChecklistsSetupPublication();

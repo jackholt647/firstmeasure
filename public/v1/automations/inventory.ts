@@ -167,6 +167,7 @@ const EVENT_WORDS: Record<string, string> = {
   "canvassing.knock.recorded": "When a rep records a knock at a door",
   "canvassing.door.promoted": "When a canvassed door becomes a lead",
   "canvassing.territory.assigned": "When a canvassing territory is drawn or given to people",
+  "weather.storm.hit": "When hail hits your doors, territories or past customers",
   "opportunity.won": "When a sale is won",
   "opportunity.lost": "When a sale is lost",
   "crm.disposition.recorded": "When a result is recorded on the lead",

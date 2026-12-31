@@ -4,39 +4,35 @@ window.FirstMateSettingsIndex = {
   "inputs": [
     [
       "libraries/apps/settings/company.js",
-      "96e00cb5f0cad351d17fa46f8beee9f1048fcd78fc0f0c6e6f668d0cf7efd1b6"
+      "2282f143c9ef216401ca3b6a8508b45c39d09818ac16bc5e6a5306f20775ab9f"
     ],
     [
       "libraries/appointment-booking/settings.js",
       "6702d695ef082506f796f9e1361c84584c812d06f92c4d46a44182df6a249d2a"
     ],
     [
-      "libraries/apps/materials/settings.js",
-      "b55e79100cac233f62ece6397b6e648cb5d6d9e3f8726086ad6b8772d22ebab5"
-    ],
-    [
       "libraries/apps/people/app-grid.js",
-      "bf4a1f422513d13e087b34ae9d3e4efdcc50c44a53675173faaa973484d99f47"
+      "dd14857888fd444aa36f0b6b475b9acb83a5ff00fb79c26d905dc22940946bc5"
     ],
     [
       "libraries/apps/people/branches.js",
-      "22118c8a450f9a2b82c9de2ea146c0b70b4f9d0037de322ff978f29525ea9fcc"
+      "f16fa95a317186fdcef936e665894c504ef3238dfab7d04844ec637bae9fb7da"
     ],
     [
       "libraries/apps/people/companies-page.js",
-      "207707bd894a0799f1964d6109a3333af0e7467559970d95bc2cf64fe2e3cd0f"
+      "561805d52c40f50e92c094657af3214bf15f224ee55815062df8b86b87c9bb74"
     ],
     [
       "libraries/apps/people/compensation-panel.js",
-      "1401dc28f6847ab6bc691317ae01def2baec4952ecddb048aa82cc0bfe25c792"
+      "e2ff2d76bf20fc1cb1351c1184ad4ca9822521f08bb09fb73d2bba4573bd9b8c"
     ],
     [
       "libraries/apps/people/departments-page.js",
-      "612b895b6577458b6c36f4a129d01c1c19f280da91a0fdb23d0fcabbb266c483"
+      "e7edc194477f6f6f664666472faad197e247599498f78641ae9b5d6f8683ecd7"
     ],
     [
       "libraries/apps/people/entity-modal.js",
-      "dc3ed8589e32a3d166f289c97f5db7e1c4bb120bc104e30beb5479f8587f8b71"
+      "c42d755cafd7587184b699fe636300fce7686806ad1091022ba1cbebb238d5bd"
     ],
     [
       "libraries/apps/people/fields-panel.js",
@@ -44,7 +40,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/groups-page.js",
-      "ffa81e1c5f70237dad2bd76bd8e4b3b29136e4536f63f559f5fdcf758dacc30f"
+      "4ad1f37636b55290ad50916abdf1a0f896a773e37b3315019d33a4ceb3973d3b"
     ],
     [
       "libraries/apps/people/hover-card.js",
@@ -52,7 +48,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/list-page.js",
-      "7a72904eb584be19101e57de602fc0c41ee0bb7454aa0b90045e068d0ea351d4"
+      "59e26c1552dcf31e7ab6d4a6efa4b318feb4028ef6ec314fd73332e34ac5dc07"
     ],
     [
       "libraries/apps/people/onboarding.js",
@@ -60,15 +56,15 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/page-kit.js",
-      "13e8898d432a16c27a67070b9fded1990df819353d8e97f5867d1e45616422d4"
+      "782c5474d03f47c93624533fe2ebb539914c1b49a8db78ee01c0f290c9695ada"
     ],
     [
       "libraries/apps/people/pay-sheets-editor.js",
-      "6753d6210f7d85b786ef3d2a2d907348e31296424035e33afae9200d8d485720"
+      "dde35b9f04acbad1870dc62d328e592fe3ba389d745a3522e964f724604678eb"
     ],
     [
       "libraries/apps/people/pay-sheets-list.js",
-      "67b7a10269784999cbbf6deb420e742867141875cda1bbc307bfc23e53092517"
+      "02a47dc46601e06cb3efa8356e3d866af04554fe21d62f5f53cc4d0d7b6b82d0"
     ],
     [
       "libraries/apps/people/pay-sheets-model.js",
@@ -84,23 +80,27 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/people-home.js",
-      "dfba63026078e4b84d2548e3a254bec0a99ac3828bf43bd16ec8362544cbc266"
+      "a239fb1242570362e00570744de8e93e14ef8641f477d6b03ca644916e208035"
     ],
     [
       "libraries/apps/people/people-kit.js",
-      "5d8195489123150c4a41486642540d62ce07675bdb07725c92b7b38d8807b992"
+      "0ab97d3f75c07d100ec12ff670abf7f1218e47f76ab27610c6e46828e76a2b06"
     ],
     [
       "libraries/apps/people/people-lists.js",
-      "d1966c404f7f473cb9e5bea4193183235e5fb0e2a195014cd9c9ea6b41c2837d"
+      "576927293277925bccfd0427eaf50e96abc5ae276741373efdf81b0dae33f8a7"
     ],
     [
       "libraries/apps/people/people-settings.js",
-      "251e5d8fa4da9eec860715a1f65d7735e91305e575b5766c561e865353673b5f"
+      "529ab00826fad0838492580a68d529dcf49d121becbd2482ed03a0fafc530ece"
     ],
     [
       "libraries/apps/people/permissions-panel.js",
-      "8cbe8dace141113aaa912a67710d94fae32cc82608f78ca556557e6eb5673ebb"
+      "2fb8cb570e294e4840992b137b2922a917fef21aa2390063d09958dfc535c104"
+    ],
+    [
+      "libraries/apps/people/settings.js",
+      "5f84ec482d6e7adbbdbbe880b92f68e72140fb3b9546108fd737c9917bac7c72"
     ],
     [
       "libraries/apps/people/slots.js",
@@ -108,7 +108,7 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/people/users-page.js",
-      "eb709a894db9d9d9b16fc8d25be9fba49dcf4d50bab591b6199f39b8cb56514e"
+      "c219e6aaa5b36d838585b7fe8df7b8fc52d93939b9a4e8a0538708e40067d211"
     ],
     [
       "libraries/apps/settings/automations.js",
@@ -116,35 +116,39 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/channels.js",
-      "031011f5a3252536e00f4c9b00f38f2471c7168abfd875a396c87b42c72bf682"
+      "b0120b6eebf595e90a5a799e12e6a96e3df7284cc6b7a8836d4c9f3a710a5143"
     ],
     [
       "libraries/apps/settings/connections.js",
-      "80986c60c8bc2571b6a915b98b99f1c7392b5391558b986bbc05d8d7e9d7d0c7"
+      "745ea21519431872063b9e9ab599fc2b2f8796c4f11005e42fae391970b41372"
     ],
     [
       "libraries/apps/settings/contacts.js",
-      "ed891254effad05d4a968577a800916b7358afa422bb0197457dd54c474daa30"
+      "7c689135026237ff955fcd5c5e2bad935aba4b95e8799c88e6ee1b884781a108"
     ],
     [
       "libraries/apps/settings/crm.js",
       "f8f554bed8c1707c5c61fb42efd7f309a87cf15986eedf97830bb3cba1e9211a"
     ],
     [
+      "libraries/apps/settings/documents.js",
+      "691f7120b84bdc5362f8c22cc47303a59f8aa792230c1905d31ffae7586ea189"
+    ],
+    [
       "libraries/apps/settings/domains.js",
-      "3ed3c01bedaab60508322c2cc56b8c049ef2705d4f4a28c8b09c61469010f367"
+      "360b07b56be4b231fb6d221412ecc736738d9f730ae54f887afaa8e9ae303623"
     ],
     [
       "libraries/apps/settings/equipment.js",
-      "5a9361a012d5e17878e49f5264b3c5c1381486d622f0afcfd4b2596d76139a60"
+      "c5537739021341df3bc91aa9c3e117742aed9dd6a0d0b928edabd2867fac5c06"
     ],
     [
       "libraries/apps/settings/feed.js",
       "ae1a8c5541904cf20c91cd9032b97df9f36a84ca2cd646d52372c2e6a2c1cf5d"
     ],
     [
-      "libraries/apps/settings/measurement-defaults.js",
-      "39c8e1e3779274b7f90be2fad926572e8c070ff93fd0797b0a840c410edc409c"
+      "libraries/apps/settings/notifications.js",
+      "9907147c02a1a95b3d93d6d349350b43a7dacc700af2768f35bd0b6204e2052c"
     ],
     [
       "libraries/apps/settings/payroll.js",
@@ -152,23 +156,15 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/apps/settings/platform-billing.js",
-      "9175ac80080f60908f257594153404b45accd4bb2587821409ae9b54f11fba92"
+      "3d2864e46899150279d129952b677431abca0c01bd2223a05001ae4ffbedf300"
     ],
     [
-      "libraries/apps/settings/report-preview.js",
-      "376742921fc36c784a88ca5a89a63e80e480d1b9acb3cd2757fbc94fc608cafb"
+      "libraries/apps/settings/pricebook.js",
+      "635ed770192d8221ac6fadc3c708b9315430035320ae2e4ec599db0bf49fd9eb"
     ],
     [
-      "libraries/apps/settings/scope-artifacts.js",
-      "d3397f8ab7a400abdb9de74d9789341250c83ee8db2e3757287537c63fdc17ff"
-    ],
-    [
-      "libraries/apps/settings/scope-events.js",
-      "484959706fa3c3017e903e0f6f70c09a9efa55f865f0b55dd1bd1dc5e7473096"
-    ],
-    [
-      "libraries/apps/settings/suppliers.js",
-      "a82fb3d8e7773226390c885123328cb3bbbd128d4caca49402641e473b530860"
+      "libraries/apps/settings/reports.js",
+      "ef1f869af982a63a22864d9579cc62dc74dc454efcd9a9b3edeffa07496a744b"
     ],
     [
       "libraries/brand-kit/brand-kit.js",
@@ -184,15 +180,23 @@ window.FirstMateSettingsIndex = {
     ],
     [
       "libraries/phone-features/app-download.js",
-      "74678dedd54d16d4430769659dba2690ade8a5874b153be6472aaa053ab0e367"
+      "38d45a3d89451f45cbde7a1a9c2ad1ecfefcdf375e1e62c757cd8fef04d38e1e"
     ],
     [
       "libraries/platform-offline/offline-ui.js",
-      "71a4617de48ef157cd1e9161febc729588a35b401d4e6e9e6838ed5bac7d2cfe"
+      "2da1e3057bb299f24e325510019344e33c67bd675ae54d705b1d74e02273a921"
     ],
     [
       "libraries/platform-terminology/editor.js",
       "ddb853b7713b2005bbffc6897f729e0270397809751485a30498a9e57016bf92"
+    ],
+    [
+      "libraries/apps/canvassing/settings.js",
+      "dcaaef3158533c34547de369d36db3c501a1e9f463f3c8aa81e81ac706dd9fb1"
+    ],
+    [
+      "libraries/apps/checklists/settings.js",
+      "2016ab6e5b40b7db84e18c188b740702197bce7d2c1fb95d6ed53c29182047b4"
     ],
     [
       "libraries/apps/comms/settings-messages.js",
@@ -201,6 +205,10 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/comms/settings-phone.js",
       "3d5516d154b0cdfcf4ac0ed2727ee5a7c71a17f449beeee1773cf71091318bf2"
+    ],
+    [
+      "libraries/apps/settings/personal.js",
+      "96b8124efe3e5fbc42e0666a784604f4e726d58f346667b225b356cae17aebd8"
     ],
     [
       "libraries/apps/finance/settings.js",
@@ -217,6 +225,18 @@ window.FirstMateSettingsIndex = {
     [
       "libraries/apps/crm/settings-sources.js",
       "8b087f7e11e439895d15b9cd21fa1b17859fe07a1e0fdc0b7cd5f48b7443b10a"
+    ],
+    [
+      "libraries/apps/materials/settings-pages.js",
+      "acbd1565b466216d570b5f46e00f442c4e834e7e67758f346d93d0c79cede977"
+    ],
+    [
+      "libraries/apps/settings/developer.js",
+      "9d8520b69223de55eada89529b812352891eb376bdbcbbe153f3911f9e7824c4"
+    ],
+    [
+      "libraries/apps/settings/scopes.js",
+      "8e96283cb7b5972b620a17cfe048e7ea528b4a08007a232a6fd704318195dc49"
     ]
   ],
   "entries": [
@@ -795,44 +815,20 @@ window.FirstMateSettingsIndex = {
       "selector": ""
     },
     {
-      "section": "app_download",
-      "tab": "App download",
-      "view": "",
-      "source": "libraries/phone-features/app-download.js",
-      "title": "Developer testing",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "app_download",
-      "tab": "App download",
-      "view": "",
-      "source": "libraries/phone-features/app-download.js",
-      "title": "Get the FirstMate app",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "App Locations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "app_locations",
-      "source": "libraries/apps/settings/company.js",
-      "title": "App Locations",
+      "view": "apps",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Apps",
       "description": "",
       "kind": "view",
-      "selector": "[data-cap-view=\"app_locations\"]"
+      "selector": "",
+      "keywords": "manage my apps add app turn off set up",
+      "translation": [
+        "settings-developer",
+        "apps",
+        "Apps"
+      ]
     },
     {
       "section": "app_flags",
@@ -846,122 +842,141 @@ window.FirstMateSettingsIndex = {
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Developer Settings",
+      "view": "features",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Features",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "keywords": "feature flags capabilities switches turn on off",
+      "translation": [
+        "settings-developer",
+        "features",
+        "Features"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
       "view": "features",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Developer Settings",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-cap-view=\"features\"]"
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Developer Settings Manage My Apps App Locations Presets Permission Sets Reload",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-cap-search=\"\"]"
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Left column",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-placement=\"sidebar\"]"
-    },
-    {
-      "section": "app_flags",
-      "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Manage My Apps",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Other",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "other",
+        "Other"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "manage_apps",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Manage My Apps",
+      "view": "apps",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Other",
       "description": "",
-      "kind": "view",
-      "selector": "[data-cap-view=\"manage_apps\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "other",
+        "Other"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "permissions",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Permission Sets",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Other",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "other",
+        "Other"
+      ]
+    },
+    {
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Permission sets",
       "description": "",
       "kind": "view",
-      "selector": "[data-cap-view=\"permissions\"]"
+      "selector": "",
+      "keywords": "roles permissions access switch role duplicate archive",
+      "translation": [
+        "settings-developer",
+        "permission_sets",
+        "Permission sets"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
       "view": "presets",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/developer.js",
       "title": "Presets",
       "description": "",
       "kind": "view",
-      "selector": "[data-cap-view=\"presets\"]"
+      "selector": "",
+      "keywords": "feature presets apply configuration new companies signup",
+      "translation": [
+        "settings-developer",
+        "presets",
+        "Presets"
+      ]
     },
     {
       "section": "app_flags",
       "tab": "Developer Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Settings",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Sets",
       "description": "",
-      "kind": "control",
-      "selector": "[data-placement=\"settings\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "sets_title",
+        "Sets"
+      ]
     },
     {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "About your company",
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "places",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Where apps are",
       "description": "",
-      "kind": "control",
-      "selector": "[data-assistant-field=\"custom_instructions\"]"
+      "kind": "view",
+      "selector": "",
+      "keywords": "app locations placement left column menu",
+      "translation": [
+        "settings-developer",
+        "places",
+        "Where apps are"
+      ]
     },
     {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Activity feed",
-      "description": "Recent activity across the platform.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.activity\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Add Clear all",
+      "section": "app_flags",
+      "tab": "Developer Settings",
+      "view": "sets",
+      "source": "libraries/apps/settings/developer.js",
+      "title": "Your access",
       "description": "",
       "kind": "control",
-      "selector": "[data-memory-new=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings-developer",
+        "your_access",
+        "Your access"
+      ]
     },
     {
       "section": "assistant",
@@ -975,192 +990,210 @@ window.FirstMateSettingsIndex = {
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "AI Assistant",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Assistant",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "keywords": "ai name instructions permissions actions data",
+      "translation": [
+        "settings",
+        "ai_assistant",
+        "Assistant"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Assistant name",
+      "view": "platform",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Every company",
       "description": "",
-      "kind": "control",
-      "selector": "[data-assistant-field=\"assistant_name\"]"
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "settings",
+        "ai_every_company",
+        "Every company"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Contacts",
-      "description": "Customer and contact search.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.contacts\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Documents",
-      "description": "Proposals, invoices, contracts and reports.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.documents\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Instructions",
+      "view": "you",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "For you",
       "description": "",
-      "kind": "control",
-      "selector": "[data-agent-instructions=\"\"]"
+      "kind": "view",
+      "selector": "",
+      "keywords": "preferences memory memories remember",
+      "translation": [
+        "settings",
+        "ai_you",
+        "For you"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "others",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "In your apps",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "agents comms chat stats automations",
+      "translation": [
+        "settings",
+        "ai_in_apps",
+        "In your apps"
+      ]
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Name",
       "description": "",
       "kind": "control",
-      "selector": "[data-agent-name=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_8cf345002184e5",
+        "Name"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "others",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_8cf345002184e5",
+        "Name"
+      ]
+    },
+    {
+      "section": "assistant",
+      "tab": "AI Agents",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Post project notes",
-      "description": "Write internal notes on projects when asked.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"allow_notes\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Projects",
-      "description": "Project details, stages and contacts on projects.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.projects\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Save Delete",
       "description": "",
       "kind": "control",
-      "selector": ""
+      "selector": "[data-path=\"allow_notes\"]",
+      "translation": [
+        "settings",
+        "m_4c784a7f6abe71",
+        "Post project notes"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Save platform instructions",
+      "view": "you",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Remembers things about you",
       "description": "",
       "kind": "control",
-      "selector": "[data-global-instructions=\"\"]"
+      "selector": "[data-path=\"memory_enabled\"]",
+      "translation": [
+        "settings",
+        "ai_remembers",
+        "Remembers things about you"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "you",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Saved memories",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_eb56489e082fd9",
+        "Saved memories"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Schedule",
-      "description": "Calendar and project events.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.schedule\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Send customer messages",
-      "description": "Send texts and emails to customers, always confirmed in the chat first. Also needs the Assistant Customer Messaging feature in Developer Settings.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-assistant-key=\"allow_messaging\"]"
+      "selector": "[data-path=\"allow_messaging\"]",
+      "translation": [
+        "settings",
+        "m_d496c8565dbd28",
+        "Send customer messages"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Stats",
-      "description": "Business metrics and reports.",
-      "kind": "control",
-      "selector": "[data-assistant-key=\"scope\\.stats\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Take actions",
-      "description": "Create and complete to-dos, move pipeline stages, schedule project events and run automations.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-assistant-key=\"allow_actions\"]"
+      "selector": "[data-path=\"allow_actions\"]",
+      "translation": [
+        "settings",
+        "m_e2b78d5640bd1b",
+        "Take actions"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Use saved memories",
-      "description": "Bring what the assistant remembers about you into your conversations.",
-      "kind": "control",
-      "selector": "[data-memory-enabled=\"\"]"
-    },
-    {
-      "section": "assistant",
-      "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "What it can do",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_bda1d0ed0e9469",
+        "What it can do"
+      ]
     },
     {
       "section": "assistant",
       "tab": "AI Agents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/personal.js",
       "title": "What it can see",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_a4de02818ea054",
+        "What it can see"
+      ]
     },
     {
-      "section": "assistant",
-      "tab": "AI Agents",
+      "section": "automations",
+      "tab": "Automations",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Your preferences",
-      "description": "Bring what the assistant remembers about you into your conversations.",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Automation assistant Describe what should happen automatically — I'll set it up. Data & behavior New conversation",
+      "description": "Send",
       "kind": "control",
-      "selector": "[data-user-instructions=\"\"]"
+      "selector": "[data-au-input=\"\"]"
     },
     {
       "section": "automations",
@@ -1169,6 +1202,86 @@ window.FirstMateSettingsIndex = {
       "description": "Everything that happens automatically, in plain English, and the assistant to explain and change it.",
       "view": "",
       "kind": "section",
+      "selector": ""
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Board color",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-au-create-color=\"\"]"
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Board name",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-au-create-name=\"\"]"
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Boards & automations",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Create a board",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Live preview",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Short description",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-au-create-description=\"\"]"
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Use",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-au-icon-input=\"\"]"
+    },
+    {
+      "section": "automations",
+      "tab": "Automations",
+      "view": "",
+      "source": "libraries/apps/settings/automations.js",
+      "title": "Which projects do you want to automate",
+      "description": "",
+      "kind": "heading",
       "selector": ""
     },
     {
@@ -1290,16 +1403,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Credit payment method",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "Current charges",
       "description": "",
       "kind": "heading",
@@ -1400,16 +1503,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Included usage & rates",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "International price multiplier",
       "description": "",
       "kind": "control",
@@ -1460,16 +1553,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Monthly statement",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "Organization",
       "description": "",
       "kind": "heading",
@@ -1494,16 +1577,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "view",
       "selector": "[data-view=\"overview\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Payment timing",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -1655,30 +1728,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Billing",
       "view": "",
       "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Statement month",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-month=\"\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
       "title": "Storage allowance (GB)",
       "description": "",
       "kind": "control",
       "selector": "[name=\"storage_gb\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Subscription payment method",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -1689,16 +1742,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "view",
       "selector": "[data-view=\"subscriptions\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Subscriptions",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -1719,16 +1762,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[data-units=\"\"]"
-    },
-    {
-      "section": "billing",
-      "tab": "Billing",
-      "view": "",
-      "source": "libraries/apps/settings/platform-billing.js",
-      "title": "Usage & storage",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "billing",
@@ -2070,6 +2103,182 @@ window.FirstMateSettingsIndex = {
       "selector": "[data-follow-policy-field=\"amount\"]"
     },
     {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "appointments",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "A rep can book",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_bookable",
+        "A rep can book"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "appointments",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "Appointments",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "canvassing appointment types book at the door sales",
+      "translation": [
+        "app-settings",
+        "canvassing_appointments",
+        "Appointments"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "title": "Canvassing",
+      "description": "What can happen at a door, and what a rep can book there.",
+      "view": "",
+      "kind": "section",
+      "selector": ""
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "Hidden",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_hidden",
+        "Hidden"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "Knock again after",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_revisit",
+        "Knock again after"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "Name",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_name",
+        "Name"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "On the map",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_looks",
+        "On the map"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "Outcomes",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "canvassing door knock outcome not home interested do not knock revisit colour icon tags",
+      "translation": [
+        "app-settings",
+        "canvassing_outcomes",
+        "Outcomes"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "What can happen at a door",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_happened",
+        "What can happen at a door"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "What it means",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_does",
+        "What it means"
+      ]
+    },
+    {
+      "section": "canvassing",
+      "tab": "Canvassing",
+      "view": "outcomes",
+      "source": "libraries/apps/canvassing/settings.js",
+      "title": "Your tags",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "canvassing_tags",
+        "Your tags"
+      ]
+    },
+    {
+      "section": "channels",
+      "tab": "Channels",
+      "view": "",
+      "source": "libraries/apps/settings/channels.js",
+      "title": "Archived",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "channels_archived",
+        "Archived"
+      ]
+    },
+    {
       "section": "channels",
       "tab": "Channels",
       "title": "Channels",
@@ -2085,88 +2294,281 @@ window.FirstMateSettingsIndex = {
       "source": "libraries/apps/settings/channels.js",
       "title": "Channels",
       "description": "",
-      "kind": "heading",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "keywords": "team channels create new archive restore private public project threads",
+      "translation": [
+        "app-settings",
+        "channels_list",
+        "Channels"
+      ]
     },
     {
       "section": "channels",
       "tab": "Channels",
-      "view": "",
+      "view": "huddles",
       "source": "libraries/apps/settings/channels.js",
-      "title": "Create Cancel",
+      "title": "Huddles",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "huddle recording video audio screens retention",
+      "translation": [
+        "app-settings",
+        "channels_huddles",
+        "Huddles"
+      ]
+    },
+    {
+      "section": "channels",
+      "tab": "Channels",
+      "view": "huddles",
+      "source": "libraries/apps/settings/channels.js",
+      "title": "Keep a recording",
       "description": "",
       "kind": "control",
-      "selector": ""
+      "selector": "[data-path=\"recording\"]",
+      "translation": [
+        "app-settings",
+        "channels_keep",
+        "Keep a recording"
+      ]
     },
     {
       "section": "channels",
       "tab": "Channels",
-      "view": "",
-      "source": "libraries/apps/settings/channels.js",
-      "title": "Default notifications",
-      "description": "Individual channel choices can override this.",
-      "kind": "control",
-      "selector": "[id=\"chsDefaultNotifications\"]"
-    },
-    {
-      "section": "channels",
-      "tab": "Channels",
-      "view": "",
-      "source": "libraries/apps/settings/channels.js",
-      "title": "Do not disturb",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"chsDnd\"]"
-    },
-    {
-      "section": "channels",
-      "tab": "Channels",
-      "view": "",
-      "source": "libraries/apps/settings/channels.js",
-      "title": "Include video and shared screens",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "channels",
-      "tab": "Channels",
-      "view": "",
+      "view": "me",
       "source": "libraries/apps/settings/channels.js",
       "title": "Pause notifications",
       "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"dnd.enabled\"]",
+      "translation": [
+        "app-settings",
+        "channels_pause",
+        "Pause notifications"
+      ]
+    },
+    {
+      "section": "channels",
+      "tab": "Channels",
+      "view": "",
+      "source": "libraries/apps/settings/channels.js",
+      "title": "Project threads",
+      "description": "",
       "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "channels_projects",
+        "Project threads"
+      ]
+    },
+    {
+      "section": "channels",
+      "tab": "Channels",
+      "view": "huddles",
+      "source": "libraries/apps/settings/channels.js",
+      "title": "With cameras and shared screens",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"video\"]",
+      "translation": [
+        "app-settings",
+        "channels_video",
+        "With cameras and shared screens"
+      ]
+    },
+    {
+      "section": "channels",
+      "tab": "Channels",
+      "view": "me",
+      "source": "libraries/apps/settings/channels.js",
+      "title": "Your notifications",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "channel notifications mentions mute do not disturb",
+      "translation": [
+        "app-settings",
+        "channels_me",
+        "Your notifications"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "Checklist",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_one",
+        "Checklist"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "title": "Checklists",
+      "description": "The checklists new projects start with.",
+      "view": "",
+      "kind": "section",
       "selector": ""
     },
     {
-      "section": "channels",
-      "tab": "Channels",
+      "section": "checklists",
+      "tab": "Checklists",
       "view": "",
-      "source": "libraries/apps/settings/channels.js",
-      "title": "Record huddles",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "Default checklists",
       "description": "",
-      "kind": "control",
-      "selector": "[id=\"chsRecordHuddles\"]"
+      "kind": "view",
+      "selector": "",
+      "keywords": "checklist punch list safety completion items sign-off customer shopping lists template",
+      "translation": [
+        "app-settings",
+        "checklists_default",
+        "Default checklists"
+      ]
     },
     {
-      "section": "channels",
-      "tab": "Channels",
+      "section": "checklists",
+      "tab": "Checklists",
       "view": "",
-      "source": "libraries/apps/settings/channels.js",
-      "title": "Record video",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"chsRecordHuddleVideo\"]"
-    },
-    {
-      "section": "channels",
-      "tab": "Channels",
-      "view": "",
-      "source": "libraries/apps/settings/channels.js",
-      "title": "Retain huddle recordings",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "Items",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_list",
+        "Items"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "Name",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_name",
+        "Name"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "New projects start with",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_start",
+        "New projects start with"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "On this project",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_here",
+        "On this project"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "Show shopping lists with checklists",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"on\"]",
+      "translation": [
+        "app-settings",
+        "checklists_shopping",
+        "Show shopping lists with checklists"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "The customer can",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_customer",
+        "The customer can"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "What each stage adds",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_when",
+        "What each stage adds"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "When it is done",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "checklists_done",
+        "When it is done"
+      ]
+    },
+    {
+      "section": "checklists",
+      "tab": "Checklists",
+      "view": "",
+      "source": "libraries/apps/checklists/settings.js",
+      "title": "Whoever did it signs",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"signature_required\"]",
+      "translation": [
+        "app-settings",
+        "checklists_sign",
+        "Whoever did it signs"
+      ]
     },
     {
       "section": "comms",
@@ -3260,11 +3662,31 @@ window.FirstMateSettingsIndex = {
       "section": "company",
       "tab": "Company",
       "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Branding",
+      "description": "",
+      "kind": "heading",
+      "selector": ""
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
       "title": "Circle",
       "description": "Circle",
       "kind": "control",
       "selector": "[name=\"FM_DYNAMICLogoShape\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "City",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyCity\"]"
     },
     {
       "section": "company",
@@ -3284,16 +3706,6 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[id=\"csCompanyEmail\"]"
-    },
-    {
-      "section": "company",
-      "tab": "Company",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Company information",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "company",
@@ -3329,6 +3741,16 @@ window.FirstMateSettingsIndex = {
       "section": "company",
       "tab": "Company",
       "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Country",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyCountry\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
       "source": "libraries/brand-kit/brand-kit.js",
       "title": "Default font family",
       "description": "",
@@ -3354,6 +3776,16 @@ window.FirstMateSettingsIndex = {
       "description": "",
       "kind": "control",
       "selector": "[id=\"csMeasurementSystem\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Postal code",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyPostalCode\"]"
     },
     {
       "section": "company",
@@ -3404,6 +3836,36 @@ window.FirstMateSettingsIndex = {
       "description": "Square",
       "kind": "control",
       "selector": "[name=\"FM_DYNAMICLogoShape\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "State / region",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyState\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Street address",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyAddress1\"]"
+    },
+    {
+      "section": "company",
+      "tab": "Company",
+      "view": "",
+      "source": "libraries/apps/settings/company.js",
+      "title": "Suite, unit, etc. (optional)",
+      "description": "",
+      "kind": "control",
+      "selector": "[id=\"csCompanyAddress2\"]"
     },
     {
       "section": "company",
@@ -3936,32 +4398,17 @@ window.FirstMateSettingsIndex = {
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
+      "view": "import",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Add managed tag",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-cti-managed-tag=\"\"]"
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Available",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-catalog-enabled=\"\"]"
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Column mapping",
+      "title": "Columns",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "contacts_columns",
+        "Columns"
+      ]
     },
     {
       "section": "contacts",
@@ -3975,22 +4422,17 @@ window.FirstMateSettingsIndex = {
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
+      "view": "import",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Drop a contact file here or choose one .vcf (vCard), .csv, or .tsv · up to 25,000 contacts per file",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-cti-file=\"\"]"
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Duplicates",
+      "title": "Contacts you already have",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "contacts_same",
+        "Contacts you already have"
+      ]
     },
     {
       "section": "contacts",
@@ -4000,7 +4442,13 @@ window.FirstMateSettingsIndex = {
       "title": "History",
       "description": "",
       "kind": "view",
-      "selector": "[data-cti-subtab=\"history\"]"
+      "selector": "",
+      "keywords": "import history undo previous imports",
+      "translation": [
+        "app-settings",
+        "contacts_history",
+        "History"
+      ]
     },
     {
       "section": "contacts",
@@ -4010,117 +4458,149 @@ window.FirstMateSettingsIndex = {
       "title": "Import",
       "description": "",
       "kind": "view",
-      "selector": "[data-cti-subtab=\"import\"]"
+      "selector": "",
+      "keywords": "import contacts vcard csv spreadsheet google apple outlook upload columns duplicates photos",
+      "translation": [
+        "app-settings",
+        "contacts_import",
+        "Import"
+      ]
     },
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
+      "view": "history",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Import complete",
+      "title": "Import",
       "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Import profile photos",
-      "description": "Embedded vCard photos and mapped HTTPS photo URLs are added to each contact’s media library. Photo failures are reported separately.",
       "kind": "control",
-      "selector": "[data-cti-import-photos=\"\"]"
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Preferences",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Preview",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Reuse contacts with the same email or phone",
-      "description": "A new lead or contact with a known email or phone number uses that contact instead of creating another.",
-      "kind": "control",
-      "selector": "[data-cti-auto-attach=\"\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "contacts_import",
+        "Import"
+      ]
     },
     {
       "section": "contacts",
       "tab": "Contacts",
       "view": "settings",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Settings",
+      "title": "Keep each contact’s time zone",
       "description": "",
-      "kind": "view",
-      "selector": "[data-cti-subtab=\"settings\"]"
-    },
-    {
-      "section": "contacts",
-      "tab": "Contacts",
-      "view": "",
-      "source": "libraries/apps/settings/contacts.js",
-      "title": "Tag name",
-      "description": "Remove",
       "kind": "control",
-      "selector": "[data-catalog-label=\"\"]"
+      "selector": "[data-path=\"track_time_zones\"]",
+      "translation": [
+        "app-settings",
+        "contacts_zones",
+        "Keep each contact’s time zone"
+      ]
     },
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
+      "view": "settings",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Tag these contacts",
+      "title": "Keeping contacts",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "contacts_keep",
+        "Keeping contacts"
+      ]
     },
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
+      "view": "settings",
       "source": "libraries/apps/settings/contacts.js",
       "title": "Tags",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "contacts_tags",
+        "Tags"
+      ]
     },
     {
       "section": "contacts",
       "tab": "Contacts",
-      "view": "",
+      "view": "settings",
       "source": "libraries/apps/settings/contacts.js",
-      "title": "Track each contact’s time zone",
-      "description": "Adds a time zone field to the contact editor.",
+      "title": "Tags and matching",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "contact tags catalog time zone duplicates reuse matching email phone preferences",
+      "translation": [
+        "app-settings",
+        "contacts_keeping",
+        "Tags and matching"
+      ]
+    },
+    {
+      "section": "contacts",
+      "tab": "Contacts",
+      "view": "settings",
+      "source": "libraries/apps/settings/contacts.js",
+      "title": "Use the contact with the same email or phone",
+      "description": "",
       "kind": "control",
-      "selector": "[data-cti-time-zones=\"\"]"
+      "selector": "[data-path=\"auto_attach_exact\"]",
+      "translation": [
+        "app-settings",
+        "contacts_reuse",
+        "Use the contact with the same email or phone"
+      ]
     },
     {
       "section": "documents",
       "tab": "Documents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Document Settings",
+      "view": "sending",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "A document starts with",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "documents_start",
+        "A document starts with"
+      ]
+    },
+    {
+      "section": "documents",
+      "tab": "Documents",
+      "view": "sending",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "A link to the customer portal",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"send_include_portal\"]",
+      "translation": [
+        "app-settings",
+        "documents_portal",
+        "A link to the customer portal"
+      ]
+    },
+    {
+      "section": "documents",
+      "tab": "Documents",
+      "view": "tags",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Archived",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "documents_archived",
+        "Archived"
+      ]
     },
     {
       "section": "documents",
@@ -4134,52 +4614,110 @@ window.FirstMateSettingsIndex = {
     {
       "section": "documents",
       "tab": "Documents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Include PDF by default Preselect Attach PDF when sending any document.",
+      "view": "domains",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Domains & Hosting",
       "description": "",
-      "kind": "control",
-      "selector": "[id=\"docSendPdfDefault\"]"
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "documents_domains",
+        "Domains & Hosting"
+      ]
     },
     {
       "section": "documents",
       "tab": "Documents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Include portal link by default Preselect the customer portal link when sending any document.",
+      "view": "required",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Every project needs",
       "description": "",
-      "kind": "control",
-      "selector": "[id=\"docSendPortalDefault\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "documents_every",
+        "Every project needs"
+      ]
     },
     {
       "section": "documents",
       "tab": "Documents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Label",
+      "view": "sending",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Once it is signed and paid, the customer reads",
       "description": "",
-      "kind": "control",
-      "selector": "[data-doc-req-label=\"\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "documents_done",
+        "Once it is signed and paid, the customer reads"
+      ]
     },
     {
       "section": "documents",
       "tab": "Documents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Label Type",
+      "view": "required",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Required documents",
       "description": "",
-      "kind": "control",
-      "selector": "[data-doc-req-enabled=\"\"]"
+      "kind": "view",
+      "selector": "",
+      "keywords": "required project documents placeholder checklist insurance permit",
+      "translation": [
+        "app-settings",
+        "documents_required",
+        "Required documents"
+      ]
     },
     {
       "section": "documents",
       "tab": "Documents",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Type",
+      "view": "sending",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Sending",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "send document pdf portal link attach completion message signed paid",
+      "translation": [
+        "app-settings",
+        "documents_sending",
+        "Sending"
+      ]
+    },
+    {
+      "section": "documents",
+      "tab": "Documents",
+      "view": "tags",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "Tags",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "keywords": "document tags template workflow archive rename automation",
+      "translation": [
+        "app-settings",
+        "documents_tags",
+        "Tags"
+      ]
+    },
+    {
+      "section": "documents",
+      "tab": "Documents",
+      "view": "sending",
+      "source": "libraries/apps/settings/documents.js",
+      "title": "The PDF attached",
       "description": "",
       "kind": "control",
-      "selector": "[data-doc-req-type=\"\"]"
+      "selector": "[data-path=\"send_include_pdf\"]",
+      "translation": [
+        "app-settings",
+        "documents_pdf",
+        "The PDF attached"
+      ]
     },
     {
       "section": "domains",
@@ -4301,30 +4839,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "DNS & nameservers",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
       "title": "Domain",
       "description": "",
       "kind": "control",
       "selector": "[name=\"domain\"]"
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Domain actions",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "domains",
@@ -4365,30 +4883,10 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "Domains & Hosting",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
       "title": "Email name",
       "description": "The name before the @, like info or office.",
       "kind": "control",
       "selector": "[name=\"default_email_local_part\"]"
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Email records",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "domains",
@@ -4475,16 +4973,6 @@ window.FirstMateSettingsIndex = {
       "tab": "Domains & Hosting",
       "view": "",
       "source": "libraries/apps/settings/domains.js",
-      "title": "Protection & renewal",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
       "title": "Registrant details",
       "description": "",
       "kind": "control",
@@ -4494,16 +4982,6 @@ window.FirstMateSettingsIndex = {
         "m_32daa8835c1999",
         "Registrant details"
       ]
-    },
-    {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Registration",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
     },
     {
       "section": "domains",
@@ -4616,28 +5094,18 @@ window.FirstMateSettingsIndex = {
       ]
     },
     {
-      "section": "domains",
-      "tab": "Domains & Hosting",
-      "view": "",
-      "source": "libraries/apps/settings/domains.js",
-      "title": "Your domains",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
       "section": "equipment",
       "tab": "Equipment",
       "view": "",
       "source": "libraries/apps/settings/equipment.js",
-      "title": "Advanced",
+      "title": "A unit booked twice",
       "description": "",
       "kind": "control",
       "selector": "",
       "translation": [
-        "settings",
-        "m_d2b9e528c379c3",
-        "Advanced"
+        "app-settings",
+        "equipment_twice",
+        "A unit booked twice"
       ]
     },
     {
@@ -4645,84 +5113,14 @@ window.FirstMateSettingsIndex = {
       "tab": "Equipment",
       "view": "",
       "source": "libraries/apps/settings/equipment.js",
-      "title": "Auto-fulfill single-unit types",
+      "title": "An operator without the certification",
       "description": "",
       "kind": "control",
-      "selector": "[data-key=\"auto_fulfill_single_unit\"]",
+      "selector": "",
       "translation": [
-        "settings",
-        "m_4d57553e34180e",
-        "Auto-fulfill single-unit types"
-      ]
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Behavior",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Costing",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"equipment.costing\"]",
-      "translation": [
-        "settings",
-        "m_809e39905f5b4a",
-        "Costing"
-      ]
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Custody Tracking",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"equipment.custody\"]",
-      "translation": [
-        "settings",
-        "m_17860073665540",
-        "Custody Tracking"
-      ]
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Default meter units",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"default_meter_units\"]",
-      "translation": [
-        "settings",
-        "m_4536f91f4e518d",
-        "Default meter units"
-      ]
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Double-booking conflicts",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"conflict_mode\"]",
-      "translation": [
-        "settings",
-        "m_d662cefe8a053c",
-        "Double-booking conflicts"
+        "app-settings",
+        "equipment_uncertified",
+        "An operator without the certification"
       ]
     },
     {
@@ -4741,32 +5139,13 @@ window.FirstMateSettingsIndex = {
       "source": "libraries/apps/settings/equipment.js",
       "title": "Equipment",
       "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Features",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Field meter entry",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"field_meter_entry\"]",
+      "kind": "view",
+      "selector": "",
+      "keywords": "equipment tier scheduling maintenance meters operators costing custody double booking",
       "translation": [
-        "settings",
-        "m_c0783ae70fd82f",
-        "Field meter entry"
+        "app-settings",
+        "equipment",
+        "Equipment"
       ]
     },
     {
@@ -4774,24 +5153,14 @@ window.FirstMateSettingsIndex = {
       "tab": "Equipment",
       "view": "",
       "source": "libraries/apps/settings/equipment.js",
-      "title": "How much equipment management do you need",
+      "title": "How it acts",
       "description": "",
       "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Maintenance",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"equipment.maintenance\"]",
+      "selector": "",
       "translation": [
-        "settings",
-        "m_4dd0d4a2b7cda6",
-        "Maintenance"
+        "app-settings",
+        "equipment_acts",
+        "How it acts"
       ]
     },
     {
@@ -4799,14 +5168,14 @@ window.FirstMateSettingsIndex = {
       "tab": "Equipment",
       "view": "",
       "source": "libraries/apps/settings/equipment.js",
-      "title": "Meters",
+      "title": "How much you use",
       "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"equipment.meters\"]",
+      "kind": "heading",
+      "selector": "",
       "translation": [
-        "settings",
-        "m_d9111dc5e9c599",
-        "Meters"
+        "app-settings",
+        "equipment_much",
+        "How much you use"
       ]
     },
     {
@@ -4814,14 +5183,14 @@ window.FirstMateSettingsIndex = {
       "tab": "Equipment",
       "view": "",
       "source": "libraries/apps/settings/equipment.js",
-      "title": "Operator Requirements",
+      "title": "Meters can be read in the field",
       "description": "",
       "kind": "control",
-      "selector": "[data-key=\"equipment.operators\"]",
+      "selector": "[data-path=\"settings.field_meter_entry\"]",
       "translation": [
-        "settings",
-        "m_62237803819453",
-        "Operator Requirements"
+        "app-settings",
+        "equipment_field",
+        "Meters can be read in the field"
       ]
     },
     {
@@ -4829,44 +5198,14 @@ window.FirstMateSettingsIndex = {
       "tab": "Equipment",
       "view": "",
       "source": "libraries/apps/settings/equipment.js",
-      "title": "Requirements",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"equipment.requirements\"]",
-      "translation": [
-        "settings",
-        "m_b7207716fa6bb0",
-        "Requirements"
-      ]
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Scheduling",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"equipment.scheduling\"]",
-      "translation": [
-        "settings",
-        "m_4249990706c50e",
-        "Scheduling"
-      ]
-    },
-    {
-      "section": "equipment",
-      "tab": "Equipment",
-      "view": "",
-      "source": "libraries/apps/settings/equipment.js",
-      "title": "Simple",
+      "title": "New types are measured in",
       "description": "",
       "kind": "control",
       "selector": "",
       "translation": [
-        "settings",
-        "m_1ebe39fb49273a",
-        "Simple"
+        "app-settings",
+        "equipment_units",
+        "New types are measured in"
       ]
     },
     {
@@ -4874,14 +5213,14 @@ window.FirstMateSettingsIndex = {
       "tab": "Equipment",
       "view": "",
       "source": "libraries/apps/settings/equipment.js",
-      "title": "Standard",
+      "title": "Pick the unit when there is only one",
       "description": "",
       "kind": "control",
-      "selector": "",
+      "selector": "[data-path=\"settings.auto_fulfill_single_unit\"]",
       "translation": [
-        "settings",
-        "m_00f3e8b60aebc9",
-        "Standard"
+        "app-settings",
+        "equipment_single",
+        "Pick the unit when there is only one"
       ]
     },
     {
@@ -4915,9 +5254,8 @@ window.FirstMateSettingsIndex = {
       "source": "libraries/apps/settings/feed.js",
       "title": "Team posts",
       "description": "",
-      "kind": "view",
-      "selector": "",
-      "keywords": "feed announcements automatic posts sale won job finished new review new teammate photos added",
+      "kind": "control",
+      "selector": "[data-path=\"enabled\"]",
       "translation": [
         "feed_views",
         "team_settings",
@@ -4951,44 +5289,182 @@ window.FirstMateSettingsIndex = {
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Added on every roof",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_every_roof_too",
+        "Added on every roof"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Added on every roof",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_every_roof_too",
+        "Added on every roof"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Bought as",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_bought_as",
+        "Bought as"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Bought as",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_bought_as",
+        "Bought as"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
       "title": "Calculations",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_calculations",
+        "Calculations"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Category name",
-      "description": "Icon and color Where this column’s suggested lines come from Remove from every project",
-      "kind": "control",
-      "selector": "[data-mts-cat-name=\"\"]"
-    },
-    {
-      "section": "materials",
-      "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Crews and Subcontractors",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Changes with the roof",
       "description": "",
       "kind": "control",
       "selector": "",
-      "terminology": "workforce.settings_tab"
+      "translation": [
+        "materials",
+        "set_changes_with_roof_row",
+        "Changes with the roof"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Equipment",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Changes with the roof",
       "description": "",
       "kind": "control",
       "selector": "",
-      "terminology": "equipment.portal_tab"
+      "translation": [
+        "materials",
+        "set_changes_with_roof_row",
+        "Changes with the roof"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Heading on the list",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_heading",
+        "Heading on the list"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Heading on the list",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_heading",
+        "Heading on the list"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Item type",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_item_type",
+        "Item type"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Item type",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_item_type",
+        "Item type"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Labor from the roof report",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"labor.enabled\"]",
+      "translation": [
+        "materials",
+        "set_labor",
+        "Labor from the roof report"
+      ]
     },
     {
       "section": "materials",
@@ -5002,63 +5478,152 @@ window.FirstMateSettingsIndex = {
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "New category",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Materials from the roof report",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"name\"]"
+      "selector": "[data-path=\"materials.enabled\"]",
+      "translation": [
+        "materials",
+        "set_materials",
+        "Materials from the roof report"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Operations settings",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Measured from",
       "description": "",
       "kind": "heading",
-      "selector": "[id=\"mtsTitle\"]"
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_measured_from",
+        "Measured from"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Price book",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Measured from",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_measured_from",
+        "Measured from"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Name",
       "description": "",
       "kind": "control",
       "selector": "",
-      "terminology": "pricebook.pricebook"
+      "translation": [
+        "materials",
+        "set_name",
+        "Name"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Name",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_name",
+        "Name"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Price book item",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_product",
+        "Price book item"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Price book item",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_product",
+        "Price book item"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
       "title": "Resource categories",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "materials",
+        "materials_settings_tab_categories",
+        "Resource categories"
+      ]
     },
     {
       "section": "materials",
       "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "SKU only",
-      "description": "Leave out price book items kept only for estimating, which have no SKU to order.",
-      "kind": "control",
-      "selector": "[data-mts-cat-sku=\"\"]"
-    },
-    {
-      "section": "materials",
-      "tab": "Material calculations",
-      "view": "",
-      "source": "libraries/apps/materials/settings.js",
-      "title": "Suppliers",
+      "view": "calculations",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Waste",
       "description": "",
-      "kind": "control",
-      "selector": ""
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_waste",
+        "Waste"
+      ]
+    },
+    {
+      "section": "materials",
+      "tab": "Material calculations",
+      "view": "categories",
+      "source": "libraries/apps/materials/settings-pages.js",
+      "title": "Waste",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "materials",
+        "set_waste",
+        "Waste"
+      ]
     },
     {
       "section": "money",
@@ -5643,121 +6208,61 @@ window.FirstMateSettingsIndex = {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Adaptive tabs",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Drag its edge to change the width",
       "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Agents",
-      "description": "Show agent conversations on desktop when the assistant is available.",
       "kind": "control",
-      "selector": "[data-my-left-column-agents=\"\"]"
+      "selector": "[data-path=\"resizable_left_column\"]",
+      "translation": [
+        "settings",
+        "my_drag",
+        "Drag its edge to change the width"
+      ]
     },
     {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Appearance",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Apps",
-      "description": "Show your app navigation.",
-      "kind": "control",
-      "selector": "[data-my-left-column-apps=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Channels",
-      "description": "Show channel conversations on desktop when Channels is available.",
-      "kind": "control",
-      "selector": "[data-my-left-column-channels=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Default tab",
-      "description": "Opens when you enter the portal, if available.",
-      "kind": "control",
-      "selector": "[data-my-left-column-default-mode=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Drag to resize",
-      "description": "Drag the column edge to adjust its width.",
-      "kind": "control",
-      "selector": "[data-my-resizable-left-column=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Interface language",
-      "description": "Use the company language or choose your own. Reports use the company language.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-interface-locale=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_6a345cd0072503",
+        "Interface language"
+      ]
     },
     {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Language & translation",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Language",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_language_group",
+        "Language"
+      ]
     },
     {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/personal.js",
       "title": "Left column",
       "description": "",
       "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Left column width",
-      "description": "Adjust the global navigation column. Changes preview immediately and apply to every portal app.",
-      "kind": "control",
-      "selector": "[data-my-sidebar-width=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Message translation language",
-      "description": "Messages in other detected languages can be translated into this language.",
-      "kind": "control",
-      "selector": "[data-my-language=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_292b7ebd649d77",
+        "Left column"
+      ]
     },
     {
       "section": "my_settings",
@@ -5772,171 +6277,317 @@ window.FirstMateSettingsIndex = {
       "section": "my_settings",
       "tab": "My Settings",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/personal.js",
       "title": "My Settings",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "settings",
+        "m_6e5a74a20b5ea1",
+        "My Settings"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Opens on",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_opens_on",
+        "Opens on"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Show translations automatically",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"auto_translate_messages\"]",
+      "translation": [
+        "settings",
+        "m_c4030f56eb495c",
+        "Show translations automatically"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Shows",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_shows",
+        "Shows"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Shrinks by itself in",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_shrinks",
+        "Shrinks by itself in"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Size",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_behavior",
+        "Size"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "Translate messages to",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_translate_to",
+        "Translate messages to"
+      ]
+    },
+    {
+      "section": "my_settings",
+      "tab": "My Settings",
+      "view": "",
+      "source": "libraries/apps/settings/personal.js",
+      "title": "When it opens",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "my_expands",
+        "When it opens"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Any document workflow",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Any scope",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Between",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_between",
+        "Between"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Confetti",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-way=\"celebration\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Counts as unread",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-way=\"in_app_badge\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Email",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-way=\"email\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Every time",
+      "description": "",
+      "kind": "control",
+      "selector": ""
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "For everyone",
       "description": "",
       "kind": "heading",
       "selector": ""
     },
     {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Show translations automatically",
-      "description": "Foreign-language messages open translated. You can still toggle each message back to its original text.",
-      "kind": "control",
-      "selector": "[data-my-auto-translate=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sidebar behavior",
-      "description": "Adaptive expands on hover. Instant tooltips keeps the collapsed menu narrow and shows item names immediately; click the edge control to expand. Locked stays where you leave it and toggles on click. Forced modes hide the edge control and keep one size.",
-      "kind": "control",
-      "selector": "[data-my-left-column-behavior=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Temporary expansion",
-      "description": "Choose how the compact rail expands on hover.",
-      "kind": "control",
-      "selector": "[data-my-left-column-expansion-mode=\"\"]"
-    },
-    {
-      "section": "my_settings",
-      "tab": "My Settings",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "To Dos",
-      "description": "Show your action items.",
-      "kind": "control",
-      "selector": "[data-my-left-column-todo-list=\"\"]"
-    },
-    {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "all",
-      "source": "libraries/apps/settings/company.js",
-      "title": "All",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Groups for",
       "description": "",
       "kind": "control",
-      "selector": "[data-nc-tab=\"all\"]"
+      "selector": "[data-seconds=\"\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Holds back",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_holds",
+        "Holds back"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Audio",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "In app",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-method=\"in_app\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Celebrations",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "In the bell",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "custom",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Custom",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"custom\"]"
+      "selector": "[data-way=\"in_app_bell\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Describe your custom notification",
-      "description": "New conversation Send",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Keep separate",
+      "description": "",
       "kind": "control",
-      "selector": "[id=\"nc-prompt\"]"
+      "selector": ""
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "documents",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Documents",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Locked for everyone",
       "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"documents\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_locked_for_all",
+        "Locked for everyone"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Email",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Name",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-title=\"\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "From",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "New people",
       "description": "",
-      "kind": "control",
-      "selector": "[name=\"start\"]"
+      "kind": "view",
+      "selector": "",
+      "keywords": "organization defaults locked protected reset",
+      "translation": [
+        "settings",
+        "nt_new_people",
+        "New people"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "general",
-      "source": "libraries/apps/settings/company.js",
-      "title": "General",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "New people start with",
       "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"general\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "In-app notifications",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"method\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "messaging",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Messaging",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"messaging\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Notification settings",
-      "description": "Notification settings Notification settings",
-      "kind": "control",
-      "selector": "[data-nc-settings=\"\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_start_with",
+        "New people start with"
+      ]
     },
     {
       "section": "notifications",
@@ -5950,102 +6601,168 @@ window.FirstMateSettingsIndex = {
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Pause these delivery methods",
+      "view": "list",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Notifications",
       "description": "",
-      "kind": "heading",
+      "kind": "view",
+      "selector": "",
+      "keywords": "alerts push email text sound bell badge confetti",
+      "translation": [
+        "settings",
+        "m_5a9115e4033cb3",
+        "Notifications"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Once per group",
+      "description": "",
+      "kind": "control",
       "selector": ""
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Push notifications",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Pops up",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-way=\"toast\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Quiet Hours",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Push",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-method=\"push\"]"
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "list",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Push on this phone",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_this_phone",
+        "Push on this phone"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Quiet hours",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"enabled\"]",
+      "translation": [
+        "settings",
+        "nt_quiet",
+        "Quiet hours"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Recent changes",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_changes",
+        "Recent changes"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Sort notifications",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Sound",
       "description": "",
       "kind": "control",
-      "selector": "[data-nc-sort=\"\"]"
+      "selector": "[data-method=\"audio\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Text messages",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "Text",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
+      "selector": "[data-way=\"sms\"]"
     },
     {
       "section": "notifications",
       "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "The same notifications as you",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_use_mine",
+        "The same notifications as you"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "quiet",
+      "source": "libraries/apps/settings/notifications.js",
       "title": "Time zone",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"timezone\"]"
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_zone",
+        "Time zone"
+      ]
+    },
+    {
+      "section": "notifications",
+      "tab": "Notifications",
+      "view": "company",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "What FirstMate starts everyone with",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings",
+        "nt_use_ours",
+        "What FirstMate starts everyone with"
+      ]
     },
     {
       "section": "notifications",
       "tab": "Notifications",
       "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Toasts",
+      "source": "libraries/apps/settings/notifications.js",
+      "title": "When the time is up",
       "description": "",
       "kind": "control",
-      "selector": "[name=\"method\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Until",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"end\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Use Quiet Hours",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"enabled\"]"
-    },
-    {
-      "section": "notifications",
-      "tab": "Notifications",
-      "view": "workflows",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Workflows",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-nc-tab=\"workflows\"]"
+      "selector": ""
     },
     {
       "section": "offline",
@@ -8097,16 +8814,6 @@ window.FirstMateSettingsIndex = {
     {
       "section": "people",
       "tab": "People",
-      "view": "home",
-      "source": "libraries/apps/people/people-home.js",
-      "title": "People",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "people",
-      "tab": "People",
       "view": "",
       "source": "libraries/apps/people/pay-sheets-model.js",
       "title": "Per hour",
@@ -8699,188 +9406,8 @@ window.FirstMateSettingsIndex = {
       "section": "pricebook",
       "tab": "Pricebook",
       "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Add a product Close",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Address $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"address\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Build from proposal samples",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Carried ({n})",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-filter=\"carried\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Carries {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-carried=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Category",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"category\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Choose proposal files",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-pb-files=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Cost $",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"cost\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Cost per {unit} for {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-price=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Delivery",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Delivery fee $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"fee\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Details",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Find an item it carries…",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-addsearch=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Free delivery on orders over $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"freeAbove\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "generate",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Generate from proposals",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-pb-view=\"generate\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Location name $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"name\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Locations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Logo",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-logo=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Name",
+      "source": "libraries/apps/settings/pricebook.js",
+      "title": "New supplier",
       "description": "",
       "kind": "control",
       "selector": "[name=\"name\"]"
@@ -8889,71 +9416,21 @@ window.FirstMateSettingsIndex = {
       "section": "pricebook",
       "tab": "Pricebook",
       "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Order email $",
-      "description": "",
+      "source": "libraries/apps/settings/pricebook.js",
+      "title": "Or paste one here",
+      "description": "Up to 20 files, 10 MB each",
       "kind": "control",
-      "selector": "[data-sup-field=\"order_email\"]"
+      "selector": "[data-text=\"\"]"
     },
     {
       "section": "pricebook",
       "tab": "Pricebook",
       "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Ordering",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Ordering and delivery",
+      "source": "libraries/apps/settings/pricebook.js",
+      "title": "Price of {name}",
       "description": "",
       "kind": "control",
       "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "editor",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Organization Price Book",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-pb-view=\"editor\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Per",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"unit\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Phone $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"phone\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Price book item for {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-ruse=\"\"]"
     },
     {
       "section": "pricebook",
@@ -8965,734 +9442,199 @@ window.FirstMateSettingsIndex = {
       "selector": ""
     },
     {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "products",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Products and costs",
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "A new time",
       "description": "",
-      "kind": "view",
-      "selector": ""
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "new_time",
+        "A new time"
+      ]
     },
     {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Review {file} Cancel",
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "All",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "all_templates",
+        "All"
+      ]
     },
     {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Review generated items",
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Approval",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "approval",
+        "Approval"
+      ]
     },
     {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Showing",
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Canceled",
       "description": "",
       "kind": "control",
-      "selector": "[data-sup-scope=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "canceled",
+        "Canceled"
+      ]
     },
     {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier name",
-      "description": "",
-      "kind": "control",
-      "selector": "[name=\"name\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier name $",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-field=\"name\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier SKU",
-      "description": "optional",
-      "kind": "control",
-      "selector": "[name=\"sku\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Supplier SKU for {name}",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-sku=\"\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "suppliers",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Suppliers",
-      "description": "",
-      "kind": "view",
-      "selector": "[data-pb-view=\"suppliers\"]"
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Suppliers",
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Categories",
       "description": "",
       "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Unit",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Unit price",
-      "description": "",
-      "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "pricebook",
-      "tab": "Pricebook",
-      "view": "",
-      "source": "libraries/apps/settings/suppliers.js",
-      "title": "Whole price book",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sup-filter=\"all\"]"
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "categories",
+        "Categories"
+      ]
     },
     {
       "section": "project_scopes",
       "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-events.js",
-      "title": "Action library",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Category",
       "description": "",
       "kind": "control",
-      "selector": "[data-se-filter=\"actions\"]"
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "category",
+        "Category"
+      ]
     },
     {
       "section": "project_scopes",
       "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Add Project Scope",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "It starts",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "it_starts",
+        "It starts"
+      ]
     },
     {
       "section": "project_scopes",
       "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Advanced Project Scope Settings",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Missed calls and voicemail",
       "description": "",
       "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "missed_calls",
+        "Missed calls and voicemail"
+      ]
     },
     {
       "section": "project_scopes",
       "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "All templates",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-events.js",
-      "title": "All triggers",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-se-filter=\"all\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Assignment behavior",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-scheduling-field=\"assignment_mode\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "At this work item",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sa-new-node=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Automation assistant Describe what should happen automatically — I'll set it up. Data & behavior New conversation",
-      "description": "Send",
-      "kind": "control",
-      "selector": "[data-au-input=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-events.js",
-      "title": "Available parameters",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Board color",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-au-create-color=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Board name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-au-create-name=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Boards & automations",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Booking horizon (days)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-scheduling-field=\"booking_horizon_days\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Build a scope your way",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Celebration presentation",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Change review",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-scheduling-field=\"reschedule_approval\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Color",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-new-scope-color-picker=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Commercial",
-      "description": "Commercial Commercial",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-building\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Compensation",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Confirmation policy",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-events.js",
-      "title": "Connected",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-se-filter=\"connected\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Connected artifacts",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Construction",
-      "description": "Construction Construction",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-helmet-safety\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Create a board",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Customer access",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Customer can reschedule by default",
-      "description": "Applies live availability, assignment, capacity, buffer, and travel rules.",
-      "kind": "control",
-      "selector": "[data-scope-scheduling-enabled=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Customer decision update",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-scheduling-field=\"reschedule_customer_notification\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Customize New Project Scope",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Default / fallback scope",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-routing-default=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Delivery",
-      "description": "Delivery Delivery",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-truck\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Departments",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sa-format=\"departments\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Description",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-new-scope-field=\"description\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Detailed instructions",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-new-scope-field=\"details\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Document parameters",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Document use to edit",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sa-usage=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Doors",
-      "description": "Doors Doors",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-door-open\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Electrical",
-      "description": "Electrical Electrical",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-bolt\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Eligible people or groups",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-checklist-assignment-preset=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Forwarding target",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Function parameters",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Home",
-      "description": "Home Home",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-house-chimney\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "House",
-      "description": "House House",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-house\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Icon",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-new-scope-field=\"icon\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-events.js",
-      "title": "Information this event carries",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Inspection",
-      "description": "Inspection Inspection",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-clipboard-check\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Instructions & notes",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-field=\"details\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Kitchen",
-      "description": "Kitchen Kitchen",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-utensils\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Landscaping",
-      "description": "Landscaping Landscaping",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-tree\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Live preview",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Maximum customer changes",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-scheduling-field=\"max_reschedules\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Measurements",
-      "description": "Measurements Measurements",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-ruler-combined\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Minimum notice (minutes)",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-scheduling-field=\"min_notice_minutes\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Missed call from a known contact",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-routing-calls=\"known_contacts\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Missed call from an unknown number",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-routing-calls=\"unknown_numbers\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
       "title": "Name",
       "description": "",
       "kind": "control",
-      "selector": "[data-bucket-field=\"name\"]"
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "name",
+        "Name"
+      ]
     },
     {
       "section": "project_scopes",
       "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Only if (optional conditions)",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Name",
       "description": "",
       "kind": "control",
-      "selector": "[data-sa-new-conditions=\"\"]"
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "name",
+        "Name"
+      ]
     },
     {
       "section": "project_scopes",
       "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Painting",
-      "description": "Painting Painting",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-paint-roller\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Parameters at this use",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "New leads",
       "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Placement",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Plumbing",
-      "description": "Plumbing Plumbing",
       "kind": "control",
-      "selector": "[data-scope-icon=\"fa-faucet\"]"
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "leads_start",
+        "New leads"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "New projects",
+      "description": "",
+      "kind": "view",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "start",
+        "New projects"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Open sales a project can have at once",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "limit",
+        "Open sales a project can have at once"
+      ]
     },
     {
       "section": "project_scopes",
@@ -9706,742 +9648,544 @@ window.FirstMateSettingsIndex = {
     {
       "section": "project_scopes",
       "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
       "title": "Project Scopes",
       "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Projects made by hand start in",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-routing-manual=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Repairs",
-      "description": "Repairs Repairs",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-hammer\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Require a specific assignment",
-      "description": "Off allows any eligible person or group to complete it.",
-      "kind": "control",
-      "selector": "[data-checklist-assignment-required=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope categories",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope category",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-new-scope-bucket=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope color",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-field=\"color\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope definition",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope definition JSON",
-      "description": "",
-      "kind": "control",
-      "selector": "[id=\"scope-definition-json\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope details",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope groups",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Scope name",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-field=\"name\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Service",
-      "description": "Service Service",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-screwdriver-wrench\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Short description",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-scope-field=\"description\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Show new leads (no scope yet) as a first New lead column. Dropping one on a stage starts this scope.",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-board-new-leads=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Solar",
-      "description": "Solar Solar",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-solar-panel\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Source configuration",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "Step conditions",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Suggested for you",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-events.js",
-      "title": "Unused",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-se-filter=\"unused\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Use",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-au-icon-input=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "When",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-sa-new-hook=\"\"]"
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/scope-artifacts.js",
-      "title": "When & why",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Where new leads start",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/automations.js",
-      "title": "Which projects do you want to automate",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "project_scopes",
-      "tab": "Project Scopes",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Windows",
-      "description": "Windows Windows",
-      "kind": "control",
-      "selector": "[data-scope-icon=\"fa-border-all\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "3D Page",
-      "description": "A 3D model of the roof.",
-      "kind": "control",
-      "selector": "[data-key=\"page_3d\"]",
+      "kind": "view",
+      "selector": "",
       "translation": [
-        "settings",
-        "m_a9e9bc27c47d0d",
-        "3D Page"
+        "settings-scopes",
+        "title",
+        "Project Scopes"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Projects you make",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "manual_start",
+        "Projects you make"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Sales",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "opportunities",
+        "Sales"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Some leads start somewhere else",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"split\"]",
+      "translation": [
+        "settings-scopes",
+        "split",
+        "Some leads start somewhere else"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Start from nothing",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "scratch",
+        "Start from nothing"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Start the board with new leads",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"definition.work_plan.metadata.new_leads_column\"]",
+      "translation": [
+        "settings-scopes",
+        "new_leads_column",
+        "Start the board with new leads"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Suggested",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "suggested",
+        "Suggested"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Tell the customer",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "tell_customer",
+        "Tell the customer"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "When a lead",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "when",
+        "When a lead"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Where a project starts",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "start_in",
+        "Where a project starts"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Who approves",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "who_approves",
+        "Who approves"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "scopes",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Who comes",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "who_comes",
+        "Who comes"
+      ]
+    },
+    {
+      "section": "project_scopes",
+      "tab": "Project Scopes",
+      "view": "start",
+      "source": "libraries/apps/settings/scopes.js",
+      "title": "Who gets leads",
+      "description": "",
+      "kind": "control",
+      "selector": "",
+      "translation": [
+        "settings-scopes",
+        "who_gets_leads",
+        "Who gets leads"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Area Page",
-      "description": "The roof outline with every facet labeled by area.",
-      "kind": "control",
-      "selector": "[data-key=\"page_area\"]",
-      "translation": [
-        "settings",
-        "m_93bdeee9cd7ae9",
-        "Area Page"
-      ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Base %",
-      "description": "Every roof gets at least this much",
-      "kind": "control",
-      "selector": "[data-md-waste=\"base_percent\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Breakdown",
-      "description": "Show line lengths (eave, ridge, valley and the rest) on the cover.",
-      "kind": "control",
-      "selector": "[data-key=\"cover_show_breakdown\"]",
-      "translation": [
-        "settings",
-        "m_a6b5da8bcb27c3",
-        "Breakdown"
-      ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/report-preview.js",
-      "title": "Cover",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Areas",
       "description": "",
       "kind": "control",
-      "selector": "[data-key=\"cover\"]"
+      "selector": "[data-path=\"customer.page_area\"]",
+      "translation": [
+        "app-settings",
+        "reports_areas",
+        "Areas"
+      ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Customer info",
-      "description": "Print the customer's name and the property address on the cover.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"cover_show_customer\"]",
+      "selector": "[data-path=\"customer.cover_show_customer\"]",
       "translation": [
-        "settings",
-        "m_729ae4136f53a3",
+        "app-settings",
+        "reports_customer",
         "Customer info"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Customer Notes Page",
-      "description": "The roof outline with the customer-facing notes.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Customer notes",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"page_notes\"]",
+      "selector": "[data-path=\"customer.page_notes\"]",
       "translation": [
-        "settings",
-        "m_759a7d617116ef",
-        "Customer Notes Page"
+        "app-settings",
+        "reports_notes",
+        "Customer notes"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Default labor",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Customer’s cover",
       "description": "",
-      "kind": "control",
-      "selector": "[data-md-switch=\"labor\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "reports_cover",
+        "Customer’s cover"
+      ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Default materials",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Customer’s Full Exterior pages",
       "description": "",
-      "kind": "control",
-      "selector": "[data-md-switch=\"materials\"]"
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "reports_ext_pages",
+        "Customer’s Full Exterior pages"
+      ]
+    },
+    {
+      "section": "reports",
+      "tab": "Reports",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Customer’s pages",
+      "description": "",
+      "kind": "heading",
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "reports_pages",
+        "Customer’s pages"
+      ]
     },
     {
       "section": "reports",
       "tab": "Reports",
       "view": "defaults",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Default materials and labor",
       "description": "",
       "kind": "view",
-      "selector": "[data-rp-subtab=\"defaults\"]"
+      "selector": "",
+      "keywords": "waste calculations generate materials labor from measurements",
+      "translation": [
+        "app-settings",
+        "reports_defaults",
+        "Default materials and labor"
+      ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Default materials and labor",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Elevations",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"customer.ext_page_elevations\"]",
+      "translation": [
+        "app-settings",
+        "reports_ext_elevations",
+        "Elevations"
+      ]
+    },
+    {
+      "section": "reports",
+      "tab": "Reports",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Every report",
       "description": "",
       "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Elevation Pages",
-      "description": "The front, back, left and right elevations with every wall face, and faces hidden behind other walls.",
-      "kind": "control",
-      "selector": "[data-key=\"ext_page_elevations\"]",
+      "selector": "",
       "translation": [
-        "settings",
-        "rp_ext_page_elevations",
-        "Elevation Pages"
+        "app-settings",
+        "reports_every",
+        "Every report"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Exterior Quantities",
-      "description": "Measured lengths, trim by kind and net wall area by material.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Exterior quantities",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"ext_page_quantities\"]",
+      "selector": "[data-path=\"customer.ext_page_quantities\"]",
       "translation": [
-        "settings",
-        "rp_ext_page_quantities",
-        "Exterior Quantities"
+        "app-settings",
+        "reports_ext_quantities",
+        "Exterior quantities"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Exterior Summary Page",
-      "description": "Wall area, openings and the other exterior totals.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Exterior summary",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"ext_page_summary\"]",
+      "selector": "[data-path=\"customer.ext_page_summary\"]",
       "translation": [
-        "settings",
-        "rp_ext_page_summary",
-        "Exterior Summary Page"
+        "app-settings",
+        "reports_ext_summary",
+        "Exterior summary"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Facet count",
-      "description": "Show how many roof facets were measured.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"cover_show_facets\"]",
+      "selector": "[data-path=\"customer.cover_show_facets\"]",
       "translation": [
-        "settings",
-        "m_6ee7ce9a8c79e2",
+        "app-settings",
+        "reports_facets",
         "Facet count"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Factor",
-      "description": "Times this much. 1 is the measurement as it is. Times this much. 1 is the measurement as it is. Remove this measurement",
-      "kind": "control",
-      "selector": "[data-md-term-field=\"factor\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Find",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Full Exterior reports",
       "description": "",
       "kind": "control",
-      "selector": ""
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Full Exterior reports",
-      "description": "Page orientation of Full Exterior reports. Landscape unless you choose portrait.",
-      "kind": "control",
-      "selector": "[data-key=\"exterior_report_orientation\"]",
+      "selector": "",
       "translation": [
-        "settings",
-        "rp_layout_exterior",
+        "app-settings",
+        "reports_full",
         "Full Exterior reports"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Generate {name}",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Gutters, when ordered",
       "description": "",
       "kind": "control",
-      "selector": "[data-md-field=\"enabled\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Group",
-      "description": "The heading this line sits under on the materials list.",
-      "kind": "control",
-      "selector": "[data-md-field=\"group\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/report-preview.js",
-      "title": "Gutters",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-key=\"gutters\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Highest %",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-waste=\"max_percent\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Hips and valleys %",
-      "description": "+ % per ft of hip and valley per square",
-      "kind": "control",
-      "selector": "[data-md-waste=\"per_cut_foot_percent\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "House context",
-      "description": "Each wall dimension drawing shows the rest of the house, dimmed, behind the measured face. Off draws the face alone.",
-      "kind": "control",
-      "selector": "[data-key=\"exterior_dimension_context\"]",
+      "selector": "[data-path=\"customer.page_gutters\"]",
       "translation": [
-        "settings",
-        "rp_house_context",
-        "House context"
+        "app-settings",
+        "reports_gutters",
+        "Gutters, when ordered"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Include gutters page when gutters are ordered",
-      "description": "Adds the gutters page to the customer PDF whenever gutters were ordered with the report.",
-      "kind": "control",
-      "selector": "[data-key=\"page_gutters\"]",
-      "translation": [
-        "settings",
-        "m_8d9d09be0b319b",
-        "Include gutters page when gutters are ordered"
-      ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Item type",
-      "description": "With no item chosen, the line uses the first price book item of this type. Not found, it uses this rule’s name.",
-      "kind": "control",
-      "selector": "[data-md-field=\"product_type\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Layers Page",
-      "description": "One page per drawing layer, for roofs measured in layers.",
-      "kind": "control",
-      "selector": "[data-key=\"page_layers\"]",
-      "translation": [
-        "settings",
-        "m_432bc7ebc20bc1",
-        "Layers Page"
-      ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Lowest %",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "House behind wall drawings",
       "description": "",
       "kind": "control",
-      "selector": "[data-md-waste=\"min_percent\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Material Allowances",
-      "description": "Wall material areas and squares with waste allowances.",
-      "kind": "control",
-      "selector": "[data-key=\"ext_page_allowances\"]",
+      "selector": "[data-path=\"general.exterior_dimension_context\"]",
       "translation": [
-        "settings",
-        "rp_ext_page_allowances",
-        "Material Allowances"
+        "app-settings",
+        "reports_context",
+        "House behind wall drawings"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Materials Page",
-      "description": "Material quantities, split between steep and low-slope areas. Not included in commercial reports.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Layers",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"page_materials\"]",
+      "selector": "[data-path=\"customer.page_layers\"]",
       "translation": [
-        "settings",
-        "m_e9ee0bad870418",
-        "Materials Page"
+        "app-settings",
+        "reports_layers",
+        "Layers"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Measured from",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Name",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Line lengths",
       "description": "",
       "kind": "control",
-      "selector": "[data-md-field=\"label\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Opening Schedule",
-      "description": "Every window, door and garage door with its size and trim.",
-      "kind": "control",
-      "selector": "[data-key=\"ext_page_openings\"]",
+      "selector": "[data-path=\"customer.cover_show_breakdown\"]",
       "translation": [
-        "settings",
-        "rp_ext_page_openings",
-        "Opening Schedule"
+        "app-settings",
+        "reports_breakdown",
+        "Line lengths"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Package",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Material allowances",
       "description": "",
       "kind": "control",
-      "selector": "[data-md-field=\"package_unit\"]"
+      "selector": "[data-path=\"customer.ext_page_allowances\"]",
+      "translation": [
+        "app-settings",
+        "reports_ext_allowances",
+        "Material allowances"
+      ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Materials",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"customer.page_materials\"]",
+      "translation": [
+        "app-settings",
+        "reports_materials",
+        "Materials"
+      ]
+    },
+    {
+      "section": "reports",
+      "tab": "Reports",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Opening schedule",
+      "description": "",
+      "kind": "control",
+      "selector": "[data-path=\"customer.ext_page_openings\"]",
+      "translation": [
+        "app-settings",
+        "reports_ext_openings",
+        "Opening schedule"
+      ]
+    },
+    {
+      "section": "reports",
+      "tab": "Reports",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Pitch",
-      "description": "Show the predominant roof pitch.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"cover_show_pitch\"]",
+      "selector": "[data-path=\"customer.cover_show_pitch\"]",
       "translation": [
-        "settings",
-        "m_e6d66a2503e9d0",
+        "app-settings",
+        "reports_main_pitch",
         "Pitch"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Pitch Page",
-      "description": "The roof outline with every facet labeled by pitch.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Pitches",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"page_pitch\"]",
+      "selector": "[data-path=\"customer.page_pitch\"]",
       "translation": [
-        "settings",
-        "m_1d44898cb67354",
-        "Pitch Page"
+        "app-settings",
+        "reports_pitches",
+        "Pitches"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Price book item",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"product_id\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
       "view": "report",
-      "source": "libraries/apps/settings/company.js",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Report settings",
       "description": "",
       "kind": "view",
-      "selector": "[data-rp-subtab=\"report\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Report Settings",
-      "description": "",
-      "kind": "heading",
-      "selector": ""
+      "selector": "",
+      "keywords": "measurement report pdf cover pages pitch orientation portrait landscape customer waste squares facets gutters exterior",
+      "translation": [
+        "app-settings",
+        "reports_find",
+        "Report settings"
+      ]
     },
     {
       "section": "reports",
@@ -10455,162 +10199,137 @@ window.FirstMateSettingsIndex = {
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Roof pitch",
-      "description": "Rise over a 12 run (6/12), as US roofers write it, or degrees (26.6°), as roofers elsewhere do. Reports already ordered keep theirs.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"pitch_notation\"]"
+      "selector": "",
+      "translation": [
+        "app-settings",
+        "reports_pitch",
+        "Roof pitch"
+      ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Roof reports",
-      "description": "Page orientation of roof-only reports.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"report_orientation\"]",
+      "selector": "",
       "translation": [
-        "settings",
-        "rp_layout_roof",
+        "app-settings",
+        "reports_roof",
         "Roof reports"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Steep %",
-      "description": "+ % for a roof all over 8/12",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Summary",
+      "description": "",
       "kind": "control",
-      "selector": "[data-md-waste=\"steep_percent\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Summary Page",
-      "description": "Totals for area, squares, pitch and line lengths.",
-      "kind": "control",
-      "selector": "[data-key=\"page_summary\"]",
+      "selector": "[data-path=\"customer.page_summary\"]",
       "translation": [
-        "settings",
-        "m_fc219f2d0ecfc3",
-        "Summary Page"
+        "app-settings",
+        "reports_summary",
+        "Summary"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Top View Page",
-      "description": "The roof imagery and the top-down roof outline.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Top view",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"page_top_view\"]",
+      "selector": "[data-path=\"customer.page_top_view\"]",
       "translation": [
-        "settings",
-        "m_e8117eba7f9b47",
-        "Top View Page"
+        "app-settings",
+        "reports_top",
+        "Top view"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Total squares",
-      "description": "Show the total roof area in squares (100 sq ft each). With Waste on, the total includes waste.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"cover_show_squares\"]",
+      "selector": "[data-path=\"customer.cover_show_squares\"]",
       "translation": [
-        "settings",
-        "m_26a6b32c66317b",
+        "app-settings",
+        "reports_squares",
         "Total squares"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Ventilation Page",
-      "description": "An attic ventilation estimate. Not included in commercial reports.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Ventilation",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"page_ventilation\"]",
+      "selector": "[data-path=\"customer.page_ventilation\"]",
       "translation": [
-        "settings",
-        "m_88f92e585f73ad",
-        "Ventilation Page"
+        "app-settings",
+        "reports_ventilation",
+        "Ventilation"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Wall Dimension Pages",
-      "description": "Each wall face and trim face drawn with its dimensions.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Wall dimensions",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"ext_page_dimensions\"]",
+      "selector": "[data-path=\"customer.ext_page_dimensions\"]",
       "translation": [
-        "settings",
-        "rp_ext_page_dimensions",
-        "Wall Dimension Pages"
+        "app-settings",
+        "reports_ext_dimensions",
+        "Wall dimensions"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Wall Notes Page",
-      "description": "The elevations with the report's wall notes.",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
+      "title": "Wall notes",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"ext_page_notes\"]",
+      "selector": "[data-path=\"customer.ext_page_notes\"]",
       "translation": [
-        "settings",
-        "rp_ext_page_notes",
-        "Wall Notes Page"
+        "app-settings",
+        "reports_ext_notes",
+        "Wall notes"
       ]
     },
     {
       "section": "reports",
       "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/company.js",
+      "view": "report",
+      "source": "libraries/apps/settings/reports.js",
       "title": "Waste",
-      "description": "Show the suggested waste percentage and count it in the squares total.",
+      "description": "",
       "kind": "control",
-      "selector": "[data-key=\"cover_show_waste\"]",
+      "selector": "[data-path=\"customer.cover_show_waste\"]",
       "translation": [
-        "settings",
-        "m_c9111123c18496",
+        "app-settings",
+        "reports_waste",
         "Waste"
       ]
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "Waste percent",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"waste\"]"
-    },
-    {
-      "section": "reports",
-      "tab": "Reports",
-      "view": "",
-      "source": "libraries/apps/settings/measurement-defaults.js",
-      "title": "What one package covers",
-      "description": "",
-      "kind": "control",
-      "selector": "[data-md-field=\"package_coverage\"]"
     },
     {
       "section": "scheduling",
@@ -11087,16 +10806,6 @@ window.FirstMateSettingsIndex = {
       "description": "Review media usage and storage limits.",
       "view": "",
       "kind": "section",
-      "selector": ""
-    },
-    {
-      "section": "storage",
-      "tab": "Storage",
-      "view": "storage",
-      "source": "libraries/apps/settings/company.js",
-      "title": "Storage",
-      "description": "",
-      "kind": "heading",
       "selector": ""
     },
     {

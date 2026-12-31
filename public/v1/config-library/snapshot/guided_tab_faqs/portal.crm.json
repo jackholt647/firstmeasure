@@ -2,9 +2,9 @@
   "kind": "guided_tab_faqs",
   "id": "portal.crm",
   "revision": 1,
-  "sha256": "f86e05080780bc19429cddb35a7d35bb51e4a62565bea7c9f0937dbe50cde5dd",
+  "sha256": "8d636501dc9546efa006d25476efe6637e4b722e8d3742e2caca3d00f8c06269",
   "title": "Questions on portal.crm",
-  "updated_at": "2026-12-31T05:51:25.519Z",
+  "updated_at": "2026-12-31T06:36:23.713Z",
   "updated_by": "gp-774",
   "data": {
     "tab": "portal.crm",
@@ -249,6 +249,32 @@
         "action": "ask",
         "when": {
           "lists": "activity"
+        }
+      },
+      {
+        "id": "storms.customers",
+        "text": {
+          "key": "gx_faq_storm_customers",
+          "text": "Which past customers had 1.5 in hail or more?"
+        },
+        "action": "ask",
+        "eligibility": {
+          "capabilities": [
+            "weather.storms"
+          ],
+          "permissions": [
+            "view_projects"
+          ],
+          "when": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "storms.customers_hit_hard",
+                "operator": "greater_than",
+                "value": 0
+              }
+            ]
+          }
         }
       }
     ]

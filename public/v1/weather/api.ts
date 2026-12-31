@@ -8,6 +8,7 @@ import { generateWeatherReportPdf } from "./pdf.js";
 import { buildWeatherReport, pullWeatherData } from "./reports.js";
 import { weatherDataRequestSchema, weatherReportRequestSchema } from "./schemas.js";
 import { readWeatherReport } from "./storage.js";
+import { registerForecastRoutes } from "./forecast_api.js";
 import { registerStormRoutes } from "./storms_api.js";
 
 /**
@@ -59,6 +60,7 @@ export const registerWeatherApi: FastifyPluginAsync = async (app) => {
   });
 
   void app.register(registerStormRoutes);
+  void app.register(registerForecastRoutes);
 
   app.get("/", async () => ({
     ok: true,

@@ -32,21 +32,10 @@ test('Doc Studio department setup saves restrictions and respects single-departm
  await page.evaluate(()=>{handle.destroy();depContext={...depContext,show_selector:false,departments:[depContext.departments[0]]};handle=studioApp.mount({root:document.querySelector('#host'),orgId:'org'});});await page.locator('[data-template-card="tpl"] [data-tpl-open]').click();await page.locator('[data-setup]').waitFor();assert.equal(await page.locator('[data-template-department-id]').count(),0);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
-test('workflow department controls inherit, override and hide; board filter updates its current context',async()=>{
+// A scope's and a stage's own departments: tests/scopes-settings-browser.test.mjs.
+test('board filter updates its current context',async()=>{
  const {browser,page,errors}=await setup();try{
- const company=await source('apps/settings/company.js'),viewer=await source('apps/projects/viewer.js');
- const markup=company.split('\n').find(line=>line.includes('${scopeDepartments.length > 1 ?'));
- const checks=company.split('\n').find(line=>line.includes('const departmentChecks ='));
- const bindings=company.slice(company.indexOf("        paneScopeTemplates.querySelectorAll('[data-scope-department]')"),company.indexOf("        paneScopeTemplates.querySelectorAll('[data-scope-field]')"));
- const cssStart=company.indexOf("injectCSS('company_scope_templates', `")+"injectCSS('company_scope_templates', `".length;
- await page.addStyleTag({content:company.slice(cssStart,company.indexOf('`);',cssStart))});
- await page.evaluate(({context,markup,checks,bindings})=>{
-  window.scopeDepartments=context.departments;window.scopeDepartmentLabel=context.departments_label;window.definition={department_ids:['sales'],work_plan:{department_ids:['sales'],root_nodes:[{id:'workflow',children:[{id:'sales-stage',title:'Sales review',terminology_key:'stage'},{id:'production-stage',title:'Production',terminology_key:'stage',department_ids:['production']}]}]}};window.draftDefinition=null;window.dirty=0;
-  window.draw=()=>{const paneScopeTemplates=document.querySelector('#host');const escapeHtml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');const departmentChecks=new Function('scopeDepartments','escapeHtml',checks+';return departmentChecks;')(scopeDepartments,escapeHtml);paneScopeTemplates.innerHTML='<h2>Workflow responsibility</h2><div class="scope-basics">'+new Function('scopeDepartments','scopeDepartmentLabel','definition','escapeHtml','departmentChecks','return `'+markup+'`;')(scopeDepartments,scopeDepartmentLabel,definition,escapeHtml,departmentChecks)+'</div>';new Function('paneScopeTemplates','definition','markDirty',bindings)(paneScopeTemplates,definition,()=>{window.dirty++;});};draw();
- },{context,markup,checks,bindings});
- await page.getByText('Sales review',{exact:true}).click();await page.locator('[data-stage-department="sales-stage"][value="production"]').check();assert.equal(await page.locator('[data-stage-department-inherit="sales-stage"]').isChecked(),false);assert.deepEqual(await page.evaluate(()=>draftDefinition.work_plan.root_nodes[0].children[0].department_ids),['sales','production']);await page.locator('[data-stage-department-inherit="sales-stage"]').check();assert.equal(await page.evaluate(()=>Object.hasOwn(draftDefinition.work_plan.root_nodes[0].children[0],'department_ids')),false);await page.locator('[data-scope-department][value="production"]').check();assert.deepEqual(await page.evaluate(()=>draftDefinition.work_plan.department_ids),['sales','production']);
- await page.getByText('Production',{exact:true}).click();await page.screenshot({path:output+'/workflow-departments-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await noOverflow(page,'.scope-basics');await page.screenshot({path:output+'/workflow-departments-mobile.png',fullPage:true});
- await page.evaluate(()=>{scopeDepartments=scopeDepartments.slice(0,1);draw();});assert.equal(await page.locator('[data-scope-department]').count(),0);assert.equal(await page.locator('[data-stage-department]').count(),0);
+ const viewer=await source('apps/projects/viewer.js');
  const start=viewer.indexOf('          if (workDepartmentPickerOffered()) {');const block=viewer.slice(start,viewer.indexOf("          const trigger = $('#vWorkBoardTrigger'",start));
  assert.match(viewer,/summarySignature = JSON.stringify\(\[viewMode, offerBoards, activeWorkBoardId, workDepartmentId, workDepartmentContext,/);
  const css=viewer.slice(viewer.indexOf('const ViewerCSS = `')+'const ViewerCSS = `'.length);await page.addStyleTag({content:css.slice(0,css.indexOf('`;'))});

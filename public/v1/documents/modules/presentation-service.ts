@@ -16,8 +16,12 @@ import { createPublicLink, resolvePublicLink, revokePublicLink } from "../../pub
 import { normalizeScheduleRows, resolveScheduleItems } from "../../payments/schedule_terms.js";
 import { documentWidgetResolver, type WidgetResolveContext } from "../widgets/registry.js";
 import { choiceKey, registerPresentationWidgetResolvers, PRESENTATION_STATE_KEY, PRESENTATION_WIDGETS } from "./presentation-widgets.js";
+import { registerVisualWidget, VISUAL_WIDGET } from "../../visuals/widget.js";
 
 registerPresentationWidgetResolvers();
+registerVisualWidget();
+/** Widgets a slide gets data for: a presentation's own, and what looks the same wherever it is placed. */
+const SLIDE_WIDGETS: readonly string[] = [...PRESENTATION_WIDGETS, VISUAL_WIDGET];
 
 /**
  * Presentation modules: the customer-facing, re-evaluated surface between a
@@ -187,9 +191,9 @@ function widgetNodes(layout: JsonObject | null): WidgetNode[] {
 async function widgetData(organizationId: string, instance: ModuleInstance, definition: Definition, layout: JsonObject | null, writable: boolean) {
   const nodes = widgetNodes(layout), outputs = object(instance.outputs), data: Record<string, unknown> = {};
   const targets = Object.fromEntries(nodes.filter(node => node.widget === "doc.choice_selection").map(node => [choiceKey(node.config), { page_id: node.pageId, node_id: node.id }]));
-  const context = { organizationId, document: {}, project: null, target: "interactive", services: {}, params: { [PRESENTATION_STATE_KEY]: { pricing: outputs.pricing, offered: outputs.offered, targets, writable,
+  const context = { organizationId, document: { project_id: text(instance.projectId) }, project: null, target: "interactive", services: {}, params: { [PRESENTATION_STATE_KEY]: { pricing: outputs.pricing, offered: outputs.offered, targets, writable,
     inputs: { scope_selections: inputNamed(definition, "scope_selections") || "", variant: inputNamed(definition, "variant") || "" } } } } as unknown as WidgetResolveContext;
-  for (const node of nodes) if ((PRESENTATION_WIDGETS as readonly string[]).includes(node.widget)) data[node.id] = await documentWidgetResolver(node.widget)!(context, node.config).catch(() => null) ?? null;
+  for (const node of nodes) if (SLIDE_WIDGETS.includes(node.widget)) data[node.id] = await documentWidgetResolver(node.widget)!(context, node.config).catch(() => null) ?? null;
   return data;
 }
 

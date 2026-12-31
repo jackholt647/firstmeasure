@@ -202,9 +202,9 @@ function ensureRegistries() {
   registerBuiltinContextProviders();
 }
 
-export function buildPlatformManifest() {
+export function buildPlatformManifest(eventsOff?: ReadonlySet<string>) {
   ensureRegistries();
-  const events = listWorkEventDefinitions()
+  const events = listWorkEventDefinitions(eventsOff)
     .map((event) => `- ${event.name} [${event.visibility}]: ${event.description}`)
     .join("\n");
   const automations = listWorkAutomationDefinitions()

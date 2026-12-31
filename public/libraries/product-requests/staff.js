@@ -538,8 +538,8 @@
       return why ? `<span class="fmr-unsent" role="img" aria-label="${esc(why)}"${S.tip(why)}>${ui.icon('fa-envelope')}</span>` : '';
     }
     function requestHtml(request, alone){
-      const source = sourceOf(request.source), at = request.context || {}, screen = clean(at.screen || at.tab || at.app);
-      const about = [at.app && at.app !== screen ? at.app : '', at.path, at.device, at.app_version].map(clean).filter(Boolean).join('\n');
+      const source = sourceOf(request.source), at = request.context || {}, named = clean(at.screen || at.tab || at.app), screen = named === source.label ? '' : named;
+      const about = [at.app && at.app !== named ? at.app : '', at.path, at.device, at.app_version].map(clean).filter(Boolean).join('\n');
       const person = { id:request.person.id, name:request.person.name || request.person.email };
       const name = request.person.email ? `<a href="mailto:${esc(encodeURIComponent(request.person.email).replace(/%40/g, '@'))}"${S.tip(request.person.email)}>${esc(person.name)}</a>` : `<b>${esc(person.name)}</b>`;
       const pictures = request.attachments.map((media) => fileHtml(request, media)).join('');

@@ -18,10 +18,14 @@ has its pages under it in the same list (`FirstMateSettingsKit.rail`); there is 
 "Saving / Saved" are in its header. On a phone the list is a page of its own and what is chosen slides in over it; a
 category with several pages (`many:true`) opens in the list first.
 
-A category gets its content in one of three ways:
+A category gets its content in one of four ways:
 
-- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`): Communications, Financials and Views. The kit draws the title, the status and
-  the page.
+- **A kit app** (`KIT_SECTIONS`, `hostKitSettings`). The kit draws the title, the status and the page. A category whose
+  pages are in a file of their own is one line in `KIT_FILES` (category -> file): the file is read when the category is first
+  opened and makes `FirstMateSettingsKit.create({ id:'<category>' })`; the shell needs nothing else, and settings search
+  reads the pages from the file. My Settings and AI Agents are `apps/settings/personal.js`.
+- **A kit-styled pane** (`.fmst.is-pane`): Company, Billing, Storage, Domains and App download keep their own code for reading
+  and saving and draw the kit's groups and rows. Its `data-size` follows the width like a kit app's.
 - **A page that fills the space** and scrolls in its own parts (`FILL_SECTIONS`): the price book, material calculations,
   payroll, automations, connections, lead import.
 - **An older pane.** Its own row of tabs is hidden and fed to the list on the left (`syncSettingsSubtabs`), its saving is
@@ -39,12 +43,14 @@ S.define({ id, title, icon, allowed(ctx), load(ctx), draw(ctx, sub) });
 
 - `draw` returns markup, or `{ html, title, tools, wide, ready(view) }`; `ready` may return what to do when it is left.
   `sub` is the thing opened in the page, and gives Back.
+  A thing opened inside that one (Project Scopes: a scope, then its to-dos) names the one above it with `up(sub)`, and Back
+  goes there. `ctx.at(sub)` says what is open on the page without drawing it again, so a link leads to it.
 - **Everything saves itself.** A record is `ctx.doc(name, { load, save })`; a control names its place in it (`toggle`, `seg`,
   `input`, `words`, `part`). One save goes out at a time, typing is never written over, and when someone else saved first
-  theirs is read and only what was changed here is put on top. A page that saves by itself says so with
+  theirs is read and only what was changed here is put on top. `write` may return only what the server changed. A page that saves by itself says so with
   `ctx.told({ error, flush }, 'saving' | 'saved' | 'failed', words)`: the header shows it, on another page too, with Try again.
-- Controls: `group`, `row`, `toggle`, `seg`, `input`, `words`, `fold`, `button`, `chip`, `menu`, `empty`. A page is groups of
-  rows: a label, its control, and a tooltip only where the label cannot say it. No paragraphs, no boxes in boxes.
+- Controls: `group`, `row`, `toggle`, `seg`, `input`, `words`, `pick` (a list to choose one from), `flips` (small things that are
+  each on or off), `tip`, `fold`, `button`, `chip`, `menu`, `empty`. A page is groups of rows: a label, its control, and a tooltip only where the label cannot say it. No paragraphs, no boxes in boxes.
 - `menu(anchor, items, pick, { search, make })`: an item may have a `depth` (a tree), and `make(words)` offers what was typed when
   no item is it. `ctx.loadPeople()` reads who can be picked.
 - Someone else saving first is recognised by the server's code (a `revision` conflict, any 409): give a record `read` as well as
@@ -63,10 +69,13 @@ words: `edit(host, { fields, value, onChange })` in a page, `open(anchor, { fiel
 `say(value, fields)` for the words. Never write another condition editor in a settings page. A line with no value yet stays on
 screen and is not saved.
 
+Notification choices changed on another page or by the assistant arrive as the `notifications.settings` realtime event, sent by
+the writers themselves; an open page updates only the rows that differ.
+
 What a page saves is a published action the assistant has as well; settings never have an AI button of their own.
 [Settings search](settings-search.md) reads the source of the pages, so a new way of declaring them needs its reader in
 `public/v1/scripts/settings-search-index.mjs`.
 
 Run `tests/settings-layout-contract.test.mjs`, `tests/comms-settings-browser.test.mjs`,
-`tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
+`tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs`, `tests/personal-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

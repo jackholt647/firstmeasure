@@ -366,6 +366,17 @@ item there ("Filled-in values"); its look is stored on its run. Run `tests/docum
 `tests/document-editor-insert-value-browser.test.ts`, `tests/document-editor-theme-browser.test.ts` and
 `tests/template-workspace-browser.test.mjs` for changes here.
 
+## Presentation visuals, taps and pop-ups
+
+Read [presentation visuals](docs/architecture/presentation-visuals.md) before changing 3D views, layer diagrams, product
+materials and textures, what a tap on a slide does, pop-ups, the search over things to add, or what is recorded while a
+presentation is shown. A trade, product, room or diagram is config library data (`visual_trade`, `visual_brand`,
+`visual_material`, `visual_scene`, `visual_set`), never code: there is one widget, `doc.visual`, and one engine. Materials
+are laid at their real size in each surface's own plane. A maker's picture or logo always carries a `credit` with its
+permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
+slides with `FMPresentActions.slides`. Run `tests/visuals.test.ts` and `tests/doc-present-popups-browser.test.mjs` in
+`public/v1` for changes here.
+
 ## Website pages on phones and tablets
 
 Read [website pages at phone and tablet widths](docs/architecture/website-pages-responsive.md) before changing how a
@@ -627,7 +638,8 @@ gear, or the main Settings. An app has one set of settings pages, drawn with one
 same behind its gear and in Settings: never a second frame, tab row, save status or kind of switch, and never a page in only
 one of the two. Everything saves itself; rows, not paragraphs. A category names its group in `settingsSections`
 (`apps/settings/company.js`). After a change regenerate the search index. Run `tests/settings-layout-contract.test.mjs`,
-`tests/comms-settings-browser.test.mjs` and `tests/finance-settings-browser.test.mjs` in `public/v1` for changes here.
+`tests/comms-settings-browser.test.mjs`, `tests/finance-settings-browser.test.mjs` and
+`tests/personal-settings-browser.test.mjs` in `public/v1` for changes here.
 
 ## Dashboards
 
@@ -850,8 +862,9 @@ Read [weather](docs/architecture/weather.md) before changing storms, hail on a d
 paid weather report. Two switches, `weather.storms` and `weather.forecast`, off by default: off means no trace (`requireWeather`,
 `FirstMateWeather.on`). Every reader goes through `weather/storms.ts`, so a house has one answer; many houses are one read. Hail
 on a house is an estimate and is worded as one. Sizes, colours and limits are config library data (`weather_defaults`). A limit
-warns and never blocks. Run `tests/weather-storms.test.ts`, `tests/weather-comprehensive.test.ts` and `tests/route-access.test.ts`
-in `public/v1` for changes here.
+warns and never blocks. The forecast's pieces, settings page and widget are one set for every screen ("Forecast pieces"). Run `tests/weather-storms.test.ts`,
+`tests/weather-comprehensive.test.ts`, `tests/weather-forecast.test.ts`, `tests/weather-forecast-browser.test.mjs` and
+`tests/route-access.test.ts` in `public/v1` for changes here.
 
 ## Schedule events
 

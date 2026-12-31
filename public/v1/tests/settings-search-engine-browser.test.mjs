@@ -16,7 +16,7 @@ test('generated coverage includes every shell category, unopened controls and to
  const result=await page.evaluate(()=>{
   const api=FirstMateSettingsSearch;return {sections:api.catalog.filter(e=>e.kind==='section').map(e=>e.section),queries:Object.fromEntries(['notifications','connections','app download','roof pitch','waste','message templates','mesage templates','company language'].map(q=>[q,api.search(q)]))};
  });
- assert.equal(result.sections.length,32);assert.equal(new Set(result.sections).size,32);
+ assert.equal(result.sections.length,34);assert.equal(new Set(result.sections).size,34);
  for(const q of ['notifications','connections','app download','roof pitch','waste','message templates','mesage templates','company language'])assert.ok(result.queries[q].length,q);
  assert.equal(result.queries.waste[0].title,'Waste');
  assert.equal(result.queries['roof pitch'][0].section,'reports');

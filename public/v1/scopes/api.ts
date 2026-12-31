@@ -10,7 +10,9 @@ import { applyExplainerPatch, extractAutomationInventory } from "./inventory.js"
 import { registerScopeAgentRoutes } from "./agent/api.js";
 import { readIntakeRouting, saveIntakeRouting, startEntryScope } from "./router.js";
 import { registerBuiltinWorkAutomations } from "../work/automations/builtins.js";
-import { buildScopeArtifactMap, patchScopeArtifact, createScopeArtifact } from "./artifacts.js";
+import { eventsTurnedOff } from "../work/events-off.js";
+import { buildScopeArtifactMap } from "./artifacts.js";
+import { writeScopeArtifact } from "./artifact-writes.js";
 import { automationCatalog } from "../work/catalog.js";
 import { dryRunAutomations } from "./dry-run.js";
 import { updateScopeInstances } from "./instances.js";
@@ -203,7 +205,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const orgId = getParam(request.params, "orgId");
     await requirePlatformAuth(request, { orgId, permission: "manage_company_settings" });
     const query = objectSchema.parse(request.query ?? {});
-    return { ok: true, catalog: automationCatalog({ includeInternal: ["1", "true", "yes"].includes(String(query.include_internal ?? "").toLowerCase()) }) };
+    return { ok: true, catalog: automationCatalog({ includeInternal: ["1", "true", "yes"].includes(String(query.include_internal ?? "").toLowerCase()), eventsOff: await eventsTurnedOff(orgId) }) };
   });
 
   // Dry run: replays events against a definition and reports what would
@@ -250,7 +252,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const { readAutomationRules } = await import("../work/rules.js");
     const { rules } = await readAutomationRules(orgId, branchId);
     registerBuiltinWorkAutomations();
-    return { ok:true, template:{ id:template.id, name:template.name, version:template.version }, ...buildScopeArtifactMap(template.definition as Record<string, unknown>, rules) };
+    return { ok:true, template:{ id:template.id, name:template.name, version:template.version }, ...buildScopeArtifactMap(template.definition as Record<string, unknown>, rules, [], await eventsTurnedOff(orgId)) };
   });
 
   app.get("/organizations/:orgId/branches/:branchId/templates/:templateId/artifacts", async (request) => {
@@ -261,7 +263,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const { listSites, listSitePages } = await import("../websites/storage.js");
     const sites = (await listSites(orgId)).filter(site => site.site_kind === "customer_portal");
     const pages = (await Promise.all(sites.map(async site => (await listSitePages(orgId, String(site.id))).map(page => ({ ...page, site_active:site.status === "active" }))))).flat();
-    const catalog = buildScopeArtifactMap(template.definition as Record<string, unknown>, [], pages);
+    const catalog = buildScopeArtifactMap(template.definition as Record<string, unknown>, [], pages, await eventsTurnedOff(orgId));
     const { readDocumentTemplate } = await import("../documents/storage.js");
     await Promise.all(catalog.artifacts.filter((item) => item.type === "documents" && item.config.template_id && !String(item.config.template_id).includes("{{")).map(async (item) => {
       try {
@@ -278,20 +280,7 @@ export const registerScopesApi: FastifyPluginAsync = async (app) => {
     const author = await requirePlatformAuth(request, { orgId, csrf:true, permission:"manage_company_settings" });
     const branchId = getParam(request.params, "branchId");
     const templateId = getParam(request.params, "templateId");
-    const template = (await readScopeTemplate(orgId, branchId, templateId)) as Record<string, unknown>;
-    const body = artifactWriteSchema.parse(request.body);
-    if (body.expected_version !== Number(template.version)) throw new PlatformError("scope_template_version_conflict", 409, "This scope changed. Reload before saving your edit.");
-    const before = buildScopeArtifactMap(template.definition as Record<string, unknown>).artifacts;
-    const definition = body.artifact_id
-      ? patchScopeArtifact(template.definition as Record<string, unknown>, body.artifact_id, body.changes, body.usage_id)
-      : createScopeArtifact(template.definition as Record<string, unknown>, body.type || "", body.changes, body.trigger);
-    const saved = (await saveScopeTemplate(orgId, branchId, { ...definition, expected_version:body.expected_version }, { publicationAuthorId: author.userId }));
-    const after = buildScopeArtifactMap(definition).artifacts;
-    const original = before.find(item => item.id === body.artifact_id);
-    const sourcePath = original?.edit_targets?.find(item => item.id === body.usage_id)?.path || original?.source_path;
-    const changed = original ? after.find(item => JSON.stringify(item.source_path) === JSON.stringify(sourcePath) && item.type === original.type)
-      : after.find(item => item.type === body.type && !before.some(old => old.id === item.id));
-    return { ok:true, template:saved, artifact_id:changed?.id };
+    return { ok:true, ...(await writeScopeArtifact(orgId, branchId, templateId, artifactWriteSchema.parse(request.body), author.userId)) };
   });
 
   // Natural-language automation inventory: what customers see instead of raw

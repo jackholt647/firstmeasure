@@ -1,6 +1,6 @@
 import { assertAgentWakeupLease } from "./wakeups.js";
 import { invokeAgentAction, agentRuntimeTools } from "../platform/publication/agent-actions.js";
-import { platformAgentTools, platformAgentInstructions } from "./platform_tools.js";
+import { platformAgentTools, platformAgentInstructionsFor } from "./platform_tools.js";
 import { SUGGEST_REPLIES_TOOL, distinctReplies, suggestRepliesInstructions } from "./reply-options.js";
 import { compiledValidator, validateJson } from "../platform/publication/validation.js";
 // The shared agent runtime: ONE implementation of the OpenAI Responses tool
@@ -75,7 +75,7 @@ function declaredTools(definition: AgentDefinition, run: AgentRun, conversation 
 
 /** The system prompt: the agent's own, then the shared platform rules, then suggested replies in a conversation (GP-553). */
 async function systemPrompt(definition: AgentDefinition, run: AgentRun, conversation = false) {
-  return `${await definition.systemPrompt(run)}${run.ctx && definition.platformTools !== false ? `\n\n${platformAgentInstructions}` : ""}${conversation && run.ctx ? `\n\n${suggestRepliesInstructions}` : ""}`;
+  return `${await definition.systemPrompt(run)}${run.ctx && definition.platformTools !== false ? `\n\n${await platformAgentInstructionsFor(run.orgId)}` : ""}${conversation && run.ctx ? `\n\n${suggestRepliesInstructions}` : ""}`;
 }
 
 function openAIToolDeclarations(tools: AgentTool[]) {

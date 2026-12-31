@@ -1,6 +1,6 @@
 /* The request form (requests.js). Laid out by its own width: a panel, the Help card, a phone's sheet or a card in a
    conversation. It draws no frame of its own; whoever holds it gives it room. */
-.fmrq{container-type:inline-size;position:relative;width:100%;min-width:0;margin:0;overflow:clip;overflow-clip-margin:6px;box-sizing:border-box;color:var(--fm-text,#101828);font-size:13px;outline:none;opacity:0;transition:opacity .2s ease}
+.fmrq{position:relative;width:100%;min-width:0;margin:0;overflow:clip;overflow-clip-margin:6px;box-sizing:border-box;color:var(--fm-text,#101828);font-size:13px;outline:none;opacity:0;transition:opacity .2s ease}
 .fmrq.is-in{opacity:1}
 .fmrq *,.fmrq *::before,.fmrq *::after{box-sizing:border-box}
 .fmrq button{margin:0;border:0;background:none;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -82,13 +82,9 @@
 @keyframes fmrq-tick{from{clip-path:inset(100% 100% 0 0)}to{clip-path:inset(-3px)}}
 
 /* no room for words: icons, which keep their names for a screen reader */
-@container(max-width:270px){
-  .fmrq-types button>span{display:none}
-  .fmrq-types button{font-size:15px}
-}
-@container(max-width:200px){
-  .fmrq-send-word{display:none}
-}
+.fmrq.is-narrow .fmrq-types button>span{display:none}
+.fmrq.is-narrow .fmrq-types button{font-size:15px}
+.fmrq.is-tight .fmrq-send-word{display:none}
 /* a finger, and no zoom on a phone when the field is tapped */
 @media(pointer:coarse){
   .fmrq-types,.fmrq-types button{min-height:42px;height:42px}

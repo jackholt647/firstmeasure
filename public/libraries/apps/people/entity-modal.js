@@ -27,6 +27,8 @@
  *   modal.setTabBadge(id, text)   modal.el
  *
  *   icon: 'fa-user',                        // the window's title icon (also its minimized bar)
+ *   plain: true | 'wide',                   // a settings window over the page: its title once, a Close, one list. No tabs, left column or
+ *                                           // window controls. 'wide' when what it lists opens in it (pay sheets)
  *   viewKind: 'person',                     // 'person' | 'group' | 'company': the person arranges its tabs (GP-703)
  *
  * GP-701: it is a shared entity window (docs/architecture/window-shell.md), the same kind as the project and contact
@@ -70,7 +72,7 @@
       .pp-modal-main{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
       .pp-tabs{display:flex;align-items:stretch;gap:0;min-width:0;height:32px;overflow-x:auto;scrollbar-width:none}
       .pp-tabs::-webkit-scrollbar{display:none}
-      .pp-tab{position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 12px;border:0;background:transparent;color:#667085;font-family:inherit;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:color .12s ease}
+      .pp-tab{position:relative;display:inline-flex;align-items:center;gap:7px;flex:none;padding:0 12px;border:0;background:transparent;color:var(--pp-muted);font-family:inherit;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer;transition:color .12s ease}
       .pp-tab>i{font-size:11px;opacity:.85}
       .pp-tabs>.pp-tab[hidden]{display:none!important}
       .pp-tab:hover{color:var(--pp-text)}
@@ -78,6 +80,13 @@
       .pp-tab:focus-visible{outline-offset:-3px;border-radius:6px}
       .pp-tab-badge{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--pp-warn-bg);color:var(--pp-warn);font-size:10px;font-weight:700;font-variant-numeric:tabular-nums}
       .pp-tab-badge:empty{display:none}
+      .pp-win.plain{width:min(720px,94vw);height:min(660px,88vh)}
+      .pp-win.plain[data-plain=wide]{width:min(1080px,94vw);height:min(820px,90vh)}
+      .pp-win-overlay .pp-win.plain>.pp-win-header{display:flex;align-items:center;min-height:60px;padding:8px 14px 4px 24px}
+      .pp-win-overlay .pp-win.plain .pp-win-identity{flex:1;padding:0;font-size:18px;font-weight:700;letter-spacing:-.01em}
+      .pp-win-overlay .pp-win.plain>.pp-win-header>.pp-modal-actions{padding:0}
+      .pp-win.plain :is(.pp-tabs,.pp-modal-summary,.pp-win-identity>i,.r-window-bar-actions){display:none}
+      .pp-win.plain .pp-modal-panel{padding:6px 24px 24px}
       .pp-modal-actions{display:flex;align-items:center;gap:2px;flex:none}
       .pp-modal-actions .pp-icon-btn{width:32px;height:32px;font-size:13px}
       .pp-modal-actions .pp-modal-sep{width:1px;height:18px;margin:0 5px;background:var(--pp-line)}
@@ -89,12 +98,12 @@
       .pp-modal-status[data-state="saved"]{color:var(--pp-ok)}
       .pp-modal-status[data-state="error"]{color:var(--pp-danger)}
       .pp-modal-status[data-state="notice"]{color:var(--pp-strong)}
-      .pp-modal-status[data-state="notice"]::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--pp-role)}
+      .pp-modal-status[data-state="notice"]::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--pp-accent)}
       .pp-modal-status[data-state="dirty"]::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--pp-warn)}
       .pp-modal-status>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
       @media (max-width:760px){
-        .pp-win{width:100%;height:100%;border-radius:0!important}
+        .pp-win,.pp-win.plain,.pp-win.plain[data-plain=wide]{width:100%;height:100%;border-radius:0!important}
         .pp-win-content{flex-direction:column}
         .pp-modal-summary{flex:0 0 auto;padding:12px 14px;border-right:0;border-bottom:1px solid var(--pp-line);max-height:58vh}
         .pp-modal-summary .pp-sum.panel{gap:10px}
@@ -117,6 +126,8 @@
         .pp-win .pp-win-header.fm-shell-header[data-window-mobile=true] .fm-window-controls button[data-window-action=close]{width:36px!important;height:36px!important;min-height:36px!important;border-radius:11px!important}
         .pp-win-header>.pp-tabs{grid-row:2;grid-column:1 / -1}
         .pp-modal-panel{padding:12px 14px}
+        .pp-win.plain .pp-modal-panel{padding:6px 14px 24px}
+        .pp-win-overlay .pp-win.plain>.pp-win-header{padding:8px 10px 4px 16px}
         .pp-modal-foot{padding:0 14px}
       }
       @media (prefers-reduced-motion:reduce){.pp-win-overlay,.pp-tab{transition:none}.pp-modal-panel{animation:none}}
@@ -155,7 +166,7 @@
     back.dataset.windowMode = 'modal';
     const uid = `pp_modal_${Math.random().toString(36).slice(2, 8)}`;
     const icon = String(options.icon || 'fa-id-badge').replace(/[^a-z0-9 -]/gi, '');
-    back.innerHTML = `<div class="pp-win pp-modal" role="dialog" aria-modal="true" aria-label="${esc(options.label || '')}">
+    back.innerHTML = `<div class="pp-win pp-modal${options.plain ? ' plain' : ''}"${options.plain ? ` data-plain="${options.plain === 'wide' ? 'wide' : 'list'}"` : ''} role="dialog" aria-modal="true" aria-label="${esc(options.label || '')}">
       <div class="pp-win-header">
         <div class="pp-win-identity"><i class="fas ${icon}" aria-hidden="true"></i><span data-modal-title>${esc(options.label || '')}</span></div>
         <div class="r-window-bar-actions"></div>
@@ -204,7 +215,7 @@
     }
     function mountWindow(){
       const Windows = window.FirstMateWindows, Shell = window.FirstMateWindowShell, host = pageHost();
-      if (!Windows?.attach || !Shell?.mount || !host) return;
+      if (options.plain || !Windows?.attach || !Shell?.mount || !host) return;
       try {
         win = Windows.attach({
           element:dialog, host, stackElement:back, menuHost:back, header,
@@ -462,7 +473,7 @@
     dialog.tabIndex = -1;
     requestAnimationFrame(() => {
       back.classList.add('open');
-      (back.querySelector('[data-modal-tab][aria-selected="true"]') || dialog).focus({ preventScroll:true });
+      ((!options.plain && back.querySelector('[data-modal-tab][aria-selected="true"]')) || dialog).focus({ preventScroll:true });
     });
     return modal;
   }

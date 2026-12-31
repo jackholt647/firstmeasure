@@ -75,3 +75,28 @@ test("people are given the role, keeping theirs; never yourself, never more than
   await assert.rejects(() => invoke(settingsOnly, "workforce.roles.add", { name: "Foreman 2" }, "add-settings"));
   await assert.rejects(() => invoke(settingsOnly, "workforce.users.roles.add", { role_id: role.id, user_ids: ["mia"] }, "give-settings"));
 });
+
+test("a role of ours is read, changed and archived; FirstMate's own are only read (GP-789)", async () => {
+  await setup();
+  const access = await import("../workforce/access.js");
+  const role = (await invoke(owner, "workforce.roles.add", { name: "Night Lead" }, "add-nl")).role;
+  const read = await invoke(owner, "workforce.roles.list", { role_id: role.id }, "read-nl");
+  assert.deepEqual(read.roles.map((one: any) => [one.name, one.built_in, one.may]), [["Night Lead", false, []]]);
+  assert.ok(read.permissions.some((one: any) => one.key === "view_projects" && one.label));
+  assert.ok((await invoke(owner, "workforce.roles.list", {}, "read-all")).roles.some((one: any) => one.built_in));
+  const changed = await invoke(owner, "workforce.roles.update", { role_id: role.id, name: "Night Boss", allow: ["view_projects", "view_schedule"] }, "change-nl");
+  assert.deepEqual([changed.role.name, changed.role.may.sort()], ["Night Boss", ["view_projects", "view_schedule"]]);
+  await invoke(owner, "workforce.roles.update", { role_id: role.id, take_away: ["view_schedule"] }, "take-nl");
+  assert.deepEqual((await access.readAccessRole(ORG, role.id)).permissions, { view_projects: true });
+  // Full access is whole until something is taken out of it by name.
+  await invoke(owner, "workforce.roles.update", { role_id: role.id, allow: ["*"], take_away: ["view_projects"] }, "all-nl");
+  assert.deepEqual((await access.readAccessRole(ORG, role.id)).permissions, { "*": true, view_projects: false });
+  await assert.rejects(() => invoke(owner, "workforce.roles.update", { role_id: role.id, allow: ["no_such_thing"] }, "typo-nl"), /no permission no_such_thing/);
+  await assert.rejects(() => invoke(owner, "workforce.roles.update", { role_id: "manager", name: "Boss" }, "own-nl"), /FirstMate's own/);
+  await assert.rejects(() => invoke(owner, "workforce.roles.archive", { role_id: "manager" }, "gone-manager"), /FirstMate's own/);
+  const admin = limited({ manage_company_user_permissions: true });
+  await assert.rejects(() => invoke(admin, "workforce.roles.update", { role_id: role.id, allow: ["manage_billing"] }, "more-nl"), /do not hold/);
+  await assert.rejects(() => invoke(limited({ manage_company_settings: true }), "workforce.roles.update", { role_id: role.id, name: "Mine" }, "no-nl"));
+  await invoke(owner, "workforce.roles.archive", { role_id: role.id }, "gone-nl");
+  assert.equal((await access.listAccessRoles(ORG)).some((one) => one.id === role.id), false);
+});
