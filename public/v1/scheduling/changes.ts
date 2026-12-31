@@ -240,7 +240,7 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
     for (const stuck of impact.blocked) warn("linked_stays", `${titleOf(stuck.event, projectId)} is linked to it but ${stuck.reason === "locked" ? "locked" : "finished"}, so it stays and is now out of order.`, text(stuck.event.id));
   };
 
-  const leaving: Array<{ person: AssigneeRecord; start: Date; end: Date }> = [];
+  const leaving: Array<{ person: AssigneeRecord; start: number; end: number }> = [];
   for (const change of parsed.changes) {
     if (change.day_off) {
       const { from, until = from, off = true, reason = "" } = change.day_off, key = keyOf(change.day_off.assignee), person = ctx.people.get(key.toLowerCase());
@@ -353,7 +353,7 @@ async function makePlan(auth: PlatformAuthContext, input: unknown): Promise<Plan
   for (const { person, start, end } of leaving) {
     const reaches = new Set([person.key.toLowerCase(), ...[...ctx.people.values()].filter((record) => person.kind === "organization_user" && record.members.some((member) => member.user_id === person.ref.id)).map((record) => record.key.toLowerCase())]);
     const planned = new Set(slots.map((slot) => slot.id)), { items } = await readScheduleRangeItems(ctx, { from: start, until: end });
-    const then = slots.filter((slot) => slot.after && eventWindow(slot.after)).map((slot) => itemOf(slot.after!, slot.projectId)).filter((item) => Date.parse(item.start) < end.getTime() && Date.parse(item.end) > start.getTime());
+    const then = slots.filter((slot) => slot.after && eventWindow(slot.after)).map((slot) => itemOf(slot.after!, slot.projectId)).filter((item) => Date.parse(item.start) < end && Date.parse(item.end) > start);
     for (const item of [...items.filter((entry) => !planned.has(entry.id)), ...then]) if (item.assignees.some((held) => reaches.has(held.key.toLowerCase()))) warn("still_on", `${person.name} is on ${item.title}${item.project_title && item.project_title !== item.title ? ` (${item.project_title})` : ""}, ${whenText(item, timezone)}. It stays where it is.`, item.id);
   }
   const checked = slots.filter((slot) => slot.after && eventWindow(slot.after) && (datesKey(slot.after) !== (slot.before ? datesKey(slot.before) : "") || !slot.before || whoKeys(slot.after).join() !== whoKeys(slot.before).join())).slice(0, MAX_ROSTER_EVENTS);

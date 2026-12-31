@@ -97,7 +97,7 @@
         shownDays = Math.max(1, Math.ceil((width - name) / d));
         canvas.style.setProperty('--d', `${d}px`);
         canvas.style.setProperty('--name', `${name}px`);
-        el.dataset.scale = d >= 40 ? 'wide' : d >= 14 ? 'days' : 'weeks';
+        el.dataset.scale = d >= 40 ? 'wide' : d >= 19 ? 'days' : 'weeks';
       }
       const lineHeight = (line) => {
         if (line.kind === 'group') return 30;
@@ -112,6 +112,8 @@
         drawnScale = [0, 0];
       }
       const scrollOf = (day) => (day - origin) * d;
+      /* The days on screen and as many on both sides, for a source that reads days as they are needed. */
+      const ask = () => { if (!single) source.items({ from:dateOf(settled - shownDays), until:dateOf(settled + shownDays * 2) }); };
 
       /* ---- What there is to show ---- */
       const ours = (item) => item.kind === 'job' || item.kind === 'delivery' || item.kind === 'equipment';
@@ -558,6 +560,7 @@
         left = Math.round(origin + scroller.scrollLeft / d);
         if (left === settled && left === laidOut) return;
         settled = left;
+        ask();
         if (left - origin < shownDays * 2 || origin + extent - left < shownDays * 3) { recentre(); scroller.scrollLeft = scrollOf(left); }
         own = true;
         try { ctx.set({ date:dateOf(left) }, { quiet:true }); } finally { own = false; }
@@ -567,6 +570,7 @@
       function goTo(day, { smooth = true } = {}){
         const far = Math.abs(day - left);
         left = settled = day;
+        ask();
         if (day - origin < shownDays * 2 || origin + extent - day < shownDays * 3) { recentre(); smooth = false; }
         drawnScale = [0, 0];
         drawScale();
@@ -777,6 +781,7 @@
       left = settled = single ? shownDate : firstDay();
       measure();
       recentre();
+      ask();
       refresh({ animate:false });
       scroller.scrollLeft = scrollOf(left);
       // Midnight moves today, and what is late.
@@ -826,6 +831,7 @@
         const change = () => {
           measure();
           recentre();
+          ask();
           scroller.scrollLeft = scrollOf(left);
           refresh({ data:false, animate:false });
           scroller.scrollLeft = scrollOf(left);

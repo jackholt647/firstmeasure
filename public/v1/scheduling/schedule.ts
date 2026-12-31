@@ -6,6 +6,7 @@ import { resolveOrganizationTimezone } from "../platform/timezone.js";
 import { SCHEDULE_MANAGE, canViewAppointmentDepartment } from "../appointments/department-access.js";
 import { listAssigneeRecords } from "../assignees/base.js";
 import type { AssigneeRecord } from "../assignees/contract.js";
+import { projectSatellitePoint } from "../projects/satellite-media.js";
 import { addDays, loadAvailabilityContext, localDate, localInstant, resolveFor } from "../assignees/availability.js";
 import { canViewProject } from "../projects/access.js";
 import { assignmentPolicyForEventType } from "../workforce/assignability.js";
@@ -94,11 +95,6 @@ const itemTitle = (event: JsonObject, kind: ItemKind, projectTitle: string) => {
   if (kind === "delivery") return `${title.replace(/\s+delivery$/i, "").trim() || "Materials"} delivery`;
   return GENERIC_TITLES.has(lower(title)) ? projectTitle || title || "Event" : title;
 };
-function placeOf(data: JsonObject) {
-  const point = obj(data.location || data.coordinates || data.address_location);
-  const lat = Number(point.lat ?? point.latitude ?? data.latitude ?? data.lat ?? NaN), lng = Number(point.lng ?? point.longitude ?? data.longitude ?? data.lng ?? NaN);
-  return Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? { lat, lng } : null;
-}
 
 // ---- Everything a read needs to know once ----
 export type ScheduleProject = { id: string; title: string; address: string; place: { lat: number; lng: number } | null; data: JsonObject };
@@ -127,7 +123,7 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
     const branch = text(data.branch_id) || "default";
     if (!modes.has(branch)) modes.set(branch, portalProjectTitleMode(orgId, data));
     const mode = await modes.get(branch)!, named = text(portalProjectTitle(data, mode)), address = text(data.address);
-    const found = { id, title: (mode !== "address" && named === address ? text(data.customer_name) : "") || named || text(data.customer_name) || "Project", address: text(data.address || data.project_address), place: placeOf(data), data };
+    const found = { id, title: (mode !== "address" && named === address ? text(data.customer_name) : "") || named || text(data.customer_name) || "Project", address: text(data.address || data.project_address), place: projectSatellitePoint(data), data };
     projects.set(id, found);
     return found;
   };

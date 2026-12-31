@@ -22,6 +22,8 @@
     return event;
   }
 
+  const asked = (draft) => ({ start:days.date(draft.start), end:draft.end ? days.date(draft.end) : null, all_day:draft.all_day !== false });
+
   Views.define('calendar', {
     ranges:['day', '3day', 'week', 'month'],
     defaultRange:'week',
@@ -57,7 +59,7 @@
           date:ctx.date(), shortRangeDayCount:count > 1 && count < 5 ? count : 3,
           mobileLayout:narrow, touchControls:narrow, touchHoldToPlace:narrow,
           slotMinutes:15, renderSlotMinutes:60, workStartMinute:0, workEndMinute:24 * 60, initialScrollMinute:7 * 60 + 30,
-          readOnly:!edit(), allowEdit:edit(), allowCreate:edit(), allowEventDrag:edit() && !picking, placementMode:'click',
+          readOnly:!edit(), allowEdit:edit(), allowCreate:edit(), allowEventDrag:edit() && !picking, placementMode:picking ? 'click' : 'drag', confirmDrafts:false,
           canEditEvent:(event) => event.locked !== true, eventIsEditable:(event) => event.locked !== true,
           defaultDraftPayload:() => ({ title:picking?.label || '' }),
           expandedMonthDates:expanded, onMonthExpansionChange:(next) => { expanded = Array.isArray(next) ? next : []; },
@@ -65,12 +67,9 @@
           onEventClick(event, meta = {}){ const id = event?.__item?.id || event?.id; if (!id) return; if (meta.action === 'assignee') source.actions.openAssignees(id, meta.element); else source.actions.open(id, meta.element || null); },
           onEventLockToggle:(event, locked) => source.actions.lock(event.id, locked),
           onEventRangeChange:(event, range) => void source.actions.move(event.id, { start:days.date(range.start), end:days.date(range.end), all_day:range.all_day !== false }).then((result) => { if (!result?.ok) draw(true); }),
-          // A click on an empty time places what is picked, or starts something new there.
-          onDraftConfirm(draft){
-            const target = { start:days.date(draft.start), end:draft.end ? days.date(draft.end) : null, all_day:draft.all_day !== false };
-            if (source.placing?.()) void source.actions.place(target); else void source.actions.create(target);
-            draw(true);
-          },
+          // A click on an empty time places what is picked; without one it starts something new there, as a drawn stretch does.
+          onDraftConfirm(draft){ if (source.placing?.()) { void source.actions.place(asked(draft)); draw(true); } },
+          onDraftCreateComplete(draft){ if (!source.placing?.()) { void source.actions.create(asked(draft)); draw(true); } },
           onDayOpen:source.actions.openDay ? (day) => source.actions.openDay(day) : undefined
         });
         if (at !== null && at !== undefined) requestAnimationFrame(() => { const node = scroller(); if (node) node.scrollTop = at; });

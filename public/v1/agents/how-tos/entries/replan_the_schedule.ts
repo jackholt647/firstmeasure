@@ -19,7 +19,7 @@ export const replanTheSchedule: HowToEntry = {
     },
     {
       title: "Work it out as one set of changes",
-      detail: "Put everything in one schedule.changes.preview: the day off, the visits handed over, the jobs moved. What sits under a job and what is linked to it comes along by itself, so do not list it. The answer has every item before and after, the warnings, and the problems that stop it.",
+      detail: "Put everything in one schedule.changes.preview: the day off, the visits handed over, the jobs moved. What sits under a job and what is linked to it comes along by itself, so do not list it. When a day is lost, move all of theirs from that day on, or the first job lands on the next one. The answer has every item before and after, the warnings, and the problems that stop it.",
       refs: { actions: ["schedule.changes.preview"], tools: ["assistant.schedule_change"] }
     },
     {

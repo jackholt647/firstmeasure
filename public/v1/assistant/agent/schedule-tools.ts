@@ -76,7 +76,7 @@ async function planFor(run: AgentRun, changes: JsonObject[], label: string, extr
   replyOptions(run, ["Yes, do it", "No, leave it"], "Or say what to change");
   // Something under or linked to it may land in the past without anyone asking for that.
   if (plan.warnings.some((entry) => entry.code === "past")) return { ok: true, saved: false, ...extra, ...planRows(plan), next: "This puts something in the past. Unless they named that date themselves, work it out again later (at least so much later that nothing is in the past) before you ask them." };
-  return { ok: true, saved: false, ...extra, ...planRows(plan), next: "Nothing is saved yet. Say in a sentence or two what will change (what moves with it and any warning included) and ask once whether to do it. When they say yes, call schedule_save." };
+  return { ok: true, saved: false, ...extra, ...planRows(plan), next: `Nothing is saved yet. Say in a sentence or two what will change (what moves with it included) and ask once whether to do it. ${plan.warnings.length ? "Name the warning and still ask about exactly this (\"Save it anyway?\"): they may want it so. Another time or person you know of is a suggested reply, never a second question or a choice in the question. " : ""}When they say yes, call schedule_save.` };
 }
 
 // ---- The tools ----
@@ -253,7 +253,8 @@ export const scheduleInstructions = `## The schedule
 You can do on the schedule what the person can do there by hand. Names work everywhere a tool asks who; ids of items come from get_schedule and schedule_waiting. Everything is in the company's time.
 - Look things up yourself. "Move the Brandt visit to tomorrow at 2 and give it to Ben" is get_schedule {text: "Brandt"}, then schedule_change with the day, the time and the people in one change. Ask only when two things really fit (two Brandt visits, two Bens), and name them.
 - One question. schedule_change shows what will change and saves nothing: say it back in a sentence or two with what moves along and any warning (double booked, off, nobody on it), and ask once, as a question that yes answers ("Shall I save it?", never "this or that?"). On their yes ("yes", "ok", "go ahead", "do it"), call schedule_save straight away, without looking anything up or working it out again. Never save, or say it is done, before that; never ask a second time.
-- When it warns that someone is double booked or off, say who and with what, and offer the way out you can see (somebody free: schedule_free_time), still as one question.
+- When it warns that someone is double booked or off, say who and with what and ask "Save it anyway?". A way out you know of (somebody free, a free hour) goes in the suggested replies.
+- "Slide everything the Blue crew has by a day" is everything of theirs from that day on, two weeks at least, in one schedule_change with by_days on each: moving only the first lands it on the next.
 - Somebody is sick or takes a day off: one schedule_change with day_off and, when they have something then, who takes each of those over (schedule_free_time finds who can). Not platform_invoke: it is saved without asking and undone by nothing.
 - "Who can take it", "when is Ana free", "first day the Red crew has three days": schedule_free_time. "What's wrong tomorrow", "what still needs scheduling": schedule_check, schedule_waiting.
 - A new appointment with a customer is booked in its own window (Appointment booking below), because the type, the customer and their confirmation belong to it. Use schedule_change's create for work on a project and for the company's own events.
