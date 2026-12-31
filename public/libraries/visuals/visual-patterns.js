@@ -279,12 +279,13 @@
   }
   /** The way light falls on it, from how far each point stands out. `per`: feet per pixel; `deep`: feet from 0 to 1. */
   function relief(c, perX, perY, deep) {
-    const { width: w, height: h } = c.canvas, from = c.getImageData(0, 0, w, h).data, out = c.createImageData(w, h), to = out.data, kx = deep / (255 * 2 * perX), ky = deep / (255 * 2 * perY);
+    const { width: w, height: h } = c.canvas, from = new Uint32Array(c.getImageData(0, 0, w, h).data.buffer), tall = new Uint8Array(w * h), out = new ImageData(w, h), to = new Uint32Array(out.data.buffer), kx = deep / (255 * 2 * perX), ky = deep / (255 * 2 * perY);
+    for (let i = 0; i < tall.length; i += 1) tall[i] = from[i] & 255;
     for (let y = 0; y < h; y += 1) {
       const up = ((y + h - 1) % h) * w, down = ((y + 1) % h) * w, at = y * w;
       for (let x = 0; x < w; x += 1) {
-        const l = x ? x - 1 : w - 1, r = x + 1 < w ? x + 1 : 0, dx = (from[(at + l) * 4] - from[(at + r) * 4]) * kx, dy = (from[(down + x) * 4] - from[(up + x) * 4]) * ky, k = 1 / Math.sqrt(dx * dx + dy * dy + 1), i = (at + x) * 4;
-        to[i] = (dx * k * .5 + .5) * 255; to[i + 1] = (dy * k * .5 + .5) * 255; to[i + 2] = (k * .5 + .5) * 255; to[i + 3] = 255;
+        const l = x ? x - 1 : w - 1, r = x + 1 < w ? x + 1 : 0, dx = (tall[at + l] - tall[at + r]) * kx, dy = (tall[down + x] - tall[up + x]) * ky, k = 127.5 / Math.sqrt(dx * dx + dy * dy + 1);
+        to[at + x] = (0xff000000 | ((k + 128) << 16) | ((dy * k + 128) << 8) | (dx * k + 128)) >>> 0;
       }
     }
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; canvas.getContext('2d').putImageData(out, 0, 0);

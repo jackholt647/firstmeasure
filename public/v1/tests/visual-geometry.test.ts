@@ -152,3 +152,11 @@ test("where many slopes meet, every one lifts its corner the same way, so no lig
   const leans = roof.map((face: { rings: P3[][]; lean: P3[][] }) => face.lean[0]![face.rings[0]!.findIndex((p) => p[2] === 20)]!);
   for (const lean of leans) assert.deepEqual(lean, leans[0]);
 });
+
+test("a corner a little off its slope bends it gently, never into a standing sliver", () => {
+  // The third corner is almost on the line between two others, and half a foot higher.
+  const rings = [[[0, 0, 0], [32.28, .83, -.42], [24.47, 9.32, 0], [21.63, 9.25, .03], [15.34, 15.66, -.46], [13.3, 15.6, -.44]]], pieces = G.triangulate(rings) as P3[][];
+  const steep = pieces.map(([a, b, c]) => { const n = G.unit(G.cross(G.sub(b, a), G.sub(c, a))); return Math.acos(Math.min(1, Math.abs(n[2]))) * 180 / Math.PI; });
+  assert.ok(Math.max(...steep) < 6, steep.map((v) => v.toFixed(1)).join());
+  assert.ok(Math.abs(pieces.reduce((sum, piece) => sum + G.area2(piece), 0) - G.area2(rings[0])) < 1e-6);
+});
