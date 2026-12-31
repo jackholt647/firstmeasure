@@ -2689,7 +2689,14 @@
       assignmentMenuDocHandler();
       assignmentMenuDocHandler = null;
     }
-    document.querySelectorAll('.dash-assignee-popover').forEach((node) => node.remove());
+    // It leaves the way it came; what is left of it is no longer the menu.
+    document.querySelectorAll('.dash-assignee-popover').forEach((node) => {
+      const motion = window.FirstMateScheduleViews?.motion;
+      if (!motion || motion.still()) { node.remove(); return; }
+      node.classList.replace('dash-assignee-popover', 'dash-assignee-leaving');
+      node.inert = true;
+      void motion.leave(node, 'pop');
+    });
   }
   // onSelect lets an unsaved placement draft pick its assignee without saving.
   function openAssignmentMenu(event, anchor, onSelect = null){
@@ -2763,6 +2770,7 @@
       menu.style.top = `${Math.max(topLimit, rect.top - 8 - height)}px`;
       menu.classList.add('above');
     }
+    void window.FirstMateScheduleViews?.motion?.enter(menu, 'pop');
     setTimeout(() => {
       assignmentMenuDocHandler = bindOutsidePointerDismiss(menu, closeAssignmentMenu, [anchor]);
     }, 0);
@@ -3340,7 +3348,6 @@
     button.type = 'button';
     button.className = 'dash-toast-action';
     button.textContent = label;
-    button.style.cssText = 'margin-left:8px;border:0;background:none;padding:0;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-weight:950;text-decoration:underline;cursor:pointer';
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -3831,8 +3838,19 @@
   function recordScheduleUndo(label, undo, redo, id = ''){
     undoing.forEach((change) => { if (change.named.has(String(id))) change.taken = true; });
     window.PlatformUndo?.record?.({ label, scope:'scheduling', undo, redo });
-    appendToastAction(T('m_undo', 'Undo'), () => window.PlatformUndo.undo());
+    appendToastAction(T('m_undo', 'Undo'), undoLastScheduleChange);
   }
+  /* What was done last is what goes back: a change still being saved is waited for, so Undo never takes the one before it. */
+  async function undoLastScheduleChange(){
+    await Promise.allSettled([...undoing].map((change) => change.saving));
+    return window.PlatformUndo.undo();
+  }
+  window.PlatformUndo?.registerKeyboardGuard?.((event) => {
+    if (!undoing.size || event.shiftKey || String(event.key).toLowerCase() !== 'z') return true;
+    event.preventDefault();
+    void undoLastScheduleChange();
+    return false;
+  });
   const isStoredItem = (event) => !!event && !(event.floating_event === true && floatingEventIsDisposableDraft(event));
   async function withScheduleUndo(label, ids, task, projectId = ''){
     const named = new Set([].concat(ids).filter(Boolean).map(String));
@@ -3843,8 +3861,12 @@
     const before = new Map(inScope().map((event) => [String(event.id), event]));
     const change = { named, taken:false };
     undoing.add(change);
+    // The message of the change before this one no longer says what Undo takes back.
+    if (document.querySelector('#fmToast.show .dash-toast-action')) window.PlatformUI?.hideToast?.();
     let result;
-    try { result = await task(); } finally { undoing.delete(change); }
+    let settled;
+    change.saving = new Promise((resolve) => { settled = resolve; });
+    try { result = await task(); } finally { undoing.delete(change); setTimeout(settled); }
     if (change.taken) return result;
     const after = new Map(inScope().map((event) => [String(event.id), event]));
     const changed = [...new Set([...before.keys(), ...after.keys()])].filter((id) => heldKey(before.get(id)) !== heldKey(after.get(id)))

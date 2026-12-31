@@ -332,7 +332,7 @@
       const downDetail = equipmentDownDetail(unit, draft);
       const type = unit ? app.equipmentTypes.find((item) => clean(item.id) === clean(unit.type_id)) : null;
       const title = downDetail ? downDetail.reason : conflicted ? equipmentUnitBookingNote(draft, ref.id) : '';
-      return `<span class="dash-ev-chip ${downDetail ? 'is-down' : conflicted ? 'is-warn' : ''}" ${title ? `title="${escapeHtml(title)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><span class="dash-equipment-name">${escapeHtml(ref.name || unit?.name || ref.id)}</span>${downDetail ? `<small>${escapeHtml(downDetail.label)}</small>` : ''}${conflicted ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : ''}${ownUnitWindow ? '' : `<button type="button" data-event-equipment-remove="${escapeHtml(ref.id)}" aria-label="${escapeHtml(T('m_e6c8bec001e544', 'Remove equipment'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}</span>`;
+      return `<span class="dash-ev-chip ${downDetail ? 'is-down' : conflicted ? 'is-booked' : ''}" ${title ? `title="${escapeHtml(title)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><span class="dash-equipment-name">${escapeHtml(ref.name || unit?.name || ref.id)}</span>${downDetail ? `<small>${escapeHtml(downDetail.label)}</small>` : ''}${conflicted ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : ''}${ownUnitWindow ? '' : `<button type="button" data-event-equipment-remove="${escapeHtml(ref.id)}" aria-label="${escapeHtml(T('m_e6c8bec001e544', 'Remove equipment'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button>`}</span>`;
     }).join('');
     if (ownUnitWindow) return editorRowHtml('fa-truck-pickup', `<div class="dash-ev-chips">${chips}</div>`, { attrs:'data-event-equipment data-event-equipment-locked' });
     // Equipment on an item is held for the whole item. To hold a unit for
@@ -376,7 +376,7 @@
           // they are listed (with the reason) but can't be picked.
           const blocked = downDetail?.blocked || (conflicted && app.equipmentConflictMode === 'block' && type?.allow_double_booking !== true);
           const note = downDetail ? downDetail.label : (conflicted ? equipmentUnitBookingNote(draft, unit.id) : '');
-          return `<button type="button" class="dash-equipment-option ${downDetail ? 'down' : conflicted ? 'warn' : ''}" data-event-equipment-add="${escapeHtml(unit.id)}" ${blocked ? `disabled aria-disabled="true" title="${escapeHtml(downDetail ? downDetail.reason : note)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><strong>${escapeHtml(unit.name || unit.id)}</strong><small>${escapeHtml(note || equipmentTypeLabel(unit, type))}</small></button>`;
+          return `<button type="button" class="dash-equipment-option ${downDetail ? 'down' : conflicted ? 'booked' : ''}" data-event-equipment-add="${escapeHtml(unit.id)}" ${blocked ? `disabled aria-disabled="true" title="${escapeHtml(downDetail ? downDetail.reason : note)}"` : ''}><i class="fas ${escapeHtml(equipmentIconClass(unit, type))}" aria-hidden="true"></i><strong>${escapeHtml(unit.name || unit.id)}</strong><small>${escapeHtml(note || equipmentTypeLabel(unit, type))}</small></button>`;
         }).join('')}</div>
         <div class="dash-equipment-confirm" data-equipment-warning hidden role="alert"><p data-equipment-warning-text></p><button type="button" class="dash-ev-btn" data-equipment-cancel>${escapeHtml(T('m_cbef679b21abb4', 'Cancel'))}</button><button type="button" class="dash-ev-btn is-danger" data-equipment-confirm>${escapeHtml(T('m_df409d3af8ced4', 'Assign anyway'))}</button></div>
       </details>` : '';
@@ -506,7 +506,7 @@
     // No longer the editor for anyone who asks; only its last frames are left.
     pop.classList.replace('dash-event-popover', 'dash-event-leaving');
     pop.inert = true;
-    if (pop.classList.contains('prs-event-tray')) motion.run(pop, [{ translate:'0 0' }, { translate:'0 100%' }], { duration:200, fill:'forwards' }).then(() => pop.remove());
+    if (pop.classList.contains('prs-event-tray')) motion.run(pop, [{ translate:pop.style.translate || '0 0' }, { translate:'0 100%' }], { duration:200, fill:'forwards' }).then(() => pop.remove());
     else motion.leave(pop, 'pop');
   }
   function floatingProjectSnapshot(event = {}){
@@ -2095,9 +2095,9 @@
     const eligibleIds = new Set(eligible.map((resource) => clean(resource.id)));
     const members = (id) => groupMemberIds(id).map(userDisplayName).filter(Boolean);
     const chip = (id, name, group = false) => {
-      const warning = !eligibleIds.has(id) ? T('sch_not_eligible', 'Not for this kind of event') : assignmentHasConflict(draft, id) ? T('sch_also_booked', 'Booked at this time') : '';
+      const booked = assignmentHasConflict(draft, id), warning = booked ? T('sch_also_booked', 'Booked at this time') : !eligibleIds.has(id) ? T('sch_not_eligible', 'Not for this kind of event') : '';
       const title = [group ? members(id).join(', ') : '', warning].filter(Boolean).join('. ');
-      return `<span class="dash-ev-chip ${warning ? 'is-warn' : ''}" ${title ? `title="${escapeHtml(title)}"` : ''}><i class="fas ${group ? 'fa-users' : 'fa-user'}" aria-hidden="true"></i><span>${escapeHtml(name)}</span>${warning ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : ''}<button type="button" data-event-assign-remove="${escapeHtml(id)}" aria-label="${escapeHtml(T('m_ab4ce544c27195', 'Remove {v4}', { v4:name }))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></span>`;
+      return `<span class="dash-ev-chip ${booked ? 'is-booked' : warning ? 'is-warn' : ''}" ${title ? `title="${escapeHtml(title)}"` : ''}><i class="fas ${group ? 'fa-users' : 'fa-user'}" aria-hidden="true"></i><span>${escapeHtml(name)}</span>${warning ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : ''}<button type="button" data-event-assign-remove="${escapeHtml(id)}" aria-label="${escapeHtml(T('m_ab4ce544c27195', 'Remove {v4}', { v4:name }))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></span>`;
     };
     const chips = [...crews.map((crew) => chip(crew.id, crew.name || userDisplayName(crew.id), true)), ...assignees.map((user) => chip(user.id, user.name))].join('');
     // Work items list crews first, other items people first; each group
@@ -2110,7 +2110,7 @@
       .sort((a, b) => ((isPerson(a) === crewsFirst ? 1 : 0) - (isPerson(b) === crewsFirst ? 1 : 0)) || clean(a.name).localeCompare(clean(b.name), undefined, { sensitivity:'base' }))
       .map((resource) => {
         const id = clean(resource.id), busy = assignmentHasConflict(draft, id), group = !isPerson(resource);
-        return `<button type="button" data-event-assign-id="${escapeHtml(id)}"><i class="fas ${group ? 'fa-users' : 'fa-user'}" aria-hidden="true"></i><strong>${escapeHtml(resource.name)}</strong>${busy ? `<small class="is-warn">${escapeHtml(T('sch_booked', 'Booked'))}</small>` : group && members(id).length ? `<small>${members(id).length}</small>` : ''}</button>`;
+        return `<button type="button" data-event-assign-id="${escapeHtml(id)}"><i class="fas ${group ? 'fa-users' : 'fa-user'}" aria-hidden="true"></i><strong>${escapeHtml(resource.name)}</strong>${busy ? `<small class="is-booked">${escapeHtml(T('sch_booked', 'Booked'))}</small>` : group && members(id).length ? `<small>${members(id).length}</small>` : ''}</button>`;
       });
     const missing = chips ? null : assigneePillWarning(draft);
     const add = T('sch_assign', 'Assign');

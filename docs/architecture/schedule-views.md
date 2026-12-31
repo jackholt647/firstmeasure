@@ -28,6 +28,29 @@ view.set({ date, range, state }); view.step(1); view.update('events'); view.head
 `load(id)` fetches a view's files the first time it is opened. The Scheduling app draws the header from `title()`,
 `ranges()` and `header()`; a view never draws a header, a title or Previous/Next itself.
 
+## The header
+
+One header for every view (`platform-schedule-view/schedule-header.js`), drawn by its host from plain options. What gives
+way first in a narrow one is worked out from what it holds (`foldClass`): words become icons, then the ranges and views
+become one menu. It never wraps, scrolls or changes height, and below a phone's width the phone toolbar takes over.
+
+**Show** is the only menu of what is on screen: the open view's own options (`header().options`) are its first sections,
+marked `own`, then the departments and layers, which its button counts ("Show · 3/4"). A view's `header().actions` are
+buttons beside it. A phone's bottom trays (`sheetHtml`, the calendar's event tray) follow a finger pulling them down
+(`followFinger`); a new one needs no code of its own if it has the class.
+
+## The calendar
+
+- **Colour**: every event has one (`PlatformScheduling.eventPresentation`): its own, its appointment type's, its
+  department's, else its kind's. A chip takes it as `--prs-c`; dashed is not certain yet (a delivery not ordered, a visit
+  not confirmed).
+- **Narrow visits** say less instead of shrinking their type: the first name, then initials (container `prs-chip`).
+- **What is wrong** looks the same in every view, the event editor and its menus: a red triangle is somebody in two places at once, an amber one is
+  something missing.
+- **Movement**: a draw with the same period patches. What moved glides there, what is new fades in, what went leaves a
+  fading copy (`moveEventChips`); the event just dropped by hand stays where it was let go. Nothing moves with reduced
+  motion, on a hidden page or with more than 160 events.
+
 ## Writing a view
 
 ```js
@@ -168,7 +191,8 @@ It stands on day headers and on the work itself. It never moves, blocks or hides
 
 A change made by dragging or placing saves at once and is undone from its toast or with Ctrl+Z, through the shared
 `PlatformUndo`. `withScheduleUndo(label, ids, task)` compares the items before and after, so an undo puts back exactly what
-the change touched, linked work included. Wrap any new change to scheduled items in it.
+the change touched, linked work included. Wrap any new change to scheduled items in it. Undo waits for a change that is
+still being saved and takes that one back, and a message stops offering Undo when another change starts.
 
 ## The published schedule
 

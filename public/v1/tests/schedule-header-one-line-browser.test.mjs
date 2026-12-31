@@ -69,6 +69,7 @@ test('departments and layers are rows of one menu that stays open and counts wha
   const summary = page.locator('[data-psh-menu="show"]>summary');
   assert.equal((await summary.innerText()).trim(), 'Show');
   await summary.click();
+  await page.locator('[data-item="Sales"]').waitFor(); // it opens with movement
   assert.equal(await page.locator('.psh-pop [data-item]:visible').count(), 4);
   await page.locator('[data-item="Marketing"]').click();
   assert.equal((await summary.innerText()).trim(), 'Show · 3/4');

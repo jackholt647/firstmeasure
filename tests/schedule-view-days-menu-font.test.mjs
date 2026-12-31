@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../public/libraries/platform-schedule-view/platform-schedule-view.js', import.meta.url), 'utf8');
 
 test('day-count menu does not inherit its font from body', () => {
-  const rule = source.match(/\.prs-days-menu\{[^}]*\}/)?.[0] || '';
+  const rule = source.match(/\.prs-days-menu \{[^}]*\}/)?.[0] || '';
   assert.ok(rule, 'the .prs-days-menu rule exists');
   assert.doesNotMatch(rule, /font(?:-family)?:\s*inherit/);
 });

@@ -132,6 +132,8 @@
     .psh-sheet-head strong{font-size:15px;font-weight:600}
     .psh-sheet-close{width:32px;height:32px;border:0;border-radius:8px;background:var(--psh-hover);color:var(--psh-text-2);cursor:pointer}
     .psh-sheet-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 10px calc(14px + var(--fm-window-safe-bottom,0px))}
+    /* The smallest phones: every button stays, closer together. */
+    @media (max-width:350px){.psh-phone-tools{gap:0}.psh-phone-btn,.psh-menu>summary.psh-phone-btn,.psh-phone-new{width:29px;min-width:0}}
     @keyframes psh-fade-in{from{opacity:0}to{opacity:1}}
     @keyframes psh-fade-out{from{opacity:1}to{opacity:0}}
     @keyframes psh-sheet-in{from{transform:translateY(100%)}to{transform:translateY(0)}}
@@ -193,6 +195,57 @@
     };
     doc.addEventListener('pointerdown', closeOutside, true);
     doc.addEventListener('keydown', closeOutside, true);
+    followFinger(doc);
+  }
+
+  /* A phone's bottom tray (the sheet of `sheetHtml`, the calendar's event tray) follows a finger pulling it down: far or
+   * fast enough and it closes from where the finger left it, else it glides back. A list in it that is scrolled scrolls. */
+  const TRAYS = '.psh-sheet,.prs-event-tray';
+  function followFinger(doc){
+    doc.addEventListener('touchstart', (event) => {
+      const tray = event.touches.length === 1 ? event.target.closest?.(TRAYS) : null;
+      if (!tray || tray.closest('.closing')) return;
+      for (let node = event.target; node && node !== tray.parentElement; node = node.parentElement) if (node.scrollTop > 0) return;
+      const start = event.touches[0], x = start.clientX, y = start.clientY;
+      let at = event.timeStamp, last = 0, speed = 0, pulling = false;
+      const stop = () => { doc.removeEventListener('touchmove', move); doc.removeEventListener('touchend', end); doc.removeEventListener('touchcancel', end); };
+      const move = (next) => {
+        const touch = next.touches[0], dy = touch.clientY - y;
+        if (!pulling) {
+          // Another gesture has it: a second finger, a sideways or upward one, or an item picked up from the list.
+          if (next.touches.length > 1 || next.defaultPrevented || dy < -6 || Math.abs(touch.clientX - x) > Math.max(8, Math.abs(dy))) { stop(); return; }
+          if (dy < 8) return;
+          pulling = true;
+          tray.style.transition = 'none';
+        }
+        if (next.cancelable) next.preventDefault();
+        speed = (dy - last) / Math.max(1, next.timeStamp - at); last = dy; at = next.timeStamp;
+        tray.style.translate = `0 ${Math.max(0, dy - 8)}px`;
+      };
+      const end = (up) => {
+        stop();
+        if (!pulling) return;
+        const far = last > Math.min(140, tray.offsetHeight / 3), quick = speed > .5 && last > 24;
+        if (up.type === 'touchend' && (far || quick)) {
+          const button = tray.querySelector('.psh-sheet-close');
+          if (tray.__prsTrayClose) tray.__prsTrayClose();
+          else {
+            const from = tray.style.translate;
+            button?.click();
+            // It slides out from where the finger left it. The redraw that closes it may have put a new one in its place.
+            const leaving = tray.isConnected ? tray : doc.querySelector('.psh-sheet-backdrop.closing > .psh-sheet');
+            if (leaving?.closest('.closing')) leaving.animate?.([{ translate:from }, { translate:from }], 400);
+          }
+          // Closed, or asked first and still here: then it goes back up.
+          if (!tray.isConnected || tray.inert || tray.closest('.closing')) return;
+        }
+        tray.style.transition = window.matchMedia?.('(prefers-reduced-motion:reduce)').matches ? 'none' : 'translate .22s cubic-bezier(.2,.8,.2,1)';
+        tray.style.translate = '0 0';
+      };
+      doc.addEventListener('touchmove', move, { passive:false });
+      doc.addEventListener('touchend', end);
+      doc.addEventListener('touchcancel', end);
+    }, { passive:true });
   }
 
   /* An open menu's popover may run down to the bottom of the window (GP-692); it scrolls only past that. */

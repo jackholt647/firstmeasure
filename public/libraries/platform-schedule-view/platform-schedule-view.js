@@ -320,8 +320,9 @@
       const rect = scroller.getBoundingClientRect();
       const raw = zoneSteps(pointer, rect);
       if (origin) {
-        // Leaving the zone a drag started in re-arms it normally.
-        if (!raw.dy) { delete origin.startedIn['y-']; delete origin.startedIn['y+']; }
+        // Leaving the zone a drag started in re-arms it normally. One that came from above the hours (the all-day
+        // row) has to have been down in them first, however slowly it crosses the top of them.
+        if (!raw.dy && !(origin.fromAbove && pointer.clientY <= zoneBounds(rect).top + DRAG_AUTO_SCROLL_EDGE_PX)) { delete origin.startedIn['y-']; delete origin.startedIn['y+']; }
         if (!raw.dx) { delete origin.startedIn['x-']; delete origin.startedIn['x+']; }
       }
       const bounds = zoneBounds(rect);
@@ -345,8 +346,9 @@
         pointer = { clientX:Number(event.clientX), clientY:Number(event.clientY), target:event.target, pointerId:event.pointerId, synthetic:true, preventDefault(){} };
         if (!origin && scroller?.isConnected) {
           const start = { clientX:Number(event.dragStartX ?? event.clientX), clientY:Number(event.dragStartY ?? event.clientY) };
-          const steps = zoneSteps(start, scroller.getBoundingClientRect());
-          origin = { x:start.clientX, y:start.clientY, startedIn:{} };
+          const rect = scroller.getBoundingClientRect(), steps = zoneSteps(start, rect);
+          origin = { x:start.clientX, y:start.clientY, startedIn:{}, fromAbove:start.clientY < zoneBounds(rect).top };
+          if (origin.fromAbove) origin.startedIn['y-'] = true;
           if (steps.dy) origin.startedIn[`y${steps.dy < 0 ? '-' : '+'}`] = true;
           if (steps.dx) origin.startedIn[`x${steps.dx < 0 ? '-' : '+'}`] = true;
         }
@@ -1016,7 +1018,7 @@
       .prs-confirm-marker { display: inline-flex; align-items: center; margin-right: 4px; font-size: 10px; vertical-align: baseline; }
       .prs-confirm-marker.warn { color: var(--fm-warning,#b54708); }
       .prs-confirm-marker.bad { color: var(--fm-danger,#b42318); }
-      .prs-requirement-warning { position: static; flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 1px; color: var(--fm-danger,#b42318); font-size: 11px; font-style: normal; cursor: help; }
+      .prs-requirement-warning { position: static; flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 1px; color: var(--fm-warning,#b54708); font-size: 11px; font-style: normal; cursor: help; }
       .prs-lock-badge { flex: 0 0 auto; font-size: 11px; color: var(--fm-text-3,#667085); font-style: normal; }
       .prs-continuation-mark { flex: 0 0 auto; color: var(--fm-text-3,#667085); font-weight: 600; font-style: normal; }
       .prs-work-chip.is-done { opacity: .62; }
@@ -1121,9 +1123,9 @@
       @container prs-chip (max-width: 112px) {
         .prs-assignee-full { display: none; }
         .prs-assignee-first { display: inline; }
-        .prs-work-chip.timed .prs-assignee { max-width: 100%; margin-top: 1px; padding: 0 9px 0 0; }
+        .prs-work-chip.timed.timed .prs-assignee { max-width: 100%; margin-top: 1px; padding: 0 9px 0 0; }
         .prs-assignee:after, .prs-roster-line { display: none; }
-        .prs-work-chip .prs-title .prs-title-text, .prs-work-chip .prs-time, .prs-work-chip .prs-project-title, .prs-assignee span { text-overflow: clip; }
+        .prs-work-chip.timed .prs-title .prs-title-text, .prs-work-chip.timed .prs-time, .prs-work-chip.timed .prs-project-title, .prs-assignee span { text-overflow: clip; }
         .prs-chip-top, .prs-chip-bottom, .prs-assignee { -webkit-mask-image: linear-gradient(to left,transparent 0,#000 9px); mask-image: linear-gradient(to left,transparent 0,#000 9px); }
         .prs-title :is(.prs-requirement-warning,.prs-roster) { order: 2; margin: 0 6px 0 0; }
         .prs-title :is(.prs-requirement-warning,.prs-roster) i { font-size: 9px; }
@@ -1168,6 +1170,20 @@
       .prs-time-grid.prs-time-header-grid { min-height: 0; position: sticky; top: 0; z-index: 7; background: var(--fm-surface-2,#f8fafc); }
       .prs-time-head, .prs-day-head { height: 40px; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); display: flex; align-items: center; justify-content: center; color: var(--fm-text-2,#344054); font-size: 11px; font-weight: 600; position: sticky; top: 0; z-index: 7; }
       .prs-day-head-mobile, .prs-all-day-label-mobile { display: none; }
+      /* "Sun, Dec 27" while it fits, else "Sun 27". */
+      .prs-wrap:not(.mobile-layout) .prs-day-head { container: prs-head / inline-size; }
+      @container prs-head (max-width: 84px) {
+        .prs-day-head-desktop { display: none; }
+        .prs-day-head-mobile { display: inline-flex; gap: 4px; }
+        .prs-day-head-mobile strong { font-weight: inherit; }
+        .prs-day-head .prs-day-sky { --fmf-glyph: 13px; flex: none; width: 14px; margin-left: 3px; }
+        .prs-day-sky > * { padding: 0; }
+      }
+      @container prs-head (max-width: 120px) {
+        .prs-day-head.has-sky .prs-day-head-desktop { display: none; }
+        .prs-day-head.has-sky .prs-day-head-mobile { display: inline-flex; gap: 4px; }
+        .prs-day-head.has-sky .prs-day-head-mobile strong { font-weight: inherit; }
+      }
       .prs-all-day-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(var(--prs-day-min,120px),1fr)); min-width: 920px; background: var(--fm-surface,#fff); border-bottom: 1px solid var(--fm-border,#e4e7ec); position: sticky; top: 40px; z-index: 6; min-height: 58px; }
       .prs-all-day-label-cell { grid-column: 1; grid-row: 1; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; padding: 6px; box-sizing: border-box; }
       .prs-all-day-cell { min-height: 58px; border-right: 1px solid var(--fm-border,#e4e7ec); background: var(--fm-surface,#fff); box-sizing: border-box; }
@@ -2359,8 +2375,17 @@
     openDaysMenuState = null;
     if (!state) return;
     state.abort.abort();
-    state.menu.remove();
     state.anchor?.setAttribute?.('aria-expanded', 'false');
+    // It leaves the way it came.
+    state.menu.inert = true;
+    const leaving = menuMotion(state.menu, true);
+    if (leaving) leaving.onfinish = leaving.oncancel = () => state.menu.remove(); else state.menu.remove();
+  }
+  /* A small menu opens and closes with the same short movement; null when nothing should move. */
+  function menuMotion(menu, leaving = false){
+    if (typeof menu.animate !== 'function' || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
+    const frames = [{ opacity:0, transform:'translateY(-4px) scale(.98)' }, { opacity:1, transform:'none' }];
+    return menu.animate(leaving ? frames.reverse() : frames, { duration:leaving ? 120 : 160, easing:'cubic-bezier(.2,.8,.2,1)', fill:leaving ? 'forwards' : 'none' });
   }
   function openDaysMenu(anchor, current, onPick){
     if (openDaysMenuState?.anchor === anchor) { closeDaysMenu(); return; }
@@ -2381,6 +2406,7 @@
     menu.style.left = `${Math.max(6, Math.min(box.left, view.innerWidth - width - 6))}px`;
     menu.style.top = `${box.bottom + 4 + height > view.innerHeight - 6 ? Math.max(6, box.top - height - 4) : box.bottom + 4}px`;
     anchor.setAttribute('aria-expanded', 'true');
+    menuMotion(menu);
     const abort = new AbortController();
     openDaysMenuState = { menu, anchor, abort };
     menu.addEventListener('click', (event) => {
@@ -2573,7 +2599,8 @@
   function rosterWarningHtml(value){
     const warnings = rosterOpenWarnings(value);
     if (!warnings.length) return '';
-    const block = warnings.some((warning) => warning.mode === 'block');
+    // Red is somebody in two places at once, or what the company refuses, as in Team and the Timeline; amber is something missing.
+    const block = warnings.some((warning) => warning.mode === 'block' || ['double_booked', 'assignee_overlap'].includes(warning.kind));
     const label = [rosterText('roster_warning_count', warnings.length === 1 ? '1 warning' : '{count} warnings', { count:warnings.length }), ...warnings.map((warning) => `• ${clean(warning.message)}`)].join('\n');
     return `<span class="prs-roster-warning ${block ? 'block' : ''}" title="${esc(label)}" aria-label="${esc(label)}" data-prs-roster-warnings="${warnings.length}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${warnings.length > 1 ? `<span class="prs-roster-warning-count">${warnings.length}</span>` : ''}</span>`;
   }
@@ -3455,7 +3482,7 @@
       // Day columns shrink to fit the space available (a full week at
       // desktop/tablet widths shows Saturday); the grid only scrolls sideways
       // once columns would get narrower than this.
-      const timedDayMinWidth = days.length >= 7 ? 92 : 120;
+      const timedDayMinWidth = days.length >= 7 ? 60 : 120;
       const timedGridMinWidth = 62 + days.length * timedDayMinWidth;
       // Grid slots are written day by day (each placed explicitly in its
       // row/column), so Tab walks one day's items in time order before the
@@ -3464,7 +3491,7 @@
       const allDayOverflowButtons = hiddenAllDayByDay.map((dayOverflow) => dayOverflow.count > 0 ? `<button type="button" class="prs-week-all-day-overflow ${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'is-controller' : '')}" style="grid-column:${String(dayOverflow.gridColumn)}" data-prs-week-all-day-overflow data-prs-week-all-day-count="${String(dayOverflow.count)}" data-prs-week-all-day-scroll="${String(dayOverflow.scroll)}" data-prs-week-all-day-scroll-steps="${String(dayOverflow.scrollSteps)}" aria-expanded="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'true' : 'false')}" aria-label="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'Show fewer all-day items' : `Show ${dayOverflow.count} more all-day ${dayOverflow.count === 1 ? 'item' : 'items'} on ${dayOverflow.day.toLocaleDateString([], { weekday:'long', month:'short', day:'numeric' })}`)}"><span class="prs-week-all-day-overflow-more"><span class="prs-more-text">${((v7) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_ffbd4fa895be2c",`+ ${v7} more`,{v7}) ?? `+ ${v7} more`)(dayOverflow.count)}</span><span class="prs-more-count" aria-hidden="true">+${String(dayOverflow.count)}</span></span><span class="prs-week-all-day-overflow-less">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_b55d24ab7e316b","Show less") ?? "Show less")}</span></button>` : '').join('');
       return `<div class="prs-surface"><div class="prs-time-grid prs-time-header-grid" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px">
         <div class="prs-time-head prs-time-zone">${esc(window.FirstMateCompanyTime?.label?.(days[0]) || '')}</div>
-        ${String(days.map((day) => `<div class="prs-day-head ${dayTemporalClass(day)}" data-prs-head-date="${esc(dateKey(day))}"><span class="prs-day-head-desktop">${esc(day.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}</span><span class="prs-day-head-mobile"><span>${esc(day.toLocaleDateString([], { weekday:'short' }))}</span><strong>${esc(day.toLocaleDateString([], { day:'numeric' }))}</strong></span>${daySky(day, timedDayCount > 1 && options.mobileLayout === true ? 'icon' : 'chip')}${dayOpenButton(day)}</div>`).join(''))}
+        ${String(days.map((day) => { const sky = daySky(day, timedDayCount > 1 && options.mobileLayout === true ? 'icon' : 'chip'); return `<div class="prs-day-head ${dayTemporalClass(day)}${sky ? ' has-sky' : ''}" data-prs-head-date="${esc(dateKey(day))}"><span class="prs-day-head-desktop">${esc(day.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}</span><span class="prs-day-head-mobile"><span>${esc(day.toLocaleDateString([], { weekday:'short' }))}</span><strong>${esc(day.toLocaleDateString([], { day:'numeric' }))}</strong></span>${sky}${dayOpenButton(day)}</div>`; }).join(''))}
       </div><div class="prs-all-day-grid ${String(compactWeekAllDay ? 'week-overflow' : '')} ${String(hiddenAllDayCount > 0 ? 'has-overflow' : '')} ${String(allDayExpanded ? 'expanded' : '')}" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px;height:${String(allDayGridHeight)}px;min-height:${String(allDayGridHeight)}px;grid-template-rows:${String(allDayGridHeight)}px" data-prs-week-all-day-key="${String(esc(allDayExpansionKey))}" data-prs-week-all-day-collapsed-height="${String(WEEK_ALL_DAY_COLLAPSED_HEIGHT_PX)}" data-prs-week-all-day-expanded-height="${String(WEEK_ALL_DAY_ITEM_TOP_PX + allDayRows * WEEK_ALL_DAY_ITEM_STEP_PX + 22)}">
         <div class="prs-all-day-label-cell"><span class="prs-all-day-label-desktop">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_42b02bf1587e27","All day") ?? "All day")}</span><span class="prs-all-day-label-mobile">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_61df468d92e238","All") ?? "All")}<br>${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_0cd216c9c0268f","day") ?? "day")}</span></div>
         ${String(days.map((day, index) => `<div class="prs-all-day-cell ${dayTemporalClass(day)}" style="grid-column:${index + 2};grid-row:1" data-prs-date="${esc(dateKey(day))}" data-prs-allday="1"></div>`).join(''))}
@@ -9048,6 +9075,8 @@
     const reopened = !!previous && (previous.panel?.isConnected || !previous.goneAt || Date.now() - previous.goneAt < 600);
     if (previous?.panel && previous.panel !== panel && previous.panel.isConnected) previous.panel.remove();
     panel.classList.add('prs-event-tray');
+    // Pulled down far enough by a finger (schedule-header.js, followFinger).
+    panel.__prsTrayClose = () => dismissEventTray(container);
     // The tray is as tall as its panel, up to the room the event needs below
     // the sticky day header (its height, up to two rows, and the gap), so a
     // phone with the room shows the whole editor without scrolling (GP-145);

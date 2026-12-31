@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { schedulingCode as app } from '../public/v1/tests/helpers/scheduling-source.mjs';
 
 const read = (file) => readFileSync(new URL(`../public/libraries/${file}`, import.meta.url), 'utf8');
-const app = read('apps/scheduling/app.js') + read('apps/scheduling/placement.js');
 const core = read('schedule-views/core.js');
 
 function days(timeZone) {

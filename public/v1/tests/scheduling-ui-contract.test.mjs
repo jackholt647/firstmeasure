@@ -3,18 +3,13 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { schedulingSource, withCompactCss } from './helpers/scheduling-source.mjs';
 
 const publicRoot = path.resolve(import.meta.dirname, '..', '..');
 // Sources may be checked out with CRLF line endings; normalize so the
 // structural regexes below can anchor on plain \n.
 const readSource = async (relativePath) => (await readFile(path.join(publicRoot, relativePath), 'utf8')).replace(/\r\n/g, '\n');
 const projectScheduleSource = await readSource('libraries/apps/project-schedule/panel.js');
-// Style rules are written one per line with spaces; the checks below name them without.
-const withCompactCss = (source) => `${source}\n${source.split('\n').filter((line) => /^\s*[^{}]+\{.*\}\s*$/.test(line) || /^\s*@(?:container|media)/.test(line)).map((line) => line.trim().replace(/\s*([{};:,>])\s*/g, '$1').replace(/;\}/g, '}')).join('\n')}`;
-// Scheduling is its app, what it splits off (the event editor, placing, the waiting column) and its style sheet.
-const schedulingParts = await Promise.all(['app.js', 'event-editor.js', 'placement.js', 'waiting-column.js'].map((file) => readSource(`libraries/apps/scheduling/${file}`)));
-// The parts read the app's state as app.<name>.
-const schedulingSource = withCompactCss(`${schedulingParts[0]}\n${schedulingParts.slice(1).join('\n').replace(/\bapp\.(?=[a-zA-Z_])/g, '')}\n${await readSource('libraries/apps/scheduling/scheduling.css')}`);
 const schedulingSettingsSource = await readSource('libraries/apps/scheduling/settings.js');
 const scheduleViewCode = await readSource('libraries/platform-schedule-view/platform-schedule-view.js');
 const scheduleViewSource = withCompactCss(scheduleViewCode);
@@ -250,7 +245,7 @@ test('scheduling calendars expose a routed four-day view between day and week', 
   assert.match(scheduleViewSource, /const timedDayCount = mode === 'day' \? 1 : \(mode === '4day' \? shortRangeDayCount : 7\);/);
   assert.match(scheduleViewSource, /const navDayCount = mode === 'week' \? 7 : \(mode === '4day' \? shortRangeDayCount : 1\);/);
   // Week columns shrink to fit (Saturday stays visible) before the grid scrolls sideways.
-  assert.match(scheduleViewSource, /const timedDayMinWidth = days\.length >= 7 \? 92 : 120;/);
+  assert.match(scheduleViewSource, /const timedDayMinWidth = days\.length >= 7 \? 60 : 120;/);
   assert.match(scheduleViewSource, /const timedGridMinWidth = 62 \+ days\.length \* timedDayMinWidth;/);
   assert.match(scheduleViewSource, /id === '4day' \? '4 Day'/);
   assert.match(schedulingSource, /\['day', terminology\('scheduling\.day_view', 'Day'\), 'D'\]/);
@@ -1053,7 +1048,7 @@ test('month overflow copies preserve interactive assignment controls', () => {
 });
 
 test('assignment menus stay below scrolled month anchors without refreshing expanded rows', () => {
-  assert.match(schedulingSource, /\.dash-assignee-popover\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/);
+  assert.match(schedulingSource, /\.dash-assignee-popover,\.dash-assignee-leaving\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/);
   assert.match(schedulingSource, /menu\.style\.top = `\$\{Math\.max\(8, rect\.bottom \+ 8\)\}px`/);
   assert.match(schedulingSource, /menu\.style\.maxHeight = `\$\{Math\.max\(72, window\.innerHeight - rect\.bottom - 16\)\}px`/);
   assert.match(schedulingSource, /function patchRenderedAssignment\(event\)/);
