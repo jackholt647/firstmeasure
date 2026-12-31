@@ -211,8 +211,11 @@
       get single(){ return project; },
       canEdit:() => canEdit,
       escape:Views.esc,
-      /** Not on screen yet, read, or could not be read: `{ loading, error }`. */
-      status:() => ({ loading:!loadedAt && !failed, error:!loadedAt && failed ? failed : null }),
+      /** Not on screen yet, read, or could not be read: `{ loading, error }`; with a range, of those days. */
+      status({ from, until } = {}){
+        const here = !!loadedAt && (!from || !until || !!project || covers(held, days.dayKey(from), days.dayKey(until > days.startOfDay(until) ? days.addDays(until, 1) : until)));
+        return { loading:!here && !failed, error:!here && failed ? failed : null };
+      },
       subscribe(listener){
         listeners.add(listener);
         if (listeners.size === 1) follow();

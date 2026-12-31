@@ -25,8 +25,8 @@
   const queryOf = (config, names) => Object.fromEntries(names.filter((name) => (Array.isArray(config[name]) ? config[name].length : clean(config[name]))).map((name) => [name, config[name]]));
   const note = (root, glyph, words) => { const next = `<div class="fsw-note">${icon(glyph)}<span>${esc(words)}</span></div>`; if (root.innerHTML !== next) root.innerHTML = next; };
   /* What a widget says while it has nothing to draw: reading, could not be read, or `empty`. */
-  function said(root, source, empty){
-    const { loading, error } = source.status();
+  function said(root, source, empty, range){
+    const { loading, error } = source.status(range);
     if (loading) note(root, 'fa-spinner fa-spin', T('loading', 'Loading…'));
     else if (error) note(root, 'fa-triangle-exclamation', clean(error.message) || T('source_failed', 'The schedule could not be loaded'));
     else note(root, empty.icon, empty.text);
@@ -42,6 +42,7 @@
     root.innerHTML = '<div class="fsw fsw-view"><div class="fsw-head"></div><div class="fsw-body"></div></div>';
     // A conversation gives a widget no height of its own.
     root.toggleAttribute('data-fsw-tall', context.surface === 'assistant');
+    root.closest('.fm-widget-presentation')?.toggleAttribute('data-whole', true);
     const box = root.firstElementChild, head = box.firstElementChild, body = box.lastElementChild, id = `fsw${Math.random().toString(36).slice(2, 8)}`;
     // What a person chose here wins until the widget's own settings change.
     let layout = LAYOUTS[state.layout] ? state.layout : LAYOUTS[config.layout] ? config.layout : 'calendar';
@@ -93,21 +94,24 @@
           if (patch.state) kept[layout].state = { ...kept[layout].state, ...patch.state };
           if (patch.range || patch.state) tellHost();
           drawHead();
+          if (source) covered();
         },
-        onHeader:drawHead
+        onHeader(){ drawHead(); covered(); }
       });
       drawHead();
       covered();
       void motion.enter(host);
     }
-    /* Over the view while there is nothing to see in it yet, or it could not be read. */
-    let cover = null;
-    function covered(){
-      const { loading, error } = source.status();
-      if (!loading && !error) { if (cover) { const old = cover; cover = null; void motion.leave(old); } return; }
+    /* Over the view while its days are not here yet, or could not be read. Days that come at once are not announced. */
+    let cover = null, slow = 0;
+    const range = () => { const { from, until } = handle?.period() || {}; return { from, until }; };
+    function covered(late = false){
+      const { loading, error } = source.status(range());
+      if (!loading && !error) { clearTimeout(slow); slow = 0; if (cover) { const old = cover; cover = null; void motion.leave(old); } return; }
+      if (loading && !cover && !late && !source.status().loading) { slow ||= setTimeout(() => { slow = 0; if (alive) covered(true); }, 350); return; }
       if (!cover) { cover = document.createElement('div'); cover.className = 'fsw-cover'; body.append(cover); }
       else if (!cover.isConnected) body.append(cover);
-      said(cover, source, { icon:'fa-calendar-days', text:'' });
+      said(cover, source, { icon:'fa-calendar-days', text:'' }, range());
     }
     function connect(){
       off?.();
@@ -135,6 +139,7 @@
       else if (fswAction) handle.header().actions?.find((action) => action.id === fswAction)?.run?.();
       else if (fswOption) { const [at, position] = fswOption.split(':').map(Number); handle.header().options?.[at]?.items?.[position]?.run?.(); }
       drawHead();
+      covered();
     });
     const resize = new ResizeObserver(() => { const now = box.clientWidth < FOLD; if (box.clientWidth && now !== narrow) { narrow = now; drawHead(); } });
     resize.observe(box);
@@ -159,12 +164,13 @@
         size();
         if (other || LAYOUTS[layout].view !== handle?.id) return open();
         handle.set({ date, range:rangeOf(layout) || handle.range }, { direction:Math.sign(date - handle.date) });
+        covered();
         return drawHead();
       },
       setVisible(){},
       /** What a dashboard or a conversation keeps: how it was arranged here, never the date. */
       state:() => ({ layout, views:Object.fromEntries(Object.entries(kept).filter(([, one]) => one.range || one.state).map(([name, one]) => [name, { ...one }])) }),
-      destroy(){ alive = false; turn += 1; shown.delete(entry); resize.disconnect(); off?.(); handle?.destroy(); root.replaceChildren(); }
+      destroy(){ alive = false; turn += 1; clearTimeout(slow); shown.delete(entry); resize.disconnect(); off?.(); handle?.destroy(); root.replaceChildren(); }
     };
   }
 

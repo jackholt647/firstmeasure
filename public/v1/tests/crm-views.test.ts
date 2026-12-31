@@ -117,7 +117,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // The views every company starts with are config library entries (GP-774): one per kind, the rest are one-tap filters.
-  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Schedule", "Projects", "Contacts"], "a short menu: one view of each thing, and the person's own");
+  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Projects", "Contacts"], "a short menu: one view of each thing, and the person's own; the schedule's only with Scheduling on");
   const { viewDefinitionSchema, offeredLayouts, settleLayout, layoutsOf } = await import("../crm/views.js");
   assert.equal(settleLayout(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] })).layout, "board", "a view is drawn in a layout it offers");
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] }).layouts, ["board", "map"]);

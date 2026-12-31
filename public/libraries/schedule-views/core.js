@@ -340,6 +340,8 @@
       get date(){ return shown.date; },
       get range(){ return shown.range; },
       get state(){ return shown.state; },
+      /** The days shown: { from, until, days }. */
+      period:() => ctx.period(),
       set(patch = {}, how = {}){
         const before = `${dayKey(shown.date)}|${shown.range}`;
         if (patch.date) shown.date = startOfDay(patch.date);

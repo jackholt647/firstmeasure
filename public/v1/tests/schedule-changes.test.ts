@@ -318,6 +318,30 @@ test("linked work moves on the server exactly as the page previews it", async ()
   assert.ok(moved > 200 && blocked > 20, `the rounds exercise it (${moved} moved, ${blocked} blocked)`);
 });
 
+test("the assistant's tools: a day off is asked about with who covers it, a yes saves it, and a widget says what does not fit", async () => {
+  await setup();
+  const storage = await import("../platform/storage.js"), identity = await storage.createIdentity({ email: "olive@example.test", name: "Olive" });
+  await storage.addIdentityMembership(String(identity.id), ORG, "owner", "owner");
+  await storage.upsertDocument(ORG, "users", { id: "owner", data: { identity_id: identity.id, email: identity.email, status: "active", org_permissions: { level: "owner", items: {} } } }, { replace: false });
+  const { scheduleTools } = await import("../assistant/agent/schedule-tools.js"), { authorizePanelWidget } = await import("../agents/platform_tools.js");
+  const turn = (): any => ({ agentId: "assistant", orgId: ORG, userId: "owner", ctx: owner, settings: { data_scope: {} }, scratch: { threadId: "tools", actionsAllowed: true }, renders: [], changeLog: [], suggestedReplies: [] });
+  const use = async (run: any, name: string, args: unknown) => await scheduleTools.find((tool) => tool.name === name)!.execute(run, args as any, `${name}:${Math.random()}`) as any;
+  const first = turn(), off = { day_off: { who: "Ana", from: D(0) } };
+  const bare = await use(first, "schedule_change", { changes: [off] });
+  assert.match(bare.next, /who takes it over/, JSON.stringify(bare));
+  const covered = await use(first, "schedule_change", { changes: [off, { id: "visit", assignees: ["Ben"] }] });
+  assert.ok(covered.ok && !/still on work/.test(covered.next) && !JSON.stringify(covered.warnings || []).includes("Ana is on Sales"), JSON.stringify(covered));
+  assert.equal((await use(first, "schedule_save", {})).ok, false, "not in the turn that asks");
+  const second = turn(), saved = await use(second, "schedule_save", {});
+  assert.ok(saved.saved, JSON.stringify(saved));
+  assert.deepEqual((await stored("brandt")).visit.assigned_user_ids, ["ben"]);
+  assert.ok((await use(turn(), "schedule_undo", {})).ok);
+  assert.deepEqual((await stored("brandt")).visit.assigned_user_ids, ["ana"], "one undo takes all of it back");
+  const widget = (config: unknown) => authorizePanelWidget(turn(), { id: "schedule.view", version: "1", target: { scope: "organization" }, config } as any) as any;
+  assert.deepEqual((await widget({ layout: "team", who: "Ben" })).widget.config, { layout: "team", who: ["Ben"] });
+  await assert.rejects(() => widget({ layout: "day" }), /layout/);
+});
+
 test("whole days in a warning are said as days", async () => {
   const { describeInterval } = await import("../assignees/staffing-requirements.js");
   const said = (from: string, until: string) => describeInterval({ from, until }, "America/New_York");
