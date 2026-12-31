@@ -30,6 +30,8 @@ const asked = new URL(file.url()), csv = await org.app.inject({ method: "GET", u
     await page.locator(".fms-chip", { hasText: "Maya Ortiz" }).click(); await page.waitForFunction((all: number) => Number((document.querySelector("[data-figures] b, [data-figures] strong")?.textContent || "").replace(/\D/g, "")) === all, everyone);
     await page.locator('[data-grid="presentations"] >> text=Roof replacement').first().click();
     await page.locator(".fmpa-slide").first().waitFor(); assert.deepEqual(await page.evaluate("places"), [org.ids.itemized]);
+    // The two pages slide over each other: once that is done there is one left, and one Back.
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-back]")].filter((node) => (node as any).checkVisibility({ visibilityProperty: true })).length === 1);
     await page.locator("[data-back]:visible").click(); await page.locator('[data-grid="people"]').waitFor();
   });
 });
@@ -90,6 +92,8 @@ test("Template Studio opens it from a presentation's menu, at an address of its 
     await card.locator("[data-card-menu]").click(); await page.getByRole("menuitem", { name: "Activity", exact: true }).click();
     await page.locator(".fmpa-slide").first().waitFor(); assert.equal((await route()).studioDocument, `activity:${ids.itemized}`);
     // Out of the presentation to the company's page, then out to the list.
+    // The two pages slide over each other: once that is done there is one left, and one Back.
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-back]")].filter((node) => (node as any).checkVisibility({ visibilityProperty: true })).length === 1);
     await page.locator("[data-back]:visible").click(); await page.locator('[data-grid="people"]').waitFor(); assert.equal((await route()).studioDocument, "activity");
     await page.locator("[data-back]:visible").click(); await card.waitFor(); assert.equal((await route()).studioDocument, undefined); await page.locator(".fmpa-page").waitFor({ state: "detached" });
   });
