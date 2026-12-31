@@ -86,7 +86,7 @@
   .fst-stop:not(.whole) .fst-n+.fst-text small{padding-left:19px}
   .fst-stop:not(.whole) small span{display:none}
   .fst-stop:not(.whole) .fst-mark{position:absolute;right:5px;bottom:7px}
-  .fst-stop:not(.whole) .fst-mark + .fst-mark{bottom:auto;top:7px}
+  .fst-stop:not(.whole) .fst-mark + .fst-mark{bottom:auto;top:6px}
   .fst-stop:not(.whole):is(.locked,.clash) .fst-text b{padding-right:12px}
 }
 @container stop (max-width:34px){.fst-stop .fst-text{display:none}}

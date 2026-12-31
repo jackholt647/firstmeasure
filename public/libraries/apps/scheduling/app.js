@@ -181,7 +181,7 @@
     confirmRouteLeavesEditor, deletedElsewhereToast, discardEventEditorDraft, editorAnchorFor,
     editorAssignmentUserList, eventEditorFlow, floatingEventIsDisposableDraft, formatEventDraftTime, groupMemberIds,
     isStaleSaveError, linkCreatedProject, normalizeScheduleRoute, openQueuedScheduleEvents, openScheduleEventEditor,
-    projectEventSavePayload, recurrencePayloadForEvent, reloadAfterStaleChange, rememberScheduleNavDepth,
+    projectEventSavePayload, recurrencePayloadForEvent, refreshEditorSky, reloadAfterStaleChange, rememberScheduleNavDepth,
     renderEventDraftPopover, scheduleItemExists, settleEditorAfterRouteChange, shownScheduleDate, staleScheduleError,
     updateLocalCalendarEvent
   } = window.FirstMateSchedulingEventEditor({
@@ -196,7 +196,7 @@
     mergeSavedCalendarEvent, norm, openDayModal, openPlacedCalendarEvent, openProjectFromEvent, orgId, outOfOrderNote,
     parseRouteDate, persistFloatingEvent, projectAddress, projectScheduleItems, projectTitle,
     refreshActiveScheduleSurface, render, requirementWarningsForEvent, resolveRelatedReschedule, routeDate, sameDay,
-    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSaveErrorLines, scheduleSaveErrorMessage,
+    saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
     visibleProjects, withScheduleUndo, withTimeout,
@@ -3631,13 +3631,13 @@
     return rounds;
   }
   /* The forecast, for every view of the tab. Nothing is loaded without the company's switch. */
-  const NO_SKY = { on:() => false, at:() => null, day:() => null, html:() => '', warning:() => '' };
+  const NO_SKY = { on:() => false, at:() => null, day:() => null, html:() => '', stops:() => [], warning:() => '' };
   let skyOf = null;
   function scheduleSky(){
     const has = window.Portal?.appFlags?.has || window.PlatformAPI?.appFlags?.has;
     if (typeof has !== 'function' || has('weather', 'forecast') !== true) return NO_SKY;
     if (!window.FirstMateScheduleViews) { loadScheduleViews().then(renderWhenAvailabilityLands).catch(() => {}); return NO_SKY; }
-    return skyOf ||= window.FirstMateScheduleViews.sky({ orgId, changed:renderWhenAvailabilityLands });
+    return skyOf ||= window.FirstMateScheduleViews.sky({ orgId, changed(){ renderWhenAvailabilityLands(); refreshEditorSky(); } });
   }
   const heldByKeys = (event) => sourceItem(event).assignees.map((who) => who.key);
   const scheduleSource = {

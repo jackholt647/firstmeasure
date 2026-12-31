@@ -281,10 +281,13 @@
     };
     return {
       on,
+      /** Changes when there is something else to ask or draw: a view that skips what did not change compares it. */
+      get version(){ return reader ? 1 + reader.version : 0; },
       at:(item, day) => get()?.at(item, day) || null,
       day:(items, day) => get()?.day(items, day) || null,
       html:(value, density, options) => (value && reader ? reader.html(value, density, options) : ''),
-      warning:(value) => (value && reader ? reader.warning(value) : ''),
+      stops:(item) => get()?.stops(item) || [],
+      warning:(value) => (value && get()?.warning(value)) || '',
       destroy(){ reader?.destroy(); reader = null; }
     };
   }

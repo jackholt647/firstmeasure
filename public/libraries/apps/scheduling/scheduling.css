@@ -328,6 +328,10 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-ev-row.is-quiet { color: var(--fm-text-3,#667085); }
 .dash-ev-row:is(.is-warning,.is-error)>.dash-ev-icon { color: inherit; }
 .dash-ev-row ul { margin: 0; padding: 6px 0; list-style: none; }
+.dash-ev-sky { display: flex; flex-wrap: wrap; gap: 0 10px; overflow: hidden; }
+.dash-ev-sky:empty { display: none; }
+.dash-ev-sky-day { display: inline-flex; align-items: center; gap: 2px; }
+.dash-ev-sky-day small { color: var(--fm-text-3,#667085); font-size: 12px; }
 .dash-ev-when-line, .dash-ev-times { display: flex; align-items: center; flex-wrap: wrap; gap: 0 2px; margin-left: -6px; }
 .dash-ev-times { margin: 0; flex-wrap: nowrap; }
 .dash-ev-when { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 0 6px; border-radius: 8px; font-weight: 600; white-space: nowrap; transition: background .15s; }

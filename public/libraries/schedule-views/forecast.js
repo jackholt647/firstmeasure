@@ -8,6 +8,7 @@
  *   sky.at(item, '2026-01-05')      -> that day where the item is, null when there is none (yet)
  *   sky.day(items, '2026-01-05')    -> one day for a column: where most of its work is, with what stops any of it
  *   sky.html(day, 'icon')           -> weather's own piece ('icon', 'chip', 'row'), '' without a day
+ *   sky.stops(item)                 -> the item's days that reach a work limit: [{ key, day, reasons, says, icon }]
  *   sky.warning(item)               -> an amber mark when a day of the item reaches a work limit, with day and reason, else ''
  */
 (function(){
@@ -42,9 +43,12 @@
   }
   const reasons = (day) => (day?.limits || []).map((limit) => Weather()?.limitReason?.(limit, day) || limit.reason).filter(Boolean);
 
+  /** What stops the work, as an icon: the first reason speaks. */
+  const STOPS = { rain:'fa-cloud-rain', wind:'fa-wind', cold:'fa-snowflake', heat:'fa-temperature-high' };
+
   Views.skyReader = function({ orgId, changed }){
     const known = new Map(); // place id → { place, at, days: Map(date → day), asked, tries }
-    let timer = 0, columns = new Map(), org = '';
+    let timer = 0, version = 0, columns = new Map(), org = '';
     const waiting = new Set();
     /* What a view asks for while it draws goes out together, once it has drawn. */
     function want(entry){ waiting.add(entry); if (!timer) timer = setTimeout(ask, 40); }
@@ -75,7 +79,7 @@
           }
           if (answer?.partial && !found?.days?.length && entry.tries < AGAIN_MS.length) setTimeout(() => { if (known.get(entry.place.id) === entry) want(entry); }, AGAIN_MS[entry.tries++]);
         });
-        if (news) { columns = new Map(); changed?.(); }
+        if (news) { columns = new Map(); version += 1; changed?.(); }
       }));
     }
     const forget = () => known.forEach((entry) => { entry.at = 0; });
@@ -118,16 +122,21 @@
       return made;
     }
     /** The item's own days from today on, and only while it is not finished. */
-    function warning(item){
-      if (!item?.start || item.done) return '';
-      const { days } = Views, first = days.startOfDay(Math.max(+item.start, +days.startOfDay())), end = item.end && item.end > item.start ? item.end : null, said = [];
+    function stops(item){
+      if (!item?.start || item.done) return [];
+      const { days } = Views, first = days.startOfDay(Math.max(+item.start, +days.startOfDay())), end = item.end && item.end > item.start ? item.end : null, found = [];
       for (let day = first, count = 0; count < AHEAD && (end ? day < end : count < 1); day = days.addDays(day, 1), count += 1) {
-        const found = reasons(at(item, days.dayKey(day)));
-        if (found.length) said.push(`${days.format(day, { weekday:'short', day:'numeric' })}: ${found.join(', ')}`);
+        const key = days.dayKey(day), one = at(item, key), why = reasons(one);
+        if (why.length) found.push({ key, day, reasons:why, icon:STOPS[one.limits[0].id] || 'fa-cloud' });
       }
-      return said.length ? `<i class="fsv-sky-stop fas fa-cloud-bolt" role="img" aria-label="${Views.esc(said.join('; '))}" title="${Views.esc(said.join('\n'))}"></i>` : '';
+      return found;
+    }
+    const words = ({ day, reasons:why }) => `${Views.days.format(day, { weekday:'short', day:'numeric' })}: ${why.join(', ')}`;
+    function warning(item){
+      const found = stops(item), said = found.map(words);
+      return said.length ? `<i class="fsv-sky-stop fas ${found[0].icon}" role="img" aria-label="${Views.esc(said.join('; '))}" title="${Views.esc(said.join('\n'))}"></i>` : '';
     }
     const said = (value, density, options) => html(value, density, { ...options, ...(value?.attribution ? { attribution:value.attribution } : {}) });
-    return { at, day, html:said, warning, destroy(){ clearTimeout(timer); window.removeEventListener('fm:weather-limits', onLimits); known.clear(); } };
+    return { get version(){ return version; }, at, day, html:said, stops:(item) => stops(item).map((stop) => ({ ...stop, says:words(stop) })), warning, destroy(){ clearTimeout(timer); window.removeEventListener('fm:weather-limits', onLimits); known.clear(); } };
   };
 })();

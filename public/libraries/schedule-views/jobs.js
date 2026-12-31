@@ -133,14 +133,16 @@
 
       /* ---- What there is to show ---- */
       const ours = (item) => item.kind === 'job' || item.kind === 'delivery' || item.kind === 'equipment';
-      let read = null;
-      const seen = (items) => [...items].concat(source.lanes(), Object.values(source.typesShown?.() || {}));
+      let read = null, skyItems = [], skyDrawn = 0;
+      const seen = (items) => [...items].concat(source.lanes(), Object.values(source.typesShown?.() || {}), source.sky?.version || 0);
       /* False when nothing differs from what is drawn: an unchanged item is the same object. */
       function build(force){
         ask();
         const items = source.items({}), now = seen(items);
         if (!force && read && read.length === now.length && now.every((entry, at) => entry === read[at])) return false;
         read = now;
+        skyItems = items;
+        if (skyDrawn !== (source.sky?.version || 0)) { skyDrawn = source.sky.version; drawnScale = [0, 0]; }
         const byProject = new Map();
         byItem = new Map(items.map((item) => [item.id, item]));
         // Work, or while work is filtered out, the visits that are left.
@@ -335,8 +337,9 @@
         const alerts = ghost ? { level:'', says:[] } : [item, ...extra].map(trouble).reduce((all, one) => ({ level:all.level === 'bad' || one.level === 'bad' ? 'bad' : all.level || one.level, says:[...all.says, ...one.says] }), { level:'', says:[] });
         const wide = (span.b - span.a) * d, movable = canEdit() && !item.locked && !ghost;
         const late = !ghost && line.kind === 'job' && kind === 'bar' && item === lastBar(line.job) ? lateBy(line.job) : 0;
+        const weather = ghost ? [] : [item, ...extra].flatMap((one) => source.sky?.stops(one) || []);
         const isOver = finished(item, line.job) || part === 1, look = `--c:${esc(colourOf(item, line.job))}`;
-        const says = [item.title, item.start ? rangeText(span.a, span.b) + (item.all_day ? '' : `, ${clock(item)}`) : '', item.assignees.map((who) => who.name).join(', '), item.kind === 'job' ? projectOf(line.job)?.stage?.label : '', late ? lateText(late) : '', ...alerts.says].filter(Boolean).join('\n');
+        const says = [item.title, item.start ? rangeText(span.a, span.b) + (item.all_day ? '' : `, ${clock(item)}`) : '', item.assignees.map((who) => who.name).join(', '), item.kind === 'job' ? projectOf(line.job)?.stage?.label : '', late ? lateText(late) : '', ...alerts.says, ...weather.map((stop) => stop.says)].filter(Boolean).join('\n');
         const classes = [`tj-${kind}`, ghost ? 'ghost' : '', alerts.level, isOver ? 'done' : '', movable ? 'movable' : '', draft?.id === item.id && !ghost ? 'held' : '', !ghost && draft?.moves.has(item.id) ? 'follows' : '', flash === item.id ? 'flash' : ''].filter(Boolean).join(' ');
         const badge = wide > 24 && alerts.level ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : wide > 24 && item.locked ? '<i class="fas fa-lock" aria-hidden="true"></i>' : wide > 24 && isOver ? '<i class="fas fa-check" aria-hidden="true"></i>' : '';
         const inner = kind === 'mark' ? `<i class="fas ${esc(icon(item))}" aria-hidden="true"></i>${extra.length ? `<b>${extra.length + 1}</b>` : ''}`
@@ -344,10 +347,11 @@
         return { key:`${ghost ? 'ghost:' : ''}${key}`, a:span.a, n:span.b - span.a, top,
           html:ghost ? `<span class="${classes}" style="${look}" aria-hidden="true">${inner}</span>`
             : `<button type="button" class="${classes}" style="${look}" data-item="${esc(item.id)}"${extra.length ? ' data-many' : ''} title="${esc(says)}" aria-label="${esc(says)}">${inner}</button>`,
+          sky:kind === 'bar' && !draft ? weather.map((stop) => dayOf(stop.day)) : [],
           tail:late && !draft ? { a:span.b, n:today() + 1 - span.b } : null };
       }
       function laneSpecs(line){
-        const specs = [], add = (spec) => { specs.push(spec); if (spec.tail) specs.push({ key:`late:${spec.key}`, a:spec.tail.a, n:spec.tail.n, top:spec.top, html:'<span class="tj-tail" aria-hidden="true"></span>' }); };
+        const specs = [], add = (spec) => { specs.push(spec); if (spec.tail) specs.push({ key:`late:${spec.key}`, a:spec.tail.a, n:spec.tail.n, top:spec.top, html:'<span class="tj-tail" aria-hidden="true"></span>' }); (spec.sky || []).forEach((day) => specs.push({ key:`sky:${day}:${spec.key}`, a:day, n:1, top:spec.top, html:'<span class="tj-stop" aria-hidden="true"></span>' })); };
         const first = barTop(line), high = barHeight(line);
         const ghosted = (item, kind, top) => { if (draft?.moves.has(item.id)) { add(itemSpec(item, { line, top, kind, span:spanOf(item) })); add(itemSpec(item, { line, top, kind, ghost:true })); return true; } return false; };
         if (off && line.kind !== 'group') daysOff(line).forEach((run) => specs.push({ key:`off:${run.a}`, a:run.a, n:run.n, top:0, html:'<span class="tj-off" aria-hidden="true"></span>' }));
@@ -528,7 +532,7 @@
           const week = weekday(day);
           // A narrow scale names the weeks, and today.
           if (big === 'weeks' && day !== now && (week !== 0 || Math.abs(day - now) * d < 22)) continue;
-          const label = big === 'wide' ? `${esc(say(day, 'week'))} <b>${date}</b>` : `<b>${date}</b>`;
+          const label = big === 'wide' ? `${esc(say(day, 'week'))} <b>${date}</b>${d >= 62 && source.sky ? source.sky.html(source.sky.day(skyItems, utc.toISOString().slice(0, 10)), 'icon') : ''}` : `<b>${date}</b>`;
           cells.push(`<span class="${week % 6 === 0 && big !== 'weeks' ? 'rest ' : ''}${day === now ? 'now' : ''}" style="--a:${day};--n:${big === 'weeks' ? 7 : 1}">${label}</span>`);
         }
         const year = new Date(now * DAY).getUTCFullYear();

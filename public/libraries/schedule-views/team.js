@@ -267,7 +267,7 @@
     function oneHtml(){
       const lane = personShown();
       const faces = `<div class="fst-faces" role="tablist">${model.lanes.map((other) => `<button type="button" role="tab" class="fst-pick${other.key === lane.key ? ' on' : ''}" aria-selected="${other.key === lane.key}" data-pick="${esc(other.key)}" data-lane="${esc(other.key)}" style="--c:${other.color}">${face(other)}${worked(other) ? `<em>${worked(other)}</em>` : ''}<span>${esc(other.kind === 'person' ? other.name.split(/\s+/)[0] : other.name)}</span></button>`).join('')}</div>`;
-      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayMeter(lane) : weekMeter(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
+      const head = `<div class="fst-one-head"><b>${esc(lane.name)}</b>${isDay() ? dayIcon(model.days[0], 'chip') : ''}${isDay() ? dayMeter(lane) : weekMeter(lane)}${isDay() && ctx.phone() ? phoneButtons() : ''}</div>`;
       let list = '';
       if (isDay()) {
         list = [...lane.whole, ...lane.timed].map((entry) => `${entry.leg ? `<div class="fst-li-leg${entry.leg.short ? ' short' : ''}" data-key="${esc(`leg:${entry.leg.after.id}>${entry.item.id}`)}"><i class="fas fa-car" aria-hidden="true"></i> ${esc(span(entry.leg.minutes))}${entry.leg.short ? ` · ${esc(T('team_short', '{n} min short', { n:entry.leg.short }))}` : ''}</div>` : ''}${pieceHtml(entry, lane)}`).join('')
