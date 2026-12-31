@@ -3,6 +3,7 @@
  *
  *   areas(host, { url, parts, selected, mode, onChange, onSelect, onDrawn })   outline areas by tapping corners, and lay
  *                                                       the flat rectangle they are part of (its perspective)
+ *                                                       look(on) while they are being found, found(parts) shows them arrive
  *                                                       hold(points) keeps one that is being named on the photo
  *   crop(host, { url, corners, onChange })              the four corners of a sample, wherever the camera stood
  *   flatten(image, corners, longest)                    what is between those corners, seen straight on
@@ -39,6 +40,11 @@
 .fmpt-loupe.on{opacity:1;scale:1}
 .fmpt-loupe::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border:1.5px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.6)}
 @keyframes fmpt-ready{to{stroke-width:7}}
+.fmpt .area.found{animation:fmpt-found .5s cubic-bezier(.2,.8,.25,1) both}
+@keyframes fmpt-found{from{opacity:0;fill:rgba(255,255,255,.75);stroke-width:7}}
+.fmpt-look{position:absolute;inset:0;border-radius:4px;overflow:hidden;pointer-events:none;animation:fmpt-in .3s ease both;transition:opacity .25s}
+.fmpt-look::after{content:"";position:absolute;inset:0 auto 0 0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.12) 40%,rgba(255,255,255,.42) 94%,#fff 98%,transparent);animation:fmpt-look 2.1s cubic-bezier(.45,.05,.55,.95) infinite alternate}
+@keyframes fmpt-look{from{translate:-100% 0}to{translate:295% 0}}@keyframes fmpt-in{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.fmpt *,.fmpt-loupe{transition:none!important;animation:none!important}}`;
   function styles() { if (document.getElementById('fmpt-styles')) return; const style = document.createElement('style'); style.id = 'fmpt-styles'; style.textContent = CSS; document.head.appendChild(style); }
 
@@ -155,13 +161,14 @@
 
   function areas(host, options) {
     const opts = options || {};
-    let parts = copy(opts.parts || []), selected = opts.selected || '', mode = opts.mode || 'outline', drawing = null, hover = null, held = null, mark = null;
+    let parts = copy(opts.parts || []), selected = opts.selected || '', mode = opts.mode || 'outline', drawing = null, hover = null, held = null, mark = null, looking = null, fresh = 0;
     const st = stage(host, opts.url, () => { draw(); opts.onReady?.(st.image); }, draw), over = st.over;
     const part = () => parts.find((entry) => entry.id === selected);
     const say = () => { opts.onChange?.(copy(parts)); };
     function draw() {
       over.replaceChildren();
-      parts.forEach((entry) => { const shape = svg('path', { d: entry.outlines.map((ring) => path(ring, st.px)).join(''), class: `area${entry.id === selected ? ' on' : ''}`, 'data-area': entry.id, 'fill-rule': 'evenodd' }); if (drawing) shape.style.pointerEvents = 'none'; over.append(shape); });
+      const arriving = fresh > Date.now();
+      parts.forEach((entry, at) => { const shape = svg('path', { d: entry.outlines.map((ring) => path(ring, st.px)).join(''), class: `area${entry.id === selected ? ' on' : ''}${arriving ? ' found' : ''}`, 'data-area': entry.id, 'fill-rule': 'evenodd' }); if (arriving) shape.style.animationDelay = `${Math.min(at * 45, 700) + fresh - 1300 - Date.now()}ms`; if (drawing) shape.style.pointerEvents = 'none'; over.append(shape); });
       if (held) { over.append(svg('path', { d: path(held, st.px), class: 'area on' })); return; }
       const now = part();
       if (drawing) {
@@ -228,6 +235,10 @@
         if (held) { mark = el('div'); Object.assign(mark.style, { position: 'absolute', width: '1px', height: '1px', left: `calc(${Math.max(...held.map((point) => point[0])) * 100}% + 10px)`, top: `${Math.min(...held.map((point) => point[1])) * 100}%`, pointerEvents: 'none' }); over.parentElement.append(mark); }
         draw(); return mark;
       },
+      /** A light passes over the photo while its surfaces are being found. */
+      look(on) { if (!on) { const old = looking; looking = null; if (old) { old.style.opacity = '0'; setTimeout(() => old.remove(), 260); } return; } if (!looking) { looking = el('div', 'fmpt-look'); over.parentElement.append(looking); } },
+      /** The areas that were found light up one after the other. */
+      found(list) { parts = copy(list); selected = ''; fresh = Date.now() + 1300; draw(); },
       set(next) { if (next.parts) parts = copy(next.parts); if (next.selected !== undefined) selected = next.selected; if (next.mode) mode = next.mode; draw(); },
       destroy() { root.removeEventListener('pointerup', onUp); st.destroy(); }
     };

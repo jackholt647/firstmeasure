@@ -5,6 +5,7 @@ import { notFound } from "../platform/errors.js";
 import { DOCUMENT_CAPABILITIES } from "../documents/capability_policy.js";
 import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, tradeWords, visualBundle, visualEntry, visualRows } from "./library.js";
 import { startOwnSet } from "./own.js";
+import { findPhotoAreas } from "./photo-areas.js";
 import { embedAnswer } from "./embed.js";
 import { organizationMediaUrl } from "./pictures.js";
 import { VISUAL_KINDS, visualId } from "./schemas.js";
@@ -49,6 +50,11 @@ export async function registerVisualRoutes(app: FastifyInstance) {
       ]), name: z.string().trim().max(80).optional(), trades: z.array(z.string().max(60)).max(20).optional()
     }).strict().parse(request.body);
     return reply.code(201).send({ ok: true, entry: await startOwnSet(auth, body.start as Parameters<typeof startOwnSet>[1], { name: body.name, trades: body.trades }) });
+  });
+  /** What can change on a photo, found by looking at it. Saves nothing: the builder shows it to be corrected. */
+  app.post("/organizations/:orgId/photo-areas", async (request) => {
+    const auth = await editor(request), body = z.object({ media_id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/) }).strict().parse(request.body);
+    return { ok: true, ...await findPhotoAreas(auth.orgId, body.media_id) };
   });
   /** Whether a web page lets itself be shown inside a slide. */
   app.get("/organizations/:orgId/embed", async (request) => {

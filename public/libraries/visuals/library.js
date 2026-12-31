@@ -155,6 +155,8 @@
       orgId, rows: list, set: bundle, entry, changed,
       save: (kind, data, id = '', revision) => request(id ? `/entries/${kind}/${enc(id)}` : `/entries/${kind}`, id ? 'PUT' : 'POST', { data, ...(id && revision ? { expected_revision: revision } : {}) }).then(saved({ kind, id })),
       start: (start, options) => request('/start', 'POST', { start, ...obj(options) }).then(saved({ kind: 'visual_set' })),
+      /** What can change on one of the company's photos, found by looking at it: { areas, parts, kinds }. Takes up to a minute. */
+      photoAreas: (mediaId) => request('/photo-areas', 'POST', { media_id: mediaId }),
       remove: (id) => request(`/entries/${enc(id)}`, 'DELETE').then((answer) => { changed({ id }); return answer; }),
       onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       /** The picture of a set as it starts, or as `config` starts it. */

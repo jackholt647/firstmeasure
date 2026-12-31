@@ -255,10 +255,17 @@ test("the assistant finds things for a slide, puts them on it and decides what a
   await use("presentation_slides", { changes: [{ do: "set", slide: first, section: "Our roofs", only_when: "Gutters", steps: ["deck", "shingles"].map((show) => ({ actions: [{ node: twinRoof.id, effect: "visual", command: { do: "layers", show } }] })) }, { do: "set", slide: all[1]!.id, hidden: true }] });
   all = await pages();
   assert.deepEqual([all[0]!.section, all[0]!.when.rules[0].value, all[0]!.steps.map((step: Json) => step.actions[0].command.show), all[1]!.hidden], ["Our roofs", "Gutters", ["deck", "shingles"], true]);
+  // Or by what the job comes to, said back the way it was written.
+  await use("presentation_slides", { changes: [{ do: "set", slide: first, only_when: "over $10,000" }] });
+  assert.deepEqual((await pages())[0]!.when, { match: "all", rules: [{ field: "estimate.total_cents", operator: "greater_than", value: 1_000_000 }] });
+  const { ruleOf, ruleWords } = (await import("../documents/modules/presentation-interact.js")).taps;
+  for (const words of ["over $10,000", "under $5,000", "at least $2,500", "gutters", "over the porch"]) assert.equal(ruleWords(ruleOf(words)), words);
+  assert.deepEqual([ruleWords(ruleOf("More than 5k")), ruleWords({ match: "all", rules: [{ field: "project.name", operator: "contains", value: "x" }] }), ruleOf("  ")], ["over $5,000", null, undefined]);
   await use("presentation_slides", { changes: [{ do: "set", slide: first, section: "", only_when: "" }, { do: "set", slide: all[1]!.id, hidden: false }] });
   all = await pages();
   assert.deepEqual([all[0]!.section, all[0]!.when, all[1]!.hidden], [undefined, undefined, undefined]);
 
+  assert.ok((await use("presentation_find", { query: "what a worn roof hides" })).ready_slides.length, "a ready slide is found by its title too");
   // A ready slide of the library comes with its pop-ups, and its taps lead to them.
   const { taps } = await import("../documents/modules/presentation-interact.js"), ready = (await use("presentation_find", { kind: "slide", query: "layers" })).found;
   if (ready.length) {

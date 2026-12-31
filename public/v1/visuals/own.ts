@@ -1,6 +1,7 @@
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, notFound } from "../platform/errors.js";
-import { readVisuals, saveOwnVisual, tradeNames, tradeWords, visualWears, type Visuals } from "./library.js";
+import { findPhotoAreas, WORN } from "./photo-areas.js";
+import { companyTrades, readVisuals, saveOwnVisual, tradeNames, tradeWords, visualWears, type Visuals } from "./library.js";
 import type { VisualMaterial, VisualScene, VisualSet } from "./schemas.js";
 
 /**
@@ -32,11 +33,25 @@ function firstLayer(visuals: Visuals, scene: VisualScene, trades: string[]): Pic
     const choice = { id: material.data.sort, name: tidy(material.data.sort), options: [], sorts: [material.data.sort] };
     return { choices: [choice], layers: [{ id: "roof", name: "Roof", about: "", on: { surface: "roof", cover: "all" }, choice: choice.id }] };
   }
-  const part = scene.parts[0]?.id || partsOf(scene)[0];
-  const name = scene.parts.find((entry) => entry.id === part)?.name || tidy(part || ""), rows = visuals.all("visual_material").map((row) => ({ id: row.id, sort: row.data.sort, trades: row.data.trades }));
-  const material = visualWears(name, rows, trades.length ? trades : scene.trades, tradeWords(visuals));
-  if (!part || !material) throw badRequest("visual_no_part", "Mark what can change first.");
-  return { choices: [], layers: [{ id: part, name, about: "", on: { surface: "parts", parts: [part] }, material: material.id }] };
+  const rows = visuals.all("visual_material").map((row) => ({ id: row.id, sort: row.data.sort, trades: row.data.trades })), own = trades.length ? trades : scene.trades, words = tradeWords(visuals);
+  const ids = partsOf(scene), nameOf = (id: string) => scene.parts.find((entry) => entry.id === id)?.name || tidy(id);
+  // Slopes and walls of a photo are one layer: "Roof" and "Roof 2" wear the same.
+  const same = new Map<string, string[]>();
+  for (const id of ids) { const name = scene.shape.type === "photo" ? nameOf(id).replace(/ \d+$/, "") : nameOf(id); same.set(name, [...(same.get(name) || []), id]); }
+  // An area that was found says what it is by its id; of one a person outlined, its name is what there is to go by.
+  const wornBy = (name: string, id: string) => {
+    const sorts = scene.shape.type === "photo" ? WORN[id.replace(/_\d+$/, "")] : undefined;
+    if (!sorts) return visualWears(name, rows, own, words);
+    const fits = sorts.flatMap((sort) => rows.filter((row) => row.sort === sort));
+    return fits.find((row) => row.trades.some((trade) => own.includes(trade))) || fits[0] || null;
+  };
+  const dressed = [...same].flatMap(([name, parts]) => { const material = wornBy(name, parts[0]!); return material ? [{ name, parts, material }] : []; });
+  if (!dressed.length) throw badRequest("visual_no_part", "Mark what can change first.");
+  if (scene.shape.type !== "photo" || ids.length < 2) { const [{ name, parts, material }] = dressed as [typeof dressed[number]]; return { choices: [], layers: [{ id: parts[0]!, name, about: "", on: { surface: "parts", parts: [parts[0]!] }, material: material.id }] }; }
+  // Everything on the photo the company does, each with its materials to choose from. The rest stays as photographed.
+  const theirs = dressed.filter((entry) => entry.material.trades.some((trade) => own.includes(trade))), used = theirs.length ? theirs : dressed.slice(0, 1), choices: VisualSet["choices"] = [];
+  for (const { material } of used) if (!choices.some((choice) => choice.id === material.sort)) choices.push({ id: material.sort, name: tidy(material.sort), options: [], sorts: [material.sort], start: material.id });
+  return { choices, layers: used.map(({ name, parts, material }) => ({ id: parts[0]!, name, about: "", on: { surface: "parts", parts }, choice: material.sort })) };
 }
 const partsOf = (scene: VisualScene) => scene.shape.type === "solids" ? [...new Set(scene.shape.solids.map((solid) => solid.part))] : scene.shape.type === "file" ? Object.keys(scene.shape.parts) : scene.shape.type === "photo" ? scene.shape.parts.map((part) => part.id) : [];
 const tidy = (key: string) => { const words = key.replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
@@ -72,4 +87,12 @@ export async function materialFromPhoto(ctx: PlatformAuthContext, input: { media
     look: { type: "image", image: `media:${input.media_id}`, w: input.w, h: input.h, tint: !!input.tint, credit: { owner: input.owner || "Your company", permission: "ours" } },
     colors: input.colors || [], ...(input.finish ? { finish: input.finish } : {}), ...(input.thickness_in ? { thickness_in: input.thickness_in } : {})
   });
+}
+
+/** A photo of a house or a room, its surfaces found, as a visualization to choose on: for the assistant. Areas can be moved in the builder. */
+export async function visualFromPhoto(ctx: PlatformAuthContext, mediaId: string, options: { name?: string; trades?: string[] } = {}) {
+  const found = await findPhotoAreas(ctx.orgId, mediaId);
+  if (!found.areas.length) throw badRequest("visual_photo_empty", "There is no roof, wall, cabinet or other surface to see on that photo.");
+  const trades = options.trades?.length ? options.trades : await companyTrades(ctx.orgId), name = options.name?.trim() || "Your photo";
+  return startOwnSet(ctx, { from: "photo", scene: { name, trades: [], shape: { type: "photo", image: `media:${mediaId}`, credit: { owner: "Your company", permission: "ours" }, parts: found.areas }, parts: found.parts } }, { name, trades });
 }

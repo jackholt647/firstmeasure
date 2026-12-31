@@ -639,7 +639,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
     // Kept back for everybody, kept as it is, where a section starts, and when it is shown. The fields are the page's own
     // (docs/architecture/presentation-visuals.md, "Slides kept back").
     const setSlide = (id, prop, value) => { const result = apply([{ type: 'page.set', page_id: id, prop, value }]); if (result && result.ok === false && !/^locked:slide/.test(text(result.reason))) toast('That could not be changed.', false); };
-    const slideRule = (page) => { const when = obj(page.when), rule = obj(arr(when.rules)[0]); return !Object.keys(when).length ? null : arr(when.rules).length === 1 && rule.field === 'estimate.text' && rule.operator === 'contains' ? { words: text(rule.value) } : { words: '', own: true }; };
+    const slideRule = (page) => { const when = obj(page.when), words = global.FMPresentActions.ruleWords(when); return !Object.keys(when).length ? null : words === null ? { words: '', own: true } : { words }; };
     let asking = null;
     /** One field in a small panel at the slide's card. Empty takes it away. */
     function askFor(id, { label, value, hint, note, save }) {
@@ -673,7 +673,7 @@ html[data-fm-theme="dark"] .fmpe{--fmpe-part:#b8a7ff}
         { id: 'hidden', icon: hidden ? 'fa-eye' : 'fa-eye-slash', label: hidden ? 'Show slide' : 'Hide slide', disabled: locked, run: () => setSlide(id, 'hidden', hidden ? undefined : true) },
         { id: 'locked', icon: locked ? 'fa-lock-open' : 'fa-lock', label: locked ? 'Unlock slide' : 'Lock slide', run: () => setSlide(id, 'locked', locked ? undefined : true) },
         { id: 'section', icon: 'fa-bookmark', label: page.section ? 'Rename section' : 'Start a section', run: () => askFor(id, { label: 'Section', value: text(page.section), hint: 'Why us', save: (value) => setSlide(id, 'section', value || undefined) }) },
-        { id: 'when', icon: 'fa-filter', label: rule ? 'Shown only when\u2026 (on)' : 'Shown only when\u2026', disabled: locked, run: () => askFor(id, { label: 'Only when the estimate has', value: obj(rule).words, hint: 'gutters', note: obj(rule).own ? 'This slide has a rule of its own. Words here replace it.' : '', save: (value) => setSlide(id, 'when', value ? { match: 'all', rules: [{ field: 'estimate.text', operator: 'contains', value }] } : undefined) }) }
+        { id: 'when', icon: 'fa-filter', label: rule ? 'Shown only when\u2026 (on)' : 'Shown only when\u2026', disabled: locked, run: () => askFor(id, { label: 'Only when the estimate has, or is', value: obj(rule).words, hint: 'gutters, or over $10,000', note: obj(rule).own ? 'This slide has a rule of its own. Words here replace it.' : '', save: (value) => setSlide(id, 'when', global.FMPresentActions.ruleOf(value)) }) }
       ];
     }
 

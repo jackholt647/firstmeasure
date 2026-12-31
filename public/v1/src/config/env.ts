@@ -293,6 +293,9 @@ export const env = {
   // GP-267: what is in a photo, for Photos search (platform/media_descriptions.ts).
   openaiMediaDescriptionModel: process.env.OPENAI_MEDIA_DESCRIPTION_MODEL ?? process.env.OPENAI_RECEIPT_MODEL ?? "gpt-5.6-luna",
   openaiMediaDescriptionTimeoutMs: readNumber("OPENAI_MEDIA_DESCRIPTION_TIMEOUT_MS", 45_000),
+  /** What finds the surfaces on a photo of a house or a room (visuals/photo-areas.ts). Under the load balancer's minute. */
+  openaiPhotoAreasModel: process.env.OPENAI_PHOTO_AREAS_MODEL ?? "gpt-5.6-sol",
+  openaiPhotoAreasTimeoutMs: readNumber("OPENAI_PHOTO_AREAS_TIMEOUT_MS", 55_000),
   mediaDescriptionsPerMinute: readNumber("MEDIA_DESCRIPTIONS_PER_MINUTE", 30),
   openaiDocumentModel: process.env.OPENAI_DOCUMENT_MODEL ?? process.env.OPENAI_RECEIPT_MODEL ?? "gpt-5.6-luna",
   openaiDocumentTimeoutMs: readNumber("OPENAI_DOCUMENT_TIMEOUT_MS", 60_000),
