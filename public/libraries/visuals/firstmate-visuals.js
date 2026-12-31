@@ -316,7 +316,7 @@
         view.on((event) => { if (event.type === 'tap') touched(event); else if (event.type === 'moved') emit({ type: 'turned' }); });
         view.canvas.style.touchAction = scrolls() ? 'pan-y' : 'none';
         draw(); requestAnimationFrame(() => el.classList.add('ready')); emit({ type: 'ready' });
-      }).catch((error) => { waiting = null; if (!gone) { wait.remove(); el.append(h('div', 'fmv-none', error?.message || 'This cannot be shown here.')); } });
+      }).catch((error) => { waiting = null; if (!gone) { wait.remove(); el.append(h('div', 'fmv-none', error?.constructor === Error ? error.message : 'This cannot be shown here.')); } });
       await waiting;
     }
     /** On a page that scrolls, up and down stays the page's. */
