@@ -130,8 +130,6 @@
         drawnScale = [0, 0];
       }
       const scrollOf = (day) => (day - origin) * d;
-      /* The days on screen and as many on both sides, for a source that reads days as they are needed. */
-      const ask = () => { if (!single) source.items({ from:dateOf(settled - shownDays), until:dateOf(settled + shownDays * 2) }); };
 
       /* ---- What there is to show ---- */
       const ours = (item) => item.kind === 'job' || item.kind === 'delivery' || item.kind === 'equipment';
@@ -162,7 +160,7 @@
         return true;
       }
       /* A source that reads as it goes is asked for the days in view and a screen either side. */
-      function ask(){ if (source.status) source.items({ from:dateOf(left - shownDays), until:dateOf(left + shownDays * 2) }); }
+      function ask(){ if (!single) source.items({ from:dateOf(left - shownDays), until:dateOf(left + shownDays * 2) }); }
       /* A stage's own colour, else one it is given the first time it is drawn and keeps: the one its id points at, or the
        * next no other stage here has. */
       function stageHue(stage){
@@ -656,7 +654,6 @@
         left = Math.round(origin + scroller.scrollLeft / d);
         if (left === settled && left === laidOut) return;
         settled = left;
-        ask();
         if (left - origin < shownDays * 2 || origin + extent - left < shownDays * 3) { recentre(); scroller.scrollLeft = scrollOf(left); }
         own = true;
         try { ctx.set({ date:dateOf(left) }, { quiet:true }); } finally { own = false; }
@@ -889,7 +886,6 @@
       left = settled = single ? shownDate : firstDay();
       measure();
       recentre();
-      ask();
       refresh({ animate:false });
       scroller.scrollLeft = scrollOf(left);
       // Midnight moves today, and what is late.
