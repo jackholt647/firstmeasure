@@ -177,6 +177,7 @@ async function executeLoop(
   let repeatedBatches = 0;
   let lastWord = false;
   let unreported = "";
+  let workedSinceReport = false;
   const requestPayload = () => ({
     model: model.model,
     ...(model.effort ? { reasoning: { effort: model.effort } } : {}),
@@ -229,6 +230,8 @@ async function executeLoop(
 
     if (!functionCalls.length) {
       outcome.finalText = messageText;
+      // "Failed", said before work that then succeeded, is out of date: what was saved must not be shown as failed, or rolled back.
+      if (outcome.reported?.status === "failed" && workedSinceReport && messageText && !lastWord && !unreported && (options.wrapUp || definition.loop?.replyWithReport)) outcome.reported = null;
       if (lastWord && messageText && !outcome.reported) outcome.reported = { status: "needs_input", summary: messageText };
       // A reply sent before its report: ask for the report alone, once, and keep the reply, so a good answer is not lost.
       if ((options.wrapUp || definition.loop?.replyWithReport) && messageText && !outcome.reported && !unreported && definition.loop?.reportResult !== false && !definition.loop?.textAnswers?.(run)) {
@@ -271,6 +274,7 @@ async function executeLoop(
         const replies = distinctReplies(asArray(args.suggested_replies).map((reply) => cleanText(reply).slice(0, 80))).slice(0, 3);
         outcome.reported = { status: ["failed", "needs_input"].includes(reportedStatus) ? reportedStatus : "success", summary: cleanText(args.summary), ...(replies.length ? { suggested_replies: replies } : {}) };
       }
+      if (name === "report_result") workedSinceReport = false;
       outcome.toolCalls += 1;
       progress({ kind: "tool_start", name, args });
       const toolOutput = await executeTool(run, tools, name, args, `${actionTurnId}:${cleanText(callObject.call_id) || outcome.toolCalls}`, cleanText(run.scratch.usePermission) || definition.usePermission);
@@ -287,6 +291,7 @@ async function executeLoop(
         for (const picture of toolOutput.model_images) if (typeof picture === "string" && /^data:image\/(png|jpeg|webp);base64,/.test(picture) && pictures.length < 4) pictures.push(picture);
         delete toolOutput.model_images;
       }
+      if (outcome.reported && !["report_result", SUGGEST_REPLIES_TOOL.name].includes(name) && toolOutput.error === undefined && toolOutput.ok !== false) workedSinceReport = true;
       progress({ kind: "tool_end", name, ok: toolOutput.error === undefined && toolOutput.ok !== false, ...(toolOutput.error !== undefined ? { error: String(traceValue(toolOutput.error, 600)) } : {}), output: toolOutput });
       conversation.push({ type: "function_call_output", call_id: callObject.call_id, output: truncateJson(toolOutput, 80_000) });
     }
@@ -335,6 +340,14 @@ export type AgentTurnInput = {
  * The files a person attached to a message, by media id, so a tool can act on them later in the conversation
  * (GP-595: "file these receipts" hands each picture to receipts.file). The bytes reach the model as content parts.
  */
+/** A model now and then ends its words with a slip of its own notation ("{tool?}", a bold never closed, a note to itself like
+ * "[Need tool calls suggest_replies then report_result]"): never something to read. */
+export function withoutNotation(reply: string) {
+  const text = reply.replace(/\s*\{tool\w*\??\}/g, "")
+    .replace(/(?:^|\n)[ \t]*[[(][^\]\n]*\b(?:suggest_replies|report_result)\b[^\]\n]*[\])][ \t]*(?=\n|$)/g, "").trim();
+  return (text.match(/\*\*/g) || []).length % 2 ? text.replace(/\s*\*\*$/, "") : text;
+}
+
 function attachmentNote(message: JsonObject) {
   if (cleanText(message.role) !== "user") return "";
   const files = (Array.isArray(asObject(message.data).attachments) ? asObject(message.data).attachments as unknown[] : [])
@@ -467,9 +480,7 @@ async function runClaimedAgentTurn(agentId: string, turn: AgentTurnInput, checkL
     });
   let finalText = loopError ? "" : loopText;
   if (finalText && definition.finishReply) finalText = await definition.finishReply(run, finalText);
-  // A model now and then ends its words with a slip of its own notation ("{tool?}", a bold never closed): never something to read.
-  finalText = finalText.replace(/\s*\{tool\w*\??\}/g, "").trim();
-  if ((finalText.match(/\*\*/g) || []).length % 2) finalText = finalText.replace(/\s*\*\*$/, "");
+  finalText = withoutNotation(finalText);
 
   const failed = loopError !== "" || (reported ? reported.status === "failed" : false);
   let reverted: string[] = [];
