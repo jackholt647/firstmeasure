@@ -1,0 +1,47 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { requirePlatformAuth } from "../platform/auth.js";
+import { notFound } from "../platform/errors.js";
+import { DOCUMENT_CAPABILITIES } from "../documents/capability_policy.js";
+import { companyTrades, deleteOwnVisual, findVisuals, readVisuals, saveOwnVisual, tradeNames, visualBundle, visualRows } from "./library.js";
+import { organizationMediaUrl } from "./pictures.js";
+import { VISUAL_KINDS, visualId } from "./schemas.js";
+
+const kindSchema = z.enum(VISUAL_KINDS);
+const params = (request: FastifyRequest) => request.params as Record<string, string>;
+
+/** `/v1/visuals`: the visualization library as a signed-in person of the organization uses it. */
+export async function registerVisualRoutes(app: FastifyInstance) {
+  const reader = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "view_projects", allowScopedPermission: true, csrf: false, capability: DOCUMENT_CAPABILITIES.app });
+  const editor = (request: FastifyRequest) => requirePlatformAuth(request, { orgId: params(request).orgId!, permission: "manage_company_settings", csrf: true, capability: DOCUMENT_CAPABILITIES.studio });
+
+  /** What can be shown, the company's trades first. `others` is for "Other trades". */
+  app.get("/organizations/:orgId/library", async (request) => {
+    const { orgId } = await reader(request);
+    const query = z.object({ q: z.string().max(200).default(""), kinds: z.string().max(200).optional() }).parse(request.query);
+    const kinds = z.array(kindSchema).parse(query.kinds ? query.kinds.split(",") : ["visual_set"]);
+    const [visuals, trades] = await Promise.all([readVisuals(orgId), companyTrades(orgId)]), names = tradeNames(visuals);
+    return { ok: true, trades, trade_names: names, ...findVisuals(visualRows(visuals, kinds), { query: query.q, trades, names }) };
+  });
+  app.get("/organizations/:orgId/sets/:id", async (request) => {
+    const { orgId } = await reader(request);
+    const visual = visualBundle(await readVisuals(orgId), visualId.parse(params(request).id), { media: (id) => organizationMediaUrl(orgId, id) });
+    if (!visual) throw notFound("visual_not_found", "This visualization is no longer there.");
+    return { ok: true, visual };
+  });
+  app.get("/organizations/:orgId/entries/:kind/:id", async (request) => {
+    const { orgId } = await reader(request), kind = kindSchema.parse(params(request).kind), id = visualId.parse(params(request).id);
+    const visuals = await readVisuals(orgId), data = visuals.get(kind, id);
+    if (!data) throw notFound("visual_not_found", "It is no longer there.");
+    return { ok: true, id, kind, own: id.startsWith("org."), revision: visuals.own.find((row) => row.id === id)?.revision, data };
+  });
+  app.post("/organizations/:orgId/entries/:kind", async (request, reply) => {
+    const auth = await editor(request), body = z.object({ data: z.unknown() }).strict().parse(request.body);
+    return reply.code(201).send({ ok: true, entry: await saveOwnVisual(auth, kindSchema.parse(params(request).kind), body.data) });
+  });
+  app.put("/organizations/:orgId/entries/:kind/:id", async (request) => {
+    const auth = await editor(request), body = z.object({ data: z.unknown(), expected_revision: z.number().int().positive().optional() }).strict().parse(request.body);
+    return { ok: true, entry: await saveOwnVisual(auth, kindSchema.parse(params(request).kind), body.data, visualId.parse(params(request).id), body.expected_revision) };
+  });
+  app.delete("/organizations/:orgId/entries/:id", async (request) => ({ ok: true, ...await deleteOwnVisual(await editor(request), visualId.parse(params(request).id)) }));
+}

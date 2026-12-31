@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- One visualization by itself: /libraries/visuals/dev-visual.html?set=roof_layers  (needs GET /v1/config-library/read/<kind>) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visualization</title>
+<style>html,body{margin:0;height:100%;background:#eef1f5;font-family:Inter,"Segoe UI",system-ui,sans-serif}#host{position:relative;width:100vw;height:100vh}</style>
+</head>
+<body>
+<div id="host"></div>
+<script src="firstmate-visuals.js"></script>
+<script>
+(async function () {
+  const query = new URLSearchParams(location.search), read = async (kind) => Object.fromEntries((await (await fetch('/v1/config-library/read/' + kind)).json()).entries.map((entry) => [entry.id, entry.data]));
+  const [sets, scenes, materials, brands] = await Promise.all(['visual_set', 'visual_scene', 'visual_material', 'visual_brand'].map(read));
+  const text = JSON.stringify(materials).replace(/asset:([0-9a-f]{64})/g, '/v1/config-library/assets/$1'), id = query.get('set') || 'roof_layers';
+  const set = JSON.parse(JSON.stringify(sets[id]));
+  set.choices.forEach((choice) => { const listed = choice.options.map((ref) => ref.split('#')[0]); Object.entries(materials).forEach(([key, entry]) => { if ((choice.sorts || []).includes(entry.sort) && !listed.includes(key)) choice.options.push(key); }); });
+  window.events = [];
+  window.visual = FMVisuals.mount(document.getElementById('host'), { visual: { id, set, scene: scenes[query.get('scene') || set.scene], materials: JSON.parse(text), brands }, config: {}, reduced: query.has('still'), onEvent: (event) => window.events.push(event) });
+})();
+</script>
+</body>
+</html>

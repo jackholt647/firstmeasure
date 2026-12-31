@@ -72,7 +72,7 @@ test('the hail is painted where it fell, in the band of its size, and a picked s
   await page.waitForSelector('.fmw-mark[data-id="w:w"]:not(.is-new) > span');
   assert.match(await strip(page), /Apr 25, 2026[\s\S]*2\.2 in/);
   const said = await page.locator('.fmw-mark > span').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')).sort());
-  assert.deepEqual(said, ['1.8 in hail reported, 10:10 PM', 'Severe thunderstorm warning, 10:00 PM–10:45 PM, 1.8 in, 60 mph', 'Tornado reported, 10:30 PM']);
+  assert.deepEqual(said, ['1.75 in hail reported, 10:10 PM', 'Severe thunderstorm warning, 10:00 PM–10:45 PM, 1.75 in, 60 mph', 'Tornado reported, 10:30 PM']);
   assert.equal(await page.locator('.fmw-mark[data-id="r:a"] > span').evaluate((one) => getComputedStyle(one).backgroundColor), 'rgb(190, 24, 93)', 'a report has the colour of its size');
   assert.equal(await page.evaluate(() => window.made.lines.filter((one) => one.map).length), 1);
   await page.locator('[data-fmw-all]').click();
@@ -114,6 +114,10 @@ test('a house says its largest hail first and opens into the rest; close by is s
   assert.match(await page.locator('.fmw-row').nth(1).innerText(), /Jun 1, 2025[\s\S]*0\.9 in close by/);
 }));
 
+test('a size never reads as the band above it', () => opened({}, async (page) => {
+  assert.deepEqual(await page.evaluate(() => { const W = window.FirstMateWeather; return [W.size(1.46), W.shortSize(1.46), W.size(1.5), W.size(1.75), W.shortSize(2.2), W.size(0.98)]; }), ['1.4 in', '1.4″', '1.5 in', '1.75 in', '2.2″', '0.9 in']);
+}));
+
 test('every width keeps the facts, the sizes and the time line inside', () => opened({ width: 900 }, async (page) => {
   await mount(page, { day: '2026-04-25' });
   await page.waitForSelector('.fmw-hail.is-on');
@@ -122,4 +126,21 @@ test('every width keeps the facts, the sizes and the time line inside', () => op
     await page.waitForTimeout(120);
     assert.deepEqual(await page.evaluate(() => { const frame = document.querySelector('.fmw-strip').getBoundingClientRect(); return [...document.querySelectorAll('.fmw-strip-facts,.fmw-key,.fmw-track')].filter((one) => { const at = one.getBoundingClientRect(); return !at.width || at.left < frame.left - 0.5 || at.right > frame.right + 0.5 || at.bottom > frame.bottom + 0.5; }).map((one) => one.className); }), [], `at ${width}`);
   }
+}));
+
+test('a map drawn in a closed panel waits, then frames its place at every size until the person moves it', () => opened({}, async (page, asked) => {
+  await page.evaluate(() => { const host = document.getElementById('host'); host.style.display = 'none'; window.fits = 0; const { fitBounds } = window.google.maps.Map.prototype; window.google.maps.Map.prototype.fitBounds = function (...all) { window.fits += 1; return fitBounds.apply(this, all); }; });
+  await mount(page);
+  await page.waitForFunction(() => window.made.map);
+  await page.waitForTimeout(150);
+  assert.deepEqual([asked.length, await page.evaluate(() => window.fits)], [0, 0], 'nothing is read for a map nobody can see');
+  await page.evaluate(() => { document.getElementById('host').style.display = ''; });
+  await page.waitForSelector('.fmw-hail.is-on');
+  assert.equal(await page.evaluate(() => window.fits), 1);
+  await page.evaluate(() => { document.getElementById('host').style.width = '500px'; });
+  await page.waitForFunction(() => window.fits === 2);
+  await page.locator('.fmw-map-canvas').dispatchEvent('pointerdown');
+  await page.evaluate(() => { document.getElementById('host').style.width = '700px'; });
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => window.fits), 2, 'where the person looks is theirs');
 }));
