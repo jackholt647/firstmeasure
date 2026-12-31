@@ -156,21 +156,23 @@
    * What a part called `name` most likely wears, so a counter starts as a countertop and a roof as shingles. `rows` are
    * materials ({ id, sort, trades }), `trades` the ones it is for, `vocabulary` each trade's own words ({ roofing: ['Roof', …] }).
    * A sort that is the word itself; then, of what the trade that uses the word lists and the sorts with the word in them,
-   * the one there is most of. A name that says nothing gets what there is most of for those trades.
+   * the one there is most of. A name that says nothing (a driveway, "Area") gets paint, which anything can wear and which
+   * claims nothing; with `known`, null.
    */
-  function wears(name, rows, trades, vocabulary) {
+  function wears(name, rows, trades, vocabulary, known) {
     const said = words(name).map(stem), all = arr(rows).filter((row) => row && row.sort), lexicon = vocabulary || {}, own = arr(trades);
     const sorted = [...all.filter((row) => arr(row.trades).some((trade) => own.includes(trade))), ...all.filter((row) => !arr(row.trades).some((trade) => own.includes(trade)))];
     const same = (word, sort) => { const key = plain(sort).split(' ').map(stem); return key.length === 1 && (key[0] === word || (word.length > 3 && key[0].startsWith(word))); };
     const listed = (trade) => { for (const word of arr(lexicon[trade]).flatMap(words).map(stem)) { const row = sorted.find((entry) => arr(entry.trades).includes(trade) && same(word, entry.sort)); if (row) return row; } return null; };
     for (const word of said) { const row = sorted.find((entry) => same(word, entry.sort)); if (row) return row; }
     const many = (row) => all.filter((entry) => entry.sort === row.sort).length;
-    const close = [...Object.keys(lexicon).filter((trade) => arr(lexicon[trade]).flatMap(words).map(stem).some((word) => said.includes(word))).map(listed),
+    const speaks = Object.keys(lexicon).filter((trade) => arr(lexicon[trade]).flatMap(words).map(stem).some((word) => said.includes(word))), mine = speaks.filter((trade) => own.includes(trade)).map(listed).find(Boolean);
+    if (mine) return mine;
+    const close = [...speaks.map(listed),
       ...sorted.filter((row) => plain(row.sort).split(' ').map(stem).some((word) => word.length > 3 && said.includes(word)))].filter(Boolean);
     const most = (list) => list.reduce((best, row) => (!best || many(row) > many(best) ? row : best), null);
     if (close.length) return most(close);
-    for (const trade of own) { const row = listed(trade); if (row) return row; }
-    return most(sorted.filter((row) => arr(row.trades).some((trade) => own.includes(trade)))) || most(sorted);
+    return known ? null : sorted.find((row) => row.id === row.sort && /_paint$/.test(row.sort)) || sorted.find((row) => /^(house|wall)_paint$/.test(row.sort)) || most(sorted);
   }
 
   return { find, arrange, fit, score, things, offered, widgetThing, wears };

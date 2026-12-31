@@ -76,6 +76,8 @@ maker's pages. A color nobody could confirm is left out, not guessed.
 - A home's report corner saved at an impossible height is put back on its slope (`planeHeights`); a report whose roof still
   does not hold together gives no model, and the set falls back to its scene.
 - Openings and chimneys of a full exterior report are drawn from it. Without one, walls are plain: nothing is made up.
+- A view with `part: "chimney"` on a house finds the biggest chimney of whichever home is drawn (`VisualHouse.chimney`); a
+  measured home without one is not offered the view.
 - `parapet` edges get a low wall with a cap. A set with nothing on the roof (siding, windows) still shows a finished roof.
 
 **Photos.** A `photo` scene's part has `outlines` (0..1 across and down; an outline inside another is a hole) and a `quad`:
@@ -324,7 +326,7 @@ routes below with the entry's `revision`; when somebody else changed it first, t
 | `GET .../sets/:id`, `.../entries/:kind/:id` | One set ready to draw; one entry as it is stored, with its `revision` |
 | `POST .../start` | A whole set from the first moment: `{ from: set, scene, photo or file }` (`startOwnSet`) |
 | `POST .../photo-areas` | `{ media_id }` -> `{ areas, parts, kinds }`: what was found on a photo. Up to 55 seconds (`OPENAI_PHOTO_AREAS_MODEL`) |
-| `POST .../entries/:kind`, `PUT .../entries/:kind/:id`, `DELETE .../entries/:id` | `saveOwnVisual`, `deleteOwnVisual`; a stale `expected_revision` is 409, and so is deleting what a set still uses |
+| `POST .../entries/:kind`, `PUT .../entries/:kind/:id`, `DELETE .../entries/:id` | `saveOwnVisual`, `deleteOwnVisual`; a stale `expected_revision` is 409, and so is deleting what a set still uses. A deleted one leaves the library (`removed`), and slides that show it go on drawing it |
 
 Reading needs `view_projects`; changing needs `manage_company_settings`. The company's own are listed with its presentations in
 Template Studio, as "Visualization".

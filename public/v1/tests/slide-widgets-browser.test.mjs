@@ -156,3 +156,11 @@ test('on a phone a pop-up uses the screen, and a swipe through a gallery stays i
  await node(page,'tap').tap();await page.waitForSelector('.fmdp-box');await page.waitForTimeout(450);const pop=await page.locator('.fmdp-box').boundingBox();assert.ok(pop.width>=340,`wide enough to read: ${pop.width}`);
  assert.deepEqual(errors,[]);await page.close();
 });
+
+test('on a phone a table, a calculator, a list and points are as tall as what is in them',async()=>{
+ const {page,errors}=await show([{id:'one',children:[['compare_table','table',{}]]},{id:'two',children:[['calculator','sum',{}]]},{id:'three',children:[['hotspots','dots',{media:{url:'$PHOTO'},points:[{x:.3,y:.3,title:'Ridge vent',text:'Lets the attic breathe.'}]}]]}],{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ for(const id of ['table','sum','dots']){
+  const seen=await node(page,id).evaluate(el=>{const box=el.getBoundingClientRect(),inside=[...el.querySelectorAll('*')].filter(e=>!e.childElementCount&&e.textContent.trim()&&e.checkVisibility()).map(e=>e.getBoundingClientRect());return{tall:box.height,over:Math.max(0,...inside.map(r=>r.bottom-box.bottom)),wide:Math.max(0,...inside.map(r=>r.right-innerWidth))};});
+  assert.ok(seen.tall>=120&&seen.over<=2&&seen.wide<=1,`${id}: ${JSON.stringify(seen)}`);await page.evaluate(()=>player.next());await page.waitForTimeout(600);}
+ assert.deepEqual(errors,[]);await page.close();
+});

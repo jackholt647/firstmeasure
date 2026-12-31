@@ -30,10 +30,10 @@
 .fmpe-up[hidden]{display:none}.fmpe-up:hover{color:var(--primary-readable,var(--fmwe-primary))}@keyframes fmpe-up{from{opacity:0;transform:translateX(-8px)}}
 .fmpe .fmde-stage [data-fmpe-off]{display:none!important}
 .fmpe .fmde-stage [data-fmpe-later]:not([data-fmpe-picked]){opacity:.5}
-.fmpe .fmde-stage [data-fmpe-picked]{outline:3px solid var(--fmde-accent,#2563eb);outline-offset:2px}
+.fmpe .fmde-stage [data-fmpe-picked]{outline:3px solid var(--fmde-accent,var(--primary,#d93025));outline-offset:2px}
 .fmpe.is-picking .fmde-overlay{cursor:crosshair}.fmpe.is-picking .fmde-selbox{opacity:0}.fmpe.is-picking-slide .fmwe-ch-pagecard:hover .thumb{border-color:var(--fmwe-primary);box-shadow:0 0 0 3px var(--fmwe-tint)}
 .fmpe-sides{position:fixed;z-index:2147483150;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fm-surface,#fff);box-shadow:0 4px 16px rgba(16,24,40,.2);font:600 11.5px/1 Inter,ui-sans-serif,system-ui,sans-serif}.fmpe-sides[hidden]{display:none}
-.fmpe .fmpe-sides button{height:26px;padding:0 11px;border:0;border-radius:8px;background:none;color:var(--fm-text-2,#475467);font:inherit;cursor:pointer}.fmpe .fmpe-sides button.on{background:var(--fmde-accent,#2563eb);color:#fff}
+.fmpe .fmpe-sides button{height:26px;padding:0 11px;border:0;border-radius:8px;background:none;color:var(--fm-text-2,#475467);font:inherit;cursor:pointer}.fmpe .fmpe-sides button.on{background:var(--fmde-accent,var(--primary,#d93025));color:var(--on-primary,#fff)}
 .fmpe-what{display:flex;flex-direction:column;gap:7px;min-width:0}
 .fmpe-what .fmpe-two{display:flex;gap:6px;align-items:center}.fmpe-what .fmpe-two>:first-child{flex:1;min-width:0}
 .fmpe .fmpe-mini{flex:none;display:grid;place-items:center;width:30px;height:28px;border:1px solid var(--fm-border,rgba(17,24,39,.12));border-radius:7px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#475467);font-size:11px;cursor:pointer}.fmpe .fmpe-mini:hover{border-color:var(--fmde-accent);color:var(--primary-readable,var(--fmde-accent))}
@@ -42,7 +42,7 @@
 .fmpe .fmpe-chosen button{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:5px;background:none;color:var(--fm-text-3,#667085);font-size:9.5px;cursor:pointer}.fmpe .fmpe-chosen button:hover{background:var(--fm-hover,rgba(17,24,39,.08));color:var(--fm-text,#101828)}
 .fmpe .fmpe-chosen>button{width:auto;height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px dashed var(--fm-border-strong,rgba(17,24,39,.25));border-radius:8px;font:inherit;font-size:11.5px;font-weight:600}
 .fmpe-gone{color:var(--fm-danger,#b42318);font-size:11.5px;font-weight:600}
-.fmpe-edit{position:fixed;z-index:2147483160;margin:0;padding:0 2px;border:0;border-radius:3px;outline:2px solid var(--fmde-accent,#2563eb);background:#fff;color:#101828;resize:none;overflow:hidden;box-sizing:border-box}
+.fmpe-edit{position:fixed;z-index:2147483160;margin:0;padding:0 2px;border:0;border-radius:3px;outline:2px solid var(--fmde-accent,var(--primary,#d93025));background:#fff;color:#101828;resize:none;overflow:hidden;box-sizing:border-box}
 .fmpe-parts{display:flex;flex-direction:column;gap:5px}
 .fmpe-parts>div{display:flex;align-items:center;gap:3px;border-radius:7px;background:var(--fm-surface,#fff)}.fmpe-parts input{flex:1;min-width:0}
 .fmpe-parts .on input{border-color:var(--fmde-accent)}
@@ -200,7 +200,7 @@
     /** A pop-up is smaller than the canvas is wide: it stays in the middle of what is seen when a panel opens beside it. */
     let watched = null;
     const middle = () => { if (watched && !up.hidden) watched.scrollLeft = Math.round((watched.scrollWidth - watched.clientWidth) / 2); };
-    const sized = root.ResizeObserver ? new root.ResizeObserver(middle) : null;
+    const sized = root.ResizeObserver ? new root.ResizeObserver(() => { middle(); holder.querySelector('.fmwe-ch-pagecard.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); requestAnimationFrame(placeSides); }) : null;
     const keepMiddle = () => { const canvas = holder.querySelector('.fmde-canvas'); if (canvas && canvas !== watched) { if (watched) sized?.unobserve(watched); watched = canvas; sized?.observe(canvas); } middle(); };
     up.hidden = true;
     /** Back to the slide, on what opens this pop-up. */
@@ -422,7 +422,9 @@
     let away = new Set(), awayDoc = null;
     const onCanvas = (node) => { const doc = getDocCached(); if (awayDoc !== doc) { awayDoc = doc; away = new Set(); groupsOn(doc).forEach((members, group) => { const up = shownOf(group, members); members.forEach((entry) => { if (entry !== up) away.add(entry.id); }); }); } return !away.has(node.id); };
     function openPart(id) { const doc = getDoc(), node = findNode(doc, id), group = text(obj(obj(node).props).group); if (!group) return; if (visual().selection().length && !holds(node, new Set(visual().selection()))) visual().select([]); active.set(group, id); awayDoc = null; decorate(); }
-    const sides = el('div', 'fmpe-sides'); sides.hidden = true;
+    const sides = el('div', 'fmpe-sides'); sides.hidden = true; let shownEl = null;
+    /** Under the side that shows, where the slide is seen: a panel that opens beside it moves both. */
+    function placeSides() { if (sides.hidden || !shownEl?.isConnected) return; sides.style.left = sides.style.top = '0'; const from = sides.getBoundingClientRect(), box = shownEl.getBoundingClientRect(), view = holder.querySelector('.fmde-canvas').getBoundingClientRect(); sides.style.left = `${-from.left + Math.max(view.left + 8, Math.min(view.right - sides.offsetWidth - 8, box.left + box.width / 2 - sides.offsetWidth / 2))}px`; sides.style.top = `${-from.top + Math.min(view.bottom - 40, box.bottom + 10)}px`; }
 
     /** After every render of the canvas. */
     function decorate() {
@@ -446,8 +448,8 @@
         if (head) at(head.id)?.querySelector('.fmsw')?.dispatchEvent(new CustomEvent('fmsw:open', { detail: shown.id }));
         // Without buttons of its own a set is turned here, while it is worked on.
         if (!head && picked.size && (members.some((node) => holds(node, picked)) || (parent && picked.has(parent.id)))) {
-          const box = at(shown.id)?.getBoundingClientRect();
-          if (box) { sides.replaceChildren(...members.map((node, i) => { const side = press(node === shown ? 'on' : '', esc(text(node.name) || String(i + 1)), '', () => openPart(node.id)); side.setAttribute('data-fmpe-side', node.id); return side; })); sides.hidden = false; const view = holder.querySelector('.fmde-canvas').getBoundingClientRect(); sides.style.left = `${Math.max(view.left + 8, Math.min(view.right - sides.offsetWidth - 8, box.left + box.width / 2 - sides.offsetWidth / 2))}px`; sides.style.top = `${Math.min(view.bottom - 40, box.bottom + 10)}px`; }
+          shownEl = at(shown.id);
+          if (shownEl) { sides.replaceChildren(...members.map((node, i) => { const side = press(node === shown ? 'on' : '', esc(text(node.name) || String(i + 1)), '', () => openPart(node.id)); side.setAttribute('data-fmpe-side', node.id); return side; })); sides.hidden = false; placeSides(); requestAnimationFrame(placeSides); setTimeout(placeSides, 400); }
         }
       });
       if (page) M.walkNodes({ ...doc, pages: [page] }, (node) => { if (obj(node.props).hidden === true && !text(node.props.group) && !holds(node, picked)) at(node.id)?.setAttribute('data-fmpe-later', ''); });
@@ -497,7 +499,8 @@
       const id = nodeIdOf(node), path = node.getAttribute('data-fmsw-text'), box = node.getBoundingClientRect(), scale = box.width / (node.offsetWidth || box.width) || 1, look = getComputedStyle(node), was = text(M.getPath({ ...clone(obj(obj(obj(root.FMDocWidgets?.get(text(obj(obj(findNode(getDoc(), id)).props).widget).split('@')[0])).defaults).config)), ...obj(obj(obj(findNode(getDoc(), id)).props).config) }, path));
       const input = el('textarea', 'fmpe-edit'), size = parseFloat(look.fontSize) * scale, light = (look.color.match(/[\d.]+/g) || []).slice(0, 3).every((part) => part > 190);
       input.value = was;
-      Object.assign(input.style, { left: `${box.left - 2}px`, top: `${box.top}px`, width: `${Math.max(90, box.width + 14)}px`, height: `${Math.max(size * 1.4, box.height)}px`, font: `${look.fontWeight} ${size}px/${look.lineHeight === 'normal' ? 1.25 : `${parseFloat(look.lineHeight) * scale}px`} ${look.fontFamily}`, textAlign: look.textAlign, color: look.color, background: light ? '#1d2939' : '#fff' });
+      const wide = Math.max(90, box.width + 14);
+      Object.assign(input.style, { left: `${look.textAlign === 'center' ? box.left + (box.width - wide) / 2 : box.left - 2}px`, top: `${box.top}px`, width: `${wide}px`, height: `${Math.max(size * 1.4, box.height)}px`, font: `${look.fontWeight} ${size}px/${look.lineHeight === 'normal' ? 1.25 : `${parseFloat(look.lineHeight) * scale}px`} ${look.fontFamily}`, textAlign: look.textAlign, color: look.color, background: light ? '#1d2939' : '#fff' });
       const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.max(input.scrollHeight, size * 1.4)}px`; };
       node.style.visibility = 'hidden';
       holder.appendChild(input); editing = { input, id, path, was, node }; grow(); input.focus(); input.select();

@@ -73,7 +73,7 @@ export function presentationActions(host) {
         host.menu(trigger, [
           { icon: 'fa-pen', label: lt('m_5b9378df7220c1', 'Edit'), onSelect: () => openVisual(row, trigger) },
           { icon: 'fa-copy', label: lt('m_24fc1d3519ef6a', 'Duplicate'), onSelect: () => act(async () => (await library()).start({ from: 'set', id }), lt('pres_duplicate_failed', 'The presentation could not be duplicated.')) },
-          { icon: 'fa-trash', label: lt('pres_visual_delete', 'Delete'), danger: true, onSelect: async () => { if (await host.confirm(lt('pres_visual_delete_sure', 'Delete “{name}”? Slides that show it will say it is gone.', { name }))) await act(async () => (await library()).remove(id), lt('pres_visual_delete_failed', 'It could not be deleted.')); } }
+          { icon: 'fa-trash', label: lt('pres_visual_delete', 'Delete'), danger: true, onSelect: async () => { if (await host.confirm(lt('msg_delete_sure', 'Delete “{name}”?', { name }))) await act(async () => (await library()).remove(id), lt('pres_visual_delete_failed', 'It could not be deleted.')); } }
         ]);
         return;
       }

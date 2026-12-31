@@ -63,6 +63,11 @@ test("a copy is the company's own from the first moment, changes alone, and a se
   const inUse = await call("DELETE", `/entries/${material.id}`, undefined, 409);
   assert.match(inUse.message, /Our roof system still uses it/);
   assert.notEqual(((await call("GET", "/library")).items as Json[]).find((row) => row.id === made.id)!.stamp, before);
+  // Out of the library, a slide that shows it still draws it: nobody finds a hole in front of a customer.
+  await call("DELETE", `/entries/${made.id}`);
+  assert.equal(((await call("GET", "/library")).items as Json[]).some((row) => row.id === made.id), false);
+  assert.equal((await call("GET", `/sets/${made.id}`)).visual.set.name, "Our roof system");
+  await call("DELETE", `/entries/${made.id}`, undefined, 404);
 });
 
 test("a photo with one area, a house and a room each start as something that can be shown", async () => {
@@ -102,7 +107,8 @@ test("a part starts with what its name says it wears", async () => {
   const rows = visuals.all("visual_material").map((row) => ({ id: row.id, sort: row.data.sort, trades: row.data.trades })), words = tradeWords(visuals);
   const sortOf = (name: string, trades: string[] = ["roofing"]) => visualWears(name, rows, trades, words)?.sort;
   assert.deepEqual([sortOf("Roof"), sortOf("Left slope"), sortOf("Siding"), sortOf("Counter"), sortOf("Cabinets")], ["shingle", "shingle", "siding", "countertop", "cabinet"]);
-  assert.equal(visualWears("Left slope", [{ id: "a", sort: "air", trades: ["roofing"] }, { id: "b", sort: "shingle", trades: ["roofing"] }, { id: "c", sort: "shingle", trades: ["roofing"] }], [], {})?.sort, "shingle", "never a rare thing for a name that says nothing");
+  rows.push({ id: "wall_paint", sort: "wall_paint", trades: ["kitchen"] });
+  assert.deepEqual([visualWears("Driveway", rows, ["roofing"], words)?.id, visualWears("Area", rows, ["roofing"], words)?.id, visualWears("Driveway", rows, ["roofing"], words, true)], ["wall_paint", "wall_paint", null], "a name that says nothing is painted, never shingled");
 });
 
 // A front of a house, 1000 by 500 pixels: a roof whose line was drawn crossing itself, a wall, a window half behind the

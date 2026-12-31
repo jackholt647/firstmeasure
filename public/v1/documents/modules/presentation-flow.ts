@@ -212,7 +212,10 @@ function tool(name: string, description: string, properties: JsonObject, require
       try {
         if (!run.ctx) throw forbidden("presentation_edit_user", "A signed-in user is required to change presentations.");
         return await execute(run, write ? takeSummary(run, args) : args, run.ctx, await requirePresentationEditing(run.ctx, workspacePresentation(run)));
-      } catch (error) { return toolError(errorMessage(error)); }
+      } catch (error) {
+        const locked = (error as { code?: string }).code === "presentation_slide_locked";
+        return toolError(locked ? `${errorMessage(error)} Nothing was saved. Somebody locked it so that it stays as it is: tell the person, and do not unlock it unless they ask.` : errorMessage(error));
+      }
     }
   };
 }
@@ -265,7 +268,7 @@ A slide has a fixed size and its elements are placed on it: put new text with in
 - add { after?, name?, background? }: an empty slide with none of that; text you put on it takes the size and place it has on the other slides.
 - move { slide, after | first: true }
 - remove { slide }: a slide with the pop-ups only it opens, or a pop-up (its id)
-- set { slide, name?, notes?, background?, transition? (${TRANSITIONS.join(", ")}), direction? (${DIRECTIONS.join(", ")}), duration_ms?, hidden? (nobody is shown it), only_when? (when the slide is shown: words the estimate must have, like gutters, or its total, like over $10,000 or under $5,000; "" takes it off), section? (a section of the slide menu starts here), locked? (stays as it is until unlocked), steps? }: steps replaces them all: [{ name?, auto?, actions: [{ node, effect, direction?, duration_ms?, delay_ms? }] }], one click each, in order. effect: ${EFFECTS.join(", ")}. morph moves elements with the same name from the slide before; visual { node, effect: visual, command } tells a visualization to do something, its command as in presentation_interact: one step per layer builds a roof up with Next.`, {
+- set { slide, name?, notes?, background?, transition? (${TRANSITIONS.join(", ")}), direction? (${DIRECTIONS.join(", ")}), duration_ms?, hidden? (nobody is shown it), only_when? (when the slide is shown: words the estimate must have, like gutters, or its total, like over $10,000 or under $5,000; "" takes it off), section? (a section of the slide menu starts here), locked? (stays as it is until unlocked. false only when the person asks for it to be unlocked: a change wanted on a locked slide is not that, so say it is locked and stop), steps? }: steps replaces them all: [{ name?, auto?, actions: [{ node, effect, direction?, duration_ms?, delay_ms? }] }], one click each, in order. effect: ${EFFECTS.join(", ")}. morph moves elements with the same name from the slide before; visual { node, effect: visual, command } tells a visualization to do something, its command as in presentation_interact: one step per layer builds a roof up with Next.`, {
     changes: { type: "array", items: { type: "object" } }
   }, ["changes"], true, async (run, args, ctx, open) => {
     const layout = FMDocModel.deepClone(open.layout) as JsonObject, changes = asArray(args.changes).map(asObject).slice(0, 40), created: string[] = [];

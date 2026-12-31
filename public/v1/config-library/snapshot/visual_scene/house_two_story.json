@@ -1,10 +1,10 @@
 {
   "kind": "visual_scene",
   "id": "house_two_story",
-  "revision": 1,
-  "sha256": "2b02ebd9607f7bdeb9fd796bd2e4ca9e9f8d99bf986eb015ec0f6f463b7462bc",
+  "revision": 3,
+  "sha256": "f366910d90d45fbcc89e595eec3221de897313a7a8851928d767150e9a83a0c5",
   "title": "Two floors with a garage",
-  "updated_at": "2026-12-31T09:12:46.618Z",
+  "updated_at": "2026-12-31T14:41:33.593Z",
   "updated_by": "key:ck_1e1f09bdc222484f agents:fm-agents-1",
   "data": {
     "name": "Two floors with a garage",
@@ -1522,6 +1522,12 @@
         "name": "From above",
         "around": 28,
         "above": 50
+      },
+      {
+        "id": "chimney",
+        "name": "Chimney",
+        "part": "chimney",
+        "fill": 0.5
       }
     ]
   }

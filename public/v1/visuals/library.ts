@@ -4,7 +4,7 @@ import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
-import { deleteDocument, listDocuments, readDocument, readMediaFile, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { listDocuments, readDocument, readMediaFile, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { readGlb } from "./files.js";
 import { sharedLibrary } from "./shared.js";
 import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type VisualData, type VisualKind, type VisualMaterial, type VisualScene, type VisualSet, type VisualTrade } from "./schemas.js";
@@ -19,22 +19,22 @@ export type Found = { id: string; kind: string; name: string; about?: string; tr
 /** What it is wanted for: the slide's words, what the estimate lets the customer choose, what is on the slide already. */
 export type Slide = { text?: string; estimate?: string[]; here?: string[] };
 type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string>; slide?: Slide | null; recent?: string[] };
-const { find, wears } = sharedLibrary<{ wears<T extends { id: string; sort?: string; trades?: string[] }>(name: string, rows: T[], trades: string[], vocabulary: Record<string, string[]>): T | null; find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
+const { find, wears } = sharedLibrary<{ wears<T extends { id: string; sort?: string; trades?: string[] }>(name: string, rows: T[], trades: string[], vocabulary: Record<string, string[]>, known?: boolean): T | null; find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
 export { find as findVisuals, wears as visualWears };
 
-type Row<K extends VisualKind = VisualKind> = { kind: K; id: string; data: VisualData[K]; own: boolean; revision: number };
+type Row<K extends VisualKind = VisualKind> = { kind: K; id: string; data: VisualData[K]; own: boolean; revision: number; /** Taken out of the library: offered nowhere, still drawn by the slides that show it. */ removed?: boolean };
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const ownRow = (document: JsonObject): Row | null => {
   const data = object(document.data), kind = text(data.kind) as VisualKind, parsed = VISUAL_SCHEMAS[kind]?.safeParse(data.entry);
-  return parsed?.success ? { kind, id: `org.${text(document.id)}`, data: parsed.data, own: true, revision: Number(data.revision) || 1 } : null;
+  return parsed?.success ? { kind, id: `org.${text(document.id)}`, data: parsed.data, own: true, revision: Number(data.revision) || 1, ...(data.removed === true ? { removed: true } : {}) } : null;
 };
 
 /** Everything, once per call: the library's in memory, the organization's own in one read. */
 export async function readVisuals(orgId: string) {
-  const own = orgId ? (await listDocuments(orgId, VISUAL_COLLECTION)).map((row) => ownRow(row as unknown as JsonObject)).filter((row): row is Row => !!row) : [];
+  const kept = orgId ? (await listDocuments(orgId, VISUAL_COLLECTION)).map((row) => ownRow(row as unknown as JsonObject)).filter((row): row is Row => !!row) : [], own = kept.filter((row) => !row.removed);
   const get = <K extends VisualKind>(kind: K, id: string): VisualData[K] | null =>
-    id.startsWith("org.") ? (own.find((row) => row.kind === kind && row.id === id)?.data as VisualData[K] | undefined) ?? null : libraryEntry<VisualData[K]>(kind, id)?.data ?? null;
+    id.startsWith("org.") ? (kept.find((row) => row.kind === kind && row.id === id)?.data as VisualData[K] | undefined) ?? null : libraryEntry<VisualData[K]>(kind, id)?.data ?? null;
   const all = <K extends VisualKind>(kind: K): Row<K>[] => [
     ...own.filter((row) => row.kind === kind) as Row<K>[],
     ...libraryEntries<VisualData[K]>(kind).map((entry) => ({ kind, id: entry.id, data: entry.data, own: false, revision: entry.revision }))
@@ -151,12 +151,12 @@ export async function saveOwnVisual(ctx: PlatformAuthContext, kind: VisualKind, 
   await upsertDocument(ctx.orgId, VISUAL_COLLECTION, { id: documentId, data: { kind, entry: parsed.data as unknown as JsonObject, revision, saved_by_user_id: ctx.userId } }, { replace: true });
   return { id: `org.${documentId}`, kind, revision, data: parsed.data };
 }
-/** Slides that show it keep their place and say it is gone; what else of the organization's uses it is named first. */
+/** It leaves the library. A slide that shows it, or a customer's link, goes on drawing it, and changing it from there puts it back; what else in the library uses it is named first. */
 export async function deleteOwnVisual(ctx: PlatformAuthContext, id: string) {
   const visuals = await readVisuals(ctx.orgId), row = visuals.own.find((entry) => entry.id === id);
   if (!row) throw notFound("visual_not_found", "It is no longer there.");
   const users = visuals.own.filter((entry) => entry.id !== id && new RegExp(`"${id.replace(".", "\\.")}["#]`).test(JSON.stringify(entry.data)));
   if (users.length) throw conflict("visual_in_use", `${users.map((entry) => (entry.data as { name: string }).name).slice(0, 3).join(", ")} still ${users.length > 1 ? "use" : "uses"} it.`);
-  await deleteDocument(ctx.orgId, VISUAL_COLLECTION, id.slice(4));
+  await upsertDocument(ctx.orgId, VISUAL_COLLECTION, { id: id.slice(4), data: { kind: row.kind, entry: row.data as unknown as JsonObject, revision: row.revision + 1, removed: true, saved_by_user_id: ctx.userId } }, { replace: true });
   return { id, deleted: true };
 }

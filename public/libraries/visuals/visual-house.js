@@ -214,6 +214,15 @@
     else if (on.surface === 'trim') trim(pile, house, on.piece, data, spec);
     return pile;
   }
+  /** The biggest chimney: where it stands and the way the roof falls under it, wherever this home has one. */
+  function chimney(house) {
+    const wide = (ring) => Math.max(...ring.map((p) => p[0])) - Math.min(...ring.map((p) => p[0])) + Math.max(...ring.map((p) => p[1])) - Math.min(...ring.map((p) => p[1]));
+    const cut = house.chimneys.slice().sort((a, b) => wide(b.ring) - wide(a.ring))[0];
+    if (cut) return { n: cut.face.n, points: cut.ring.flatMap((p) => [p, [p[0], p[1], p[2] + 2.6]]) };
+    // Measured with walls of its own.
+    const wall = house.walls.filter((entry) => entry.source?.label === 'chimney').sort((a, b) => wide(b.rings[0]) - wide(a.rings[0]))[0];
+    return wall ? { n: wall.n, points: wall.rings[0] } : null;
+  }
   /** What is there whatever the set says: framing under a roof laid open, walls and trim no layer covers, chimneys. */
   function fixed(house, what, spec = {}) {
     const pile = new Pile();
@@ -240,5 +249,5 @@
     for (let i = 0; i < count; i += 1) { const share = i / count; let from = low, to = high; for (let k = 0; k < 14 && i; k += 1) { const mid = (from + to) / 2; if (sum(G.split(pieces, [[a, b, mid]]).outside) / whole < share) from = mid; else to = mid; } cuts.push([a, b, i ? (from + to) / 2 : low - span * .05]); }
     return cuts;
   }
-  return { Pile, prepare, layer, fixed, slab, steps, ribs, runs, OVERHANG };
+  return { Pile, prepare, chimney, layer, fixed, slab, steps, ribs, runs, OVERHANG };
 });
