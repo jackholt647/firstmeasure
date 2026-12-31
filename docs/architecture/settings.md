@@ -82,6 +82,11 @@ own. The price book's are `pricebook.settings.*`. Configuration's are `configura
 [Settings search](settings-search.md) reads the source of the pages, so a new way of declaring them needs its reader in
 `public/v1/scripts/settings-search-index.mjs`.
 
+The open page follows what the assistant changes: the kit hears `published.*` (docs/architecture/realtime.md), reads the
+page again and draws it only when something on it differs, and waits while a field, a menu or a save is in use. A page that
+reads something once into `ctx.data` and then changes it itself names it in `kept` (`K.create({ kept:['me'] })`), or it would
+show the old value. A page with an editor of its own (`mount`, `.fmst-fill`) follows by itself.
+
 Run `tests/settings-layout-contract.test.mjs`, `tests/configuration-settings-browser.test.mjs`, `tests/app-settings-publication.test.ts`, `tests/comms-settings-browser.test.mjs`,
 `tests/finance-settings-browser.test.mjs`, `tests/crm-settings-browser.test.mjs`, `tests/personal-settings-browser.test.mjs`, `tests/scopes-settings-browser.test.mjs`, `tests/scopes-publication.test.ts` and `tests/settings-search-engine-browser.test.mjs` in `public/v1`, and
 `tests/app-settings-window.test.mjs`, for changes here.

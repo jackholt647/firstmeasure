@@ -33,7 +33,7 @@
 
   // ---- A record that saves itself ---------------------------------------------------------------------------------------
   function record({ id, value, view, before, valid, write, read, told }){
-    const me = { id, value, error:'', busy:false, get, set, flush, changed:null, take };
+    const me = { id, value, error:'', busy:false, get, set, flush, changed:null, take, unsaved:() => edits.length > 0 || !!running };
     let edits = [], timer = 0, running = null;
     function get(path){ const shown = view ? view(me.value) : me.value; return path ? dig(shown, path) : shown; }
     function set(path, next, { soon = false } = {}){
@@ -281,9 +281,11 @@
   // ---- An app's settings ------------------------------------------------------------------------------------------------
   const apps = new Map();
   /**
-   * One app's settings: { id, title, icon, old?, context?(ctx, options), parts? }.
+   * One app's settings: { id, title, icon, old?, kept?, context?(ctx, options), parts? }.
    *   title     words, or a function giving them
    *   old       what older links call its pages: { oldId: id }
+   *   kept      the names in ctx.data its pages read once and then change themselves; they are read again after the
+   *             person's assistant changed something
    *   context   adds what its pages share to ctx (reads, names)
    * define({ id, title, icon, mine?, alone?, allowed(ctx), load(ctx), draw(ctx, page), act(ctx, name, button, view), changed(ctx, doc, path, view), back(ctx), up(page) })
    *   draw returns html, or { html, title, tools, wide, ready(view) }. A page that draws itself has mount(view, ctx, page)
@@ -303,7 +305,7 @@
   function mount(host, options = {}){
     const org = clean(options.orgId || root.__APP?.userOrgId || root.__APP?.orgId), can = (key) => Portal.can?.(key) !== false;
     const reads = new Map(), docs = new Map();
-    let shown = Promise.resolve(), gone = false, section = '', page = '', live = null, cleanups = [], ticket = 0, saidTimer = 0, last = null;
+    let shown = Promise.resolve(), gone = false, section = '', page = '', live = null, cleanups = [], ticket = 0, saidTimer = 0, last = null, shownHtml = '', late = 0, missed = false;
     const ctx = {
       org, branch:clean(options.branchId || root.__APP?.userBranchId) || 'default', can, host, menu, still,
       /** One read, shared by the pages; again() reads it anew. */
@@ -341,7 +343,7 @@
     // Phone: the list of pages, then the page. Wider: both.
     // Everything here saves itself: the older autosave of the page around it, which presses Save buttons, keeps out.
     frame.dataset.settingsAutosave = 'off';
-    const size = () => { const wide = frame.clientWidth; if (!wide) return; const next = wide < 640 ? 'small' : wide < 860 ? 'medium' : 'large'; if (frame.dataset.size !== next) { frame.dataset.size = next; if ((next !== 'small' || options.rail === false) && !section) go(allowed()[0]?.id, '', { quiet:true }); } };
+    const size = () => { const wide = frame.clientWidth; if (!wide) return; if (missed) follow(); const next = wide < 640 ? 'small' : wide < 860 ? 'medium' : 'large'; if (frame.dataset.size !== next) { frame.dataset.size = next; if ((next !== 'small' || options.rail === false) && !section) go(allowed()[0]?.id, '', { quiet:true }); } };
     const watch = new ResizeObserver(size); watch.observe(frame);
 
     function drawNav(){
@@ -466,6 +468,7 @@
         cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } });
         live = null;
         const made = typeof drawn === 'string' ? { html:drawn } : drawn;
+        shownHtml = made.html || '';
         view.innerHTML = made.html || ''; view.classList.toggle('is-wide', !!made.wide);
         title.textContent = made.title || to.title();
         frame.querySelector('[data-tools]').innerHTML = made.tools || '';
@@ -487,6 +490,41 @@
       }
     }
 
+    // ---- What the person's assistant changed ----
+    /** What a page comes out as: its words and what its records hold. The same again means there is nothing to draw. */
+    const shape = (html) => `${html}\n${JSON.stringify([...docs].filter(([key]) => html.includes(key)).sort().map(([key, one]) => [key, one.value]))}`;
+    const typed = new Set(); frame.addEventListener('input', (event) => { if (!event.target.closest('[data-path]')) typed.add(event.target); }, true);
+    const inUse = () => !!openMenu || [...typed].some((one) => one.isConnected && one.value && one.type !== 'checkbox' || !typed.delete(one)) || [...docs.values()].some((one) => one.unsaved() || one.error) || (frame.contains(doc.activeElement) && doc.activeElement.matches('textarea,select,[contenteditable="true"],input:not([type="checkbox"]):not([type="radio"])'));
+    /** The open page is read again, and drawn only when something on it differs, never under someone's hands. An editor in a page keeps itself. */
+    function follow(wait = 500){ clearTimeout(late); missed = false; late = setTimeout(() => void reread(), wait); }
+    async function reread(){
+      const to = sections.find((one) => one.id === section), mine = ticket, kept = array(app.kept);
+      if (gone) return;
+      if (!frame.clientWidth) { missed = true; return; }
+      if (inUse()) { follow(1500); return; }
+      reads.clear();
+      if (!to || to.mount || stage.querySelector('.fmst-fill')) return;
+      // Read beside what is shown, which stays as it is until all of it is here.
+      const next = Object.create(ctx, { data:{ value:{ ...ctx.data }, enumerable:true } });
+      for (const name of kept) delete next.data[name];
+      try { await to.load?.(next); } catch (_) { return; }
+      if (gone) return;
+      if (mine !== ticket || inUse()) { follow(1500); return; }
+      for (const name of kept) delete ctx.data[name];
+      Object.assign(ctx.data, next.data);
+      const was = shape(shownHtml), held = new Map(docs);
+      docs.clear();
+      let now = '';
+      try { const drawn = await to.draw(ctx, page); now = shape((typeof drawn === 'string' ? drawn : object(drawn).html) || ''); } catch (_) { /* what was there stays */ }
+      if (gone || mine !== ticket) return;
+      if (!now || now === was) { for (const [name, one] of held) if (!now || docs.has(name)) docs.set(name, one); return; }
+      const all = () => [...frame.querySelectorAll('button,input')], at = all().indexOf(doc.activeElement);
+      docs.clear();
+      await show('none');
+      if (at >= 0 && !frame.contains(doc.activeElement)) all()[at]?.focus({ preventScroll:true });
+    }
+    const unheard = root.PlatformRealtime?.subscribe?.(org, 'published.', () => follow());
+
     const start = () => { size(); drawNav(); const to = only || clean(options.section); if (to || options.rail === false || frame.dataset.size !== 'small' || allowed().length === 1) go(to || allowed()[0]?.id, options.page, { quiet:true }); };
     let handle = null;
     handle = {
@@ -500,7 +538,7 @@
       /** Presses a page's button once the page is there: a link that opens something in it. */
       press:(act) => shown.then(() => stage.querySelector(`[data-act="${act}"]`)?.click()),
       flush:() => Promise.all([...docs.values()].map((one) => one.flush())),
-      destroy(){ if (gone) return; void handle.flush(); gone = true; ticket += 1; openMenu?.close(); watch.disconnect(); clearTimeout(saidTimer); clearTimeout(ahead); cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } }); host.replaceChildren(); }
+      destroy(){ if (gone) return; void handle.flush(); gone = true; ticket += 1; openMenu?.close(); watch.disconnect(); if (typeof unheard === 'function') unheard(); clearTimeout(late); clearTimeout(saidTimer); clearTimeout(ahead); cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } }); host.replaceChildren(); }
     };
     start();
     // What the other pages need is read while the first one is looked at, one page after another, so they open at once.
