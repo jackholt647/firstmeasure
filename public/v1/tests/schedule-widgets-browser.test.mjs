@@ -178,7 +178,7 @@ test('on a phone, what waits is tapped and then the day it goes on, in Team', as
   await page.waitForSelector('[data-drop-day]');
   await page.waitForFunction(() => !document.querySelector('.fsw-cover'));
   await page.locator('[data-wait]').tap();
-  const day = page.locator('[data-drop-day]').nth(4), key = await day.getAttribute('data-drop-day');
+  const day = page.locator('[data-drop-day]').nth(6), key = await day.getAttribute('data-drop-day');
   await day.scrollIntoViewIfNeeded();
   await day.tap({ position: { x: 200, y: 20 } });
   await page.waitForFunction(() => window.saves.length === 1);
