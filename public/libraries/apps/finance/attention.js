@@ -24,7 +24,7 @@
     financing_check:{ icon:'fa-hand-holding-dollar', tone:'warn', title:() => t('attention_financing_check', 'Loans to check') },
     bill_due:{ icon:'fa-file-lines', tone:'warn', title:() => t('attention_bill_due', 'Bills to pay') },
     ready_to_invoice:{ icon:'fa-calendar-day', tone:'warn', title:() => t('state_ready', 'Ready to invoice'), all:{ needs:'invoice.all', label:() => t('invoice_all', 'Invoice all'), form:'invoice_many', filters:{ direction:'in', types:'scheduled', states:'ready,overdue' } } },
-    invoice_draft:{ icon:'fa-file-pen', tone:'warn', title:() => t('attention_invoice_draft', 'Drafts to send') },
+    invoice_draft:{ icon:'fa-file-signature', tone:'warn', title:() => t('attention_invoice_draft', 'Drafts to send') },
     receipt_review:{ icon:'fa-receipt', tone:'warn', title:() => t('attention_receipt_review', 'Receipts to review') },
     reimbursement:{ icon:'fa-hand-holding-dollar', tone:'warn', title:() => t('attention_reimbursement', 'To pay back') },
     payment_unmatched:{ icon:'fa-link-slash', tone:'warn', title:() => t('attention_payment_unmatched', 'Payments with no project') },

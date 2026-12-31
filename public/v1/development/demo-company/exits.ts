@@ -43,7 +43,7 @@ const terminology = { phase: 'Phase', stage: 'Stage', task: 'To-do', board: 'Boa
 export function demoInsuranceClaimDefinition(roofingBoardId: string): JsonObject {
   const timer = { match: 'all', rules: [{ field: 'payload.timer_id', operator: 'equals', value: 'decision_14_days' }] };
   return {
-    id: DEMO_INSURANCE_BOARD, name: 'Insurance claim', category_ids: ['sales'], color: '#7c3aed', icon: 'fa-file-shield', status: 'active',
+    id: DEMO_INSURANCE_BOARD, name: 'Insurance claim', category_ids: ['sales'], color: '#7c3aed', icon: 'fa-house-chimney-crack', status: 'active',
     description: 'A storm-damage claim from the signed contingency to the carrier\'s approval.',
     details: 'Contingency agreement, adjuster meeting, adjuster inspection, claim decision, supplement and approval. An approved claim starts the Roofing job.',
     work_plan: {

@@ -1,6 +1,6 @@
 /**
  * The settings behind the apps' gears (docs/architecture/settings.md, "What the assistant can change") as published
- * reads and actions: Channels, documents, reports, canvassing, Configuration and a stats view. Contacts, checklists,
+ * reads and actions: Channels, documents, reports, canvassing, the price book, Configuration and a stats view. Contacts, checklists,
  * equipment and financials publish their own; the fields of a role, team, company type or department are in
  * custom_fields/publication.ts. Each is the page's own writer run as the person, and changes only what is given.
  * Settings that no page shows are not here.
@@ -17,6 +17,7 @@ import { registerAction } from "../publication/actions.js";
 import type { Effect, JsonSchema } from "../publication/contracts.js";
 import { backendImplementationDigest } from "../publication/implementation.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../storage.js";
+import { PRICEBOOK_SETTINGS_WRITE_PERMISSION, readPricebookSettings, savePricebookSettings } from "../../pricebook/settings.js";
 import { readReportSettings, REPORT_HIDDEN, REPORT_SHOWN, saveReportSettings } from "./reports.js";
 
 const json = (schema: z.ZodTypeAny) => { const { $schema: _schema, ...rest } = zodToJsonSchema(schema, { $refStrategy: "none" }) as Record<string, unknown>; return rest as JsonSchema; };
@@ -247,6 +248,24 @@ export function registerAppSettingsPublication() {
       await service.saveCanvassingConfig(auth.orgId, branch(auth), change);
       return (await canvassing(auth)).shown;
     }
+  });
+
+  // ---- The price book: what of it shows ---------------------------------------------------------------------------------------
+  const PRICEBOOK = { domain: "pricebook", permission: PRICEBOOK_SETTINGS_WRITE_PERMISSION, capabilities: ["platform.pricebook"] };
+  const bookShown = ({ global_catalog: _soon, ...shown }: Awaited<ReturnType<typeof readPricebookSettings>>) => shown;
+  publish({
+    ...PRICEBOOK, id: "pricebook.settings.read", effect: "read", input: nothing,
+    description: "Read which prices and costs show on a project's material and labor lists (list_money), and what a price book item can have: SKUs, colors, price behaviors and the company's own variants.",
+    run: async (auth) => bookShown(await readPricebookSettings(auth.orgId))
+  });
+  publish({
+    ...PRICEBOOK, id: "pricebook.settings.save",
+    description: "Show or hide prices (what the customer pays) and costs (what it costs the company) on material and labor lists, and turn on SKUs, color_variants, price_variants (how long a quoted price holds) or custom_variants for price book items. Give only what changes; the price book keeps every price and cost either way.",
+    input: z.object({
+      list_money: z.object({ material_prices: z.boolean(), material_costs: z.boolean(), labor_prices: z.boolean(), labor_costs: z.boolean() }).partial().strict().refine(some, NOTHING_TO_CHANGE).optional(),
+      skus: z.boolean().optional(), color_variants: z.boolean().optional(), price_variants: z.boolean().optional(), custom_variants: z.boolean().optional()
+    }).strict().refine(some, NOTHING_TO_CHANGE),
+    run: async (auth, input) => bookShown(await savePricebookSettings(auth.orgId, input))
   });
 
   // ---- Configuration: words, how projects are named and opened, celebrations and insights ---------------------------------------

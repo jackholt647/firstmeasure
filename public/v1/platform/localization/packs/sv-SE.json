@@ -2843,7 +2843,8 @@
     "materials_settings_workforce_empty": "Ingen är inställd för att utföra arbetet än.",
     "set_change": "Ändra",
     "materials_settings_workforce_unavailable": "Inställningen är inte tillgänglig här.",
-    "materials_sup_this_location": "den här platsen"
+    "materials_sup_this_location": "den här platsen",
+    "materials_settings_book_shown": "Priser och kostnader"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Bostad",
@@ -14013,7 +14014,26 @@
     "gen_failed": "De kunde inte läsas.",
     "gen_replace_sure": "Ersätt allt i den?",
     "pricebook": "Prislista",
-    "items": "Objekt"
+    "items": "Objekt",
+    "book_shown": "Vad som visas",
+    "book_find_money": "Priser och kostnader på material- och arbetslistor",
+    "book_find_items": "SKU, färger, prisbeteenden, varianter",
+    "book_prices": "Priser",
+    "book_prices_tip": "Vad kunden betalar.",
+    "book_costs": "Kostnader",
+    "book_costs_tip": "Vad det kostar ditt företag.",
+    "book_materials": "På materiallistor",
+    "book_labor": "På arbetslistor",
+    "book_item": "På en artikel",
+    "book_skus": "SKU",
+    "book_skus_tip": "Tillverkarens modell- eller produktnummer.",
+    "book_colors": "Färger",
+    "book_behaviors": "Prisbeteenden",
+    "book_behaviors_tip": "Hur länge ett offererat pris gäller, eller om det följer kostnaden.",
+    "book_variants": "Egna varianter",
+    "book_variants_tip": "Storlek, tjocklek och liknande, var och en med eget pris.",
+    "book_catalog": "FirstMate-katalog",
+    "book_soon": "Kommer snart"
   },
   "settings-scopes": {
     "departments": "Avdelningar",

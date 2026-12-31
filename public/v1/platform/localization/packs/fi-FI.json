@@ -2895,7 +2895,8 @@
     "materials_settings_workforce_empty": "Ketä̈än ei ole vielä määritetty tekemään työtä.",
     "set_change": "Vaihda",
     "materials_settings_workforce_unavailable": "Asetus ei ole käytettävissä täällä.",
-    "materials_sup_this_location": "tämä sijainti"
+    "materials_sup_this_location": "tämä sijainti",
+    "materials_settings_book_shown": "Hinnat ja kustannukset"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Asuinrakennus",
@@ -14434,7 +14435,26 @@
     "gen_failed": "Niitä ei voitu lukea.",
     "gen_replace_sure": "Korvataanko kaikki?",
     "pricebook": "Hinnasto",
-    "items": "Kohteet"
+    "items": "Kohteet",
+    "book_shown": "Näytetään",
+    "book_find_money": "Hinnat ja kustannukset materiaali- ja työlistoilla",
+    "book_find_items": "Tuotenumerot, värit, hinnoittelukäytökset, variantit",
+    "book_prices": "Hinnat",
+    "book_prices_tip": "Mitä asiakas maksaa.",
+    "book_costs": "Kustannukset",
+    "book_costs_tip": "Mitä se maksaa yrityksellesi.",
+    "book_materials": "Materiaalilistoilla",
+    "book_labor": "Työlistoilla",
+    "book_item": "Rivillä",
+    "book_skus": "Tuotenumero",
+    "book_skus_tip": "Valmistajan malli- tai tuotenumero.",
+    "book_colors": "Värit",
+    "book_behaviors": "Hinnoittelukäytökset",
+    "book_behaviors_tip": "Kuinka kauan tarjottu hinta on voimassa tai seuraako se kustannusta.",
+    "book_variants": "Omat variantit",
+    "book_variants_tip": "Koko, paksuus ja vastaavat, jokaisella oma hinta.",
+    "book_catalog": "FirstMate-luettelo",
+    "book_soon": "Tulossa pian"
   },
   "settings-scopes": {
     "departments": "Osastot",

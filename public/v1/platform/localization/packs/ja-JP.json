@@ -2899,7 +2899,8 @@
     "materials_settings_workforce_empty": "作業担当者がまだ設定されていません。",
     "set_change": "変更",
     "materials_settings_workforce_unavailable": "ここでは設定できません。",
-    "materials_sup_this_location": "この拠点"
+    "materials_sup_this_location": "この拠点",
+    "materials_settings_book_shown": "価格・原価"
   },
   "measurements": {
     "m_aaf397f737f7b1": "住宅",
@@ -14450,7 +14451,26 @@
     "gen_failed": "読み取れませんでした。",
     "gen_replace_sure": "すべて置き換えますか？",
     "pricebook": "価格表",
-    "items": "品目"
+    "items": "品目",
+    "book_shown": "表示内容",
+    "book_find_money": "材料・労務リストの価格と原価",
+    "book_find_items": "SKU、カラー、価格動作、バリエーション",
+    "book_prices": "価格",
+    "book_prices_tip": "お客様が支払う金額。",
+    "book_costs": "原価",
+    "book_costs_tip": "貴社のコスト。",
+    "book_materials": "材料リストに表示",
+    "book_labor": "労務リストに表示",
+    "book_item": "品目に表示",
+    "book_skus": "SKU",
+    "book_skus_tip": "メーカーの型番または品番。",
+    "book_colors": "カラー",
+    "book_behaviors": "価格動作",
+    "book_behaviors_tip": "見積価格の有効期間、または原価に連動するかどうか。",
+    "book_variants": "自社バリエーション",
+    "book_variants_tip": "サイズ、厚みなど。各バリエーションごとに価格があります。",
+    "book_catalog": "FirstMate カタログ",
+    "book_soon": "近日公開"
   },
   "settings-scopes": {
     "departments": "部門",

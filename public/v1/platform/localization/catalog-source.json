@@ -7173,7 +7173,8 @@
     "materials_settings_workforce_empty": "Nobody is set up to do the work yet.",
     "set_change": "Change",
     "materials_settings_workforce_unavailable": "The setup is not available here.",
-    "materials_sup_this_location": "this location"
+    "materials_sup_this_location": "this location",
+    "materials_settings_book_shown": "Prices and costs"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residential",
@@ -32500,7 +32501,26 @@
     "gen_failed": "They could not be read.",
     "gen_replace_sure": "Replace everything in it?",
     "pricebook": "Pricebook",
-    "items": "Items"
+    "items": "Items",
+    "book_shown": "What it shows",
+    "book_find_money": "Prices and costs on material and labor lists",
+    "book_find_items": "SKUs, colors, price behaviors, variants",
+    "book_prices": "Prices",
+    "book_prices_tip": "What the customer pays.",
+    "book_costs": "Costs",
+    "book_costs_tip": "What it costs your company.",
+    "book_materials": "On material lists",
+    "book_labor": "On labor lists",
+    "book_item": "On an item",
+    "book_skus": "SKU",
+    "book_skus_tip": "The manufacturer’s model or product number.",
+    "book_colors": "Colors",
+    "book_behaviors": "Price behaviors",
+    "book_behaviors_tip": "How long a quoted price holds, or whether it follows cost.",
+    "book_variants": "Your own variants",
+    "book_variants_tip": "Size, thickness and the like, each with its own price.",
+    "book_catalog": "FirstMate catalog",
+    "book_soon": "Coming soon"
   },
   "weather": {
     "speed_kmh": {

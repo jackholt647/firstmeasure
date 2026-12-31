@@ -104,7 +104,7 @@
       const has = new Set(groupsOf(ctx.data.preferences).map((one) => one.kind)), kinds = [['all', t('nt_all', 'All')], ...KINDS().filter(([id]) => has.has(id))], phone = root.PlatformPush?.available?.();
       if (!kinds.some(([id]) => id === ctx.data.kind)) ctx.data.kind = 'all';
       return { tools:mine(ctx) ? button(t('nt_add_short', 'Add'), `data-act="add" aria-label="${esc(t('nt_add', 'Add notification'))}"`, { icon:'fa-plus', tone:'primary' }) : '',
-        html:`${phone ? group('', row({ icon:'fa-mobile-screen', label:t('nt_this_phone', 'Push on this phone'), control:`${button(t('nt_turn_on', 'Turn on'), 'data-act="phone" data-to="enable"')}${button(t('nt_turn_off', 'Turn off'), 'data-act="phone" data-to="disable"', { tone:'quiet' })}` })) : ''}
+        html:`${phone ? group('', row({ icon:'fa-mobile-screen-button', label:t('nt_this_phone', 'Push on this phone'), control:`${button(t('nt_turn_on', 'Turn on'), 'data-act="phone" data-to="enable"')}${button(t('nt_turn_off', 'Turn off'), 'data-act="phone" data-to="disable"', { tone:'quiet' })}` })) : ''}
         <div class="nts-bar"><span class="fmst-seg" role="radiogroup" aria-label="${esc(t('m_17663ddda6cb68', 'Notification groups'))}">${kinds.map(([id, label]) => `<button type="button" role="radio" data-kind="${id}" aria-checked="${ctx.data.kind === id}">${esc(label)}</button>`).join('')}</span>
           <label class="fmst-input nts-find">${fa('fa-magnifying-glass')}<input type="search" data-find value="${esc(ctx.data.find)}" aria-label="${esc(t('nt_find', 'Search notifications'))}" placeholder="${esc(t('nt_find_short', 'Search'))}"></label></div>
         <div data-list>${listOf(ctx)}</div>`,

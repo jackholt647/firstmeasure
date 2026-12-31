@@ -65,7 +65,7 @@ Notification choices changed on another page or by the assistant arrive as the `
 the writers themselves; an open page updates only the rows that differ.
 
 What a page saves is a published action the assistant has as well; settings never have an AI button or a conversation of their
-own. Configuration's are `configuration.settings.*`, `configuration.words.*` and `configuration.field*.*`.
+own. The price book's are `pricebook.settings.*`. Configuration's are `configuration.settings.*`, `configuration.words.*` and `configuration.field*.*`.
 [Settings search](settings-search.md) reads the source of the pages, so a new way of declaring them needs its reader in
 `public/v1/scripts/settings-search-index.mjs`.
 

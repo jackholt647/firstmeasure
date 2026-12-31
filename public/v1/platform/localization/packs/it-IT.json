@@ -2831,7 +2831,8 @@
     "materials_settings_workforce_empty": "Nessuno è ancora impostato per fare il lavoro.",
     "set_change": "Cambia",
     "materials_settings_workforce_unavailable": "La configurazione non è disponibile qui.",
-    "materials_sup_this_location": "questa posizione"
+    "materials_sup_this_location": "questa posizione",
+    "materials_settings_book_shown": "Prezzi e costi"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residenziale",
@@ -14126,7 +14127,26 @@
     "gen_failed": "Non è stato possibile leggerle.",
     "gen_replace_sure": "Sostituisci tutto?",
     "pricebook": "Listino prezzi",
-    "items": "Voci"
+    "items": "Voci",
+    "book_shown": "Cosa mostra",
+    "book_find_money": "Prezzi e costi su elenchi materiali e manodopera",
+    "book_find_items": "SKU, colori, comportamenti prezzo, varianti",
+    "book_prices": "Prezzi",
+    "book_prices_tip": "Quanto paga il cliente.",
+    "book_costs": "Costi",
+    "book_costs_tip": "Quanto costa alla tua azienda.",
+    "book_materials": "Su elenchi materiali",
+    "book_labor": "Su elenchi manodopera",
+    "book_item": "Su un articolo",
+    "book_skus": "SKU",
+    "book_skus_tip": "Il modello o numero prodotto del produttore.",
+    "book_colors": "Colori",
+    "book_behaviors": "Comportamenti prezzo",
+    "book_behaviors_tip": "Per quanto tempo un prezzo preventivato resta valido o se segue il costo.",
+    "book_variants": "Le tue varianti",
+    "book_variants_tip": "Misura, spessore e simili, ognuna con il suo prezzo.",
+    "book_catalog": "Catalogo FirstMate",
+    "book_soon": "In arrivo"
   },
   "settings-scopes": {
     "departments": "Reparti",

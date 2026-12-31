@@ -2899,7 +2899,8 @@
     "materials_settings_workforce_empty": "Ninguém foi configurado para fazer o serviço ainda.",
     "set_change": "Alterar",
     "materials_settings_workforce_unavailable": "A configuração não está disponível aqui.",
-    "materials_sup_this_location": "este local"
+    "materials_sup_this_location": "este local",
+    "materials_settings_book_shown": "Preços e custos"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Residencial",
@@ -14450,7 +14451,26 @@
     "gen_failed": "Não foi possível ler.",
     "gen_replace_sure": "Substituir tudo?",
     "pricebook": "Tabela de preços",
-    "items": "Itens"
+    "items": "Itens",
+    "book_shown": "O que mostra",
+    "book_find_money": "Preços e custos em listas de materiais e mão de obra",
+    "book_find_items": "SKUs, cores, comportamentos de preço, variantes",
+    "book_prices": "Preços",
+    "book_prices_tip": "O que o cliente paga.",
+    "book_costs": "Custos",
+    "book_costs_tip": "O que custa para sua empresa.",
+    "book_materials": "Em listas de materiais",
+    "book_labor": "Em listas de mão de obra",
+    "book_item": "Em um item",
+    "book_skus": "SKU",
+    "book_skus_tip": "O modelo ou número do produto do fabricante.",
+    "book_colors": "Cores",
+    "book_behaviors": "Comportamentos de preço",
+    "book_behaviors_tip": "Por quanto tempo um preço orçado vale ou se acompanha o custo.",
+    "book_variants": "Suas variantes",
+    "book_variants_tip": "Tamanho, espessura e afins, cada um com seu próprio preço.",
+    "book_catalog": "Catálogo FirstMate",
+    "book_soon": "Em breve"
   },
   "settings-scopes": {
     "departments": "Departamentos",

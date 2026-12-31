@@ -30,6 +30,12 @@ returns the whole saved settings.
   capability backs it, so no preset, library default or operator write can
   turn it on. Adding the real catalog means adding that capability.
 
+## Where people change them
+
+One settings page (`shown` in `public/libraries/apps/settings/pricebook.js`, on the settings kit): Settings › Pricebook, the
+price book's own gear, and Operations' gear all show it. The assistant changes the same with `pricebook.settings.read` and
+`pricebook.settings.save`. Each switch sends only what changed.
+
 ## One source of truth: capabilities
 
 Each setting is one capability value (`pricebook/settings.ts`). The route is

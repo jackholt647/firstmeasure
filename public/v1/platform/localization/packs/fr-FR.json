@@ -2815,7 +2815,8 @@
     "materials_settings_workforce_empty": "Personne n’est encore configuré pour faire le travail.",
     "set_change": "Modifier",
     "materials_settings_workforce_unavailable": "La configuration n’est pas disponible ici.",
-    "materials_sup_this_location": "cet emplacement"
+    "materials_sup_this_location": "cet emplacement",
+    "materials_settings_book_shown": "Prix et coûts"
   },
   "measurements": {
     "m_aaf397f737f7b1": "Résidentiel",
@@ -14293,7 +14294,26 @@
     "gen_failed": "Impossible de les lire.",
     "gen_replace_sure": "Tout remplacer ?",
     "pricebook": "Catalogue de prix",
-    "items": "Articles"
+    "items": "Articles",
+    "book_shown": "Ce qu’il affiche",
+    "book_find_money": "Prix et coûts dans les listes de matériaux et de main-d’œuvre",
+    "book_find_items": "Références SKU, couleurs, comportements de prix, variantes",
+    "book_prices": "Prix",
+    "book_prices_tip": "Ce que paie le client.",
+    "book_costs": "Coûts",
+    "book_costs_tip": "Ce que ça coûte à votre entreprise.",
+    "book_materials": "Dans les listes de matériaux",
+    "book_labor": "Dans les listes de main-d’œuvre",
+    "book_item": "Sur un article",
+    "book_skus": "Référence SKU",
+    "book_skus_tip": "Le numéro de modèle ou de produit du fabricant.",
+    "book_colors": "Couleurs",
+    "book_behaviors": "Comportements de prix",
+    "book_behaviors_tip": "Durée de validité d’un prix devisé, ou s’il suit le coût.",
+    "book_variants": "Vos propres variantes",
+    "book_variants_tip": "Taille, épaisseur et autres, chacune avec son propre prix.",
+    "book_catalog": "Catalogue FirstMate",
+    "book_soon": "Bientôt disponible"
   },
   "settings-scopes": {
     "departments": "Services",
