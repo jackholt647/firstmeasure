@@ -266,7 +266,7 @@ export function simplify(ring: LatLng[], maxPoints: number): LatLng[] {
   const first = ring[0]!;
   let far = 0, split = 0;
   ring.forEach((point, index) => { const d = Math.hypot((point.lng - first.lng) * squash, point.lat - first.lat); if (d > far) { far = d; split = index; } });
-  for (let tolerance = 0.001; ; tolerance *= 1.5) {
+  for (let tolerance = 0.0004; ; tolerance *= 1.4) {
     const points = [...thin(ring.slice(0, split + 1), tolerance).slice(0, -1), ...thin([...ring.slice(split), first], tolerance).slice(0, -1)];
     if (points.length <= maxPoints || tolerance > 1) return points.map((point) => ({ lat: Math.round(point.lat * 1e5) / 1e5, lng: Math.round(point.lng * 1e5) / 1e5 }));
   }

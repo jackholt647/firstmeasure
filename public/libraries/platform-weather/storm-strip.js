@@ -47,12 +47,12 @@
       if (state.tooFar) return `<b>${esc(t('strip_too_far', 'Zoom in to see storms'))}</b>`;
       if (state.selected !== 'all') {
         // A picked storm stays picked when the map moves away from it.
-        const count = state.count == null ? '' : `<span class="fmw-count">${esc(state.countLabel || state.count)}</span>`;
-        return `<b>${esc(NS.dayLabel(state.selected, { year: true }))}${picked?.live ? `<em class="fmw-live">${esc(t('strip_live', 'Now'))}</em>` : ''}</b><span>${picked ? esc(t('strip_up_to', 'up to {size}', { size: NS.size(picked.peak_in) })) : esc(t('strip_not_here', 'not in view'))}${count}</span>`;
+        const count = state.count == null ? '' : `<em class="fmw-count">${esc(state.countLabel || state.count)}</em>`;
+        return `<b>${esc(NS.dayLabel(state.selected, { year: true }))}${picked?.live ? `<em class="fmw-live">${esc(t('strip_live', 'Now'))}</em>` : ''}</b><span>${count}<em>${picked ? esc(t('strip_up_to', 'up to {size}', { size: NS.size(picked.peak_in) })) : esc(t('strip_not_here', 'not in view'))}</em></span>`;
       }
       if (!storms.length) return state.loading && !state.coverage ? '' : `<b>${esc(t('strip_none', 'No hail here'))}</b><span>${esc(sinceText())}</span>`;
-      const count = state.count == null ? '' : `<span class="fmw-count">${esc(state.countLabel || state.count)}</span>`;
-      return `<b>${esc(storms.length === 1 ? t('strip_one', '1 storm') : t('strip_many', '{count} storms', { count: storms.length }))}</b><span>${esc(sinceText())}${count}</span>`;
+      const count = state.count == null ? '' : `<em class="fmw-count">${esc(state.countLabel || state.count)}</em>`;
+      return `<b>${esc(storms.length === 1 ? t('strip_one', '1 storm') : t('strip_many', '{count} storms', { count: storms.length }))}</b><span>${count}<em>${esc(sinceText())}</em></span>`;
     }
     function sinceText(){
       const from = state.coverage?.from ? Math.max(Date.parse(state.coverage.from), Date.now() - 730 * DAY) : Date.now() - 730 * DAY;
@@ -113,7 +113,7 @@
       drawBars(range); drawTicks(range); drawKey();
       all.classList.toggle('is-on', state.selected === 'all');
       all.setAttribute('aria-pressed', String(state.selected === 'all'));
-      root.classList.toggle('is-loading', !!state.loading || state.coverage?.complete === false);
+      root.classList.toggle('is-loading', !!state.loading);
       root.classList.toggle('is-empty', !shown().length);
       const list = shown(), at = list.findIndex((storm) => storm.day === state.selected);
       track.setAttribute('aria-valuemax', String(list.length));

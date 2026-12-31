@@ -3,6 +3,7 @@
  *
  *   const view = FirstMateWeather.houseStorms(host, { orgId, point: { lat, lng } | history, open, onPick(day) });
  *   view.update({ point | history }); view.destroy();
+ *   quiet: true    takes no room while it reads or when nothing fell there, and unfolds when there is something to say
  *
  * One line that opens into the list. `history` is what the server answered for the house ({ storms, worst }); give a point
  * instead and it reads. Nothing is said about the state of a roof: radar sees hail, not damage.
@@ -15,7 +16,7 @@
     const { esc, t } = NS.kit;
     const state = { ...options, open: !!options.open, history: options.history || null, coverage: options.coverage || null, turn: 0, failed: false };
     const root = document.createElement('section');
-    root.className = 'fmw-house';
+    root.className = `fmw-house${options.quiet ? ' is-quiet' : ''}`;
     host.appendChild(root);
 
     const swatch = (inches) => { const band = NS.band(inches); return `<i class="fmw-dot" style="--c:${band?.color || 'var(--fm-text-4,#98a2b3)'}" aria-hidden="true"></i>`; };
@@ -40,7 +41,10 @@
         return state.onPick ? `<button type="button" class="fmw-row" data-day="${storm.day}">${inside}</button>` : `<div class="fmw-row">${inside}</div>`;
       }).join('');
     }
+    const silent = () => state.quiet && !state.history?.storms?.length;
     function draw(){
+      root.classList.toggle('is-quiet', !!silent());
+      if (silent()) return;
       const more = !!state.history?.storms?.length && (state.history.storms.length > 1 || !!near(state.history.storms[0]));
       const html = `<button type="button" class="fmw-house-head" ${more ? `aria-expanded="${state.open}"` : 'disabled'}>${headHtml()}</button><div class="fmw-fold${state.open && more ? ' is-open' : ''}"><div>${more ? rowsHtml() : ''}</div></div>`;
       if (root.__html === html) return;
