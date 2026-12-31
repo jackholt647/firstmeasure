@@ -96,6 +96,21 @@ test('nothing overlaps on a small widget, and a thumbnail is only the picture', 
   const { page } = await open(visual(), { size: [200, 120] }); assert.equal(await page.locator('.fmv-ui').isVisible(), false); await page.close();
 });
 
+test('names and controls are light on whatever is dark behind them, and dark on whatever is light', async () => {
+  const { page, errors } = await open(visual());
+  const look = (setup) => page.evaluate(async (setup) => {
+    const host = document.querySelector('#host'); document.querySelector('#shape')?.remove(); document.body.style.background = setup.page || '#fff'; host.style.setProperty('--fmdoc-text', setup.text || '#1b2430');
+    if (setup.shape) { const shape = document.createElement('div'); shape.id = 'shape'; Object.assign(shape.style, { position: 'absolute', left: 0, top: 0, width: '900px', height: '560px', background: setup.shape }); host.before(shape); }
+    live.resume(); await new Promise((done) => setTimeout(done, 300)); const c = getComputedStyle(document.querySelector('.fmv-rail button.in')).color.match(/[\d.]+/g).map(Number); return [document.querySelector('.fmv').hasAttribute('data-dark'), c[0] > 150];
+  }, setup);
+  assert.deepEqual(await look({}), [false, false]);
+  assert.deepEqual(await look({ page: '#12161d' }), [true, true], 'a dark page in a deck with dark words');
+  assert.deepEqual(await look({ shape: '#12161d' }), [true, true], 'a dark shape under it');
+  assert.deepEqual(await look({ page: '#12161d', shape: 'linear-gradient(#ffffff, #eef2f7)' }), [false, false], 'a light shape on a dark page');
+  assert.deepEqual(await look({ text: '#ffffff', shape: 'url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)' }), [true, true], 'on a photo the words of the slide decide');
+  assert.deepEqual(errors, []); await page.close();
+});
+
 test('ten at once share one drawing context, and it is given back', async () => {
   const { page, errors } = await open(visual(), { size: [300, 200] });
   await page.evaluate(async (data) => { window.more = []; for (let i = 0; i < 9; i += 1) { const host = document.createElement('div'); Object.assign(host.style, { position: 'absolute', left: `${i * 90}px`, top: '320px', width: '260px', height: '170px' }); document.body.append(host); const one = FMVisuals.mount(host, { visual: data, config: {}, reduced: true }); await one.open(); more.push(one); } }, visual());
