@@ -1123,9 +1123,9 @@
       @container prs-chip (max-width: 112px) {
         .prs-assignee-full { display: none; }
         .prs-assignee-first { display: inline; }
-        .prs-work-chip.timed .prs-assignee { max-width: 100%; margin-top: 1px; padding: 0 9px 0 0; }
+        .prs-work-chip.timed.timed .prs-assignee { max-width: 100%; margin-top: 1px; padding: 0 9px 0 0; }
         .prs-assignee:after, .prs-roster-line { display: none; }
-        .prs-work-chip .prs-title .prs-title-text, .prs-work-chip .prs-time, .prs-work-chip .prs-project-title, .prs-assignee span { text-overflow: clip; }
+        .prs-work-chip.timed .prs-title .prs-title-text, .prs-work-chip.timed .prs-time, .prs-work-chip.timed .prs-project-title, .prs-assignee span { text-overflow: clip; }
         .prs-chip-top, .prs-chip-bottom, .prs-assignee { -webkit-mask-image: linear-gradient(to left,transparent 0,#000 9px); mask-image: linear-gradient(to left,transparent 0,#000 9px); }
         .prs-title :is(.prs-requirement-warning,.prs-roster) { order: 2; margin: 0 6px 0 0; }
         .prs-title :is(.prs-requirement-warning,.prs-roster) i { font-size: 9px; }

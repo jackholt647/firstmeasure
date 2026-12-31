@@ -182,7 +182,7 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-assignee-option { width: 100%; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--fm-text-2,#344054); display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 9px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
 .dash-assignee-option:hover { background: var(--fm-surface-2,#f8fafc); }
 .dash-assignee-option.active { background: rgba(var(--primary-rgb),.09); color: var(--primary-readable,var(--primary,#d93025)); }
-.dash-assignee-option.warn i { color: var(--fm-warning,#b54708); }
+.dash-assignee-option.warn i { color: var(--fm-danger,#b42318); }
 .dash-assignee-option span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dash-assignee-option .dash-assignee-check { flex: 0 0 auto; color: var(--fm-text-4,#98a2b3); font-size: 13px; }
 .dash-assignee-option.active .dash-assignee-check { color: inherit; }
@@ -364,9 +364,9 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-ev-chip>button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-3,#667085); font-size: 11px; cursor: pointer; }
 .dash-ev-chip>button:hover { background: var(--fm-pressed,#e4e7ec); color: var(--fm-text,#101828); }
 .dash-ev-chip.is-warn { background: var(--fm-warning-soft,#fffaeb); color: var(--fm-warning,#b54708); }
-.dash-ev-chip.is-down { background: var(--fm-danger-soft,#fef3f2); color: var(--fm-danger,#b42318); }
+:is(.dash-ev-chip.is-down, .dash-ev-chip.is-booked) { background: var(--fm-danger-soft,#fef3f2); color: var(--fm-danger,#b42318); }
 .dash-ev-chip.is-good { background: var(--fm-success-soft,#ecfdf3); color: var(--fm-success,#067647); }
-.dash-ev-chip:is(.is-warn,.is-down,.is-good)>:is(i,button) { color: inherit; }
+.dash-ev-chip:is(.is-warn,.is-down,.is-booked,.is-good)>:is(i,button) { color: inherit; }
 .dash-ev-chip.is-down>.dash-equipment-name { text-decoration: line-through; }
 .dash-ev-add { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 9px; border: 0; border-radius: 8px; background: transparent; color: var(--fm-text-3,#667085)!important; font-weight: 600!important; cursor: pointer; list-style: none; transition: background .15s, color .15s; }
 .dash-ev-add>i { font-size: 11px; }
@@ -380,7 +380,7 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-ev-menu>button>i { flex: none; width: 14px; text-align: center; font-size: 12px; color: var(--fm-text-4,#98a2b3); }
 .dash-ev-menu>button>strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .dash-ev-menu>button>small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fm-text-3,#667085); }
-.dash-ev-menu>button>small.is-warn, .dash-equipment-option.warn>small { color: var(--fm-warning,#b54708); }
+.dash-ev-menu>button>small.is-booked, .dash-equipment-option.booked>small { color: var(--fm-danger,#b42318); }
 .dash-equipment-option.down>:is(strong,small) { color: var(--fm-danger,#b42318); }
 .dash-equipment-option.down>strong { text-decoration: line-through; }
 .dash-ev-menu>button:disabled { opacity: .6; cursor: not-allowed; }
