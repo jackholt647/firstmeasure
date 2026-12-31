@@ -45,7 +45,7 @@ buttons beside it. A phone's bottom trays (`sheetHtml`, the calendar's event tra
   department's, else its kind's. A chip takes it as `--prs-c`; dashed is not certain yet (a delivery not ordered, a visit
   not confirmed).
 - **Narrow visits** say less instead of shrinking their type: the first name, then initials (container `prs-chip`).
-- **What is wrong** looks the same in every view: a red triangle is somebody in two places at once, an amber one is
+- **What is wrong** looks the same in every view, the event editor and its menus: a red triangle is somebody in two places at once, an amber one is
   something missing.
 - **Movement**: a draw with the same period patches. What moved glides there, what is new fades in, what went leaves a
   fading copy (`moveEventChips`); the event just dropped by hand stays where it was let go. Nothing moves with reduced
