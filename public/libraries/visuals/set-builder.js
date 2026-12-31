@@ -302,6 +302,8 @@
     let drawnKey = '';
     function redraw(wait_ = 90) {
       clearTimeout(timer); if (!canDraw() || areas) return;
+      // The photo itself until the layers on it are drawn, so nothing goes blank in between.
+      if (isPhoto() && sceneUrl) stage.style.background = `url("${sceneUrl.replace(/["\\]/g, '\\$&')}") center/cover`;
       timer = setTimeout(async () => {
         const refs = [...set.layers.map(refOf), ...set.choices.map(nowOf)];
         if (refs.some((ref) => ref && !materials[splitRef(ref).id])) stage.classList.add('busy');

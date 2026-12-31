@@ -118,7 +118,7 @@ const size = (ring: number[][]) => Math.abs(ring.reduce((sum, p, at) => { const 
 
 test("what is seen on a photo becomes areas: openings cut out of the wall, nothing twice, no line that crosses itself", () => {
   const { areas, parts } = areasOf(HOUSE, 1000, 500), of = (id: string) => areas.find((entry) => entry.id === id)!;
-  assert.deepEqual(parts.map((part) => part.name), ["Siding", "Roof", "Siding 2", "Window", "Front door"]);
+  assert.deepEqual(parts.map((part) => part.name), ["Siding", "Siding 2", "Roof", "Front door", "Window"]);
   assert.equal(of("siding").outlines.length, 3, "the wall, without its window and its door");
   assert.deepEqual([...of("siding").outlines[1]!, ...of("siding").outlines[2]!].map((p) => Math.min(...p)).every((value) => value >= 0), true);
   assert.ok(Math.abs(size(of("siding").outlines[1]!) - .1 * .2) < .16 * .4 && of("siding").outlines.slice(1).flat().every((p) => p[0]! >= .15 - 1e-6), "of a window that sticks out, only what lies on the wall");
