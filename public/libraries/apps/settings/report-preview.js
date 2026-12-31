@@ -695,25 +695,25 @@
   const CSS = `
     @font-face{font-family:'FM Report Montserrat';src:url('/fonts/Montserrat-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
     @font-face{font-family:'FM Report Montserrat';src:url('/fonts/Montserrat-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
-    .rpv{--rpv-pw:${215.9 * MM}px;--rpv-ph:${279.4 * MM}px;--rpv-thumb-s:${(56 / (215.9 * MM)).toFixed(5)};--rpv-primary:var(--primary,#c82828);--rpv-secondary:var(--secondary,#960000);display:flex;flex-direction:column;min-height:0;height:100%;border:1px solid rgba(15,23,42,.10);border-radius:12px;background:#eef1f5;overflow:hidden}
-    .rpv-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fff;border-bottom:1px solid rgba(15,23,42,.08)}
-    .rpv-tabs{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:#f2f4f7}
-    .rpv-tab{appearance:none;border:0;border-radius:7px;background:transparent;padding:6px 11px;font:inherit;font-size:12px;font-weight:850;color:#667085;cursor:pointer}
-    .rpv-tab[aria-selected=true]{background:#fff;color:#101828;box-shadow:0 1px 3px rgba(15,23,42,.12)}
-    .rpv-nav{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:850;color:#667085;white-space:nowrap}
-    .rpv-nav button{appearance:none;width:26px;height:26px;border:1px solid rgba(15,23,42,.12);border-radius:7px;background:#fff;color:#344054;cursor:pointer;display:grid;place-items:center}
+    .rpv{--rpv-pw:${215.9 * MM}px;--rpv-ph:${279.4 * MM}px;--rpv-thumb-s:${(56 / (215.9 * MM)).toFixed(5)};--rpv-primary:var(--primary,#c82828);--rpv-secondary:var(--secondary,#960000);display:flex;flex-direction:column;min-height:0;height:100%;border:1px solid var(--fm-border,rgba(15,23,42,.10));border-radius:12px;background:var(--fm-bg,#eef1f5);overflow:hidden}
+    .rpv-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--fm-surface,#fff);border-bottom:1px solid var(--fm-border,rgba(15,23,42,.08))}
+    .rpv-tabs{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:var(--fm-surface-2,#f2f4f7)}
+    .rpv-tab{appearance:none;border:0;border-radius:7px;background:transparent;padding:6px 11px;font:inherit;font-size:12px;font-weight:850;color:var(--fm-text-3,#667085);cursor:pointer}
+    .rpv-tab[aria-selected=true]{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 1px 3px rgba(15,23,42,.12)}
+    .rpv-nav{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:850;color:var(--fm-text-3,#667085);white-space:nowrap}
+    .rpv-nav button{appearance:none;width:26px;height:26px;border:1px solid var(--fm-border,rgba(15,23,42,.12));border-radius:7px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);cursor:pointer;display:grid;place-items:center}
     .rpv-nav button:disabled{opacity:.4;cursor:default}
     .rpv-body{flex:1 1 auto;min-height:0;display:flex}
     .rpv-viewer{position:relative;flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:12px 16px var(--rpv-pad,16px);display:grid;gap:18px;justify-items:center;align-content:start;scroll-behavior:smooth}
     .rpv-sheet{position:relative;width:calc(var(--rpv-pw) * var(--rpv-s,0.5));height:calc(var(--rpv-ph) * var(--rpv-s,0.5));box-shadow:0 6px 18px rgba(15,23,42,.14);background:#fff;flex:none}
     .rpv-page{position:absolute;left:0;top:0;width:var(--rpv-pw);height:var(--rpv-ph);transform-origin:0 0;transform:scale(var(--rpv-s,0.5));overflow:hidden;background:#fff;font-family:'FM Report Montserrat',Montserrat,sans-serif;color:#000;-webkit-font-smoothing:antialiased}
-    .rpv-strip-col{position:relative;flex:none;width:96px;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 0;background:#fff;border-left:1px solid rgba(15,23,42,.08);scrollbar-width:thin;scrollbar-color:#d0d5dd transparent;scroll-behavior:smooth}
+    .rpv-strip-col{position:relative;flex:none;width:96px;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 0;background:var(--fm-surface,#fff);border-left:1px solid var(--fm-border,rgba(15,23,42,.08));scrollbar-width:thin;scrollbar-color:#d0d5dd transparent;scroll-behavior:smooth}
     .rpv-thumb{appearance:none;flex:none;display:grid;gap:7px;justify-items:center;padding:0;border:0;background:none;cursor:pointer;font:inherit}
     .rpv-thumb .rpv-sheet{--rpv-s:var(--rpv-thumb-s);outline:2px solid transparent;outline-offset:3px;border-radius:1px;box-shadow:0 1px 3px rgba(15,23,42,.16)}
     .rpv-thumb:hover .rpv-sheet{outline-color:#d0d5dd}
     .rpv-thumb[aria-current=true] .rpv-sheet{outline-color:var(--rpv-primary)}
-    .rpv-thumb>span{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;color:#98a2b3}
-    .rpv-thumb[aria-current=true]>span{color:#344054;font-weight:700}
+    .rpv-thumb>span{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600;color:var(--fm-text-4,#98a2b3)}
+    .rpv-thumb[aria-current=true]>span{color:var(--fm-text-2,#344054);font-weight:700}
     .rpv-t{position:absolute;line-height:1;white-space:pre}
     .rpv-p{position:absolute;white-space:normal}
     .rpv-b,.rpv-i,.rpv-logo{position:absolute;display:block;box-sizing:border-box}
@@ -724,7 +724,7 @@
     .rpv-unbranded{--rpv-primary:rgb(200,40,40);--rpv-secondary:rgb(150,0,0)}
     .rpv-logo-default{background:var(--rpv-primary);-webkit-mask:url(/images/logo_red.png) left center/contain no-repeat;mask:url(/images/logo_red.png) left center/contain no-repeat}
     .rpv-full{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-    .rpv-status{align-self:center;padding:48px 16px;color:#667085;font-size:13px;font-weight:600;text-align:center}
+    .rpv-status{align-self:center;padding:48px 16px;color:var(--fm-text-3,#667085);font-size:13px;font-weight:600;text-align:center}
     .rpv-tabs[hidden]{display:none}
     .rpv-bar{flex-wrap:wrap}
     .rpv-tab{white-space:nowrap}

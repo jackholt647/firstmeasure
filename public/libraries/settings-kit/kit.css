@@ -145,6 +145,7 @@ a.fmst-row{color:inherit;text-decoration:none}
 .fmst .fmst-seg.is-icons>button[aria-checked=true]{color:var(--fmst-ink)}
 .fmst-input{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:36px;padding:0 10px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);transition:border-color .14s,box-shadow .14s}
 .fmst-input>i{flex:none;color:var(--fmst-muted);font-size:13px;font-style:normal;white-space:nowrap}
+.fmst .fmst-input>input:focus-visible:not([contenteditable=true]){outline:0}
 .fmst .fmst-input>input{flex:1;width:100%;min-width:0;height:34px;border:0;background:none;outline:0;font-size:13.5px;font-variant-numeric:tabular-nums}
 .fmst-input>input[type=number]{appearance:textfield;text-align:right}
 .fmst-input>input::-webkit-inner-spin-button{display:none}

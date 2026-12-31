@@ -85,6 +85,7 @@ import { registerCommsAgentPublication } from "../../comms/agent-publication.js"
 import { registerPhotosPublication } from "../../crm/kinds/publication.js";
 import { registerCommsSettingsPublication } from "../../comms/settings-publication.js";
 import { registerScopesPublication } from "../../scopes/publication.js";
+import { registerAppSettingsPublication } from "../app-settings/publication.js";
 
 import { assertExposureClassified } from "./exposure.js";
 import { listActions } from "./actions.js";
@@ -119,6 +120,7 @@ export function initializePublication() {
   registerPhotosPublication();
   registerCommsSettingsPublication();
   registerScopesPublication();
+  registerAppSettingsPublication();
   registerPayrollPublication();
   registerFinancialsPublication();
   registerFinancialsActions();

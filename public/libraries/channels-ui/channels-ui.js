@@ -2284,10 +2284,11 @@
         ['discover','Browse channels','fa-hashtag',() => openChannelDirectory().catch(showError)],
         ...(features.saved ? [['saved', 'Later', 'fa-bookmark', openSavedView]] : [])
       ];
+      if (mode !== 'embedded' && root.FirstMateAppSettings) quickItems.push(['settings', root.PlatformLanguage?.text?.('channels-ui', 'settings', 'Settings') ?? 'Settings', 'fa-gear', () => root.FirstMateAppSettings.open('channels', '', { orgId }).catch(showError)]);
       for (const [view, label, icon, handler] of quickItems) {
         const item = el('button', `fm-ch-side-item${state.view === view ? ' active' : ''}`, `<span class="fm-ch-hash"><i class="fas ${icon}"></i></span><span class="fm-ch-side-label">${label}</span>`);
         item.setAttribute('aria-label', label);
-        item.addEventListener('click', mode === 'list' && typeof options.onOpenView === 'function'
+        item.addEventListener('click', mode === 'list' && view !== 'settings' && typeof options.onOpenView === 'function'
           ? () => options.onOpenView(view)
           : handler);
         quick.appendChild(item);

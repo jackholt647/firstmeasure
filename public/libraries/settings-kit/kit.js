@@ -12,7 +12,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateSettingsKit?.create) return;
-  const STYLES = '/libraries/settings-kit/kit.css?v=20261230-gp750';
+  const STYLES = '/libraries/settings-kit/kit.css?v=20261230-gp781';
   const doc = root.document, Portal = root.Portal = root.Portal || {};
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
@@ -467,7 +467,7 @@
       }
     }
 
-    const start = () => { size(); drawNav(); const to = only || clean(options.section); if (to || options.rail === false || frame.dataset.size !== 'small') go(to || allowed()[0]?.id, options.page, { quiet:true }); };
+    const start = () => { size(); drawNav(); const to = only || clean(options.section); if (to || options.rail === false || frame.dataset.size !== 'small' || allowed().length === 1) go(to || allowed()[0]?.id, options.page, { quiet:true }); };
     let handle = null;
     handle = {
       /** The pages this person has here, for a list drawn elsewhere (the main Settings): [{ id, title, icon, mine }]. */
