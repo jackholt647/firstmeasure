@@ -54,7 +54,7 @@ export const tradeNames = (visuals: Visuals) => Object.fromEntries(visuals.all("
 
 /** Sets, materials and scenes as search rows, with what a list needs to draw them. */
 export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set", "visual_material", "visual_scene"], pictures: Pictures = {}): Found[] {
-  const revisions = new Map((["visual_set", "visual_scene", "visual_material"] as const).flatMap((kind) => visuals.all(kind).map((row) => [`${kind}:${row.id}`, row.revision] as const)));
+  const revisions = new Map<string, number>((["visual_set", "visual_scene", "visual_material"] as const).flatMap((kind) => visuals.all(kind).map((row) => [`${kind}:${row.id}`, row.revision] as const)));
   const sorts = new Map<string, string[]>();
   for (const row of visuals.all("visual_material")) sorts.set(row.data.sort, [...(sorts.get(row.data.sort) || []), row.id]);
   return kinds.flatMap((kind) => visuals.all(kind).map((row): Found => {
@@ -126,9 +126,9 @@ async function fileProblems(orgId: string, scene: VisualScene): Promise<string[]
   const file = await readMediaFile(orgId, scene.shape.file.slice(6)).catch(() => null);
   if (!file) return ["The 3D file is no longer there."];
   if (file.bytes.length > MAX_ASSET_BYTES) return [`A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.`];
-  const found = readGlb(file.bytes);
-  if (found.problem !== "") return [found.problem];
-  const names = new Set(found.names);
+  const found: ReturnType<typeof readGlb> = readGlb(file.bytes);
+  if (!("names" in found)) return [found.problem];
+  const names = new Set<string>(found.names);
   return Object.entries(scene.shape.parts).filter(([, meshes]) => !meshes.some((name) => names.has(name))).map(([part]) => `Nothing in the 3D file is the part ${part}.`);
 }
 
