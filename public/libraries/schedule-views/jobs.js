@@ -13,7 +13,7 @@
   const YEARS = 5; // how far the days run either side of where the view was opened
   const SORTS = ['start', 'finish', 'crew'];
   // Stages nobody gave a colour: no red or pink (red is trouble here), no green or teal (visits and deliveries).
-  const STAGE_HUES = ['#2563eb', '#7c3aed', '#d97706', '#0891b2', '#4d7c0f', '#a16207', '#4338ca'];
+  const STAGE_HUES = ['#2563eb', '#7c3aed', '#0891b2', '#d97706', '#c026d3'];
   const ASK_DAYS = 7; // how long a job that is over is asked about; after that it counts as finished
   const HUES = { job:'#2563eb', visit:'#16a34a', delivery:'#0f766e', equipment:'#b45309', other:'#64748b' };
   const ICONS = { job:'fa-helmet-safety', visit:'fa-handshake', delivery:'fa-truck', equipment:'fa-truck-pickup', other:'fa-calendar' };
@@ -85,7 +85,7 @@
       let drawnScale = [0, 0], settleTimer = 0, frame = 0, fingers = 0, flash = '';
       let known = null, dropped = 0;
       let grow = 0;              // how much taller a job's row is than its least, when there is room
-      let stageHues = new Map();
+      const stageHues = new Map();
       let settled = 0, laidOut = 0; // the first day once a scroll has ended, and the one the rows were chosen for
 
       const today = () => dayOf(new Date());
@@ -155,25 +155,22 @@
         jobs = [];
         byProject.forEach((list, key) => { if (single || !work || list.some(ours)) jobs.push(makeJob(key, list)); });
         if (single && !jobs.length) jobs.push(makeJob(`p:${source.single}`, []));
-        colourStages();
         return true;
       }
       /* A source that reads as it goes is asked for the days in view and a screen either side. */
       function ask(){ if (source.status) source.items({ from:dateOf(left - shownDays), until:dateOf(left + shownDays * 2) }); }
-      /* A stage's own colour, else one of its own among the stages here, the same whatever order they come in. */
-      function colourStages(){
-        stageHues = new Map();
-        const bare = new Set();
-        jobs.forEach((job) => { const stage = projectOf(job)?.stage; if (stage && !stage.color) bare.add(stage.id); });
-        const taken = new Set();
-        [...bare].sort().forEach((id) => {
-          let at = [...String(id)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 9973, 7) % STAGE_HUES.length;
-          for (let tries = 0; tries < STAGE_HUES.length && taken.has(at); tries += 1) at = (at + 1) % STAGE_HUES.length;
-          taken.add(at);
-          stageHues.set(id, STAGE_HUES[at]);
-        });
+      /* A stage's own colour, else one it is given the first time it is drawn and keeps: the one its id points at, or the
+       * next no other stage here has. */
+      function stageHue(stage){
+        if (!stage || stage.color) return stage?.color || '';
+        if (!stageHues.has(stage.id)) {
+          let at = [...String(stage.id)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 9973, 7);
+          const taken = new Set(stageHues.values());
+          for (let tries = 0; tries < STAGE_HUES.length && taken.has(STAGE_HUES[at % STAGE_HUES.length]); tries += 1) at += 1;
+          stageHues.set(stage.id, STAGE_HUES[at % STAGE_HUES.length]);
+        }
+        return stageHues.get(stage.id);
       }
-      const stageHue = (stage) => (stage ? stage.color || stageHues.get(stage.id) || '' : '');
       /* Work is in the colour it was given, else its job's stage; anything else in the colour of what it is. */
       const colourOf = (item, job) => (item.kind === 'job' && (item.color || stageHue(job && projectOf(job)?.stage))) || hue(item);
       function makeJob(key, items){
@@ -341,7 +338,7 @@
         const classes = [`tj-${kind}`, ghost ? 'ghost' : '', alerts.level, isOver ? 'done' : '', movable ? 'movable' : '', draft?.id === item.id && !ghost ? 'held' : '', !ghost && draft?.moves.has(item.id) ? 'follows' : '', flash === item.id ? 'flash' : ''].filter(Boolean).join(' ');
         const badge = wide > 24 && alerts.level ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i>' : wide > 24 && item.locked ? '<i class="fas fa-lock" aria-hidden="true"></i>' : wide > 24 && isOver ? '<i class="fas fa-check" aria-hidden="true"></i>' : '';
         const inner = kind === 'mark' ? `<i class="fas ${esc(icon(item))}" aria-hidden="true"></i>${extra.length ? `<b>${extra.length + 1}</b>` : ''}`
-          : `${part && part < 1 ? `<span class="tj-part" style="width:${Math.round(part * 100)}%"></span>` : ''}<span class="tj-in">${badge}${label && wide >= textWidth(label) + (badge ? 30 : 18) ? `<span>${esc(label)}</span>` : ''}</span>${movable ? '<span class="tj-edge start" data-edge="start"></span><span class="tj-edge end" data-edge="end"></span><span class="tj-grip" data-grip></span>' : ''}`;
+          : `${part && part < 1 ? `<span class="tj-part" style="width:${Math.round(part * 100)}%"></span>` : ''}<span class="tj-in">${badge}${label && wide >= textWidth(label) + (badge ? 30 : 18) ? `<span>${esc(label)}</span>` : ''}</span>${movable && wide >= 26 ? '<span class="tj-edge start" data-edge="start"></span><span class="tj-edge end" data-edge="end"></span>' : ''}${movable ? '<span class="tj-grip" data-grip></span>' : ''}`;
         return { key:`${ghost ? 'ghost:' : ''}${key}`, a:span.a, n:span.b - span.a, top,
           html:ghost ? `<span class="${classes}" style="${look}" aria-hidden="true">${inner}</span>`
             : `<button type="button" class="${classes}" style="${look}" data-item="${esc(item.id)}"${extra.length ? ' data-many' : ''} title="${esc(says)}" aria-label="${esc(says)}">${inner}</button>`,
@@ -790,16 +787,23 @@
           drop(){ const to = target?.id; clear(); done(); if (to) void source.actions.link(to, item.id, true); }
         });
       }
+      /* What a press is on. A browser hands a finger to a button nearby, which for a small bar is the name above it; the
+       * press still says where the finger is. */
+      function pressed(event){
+        if (event.pointerType !== 'touch') return event.target;
+        const under = document.elementFromPoint(event.clientX, event.clientY);
+        return under && scroller.contains(under) && under.closest('[data-item]') ? under : event.target;
+      }
       function onDown(event){
         if (event.button || !canEdit()) return;
-        const node = event.target.closest?.('[data-item]');
+        const under = pressed(event), node = under.closest?.('[data-item]');
         if (!node || node.dataset.many !== undefined) return;
         const item = byItem.get(node.dataset.item) || source.item(node.dataset.item);
         if (!item) return;
-        if (event.target.closest('[data-grip]')) { dragLink(event, item); return; }
+        if (under.closest('[data-grip]')) { dragLink(event, item); return; }
         if (!node.classList.contains('movable')) return;
         if (!item.start) { dragWaiting(event, item, node); return; }
-        dragItem(event, item, event.target.closest('[data-edge]')?.dataset.edge || 'move');
+        dragItem(event, item, under.closest('[data-edge]')?.dataset.edge || 'move');
       }
 
       /* ---- Placing work from the column ---- */
@@ -832,7 +836,7 @@
 
       /* ---- Presses ---- */
       function onClick(event){
-        const hit = (key) => event.target.closest?.(`[data-${key}]`);
+        const under = pressed(event), hit = (key) => under.closest?.(`[data-${key}]`);
         const placing = source.placing?.();
         if (placing && canEdit() && event.target.closest('.tj-canvas') && !event.target.closest('.tj-cell,.tj-head')) {
           const drop = target({ x:event.clientX, y:event.clientY }, placing, false);

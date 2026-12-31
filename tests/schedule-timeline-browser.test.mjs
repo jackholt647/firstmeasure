@@ -157,6 +157,17 @@ test('one press finishes a job that is over, or gives it today; a part is ticked
   assert.equal(await page.locator('.tj-answer, .tj-tick').count(), 0);
 });
 
+test('finished is what a person said, not that the time is over', async (t) => {
+  const page = await timeline(t);
+  await page.addScriptTag({ url: '/libraries/platform-scheduling/platform-scheduling.js' });
+  assert.deepEqual(await page.evaluate(() => {
+    const Scheduling = window.PlatformScheduling, over = { start_at: '2026-12-27T05:00:00Z', end_at: '2026-12-29T05:00:00Z' }, stamped = { ...over, completed_emitted_at: '2026-12-29T05:03:00Z' };
+    const said = [{ ...stamped, status: 'completed' }, { ...stamped, ...Scheduling.eventFinishedFields(true) }, { ...stamped, ...Scheduling.eventFinishedFields(false) },
+      { ...stamped, end_at: '2027-01-02T05:00:00Z', status: 'scheduled' }, { ...over, status: 'in_progress' }, { ...over, status: 'completed', visit_state: { completed_at: '2026-12-28T20:00:00Z' } }];
+    return said.map(Scheduling.eventFinished);
+  }), [null, true, false, null, null, true], 'by the platform; by a person; not after all; given more days; under way; by its crew');
+});
+
 test('few jobs share the height there is, and opening one resizes none', async (t) => {
   const page = await timeline(t, { height: 700 });
   const heights = () => page.locator('.tj-line.job').evaluateAll((list) => list.map((node) => node.offsetHeight));
@@ -334,6 +345,14 @@ test('a finger scrolls both ways and drags after a hold', async (t) => {
   const held = await spot(page, 'elm-tear');
   await swipe(held.x + 12, held.y + 10, d, 0, 420);
   assert.deepEqual(await calls(page), [['move', 'elm-tear', '2027-01-05', '2027-01-07']]);
+  // Over six weeks a bar is a few pixels: a finger on it is still on it, not on the tick, and moves it whole.
+  await page.evaluate(() => window.H.set({ range: '6week' }));
+  await page.waitForTimeout(600);
+  const small = await spot(page, 'elm-tear'), narrow = await dayWidth(page);
+  await swipe(small.x + small.width / 2, small.y + 10, narrow * 3, 0, 420);
+  assert.deepEqual(await calls(page), [['move', 'elm-tear', '2027-01-08', '2027-01-10']]);
+  const ticks = await page.locator('.tj-tick').evaluateAll((list) => list.map((node) => Math.round(innerWidth - node.getBoundingClientRect().right)));
+  assert.ok(ticks.length && ticks.every((gap) => gap === 10), String(ticks));
   assert.deepEqual(page.errors, []);
 });
 

@@ -71,12 +71,48 @@ its own with the same shape.
 | `subscribe(listener)` | called with a reason when any of this changes |
 
 An item is `{ id, kind, span, title, project_id, address, place, start, end, all_day, minutes, parent_id, depends_on,
-assignees, equipment, color, icon, locked, done, cancelled, warnings, raw }`; `kind` is `job`, `visit`, `delivery`,
+assignees, equipment, color, icon, locked, done, finished, cancelled, warnings, raw }`; `kind` is `job`, `visit`, `delivery`,
 `equipment` or `other`. `span` marks a job that other items sit under. Lane keys are `<assignee kind>:<id>`.
 
 `actions` are the only way a view changes anything: `move`, `moveAll`, `place`, `select`, `cancelPlacing`, `unschedule`,
 `link`, `lock`, `toggleAvailability`, `create`, `open`, `openAssignees`, `openProject`, `openDay`. Each goes through the
 ordinary [event writers](schedule-events.md), says what happened, and can be undone.
+
+## Finished
+
+Once an item's time is over the platform marks it completed by itself (`completed_emitted_at`), so an item's `done` means "over",
+not "finished". `finished` is what a person said: `true`, `false`, or `null` when nobody has
+(`PlatformScheduling.eventFinished`). `actions.finish(ids, on)` says it; it writes `completed_at` and the status. It pays nobody and
+closes nothing: that is a labor list being finalized ([closeout](closeout.md)). Work moved to end later than now is not finished.
+A source without `finish` leaves the buttons for it out.
+
+## Timeline
+
+`jobs.js`: one row per project that has work, deliveries or equipment in the days shown (visits alone are no job, unless visits are
+all the filters leave). The row holds the job's bars, on tracks when they overlap, and its deliveries and visits as marks; it opens
+into its parts, with the links between them. `state` is `{ sort: start|finish|crew, group: ''|department|stage, open: [row keys] }`.
+
+- **Name:** the project's name. A project named by its address is called by its work (the one bar's title), and the address is the
+  small line; the crew is the small line where there is no address.
+- **Colour:** the work's own, else its project's stage. A stage without a colour is given one, the same for every job in it. Red is
+  kept for trouble. A crew has its lane's `color`, as in Team.
+- **When the last day has passed**, `standing(job)`:
+  - *late* (red, with its days): some of its work is known to be left, a part without a date or one said not to be finished;
+  - *ask* (not red): it ended in the last 7 days and nobody said. The row offers Finished and Extend (its last bar runs to today);
+  - *done*: somebody said so, its project is closed, or a week passed and nobody objected, which is what the platform assumes too.
+  Late and asked rows stay on the page when their bar is no longer in the days shown.
+- **Row height** is shared out when the jobs are few, by how many there are, so opening a row resizes none.
+- **Only the rows on screen are in the page**, in the order they are seen; days are placed by CSS from two numbers, so a new scale
+  touches no bar.
+- **Narrow** (under 560 px, `over`): no column, the name stands over its bar. The browser gives a finger to the nearest button, so
+  a press goes by where the finger is (`pressed`), and nothing that changes a job stands close to a bar: the ticks have the right edge.
+- A bar listens for `touchmove` itself: it is drawn again as a drag begins, and a touch keeps talking to the node it began on. Any
+  view that redraws what is held needs the same.
+
+A source with `single` (a project's id) shows that project with its parts open and no sorting: the project window's Timeline
+(`apps/project-schedule/panel.js`). Equipment's timeline is a row per unit, not per job; it still uses `renderGanttScheduler`.
+
+Run `tests/schedule-timeline-browser.test.mjs` (with `CHROME_PATH`) for changes here.
 
 ## Undo
 

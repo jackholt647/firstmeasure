@@ -6065,16 +6065,24 @@
     }
   };
   const timelineRange = (range) => ({ start:range.start, end:range.end, all_day:range.all_day !== false, schedule_granularity:range.all_day === false ? 'time' : 'date' });
-  let timelineLaneRead = { users:null, resources:null, lanes:[] };
+  let timelineLaneRead = { users:null, resources:null, config:null, lanes:[] };
   function timelineLanes(){
-    if (timelineLaneRead.users === scheduleCachedUsers && timelineLaneRead.resources === scheduleCachedWorkResources) return timelineLaneRead.lanes;
+    if (timelineLaneRead.users === scheduleCachedUsers && timelineLaneRead.resources === scheduleCachedWorkResources && timelineLaneRead.config === scheduleCachedConfig) return timelineLaneRead.lanes;
     const text = (value) => String(value ?? '').trim();
     const lanes = [
       ...scheduleCachedUsers.filter((user) => text(user.status || 'active') !== 'disabled').map((user) => ({ key:`organization_user:${user.id}`, kind:'person', id:text(user.id), name:text(user.name || user.email), photo:text(user.photo_url || user.avatar_url || user.picture), color:text(user.color) })),
       ...scheduleCachedWorkResources.filter((resource) => text(resource.resource_kind || resource.subject_type) !== 'organization_user').map((resource) => { const kind = text(resource.resource_kind || resource.subject_type) || 'resource_group'; return { key:`${kind}:${resource.id}`, kind:kind === 'organization_connection' ? 'company' : 'group', id:text(resource.id), name:text(resource.name), photo:text(resource.logo_url || resource.photo_url), color:text(resource.color) }; })
     ].filter((lane) => lane.id && lane.name);
-    // The colours the Scheduling tab gives them.
-    timelineLaneRead = { users:scheduleCachedUsers, resources:scheduleCachedWorkResources, lanes:window.FirstMateScheduleViews?.colored?.(lanes) || lanes };
+    // Who takes work, by the same policies as the Scheduling tab: whoever does is given a colour first, so both show the same ones.
+    const Scheduling = window.PlatformScheduling, config = scheduleCachedConfig || {};
+    const people = scheduleCachedUsers.map((user) => Scheduling.normalizeAssignableSubject?.({ ...Scheduling.normalizeUser(user), subject_type:'organization_user', name:text(user.name || user.email || user.id), user }) || user);
+    const takes = (type) => {
+      const eventType = config.event_types?.[type] || {}, policy = Scheduling.assignmentPolicyForEventType?.(eventType, type) || eventType.assignment_policy || {};
+      return new Set((Scheduling.filterAssignableSubjects?.([...people, ...scheduleCachedWorkResources], policy) || []).map((subject) => text(subject.id)));
+    };
+    const sales = takes('sales_appointment'), production = takes('project_work');
+    lanes.forEach((lane) => { lane.works = { sales:sales.has(lane.id), production:production.has(lane.id) }; });
+    timelineLaneRead = { users:scheduleCachedUsers, resources:scheduleCachedWorkResources, config:scheduleCachedConfig, lanes:window.FirstMateScheduleViews?.colored?.(lanes) || lanes };
     return timelineLaneRead.lanes;
   }
 

@@ -180,9 +180,10 @@
 .fsv-jobs.over .tj-title{font-size:12.5px}
 .fsv-jobs.over .tj-turn[hidden]{display:none!important}
 .fsv-jobs.over .tj-kind{display:none}
-.fsv-jobs.over .tj-tick{position:sticky;left:6px;margin:0 2px 0 0;pointer-events:auto;background:var(--fsv-surface)}
+/* The ticks have the right edge to themselves: a finger meant for a small bar must never land on one. */
+.fsv-jobs.over .tj-tick{order:2;position:sticky;right:10px;width:20px;height:20px;margin:26px 0 0 auto;pointer-events:auto;background:var(--fsv-surface)}
 .fsv-jobs.over .tj-tick.on{background:var(--c)}
-.fsv-jobs.over .tj-line.part .tj-name.ticks{left:26px}
+.fsv-jobs.over .tj-line.part .tj-name.ticks{padding-left:6px;max-width:calc(100cqw - 48px)}
 .fsv-jobs.over .tj-answer{left:6px;pointer-events:auto}
 .fsv-jobs.over .tj-answer button{width:34px;justify-content:center;padding:0;position:relative}
 .fsv-jobs.over .tj-answer button::after{content:'';position:absolute;inset:-6px -2px}
