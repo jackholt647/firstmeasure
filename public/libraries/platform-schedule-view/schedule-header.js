@@ -230,9 +230,11 @@
           const button = tray.querySelector('.psh-sheet-close');
           if (tray.__prsTrayClose) tray.__prsTrayClose();
           else {
-            // From where the finger left it; the redraw that closes it may drop the style.
-            if (!window.matchMedia?.('(prefers-reduced-motion:reduce)').matches) tray.animate?.([{ translate:tray.style.translate }, { translate:'0 100%' }], { duration:180, easing:'ease-in', fill:'forwards' });
+            const from = tray.style.translate;
             button?.click();
+            // It slides out from where the finger left it. The redraw that closes it may have put a new one in its place.
+            const leaving = tray.isConnected ? tray : doc.querySelector('.psh-sheet-backdrop.closing > .psh-sheet');
+            if (leaving?.closest('.closing')) leaving.animate?.([{ translate:from }, { translate:from }], 400);
           }
           // Closed, or asked first and still here: then it goes back up.
           if (!tray.isConnected || tray.inert || tray.closest('.closing')) return;
