@@ -3,6 +3,7 @@
  *
  *   areas(host, { url, parts, selected, mode, onChange, onSelect, onDrawn })   outline areas by tapping corners, and lay
  *                                                       the flat rectangle they are part of (its perspective)
+ *                                                       hold(points) keeps one that is being named on the photo
  *   crop(host, { url, corners, onChange })              the four corners of a sample, wherever the camera stood
  *   flatten(image, corners, longest)                    what is between those corners, seen straight on
  *   seamless(canvas)                                    its edges run into each other, so it repeats without lines
@@ -154,13 +155,14 @@
 
   function areas(host, options) {
     const opts = options || {};
-    let parts = copy(opts.parts || []), selected = opts.selected || '', mode = opts.mode || 'outline', drawing = null, hover = null;
+    let parts = copy(opts.parts || []), selected = opts.selected || '', mode = opts.mode || 'outline', drawing = null, hover = null, held = null, mark = null;
     const st = stage(host, opts.url, () => { draw(); opts.onReady?.(st.image); }, draw), over = st.over;
     const part = () => parts.find((entry) => entry.id === selected);
     const say = () => { opts.onChange?.(copy(parts)); };
     function draw() {
       over.replaceChildren();
       parts.forEach((entry) => { const shape = svg('path', { d: entry.outlines.map((ring) => path(ring, st.px)).join(''), class: `area${entry.id === selected ? ' on' : ''}`, 'data-area': entry.id, 'fill-rule': 'evenodd' }); if (drawing) shape.style.pointerEvents = 'none'; over.append(shape); });
+      if (held) { over.append(svg('path', { d: path(held, st.px), class: 'area on' })); return; }
       const now = part();
       if (drawing) {
         const points = drawing.points;
@@ -220,6 +222,12 @@
       start(into) { drawing = { points: [], into: into || '' }; selected = into || ''; hover = null; opts.onDrawing?.(0, true); draw(); },
       undo() { if (!drawing) return false; drawing.points.pop(); opts.onDrawing?.(drawing.points.length); draw(); return true; },
       get drawing() { return !!drawing; },
+      /** Shows an area that has no name yet, and gives a place beside it to ask for one. hold(null) lets go. */
+      hold(points) {
+        held = points || null; mark?.remove(); mark = null;
+        if (held) { mark = el('div'); Object.assign(mark.style, { position: 'absolute', width: '1px', height: '1px', left: `calc(${Math.max(...held.map((point) => point[0])) * 100}% + 10px)`, top: `${Math.min(...held.map((point) => point[1])) * 100}%`, pointerEvents: 'none' }); over.parentElement.append(mark); }
+        draw(); return mark;
+      },
       set(next) { if (next.parts) parts = copy(next.parts); if (next.selected !== undefined) selected = next.selected; if (next.mode) mode = next.mode; draw(); },
       destroy() { root.removeEventListener('pointerup', onUp); st.destroy(); }
     };

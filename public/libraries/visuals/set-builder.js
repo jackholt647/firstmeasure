@@ -552,14 +552,14 @@
     const NAMES = () => [lt('part_roof', 'Roof'), lt('part_siding', 'Siding'), lt('part_wall', 'Wall'), lt('part_floor', 'Floor'), lt('part_counter', 'Counter'), lt('part_cabinets', 'Cabinets'), lt('part_door', 'Door'), lt('part_drive', 'Driveway')];
     /** A new area gets a name, and a layer to wear. */
     function named(points, quad, ratio) {
-      root.FMPicker.popover(stage, (card, shut) => {
+      root.FMPicker.popover(areas?.hold(points) || stage, (card, shut) => {
         const pop = el('div', 'fmsb-pop'), input = el('input'), go = el('button', 'go', lt('add', 'Add')), taken = scene.parts.map((part) => part.name), picks = el('div', 'fmsb-chips');
         input.type = 'text'; input.maxLength = 60; input.placeholder = lt('area_name', 'What is this?'); input.setAttribute('aria-label', input.placeholder); input.dataset.fmsbAreaName = '';
         const add = () => { const name = free(text(input.value) || lt('area', 'Area'), taken), id = Maker().keyOf(name, partIds()), w = 20; done = true; shut(); change(() => { scene.shape.parts.push({ id, outlines: [points], quad, w, h: Math.max(.5, Math.round(w / Math.max(.05, ratio) * 10) / 10) }); scene.parts.push({ id, name }); if (set) { const base = copy(set.layers.at(-1)); set.layers.push({ id: Maker().keyOf(name, set.layers.map((entry) => entry.id)), name, about: '', on: { surface: 'parts', parts: [id] }, material: base.choice ? refOf(base) : base.material }); } }); area = id; areaMode = 'outline'; areas?.set({ parts: scene.shape.parts, selected: id }); drawList(true); begin(); };
         NAMES().filter((name) => !taken.includes(name)).forEach((name) => { const chip = el('button', 'fmsb-way2', name); chip.style.minHeight = '36px'; chip.addEventListener('click', () => { input.value = name; add(); }); picks.append(chip); });
         go.addEventListener('click', add); input.addEventListener('keydown', (event) => { if (event.key === 'Enter') add(); });
         pop.append(input, picks, go); card.append(pop); if (root.innerWidth > 900) setTimeout(() => input.focus(), 40);
-      }, { label: lt('area_name', 'What is this?'), width: 320, onClose() { if (!done && !scene.shape.parts.length) areas?.start(); } });
+      }, { label: lt('area_name', 'What is this?'), width: 320, onClose() { areas?.hold(null); if (!done && !scene.shape.parts.length) areas?.start(); } });
       let done = false;
     }
     /** The first area makes it something to show: the scene and the set on it are saved, and go on saving by themselves. */

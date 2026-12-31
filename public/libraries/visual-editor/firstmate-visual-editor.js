@@ -3377,7 +3377,7 @@
       if (!sample && node.type === 'widget' && !objectValue(shown).sampleless) return null;
       if (sample) node.props = { ...node.props, config: { ...objectValue(objectValue(node.props).config), ...objectValue(sample.config) } };
       node.frame = { ...node.frame, x: 0, y: 0 };
-      return global.FMPicker.paintNodes(stage, { nodes: [node], w: numberValue(node.frame.w) || 300, h: numberValue(node.frame.h) || 120, theme: opts.theme, themeContext: thumbTheme(), widgetData: sample ? { [node.id]: sample.data } : {}, orgId: orgId(), after: () => fillThumbnail(stage) });
+      return global.FMPicker.paintNodes(stage, { read: true, nodes: [node], w: numberValue(node.frame.w) || 300, h: numberValue(node.frame.h) || 120, theme: opts.theme, themeContext: thumbTheme(), widgetData: sample ? { [node.id]: sample.data } : {}, orgId: orgId(), after: () => fillThumbnail(stage) });
     }
     function placePicked(item, drop){
       if (!requireEditor()) return;

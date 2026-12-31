@@ -57,6 +57,8 @@
 .fmpk-shot>*{pointer-events:none}
 .fmpk-shot>img{width:100%;height:100%;object-fit:cover;animation:fmpk-in .25s ease both}
 .fmpk-shot>.fmpk-mark{color:var(--fm-text-4,#98a2b3);font-size:22px}
+.fmpk-shot.cut{justify-items:start}.fmpk-shot.cut>.fmpk-holder{margin-left:6px}.fmpk-shot.cut.tall{align-items:start}.fmpk-shot.cut.tall>.fmpk-holder{margin-top:6px}
+.fmpk-shot.cut::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 80%,#f1f3f6 98%)}.fmpk-shot.cut.tall::after{background:linear-gradient(90deg,transparent 80%,#f1f3f6 98%),linear-gradient(transparent 74%,#f1f3f6 98%)}
 .fmpk-holder{animation:fmpk-in .25s ease both}
 .fmpk-holder .fmdoc-page{box-shadow:none!important;background:transparent!important}
 .fmpk-name{padding:6px 2px 0;font-size:11.5px;font-weight:700;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -89,7 +91,8 @@
 
   /**
    * Draws document elements as they will be on the page, fitted into a tile.
-   * { nodes, w, h, assemblies?, widgetData?, theme?, themeContext?, orgId?, page? (a whole slide), after(holder, document) }
+   * { nodes, w, h, assemblies?, widgetData?, theme?, themeContext?, orgId?, page? (a whole slide), read? (something made of
+   * small text: where the whole of it would be a gray blur, its beginning at a size one can read), after(holder, document) }
    */
   async function paintNodes(stage, input) {
     const M = root.FMDocModel, renderer = root.FMDocRenderer;
@@ -103,10 +106,10 @@
     }
     const natural = { w: w * 96 / 72, h: h * 96 / 72 }, room = input.page ? 0 : 10, box = stage.getBoundingClientRect();
     if (!box.width) return null;
-    const scale = (input.page ? Math.max : Math.min)((box.width - room) / natural.w, (box.height - room) / natural.h), fitted = Math.min(input.most || 1.2, scale);
+    const scale = (input.page ? Math.max : Math.min)((box.width - room) / natural.w, (box.height - room) / natural.h), small = !!input.read && scale < .32, fitted = small ? .38 : Math.min(input.most || 1.2, scale);
     const holder = el('div', 'fmpk-holder');
     holder.style.cssText = `width:${natural.w * fitted}px;height:${natural.h * fitted}px`;
-    stage.classList.add('paper');
+    stage.classList.add('paper'); stage.classList.toggle('cut', small); stage.classList.toggle('tall', small && natural.h * fitted > box.height - room);
     stage.replaceChildren(holder);
     const handle = renderer.render(holder, { document: document_, theme: input.theme, themeContext: input.themeContext, mode: 'static', widgetData: obj(input.widgetData), widgetContext: { preview: true }, scale: fitted, orgId: input.orgId });
     await Promise.resolve(handle.ready ? handle.ready() : null).catch(() => {});

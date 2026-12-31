@@ -9,7 +9,7 @@ import { useVisualLibrary } from "./helpers/visual-library.js";
 // the slide, sees what it follows in the estimate, makes one of their own from a photo and finds it again.
 type Json = Record<string, any>;
 const TAB = { studioSection: "presentations" };
-const PHOTO = new URL("../../portal/landing/variants/email/media/card_residential.jpg", import.meta.url), SAMPLE = new URL("../../measure/internal/rendered_assets/wood.jpg", import.meta.url);
+const PHOTO = new URL("../../portal/landing/variants/email/media/card_residential.jpg", import.meta.url), SAMPLE = new URL("../../measure/internal/rendered_assets/wood-albedo.jpg", import.meta.url);
 const call = async (path: string) => { const org = await organization(); return (await org.app.inject({ method: "GET", url: path.replace(":org", org.ctx.orgId), headers: org.headers })).json() as Json; };
 const saved = (page: Page) => page.waitForFunction(() => document.querySelector<HTMLElement>(".fmsb [data-editor-state]")?.dataset.state === "saved");
 const visuals = (page: Page) => page.locator('.fmpeh .fmde-stage [data-node-id]').filter({ has: page.locator("[data-fmdp-commands]") });
