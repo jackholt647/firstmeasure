@@ -1,0 +1,47 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_referrers",
+  "revision": 1,
+  "sha256": "3270dbdecb36295d76d97ef03725b4d84f827fc9374314d234bb80681a91efb3",
+  "title": "Who sends you leads",
+  "updated_at": "2026-12-31T05:25:33.521Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Who sends you leads",
+    "use": "idea",
+    "collection": "contacts",
+    "order": 60,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-handshake",
+      "layout": "list",
+      "layouts": [
+        "list",
+        "tiles"
+      ],
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "leads_referred",
+            "operator": "greater_or_equal",
+            "value": 1
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "leads_referred",
+          "dir": "desc"
+        }
+      ],
+      "columns": [
+        "name",
+        "phone",
+        "leads_referred",
+        "value_won_cents",
+        "last_activity_at"
+      ]
+    }
+  }
+}

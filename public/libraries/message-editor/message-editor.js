@@ -7,7 +7,8 @@
  *
  *   FirstMateMessageEditor.mount(host, options) -> handle
  *     channels    ['sms'], ['email'], ['sms','email'] (a switch; `switcher: false` when the place has its own, `channel` the
- *                 first shown), ['portal'] (a card), ['post'] (a social post)
+ *                 first shown), ['portal'] (a card), ['post'] (a social post),
+ *                 ['line'] (one line with values in it, such as what a to-do says)
  *     value       { body } | { subject, body } | { title, body, button }; with two channels { sms: {…}, email: {…} }
  *     fields      instead of value: the place's own hidden inputs, same shape. They are read once and written, with an
  *                 `input` event, when the person changes something. An untouched message is never written.
@@ -49,7 +50,8 @@
     sms: { icon: 'fa-message', label: () => L('text', 'Text'), fields: ['body'], count: true, max: 1600 },
     email: { icon: 'fa-envelope', label: () => L('email', 'Email'), fields: ['subject', 'body'], rich: true, max: 20000 },
     portal: { icon: 'fa-window-maximize', label: () => L('portal', 'Portal'), fields: ['title', 'body', 'button'] },
-    post: { icon: 'fa-share-nodes', label: () => L('post', 'Post'), fields: ['body'] }
+    post: { icon: 'fa-share-nodes', label: () => L('post', 'Post'), fields: ['body'] },
+    line: { icon: 'fa-i-cursor', label: () => L('line', 'One line'), fields: ['title'] }
   };
   const FIELDS = {
     subject: { line: true, label: () => L('subject', 'Subject'), max: 300 }, title: { line: true, label: () => L('headline', 'Headline') },
@@ -148,6 +150,7 @@
 .fmme-card [data-field=button]{width:auto;min-width:64px;min-height:36px;margin-top:4px;padding:8px 16px;border-radius:9px;background:var(--primary,#1570ef);color:var(--on-primary,#fff);font-weight:700}
 .fmme-post-who{display:flex;align-items:center;gap:9px;font-weight:700;font-size:13.5px}.fmme-post-who img,.fmme-post-who i{width:30px;height:30px;border-radius:50%;object-fit:contain;background:var(--fm-surface-3,#f2f4f7);display:grid;place-items:center;font-style:normal;font-size:13px}
 .fmme-card[data-post] [data-field=body]{min-height:92px}
+.fmme-card.is-line{padding:8px 12px;border-radius:9px;border-color:var(--fm-border-strong,#d0d5dd)}.fmme-card.is-line [data-field=title]{font-size:13.5px;font-weight:400}
 /* One row of icons. */
 .fmme-row{display:flex;align-items:center;gap:2px;min-width:0;padding-top:6px;color:var(--fm-text-3,#667085)}
 .fmme-tool{appearance:none;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:32px;height:32px;padding:0 8px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:650;cursor:pointer;transition:background .15s,color .15s,opacity .15s}
@@ -636,13 +639,14 @@
     }
 
     // ---- one place it is drawn
-    const field = (name, id = channel) => `<div class="fmme-field" data-field="${name}" role="textbox" spellcheck="true" ${FIELDS[name].line ? 'data-line' : 'aria-multiline="true"'} aria-label="${esc(FIELDS[name].label())}" data-placeholder="${esc(text(obj(options.placeholder)[name]) || (name === 'body' ? id === 'email' ? L('write_email', 'Write an email') : id === 'post' ? L('write_post', 'Write a post') : L('text_unwritten', 'Write your text. Nothing is sent until you do.') : FIELDS[name].label()))}"></div>`;
+    const field = (name, id = channel) => `<div class="fmme-field" data-field="${name}" role="textbox" spellcheck="true" ${FIELDS[name].line ? 'data-line' : 'aria-multiline="true"'} aria-label="${esc(id === 'line' && options.label || FIELDS[name].label())}" data-placeholder="${esc(text(obj(options.placeholder)[name]) || (name === 'body' ? id === 'email' ? L('write_email', 'Write an email') : id === 'post' ? L('write_post', 'Write a post') : L('text_unwritten', 'Write your text. Nothing is sent until you do.') : FIELDS[name].label()))}"></div>`;
     const face = (look) => look.logo ? `<img src="${esc(look.logo)}" alt="">` : esc((look.name[0] || '?').toUpperCase());
     function stageHtml() {
       const look = brand(options.look), style = F().styles(look);
       if (channel === 'email') return `<div class="fmme-mail"><div class="fmme-mail-top">${field('subject')}<div class="fmme-mail-who"><b data-me-our>${esc(look.name)}</b><span data-me-to></span></div></div>
         <div class="fmme-mail-page" style="${style.page}"><div style="${style.sheet}"><div class="fmme-mail-card" style="${style.card}"><div style="${style.brand}">${look.logo ? `<img src="${esc(look.logo)}" alt="${esc(look.name)}" style="${style.logo}">` : `<span data-me-our>${esc(look.name)}</span>`}</div><div style="${style.body}">${field('body')}<div class="fmme-tail" data-me-tail hidden></div></div></div>${options.footer ? `<div data-me-footer style="${style.foot}">${options.footer}</div>` : ''}</div></div></div>`;
       if (channel === 'portal') return `<div class="fmme-card">${field('title')}${field('body')}${field('button')}</div>`;
+      if (channel === 'line') return `<div class="fmme-card is-line">${field('title')}</div>`;
       if (channel === 'post') return `<div class="fmme-card" data-post><div class="fmme-post-who">${look.logo ? `<img src="${esc(look.logo)}" alt="">` : `<i>${face(look)}</i>`}<span data-me-our>${esc(look.name)}</span></div>${field('body')}</div>`;
       return `<div class="fmme-text"><div class="fmme-phone-top"><span class="fmme-face">${face(look)}</span><span data-me-our>${esc(look.name)}</span></div><div class="fmme-bubble">${field('body')}<div class="fmme-tail" data-me-tail hidden></div></div></div>`;
     }

@@ -565,9 +565,8 @@ test('pay is configured through pay rules, not commission workspaces in Money or
   for (const action of ['payroll.payRule.save', 'payroll.payPlan.save', 'payroll.paySetup.preview', 'payroll.paySetup.save', 'payroll.earnings.refresh', 'payroll.correction.decline']) assert.ok(payrollApi.includes(`'${action}'`), action);
   assert.equal(moneyTerms.title, 'Money');
   assert.match(moneyTerms.note, /^Project Money navigation/);
-  assert.match(settingsApp, /scopeTemplateView:editorSection/);
-  assert.match(settingsApp, /editorSection === 'details' \? `<div id="scope-editor-panel-details"/);
-  assert.doesNotMatch(settingsApp, /data-scope-details \$\{editorSection === 'details' \? '' : 'hidden'\}/);
+  // A link to a part of a scope opens that part on the settings kit (GP-788).
+  assert.match(settingsApp, /normalizeScopeLocation/);
 });
 
 test('project checklist subtabs are routed and cleared with the project workspace', async () => {

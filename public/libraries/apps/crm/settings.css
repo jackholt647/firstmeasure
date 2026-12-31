@@ -1,0 +1,117 @@
+/* Views' settings (apps/crm/settings.js; docs/architecture/crm.md, "Views settings"). Drawn by the settings kit: here is
+   only what its pages add, the lines that read as sentences. Laid out by the page's own width (.fmst[data-size]). */
+.vws-lines{position:relative}
+.vws-line{position:relative;display:flex;align-items:flex-start;gap:4px;min-height:50px;padding:9px 10px 9px 4px;background:var(--fmst-surface);transition:background .2s,box-shadow .2s,opacity .2s}
+.vws-lines>:first-child{border-top-left-radius:11px;border-top-right-radius:11px}
+.vws-lines>:last-child{border-bottom-left-radius:11px;border-bottom-right-radius:11px}
+.vws-line.is-off .vws-say{opacity:.5}
+.vws-line.is-hit{background:var(--fmst-tint)}
+.vws-lines>.is-new{animation:vws-in .24s var(--fmst-ease)}
+.vws-lines>.is-leaving{min-height:0;height:0!important;padding-top:0;padding-bottom:0;opacity:0;overflow:hidden;transition:height .22s var(--fmst-ease),padding .22s var(--fmst-ease),opacity .16s}
+@keyframes vws-in{from{opacity:0;transform:translateY(-8px)}}
+
+/* The grip: a finger on it moves the line, anywhere else scrolls. */
+.fmst .vws-grip,.vws-grip-space{flex:none;display:grid;place-items:center;width:26px;height:32px;color:var(--fmst-faint);font-size:12px}
+.fmst .vws-grip{border-radius:7px;cursor:grab;touch-action:none;opacity:.55;transition:opacity .14s,background .14s}
+.vws-line:hover .vws-grip,.fmst .vws-grip:focus-visible{opacity:1}
+.fmst .vws-grip:hover{background:var(--fmst-hover)}
+.is-sorting,.is-sorting *{cursor:grabbing!important;user-select:none}
+.is-sorting>*{transition:transform .18s var(--fmst-ease)}
+.is-sorting>.is-dragged{position:relative;z-index:2;border-radius:10px;box-shadow:0 8px 26px rgba(16,24,40,.18);transition:none}
+
+/* The sentence: chips that are picked, and the words between them. */
+.vws-say{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0;min-height:32px;transition:opacity .2s}
+.vws-say>b{padding:0 4px;font-weight:600}
+.vws-say>i{color:var(--fmst-muted);font-style:normal}
+.fmst .vws-chip{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;min-height:30px;padding:0 10px;border-radius:8px;background:var(--fmst-chip);font-weight:550;transition:background .14s,box-shadow .14s,color .14s}
+.fmst .vws-chip:hover,.fmst .vws-chip[aria-expanded=true]{background:color-mix(in srgb,var(--fmst-text) 10%,var(--fmst-surface))}
+.vws-chip>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vws-chip>i{flex:none;color:var(--fmst-muted);font-size:12.5px}
+.vws-chip .fmst-faces{flex:none;margin-left:-5px}
+.vws-chip .fmst-avatar{width:21px;height:21px;background:color-mix(in srgb,var(--fmst-brand) 16%,var(--fmst-surface));font-size:9px}
+.vws-chip .fmst-faces .fmst-avatar+.fmst-avatar{box-shadow:0 0 0 1.5px var(--fmst-chip)}
+.fmst .vws-chip.is-faint{background:none;box-shadow:inset 0 0 0 1px var(--fmst-line);color:var(--fmst-muted)}
+.vws-chip.is-faint .fmst-faces{opacity:.6}
+.fmst .vws-chip.is-need{background:none;box-shadow:inset 0 0 0 1px var(--fmst-ink);color:var(--fmst-ink)}
+.vws-chip.is-need>i{color:inherit}
+.fmst .vws-chip.is-word{padding:0 5px;background:none;color:var(--fmst-muted);font-weight:500}
+.fmst .vws-chip.is-word:hover,.fmst .vws-chip.is-word[aria-expanded=true]{background:var(--fmst-hover);color:var(--fmst-text)}
+.fmst .vws-chip.is-wide{background:none;margin-left:-4px}
+.fmst .vws-chip.is-wide>span{white-space:normal}
+.vws-arrow{color:var(--fmst-faint);font-size:11px;padding:0 3px}
+/* What it leads to stays with its arrow when the sentence wraps. */
+.vws-to{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.vws-acts{display:inline-flex;align-items:center;gap:2px;margin-left:auto}
+.fmst:not([data-size=small]) .vws-acts{position:absolute;top:9px;right:42px;min-height:32px}
+.fmst:not([data-size=small]) .vws-say:has(>.vws-acts){padding-right:66px}
+.fmst:not([data-size=small]) .is-off .vws-say:has(>.vws-acts){padding-right:112px}
+.fmst-view:is([data-page=leads],[data-page=sources],[data-page=cancellations])>*{max-width:900px}
+.fmst .vws-more{display:grid;place-items:center;width:22px;margin-left:-3px;height:26px;border-radius:7px;color:var(--fmst-faint);font-size:11px;opacity:.45;transition:opacity .14s,background .14s}
+.vws-line:is(:hover,:focus-within) .vws-more,.fmst .vws-more[aria-expanded=true]{opacity:1}
+.fmst .vws-more:hover{background:var(--fmst-hover);color:var(--fmst-text)}
+@media(hover:none){.fmst .vws-more{opacity:.8}}
+
+.vws-end{flex:none;display:flex;align-items:center;gap:2px;min-height:32px}
+.fmst .vws-once{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;color:var(--fmst-faint);font-size:12.5px;transition:background .14s,color .14s}
+.fmst .vws-once:hover,.fmst .vws-once[aria-expanded=true]{background:var(--fmst-hover)}
+.fmst .vws-once.is-on{color:var(--fmst-ink)}
+.fmst .vws-once.is-on.is-faint{color:var(--fmst-muted)}
+.vws-acts .fmst-chip{margin-right:4px}
+
+/* Trying it: the last line, on a soft ground. */
+.vws-try{display:flex;align-items:flex-start;gap:4px;padding:9px 10px 9px 4px;background:var(--fmst-soft)}
+.vws-try .vws-chip{background:var(--fmst-surface);box-shadow:inset 0 0 0 1px var(--fmst-line)}
+.vws-got{display:inline-flex;align-items:center;gap:7px;min-width:0;animation:fmst-menu .18s var(--fmst-ease)}
+.vws-got i{color:var(--fmst-muted);font-style:normal}
+.vws-grow{flex:1;min-width:0}
+.vws-weights>label{width:100%;max-width:360px;gap:10px}
+
+/* ---- Sources ---- */
+.vws-head{justify-content:flex-end}
+.vws-head .fmst-btn{min-height:26px!important;font-size:12.5px!important;color:var(--fmst-muted)!important}
+.vws-head .fmst-btn i{font-size:9px}
+.vws-head-count{width:104px;padding-right:62px;box-sizing:border-box;color:var(--fmst-muted);font-size:12.5px;text-align:right;white-space:nowrap}
+.vws-source{align-items:center;min-height:44px;padding-top:5px;padding-bottom:5px;padding-left:calc(4px + var(--depth,0)*24px)}
+.vws-icon{flex:none;display:grid;place-items:center;width:24px;color:var(--fmst-muted);font-size:14px}
+.vws-source.is-off .vws-icon{opacity:.5}
+.vws-source .vws-say{flex-wrap:nowrap}
+.fmst .vws-title{min-width:0;padding:4px 6px;border-radius:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550;cursor:text}
+.fmst .vws-title:hover{background:var(--fmst-hover)}
+.fmst .vws-name{flex:1;min-width:0;max-width:340px;height:32px;padding:0 9px;margin-left:-3px;border:1px solid var(--fmst-ink);border-radius:8px;background:var(--fmst-surface);outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--fmst-brand) 14%,transparent);font-weight:550}
+.vws-spend{width:104px;min-height:32px}
+.fmst .vws-spend input{text-align:right;height:30px}
+.vws-source .vws-spend:not(:hover,:focus-within){border-color:transparent;background:none}
+.vws-source .vws-spend input:placeholder-shown{color:var(--fmst-faint)}
+.vws-source .vws-spend:has(>input:placeholder-shown):not(:focus-within)>i{opacity:0}
+.vws-source .vws-spend>input:not(:focus)::placeholder{color:transparent}
+.vws-source:hover .vws-spend>input::placeholder{color:var(--fmst-faint)}
+.fmst .vws-spend.is-sum{padding-right:10px;text-align:right}
+.vws-count{width:46px;padding-right:6px;color:var(--fmst-muted);font-variant-numeric:tabular-nums;text-align:right}
+.vws-n{color:var(--fmst-muted);font-style:normal;font-weight:500;font-variant-numeric:tabular-nums}
+.vws-add-spend{flex-wrap:wrap}
+.vws-add-spend .fmst-pick{margin-right:auto}
+.fmst .vws-date{height:34px;padding:0 8px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);font-size:13px}
+
+/* ---- Forms: the forms' own rows, drawn as this page's ---- */
+.fmst .fmst-view.is-wide[data-page=forms]{padding:10px 26px 34px;overflow:hidden auto}
+.fmst-view[data-page=forms]>.vws-forms{max-width:800px}
+.vws-forms .fms-root,.vws-forms .fms-scroll{height:auto;padding:0;overflow:visible}
+
+/* ---- The lead score ---- */
+.vws-score>.vws-line{padding-left:12px}
+
+.fmst[data-size=small] .vws-line{flex-wrap:nowrap}
+.fmst[data-size=small] .vws-line:not(.vws-source){display:grid;grid-template-columns:26px minmax(0,1fr) auto}
+.fmst[data-size=small] .vws-score>.vws-line{grid-template-columns:minmax(0,1fr) auto}
+.fmst[data-size=small] :is(.vws-chip,.vws-grip,.vws-grip-space){min-height:34px}
+.fmst[data-size=small] :is(.vws-once,.vws-end .fmst-x){width:36px;height:34px}
+.fmst[data-size=small] .vws-source{padding-left:calc(2px + var(--depth,0)*16px)}
+.fmst[data-size=small] .vws-source [data-do=detail]{display:none}
+.fmst[data-size=small] :is(.vws-source .vws-spend,.vws-head .fmst-btn){display:none}
+.fmst[data-size=small] .vws-head-count{width:auto;padding-right:46px}
+.fmst[data-size=small] :is(.vws-name,.vws-date){font-size:16px}
+.fmst[data-size=small] .fmst-view.is-wide[data-page=forms]{padding:8px 14px 32px}
+@media(prefers-reduced-motion:reduce){.vws-lines>*{animation:none!important;transition:none!important}}
+/* What a contact automation does, one after another, each with its own parts. */
+.fmst .vws-action{margin:0 0 10px}
+.fmst .fmst-block>[data-write]{width:100%;min-width:0}

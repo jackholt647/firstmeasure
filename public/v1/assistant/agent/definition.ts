@@ -782,7 +782,7 @@ registerAgent({
     run.scratch.flowContext = await flowConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialsSettingsContext = await materialsSettingsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.automationsContext = await automationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
-    run.scratch.crmContext = await crmConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
+    run.scratch.crmContext = await crmConversationContext(run);
     run.scratch.scheduleContext = await scheduleConversationContext(run);
     run.scratch.statsContext = await statsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));
     run.scratch.materialCalculationsContext = await materialCalculationsConversationContext(run.ctx, cleanText(run.scratch.threadSubjectId || run.subjectId));

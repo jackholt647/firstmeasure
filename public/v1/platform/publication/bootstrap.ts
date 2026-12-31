@@ -51,6 +51,7 @@ import { registerSupplierSetupPublication } from '../../materials/suppliers-setu
 import { registerLaborSetupPublication } from '../../labor/labor-setup.js';
 import { registerWorkforceUserPublication } from '../../workforce/user-publication.js';
 import { registerWorkforceRolePublication } from '../../workforce/role-publication.js';
+import { registerFeaturePublication } from '../feature-publication.js';
 import { registerMaterialsInputs } from '../../materials/calculus-inputs.js';
 import { registerNotificationProvider } from "../notifications/provider.js";
 import { registerBuiltinDataProviders } from "./provider-adapters.js";
@@ -86,6 +87,8 @@ import { registerListMessagingPublication } from "../../comms/list-messaging-pub
 import { registerCommsAgentPublication } from "../../comms/agent-publication.js";
 import { registerPhotosPublication } from "../../crm/kinds/publication.js";
 import { registerCommsSettingsPublication } from "../../comms/settings-publication.js";
+import { registerScopesPublication } from "../../scopes/publication.js";
+import { registerAppSettingsPublication } from "../app-settings/publication.js";
 
 import { assertExposureClassified } from "./exposure.js";
 import { listActions } from "./actions.js";
@@ -119,6 +122,8 @@ export function initializePublication() {
   registerCommsAgentPublication();
   registerPhotosPublication();
   registerCommsSettingsPublication();
+  registerScopesPublication();
+  registerAppSettingsPublication();
   registerPayrollPublication();
   registerFinancialsPublication();
   registerFinancialsActions();
@@ -155,6 +160,7 @@ export function initializePublication() {
   registerLaborSetupPublication();
   registerWorkforceUserPublication();
   registerWorkforceRolePublication();
+  registerFeaturePublication();
   registerOperationsSetupPublication();
   registerMeasurementOperationsPublication();
   registerChecklistsSetupPublication();

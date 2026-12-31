@@ -20,6 +20,17 @@ export async function listDocumentTags(orgId: string) {
   return [...tags.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 const label = z.string().trim().min(1).max(80);
+/** A new tag. Its id comes from its first name and stays, whatever it is called later. */
+export async function createDocumentTag(orgId: string, userId: string, name: string) {
+  const id = documentTags([name])[0]!;
+  const row = await upsertDocument(orgId, 'document_tags', { id:catalogId(id), data: { tag_id:id, label: name, archived: false, updated_by: userId } }, { createOnly: true });
+  return { id, ...row.data, revision: row.revision };
+}
+/** Renames a tag, puts it away or brings it back. Revision zero represents a discovered legacy tag that has no catalog row. */
+export async function changeDocumentTag(orgId: string, userId: string, tagId: string, change: { label?: string; archived?: boolean; expected_revision: number }) {
+  const row = await upsertDocument(orgId, 'document_tags', { id: catalogId(tagId), expected_revision: change.expected_revision || undefined, data: { tag_id:tagId, ...(change.label ? { label: change.label } : change.expected_revision === 0 ? { label: tagId } : {}), ...(change.archived === undefined ? {} : { archived: change.archived }), updated_by: userId } }, { ...(change.expected_revision === 0 ? { createOnly: true } : {}) });
+  return { id: tagId, ...row.data, revision: row.revision };
+}
 export function registerDocumentTagRoutes(app: FastifyInstance) {
   app.get('/organizations/:orgId/tags', async request => {
     const { orgId } = request.params as { orgId: string };
@@ -30,16 +41,12 @@ export function registerDocumentTagRoutes(app: FastifyInstance) {
     const { orgId } = request.params as { orgId: string };
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: 'manage_company_settings', capability: DOCUMENT_CAPABILITIES.studio });
     const body = z.object({ label }).strict().parse(request.body);
-    const id = documentTags([body.label])[0]!;
-    const row = await upsertDocument(orgId, 'document_tags', { id:catalogId(id), data: { tag_id:id, label: body.label, archived: false, updated_by: ctx.userId } }, { createOnly: true });
-    return { tag: { id, ...row.data, revision: row.revision } };
+    return { tag: await createDocumentTag(orgId, ctx.userId, body.label) };
   });
   app.patch('/organizations/:orgId/tags/:tagId', async request => {
     const { orgId, tagId } = request.params as { orgId: string; tagId: string };
     const ctx = await requirePlatformAuth(request, { orgId, csrf: true, permission: 'manage_company_settings', capability: DOCUMENT_CAPABILITIES.studio });
     const body = z.object({ label: label.optional(), archived: z.boolean().optional(), expected_revision: z.number().int().min(0) }).strict().parse(request.body);
-    // Revision zero represents a discovered legacy tag that has no catalog row.
-    const row = await upsertDocument(orgId, 'document_tags', { id: catalogId(tagId), expected_revision: body.expected_revision || undefined, data: { tag_id:tagId, ...(body.label ? { label: body.label } : body.expected_revision === 0 ? { label: tagId } : {}), ...(body.archived === undefined ? {} : { archived: body.archived }), updated_by: ctx.userId } }, { ...(body.expected_revision === 0 ? { createOnly: true } : {}) });
-    return { tag: { id: tagId, ...row.data, revision: row.revision } };
+    return { tag: await changeDocumentTag(orgId, ctx.userId, tagId, body) };
   });
 }

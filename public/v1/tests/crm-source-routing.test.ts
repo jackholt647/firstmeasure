@@ -89,7 +89,7 @@ async function setup() {
   await saveScopeTemplate(orgId, "default", pipeline("sr_sale", [node("call"), node("visit", ["call"])]) as any, { publicationAuthorId: userId });
   await saveScopeTemplate(orgId, "default", pipeline("sr_fix", [node("scheduled"), node("paid", ["scheduled"])]) as any, { publicationAuthorId: userId });
   const api = `/v1/crm/organizations/${orgId}`;
-  await client.request("PUT", `${api}/sources`, { sources: [
+  await (await import("../crm/sources.js")).saveSourceCatalog(orgId, { sources: [
     { id: "inspect", label: "Free inspection", channel: "web", parent_id: "", active: true, rules: { match: "all", rules: [{ field: "lead_source.form_name", operator: "equals", value: "Free roof inspection" }] } },
     { id: "mailer", label: "Mailer", channel: "other", parent_id: "", active: true }
   ] });

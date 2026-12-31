@@ -1,6 +1,9 @@
 import { can, hasAppAccess, type PlatformAuthContext } from "../../platform/auth.js";
 import type { ViewKind } from "./contracts.js";
 import { CORE_KINDS } from "./core.js";
+import { PEOPLE_KIND } from "./people.js";
+import { MONEY_KIND } from "./money.js";
+import { DOCUMENTS_KIND } from "./documents.js";
 import { photosKind } from "./photos.js";
 import { activityKind } from "./activity.js";
 import { scheduleKind } from "./schedule.js";
@@ -9,7 +12,7 @@ import { teamKind } from "./team.js";
 // Every kind of view, declared once each (docs/architecture/crm.md, "Kinds"). To add one: its own file here and its name
 // in KINDS. A declaration loads nothing heavy; what reads its rows is imported when a view of it is read.
 
-const KINDS: ViewKind[] = [...CORE_KINDS, scheduleKind, photosKind, activityKind, teamKind];
+const KINDS: ViewKind[] = [...CORE_KINDS, scheduleKind, PEOPLE_KIND, MONEY_KIND, DOCUMENTS_KIND, photosKind, activityKind, teamKind];
 
 /** The layouts the CRM draws itself; a kind can bring more of its own (`own_layouts`). */
 export const SHARED_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline", "assistant"];
@@ -51,7 +54,7 @@ export async function offeredKinds(ctx: PlatformAuthContext) {
 /** A kind as the browser gets it (GET …/meta): everything it needs to draw, filter and open one. */
 export function describeKind(kind: ViewKind) {
   return {
-    id: kind.id, label: kind.many.label, term: kind.many.term || "", one: kind.one, icon: kind.icon,
+    id: kind.id, label: kind.many.label, term: kind.many.term || "", one: kind.one, counted: kind.counted || null, icon: kind.icon,
     layouts: kind.layouts, usual_layouts: kind.usual_layouts, own_layouts: kind.own_layouts || [], app: kind.home?.app || "portal.crm",
     group_by: kind.group_by, quick: kind.quick || [], card: kind.card || null, start: kind.start || null, row_keys: kind.row_keys || null,
     rowless: kind.rowless === true, paged: !!kind.page, movable: kind.movable || "", opens: kind.opens, subject: kind.subject || "", client: kind.client || ""

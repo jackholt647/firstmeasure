@@ -98,6 +98,7 @@
     }).then((company) => { if (company?.id) openCompany(company.id, { opener:button }); });
 
     const list = People.listPage.mount(container, {
+      frame:options.frame,
       icon:kit.ICONS.company, title:plural(), subtitle:'',
       search:{ placeholder:t('search', 'Search'), onInput(value){ query = value.trim().toLowerCase(); renderList(); } },
       filters:{ items:[{ id:'all', label:t('filter_all', 'All') }], value:filter, onChange(next){ filter = next; renderList(); } },

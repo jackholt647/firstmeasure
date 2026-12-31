@@ -366,6 +366,17 @@ item there ("Filled-in values"); its look is stored on its run. Run `tests/docum
 `tests/document-editor-insert-value-browser.test.ts`, `tests/document-editor-theme-browser.test.ts` and
 `tests/template-workspace-browser.test.mjs` for changes here.
 
+## Presentation visuals, taps and pop-ups
+
+Read [presentation visuals](docs/architecture/presentation-visuals.md) before changing 3D views, layer diagrams, product
+materials and textures, what a tap on a slide does, pop-ups, the search over things to add, or what is recorded while a
+presentation is shown. A trade, product, room or diagram is config library data (`visual_trade`, `visual_brand`,
+`visual_material`, `visual_scene`, `visual_set`), never code: there is one widget, `doc.visual`, and one engine. Materials
+are laid at their real size in each surface's own plane. A maker's picture or logo always carries a `credit` with its
+permission. What a tap can do is one list (`firstmate-present-actions.js`); a pop-up is a page that is not a slide, so count
+slides with `FMPresentActions.slides`. Run `tests/visuals.test.ts` and `tests/doc-present-popups-browser.test.mjs` in
+`public/v1` for changes here.
+
 ## Website pages on phones and tablets
 
 Read [website pages at phone and tablet widths](docs/architecture/website-pages-responsive.md) before changing how a
@@ -591,17 +602,23 @@ category; a contact board groups by an ordinary contact select field.
 
 Read [CRM](docs/architecture/crm.md) before changing CRM views, worklists, results,
 sources and spend, the funnel, cancellation windows, the CRM presets or the CRM app.
-The CRM adds no lead record: collections are read-only rows built from contacts,
-projects, plans, events and to-dos, filtered by branch and department access, and
-filters are the one condition contract. Results, bulk actions and cancellations
+The CRM app is **Views**: a view shows one **kind** (leads, projects, people, money, documents, photos and so on), one
+declaration in `crm/kinds/`; a new thing to view is a new kind, never a new app, grid or query. The CRM adds no lead
+record: kinds are read-only rows built from the stores that own them, filtered by branch and department access, and
+filters are the one condition contract. Everything a view is changes in Edit view (`apps/crm/edit-view.js`); New view is
+ideas plus the assistant (`flow_template/view_new`), and both ideas and default views are `crm_view_default` entries. Results, bulk actions and cancellations
 reuse the existing writers. Funnel steps are read from work events and never
 stored. A cancellation window is a scope step; production starts when it ends.
 Presets only add what an organization lacks. What automation did on a lead is
 read from the engine's own records (`crm/automation-activity.ts`), never stored;
-CRM settings › Automations saves through the scope template, intake routing and
-rules routes and adds no editor engine. Run `tests/crm-views.test.ts`,
+the pipeline automation editor saves through the scope template, intake routing and
+rules routes and adds no editor engine. Settings are four pages on the settings kit (`apps/crm/settings*.js`): who gets leads
+is one ordered list over the existing stores (`crm/lead-routes.ts`), never a store of its own, and whatever a page saves is a
+published action. Run `tests/crm-views.test.ts`, `tests/crm-view-kinds.test.ts`, `tests/crm-kinds-people-money-documents.test.ts`,
+`tests/crm-view-suggestions.test.ts`, `tests/crm-assistant.test.ts`, `tests/crm-view-kinds-browser.test.mjs`, `tests/crm-views-settings.test.ts`, `tests/crm-settings-browser.test.mjs`,
 `tests/crm-rescission.test.ts`, `tests/crm-automation-activity.test.ts`,
 `tests/crm-automations-browser.test.mjs`, `tests/crm-query-pages.test.ts`,
+`tests/crm-insights.test.ts`, `tests/crm-insight-widgets-browser.test.mjs`,
 `tests/crm-groups-browser.test.mjs` and `tests/crm-app-browser.test.mjs` for changes here.
 
 ## Financials

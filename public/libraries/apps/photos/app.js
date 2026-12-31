@@ -8,7 +8,7 @@
   'use strict';
   const runtime = window.FirstMateEmbeddableApps;
   if (!runtime?.registerApp) return;
-  const APP_ID = 'portal.photos_feed', TAB = 'photos_feed', REFRESH_MS = 45000;
+  const APP_ID = 'portal.photos_feed', TAB = 'photos_feed';
   const NARROW_OFF = { user: null, photosFind: null, photosWhen: null, photosKind: null }, WHEN = { day:'now-1d', week:'now-7d', month:'now-30d', quarter:'now-90d' };
   const SCRIPT_SRC = document.currentScript?.src || '';
 
@@ -50,11 +50,6 @@
   }
   // Pictures go to the edges: no card behind them, unlike the Views app's lists.
   const STYLES = `
-/* The shared header's colours as tokens, so it is readable in dark too (crm.css has them as fixed light colours). */
-.crm.fm-photos{--crm-bg:var(--fm-bg,#f9fafb);--crm-text:var(--fm-text,#101828);--crm-soft:var(--fm-text-2,#344054);--crm-muted:var(--fm-text-3,#667085);--crm-faint:var(--fm-text-4,#98a2b3);--crm-line:var(--fm-border,#eaecf0);--crm-line-strong:var(--fm-border-strong,#d0d5dd);--crm-hover:var(--fm-hover,#f2f4f7)}
-.crm.fm-photos :is(.crm-head>.crm-search,.crm-seg,.crm-rail,.crm-pop,.crm-view-pick:is(:hover,[aria-expanded=true])){background:var(--fm-surface,#fff)}
-.crm.fm-photos .crm-rail-item[aria-current=true]{background:var(--fm-surface-3,#fff)}
-.crm.fm-photos .crm-search input{background:none!important}
 .fm-photos .crm-content{margin:0;border:0;border-radius:0;background:none}.fm-photos .crm-content.crm-fill>.fmvk{flex:1 1 auto}.crm-rail-item .crm-rail-pin.is-delete i{transform:none}.crm-rail-item .crm-rail-pin.is-delete:hover i{color:var(--fm-danger,#b42318)}`;
   function ensureStyles(){
     if (!document.getElementById('fm-photos-styles')) { const tag = document.createElement('style'); tag.id = 'fm-photos-styles'; tag.textContent = STYLES; document.head.appendChild(tag); }
@@ -443,10 +438,6 @@
       if (!pinned && text(route.tab) === TAB && text(route.photosView) !== state.view.id) navigation()?.replace?.({ tab: TAB, photosView: state.view.id }, { source:'photos-view', ownedKeys:['photosView'] });
     }
     void boot();
-    const poll = window.PlatformAttention?.every?.(REFRESH_MS, () => { if (host.getClientRects().length) return own?.handle.refresh(); });
-    // A photo edited, renamed or added elsewhere shows at once.
-    const changedPhoto = ['fm:media-photo-edited', 'fm:media-video-saved', 'fm:media-renamed', 'fm:media-markup-saved'], onPhoto = () => { if (state.view?.collection === 'photos') own?.handle.refresh(); };
-    changedPhoto.forEach((name) => window.addEventListener(name, onPhoto));
     // Team turned off or on in its settings: its view goes or comes back here too.
     const onTeam = async () => {
       if (!state.meta || dead) return;
@@ -512,8 +503,7 @@
     return {
       destroy(){
         dead = true; if (shown === self) shown = null;
-        clearTimeout(searchTimer); poll?.stop(); drop(); for (const stop of release) if (typeof stop === 'function') stop(); closePop(); offRoute?.();
-        changedPhoto.forEach((name) => window.removeEventListener(name, onPhoto));
+        clearTimeout(searchTimer); drop(); for (const stop of release) if (typeof stop === 'function') stop(); closePop(); offRoute?.();
         window.removeEventListener('fm:app-subviews:updated', onSubviews); window.removeEventListener('fm:team-settings-saved', onTeam);
         document.removeEventListener('mousedown', onOutside, true); document.removeEventListener('keydown', onSlash);
         window.Portal?.mobileHeader?.clear?.(APP_ID); pins()?.editApp?.(APP_ID, false); host.remove();

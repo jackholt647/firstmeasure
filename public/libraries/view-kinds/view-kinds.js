@@ -3,7 +3,8 @@
  * the Photos app, a project's Photos tab, a contact and a dashboard widget are thin hosts: each mounts the same renderer
  * with the same view definition and gives it a scope. The server half is public/v1/crm/kinds.
  *
- *   FirstMateViewKinds.register(id, { styles, mount(node, host) -> { update(), refresh(), destroy(), focus()? }, open(row, host)? })
+ *   FirstMateViewKinds.register(id, { styles, mount(node, host) -> { update(), refresh(), destroy(), focus()? }, open(row, host)?,
+ *     move(row, { orgId, key, value, from })?, moves: [keys]? })   (cards dragged between a board's columns grouped by one of `moves`)
  *   FirstMateViewKinds.mount(node, { orgId, kind, surface, scope, definition, search, change, tools, open }) -> handle
  *
  * A renderer reads pages with `pager(host)`: through `host.read({ limit, cursor })` in the Views app, else through the kinds route.
@@ -316,5 +317,9 @@
   /** What a pressed row of a kind opens, where the host draws the rows (a list, a board, tiles). */
   const openRow = (id, row, host) => kinds.get(id)?.open?.(row, host);
 
-  window.FirstMateViewKinds = { register, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, shapeOf, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
+  /** Whether cards of a kind can be dragged between the columns of a board grouped by this field, and the writer. */
+  const movable = (id, key) => !!kinds.get(id)?.move && arr(kinds.get(id).moves).includes(key);
+  const move = (id, { row, ...to }) => kinds.get(id).move(row, to);
+
+  window.FirstMateViewKinds = { register, movable, move, has: (id) => kinds.has(id), mount, openRow, api, pager, whenNear, byDay, dayKey, dayLabel, clock, rulesOf, ruleOf, valueOf, setRule, sizeOf, setSize, sizeControl, TILE_WIDTH, ROW_HEIGHT, justify, shapeOf, library, popover, menu, addStyles, reduced, el, esc, text, arr, L };
 })();

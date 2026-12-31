@@ -125,6 +125,8 @@ test("Lost and Cancelled are groups after the stages, and a page's leads are the
   let page = await board();
   const ends = (answer: any) => Object.fromEntries(answer.groups.filter((g: any) => g.end).map((g: any) => [g.end, answer.rows.filter((r: any) => r._end === g.value).map((r: any) => r.id).sort()]));
   assert.deepEqual(ends(page), { lost: ["pg_new", "pg_two"] });
+  const lately = await query({ definition: { ...open, filter: { match: "all", rules: [{ field: "state", operator: "in", value: ["lost"] }, { field: "lost_at", operator: "after", value: "now-30d" }] } } });
+  assert.deepEqual(lately.rows.map((row: any) => row.id).sort(), ["pg_new", "pg_two"], "a filter on the day it was lost finds what the board's Lost lane shows");
   assert.equal(page.total, 4, "the view is still its open leads");
   assert.deepEqual(page.groups.at(-1).window_days, 30);
   assert.equal(page.rows.filter((r: any) => !r._end).length, 4);

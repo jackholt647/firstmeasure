@@ -21,7 +21,8 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const safeColor = (v) => /^#[0-9a-f]{3,8}$/i.test(text(v)) ? text(v) : '';
   const initials = (name) => text(name).split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
-  const money = (cents) => Number.isFinite(Number(cents)) && Number(cents) ? (Number(cents) / 100).toLocaleString(undefined, { style:'currency', currency:'USD', maximumFractionDigits:0 }) : '';
+  // Whole amounts are shown without cents, others with them; a row names its own currency.
+  const money = (cents, currency) => { const n = Number(cents); if (!Number.isFinite(n) || !n) return ''; const digits = n % 100 ? 2 : 0; return (n / 100).toLocaleString(undefined, { style:'currency', currency: /^[A-Za-z]{3}$/.test(currency || '') ? currency.toUpperCase() : 'USD', minimumFractionDigits:digits, maximumFractionDigits:digits }); };
   const L0 = (key, fallback, values) => {
     const message = globalThis.PlatformLanguage?.text?.('crm', key, fallback, values) ?? fallback;
     return values ? String(message).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match) : message;
@@ -34,10 +35,15 @@
 
   const STYLES = `
 /* The map layout: the content fills the view and the header floats over it (My Projects' map look). */
-.crm.crm-map-on .crm-content{position:absolute;inset:0;margin:0;border:0;border-radius:0;overflow:hidden;background:#e9edf1}
-.crm.crm-map-on .crm-head{position:absolute;z-index:6;top:12px;left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));min-height:0;padding:8px 10px 8px 8px;border-radius:16px;background:rgba(242,244,247,.86);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.07)}
+.crm.crm-map-on .crm-content{position:absolute;inset:0;margin:0;border:0;border-radius:0;overflow:hidden;background:var(--fm-surface-3,#e9edf1)}
+.crm.crm-map-on .crm-head{position:absolute;z-index:6;top:12px;left:calc(12px + var(--fma-dock-inset-left,0px));right:calc(12px + var(--fma-dock-inset-right,0px));min-height:0;padding:8px 10px 8px 8px;border-radius:16px;background:color-mix(in srgb,var(--fm-surface-3,#f2f4f7) 88%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 12px 32px rgba(15,23,42,.14),0 0 0 1px rgba(15,23,42,.07)}
 .crm.crm-map-on .crm-head-actions{margin-left:auto}
 .crm.crm-map-on .crm-bulkbar{display:none}
+.crm.crm-map-on.crm-beside .crm-content{right:calc(var(--crm-ev-w) + var(--fma-dock-inset-right,0px))!important;margin:0}
+.crm.crm-map-on.crm-beside .crm-taps{margin-right:0}
+.crm.crm-map-on.crm-beside :is(.crm-head,.crm-taps){right:calc(12px + var(--crm-ev-w) + var(--fma-dock-inset-right,0px))}
+.crm.crm-map-on .crm-head{transition:right .3s cubic-bezier(.22,.8,.3,1)}
+.crm.crm-map-on .crm-ev{right:var(--fma-dock-inset-right,0px);border-top:0;border-radius:0}
 /* Save (GP-722) floats left of the map's zoom buttons, not over them. */
 .crm.crm-map-on .crm-savebar{right:calc(64px + var(--fma-dock-inset-right,0px));bottom:22px}
 /* The one-tap filters float under the header, over the map; between them the map can be dragged. */
@@ -47,11 +53,14 @@
 .crm-map-mount{position:absolute;inset:0}
 @media (max-width:820px){
   .crm.crm-map-on .crm-taps{left:8px;right:8px}
-  .crm.crm-map-on .crm-head{top:8px;left:8px;right:8px;background:rgba(248,249,251,.96);-webkit-backdrop-filter:none;backdrop-filter:none}
+  /* The title is in the top bar here: only the buttons float over the map. */
+  .crm.crm-map-on .crm-head{top:8px;left:8px;right:8px;padding:0;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
+  .crm.crm-map-on .crm-head-actions{padding:6px;border-radius:14px;background:var(--fm-surface,#fff);box-shadow:0 2px 10px rgba(15,23,42,.16);pointer-events:auto}
 }
 
 /* Tiles: a card per row. */
 .crm-tiles{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile-w,240px),100%),1fr));gap:12px;align-content:start}
+@media (max-width:640px){.crm-tiles{grid-template-columns:repeat(auto-fill,minmax(min(calc(var(--tile-w,240px)*.66),100%),1fr));gap:9px;padding:10px}}
 .crm-tiles-group{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:6px 2px -2px;font-size:12px;font-weight:800;color:var(--crm-soft,#344054)}
 .crm-tiles-group:first-child{margin-top:0}
 .crm-tiles-group .dot{width:9px;height:9px;border-radius:50%;background:var(--tile-color,#667085)}
@@ -62,9 +71,9 @@
 .crm-tile:focus-visible{outline:2px solid rgba(var(--crm-accent-rgb,217,48,37),.55);outline-offset:1px}
 .crm-tile.crm-row-open{border-color:rgba(var(--crm-accent-rgb,217,48,37),.55);box-shadow:0 0 0 3px rgba(var(--crm-accent-rgb,217,48,37),.12)}
 .crm-tile[aria-selected="true"]{border-color:rgba(var(--crm-accent-rgb,217,48,37),.55)}
-.crm-tile-band{position:relative;height:64px;flex:none;background:linear-gradient(135deg,color-mix(in srgb,var(--tile-color,#667085) 22%,#fff),color-mix(in srgb,var(--tile-color,#667085) 8%,#fff))}
+.crm-tile-band{position:relative;height:64px;flex:none;background:linear-gradient(135deg,color-mix(in srgb,var(--tile-color,#667085) 22%,var(--fm-surface,#fff)),color-mix(in srgb,var(--tile-color,#667085) 8%,var(--fm-surface,#fff)))}
 .crm-tile-band::after{content:'';position:absolute;z-index:1;left:0;right:0;bottom:0;height:3px;background:var(--tile-color,#667085)}
-.crm-tile-band>i{position:absolute;right:14px;bottom:12px;font-size:26px;color:color-mix(in srgb,var(--tile-color,#667085) 55%,#fff)}
+.crm-tile-band>i{position:absolute;right:14px;bottom:12px;font-size:26px;color:color-mix(in srgb,var(--tile-color,#667085) 55%,var(--fm-surface,#fff))}
 .crm-tile-band.is-cover{height:132px}
 .crm-tile-band.is-cover>i{right:auto;bottom:auto;left:50%;top:50%;translate:-50% -50%;font-size:34px}
 .crm-tile-band>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
@@ -79,15 +88,16 @@
 .crm-tile-title{font-size:14px;font-weight:800;color:var(--crm-text,#101828);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-tile-sub{font-size:12px;font-weight:600;color:var(--crm-muted,#667085);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crm-tile-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;min-width:0}
-.crm-tile-pills .crm-pill{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#f2f4f7;color:var(--crm-soft,#344054)}
+.crm-tile-pills .crm-pill{display:inline-flex;align-items:center;gap:6px;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--fm-surface-3,#f2f4f7);color:var(--crm-soft,#344054)}
 .crm-tile-pills .crm-pill .dot{width:7px;height:7px;border-radius:99px;flex:none;background:currentColor}
 .crm-tile-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:11px;font-weight:700;color:var(--crm-muted,#667085)}
 .crm-tile-meta i{margin-right:4px;color:var(--crm-faint,#98a2b3)}
 .crm-tile-meta b{margin-right:4px;font-weight:700;color:var(--crm-faint,#98a2b3)}
-.crm-tile-meta .crm-due-late{color:#b42318}
+.crm-tile-meta .crm-due-late{color:var(--fm-danger,#b42318)}
 /* The full view has no card under the tiles: they sit on the page's grey (a widget keeps its own background). */
 .crm-content.crm-bare{border:0;border-radius:0;background:none}
 .crm-content.crm-bare>.crm-tiles{padding:4px 2px 18px}
+@media (max-width:820px){.crm-content.crm-bare>.crm-tiles{padding:4px 12px 18px}}
 
 /* The map widget on an overview: the map fills the tile's body. */
 .crm-ov-map{position:relative;height:100%;min-height:240px;border-radius:0 0 12px 12px;overflow:hidden}
@@ -220,7 +230,7 @@
     if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '';
     const label = (x) => arr(field.options).find((o) => o.value === text(x))?.label || text(x);
     switch (field.type) {
-      case 'money': return money(v);
+      case 'money': return money(v, row.currency);
       case 'number': return Number.isFinite(Number(v)) ? Number(v).toLocaleString() : text(v);
       case 'date': return ctx.when ? ctx.when(v) : (Number.isFinite(Date.parse(v)) ? new Date(v).toLocaleDateString() : text(v));
       case 'bool': return v === true || v === 'true' ? (ctx.L || L0)('yes', 'Yes') : (ctx.L || L0)('no', 'No');
@@ -272,7 +282,7 @@
       const classes = `crm-tile${contact ? ' is-contact' : ''}${avatar ? ' has-avatar' : ''}${ctx.openRow === row.id ? ' crm-row-open' : ''}`;
       const img = (url) => url ? `<img data-crm-tile-img src="${esc(url)}" alt="" loading="lazy" decoding="async">` : '';
       let band;
-      if (avatar) band = `<div class="crm-tile-band"><span class="crm-tile-avatar" aria-hidden="true">${esc(initials(name))}${person ? img(photoUrl(ctx.orgId, row.profile_media_id)) : ''}</span></div>`;
+      if (avatar) band = `<div class="crm-tile-band"><span class="crm-tile-avatar" aria-hidden="true">${/^fa-[a-z0-9-]+$/.test(text(row.avatar_icon)) ? `<i class="fas ${row.avatar_icon}"></i>` : esc(initials(name))}${person ? img(photoUrl(ctx.orgId, row.profile_media_id)) : ''}</span></div>`;
       else if (setting.image === 'cover') band = `<div class="crm-tile-band is-cover"><i class="fas fa-house" aria-hidden="true"></i>${img(photoUrl(ctx.orgId, row.cover_media_id))}</div>`;
       else band = `<div class="crm-tile-band"><i class="fas ${esc(own ? kind.icon : contact ? 'fa-user' : 'fa-house')}" aria-hidden="true"></i></div>`;
       const meta = [];

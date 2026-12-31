@@ -70,7 +70,8 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   const { drainWorkEvents } = await import("../work/engine.js");
 
   // A source catalog: a paid search source with a campaign that matches the form's UTM source.
-  await client.request("PUT", `${base}/sources`, { sources: [
+  const { saveSourceCatalog } = await import("../crm/sources.js");
+  await saveSourceCatalog(orgId, { sources: [
     { id: "paid", label: "Paid", channel: "paid" },
     { id: "google", label: "Google", parent_id: "paid", channel: "paid", rules: { match: "all", rules: [{ field: "lead_source.utm_source", operator: "equals", value: "google" }] } },
     { id: "calls", label: "Phone calls", channel: "phone", rules: { match: "all", rules: [{ field: "lead_source.kind", operator: "equals", value: "missed_call" }] } }
@@ -81,13 +82,13 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   await drainWorkEvents();
 
   const meta = await client.request("GET", `${base}/meta`);
-  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "projects", "contacts", "follow_ups", "appointments", "outreach"]);
+  assert.deepEqual(meta.collections.map((c: any) => c.id), ["opportunities", "projects", "contacts", "follow_ups", "appointments", "people", "outreach"]);
   assert.ok(meta.outcomes.some((o: any) => o.action === "lost"));
 
   // Opportunities: every lead with its stamped source, state and contact.
   const all = await client.request("POST", `${base}/query`, { collection: "opportunities", definition: { sort: [{ key: "created_at", dir: "asc" }] } });
   const rows = Object.fromEntries(all.rows.map((r: any) => [r.id, r]));
-  assert.deepEqual([rows.crm_lead_a.source_id, rows.crm_lead_b.source_id, rows.crm_lead_c.source_id], ["google", "calls", ""]);
+  assert.deepEqual([rows.crm_lead_a.source_id, rows.crm_lead_b.source_id, rows.crm_lead_c.source_id], ["google", "calls", "raw:web_form"], "a lead with no catalog source has the kind of lead it is");
   assert.deepEqual([rows.crm_lead_a.state, rows.crm_lead_b.state, rows.crm_lead_b.new_lead], ["open", "new_lead", true], "routing leaves missed calls unscoped");
   assert.equal(rows.crm_lead_a.contact_name, "Ada Park");
   // Days in stage (GP-521): a scoped lead counts from when its plan reached the stage, an unscoped one from arrival.
@@ -117,7 +118,7 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual([created.view.visibility, created.view.owner_user_id], ["private", userId]);
   let views = (await client.request("GET", `${base}/views`)).views;
   // The views every company starts with are config library entries (GP-774): one per kind, the rest are one-tap filters.
-  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Projects", "Contacts"], "a short menu: one view of each thing, and the person's own; the schedule's only with Scheduling on");
+  assert.deepEqual(views.filter((v: any) => v.pinned).map((v: any) => v.name), ["Leads", "My follow-ups", "To-dos", "Projects", "Contacts", "People"], "a short menu: one view of each thing, and the person's own; the schedule's only with Scheduling on");
   const { viewDefinitionSchema, offeredLayouts, settleLayout, layoutsOf } = await import("../crm/views.js");
   assert.equal(settleLayout(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] })).layout, "board", "a view is drawn in a layout it offers");
   assert.deepEqual(viewDefinitionSchema.parse({ layout: "list", layouts: ["board", "map", "board"] }).layouts, ["board", "map"]);
@@ -128,10 +129,9 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   assert.deepEqual(offeredLayouts("opportunities", viewDefinitionSchema.parse({ layout: "overview" })), ["overview", "list", "board"]);
   assert.deepEqual(offeredLayouts("outreach", viewDefinitionSchema.parse({ layout: "overview" })), ["overview"]);
   assert.deepEqual(offeredLayouts("assistant", viewDefinitionSchema.parse({ layout: "assistant" })), ["assistant"]);
-  const { VIEW_SUGGESTIONS } = await import("../crm/suggestions.js");
   const { defaultViews } = await import("../crm/defaults.js");
-  for (const view of [...defaultViews(), ...defaultViews("roofing"), ...defaultViews("appointments"), ...VIEW_SUGGESTIONS]) {
-    const name = "key" in view ? view.key : view.id, { layout, layouts } = view.definition as any, drawable = layoutsOf(view.collection);
+  for (const view of [...defaultViews(), ...defaultViews("roofing"), ...defaultViews("appointments")]) {
+    const name = view.key, { layout, layouts } = view.definition as any, drawable = layoutsOf(view.collection);
     assert.ok(layouts?.length && layouts.every((id: string) => drawable.includes(id)), `${name} lists the layouts that suit it`);
     assert.equal(layout, layouts[0], `${name} opens on the first layout it offers`);
   }
@@ -183,11 +183,12 @@ test("CRM collections, saved views, the query, results, sources and the funnel",
   const { saveCapabilityValues } = await import("../platform/capabilities.js");
   await saveCapabilityValues(orgId, { "platform.expanded_access": true, "crm.source_spend": true });
   await client.request("PUT", `${base}/spend/new`, { source_id: "google", period_start: today, period_end: today, amount_cents: 30000 });
-  const report = await client.request("GET", `${base}/funnel/report?from=${today}&to=${today}&group=source`);
-  const google = report.groups.find((g: any) => g.key === "google");
-  assert.deepEqual([google.milestones[0].count, google.spend_cents, google.milestones[0].cost_cents], [1, 30000, 30000]);
-  assert.equal(report.totals.milestones[0].count, 3);
-  assert.deepEqual(google.milestones[0].project_ids, ["crm_lead_a"], "a report cell names its leads");
+  const report = await client.request("POST", `${base}/insights`, { insight: "lead_sources", period: { from: today, through: today } });
+  const google = report.sources.find((g: any) => g.id === "google");
+  assert.deepEqual([google.label, google.leads, google.spend_cents, google.cost_per_lead_cents], ["Paid › Google", 1, 30000, 30000]);
+  assert.equal(report.total.leads, 3);
+  const behind = await client.request("POST", `${base}/insights`, { insight: "lead_sources", period: { from: today, through: today }, pick: { key: "google", column: "leads" } });
+  assert.deepEqual(behind.rows.map((r: any) => r.id), ["crm_lead_a"], "a number names its leads");
 });
 
 test("industry presets, tracking tags and the cancellation window", async () => {
@@ -218,7 +219,7 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   // GP-716, GP-732: the CRM opens on Leads: the pipeline board, the week's schedule and the summary numbers, with the assistant.
   const first = views.find((v: any) => v.pinned);
   assert.deepEqual([first.preset_key, first.definition.layout, first.definition.assistant_open], ["leads", "overview", true]);
-  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "schedule", "summary"]);
+  assert.deepEqual(first.definition.overview.widgets.map((w: any) => w.kind), ["pipeline", "attention", "schedule"]);
   assert.deepEqual(first.definition.segments.filter((s: any) => s.optional).map((s: any) => s.id), ["claims", "window"], "shown only where there are some");
   for (const view of views) await client.request("POST", `${base}/query`, { view_id: view.id });
   const fields = (await client.request("POST", `${base}/query`, { collection: "opportunities" })).fields;
@@ -270,4 +271,15 @@ test("industry presets, tracking tags and the cancellation window", async () => 
   assert.equal((await listNodeRecords(orgId, { project_id: "crm_sale_stands" })).find((n: any) => n.id === stands.id)!.status, "completed");
   row = (await client.request("POST", `${base}/query`, { collection: "opportunities", search: "crm_sale_stands" })).rows.find((r: any) => r.id === "crm_sale_stands");
   assert.ok(row["milestone.net"], "the net sale milestone is the window ending");
+});
+
+test("what a caller says about a saved view replaces its filter whole: the quick filter it starts on does not narrow another one", async () => {
+  const { viewWith } = await import("../crm/views.js");
+  const saved = { layout: "overview", segment: "open", segments: [{ id: "open", name: "Open", filter: { match: "all", rules: [] } }], filter: { match: "all", rules: [] } } as any;
+  const won = { match: "all", rules: [{ field: "state", operator: "in", value: ["won"] }] };
+  assert.equal(viewWith(saved, { filter: won }).segment, undefined);
+  assert.deepEqual(viewWith(saved, { filter: won }).filter, won);
+  assert.equal(viewWith(saved, { filter: won, segment: "open" }).segment, "open");
+  assert.equal(viewWith(saved, { layout: "list" }).segment, "open", "a caller that only changes how it looks still reads the view as it is");
+  assert.equal(viewWith(saved, undefined).segment, "open");
 });

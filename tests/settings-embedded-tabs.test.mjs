@@ -11,10 +11,10 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const company = read('public/libraries/apps/settings/company.js');
-const people = read('public/libraries/apps/people/people-settings.js');
+const people = read('public/libraries/apps/people/settings.js');
 const scheduling = read('public/libraries/apps/scheduling/app.js');
 
-const sectionIds = new Set([...company.matchAll(/\{ id:'([a-z_]+)', allowed:/g)].map((match) => match[1]));
+const sectionIds = new Set([...company.matchAll(/\{ id:'([a-z_]+)',[^\n]*? allowed:/g)].map((match) => match[1]));
 
 function browserFiles(dir){
   return fs.readdirSync(dir, { withFileTypes:true }).flatMap((entry) => {
@@ -41,27 +41,27 @@ test('Scheduling Crew settings opens People on a person, a group or an outside c
   assert.match(scheduling, /params:\{ embedded:true, settingsTab:'people', settingsView, settingsEntity \}/);
 });
 
-test('an embedded route is normalized like a link and names its pane', () => {
+test('an embedded route is normalized like a link, and People is a settings-kit category', () => {
   assert.match(company, /if \(embeddedSettings\) Object\.assign\(embeddedRoute, normalizeSettingsLocation\(embeddedRoute\)\);/);
   assert.match(company, /if \(embeddedSettings && tabAllowed\(embeddedRoute\.sub\)\) viewState\.activeTab = embeddedRoute\.sub;/);
-  assert.match(company, /data-settings-embedded="1" data-settings-view="\$\{escapeHtml\(embeddedRoute\.settingsView\)\}" data-settings-entity="\$\{escapeHtml\(embeddedRoute\.settingsEntity\)\}"/);
-  assert.match(company, /data-settings-pane="\$\{section\.id\}"\$\{embeddedPaneAttrs\(section\)\}/);
+  assert.match(company, /people:'people\/settings\.js'/);
 });
 
 test('embedded People opens on the named sub-page and leaves the page route alone', () => {
-  assert.match(people, /const embedded = pane\.dataset\.settingsEmbedded === '1';/);
-  assert.match(people, /mount\(pane, embedded \? \{ route:false, view:pane\.dataset\.settingsView \|\| '', entity:pane\.dataset\.settingsEntity \|\| '' \} : \{\}\)/);
+  // The frame reads and writes the embedded route (hostKitSettings), and People itself never touches the address.
+  assert.match(company, /const at = readSettingsRoute\(\), entity = String\(at\.settingsEntity \|\| ''\)/);
+  assert.match(company, /if \(embeddedSettings\) return \{ \.\.\.embeddedRoute \};/);
+  assert.match(people, /onEntity:\(key\) => ctx\.at\(key \|\| ''\)/);
+  assert.doesNotMatch(people, /navigation/);
 });
 
-// GP-123: in a window that scrolls, the Settings card grows to its content and never scrolls itself;
-// overscroll-behavior:contain on it kept the mouse wheel from reaching the window, so only dragging
-// the scrollbar moved Scheduling settings.
-test('the mouse wheel reaches the window an embedded Settings card sits in', () => {
-  const contain = company.indexOf('.cs-main>.cs-card{height:100%;min-height:0;max-height:none;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain');
-  const embedded = company.indexOf('.cs-wrap.embedded-tab-only .cs-main>.cs-card{overscroll-behavior:auto}');
-  assert.ok(contain > 0, 'Settings card scroll rule not found');
-  assert.ok(embedded > contain, 'embedded Settings card must not contain the wheel (and must come after the rule that does)');
-  assert.match(scheduling, /\.dash-crew-settings-modal>\.dash-modal-body\{[^}]*overflow:auto/);
+// GP-123: a card that grew to its content and still kept the mouse wheel left only the scrollbar to move
+// Scheduling's settings. The frame (settings-kit) is as tall as the window it sits in and its card scrolls.
+test('an embedded Settings card scrolls in the window it sits in', () => {
+  const kit = read('public/libraries/settings-kit/kit.css');
+  assert.match(kit, /\n\.cs-wrap\{[^}]*height:100%;min-height:0/);
+  assert.match(kit, /\n\.cs-main>\.cs-card\{flex:1;[^}]*min-height:0;[^}]*overflow:hidden auto/);
+  assert.match(scheduling, /\.dash-crew-settings-modal>\.dash-modal-body\{flex:1;min-height:0;overflow:auto/);
 });
 
 test("Settings' pill subtab rows never restyle an app's own row after Settings closes", () => {

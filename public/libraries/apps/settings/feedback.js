@@ -45,7 +45,7 @@
     { id:'google', label:(globalThis.PlatformLanguage?.text("settings","m_de640c90c8d483","Google") ?? "Google"), icon:'fab fa-google', hint:'https://search.google.com/local/writereview?placeid=…' },
     { id:'facebook', label:(globalThis.PlatformLanguage?.text("settings","m_6050c1a64ac2c3","Facebook") ?? "Facebook"), icon:'fab fa-facebook', hint:'https://www.facebook.com/yourpage/reviews' },
     { id:'yelp', label:(globalThis.PlatformLanguage?.text("settings","m_f68aee335cdec2","Yelp") ?? "Yelp"), icon:'fab fa-yelp', hint:'https://www.yelp.com/biz/your-business' },
-    { id:'bbb', label:(globalThis.PlatformLanguage?.text("settings","m_28e8ec64f85ab0","BBB") ?? "BBB"), icon:'fas fa-shield-halved', hint:'https://www.bbb.org/…/customer-reviews' },
+    { id:'bbb', label:(globalThis.PlatformLanguage?.text("settings","m_28e8ec64f85ab0","BBB") ?? "BBB"), icon:'fas fa-shield-alt', hint:'https://www.bbb.org/…/customer-reviews' },
     { id:'custom', label:(globalThis.PlatformLanguage?.text("settings","m_cb6d9694bc5c14","Custom link") ?? "Custom link"), icon:'fas fa-star', hint:'https://…' }
   ];
 

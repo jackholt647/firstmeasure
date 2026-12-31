@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { badRequest, PlatformError } from "../platform/errors.js";
+import { badRequest, notFound, PlatformError } from "../platform/errors.js";
 import { readBranchModule, saveBranchModule, type JsonObject } from "../platform/storage.js";
 import { evaluateConditions, validateConditions } from "../work/conditions.js";
 import { crmViewStore } from "./views.js";
+import { CHANNELS, sourceInput } from "./settings-schemas.js";
 
 // The source catalog (docs/architecture/crm.md, "Sources and attribution"): a tree of
 // source, sub-source and campaign or event, each with a channel and match rules in the
@@ -11,7 +12,6 @@ import { crmViewStore } from "./views.js";
 // source; spend per source and period is entered by the organization.
 
 export const SOURCES_MODULE = "crm_sources";
-export const CHANNELS = ["web", "phone", "referral", "canvass", "event", "aggregator", "paid", "email", "walk_in", "other"] as const;
 
 const text = (value: unknown) => String(value ?? "").trim();
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
@@ -172,4 +172,149 @@ export async function spendBySource(orgId: string, from: string, to: string) {
     while (node) { rolled.set(node.id, (rolled.get(node.id) || 0) + share); node = node.parent_id ? byId.get(node.parent_id) : undefined; }
   }
   return { direct, rolled };
+}
+
+// ---- One source at a time ----------------------------------------------------------------------------------------
+
+/** Everything inside a source, however deep. */
+export function inside(sources: LeadSource[], id: string): string[] {
+  return sources.filter(s => s.parent_id === id).flatMap(s => [s.id, ...inside(sources, s.id)]);
+}
+
+/** Changes the catalog as it is now: two people changing different sources never undo each other. */
+const turns = new Map<string, Promise<unknown>>();
+async function changeCatalog(orgId: string, change: (sources: LeadSource[]) => LeadSource[]) {
+  // One at a time in this process; the revision covers the others.
+  const mine = (turns.get(orgId) || Promise.resolve()).catch(() => null).then(() => changeCatalogNow(orgId, change));
+  turns.set(orgId, mine);
+  try { return await mine; } finally { if (turns.get(orgId) === mine) turns.delete(orgId); }
+}
+async function changeCatalogNow(orgId: string, change: (sources: LeadSource[]) => LeadSource[]) {
+  for (let attempt = 0; ; attempt++) {
+    const module = await readBranchModule(orgId, "default", SOURCES_MODULE).catch(error => { if (error instanceof PlatformError && error.statusCode === 404) return null; throw error; });
+    const before = normalizeSourceCatalog(module?.data || {});
+    const catalog = normalizeSourceCatalog({ sources: change(before.sources.map(s => structuredClone(s))) });
+    try { await saveBranchModule(orgId, "default", SOURCES_MODULE, { data: catalog, metadata: { kind: "crm_sources" }, expected_revision: Number(module?.revision || 0) }, { replace: true }); }
+    catch (error) { if (error instanceof PlatformError && error.code === "revision_conflict" && attempt < 4) continue; throw error; }
+    await (await import("../work/config-versions.js")).recordConfigVersion(orgId, "default", SOURCES_MODULE, { before, after: catalog });
+    return { before: before.sources as LeadSource[], sources: catalog.sources as LeadSource[] };
+  }
+}
+
+/** Adds or changes one source. */
+export async function saveSource(orgId: string, value: unknown) {
+  const { id: asked, before: place, ...input } = sourceInput.parse(value);
+  let id = asked || "";
+  const { before, sources } = await changeCatalog(orgId, all => {
+    let list = all.slice().sort((a, b) => a.position - b.position);
+    const old = list.find(s => s.id === asked);
+    if (asked && !old) throw notFound("crm_source_missing", "That source is gone.");
+    if (!old) {
+      if (!input.label) throw badRequest("crm_source_label", "Give it a name.");
+      const base = input.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 50) || "source";
+      id = base; for (let n = 2; list.some(s => s.id === id); n++) id = `${base}_${n}`;
+      const parent = list.find(s => s.id === input.parent_id);
+      list.push({ id, label: input.label, parent_id: input.parent_id || "", channel: input.channel || parent?.channel || "other", rules: input.rules || {}, active: input.active !== false, position: 0 });
+    } else list = list.map(s => s.id === asked ? { ...s, ...input } : s);
+    if (place !== undefined) {
+      const me = list.find(s => s.id === id)!, rest = list.filter(s => s.id !== id), at = place ? rest.findIndex(s => s.id === place) : -1;
+      rest.splice(at < 0 ? rest.length : at, 0, me); list = rest;
+    }
+    return list.map((s, position) => ({ ...s, position }));
+  });
+  const was = before.find(s => s.id === id), now = sources.find(s => s.id === id)!;
+  // "Google leads" are its new campaign's too: a row that names a source and all that was inside it names what comes in.
+  if (now.parent_id && now.parent_id !== was?.parent_id) await followParent(orgId, before, id, now.parent_id);
+  return { id, sources: withPaths(sources) };
+}
+
+async function followParent(orgId: string, before: LeadSource[], id: string, parentId: string) {
+  const up: string[] = []; for (let at = parentId; at; at = before.find(s => s.id === at)?.parent_id || "") up.push(at);
+  const whole = up.map(one => [one, ...inside(before, one).filter(s => s !== id)]);
+  await changeRoutes(orgId, clause => {
+    const values = sourceValues(clause);
+    return values.length && ["in", "equals"].includes(text(clause.operator)) && !values.includes(id) && whole.some(all => all.every(one => values.includes(one))) ? { ...clause, operator: "in", value: [...values, id] } : clause;
+  });
+}
+
+const SOURCE_KEY = /(^|\.)source_id$/;
+const sourceValues = (clause: JsonObject) => SOURCE_KEY.test(text(clause.field)) ? (Array.isArray(clause.value) ? clause.value : text(clause.value).split(",")).map(text).filter(Boolean) : [];
+/** Runs every clause of a stored setting through `change`; the setting comes back as it was when none changed. */
+function eachClause(value: unknown, change: (clause: JsonObject) => JsonObject): unknown {
+  if (Array.isArray(value)) return value.map(item => eachClause(item, change));
+  if (!value || typeof value !== "object") return value;
+  const at = value as JsonObject;
+  if (typeof at.field === "string" && ("operator" in at || "value" in at)) return change(at);
+  return Object.fromEntries(Object.entries(at).map(([key, item]) => [key, eachClause(item, change)]));
+}
+
+/** Rewrites the clauses of every branch's intake routing. */
+async function changeRoutes(orgId: string, change: (clause: JsonObject) => JsonObject) {
+  const { readIntakeRouting, saveIntakeRouting } = await import("../scopes/router.js");
+  const { readStructureBranches } = await import("../workforce/organization-structure.js");
+  for (const branch of new Set(["default", ...(await readStructureBranches(orgId).catch(() => [])).map(b => text(object(b).id)).filter(Boolean)])) {
+    const { revision, updated_at: _updated, ...data } = await readIntakeRouting(orgId, branch);
+    const next = eachClause(data, change);
+    if (JSON.stringify(next) !== JSON.stringify(data)) await saveIntakeRouting(orgId, branch, { expected_revision: revision, data: next });
+  }
+}
+
+/**
+ * Two sources that are one: the leads, spend, campaigns and matching of `from` become `into`'s, and every row, rule and
+ * view that names `from` names `into`.
+ */
+export async function mergeSources(orgId: string, fromId: string, intoId: string, userId: string) {
+  let from!: LeadSource, into!: LeadSource;
+  const { sources } = await changeCatalog(orgId, all => {
+    from = all.find(s => s.id === fromId)!; into = all.find(s => s.id === intoId)!;
+    if (!from || !into || from === into) throw badRequest("crm_source_merge", "Choose two different sources.");
+    if (inside(all, fromId).includes(intoId)) throw badRequest("crm_source_merge_inside", `"${into.label}" is inside "${from.label}".`);
+    const has = (rules: unknown) => Array.isArray(object(rules).rules) && (object(rules).rules as unknown[]).length > 0;
+    const rules = has(into.rules) && has(from.rules) && JSON.stringify(into.rules) !== JSON.stringify(from.rules) ? { match: "any", rules: [into.rules, from.rules] } : has(into.rules) ? into.rules : from.rules;
+    return all.filter(s => s.id !== fromId).map(s => ({ ...s, ...(s.id === intoId ? { rules } : {}), ...(s.parent_id === fromId ? { parent_id: intoId } : {}) }));
+  });
+  const swap = (clause: JsonObject) => { const values = sourceValues(clause); if (!values.includes(fromId)) return clause; const next = [...new Set(values.map(one => one === fromId ? intoId : one))]; return { ...clause, value: Array.isArray(clause.value) && next.length ? next : next.join(",") }; };
+  await changeRoutes(orgId, swap);
+  const { readAutomationRules, saveAutomationRules } = await import("../work/rules.js"), current = await readAutomationRules(orgId, "default");
+  const rules = current.rules.map(rule => { const conditions = eachClause(rule.conditions, swap); return JSON.stringify(conditions) === JSON.stringify(rule.conditions) ? rule : { ...rule, conditions }; });
+  if (JSON.stringify(rules) !== JSON.stringify(current.rules)) await saveAutomationRules(orgId, "default", { expected_revision: current.revision, rules }, { authorUserId: userId });
+  const db = crmViewStore();
+  for (const row of await db.prepare("SELECT id, definition_json FROM crm_views WHERE organization_id=? AND definition_json LIKE ?").all(orgId, `%${fromId}%`)) {
+    const next = JSON.stringify(eachClause(JSON.parse(text(row.definition_json) || "{}"), swap));
+    if (next !== text(row.definition_json)) await db.prepare("UPDATE crm_views SET definition_json=? WHERE organization_id=? AND id=?").run(next, orgId, text(row.id));
+  }
+  await db.prepare("UPDATE crm_source_spend SET source_id=? WHERE organization_id=? AND source_id=?").run(intoId, orgId, fromId);
+  const { crmProjectDocuments } = await import("./project-source.js"), { updateProjectData } = await import("../platform/project_document_mutation.js");
+  const path = withPaths(sources).find(s => s.id === intoId)!;
+  let leads = 0;
+  for (const project of await crmProjectDocuments(orgId)) {
+    if (text(object(object(project.data).lead_source).source_id) !== fromId) continue;
+    await updateProjectData(orgId, project.id, data => ({ ...data, lead_source: { ...object(object(data).lead_source), source_id: intoId, source_path: path.path_label, source_channel: path.channel } }));
+    leads++;
+  }
+  return { id: intoId, leads, sources: withPaths(sources) };
+}
+
+/** Takes a source out of the catalog. One that leads, spend or a row still name is merged or turned off instead. */
+export async function removeSource(orgId: string, id: string) {
+  const { crmProjectDocuments } = await import("./project-source.js");
+  const { readIntakeRouting } = await import("../scopes/router.js");
+  let named = (await crmProjectDocuments(orgId)).some(p => text(object(object(p.data).lead_source).source_id) === id) || (await listSpend(orgId)).some(row => row.source_id === id);
+  if (!named) eachClause((await readIntakeRouting(orgId, "default")).rules, clause => { named ||= sourceValues(clause).includes(id); return clause; });
+  if (named) throw badRequest("crm_source_in_use", "Leads, spend or a row of Who gets leads name this source. Merge it into another or turn it off.");
+  const { sources } = await changeCatalog(orgId, all => { const gone = all.find(s => s.id === id); if (!gone) throw notFound("crm_source_missing", "That source is gone."); return all.filter(s => s.id !== id).map(s => s.parent_id === id ? { ...s, parent_id: gone.parent_id } : s); });
+  return { id, sources: withPaths(sources) };
+}
+
+/** The catalog with how many leads each source brought (its campaigns' included), and how leads arrived that no source names. */
+export async function sourcesWithLeads(orgId: string) {
+  const { crmProjectDocuments } = await import("./project-source.js");
+  const catalog = withPaths((await readSourceCatalog(orgId)).sources), byId = new Map(catalog.map(s => [s.id, s]));
+  const counts = new Map<string, number>(), arrived = new Map<string, number>();
+  for (const project of await crmProjectDocuments(orgId)) {
+    const lead = object(object(project.data).lead_source), id = text(lead.source_id), kind = text(lead.kind);
+    if (!byId.has(id)) { if (kind) arrived.set(kind, (arrived.get(kind) || 0) + 1); continue; }
+    for (let at = byId.get(id); at; at = byId.get(at.parent_id)) counts.set(at.id, (counts.get(at.id) || 0) + 1);
+  }
+  return { sources: catalog.map(s => ({ ...s, leads: counts.get(s.id) || 0 })), arrived: [...arrived].sort((a, b) => b[1] - a[1]).map(([kind, leads]) => ({ kind, leads })) };
 }

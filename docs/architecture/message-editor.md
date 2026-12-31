@@ -14,7 +14,10 @@ buttons, a character meter or a separate preview.
 | Blast | `libraries/blast/blast.js` | text or email | nothing until it is sent |
 | Scheduled text, email or post | `apps/crm/overview-schedule.js` | the action's | the action's `input` |
 | Automatic payment reminders | `apps/finance/settings.js` | email | the `steps` of `PUT /reminders` |
+| A contact automation: texts, emails, and the name of its to-do | `apps/crm/settings-contacts.js` | text, email, `line` | the automation's `actions` |
 | All of them but the two one-off ones, large | `apps/documents/messages.js` | each one's | where its settings store it |
+
+The channel `line` is one line with values and no frame around it: what is written is a name (a to-do's), not a message.
 
 What each place gives the editor (its values, sample, limits, what the sender adds) is written once, in the editor's
 `places`: `template()`, `feedback()`, `confirmation({ portal })`, `visitReminder()`, `visitChange(id)`,

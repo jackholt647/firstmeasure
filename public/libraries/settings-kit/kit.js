@@ -12,7 +12,7 @@
 (function(root){
   'use strict';
   if (root.FirstMateSettingsKit?.create) return;
-  const STYLES = '/libraries/settings-kit/kit.css?v=20261231-gp786';
+  const STYLES = '/libraries/settings-kit/kit.css?v=20261231-gp775';
   const doc = root.document, Portal = root.Portal = root.Portal || {};
   const clean = (value) => String(value ?? '').trim();
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
@@ -20,7 +20,8 @@
   const array = (value) => Array.isArray(value) ? value : [];
   const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
   const t = (key, english, values) => { const out = root.PlatformLanguage?.text?.('settings-kit', key, english, values) ?? english; return values ? String(out).replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all) : String(out); };
-  const fa = (name, style = 'fa-solid') => `<i class="${style} ${name}" aria-hidden="true"></i>`;
+  /** An icon by its name; a brand's is named with its style ('fa-brands fa-google'). */
+  const fa = (name, style = 'fa-solid') => `<i class="${String(name).includes(' ') ? '' : `${style} `}${name}" aria-hidden="true"></i>`;
   const still = () => { try { return root.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const locale = () => root.PlatformLanguage?.locale?.() || doc.documentElement.lang || undefined;
   const phoneText = (value) => Portal.PhoneTray?.formatPhone?.(value) || clean(value).replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
@@ -32,7 +33,7 @@
 
   // ---- A record that saves itself ---------------------------------------------------------------------------------------
   function record({ id, value, view, before, valid, write, read, told }){
-    const me = { id, value, error:'', busy:false, get, set, flush, changed:null, take };
+    const me = { id, value, error:'', busy:false, get, set, flush, changed:null, take, unsaved:() => edits.length > 0 || !!running };
     let edits = [], timer = 0, running = null;
     function get(path){ const shown = view ? view(me.value) : me.value; return path ? dig(shown, path) : shown; }
     function set(path, next, { soon = false } = {}){
@@ -66,12 +67,12 @@
           try { saved = await write(clone(me.value)); }
           catch (error) {
             // Someone else saved first: theirs, with these changes on top, once.
-            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.message}`)) throw error;
+            if (!read || !/revision|conflict|stale/i.test(`${error?.code} ${error?.data?.code} ${error?.data?.error?.code || error?.data?.error} ${error?.message}`)) throw error;
             take(await read());
             saved = await write(clone(me.value));
           }
           edits = edits.slice(sent);
-          if (saved && typeof saved === 'object') take(edits.length ? saved : { ...me.value, ...clone(saved) });
+          if (saved && typeof saved === 'object') take({ ...me.value, ...clone(saved) });
           me.error = ''; told(me, 'saved');
         } catch (error) { me.error = clean(error?.message) || t('set_not_saved', 'Not saved'); told(me, 'failed', me.error); }
         me.busy = false; running = null;
@@ -109,8 +110,12 @@
 
   // ---- A menu ---------------------------------------------------------------------------------------------------------------
   let openMenu = null;
-  /** items: [{ id, label, note?, icon?, on?, head? }]. pick(item) may return false to keep it open. */
-  function menu(anchor, items, pick, { search = items.length > 9, label = '' } = {}){
+  /**
+   * items: [{ id, label, note?, icon?, on?, head?, depth? }]. pick(item) may return false to keep it open.
+   * make(words) -> item: what was typed and is in no line can be picked as it is (null: not this).
+   */
+  function menu(anchor, items, pick, { search = items.length > 9, label = '', make = null } = {}){
+    let typed = null;
     const again = openMenu?.anchor === anchor;
     openMenu?.close();
     if (again) return null;
@@ -119,8 +124,10 @@
     box.innerHTML = `${search ? `<label class="fmst-menu-find">${fa('fa-magnifying-glass')}<input type="search" placeholder="${esc(t('kit_search', 'Search'))}" aria-label="${esc(t('kit_search', 'Search'))}"></label>` : ''}<div class="fmst-menu-list" role="listbox"></div>`;
     const list = box.lastElementChild, find = box.querySelector('input');
     const draw = () => {
-      const say = clean(find?.value).toLowerCase(), shown = items.filter((item) => item.head ? !say : !say || `${item.label} ${item.note || ''}`.toLowerCase().includes(say)).slice(0, 200);
-      list.innerHTML = shown.map((item) => item.head ? `<p>${esc(item.head)}</p>` : `<button type="button" role="option" aria-selected="${!!item.on}" data-item="${items.indexOf(item)}">${item.avatar ? `<span class="fmst-avatar">${esc(initials(item.label))}</span>` : item.icon ? `<span class="fmst-menu-icon">${fa(item.icon)}</span>` : ''}<span><b>${esc(item.label)}</b>${item.note ? `<small>${esc(item.note)}</small>` : ''}</span>${fa('fa-check')}</button>`).join('') || `<p>${esc(t('set_none_found', 'Nothing found'))}</p>`;
+      const words = clean(find?.value), say = words.toLowerCase(), shown = items.filter((item) => item.head ? !say : !say || `${item.label} ${item.note || ''}`.toLowerCase().includes(say)).slice(0, 200);
+      typed = make && words && !items.some((item) => !item.head && item.label.toLowerCase() === say) ? make(words) : null;
+      const line = (item, at) => `<button type="button" role="option" aria-selected="${!!item.on}" data-item="${at}"${item.depth ? ` style="--depth:${item.depth}"` : ''}>${item.avatar ? `<span class="fmst-avatar">${esc(initials(item.label))}</span>` : item.icon ? `<span class="fmst-menu-icon">${fa(item.icon)}</span>` : ''}<span><b>${esc(item.label)}</b>${item.note ? `<small>${esc(item.note)}</small>` : ''}</span>${fa('fa-check')}</button>`;
+      list.innerHTML = `${shown.map((item) => item.head ? `<p>${esc(item.head)}</p>` : line(item, items.indexOf(item))).join('')}${typed ? line({ icon:'fa-plus', ...typed }, 'typed') : ''}` || `<p>${esc(t('set_none_found', 'Nothing found'))}</p>`;
     };
     draw();
     const host = anchor.closest('.fm-settings-modal-backdrop,dialog') || doc.body;
@@ -138,7 +145,8 @@
       const all = [...list.querySelectorAll('button')], here = all.indexOf(doc.activeElement);
       event.preventDefault(); all[(here + (event.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
     };
-    const moved = (event) => { if (!box.contains(event.target)) close(); };
+    // Only a scroll that carries its button away closes it: rows arriving elsewhere on the page scroll too.
+    const moved = (event) => { if (!event.target.contains?.(anchor)) return; const now = anchor.getBoundingClientRect(); if (Math.abs(now.top - at.top) > 2 || Math.abs(now.left - at.left) > 2) close(); };
     function close(focus = false){
       if (openMenu?.box !== box) return;
       openMenu = null;
@@ -153,11 +161,13 @@
     list.addEventListener('click', (event) => {
       const hit = event.target.closest('[data-item]');
       if (!hit) return;
-      const item = items[Number(hit.dataset.item)];
+      const item = hit.dataset.item === 'typed' ? typed : items[Number(hit.dataset.item)];
+      if (item === typed && make) { items.unshift(item); if (find) find.value = ''; }
       if (pick(item) === false) { draw(); return; }
       close(true);
     });
     find?.addEventListener('input', draw);
+    find?.addEventListener('keydown', (event) => { if (event.key === 'Enter' && clean(find.value)) { event.preventDefault(); list.querySelector('button')?.click(); } });
     openMenu = { box, anchor, close };
     (find || list.querySelector('[aria-selected=true]') || list.querySelector('button'))?.focus({ preventScroll:true });
     return openMenu;
@@ -271,15 +281,20 @@
   // ---- An app's settings ------------------------------------------------------------------------------------------------
   const apps = new Map();
   /**
-   * One app's settings: { id, title, icon, old?, context?(ctx, options), parts? }.
+   * One app's settings: { id, title, icon, old?, kept?, context?(ctx, options), parts? }.
    *   title     words, or a function giving them
    *   old       what older links call its pages: { oldId: id }
+   *   kept      the names in ctx.data its pages read once and then change themselves; they are read again after the
+   *             person's assistant changed something
    *   context   adds what its pages share to ctx (reads, names)
-   * define({ id, title, icon, mine?, alone?, allowed(ctx), load(ctx), draw(ctx, page), act(ctx, name, button, view), changed(ctx, doc, path, view), back(ctx) })
+   * define({ id, title, icon, mine?, alone?, allowed(ctx), load(ctx), draw(ctx, page), act(ctx, name, button, view), changed(ctx, doc, path, view), back(ctx), up(page) })
    *   draw returns html, or { html, title, tools, wide, ready(view) }. A page that draws itself has mount(view, ctx, page)
    *   instead, returning { destroy }; ctx.say('saving' | 'saved' | 'failed' | 'wait', words) is how it says it is saved.
+   *   A page inside a page of a section names the one it was opened from with up(page) ('scope:a/todos' -> 'scope:a'):
+   *   Back goes there. ctx.at(page) says what is open on the page, so a link leads to it, without drawing it again.
    *   Search in Settings finds a page by its title, or `search` where that says more, and the words in `find`
    *   (v1/scripts/settings-search-index.mjs). A page may be there for who may use it (`allowed`); `mine` is about the person.
+   *   An `overlay` page opens what the second half of its address names in a window over it, so it has no Back; ctx.at(id) says which is open.
    *   An `alone` page is in no list: it is drawn by itself with mount({ only:id }), as a project's own settings are.
    */
   function create(app){
@@ -290,7 +305,7 @@
   function mount(host, options = {}){
     const org = clean(options.orgId || root.__APP?.userOrgId || root.__APP?.orgId), can = (key) => Portal.can?.(key) !== false;
     const reads = new Map(), docs = new Map();
-    let shown = Promise.resolve(), gone = false, section = '', page = '', cleanups = [], ticket = 0, saidTimer = 0, last = null;
+    let shown = Promise.resolve(), gone = false, section = '', page = '', live = null, cleanups = [], ticket = 0, saidTimer = 0, last = null, shownHtml = '', late = 0, missed = false;
     const ctx = {
       org, branch:clean(options.branchId || root.__APP?.userBranchId) || 'default', can, host, menu, still,
       /** One read, shared by the pages; again() reads it anew. */
@@ -304,7 +319,19 @@
       data:{}, people:() => array(ctx.data.everyone), roles:() => array(ctx.data.roles), teams:() => [],
       personName:(id) => ctx.people().find((one) => one.id === id)?.name || t('set_gone_person', 'Former user'),
       roleName:(id) => ctx.roles().find((one) => one.id === id)?.name || clean(id).replace(/[_-]+/g, ' ').replace(/^./, (ch) => ch.toUpperCase()),
+      /** Everyone who can be chosen and their roles, read once: ctx.people() and ctx.roles() have them after it. */
+      loadPeople:() => ctx.read('people', async () => {
+        const api = root.PlatformAPI?.workforce, [users, roles] = await Promise.all([api?.users(ctx.org, ctx.branch).catch(() => ({})), api?.accessRoles(ctx.org).catch(() => ({}))]);
+        const nameOf = (one) => clean(one.display_name || one.name || [one.first_name, one.last_name].filter(Boolean).join(' ') || object(one.profile).display_name) || clean(one.email);
+        ctx.data.roles = array(roles?.roles).filter((one) => one.status !== 'archived').map((one) => ({ id:clean(one.id), name:clean(one.name) }));
+        ctx.data.everyone = array(users?.users || users?.items).filter((one) => !['disabled', 'inactive', 'archived'].includes(clean(one.status)) && one.disabled !== true).map((one) => ({ id:clean(one.id || one.user_id), name:nameOf(one) })).filter((one) => one.id).sort((a, b) => a.name.localeCompare(b.name));
+        return true;
+      }),
       teamName:(id) => ctx.teams().find((one) => one.id === id)?.label || t('set_gone_team', 'Deleted team'),
+      /** An `overlay` page says which window is open over it: that is the second half of the address, and nothing is drawn again. */
+      at(sub){ if (page === clean(sub)) return; page = clean(sub); options.onView?.(section, page, { replace:true }); },
+      /** The pages' names have changed: the list of pages and the title follow. */
+      names(){ const to = sections.find((one) => one.id === section); drawNav(); if (to) title.textContent = to.title(); },
       say, told, go, refresh:() => show('none'), confirm:ask, close:options.close || null, project:clean(options.projectId), options
     };
     app.context?.(ctx, options);
@@ -314,7 +341,9 @@
     const only = clean(options.only), allowed = () => sections.filter((one) => (only ? one.id === only : !one.alone) && one.allowed?.(ctx) !== false);
 
     // Phone: the list of pages, then the page. Wider: both.
-    const size = () => { const wide = frame.clientWidth; if (!wide) return; const next = wide < 640 ? 'small' : wide < 860 ? 'medium' : 'large'; if (frame.dataset.size !== next) { frame.dataset.size = next; if ((next !== 'small' || options.rail === false) && !section) go(allowed()[0]?.id, '', { quiet:true }); } };
+    // Everything here saves itself: the older autosave of the page around it, which presses Save buttons, keeps out.
+    frame.dataset.settingsAutosave = 'off';
+    const size = () => { const wide = frame.clientWidth; if (!wide) return; if (missed) follow(); const next = wide < 640 ? 'small' : wide < 860 ? 'medium' : 'large'; if (frame.dataset.size !== next) { frame.dataset.size = next; if ((next !== 'small' || options.rail === false) && !section) go(allowed()[0]?.id, '', { quiet:true }); } };
     const watch = new ResizeObserver(size); watch.observe(frame);
 
     function drawNav(){
@@ -394,7 +423,7 @@
       const hit = event.target.closest('button,[data-go]');
       if (!hit || !frame.contains(hit)) return;
       if (hit.dataset.again !== undefined) { void last?.flush(); return; }
-      if (hit.dataset.back !== undefined) { if (page) go(section, ''); else if (options.rail === false) options.onBack?.(); else { frame.dataset.at = 'list'; section = ''; drawNav(); options.onView?.('', ''); } return; }
+      if (hit.dataset.back !== undefined) { if (page) go(section, parent()); else if (options.rail === false) options.onBack?.(); else { frame.dataset.at = 'list'; section = ''; drawNav(); options.onView?.('', ''); } return; }
       if (hit.dataset.go) { const [to, sub = ''] = hit.dataset.go.split('|'); if (to !== section || sub !== page) go(to, sub); return; }
       const choice = hit.closest('[data-seg]');
       if (choice && hit.dataset.value !== undefined) { const which = docOf(choice), next = hit.dataset.value.split('|')[0]; if (!which || hit.getAttribute('aria-checked') === 'true') return; which.set(choice.dataset.seg, next); fill(stage); which.redraws?.forEach((run) => run()); sections.find((one) => one.id === section)?.changed?.(ctx, which, choice.dataset.seg, stage.lastElementChild); return; }
@@ -409,10 +438,11 @@
     });
 
     // ---- Going from page to page ----
+    const parent = () => clean(sections.find((one) => one.id === section)?.up?.(page));
     function go(id, sub = '', { quiet = false } = {}){
       const to = allowed().find((one) => one.id === (OLD[id] || id)) || allowed()[0];
       if (!to) { stage.innerHTML = empty('fa-lock', t('set_nothing', 'There is nothing here for you to set.')); return; }
-      const order = allowed(), forward = to.id === section ? !!sub : order.indexOf(to) >= order.findIndex((one) => one.id === section);
+      const order = allowed(), forward = to.id === section ? !!sub && !page.startsWith(`${sub}/`) : order.indexOf(to) >= order.findIndex((one) => one.id === section);
       const first = !section;
       section = to.id; page = clean(sub);
       frame.dataset.at = 'page';
@@ -427,7 +457,7 @@
       const before = stage.lastElementChild, view = doc.createElement('div');
       view.className = 'fmst-view'; view.dataset.page = section;
       title.textContent = to.title();
-      frame.toggleAttribute('data-sub', !!page);
+      frame.toggleAttribute('data-sub', !!page && !to.overlay);
       const wait = setTimeout(() => { if (mine === ticket && !gone) { stage.replaceChildren(view); view.innerHTML = `<div class="fmst-wait" role="status">${fa('fa-circle-notch fa-spin')}</div>`; } }, before ? 220 : 0);
       try {
         await to.load?.(ctx);
@@ -436,7 +466,9 @@
         if (mine !== ticket || gone) { clearTimeout(wait); return; }
         clearTimeout(wait);
         cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } });
+        live = null;
         const made = typeof drawn === 'string' ? { html:drawn } : drawn;
+        shownHtml = made.html || '';
         view.innerHTML = made.html || ''; view.classList.toggle('is-wide', !!made.wide);
         title.textContent = made.title || to.title();
         frame.querySelector('[data-tools]').innerHTML = made.tools || '';
@@ -445,7 +477,7 @@
         view.scrollTop = at;
         parts(view); fill(view);
         const stop = await made.ready?.(view);
-        if (typeof stop === 'function') cleanups.push(stop); else if (stop?.destroy) cleanups.push(() => stop.destroy());
+        if (typeof stop === 'function') cleanups.push(stop); else if (stop?.destroy) { live = stop; cleanups.push(() => stop.destroy()); }
         frame.dispatchEvent(new CustomEvent('fm:settings-page', { bubbles:true, detail:{ app:app.id, page:section } }));
         if (way !== 'none' && !still()) { view.dataset.come = way; view.addEventListener('animationend', () => delete view.dataset.come, { once:true }); }
       } catch (error) {
@@ -458,18 +490,55 @@
       }
     }
 
-    const start = () => { size(); drawNav(); const to = only || clean(options.section); if (to || options.rail === false || frame.dataset.size !== 'small') go(to || allowed()[0]?.id, options.page, { quiet:true }); };
+    // ---- What the person's assistant changed ----
+    /** What a page comes out as: its words and what its records hold. The same again means there is nothing to draw. */
+    const shape = (html) => `${html}\n${JSON.stringify([...docs].filter(([key]) => html.includes(key)).sort().map(([key, one]) => [key, one.value]))}`;
+    const typed = new Set(); frame.addEventListener('input', (event) => { if (!event.target.closest('[data-path]')) typed.add(event.target); }, true);
+    const inUse = () => !!openMenu || [...typed].some((one) => one.isConnected && one.value && one.type !== 'checkbox' || !typed.delete(one)) || [...docs.values()].some((one) => one.unsaved() || one.error) || (frame.contains(doc.activeElement) && doc.activeElement.matches('textarea,select,[contenteditable="true"],input:not([type="checkbox"]):not([type="radio"])'));
+    /** The open page is read again, and drawn only when something on it differs, never under someone's hands. An editor in a page keeps itself. */
+    function follow(wait = 500){ clearTimeout(late); missed = false; late = setTimeout(() => void reread(), wait); }
+    async function reread(){
+      const to = sections.find((one) => one.id === section), mine = ticket, kept = array(app.kept);
+      if (gone) return;
+      if (!frame.clientWidth) { missed = true; return; }
+      if (inUse()) { follow(1500); return; }
+      reads.clear();
+      if (!to || to.mount || stage.querySelector('.fmst-fill')) return;
+      // Read beside what is shown, which stays as it is until all of it is here.
+      const next = Object.create(ctx, { data:{ value:{ ...ctx.data }, enumerable:true } });
+      for (const name of kept) delete next.data[name];
+      try { await to.load?.(next); } catch (_) { return; }
+      if (gone) return;
+      if (mine !== ticket || inUse()) { follow(1500); return; }
+      for (const name of kept) delete ctx.data[name];
+      Object.assign(ctx.data, next.data);
+      const was = shape(shownHtml), held = new Map(docs);
+      docs.clear();
+      let now = '';
+      try { const drawn = await to.draw(ctx, page); now = shape((typeof drawn === 'string' ? drawn : object(drawn).html) || ''); } catch (_) { /* what was there stays */ }
+      if (gone || mine !== ticket) return;
+      if (!now || now === was) { for (const [name, one] of held) if (!now || docs.has(name)) docs.set(name, one); return; }
+      const all = () => [...frame.querySelectorAll('button,input')], at = all().indexOf(doc.activeElement);
+      docs.clear();
+      await show('none');
+      if (at >= 0 && !frame.contains(doc.activeElement)) all()[at]?.focus({ preventScroll:true });
+    }
+    const unheard = root.PlatformRealtime?.subscribe?.(org, 'published.', () => follow());
+
+    const start = () => { size(); drawNav(); const to = only || clean(options.section); if (to || options.rail === false || frame.dataset.size !== 'small' || allowed().length === 1) go(to || allowed()[0]?.id, options.page, { quiet:true }); };
     let handle = null;
     handle = {
       /** The pages this person has here, for a list drawn elsewhere (the main Settings): [{ id, title, icon, mine }]. */
       pages:() => allowed().map((one) => ({ id:one.id, title:one.title(), icon:one.icon, mine:!!one.mine })),
       go, get section(){ return section; }, get page(){ return page; },
       /** Escape: the page a page was opened from, or false. */
-      back(){ if (openMenu) { openMenu.close(true); return true; } if (page) { go(section, ''); return true; } return !!sections.find((one) => one.id === section)?.back?.(ctx); },
+      back(){ if (openMenu) { openMenu.close(true); return true; } const on = sections.find((one) => one.id === section); if (page && !on?.overlay) { go(section, parent()); return true; } return !!on?.back?.(ctx); },
+      /** Come back to: a mounted page that keeps itself current is told (its seen()). */
+      seen(){ live?.seen?.(); },
       /** Presses a page's button once the page is there: a link that opens something in it. */
       press:(act) => shown.then(() => stage.querySelector(`[data-act="${act}"]`)?.click()),
       flush:() => Promise.all([...docs.values()].map((one) => one.flush())),
-      destroy(){ if (gone) return; void handle.flush(); gone = true; ticket += 1; openMenu?.close(); watch.disconnect(); clearTimeout(saidTimer); clearTimeout(ahead); cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } }); host.replaceChildren(); }
+      destroy(){ if (gone) return; void handle.flush(); gone = true; ticket += 1; openMenu?.close(); watch.disconnect(); if (typeof unheard === 'function') unheard(); clearTimeout(late); clearTimeout(saidTimer); clearTimeout(ahead); cleanups.splice(0).forEach((run) => { try { run(); } catch (error) { console.error(error); } }); host.replaceChildren(); }
     };
     start();
     // What the other pages need is read while the first one is looked at, one page after another, so they open at once.

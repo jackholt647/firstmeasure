@@ -1,0 +1,42 @@
+{
+  "kind": "crm_view_default",
+  "id": "idea_finished",
+  "revision": 1,
+  "sha256": "b69d5f262a96955c820a0b0f2c06cb0ddd766852d23366581a65f4bbbac92551",
+  "title": "Finished this month",
+  "updated_at": "2026-12-31T05:25:33.507Z",
+  "updated_by": "gp-774",
+  "data": {
+    "name": "Finished this month",
+    "use": "idea",
+    "collection": "projects",
+    "order": 50,
+    "pinned": false,
+    "definition": {
+      "icon": "fa-flag-checkered",
+      "layout": "tiles",
+      "layouts": [
+        "tiles",
+        "list",
+        "map"
+      ],
+      "group_by": "",
+      "filter": {
+        "match": "all",
+        "rules": [
+          {
+            "field": "completed_at",
+            "operator": "after",
+            "value": "now-30d"
+          }
+        ]
+      },
+      "sort": [
+        {
+          "key": "completed_at",
+          "dir": "desc"
+        }
+      ]
+    }
+  }
+}

@@ -1,23 +1,21 @@
 import type { FastifyInstance } from "fastify";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { can, hasPermission, requirePlatformAuth, type PlatformAuthContext } from "../platform/auth.js";
 import { badRequest } from "../platform/errors.js";
 import type { JsonObject } from "../platform/storage.js";
-import { nextTodos, stageTimes } from "./work-source.js";
 import { leadEnds } from "./ends.js";
-import { crmSources, type CrmCollection } from "./records.js";
+import type { CrmCollection } from "./records.js";
 import { CrmTiming, collectionFor } from "./collections.js";
 import { describeKind, kindInReach, offeredKinds, VIEW_APPS, viewKind } from "./kinds/index.js";
-import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition } from "./views.js";
-import { readSourceCatalog, saveSourceCatalog, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
-import { readFunnel, saveFunnel, projectMilestones, milestoneFields, funnelReport, type FunnelGroup } from "./funnel.js";
-import { recordResult, resultOutcomes, lastResults, projectResults } from "./results.js";
-import { cancelSaleInWindow, readRescission, saveRescission } from "./rescission.js";
+import { canManageSharedViews, collectionOffered, deleteView, listViews, matchingRows, readsFor, readView, runKindPage, runPage, runQuery, saveView, segmentCounts, setViewPreference, viewDefinitionSchema, type CrmReads, type ViewDefinition, viewWith } from "./views.js";
+import { mergeSources, readSourceCatalog, removeSource, saveSource, sourcesWithLeads, listSpend, saveSpend, deleteSpend, withPaths } from "./sources.js";
+import { readFunnel, saveFunnel } from "./funnel.js";
+import { recordResult, resultOutcomes, projectResults } from "./results.js";
+import { cancelSaleInWindow, readRescissionRecord, saveRescission } from "./rescission.js";
 import { syncDefaultViews } from "./defaults.js";
 import { applyCrmPreset, INDUSTRY_PACKS, isIndustryPack, sizeTier } from "./presets.js";
-import { readRouting, saveRouting, ROUTING_PROGRAM, SCORING_PROGRAM, ROUTING_FIELDS } from "./routing.js";
-import { contactRulesAsRules, readContactRules, saveContactRules } from "./contact-rules.js";
-import { ensureCrmConversation } from "./assistant.js";
+import { formRoutes, leadRouteOptions, readLeadRoutes, saveLeadRoute, saveLeadRoutes, tryLead } from "./lead-routes.js";
+import { contactRulesAsRules, readContactRules, removeContactRule, saveContactRule, saveContactRules } from "./contact-rules.js";
 import { automationTotals, leadAutomationActivity } from "./automation-activity.js";
 import { upcomingContactDates } from "./scheduled-actions.js";
 import { registerViewKindRoutes } from "./kinds/api.js";
@@ -39,7 +37,9 @@ const CRM_APP = ["portal.crm"];
 async function features(ctx: PlatformAuthContext) {
   const keys = ["crm.views", "crm.worklists", "crm.sources", "crm.source_spend", "crm.funnel", "crm.rescission", "scheduling.appointment_slots", "crm.call_lists"] as const;
   const values = await Promise.all(keys.map(key => can(ctx, key).catch(() => false)));
-  return Object.fromEntries(keys.map((key, i) => [key.replace(/^crm\./, "").replace(/^scheduling\./, ""), values[i] === true]));
+  // Whether a card may be dragged from stage to stage (the write refuses it otherwise).
+  const stage_moves = await can(ctx, "platform.manual_project_stage_movement").catch(() => false) === true;
+  return { ...Object.fromEntries(keys.map((key, i) => [key.replace(/^crm\./, "").replace(/^scheduling\./, ""), values[i] === true])), stage_moves };
 }
 
 export { CrmTiming, collectionFor };
@@ -107,6 +107,10 @@ async function offeredCollection(ctx: PlatformAuthContext, value: unknown): Prom
 }
 
 export async function registerCrmAppApi(app: FastifyInstance) {
+  // Something typed that does not fit is said as such, never as a failure of the server's. Everything else is answered as before.
+  app.setErrorHandler((error, _request, reply) => error instanceof ZodError
+    ? reply.code(400).send({ statusCode: 400, code: "validation_error", error: "Bad Request", message: error.issues[0]?.message || "Something in it is not valid.", issues: error.issues })
+    : reply.send(error));
   app.get("/", async () => ({ ok: true, api: "crm" }));
 
   app.get("/organizations/:orgId/meta", async request => {
@@ -152,18 +156,12 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     return { ok: true, ...(await setViewPreference(ctx, param(request, "viewId"), request.body)) };
   });
 
-  // ---- Suggestions: what New view starts from (crm/suggestions.ts) ----
+  /** Ideas: what New view starts from (crm/suggestions.ts). */
   app.get("/organizations/:orgId/view-suggestions", async request => {
     const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
-    const { listSuggestions } = await import("./suggestions.js");
-    return { ok: true, ...(await listSuggestions(ctx)) };
-  });
-  app.put("/organizations/:orgId/view-suggestions/:suggestionId/pin", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
-    const { pinSuggestion } = await import("./suggestions.js");
-    return { ok: true, ...(await pinSuggestion(ctx, param(request, "suggestionId"), request.body)) };
+    const ctx = await requirePlatformAuth(request, { app: VIEW_APPS, orgId, capability: "crm.views" });
+    const { listIdeas } = await import("./suggestions.js");
+    return { ok: true, ideas: await listIdeas(ctx) };
   });
 
   // ---- Scheduled actions: action events (docs/architecture/schedule-events.md, "Action events and layers") ----
@@ -207,13 +205,6 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     return { ok: true, layer: await saveLayerDepartments(ctx, param(request, "layerId"), request.body) };
   });
 
-  /** The person's private assistant conversation the CRM tab's AI bar used (crm/assistant.ts; no longer opened since GP-362). */
-  app.post("/organizations/:orgId/assistant/conversation", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, capability: "crm.views" });
-    return { ok: true, thread: await ensureCrmConversation(ctx) };
-  });
-
   /** Rows of a collection through a saved view, a definition sent by the browser (an unsaved change), or both. */
   app.post("/organizations/:orgId/query", async (request, reply) => {
     const orgId = param(request, "orgId");
@@ -231,7 +222,7 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { app: VIEW_APPS, orgId });
     const view = body.view_id ? await readView(ctx, body.view_id) : null;
     const collection = await offeredCollection(ctx, body.collection || view?.collection);
-    const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
+    const definition = viewWith(view?.definition, body.definition as JsonObject | undefined);
     const timing = new CrmTiming();
     if (viewKind(collection)!.page) {
       const page = await timing.time("page", runKindPage({ ctx, orgId, range: body.range, scope: body.scope }, collection, { definition, search: body.search, offset: body.offset, limit: body.limit, per_group: body.per_group, group_limits: body.group_limits, group: body.group, row_fields: body.row_fields, fields_key: body.fields_key, cursor: body.cursor }));
@@ -301,11 +292,25 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
     const view = body.view_id ? await readView(ctx, body.view_id) : null;
     const collection = await offeredCollection(ctx, body.collection || view?.collection);
-    const definition = { ...(view?.definition || {}), ...(body.definition || {}) };
+    const definition = viewWith(view?.definition, body.definition as JsonObject | undefined);
     const timing = new CrmTiming();
     const map = await readCrmMap(ctx, orgId, collection, definition, body.search, timing);
     reply.header("Server-Timing", timing.header());
     return { ...map, collection, view_id: view?.id || "" };
+  });
+
+  /**
+   * What the insight widgets show (crm/insights.ts): what needs someone, where leads come from, how far they get and
+   * who is full, for a view as it is being looked at, or for every lead the caller may see. `pick` answers with the rows
+   * behind one number.
+   */
+  app.post("/organizations/:orgId/insights", async (request, reply) => {
+    const orgId = param(request, "orgId");
+    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.views" });
+    const { readInsight } = await import("./insights.js"), timing = new CrmTiming();
+    const answer = await timing.time("insight", readInsight(ctx, orgId, request.body ?? {}));
+    reply.header("Server-Timing", timing.header());
+    return { ok: true, ...answer };
   });
 
   // ---- Editing a pipeline's stages from the map (crm/pipeline-edit.ts; docs/architecture/crm-overview.md) ----
@@ -439,8 +444,25 @@ export async function registerCrmAppApi(app: FastifyInstance) {
   app.get("/organizations/:orgId/sources", async request => {
     const orgId = param(request, "orgId");
     await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.sources" });
-    const catalog = await readSourceCatalog(orgId);
-    return { ok: true, sources: withPaths(catalog.sources), channels: ["web", "phone", "referral", "canvass", "event", "aggregator", "paid", "email", "walk_in", "other"] };
+    // `leads`: how many each brought, and how leads arrived that no source names (the Lead sources page).
+    if (text(object(request.query).leads)) return { ok: true, ...(await sourcesWithLeads(orgId)) };
+    return { ok: true, sources: withPaths((await readSourceCatalog(orgId)).sources) };
+  });
+  // ---- One source at a time: added, renamed, moved, turned off, merged ----
+  const sourceEditor = (request: Parameters<typeof requirePlatformAuth>[0]) => requirePlatformAuth(request, { app: CRM_APP, orgId: param(request as never, "orgId"), csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
+  const asPerson = async <T>(ctx: PlatformAuthContext, run: () => Promise<T>) => (await import("../history/source.js")).withChangeSource({ kind: "person", user_id: ctx.userId }, run);
+  app.post("/organizations/:orgId/sources", async request => {
+    const ctx = await sourceEditor(request);
+    return { ok: true, ...(await asPerson(ctx, () => saveSource(ctx.orgId, request.body ?? {}))) };
+  });
+  app.post("/organizations/:orgId/sources/:sourceId/merge", async request => {
+    const ctx = await sourceEditor(request);
+    const body = z.object({ into_id: z.string().trim().min(1).max(64) }).strict().parse(request.body ?? {});
+    return { ok: true, ...(await asPerson(ctx, () => mergeSources(ctx.orgId, param(request, "sourceId"), body.into_id, ctx.userId))) };
+  });
+  app.delete("/organizations/:orgId/sources/:sourceId", async request => {
+    const ctx = await sourceEditor(request);
+    return { ok: true, ...(await asPerson(ctx, () => removeSource(ctx.orgId, param(request, "sourceId")))) };
   });
   // ---- A source's routing as one automation (crm/source-routing.ts) ----
   app.get("/organizations/:orgId/sources/:sourceId/routing", async request => {
@@ -466,13 +488,6 @@ export async function registerCrmAppApi(app: FastifyInstance) {
       const status = Number(failure.statusCode) || (failure.code === "source_routing_invalid" || failure.code === "routing_split_any" ? 400 : 409);
       return reply.code(status).send({ ok: false, statusCode: status, code: failure.code, message: failure.message, details: failure.details || {} });
     }
-  });
-  app.put("/organizations/:orgId/sources", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.sources" });
-    // The person is recorded on the version history (work/config-versions.ts).
-    const { withChangeSource } = await import("../history/source.js");
-    return { ok: true, sources: withPaths((await withChangeSource({ kind: "person", user_id: ctx.userId }, () => saveSourceCatalog(orgId, request.body))).sources) };
   });
   app.get("/organizations/:orgId/spend", async request => {
     const orgId = param(request, "orgId");
@@ -502,32 +517,12 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.funnel" });
     return { ok: true, funnel: await saveFunnel(orgId, request.body) };
   });
-  app.get("/organizations/:orgId/funnel/report", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "view_projects", capability: "crm.funnel" });
-    const query = z.object({
-      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      group: z.enum(["source", "source_kind", "scope", "branch", "month", "setter", "rep", "owner", "none"]).default("source"),
-      owner_field: z.string().trim().max(200).optional()
-    }).parse(object(request.query));
-    const funnel = await readFunnel(orgId);
-    const src = await crmSources(orgId);
-    const milestones = await projectMilestones(orgId, funnel);
-    const rows = (await collectionFor(ctx, orgId, "opportunities", { withMilestones: false })).rows;
-    const report = await funnelReport(orgId, rows, milestones, funnel, { from: query.from, to: query.to, group: query.group as FunnelGroup, owner_field: query.owner_field }, src.people);
-    const spendVisible = await can(ctx, "crm.source_spend").catch(() => false) && hasPermission(ctx, "manage_company_settings");
-    if (!spendVisible) {
-      const strip = (g: JsonObject) => ({ ...g, spend_cents: null, milestones: (g.milestones as JsonObject[]).map(m => ({ ...m, cost_cents: null })) });
-      return { ok: true, ...report, groups: report.groups.map(strip), totals: report.totals ? strip(report.totals) : null, spend_cents: null };
-    }
-    return { ok: true, ...report };
-  });
 
   // ---- Rescission ----
   app.get("/organizations/:orgId/rescission", async request => {
     const orgId = param(request, "orgId");
     await requirePlatformAuth(request, { app: CRM_APP, orgId, capability: "crm.rescission" });
-    return { ok: true, rescission: await readRescission(orgId) };
+    return { ok: true, rescission: await readRescissionRecord(orgId) };
   });
   app.put("/organizations/:orgId/rescission", async request => {
     const orgId = param(request, "orgId");
@@ -541,16 +536,30 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const employees = Number(object(request.query).employees || 0);
     return { ok: true, packs: Object.entries(INDUSTRY_PACKS).map(([id, pack]) => ({ id, ...pack })), ...(employees ? { tier: sizeTier(employees) } : {}) };
   });
-  // ---- Lead routing and scoring: settings that generate organization rules running sandbox programs ----
-  app.get("/organizations/:orgId/routing", async request => {
-    const orgId = param(request, "orgId");
-    await requirePlatformAuth(request, { app: CRM_APP, orgId, permission: "manage_company_settings", capability: "crm.views" });
-    return { ok: true, routing: await readRouting(orgId), presets: { routing_source: ROUTING_PROGRAM.trim(), scoring_source: SCORING_PROGRAM.trim() }, fields: ROUTING_FIELDS.map(f => ({ path: f.path, label: f.label, type: f.type })) };
+  // ---- Who gets leads (crm/lead-routes.ts): routes, everyone else, limits and the lead score ----
+  const leadRoutes = (request: Parameters<typeof requirePlatformAuth>[0], csrf = false) => requirePlatformAuth(request, { app: CRM_APP, orgId: param(request as never, "orgId"), csrf, permission: "manage_company_settings", capability: "crm.views" });
+  const branchOf = (request: { query: unknown }) => text(object(request.query).branch_id) || "default";
+  app.get("/organizations/:orgId/lead-routes", async request => {
+    const ctx = await leadRoutes(request), branch = branchOf(request);
+    const [lead_routes, options, catalog] = await Promise.all([readLeadRoutes(ctx.orgId, branch), leadRouteOptions(ctx.orgId, branch), readSourceCatalog(ctx.orgId)]);
+    return { ok: true, lead_routes, options: { ...options, sources: withPaths(catalog.sources) } };
   });
-  app.put("/organizations/:orgId/routing", async request => {
-    const orgId = param(request, "orgId");
-    const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
-    return { ok: true, routing: await saveRouting(orgId, request.body, ctx.userId) };
+  app.put("/organizations/:orgId/lead-routes", async request => {
+    const ctx = await leadRoutes(request, true);
+    return { ok: true, lead_routes: await asPerson(ctx, () => saveLeadRoutes(ctx.orgId, branchOf(request), request.body ?? {}, ctx.userId)) };
+  });
+  app.post("/organizations/:orgId/lead-routes/route", async request => {
+    const ctx = await leadRoutes(request, true);
+    return { ok: true, lead_routes: await asPerson(ctx, () => saveLeadRoute(ctx.orgId, branchOf(request), request.body ?? {}, ctx.userId)) };
+  });
+  app.get("/organizations/:orgId/lead-routes/try", async request => {
+    const ctx = await leadRoutes(request), query = object(request.query);
+    return { ok: true, lead: await tryLead(ctx.orgId, branchOf(request), { source_id: text(query.source_id), kind: text(query.kind), city: text(query.city), state: text(query.state) }) };
+  });
+
+  app.get("/organizations/:orgId/lead-routes/forms", async request => {
+    const ctx = await leadRoutes(request);
+    return { ok: true, forms: await formRoutes(ctx.orgId, branchOf(request), text(object(request.query).ids).split(",").map(text).filter(Boolean).slice(0, 200)) };
   });
 
   // ---- Contact automations: settings that generate organization rules on contact events and dates ----
@@ -586,6 +595,9 @@ export async function registerCrmAppApi(app: FastifyInstance) {
     const ctx = await requirePlatformAuth(request, { app: CRM_APP, orgId, csrf: true, permission: "manage_company_settings", capability: "crm.views" });
     return { ok: true, contact_rules: await saveContactRules(orgId, request.body, ctx.userId) };
   });
+  const contactRuleAuth = (request: Parameters<typeof requirePlatformAuth>[0]) => requirePlatformAuth(request, { app: CRM_APP, orgId: param(request as never, "orgId"), csrf: true, permission: "manage_company_settings", capability: "crm.views" });
+  app.post("/organizations/:orgId/contact-rules/rule", async request => { const ctx = await contactRuleAuth(request); return { ok: true, ...(await saveContactRule(ctx.orgId, request.body, ctx.userId)) }; });
+  app.delete("/organizations/:orgId/contact-rules/:ruleId", async request => { const ctx = await contactRuleAuth(request); return { ok: true, ...(await removeContactRule(ctx.orgId, param(request, "ruleId"), ctx.userId)) }; });
 
   app.post("/organizations/:orgId/presets/apply", async request => {
     const orgId = param(request, "orgId");

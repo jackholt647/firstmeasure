@@ -12,6 +12,8 @@ export const CRM_VIEW_DEFAULT = "crm_view_default";
 
 const schema = z.object({
   name: z.string().trim().min(1).max(60),
+  /** "view" (or left out) is in every company's menu; "idea" is offered in New view and copied nowhere. */
+  use: z.enum(["view", "idea"]).optional(),
   /** The kind of view (crm/kinds). */
   collection: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/),
   /** Its place in the menu; the first is what the Views app opens on. */
@@ -27,8 +29,8 @@ export type CrmViewDefault = z.infer<typeof schema>;
 
 export const crmViewDefaultKind: LibraryKind<CrmViewDefault> = {
   kind: CRM_VIEW_DEFAULT,
-  title: "Default views",
-  description: "The views every company starts with in the Views app, and the one-tap filters inside them.",
+  title: "Default views and ideas",
+  description: "The views every company starts with in the Views app with their one-tap filters, and the ideas New view starts from.",
   idPattern: /^[a-z][a-z0-9_]{0,59}$/,
   schema: schema as unknown as LibraryKind<CrmViewDefault>["schema"],
   titleOf: (data) => data.name,

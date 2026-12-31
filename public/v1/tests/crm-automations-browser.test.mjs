@@ -8,8 +8,8 @@ import { chromium } from 'playwright-core';
 import { placeTestViews } from './helpers/crm-test-views.mjs';
 
 // The CRM's automation screens in a browser, against the server: the Automation section of the lead drawer (a
-// cadence part-way), CRM settings › Automations (the Automations app on the CRM's groups, docs/architecture/
-// automations-app.md; its own test is tests/automations-app-browser.test.mjs) and the CRM automation library it opens
+// cadence part-way) with its link to the stage in the Automations app (docs/architecture/automations-app.md; its own test
+// is tests/automations-app-browser.test.mjs), and the CRM automation library that app opens
 // (new leads, all stages, a stage; a cadence made and changed there; one automation opened alone in its editor).
 // Set CRM_SCREENSHOTS to keep a screenshot of each.
 // node --experimental-sqlite --import tsx --test tests/crm-automations-browser.test.mjs
@@ -97,7 +97,7 @@ async function seed() {
 const HARNESS = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif}#main{height:100vh;display:flex;flex-direction:column}</style>
-<script>window.__APP={orgId:'__ORG__'};window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};</script>
+<script>window.__APP={orgId:'__ORG__'};window.__went=[];window.Portal={navigation:{read:()=>({}),push(){},replace(){},navigate(route){window.__went.push(route);},registerHandler:()=>()=>{}}};window.FirstMateEmbeddableApps={registerApp(def){window.__crm=def;}};</script>
 <script src="/libraries/platform-language/platform-language.js"></script>
 <script src="/libraries/platform-terminology/platform-terminology.js"></script>
 <script src="/libraries/platform-api/platform-api.js"></script>
@@ -139,67 +139,13 @@ async function shot(page, name) {
 const template = async () => (await inject('GET', templateUrl())).template;
 const crmAutomations = (definition) => definition.work_plan.root_nodes[0].children.map((stage) => [stage.id, stage.children.filter((child) => child.metadata?.crm_automation).map((child) => child.title)]);
 
-// Opens the lowest row whose head shows in the list, then measures where the opened item sits in the list's own scroller.
-async function openLowRowAndMeasure(page, scope = ''){
-  const ref = await page.evaluate((scope) => {
-    const list = document.querySelector(`${scope} .fmau-list`), l = list.getBoundingClientRect();
-    const rows = [...list.querySelectorAll('.fmau-row')].filter((row) => { const b = row.getBoundingClientRect(); return b.height && b.top >= l.top && b.bottom <= l.bottom; });
-    return rows.at(-1)?.dataset.ref;
-  }, scope);
-  await page.locator(`${scope} .fmau-row[data-ref="${ref}"]`).click();
-  await page.waitForSelector(`${scope} [data-fmau-expanded="${ref}"] [data-fmau-words]`);
-  await page.waitForTimeout(1200);
-  return page.evaluate(({ scope, ref }) => {
-    const list = document.querySelector(`${scope} .fmau-list`), l = list.getBoundingClientRect();
-    const item = list.querySelector(`.fmau-item[data-item="${ref}"]`).getBoundingClientRect();
-    const head = list.querySelector(`.fmau-row[data-ref="${ref}"]`).getBoundingClientRect();
-    return { ref, scrollTop: list.scrollTop, listTop: l.top, listBottom: l.top + list.clientHeight, top: item.top, bottom: item.bottom, headTop: head.top, headBottom: head.bottom, windowScroll: scrollY };
-  }, { scope, ref });
-}
-function assertRevealed(m, label){
-  const room = m.listBottom - m.listTop, height = m.bottom - m.top;
-  if (height <= room) {
-    assert.ok(m.top >= m.listTop - 1 && m.bottom <= m.listBottom + 1, `${label}: ${m.ref} opened wholly in view (${Math.round(m.top)}..${Math.round(m.bottom)} in ${Math.round(m.listTop)}..${Math.round(m.listBottom)}, scrollTop ${m.scrollTop})`);
-    const above = m.top - m.listTop, below = m.listBottom - m.bottom;
-    assert.ok(Math.abs(above - below) < 40 || m.scrollTop === 0 || below < 12, `${label}: roughly centred (${Math.round(above)} above, ${Math.round(below)} below)`);
-  } else {
-    assert.ok(m.headTop >= m.listTop - 1 && m.headTop <= m.listTop + 24, `${label}: taller than the list, its head stays at the top (${Math.round(m.headTop)} vs ${Math.round(m.listTop)})`);
-  }
-  assert.equal(m.windowScroll, 0, `${label}: the list scrolls, not the window`);
-}
-
-test('CRM settings › Automations is the Automations app, and the CRM automation library manages a pipeline', async () => {
+test('the CRM automation library manages a pipeline', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   try {
     const { page, errors } = await openPage(browser, { width: 1440, height: 900 });
 
-    // ---- CRM settings opens on Forms: the company's website forms, as Templates › Forms has them ----
-    await page.locator('.crm-settings-btn').first().click();
-    await page.waitForSelector('.fm-settings-modal [data-settings-modal-tab]', { timeout: 20000 });
-    assert.deepEqual(await page.$$eval('.fm-settings-modal [data-settings-modal-tab]', (tabs) => tabs.map((tab) => tab.dataset.settingsModalTab)), ['forms', 'general', 'automations'], 'Forms is first');
-    assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="forms"]').getAttribute('aria-selected'), 'true', 'and is where CRM settings opens');
-    await page.waitForSelector('.fm-settings-modal .crm-forms-settings .fms-root', { timeout: 20000 });
-    assert.equal(await page.locator('.fm-settings-modal-body[data-fms-space] .crm-forms-settings').count(), 1, 'the editor fills the window under its tabs, not the page under the window');
-    await shot(page, 'crm-settings-forms');
-    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
-    await page.waitForSelector('.fm-settings-modal', { state: 'detached' });
-
-    // ---- CRM settings › Automations, opened the way a stage's menu opens it: the Automations app ----
-    await page.evaluate(() => window.FirstMateCrmAutomations.open({ template_id: 'quote_pipeline', stage_id: 'quote_stage' }));
-    await page.waitForSelector('.fm-settings-modal .fmau [data-fmau-list]', { timeout: 20000 });
-    assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="automations"]').getAttribute('aria-selected'), 'true', 'a stage menu lands on the Automations tab');
-    assert.ok(await page.locator('.fm-settings-modal .crm-settings-window > .crm-fill').count() === 1, 'the app fills the settings panel');
-    await shot(page, 'automations-app');
-
-    // ---- Opening a low row in the CRM settings window at 1004×768 scrolls the app's list, not the window ----
-    await page.setViewportSize({ width: 1004, height: 768 });
-    await page.waitForTimeout(300);
-    assertRevealed(await openLowRowAndMeasure(page, '.fm-settings-modal'), 'CRM settings 1004x768');
-    await shot(page, 'automations-reveal-1004');
-    await page.setViewportSize({ width: 1440, height: 900 });
-
     // ---- The CRM automation library: the editor the app opens, and its list ----
-    await page.locator('.fm-settings-modal [data-settings-modal-close]').click();
+    await page.addScriptTag({ url: '/libraries/apps/crm/automations.js' });
     await page.evaluate((org) => {
       const host = document.createElement('div');
       host.className = 'crm'; host.style.cssText = 'display:block;height:auto;min-height:0;overflow:auto';
@@ -374,8 +320,8 @@ test('the lead drawer shows a cadence part-way, and leads to its stage automatio
 
     // From the lead to its stage's automations: the Automations app.
     await page.locator('.crm-drawer [data-auto-manage]').first().click();
-    await page.waitForSelector('.fm-settings-modal .fmau', { timeout: 20000 });
-    assert.equal(await page.locator('.fm-settings-modal [data-settings-modal-tab="automations"]').getAttribute('aria-selected'), 'true');
+    const went = await page.evaluate(() => window.__went.at(-1));
+    assert.deepEqual([went.tab, went.sub, went.settingsEntity], ['company_settings', 'automations', 'pipeline:quote_pipeline:quote_stage'], 'on the stage the lead is in');
 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

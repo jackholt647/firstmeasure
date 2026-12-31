@@ -84,6 +84,7 @@ import { registerMobileApi } from "../mobile/api.js";
 import { registerProposalsApi } from "../proposals/api.js";
 import { registerPublicFirstMeasureApi } from "../public-firstmeasure/api.js";
 import { registerWeatherApi } from "../weather/api.js";
+import { registerVisualRoutes } from "../visuals/api.js";
 import { env } from "./config/env.js";
 import { installRouteAccess } from "../platform/security/route-access.js";
 import { corsDelegator, installBrowserProtections } from "../platform/security/browser.js";
@@ -304,6 +305,7 @@ export async function buildApp() {
   void app.register((await import('../integrations/api.js')).registerIntegrationsApi, { prefix: '/v1/integrations' });
   void app.register(registerPublicationApi, { prefix: "/v1/publication" });
   void app.register(registerDocumentModuleRoutes, { prefix: "/v1/document-modules" });
+  void app.register(registerVisualRoutes, { prefix: "/v1/visuals" });
   void app.register(registerPublicLinksApi);
   void app.register(registerFinancingApi, { prefix: "/v1/financing" });
   void app.register(registerAudioNotesApi, { prefix: "/v1/audio-notes" });

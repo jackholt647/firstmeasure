@@ -58,9 +58,13 @@
 .fmst-view[data-come=back]{animation:fmst-back .22s var(--fmst-ease)}
 /* A page by itself (mount({ only })): as high as what is on it. */
 .fmst[data-alone]{height:auto}
-.fmst[data-alone][data-size] :is(.fmst-nav,.fmst-back){display:none}
+.fmst[data-alone][data-size] .fmst-nav,.fmst[data-alone][data-size]:not([data-sub]) .fmst-back{display:none}
 .fmst[data-alone][data-size] .fmst-main{position:static;flex:1;transform:none;visibility:visible}
 .fmst[data-alone] .fmst-view{position:static;min-height:150px;padding-bottom:8px}
+/* One page inside a page: the page around it has said its name and holds the space at the sides. */
+.fmst-view .fmst[data-alone] :is(.fmst-head>[data-title]){display:none}
+.fmst-view .fmst[data-alone] .fmst-head{min-height:0;padding:0}
+.fmst-view .fmst[data-alone][data-size] .fmst-view{padding-left:0;padding-right:0}
 @keyframes fmst-on{from{opacity:0;transform:translateX(16px)}}
 @keyframes fmst-back{from{opacity:0;transform:translateX(-16px)}}
 .fmst-wait{display:grid;place-items:center;min-height:120px;color:var(--fmst-faint);font-size:19px}
@@ -145,10 +149,12 @@ a.fmst-row{color:inherit;text-decoration:none}
 .fmst .fmst-seg.is-icons>button[aria-checked=true]{color:var(--fmst-ink)}
 .fmst-input{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:36px;padding:0 10px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);transition:border-color .14s,box-shadow .14s}
 .fmst-input>i{flex:none;color:var(--fmst-muted);font-size:13px;font-style:normal;white-space:nowrap}
+.fmst .fmst-input>input:focus-visible:not([contenteditable=true]){outline:0}
 .fmst .fmst-input>input{flex:1;width:100%;min-width:0;height:34px;border:0;background:none;outline:0;font-size:13.5px;font-variant-numeric:tabular-nums}
 .fmst-input>input[type=number]{appearance:textfield;text-align:right}
 .fmst-input>input::-webkit-inner-spin-button{display:none}
 .fmst-input:focus-within,.fmst .fmst-words:focus{border-color:var(--fmst-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--fmst-brand) 14%,transparent);outline:0}
+.fmst .fmst-input>input:focus-visible{outline:0}
 .fmst ::placeholder{color:var(--fmst-faint);opacity:1}
 .fmst .fmst-words{display:block;width:100%;min-height:58px;padding:8px 10px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);line-height:1.45;resize:none;overflow:hidden auto;transition:border-color .14s,box-shadow .14s}
 .fmst .fmst-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:34px;padding:0 12px;border:1px solid var(--fmst-line-2);border-radius:9px;background:var(--fmst-surface);color:var(--fmst-text-2);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .14s,color .14s,border-color .14s}
@@ -216,11 +222,12 @@ a.fmst-row{color:inherit;text-decoration:none}
 @keyframes fmst-menu{from{opacity:0;transform:scale(.96)}}
 .fmst-menu-find{flex:none;display:flex;align-items:center;gap:9px;padding:0 13px;border-bottom:1px solid var(--fmst-line);color:var(--fmst-faint);font-size:12px}
 .fmst-menu .fmst-menu-find input{flex:1;min-width:0;height:40px;border:0;background:none;outline:0;color:var(--fmst-text);font-size:13.5px}
-.fmst-menu .fmst-menu-find input:focus-visible{outline:0}
+.fmst-menu .fmst-menu-find input:focus-visible:not([contenteditable=true]){outline:0}
 .fmst-menu-find input::-webkit-search-cancel-button{display:none}
 .fmst-menu-list{min-height:0;padding:5px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
 .fmst-menu-list p{margin:0;padding:8px 9px 4px;color:var(--fmst-muted);font-size:12px;font-weight:600}
 .fmst-menu .fmst-menu-list button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:5px 9px;border-radius:8px}
+.fmst-menu .fmst-menu-list button[style]{padding-left:calc(9px + var(--depth,0)*18px)}
 .fmst-menu .fmst-menu-list button:hover,.fmst-menu .fmst-menu-list button:focus-visible{background:var(--fmst-hover);outline:0}
 .fmst-menu-icon{flex:none;width:24px;color:var(--fmst-muted);text-align:center}
 .fmst-menu-list button>span:not(.fmst-avatar,.fmst-menu-icon){flex:1;min-width:0;display:grid}
@@ -228,6 +235,26 @@ a.fmst-row{color:inherit;text-decoration:none}
 .fmst-menu-list small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fmst-muted);font-size:12px}
 .fmst-menu-list button>i{flex:none;color:var(--fmst-ink);font-size:11px;opacity:0}
 .fmst-menu-list button[aria-selected=true]>i{opacity:1}
+
+/* ---- Conditions (conditions.js): one line for each, in words that are picked ---- */
+.fmst-conds{display:grid;gap:7px;min-width:0;width:100%}
+.fmst-cond{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;animation:fmst-menu .18s var(--fmst-ease)}
+.fmst .fmst-cond .fmst-pick{min-height:32px;padding:0 10px;font-size:13px}
+.fmst .fmst-cond .fmst-pick.plain{border-color:transparent;background:none;padding:0 4px;color:var(--fmst-muted)}
+.fmst .fmst-cond .fmst-pick.plain:hover,.fmst .fmst-cond .fmst-pick.plain[aria-expanded]{background:var(--fmst-hover)}
+.fmst .fmst-cond .fmst-pick.need{border-style:dashed;color:var(--fmst-muted)}
+.fmst-cond .fmst-input{min-height:32px;width:170px}
+.fmst .fmst-cond .fmst-input>input{height:30px;font-size:13px}
+.fmst-cond>.fmst-x{margin-left:auto}
+.fmst-cond.is-group{align-items:flex-start;flex-wrap:nowrap;padding-left:10px;border-left:2px solid var(--fmst-line-2)}
+.fmst-cond-foot{display:flex;align-items:center;gap:8px;min-height:30px;margin-left:-8px}
+.fmst-cond-foot .fmst-seg{margin-left:auto}
+.fmst-cond-foot .fmst-seg>button{min-height:24px!important;font-size:12.5px!important}
+.fmst-pop{position:fixed;z-index:2590;display:flex;flex-direction:column;width:min(460px,calc(100vw - 16px));border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff);box-shadow:0 14px 40px rgba(16,24,40,.18);animation:fmst-menu .16s cubic-bezier(.2,.8,.2,1)}
+.fmst-pop.is-leaving{opacity:0;transform:scale(.97);transition:opacity .13s,transform .13s;pointer-events:none}
+.fmst-pop>.fmst{display:block;height:auto;max-height:inherit;padding:12px 14px;border-radius:inherit;overflow:hidden auto}
+.fmst-pop h3{margin:0 0 9px;font-size:13px;font-weight:650;color:var(--fmst-text-2)}
+@media(prefers-reduced-motion:reduce){.fmst-pop{animation:none;transition:none}}
 
 /* ---- Without its own list of pages: one page only, or the main Settings lists them ---- */
 .fmst:is([data-single],[data-rail=out])[data-size] :is(.fmst-nav){display:none}
