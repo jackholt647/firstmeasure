@@ -43,7 +43,6 @@
     const options = ok && typeof ok === 'object' ? ok : { tone:ok === false ? 'error' : (ok === true || ok === undefined ? 'success' : ok) };
     return portalShowToast(title, message, { ...options, compact:true });
   }
-  const SHOW_CALENDAR_STATS = false;
   /** Words of this app: English here, translated by key, `{name}` filled from `values`. */
   function T(key, fallback, values = {}){
     return globalThis.PlatformLanguage?.text?.('scheduling', key, fallback, values) ?? fallback.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all);
@@ -110,8 +109,6 @@
   // GP-354: the app's own width (px), measured from the page, not the window.
   let appWidth = 0;
   let appWidthObserver = null;
-  let filterMenuOpen = false;
-  let modeMenuOpen = false;
   let appointmentScheduleDraft = null;
   let appointmentScheduleProjectId = '';
   let appointmentScheduleEventId = '';
@@ -689,7 +686,6 @@
   function sameDay(a, b){ const left = startOfDay(a); const right = startOfDay(b); return !!left && !!right && left.getTime() === right.getTime(); }
   function weekStart(date){ const d = startOfDay(date) || startOfDay(new Date()); d.setDate(d.getDate() - d.getDay()); return d; }
   function monthStart(date){ return new Date(date.getFullYear(), date.getMonth(), 1); }
-  function monthEnd(date){ return new Date(date.getFullYear(), date.getMonth() + 1, 1); }
   function routeDate(value = anchorDate){
     const date = value instanceof Date ? value : new Date(value);
     if (!Number.isFinite(date.getTime())) return '';
@@ -1349,6 +1345,55 @@
     const parts = clean(project?.address).split(',').map((part) => part.trim()).filter(Boolean);
     return parts.length >= 2 ? parts[1] : 'Unknown';
   }
+  // The day window's statistics.
+  function productionStatDefs(){
+    return [
+      { id: 'production_scheduled', label: (globalThis.PlatformLanguage?.text("scheduling","m_c2e6380e130020","Production") ?? "Production"), icon: 'fa-helmet-safety' },
+      { id: 'production_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_1a818de238a78e","Completed Work") ?? "Completed Work"), icon: 'fa-circle-check' },
+      { id: 'projects_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_8ab24e0cedffa9","Projects Completed") ?? "Projects Completed"), icon: 'fa-flag-checkered' },
+    ];
+  }
+  function projectCompletedDate(project = {}){
+    const direct = projectLifecycle(project).completed_at;
+    if (direct) {
+      const date = new Date(direct);
+      if (Number.isFinite(date.getTime())) return date;
+    }
+    return null;
+  }
+  function projectLooksCompleted(project = {}){
+    return norm(projectLifecycle(project).status) === 'completed' || !!projectCompletedDate(project);
+  }
+  function productionStatsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
+    const inRangeEvents = scopedEvents.filter((event) => {
+      const startAt = eventStart(event);
+      return startAt >= start && startAt < end;
+    });
+    const completedEvents = inRangeEvents.filter((event) => {
+      const status = norm(event.status);
+      const endAt = eventEnd(event);
+      return ['completed', 'complete', 'done', 'ran', 'finished'].includes(status) || (endAt && endAt <= new Date());
+    });
+    const completedProjects = scopedProjects.filter((project) => {
+      if (!projectLooksCompleted(project)) return false;
+      const completedAt = projectCompletedDate(project);
+      return !completedAt || (completedAt >= start && completedAt < end);
+    });
+    return {
+      production_scheduled: inRangeEvents.length,
+      production_completed: completedEvents.length,
+      projects_completed: completedProjects.length
+    };
+  }
+  function statDefs(){ return scheduleMode === 'production' ? productionStatDefs() : window.PlatformAPI.dashboard.normalizeConfig(dashboardConfig || {}).stats; }
+  function statsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
+    if (scheduleMode === 'production') return productionStatsFor(start, end, scopedEvents, scopedProjects);
+    return window.PlatformAPI.dashboard.statsForRange({ projects: scopedProjects, events: scopedEvents, start, end });
+  }
+  function statValueText(stat, stats){
+    if (scheduleMode === 'production') return Number(stats[stat.id] || 0).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.());
+    return window.PlatformAPI.dashboard.formatStatValue(stat.id, stats[stat.id]);
+  }
   function dimensionEntriesForEvent(event, type = breakdownMode){
     const project = eventProject(event);
     if (type === 'user') {
@@ -1424,145 +1469,10 @@
     const end = addDays(start, viewMode === '4day' ? 3 : 6);
     return `${start.toLocaleDateString([], { month:'short', day:'numeric' })} - ${end.toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' })}`;
   }
-  function productionStatDefs(){
-    return [
-      { id: 'production_scheduled', label: (globalThis.PlatformLanguage?.text("scheduling","m_c2e6380e130020","Production") ?? "Production"), icon: 'fa-helmet-safety' },
-      { id: 'production_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_1a818de238a78e","Completed Work") ?? "Completed Work"), icon: 'fa-circle-check' },
-      { id: 'projects_completed', label: (globalThis.PlatformLanguage?.text("scheduling","m_8ab24e0cedffa9","Projects Completed") ?? "Projects Completed"), icon: 'fa-flag-checkered' },
-    ];
-  }
   function projectLifecycle(project = {}){
     const projection = project.work_projection && typeof project.work_projection === 'object' ? project.work_projection : {};
     if (projection.lifecycle && typeof projection.lifecycle === 'object') return projection.lifecycle;
     return (project.lifecycle && typeof project.lifecycle === 'object') ? project.lifecycle : {};
-  }
-  function projectCompletedDate(project = {}){
-    const direct = projectLifecycle(project).completed_at;
-    if (direct) {
-      const date = new Date(direct);
-      if (Number.isFinite(date.getTime())) return date;
-    }
-    return null;
-  }
-  function projectLooksCompleted(project = {}){
-    return norm(projectLifecycle(project).status) === 'completed' || !!projectCompletedDate(project);
-  }
-  function productionStatsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
-    const inRangeEvents = scopedEvents.filter((event) => {
-      const startAt = eventStart(event);
-      return startAt >= start && startAt < end;
-    });
-    const completedEvents = inRangeEvents.filter((event) => {
-      const status = norm(event.status);
-      const endAt = eventEnd(event);
-      return ['completed', 'complete', 'done', 'ran', 'finished'].includes(status) || (endAt && endAt <= new Date());
-    });
-    const completedProjects = scopedProjects.filter((project) => {
-      if (!projectLooksCompleted(project)) return false;
-      const completedAt = projectCompletedDate(project);
-      return !completedAt || (completedAt >= start && completedAt < end);
-    });
-    return {
-      production_scheduled: inRangeEvents.length,
-      production_completed: completedEvents.length,
-      projects_completed: completedProjects.length
-    };
-  }
-  function statDefs(){ return scheduleMode === 'production' ? productionStatDefs() : window.PlatformAPI.dashboard.normalizeConfig(dashboardConfig || {}).stats; }
-  function statsFor(start, end, scopedEvents = visibleEvents(), scopedProjects = visibleProjects()){
-    if (scheduleMode === 'production') return productionStatsFor(start, end, scopedEvents, scopedProjects);
-    return window.PlatformAPI.dashboard.statsForRange({ projects: scopedProjects, events: scopedEvents, start, end });
-  }
-  function statValueHtml(stat, stats){
-    if (scheduleMode === 'production') return escapeHtml(Number(stats[stat.id] || 0).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.()));
-    return escapeHtml(window.PlatformAPI.dashboard.formatStatValue(stat.id, stats[stat.id]));
-  }
-  function dimensionLabel(){
-    return FILTER_TYPES[breakdownMode]?.label || 'User';
-  }
-  function allDimensionLabel(){
-    if (breakdownMode === 'lead_source') return 'All Lead Sources';
-    if (breakdownMode === 'city') return 'All Cities';
-    return 'All Users';
-  }
-  function statValueText(stat, stats){
-    if (scheduleMode === 'production') return Number(stats[stat.id] || 0).toLocaleString(globalThis.PlatformLanguage?.formatLocale?.());
-    return window.PlatformAPI.dashboard.formatStatValue(stat.id, stats[stat.id]);
-  }
-  function rangeEvents(start, end, source = allEvents){
-    return source.filter((event) => {
-      const d = eventStart(event);
-      return d >= start && d < end;
-    });
-  }
-  function dimensionRows(start, end){
-    const modeEvents = allEvents.filter(eventMatchesMode);
-    const baseEvents = rangeEvents(start, end, modeEvents);
-    const rows = new Map();
-    baseEvents.forEach((event) => {
-      dimensionEntriesForEvent(event, breakdownMode).forEach((entry) => {
-        const id = clean(entry.id) || norm(entry.label) || 'unknown';
-        if (!rows.has(id)) rows.set(id, { id, label: entry.label || id, events: [] });
-        rows.get(id).events.push(event);
-      });
-    });
-    const defs = statDefs();
-    return [...rows.values()].map((row) => {
-      const scopedProjectIds = new Set(row.events.map((event) => String(event.project_id)));
-      const scopedProjects = projects.filter((project) => scopedProjectIds.has(String(project.id)) || (
-        breakdownMode !== 'user' && row.events.some((event) => String(event.project_id) === String(project.id))
-      ));
-      const stats = statsFor(start, end, row.events, scopedProjects);
-      const sortValue = scheduleMode === 'production' ? Number(stats.production_scheduled || 0) : Number(stats.appointments?.total || 0);
-      return { ...row, stats, sortValue, defs };
-    }).filter((row) => row.sortValue > 0).sort((a, b) => b.sortValue - a.sortValue || a.label.localeCompare(b.label));
-  }
-  function statTipHtml(stat, start, end){
-    const rows = dimensionRows(start, end);
-    const title = `${stat.label || stat.id} by ${dimensionLabel()}`;
-    if (!rows.length) return `<div class="fm-tip-title">${String(escapeHtml(title))}</div><div>${(globalThis.PlatformLanguage?.htmlText("scheduling","m_1a2168116885d3","No data in this range.") ?? "No data in this range.")}</div>`;
-    return `
-      <div class="fm-tip-title">${escapeHtml(title)}</div>
-      ${rows.slice(0, 12).map((row) => `<div class="fm-tip-row"><span class="fm-tip-name">${escapeHtml(row.label)}</span><span class="fm-tip-value">${escapeHtml(statValueText(stat, row.stats))}</span></div>`).join('')}
-    `;
-  }
-  function filterControlsHtml(start, end){
-    const rows = dimensionRows(start, end);
-    const selected = rows.find((row) => norm(row.id) === norm(breakdownValue));
-    const defs = statDefs();
-    const modeEvents = allEvents.filter(eventMatchesMode);
-    const allStats = statsFor(start, end, modeEvents, projects);
-    const modeMeta = FILTER_TYPES[breakdownMode] || FILTER_TYPES.user;
-    const rowCells = (label, stats) => `
-      <span class="dash-filter-statcell"><span class="dash-filter-name"><i class="fas ${escapeHtml(modeMeta.icon)}"></i>${escapeHtml(label)}</span></span>
-      ${defs.map((stat) => `<span class="dash-filter-statcell"><span class="dash-filter-cell">${escapeHtml(statValueText(stat, stats))}</span></span>`).join('')}
-    `;
-    return `
-      <div class="dash-filter-card">
-        <div class="dash-mode-wrap">
-          <button type="button" class="dash-mode-btn" data-mode-menu-toggle aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_788258bf9e693f","Choose dashboard breakdown") ?? "Choose dashboard breakdown")}"><i class="fas ${String(escapeHtml(modeMeta.icon))}"></i></button>
-          ${String(modeMenuOpen ? `<div class="dash-mode-menu">${Object.entries(FILTER_TYPES).map(([id, meta]) => `<button type="button" class="dash-mode-option ${breakdownMode === id ? 'active' : ''}" data-breakdown-mode="${escapeHtml(id)}"><i class="fas ${escapeHtml(meta.icon)}"></i><span>${escapeHtml(meta.label)}</span></button>`).join('')}</div>` : '')}
-        </div>
-        <div class="dash-value-wrap">
-          <button type="button" class="dash-filter-select" data-filter-menu-toggle><span>${String(escapeHtml(selected?.label || allDimensionLabel()))}</span><i class="fas fa-chevron-${String(filterMenuOpen ? 'up' : 'down')}"></i></button>
-        </div>
-      </div>
-      ${String(filterMenuOpen ? `
-        <div class="dash-filter-menu">
-          <div class="dash-filter-table">
-            <button type="button" class="dash-filter-row ${breakdownValue === 'all' ? 'active' : ''}" data-breakdown-value="all">${rowCells(allDimensionLabel(), allStats)}</button>
-            ${rows.map((row) => `<button type="button" class="dash-filter-row ${norm(breakdownValue) === norm(row.id) ? 'active' : ''}" data-breakdown-value="${escapeHtml(row.id)}">${rowCells(row.label, row.stats)}</button>`).join('')}
-          </div>
-        </div>
-      ` : '')}
-    `;
-  }
-  function rangeForView(){
-    if (viewMode === 'month') return [monthStart(anchorDate), monthEnd(anchorDate)];
-    if (viewMode === 'day') return [startOfDay(anchorDate), addDays(anchorDate, 1)];
-    if (viewMode === '4day') return [startOfDay(anchorDate), addDays(startOfDay(anchorDate), 4)];
-    const start = weekStart(anchorDate);
-    return [start, addDays(start, 7)];
   }
   function nav(delta){
     if (isLibraryView()) {
@@ -1673,18 +1583,6 @@
     return [project.address, project.project_address, project.property_address, project.formatted_address, project.manifest?.address, event.project_address]
       .map(clean)
       .find((value) => value && !/^(?:no|missing|unknown|n\/?a)(?:\s+address)?(?:\s+yet)?$/i.test(value)) || '';
-  }
-  function topStatsHtml(){
-    if (!SHOW_CALENDAR_STATS) return '';
-    const [start, end] = rangeForView();
-    const stats = statsFor(start, end);
-    const defs = statDefs();
-    return `<div class="dash-stats-row" style="--dash-stat-count:${Math.max(1, defs.length)};--dash-filter-cols:${Math.max(2, defs.length + 1)}">${filterControlsHtml(start, end)}<div class="dash-stats">${defs.map((stat) => `
-      <div class="dash-stat" data-stat-tip="${escapeHtml(stat.label || stat.id)}" data-stat-id="${escapeHtml(stat.id)}" data-stat-start="${start.toISOString()}" data-stat-end="${end.toISOString()}" tabindex="0">
-        <i class="fas ${escapeHtml(stat.icon || 'fa-chart-simple')}"></i>
-        <div><small>${escapeHtml(stat.label || stat.id)}</small><strong>${statValueHtml(stat, stats)}</strong></div>
-      </div>
-    `).join('')}</div></div>`;
   }
   // The first load has not produced any data yet: rail and Routing show a
   // loading state instead of "0 / nothing waiting".
@@ -4266,7 +4164,6 @@
           <button type="button" class="dash-modal-close" aria-label="${(globalThis.PlatformLanguage?.htmlText("scheduling","m_close","Close") ?? "Close")}"><i class="fas fa-xmark"></i></button>
         </div>
         <div class="dash-modal-body">
-          ${String(topStatsHtmlForDay(day))}
           <div class="dash-day-list">${String(dayEvents.length ? dayEvents.map(itemRow).join('') : `<div class="dash-empty">${(globalThis.PlatformLanguage?.htmlText("scheduling","m_nothing_scheduled_day","Nothing is scheduled on this day.") ?? "Nothing is scheduled on this day.")}</div>`)}</div>
         </div>
       </div>
@@ -4317,13 +4214,6 @@
       closeOnBackdrop: true,
       onClose: close
     }) || null;
-    back.querySelectorAll('[data-stat-tip]').forEach((node) => {
-      node.addEventListener('mouseenter', () => showStatTooltip(node));
-      node.addEventListener('mousemove', () => showStatTooltip(node));
-      node.addEventListener('mouseleave', hideStatTooltip);
-      node.addEventListener('focus', () => showStatTooltip(node));
-      node.addEventListener('blur', hideStatTooltip);
-    });
     // Keyboard focus stays inside the dialog while it is open.
     back.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab') return;
@@ -4349,31 +4239,6 @@
     if (dateNumber.hasAttribute('tabindex')) dateNumber.setAttribute('tabindex', '0');
     bind._monthFocusDate = pendingDayNumberFocus;
     dateNumber.focus({ preventScroll:true });
-  }
-  function topStatsHtmlForDay(day){
-    if (!SHOW_CALENDAR_STATS) return '';
-    const start = startOfDay(day);
-    const end = addDays(day, 1);
-    const stats = statsFor(start, end);
-    const defs = statDefs();
-    return `<div class="dash-stats" style="grid-template-columns:repeat(${Math.max(1, defs.length)},minmax(100px,1fr));">${defs.map((stat) => `
-      <div class="dash-stat" data-stat-tip="${escapeHtml(stat.label || stat.id)}" data-stat-id="${escapeHtml(stat.id)}" data-stat-start="${start.toISOString()}" data-stat-end="${end.toISOString()}" tabindex="0"><i class="fas ${escapeHtml(stat.icon || 'fa-chart-simple')}"></i><div><small>${escapeHtml(stat.label || stat.id)}</small><strong>${statValueHtml(stat, stats)}</strong></div></div>
-    `).join('')}</div>`;
-  }
-  function showStatTooltip(target){
-    const text = String(target?.dataset?.statTip || '').trim();
-    if (!text) return;
-    const statId = String(target?.dataset?.statId || '').trim();
-    const stat = statDefs().find((entry) => entry.id === statId) || { id: statId, label: text };
-    const start = new Date(target?.dataset?.statStart || '');
-    const end = new Date(target?.dataset?.statEnd || '');
-    const html = Number.isFinite(start.getTime()) && Number.isFinite(end.getTime())
-      ? statTipHtml(stat, start, end)
-      : escapeHtml(text);
-    window.PlatformUI?.showTooltip?.(target, { html });
-  }
-  function hideStatTooltip(){
-    window.PlatformUI?.hideTooltip?.();
   }
   /* GP-400: a background patch binds only the nodes it inserted; bind(null)
    * after a render binds the whole app. A scope node is matched itself too. */
@@ -4511,34 +4376,6 @@
     };
     document.addEventListener('pointerdown', bind._mobileControlsDocHandler, true);
     bindLibraryHeader(bound);
-    bound.all('[data-breakdown-mode]').forEach((btn) => btn.addEventListener('click', () => {
-      breakdownMode = btn.dataset.breakdownMode || 'user';
-      breakdownValue = 'all';
-      filterMenuOpen = false;
-      modeMenuOpen = false;
-      syncScheduleRoute({ scheduleGroup:breakdownMode, scheduleResource:null }, { history:'replace', source:'schedule-filter' });
-      render();
-    }));
-    bound.one('[data-mode-menu-toggle]')?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      modeMenuOpen = !modeMenuOpen;
-      filterMenuOpen = false;
-      render();
-    });
-    bound.one('[data-filter-menu-toggle]')?.addEventListener('click', (event) => {
-      event.stopPropagation();
-      filterMenuOpen = !filterMenuOpen;
-      modeMenuOpen = false;
-      render();
-    });
-    bound.all('[data-breakdown-value]').forEach((btn) => btn.addEventListener('click', (event) => {
-      event.stopPropagation();
-      breakdownValue = btn.dataset.breakdownValue || 'all';
-      filterMenuOpen = false;
-      modeMenuOpen = false;
-      syncScheduleRoute({ scheduleResource:breakdownValue === 'all' ? null : breakdownValue }, { history:'replace', source:'schedule-filter' });
-      render();
-    }));
     bound.all('[data-schedule-settings]').forEach((btn) => btn.addEventListener('click', () => openSchedulingSettings()));
     bound.all('[data-dash-view]').forEach((btn) => btn.addEventListener('click', () => {
       const nextView = scheduleViewFromRoute(btn.dataset.dashView || 'week');
@@ -4603,13 +4440,6 @@
     bound.scopes.forEach((scope) => bindPlacementBanner(scope));
     bindWaitingColumn(bound);
     bound.all('[data-day]').forEach((node) => node.addEventListener('click', () => openDayModal(node.dataset.day)));
-    bound.all('[data-stat-tip]').forEach((node) => {
-      node.addEventListener('mouseenter', () => showStatTooltip(node));
-      node.addEventListener('mousemove', () => showStatTooltip(node));
-      node.addEventListener('mouseleave', hideStatTooltip);
-      node.addEventListener('focus', () => showStatTooltip(node));
-      node.addEventListener('blur', hideStatTooltip);
-    });
   }
   /* The app's markup without the calendars, which draw themselves into their
    * mounts (data-patch-opaque) afterwards. */
@@ -4647,7 +4477,7 @@
     // GP-479: a folded column takes no width; it opens again from the header's toggle.
     const railFolded = schedulingRailFolded();
     const railAside = railFolded ? '' : `<aside class="dash-right" aria-label="${escapeHtml(window.PlatformScheduleHeader?.words?.column?.() || '')}">${railHtml()}</aside>`;
-    return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${isLibraryView() ? 'schedule-mode' : ''} ${!isLibraryView() ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${topStatsHtml()}${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
+    return `<div class="dash-shell">${toolbarHtml()}<div class="dash-body ${isLibraryView() ? 'schedule-mode' : ''} ${!isLibraryView() ? 'events-mode' : ''} ${railFolded ? 'rail-folded' : ''}" aria-busy="${showLoading && !firstLoadFailed ? 'true' : 'false'}"><div class="dash-left">${firstLoadFailed ? '' : loadNotice}${calendarHint}${main}</div>${railAside}</div>${mobileTray}</div>`;
   }
   /* The page's own state for rules outside the app (the compact toast's width): classes on <body>, not
    * body:has(.dash-body), which makes every style recalculation in the document slower (GP-440). */
@@ -4866,7 +4696,7 @@
   }
   // A menu, a placement in progress or a save: the patch waits for it.
   function schedulingInUse(){
-    return filterMenuOpen || modeMenuOpen || !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen
+    return !!rootEl?.querySelector('.psh-menu[open]') || mobileViewMenuOpen || mobileMonthMenuOpen
       || mobileTrayClosing || railMoving || placementSaveInFlight || !!placementWaitingItem();
   }
   /* A background load changes only what changed. Nothing differs: no DOM

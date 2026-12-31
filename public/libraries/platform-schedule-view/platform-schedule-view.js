@@ -172,11 +172,72 @@
     if (data.prsDate && data.prsTime) return `slot:${data.prsDate}T${data.prsTime}`;
     return null;
   }
+  /* An event placed, moved, undone, deleted or filtered glides, appears or fades in the calendar as it stands. Read
+   * before the patch, played after everything the renderer lays out; one the person just dropped is already where it
+   * belongs, so it stays put. Nothing moves with reduced motion. */
+  const EVENT_MOTION = { duration:220, easing:'cubic-bezier(.4,0,.2,1)' };
+  const EVENT_MOTION_MAX = 160;
+  function visibleEventChips(container){
+    const chips = [...container.querySelectorAll('.prs-work-chip[data-prs-event-id]:not(.live-preview,.preview,.drag-preview,.prs-month-day-peek-chip)')];
+    if (chips.length > EVENT_MOTION_MAX) return null;
+    const found = new Map();
+    chips.forEach((node) => {
+      if (node.closest('.lane-overflow,.live-preview')) return;
+      const box = node.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      const id = node.dataset.prsEventId;
+      if (!found.has(id)) found.set(id, []);
+      found.get(id).push({ node, box });
+    });
+    return found;
+  }
+  function moveEventChips(container){
+    if (!container.isConnected || root.document?.hidden || typeof container.animate !== 'function' || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const before = visibleEventChips(container);
+    if (!before) return;
+    // Its picture is taken now: the patch may reuse or drop the node.
+    const pictures = new Map([...before].map(([id, list]) => [id, list.map(({ node }) => node)]));
+    queueMicrotask(() => {
+      const after = container.isConnected ? visibleEventChips(container) : null;
+      const surface = container.querySelector('.prs-surface');
+      if (!after || !surface) return;
+      const view = surface.getBoundingClientRect();
+      const top = view.top + (parseFloat(container.style.getPropertyValue('--prs-timed-sticky-top')) || 0);
+      const seen = (box) => box.bottom > view.top && box.top < view.bottom && box.right > view.left && box.left < view.right;
+      const dropped = container.__prsDropped && performance.now() - container.__prsDropped.at < 1500 ? container.__prsDropped.id : '';
+      const moves = [], ghosts = [];
+      after.forEach((list, id) => list.forEach(({ node, box }, index) => {
+        const old = before.get(id)?.[index]?.box;
+        if (id === dropped) return;
+        if (!old) { if (seen(box)) moves.push([node, [{ opacity:0, scale:.94 }, { opacity:1, scale:1 }]]); return; }
+        const dx = old.left - box.left, dy = old.top - box.top;
+        if ((Math.abs(dx) > 1 || Math.abs(dy) > 1) && (seen(old) || seen(box))) moves.push([node, [{ translate:`${dx}px ${dy}px` }, { translate:'0 0' }]]);
+      }));
+      before.forEach((list, id) => {
+        if (after.has(id) || id === dropped) return;
+        list.forEach(({ box }, index) => { if (seen(box) && (box.top >= top || pictures.get(id)[index].closest('.prs-all-day-bar-top'))) ghosts.push([pictures.get(id)[index], box]); });
+      });
+      moves.forEach(([node, frames]) => node.animate(frames, EVENT_MOTION));
+      ghosts.forEach(([node, box]) => {
+        const ghost = node.cloneNode(true);
+        [ghost, ...ghost.querySelectorAll('*')].forEach((part) => [...part.attributes].forEach(({ name }) => { if (name === 'id' || name === 'tabindex' || name.startsWith('data-')) part.removeAttribute(name); }));
+        ghost.className = `${ghost.className} prs-event-leaving`;
+        ghost.setAttribute('aria-hidden', 'true');
+        Object.assign(ghost.style, { position:'fixed', left:`${box.left}px`, top:`${box.top}px`, right:'auto', bottom:'auto', width:`${box.width}px`, height:`${box.height}px`, margin:'0', zIndex:'20', pointerEvents:'none' });
+        container.append(ghost);
+        const at = ghost.getBoundingClientRect(); // `fixed` counts from a moved ancestor (a project window)
+        if (at.left !== box.left || at.top !== box.top) Object.assign(ghost.style, { left:`${2 * box.left - at.left}px`, top:`${2 * box.top - at.top}px` });
+        const gone = () => ghost.remove();
+        ghost.animate([{ opacity:1, scale:1 }, { opacity:0, scale:.94 }], { ...EVENT_MOTION, duration:160, fill:'forwards' }).finished.then(gone, gone);
+      });
+    });
+  }
   function patchScheduleMount(container, html, signature){
     const drawn = container.__psvDrawn;
     const patch = root.PlatformUI?.patchChildren;
     const held = typeof patch === 'function' && !!drawn && drawn.signature === signature && drawn.node?.parentNode === container;
     if (held) {
+      moveEventChips(container);
       container.querySelectorAll(SCHEDULE_DRAWN_MARK_SELECTOR).forEach((node) => SCHEDULE_DRAWN_MARKS.forEach((name) => node.removeAttribute(name)));
       patch(container, html, { key:scheduleNodeKey });
     } else container.innerHTML = html;
@@ -985,7 +1046,9 @@
       .prs-month-day-peek.active .prs-month-day-peek-item [data-prs-assignee] { pointer-events: auto; }
       .prs-month-overflow { grid-row: 1; align-self: end; justify-self: stretch; z-index: 9; width: calc(100% - 8px); height: 18px; margin: 0 4px 2px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent; color: var(--fm-text-3,#667085); font: inherit; font-size: 11px; font-weight: 600; line-height: 18px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; pointer-events: auto; transition: background-color .15s cubic-bezier(.4,0,.2,1),color .15s cubic-bezier(.4,0,.2,1),opacity .15s cubic-bezier(.4,0,.2,1); }
       .prs-month-overflow:hover, .prs-month-overflow:focus-visible { background: var(--fm-hover,#f2f4f7); color: var(--fm-text,#101828); outline: none }
-      .prs-month-overflow-less { display: none; }
+      .prs-month-overflow-less, .prs-more-count { display: none; }
+      .prs-month-overflow, .prs-week-all-day-overflow { container: prs-more / inline-size; }
+      @container prs-more (max-width: 64px) { .prs-more-text { display: none; } .prs-more-count { display: inline; } }
       .prs-month-week.expanded .prs-month-overflow:not(.is-controller), .prs-month-week.collapsing .prs-month-overflow:not(.is-controller) { opacity: 0; pointer-events: none; }
       .prs-month-week.expanded .prs-month-overflow.is-controller .prs-month-overflow-more { display: none; }
       .prs-month-week.expanded .prs-month-overflow.is-controller .prs-month-overflow-less { display: inline; }
@@ -1045,13 +1108,15 @@
       .prs-assignee.readonly { cursor: inherit; pointer-events: none; }
       .prs-assignee.readonly:after { display: none; }
       .prs-assignee:after { content: ""; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid currentColor; opacity: .7; flex: 0 0 auto; }
+      .prs-all-day-bar-top { container: prs-bar / inline-size; }
+      @container prs-bar (max-width: 130px) { .prs-days-pill, .prs-material-marker, .prs-roster:not(.prs-roster-warning) { display: none; } }
       .prs-assignee-first { display: none; }
       .prs-work-chip.timed { container: prs-chip / inline-size; }
       .prs-assignee-tiny { display: none; }
       @container prs-chip (max-width: 112px) {
         .prs-assignee-full { display: none; }
         .prs-assignee-first { display: inline; }
-        .prs-work-chip.timed .prs-assignee { max-width: 100%; margin-top: 1px; padding: 0; }
+        .prs-work-chip.timed .prs-assignee { max-width: 100%; margin-top: 1px; padding: 0 9px 0 0; }
         .prs-assignee:after, .prs-roster-line { display: none; }
         .prs-work-chip .prs-title .prs-title-text, .prs-work-chip .prs-time, .prs-work-chip .prs-project-title, .prs-assignee span { text-overflow: clip; }
         .prs-chip-top, .prs-chip-bottom, .prs-assignee { -webkit-mask-image: linear-gradient(to left,transparent 0,#000 9px); mask-image: linear-gradient(to left,transparent 0,#000 9px); }
@@ -1062,8 +1127,8 @@
       /* No room for words (a phone's week): who it is. */
       @container prs-chip (max-width: 44px) {
         .prs-work-chip.timed.timed .prs-chip-top, .prs-work-chip.timed.timed .prs-chip-bottom, .prs-assignee-first { display: none; }
-        .prs-assignee-tiny { display: block; }
-        .prs-work-chip.timed.timed .prs-assignee { display: block; width: 100%; margin: 0; font-size: 10px; text-align: center; -webkit-mask-image: none; mask-image: none; }
+        .prs-assignee span.prs-assignee-tiny { display: block; overflow: visible; }
+        .prs-work-chip.timed.timed .prs-assignee { display: block; width: auto; max-width: none; margin: 0 -4px 0 -4px; padding: 0; font-size: 10px; letter-spacing: -.02em; text-align: center; -webkit-mask-image: none; mask-image: none; }
       }
       .prs-chip-bottom { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 3px; min-width: 0; margin-top: 2px; }
       .prs-work-chip .prs-time { display: block; min-width: 0; color: var(--fm-text-2,#344054); font-size: 11px; font-weight: 600; margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1121,6 +1186,7 @@
       .prs-all-day-grid.week-overflow.expanded .prs-week-all-day-overflow.is-controller { color: var(--primary-readable,var(--primary,#d93025)); }
       .prs-all-day-grid.week-overflow:not(.expanded):not(.peeking) .prs-all-day-bar-top.lane-overflow { visibility: hidden; }
       .prs-day-head.past { background: var(--fm-surface-3,#f2f4f7); color: var(--fm-text-4,#98a2b3); }
+      .prs-wrap.mode-day :is(.prs-day,.prs-slot,.prs-all-day-cell).today { background: var(--fm-surface,#fff); }
       .prs-day-head.today { background: linear-gradient(rgba(var(--primary-rgb,217,48,37),.045),rgba(var(--primary-rgb,217,48,37),.045)),var(--fm-surface-2,#f8fafc); color: var(--primary-readable,var(--primary,#d93025)); box-shadow: inset 0 -1px 0 rgba(var(--primary-rgb,217,48,37),.32); }
       .prs-time-label { height: 54px; border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); background: var(--fm-surface-2,#f8fafc); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; display: flex; align-items: flex-start; justify-content: center; padding-top: 5px; box-sizing: border-box; }
       .prs-time-grid.prs-time-body { position: relative; isolation: isolate; }
@@ -1645,31 +1711,6 @@
     return Math.max(slot, Math.ceil(Math.max(0, Number(rawMinutes) || 0) / slot) * slot);
   }
 
-  function travelHtml({ enabled, events, start, bufferMinutes, slotMinutes, currentAddress, Scheduling }){
-    if (!enabled || !events?.length || !currentAddress || !bufferMinutes) return '';
-    const slotStart = start.getTime();
-    const slotEnd = slotStart + (Number(slotMinutes) || 30) * 60000;
-    for (const event of events) {
-      const evStart = eventStart(Scheduling, event).getTime();
-      const evEnd = eventEnd(Scheduling, event).getTime();
-      const before = slotEnd <= evStart && slotStart >= evStart - bufferMinutes * 60000;
-      const after = slotStart >= evEnd && slotEnd <= evEnd + bufferMinutes * 60000;
-      const otherAddress = event.project_address || '';
-      if ((before || after) && otherAddress) {
-        const slotMs = (Number(slotMinutes) || 30) * 60000;
-        const origin = before ? currentAddress : otherAddress;
-        const destination = before ? otherAddress : currentAddress;
-        const key = travelKey(origin, destination);
-        const cached = travelCache.get(key);
-        const spanMinutes = roundedTravelSpanMinutes(cached || bufferMinutes, slotMinutes);
-        const spanSlots = Math.max(1, Math.ceil(spanMinutes / Math.max(1, Number(slotMinutes) || 30)));
-        const blockStart = after ? evEnd : evStart - spanMinutes * 60000;
-        if (slotStart < blockStart || slotStart >= blockStart + slotMs) return '';
-        return `<div class="psv-travel" style="--travel-span:${String(spanSlots)}" data-slot-minutes="${String(esc(slotMinutes))}" data-travel-key="${String(esc(key))}" data-origin="${String(esc(origin))}" data-destination="${String(esc(destination))}"><i class="far fa-clock"></i>${((v5) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_3bdad39ac6e905",`&nbsp;${v5}`,{v5}) ?? `&nbsp;${v5}`)(esc(cached ? cached : '...'))}</div>`;
-      }
-    }
-    return '';
-  }
 
   function rowBlockers({ events, slotMinutes, duration, currentAddress, Scheduling, liveTravel, bufferMinutes = 0 }){
     const slot = Math.max(1, Number(slotMinutes) || 30);
@@ -2385,11 +2426,6 @@
     return { start: s, end: e };
   }
 
-  function rangeOverlapsDay(start, end, day){
-    const dayStart = dateAt(day, '00:00');
-    const dayEnd = addDays(dayStart, 1);
-    return start < dayEnd && end > dayStart;
-  }
 
   function dayDiff(a, b){
     return Math.round((dateAt(dateKey(b), '00:00').getTime() - dateAt(dateKey(a), '00:00').getTime()) / 86400000);
@@ -3309,7 +3345,7 @@
             </div>`).join('')}
             <div class="prs-month-item-viewport"><div class="prs-month-item-track" style="--prs-month-track-height:${layout.trackHeight}px">${layout.html}</div></div>
             ${layout.overflowByDay.map((overflow, dayIndex) => overflow.count > 0 ? `<div class="prs-month-day-peek ${weekDays[dayIndex].getMonth() === month.getMonth() ? '' : 'muted'} ${dayTemporalClass(weekDays[dayIndex])}" style="grid-column:${dayIndex + 1};--prs-month-day-track-height:${overflow.dayTrackHeight}px" data-prs-month-day-peek="${dayIndex}"><div class="prs-month-day-peek-track">${overflow.peekHtml}</div></div>` : '').join('')}
-            ${layout.overflowByDay.map((overflow, dayIndex) => overflow.count > 0 ? `<button type="button" class="prs-month-overflow ${String(dayIndex === expandedDayIndex ? 'is-controller' : '')}" style="grid-column:${String(dayIndex + 1)}" data-prs-month-overflow data-prs-month-day="${String(dayIndex)}" data-prs-month-date="${String(esc(dateKey(weekDays[dayIndex])))}" data-prs-month-count="${String(overflow.count)}" data-prs-month-scroll="${String(overflow.scroll)}" data-prs-month-scroll-steps="${String(overflow.scrollSteps)}" data-prs-month-expanded-height="${String(overflow.expandedHeight)}" aria-expanded="${String(dayIndex === expandedDayIndex ? 'true' : 'false')}" aria-label="${String(dayIndex === expandedDayIndex ? 'Show fewer items' : `Show ${overflow.count} more ${overflow.count === 1 ? 'item' : 'items'}`)}"><span class="prs-month-overflow-more">+ ${String(overflow.count)} ${String(overflow.count === 1 ? 'item' : 'items')}</span><span class="prs-month-overflow-less">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_b55d24ab7e316b","Show less") ?? "Show less")}</span></button>` : '').join('')}
+            ${layout.overflowByDay.map((overflow, dayIndex) => overflow.count > 0 ? `<button type="button" class="prs-month-overflow ${String(dayIndex === expandedDayIndex ? 'is-controller' : '')}" style="grid-column:${String(dayIndex + 1)}" data-prs-month-overflow data-prs-month-day="${String(dayIndex)}" data-prs-month-date="${String(esc(dateKey(weekDays[dayIndex])))}" data-prs-month-count="${String(overflow.count)}" data-prs-month-scroll="${String(overflow.scroll)}" data-prs-month-scroll-steps="${String(overflow.scrollSteps)}" data-prs-month-expanded-height="${String(overflow.expandedHeight)}" aria-expanded="${String(dayIndex === expandedDayIndex ? 'true' : 'false')}" aria-label="${String(dayIndex === expandedDayIndex ? 'Show fewer items' : `Show ${overflow.count} more ${overflow.count === 1 ? 'item' : 'items'}`)}"><span class="prs-month-overflow-more"><span class="prs-more-text">${((v7) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_ffbd4fa895be2c",`+ ${v7} more`,{v7}) ?? `+ ${v7} more`)(overflow.count)}</span><span class="prs-more-count" aria-hidden="true">+${String(overflow.count)}</span></span><span class="prs-month-overflow-less">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_b55d24ab7e316b","Show less") ?? "Show less")}</span></button>` : '').join('')}
           </div>`;
         }).join('')}
       </div></div>`;
@@ -3419,7 +3455,7 @@
       // row/column), so Tab walks one day's items in time order before the
       // next day's.
       const timedEntries = visibleItems.map(normalizeRangeItem);
-      const allDayOverflowButtons = hiddenAllDayByDay.map((dayOverflow) => dayOverflow.count > 0 ? `<button type="button" class="prs-week-all-day-overflow ${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'is-controller' : '')}" style="grid-column:${String(dayOverflow.gridColumn)}" data-prs-week-all-day-overflow data-prs-week-all-day-count="${String(dayOverflow.count)}" data-prs-week-all-day-scroll="${String(dayOverflow.scroll)}" data-prs-week-all-day-scroll-steps="${String(dayOverflow.scrollSteps)}" aria-expanded="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'true' : 'false')}" aria-label="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'Show fewer all-day items' : `Show ${dayOverflow.count} more all-day ${dayOverflow.count === 1 ? 'item' : 'items'} on ${dayOverflow.day.toLocaleDateString([], { weekday:'long', month:'short', day:'numeric' })}`)}"><span class="prs-week-all-day-overflow-more">${((v7) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_ffbd4fa895be2c",`+ ${v7} more`,{v7}) ?? `+ ${v7} more`)(dayOverflow.count)}</span><span class="prs-week-all-day-overflow-less">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_b55d24ab7e316b","Show less") ?? "Show less")}</span></button>` : '').join('');
+      const allDayOverflowButtons = hiddenAllDayByDay.map((dayOverflow) => dayOverflow.count > 0 ? `<button type="button" class="prs-week-all-day-overflow ${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'is-controller' : '')}" style="grid-column:${String(dayOverflow.gridColumn)}" data-prs-week-all-day-overflow data-prs-week-all-day-count="${String(dayOverflow.count)}" data-prs-week-all-day-scroll="${String(dayOverflow.scroll)}" data-prs-week-all-day-scroll-steps="${String(dayOverflow.scrollSteps)}" aria-expanded="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'true' : 'false')}" aria-label="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'Show fewer all-day items' : `Show ${dayOverflow.count} more all-day ${dayOverflow.count === 1 ? 'item' : 'items'} on ${dayOverflow.day.toLocaleDateString([], { weekday:'long', month:'short', day:'numeric' })}`)}"><span class="prs-week-all-day-overflow-more"><span class="prs-more-text">${((v7) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_ffbd4fa895be2c",`+ ${v7} more`,{v7}) ?? `+ ${v7} more`)(dayOverflow.count)}</span><span class="prs-more-count" aria-hidden="true">+${String(dayOverflow.count)}</span></span><span class="prs-week-all-day-overflow-less">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_b55d24ab7e316b","Show less") ?? "Show less")}</span></button>` : '').join('');
       return `<div class="prs-surface"><div class="prs-time-grid prs-time-header-grid" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px">
         <div class="prs-time-head prs-time-zone">${esc(window.FirstMateCompanyTime?.label?.(days[0]) || '')}</div>
         ${String(days.map((day) => `<div class="prs-day-head ${dayTemporalClass(day)}" data-prs-head-date="${esc(dateKey(day))}"><span class="prs-day-head-desktop">${esc(day.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}</span><span class="prs-day-head-mobile"><span>${esc(day.toLocaleDateString([], { weekday:'short' }))}</span><strong>${esc(day.toLocaleDateString([], { day:'numeric' }))}</strong></span>${dayOpenButton(day)}</div>`).join(''))}
@@ -3484,7 +3520,7 @@
     const placementHintHtml = placementHintText && mode !== 'list'
       ? `<div class="prs-placement-hint" role="status"><i class="fas fa-hand-pointer" aria-hidden="true"></i><span>${esc(placementHintText)}</span><kbd>Esc</kbd><span>${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_place_hint_cancel","cancels") ?? "cancels")}</span></div>`
       : '';
-    const wrapHtml = `<div class="prs-wrap ${readOnly ? 'readonly' : ''} ${allowCreate ? '' : 'no-create'} ${allowEventDrag ? '' : 'events-click-only'} ${clickPlacement ? 'placement-active' : ''} ${showToolbar ? '' : 'no-toolbar'} ${options.mobileLayout === true ? 'mobile-layout' : ''} ${mode === 'list' ? 'list-mode' : ''} ${touchControls ? 'prs-touch-controls' : ''}"${touchZoom ? ` style="--prs-touch-slot-h:${slotHeight}px"` : ''}>${showToolbar ? toolbar : ''}${mode === 'list' ? renderList() : mode === 'month' ? renderMonth() : renderTimed()}${placementHintHtml}</div>`;
+    const wrapHtml = `<div class="prs-wrap ${mode === 'day' ? 'mode-day' : ''} ${readOnly ? 'readonly' : ''} ${allowCreate ? '' : 'no-create'} ${allowEventDrag ? '' : 'events-click-only'} ${clickPlacement ? 'placement-active' : ''} ${showToolbar ? '' : 'no-toolbar'} ${options.mobileLayout === true ? 'mobile-layout' : ''} ${mode === 'list' ? 'list-mode' : ''} ${touchControls ? 'prs-touch-controls' : ''}"${touchZoom ? ` style="--prs-touch-slot-h:${slotHeight}px"` : ''}>${showToolbar ? toolbar : ''}${mode === 'list' ? renderList() : mode === 'month' ? renderMonth() : renderTimed()}${placementHintHtml}</div>`;
     /* Swiped to this page (GP-41): its preview, already painted, stays on top
      * while this render goes in underneath, and fades out once the render
      * has painted. Replacing it at once left the phone a blank frame while
@@ -3556,6 +3592,8 @@
     container.__prsDrawnPeriod = drawnPeriod;
     if (!adoptSwipePeek && mode !== 'list' && surfaceNode && lastPeriod && lastPeriod.mode === mode && lastPeriod.days === drawnPeriod.days && lastPeriod.key !== drawnPeriod.key) {
       slideInPeriod(surfaceNode, mode, drawnPeriod.key > lastPeriod.key ? 1 : -1);
+    } else if (surfaceNode && lastPeriod && (lastPeriod.mode !== mode || lastPeriod.days !== drawnPeriod.days) && !root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      surfaceNode.animate?.([{ opacity:.2 }, { opacity:1 }], EVENT_MOTION);
     }
     // Use the row height the host's CSS actually produced (phones: 48px), so
     // chips line up with their hours and the initial scroll lands on the
@@ -5989,6 +6027,7 @@
       const targetRange = rangeForDragTarget(event, activeDrag);
       const { item } = activeDrag;
       drag = null;
+      if (activeDrag.moved) container.__prsDropped = { id:String(item?.id || ''), at:performance.now() };
       endDragVisuals(activeDrag);
       clearLivePreview();
       if (activeDrag.kind === 'refused') {
@@ -8771,7 +8810,7 @@
     };
     return `<div class="prs-mobile-toolbar"${attrs.root ? ` ${attrs.root}` : ''} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_4a6c30daa4c9b8","Schedule controls") ?? "Schedule controls")}">
       <span class="prs-mobile-menu"><button type="button" class="prs-mobile-control view" ${String(attrs.viewMenu)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_8fb1111b363b9a","Choose calendar view") ?? "Choose calendar view")}" aria-expanded="${String(options.viewMenuOpen ? 'true' : 'false')}"><i class="fas ${String(esc(active[2]))}"></i><i class="fas fa-chevron-down"></i></button><div class="prs-mobile-popover" role="menu"${options.viewMenuOpen ? '' : ' inert'}>${viewChoices.map(([id, label, icon]) => `<button type="button" class="${view === id ? 'active' : ''}" ${attrs.view}="${esc(id)}" role="menuitem"><i class="fas ${esc(icon)}"></i>${esc(label)}</button>`).join('')}</div></span>
-      <span class="prs-mobile-menu"><button type="button" class="prs-mobile-control month" ${String(attrs.monthMenu)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_048b624b01eed1","Choose month") ?? "Choose month")}" aria-expanded="${String(options.monthMenuOpen ? 'true' : 'false')}"><span>${String(esc(date.toLocaleDateString([], { month:'long', year:'numeric' })))}</span><i class="fas fa-chevron-down"></i></button><div class="prs-mobile-popover months" role="dialog"${options.monthMenuOpen ? '' : ' inert'} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_c59e80991af608","Choose month and year") ?? "Choose month and year")}"><div class="prs-mobile-month-picker"><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_f9835510940421","Month") ?? "Month")}">${months.map((label, month) => `<button type="button" class="${month === pickerMonth ? 'active' : ''}" ${attrs.month}="${month}">${esc(label)}</button>`).join('')}</section><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_844068116c424b","Year") ?? "Year")}">${years.map((year) => `<button type="button" class="${year === pickerYear ? 'active' : ''}" ${attrs.year}="${year}">${esc(year)}</button>`).join('')}</section></div></div></span>
+      <span class="prs-mobile-menu"><button type="button" class="prs-mobile-control month" ${String(attrs.monthMenu)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_048b624b01eed1","Choose month") ?? "Choose month")}" aria-expanded="${String(options.monthMenuOpen ? 'true' : 'false')}"><span>${String(esc(date.toLocaleDateString([], { month:'short', year:'numeric' })))}</span><i class="fas fa-chevron-down"></i></button><div class="prs-mobile-popover months" role="dialog"${options.monthMenuOpen ? '' : ' inert'} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_c59e80991af608","Choose month and year") ?? "Choose month and year")}"><div class="prs-mobile-month-picker"><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_f9835510940421","Month") ?? "Month")}">${months.map((label, month) => `<button type="button" class="${month === pickerMonth ? 'active' : ''}" ${attrs.month}="${month}">${esc(label)}</button>`).join('')}</section><section aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_844068116c424b","Year") ?? "Year")}">${years.map((year) => `<button type="button" class="${year === pickerYear ? 'active' : ''}" ${attrs.year}="${year}">${esc(year)}</button>`).join('')}</section></div></div></span>
       <button type="button" class="prs-mobile-control today" ${String(attrs.today)} aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_c7c9d0d1ba2803","Go to today") ?? "Go to today")}"><span class="prs-mobile-today-date">${String(date.getDate())}</span></button>
       <button type="button" class="prs-mobile-control nav" ${String(attrs.nav)}="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_bb31fd73cbfe3b","Previous") ?? "Previous")}"><i class="fas fa-chevron-left"></i></button><button type="button" class="prs-mobile-control nav" ${String(attrs.nav)}="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_5e03a7c216f500","Next") ?? "Next")}"><i class="fas fa-chevron-right"></i></button>${String(options.trailingHtml || '')}
     </div>`;
