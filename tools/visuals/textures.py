@@ -338,8 +338,8 @@ DRAW = {f.__name__: f for f in (shingles, slabs, barrel, sheet, boards, roll, la
 def render(name, o):
     s = Sheet(name, o, o["w"], o["h"]); color = DRAW[o["draw"]](s)
     if o.get("stain"):                                                                              # years of water: dark soft patches with a tide line, and rust under the nails
-        wet = s.noise(1.6, 2.4, 3); pool = smooth(.35, 1.5, wet); ring = np.exp(-((wet - .5) / .09) ** 2); rot = smooth(1.5, 1.9, wet + s.noise(.12, .12, 2) * .3)
-        color = mix(color, color * rgb("#8f7f70"), pool[..., None]) * (1 - ring * .22)[..., None]; color = mix(color, rgb("#2a231e"), rot[..., None] * .8)
+        wet = s.noise(3.4, 5.2, 4); pool = smooth(-.1, 1.9, wet); ring = np.exp(-((wet - .7) / .07) ** 2); rot = smooth(1.3, 2.6, wet + s.noise(.3, .5, 3) * .35)
+        color = mix(color, color * rgb("#a08f80"), pool[..., None]) * (1 - ring * .07)[..., None]; color = mix(color, rgb("#4a3d33"), rot[..., None] * .55)
     if o.get("blend"):                                                                              # shade and joints must not darken the product
         want = sum(rgb(c) * share for c, share in o["blend"]) / sum(share for _, share in o["blend"]); is_ = color.reshape(-1, 3).mean(0)
         color = np.clip(color * (want / is_ * o.get("tone", .97)), 0, 1)
