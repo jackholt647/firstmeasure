@@ -80,6 +80,7 @@ test('each event shows its people as faces with a count and one warning badge wh
       assert.match(await roof.locator('.prs-roster-faces').getAttribute('title'), /On this event: Ana Ortiz, Ben Lee, Cy Park, Eve Stone/);
       const badge = roof.locator('.prs-roster-warning');
       assert.equal(await badge.getAttribute('data-prs-roster-warnings'), '3');
+      assert.equal(await badge.evaluate((node) => node.classList.contains('block')), true, 'somebody booked twice is red, as in Team and the Timeline');
       const tip = await badge.getAttribute('title');
       assert.match(tip, /^3 warnings\n/);
       assert.match(tip, /only CDL driver \(Ana Ortiz\) is off/);

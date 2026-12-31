@@ -1048,7 +1048,7 @@ test('month overflow copies preserve interactive assignment controls', () => {
 });
 
 test('assignment menus stay below scrolled month anchors without refreshing expanded rows', () => {
-  assert.match(schedulingSource, /\.dash-assignee-popover\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/);
+  assert.match(schedulingSource, /\.dash-assignee-popover,\.dash-assignee-leaving\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/);
   assert.match(schedulingSource, /menu\.style\.top = `\$\{Math\.max\(8, rect\.bottom \+ 8\)\}px`/);
   assert.match(schedulingSource, /menu\.style\.maxHeight = `\$\{Math\.max\(72, window\.innerHeight - rect\.bottom - 16\)\}px`/);
   assert.match(schedulingSource, /function patchRenderedAssignment\(event\)/);

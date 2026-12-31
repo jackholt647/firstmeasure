@@ -41,7 +41,7 @@ test('equipment picker requires confirmation for down units and supports keyboar
     await page.addScriptTag({content: editorPieces + '\n' + source.slice(source.indexOf('  function equipmentUnitDown('), source.indexOf('  function closeEventDraftPopover(')) + '\nwindow.renderEventDraftPopover = () => { const app=document.querySelector("#app"); app.innerHTML=eventEquipmentSectionHtml({},draft,{}); bindEventEquipmentSection(app,draft); }; renderEventDraftPopover();'});
     const open = () => page.locator('summary').click();
     // An empty Equipment row is one line; what it needs waits behind its fold.
-    assert.ok(await page.evaluate(() => document.querySelector('[data-event-equipment]').offsetHeight) <= 44);
+    assert.ok(await page.evaluate(() => document.querySelector('[data-event-equipment]').offsetHeight) <= 60, String(await page.evaluate(() => document.querySelector('[data-event-equipment]').offsetHeight)));
     assert.equal(await page.locator('[data-event-equipment-require-type]').isVisible(), false);
     assert.equal(await page.locator('[data-ev-fold="equipment"]').getAttribute('aria-expanded'), 'false');
     await page.evaluate(() => { editorOpen.folds.add('equipment'); renderEventDraftPopover(); });

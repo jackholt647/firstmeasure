@@ -2687,7 +2687,14 @@
       assignmentMenuDocHandler();
       assignmentMenuDocHandler = null;
     }
-    document.querySelectorAll('.dash-assignee-popover').forEach((node) => node.remove());
+    // It leaves the way it came; what is left of it is no longer the menu.
+    document.querySelectorAll('.dash-assignee-popover').forEach((node) => {
+      const motion = window.FirstMateScheduleViews?.motion;
+      if (!motion || motion.still()) { node.remove(); return; }
+      node.classList.replace('dash-assignee-popover', 'dash-assignee-leaving');
+      node.inert = true;
+      void motion.leave(node, 'pop');
+    });
   }
   // onSelect lets an unsaved placement draft pick its assignee without saving.
   function openAssignmentMenu(event, anchor, onSelect = null){
@@ -2761,6 +2768,7 @@
       menu.style.top = `${Math.max(topLimit, rect.top - 8 - height)}px`;
       menu.classList.add('above');
     }
+    void window.FirstMateScheduleViews?.motion?.enter(menu, 'pop');
     setTimeout(() => {
       assignmentMenuDocHandler = bindOutsidePointerDismiss(menu, closeAssignmentMenu, [anchor]);
     }, 0);
@@ -3336,7 +3344,6 @@
     button.type = 'button';
     button.className = 'dash-toast-action';
     button.textContent = label;
-    button.style.cssText = 'margin-left:8px;border:0;background:none;padding:0;color:var(--primary-readable,var(--primary,#d93025));font:inherit;font-weight:950;text-decoration:underline;cursor:pointer';
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();

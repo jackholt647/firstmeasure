@@ -175,7 +175,10 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-schedule-view .prs-work-chip.compact-resource-item>.prs-chip-bottom { flex: 0 1 auto; min-width: 0; max-width: 45%; margin: 0; }
 .dash-schedule-view .prs-work-chip.compact-resource-item>.prs-chip-bottom>.prs-project-title, .dash-schedule-view .prs-work-chip.compact-resource-item>.prs-chip-bottom>.prs-time { display: none; }
 .dash-stage-pill { justify-self: end; border-radius: 999px; background: rgba(var(--primary-rgb),.09); color: var(--primary-readable,var(--primary,#d93025)); font-size: 11px; font-weight: 600; padding: 4px 8px; white-space: nowrap; }
-.dash-assignee-popover { position: fixed; z-index: 2600; width: 220px; overflow-y: auto; overscroll-behavior: contain; background: var(--fm-surface,#fff); border: 1px solid var(--fm-border-strong,#d0d5dd); border-radius: 14px; box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); padding: 6px; box-sizing: border-box; }
+.dash-assignee-popover, .dash-assignee-leaving { position: fixed; z-index: 2600; width: 220px; overflow-y: auto; overscroll-behavior: contain; background: var(--fm-surface,#fff); border: 1px solid var(--fm-border-strong,#d0d5dd); border-radius: 14px; box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); padding: 6px; box-sizing: border-box; }
+.dash-toast-action { margin-left: 8px; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--primary-readable,var(--primary,#d93025)); font: inherit; font-weight: 600; cursor: pointer; }
+.dash-toast-action:first-child { margin-left: -6px; }
+.dash-toast-action:hover { background: var(--fm-hover,#f2f4f7); }
 .dash-assignee-option { width: 100%; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--fm-text-2,#344054); display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 9px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
 .dash-assignee-option:hover { background: var(--fm-surface-2,#f8fafc); }
 .dash-assignee-option.active { background: rgba(var(--primary-rgb),.09); color: var(--primary-readable,var(--primary,#d93025)); }

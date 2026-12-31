@@ -1013,7 +1013,7 @@
       .prs-confirm-marker { display: inline-flex; align-items: center; margin-right: 4px; font-size: 10px; vertical-align: baseline; }
       .prs-confirm-marker.warn { color: var(--fm-warning,#b54708); }
       .prs-confirm-marker.bad { color: var(--fm-danger,#b42318); }
-      .prs-requirement-warning { position: static; flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 1px; color: var(--fm-danger,#b42318); font-size: 11px; font-style: normal; cursor: help; }
+      .prs-requirement-warning { position: static; flex: 0 0 auto; display: inline-flex; align-items: center; margin-right: 1px; color: var(--fm-warning,#b54708); font-size: 11px; font-style: normal; cursor: help; }
       .prs-lock-badge { flex: 0 0 auto; font-size: 11px; color: var(--fm-text-3,#667085); font-style: normal; }
       .prs-continuation-mark { flex: 0 0 auto; color: var(--fm-text-3,#667085); font-weight: 600; font-style: normal; }
       .prs-work-chip.is-done { opacity: .62; }
@@ -2356,8 +2356,17 @@
     openDaysMenuState = null;
     if (!state) return;
     state.abort.abort();
-    state.menu.remove();
     state.anchor?.setAttribute?.('aria-expanded', 'false');
+    // It leaves the way it came.
+    state.menu.inert = true;
+    const leaving = menuMotion(state.menu, true);
+    if (leaving) leaving.onfinish = leaving.oncancel = () => state.menu.remove(); else state.menu.remove();
+  }
+  /* A small menu opens and closes with the same short movement; null when nothing should move. */
+  function menuMotion(menu, leaving = false){
+    if (typeof menu.animate !== 'function' || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
+    const frames = [{ opacity:0, transform:'translateY(-4px) scale(.98)' }, { opacity:1, transform:'none' }];
+    return menu.animate(leaving ? frames.reverse() : frames, { duration:leaving ? 120 : 160, easing:'cubic-bezier(.2,.8,.2,1)', fill:leaving ? 'forwards' : 'none' });
   }
   function openDaysMenu(anchor, current, onPick){
     if (openDaysMenuState?.anchor === anchor) { closeDaysMenu(); return; }
@@ -2378,6 +2387,7 @@
     menu.style.left = `${Math.max(6, Math.min(box.left, view.innerWidth - width - 6))}px`;
     menu.style.top = `${box.bottom + 4 + height > view.innerHeight - 6 ? Math.max(6, box.top - height - 4) : box.bottom + 4}px`;
     anchor.setAttribute('aria-expanded', 'true');
+    menuMotion(menu);
     const abort = new AbortController();
     openDaysMenuState = { menu, anchor, abort };
     menu.addEventListener('click', (event) => {
@@ -2570,7 +2580,8 @@
   function rosterWarningHtml(value){
     const warnings = rosterOpenWarnings(value);
     if (!warnings.length) return '';
-    const block = warnings.some((warning) => warning.mode === 'block');
+    // Red is somebody in two places at once, or what the company refuses, as in Team and the Timeline; amber is something missing.
+    const block = warnings.some((warning) => warning.mode === 'block' || ['double_booked', 'assignee_overlap'].includes(warning.kind));
     const label = [rosterText('roster_warning_count', warnings.length === 1 ? '1 warning' : '{count} warnings', { count:warnings.length }), ...warnings.map((warning) => `• ${clean(warning.message)}`)].join('\n');
     return `<span class="prs-roster-warning ${block ? 'block' : ''}" title="${esc(label)}" aria-label="${esc(label)}" data-prs-roster-warnings="${warnings.length}"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>${warnings.length > 1 ? `<span class="prs-roster-warning-count">${warnings.length}</span>` : ''}</span>`;
   }
