@@ -155,7 +155,11 @@
       if (roughness < .5 || metalness > .15 || opacity < 1) { material.envMap = own.mirror(); material.userData.mirror = true; material.envMapIntensity = clamp(.3 + metalness * .7 + (opacity < 1 ? .5 : 0) + (.5 - roughness) * .6, .2, 1.1); }
       if (glow) { material.emissive = linear(hex); material.emissiveIntensity = glow; }
     };
-    function materialOf(ref, u) {
+    /** What is hidden under a finished roof gets its pictures after the first one is shown, or the moment it could be seen. */
+    let held = [], holding = 0;
+    const hold = (make) => { held.push(make); clearTimeout(holding); holding = setTimeout(function next() { if (gone) return; held.shift()?.(); if (held.length) holding = setTimeout(next, 40); }, 700); };
+    const reveal = () => { clearTimeout(holding); held.splice(0).forEach((make) => make()); };
+    function materialOf(ref, u, hidden) {
       const { entry, option, look, blend } = lookOf(ref), finish = obj(entry.finish), hex = option?.hex || (look.type === 'pattern' || look.type === 'image' ? '#ffffff' : '#c9ced6');
       const material = layered(new T.MeshStandardMaterial(), u);
       const dress = (made) => {
@@ -165,8 +169,8 @@
         material.color.copy(tint); u.uRows.value = made.lays === 'across' ? 4 : 0; material.needsUpdate = true;
       };
       finishOf(material, finish, hex);
-      const made = look.type && look.type !== 'color' ? pictures(look, blend, (loaded) => { if (gone) return; if (loaded) dress(loaded); redraw(); }) : { w: 1, h: 1, mean: [1, 1, 1], tint: true, map: null, normal: null };
-      dress(made);
+      const bare = { w: 1, h: 1, mean: [1, 1, 1], tint: true, map: null, normal: null }, full = () => pictures(look, blend, (loaded) => { if (gone) return; if (loaded) dress(loaded); redraw(); });
+      if (!look.type || look.type === 'color') dress(bare); else if (hidden) { dress(bare); hold(() => { dress(full()); redraw(); }); } else dress(full());
       return material;
     }
     const plain = (hex, look, finish) => { const u = freshLayer(), material = layered(new T.MeshStandardMaterial({ color: linear(hex) }), u); finishOf(material, finish || {}, hex); if (look) { const made = pictures(look, [], again); material.map = made.map; material.normalMap = made.normal; const m = made.mean; material.color.multiplyScalar(1 / clamp(.2126 * m[0] + .7152 * m[1] + .0722 * m[2], .15, 1)); } return { material, u }; };
@@ -181,7 +185,7 @@
         lay[i * 4] = pile.lay[i * 2]; lay[i * 4 + 1] = pile.lay[i * 2 + 1]; lay[i * 4 + 2] = pile.thick[i]; lay[i * 4 + 3] = pile.face[i];
       }
       geometry.setAttribute('position', new T.BufferAttribute(at, 3)); geometry.setAttribute('normal', new T.BufferAttribute(n, 3)); geometry.setAttribute('uv', new T.BufferAttribute(new Float32Array(pile.uv), 2)); geometry.setAttribute('aRise', new T.BufferAttribute(rise, 3)); geometry.setAttribute('aLay', new T.BufferAttribute(lay, 4));
-      const mesh = new T.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { ...data, marks: pile.marks, pile };
+      const mesh = new T.Mesh(geometry, material); mesh.castShadow = mesh.receiveShadow = true; mesh.userData = { ...data, marks: pile.marks };
       return mesh;
     }
     const V = (p) => (isHouse ? new T.Vector3(p[0], p[2], -p[1]) : new T.Vector3(p[0], p[1], p[2]));
@@ -225,12 +229,12 @@
     const stackOf = (layer) => { const on = obj(layer.on); return on.surface === 'trim' && /^ridge/.test(on.piece || '') ? 'roof' : on.surface === 'trim' ? 'trim' : on.surface; };
     function drop(mesh) { if (!mesh) return; world.remove(mesh); mesh.geometry.dispose(); }
     /** Builds a layer when it is first wanted: what is never looked at costs nothing. */
-    function build(layer) {
+    function build(layer, hidden) {
       const ref = refOf(layer), spec = specOf(ref), was = layers.get(layer.id), key = JSON.stringify([spec, isHouse ? '' : solids.filter((solid) => solid.when).map(applies)]);
       if (was?.key === key) { if (was.ref !== ref) { const u = was.u, material = materialOf(ref, u); was.mesh.material.dispose(); was.mesh.material = material; if (was.lip) was.lip.material = material; was.ref = ref; redraw(); } return was; }
       const u = was?.u || freshLayer(), on = obj(layer.on), vented = layerList.some((other) => obj(other.on).piece === 'ridge_vent'); // caps go over the vent
       const pile = house ? H.layer(house, on, { ...spec, base: wallStack(), vented }, { layer: layer.id }) : parts ? parts.pile(on.parts, layer.id) : pileOf(solids.filter((solid) => arr(on.parts).includes(solid.part)), spec.fit);
-      const mesh = meshOf(pile, was?.mesh.material || materialOf(ref, u), { layer: layer.id }), index = layerList.indexOf(layer);
+      const mesh = meshOf(pile, was?.mesh.material || materialOf(ref, u, hidden), { layer: layer.id }), index = layerList.indexOf(layer);
       if (was) { if (was.ref !== ref) { mesh.material.dispose(); mesh.material = materialOf(ref, u); } mesh.visible = was.mesh.visible; mesh.position.copy(was.mesh.position); drop(was.mesh); }
       mesh.renderOrder = -index; if (mesh.material.transparent) mesh.renderOrder = 50;
       world.add(mesh);
@@ -248,9 +252,9 @@
     const remember = (key, mesh) => { const at = mesh.geometry.attributes.position, points = [], step = Math.max(1, Math.floor(at.count / 300)); for (let i = 0; i < at.count; i += step) points.push(new T.Vector3().fromBufferAttribute(at, i)); targets.set(key, points); };
     /** Where each part of a room is, so a tap can turn to it. */
     function partTargets(mesh) {
-      const { marks, pile } = mesh.userData, seen = new Map(), at = mesh.geometry.attributes.position;
+      const { marks } = mesh.userData, seen = new Map(), at = mesh.geometry.attributes.position;
       marks.forEach((mark, i) => { const end = marks[i + 1] ? marks[i + 1].from * 3 : at.count, part = mark.data?.part; if (!part) return; const list = seen.get(part) || []; const box = new T.Box3(); for (let v = mark.from * 3; v < end; v += 1) box.expandByPoint(new T.Vector3().fromBufferAttribute(at, v)); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) list.push(new T.Vector3(x, y, z)); seen.set(part, list); });
-      seen.forEach((list, part) => targets.set(`part:${part}`, list)); void pile;
+      seen.forEach((list, part) => targets.set(`part:${part}`, list));
     }
     function addFixed(name, pile, hex, look, finish) {
       drop(fixed.get(name)); fixed.delete(name); if (!pile.count) return null;
@@ -384,7 +388,9 @@
     /** Shows these layers and no others: what comes in is laid from its own end, what goes is taken off the same way. */
     function showLayers(ids, soon) {
       const next = new Set(ids); let order = 0;
-      layerList.forEach((layer) => { if (next.has(layer.id)) build(layer); });
+      if (layers.size) reveal();
+      const top = house && !opened && !pulled ? layerList.filter((layer) => next.has(layer.id) && obj(layer.on).surface === 'roof' && (layer.on.cover || 'all') === 'all').at(-1) : null, over = layerList.indexOf(top);
+      layerList.forEach((layer, i) => { if (next.has(layer.id)) build(layer, i < over && obj(layer.on).surface === 'roof'); });
       lifts();
       layerList.forEach((layer) => {
         const made = layers.get(layer.id), show = next.has(layer.id); if (!made) return;
@@ -401,7 +407,7 @@
     /** The slope a cutaway opens: the one asked for, or the largest that faces whoever is looking. */
     function bestFace() { const a = eye.around.goal, way = [Math.sin(a), -Math.cos(a)]; let best = null; for (const face of house.roof) { const facing = face.n[2] < .999 ? face.n[0] * way[0] + face.n[1] * way[1] : .2, score = face.area * Math.max(.02, facing + .25); if (!best || score > best.score) best = { face, score }; } return best?.face || null; }
     function cutaway(ask, soon) {
-      if (!house) return null;
+      if (!house) return null; reveal();
       const list = opened?.walls || (ask && ask !== true && house.walls.some((wall) => wall.id === ask)), found = ask ? (ask === true ? (layerList.some((layer) => obj(layer.on).surface === 'roof') ? bestFace() : [...house.walls].sort((a, b) => b.area - a.area)[0]) : house.roof.find((face) => face.id === ask) || house.walls.find((wall) => wall.id === ask)) : null; void list;
       if (!found) { cut.open.goal = 0; squeeze.goal = pulled || spreadTo.goal ? 1 : .4; if (soon || reduced) { cut.open.set(0); squeeze.set(squeeze.goal); } redraw(); return null; }
       opened = { surface: found, walls: house.walls.includes(found) }; reopen(); cut.open.set(0); cut.open.goal = 1; squeeze.goal = 1; if (soon || reduced) { cut.open.set(1); squeeze.set(1); }
@@ -489,10 +495,10 @@
     }
 
     const view = {
-      ready: Promise.resolve(), loaded, sample: (ref, w, h, feet) => sample(visual, ref, w, h, feet), canvas, again() { textures.forEach((entry) => { if (entry.map) entry.map.needsUpdate = true; if (entry.normal) entry.normal.needsUpdate = true; }); shadows = true; redraw(); },
+      ready: Promise.resolve(), loaded: () => { reveal(); return loaded(); }, sample: (ref, w, h, feet) => sample(visual, ref, w, h, feet), canvas, again() { textures.forEach((entry) => { if (entry.map) entry.map.needsUpdate = true; if (entry.normal) entry.normal.needsUpdate = true; }); shadows = true; redraw(); },
       on: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
       look: lookAt, showLayers, cutaway,
-      spread(on, soon) { spreadTo.goal = on ? 1 : 0; squeeze.goal = on || opened ? 1 : .4; if (soon || reduced) { spreadTo.set(spreadTo.goal); squeeze.set(squeeze.goal); } redraw(); },
+      spread(on, soon) { reveal(); spreadTo.goal = on ? 1 : 0; squeeze.goal = on || opened ? 1 : .4; if (soon || reduced) { spreadTo.set(spreadTo.goal); squeeze.set(squeeze.goal); } redraw(); },
       /** Changes one choice; only the layers it decides are drawn again. */
       choose(choice, ref) {
         if (chosen[choice] === ref) return; chosen[choice] = ref;
@@ -511,7 +517,7 @@
       picture(width, height, type) { const to = document.createElement('canvas'); to.width = width; to.height = height; const was = { ...inset }, state = Object.fromEntries(Object.entries(eye).map(([name, glide]) => [name, { ...glide }])), aspect = camera.aspect; Object.assign(inset, { left: 0, right: 0, top: 0, bottom: 0 }); camera.aspect = width / height; if (!touched) lookAt(looked, true); settle(now() + 1e6); if (opened) carve(); aim(camera, width, height); light(); own.fresh(); own.draw(scene, camera, width, height, to.getContext('2d'), lights, 'fine'); shadows = true; Object.assign(inset, was); camera.aspect = aspect; Object.entries(state).forEach(([name, glide]) => Object.assign(eye[name], glide)); redraw(); return to.toDataURL(type || 'image/webp', .9); },
       stats: () => ({ triangles: world.children.reduce((sum, mesh) => sum + (mesh.geometry?.attributes.position?.count || 0) / 3, 0), meshes: world.children.length, ...own.info() }),
       paint: () => { settle(now()); paint(); },
-      destroy() { gone = true; running = false; if (frame) cancelAnimationFrame(frame); world.children.slice().forEach((mesh) => { mesh.geometry?.dispose(); mesh.material?.dispose?.(); }); sun.shadow.map?.dispose(); canvas.remove(); listeners.clear(); own.leave(view); }
+      destroy() { gone = true; running = false; clearTimeout(holding); held = []; if (frame) cancelAnimationFrame(frame); world.children.slice().forEach((mesh) => { mesh.geometry?.dispose(); mesh.material?.dispose?.(); }); sun.shadow.map?.dispose(); canvas.remove(); listeners.clear(); own.leave(view); }
     };
     own.users.add(view);
     const start = () => { buildFixed(); measure(); resize(); lookAt({}, true); };

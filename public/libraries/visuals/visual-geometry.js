@@ -99,8 +99,24 @@
       list.splice(pick, 1);
     }
     if (list.length === 3 && Math.abs(turn(...list)) > 1e-10) out.push(list.slice());
+    return rounder(out, turn);
+  }
+  /** Turns the shared side of two triangles where the other way round leaves no sliver: on a slope that is slightly bent, a sliver stands up like a wall. */
+  function rounder(out, turn) {
+    const cosine = (p, a, b) => { const x = [a[0] - p[0], a[1] - p[1]], y = [b[0] - p[0], b[1] - p[1]]; return (x[0] * y[0] + x[1] * y[1]) / (Math.hypot(...x) * Math.hypot(...y) || 1); };
+    for (let round = 0, again = out.length > 1; again && round < 40; round += 1) {
+      again = false;
+      for (let i = 0; i < out.length; i += 1) for (let j = i + 1; j < out.length; j += 1) {
+        const k = out[i].findIndex((p, at) => { const q = out[i][(at + 1) % 3], m = out[j].indexOf(q); return m >= 0 && out[j][(m + 1) % 3] === p; }); if (k < 0) continue;
+        const a = out[i][k], b = out[i][(k + 1) % 3], c = out[i][(k + 2) % 3], d = out[j].find((p) => p !== a && p !== b);
+        // The two corners across from the side, together more than half a turn: the other side is the better one.
+        if (!d || Math.acos(clampOne(cosine(c, a, b))) + Math.acos(clampOne(cosine(d, a, b))) < Math.PI + 1e-6 || turn(c, d, b) < 1e-9 || turn(d, c, a) < 1e-9) continue;
+        out[i] = [c, d, b]; out[j] = [d, c, a]; again = true;
+      }
+    }
     return out;
   }
+  const clampOne = (v) => Math.min(1, Math.max(-1, v));
 
   // ------------------------------------------------------------------ surfaces
   /**
