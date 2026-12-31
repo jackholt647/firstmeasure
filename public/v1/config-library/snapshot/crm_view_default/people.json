@@ -1,0 +1,96 @@
+{
+  "kind": "crm_view_default",
+  "id": "people",
+  "revision": 1,
+  "sha256": "73968a00c3e0c384b7813ad35311360b7f5b17bc9b6d9a6656865c4f21765886",
+  "title": "People",
+  "updated_at": "2026-12-30T06:11:09.667Z",
+  "updated_by": "gp-790",
+  "data": {
+    "name": "People",
+    "collection": "people",
+    "order": 45,
+    "pinned": true,
+    "definition": {
+      "icon": "fa-users",
+      "layout": "tiles",
+      "layouts": [
+        "tiles",
+        "list",
+        "board"
+      ],
+      "group_by": "",
+      "sort": [
+        {
+          "key": "name",
+          "dir": "asc"
+        }
+      ],
+      "quick": [
+        "department_ids",
+        "type_ids",
+        "branch_ids"
+      ],
+      "segments": [
+        {
+          "id": "employees",
+          "name": "Employees",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "assignee_kind",
+                "operator": "equals",
+                "value": "person"
+              }
+            ]
+          }
+        },
+        {
+          "id": "crews",
+          "name": "Crews",
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "assignee_kind",
+                "operator": "equals",
+                "value": "group"
+              }
+            ]
+          }
+        },
+        {
+          "id": "companies",
+          "name": "Companies",
+          "optional": true,
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "assignee_kind",
+                "operator": "equals",
+                "value": "company"
+              }
+            ]
+          }
+        },
+        {
+          "id": "away",
+          "name": "Away now",
+          "optional": true,
+          "filter": {
+            "match": "all",
+            "rules": [
+              {
+                "field": "away",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,9 @@
 import { can, hasAppAccess, type PlatformAuthContext } from "../../platform/auth.js";
 import type { ViewKind } from "./contracts.js";
 import { CORE_KINDS } from "./core.js";
+import { PEOPLE_KIND } from "./people.js";
+import { MONEY_KIND } from "./money.js";
+import { DOCUMENTS_KIND } from "./documents.js";
 import { photosKind } from "./photos.js";
 import { activityKind } from "./activity.js";
 import { teamKind } from "./team.js";
@@ -8,7 +11,7 @@ import { teamKind } from "./team.js";
 // Every kind of view, declared once each (docs/architecture/crm.md, "Kinds"). To add one: its own file here and its name
 // in KINDS. A declaration loads nothing heavy; what reads its rows is imported when a view of it is read.
 
-const KINDS: ViewKind[] = [...CORE_KINDS, photosKind, activityKind, teamKind];
+const KINDS: ViewKind[] = [...CORE_KINDS, PEOPLE_KIND, MONEY_KIND, DOCUMENTS_KIND, photosKind, activityKind, teamKind];
 
 /** The layouts the CRM draws itself; a kind can bring more of its own (`own_layouts`). */
 export const SHARED_LAYOUTS = ["list", "board", "calendar", "overview", "map", "tiles", "pipeline", "assistant"];

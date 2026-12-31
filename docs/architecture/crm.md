@@ -161,10 +161,34 @@ from the records, with a field catalog the browser shows as filters, columns and
 - `assistant`: no rows. The view is the assistant itself (GP-770): its only layout is `assistant`. See "The
   assistant's view" below.
 
+- `people`, `money`, `documents`: see "People, money and documents" below.
+
 Rows are built server-side from the stores (contacts, projects, work plans and nodes,
 work events, results), filtered by the caller's branch scope and department access,
 and never written to. Building them reads every record of the collection; that is in
 the [optimization backlog](../optimization-backlog.md).
+
+**People, money and documents** (GP-790). Three kinds over records other apps own. Each is one declaration
+(`crm/kinds/people.ts`, `money.ts`, `documents.ts`) and one row reader (`crm/people-rows.ts`, `money-rows.ts`,
+`document-rows.ts`); `libraries/view-kinds/records.js` opens a row where the record lives. All three are looked at here
+and changed there: nothing is dragged and there are no actions on many rows.
+
+- `people`: one row per assignee (employee, group or crew, outside company) from the assignee base, in the caller's
+  branches. Who gets what follows the reads it is made of: employees need a People permission or `view_schedule`, groups
+  and companies `view_schedule`, `view_projects` or `manage_company_settings`, an employee's phone and email a People
+  permission, hours and appointments `view_schedule`, and to-dos, leads and jobs `view_projects` (only projects the caller
+  may see count). A person always sees themself. **How busy** is counted in one pass over the company, never per person:
+  a group's work is its members' too, and someone named twice on an event is counted once. Hours are the union of a
+  week's events inside the person's set working hours; with none set, at most 8 a day. Weeks start on Monday in the
+  company's time zone.
+- `money`: one row per Financials record (`financials/records.ts`), kept to what that caller sees in Financials; without
+  `view_financials` the kind does not exist for them. Amounts are the records' own. They are named `amount_cents` and
+  `open_cents` on purpose: a field called `value_cents` is summed for each group, and **a view of money adds nothing up**.
+  Totals come from Financials. `owed`, `overdue` and `to_pay` are the same tests as Financials' own lists.
+- `documents`: one row per document the Documents app lists, void ones left out, with its access (`view_projects`,
+  branch, department access). It reads named fields, never whole documents, and keeps each per write stamp. Status and who
+  it waits for come from the document's own progress rules. The amount is the document's own total, worked out again on
+  a read only when a line of it can change with time or with the job (a discount that ends).
 
 **New view** (GP-774, `apps/crm/new-view.js`). New view is a place, not a form: ideas and kinds where the view will be, and
 the assistant beside them. Whatever is picked or said is drawn at once from real data as an unsaved view; Save keeps it
@@ -211,7 +235,8 @@ people look at; what used to be more views are one-tap filters of these. `packs`
 apply that pack. `use: "idea"` makes it something New view offers, copied to nobody. `syncDefaultViews` (`crm/defaults.ts`) copies them when a company's views are read and keeps the hash
 of the entry each copy came from: a copy nobody saved follows its entry (an entry taken out takes it away), one somebody
 saved is theirs, and a deleted one stays deleted. The defaults from before the library are recognised by what they
-listed (`crm/retired-views.ts`): untouched ones went, changed ones stay. The CRM opens on the first pinned view.
+listed (`crm/retired-views.ts`): untouched ones went, changed ones stay. **People** (order 45: employees,
+crews, companies, away now) is one of them; money and documents have none, and start from an idea. The CRM opens on the first pinned view.
 
 **Reading views.** `POST .../query` answers one view (rows, groups, total); `POST .../counts` with `{ view_ids }`
 answers `{ counts: { <view id>: total } }` for the rail, building each collection once for all of them (the same
