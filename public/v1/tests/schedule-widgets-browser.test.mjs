@@ -170,6 +170,25 @@ test('dragged onto the calendar it shows where it lands, and work is placed on t
   await close();
 });
 
+test('on a phone, what waits is tapped and then the day it goes on, in Team', async () => {
+  const { page, errors, put, close } = await open(390, 1200, { hasTouch: true, isMobile: true });
+  await put('schedule.waiting', {}, 370);
+  await put('schedule.view', { layout: 'team', range: 'week' }, 370);
+  await page.waitForSelector('[data-wait]');
+  await page.waitForSelector('[data-drop-day]');
+  await page.waitForFunction(() => !document.querySelector('.fsw-cover'));
+  await page.locator('[data-wait]').tap();
+  const day = page.locator('[data-drop-day]').nth(4), key = await day.getAttribute('data-drop-day');
+  await day.scrollIntoViewIfNeeded();
+  await day.tap({ position: { x: 200, y: 20 } });
+  await page.waitForFunction(() => window.saves.length === 1);
+  const [{ input }] = await page.evaluate(() => window.saves);
+  assert.equal(input.changes[0].id, 'bundle:hsu');
+  assert.equal(input.changes[0].start, key);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test('someone who may not change the schedule sees it, and what waits opens instead of being placed', async () => {
   const { page, errors, put, close } = await open(1280, 1000);
   await page.evaluate(() => { window.canEdit = false; });

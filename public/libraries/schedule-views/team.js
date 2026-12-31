@@ -434,6 +434,8 @@
     function spotInList(point, item){
       const pick = [...grid.querySelectorAll('[data-pick]')].find((node) => { const box = node.getBoundingClientRect(); return point.x >= box.left && point.x < box.right && point.y >= box.top && point.y < box.bottom; });
       const day = model.days[0], timed = wantsHours(item), minutes = minutesOf(item);
+      // What waits for a person has a time but says only how long it takes.
+      if (item.start && !item.end) item = { ...item, end:timed ? days.date(+item.start + minutes * MINUTE) : days.addDays(item.start, item.days || 1), all_day:!timed };
       if (pick) {
         const lane = laneOf(pick.dataset.pick);
         if (item.start) return { ...judge(item, lane, { start:item.start, end:item.end, all_day:item.all_day }), node:pick };
@@ -608,6 +610,11 @@
       if (event.target.closest('[data-plan]')) { if (!plan || plan.note) preview(); return; }
       const pick = event.target.closest('[data-pick]');
       if (pick) { show(pick.dataset.pick); return; }
+      // With something picked to place, a tap on a day puts it there for whoever is shown.
+      if (narrow() && editable() && source.placing() && !event.target.closest('[data-item],[data-open-day]')) {
+        const spot = spotInList({ x:event.clientX, y:event.clientY }, source.placing());
+        if (spot) { make(spot); return; }
+      }
       const day = event.target.closest('[data-open-day]');
       if (day) { ctx.set({ range:'day', date:days.fromKey(day.dataset.openDay) }); ctx.headerChanged(); return; }
       const node = event.target.closest('[data-item]');
