@@ -29,7 +29,7 @@ function release(releases, id, server) {
 // journal: what the primary logs after the Nth SIGHUP ('complete' or 'failed'); restartCode: what `systemctl restart` exits with.
 // standby: the role has the standby copy of the API on its own port; each service then answers for the release it was
 // last restarted onto (not for `current`), and `notReady` lists releases a service never becomes ready on.
-async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], children = true, restartCode = 0, standby = false, notReady = {}, runs = 'dist/src/server.js' } = {}) {
+async function fakeHost({ newServer = SUPERVISOR, journal = ['complete'], children = true, restartCode = 0, standby = false, unreadable = false, notReady = {}, runs = 'dist/src/server.js' } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fm500-release-'));
   const root = path.join(tmp, 'opt');
   const releases = path.join(root, 'releases');
@@ -98,7 +98,7 @@ while read -r line; do
   [[ "$line" == kill* ]] || continue
   outcome="\${outcomes[$n]:-complete}"; n=$((n+1))
 done < ${JSON.stringify(log)}
-(( n > 0 )) || exit 0
+if (( n == 0 )); then ${unreadable ? 'grep -q systemd-journald ' + JSON.stringify(log) + ' || echo "No journal files were found." >&2' : ':'}; exit 0; fi
 id="$(basename "$(readlink -f ${JSON.stringify(path.join(root, 'current'))})")"
 if [[ "$outcome" == complete ]]; then echo "v1 HTTP cluster rolling replace complete: release=$id in 1234 ms."
 else echo "v1 HTTP cluster rolling replace failed: the new worker exited before it was ready; the remaining workers keep release x."; fi
@@ -138,6 +138,14 @@ test('a release with the running primary\'s server.js hands over by rolling repl
   assert.deepEqual(answer.rolling, [SERVICE]);
   assert.equal(host.current(), B);
   assert.deepEqual(host.calls(), [SIGHUP, 'reload php8.3-fpm.service']);
+});
+
+test('a node whose journal cannot be read has journald restarted first, so the hand-over is seen', async () => {
+  const host = await fakeHost({ unreadable: true });
+  const { status, out, answer } = await host.run('activate', 'platform', B, '--expect', A);
+  assert.equal(status, 0, out);
+  assert.deepEqual(answer.rolling, [SERVICE]);
+  assert.deepEqual(host.calls(), ['restart systemd-journald', SIGHUP, 'reload php8.3-fpm.service']);
 });
 
 test('a release that changes the primary (server.js) restarts as before', async () => {
