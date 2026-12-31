@@ -41,7 +41,7 @@ export const scheduleQuerySchema = z.object({
   from: moment.optional(),
   /** A date is included whole; an exact time is where the range stops. */
   until: moment.optional(),
-  /** Assignee keys (`organization_user:<id>`), `me`, or `nobody`. A person also finds what their groups are on. */
+  /** Assignee keys (`organization_user:<id>`), names, `me`, or `nobody`. A person also finds what their groups are on. */
   who: z.array(key).max(200).optional(),
   department_ids: z.array(key).max(100).optional(),
   kinds: z.array(z.enum(ITEM_KINDS)).max(5).optional(),
@@ -161,6 +161,10 @@ export async function scheduleContext(auth: PlatformAuthContext): Promise<Schedu
   return { auth, branchId, timezone, eventTypes, people, visible, project, item };
 }
 
+/** The kinds of appointment and work this company has, by name. */
+export const scheduleTypes = (ctx: ScheduleContext) => Object.entries({ ...Object.fromEntries(Object.entries(TYPE_NAMES).map(([id, name]) => [id, { label: name }])), ...ctx.eventTypes })
+  .map(([id, type]) => ({ id, name: text(obj(type).label || obj(type).name) || TYPE_NAMES[id] || "" })).filter((type) => type.name).sort((a, b) => a.name.localeCompare(b.name));
+
 const day = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 /** The range asked for in milliseconds; left out, the company's today and the six days after it. */
 export function scheduleRange(input: { from?: string; until?: string }, timezone: string, now = Date.now()) {
@@ -174,13 +178,28 @@ export function scheduleRange(input: { from?: string; until?: string }, timezone
 }
 const cancelled = (event: JsonObject) => ["cancelled", "canceled"].includes(eventStatus(event));
 
-/** Keeps the items a query's filters name. `groupsOf` widens a person to the groups they are in. */
-function itemFilter(ctx: ScheduleContext, query: ScheduleQuery) {
-  const wanted = (query.who || []).map((entry) => (entry.toLowerCase() === ME ? `organization_user:${ctx.auth.userId}` : entry).toLowerCase());
-  const keys = new Set(wanted.filter((entry) => entry !== NOBODY));
+/** The keys `who` stands for, in lower case: a key as it is, `me`, or a name (whole, else the one person or crew it can only be). */
+export function whoKeys(ctx: ScheduleContext, who: string[] | undefined) {
+  return new Set((who || []).map((entry) => {
+    const said = entry.trim().toLowerCase();
+    if (said === ME) return `organization_user:${ctx.auth.userId}`.toLowerCase();
+    if (said === NOBODY || said.includes(":")) return said;
+    const named = [...ctx.people.values()].filter((record) => record.status === "active"), exact = named.filter((record) => record.name.trim().toLowerCase() === said);
+    const found = exact.length ? exact : named.filter((record) => record.name.toLowerCase().split(/\s+/).includes(said) || record.name.toLowerCase().startsWith(`${said} `));
+    return found.length === 1 ? found[0]!.key.toLowerCase() : said;
+  }));
+}
+/** The same people with the crews and teams they are in. */
+function withGroups(ctx: ScheduleContext, wanted: Set<string>) {
+  const keys = new Set([...wanted].filter((entry) => entry !== NOBODY));
   for (const record of ctx.people.values()) if (record.members.some((member) => keys.has(`organization_user:${member.user_id}`.toLowerCase()))) keys.add(record.key.toLowerCase());
+  return keys;
+}
+/** Keeps the items a query's filters name. */
+function itemFilter(ctx: ScheduleContext, query: ScheduleQuery) {
+  const wanted = whoKeys(ctx, query.who), keys = withGroups(ctx, wanted);
   const words = lower(query.text).split("_").filter(Boolean), kinds = new Set<string>(query.kinds || []), types = new Set(query.type_ids || []), departments = new Set(query.department_ids || []);
-  return (item: ScheduleItem) => (!wanted.length || (wanted.includes(NOBODY) && !item.assignees.length && !item.span) || item.assignees.some((entry) => keys.has(entry.key.toLowerCase())))
+  return (item: ScheduleItem) => (!wanted.size || (wanted.has(NOBODY) && !item.assignees.length && !item.span) || [...item.assignees, ...item.equipment].some((entry) => keys.has(entry.key.toLowerCase())))
     && (!kinds.size || kinds.has(item.kind)) && (!types.size || types.has(item.type_id))
     && (!departments.size || item.department_ids.some((id) => departments.has(id)))
     && (!words.length || (() => { const hay = lower([item.title, item.project_title, item.address, item.type, ...item.assignees.map((entry) => entry.name)].join(" ")); return words.every((word) => hay.includes(word)); })());
@@ -246,13 +265,18 @@ export async function readSchedule(auth: PlatformAuthContext, input: unknown) {
       by_assignee: [...perPerson.values()].sort((a, b) => b.items - a.items || a.name.localeCompare(b.name)),
       nobody: found.filter(needsSomeone).length, double_booked: new Set(doubles.flatMap((pair) => [pair.a.id, pair.b.id])).size
     },
-    ...(include.has("lanes") ? { lanes: await readLanes(ctx) } : {}),
+    ...(include.has("lanes") ? { lanes: whoLanes(ctx, query, await readLanes(ctx)) } : {}),
     ...(include.has("waiting") ? { waiting: await waitingRows(ctx, query) } : {}),
     ...(include.has("departments") ? { departments: scheduleDepartments(ctx) } : {})
   };
 }
+/** A schedule of some people has their rows only; one of what nobody is on has everybody's, to hand it out. */
+function whoLanes(ctx: ScheduleContext, query: ScheduleQuery, lanes: ScheduleLane[]) {
+  const keys = withGroups(ctx, whoKeys(ctx, query.who));
+  return keys.size ? lanes.filter((lane) => keys.has(lane.key.toLowerCase())) : lanes;
+}
 /** Work or a visit with nobody on it. A span holds other items, and a delivery is the supplier's. */
-const needsSomeone = (item: ScheduleItem) => !item.assignees.length && !item.span && !item.done && ["job", "visit"].includes(item.kind);
+export const needsSomeone = (item: ScheduleItem) => !item.assignees.length && !item.span && !item.done && ["job", "visit"].includes(item.kind);
 const scheduleDepartments = (ctx: ScheduleContext) => (ctx.auth.organizationStructure?.catalog.departments || []).filter((entry) => entry.status !== "archived").map((entry) => ({ id: text(entry.id), name: text((entry as unknown as JsonObject).name) || text(entry.id) }));
 
 // ---- Who can hold work ----
@@ -394,7 +418,7 @@ export async function readFreeTime(auth: PlatformAuthContext, input: unknown) {
   const query = freeTimeSchema.parse(input ?? {}), ctx = await scheduleContext(auth), range = scheduleRange(query, ctx.timezone);
   if (range.until - range.from > 93 * 86_400_000) throw badRequest("schedule_range_too_long", "Ask for at most 93 days of free time at once.");
   const minutes = query.minutes || 60, wholeDays = minutes >= 1440, from = Math.max(range.from, Math.ceil(Date.now() / 900_000) * 900_000);
-  const wanted = new Set((query.who || []).map((entry) => (entry.toLowerCase() === ME ? `organization_user:${auth.userId}` : entry).toLowerCase()));
+  const wanted = whoKeys(ctx, query.who);
   const lanes = (await readLanes(ctx)).filter((lane) => (!wanted.size || wanted.has(lane.key.toLowerCase())) && (!query.kind || lane.kind === query.kind) && (!query.works || lane.works[query.works]) && (!query.department_ids?.length || lane.department_ids.some((id) => query.department_ids!.includes(id))));
   const [items, availability] = await Promise.all([readItems(ctx, range), loadAvailabilityContext(auth.orgId, ctx.branchId, ctx.timezone)]);
   const busy = new Map<string, Array<[number, number]>>();

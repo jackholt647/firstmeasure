@@ -3960,46 +3960,351 @@
     "actions": []
   },
   {
-    "id": "schedule.day_timeline",
+    "id": "schedule.view",
     "version": "1",
-    "title": "The day",
-    "description": "Everything on the schedule for one day (date, YYYY-MM-DD), by time, with all-day items above. Drawn from the schedule the host has loaded.",
+    "title": "Schedule",
+    "description": "The schedule, live: layout calendar (by time), team (a row for each person or crew) or timeline (a row for each job). range: day, 3day (calendar), week, 2week (team), month (calendar), 6week or quarter (timeline). date is the day it opens on (YYYY-MM-DD, today if left out). Narrow it with who (names or assignee keys, me, or nobody for what has no one on it), kinds, department_ids, project_id or text. The person can drag, open and place things in it as in Scheduling, if they may change the schedule.",
     "app": "scheduling",
     "surfaces": [
+      "assistant",
+      "project",
       "dashboard"
     ],
     "targets": [
-      "organization"
+      "organization",
+      "project"
     ],
     "scopeConfig": {
-      "date": "period.day"
+      "date": "period.day?",
+      "project_id": "project?"
     },
-    "hosts": [
-      "schedule_day"
-    ],
     "sizing": {
       "mode": "fill",
-      "minWidth": 260,
-      "minHeight": 120,
+      "minWidth": 300,
+      "minHeight": 320,
       "aspectRatio": null,
       "room": "wide"
     },
     "configSchema": {
       "type": "object",
-      "required": [
-        "date"
-      ],
       "properties": {
+        "layout": {
+          "type": "string",
+          "enum": [
+            "calendar",
+            "team",
+            "timeline"
+          ]
+        },
+        "range": {
+          "type": "string",
+          "enum": [
+            "day",
+            "3day",
+            "week",
+            "2week",
+            "month",
+            "6week",
+            "quarter"
+          ]
+        },
         "date": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "who": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "kinds": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "enum": [
+              "job",
+              "delivery",
+              "visit",
+              "equipment",
+              "other"
+            ]
+          }
+        },
+        "department_ids": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "type_ids": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200
         }
       },
       "additionalProperties": false
     },
-    "sources": [],
+    "sources": [
+      {
+        "provider": "schedule",
+        "export": "items"
+      }
+    ],
+    "actions": [
+      "schedule.changes.apply",
+      "schedule.changes.undo"
+    ],
+    "icon": "fa-calendar-days",
+    "drawsOwnData": true,
+    "settings": [
+      {
+        "key": "layout",
+        "type": "select",
+        "label": "Layout",
+        "labelKey": "dash_layout",
+        "choices": [
+          {
+            "value": "calendar",
+            "label": "Calendar"
+          },
+          {
+            "value": "team",
+            "label": "Team"
+          },
+          {
+            "value": "timeline",
+            "label": "Timeline"
+          }
+        ]
+      },
+      {
+        "key": "range",
+        "type": "select",
+        "label": "Range",
+        "labelKey": "dash_range",
+        "choices": [
+          {
+            "value": "day",
+            "label": "Day"
+          },
+          {
+            "value": "3day",
+            "label": "3 days"
+          },
+          {
+            "value": "week",
+            "label": "Week"
+          },
+          {
+            "value": "2week",
+            "label": "2 weeks"
+          },
+          {
+            "value": "month",
+            "label": "Month"
+          },
+          {
+            "value": "6week",
+            "label": "6 weeks"
+          },
+          {
+            "value": "quarter",
+            "label": "3 months"
+          }
+        ]
+      },
+      {
+        "key": "kinds",
+        "type": "multi",
+        "label": "Show",
+        "labelKey": "dash_show",
+        "choices": [
+          {
+            "value": "visit",
+            "label": "Visits"
+          },
+          {
+            "value": "job",
+            "label": "Jobs"
+          },
+          {
+            "value": "delivery",
+            "label": "Deliveries"
+          },
+          {
+            "value": "equipment",
+            "label": "Equipment"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "schedule.today",
+    "version": "1",
+    "title": "Next visits",
+    "description": "One person's next visits and work, soonest first, with directions. who: a name or an assignee key; the person looking if left out.",
+    "app": "scheduling",
+    "surfaces": [
+      "assistant",
+      "dashboard"
+    ],
+    "targets": [
+      "organization"
+    ],
+    "sizing": {
+      "mode": "content",
+      "minWidth": 240,
+      "minHeight": 80,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "who": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "schedule",
+        "export": "items"
+      }
+    ],
     "actions": [],
-    "icon": "fa-timeline"
+    "icon": "fa-location-dot",
+    "drawsOwnData": true
+  },
+  {
+    "id": "schedule.waiting",
+    "version": "1",
+    "title": "Waiting to be scheduled",
+    "description": "Sold jobs, work, deliveries and visits with no date yet, and visits with nobody on them. Dragged onto a schedule beside it, or picked and then clicked into place. Narrow it with kinds, department_ids, project_id or text.",
+    "app": "scheduling",
+    "surfaces": [
+      "assistant",
+      "project",
+      "dashboard"
+    ],
+    "targets": [
+      "organization",
+      "project"
+    ],
+    "scopeConfig": {
+      "project_id": "project?"
+    },
+    "sizing": {
+      "mode": "content",
+      "minWidth": 240,
+      "minHeight": 80,
+      "aspectRatio": null
+    },
+    "configSchema": {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "enum": [
+              "job",
+              "delivery",
+              "visit",
+              "equipment",
+              "other"
+            ]
+          }
+        },
+        "department_ids": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "project_id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": [
+      {
+        "provider": "schedule",
+        "export": "waiting"
+      }
+    ],
+    "actions": [
+      "schedule.changes.apply",
+      "schedule.changes.undo"
+    ],
+    "icon": "fa-inbox",
+    "drawsOwnData": true,
+    "settings": [
+      {
+        "key": "kinds",
+        "type": "multi",
+        "label": "Show",
+        "labelKey": "dash_show",
+        "choices": [
+          {
+            "value": "visit",
+            "label": "Visits"
+          },
+          {
+            "value": "job",
+            "label": "Jobs"
+          },
+          {
+            "value": "delivery",
+            "label": "Deliveries"
+          },
+          {
+            "value": "equipment",
+            "label": "Equipment"
+          },
+          {
+            "value": "other",
+            "label": "Other"
+          }
+        ]
+      }
+    ]
   },
   {
     "id": "schedule.day_availability",

@@ -2,7 +2,7 @@
  * The schedule's day window (docs/architecture/dashboards.md "The day window"): one day drawn as a dashboard on the
  * one renderer (FirstMateDashboard), with platform widgets registered in libraries/platform-widgets/catalog.json:
  *
- *   schedule.day_timeline      everything on the day, tall, by time (the host supplies the items)
+ *   schedule.view              the day's schedule, by time (the published schedule, schedule-views/widgets.js)
  *   schedule.day_availability  who is on and off that day; block, unblock, set availability for any target
  *   schedule.day_stats         the day's numbers (Sales by default; the host supplies the figures)
  *
@@ -28,7 +28,7 @@
   const LAYOUT_KEY = 'schedule_day';
   // Platform widgets on the dashboard; each takes its day from the window's period (its catalog entry's scopeConfig).
   const DEFAULT_WIDGETS = () => [
-    { id: 'timeline', kind: 'platform_widget', span: 7, options: { widget: 'schedule.day_timeline@1' } },
+    { id: 'timeline', kind: 'platform_widget', span: 7, options: { widget: 'schedule.view@1', config: { layout: 'calendar' } } },
     { id: 'availability', kind: 'platform_widget', span: 5, options: { widget: 'schedule.day_availability@1' } },
     { id: 'stats', kind: 'platform_widget', span: 12, options: { widget: 'schedule.day_stats@1' } }
   ];
@@ -58,20 +58,6 @@
     .fdv-dash>.fmd.fdv-dashboard{padding:12px}
     @container (max-width:640px){.fdv-btn .fdv-label{display:none}.fdv-title{font-size:15px}}
     @media (max-width:720px){.fdv-back{padding:0}.fdv{border-radius:0}}
-    /* Timeline */
-    .fdv-tl{height:100%;display:flex;flex-direction:column;min-height:0}
-    .fdv-tl-all{flex:0 1 auto;max-height:45%;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:0 0 8px;border-bottom:1px solid var(--fdv-line,rgba(15,23,42,.1));margin-bottom:6px}
-    .fdv-tl-scroll{flex:1 1 auto;min-height:0;overflow:auto;position:relative}
-    .fdv-tl-grid{position:relative;margin-left:52px}
-    .fdv-tl-hour{position:absolute;left:-52px;right:0;border-top:1px solid var(--fm-border,rgba(15,23,42,.08));font-size:11px;color:var(--fm-text-muted,#667085)}
-    .fdv-tl-hour span{display:inline-block;width:46px;text-align:right;transform:translateY(-50%);background:var(--fm-surface,#fff);padding-right:4px}
-    .fdv-tl-item{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;min-width:0;overflow:hidden;padding:4px 7px;border:0;border-left:3px solid var(--fdv-c,#2563eb);border-radius:7px;background:color-mix(in srgb,var(--fdv-c,#2563eb) 12%,var(--fm-surface,#fff));color:var(--fm-text,#101828);font:inherit;font-size:12px;text-align:left;cursor:pointer}
-    .fdv-tl-item.flat{position:relative;inset:auto;width:100%;flex:none}
-    .fdv-tl-item:hover,.fdv-tl-item:focus-visible{filter:brightness(.97);outline:2px solid color-mix(in srgb,var(--fdv-c,#2563eb) 45%,transparent);outline-offset:0}
-    .fdv-tl-item strong{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .fdv-tl-item small{color:var(--fm-text-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .fdv-tl-now{position:absolute;left:-6px;right:0;border-top:2px solid var(--primary,#d93025);z-index:3;pointer-events:none}
-    .fdv-tl-now:before{content:'';position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--primary,#d93025)}
     .fdv-empty{display:flex;align-items:center;justify-content:center;gap:8px;height:100%;min-height:80px;color:var(--fm-text-muted,#98a2b3);font-size:22px}
     /* Who's on */
     .fdv-av{display:flex;flex-direction:column;gap:6px;height:100%;min-height:0}
@@ -120,31 +106,6 @@
 
   // ── Platform widget renderers (catalog.json: schedule.day_*) ─────────────────────────────────────────────
 
-  /** Lays out timed items in columns so overlapping ones sit side by side. */
-  function columns(items) {
-    const sorted = items.slice().sort((a, b) => a.start - b.start || b.end - a.end);
-    const out = [];
-    let cluster = [], clusterEnd = -Infinity;
-    const flush = () => {
-      const lanes = [];
-      for (const item of cluster) {
-        let lane = lanes.findIndex((end) => end <= item.start);
-        if (lane < 0) { lane = lanes.length; lanes.push(0); }
-        lanes[lane] = item.end;
-        out.push({ item, lane });
-      }
-      for (const entry of out.slice(out.length - cluster.length)) entry.lanes = lanes.length;
-      cluster = []; clusterEnd = -Infinity;
-    };
-    for (const item of sorted) {
-      if (item.start >= clusterEnd && cluster.length) flush();
-      cluster.push(item);
-      clusterEnd = Math.max(clusterEnd, item.end);
-    }
-    if (cluster.length) flush();
-    return out;
-  }
-
   /**
    * Tells the host what the content can use and the least it needs, worked out from the content alone (never from
    * the height the widget was given or its scrollbars), and only when it changed.
@@ -156,82 +117,6 @@
       if (key === last) return;
       last = key;
       context.onSize?.({ preferred: Math.ceil(preferred), min: Math.ceil(min) });
-    };
-  }
-
-  function renderTimeline(root, { config, context }) {
-    let host = context.day || {};
-    let date = clean(context.date || config.date);
-    const HOUR = 52;
-    let scrolled = false, drawn = null;
-    let report = sizeReporter(context);
-    const draw = () => {
-      const day = dateOf(date), next = dateOf(shift(date, 1));
-      const items = (typeof host.items === 'function' ? host.items(date) : []) || [];
-      // A refresh that changed nothing on this day draws nothing (incremental-refresh.md).
-      const signature = JSON.stringify(items.map((item) => [item.id, +new Date(item.start), +new Date(item.end), item.title, item.color, item.time, item.meta, !!item.allDay]));
-      if (signature === drawn) return;
-      drawn = signature;
-      const allDay = [], timed = [];
-      for (const item of items) {
-        const start = item.start instanceof Date ? item.start : new Date(item.start);
-        const end = item.end instanceof Date ? item.end : new Date(item.end || item.start);
-        if (item.allDay || !(start >= day) || !(end <= next) || !Number.isFinite(start.getTime())) allDay.push(item);
-        else timed.push({ ...item, start: start.getTime(), end: Math.max(end.getTime(), start.getTime() + 15 * 60000) });
-      }
-      if (!items.length) {
-        root.innerHTML = `<div class="fdv-empty" role="img" aria-label="${esc(T('nothing', 'Nothing on this day'))}"><i class="fas fa-calendar-day" aria-hidden="true"></i></div>`;
-        report(120, 120);
-        return;
-      }
-      const hourOf = (ms) => (ms - day.getTime()) / 3600000;
-      const first = Math.min(7, ...timed.map((item) => Math.floor(hourOf(item.start))));
-      const last = Math.max(19, ...timed.map((item) => Math.ceil(hourOf(item.end))));
-      const top = (ms) => (hourOf(ms) - first) * HOUR;
-      const button = (item, style, flat) => `<button type="button" class="fdv-tl-item ${flat ? 'flat' : ''}" style="--fdv-c:${esc(item.color || '#2563eb')};${style}" data-fdv-item="${esc(item.id)}"><strong>${esc(item.title || T('untitled', 'Untitled'))}</strong>${item.time ? `<small>${esc(item.time)}</small>` : ''}${item.meta ? `<small>${esc(item.meta)}</small>` : ''}</button>`;
-      const hours = [];
-      for (let h = first; h <= last; h++) {
-        const label = new Date(day.getTime() + h * 3600000);
-        hours.push(`<div class="fdv-tl-hour" style="top:${(h - first) * HOUR}px"><span>${h < last ? esc(label.toLocaleTimeString(locale(), { hour: 'numeric' })) : ''}</span></div>`);
-      }
-      const placed = columns(timed).map(({ item, lane, lanes }) => button(item, `top:${top(item.start)}px;height:${Math.max(22, top(item.end) - top(item.start) - 2)}px;left:calc(${(lane / lanes) * 100}% + 2px);width:calc(${100 / lanes}% - 4px)`, false));
-      const now = Date.now();
-      const nowLine = now >= day.getTime() && now < next.getTime() ? `<div class="fdv-tl-now" style="top:${top(now)}px"></div>` : '';
-      root.innerHTML = `<div class="fdv-tl">${allDay.length ? `<div class="fdv-tl-all">${allDay.map((item) => button(item, '', true)).join('')}</div>` : ''}<div class="fdv-tl-scroll"><div class="fdv-tl-grid" style="height:${(last - first) * HOUR}px">${hours.join('')}${placed.join('')}${nowLine}</div></div></div>`;
-      root.querySelectorAll('[data-fdv-item]').forEach((node) => node.addEventListener('click', () => {
-        const item = items.find((entry) => String(entry.id) === node.dataset.fdvItem);
-        if (item) host.openItem?.(item);
-      }));
-      // The all-day list's own height (it does not depend on the widget's), then the hours.
-      const allDayHeight = allDay.length ? (root.querySelector('.fdv-tl-all')?.scrollHeight || 0) + 6 : 0;
-      report(allDayHeight + (last - first) * HOUR + 12, Math.min(allDayHeight, 130) + 4 * HOUR);
-      if (!scrolled) {
-        // The first draw shows the first timed item, once the widget has its height.
-        const firstItem = timed.slice().sort((a, b) => a.start - b.start)[0];
-        const scroller = root.querySelector('.fdv-tl-scroll');
-        const place = (tries) => {
-          if (!scroller?.isConnected || !firstItem) return;
-          if (!scroller.clientHeight && tries > 0) { requestAnimationFrame(() => place(tries - 1)); return; }
-          scrolled = true;
-          scroller.scrollTop = Math.max(0, top(firstItem.start) - HOUR / 2);
-        };
-        requestAnimationFrame(() => place(30));
-      }
-    };
-    draw();
-    const off = host.subscribe?.(draw);
-    return {
-      // Another day in the same widget: drawn again in place, scrolled to that day's first item.
-      refresh({ context: next } = {}) {
-        const nextDate = clean(next?.date || config.date);
-        if (next?.day) host = next.day;
-        if (next?.onSize && next.onSize !== context.onSize) { context = next; report = sizeReporter(next); }
-        if (nextDate === date) return draw();
-        date = nextDate; drawn = null; scrolled = false;
-        draw();
-      },
-      destroy() { off?.(); },
-      serialize: () => ({})
     };
   }
 
@@ -398,7 +283,6 @@
   let renderersAttached = false;
   function attachRenderers() {
     if (renderersAttached || !window.FirstMateWidgets?.attachRenderer) return !!renderersAttached;
-    window.FirstMateWidgets.attachRenderer('schedule.day_timeline', '1', renderTimeline);
     window.FirstMateWidgets.attachRenderer('schedule.day_availability', '1', renderAvailability);
     window.FirstMateWidgets.attachRenderer('schedule.day_stats', '1', renderStats);
     renderersAttached = true;
@@ -408,13 +292,15 @@
 
   // ── Layout: the person's own, else the default ───────────────────────────────────────────────────────────
 
+  // A layout saved with the day's old timeline shows the schedule in its place.
+  const current = (widget) => (widget?.options?.widget === 'schedule.day_timeline@1' ? { ...widget, options: { widget: 'schedule.view@1', config: { layout: 'calendar' } } } : widget);
   let layoutCache = null;
   async function readLayout() {
     if (layoutCache) return layoutCache;
     try {
       const response = await window.PlatformAPI.preferences.get();
       const stored = (response?.preferences || response || {}).dashboard_layouts?.[LAYOUT_KEY];
-      layoutCache = Array.isArray(stored?.widgets) && stored.widgets.length ? stored.widgets : DEFAULT_WIDGETS();
+      layoutCache = Array.isArray(stored?.widgets) && stored.widgets.length ? stored.widgets.map(current) : DEFAULT_WIDGETS();
     } catch (_) { layoutCache = DEFAULT_WIDGETS(); }
     return layoutCache;
   }
@@ -541,6 +427,7 @@
     active: () => active,
     defaults: DEFAULT_WIDGETS,
     attachRenderers,
-    renderers: { timeline: renderTimeline, availability: renderAvailability, stats: renderStats }
+    styles: ensureStyles,
+    renderers: { availability: renderAvailability, stats: renderStats }
   };
 })();

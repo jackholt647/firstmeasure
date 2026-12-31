@@ -6,6 +6,8 @@
  *   const source = FirstMateScheduleViews.source({ orgId, query:{ who, kinds, type_ids, department_ids, project_id, text } });
  *   FirstMateScheduleViews.mount('team', el, { source, ... })
  *
+ * `read({ from, until })` instead of a query gives the items itself (a saved view's own filter, view-kind.js).
+ *
  * Views that ask the same thing share one source, and so one read. A refresh compares each record with what it had: an item
  * that did not change stays the same object, and when nothing changed nobody is told. What a person moves shows at once and
  * is put back when the server refuses it. Every saved change can be undone (Ctrl+Z, or Undo in its message).
@@ -63,7 +65,7 @@
     let held = null;                 // [from, until) as day keys that `rows` covers
     let wanted = null, reading = null, again = false, failed = null, loadedAt = 0;
     let lanes = [], departments = [], lanesKey = '', canEdit = false;
-    let waiting = null, waitingKey = '', waitingRead = null;
+    let waiting = null, waitingKey = '', waitingRead = null, waitingFailed = null;
     let picked = null;               // the waiting row picked to be placed
     const shadow = new Map();        // id -> fields shown while their save is on its way
     const wholes = new Map();        // project id -> its items, dated or not
@@ -93,7 +95,12 @@
       reading = (async () => {
         try {
           const args = { ...query, include:['lanes', 'departments'], ...(project ? {} : { from:range.from, until:days.dayKey(days.addDays(days.fromKey(range.until), -1)) }) };
-          take(await read(orgId, 'items', args), range);
+          // A saved view asks its own question (`options.read`): its items come from there, who there is from the schedule.
+          if (options.read) {
+            const who = options.who?.() || [];
+            const [items, about] = await Promise.all([options.read({ from:days.fromKey(range.from), until:days.fromKey(range.until) }), read(orgId, 'items', { include:args.include, from:range.from, until:range.from, limit:1, ...(who.length ? { who } : {}) })]);
+            take({ ...about, items }, range);
+          } else take(await read(orgId, 'items', args), range);
           failed = null;
         } catch (error) {
           // What is on screen stays; an empty view says it could not be loaded.
@@ -135,8 +142,9 @@
         try {
           const { rows:list = [] } = await read(orgId, 'waiting', Object.fromEntries(Object.entries(query).filter(([name]) => ['department_ids', 'kinds', 'project_id', 'text'].includes(name))));
           const key = JSON.stringify(list);
-          if (key !== waitingKey) { waitingKey = key; waiting = list.map((row) => ({ ...row, start:row.start ? days.date(row.start) : null })); if (picked && !waiting.some((row) => row.id === picked.id)) picked = null; tell(); }
-        } catch (error) { if (!waiting) { waiting = []; failed = failed || error; tell(); } }
+          const had = !!picked && !!waiting?.some((row) => row.id === picked.id);
+          if (key !== waitingKey) { waitingKey = key; waitingFailed = null; waiting = list.map((row) => ({ ...row, start:row.start ? days.date(row.start) : null })); if (had && !waiting.some((row) => row.id === picked.id)) picked = null; tell(); }
+        } catch (error) { if (!waiting) { waiting = []; waitingKey = ''; waitingFailed = error; tell(); } }
       })();
       await waitingRead;
       waitingRead = null;
@@ -253,6 +261,7 @@
       },
       /** What waits for a date or a person; null while it is read. */
       waiting(){ if (!waiting) void loadWaiting(); return waiting; },
+      waitingError:() => waitingFailed,
       placing:() => picked,
       doubleBooked:(items) => doubleBooked(items),
       warnings(item){
@@ -302,16 +311,18 @@
         },
         schedule:(id, target) => source.actions.move(id, target),
         select(id){ const row = waiting?.find((one) => one.id === id) || null; picked = row && picked?.id !== id ? { ...row, label:row.project_title || row.title } : null; tell(); return Promise.resolve(!!picked); },
-        cancelPlacing(){ if (picked) { picked = null; tell(); } },
-        async place(target = {}, id = ''){
-          const row = id ? waiting?.find((one) => one.id === id) : picked;
+        /** Picks a row another widget holds (one of `waiting` from the same organization), to be placed by a click here. */
+        pick(row){ picked = row || null; placingChanged(); tell(); },
+        cancelPlacing(){ if (picked) { picked = null; placingChanged(); tell(); } },
+        async place(target = {}, which = ''){
+          const row = which?.id ? which : which ? waiting?.find((one) => one.id === which) : picked;
           if (!row || !target.start || !canEdit) return { ok:false };
           const allDay = target.all_day !== false, length = target.end ? target.end - target.start : allDay ? (row.days || 1) * DAY : (row.minutes || 60) * 60000;
           // A click on a day gives a day; work that takes longer keeps its length.
           const end = allDay && length <= DAY && row.days > 1 ? days.addDays(target.start, row.days) : days.date(+target.start + length);
           const result = await save([{ id:row.id, ...(row.project_id ? { project_id:row.project_id } : {}), ...asked({ start:target.start, end, all_day:allDay }), ...(target.assignee ? { add:[target.assignee] } : {}) }],
             { said:T('placed_on', 'Scheduled for {when}', { when:whenText(target.start, allDay) }) });
-          if (result.ok) picked = null;
+          if (result.ok) { picked = null; placingChanged(); }
           tell();
           return result;
         },
@@ -323,20 +334,16 @@
           if (!window.FirstMateAvailability || !canEdit) return;
           try { await window.FirstMateAvailability.toggleDay(orgId, key, day); tell(); } catch (error) { toast(T('not_saved', 'Not saved'), clean(error?.message), false); }
         },
-        /** The item's own editor, which is Scheduling's: the tab comes forward with it open. Without the tab, its project. */
         open(id, element = null){
           const item = find(id);
           if (!item) return;
           if (options.open?.(item, element)) return;
-          const portal = window.Portal, offered = !portal?.tabs?.list || portal.tabs.list().some((tab) => (tab.id || tab) === 'scheduling');
-          if (offered && portal?.tabs?.activateTab) {
-            if (portal.tabs.activeId !== 'scheduling') portal.tabs.activateTab('scheduling', false, { history:'push', source:'schedule-widget' });
-            if (window.FirstMateScheduleEvent?.open) { requestAnimationFrame(() => window.FirstMateScheduleEvent.open(id, { projectId:item.project_id })); return; }
-            (window.__fmScheduleEventQueue ||= []).push({ eventId:id, projectId:item.project_id });
-          } else if (item.project_id) source.actions.openProject(item.project_id);
+          bringForward(id, item.project_id);
         },
+        /** What waits, opened where it is scheduled by hand: its own editor, or the project's Schedule tab when nothing was made for it yet. */
+        openWaiting(row){ if (row?.event_id) bringForward(row.event_id, row.project_id); else if (row?.project_id) source.actions.openProject(row.project_id); },
         openAssignees:(id, element) => source.actions.open(id, element),
-        openProject:(id) => window.Portal?.navigation?.navigate?.({ project:id, projectTab:'schedule' }, { source:'schedule-widget' }),
+        openProject,
         openDay:(day) => window.Portal?.navigation?.navigate?.({ tab:'scheduling', scheduleView:'day', date:day }, { source:'schedule-widget' }),
         /** Something new at a time: the New appointment window, with its day and time filled in. */
         async create(target = {}){
@@ -397,6 +404,7 @@
       if (loadedAt && Date.now() - loadedAt > 5000) soon();
     }
     function rest(){ clearTimeout(due); stops.forEach((stop) => stop()); stops = []; }
+    const placingChanged = () => window.dispatchEvent(new CustomEvent('fm:schedule:placing', { detail:{ source } }));
     function changedHere(){ window.dispatchEvent(new CustomEvent(CHANGED, { detail:{ domain:'scheduling', source } })); }
     return source;
   }
@@ -415,19 +423,32 @@
     return scripts.get(src);
   }
 
+  /* An event's own editor, which is Scheduling's: the tab comes forward with it open. Without the tab, its project. */
+  const openProject = (id) => window.Portal?.navigation?.navigate?.({ project:id, projectTab:'schedule' }, { source:'schedule-widget' });
+  function bringForward(id, projectId){
+    const portal = window.Portal, offered = !portal?.tabs?.list || portal.tabs.list().some((tab) => (tab.id || tab) === 'scheduling');
+    if (offered && portal?.tabs?.activateTab) {
+      if (portal.tabs.activeId !== 'scheduling') portal.tabs.activateTab('scheduling', false, { history:'push', source:'schedule-widget' });
+      if (window.FirstMateScheduleEvent?.open) requestAnimationFrame(() => window.FirstMateScheduleEvent.open(id, { projectId }));
+      else (window.__fmScheduleEventQueue ||= []).push({ eventId:id, projectId });
+    } else if (projectId) openProject(projectId);
+  }
+
   /* ---- Undo ---- */
   /** Registers how a saved change is taken back; the answer takes it back now. */
   function offerUndo(orgId, undo){ return window.PlatformUndo?.recordPublished ? window.PlatformUndo.recordPublished(orgId, undo) : null; }
 
   /* One source for each organization and question. */
   const made = new Map();
-  Views.source = function source({ orgId, query = {}, canEdit = null, open = null } = {}){
+  Views.source = function source({ orgId, query = {}, canEdit = null, open = null, read = null, who = null } = {}){
     const org = clean(orgId);
     if (!org) throw new Error('A schedule source needs an organization');
     const kept = Object.fromEntries(Object.entries(query).filter(([, value]) => (Array.isArray(value) ? value.length : value)).sort(([a], [b]) => a.localeCompare(b)));
-    const key = `${org}|${JSON.stringify(kept)}|${canEdit || open ? newKey() : ''}`;
-    if (!made.has(key)) made.set(key, make(org, kept, { canEdit, open }));
+    if (canEdit || open || read) return make(org, kept, { canEdit, open, read, who });
+    const key = `${org}|${JSON.stringify(kept)}`;
+    if (!made.has(key)) made.set(key, make(org, kept, {}));
     return made.get(key);
   };
   Views.source.whenText = whenText;
+  Views.source.open = bringForward;
 })();
