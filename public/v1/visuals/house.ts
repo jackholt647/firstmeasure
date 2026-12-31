@@ -81,8 +81,13 @@ export function roofFromXml(xml: string, types: Array<{ path: string; type: stri
   }
   const used = new Map<string, number>(), spot = (p: P3) => p.join();
   for (const face of read) for (const p of new Set(face.points.map(spot))) used.set(p, (used.get(p) || 0) + 1);
+  const met = new Map<string, number>(); for (const face of read) face.points.forEach((p, i) => { const side = [spot(p), spot(face.points[(i + 1) % face.points.length]!)].sort().join("|"); met.set(side, (met.get(side) || 0) + 1); });
+  const shared = new Set([...met].flatMap(([side, count]) => count > 1 ? [side] : []));
   for (const face of read) {
-    const heights = planeHeights(face.points, face.pitch, face.points.map((p) => (used.get(spot(p)) || 0) <= 1));
+    const found = planeHeights(face.points, face.pitch, face.points.map((p) => (used.get(spot(p)) || 0) <= 1));
+    // A ridge, hip or valley is where two slopes meet: neither leaves it, whatever pitch was written down for one of them.
+    const held = found && face.ids.some((id, i) => { const next = (i + 1) % face.ids.length, kind = face.kinds.get([id, face.ids[next]!].sort().join(",")); return ["ridge", "hip", "valley"].includes(kind || "") && [i, next].some((at) => Math.abs(found[at]! - face.points[at]![2]) > .05) && shared.has([spot(face.points[i]!), spot(face.points[next]!)].sort().join("|")); });
+    const heights = held ? null : found;
     const ring = face.points.map((p, i) => round(heights ? [p[0], p[1], heights[i]!] : p)), holes = face.rings.map((ids) => ids.map((id) => round(face.at.get(id)!)));
     faces.push({ id: face.id, ring, ...(holes.length ? { holes } : {}) });
     for (const [ids, points] of [[face.ids, ring] as const, ...face.rings.map((ids, i) => [ids, holes[i]!] as const)]) ids.forEach((id, i) => { const next = (i + 1) % ids.length; edges.push({ face: face.id, type: face.kinds.get([id, ids[next]!].sort().join(",")) || "other", a: points[i]!, b: points[next]! }); });

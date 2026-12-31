@@ -9,7 +9,7 @@ import { useVisualLibrary } from "./helpers/visual-library.js";
 // the slide, sees what it follows in the estimate, makes one of their own from a photo and finds it again.
 type Json = Record<string, any>;
 const TAB = { studioSection: "presentations" };
-const PHOTO = new URL("../../portal/landing/variants/email/media/card_residential.jpg", import.meta.url), SAMPLE = new URL("../../measure/internal/rendered_assets/wood-normal.jpg", import.meta.url);
+const PHOTO = new URL("../../portal/landing/variants/email/media/card_residential.jpg", import.meta.url), SAMPLE = new URL("../../measure/internal/rendered_assets/wood.jpg", import.meta.url);
 const call = async (path: string) => { const org = await organization(); return (await org.app.inject({ method: "GET", url: path.replace(":org", org.ctx.orgId), headers: org.headers })).json() as Json; };
 const saved = (page: Page) => page.waitForFunction(() => document.querySelector<HTMLElement>(".fmsb [data-editor-state]")?.dataset.state === "saved");
 const visuals = (page: Page) => page.locator('.fmpeh .fmde-stage [data-node-id]').filter({ has: page.locator("[data-fmdp-commands]") });
@@ -43,6 +43,7 @@ test("finding, adding, linking, and a visualization of one's own from a photo th
     await page.locator('[data-fmpk-item="shingle_colors"]').first().click();
     await page.locator("[data-fmvs]").waitFor();
     assert.equal(await visuals(page).count(), 1);
+    await page.locator(".fmpeh .fmde-stage .fmv.ready").waitFor(); // It is on the slide at once, not after a save and a reload.
 
     // What it follows in the estimate is chosen by itself, and corrected by hand.
     const link = page.locator('[data-fmvs-link="shingle"]');
@@ -89,6 +90,8 @@ test("finding, adding, linking, and a visualization of one's own from a photo th
     await page.locator('[data-editor-mode="choices"]').click();
     assert.equal(await page.locator("[data-fmsb-choice]").count(), 1);
     await saved(page);
+    await page.locator(".fmsb .fmv.ready").first().waitFor();
+    assert.equal(await page.locator(".fmsb .fmv-none").count(), 0, "the photo with its materials is drawn");
     await shot("builder-choices");
     await page.locator('[data-editor-action="done"]').click();
     await page.waitForFunction(() => (window as any).made);

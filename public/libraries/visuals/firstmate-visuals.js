@@ -58,7 +58,7 @@
 .fmv[data-dark]{--pane:rgba(24,28,36,.78)}
 .fmv-view{position:absolute;inset:0;opacity:0;transition:opacity .35s ease}
 .fmv.ready .fmv-view{opacity:1}
-.fmv-wait{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;color:var(--quiet);opacity:.5;animation:fmv-breathe 1.6s ease-in-out infinite;transition:opacity .25s}
+.fmv-wait{position:absolute;pointer-events:none;left:50%;top:50%;width:26px;height:26px;margin:-13px;color:var(--quiet);opacity:.5;animation:fmv-breathe 1.6s ease-in-out infinite;transition:opacity .25s}
 .fmv.ready .fmv-wait{opacity:0;animation:none}
 @keyframes fmv-breathe{50%{opacity:.15}}
 .fmv-ui{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;font-size:12.5px;line-height:1.25;opacity:0;transition:opacity .35s ease}
@@ -316,7 +316,7 @@
         view.on((event) => { if (event.type === 'tap') touched(event); else if (event.type === 'moved') emit({ type: 'turned' }); });
         view.canvas.style.touchAction = scrolls() ? 'pan-y' : 'none';
         draw(); requestAnimationFrame(() => el.classList.add('ready')); emit({ type: 'ready' });
-      }).catch((error) => { waiting = null; if (!gone) { wait.remove(); el.append(h('div', 'fmv-none', error?.message || 'This cannot be shown here.')); } });
+      }).catch((error) => { waiting = null; if (!gone) { wait.remove(); el.append(h('div', 'fmv-none', error?.constructor === Error ? error.message : 'This cannot be shown here.')); } });
       await waiting;
     }
     /** On a page that scrolls, up and down stays the page's. */

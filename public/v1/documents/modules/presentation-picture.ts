@@ -24,7 +24,7 @@ export async function presentationPagesInput(orgId: string, layout: JsonObject):
   FMDocModel.walkNodes(resolved, (node: JsonObject) => { if (String(asObject(node.props).widget || "").split("@")[0] === VISUAL_WIDGET) shown.push(node); });
   await Promise.all(shown.map(async (node) => { widgetData[String(node.id)] = await visual?.(context, asObject(asObject(node.props).config)).catch(() => null) ?? null; }));
   return {
-    input: { resolved_definition: resolved, theme, themeContext: { overrides: theme_vars } as JsonObject, widgetData, scope: { params: {}, outputs: {} } as JsonObject },
+    input: { organization_id: orgId, resolved_definition: resolved, theme, themeContext: { overrides: theme_vars } as JsonObject, widgetData, scope: { params: {}, outputs: {} } as JsonObject },
     paper: FMDocModel.paperDimensions(resolved) as Parameters<typeof drawDocumentPages>[1]
   };
 }

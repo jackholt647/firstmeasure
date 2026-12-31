@@ -133,3 +133,22 @@ test("on every sample house the top layer covers what is under it, and nothing c
     }
   }
 });
+
+test("walls face the open air, a small roof's sides are what they are, and no chimney stands where a turret does", () => {
+  const two = H.prepare(houseSchema.parse(JSON.parse(readFileSync(new URL("./fixtures/visual-houses/house_two_story.json", import.meta.url), "utf8")).shape.house));
+  const right = two.walls.find((wall: { id: string }) => wall.id === "right"); assert.ok(right.n[0] > .99, "the wall over the garage faces away from the house");
+  // A porch roof against a wall, every side called an eave, as some reports do.
+  const ring: P3[] = [[0, 0, 9], [10, 0, 9], [10, 6, 12], [0, 6, 12]], edges = ring.map((a, i) => ({ face: "porch", type: "eave" as const, a, b: ring[(i + 1) % 4]! }));
+  assert.deepEqual(G.roofOf({ faces: [{ id: "porch", ring }], edges })[0].edges.map((edge: { type: string }) => edge.type), ["eave", "rake", "wall_head", "rake"]);
+  const hole: P3[] = [[4, 2, 10], [6, 2, 10], [6, 4, 11], [4, 4, 11]], turret: P3[] = [[3, 1, 16], [7, 1, 16], [7, 5, 16], [3, 5, 16]];
+  assert.equal(H.prepare({ faces: [{ id: "porch", ring, holes: [hole] }], edges: [], walls: [], openings: [] }).chimneys.length, 1);
+  assert.equal(H.prepare({ faces: [{ id: "porch", ring, holes: [hole] }, { id: "top", ring: turret }], edges: [], walls: [], openings: [] }).chimneys.length, 0);
+});
+
+test("where many slopes meet, every one lifts its corner the same way, so no light shows between them", () => {
+  // Five slopes round one peak, no two alike: no point can stay on all of them.
+  const peak: P3 = [0, 0, 20], foot = [0, 1, 2, 3, 4].map((i) => { const turn = i * 1.2566, far = 14 + i * 2; return [Math.cos(turn) * far, Math.sin(turn) * far, 10 + (i % 2)] as P3; });
+  const roof = G.roofOf({ faces: foot.map((p, i) => ({ id: `s${i}`, ring: [p, foot[(i + 1) % 5]!, peak] })), edges: [] });
+  const leans = roof.map((face: { rings: P3[][]; lean: P3[][] }) => face.lean[0]![face.rings[0]!.findIndex((p) => p[2] === 20)]!);
+  for (const lean of leans) assert.deepEqual(lean, leans[0]);
+});

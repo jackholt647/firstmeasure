@@ -216,10 +216,10 @@
         }
         g.dispose();
       }
-      const low = Math.min(...ys.slice(0, 1), ...sample(ys)), high = Math.max(...ys.slice(0, 1), ...sample(ys)), tall = high - low || 1; ys.forEach((y) => pile.lay.push((y - low) / tall, (y - low) / tall));
+      const low = Math.min(...ys.slice(0, 1), ...thinned(ys)), high = Math.max(...ys.slice(0, 1), ...thinned(ys)), tall = high - low || 1; ys.forEach((y) => pile.lay.push((y - low) / tall, (y - low) / tall));
       return pile;
     }
-    const sample = (list, most = 4000) => { if (list.length <= most) return list; const step = Math.ceil(list.length / most), out = []; for (let i = 0; i < list.length; i += step) out.push(list[i]); return out; };
+    const thinned = (list, most = 4000) => { if (list.length <= most) return list; const step = Math.ceil(list.length / most), out = []; for (let i = 0; i < list.length; i += step) out.push(list[i]); return out; };
 
     // -------------------------------------------------------------- layers on it
     const stackOf = (layer) => { const on = obj(layer.on); return on.surface === 'trim' && /^ridge/.test(on.piece || '') ? 'roof' : on.surface === 'trim' ? 'trim' : on.surface; };
@@ -228,8 +228,8 @@
     function build(layer) {
       const ref = refOf(layer), spec = specOf(ref), was = layers.get(layer.id), key = JSON.stringify([spec, isHouse ? '' : solids.filter((solid) => solid.when).map(applies)]);
       if (was?.key === key) { if (was.ref !== ref) { const u = was.u, material = materialOf(ref, u); was.mesh.material.dispose(); was.mesh.material = material; if (was.lip) was.lip.material = material; was.ref = ref; redraw(); } return was; }
-      const u = was?.u || freshLayer(), on = obj(layer.on);
-      const pile = house ? H.layer(house, on, { ...spec, base: wallStack() }, { layer: layer.id }) : parts ? parts.pile(on.parts, layer.id) : pileOf(solids.filter((solid) => arr(on.parts).includes(solid.part)), spec.fit);
+      const u = was?.u || freshLayer(), on = obj(layer.on), vented = layerList.some((other) => obj(other.on).piece === 'ridge_vent'); // caps go over the vent
+      const pile = house ? H.layer(house, on, { ...spec, base: wallStack(), vented }, { layer: layer.id }) : parts ? parts.pile(on.parts, layer.id) : pileOf(solids.filter((solid) => arr(on.parts).includes(solid.part)), spec.fit);
       const mesh = meshOf(pile, was?.mesh.material || materialOf(ref, u), { layer: layer.id }), index = layerList.indexOf(layer);
       if (was) { if (was.ref !== ref) { mesh.material.dispose(); mesh.material = materialOf(ref, u); } mesh.visible = was.mesh.visible; mesh.position.copy(was.mesh.position); drop(was.mesh); }
       mesh.renderOrder = -index; if (mesh.material.transparent) mesh.renderOrder = 50;
@@ -291,6 +291,9 @@
     function measure() {
       bounds.makeEmpty(); const everything = [];
       world.children.forEach((mesh) => { if (!mesh.isMesh || mesh.userData.floor || !mesh.geometry.attributes.position?.count) return; mesh.geometry.computeBoundingBox(); bounds.union(mesh.geometry.boundingBox); });
+      // Layers are built when they are first wanted; what they will lie on counts from the start.
+      if (parts) bounds.union(parts.box());
+      else if (!house) { const lain = new Set(layerList.flatMap((layer) => arr(obj(layer.on).parts))), { at } = pileOf(solids.filter((solid) => lain.has(solid.part))), p = new T.Vector3(); for (let i = 0; i < at.length; i += 3) bounds.expandByPoint(p.set(at[i], at[i + 1], at[i + 2])); }
       if (house) { house.roof.forEach((face) => { const points = face.rings[0].map(V); targets.set(`face:${face.id}`, points); everything.push(...points); }); house.walls.forEach((wall) => { const points = wall.rings[0].map(V); targets.set(`wall:${wall.id}`, points); everything.push(...points); }); targets.set('surface:roof', house.roof.flatMap((face) => face.rings[0].map(V))); }
       else { const { min, max } = bounds; for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) everything.push(new T.Vector3(x, y, z)); }
       targets.set('', everything.length ? everything : [new T.Vector3()]);

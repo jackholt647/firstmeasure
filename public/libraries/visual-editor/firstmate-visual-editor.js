@@ -5151,7 +5151,7 @@
               theme: themeForDefinition(definition),
               mode: 'static',
               widgetData: shown ? objectValue(filled.widgetData) : own ? objectValue(own.widgetData) : {},
-              widgetContext: { preview: true },
+              widgetContext: { preview: true, api: { orgId: orgId() } },
               themeContext: thumbTheme(),
               mediaUrl,
               scale
@@ -5370,6 +5370,7 @@
     const editorOpts = {};
     Object.keys(opts).forEach((key) => { if (key !== 'chrome') editorOpts[key] = opts[key]; });
     if (!editorOpts.mode) editorOpts.mode = 'visual';
+    editorOpts.widgetApi = { orgId: orgId(), ...objectValue(opts.widgetApi) };
     try {
       editorHandle = global.FMDocEditor.mount(stage, editorOpts);
     } catch (error) {

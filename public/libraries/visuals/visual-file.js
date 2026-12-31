@@ -39,6 +39,7 @@
       geometry.applyMatrix4(new T.Matrix4().multiplyMatrices(scale, mesh.matrixWorld)); pieces.push({ part, geometry, material: mesh.material });
     });
     return {
+      box: () => pieces.reduce((box, { geometry }) => { geometry.computeBoundingBox(); return box.union(geometry.boundingBox); }, new T.Box3()),
       parts: () => [...new Set(pieces.map((piece) => piece.part).filter(Boolean))],
       /** These parts as one pile, laid with a material at its real size: seen from above, the front or the side, whichever faces it most. */
       pile(wanted) {
