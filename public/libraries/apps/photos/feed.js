@@ -4836,6 +4836,7 @@
               ${String(shownMenuHtml())}
             </div>
             ${String(state.uploadLabel ? `<button type="button" class="pf-upload" data-photo-feed-upload aria-label="Upload photos"><i class="fas fa-arrow-up-from-bracket"></i> ${escapeHtml(state.uploadLabel)}</button>` : '')}
+            ${state.canManageFeed ? `<button type="button" class="pf-toolbar-action" data-feed-settings aria-haspopup="dialog" aria-label="${escapeHtml(feedText('feed_settings','Settings'))}" title="${escapeHtml(feedText('feed_settings','Settings'))}"><i class="fas fa-gear" aria-hidden="true"></i></button>` : ''}
           </div>
         </div>
         <div data-photo-feed-dynamic>${String(dynamicHtml())}</div>
@@ -4988,6 +4989,7 @@
       writeFeedPreferences();
       render();
     }));
+    rootEl.querySelector('[data-feed-settings]')?.addEventListener('click', () => { window.FirstMateAppSettings.open('feed', '', { orgId:orgId() }).catch((error) => showToast(feedText('feed_settings','Settings'), error?.message, false)); });
     rootEl.querySelector('[data-feed-shown]')?.addEventListener('click', () => {
       state.shownMenuOpen = !state.shownMenuOpen;
       render();

@@ -49,9 +49,9 @@
     versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
     versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
     versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
-    versionedBundle('photos/feed.js', '20261207-gp583'),
+    versionedBundle('photos/feed.js', '20261230-gp781'),
     versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp781'),
     versionedBundle('../project-notes/project-notes.js', '20261207-gp583'),
     versionedBundle('../project-trays/activity-presenter.js', '20261205-gp533-contact'),
     versionedBundle('../project-trays/project-trays.js', '20261227-gp743b')
@@ -141,7 +141,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'contacts',
       settingsTabId: 'contacts',
-      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261206-view-editor-order'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('contacts/app.js', '20261205-gp572')]
+      bundles: [versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'), versionedBundle('contacts/modal.js', '20261206-view-editor-order'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('contacts/contact-types.js', '20261207-gp583'), versionedBundle('contacts/app.js', '20261205-gp572')]
     },
     {
       id: 'portal.photos_feed',
@@ -151,7 +151,7 @@
       kind: 'portal_tab',
       surfaces: ['portal_tab'],
       portalTabId: 'photos_feed',
-      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', financeRev), versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'), versionedBundle('photos/feed.js', '20261207-gp583')]
+      bundles: [gifDisplayBundle,versionedBundle('../payments-api/payments-api.js', financeRev), versionedBundle('../channels-ui/channels-ui.js', '20261230-gp781'), versionedBundle('photos/feed.js', '20261230-gp781')]
     },
     {
       // DEPRECATED (2026-08): legacy proposals surface — hidden by its bundle
@@ -232,7 +232,7 @@
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
         versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
-        versionedBundle('photos/feed.js', '20261207-gp583'),
+        versionedBundle('photos/feed.js', '20261230-gp781'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
@@ -274,13 +274,13 @@
         versionedBundle('../doc-fields/variable-blocks.js', '20261219-variables'),
         versionedBundle('../doc-fields/doc-fields.js', '20261229-gp746b'),
         versionedBundle('../doc-inline-edit/doc-inline-edit.js', '20261228-gp751'),
-        versionedBundle('photos/feed.js', '20261207-gp583'),
+        versionedBundle('photos/feed.js', '20261230-gp781'),
         bundle('../agents-api/agents-api.js'),
         versionedBundle('../agent-chat/agent-chat.js', '20261002-widget-controls'),
         versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'),
         versionedBundle('documents/template-editor.js', '20261229-gp746i'),
         versionedBundle('documents/document-editor.js', '20261229-gp746b'),
-        versionedBundle('documents/studio.js', '20261229-gp746-r2')
+        versionedBundle('documents/studio.js', '20261230-gp781')
       ]
     },
     {
@@ -429,7 +429,7 @@
       bundles: [
         versionedBundle('../crew-api/crew-api.js', '20261207-timeclock-edge-cases'),
         latestWriteBundle,
-        versionedBundle('checklists/app.js', '20261207-gp624')
+        versionedBundle('checklists/app.js', '20261230-gp781')
       ]
     },
     {
@@ -508,7 +508,7 @@
       order: 57,
       bundles: [
         versionedBundle('../equipment-api/equipment-api.js', '20261013-functions'),
-        versionedBundle('equipment/app.js', '20261201-gp404')
+        versionedBundle('equipment/app.js', '20261230-gp781')
       ]
     },
     {
@@ -569,7 +569,7 @@
       bundles: [
         versionedBundle('../stats-api/stats-api.js', '20260722-stats-v10'),
         versionedBundle('../platform-dashboard/dashboard.js', '20261228-gp745'),
-        versionedBundle('stats/app.js', '20261221-hosts')
+        versionedBundle('stats/app.js', '20261230-gp781')
       ]
     },
     {
@@ -637,9 +637,9 @@
         versionedBundle('../window-manager/window-shell.js', '20261116-fm-509-phone-setup'),
         versionedBundle('../assistant-api/assistant-api.js', '20261002-agent-persistence-v1'),
         ...widgetBundles, bookingBundle, priorityFieldsBundle, versionedBundle('../platform-assistant/platform-assistant.js', '20261229-gp770'),
-        versionedBundle('photos/feed.js', '20261207-gp583'),
+        versionedBundle('photos/feed.js', '20261230-gp781'),
     versionedBundle('../markup/firstmate-markup.js', '20261229-gp746f'),
-    versionedBundle('../channels-ui/channels-ui.js', '20261201-gp440'),
+    versionedBundle('../channels-ui/channels-ui.js', '20261230-gp781'),
     versionedBundle('../project-notes/project-notes.js', '20261207-gp583'),
         versionedBundle('partners/shared-list.js','20261001-sharing-polish-v1'),
         versionedBundle('partners/share-dialog.js','20261001-sharing-polish-v1'),versionedBundle('channels/app.js', '20260930-native-sharing-v2')
@@ -683,9 +683,8 @@
         versionedBundle('canvassing/map-layer.js', '20261215-ui7'),
         versionedBundle('canvassing/knock-sheet.js', '20261215-ui8'),
         versionedBundle('canvassing/territories.js', '20261215-ui3'),
-        versionedBundle('canvassing/settings.js', '20261215-ui'),
         versionedBundle('canvassing/appointment.js', '20261215-ui3'),
-        versionedBundle('canvassing/app.js', '20261215-ui8')
+        versionedBundle('canvassing/app.js', '20261230-gp781')
       ]
     },
     {
@@ -750,7 +749,7 @@
       surfaces: ['portal_tab'],
       portalTabId: 'company_settings',
       placement: 'settings',
-      bundles: [priorityFieldsBundle, versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('../custom-fields/firstmate-custom-fields.js', '20261207-gp583'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../websites-api/websites-api.js', '20260731-domains-v10'), versionedBundle('../domains-api/domains-api.js', '20261116-fm516'), versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/domains.js', '20261229-gp746h'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/contacts.js', '20261201-gp440'), versionedBundle('settings/payroll.js', '20261228-gp743i'), versionedBundle('settings/platform-billing.js', '20261229-gp746h'), versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'), bundle('../platform-terminology/editor.js'), versionedBundle('settings/feed.js', '20261011-feed-settings-ui-v2'), versionedBundle('../comms-api/comms-api.js', '20261228-gp745b'), versionedBundle('comms/communications-ui.js', '20261230-gp750'), versionedBundle('people/people-kit.js', financeRev), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('people/hover-card.js', '20261014-people-v4'), versionedBundle('people/permissions-panel.js', '20261014-people-v5'), versionedBundle('people/app-grid.js', '20261205-gp563'), versionedBundle('people/slots.js', '20261019-people-gaps-v1'), versionedBundle('people/people-data.js', '20261205-gp563'), versionedBundle('people/people-directory.js', '20261019-people-gaps-v1'), versionedBundle('people/fields-panel.js', '20261205-audio-player'), versionedBundle('people/compensation-panel.js', '20261228-gp743g'), versionedBundle('people/pay-sheets-model.js', '20261123-gp162'), versionedBundle('people/pay-sheets-editor.js', '20261123-gp162'), versionedBundle('people/pay-sheets-list.js', '20261019-pay-sheets-v1'), versionedBundle('people/page-kit.js', '20261019-people-gaps-v1'), versionedBundle('people/people-lists.js', '20261201-gp404'), versionedBundle('people/branches.js', '20261201-gp404'), versionedBundle('people/onboarding.js', '20261019-people-gaps-v1'), versionedBundle('people/users-page.js', '20261029-owner-handover-v1'), versionedBundle('people/groups-page.js', '20261019-people-gaps-v1'), versionedBundle('people/departments-page.js', '20261019-people-gaps-v1'), versionedBundle('people/companies-page.js', '20261019-people-gaps-v1'), versionedBundle('people/people-home.js', '20261201-gp404'), versionedBundle('people/people-settings.js', '20261119-gp120'), versionedBundle('materials/settings.js', '20261207-gp624'), versionedBundle('../flows/sms-agreement.js', '20261228-gp745'), versionedBundle('settings/sms-registration.js', '20261229-gp746h'), versionedBundle('../brand-colorize/brand-colorize.js', '20261119-gp118'), versionedBundle('../settings-kit/kit.js', '20261230-gp750'), versionedBundle('settings/company.js', '20261230-gp750')]
+      bundles: [priorityFieldsBundle, versionedBundle('../audio-player/audio-player.js', '20261205-audio-player'), versionedBundle('../custom-fields/firstmate-custom-fields.js', '20261207-gp583'), versionedBundle('../payroll-api/payroll-api.js', '20261207-timeclock-edge-cases'), versionedBundle('../websites-api/websites-api.js', '20260731-domains-v10'), versionedBundle('../domains-api/domains-api.js', '20261116-fm516'), versionedBundle('../insights/firstmate-insights.js', '20260901-insights-v1'), versionedBundle('settings/domains.js', '20261229-gp746h'), versionedBundle('settings/crm.js', '20261229-gp746i'), versionedBundle('settings/payroll.js', '20261228-gp743i'), versionedBundle('settings/platform-billing.js', '20261229-gp746h'), versionedBundle('../brand-kit/brand-kit.js', '20261228-gp756'), bundle('../platform-terminology/editor.js'), versionedBundle('../comms-api/comms-api.js', '20261228-gp745b'), versionedBundle('comms/communications-ui.js', '20261230-gp750'), versionedBundle('people/people-kit.js', financeRev), versionedBundle('people/list-page.js', '20261201-gp440'), versionedBundle('people/entity-modal.js', '20261201-gp411-patch'), versionedBundle('people/hover-card.js', '20261014-people-v4'), versionedBundle('people/permissions-panel.js', '20261014-people-v5'), versionedBundle('people/app-grid.js', '20261205-gp563'), versionedBundle('people/slots.js', '20261019-people-gaps-v1'), versionedBundle('people/people-data.js', '20261205-gp563'), versionedBundle('people/people-directory.js', '20261019-people-gaps-v1'), versionedBundle('people/fields-panel.js', '20261205-audio-player'), versionedBundle('people/compensation-panel.js', '20261228-gp743g'), versionedBundle('people/pay-sheets-model.js', '20261123-gp162'), versionedBundle('people/pay-sheets-editor.js', '20261123-gp162'), versionedBundle('people/pay-sheets-list.js', '20261019-pay-sheets-v1'), versionedBundle('people/page-kit.js', '20261019-people-gaps-v1'), versionedBundle('people/people-lists.js', '20261201-gp404'), versionedBundle('people/branches.js', '20261201-gp404'), versionedBundle('people/onboarding.js', '20261019-people-gaps-v1'), versionedBundle('people/users-page.js', '20261029-owner-handover-v1'), versionedBundle('people/groups-page.js', '20261019-people-gaps-v1'), versionedBundle('people/departments-page.js', '20261019-people-gaps-v1'), versionedBundle('people/companies-page.js', '20261019-people-gaps-v1'), versionedBundle('people/people-home.js', '20261201-gp404'), versionedBundle('people/people-settings.js', '20261119-gp120'), versionedBundle('materials/settings.js', '20261207-gp624'), versionedBundle('../flows/sms-agreement.js', '20261228-gp745'), versionedBundle('settings/sms-registration.js', '20261229-gp746h'), versionedBundle('../brand-colorize/brand-colorize.js', '20261119-gp118'), versionedBundle('../settings-kit/kit.js', '20261230-gp781'), versionedBundle('settings/company.js', '20261230-gp750')]
     },
     {
       id: 'portal.crew_overview',

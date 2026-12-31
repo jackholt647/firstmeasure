@@ -118,15 +118,11 @@
   // The portal shows its mobile top bar (with this tab's title) at this width.
   const MOBILE_QUERY = '(max-width: 820px)';
   const isMobile = () => { try { return !!window.matchMedia?.(MOBILE_QUERY).matches; } catch (error) { return false; } };
-  // On a phone (window-manager's phone width) import and contact settings open as a bottom sheet over the list.
-  const SHEET_QUERY = '(max-width: 760px)';
-  const usesSheet = () => { try { return !!window.FirstMateWindows?.attach && !!window.matchMedia?.(SHEET_QUERY).matches; } catch (error) { return false; } };
   const initialRoute = Portal.navigation?.read?.() || {};
   const state = {
     root: null,
     workspace: ['import','settings'].includes(initialRoute.contactsWorkspace) ? initialRoute.contactsWorkspace : 'list',
-    settingsHandle: null,
-    sheet: null,
+    window: null,
     projects: [],
     contacts: [],
     view: localStorage.getItem(LS_VIEW_KEY) === 'tiles' ? 'tiles' : 'list',
@@ -649,28 +645,7 @@
 
   function render(){
     if (!state.root) return;
-    if (state.settingsHandle?.destroy) state.settingsHandle.destroy();
-    state.settingsHandle = null;
-    const inSheet = state.workspace !== 'list' && usesSheet();
-    if (inSheet) openSheet(); else closeSheet();
-    if (state.workspace !== 'list' && !inSheet) {
-      // GP-568: one compact header, the way back and the Import / History / Settings tabs in one row; no blurb.
-      const back = globalThis.PlatformLanguage?.htmlText("contacts","m_41f0654d7535f1","Back to contacts") ?? "Back to contacts";
-      state.root.innerHTML = `
-        <div class="ct-shell ct-workspace">
-          <header class="ct-workspace-head">
-            <button class="ct-back" type="button" data-ct-workspace-back aria-label="${back}" data-fm-tooltip="${back}"><i class="fas fa-arrow-left" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_2bf043c3cce511","My Contacts") ?? "My Contacts")}</span></button>
-            <nav class="ct-workspace-tabs" data-ct-workspace-tabs></nav>
-          </header>
-          <main class="ct-body ct-workspace-body"><div data-ct-settings-host></div></main>
-        </div>`;
-      state.root.querySelector('[data-ct-workspace-back]')?.addEventListener('click', closeWorkspace);
-      state.settingsHandle = mountSettings(state.root.querySelector('[data-ct-settings-host]'), state.root.querySelector('[data-ct-workspace-tabs]'), 'header');
-      syncWorkspaceClass();
-      return;
-    }
     const visibleCount = sortedContacts().length;
-    queueMicrotask(() => syncWorkspaceClass());
     state.root.innerHTML = `
       <div class="ct-shell">
         <header class="ct-top" data-app-header>
@@ -713,12 +688,6 @@
   const CONTACTS_SLOT = 'contacts.header.end';
   const CONTACTS_PARTS = [['.ct-mobile-count', 'count'], ['.ct-segment', 'views'], ['[data-contact-type-filter]', 'type_filter'], ['.ct-type-filter', 'type_filter'],
     ['[data-ct-open-import]', 'import'], ['[data-ct-manage]', 'manage_view'], ['[data-ct-new-contact]', 'new_contact']];
-  // The portal tab's phone rules for the settings and import workspace: a class on the tab, not
-  // `#tab_contacts:has(.ct-workspace-body)`, which slows every style recalculation in the portal (GP-440).
-  function syncWorkspaceClass(){
-    const tab = document.getElementById('tab_contacts');
-    if (tab) tab.classList.toggle('ct-workspace-open', !!tab.querySelector('.ct-workspace-body'));
-  }
   function mountContactsSlot(){
     const slots = window.AppSlots;
     const row = state.root?.querySelector?.('.ct-top > .ct-tools');
@@ -731,73 +700,21 @@
     slots.adopt(row, CONTACTS_SLOT, { part: (element) => CONTACTS_PARTS.find(([selector]) => element.matches(selector))?.[1] || '' });
   }
 
-  function workspaceTitle(view){
-    if (view === 'history') return lt("contacts_import_history_title","Import history");
-    if (view === 'settings') return lt("contacts_settings_title","Contact settings");
-    return lt("contacts_import_tooltip","Import contacts");
-  }
-
-  function mountSettings(host, tabsHost, tabsStyle = 'bottom', onView){
-    if (!window.FirstMateContactsSettings?.mount) {
-      host.innerHTML = `<div class="ct-state error"><i class="fas fa-triangle-exclamation"></i><span>${(globalThis.PlatformLanguage?.htmlText("contacts","m_015c3ba3975f3f","Contact tools could not be loaded.") ?? "Contact tools could not be loaded.")}</span></div>`;
-      return null;
-    }
-    return window.FirstMateContactsSettings.mount(host, {
+  // Import, its history and contact settings: the pages Settings › Contacts has too (apps/settings/contacts.js), in the
+  // settings window over the list. The window follows the route (contactsWorkspace, contactsSettingsView), so a link and Back work.
+  function syncWindow(){
+    if (state.workspace === 'list') { const open = state.window; state.window = null; void open?.then((modal) => modal?.close()); return; }
+    if (state.window) return;
+    const view = Portal.navigation?.read?.().contactsSettingsView || state.workspace;
+    const open = state.window = window.FirstMateAppSettings.open('contacts', view, {
       orgId:orgId(),
-      showToast,
-      routeScope:'contacts',
-      workspace:state.workspace,
-      initialSubtab:state.workspace === 'import' ? 'import' : 'settings',
-      instanceId:'contacts-tab',
-      tabsHost,
-      tabsStyle,
-      onView
-    }) || null;
-  }
-
-  // The phone sheet stays mounted across list re-renders (data loads) so an import in progress keeps its file and preview.
-  function openSheet(){
-    if (!state.sheet) {
-      const element = document.createElement('aside');
-      element.className = 'ct-import-sheet';
-      element.hidden = true;
-      element.innerHTML = '<header class="ct-import-sheet-head"><h2 class="ct-import-sheet-title"></h2></header><div class="ct-import-sheet-main"><div class="ct-import-sheet-scroll"><div data-ct-settings-host></div></div><nav class="ct-import-sheet-tabs"></nav></div>';
-      document.body.append(element);
-      const sheet = { element, workspace:'', handle:null };
-      const scroll = element.querySelector('.ct-import-sheet-scroll');
-      element.querySelector('.ct-import-sheet-tabs').addEventListener('click', (event) => { if (event.target.closest('[data-cti-subtab]')) scroll.scrollTop = 0; });
-      sheet.win = window.FirstMateWindows.attach({
-        element,
-        header:element.querySelector('.ct-import-sheet-head'),
-        title:element.querySelector('.ct-import-sheet-title'),
-        body:element.querySelector('.ct-import-sheet-main'),
-        host:document.body,
-        name:'contacts-import',
-        label:(globalThis.PlatformLanguage?.text("contacts","contacts_import_tooltip","Import contacts") ?? "Import contacts"),
-        mode:'fullscreen',
-        mobileSheet:true,
-        titleMenu:false,
-        // Dragged down, the backdrop tapped or Close: put the sheet away now, then leave the route.
-        onClose:() => { sheet.win.setVisible(false); closeWorkspace(); }
-      });
-      state.sheet = sheet;
-      sheet.win.setVisible(true);
-    }
-    const sheet = state.sheet;
-    if (sheet.workspace === state.workspace) return;
-    sheet.handle?.destroy?.();
-    sheet.workspace = state.workspace;
-    const title = sheet.element.querySelector('.ct-import-sheet-title');
-    title.textContent = workspaceTitle(state.workspace === 'import' ? 'import' : 'settings');
-    sheet.handle = mountSettings(sheet.element.querySelector('[data-ct-settings-host]'), sheet.element.querySelector('.ct-import-sheet-tabs'), 'bottom', (view) => { title.textContent = workspaceTitle(view); });
-  }
-
-  function closeSheet(){
-    const sheet = state.sheet;
-    if (!sheet) return;
-    state.sheet = null;
-    sheet.handle?.destroy?.();
-    sheet.win.destroy();
+      onView:(section) => { if (section && !Portal.navigation?.applying) Portal.navigation?.replace?.({ contactsSettingsView:section }, { source:'contacts-settings', ownedKeys:['contactsSettingsView'] }); },
+      onClose:() => { if (state.window !== open) return; state.window = null; closeWorkspace(); }
+    }).catch((error) => {
+      if (state.window === open) { state.window = null; closeWorkspace(); }
+      showToast(lt('contacts_settings_title', 'Contact settings'), error?.message || (globalThis.PlatformLanguage?.text("contacts","m_015c3ba3975f3f","Contact tools could not be loaded.") ?? "Contact tools could not be loaded."), false);
+      return null;
+    });
   }
 
   function bindChrome(){
@@ -843,7 +760,6 @@
     const next = ['import','settings'].includes(workspace) ? workspace : 'list';
     if (next === state.workspace) return;
     state.workspace = next;
-    render();
     if (options.updateRoute !== false && !window.Portal?.navigation?.applying) {
       window.Portal?.navigation?.push?.({
         tab:'contacts',
@@ -851,18 +767,12 @@
         contactsSettingsView:next === 'import' ? 'import' : next === 'settings' ? 'settings' : null
       }, { source:'contacts-workspace', ownedKeys:['contactsWorkspace','contactsSettingsView'] });
     }
+    syncWindow();
   }
 
   function closeWorkspace(){
-    if (window.Portal?.navigation?.backOrClose) {
-      window.Portal.navigation.backOrClose(
-        ['contactsWorkspace'],
-        { contactsWorkspace:null, contactsSettingsView:null },
-        { source:'contacts-workspace-close' }
-      );
-      return;
-    }
-    setWorkspace('list', { updateRoute:false });
+    state.workspace = 'list';
+    Portal.navigation?.backOrClose?.(['contactsWorkspace'], { contactsWorkspace:null, contactsSettingsView:null }, { source:'contacts-workspace-close' });
   }
 
   function bindResultActions(root){
@@ -1174,19 +1084,6 @@
       .ct-state{height:100%;min-height:280px;display:grid;place-items:center;align-content:center;gap:10px;color:#667085;font-size:13px;font-weight:900;text-align:center}
       .ct-state i{font-size:22px;color:#98a2b3}
       .ct-state.error{color:#b42318}
-      .ct-import-sheet{background:#fff;color:#17212b}.ct-import-sheet .ct-import-sheet-head{border-bottom:1px solid #eaecf0}
-      .ct-import-sheet .ct-import-sheet-title{margin:0;font-size:16px;font-weight:700;line-height:1.3}
-      .ct-import-sheet .ct-import-sheet-main{display:flex;flex-direction:column;overflow:hidden}
-      .ct-import-sheet-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-top:14px}
-      .ct-import-sheet-tabs{flex:none;background:#fff}.ct-import-sheet-tabs:empty{display:none}
-      /* GP-568: the import and settings workspace is one white card: a single header row (back, then the tabs) and the page under it. */
-      .ct-shell.ct-workspace{background:#fff;border:1px solid #eaecf0;border-radius:12px;overflow:hidden}
-      .ct-workspace-head{flex:0 0 auto;display:flex;align-items:stretch;gap:12px;min-height:56px;padding:0 16px;border-bottom:1px solid #eaecf0;background:#fff}
-      .ct-workspace-head>.ct-back{align-self:center}
-      .ct-workspace-tabs{display:flex;align-items:stretch;min-width:0;padding-left:12px;border-left:1px solid #eaecf0;margin:12px 0}
-      .ct-workspace-tabs>.cti-subtabs{margin:-12px 0;border:0}
-      .ct-back{height:36px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;padding:0 11px;display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;flex:0 0 auto}.ct-back:hover{color:var(--primary-readable,var(--primary,#d93025));border-color:rgba(var(--primary-rgb,217,48,37),.3)}
-      .ct-workspace-body{background:#fff;padding:20px 24px 28px}.ct-workspace-body>[data-ct-settings-host]{max-width:1040px}
       @media(max-width:360px){.ct-tools.ct-tools{grid-template-columns:minmax(0,1fr) auto}.ct-select{grid-column:1/-1}}
       @media(max-width:760px){.ct-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto}.ct-select{width:100%;min-width:0}}
       @media(max-width:960px){
@@ -1209,8 +1106,6 @@
          aligned. The count (.ct-mobile-count, the slot's adopted count item) stays hidden here too: it only repeated the
          top bar's "My Contacts" (GP-665). */
       @media(max-width:820px){
-        .main-panels:has(>#tab_contacts.active.ct-workspace-open){padding:0;background:#fff}
-        #tab_contacts.ct-workspace-open{background:#fff}
         .ct-shell .ct-top{flex-direction:row;align-items:center;gap:8px;padding:2px 0 12px}
         .ct-shell .ct-title{display:none}
         .ct-shell .ct-tools{display:flex;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:8px;width:100%}
@@ -1272,14 +1167,6 @@
         .ct-shell .ct-card .ct-project-list{display:none}
         .ct-shell .ct-card:active{transform:scale(.985)}
         .ct-shell .ct-open-contact{width:40px;height:40px;border-radius:12px}
-        .ct-shell.ct-workspace{border:0;border-radius:0}
-        .ct-shell .ct-workspace-head{min-height:0;padding:8px 12px;gap:8px;background:#fff;border-bottom:1px solid #eaecf0}
-        .ct-shell .ct-workspace-tabs{flex:1;margin:0;padding:0;border:0}
-        .ct-shell .ct-workspace-tabs>.cti-subtabs{margin:-8px 0;flex:1}
-        .ct-shell .ct-workspace-body{background:#fff;padding:14px 0 env(safe-area-inset-bottom,0px)}
-        .ct-shell .ct-workspace-body>[data-ct-settings-host]{padding:0;border:0;border-radius:0;background:transparent}
-        .ct-shell .ct-back{height:40px;width:40px;padding:0;justify-content:center;border-radius:12px}
-        .ct-shell .ct-back span{display:none}
       }
       @media(max-width:820px){.ct-shell .ct-table-row:nth-child(2){animation-delay:.02s}.ct-shell .ct-table-row:nth-child(3),.ct-shell .ct-card:nth-child(2){animation-delay:.05s}.ct-shell .ct-table-row:nth-child(4),.ct-shell .ct-card:nth-child(3){animation-delay:.08s}.ct-shell .ct-table-row:nth-child(n+5),.ct-shell .ct-card:nth-child(n+4){animation-delay:.1s}}
       @keyframes ctRiseIn{from{opacity:0;transform:translateY(8px)}}
@@ -1322,14 +1209,13 @@
     injectCss();
     render();
     loadData().catch(() => null);
+    syncWindow();
     window.addEventListener('fm:guides:step', onGuideStep);
     return {
       destroy(){
         window.removeEventListener('fm:guides:step', onGuideStep);
         if (state.typeMenuForGuide) { state.typeMenuForGuide = false; ContactTypes()?.close(); }
-        if (state.settingsHandle?.destroy) state.settingsHandle.destroy();
-        state.settingsHandle = null;
-        closeSheet();
+        const open = state.window; state.window = null; void open?.then((modal) => modal?.close());
         state.root = null;
       }
     };
@@ -1381,19 +1267,14 @@
     }
   }
 
-  try { window.matchMedia?.(SHEET_QUERY).addEventListener?.('change', () => { if (state.root && state.workspace !== 'list') render(); }); } catch (error) {}
   window.Portal?.navigation?.registerSchema?.('contact', { history:'push' });
   window.Portal?.navigation?.registerHandler?.('contacts-workspace', {
     priority:250,
     apply:(route) => {
-      if (route.tab !== 'contacts') {
-        if (state.sheet) { state.workspace = 'list'; closeSheet(); }
-        return;
-      }
-      const next = ['import','settings'].includes(route.contactsWorkspace) ? route.contactsWorkspace : 'list';
+      const next = route.tab === 'contacts' && ['import','settings'].includes(route.contactsWorkspace) ? route.contactsWorkspace : 'list';
       if (next === state.workspace) return;
       state.workspace = next;
-      if (state.root) render();
+      if (state.root) syncWindow();
     }
   });
   window.Portal?.navigation?.registerHandler?.('contact-modal', {

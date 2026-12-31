@@ -81,6 +81,7 @@ import { registerFlowRunPublication } from "../../flows/publication.js";
 import { registerListMessagingPublication } from "../../comms/list-messaging-publication.js";
 import { registerCommsAgentPublication } from "../../comms/agent-publication.js";
 import { registerCommsSettingsPublication } from "../../comms/settings-publication.js";
+import { registerAppSettingsPublication } from "../app-settings/publication.js";
 
 import { assertExposureClassified } from "./exposure.js";
 import { listActions } from "./actions.js";
@@ -113,6 +114,7 @@ export function initializePublication() {
   registerDomainActions();
   registerCommsAgentPublication();
   registerCommsSettingsPublication();
+  registerAppSettingsPublication();
   registerPayrollPublication();
   registerFinancialsPublication();
   registerFinancialsActions();

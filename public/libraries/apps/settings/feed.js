@@ -1,130 +1,90 @@
-(() => {
-  const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const groups = [
-    ['workflow','Scope and tasks','fa-diagram-project',type=>/^work\./.test(type)],
-    ['documents','Documents and signatures','fa-file-lines',type=>/^(proposal|document|contract)\./.test(type)&&!type.includes('payment')],
-    ['scheduling','Scheduling','fa-calendar',type=>/^(project\.event|recurrence\.)/.test(type)],
-    ['files','Photos and notes','fa-images',type=>/^(media|note)\./.test(type)],
-    ['projects','Projects','fa-briefcase',type=>/^project\./.test(type)],
-    ['payments','Payments and expenses','fa-credit-card',type=>/^(payment|invoice|expense|receipt|payroll)\./.test(type)||type.includes('payment')],
-    ['operations','Work and reports','fa-list-check',type=>/^(crew|material|measurement)\./.test(type)],
-    ['other','Communication and other activity','fa-comment',()=>true]
+/* public/libraries/apps/settings/feed.js
+ *
+ * The Feed's settings: which activity posts by itself, for the whole company and for a department that differs. On the
+ * settings kit (docs/architecture/settings.md), so the Feed's gear and Settings › Feed show the same page.
+ */
+(function(root){
+  'use strict';
+  const K = root.FirstMateSettingsKit;
+  if (!K || !root.FirstMateAppSettings || root.FirstMateFeedSettings) return;
+  const { esc, clean, object, array, clone, fa, menu, empty } = K, { t, term } = root.FirstMateAppSettings;
+  const KINDS = [
+    ['workflow', () => t('feed_work', '{scope} and tasks', { scope:term('scope.scope', 'Scope') }), 'fa-diagram-project', (type) => /^work\./.test(type)],
+    ['documents', () => t('feed_documents', '{documents} and signatures', { documents:term('documents.documents', 'Documents') }), 'fa-file-lines', (type) => /^(proposal|document|contract)\./.test(type) && !type.includes('payment')],
+    ['scheduling', () => t('feed_scheduling', 'Scheduling'), 'fa-calendar', (type) => /^(project\.event|recurrence\.)/.test(type)],
+    ['files', () => t('feed_files', 'Photos and notes'), 'fa-images', (type) => /^(media|note)\./.test(type)],
+    ['projects', () => term('projects.projects', 'Projects'), 'fa-briefcase', (type) => /^project\./.test(type)],
+    ['payments', () => t('feed_payments', 'Payments and expenses'), 'fa-credit-card', (type) => /^(payment|invoice|expense|receipt|payroll)\./.test(type) || type.includes('payment')],
+    ['operations', () => t('feed_operations', 'Work and reports'), 'fa-list-check', (type) => /^(crew|material|measurement)\./.test(type)],
+    ['other', () => t('feed_other', 'Communication and the rest'), 'fa-comment', () => true]
   ];
-  const term = (key, fallback) => window.PlatformTerminology?.get?.(key,fallback) || window.Portal?.terminology?.get?.(key,fallback) || fallback;
-  const optionLabel = option => option.label.replace(/\b(Proposal|Document|Project|Scope|Stage|Invoice|Receipt|Material)\b/g,word=>term(({Proposal:'proposals.proposal',Document:'documents.document',Project:'projects.project',Scope:'scope.scope',Stage:'projects.stage',Invoice:'money.invoice',Receipt:'receipts.receipt',Material:'materials.material'})[word],word));
-  async function mount(host, { orgId, api = window.ChannelsAPI.feed } = {}) {
-    const model = { draft:null, scope:'company', category:'all', query:'', departments:[], options:[], defaults:[], changed:0, saved:0, saving:false, timer:null, error:'', dirty:new Map() };
-    host.innerHTML = '<p role="status">Loading Feed settings…</p>';
-    const status = () => {
-      const target = host.querySelector('[data-feed-status]');
-      if (!target) return;
-      target.textContent = model.error || '';
-      target.classList.toggle('error', !!model.error);
-      host.querySelector('[data-feed-save-error]').hidden = !model.error;
-      host.querySelector('[data-feed-retry]').hidden = !model.error;
-    };
-    const selected = () => {
-      const value = model.scope === 'company' ? model.draft.company_activity_types : model.draft.department_activity_types[model.scope];
-      return Array.isArray(value) ? value : model.defaults;
-    };
-    const save = async () => {
-      clearTimeout(model.timer);
-      if (model.saving || model.changed === model.saved) return;
-      model.saving = true; model.error = ''; status();
-      const version = model.changed, snapshot = structuredClone(model.draft), dirty = new Map(model.dirty);
-      try {
-        let result;
-        try { result = await api.saveSettings(orgId, snapshot); }
-        catch (error) {
-          if (!/stale|changed|409/i.test(`${error?.code || ''} ${error?.message || ''} ${error?.status || ''}`)) throw error;
-          // Preserve another manager's edits to untouched audiences on a revision conflict.
-          const latest = (await api.settings(orgId)).settings;
-          if (dirty.has('company')) latest.company_activity_types = snapshot.company_activity_types;
-          for (const [scope] of dirty) if (scope !== 'company') latest.department_activity_types[scope] = snapshot.department_activity_types[scope];
-          result = await api.saveSettings(orgId, latest);
-        }
-        const pending = structuredClone(model.draft);
-        model.draft = structuredClone(result.settings);
-        for (const [scope, changedAt] of model.dirty) if (changedAt <= version) model.dirty.delete(scope);
-        if (model.changed !== version) {
-          if (model.dirty.has('company')) model.draft.company_activity_types = pending.company_activity_types;
-          for (const [scope] of model.dirty) if (scope !== 'company') model.draft.department_activity_types[scope] = pending.department_activity_types[scope];
-        } else model.dirty.clear();
-        model.saved = version;
-        window.dispatchEvent(new CustomEvent('firstmate:feed-settings-saved', { detail:{orgId, settings:result.settings} }));
-      } catch (error) { model.error = error?.message || 'Could not save changes. Try again.'; }
-      finally {
-        model.saving = false; status();
-        if (!model.error && model.changed > model.saved) void save();
-      }
-    };
-    const update = types => {
-      if (model.scope === 'company') model.draft.company_activity_types = types;
-      else model.draft.department_activity_types[model.scope] = types;
-      model.changed++; model.dirty.set(model.scope, model.changed); model.error = '';
-      clearTimeout(model.timer); model.timer = setTimeout(save, 350); status();
-    };
-    const render = (focusType = '') => {
-      const previousSearch = host.querySelector('[data-feed-search]');
-      const restoreSearch = previousSearch === document.activeElement;
-      const restoreAudience = host.querySelector('[data-feed-board]') === document.activeElement;
-      const restoreCategory = document.activeElement?.dataset?.feedCategory;
-      const cursor = previousSearch?.selectionStart;
-      const remaining = new Set(model.options.map(option => option.type)), enabled = new Set(selected());
-      const query = model.query.trim().toLocaleLowerCase();
-      const categories = groups.map(([id,label,icon,matches]) => {
-        const options = model.options.filter(option => remaining.has(option.type) && matches(option.type));
-        options.forEach(option => remaining.delete(option.type));
-        if (id === 'workflow') label = `${term('scope.scope','Scope')} and tasks`;
-        if (id === 'projects') label = term('projects.projects','Projects');
-        if (id === 'documents') label = `${term('documents.documents','Documents')} and signatures`;
-        return {id,label,icon,options};
-      }).filter(category => category.options.length);
-      const count = options => options.filter(option => enabled.has(option.type)).length;
-      const nav = [{id:'all',label:'All activity',icon:'fa-layer-group',options:model.options},...categories];
-      let visibleCount = 0;
-      const cards = categories.filter(category => model.category === 'all' || category.id === model.category).map(category => {
-        const options = category.options.filter(option => !query || `${optionLabel(option)} ${option.description || ''}`.toLocaleLowerCase().includes(query));
-        visibleCount += options.length;
-        if (!options.length) return '';
-        return `<section class="cs-feed-card"><header><h4><i class="fas ${category.icon}" aria-hidden="true"></i>${escape(category.label)}</h4><span>${count(category.options)} of ${category.options.length} enabled</span></header><div class="cs-feed-rows">${options.map(option => `<label class="cs-feed-row"><span class="cs-feed-row-copy"><strong>${escape(optionLabel(option))}</strong>${option.description ? `<small>${escape(option.description)}</small>` : ''}</span><span class="li-switch"><input type="checkbox" data-feed-activity value="${escape(option.type)}" aria-label="${escape(optionLabel(option))}" ${enabled.has(option.type) ? 'checked' : ''}><span class="li-slider"></span></span></label>`).join('')}</div></section>`;
-      }).join('');
-      host.innerHTML = `<style>
-        .cs-feed-settings{width:100%;min-width:0;display:grid;gap:20px;color:#344054;font-family:inherit;box-sizing:border-box}.cs-feed-settings *{box-sizing:border-box}.cs-feed-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.cs-feed-heading h3{font-size:18px;font-weight:900;margin:0 0 6px;color:#101828}.cs-feed-settings p{font-size:13px;line-height:1.5;color:#667085;margin:0}.cs-feed-status{display:flex;align-items:center;gap:8px;min-height:30px;font-size:12px;color:#667085}.cs-feed-status .error{color:#b42318}.cs-feed-settings [hidden]{display:none!important}.cs-feed-controls{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:16px;border:1px solid #e4e7ec;border-radius:14px;background:#f9fafb}.cs-feed-field{display:grid;gap:6px;min-width:0;font-size:11px;font-weight:800;color:#667085}.cs-feed-field:first-child{flex:0 1 270px}.cs-feed-field.cs-feed-search{flex:1 1 220px}.cs-feed-field input,.cs-feed-field select{width:100%;height:38px;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 11px;font:inherit;font-size:13px;font-weight:500;color:#101828;outline:none}.cs-feed-field input:focus,.cs-feed-field select:focus{border-color:rgba(var(--primary-rgb,217,48,37),.5);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.1)}.cs-feed-actions{display:flex;gap:6px;flex-wrap:wrap}.cs-feed-actions .cs-btn,.cs-feed-status .cs-btn{min-height:38px;font:inherit;font-size:12px;white-space:nowrap}.cs-feed-body{display:grid;grid-template-columns:210px minmax(0,1fr);gap:22px;align-items:start}.cs-feed-categories{display:grid;gap:4px;position:sticky;top:0;min-width:0}.cs-feed-category{display:flex;align-items:center;gap:10px;width:100%;padding:11px 10px;border:0;border-radius:10px;background:transparent;color:#475467;text-align:left;font:inherit;font-size:12px;font-weight:650;cursor:pointer}.cs-feed-category>i{width:16px;text-align:center;color:#98a2b3;flex:none}.cs-feed-category>span{flex:1;min-width:0;line-height:1.35}.cs-feed-category small{font-size:10px;font-weight:600;color:#667085;white-space:nowrap}.cs-feed-category:hover{background:#f2f4f7}.cs-feed-category[aria-pressed=true]{background:rgba(var(--primary-rgb,217,48,37),.08);color:rgb(var(--primary-rgb,217,48,37))}.cs-feed-category[aria-pressed=true]>i{color:inherit}.cs-feed-category:focus-visible{outline:2px solid rgba(var(--primary-rgb,217,48,37),.5);outline-offset:2px}.cs-feed-grid{display:grid;gap:16px;min-width:0}.cs-feed-card{border:1px solid #e4e7ec;border-radius:14px;background:#fff;overflow:hidden;min-width:0}.cs-feed-card header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid #e4e7ec;background:#fcfcfd}.cs-feed-card h4{display:flex;align-items:center;gap:9px;margin:0;font-size:13px;font-weight:800;color:#101828}.cs-feed-card h4 i{color:#98a2b3}.cs-feed-card header>span{font-size:11px;color:#667085;white-space:nowrap}.cs-feed-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 16px;cursor:pointer}.cs-feed-row:hover{background:#fafbfc}.cs-feed-row+.cs-feed-row{border-top:1px solid #f2f4f7}.cs-feed-row-copy{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}.cs-feed-row-copy strong{font-size:13px;line-height:1.4;font-weight:650;color:#344054}.cs-feed-row-copy small{font-size:12px;line-height:1.5;color:#667085}.cs-feed-row .li-switch{flex-shrink:0}.cs-feed-row input:focus-visible+.li-slider{outline:2px solid rgba(var(--primary-rgb,217,48,37),.5);outline-offset:3px}.cs-feed-empty{padding:40px 20px;text-align:center;border:1px dashed #d0d5dd;border-radius:14px}.cs-feed-empty strong{display:block;color:#344054;font-size:14px;margin-bottom:6px}.cs-feed-empty button{margin-top:14px}.cs-feed-footer{border-top:1px solid #e4e7ec;padding-top:14px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.cs-feed-footer p{font-size:12px}.cs-feed-footer strong{font-weight:650;color:#475467}@media(max-width:900px){.cs-feed-body{grid-template-columns:170px minmax(0,1fr);gap:14px}.cs-feed-controls{gap:12px}.cs-feed-actions{width:100%}}@media(max-width:640px){.cs-feed-heading{gap:6px}.cs-feed-body{grid-template-columns:minmax(0,1fr);gap:12px}.cs-feed-categories{position:static;display:flex;overflow-x:auto;padding-bottom:4px;gap:6px}.cs-feed-category{width:auto;flex:none;border:1px solid #e4e7ec;padding:9px 11px}.cs-feed-category>span{white-space:nowrap}.cs-feed-category small{display:none}.cs-feed-category>i{display:none}.cs-feed-controls{padding:12px}.cs-feed-field:first-child,.cs-feed-field.cs-feed-search{flex:1 1 100%}.cs-feed-card header{padding:12px}.cs-feed-card h4{font-size:12px}.cs-feed-row{padding:12px;gap:12px}.cs-feed-row-copy strong{font-size:12px}.cs-feed-row-copy small{font-size:11px}.cs-feed-footer{gap:8px}}
-      </style><section class="cs-feed-settings" data-settings-autosave="off">
-        <div class="cs-feed-heading"><div><h3>Automatic posts</h3><p>These settings control which activity automatically appears in the posts view. List and thumbnail views always include all activity. Posts submitted manually always appear in posts view. Feed permissions are managed in Users → Roles &amp; access.</p></div></div>
-        <div class="cs-feed-status" data-feed-save-error hidden><span role="alert" data-feed-status></span><button class="cs-btn" type="button" data-feed-retry hidden>Retry</button></div>
-        <div class="cs-feed-controls"><label class="cs-feed-field">Audience<select data-feed-board><option value="company">Everyone in the company</option>${model.departments.map(department => `<option value="${escape(department.id)}">${escape(department.label)}</option>`).join('')}</select></label><label class="cs-feed-field cs-feed-search">Find activity<input type="search" data-feed-search placeholder="Search activity…" value="${escape(model.query)}" autocomplete="off"></label><div class="cs-feed-actions"><button class="cs-btn" type="button" data-feed-defaults>Use defaults</button><button class="cs-btn" type="button" data-feed-all>Enable all</button><button class="cs-btn" type="button" data-feed-none>Disable all</button></div></div>
-        <div class="cs-feed-body"><nav class="cs-feed-categories" aria-label="Activity categories">${nav.map(category=>`<button class="cs-feed-category" type="button" data-feed-category="${category.id}" aria-pressed="${model.category===category.id}"><i class="fas ${category.icon}" aria-hidden="true"></i><span>${escape(category.label)}</span><small>${count(category.options)}/${category.options.length}</small></button>`).join('')}</nav><div class="cs-feed-grid">${cards || `<div class="cs-feed-empty"><strong>No matching activity</strong><p>Try a different search or category.</p>${query ? '<button class="cs-btn" type="button" data-feed-clear>Clear search</button>' : ''}</div>`}</div></div>
-        <div class="cs-feed-footer"><p><strong>${count(model.options)} of ${model.options.length} enabled</strong>${query ? ` · ${visibleCount} search results` : ''} · Changes save automatically</p></div>
-      </section>`;
-      host.querySelector('[data-feed-board]').value = model.scope;
-      host.querySelector('[data-feed-board]').onchange = event => { model.scope = event.target.value; render(); };
-      host.querySelector('[data-feed-search]').oninput = event => { model.query = event.target.value; render(); };
-      host.querySelectorAll('[data-feed-category]').forEach(button => { button.onclick = () => { model.category = button.dataset.feedCategory; render(); }; });
-      host.querySelector('[data-feed-clear]')?.addEventListener('click', () => { model.query = ''; render(); });
-      host.querySelectorAll('[data-feed-activity]').forEach(input => { input.onchange = () => {
-        const next = new Set(selected());
-        if (input.checked) next.add(input.value); else next.delete(input.value);
-        update([...next]); render(input.value);
-      }; });
-      for (const [selector, types] of [['all', model.options.map(option => option.type)], ['none', []], ['defaults', model.defaults]]) host.querySelector(`[data-feed-${selector}]`).onclick = () => { update([...types]); render(); };
-      host.querySelector('[data-feed-retry]').onclick = () => void save();
-      status();
-      if (restoreSearch) { const input = host.querySelector('[data-feed-search]'); input.focus(); if (cursor !== null) input.setSelectionRange(cursor,cursor); }
-      else if (focusType) [...host.querySelectorAll('[data-feed-activity]')].find(input=>input.value===focusType)?.focus({preventScroll:true});
-      else if (restoreAudience) host.querySelector('[data-feed-board]').focus({preventScroll:true});
-      else if (restoreCategory) [...host.querySelectorAll('[data-feed-category]')].find(button=>button.dataset.feedCategory===restoreCategory)?.focus({preventScroll:true});
-    };
+  const TERMS = { Proposal:'proposals.proposal', Document:'documents.document', Project:'projects.project', Scope:'scope.scope', Stage:'projects.stage', Invoice:'money.invoice', Receipt:'receipts.receipt', Material:'materials.material' };
+  const nameOf = (option) => clean(option.label).replace(/\b(Proposal|Document|Project|Scope|Stage|Invoice|Receipt|Material)\b/g, (word) => term(TERMS[word], word));
 
-    try {
-      const result = await api.settings(orgId);
-      model.draft = structuredClone(result.settings); model.draft.department_activity_types ||= {};
-      model.departments = result.departments || []; model.options = result.activity_options || []; model.defaults = result.default_activity_types || ['media.uploaded','note.created','project.created','project.event_scheduled','crew.checklist.completed','payment.received'];
-      render();
-    } catch (error) { host.textContent = error?.message || 'Could not load Feed settings.'; }
-    window.addEventListener('fm:terminology:updated', () => { if (host.isConnected && model.draft) render(); });
-    return { flush:save };
-  }
-  window.FirstMateFeedSettings = { mount };
-})();
+  const S = K.create({ id:'feed', title:() => t('feed', 'Feed'), icon:'fa-newspaper' });
+
+  S.define({
+    id:'posts', icon:'fa-newspaper', title:() => t('feed_posts', 'Automatic posts'), find:'feed activity department audience defaults notifications posts',
+    async load(ctx){ ctx.data.feed = await ctx.read('feed', () => (ctx.options.api || root.ChannelsAPI.feed).settings(ctx.org)); },
+    draw(ctx){
+      const api = ctx.options.api || root.ChannelsAPI.feed, feed = ctx.data.feed, options = array(feed.activity_options), defaults = array(feed.default_activity_types), departments = array(feed.departments);
+      const shape = (settings) => ({ ...object(settings), department_activity_types:object(settings?.department_activity_types) });
+      const record = ctx.doc('feed:settings', () => ({
+        value:shape(clone(feed.settings)),
+        write:async (value) => {
+          const saved = shape((await api.saveSettings(ctx.org, value)).settings);
+          root.dispatchEvent(new CustomEvent('firstmate:feed-settings-saved', { detail:{ orgId:ctx.org, settings:saved } }));
+          return saved;
+        },
+        // Someone else saved first: theirs, and what was changed here on top of it.
+        read:async () => shape((await api.settings(ctx.org)).settings)
+      }));
+      const left = new Set(options), kinds = KINDS.map(([id, label, icon, mine]) => { const own = [...left].filter((option) => mine(option.type)); own.forEach((option) => left.delete(option)); return { id, label:label(), icon, options:own }; }).filter((kind) => kind.options.length);
+      const view = ctx.data.view ||= { scope:'company', open:new Set(), say:'' };
+      const path = () => view.scope === 'company' ? 'company_activity_types' : `department_activity_types.${view.scope}`;
+      const own = () => record.get(path());
+      const on = () => Array.isArray(own()) ? own() : defaults;
+      const audience = () => view.scope === 'company' ? t('feed_everyone', 'Everyone') : departments.find((one) => one.id === view.scope)?.label || t('feed_everyone', 'Everyone');
+      const line = (option) => `<label class="fmst-row" ${option.description ? `title="${esc(option.description)}"` : ''}><span class="fmst-row-text"><b>${esc(nameOf(option))}</b></span><span class="fmst-switch"><input type="checkbox" role="switch" data-activity="${esc(option.type)}" ${on().includes(option.type) ? 'checked' : ''}><span></span></span></label>`;
+      const list = () => {
+        const say = view.say.trim().toLowerCase();
+        if (say) { const hits = options.filter((option) => `${nameOf(option)} ${option.description || ''}`.toLowerCase().includes(say)); return hits.length ? `<div class="fmst-card">${hits.map(line).join('')}</div>` : empty('fa-magnifying-glass', t('feed_none', 'No activity by that name')); }
+        return `<div class="fmst-card">${kinds.map((kind) => { const open = view.open.has(kind.id); return `<button type="button" class="fmst-row" data-kind="${kind.id}" aria-expanded="${open}"><span class="fmst-row-icon">${fa(kind.icon)}</span><span class="fmst-row-text"><b>${esc(kind.label)}</b></span><span class="fmst-value" data-count="${kind.id}"></span><span class="fmst-go"${open ? ' style="transform:rotate(90deg)"' : ''}>${fa('fa-chevron-right')}</span></button><div class="fmst-fold${open ? ' open' : ''}" ${open ? '' : 'inert'} data-fold="${kind.id}"><div>${kind.options.map(line).join('')}</div></div>`; }).join('')}</div>`;
+      };
+      return {
+        html:`<div class="fmst-inline wrap" style="margin-bottom:12px">${departments.length ? `<button type="button" class="fmst-pick" data-act="audience" aria-label="${esc(t('feed_audience', 'Whose feed'))}" title="${esc(t('feed_audience', 'Whose feed'))}">${fa('fa-users')}<span data-audience></span>${fa('fa-chevron-down')}</button>` : ''}<label class="fmst-input" style="flex:1 1 180px"><i>${fa('fa-magnifying-glass')}</i><input type="search" data-find value="${esc(view.say)}" placeholder="${esc(t('feed_find', 'Find an activity'))}" aria-label="${esc(t('feed_find', 'Find an activity'))}"></label><button type="button" class="fmst-btn" data-act="several" aria-label="${esc(t('feed_several', 'All at once'))}" title="${esc(t('feed_several', 'All at once'))}">${fa('fa-ellipsis')}</button></div><div data-list></div>`,
+        ready(host){
+          const place = host.querySelector('[data-list]');
+          const counts = () => { const now = new Set(on()); for (const kind of kinds) { const at = place.querySelector(`[data-count="${kind.id}"]`); if (at) at.textContent = t('feed_count', '{on} of {all}', { on:kind.options.filter((option) => now.has(option.type)).length, all:kind.options.length }); } const who = host.querySelector('[data-audience]'); if (who) who.textContent = audience(); };
+          const draw = () => { place.innerHTML = list(); counts(); };
+          const put = (types) => { record.set(path(), types, { soon:true }); };
+          view.act = (act, hit) => {
+            if (act === 'audience') menu(hit, [{ id:'company', label:t('feed_everyone', 'Everyone'), icon:'fa-building' }, ...departments.map((one) => ({ id:one.id, label:one.label, note:Array.isArray(record.get(`department_activity_types.${one.id}`)) ? t('feed_own', 'Its own choice') : '', icon:'fa-users' }))].map((one) => ({ ...one, on:one.id === view.scope })), (item) => { view.scope = item.id; draw(); });
+            if (act === 'several') menu(hit, [{ id:'defaults', label:t('feed_defaults', 'Use the defaults'), icon:'fa-rotate-left' }, { id:'all', label:t('feed_all', 'Turn all on'), icon:'fa-toggle-on' }, { id:'none', label:t('feed_all_off', 'Turn all off'), icon:'fa-toggle-off' }], (item) => { put(item.id === 'all' ? options.map((option) => option.type) : item.id === 'none' ? [] : [...defaults]); draw(); });
+          };
+          draw();
+          host.addEventListener('click', (event) => {
+            const hit = event.target.closest('[data-kind]');
+            if (!hit) return;
+            const id = hit.dataset.kind, open = !view.open.has(id), fold = place.querySelector(`[data-fold="${id}"]`);
+            view.open[open ? 'add' : 'delete'](id);
+            hit.setAttribute('aria-expanded', String(open)); hit.lastElementChild.style.cssText = `transition:transform .2s;${open ? 'transform:rotate(90deg)' : ''}`;
+            fold.classList.toggle('open', open); fold.inert = !open;
+          });
+          host.addEventListener('input', (event) => { if (event.target.dataset.find !== undefined) { view.say = event.target.value; draw(); } });
+          host.addEventListener('change', (event) => {
+            const type = event.target.dataset.activity;
+            if (!type) return;
+            put(event.target.checked ? [...new Set([...on(), type])] : on().filter((one) => one !== type));
+            counts();
+          });
+          const renamed = () => draw();
+          root.addEventListener('fm:terminology:updated', renamed);
+          return () => root.removeEventListener('fm:terminology:updated', renamed);
+        }
+      };
+    },
+    act:(ctx, act, hit) => ctx.data.view.act(act, hit)
+  });
+  root.FirstMateFeedSettings = S;
+})(window);

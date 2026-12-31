@@ -51,45 +51,6 @@
   const ME_EMAIL = (window.__APP && window.__APP.userEmail)
     ? String(window.__APP.userEmail).toLowerCase().trim()
     : '';
-  const DEFAULT_GENERAL_REPORT_SETTINGS = {
-    nfva_ratio: 300,
-    // Full-house PDF: draw the dimmed house behind each wall dimension drawing (exterior_pdf.js dimensionContext).
-    exterior_dimension_context: true,
-    // Page orientation, 'portrait' or 'landscape' (pdf.js resolvePdfOrientation): roof reports, then Full Exterior reports.
-    report_orientation: 'portrait',
-    exterior_report_orientation: 'landscape',
-  };
-  // Report toggles stored in report_settings.general (the full report) rather than .customer.
-  const GENERAL_REPORT_TOGGLES = new Set(['exterior_dimension_context', 'report_orientation', 'exterior_report_orientation']);
-  // Toggles whose stored value is not a boolean: [value when on, value when off].
-  const REPORT_TOGGLE_VALUES = { report_orientation: ['landscape', 'portrait'], exterior_report_orientation: ['landscape', 'portrait'] };
-  const reportToggleOn = (target, key) => REPORT_TOGGLE_VALUES[key] ? target[key] === REPORT_TOGGLE_VALUES[key][0] : !!target[key];
-  const DEFAULT_CUSTOMER_REPORT_SETTINGS = {
-    cover_show_customer: true,
-    cover_show_squares: true,
-    cover_show_waste: true,
-    cover_show_breakdown: true,
-    cover_show_pitch: true,
-    cover_show_facets: true,
-    page_top_view: true,
-    page_3d: true,
-    page_pitch: true,
-    page_area: true,
-    page_layers: true,
-    page_summary: true,
-    page_materials: true,
-    page_ventilation: true,
-    page_gutters: false,
-    page_notes: true,
-    // Full Exterior pages of the customer PDF (pdf.js customerExteriorPages); the internal PDF keeps every page.
-    ext_page_summary: true,
-    ext_page_elevations: false,
-    ext_page_dimensions: false,
-    ext_page_openings: false,
-    ext_page_quantities: false,
-    ext_page_allowances: false,
-    ext_page_notes: false
-  };
   // Billing constants
   const BILL_MIN = 35;   // dollars
   const BILL_STEP = 10;  // dollars
@@ -346,27 +307,6 @@
       if (meta) meta.setAttribute('content', p);
   }
 
-  function mergeGeneralReportSettings(rs){
-    const out = Object.assign({}, DEFAULT_GENERAL_REPORT_SETTINGS);
-    if (rs && typeof rs === 'object'){
-      if ('nfva_ratio' in rs) out.nfva_ratio = rs.nfva_ratio;
-      if ('exterior_dimension_context' in rs) out.exterior_dimension_context = rs.exterior_dimension_context !== false;
-      if ('report_orientation' in rs) out.report_orientation = rs.report_orientation === 'landscape' ? 'landscape' : 'portrait';
-      if ('exterior_report_orientation' in rs) out.exterior_report_orientation = rs.exterior_report_orientation === 'portrait' ? 'portrait' : 'landscape';
-    }
-    out.nfva_ratio = Math.max(1, Math.min(1000, parseInt(out.nfva_ratio, 10) || DEFAULT_GENERAL_REPORT_SETTINGS.nfva_ratio));
-    return out;
-  }
-  function mergeCustomerReportSettings(rs){
-    const out = Object.assign({}, DEFAULT_CUSTOMER_REPORT_SETTINGS);
-    if (rs && typeof rs === 'object'){
-      for (const k of Object.keys(out)){
-        if (k in rs) out[k] = rs[k];
-      }
-    }
-    for (const k of Object.keys(out)) out[k] = !!out[k];
-    return out;
-  }
   function normLevel(u){
     const lvl = (u && u.org_permissions && u.org_permissions.level) ? u.org_permissions.level : 'viewer';
     const level = String(lvl || 'viewer').toLowerCase().trim();
@@ -501,22 +441,12 @@
         },
         contact: branchData.contact || {},
         report_preferences: { ...(branchData.report_preferences || {}), ...(branchData.localization?.locale ? { report_language: branchData.localization.locale } : {}), ...(branchData.localization?.measurement_system ? { measurement_system: branchData.localization.measurement_system } : {}), pitch_notation: reportPitchNotation(branchData) },
-        report_settings: branchData.report_settings || {},
         billing: portalState?.billing || globalData.billing || {}
       };
     } else {
       const { data } = await postAction('org_get_my');
       if (!data || !data.success || !data.org) return null;
       o = data.org;
-    }
-    const rawRS = o?.report_settings || null;
-    let general = null, customer = null;
-    if (rawRS && typeof rawRS === 'object' && (rawRS.general || rawRS.customer)){
-      general = rawRS.general || null;
-      customer = rawRS.customer || null;
-    } else {
-      general = { nfva_ratio: rawRS?.nfva_ratio };
-      customer = rawRS;
     }
     const contact = (o?.contact && typeof o.contact === 'object') ? o.contact : {};
     const businessAddress = normalizeOrganizationBusinessAddress(contact.business_address || contact.businessAddress || contact.address);
@@ -545,8 +475,6 @@
       company_address: formatOrganizationBusinessAddress(businessAddress) || (typeof contact.address === 'string' ? contact.address : ''),
       company_business_address: businessAddress,
       report_preferences: o.report_preferences || {},
-      report_general: mergeGeneralReportSettings(general),
-      report_customer: mergeCustomerReportSettings(customer),
       billing: {
         auto_topup: {
           enabled: !!auto.enabled,
@@ -723,34 +651,6 @@
     const { pitch_notation, ...localization } = branch?.localization || {};
     return localization;
   }
-  function reportPitchEnabled(){ return !!window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localization'); }
-  function defaultReportPitchNotation(preferences){
-    const units = preferences?.measurement_system || window.PlatformLanguage?.companyContext?.().measurement_system || (window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'metric_measurements') ? 'metric' : 'imperial');
-    return units === 'metric' ? 'degrees' : 'rise_12';
-  }
-  async function saveReportSettings({ general, customer, pitch_notation }){
-    const payload = {
-      general: mergeGeneralReportSettings(general),
-      customer: mergeCustomerReportSettings(customer)
-    };
-    const orgId = currentOrgId();
-    if (orgId && window.PlatformAPI?.branches?.get && window.PlatformAPI?.branches?.save) {
-      const branchId = currentBranchId();
-      const branchResp = await window.PlatformAPI.branches.get(orgId, branchId).catch(() => null);
-      const branch = branchResp?.document?.data || branchResp?.data || {};
-      await window.PlatformAPI.branches.save(orgId, branchId, {
-        ...branch,
-        report_settings: payload,
-        ...(pitch_notation && reportPitchEnabled() ? { report_preferences: { ...reportPreferencesForSave(branch), pitch_notation }, ...(branch.localization ? { localization: localizationWithoutPitch(branch) } : {}) } : {})
-      }, { source: 'company_report_settings' });
-    } else {
-      const { data } = await postAction('org_update_my_report_settings', {
-        report_settings_json: JSON.stringify(payload)
-      });
-      if (!data || !data.success) return { ok:false, error: data?.error || 'Save failed' };
-    }
-    return { ok:true };
-  }
   async function uploadLogo(file){
     const APP = window.Portal.cfg || {};
     const fd = new FormData();
@@ -814,17 +714,6 @@
     return { ok:true, users: data.users || [] };
   }
   function logoKey(url){ return (url && String(url).trim()) ? String(url).trim() : ''; }
-  // Full Exterior reports are the firstmeasure.exteriors feature, as in report ordering.
-  function exteriorReportsEnabled(){ return window.Portal?.capabilities?.value?.('firstmeasure.exteriors', false) === true; }
-  function makeToggleBtn({ key, label, value, tip = '' }){
-    return `
-      <button class="rp-toggle ${value ? 'on' : 'off'}" data-key="${escapeHtml(key)}" data-val="${value ? '1' : '0'}" type="button" aria-pressed="${value ? 'true' : 'false'}"${tip ? ` data-fm-tooltip="${escapeHtml(tip)}"` : ''}>
-        <span class="rp-dot"></span>
-        <span class="rp-label">${escapeHtml(label)}</span>
-        <span class="rp-state">${escapeHtml(value ? settingsText("fm_on", "On") : settingsText("fm_off", "Off"))}</span>
-      </button>
-    `;
-  }
   const DEFAULT_VISIBLE_APP_FLAGS = {
     apps: ['firstmeasure'],
     mobile: [],
@@ -1277,7 +1166,7 @@
     const advancedLogos = appFlag('platform', 'company_advanced_logos');
     const canPayments = canCompany && appFlag('platform', 'money');
     const canCrm = canCompany && appFlag('apps', 'crm');
-    const canContacts = canCompany && appFlag('platform', 'contacts') && appBelongsInSettings('portal.contacts');
+    const canContacts = canCompany && appFlag('platform', 'contacts');
     const canAutomations = canCompany && appFlag('apps', 'crm') && appFlag('crm', 'automations');
     // Equipment keeps its settings in both discovery paths: the Equipment
     // app's Settings view and Company Settings. App placement only controls
@@ -1289,14 +1178,13 @@
     // phone there. Without the Communications app it is the website chat, and call lists and texting keep their own pages.
     const hasCommsApp = appFlag('apps', 'comms');
     const canComms = hasCommsApp || canLiveChat;
-    const canChannels = (canCompany || hasPerm('manage_channels')) && appFlag('apps', 'channels') && appBelongsInSettings('portal.channels');
+    // Your own notifications are there for everyone; the channels themselves for who runs them (settings/channels.js).
+    const canChannels = appFlag('apps', 'channels');
     const canCustomFields = canCompany && appFlag('platform', 'custom_fields');
     const canUsers   = canCompany || hasPerm('manage_company_users') || hasPerm('manage_company_user_permissions');
     const canPayroll = (canCompany || hasPerm('manage_payroll')) && appFlag('apps', 'payroll') && appBelongsInSettings('portal.payroll');
     const reportsEnabled = appFlag('apps', 'firstmeasure');
     const canReports = hasPerm('manage_report_settings') && reportsEnabled;
-    // Reports › Default materials and labor is the Materials app's Calculations editor: only with platform.materials (FM-394).
-    const canReportDefaults = canReports && appFlag('platform', 'materials');
     const canBilling = hasPerm('manage_billing') && appFlag('apps', 'billing');
     const leadFlags = leadImportFlagState();
     const canLeadImport = canCompany && appFlag('platform', 'lead_import') && !!window.EmailAPI?.leadImport;
@@ -1307,7 +1195,9 @@
     // are People › Groups, and equipment is the Equipment app; a project's Operations settings show them all together.
     const canMaterials = (window.FirstMateMaterialsSettings?.sections?.({ surface:'settings' }) || []).length > 0;
     const companyFontsEnabled = appFlag('platform', 'documents');
-    const canDocuments = canCompany && appFlag('platform', 'project_docs') && appBelongsInSettings('documents.studio');
+    const canDocuments = canCompany && (appFlag('platform', 'project_docs') || appFlag('documents', 'templates_studio'));
+    const canChecklists = hasPerm('manage_projects') && appFlag('apps', 'checklists');
+    const canCanvassing = canCompany && appFlag('canvassing', 'app');
     const canConfiguration = canCompany && appFlag('platform', 'configuration');
     const canScheduling = canCompany && appFlag('platform', 'scheduling') && appBelongsInSettings('portal.scheduling');
     const canTerminology = canCompany && appFlag('platform', 'terminology_settings');
@@ -1342,12 +1232,14 @@
       { id:'assistant', group:'company', allowed:canAssistant, icon:'fas fa-wand-magic-sparkles', term:'settings.assistant_tab', title:(globalThis.PlatformLanguage?.text("settings","m_b9c1b384e304f3","AI Agents") ?? "AI Agents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_f6b2be6bd071ce","Manage AI assistant capabilities and access.") ?? "Manage AI assistant capabilities and access."), tabId:'csTabAssistant', paneId:'csPaneAssistant' },
       // Settings › API & agents (docs/architecture/api-access.md): connect your own agents with a key. Shown while the organization has the API on; the page itself says who to ask when the person may not connect.
       { id:'api_access', group:'company', allowed:appFlag('platform', 'api_access') && !(canCompany && appFlag('platform', 'connections')), icon:'fas fa-key', title:(globalThis.PlatformLanguage?.text("api-access","section_title","API & agents") ?? "API & agents"), subtitle:(globalThis.PlatformLanguage?.text("api-access","section_subtitle","Connect your own AI agents and programs to FirstMate.") ?? "Connect your own AI agents and programs to FirstMate."), tabId:'csTabApiAccess', paneId:'csPaneApiAccess' },
-      { id:'channels', group:'apps', allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
+      { id:'channels', group:'apps', many:true, allowed:canChannels, icon:'fas fa-hashtag', term:'settings.channels_tab', title:(globalThis.PlatformLanguage?.text("settings","m_dc8b4f6c066b30","Channels") ?? "Channels"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_a06b0178fbed3b","Manage team channels and channel defaults.") ?? "Manage team channels and channel defaults."), tabId:'csTabChannels', paneId:'csPaneChannels' },
       { id:'feed', group:'apps', allowed:canFeed, icon:'fas fa-newspaper', title:'Feed', subtitle:'Choose which activities appear as posts on each board.', tabId:'csTabFeed', paneId:'csPaneFeed' },
+      { id:'checklists', group:'apps', allowed:canChecklists, icon:'fas fa-list-check', title:settingsText('checklists', 'Checklists'), subtitle:settingsText('checklists_note', 'The checklists new projects start with.'), tabId:'csTabChecklists', paneId:'csPaneChecklists' },
+      { id:'canvassing', group:'apps', many:true, allowed:canCanvassing, icon:'fas fa-map-location-dot', title:settingsText('canvassing', 'Canvassing'), subtitle:settingsText('canvassing_note', 'What can happen at a door, and what a rep can book there.'), tabId:'csTabCanvassing', paneId:'csPaneCanvassing' },
       { id:'people', group:'company', many:true, allowed:canUsers, icon:'fas fa-user-group', title:(globalThis.PlatformLanguage?.text("settings","people_title","People") ?? "People"), subtitle:(globalThis.PlatformLanguage?.text("settings","people_subtitle","Users, groups, departments and outside companies.") ?? "Users, groups, departments and outside companies."), tabId:'csTabPeople', paneId:'csPanePeople' },
       { id:'payroll', group:'apps', many:true, allowed:canPayroll, icon:'fas fa-money-check-dollar', term:'payroll.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_45e0abb75231e4","Payroll") ?? "Payroll"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_208856d6358307","Configure pay schedules, assignments, and earnings.") ?? "Configure pay schedules, assignments, and earnings."), tabId:'csTabPayroll', paneId:'csPanePayroll' },
-      { id:'reports', group:'apps', allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
-      { id:'documents', group:'apps', allowed:canDocuments, icon:'fas fa-folder-open', term:'documents.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d5a227b68d5c47","Choose required project documents and defaults.") ?? "Choose required project documents and defaults."), tabId:'csTabDocuments', paneId:'csPaneDocuments' },
+      { id:'reports', group:'apps', many:true, allowed:canReports, icon:'fas fa-file-lines', term:'reports.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_fc81637c875032","Reports") ?? "Reports"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_2024eaccc14e3f","Set defaults for measurement and customer reports.") ?? "Set defaults for measurement and customer reports."), tabId:'csTabReports', paneId:'csPaneReports' },
+      { id:'documents', group:'apps', many:true, allowed:canDocuments, icon:'fas fa-folder-open', term:'documents.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_5d7c7ad6033624","Documents") ?? "Documents"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d5a227b68d5c47","Choose required project documents and defaults.") ?? "Choose required project documents and defaults."), tabId:'csTabDocuments', paneId:'csPaneDocuments' },
       // Settings › Automations (docs/architecture/automations-app.md): every automation the organization has, with the assistant beside it.
       { id:'automations', group:'work', allowed:canCompany, icon:'fas fa-bolt', title:(globalThis.PlatformLanguage?.text("settings","automations_app_section","Automations") ?? "Automations"), subtitle:(globalThis.PlatformLanguage?.text("settings","automations_app_section_subtitle","Everything that happens automatically, in plain English, and the assistant to explain and change it.") ?? "Everything that happens automatically, in plain English, and the assistant to explain and change it."), tabId:'csTabAutomationsApp', paneId:'csPaneAutomationsApp' },
       { id:'configuration', group:'work', many:true, allowed:canConfiguration, icon:'fas fa-sliders', term:'settings.configuration_tab', title:(globalThis.PlatformLanguage?.text("settings","m_ef47bee58d2566","Configuration") ?? "Configuration"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_7087081b1308e1","Manage shared settings, insights, and app access.") ?? "Manage shared settings, insights, and app access."), tabId:'csTabConfiguration', paneId:'csPaneConfiguration' },
@@ -1504,8 +1396,6 @@
       company_phone:'',
       company_address:'',
       company_business_address:{ address1:'', address2:'', city:'', state:'', postal_code:'', country:'US' },
-      report_general: mergeGeneralReportSettings(null),
-      report_customer: mergeCustomerReportSettings(null),
       billing: {
         auto_topup: {
           enabled: false,
@@ -2002,45 +1892,6 @@
       }
       /* FM-576: on a phone the calling code and the number need the full width. */
       @media(max-width:520px){.company-settings .company-info-grid>.company-contact-name,.company-settings .company-info-grid>.company-contact-phone,.company-settings .company-info-grid>.company-contact-email{grid-column:1 / -1;grid-row:auto}}
-      /* Reports: compact settings on the left, the sample report on the right. */
-      .rp-wrap{ max-width:1120px; margin:0 auto; }
-      .rp-layout{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
-      .rp-card{ border:1px solid rgba(0,0,0,0.10); border-radius:12px; padding:12px 14px; background:#fff; min-width:0; }
-      .rp-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-      .rp-head .cs-actions{ margin:0; gap:6px; }
-      .rp-head .cs-btn{ padding:6px 11px; font-size:12px; }
-      .rp-h{ display:flex; align-items:center; gap:6px; font-weight:1000; font-size:15px; margin:0; }
-      .rp-sections{ margin-top:6px; display:grid; gap:0; }
-      .rp-section{ padding:10px 0; border-top:1px solid rgba(0,0,0,0.07); }
-      .rp-section:first-child{ border-top:0; }
-      .rp-section:last-child{ padding-bottom:0; }
-      .rp-sectionHead{ margin-bottom:7px; }
-      .rp-sectionTitle{ display:flex; align-items:center; gap:6px; font-size:11px; font-weight:1000; color:#667085; letter-spacing:.05em; text-transform:uppercase; line-height:1.2; }
-      .rp-sectionTitle .fm-ui-help,.rp-h .fm-ui-help{ text-transform:none; letter-spacing:0; }
-      .rp-tgrid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:6px; }
-      .rp-toggle{ width:100%; min-height:32px; border-radius:8px; border:1px solid rgba(0,0,0,0.11); background:#fff; padding:6px 9px; cursor:pointer; display:flex; align-items:center; gap:8px; transition:border-color .16s ease, background .16s ease; user-select:none; font:inherit; }
-      .rp-toggle:hover{ border-color:rgba(var(--primary-rgb,217,48,37),0.35); }
-      .rp-toggle .rp-dot{ width:8px; height:8px; border-radius:999px; background:rgba(0,0,0,0.18); flex:0 0 auto; }
-      .rp-toggle .rp-label{ text-align:left; font-size:12px; font-weight:850; color:#344054; flex:1 1 auto; min-width:0; line-height:1.25; }
-      .rp-toggle .rp-state{ font-size:10px; font-weight:1000; color:#98a2b3; text-transform:uppercase; flex:0 0 auto; }
-      .rp-toggle.on{ border-color:rgba(var(--primary-rgb,217,48,37),0.45); background:rgba(var(--primary-rgb,217,48,37),0.04); }
-      .rp-toggle.on .rp-dot{ background:var(--primary,#d93025); }
-      .rp-toggle.on .rp-state{ color:var(--primary-readable, var(--primary,#d93025)); }
-      .rp-toggle.off .rp-label{ color:#667085; }
-      .rp-choice{ grid-column:1 / -1; min-height:32px; border-radius:8px; border:1px solid rgba(0,0,0,0.11); background:#fff; padding:3px 3px 3px 9px; display:flex; align-items:center; gap:8px; }
-      .rp-choice .rp-label{ font-size:12px; font-weight:850; color:#344054; flex:1 1 auto; min-width:0; line-height:1.25; }
-      .rp-seg{ display:inline-flex; gap:2px; padding:2px; border-radius:7px; background:#f2f4f7; flex:0 0 auto; }
-      .rp-seg-btn{ appearance:none; border:0; border-radius:5px; background:transparent; padding:4px 10px; font:inherit; font-size:11px; font-weight:850; color:#667085; cursor:pointer; }
-      .rp-seg-btn.on{ background:#fff; color:var(--primary-readable,var(--primary,#d93025)); box-shadow:0 1px 2px rgba(15,23,42,.14); }
-      .rp-group{ border-top:1px solid rgba(0,0,0,0.07); padding:14px 0 4px; }
-      .rp-group + .rp-section{ border-top:0; }
-      .rp-groupTitle{ font-size:13px; font-weight:900; color:#101828; }
-      .rp-groupNote{ margin:3px 0 0; font-size:12px; color:#667085; line-height:1.4; }
-      .rp-preview{ position:sticky; top:0; height:calc(100vh - 150px); min-height:560px; min-width:0; }
-      .rp-toggle[data-key="page_gutters"]{ grid-column:1 / -1; max-width:360px; }
-      .rp-head .cs-actions{ flex-direction:row; flex-wrap:nowrap; }
-      #csPaneReports{ container-type:inline-size; container-name:report-settings; }
-      @container report-settings (max-width:760px){ .rp-layout{ grid-template-columns:minmax(0,1fr); } .rp-preview{ position:static; height:720px; } }
       .app-flags-grid{
         column-count:2;
         column-gap:14px;
@@ -2977,8 +2828,6 @@
         }
 
         /* **** REPORTS **** */
-        .rp-wrap{ padding:0; }
-        .rp-card{ padding:10px; }
         .app-flags-grid{
           column-count:1;
           column-gap:0;
@@ -3539,17 +3388,11 @@
     const paneCompany = $('#csPaneCompany', panel);
     const paneMoney = $('#csPaneMoney', panel);
     const paneCalls = $('#csPaneCalls', panel);
-    const paneContacts = $('#csPaneContacts', panel);
     const paneAutomations = $('#csPaneAutomations', panel);
-    const paneEquipment = $('#csPaneEquipment', panel);
     const paneComms = $('#csPaneComms', panel);
     const paneAssistant = $('#csPaneAssistant', panel);
-    const paneChannels = $('#csPaneChannels', panel);
-    const paneFeed = $('#csPaneFeed', panel);
     let paneCustomFields = null;
     const panePayroll = $('#csPanePayroll', panel);
-    const paneReports = $('#csPaneReports', panel);
-    const paneDocuments = $('#csPaneDocuments', panel);
     const paneConfiguration = $('#csPaneConfiguration', panel);
     const paneScheduling = $('#csPaneScheduling', panel);
     let paneTerminology = null;
@@ -3852,7 +3695,11 @@
       } else if (at.settingsView && (frame.section !== at.settingsView || frame.page !== entity)) frame.go(at.settingsView, entity, { quiet:true });
       return frame;
     }
-    const KIT_SECTIONS = new Set(['comms', 'money']);
+    /** The apps whose settings pages are in settings-kit/apps.js: feed, contacts and the rest are drawn by their own files. */
+    const APP_SETTINGS = new Set(['feed', 'channels', 'contacts', 'documents', 'equipment', 'reports', 'checklists', 'canvassing']);
+    const renderAppSettings = (which) => hostKitSettings(which, $(`#${sectionFor(which)?.paneId}`, panel), () => window.FirstMateAppSettings.load(which), settingsText('app_settings_failed', 'These settings could not be loaded.'),
+      which === 'reports' ? { brand:() => ({ logo:logoKey(state.logo), primary:state.primary, secondary:state.secondary }) } : {});
+    const KIT_SECTIONS = new Set(['comms', 'money', ...APP_SETTINGS]);
     /** Pages that fill the space under the title and scroll in their own parts. */
     const FILL_SECTIONS = new Set(['pricebook', 'materials', 'notifications', 'automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
@@ -4125,108 +3972,6 @@
       if (workflow && embeddedSettings) embeddedRoute.workflow = '';
       await hostKitSettings('money', paneMoney, () => window.FirstMateFinance.settings(), settingsText('financials_failed', 'Financials settings failed to load.'), { context:{ orgId:currentOrgId() }, scope:{} });
       if (workflow === 'money_onboarding') void window.FirstMatePaymentsSetup?.open?.({ orgId:currentOrgId() });
-    }
-    async function renderDocumentSettings(){
-      if (!paneDocuments) return;
-      const orgId = currentOrgId();
-      const branchId = currentBranchId();
-      const moduleId = 'document_settings';
-      const normalize = (input = {}) => ({
-        ...input,
-        send_include_pdf: input.send_include_pdf !== false,
-        send_include_portal: input.send_include_portal !== false,
-        completion_message: String(input.completion_message ?? '{{company}} will reach out with next steps.').trim(),
-        required_documents: (Array.isArray(input?.required_documents) ? input.required_documents : [])
-          .map((item, index) => {
-            const label = String(item?.label || item?.name || 'Required Document').trim() || 'Required Document';
-            return {
-              key: String(item?.key || item?.id || label || `required_${index + 1}`).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || `required_${index + 1}`,
-              label,
-              document_type: String(item?.document_type || item?.type || 'required').trim() || 'required',
-              enabled: item?.enabled !== false
-            };
-          })
-      });
-      paneDocuments.innerHTML = `<div class="cs-section"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_059237092155b4","Document Settings") ?? "Document Settings")}</h3><p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_a7af770ccd199f","Loading required document settings...") ?? "Loading required document settings...")}</p></div>`;
-      let settings = normalize({});
-      try {
-        if (orgId && window.PlatformAPI?.branchModules?.get) {
-          const optional = promise => promise.catch(error => { if (Number(error?.status) === 404) return null; throw error; });
-          const [result, legacy] = await Promise.all([
-            optional(window.PlatformAPI.branchModules.get(orgId, branchId, moduleId)),
-            optional(window.PlatformAPI.branchModules.get(orgId, branchId, 'presentation_style'))
-          ]);
-          const old = legacy?.module?.data?.proposal_defaults || legacy?.data?.proposal_defaults || {};
-          settings = normalize({ send_include_pdf: old.send_include_pdf, send_include_portal: old.send_include_portal, completion_message: old.completion_message, ...(result?.module?.data || result?.data || {}) });
-        }
-      } catch (error) {
-        if (Number(error?.status || 0) !== 404) {
-          paneDocuments.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || 'Could not load document settings.')}</div>`;
-          return;
-        }
-      }
-      const renderRows = (statusText = '') => {
-        paneDocuments.innerHTML = `
-          <div class="cs-section">
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_059237092155b4","Document Settings") ?? "Document Settings")}</h3>
-            <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_f756e0e6b41ad7","Define branch-level required documents. Missing enabled items appear as required placeholders in each project's Docs tab.") ?? "Define branch-level required documents. Missing enabled items appear as required placeholders in each project's Docs tab.")}</p>
-            <div class="cs-grid">
-              <label class="li-switch-row"><div><div class="cs-lbl">Include PDF by default</div><div class="cs-note">Preselect Attach PDF when sending any document.</div></div><span class="li-switch"><input id="docSendPdfDefault" type="checkbox" ${settings.send_include_pdf ? 'checked' : ''}><span class="li-slider"></span></span></label>
-              <label class="li-switch-row"><div><div class="cs-lbl">Include portal link by default</div><div class="cs-note">Preselect the customer portal link when sending any document.</div></div><span class="li-switch"><input id="docSendPortalDefault" type="checkbox" ${settings.send_include_portal ? 'checked' : ''}><span class="li-slider"></span></span></label>
-              <label class="cs-row"><span class="cs-lbl">Customer completion message</span><textarea class="cs-in" id="docCompletionMessage" style="height:76px;resize:vertical">${escapeHtml(settings.completion_message)}</textarea><span class="cs-note">Shown after required signing and initial payment steps are complete. Use {{company}} for your company name. Leave empty to hide.</span></label>
-            </div>
-            <div class="cfg-actions"><button class="cs-btn" id="docReqAdd" type="button"><i class="fas fa-plus"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_16edb090d5e1de"," Add Required Document") ?? " Add Required Document")}</button></div>
-            <div class="cs-grid" id="docReqRows">
-              ${String(settings.required_documents.map((item, index) => `
-                <div class="li-switch-row" data-doc-req-row="${index}">
-                  <div class="cs-grid" style="flex:1;grid-template-columns:minmax(180px,1fr) 150px;gap:10px">
-                    <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_9fd79f4276d659","Label") ?? "Label")}</div><input class="cs-in" data-doc-req-label value="${escapeHtml(item.label)}"></div>
-                    <div class="cs-row"><div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_2e88df13ca7101","Type") ?? "Type")}</div><input class="cs-in" data-doc-req-type value="${escapeHtml(item.document_type)}"></div>
-                  </div>
-                  <span class="li-switch"><input data-doc-req-enabled type="checkbox" ${item.enabled ? 'checked' : ''}><span class="li-slider"></span></span>
-                </div>
-              `).join('') || `<p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_d074d20cdb6eb1","No required documents configured.") ?? "No required documents configured.")}</p>`)}
-            </div>
-            <div class="li-actions">
-              <button class="cs-btn primary" id="docReqSave" type="button"><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_6d6154a3b013a0"," Save Document Settings") ?? " Save Document Settings")}</button>
-              <span class="cs-note" id="docReqStatus">${String(escapeHtml(statusText))}</span>
-            </div>
-          </div>`;
-        const collectDefaults = () => ({ ...settings, send_include_pdf: !!paneDocuments.querySelector('#docSendPdfDefault')?.checked, send_include_portal: !!paneDocuments.querySelector('#docSendPortalDefault')?.checked, completion_message: String(paneDocuments.querySelector('#docCompletionMessage')?.value ?? '').trim() });
-        paneDocuments.querySelector('#docReqAdd')?.addEventListener('click', () => {
-          settings = collectDefaults();
-          settings.required_documents.push({ key: `required_${settings.required_documents.length + 1}`, label: (globalThis.PlatformLanguage?.text("settings","m_ab5cacd426da5a","Required Document") ?? "Required Document"), document_type: 'required', enabled: true });
-          renderRows();
-        });
-        paneDocuments.querySelector('#docReqSave')?.addEventListener('click', async () => {
-          const rows = [...paneDocuments.querySelectorAll('[data-doc-req-row]')];
-          settings = normalize({
-            ...collectDefaults(),
-            required_documents: rows.map((row, index) => {
-              const label = String(row.querySelector('[data-doc-req-label]')?.value || 'Required Document').trim() || 'Required Document';
-              return {
-                key: label.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || `required_${index + 1}`,
-                label,
-                document_type: String(row.querySelector('[data-doc-req-type]')?.value || 'required').trim() || 'required',
-                enabled: !!row.querySelector('[data-doc-req-enabled]')?.checked
-              };
-            })
-          });
-          const status = paneDocuments.querySelector('#docReqStatus');
-          try {
-            status.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-            if (!orgId || !window.PlatformAPI?.branchModules?.save) throw new Error('Platform API is unavailable.');
-            await window.PlatformAPI.branchModules.save(orgId, branchId, moduleId, settings, { kind: 'branch_document_settings', source: 'company_settings' });
-            window.dispatchEvent(new CustomEvent('fm:document-settings:updated', { detail: settings }));
-            showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_3c77d5d8f7f806","Document settings updated.") ?? "Document settings updated."), true);
-            renderRows('Saved.');
-          } catch (error) {
-            status.textContent = error?.message || 'Could not save document settings.';
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), status.textContent, false);
-          }
-        });
-      };
-      renderRows();
     }
     async function renderLegacyConfiguration(){
       if (!paneConfiguration) return;
@@ -7224,17 +6969,12 @@
       if (which === 'offline') mountOfflineSettings();
       if (which === 'money' && canPayments) renderMoneySettings();
       if (which === 'calls' && canCallWorkflows) renderCallsSettings();
-      if (which === 'contacts' && canContacts) renderContactsSettings();
       if (which === 'connections' && canCompany) renderConnectionsSettings();
-      if (which === 'equipment' && canEquipment) renderEquipmentSettings();
       if (which === 'comms' && canComms) renderCommsSettings();
       if (which === 'assistant' && canAssistant) renderAssistantSettings();
       if (which === 'api_access') void renderApiAccessSettings();
-      if (which === 'channels' && canChannels) renderChannelsSettings();
-      if (which === 'feed' && canFeed) void renderFeedSettings();
       if (which === 'payroll' && canPayroll) renderPayrollSettings();
-      if (which === 'reports' && canReports) renderReports();
-      if (which === 'documents' && canDocuments) renderDocumentSettings();
+      if (APP_SETTINGS.has(which)) void renderAppSettings(which);
       if (which === 'configuration' && canConfiguration) renderConfiguration({ view:options.settingsView });
       if (which === 'scheduling' && canScheduling) renderSchedulingSettings();
       if (which === 'project_scopes' && canScopeTemplates) renderScopeTemplates();
@@ -7903,19 +7643,6 @@
       scheduleSettingsSubtabsSync();
     }
 
-    function renderContactsSettings(){
-      if (!paneContacts || paneContacts.dataset.contactsMounted === '1') return;
-      if (!window.FirstMateContactsSettings?.mount) {
-        paneContacts.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_c4d1f243ee3e79","Contacts settings failed to load.") ?? "Contacts settings failed to load.")}</div>`;
-        return;
-      }
-      window.FirstMateContactsSettings.mount(paneContacts, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast
-      });
-    }
-
     function renderAutomationsSettings(){
       if (!paneAutomations || paneAutomations.dataset.automationsMounted === '1') return;
       if (!window.FirstMateAutomationsSettings?.mount) {
@@ -7923,20 +7650,6 @@
         return;
       }
       window.FirstMateAutomationsSettings.mount(paneAutomations, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast
-      });
-    }
-
-    function renderEquipmentSettings(){
-      if (!paneEquipment || paneEquipment.dataset.equipmentMounted === '1') return;
-      if (!window.FirstMateEquipmentSettings?.mount) {
-        paneEquipment.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_6442436a311e15","Equipment settings failed to load.") ?? "Equipment settings failed to load.")}</div>`;
-        return;
-      }
-      paneEquipment.dataset.equipmentMounted = '1';
-      window.FirstMateEquipmentSettings.mount(paneEquipment, {
         orgId: currentOrgId(),
         branchId: currentBranchId(),
         showToast
@@ -8290,50 +8003,6 @@
       materialsSettingsHandle = window.FirstMateMaterialsSettings?.mountInline?.(host, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : undefined }) || null;
       if (!materialsSettingsHandle) host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","materials_settings_unavailable","Materials settings are unavailable.") ?? "Materials settings are unavailable.")}</div>`;
     }
-    async function renderFeedSettings(){
-      if (!paneFeed || paneFeed.dataset.feedMounted === '1') return;
-      paneFeed.dataset.feedMounted = '1';
-      try {
-        if (!window.FirstMateFeedSettings?.mount) {
-          paneFeed.textContent = 'Loading Feed settings…';
-          if (!window.firstMateFeedSettingsLoading) {
-            window.firstMateFeedSettingsLoading = new Promise((resolve, reject) => {
-              const script = document.createElement('script');
-              script.src = '/libraries/apps/settings/feed.js?v=20261011-feed-settings-ui-v2';
-              script.onload = () => window.FirstMateFeedSettings?.mount ? resolve() : reject(new Error('Feed settings component unavailable.'));
-              script.onerror = () => { script.remove(); reject(new Error('Could not load Feed settings.')); };
-              document.head.appendChild(script);
-            }).catch(error => { window.firstMateFeedSettingsLoading = null; throw error; });
-          }
-          await window.firstMateFeedSettingsLoading;
-        }
-        await window.FirstMateFeedSettings.mount(paneFeed, {orgId:currentOrgId()});
-      } catch (error) {
-        delete paneFeed.dataset.feedMounted;
-        paneFeed.replaceChildren();
-        const message = document.createElement('p');
-        message.textContent = error?.message || 'Could not load Feed settings.';
-        const retry = document.createElement('button');
-        retry.type = 'button'; retry.className = 'cs-btn'; retry.textContent = 'Retry';
-        retry.onclick = () => void renderFeedSettings();
-        paneFeed.append(message, retry);
-      }
-    }
-
-    function renderChannelsSettings(){
-      if (!paneChannels || paneChannels.dataset.channelsMounted === '1') return;
-      if (!window.FirstMateChannelsSettings?.mount) {
-        paneChannels.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_b756c17d5cd088","Channels settings failed to load.") ?? "Channels settings failed to load.")}</div>`;
-        return;
-      }
-      paneChannels.dataset.channelsMounted = '1';
-      window.FirstMateChannelsSettings.mount(paneChannels, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast
-      });
-    }
-
     function renderCustomFields(){
       if (!paneCustomFields || paneCustomFields.dataset.customFieldsMounted === '1') return;
       paneCustomFields.dataset.customFieldsMounted = '1';
@@ -8509,52 +8178,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
           </div>
         </div>
       `;
-    }
-    // **** Reports pane ----
-    if (canReports && paneReports) {
-      paneReports.innerHTML = `${canReportDefaults ? `
-        <div class="rp-subtabs" role="tablist" aria-label="${escapeHtml(settingsText("rp_subtabs", "Report settings"))}" style="display:flex;gap:6px;margin:0 0 12px">
-          <button type="button" class="cs-btn" role="tab" data-rp-subtab="report" aria-selected="true">${escapeHtml(settingsText("rp_subtab_report_settings", "Report settings"))}</button>
-          <button type="button" class="cs-btn ghost" role="tab" data-rp-subtab="defaults" aria-selected="false">${escapeHtml(settingsText("rp_subtab_defaults", "Default materials and labor"))}</button>
-        </div>
-        <div data-rp-subpane="defaults" hidden></div>` : ''}
-        <div class="rp-wrap rp-layout" data-rp-subpane="report">
-          <div class="rp-card">
-            <header class="rp-head">
-              <h3 class="rp-h">${(globalThis.PlatformLanguage?.htmlText("settings","rp_title_report_settings","Report Settings") ?? "Report Settings")} <span class="fm-ui-help" tabindex="0" role="img" aria-label="${escapeHtml(settingsText("fm_report_settings_future_only", "Changing report settings only applies to future measurement reports. It does not change reports that have already been ordered."))}" data-fm-tooltip="${escapeHtml(settingsText("fm_report_settings_future_only", "Changing report settings only applies to future measurement reports. It does not change reports that have already been ordered."))}">?</span></h3>
-              <div class="cs-actions">
-                <button class="cs-btn ghost" id="rpReset"><i class="fas fa-rotate-left"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_f915937425dda7"," Reset") ?? " Reset")}</button>
-                <button class="cs-btn primary" id="rpSave"><i class="fas fa-save"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_13fcb6ceae139c"," Save") ?? " Save")}</button>
-              </div>
-            </header>
-            <div class="cs-note" id="rpStatus"></div>
-            <div class="rp-sections" id="rpToggles"></div>
-          </div>
-          <aside class="rp-preview" id="rpPreview" aria-label="${escapeHtml(settingsText("fm_report_preview", "Report preview"))}"></aside>
-        </div>
-      `;
-      // Default materials and labor from a measurement report: its own script, loaded the first time its tab is opened.
-      let defaultsRequested = false;
-      const defaultsPane = paneReports.querySelector('[data-rp-subpane="defaults"]');
-      const openDefaults = () => {
-        if (defaultsRequested || !defaultsPane) return;
-        defaultsRequested = true;
-        const start = () => window.FirstMateMeasurementDefaults.mount(defaultsPane, { orgId:() => currentOrgId(), toast:typeof showToast === 'function' ? showToast : null });
-        if (window.FirstMateMeasurementDefaults) { start(); return; }
-        defaultsPane.textContent = settingsText("rp_defaults_loading", "Loading default materials and labor…");
-        const base = document.querySelector('script[src*="apps/settings/company.js"]')?.src || `${location.origin}/libraries/apps/settings/company.js`;
-        const script = document.createElement('script');
-        script.src = new URL('./measurement-defaults.js?v=20261128-gp310', base).href;
-        script.onload = start;
-        script.onerror = () => { defaultsRequested = false; defaultsPane.textContent = settingsText("rp_defaults_failed", "Default materials and labor could not load."); };
-        document.head.append(script);
-      };
-      paneReports.querySelectorAll('[data-rp-subtab]').forEach((button) => button.addEventListener('click', () => {
-        const which = button.dataset.rpSubtab;
-        paneReports.querySelectorAll('[data-rp-subtab]').forEach((tab) => { const on = tab === button; tab.setAttribute('aria-selected', on ? 'true' : 'false'); tab.classList.toggle('ghost', !on); });
-        paneReports.querySelectorAll('[data-rp-subpane]').forEach((pane) => { pane.hidden = pane.dataset.rpSubpane !== which; pane.style.display = pane.hidden ? 'none' : ''; });
-        if (which === 'defaults') openDefaults();
-      }));
     }
     // **** Billing pane ----
     if (canBilling && paneBilling) {
@@ -8776,7 +8399,7 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
       setImgSmart(img, key, { forceBust: force, bustKey: Date.now() });
     }
     function updatePreviewLogoIfNeeded(force){
-      const images = [paneCompany, paneReports].filter(Boolean).flatMap((pane) => Array.from(pane.querySelectorAll('[data-company-logo-preview]')));
+      const images = [paneCompany].filter(Boolean).flatMap((pane) => Array.from(pane.querySelectorAll('[data-company-logo-preview]')));
       if (!images.length) return;
       const customerLogo = logoKey(state.logo);
       if (!customerLogo) {
@@ -8945,158 +8568,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
         updateSidebarLogoIfNeeded(forceLogo);
       }
       updatePreviewLogoIfNeeded(forceLogo);
-    }
-    function renderReports(){
-      if (!canReports) return;
-      // General report settings first, then what the customer PDF includes as well.
-      const REPORT_ORIENTATIONS = [['portrait', settingsText('rp_portrait', 'Portrait')], ['landscape', settingsText('rp_landscape', 'Landscape')]];
-      const sections = [
-        {
-          // FM-401: how new reports write roof pitch, a report preference (not company localization).
-          pitch: true,
-          title: settingsText('rp_section_units', 'Units'),
-          subtitle: settingsText('rp_section_units_sub', 'How new reports write measurements.'),
-          items: [
-            { key:'pitch_notation', label:settingsText('pitch_notation_label', 'Roof pitch'), tip:settingsText('rp_tip_pitch_notation', 'Rise over a 12 run (6/12), as US roofers write it, or degrees (26.6°), as roofers elsewhere do. Reports already ordered keep theirs.'),
-              choices:[['rise_12', settingsText('pitch_notation_rise', 'Rise over 12 (6/12)')], ['degrees', settingsText('pitch_notation_degrees', 'Degrees (26.6°)')]],
-              value:() => state.report_preferences?.pitch_notation || defaultReportPitchNotation(state.report_preferences) }
-          ]
-        },
-        {
-          title: (globalThis.PlatformLanguage?.text("settings","rp_section_layout","Layout") ?? "Layout"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","rp_section_layout_sub_choice","Portrait or landscape pages for each kind of report, in both the customer and the internal PDF.") ?? "Portrait or landscape pages for each kind of report, in both the customer and the internal PDF."),
-          items: [
-            { key:'report_orientation', choices:REPORT_ORIENTATIONS, label:(globalThis.PlatformLanguage?.text("settings","rp_layout_roof","Roof reports") ?? "Roof reports"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_layout_roof","Page orientation of roof-only reports.") ?? "Page orientation of roof-only reports.") },
-            { key:'exterior_report_orientation', exteriors:true, choices:REPORT_ORIENTATIONS, label:(globalThis.PlatformLanguage?.text("settings","rp_layout_exterior","Full Exterior reports") ?? "Full Exterior reports"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_layout_exterior","Page orientation of Full Exterior reports. Landscape unless you choose portrait.") ?? "Page orientation of Full Exterior reports. Landscape unless you choose portrait.") }
-          ]
-        },
-        {
-          exteriors: true,
-          title: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior","Exterior report") ?? "Exterior report"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior_sub_drawings","Choices for the drawings in Full Exterior reports.") ?? "Choices for the drawings in Full Exterior reports."),
-          items: [
-            { key:'exterior_dimension_context', label:(globalThis.PlatformLanguage?.text("settings","rp_house_context","House context") ?? "House context"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_exterior_dimension_context","Each wall dimension drawing shows the rest of the house, dimmed, behind the measured face. Off draws the face alone.") ?? "Each wall dimension drawing shows the rest of the house, dimmed, behind the measured face. Off draws the face alone.") }
-          ]
-        },
-        {
-          customerStart: true,
-          title: (globalThis.PlatformLanguage?.text("settings","m_03779727637975","Cover") ?? "Cover"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","m_9f3adb9d3cb55b","Choose which measurement variables and customer details appear on the cover page.") ?? "Choose which measurement variables and customer details appear on the cover page."),
-          items: [
-            { key:'cover_show_customer',  label:(globalThis.PlatformLanguage?.text("settings","m_729ae4136f53a3","Customer info") ?? "Customer info"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_customer","Print the customer's name and the property address on the cover.") ?? "Print the customer's name and the property address on the cover.") },
-            { key:'cover_show_squares',   label:(globalThis.PlatformLanguage?.text("settings","m_26a6b32c66317b","Total squares") ?? "Total squares"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_squares","Show the total roof area in squares (100 sq ft each). With Waste on, the total includes waste.") ?? "Show the total roof area in squares (100 sq ft each). With Waste on, the total includes waste.") },
-            { key:'cover_show_waste',     label:(globalThis.PlatformLanguage?.text("settings","m_c9111123c18496","Waste") ?? "Waste"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_waste","Show the suggested waste percentage and count it in the squares total.") ?? "Show the suggested waste percentage and count it in the squares total.") },
-            { key:'cover_show_breakdown', label:(globalThis.PlatformLanguage?.text("settings","m_a6b5da8bcb27c3","Breakdown") ?? "Breakdown"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_breakdown","Show line lengths (eave, ridge, valley and the rest) on the cover.") ?? "Show line lengths (eave, ridge, valley and the rest) on the cover.") },
-            { key:'cover_show_pitch',     label:(globalThis.PlatformLanguage?.text("settings","m_e6d66a2503e9d0","Pitch") ?? "Pitch"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_pitch","Show the predominant roof pitch.") ?? "Show the predominant roof pitch.") },
-            { key:'cover_show_facets',    label:(globalThis.PlatformLanguage?.text("settings","m_6ee7ce9a8c79e2","Facet count") ?? "Facet count"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_cover_show_facets","Show how many roof facets were measured.") ?? "Show how many roof facets were measured.") }
-          ]
-        },
-        {
-          title: (globalThis.PlatformLanguage?.text("settings","m_a6c13e38e7e96e","Pages") ?? "Pages"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","m_2aeb2a60757c0f","Choose the standard report pages included in every future customer PDF.") ?? "Choose the standard report pages included in every future customer PDF."),
-          items: [
-            { key:'page_top_view',     label:(globalThis.PlatformLanguage?.text("settings","m_e8117eba7f9b47","Top View Page") ?? "Top View Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_top_view","The roof imagery and the top-down roof outline.") ?? "The roof imagery and the top-down roof outline.") },
-            { key:'page_3d',           label:(globalThis.PlatformLanguage?.text("settings","m_a9e9bc27c47d0d","3D Page") ?? "3D Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_3d","A 3D model of the roof.") ?? "A 3D model of the roof.") },
-            { key:'page_pitch',        label:(globalThis.PlatformLanguage?.text("settings","m_1d44898cb67354","Pitch Page") ?? "Pitch Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_pitch","The roof outline with every facet labeled by pitch.") ?? "The roof outline with every facet labeled by pitch.") },
-            { key:'page_area',         label:(globalThis.PlatformLanguage?.text("settings","m_93bdeee9cd7ae9","Area Page") ?? "Area Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_area","The roof outline with every facet labeled by area.") ?? "The roof outline with every facet labeled by area.") },
-            { key:'page_layers',       label:(globalThis.PlatformLanguage?.text("settings","m_432bc7ebc20bc1","Layers Page") ?? "Layers Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_layers","One page per drawing layer, for roofs measured in layers.") ?? "One page per drawing layer, for roofs measured in layers.") },
-            { key:'page_summary',      label:(globalThis.PlatformLanguage?.text("settings","m_fc219f2d0ecfc3","Summary Page") ?? "Summary Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_summary","Totals for area, squares, pitch and line lengths.") ?? "Totals for area, squares, pitch and line lengths.") },
-            { key:'page_materials',    label:(globalThis.PlatformLanguage?.text("settings","m_e9ee0bad870418","Materials Page") ?? "Materials Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_materials","Material quantities, split between steep and low-slope areas. Not included in commercial reports.") ?? "Material quantities, split between steep and low-slope areas. Not included in commercial reports.") },
-            { key:'page_ventilation',  label:(globalThis.PlatformLanguage?.text("settings","m_88f92e585f73ad","Ventilation Page") ?? "Ventilation Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_ventilation","An attic ventilation estimate. Not included in commercial reports.") ?? "An attic ventilation estimate. Not included in commercial reports.") },
-            { key:'page_notes',        label:(globalThis.PlatformLanguage?.text("settings","m_759a7d617116ef","Customer Notes Page") ?? "Customer Notes Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_notes","The roof outline with the customer-facing notes.") ?? "The roof outline with the customer-facing notes.") }
-          ]
-        },
-        {
-          title: (globalThis.PlatformLanguage?.text("settings","m_18983950eaed3f","Add-ons") ?? "Add-ons"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","m_8b4821f78477b0","When add-ons are ordered, choose whether their pages should be included in the customer PDF.") ?? "When add-ons are ordered, choose whether their pages should be included in the customer PDF."),
-          items: [
-            { key:'page_gutters', short:(globalThis.PlatformLanguage?.text("settings","rp_short_gutters","Gutters (when ordered)") ?? "Gutters (when ordered)"), label:(globalThis.PlatformLanguage?.text("settings","m_8d9d09be0b319b","Include gutters page when gutters are ordered") ?? "Include gutters page when gutters are ordered"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_page_gutters","Adds the gutters page to the customer PDF whenever gutters were ordered with the report.") ?? "Adds the gutters page to the customer PDF whenever gutters were ordered with the report.") }
-          ]
-        },
-        {
-          exteriors: true,
-          title: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior_pages","Full Exterior pages") ?? "Full Exterior pages"),
-          subtitle: (globalThis.PlatformLanguage?.text("settings","rp_section_exterior_pages_sub","Choose the Full Exterior pages included in every future customer PDF of a Full Exterior report. The internal PDF keeps every page.") ?? "Choose the Full Exterior pages included in every future customer PDF of a Full Exterior report. The internal PDF keeps every page."),
-          items: [
-            { key:'ext_page_summary', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_summary","Exterior Summary Page") ?? "Exterior Summary Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_summary","Wall area, openings and the other exterior totals.") ?? "Wall area, openings and the other exterior totals.") },
-            { key:'ext_page_elevations', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_elevations","Elevation Pages") ?? "Elevation Pages"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_elevations","The front, back, left and right elevations with every wall face, and faces hidden behind other walls.") ?? "The front, back, left and right elevations with every wall face, and faces hidden behind other walls.") },
-            { key:'ext_page_dimensions', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_dimensions","Wall Dimension Pages") ?? "Wall Dimension Pages"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_dimensions","Each wall face and trim face drawn with its dimensions.") ?? "Each wall face and trim face drawn with its dimensions.") },
-            { key:'ext_page_openings', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_openings","Opening Schedule") ?? "Opening Schedule"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_openings","Every window, door and garage door with its size and trim.") ?? "Every window, door and garage door with its size and trim.") },
-            { key:'ext_page_quantities', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_quantities","Exterior Quantities") ?? "Exterior Quantities"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_quantities","Measured lengths, trim by kind and net wall area by material.") ?? "Measured lengths, trim by kind and net wall area by material.") },
-            { key:'ext_page_allowances', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_allowances","Material Allowances") ?? "Material Allowances"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_allowances","Wall material areas and squares with waste allowances.") ?? "Wall material areas and squares with waste allowances.") },
-            { key:'ext_page_notes', label:(globalThis.PlatformLanguage?.text("settings","rp_ext_page_notes","Wall Notes Page") ?? "Wall Notes Page"), tip:(globalThis.PlatformLanguage?.text("settings","rp_tip_ext_page_notes","The elevations with the report's wall notes.") ?? "The elevations with the report's wall notes.") }
-          ]
-        }
-      ];
-      // Exterior sections show only to organizations with Full Exterior reports.
-      for (let i = sections.length - 1; i >= 0; i--) {
-        if (sections[i].exteriors && !exteriorReportsEnabled()) { sections.splice(i, 1); continue; }
-        if (sections[i].pitch && !reportPitchEnabled()) { sections.splice(i, 1); continue; }
-        sections[i].items = sections[i].items.filter(item => !item.exteriors || exteriorReportsEnabled());
-      }
-      const reportToggleTarget = key => key === 'pitch_notation' ? (state.report_preferences ||= {}) : GENERAL_REPORT_TOGGLES.has(key) ? (state.report_general ||= mergeGeneralReportSettings(null)) : state.report_customer;
-      const wrap = $('#rpToggles', paneReports);
-      // The live report preview: every page of the customer and internal PDFs for the sample report.
-      const renderSample = () => {
-        const host = $('#rpPreview', paneReports);
-        if (!host) return;
-        // Organizations with Full Exterior reports can switch the sample between a roof-only and a Full Exterior report.
-        const general = state.report_general || {};
-        const draw = () => window.FirstMateReportPreview?.render(host, { settings:state.report_customer, general, logo:logoKey(state.logo), primary:state.primary, secondary:state.secondary, exteriors:exteriorReportsEnabled(), orientation:general.report_orientation === 'landscape' ? 'landscape' : 'portrait', exteriorOrientation:general.exterior_report_orientation === 'portrait' ? 'portrait' : 'landscape' });
-        if (window.FirstMateReportPreview) { draw(); return; }
-        if (!window.__fmReportPreviewLoading) window.__fmReportPreviewLoading = new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = '/libraries/apps/settings/report-preview.js?v=20261102-exterior-sample'; script.onload = resolve; script.onerror = reject; document.head.append(script); });
-        window.__fmReportPreviewLoading.then(draw).catch(() => { window.__fmReportPreviewLoading = null; host.textContent = settingsText("fm_report_preview_failed", "The report preview could not load."); });
-      };
-      renderSample();
-      if (wrap) {
-        // A setting with `choices` is one of its values (Portrait / Landscape); the rest are on/off toggles.
-        const makeChoice = (it) => {
-          const value = it.value ? it.value() : reportToggleTarget(it.key)[it.key];
-          return `<div class="rp-choice"${it.tip ? ` data-fm-tooltip="${escapeHtml(it.tip)}"` : ''}><span class="rp-label">${escapeHtml(it.label)}</span><span class="rp-seg" role="group" aria-label="${escapeHtml(it.label)}">${it.choices.map(([v, l]) => `<button type="button" class="rp-seg-btn${value === v ? ' on' : ''}" data-choice="${escapeHtml(it.key)}" data-value="${escapeHtml(v)}" aria-pressed="${value === v}">${escapeHtml(l)}</button>`).join('')}</span></div>`;
-        };
-        wrap.innerHTML = sections.map(section => `${section.customerStart ? `
-          <div class="rp-group">
-            <div class="rp-groupTitle">${escapeHtml(settingsText('rp_group_customer', 'Customer PDF'))}</div>
-            <p class="rp-groupNote">${escapeHtml(settingsText('rp_group_customer_note', 'Choose what the customer PDF includes as well. The internal PDF always has every page.'))}</p>
-          </div>` : ''}
-          <section class="rp-section">
-            <div class="rp-sectionHead">
-              <div class="rp-sectionTitle">${escapeHtml(section.title)} <span class="fm-ui-help" tabindex="0" role="img" aria-label="${escapeHtml(section.subtitle)}" data-fm-tooltip="${escapeHtml(section.subtitle)}">?</span></div>
-            </div>
-            <div class="rp-tgrid">
-              ${section.items.map(it => it.choices ? makeChoice(it) : makeToggleBtn({
-                key: it.key,
-                label: it.label,
-                tip: it.tip,
-                value: reportToggleOn(reportToggleTarget(it.key), it.key)
-              })).join('')}
-            </div>
-          </section>
-        `).join('');
-        wrap.querySelectorAll('[data-choice]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const key = btn.getAttribute('data-choice'), value = btn.getAttribute('data-value');
-            reportToggleTarget(key)[key] = value;
-            btn.parentElement.querySelectorAll('[data-choice]').forEach(other => { const on = other === btn; other.classList.toggle('on', on); other.setAttribute('aria-pressed', String(on)); });
-            renderSample();
-          });
-        });
-        wrap.querySelectorAll('.rp-toggle').forEach(btn=>{
-          btn.addEventListener('click', ()=>{
-            const k = btn.getAttribute('data-key');
-            if (!k) return;
-            const target = reportToggleTarget(k), next = !reportToggleOn(target, k);
-            target[k] = REPORT_TOGGLE_VALUES[k] ? REPORT_TOGGLE_VALUES[k][next ? 0 : 1] : next;
-            btn.classList.toggle('on', next);
-            btn.classList.toggle('off', !next);
-            btn.setAttribute('data-val', next ? '1' : '0');
-            btn.setAttribute('aria-pressed', next ? 'true' : 'false');
-            const st = btn.querySelector('.rp-state');
-            if (st) st.textContent = next ? settingsText("fm_on", "On") : settingsText("fm_off", "Off");
-            renderSample();
-          });
-        });
-      }
     }
     // =========================================================================
     //  MONTHLY STATEMENT
@@ -10576,40 +10047,6 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
         showToast((globalThis.PlatformLanguage?.text("settings","m_c6c7eed729ff3b","Logo updated") ?? "Logo updated"), (globalThis.PlatformLanguage?.text("settings","m_ceff1646327934","Saved to your company profile.") ?? "Saved to your company profile."), true);
       });
     }
-    // **** Reports bindings ----
-    if (canReports && paneReports) {
-      const rpStatus = $('#rpStatus', paneReports);
-      const rRes = $('#rpReset', paneReports);
-      if(rRes) {
-        rRes.addEventListener('click', ()=>{
-          state.report_general = mergeGeneralReportSettings(null);
-          state.report_customer = mergeCustomerReportSettings(null);
-          renderReports();
-          showToast((globalThis.PlatformLanguage?.text("settings","m_700e5596b375de","Reset") ?? "Reset"), (globalThis.PlatformLanguage?.text("settings","m_72e0c5ac6b1649","Report settings reset (not saved yet).") ?? "Report settings reset (not saved yet)."), true);
-        });
-      }
-      const rSav = $('#rpSave', paneReports);
-      if(rSav) {
-        rSav.addEventListener('click', async ()=>{
-          rpStatus.textContent = (globalThis.PlatformLanguage?.text("settings","m_b82c4e12389843","Saving...") ?? "Saving...");
-          const ret = await saveReportSettings({ general: state.report_general, customer: state.report_customer, pitch_notation: state.report_preferences?.pitch_notation });
-          if (!ret.ok){
-            rpStatus.textContent = '';
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), ret.error || '-', false);
-            return;
-          }
-          rpStatus.textContent = '';
-          showToast((globalThis.PlatformLanguage?.text("settings","m_4bb4688766e904","Saved") ?? "Saved"), (globalThis.PlatformLanguage?.text("settings","m_1f054a814a97bb","Report defaults updated.") ?? "Report defaults updated."), true);
-          const o = await fetchOrg();
-          if (o){
-            state = o;
-            renderCompany({ writeInputs:true, forceLogo:false });
-            renderReports();
-            if (canBilling) renderBilling();
-          }
-        });
-      }
-    }
     // **** Boot: cached -> server ----
     (async ()=>{
       const cached = readCachedTheme();
@@ -10636,25 +10073,15 @@ ${String(companyBusinessAddress ? `                  <div class="cs-field wide">
         if (o){
           state = o;
           renderCompany({ writeInputs:true, forceLogo:false });
-        } else {
-          state.report_general = mergeGeneralReportSettings(state.report_general);
-          state.report_customer = mergeCustomerReportSettings(state.report_customer);
         }
-      } else {
-        state.report_general = mergeGeneralReportSettings(state.report_general);
-        state.report_customer = mergeCustomerReportSettings(state.report_customer);
       }
-      if (canReports) renderReports();
       if (canMySettings && activeTab === 'my_settings') renderMySettings();
       if (activeTab === 'app_download') window.FirstMeasureAppDownload?.mount($('#csPaneAppDownload',panel), {orgId:currentOrgId()});
       if (activeTab === 'offline') mountOfflineSettings();
       if (canPayments && activeTab === 'money') renderMoneySettings();
-      if (canDocuments && activeTab === 'documents') renderDocumentSettings();
+      if (APP_SETTINGS.has(activeTab)) void renderAppSettings(activeTab);
       if (canCallWorkflows && activeTab === 'calls') renderCallsSettings();
-      if (canContacts && activeTab === 'contacts') renderContactsSettings();
       if (canCompany && activeTab === 'connections') renderConnectionsSettings();
-      if (canFeed && activeTab === 'feed') void renderFeedSettings();
-      if (canEquipment && activeTab === 'equipment') renderEquipmentSettings();
       if (canAssistant && activeTab === 'assistant') renderAssistantSettings();
       if (activeTab === 'api_access') void renderApiAccessSettings();
       if (canComms && activeTab === 'comms') renderCommsSettings();

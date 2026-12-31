@@ -189,27 +189,41 @@ for(const [file,section]of fileSections){
   }
  });
 }
-// Communications' pages (apps/comms/settings-*.js) are registered with define({ id, title, ... }) on the shared settings frame:
-// a page is a view of the comms section, and its groups, switches and rows are found by their words.
-if(sections.some(s=>s.id==='comms'))for(const [file,sf]of sources){
- if(!/apps[\\/]comms[\\/]settings-/.test(file)||!sf.text.includes('FirstMateCommsSettings'))continue;
+// The pages apps register with S.define({ id, title, ... }) on the settings kit (docs/architecture/settings.md): a page is a
+// view of its section, and its groups, switches and rows are found by their words. `named` is what a file calls the kit's
+// pieces through a helper of its own, with the place of the words among its arguments.
+const KIT_APPS=[
+ {file:/apps\/comms\/settings-/,holds:'FirstMateCommsSettings',section:'comms',words:'comms'},
+ ...['feed','channels','contacts','documents','equipment','reports'].map(id=>({file:new RegExp(`apps/settings/${id}\\.js$`),holds:'S.define',section:id,words:'app-settings'})),
+ ...['checklists','canvassing'].map(id=>({file:new RegExp(`apps/${id}/settings\\.js$`),holds:'S.define',section:id,words:'app-settings'}))
+];
+const NAMED={toggle:1,group:0,line:1,choice:1,pick:2,c:1};
+for(const kit of KIT_APPS)if(sections.some(s=>s.id===kit.section))for(const [file,sf]of sources){
+ if(!kit.file.test(file.replaceAll('\\','/'))||!sf.text.includes(kit.holds))continue;
  inputs.push([path.relative(root,file).replaceAll('\\','/'),createHash('sha256').update(sf.text.replaceAll('\r\n','\n')).digest('hex')]);
- const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!=='t')return;const [key,english]=c.arguments;if(ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=['comms',key.text,english.text];});return found;};
+ const said=n=>{let found;if(n)visit(n,c=>{if(found||!ts.isCallExpression(c)||c.expression.getText()!=='t')return;const [key,english]=c.arguments;if(ts.isStringLiteralLike(key)&&ts.isStringLiteralLike(english)&&!english.text.includes('{'))found=[kit.words,key.text,english.text];});return found;};
  visit(sf,n=>{
   if(!ts.isCallExpression(n)||n.expression.getText()!=='S.define'||!ts.isObjectLiteralExpression(n.arguments[0]))return;
   const page=n.arguments[0],props=new Map(page.properties.filter(ts.isPropertyAssignment).map(p=>[p.name.text,p.initializer]));
   if(props.has('alone')||!props.has('id'))return;
-  const id=props.get('id').text,context={section:'comms',tab:sections.find(s=>s.id==='comms').title,view:id,source:path.relative(root,file).replaceAll('\\','/')};
+  const id=props.get('id').text,context={section:kit.section,tab:sections.find(s=>s.id===kit.section).title,view:id,source:path.relative(root,file).replaceAll('\\','/')};
   const add=(words,kind,selector='',keywords='')=>{if(words&&words[2].length>2&&!words[1].startsWith('set_no_'))objects.push({...context,title:words[2],description:'',kind,selector,...(keywords?{keywords}:{}),translation:words});};
   add(said(props.get('search')||props.get('title')),'view','',props.get('find')?.text||'');
   // What a page shows when it is empty (set_no_...) is nothing to look for, nor is a page inside it (one number, one list).
-  visit(page,c=>{
+  const words=c=>{
    if(!ts.isCallExpression(c)||!ts.isIdentifier(c.expression))return;
-   const name=c.expression.text,args=c.arguments;
-   if(name==='toggle'&&ts.isStringLiteralLike(args[0]))add(said(args[1]),'control',`[data-path="${args[0].text}"]`);
-   else if(name==='group')add(said(args[0]),'heading');
-   else if(name==='row'&&args[0]&&ts.isObjectLiteralExpression(args[0]))add(said(args[0].properties.find(p=>p.name?.text==='label')?.initializer),'control');
-  });
+   const name=c.expression.text,args=c.arguments,first=args[0],path=first&&(ts.isStringLiteralLike(first)?first.text:'');
+   if(name==='row'&&first&&ts.isObjectLiteralExpression(first))add(said(first.properties.find(p=>p.name?.text==='label')?.initializer),'control');
+   else if(name==='group')add(said(first),'heading');
+   else if(name in NAMED&&path)add(said(args[NAMED[name]]),'control',name==='choice'||name==='pick'?'':`[data-path="${name==='c'?'customer.':''}${path}"]`);
+  };
+  visit(page,words);
+  // A page may be drawn by functions beside it; what the page calls is on it.
+  if(kit.words==='app-settings'){
+   const seen=new Set();
+   const follow=node=>visit(node,c=>{if(!ts.isIdentifier(c)||seen.has(c.text))return;const fn=functions.get(file+':'+c.text);if(!fn)return;seen.add(c.text);visit(fn,words);follow(fn);});
+   follow(page);
+  }
  });
 }
 // Financials' pages (apps/finance/settings.js): page(id, icon, title, [the parts on it]) and the parts themselves, SECTIONS.
