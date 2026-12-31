@@ -151,7 +151,7 @@ label.fmst-row{cursor:pointer}
 .fmst .fmst-btn.quiet:hover{background:var(--fmst-tint)}
 .fmst .fmst-btn.danger{color:var(--fmst-danger)}
 .fmst .fmst-btn.danger:hover{background:var(--fmst-danger-soft)}
-.fmst .fmst-btn.sure{border-color:transparent;background:var(--fmst-danger);color:#fff}
+.fmst .fmst-btn.sure,.fmst .fmst-btn.sure:hover{border-color:transparent;background:var(--fmst-danger);color:#fff}
 .fmst .fmst-btn.live{border-color:transparent;background:var(--fmst-danger-soft);color:var(--fmst-danger)}
 .fmst .fmst-btn:disabled,.fmst .fmst-btn.off{opacity:.5;cursor:default;pointer-events:none}
 .fmst-chip{flex:none;padding:2px 8px;border-radius:99px;background:var(--fmst-chip);color:var(--fmst-muted);font-size:12px;font-weight:550;white-space:nowrap}
@@ -252,6 +252,8 @@ label.fmst-row{cursor:pointer}
 .fmst[data-size=small] .fmst-btn{min-height:38px}
 .fmst[data-size=small] .fmst-day{grid-template-columns:32px 48px minmax(0,1fr) 24px;gap:7px}
 .fmst[data-size=small] .fmst-span input{width:92px;padding:0 5px;font-size:14px}
+/* The whole field opens the picker on a phone; its icon would push AM or PM out of sight. */
+.fmst[data-size=small] .fmst-span input::-webkit-calendar-picker-indicator{display:none}
 .fmst[data-size=small] .fmst-words{min-height:86px}
 
 @media(prefers-reduced-motion:reduce){.fmst,.fmst *,.fmst *::before,.fmst *::after,.fmst-menu{animation:none!important;transition:none!important}}
