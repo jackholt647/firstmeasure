@@ -232,10 +232,25 @@
     }
   }
 
+  /* Two of one assignee's things at the same time: a Set of item ids. */
+  function doubleBooked(items = []){
+    const ids = new Set(), byLane = new Map();
+    items.forEach((item) => { if (item.start) item.assignees.forEach(({ key }) => { if (!byLane.has(key)) byLane.set(key, []); byLane.get(key).push(item); }); });
+    // An item never overlaps its own parent or the items under it.
+    const family = (a, b) => a.parent_id === b.id || b.parent_id === a.id || (!!a.parent_id && a.parent_id === b.parent_id && a.all_day !== b.all_day);
+    byLane.forEach((list) => {
+      list.sort((a, b) => a.start - b.start);
+      list.forEach((item, index) => {
+        for (let at = index + 1; at < list.length && list[at].start < item.end; at += 1) if (!family(item, list[at])) { ids.add(item.id); ids.add(list[at].id); }
+      });
+    });
+    return ids;
+  }
+
   /* ---- Mounting ---- */
   /* options: { source, date, range, state, onChange(patch), onHeader() }. The host keeps date, range and state (the
    * view's own settings, plain data a saved view can hold) and draws the header from the handle's `header()`. */
-  function mount(id, el, options = {}){
+  function mount(id, host, options = {}){
     const definition = views.get(id);
     if (!definition) throw new Error(`Schedule view ${id} is not loaded`);
     const ranges = definition.ranges;
@@ -244,8 +259,13 @@
       range:ranges.includes(options.range) ? options.range : definition.defaultRange || ranges[0] || 'week',
       state:{ ...(definition.defaults || {}), ...(options.state || {}) }
     };
-    el.classList.add('fsv', `fsv-${id}`);
-    let view = null, alive = true, narrow = null;
+    // The view draws in an element of its own: a host that patches its markup finds its own element as it left it.
+    const el = document.createElement('div');
+    el.className = `fsv fsv-${id}`;
+    host.style.height ||= '100%';
+    host.style.minHeight ||= '0';
+    host.replaceChildren(el);
+    let view = null, alive = true, narrow = 0;
     const ctx = {
       id,
       source:options.source,
@@ -254,8 +274,9 @@
       range:() => shown.range,
       state:() => shown.state,
       period:() => (definition.period ? definition.period(shown) : period(shown.range, shown.date)),
-      /** Changes what is shown; the host remembers it (and puts the date in the link). */
-      set(patch = {}){ handle.set(patch); options.onChange?.(patch); },
+      /** Changes what is shown; the host remembers it (and puts the date in the link). `how.quiet`: a scroll moved it,
+       * so Back does not have to walk through every stop. */
+      set(patch = {}, how = {}){ handle.set(patch); options.onChange?.(patch, how); },
       /** The view's header buttons changed (something to apply, a count). */
       headerChanged:() => options.onHeader?.(),
       phone:() => (options.phone ? options.phone() : el.clientWidth < 600)
@@ -276,7 +297,7 @@
       /** New data in the source: patch what differs, keep scroll, focus and open menus. */
       update:(reason = 'data') => { if (alive) view?.update?.({ reason }); },
       step:(delta) => (definition.step ? definition.step(shown, delta) : step(shown.range, shown.date, delta)),
-      title:() => definition.title?.(shown) || periodTitle(shown.range, shown.date),
+      title:() => view?.title?.() || definition.title?.(shown) || periodTitle(shown.range, shown.date),
       /** { actions:[{ id, label, icon, on, primary, busy, title, run }], options:[{ title, radio, items:[{ label, icon, on, run }] }] } */
       header:() => view?.header?.() || { actions:[], options:[] },
       ranges:() => ranges.map((name) => ({ id:name, label:RANGES[name].label(), short:RANGES[name].short(), active:name === shown.range })),
@@ -285,17 +306,17 @@
       clearTarget:() => view?.clearTarget?.(),
       element_for:(itemId) => el.querySelector(`[data-item="${window.CSS?.escape ? CSS.escape(itemId) : itemId}"]`),
       reveal:(itemId) => view?.reveal?.(itemId),
-      destroy(){ if (!alive) return; alive = false; resize?.disconnect(); unsubscribe?.(); view?.destroy?.(); el.classList.remove('fsv', `fsv-${id}`); el.replaceChildren(); }
+      destroy(){ if (!alive) return; alive = false; resize?.disconnect(); unsubscribe?.(); view?.destroy?.(); el.remove(); }
     };
     view = definition.mount(el, ctx);
+    narrow = Math.round(el.clientWidth);
     const unsubscribe = options.source?.subscribe?.(() => handle.update());
     // Layout follows the view's own width (a widget, a docked assistant), never the window's.
     const resize = window.ResizeObserver ? new ResizeObserver(() => {
       const width = Math.round(el.clientWidth);
       if (!width || width === narrow) return;
-      const first = narrow === null;
       narrow = width;
-      if (!first) requestAnimationFrame(() => { if (alive) view?.resize?.(width); });
+      requestAnimationFrame(() => { if (alive) view?.resize?.(width); });
     }) : null;
     resize?.observe(el);
     return handle;
@@ -303,7 +324,7 @@
 
   window.FirstMateScheduleViews = {
     define, get, load, mount, file, has:(id) => !!FILES[id], ids:() => Object.keys(FILES),
-    T, esc, clean, motion, drag, RANGES, period, periodTitle, step,
+    T, esc, clean, motion, drag, doubleBooked, RANGES, period, periodTitle, step,
     days:{ date, startOfDay, addDays, weekStart, dayKey, fromKey, between:daysBetween, same:sameDay, format, time }
   };
 })();
