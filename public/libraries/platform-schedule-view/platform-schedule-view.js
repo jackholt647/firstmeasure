@@ -978,12 +978,15 @@
       .prs-view-switch { padding: 3px; border-radius: 12px; background: var(--fm-surface,#fff); border: 1px solid var(--fm-border,#e4e7ec); }
       .prs-view-btn { height: 28px; border: 0; border-radius: 9px; background: transparent; color: var(--fm-text-3,#667085); padding: 0 9px; font-size: 11px; font-weight: 600; cursor: pointer; }
       .prs-view-btn.active { background: rgba(var(--primary-rgb,217,48,37),.10); color: var(--primary-readable,var(--primary,#d93025)); }
+      /* A grid is as wide as its room. Its least width (--prs-grid-min) counts only when the room is well under it, and then
+         there is a real distance to scroll: a room a few pixels short squeezes the days instead of scrolling by a sliver. */
+      .prs-time-grid, .prs-all-day-grid, .prs-month { --prs-fit: min(var(--prs-grid-min,482px),max(0px,(var(--prs-grid-min,482px)*.8 - 100%)*999)); }
       .prs-surface { position: relative; flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; border: 1px solid var(--fm-border,#e4e7ec); border-radius: 18px; background: var(--fm-surface-3,#f2f4f7); box-shadow: var(--fm-shadow-lg,0 18px 44px rgba(15,23,42,.16)); touch-action: none; -webkit-user-select: none; user-select: none; }
-      .prs-month { min-width: 420px; min-height: 100%; display: flex; flex-direction: column; overflow-anchor: none; }
-      .prs-month-head-row { display: grid; grid-template-columns: repeat(7,minmax(60px,1fr)); height: 34px; flex: 0 0 auto; position: sticky; top: 0; z-index: 14; }
+      .prs-month { --prs-grid-min: 420px; min-width: var(--prs-fit); min-height: 100%; display: flex; flex-direction: column; overflow-anchor: none; }
+      .prs-month-head-row { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); height: 34px; flex: 0 0 auto; position: sticky; top: 0; z-index: 14; }
       .prs-month-head.weekend { color: var(--fm-text-4,#98a2b3); }
       .prs-month-head { height: 34px; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); display: flex; align-items: center; justify-content: center; color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; }
-      .prs-month-week { position: relative; display: grid; grid-template-columns: repeat(7,minmax(60px,1fr)); min-height: 124px; flex: 1 1 124px; overflow: hidden; overflow-anchor: none; transition: height .3s cubic-bezier(.25,.1,.25,1),min-height .3s cubic-bezier(.25,.1,.25,1),flex-basis .3s cubic-bezier(.25,.1,.25,1); }
+      .prs-month-week { position: relative; display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); min-height: 124px; flex: 1 1 124px; overflow: hidden; overflow-anchor: none; transition: height .3s cubic-bezier(.25,.1,.25,1),min-height .3s cubic-bezier(.25,.1,.25,1),flex-basis .3s cubic-bezier(.25,.1,.25,1); }
       .prs-month-week.expanded { min-height: var(--prs-month-expanded-height,124px); flex-basis: var(--prs-month-expanded-height,124px); }
       .prs-day { position: relative; min-height: 104px; border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); padding: 5px; background: var(--fm-surface,#fff); cursor: crosshair; overflow: hidden; }
       .prs-month-week .prs-day { grid-row: 1; min-height: 124px; padding: 3px 5px 5px; }
@@ -1032,7 +1035,7 @@
       .prs-month-week:not(.expanded):not(.collapsing):not(.preview-expanded) .prs-month-item-viewport { max-height: calc(20px + var(--prs-month-lanes,3) * 28px); }
       .prs-month-week.expanded .prs-month-item-viewport, .prs-month-week.collapsing .prs-month-item-viewport { height: calc(100% - 22px); }
       .prs-month-week.preview-expanded .prs-month-item-viewport { height: calc(100% - 8px); }
-      .prs-month-item-track { position: relative; display: grid; grid-template-columns: repeat(7,minmax(60px,1fr)); height: var(--prs-month-track-height,105px); min-width: 100%; pointer-events: none; }
+      .prs-month-item-track { position: relative; display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); height: var(--prs-month-track-height,105px); min-width: 100%; pointer-events: none; }
       .prs-month-bar { grid-row: 1; z-index: 5; align-self: start; margin: 23px 4px 0; min-width: 0; pointer-events: auto; }
       .prs-month-bar .prs-work-chip { height: 24px; min-height: 24px; border-radius: 6px; padding: 2px 6px; font-size: 11px }
       .prs-month-bar.continues-before .prs-work-chip { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 1px; border-left-color: transparent }
@@ -1182,13 +1185,14 @@
       .prs-month-bar .prs-work-chip.has-confirm .prs-confirm, .prs-all-day-bar-top .prs-work-chip.has-confirm .prs-confirm, .prs-resource-bar .prs-work-chip.has-confirm .prs-confirm, .prs-resource-time-bar .prs-work-chip.has-confirm .prs-confirm { right: -4px; width: 20px; height: 20px; border: 2px solid var(--fm-surface,#fff); border-radius: 999px; font-size: 11px; box-sizing: border-box; box-shadow: var(--fm-shadow-sm,0 1px 2px rgba(15,23,42,.08)); z-index: 2; }
       .prs-month-bar .prs-work-chip.has-confirm .prs-assignee, .prs-all-day-grid.week-overflow .prs-work-chip.has-confirm .prs-assignee { display: none; }
       .prs-work-chip.awaiting-crew { border-left-style: dashed }
-      .prs-time-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(var(--prs-day-min,120px),1fr)); min-width: 920px; min-height: 100%; align-content: start; }
+      .prs-time-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(0,1fr)); min-width: var(--prs-fit); min-height: 100%; align-content: start; }
       .prs-time-head.prs-time-zone { color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; }
       .prs-time-grid.prs-time-header-grid { min-height: 0; position: sticky; top: 0; z-index: 7; background: var(--fm-surface-2,#f8fafc); }
       .prs-time-head, .prs-day-head { height: 40px; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); border-bottom: 1px solid var(--fm-border,#e4e7ec); display: flex; align-items: center; justify-content: center; color: var(--fm-text-2,#344054); font-size: 11px; font-weight: 600; position: sticky; top: 0; z-index: 7; }
       .prs-day-head-mobile, .prs-all-day-label-mobile { display: none; }
       /* "Sun, Dec 27" while it fits, else "Sun 27". */
-      .prs-wrap:not(.mobile-layout) .prs-day-head { container: prs-head / inline-size; }
+      /* Clipped sideways: the "open day" button waits at the end of the name, and past the last day's edge it would let the whole calendar scroll a few pixels. */
+      .prs-wrap:not(.mobile-layout) .prs-day-head { container: prs-head / inline-size; overflow-x: clip; }
       @container prs-head (max-width: 84px) {
         .prs-day-head-desktop { display: none; }
         .prs-day-head-mobile { display: inline-flex; gap: 4px; }
@@ -1202,7 +1206,7 @@
         .prs-has-sky .prs-day-head-mobile strong { font-weight: inherit; }
         .prs-has-sky .fmf-rain { display: none; }
       }
-      .prs-all-day-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(var(--prs-day-min,120px),1fr)); min-width: 920px; background: var(--fm-surface,#fff); border-bottom: 1px solid var(--fm-border,#e4e7ec); position: sticky; top: 40px; z-index: 6; min-height: 58px; }
+      .prs-all-day-grid { display: grid; grid-template-columns: 62px repeat(var(--prs-days,7),minmax(0,1fr)); min-width: var(--prs-fit); background: var(--fm-surface,#fff); border-bottom: 1px solid var(--fm-border,#e4e7ec); position: sticky; top: 40px; z-index: 6; min-height: 58px; }
       .prs-all-day-label-cell { grid-column: 1; grid-row: 1; background: var(--fm-surface-2,#f8fafc); border-right: 1px solid var(--fm-border,#e4e7ec); color: var(--fm-text-3,#667085); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; padding: 6px; box-sizing: border-box; }
       .prs-all-day-cell { min-height: 58px; border-right: 1px solid var(--fm-border,#e4e7ec); background: var(--fm-surface,#fff); box-sizing: border-box; }
       .prs-all-day-cell.today { background: linear-gradient(rgba(var(--primary-rgb,217,48,37),.022),rgba(var(--primary-rgb,217,48,37),.022)),var(--fm-surface,#fff); }
@@ -3532,15 +3536,15 @@
       // next day's.
       const timedEntries = visibleItems.map(normalizeRangeItem);
       const allDayOverflowButtons = hiddenAllDayByDay.map((dayOverflow) => dayOverflow.count > 0 ? `<button type="button" class="prs-week-all-day-overflow ${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'is-controller' : '')}" style="grid-column:${String(dayOverflow.gridColumn)}" data-prs-week-all-day-overflow data-prs-week-all-day-count="${String(dayOverflow.count)}" data-prs-week-all-day-scroll="${String(dayOverflow.scroll)}" data-prs-week-all-day-scroll-steps="${String(dayOverflow.scrollSteps)}" aria-expanded="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'true' : 'false')}" aria-label="${String(allDayExpanded && dayOverflow.dayIndex === initialAllDayController ? 'Show fewer all-day items' : `Show ${dayOverflow.count} more all-day ${dayOverflow.count === 1 ? 'item' : 'items'} on ${dayOverflow.day.toLocaleDateString([], { weekday:'long', month:'short', day:'numeric' })}`)}"><span class="prs-week-all-day-overflow-more"><span class="prs-more-text">${((v7) => globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_ffbd4fa895be2c",`+ ${v7} more`,{v7}) ?? `+ ${v7} more`)(dayOverflow.count)}</span><span class="prs-more-count" aria-hidden="true">+${String(dayOverflow.count)}</span></span><span class="prs-week-all-day-overflow-less"><i class="fas fa-chevron-up prs-more-count" aria-hidden="true"></i><span class="prs-more-text">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_b55d24ab7e316b","Show less") ?? "Show less")}</span></span></button>` : '').join('');
-      return `<div class="prs-surface"><div class="prs-time-grid prs-time-header-grid${days.some((day) => daySky(day, 'chip')) ? ' prs-has-sky' : ''}" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px">
+      return `<div class="prs-surface"><div class="prs-time-grid prs-time-header-grid${days.some((day) => daySky(day, 'chip')) ? ' prs-has-sky' : ''}" style="--prs-days:${String(days.length)};--prs-grid-min:${String(timedGridMinWidth)}px">
         <div class="prs-time-head prs-time-zone">${esc(window.FirstMateCompanyTime?.label?.(days[0]) || '')}</div>
         ${String(days.map((day) => { const sky = daySky(day, timedDayCount > 1 && options.mobileLayout === true ? 'icon' : 'chip'); return `<div class="prs-day-head ${dayTemporalClass(day)}${sky ? ' has-sky' : ''}" data-prs-head-date="${esc(dateKey(day))}"><span class="prs-day-head-desktop">${esc(day.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }))}</span><span class="prs-day-head-mobile"><span>${esc(day.toLocaleDateString([], { weekday:'short' }))}</span><strong>${esc(day.toLocaleDateString([], { day:'numeric' }))}</strong></span>${sky}${dayOpenButton(day)}</div>`; }).join(''))}
-      </div><div class="prs-all-day-grid ${String(compactWeekAllDay ? 'week-overflow' : '')} ${String(hiddenAllDayCount > 0 ? 'has-overflow' : '')} ${String(allDayExpanded ? 'expanded' : '')}" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px;height:${String(allDayGridHeight)}px;min-height:${String(allDayGridHeight)}px;grid-template-rows:${String(allDayGridHeight)}px" data-prs-week-all-day-key="${String(esc(allDayExpansionKey))}" data-prs-week-all-day-collapsed-height="${String(WEEK_ALL_DAY_COLLAPSED_HEIGHT_PX)}" data-prs-week-all-day-expanded-height="${String(WEEK_ALL_DAY_ITEM_TOP_PX + allDayRows * WEEK_ALL_DAY_ITEM_STEP_PX + 22)}">
+      </div><div class="prs-all-day-grid ${String(compactWeekAllDay ? 'week-overflow' : '')} ${String(hiddenAllDayCount > 0 ? 'has-overflow' : '')} ${String(allDayExpanded ? 'expanded' : '')}" style="--prs-days:${String(days.length)};--prs-grid-min:${String(timedGridMinWidth)}px;height:${String(allDayGridHeight)}px;min-height:${String(allDayGridHeight)}px;grid-template-rows:${String(allDayGridHeight)}px" data-prs-week-all-day-key="${String(esc(allDayExpansionKey))}" data-prs-week-all-day-collapsed-height="${String(WEEK_ALL_DAY_COLLAPSED_HEIGHT_PX)}" data-prs-week-all-day-expanded-height="${String(WEEK_ALL_DAY_ITEM_TOP_PX + allDayRows * WEEK_ALL_DAY_ITEM_STEP_PX + 22)}">
         <div class="prs-all-day-label-cell"><span class="prs-all-day-label-desktop">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_42b02bf1587e27","All day") ?? "All day")}</span><span class="prs-all-day-label-mobile">${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_61df468d92e238","All") ?? "All")}<br>${(globalThis.PlatformLanguage?.htmlText("platform-schedule-view","m_0cd216c9c0268f","day") ?? "day")}</span></div>
         ${String(days.map((day, index) => `<div class="prs-all-day-cell ${dayTemporalClass(day)}" style="grid-column:${index + 2};grid-row:1" data-prs-date="${esc(dateKey(day))}" data-prs-allday="1"></div>`).join(''))}
         ${String(allDayBars)}
         ${String(allDayOverflowButtons)}
-      </div><div class="prs-time-grid prs-time-body" style="--prs-days:${String(days.length)};--prs-day-min:${String(timedDayMinWidth)}px;min-width:${String(timedGridMinWidth)}px">
+      </div><div class="prs-time-grid prs-time-body" style="--prs-days:${String(days.length)};--prs-grid-min:${String(timedGridMinWidth)}px">
         ${String(slots.map((minute, rowIndex) => `<div class="prs-time-label" style="grid-row:${rowIndex + 1};grid-column:1">${esc(timeLabel(minute))}</div>`).join(''))}
         ${String(days.map((day, dayIndex) => slots.map((minute, rowIndex) => {
             const key = dateKey(day);

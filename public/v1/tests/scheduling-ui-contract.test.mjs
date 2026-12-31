@@ -1470,7 +1470,7 @@ test('New appointment carries a Setup tag and plays the appointment setup every 
   assert.ok(start, 'startNewAppointment should be present');
   assert.match(start[1], /event\?\.isTrusted === false/);
   assert.match(start[1], /FirstMateGuides\.play\(APPOINTMENT_SETUP_GUIDE, \{ replay:true, force:true \}\)/);
-  assert.match(start[1], /await openBookingWidget\(\);\s*$/);
+  assert.match(start[1], /await openBookingWidget\([^;]*\);\s*$/);
   assert.match(schedulingSource, /const APPOINTMENT_SETUP_GUIDE = 'appointments\.setup';/);
 });
 
