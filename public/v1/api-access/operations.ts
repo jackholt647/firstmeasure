@@ -1,4 +1,4 @@
-import { howToEntry, howToSummary, presentHowToStep, searchHowTos } from "../agents/how-tos/index.js";
+import { howToEntry, howToSummary, howTosFor, presentHowToStep, searchHowTos } from "../agents/how-tos/index.js";
 import { badRequest, forbidden } from "../platform/errors.js";
 import { describeAction, invokeAction, type ActionDescription } from "../platform/publication/actions.js";
 import { initializePublication } from "../platform/publication/bootstrap.js";
@@ -172,16 +172,16 @@ export async function invoke(caller: Caller, input: { action?: unknown; version?
   return invokeAction(caller.context("command"), { action, ...(version ? { version } : {}), target: normalizeTarget(caller, input.target) }, args, { idempotencyKey: `client:${caller.connection.id}:${key}` });
 }
 
-export function howTos(query?: string) {
-  return { how_tos: searchHowTos(String(query || "")).map(howToSummary) };
+export async function howTos(orgId: string, query?: string) {
+  return { how_tos: searchHowTos(String(query || ""), await howTosFor(orgId)).map(howToSummary) };
 }
 
 /** A how-to names tools of FirstMate's own assistant; for a connection they map onto the API's tools. */
 const TOOL_NAMES: Record<string, string> = { platform_search: "firstmate_search", platform_describe: "firstmate_describe", platform_read: "firstmate_read", platform_list: "firstmate_list", platform_invoke: "firstmate_invoke" };
 
-export function howTo(id: string) {
-  const entry = howToEntry(id);
-  if (!entry) return { found: false, known_ids: searchHowTos().map((known) => known.id) };
+export async function howTo(orgId: string, id: string) {
+  const offered = await howTosFor(orgId), entry = howToEntry(id, offered);
+  if (!entry) return { found: false, known_ids: offered.map((known) => known.id) };
   const steps = entry.steps.map((step, index) => {
     const shown = presentHowToStep(step, index) as Record<string, unknown>;
     return JSON.parse(JSON.stringify(shown).replace(/\bplatform_(search|describe|read|list|invoke)\b/g, (name) => TOOL_NAMES[name] || name));

@@ -37,11 +37,11 @@ const COMMON_FIELDS = [
 ];
 const words = (value: string) => value.replace(/\.v\d+$/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[._-]+/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 
-export function automationCatalog(options: { includeInternal?: boolean } = {}) {
+export function automationCatalog(options: { includeInternal?: boolean; eventsOff?: ReadonlySet<string> } = {}) {
   registerBuiltinWorkAutomations();
   registerBuiltinContextProviders();
   return {
-    events: listWorkEventDefinitions().map((event) => ({
+    events: listWorkEventDefinitions(options.eventsOff).map((event) => ({
       name: event.name, label: words(event.name), description: event.description, visibility: event.visibility,
       group: notificationEventGroups[event.notification.group]?.label || "Miscellaneous",
       // Work events drive hooks; every other event can be an external trigger.

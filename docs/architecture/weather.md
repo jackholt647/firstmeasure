@@ -51,13 +51,16 @@ nobody measures them house by house.
 It is public data, the same for every company, and names none. What a storm means to a company (doors, customers) is worked
 out when it is read, never stored. Six years are under 250 MB.
 
+One table names companies: `weather_storm_alerts`, which branch was told about which day, at what size and how often. A
+day's `told_version` is the version of its hail that companies were last told about.
+
 ## Daily update
 
 `ingest.ts`, run by the platform worker's `weather-storms` job once a minute: the day that is going on is read again every
 half hour, a finished day once, reports hourly, and history fills in from the newest day back (about an hour and a half for
 all of it, once). One download at a time per source. `dueWork` decides and is pure. It runs where the platform has its
 database; `WEATHER_INGEST=on|off` overrides, `WEATHER_HISTORY_START` shortens the history. No key is needed, nothing about
-any company is ever sent, and the `User-Agent` stays generic.
+any company is ever sent, and the `User-Agent` stays generic. After each hail read it tells companies ("Alerts").
 
 ## Reading storms
 
@@ -68,6 +71,46 @@ Every place reads through `weather/storms.ts`, so the same house has the same ha
 - `hailHistory(points, window)`: what fell on each of up to a thousand houses. Houses in the same square degree share
   their tiles, so a street costs what one house costs. Never ask house by house in a loop.
 - `stormCoverage()`: how far back storms are known. While history is still filling in, say so.
+
+## Alerts
+
+`weather/alerts.ts` `tellStorms`, after each hail read. A company with `weather.storms` on is told when hail of at least
+`damage_from_in` fell on its doors (not archived, not do-not-knock), its territories (not the no-knock ones) or the houses
+of its past customers (`company_places.ts`: sold projects whose place is known; hail from before their last job was sold
+fell on the old roof and does not count). Telling is one work event per branch and
+storm day, `weather.storm.hit`:
+
+`{ day, live, peak_in, doors_hit, customers_hit, territories: [{ id, name }], place, branch_id, times_told, before_in,
+manager_ids }` and the words a notice uses, `size`, `headline` and `summary`, in the company's units.
+
+- A day going on may tell a branch once more, when its hail has grown by half again. A finished day never repeats itself.
+- Only the storm days of the last 48 hours are looked at, so loading history tells nobody.
+- Who is told, how and from what size is the organization rule "Tell canvassing managers when hail hits" (config library
+  `automation_rule_default/platform_tell_storm_hit`), changed in Settings › Automations. There is no other setting. The
+  notice goes to `manager_ids`, everybody with `manage_canvassing` who sees the branch: roles are a company's own words, and
+  an owner may have none that says manager. With nobody there it does not fire (an empty audience would be everyone). The
+  notice opens Canvassing with the storm picked (`?storm=<day>`). Nothing goes to a homeowner. The rule is judged when a
+  branch is told: one raised to 1.5 in misses a storm first told at 1.1 in that ends at 1.6, since that is not half again.
+- With storms off the event, the rule and the notification setting are not listed (`capability` on the event definition).
+- It asks once for everybody which companies have doors near the hail, then reads those. The worst hail day of 2022 to 2026
+  (169 square degrees of damaging hail) over 934 companies, 31,000 projects and 119,500 doors: 8 s the first time after
+  a start with every company switched on, 5 s after that, 2.6 s with one company on, 1 ms when there is no new picture
+  (December 2026, on a busy machine).
+
+## Published data
+
+Provider `weather` (`weather/publication.ts`). Reads only, for people, the assistant, widgets and the API; refused with
+`weather_disabled` when the switch is off, and each shows only what the person may see (branches, `view_projects`).
+
+| Data | Answers |
+| --- | --- |
+| `weather.storms` | Without an area, the storms that hit the company, with doors, customers and territories hit. With one (`territory_id`, `project_id`, `lat`/`lng`/`miles`, `bbox` as `south,west,north,east`), whatever fell there. `day` with `outline` adds shapes whose `polygon` goes into `canvassing.territory.save` as it is; over 10 square miles `to_knock` is the hardest-hit part a team can knock |
+| `weather.house_history` | Every storm at a project, contact, door, address or point |
+| `weather.customers_hit` | Past customers hit since their last job was sold, with `total` and `with_phone` counted for the reader. Says a phone number exists, never the number |
+
+The assistant's recipe is the how-to `work_hail_storm`. Its suggested questions are config library data
+(`guided_tab_faqs/portal.canvassing`, `guided_tab_faqs/portal.crm`), each offered only while `stormFacts` says it has an
+answer.
 
 ## Routes
 
