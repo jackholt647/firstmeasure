@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { assetUrl } from "../config-library/assets.js";
+import { assetUrl, MAX_ASSET_BYTES } from "../config-library/assets.js";
 import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
 import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
-import { deleteDocument, listDocuments, readDocument, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { deleteDocument, listDocuments, readDocument, readMediaFile, upsertDocument, type JsonObject } from "../platform/storage.js";
+import { readGlb } from "./files.js";
 import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type VisualData, type VisualKind, type VisualMaterial, type VisualScene, type VisualSet, type VisualTrade } from "./schemas.js";
 
 /**
@@ -119,6 +120,16 @@ export function visualEntry(visuals: Visuals, kind: VisualKind, id: string, pict
   const data = visuals.get(kind, id);
   return data ? { id, kind, own: id.startsWith("org."), revision: visuals.all(kind).find((row) => row.id === id)?.revision || 1, data, drawn: drawn(data, pictures) } : null;
 }
+/** Is the organization's own 3D file one a page may open, and are its parts in it? Library files were checked on upload. */
+async function fileProblems(orgId: string, scene: VisualScene): Promise<string[]> {
+  if (scene.shape.type !== "file" || !scene.shape.file.startsWith("media:")) return [];
+  const file = await readMediaFile(orgId, scene.shape.file.slice(6)).catch(() => null);
+  if (!file) return ["The 3D file is no longer there."];
+  const found = file.bytes.length > MAX_ASSET_BYTES ? { problem: `A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.` } : readGlb(file.bytes);
+  if (found.problem !== "" || !("names" in found)) return [found.problem];
+  const names = new Set(found.names);
+  return Object.entries(scene.shape.parts).filter(([, meshes]) => !meshes.some((name) => names.has(name))).map(([part]) => `Nothing in the 3D file is the part ${part}.`);
+}
 
 /** Saves one of the organization's own. The caller has checked who may. */
 export async function saveOwnVisual(ctx: PlatformAuthContext, kind: VisualKind, value: unknown, id = "", expectedRevision?: number) {
@@ -126,6 +137,7 @@ export async function saveOwnVisual(ctx: PlatformAuthContext, kind: VisualKind, 
   if (!parsed.success) throw badRequest("visual_invalid", "This is not ready to save.", { errors: parsed.error.issues.slice(0, 12).map((issue) => `${issue.path.join(".") || "entry"}: ${issue.message}`) });
   if (id && !id.startsWith("org.")) throw badRequest("visual_shared", "FirstMate's own are not changed here. Copy it and change the copy.");
   const visuals = await readVisuals(ctx.orgId), errors = visualProblems(kind, parsed.data, visuals.get);
+  if (kind === "visual_scene" && !errors.length) errors.push(...await fileProblems(ctx.orgId, parsed.data as VisualScene));
   if (errors.length) throw badRequest("visual_invalid", errors[0]!, { errors });
   const documentId = id ? id.slice(4) : `v_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
   const current = id ? ownRow(await readDocument(ctx.orgId, VISUAL_COLLECTION, documentId) as unknown as JsonObject) : null;

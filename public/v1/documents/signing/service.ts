@@ -163,7 +163,7 @@ async function refreshPackageContent(pkg: SigningPackage, document: JsonObject, 
       const pricing = await documentCheckoutPricing(pkg.organization_id, document, object(content.params), {});
       const subtotal = Number(pricing.totals.subtotal_cents || 0) - Number(pricing.totals.adjustments_cents || 0);
       content.contract_basis_cents = Math.max(0, subtotal + Math.round(subtotal * (Number(object(content.params).tax_percent) || 0) / 100)) || Number(object(content.params).amount_cents || object(content.params).total_cents || 0);
-      const html = await buildRenderHarnessHtml({ resolved_definition: object(resolved.resolved_definition), theme: object(resolved.theme), themeContext: object(resolved.theme_context), widgetData: object(resolved.widget_data), scope: { ...resolved.scope, params: content.params, outputs: content.outputs }, title: text(document.title), language_snapshot: snapshot.language_snapshot as any });
+      const html = await buildRenderHarnessHtml({ organization_id: pkg.organization_id, resolved_definition: object(resolved.resolved_definition), theme: object(resolved.theme), themeContext: object(resolved.theme_context), widgetData: object(resolved.widget_data), scope: { ...resolved.scope, params: content.params, outputs: content.outputs }, title: text(document.title), language_snapshot: snapshot.language_snapshot as any });
       const rendered = await renderDocumentPdf({ html, paper: FMDocModel.documentPaper(object(resolved.resolved_definition), object(resolved.theme)), title: text(document.title), strict: true });
       for (const box of rendered.signaturePlacements) {
         // Each box is measured on its own page, whose size follows its page design.
