@@ -339,7 +339,7 @@
       const cards = new Map();
       function drawList() {
         const wanted = String(find?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean), kept = inner.keptBack(), shown = inner.pages(), now = inner.position().page_id;
-        const w = width(), h = Math.round(w * shape());
+        const w = width(), h = Math.round(w * shape()), held = document.activeElement;
         list.replaceChildren();
         let section = null;
         const hits = all.filter((page) => wanted.every((word) => `${textOf(page)} ${String(sections.get(page.id) || '').toLowerCase()}`.includes(word)));
@@ -379,6 +379,8 @@
           list.append(card);
         });
         if (!hits.length) { const none = document.createElement('p'); none.className = 'fmdp-none'; none.textContent = t('none_found', 'No slide has that'); list.append(none); }
+        // Drawing the list again, or a button that is now off, must not let go of the keys: Escape still closes.
+        if (held && held !== find && !(box.contains(document.activeElement) && !document.activeElement.disabled)) { held.focus?.({ preventScroll: true }); if (!box.contains(document.activeElement)) box.focus({ preventScroll: true }); }
       }
       drawList();
       list.querySelector('[data-now]')?.scrollIntoView({ block: 'center' });

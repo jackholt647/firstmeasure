@@ -148,14 +148,15 @@ test("a slide's menu hides it, locks it, starts a section and says when it is sh
     await pick("Hide slide");
     await page.locator(".fmwe-ch-pagecard[data-fmpe-kept]").waitFor();
     await pick("Lock slide");
+    await slide.locator(".fmpe-marks span").nth(1).waitFor();
     await pick("Start a section");
     await page.locator(".fmpe-ask input").fill("Why us");
     await page.keyboard.press("Enter");
+    await slide.locator(".fmpe-section", { hasText: "Why us" }).waitFor();
     await pick("Shown only when");
     await shot("slide-when");
     await page.locator(".fmpe-ask input").fill("Gutters");
     await page.keyboard.press("Enter");
-    await slide.locator(".fmpe-section", { hasText: "Why us" }).waitFor();
     await slide.locator(".fmpe-marks span").nth(2).waitFor(); // hidden, locked, only when
     assert.match(String(await slide.locator(".fmpe-marks span").nth(2).getAttribute("title")), /gutters/i);
     await shot("slide-marks");

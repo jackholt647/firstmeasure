@@ -156,14 +156,15 @@
   const CSS = `
 .fmdp{position:relative;width:100%;height:100%;min-height:200px;background:#0b0d12;transition:background-color .45s ease;-webkit-tap-highlight-color:transparent;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:pan-y;outline:none;font-family:var(--fm-body-font,Inter,system-ui,sans-serif)}
 .fmdp-stage{position:absolute;left:0;top:0;overflow:hidden;transform-origin:0 0}
-.fmdp-slide{position:absolute;inset:0;overflow:hidden;contain:layout paint style}
+.fmdp-slide{position:absolute;inset:0;overflow:hidden;contain:layout paint style;touch-action:pan-y}
+.fmdp[data-zoomed],.fmdp[data-zoomed] .fmdp-slide{touch-action:none}
 .fmdp-slide:not([data-on]){visibility:hidden;pointer-events:none}
 .fmdp-slide[data-far]{content-visibility:hidden}
 .fmdp[data-column] .fmdp-slide{overflow:hidden auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .fmdp[data-column] .fmdp-slide::-webkit-scrollbar{display:none}
 .fmdp-stage .fmdoc-root{position:absolute;left:0;top:0}
 .fmdp[data-column] .fmdp-stage .fmdoc-root,.fmdp[data-column] .fmdp-stage .fmdoc-page,.fmdp-box[data-column] .fmdoc-root,.fmdp-box[data-column] .fmdoc-page{position:relative!important}
-.fmdp[data-column] .fmdoc-page [data-part-empty],.fmdp[data-column] .fmdoc-page [data-fmdp-off],.fmdp-box[data-column] [data-fmdp-hidden]{display:none!important}
+.fmdp[data-column] .fmdoc-page [data-part-empty],.fmdp[data-column] .fmdoc-page [data-part-bare],.fmdp[data-column] .fmdoc-page [data-fmdp-off],.fmdp-box[data-column] [data-fmdp-hidden]{display:none!important}
 .fmdp [data-fmdp-wait]{opacity:0}
 .fmdp-stage .fmdoc-scale{position:relative}
 .fmdp-stage .fmdoc-page{position:absolute!important;left:0;top:0;margin:0!important;box-shadow:none!important}
@@ -421,7 +422,7 @@
       slide.done = Promise.resolve(slide.handle.ready?.()).then(() => slide.up).then(() => {
         if (slide.gone || destroyed) return slide;
         // Pictures and fonts are in: what is measured from them is measured again.
-        if (slide.laid) { slide.laid = ''; lay(slide); }
+        if (slide.laid) { slide.laid = ''; if (slide === shown || leaving.has(slide)) lay(slide); else void layAhead(); }
         return slide;
       });
       slides.set(id, slide);
@@ -437,10 +438,24 @@
       if (slides.get(slide.id) === slide) slides.delete(slide.id);
     }
     /** Lays a drawn slide out for this screen, once per size. It has to be on the page (not far) to be measured. */
-    function lay(slide) {
-      if (!slide.placed || slide.gone || slide.laid === layout.key || !layout.key) return;
-      const wasColumn = slide.laid.startsWith('c');
+    function lay(slide, ahead = false) {
+      if (!slide.placed || slide.gone || !layout.key) return;
+      if (slide.laid !== layout.key) {
+        measure(slide);
+        slide.dressed = false;
+        if (ahead) return; // its live parts come in a turn of their own
+      }
+      if (slide.dressed) return;
+      slide.dressed = true;
+      if (slide.parts) slide.parts.update({});
+      else if (root.FMDocParts && opts.live) slide.parts = attachParts(slide.host, doc(), slide);
+      slide.host.querySelectorAll('[data-fmdp-commands]').forEach((node) => node.dispatchEvent(new CustomEvent('fmdp:state', { detail: liveState })));
+      tools?.laid(slide);
+    }
+    function measure(slide) {
+      const wasColumn = slide.column;
       slide.laid = layout.key;
+      slide.column = !!layout.column;
       if (layout.column) { slide.handle.setScale(1); slide.handle.layoutSlides?.({ width: layout.width, minHeight: layout.minHeight, zoom: layout.zoom }); }
       else {
         if (wasColumn) slide.handle.layoutSlides?.(null);
@@ -449,10 +464,6 @@
         if (rootEl) { rootEl.style.width = `${layout.w}px`; rootEl.style.height = `${layout.h}px`; }
         slide.host.scrollTop = 0;
       }
-      if (slide.parts) slide.parts.update({});
-      else if (root.FMDocParts && opts.live) slide.parts = attachParts(slide.host, doc(), slide);
-      slide.host.querySelectorAll('[data-fmdp-commands]').forEach((node) => node.dispatchEvent(new CustomEvent('fmdp:state', { detail: liveState })));
-      tools?.laid(slide);
     }
     const whenIdle = () => new Promise((resolve) => { if (root.requestIdleCallback) root.requestIdleCallback(resolve, { timeout: 400 }); else setTimeout(resolve, 16); });
     /** Laid out while nothing else goes on and nothing moves, one slide at a time: a turn never waits for it. */
@@ -460,14 +471,18 @@
     async function layAhead() {
       if (laying) return;
       laying = true;
-      const next = () => { const list = pages(); return [pageIndex, neighbor(pageIndex, 1), neighbor(pageIndex, -1), ...list.keys()].map(slideOf).find((slide) => slide?.placed && !slide.gone && slide.laid !== layout.key); };
+      const next = () => {
+        const beside = [pageIndex, neighbor(pageIndex, 1), neighbor(pageIndex, -1)].map(slideOf);
+        return [...beside, ...pages().map((page, index) => slideOf(index))].find((slide) => slide?.placed && !slide.gone && (slide.laid !== layout.key || !slide.dressed || (beside.includes(slide) && slide.host.hasAttribute('data-far'))));
+      };
       try {
         while (!destroyed && layout.key && next()) {
           await whenIdle();
           if (running.length || leaving.size) { await new Promise((resolve) => setTimeout(resolve, 120)); continue; }
           const slide = next();
           if (destroyed || !slide) return;
-          lay(slide);
+          if (slide.laid !== layout.key || !slide.dressed) { lay(slide, true); if (slide.dressed) around(slide); }
+          else slide.host.removeAttribute('data-far');
         }
       } finally { laying = false; }
     }
@@ -477,9 +492,11 @@
       const near = new Set([pageIndex, neighbor(pageIndex, 1), neighbor(pageIndex, -1)].map(slideOf).filter(Boolean));
       leaving.forEach((slide) => near.add(slide));
       slides.forEach((slide) => {
-        const far = !near.has(slide);
-        if (slide.host.hasAttribute('data-far') !== far) slide.host.toggleAttribute('data-far', far);
         const on = slide === shown;
+        // One that comes near is made ready by layAhead, when nothing moves; the finger and a turn do not wait for it.
+        const far = slide.host.hasAttribute('data-far');
+        if (on || leaving.has(slide)) { if (far) slide.host.removeAttribute('data-far'); }
+        else if (!far && (!near.has(slide) || !slide.laid)) slide.host.setAttribute('data-far', '');
         if (on || leaving.has(slide)) lay(slide);
         if (slide.host.inert === on) slide.host.inert = !on;
       });
@@ -591,6 +608,8 @@
       const candidates = [drawing ? getComputedStyle(drawing).fill : '', style.backgroundColor, (/rgba?\([^)]*\)/.exec(style.backgroundImage) || [''])[0]];
       return candidates.find((color) => /^rgb/.test(color) && !/,\s*0\)$/.test(color)) || '';
     }
+    /** Reading a colour makes the browser work out styles, so it is read once, when the slide is laid out. */
+    const around = (slide) => (slide.around ||= surround(slide) || '#0b0d12');
     function show(index) {
       const slide = slideOf(index);
       if (!slide?.placed) return;
@@ -603,7 +622,7 @@
       }
       slide.host.setAttribute('data-on', '');
       pageElOf(slide)?.setAttribute('data-fmdp-on', '');
-      el.style.backgroundColor = surround(slide) || '#0b0d12';
+      el.style.backgroundColor = around(slide);
       arrange();
       reveal(slide);
     }
@@ -1214,7 +1233,7 @@
       const before = stage.style.transform || 'none';
       view = { k, x, y };
       stage.style.transform = k === 1 ? '' : `translate(${x}px,${y}px) scale(${k})`;
-      el.style.touchAction = k === 1 ? '' : 'none';
+      el.toggleAttribute('data-zoomed', k !== 1);
       if (animate) play(stage, [{ transform: before }, { transform: stage.style.transform || 'none' }], { duration: time(220, 220) });
       tools?.moved();
     }

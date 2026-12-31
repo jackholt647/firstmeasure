@@ -603,7 +603,7 @@
         });
         each('option.title', (el) => e.setText(el, option.title));
         each('option.description', (el) => e.setText(el, option.description));
-        each('option.image', (el) => e.setImage(el, option.image_url, optionBackground(option, text(e.config.texture) || textureKind(group), index)));
+        each('option.image', (el) => { const art = optionBackground(option, text(e.config.texture) || textureKind(group), index); el.toggleAttribute('data-part-bare', !option.image_url && !art); e.setImage(el, option.image_url, art); });
         each('option.more', (el) => { el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'More about ' + text(option.title)); el.setAttribute('aria-expanded', looking(option) ? 'true' : 'false'); });
         each('option.mark', (el) => el.toggleAttribute('data-part-selected', !!option.selected));
         // "difference": what choosing this one adds to or takes off the current price.

@@ -23,7 +23,7 @@ async function open(browser,how,options=''){
   doc.pages=[
    M.createPage('custom',{id:'p1',name:'Welcome',section:'Us',children:[box('bg',0,0,960,540,'#0f1b2d'),text('t1',60,60,420,60,'Your new roof',34),text('t2',60,160,300,60,'Three generations of roofers'),box('photo',540,60,360,300),next],
     steps:[{id:'s1',name:'More',actions:[{node:'t2',effect:'rise'}]}],notes:'Ask about the leak.'}),
-   M.createPage('custom',{id:'p2',name:'Gutters',transition:{type:'slide',duration_ms:200},children:[text('g1',60,60,500,40,'Seamless gutters',30),...Array.from({length:22},(_,i)=>text('g_'+i,60,112+i*18,700,16,'What we do, part '+(i+1)))]}),
+   M.createPage('custom',{id:'p2',name:'Gutters',transition:{type:'slide',duration_ms:200},children:[text('g1',60,60,500,40,'Seamless gutters',30),...Array.from({length:22},(_,i)=>text('g_'+i,60,112+i*18,700,16,'What we do, part '+(i+1)+': the old gutter comes down and the new one is made at the house'))]}),
    M.createPage('custom',{id:'p3',name:'Warranty',section:'The offer',locked:true,transition:{type:'fade',duration_ms:200},children:[text('w1',60,60,500,40,'Fifty years',30)]}),
    M.createPage('custom',{id:'p4',name:'Not ready',hidden:true,children:[text('n1',60,60,500,40,'Draft',30)]}),
    M.createPage('custom',{id:'p5',name:'Sign',children:[text('z1',60,60,500,40,'Ready when you are',30)]})
