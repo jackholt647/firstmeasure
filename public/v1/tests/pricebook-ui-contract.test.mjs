@@ -28,7 +28,7 @@ test('standard price book fields use the tightened control density', () => {
 
 test('summary and variants share one full-height editor surface with a fixed tab header', () => {
   assert.match(pricebook, /\.pb-main\{padding:16px;overflow:hidden;min-height:0\}/);
-  assert.match(pricebook, /\.pb-editor-surface\{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:#fff/);
+  assert.match(pricebook, /\.pb-editor-surface\{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var\(--fm-surface,#fff\)/);
   assert.match(pricebook, /\.pb-editor-scroll\{flex:1;min-height:0;overflow:auto/);
   assert.match(pricebook, /<div class="pb-editor-header">/);
   assert.match(pricebook, /pb-editor-header-actions[^]*data-pb-add-dimension/);

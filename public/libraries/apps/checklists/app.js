@@ -170,7 +170,6 @@
     .fmcl-assignment{display:none;position:absolute;z-index:40;top:calc(100% + 5px);left:0;width:min(450px,calc(100vw - 54px));border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:8px;gap:7px;box-shadow:0 14px 32px rgba(15,23,42,.16)}
     .fmcl-assignment.open{display:grid}
     .fmcl-assignment-top{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 18px;margin-bottom:2px}.fmcl-assignment-stack{display:grid;gap:11px}.fmcl-assignment-field{display:grid;gap:5px;min-width:0}
-    .fmcl-setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #e4e7ec;border-radius:10px;background:#fff;padding:9px 10px}.fmcl-setting-row>span{min-width:0}.fmcl-setting-row strong{display:block;font-size:10px}.fmcl-setting-row small{display:block;margin-top:2px;color:#667085;font-size:8px;font-weight:800;line-height:1.4}
     .fmcl-switch{width:38px;height:22px;flex:none;border:0;border-radius:999px;background:#d0d5dd;padding:3px;cursor:pointer;transition:background .18s}.fmcl-switch:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.24);transition:transform .18s}.fmcl-switch.on{background:#12b76a}.fmcl-switch.on:before{transform:translateX(16px)}.fmcl-switch:disabled{opacity:.42;cursor:not-allowed}
     .fmcl-cl-copy .fmcl-signature{display:inline-flex;align-items:center;gap:4px;max-width:140px;margin:1px 0 0;padding:1px 7px;border:0;border-radius:999px;background:#fffaeb;color:#b54708;font:inherit;font-size:9px;font-weight:850;line-height:inherit;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}.fmcl-cl-copy .fmcl-signature i{font-size:8px}.fmcl-cl-copy .fmcl-signature.signed{background:#ecfdf3;color:#027a48}
     .fmcl-cl-copy button.fmcl-signature{cursor:pointer}.fmcl-cl-copy button.fmcl-signature:hover,.fmcl-cl-copy button.fmcl-signature.open{background:#fef0c7}
@@ -264,43 +263,10 @@
     @media(max-width:900px){.fmcl-card.detail .fmcl-items{grid-template-columns:minmax(0,1fr)}}
     @media(max-width:760px){.fmcl-grid{grid-template-columns:1fr}.fmcl-card-actions{flex-wrap:wrap;position:relative}.fmcl-card-actions .fmcl-menu-wrap{position:static}.fmcl-assignment,.fmcl-customer{right:0;width:auto;box-sizing:border-box}.fmcl-assignment-top{justify-content:space-between}}
     .fmcl-btn.fmcl-settings-btn{width:38px;padding:0}
-    /* Checklist settings in the shared settings window (GP-624): what they are and See Advanced Controls above the
-       defaults. The window's body scrolls, so the list of defaults sticks to its top. */
-    .fmcl-settings-window{--fmcl-control:36px;color:#101828}
-    .fmcl-settings{display:grid;gap:14px}
-    .fmcl-set-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.fmcl-set-intro .fmcl-sub{margin:0;color:#667085;font-size:12px;font-weight:750}
-    .fmcl-set-hint{margin:0;color:#667085;font-size:11px;font-weight:750;line-height:1.45}
-    .fmcl-set-defaults{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-    .fmcl-set-default{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid #eaecf0;border-radius:11px}.fmcl-set-default>i{width:30px;height:30px;border-radius:9px;background:#f2f4f7;color:#475467;display:grid;place-items:center;font-size:12px;flex:none}
-    .fmcl-set-default-copy{min-width:0;flex:1;display:grid;gap:2px}.fmcl-set-default-copy strong{font-size:12px;font-weight:950;color:#101828;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fmcl-set-default-copy span{color:#667085;font-size:10px;font-weight:800}
-    .fmcl-set-empty{padding:14px;border:1px dashed #d0d5dd;border-radius:11px;color:#667085;font-size:11px;font-weight:800;text-align:center}
-    .fmcl-def{display:grid;grid-template-columns:minmax(220px,290px) minmax(0,1fr);gap:16px;align-items:start;max-width:1180px;width:100%;margin:0 auto}
-    .fmcl-def-side{border:1px solid rgba(15,23,42,.085);border-radius:18px;background:#fff;box-shadow:0 10px 26px rgba(15,23,42,.05);padding:12px;display:grid;gap:10px;position:sticky;top:0}
-    .fmcl-def-side-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 0}.fmcl-def-side-head h3{margin:0;font-size:13px;font-weight:1000;color:#101828}.fmcl-def-side-head .fmcl-btn{min-height:32px;padding:0 11px;font-size:11px}
-    .fmcl-def-rows{display:grid;gap:4px}
-    .fmcl-def-row{width:100%;display:flex;align-items:center;gap:10px;padding:8px 9px;border:1px solid transparent;border-radius:11px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}
-    .fmcl-def-row>i:first-child{width:30px;height:30px;border-radius:9px;background:#f2f4f7;color:#475467;display:grid;place-items:center;font-size:12px;flex:none}
-    .fmcl-def-row:hover{background:#f9fafb}.fmcl-def-row.active{border-color:rgba(var(--primary-rgb,217,48,37),.28);background:rgba(var(--primary-rgb,217,48,37),.05)}.fmcl-def-row.active>i:first-child{background:rgba(var(--primary-rgb,217,48,37),.1);color:var(--primary-readable,var(--primary,#d93025))}
-    .fmcl-def-chevron{margin-left:auto;color:#98a2b3;font-size:10px;display:none}
-    .fmcl-def-adopt{border-top:1px solid #f0f1f3;padding-top:8px}.fmcl-def-adopt summary{cursor:pointer;color:#475467;font-size:11px;font-weight:950;padding:4px 2px}.fmcl-def-adopt .fmcl-set-defaults{margin-top:8px}.fmcl-def-adopt .fmcl-set-default{flex-wrap:wrap}.fmcl-def-adopt .fmcl-btn{min-height:30px;font-size:11px}
-    .fmcl-def-card{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}.fmcl-def-card .fmcl-cl-icon{cursor:default}.fmcl-def-card .fmcl-cl-copy{display:flex;align-items:center;gap:8px}.fmcl-def-card .fmcl-list-title{flex:1;min-width:0;margin:0}
-    .fmcl-def-back{display:none;flex:none}
-    .fmcl-def-options{flex-wrap:wrap;gap:10px 22px}.fmcl-def-customer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}.fmcl-def-editor,.fmcl-def-side{min-width:0}
-    .fmcl-def-items{grid-template-columns:minmax(0,1fr) !important}
-    .fmcl-def-item .fmcl-item-main{gap:8px;padding:3px 5px 3px 9px}
-    .fmcl-def-num{width:18px;flex:none;color:#98a2b3;font-size:10px;font-weight:950;text-align:right;font-variant-numeric:tabular-nums}
-    .fmcl-def-item-title{flex:1;min-width:0;height:28px;border:1px solid transparent;border-radius:7px;background:transparent;color:#101828;padding:0 6px;font:inherit;font-size:12px;font-weight:850;outline:none}.fmcl-def-item-title:hover{border-color:#e4e7ec}.fmcl-def-item-title:focus{border-color:var(--primary,#d93025);background:#fff;box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.08)}
-    .fmcl-def-type{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:999px;background:#fffaeb;color:#b54708;font-size:9px;font-weight:950;flex:none}
-    .fmcl-def-item .fmcl-item-action:disabled{opacity:.3;cursor:default}
-    .fmcl-def-card>.fmcl-set-hint{margin-top:8px}
-    .fmcl-def-none{background:#fff}
-    .fmcl-def-advanced{white-space:nowrap}
     .fmcl-shop-thumb{width:26px;height:26px;flex:none;border-radius:6px;background:#f2f4f7 center/cover no-repeat;color:#98a2b3;display:grid;place-items:center;font-size:10px;margin-left:3px}
     .fmcl-shop-item .fmcl-item-main{gap:7px}.fmcl-item-copy small.fmcl-shop-details{display:block;margin-top:2px;color:#667085;font-size:9px;font-weight:750;line-height:1.3}
     .fmcl-shop-qty{flex:none;max-width:40%;padding:0 4px;color:#344054;font-size:11px;font-weight:950;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.fmcl-item.done .fmcl-shop-qty{color:#98a2b3}
     .fmcl-shop-group{display:flex;align-items:baseline;gap:6px;min-width:0;margin:6px 2px 1px;color:#344054;font-size:10px}.fmcl-items>.fmcl-shop-group{grid-column:1/-1}.fmcl-shop-group:first-child{margin-top:0}.fmcl-shop-group i{color:#98a2b3;font-size:9px}.fmcl-shop-group strong{font-weight:1000;white-space:nowrap}.fmcl-shop-group span{min-width:0;color:#667085;font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .fmcl-def-shopping{margin-top:10px}
-    @media(max-width:760px){.fmcl-def{grid-template-columns:minmax(0,1fr)}.fmcl-def-card .fmcl-cl-icon{display:none}.fmcl-def-card .fmcl-cl-head{gap:8px}.fmcl-def-side{position:static}.fmcl-def.showing-editor .fmcl-def-side,.fmcl-def:not(.showing-editor) .fmcl-def-editor{display:none}.fmcl-def-back{display:grid}.fmcl-def-chevron{display:block}.fmcl-def-item .fmcl-item-tools{opacity:1}}
     .fmcl-phone-tool,.fmcl-cl-copy .fmcl-progress{display:none}
     .fmcl-more-menu,.fmcl-item-menu{display:none;position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:210px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;padding:5px;box-shadow:0 14px 32px rgba(15,23,42,.16)}:is(.fmcl-more-menu,.fmcl-item-menu).open{display:grid;gap:2px}:is(.fmcl-more-menu,.fmcl-item-menu) button{min-height:44px;border:0;border-radius:9px;background:transparent;color:#344054;padding:0 12px;display:flex;align-items:center;gap:11px;text-align:left;font:inherit;font-size:14px;font-weight:850;white-space:nowrap;cursor:pointer}:is(.fmcl-more-menu,.fmcl-item-menu) button i{width:16px;color:#667085;text-align:center}:is(.fmcl-more-menu,.fmcl-item-menu) button:hover,:is(.fmcl-more-menu,.fmcl-item-menu) button:active{background:#f2f4f7}:is(.fmcl-more-menu,.fmcl-item-menu) button.danger,:is(.fmcl-more-menu,.fmcl-item-menu) button.danger i{color:#b42318}.fmcl-card.menu-open{z-index:30}
     /* Item actions (GP-435): one three-dots button per item, its menu the same as the checklist's More menu. */
@@ -318,7 +284,6 @@
     @media(max-width:760px){
       .fmcl-shell{--fmcl-control:40px}.fmcl-head{flex-wrap:nowrap;gap:8px;padding:10px 12px}.fmcl-head-title>i{width:32px;height:32px;font-size:14px}.fmcl-head-title strong{font-size:16px;white-space:nowrap}.fmcl-head:not(.has-list):has(>:where(.fmcl-head-actions,app-slot)>[data-fmcl-department]) .fmcl-head-title{display:none}
       .fmcl-head-actions{flex:1;min-width:0;flex-wrap:nowrap;justify-content:flex-end;gap:7px}.fmcl-head-actions .fmcl-btn{min-height:40px}.fmcl-head-actions .fmcl-settings-btn,.fmcl-head-actions .new-checklist,.fmcl-head-actions .new-audio{width:40px;flex:none}.fmcl-head-actions .new-audio{font-size:15px}
-      .fmcl-settings-window{--fmcl-control:40px}
       .fmcl-head-actions [data-fmcl-department]{order:-1;flex:1 1 auto;min-width:0;max-width:100%;padding:0 8px;font-size:13px;font-weight:850;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
       .fmcl-tabs{margin:2px 12px 0;scrollbar-width:none}.fmcl-tabs::-webkit-scrollbar{display:none}.fmcl-tab{height:38px;padding:0 13px;border-radius:11px;font-size:13px}
       .fmcl-content{gap:12px;padding:12px 12px 18px}.fmcl-masonry-column{gap:12px}
@@ -1143,288 +1108,29 @@
       grid.replaceChildren(...columns);
     };
 
-    // Checklist settings (GP-1, GP-72): the organization's default checklists, listed on the left and edited on the
-    // right like a project checklist, without the ticking. "See Advanced Controls" opens Settings › Automations
-    // (GP-618). The gear in the header (on a phone, More) opens them in the one shared settings window
-    // over the tab (AppChrome.settingsModal, GP-624); closing it leaves the tab as it was. Read and saved through the
-    // `checklist-defaults` provider and the `checklists.defaults.save` action.
-    const defaults = { loading:false, error:'', value:null, selected:'', focus:'', newType:'todo', pending:0, queue:Promise.resolve() };
+    // Checklist settings (GP-1, GP-72): the pages Settings › Checklists has (checklists/settings.js), in the settings window
+    // over the tab. The gear in the header (on a phone, More) opens them; closing it leaves the tab as it was.
     const canManageDefaults = () => data?.management === true || data?.permissions?.manage === true;
-    const defaultsTarget = () => ({ scope:'project', organizationId:orgId(context), projectId:projectId(context) });
-    const loadDefaults = async () => {
-      defaults.loading = true;
-      defaults.error = '';
-      redrawSettings();
-      try {
-        const read = await window.PlatformAPI.publication.read(orgId(context), { provider:'checklist-defaults', export:'settings', target:defaultsTarget() });
-        const result = read?.result || read;
-        if (result?.status && result.status !== 'ready') throw new Error(result.message || 'Checklist settings could not be loaded.');
-        defaults.value = obj(result?.value);
-      } catch (error) {
-        defaults.error = statusError(error, 'Checklist settings could not be loaded.');
-      } finally {
-        defaults.loading = false;
-        redrawSettings();
-      }
-    };
-    // Saves run one after another, each against the revision the last one returned; a failure reloads what is saved.
-    // Edits show at once; what the server returns replaces them only once no other save is waiting, so a quick second
-    // edit is never undone on screen by the answer to the first.
-    const saveDefaults = (input, after) => {
-      defaults.pending += 1;
-      defaults.queue = defaults.queue.catch(() => {}).then(async () => {
-        const written = await window.PlatformAPI.publication.invoke(orgId(context), 'checklists.defaults.save', defaultsTarget(),
-          { expected_revision:Number(defaults.value?.revision || 0), ...input },
-          { idempotencyKey:globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}` });
-        const result = written?.result || written;
-        if (result?.status && !['succeeded', 'ready'].includes(result.status)) throw new Error(result.message || 'Checklist settings were not saved.');
-        const value = obj(result?.value);
-        defaults.pending -= 1;
-        if (defaults.pending) defaults.value = { ...defaults.value, revision:value.revision };
-        else defaults.value = value;
-        if (typeof after === 'function') await after(value);
-      }).catch((error) => {
-        defaults.pending = Math.max(0, defaults.pending - 1);
-        showToast((globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"), statusError(error, 'Checklist settings were not saved.'), false);
-        return loadDefaults();
-      }).finally(() => redrawSettings());
-      return defaults.queue;
-    };
-    const defaultLists = () => arr(defaults.value?.checklists);
-    const findDefault = (key) => defaultLists().find((entry) => entry.key === key) || null;
-    // On a phone the list and the editor take turns; on a wider screen the first default is open until one is picked.
     const narrow = () => window.matchMedia?.('(max-width:760px)').matches === true;
-    const openDefaultKey = () => {
-      if (findDefault(defaults.selected)) return defaults.selected;
-      return narrow() ? '' : (defaultLists()[0]?.key || '');
-    };
-    const changeDefault = (key, changes) => {
-      const entry = findDefault(key);
-      if (!entry) return;
-      Object.assign(entry, changes);
-      redrawSettings();
-      void saveDefaults({ update:{ key, ...changes } });
-    };
-    const changeItems = (key, change) => {
-      const entry = findDefault(key);
-      if (!entry) return;
-      const items = arr(entry.items).map((item) => ({ title:clean(item.title), item_type:item.item_type === 'rating' ? 'rating' : 'todo' }));
-      change(items);
-      changeDefault(key, { items:items.filter((item) => item.title) });
-    };
-    // See Advanced Controls opens Settings › Automations (GP-618; it opened the Automations Hub before): in the portal
-    // that holds this project window, closing the window.
-    const hubHost = () => {
-      let target = window;
-      try { while (target.parent !== target && target.parent.Portal?.navigation) target = target.parent; } catch (_) { /* foreign parent */ }
-      return target;
-    };
-    const hubAvailable = () => !!hubHost().Portal?.navigation;
-    const openAutomationsHub = () => {
-      const host = hubHost();
-      const navigation = host.Portal?.navigation;
-      (navigation?.navigate || navigation?.push)?.call(navigation, { tab:'company_settings', sub:'automations', settingsView:'', settingsEntity:'' }, { source:'checklist-settings-advanced', ownedKeys:['tab', 'sub', 'settingsView', 'settingsEntity'] });
-      try {
-        const name = String(window.name || '');
-        const windows = window.parent !== window ? window.parent.FirstMateProjectWindows : null;
-        const token = name.startsWith('fm-project-window:') ? name.slice(18) : '';
-        if (token && windows?.accepts?.(token, window)) windows.close(token);
-      } catch (_) { /* not in a project window */ }
-    };
-    // The settings window (GP-624): its content is a `.fmcl-settings-window` layer in the window's body, drawn and bound
-    // by renderSettings; the tab under it is not redrawn while it is open.
     let settingsWindow = null;
-    let settingsRoot = null;
-    const redrawSettings = () => { if (settingsRoot?.isConnected && !destroyed) renderSettings(); };
     const openSettings = () => {
       if (settingsWindow || destroyed || !canManageDefaults()) return;
-      const chrome = window.AppChrome;
-      if (typeof chrome?.settingsModal !== 'function') { showToast((globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"), 'Checklist settings could not be opened.', false); return; }
-      settingsWindow = chrome.settingsModal({
-        id:'checklist-settings',
-        title:(globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"),
-        render:(body) => {
-          settingsRoot = document.createElement('div');
-          settingsRoot.className = 'fmcl-settings-window';
-          settingsRoot.addEventListener('click', onTap, true);
-          body.append(settingsRoot);
-          renderSettings();
-          if (!defaults.value && !defaults.loading) void loadDefaults();
-          return { destroy(){ settingsRoot = null; } };
-        },
-        onClose:() => {
-          settingsWindow = null;
-          settingsRoot = null;
-          // A list made a default, or shopping lists turned off, shows in the tab now.
-          if (data && !destroyed) render();
-        }
+      const open = settingsWindow = window.FirstMateAppSettings.open('checklists', '', {
+        orgId:orgId(context), projectId:projectId(context), candidates:() => checklists(),
+        onChecklists:(value) => { if (data) data.show_shopping_lists = value.show_shopping_lists !== false; },
+        onAdopted:() => load(),
+        // A list made a default, or shopping lists turned off, shows in the tab now.
+        onClose:() => { if (settingsWindow !== open) return; settingsWindow = null; if (data && !destroyed) render(); }
+      }).catch((error) => {
+        if (settingsWindow === open) settingsWindow = null;
+        showToast((globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"), statusError(error, 'Checklist settings could not be opened.'), false);
+        return null;
       });
     };
     // A link to the settings view opens the window over the lists; the link is spent.
     const openSettingsFromRoute = () => {
       openSettings();
       setTimeout(() => Portal.navigation?.replace?.({ checklistView:null }, { source:'project-checklist-view', ownedKeys:['checklistView'] }), 0);
-    };
-    const itemCount = (count) => count === 1 ? '1 item' : `${count} items`;
-    const defaultMeta = (entry) => [itemCount(arr(entry.items).length), entry.signature_required ? 'Sign-off' : '', entry.customer && entry.customer !== 'none' ? 'Customer sees it' : ''].filter(Boolean).join(' · ');
-    const defaultEditorHtml = (entry) => {
-      const items = arr(entry.items);
-      const customer = entry.customer === 'complete' || entry.customer === 'view' ? entry.customer : 'none';
-      const levels = [{ value:'none', label:(globalThis.PlatformLanguage?.text("checklists","m_c281ea265d6247","No access") ?? "No access") }, { value:'view', label:(globalThis.PlatformLanguage?.text("checklists","m_2b8e4c9b866e80","View") ?? "View") }, { value:'complete', label:(globalThis.PlatformLanguage?.text("checklists","m_e8e493437c1a17","Complete") ?? "Complete") }];
-      const rows = items.map((item, index) => `<div class="fmcl-item fmcl-def-item ${item.item_type === 'rating' ? '' : 'is-todo'}" data-fmcl-def-item="${index}"><div class="fmcl-item-main">
-          <span class="fmcl-def-num" aria-hidden="true">${index + 1}</span>
-          <input class="fmcl-def-item-title" data-fmcl-def-field="item:${index}" value="${esc(item.title)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_5be12a31e41de3","Item") ?? "Item")}" maxlength="300">
-          ${item.item_type === 'rating' ? `<span class="fmcl-def-type" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ced420c92bde61","People rate this item Good, Okay or Needs work") ?? "People rate this item Good, Okay or Needs work")}"><i class="fas fa-star-half-stroke" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_ff908def5f42c6","Rating") ?? "Rating")}</span>` : ''}
-          <span class="fmcl-item-tools"><button class="fmcl-icon-btn fmcl-item-action" type="button" data-fmcl-def-move="-1" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_f51d0d563b4d76","Move up") ?? "Move up")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_f51d0d563b4d76","Move up") ?? "Move up")}" ${index === 0 ? 'disabled' : ''}><i class="fas fa-arrow-up"></i></button><button class="fmcl-icon-btn fmcl-item-action" type="button" data-fmcl-def-move="1" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8dda6677ff0f34","Move down") ?? "Move down")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_8dda6677ff0f34","Move down") ?? "Move down")}" ${index === items.length - 1 ? 'disabled' : ''}><i class="fas fa-arrow-down"></i></button><button class="fmcl-icon-btn fmcl-item-action" type="button" data-fmcl-def-item-remove aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_79a02ecd535f66","Remove item") ?? "Remove item")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_79a02ecd535f66","Remove item") ?? "Remove item")}"><i class="fas fa-xmark"></i></button></span>
-        </div></div>`).join('');
-      return `<section class="fmcl-card detail fmcl-def-card" data-fmcl-def-editor="${esc(entry.key)}">
-        <div class="fmcl-cl-head"><button class="fmcl-icon-btn fmcl-def-back" type="button" data-fmcl-def-close aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ee46d9fb237b0a","All default checklists") ?? "All default checklists")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ee46d9fb237b0a","All default checklists") ?? "All default checklists")}"><i class="fas fa-arrow-left"></i></button><span class="fmcl-cl-icon" aria-hidden="true"><i class="fas fa-list-check"></i></span><div class="fmcl-cl-copy"><input class="fmcl-list-title" data-fmcl-def-field="title" value="${esc(entry.title)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_3bf1f1282b3808","Checklist title") ?? "Checklist title")}" maxlength="160"><span class="fmcl-default-tag"><i class="fas fa-thumbtack" aria-hidden="true"></i>${(globalThis.PlatformLanguage?.htmlText("checklists","m_f59e6b09f14267","Default") ?? "Default")}</span></div><span class="fmcl-cl-tools"><button class="fmcl-icon-btn danger" type="button" data-fmcl-def-remove aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ddee911886da7c","Stop using this default") ?? "Stop using this default")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_650753184df105","Stop adding this checklist to new projects") ?? "Stop adding this checklist to new projects")}"><i class="fas fa-trash"></i></button></span></div>
-        <div class="fmcl-card-actions fmcl-def-options">
-          <div class="fmcl-field-editing" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_7918c0153eb156","Whoever completes this checklist signs it once every item is done.") ?? "Whoever completes this checklist signs it once every item is done.")}"><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_3ece8cdfdc8f9b","Sign-off") ?? "Sign-off")}</span><button class="fmcl-switch ${entry.signature_required ? 'on' : ''}" type="button" data-fmcl-def-sign aria-pressed="${String(!!entry.signature_required)}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_3ece8cdfdc8f9b","Sign-off") ?? "Sign-off")}"></button></div>
-          <div class="fmcl-def-customer"><span class="fmcl-compact-label">${(globalThis.PlatformLanguage?.htmlText("checklists","m_df7c812069f56a","Customer can") ?? "Customer can")}</span><div class="fmcl-customer-levels" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_df7c812069f56a","Customer can") ?? "Customer can")}">${levels.map((level) => `<button type="button" class="${customer === level.value ? 'on' : ''}" data-fmcl-def-customer="${level.value}" aria-pressed="${String(customer === level.value)}">${esc(level.label)}</button>`).join('')}</div></div>
-        </div>
-        ${items.length ? `<div class="fmcl-items fmcl-def-items">${rows}</div>` : `<div class="fmcl-set-empty">${(globalThis.PlatformLanguage?.htmlText("checklists","m_b52a1341da2a7d","No items yet. Add the first one below.") ?? "No items yet. Add the first one below.")}</div>`}
-        <div class="fmcl-add"><input data-fmcl-def-new-item placeholder="${(globalThis.PlatformLanguage?.htmlText("checklists","m_7b2113cc856add","Add an item…") ?? "Add an item…")}" maxlength="300"><div class="fmcl-item-type-toggle" role="group" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_ba5dd11f1bb044","Item type") ?? "Item type")}"><button class="${defaults.newType === 'rating' ? '' : 'on'}" type="button" data-fmcl-def-new-type="todo" aria-pressed="${String(defaults.newType !== 'rating')}">${(globalThis.PlatformLanguage?.htmlText("checklists","m_d2ab565901fd0a","Task") ?? "Task")}</button><button class="${defaults.newType === 'rating' ? 'on' : ''}" type="button" data-fmcl-def-new-type="rating" aria-pressed="${String(defaults.newType === 'rating')}">${(globalThis.PlatformLanguage?.htmlText("checklists","m_ff908def5f42c6","Rating") ?? "Rating")}</button></div><button class="fmcl-btn primary fmcl-def-add" type="button" data-fmcl-def-add aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4d801afb3ef0c9","Add item") ?? "Add item")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_4d801afb3ef0c9","Add item") ?? "Add item")}"><i class="fas fa-plus"></i></button></div>
-        <p class="fmcl-set-hint">${(globalThis.PlatformLanguage?.htmlText("checklists","m_ae84485ae82566","New projects get this checklist as it is here. Projects that already have it keep their own copy.") ?? "New projects get this checklist as it is here. Projects that already have it keep their own copy.")}</p>
-      </section>`;
-    };
-    // Shopping lists made in Order materials show in this tab unless this is turned off (GP-231).
-    const shoppingSettingHtml = (value) => {
-      if (typeof value?.show_shopping_lists !== 'boolean') return '';
-      const on = value.show_shopping_lists !== false;
-      return `<div class="fmcl-setting-row fmcl-def-shopping"><span><strong><i class="fas fa-basket-shopping" aria-hidden="true"></i> Show shopping lists</strong></span><button class="fmcl-switch ${on ? 'on' : ''}" type="button" data-fmcl-show-shopping aria-pressed="${String(on)}" aria-label="Show shopping lists"></button></div>`;
-    };
-    const settingsHtml = () => {
-      const value = defaults.value;
-      const advanced = hubAvailable() ? `<button class="fmcl-btn fmcl-def-advanced" type="button" data-fmcl-advanced aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}" title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_7038a0dbc6b72d","What happens automatically to new leads and at each stage of your pipelines.") ?? "What happens automatically to new leads and at each stage of your pipelines.")}"><i class="fas fa-bolt" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_1f82a9db4e55ee","See Advanced Controls") ?? "See Advanced Controls")}</span></button>` : '';
-      const head = `<div class="fmcl-set-intro"><p class="fmcl-sub">${(globalThis.PlatformLanguage?.htmlText("checklists","m_387824e7b68078","The checklists every new project starts with") ?? "The checklists every new project starts with")}</p>${advanced}</div>`;
-      if (!value) {
-        const body = defaults.error
-          ? `<div class="fmcl-state"><div><i class="fas fa-triangle-exclamation" style="font-size:24px;color:#b42318"></i><strong>${esc(defaults.error)}</strong><button class="fmcl-btn" type="button" data-fmcl-settings-retry>${(globalThis.PlatformLanguage?.htmlText("checklists","m_ef39ad5e614a24","Try again") ?? "Try again")}</button></div></div>`
-          : stateHtml('loading', 'Loading checklist settings');
-        return `<div class="fmcl-settings" data-fmcl-settings-panel>${head}${body}</div>`;
-      }
-      const lists = defaultLists();
-      const openKey = openDefaultKey();
-      const open = findDefault(openKey);
-      const defaultKeys = new Set(lists.map((entry) => clean(entry.source_key)));
-      const candidates = checklists().filter((checklist) => !defaultKeys.has(clean(checklist.source_key)));
-      const listHtml = lists.length
-        ? `<div class="fmcl-def-rows" role="list">${lists.map((entry) => `<button class="fmcl-def-row ${entry.key === openKey ? 'active' : ''}" type="button" role="listitem" data-fmcl-def-open="${esc(entry.key)}" aria-current="${String(entry.key === openKey)}"><i class="fas fa-list-check" aria-hidden="true"></i><span class="fmcl-set-default-copy"><strong>${esc(entry.title)}</strong><span>${esc(defaultMeta(entry))}</span></span><i class="fas fa-chevron-right fmcl-def-chevron" aria-hidden="true"></i></button>`).join('')}</div>`
-        : `<div class="fmcl-set-empty">${(globalThis.PlatformLanguage?.htmlText("checklists","m_4ae111c6fc7f79","No default checklists yet.") ?? "No default checklists yet.")}</div>`;
-      const adopt = candidates.length
-        ? `<details class="fmcl-def-adopt"><summary>${(globalThis.PlatformLanguage?.htmlText("checklists","m_33e591a7801d92","Make one of this project's checklists a default") ?? "Make one of this project's checklists a default")}</summary><ul class="fmcl-set-defaults">${candidates.map((checklist) => `<li class="fmcl-set-default"><i class="fas fa-clipboard-list"></i><div class="fmcl-set-default-copy"><strong>${esc(checklist.title || (globalThis.PlatformLanguage?.text("checklists","m_fe7779543e8858","Untitled checklist") ?? "Untitled checklist"))}</strong><span>${esc(itemCount(arr(checklist.items).length))}</span></div><button class="fmcl-btn" type="button" data-fmcl-set-adopt="${esc(checklist.id)}"><i class="fas fa-thumbtack"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_3746f0e0bded17","Make default") ?? "Make default")}</span></button></li>`).join('')}</ul></details>`
-        : '';
-      const side = `<aside class="fmcl-def-side"><div class="fmcl-def-side-head"><h3>${(globalThis.PlatformLanguage?.htmlText("checklists","m_248b0ab76b63a4","Default checklists") ?? "Default checklists")}</h3><button class="fmcl-btn primary" type="button" data-fmcl-def-new title="${(globalThis.PlatformLanguage?.htmlText("checklists","m_b70354af94995d","Start a new default checklist") ?? "Start a new default checklist")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("checklists","m_05523fba86481f","New default checklist") ?? "New default checklist")}"><i class="fas fa-plus" aria-hidden="true"></i><span>${(globalThis.PlatformLanguage?.htmlText("checklists","m_96834d2fc9c9a5","New") ?? "New")}</span></button></div>${listHtml}${adopt}${shoppingSettingHtml(value)}</aside>`;
-      const editor = `<div class="fmcl-def-editor">${open ? defaultEditorHtml(open) : (lists.length ? `<div class="fmcl-set-empty fmcl-def-none">${(globalThis.PlatformLanguage?.htmlText("checklists","m_a6e985d454b190","Pick a default checklist to edit it.") ?? "Pick a default checklist to edit it.")}</div>` : `<div class="fmcl-set-empty fmcl-def-none">${(globalThis.PlatformLanguage?.htmlText("checklists","m_f331b29f9416fd","Start a default checklist with New, or make one of this project's checklists a default.") ?? "Start a default checklist with New, or make one of this project's checklists a default.")}</div>`)}</div>`;
-      return `<div class="fmcl-settings" data-fmcl-settings-panel>${head}<div class="fmcl-def ${findDefault(defaults.selected) ? 'showing-editor' : ''}">${side}${editor}</div></div>`;
-    };
-    const bindSettings = () => {
-      const root = settingsRoot;
-      root.querySelector('[data-fmcl-settings-retry]')?.addEventListener('click', () => void loadDefaults());
-      root.querySelector('[data-fmcl-advanced]')?.addEventListener('click', openAutomationsHub);
-      root.querySelector('[data-fmcl-show-shopping]')?.addEventListener('click', (event) => {
-        const on = flipSwitch(event.currentTarget);
-        if (defaults.value) defaults.value.show_shopping_lists = on;
-        if (data) data.show_shopping_lists = on;
-        void saveDefaults({ show_shopping_lists:on }, (value) => { if (data) data.show_shopping_lists = value.show_shopping_lists !== false; });
-      });
-      root.querySelectorAll('[data-fmcl-def-open]').forEach((button) => button.addEventListener('click', () => { defaults.selected = clean(button.dataset.fmclDefOpen); redrawSettings(); }));
-      root.querySelector('[data-fmcl-def-close]')?.addEventListener('click', () => { defaults.selected = ''; redrawSettings(); });
-      root.querySelector('[data-fmcl-def-new]')?.addEventListener('click', (event) => {
-        const done = busy(event.currentTarget);
-        void saveDefaults({ create:{ title:(globalThis.PlatformLanguage?.text("checklists","m_fe7779543e8858","Untitled checklist") ?? "Untitled checklist") } }, async (value) => {
-          defaults.selected = clean(value?.created?.key);
-          defaults.focus = 'title';
-        }).finally(done);
-      });
-      const editor = root.querySelector('[data-fmcl-def-editor]');
-      const key = clean(editor?.dataset.fmclDefEditor);
-      if (editor) {
-        const title = editor.querySelector('[data-fmcl-def-field="title"]');
-        title?.addEventListener('change', () => {
-          const next = clean(title.value);
-          if (!next) { title.value = clean(findDefault(key)?.title); return; }
-          if (next !== clean(findDefault(key)?.title)) changeDefault(key, { title:next });
-        });
-        title?.addEventListener('keydown', (event) => { if (event.key === 'Enter') title.blur(); });
-        editor.querySelector('[data-fmcl-def-sign]')?.addEventListener('click', (event) => changeDefault(key, { signature_required:flipSwitch(event.currentTarget) }));
-        editor.querySelectorAll('[data-fmcl-def-customer]').forEach((button) => button.addEventListener('click', () => changeDefault(key, { customer:clean(button.dataset.fmclDefCustomer) })));
-        editor.querySelectorAll('[data-fmcl-def-item]').forEach((row) => {
-          const index = Number(row.dataset.fmclDefItem);
-          const input = row.querySelector('[data-fmcl-def-field]');
-          input?.addEventListener('change', () => {
-            const next = clean(input.value);
-            if (next === clean(arr(findDefault(key)?.items)[index]?.title)) return;
-            // An item emptied out is taken off the list.
-            changeItems(key, (items) => { if (next) items[index].title = next; else items.splice(index, 1); });
-          });
-          input?.addEventListener('keydown', (event) => { if (event.key === 'Enter') input.blur(); });
-          row.querySelectorAll('[data-fmcl-def-move]').forEach((button) => button.addEventListener('click', () => changeItems(key, (items) => {
-            const to = index + Number(button.dataset.fmclDefMove);
-            if (to < 0 || to >= items.length) return;
-            const [moved] = items.splice(index, 1);
-            items.splice(to, 0, moved);
-          })));
-          row.querySelector('[data-fmcl-def-item-remove]')?.addEventListener('click', () => changeItems(key, (items) => { items.splice(index, 1); }));
-        });
-        const newItem = editor.querySelector('[data-fmcl-def-new-item]');
-        const addItem = () => {
-          const text = clean(newItem?.value);
-          if (!text) { newItem?.focus(); return; }
-          newItem.value = '';
-          defaults.focus = 'new-item';
-          changeItems(key, (items) => { items.push({ title:text, item_type:defaults.newType === 'rating' ? 'rating' : 'todo' }); });
-        };
-        newItem?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); addItem(); } });
-        editor.querySelector('[data-fmcl-def-add]')?.addEventListener('click', addItem);
-        editor.querySelectorAll('[data-fmcl-def-new-type]').forEach((button) => button.addEventListener('click', () => {
-          defaults.newType = clean(button.dataset.fmclDefNewType);
-          editor.querySelectorAll('[data-fmcl-def-new-type]').forEach((other) => { other.classList.toggle('on', other === button); other.setAttribute('aria-pressed', String(other === button)); });
-          newItem?.focus();
-        }));
-        editor.querySelector('[data-fmcl-def-remove]')?.addEventListener('click', async (event) => {
-          const button = event.currentTarget;
-          const entry = findDefault(key);
-          const approved = await (Portal.ui?.confirm?.(((v0) => globalThis.PlatformLanguage?.text("checklists","m_980cb65630546e",`Stop adding "${v0}" to projects? Projects that have it keep it.`,{v0}) ?? `Stop adding "${v0}" to projects? Projects that have it keep it.`)(clean(entry?.title))) || Promise.resolve(window.confirm(((v0) => globalThis.PlatformLanguage?.text("checklists","m_980cb65630546e",`Stop adding "${v0}" to projects? Projects that have it keep it.`,{v0}) ?? `Stop adding "${v0}" to projects? Projects that have it keep it.`)(clean(entry?.title)))));
-          if (!approved) return;
-          busy(button);
-          defaults.selected = '';
-          await saveDefaults({ remove:[key] });
-        });
-      }
-      root.querySelectorAll('[data-fmcl-set-adopt]').forEach((button) => button.addEventListener('click', async () => {
-        busy(button);
-        await saveDefaults({ add_from_checklist_id:clean(button.dataset.fmclSetAdopt) }, async (value) => {
-          defaults.selected = clean(value?.added?.key);
-          showToast((globalThis.PlatformLanguage?.text("checklists","m_5d1f0c6c509647","Checklist settings") ?? "Checklist settings"), (globalThis.PlatformLanguage?.text("checklists","m_1103d5f7be003c","It is a default now: new projects get it.") ?? "It is a default now: new projects get it."), true);
-          await load();
-        });
-      }));
-    };
-    // A save re-draws the page: what is being typed, and where, survives it.
-    const renderSettings = () => {
-      const root = settingsRoot;
-      if (!root) return;
-      const active = document.activeElement;
-      const field = active && root.contains(active) ? active.getAttribute('data-fmcl-def-field') || (active.hasAttribute('data-fmcl-def-new-item') ? 'new-item' : '') : '';
-      const typed = field ? { field, value:active.value, start:active.selectionStart, end:active.selectionEnd } : null;
-      // The window's body is what scrolls.
-      const scroller = root.parentElement;
-      const scroll = scroller?.scrollTop || 0;
-      root.innerHTML = settingsHtml();
-      bindSettings();
-      if (scroller) scroller.scrollTop = scroll;
-      const find = (name) => name === 'new-item' ? root.querySelector('[data-fmcl-def-new-item]') : root.querySelector(`[data-fmcl-def-field="${name}"]`);
-      if (defaults.focus) {
-        const node = find(defaults.focus);
-        defaults.focus = '';
-        node?.focus({ preventScroll:true });
-        if (node && node.matches('[data-fmcl-def-field="title"]')) node.select();
-      } else if (typed) {
-        const node = find(typed.field);
-        if (node) { node.value = typed.value; node.focus({ preventScroll:true }); try { node.setSelectionRange(typed.start, typed.end); } catch (_) {} }
-      }
     };
 
     const showView = (next, glide = null) => {

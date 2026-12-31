@@ -102,38 +102,3 @@ export function mountTagField(host, org, options = {}) {
   return { setTags(next) { selected = [...new Set(next || [])]; draw(false); } };
 }
 
-/** Template Studio › Settings › Tags: the organization's whole tag list, where tags are added, renamed and archived. */
-export async function mountTagSettings(host, org) {
-  let tags = [];
-  let editing = '';
-  let message = '';
-  const run = task => async () => { try { message = ''; await task(); } catch (error) {
-    // Changed by someone else meanwhile: theirs is read again, and what was typed can be saved over it.
-    if (Number(error?.status) === 409) { message = lt('tags_changed', 'Someone else just changed this tag. Try again.'); const typed = host.querySelector('[data-rename-form] input')?.value; await load().catch(() => {}); const input = host.querySelector('[data-rename-form] input'); if (input && typed !== undefined) input.value = typed; return; }
-    message = error?.message || lt('tags_save_failed', 'Could not save tags.'); draw();
-  } };
-  async function load() { ({ tags } = await request(org)); tags = (tags || []).slice().sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || String(a.label).localeCompare(String(b.label))); draw(); }
-  function draw() {
-    if (!host.isConnected) return;
-    const live = tags.filter(t => !t.archived), archived = tags.filter(t => t.archived);
-    const row = t => `<li class="fmdx-tags-row${t.archived ? ' archived' : ''}">${editing === t.id
-      ? `<form data-rename-form="${esc(t.id)}" class="fmdx-tags-rename"><input name="label" value="${esc(t.label)}" maxlength="80" required aria-label="${esc(lt('tags_label', 'Tag label'))}"><button type="submit" class="fmdx-btn primary">${esc(lt('tags_save', 'Save'))}</button><button type="button" class="fmdx-btn" data-cancel>${esc(lt('tags_cancel', 'Cancel'))}</button></form>`
-      : `<span class="fmdx-tags-name"><i class="fas fa-tag" aria-hidden="true"></i><strong>${esc(t.label)}</strong></span><span class="fmdx-tags-actions">${t.archived ? '' : `<button type="button" class="fmdx-btn" data-rename="${esc(t.id)}">${esc(lt('tags_rename', 'Rename'))}</button>`}<button type="button" class="fmdx-btn" data-archive="${esc(t.id)}">${esc(t.archived ? lt('tags_restore', 'Restore') : lt('tags_archive', 'Archive'))}</button></span>`}</li>`;
-    host.innerHTML = `
-      <form class="fmdx-tags-add" data-add><input name="label" maxlength="80" required placeholder="${esc(lt('tags_new_placeholder', 'New tag name'))}" aria-label="${esc(lt('tags_new_placeholder', 'New tag name'))}"><button type="submit" class="fmdx-btn primary"><i class="fas fa-plus" aria-hidden="true"></i>${esc(lt('tags_add', 'Add tag'))}</button></form>
-      <p class="fmdx-tags-message" role="status">${esc(message)}</p>
-      <ul class="fmdx-tags-list">${live.map(row).join('') || `<li class="fmdx-tags-empty">${esc(lt('tags_empty', 'No tags yet. Add one above.'))}</li>`}</ul>
-      ${archived.length ? `<p class="fmdx-tags-sub">${esc(lt('tags_archived', 'Archived'))}</p><ul class="fmdx-tags-list">${archived.map(row).join('')}</ul>` : ''}`;
-    host.querySelector('[data-add]').addEventListener('submit', event => { event.preventDefault(); const label = new FormData(event.target).get('label'); run(async () => { await request(org, '', 'POST', { label }); await load(); })(); });
-    host.querySelectorAll('[data-rename]').forEach(el => el.addEventListener('click', () => { editing = el.dataset.rename; draw(); host.querySelector('[data-rename-form] input')?.select(); }));
-    host.querySelector('[data-cancel]')?.addEventListener('click', () => { editing = ''; draw(); });
-    host.querySelector('[data-rename-form]')?.addEventListener('submit', event => { event.preventDefault(); const t = tags.find(x => x.id === event.target.dataset.renameForm); const label = new FormData(event.target).get('label'); run(async () => { await request(org, `/${encodeURIComponent(t.id)}`, 'PATCH', { label, expected_revision:t.revision }); editing = ''; await load(); })(); });
-    host.querySelectorAll('[data-archive]').forEach(el => el.addEventListener('click', run(async () => { const t = tags.find(x => x.id === el.dataset.archive); await request(org, `/${encodeURIComponent(t.id)}`, 'PATCH', { archived:!t.archived, expected_revision:t.revision }); await load(); })));
-  }
-  host.innerHTML = `<p class="fmdx-tags-message" role="status">${esc(lt('tags_loading', 'Loading tags…'))}</p>`;
-  try { await load(); }
-  catch (error) {
-    host.innerHTML = `<p class="fmdx-tags-message" role="status">${esc(error?.message || lt('tags_load_failed', 'Tags could not load.'))}</p><button type="button" class="fmdx-btn" data-retry>${esc(lt('tags_retry', 'Retry'))}</button>`;
-    host.querySelector('[data-retry]').addEventListener('click', () => mountTagSettings(host, org));
-  }
-}

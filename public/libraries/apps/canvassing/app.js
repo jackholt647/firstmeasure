@@ -1300,6 +1300,7 @@
       S.appointmentTimer = setTimeout(() => { if (String(S.current?.door?.id || '') === id) refreshDoor(id); }, 400);
     }
     window.addEventListener('fm:calendar:refresh', onCalendarRefresh);
+    window.addEventListener('fm:canvassing:settings', onSettings);
 
     /** The Schedule tab's app in a project window once it shows that project, or null after a few seconds. */
     function scheduleAppIn(child, projectId, ms = 10000){
@@ -1924,28 +1925,21 @@
     }
 
     /* ---------- Settings ---------- */
+    // The pages Settings › Canvassing has (canvassing/settings.js), in the settings window over the map.
     function openSettings(){
-      openPanel({
-        key: 'settings',
-        icon: 'fa-gear',
-        title: (globalThis.PlatformLanguage?.text("canvassing","m_141bec1a8f993b","Canvassing settings") ?? "Canvassing settings"),
-        render: (body) => NS.Settings.render(body, {
-          outcomes: S.outcomes, orgId: S.org, appointmentTypeIds: S.config?.settings?.appointment_type_ids || [],
-          onCancel: () => closePanel(),
-          onSave: async (patch) => {
-            try {
-              const result = await api.config.save(S.org, patch, { branchId: S.branch });
-              applyConfig(result?.outcomes ? { ...S.config, ...result, you: result.you || S.you } : { ...S.config, outcomes: patch.outcomes });
-              renderFilters();
-              renderList();
-              status(S.enabled ? '' : (globalThis.PlatformLanguage?.text("canvassing","m_9f7bcee071d524","Canvassing is off in this branch.") ?? "Canvassing is off in this branch."));
-              if (S.enabled) scheduleArea(0);
-              closePanel();
-              toast((globalThis.PlatformLanguage?.text("canvassing","m_4fcaedcd5796ec","Canvassing settings saved") ?? "Canvassing settings saved"), '', true);
-            } catch (error) { toast((globalThis.PlatformLanguage?.text("canvassing","m_5caaab8ee97371","Settings were not saved") ?? "Settings were not saved"), error.message, false); }
-          }
-        })
-      });
+      closePanel();
+      window.FirstMateAppSettings.open('canvassing', '', { orgId: S.org, branchId: S.branch })
+        .catch((error) => toast((globalThis.PlatformLanguage?.text("canvassing","m_141bec1a8f993b","Canvassing settings") ?? "Canvassing settings"), error.message, false));
+    }
+    // Saved in that window, or in Settings while this is open: the map follows at once.
+    function onSettings(event){
+      const { org, branch, config } = event.detail || {};
+      if (org !== S.org || (branch || '') !== (S.branch || '') || !config?.outcomes) return;
+      applyConfig({ ...S.config, ...config, you: config.you || S.you });
+      renderFilters();
+      renderList();
+      status(S.enabled ? '' : (globalThis.PlatformLanguage?.text("canvassing","m_9f7bcee071d524","Canvassing is off in this branch.") ?? "Canvassing is off in this branch."));
+      if (S.enabled) scheduleArea(0);
     }
 
     /* ---------- Controls ---------- */
@@ -2010,7 +2004,7 @@
       if (event.target.closest('[data-cv-dl-next]')) { goNextDoor(); return; }
       if (event.target.closest('[data-cv-dl-leave]')) { leaveDoorList(); return; }
       if (event.target.closest('[data-cv-territories]')) { if (S.panel?.key === 'territories') closePanel(); else openTerritoryList(); return; }
-      if (event.target.closest('[data-cv-settings],[data-cv-status-settings]')) { if (S.panel?.key === 'settings') closePanel(); else openSettings(); return; }
+      if (event.target.closest('[data-cv-settings],[data-cv-status-settings]')) { openSettings(); return; }
       if (event.target.closest('[data-cv-draw-undo]')) { S.map.undoDrawPoint(); return; }
       const overlapToggle = event.target.closest('[data-cv-draw-overlap]');
       if (overlapToggle) { S.map.setDrawOverlap?.(overlapToggle.checked); return; }
@@ -2059,6 +2053,7 @@
         finishClosing();
         window.removeEventListener('fm:canvassing:open-door-list', onOpenListEvent);
         window.removeEventListener('fm:calendar:refresh', onCalendarRefresh);
+        window.removeEventListener('fm:canvassing:settings', onSettings);
         clearTimeout(S.appointmentTimer);
         root.removeEventListener('click', onClick);
         root.removeEventListener('change', onFilterChange);
