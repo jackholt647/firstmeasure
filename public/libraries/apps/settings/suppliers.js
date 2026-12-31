@@ -13,9 +13,8 @@
  * Every change saves by itself a moment later through the supplier writer (MaterialsAPI.suppliers).
  *
  *   FirstMateSupplierSettings.mount(host, { orgId, pricebook, toast, layout, supplierIds, tabs, selectedId })
- *     layout 'settings' (default): the list, then one supplier. layout 'setup': only `supplierIds`, as pills to switch
- *     between, showing only `tabs` (the supplier setup, guided-experiences/supplier-setup.js, shows the same tabs).
- *     `selectedId` opens that supplier first.
+ *     One supplier, `selectedId`, in a page that has the list, the title and Back (settings/pricebook.js); onStatus says
+ *     what is being saved, onSaved(supplier) and onGone() what became of it. layout 'setup': `supplierIds`, as pills to switch between, showing only `tabs` (the supplier setup, guided-experiences/supplier-setup.js, shows the same tabs).
  *   -> { reload(), flush(): Promise, select(id), destroy() }
  * Costs are what the company pays. A supplier cost lower than the price book's base cost is offered as the new base
  * cost, never written by itself. Copy goes through PlatformLanguage (`materials` namespace, materials_sup_* keys).
@@ -40,119 +39,113 @@
     const style = document.createElement('style');
     style.id = 'fm-supplier-settings-style-v2';
     style.textContent = `
-      .sup{--sup-accent:var(--primary,#d93025);display:flex;flex-direction:column;min-height:0;height:100%;box-sizing:border-box;font-size:13px;color:#344054}
+      .sup{--sup-accent:var(--primary,#d93025);display:flex;flex-direction:column;min-height:0;height:100%;box-sizing:border-box;font-size:13px;color:var(--fm-text-2,#344054)}
       .sup *{box-sizing:border-box}
-      .sup-btn{height:34px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;color:#344054;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
-      .sup-btn:hover:not(:disabled){background:#f9fafb;border-color:#98a2b3}.sup-btn:disabled{opacity:.5;cursor:default}
+      .sup-btn{height:34px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);color:var(--fm-text-2,#344054);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
+      .sup-btn:hover:not(:disabled){background:var(--fm-surface-2,#f9fafb);border-color:var(--fm-border-strong,#98a2b3)}.sup-btn:disabled{opacity:.5;cursor:default}
       .sup-btn.primary{border-color:var(--sup-accent);background:var(--sup-accent);color:var(--on-primary,#fff)}.sup-btn.primary:hover:not(:disabled){filter:brightness(.95);background:var(--sup-accent)}
-      .sup-btn.ghost{border-color:transparent;background:transparent}.sup-btn.ghost:hover:not(:disabled){background:#f2f4f7;border-color:transparent}
-      .sup-btn.danger:hover:not(:disabled){color:#b42318;border-color:#fda29b;background:#fef3f2}
-      .sup-btn:focus-visible,.sup-row:focus-visible,.sup-tab:focus-visible,.sup-pill:focus-visible{outline:2px solid var(--sup-accent);outline-offset:2px}
-      .sup-link{border:0;background:transparent;color:#475467;font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;padding:0}
-      .sup-input{height:36px;width:100%;min-width:0;padding:0 11px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;font:inherit;font-size:13px;color:#101828;outline:none;transition:border-color .15s,box-shadow .15s}
-      .sup-input:focus{border-color:var(--sup-accent);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}.sup-input::placeholder{color:#98a2b3}
+      .sup-btn.ghost{border-color:transparent;background:transparent}.sup-btn.ghost:hover:not(:disabled){background:var(--fm-surface-3,#f2f4f7);border-color:transparent}
+      .sup-btn.danger:hover:not(:disabled){color:var(--fm-danger,#b42318);border-color:var(--fm-danger-line,#fda29b);background:var(--fm-danger-soft,#fef3f2)}
+      .sup-btn:focus-visible,.sup-tab:focus-visible,.sup-pill:focus-visible{outline:2px solid var(--sup-accent);outline-offset:2px}
+      .sup-link{border:0;background:transparent;color:var(--fm-text-2,#475467);font:inherit;font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;padding:0}
+      .sup-input{height:36px;width:100%;min-width:0;padding:0 11px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);font:inherit;font-size:13px;color:var(--fm-text,#101828);outline:none;transition:border-color .15s,box-shadow .15s}
+      .sup-input:focus{border-color:var(--sup-accent);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.12)}.sup-input::placeholder{color:var(--fm-text-4,#98a2b3)}
       .sup-input[aria-invalid=true]{border-color:#f04438}
-      .sup-mark{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid #e4e7ec;background:#fff;display:grid;place-items:center;font-size:14px;font-weight:750;color:#475467;overflow:hidden}
+      .sup-mark{flex:none;width:40px;height:40px;border-radius:10px;border:1px solid var(--fm-border,#e4e7ec);background:var(--fm-surface,#fff);display:grid;place-items:center;font-size:14px;font-weight:750;color:var(--fm-text-2,#475467);overflow:hidden}
       .sup-mark img{width:100%;height:100%;object-fit:contain}
-      .sup-state{margin:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:40px 20px;text-align:center;color:#667085;max-width:420px}
+      .sup-state{margin:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:40px 20px;text-align:center;color:var(--fm-text-3,#667085);max-width:420px}
       .sup-state i.sup-state-icon{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;background:rgba(var(--primary-rgb,217,48,37),.08);color:var(--sup-accent);font-size:20px}
-      .sup-state strong{font-size:15px;color:#101828}.sup-state p{margin:0;line-height:1.5}.sup-state .sup-actions{justify-content:center}
+      .sup-state strong{font-size:15px;color:var(--fm-text,#101828)}.sup-state p{margin:0;line-height:1.5}.sup-state .sup-actions{justify-content:center}
       .sup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .sup-spin{animation:sup-spin 1s linear infinite}@keyframes sup-spin{to{transform:rotate(360deg)}}
 
       /* The list */
-      .sup-listview{display:flex;flex-direction:column;gap:12px;padding:16px;width:min(980px,100%);margin:0 auto}
-      .sup-listhead{display:flex;align-items:center;gap:10px}.sup-listhead h3{margin:0;font-size:16px;font-weight:700;color:#101828}.sup-listhead span{color:#667085;font-size:12.5px}
-      .sup-listhead .sup-btn.primary{margin-left:auto}
-      .sup-newform{display:flex;gap:8px;padding:12px;border:1px dashed #d0d5dd;border-radius:12px;background:#fff}
-      .sup-rows{display:flex;flex-direction:column;gap:8px}
-      .sup-row{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;border:1px solid #e4e7ec;border-radius:12px;background:#fff;text-align:left;font:inherit;color:inherit;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:border-color .15s,box-shadow .15s,transform .15s}
-      .sup-row:hover{border-color:#d0d5dd;box-shadow:0 4px 14px rgba(16,24,40,.07)}
-      .sup-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-      .sup-row-main strong{font-size:14px;color:#101828;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .sup-row-facts{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#667085}
-      .sup-row-facts span{display:inline-flex;align-items:center;gap:5px}.sup-row-facts i{font-size:11px;color:#98a2b3}
-      .sup-row-facts .warn{color:#b54708}.sup-row-facts .warn i{color:#f79009}
-      .sup-row>.fa-chevron-right{color:#98a2b3;font-size:12px}
 
       /* One supplier */
       .sup-detail{display:flex;flex-direction:column;min-height:0;flex:1}
       .sup-dhead{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
-      .sup-dhead .sup-name{flex:1;min-width:0;height:40px;padding:0 10px;border:1px solid transparent;border-radius:9px;background:transparent;font:inherit;font-size:18px;font-weight:700;color:#101828;outline:none}
-      .sup-dhead .sup-name:hover{background:#f9fafb}.sup-dhead .sup-name:focus{border-color:#d0d5dd;background:#fff}
-      .sup-logo{position:relative;cursor:pointer}.sup-logo.empty{border-style:dashed;color:#98a2b3;font-size:15px}.sup-logo:hover{border-color:#98a2b3}
+      .sup-logo{position:relative;cursor:pointer}.sup-logo.empty{border-style:dashed;color:var(--fm-text-4,#98a2b3);font-size:15px}.sup-logo:hover{border-color:var(--fm-border-strong,#98a2b3)}
       .sup-logo input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
-      .sup-status{flex:none;font-size:12px;color:#667085;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.sup-status.err{color:#b42318}
-      .sup-tabs{display:flex;align-items:flex-end;gap:2px;padding:0 16px;border-bottom:1px solid #eaecf0}
-      .sup-tab{position:relative;height:40px;display:inline-flex;align-items:center;gap:7px;padding:0 12px;border:0;background:transparent;font:inherit;font-size:13px;font-weight:650;color:#667085;cursor:pointer}
-      .sup-tab:hover{color:#344054}.sup-tab[aria-selected=true]{color:#101828}
+      .sup-status{flex:none;font-size:12px;color:var(--fm-text-3,#667085);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.sup-status.err{color:var(--fm-danger,#b42318)}
+      .sup-tabs{display:flex;align-items:flex-end;gap:2px;padding:0 16px;border-bottom:1px solid var(--fm-border,#eaecf0)}
+      .sup-tab{position:relative;height:40px;display:inline-flex;align-items:center;gap:7px;padding:0 12px;border:0;background:transparent;font:inherit;font-size:13px;font-weight:650;color:var(--fm-text-3,#667085);cursor:pointer}
+      .sup-tab:hover{color:var(--fm-text-2,#344054)}.sup-tab[aria-selected=true]{color:var(--fm-text,#101828)}
       .sup-tab[aria-selected=true]::after{content:'';position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:var(--sup-accent)}
-      .sup-tab small{min-width:20px;height:18px;padding:0 6px;border-radius:999px;background:#f2f4f7;color:#475467;font-size:11px;display:inline-grid;place-items:center}
-      .sup-scope{margin-left:auto;align-self:center;display:flex;align-items:center;gap:6px;font-size:12px;color:#667085}
-      .sup-scope select{height:30px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;font:inherit;font-size:12.5px;color:#101828;padding:0 8px}
+      .sup-tab small{min-width:20px;height:18px;padding:0 6px;border-radius:999px;background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#475467);font-size:11px;display:inline-grid;place-items:center}
+      .sup-scope{margin-left:auto;align-self:center;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--fm-text-3,#667085)}
+      .sup-scope select{height:30px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:8px;background:var(--fm-surface,#fff);font:inherit;font-size:12.5px;color:var(--fm-text,#101828);padding:0 8px}
       .sup-body{flex:1;min-height:0;overflow:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:12px}
       .sup-switch{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 12px}
-      .sup-pill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 6px;border:1px solid #d0d5dd;border-radius:999px;background:#fff;font:inherit;font-size:13px;font-weight:650;color:#344054;cursor:pointer}
+      .sup-pill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 6px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:999px;background:var(--fm-surface,#fff);font:inherit;font-size:13px;font-weight:650;color:var(--fm-text-2,#344054);cursor:pointer}
       .sup-pill .sup-mark{width:26px;height:26px;border-radius:999px;font-size:11px}
       .sup-pill[aria-pressed=true]{border-color:var(--sup-accent);background:rgba(var(--primary-rgb,217,48,37),.07);color:var(--primary-readable,var(--sup-accent))}
-      .sup-pill small{font-weight:500;color:#98a2b3}
+      .sup-pill small{font-weight:500;color:var(--fm-text-4,#98a2b3)}
 
       /* Products and costs */
       .sup-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .sup-tools .sup-input{flex:1 1 220px;width:auto}
-      .sup-seg{display:inline-flex;padding:3px;border-radius:10px;background:#f2f4f7}
-      .sup-seg button{height:28px;padding:0 11px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:12px;font-weight:650;color:#667085;cursor:pointer}
-      .sup-seg button[aria-pressed=true]{background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.08)}
-      .sup-items{border:1px solid #eaecf0;border-radius:10px;overflow:hidden;background:#fff}
-      .sup-items table{width:100%;border-collapse:collapse}.sup-items th,.sup-items td{padding:6px 10px;border-bottom:1px solid #f2f4f7;text-align:left;font-size:12.5px;vertical-align:middle}
-      .sup-items thead th{position:sticky;top:0;z-index:1;background:#f9fafb;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#667085}
-      .sup-items tr.sup-cat th{background:#fcfcfd;font-size:12px;font-weight:700;color:#344054;text-transform:none;letter-spacing:0}.sup-items tr.sup-cat th span{font-weight:500;color:#667085;margin-left:6px}
+      .sup-seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--fm-surface-3,#f2f4f7)}
+      .sup-seg button{height:28px;padding:0 11px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:12px;font-weight:650;color:var(--fm-text-3,#667085);cursor:pointer}
+      .sup-seg button[aria-pressed=true]{background:var(--fm-surface,#fff);color:var(--fm-text,#101828);box-shadow:0 1px 2px rgba(16,24,40,.08)}
+      .sup-items{border:1px solid var(--fm-border,#eaecf0);border-radius:10px;overflow:hidden;background:var(--fm-surface,#fff)}
+      .sup-items table{width:100%;border-collapse:collapse}.sup-items th,.sup-items td{padding:6px 10px;border-bottom:1px solid var(--fm-border,#f2f4f7);text-align:left;font-size:12.5px;vertical-align:middle}
+      .sup-items thead th{position:sticky;top:0;z-index:1;background:var(--fm-surface-2,#f9fafb);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--fm-text-3,#667085)}
+      .sup-items tr.sup-cat th{background:var(--fm-surface-2,#fcfcfd);font-size:12px;font-weight:700;color:var(--fm-text-2,#344054);text-transform:none;letter-spacing:0}.sup-items tr.sup-cat th span{font-weight:500;color:var(--fm-text-3,#667085);margin-left:6px}
       .sup-items tr.sup-cat .sup-link{margin-left:10px;font-size:11.5px}
-      .sup-items td.sup-iname{min-width:180px}.sup-items td.sup-iname small{display:block;margin-top:1px;font-size:11px;color:#98a2b3}
-      .sup-items tr.off td.sup-iname{color:#98a2b3}.sup-items tr.own td{background:rgba(var(--primary-rgb,217,48,37),.035)}
+      .sup-items td.sup-iname{min-width:180px}.sup-items td.sup-iname small{display:block;margin-top:1px;font-size:11px;color:var(--fm-text-4,#98a2b3)}
+      .sup-items tr.off td.sup-iname{color:var(--fm-text-4,#98a2b3)}.sup-items tr.own td{background:rgba(var(--primary-rgb,217,48,37),.035)}
       .sup-items td.sup-check{width:34px}.sup-items td.sup-sku{width:150px}.sup-items td.sup-cost{width:170px}.sup-items td.sup-reset{width:34px}
       .sup-items input[type=checkbox]{accent-color:var(--sup-accent)}
-      .sup-cell{display:flex;align-items:center;height:30px;border:1px solid transparent;border-radius:7px;background:#f6f7f9;padding:0 7px;gap:2px;color:#667085}
-      .sup-cell:hover,.sup-cell:focus-within{border-color:#d0d5dd;background:#fff}
-      .sup-cell input{flex:1;min-width:0;width:100%;height:100%;border:0;background:transparent;font:inherit;font-size:12.5px;color:#101828;outline:none;padding:0}
-      .sup-cell input::placeholder{color:#98a2b3}.sup-cell small{font-size:11px;color:#98a2b3;white-space:nowrap}
+      .sup-cell{display:flex;align-items:center;height:30px;border:1px solid transparent;border-radius:7px;background:var(--fm-surface-2,#f6f7f9);padding:0 7px;gap:2px;color:var(--fm-text-3,#667085)}
+      .sup-cell:hover,.sup-cell:focus-within{border-color:var(--fm-border-strong,#d0d5dd);background:var(--fm-surface,#fff)}
+      .sup-cell input{flex:1;min-width:0;width:100%;height:100%;border:0;background:transparent;font:inherit;font-size:12.5px;color:var(--fm-text,#101828);outline:none;padding:0}
+      .sup-cell input::placeholder{color:var(--fm-text-4,#98a2b3)}.sup-cell small{font-size:11px;color:var(--fm-text-4,#98a2b3);white-space:nowrap}
       .sup-cell.cost input{text-align:right}
       tr.off .sup-cell{visibility:hidden}
-      .sup-reset button{width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:#98a2b3;cursor:pointer}.sup-reset button:hover{background:#f2f4f7;color:#344054}
-      .sup-note{font-size:12px;color:#667085;line-height:1.45}
-      .sup-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid #abefc6;border-radius:10px;background:#ecfdf3;color:#05603a;font-size:12.5px}
+      .sup-reset button{width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--fm-text-4,#98a2b3);cursor:pointer}.sup-reset button:hover{background:var(--fm-surface-3,#f2f4f7);color:var(--fm-text-2,#344054)}
+      .sup-note{font-size:12px;color:var(--fm-text-3,#667085);line-height:1.45}
+      .sup-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--fm-success-line,#abefc6);border-radius:10px;background:var(--fm-success-soft,#ecfdf3);color:var(--fm-success,#05603a);font-size:12.5px}
       .sup-banner>span{flex:1;min-width:200px}.sup-banner i{color:#12b76a}
-      .sup-panel{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid #e4e7ec;border-radius:12px;background:#fcfcfd}
-      .sup-panel h4{margin:0;font-size:13.5px;font-weight:700;color:#101828;display:flex;align-items:center;gap:8px}
+      .sup-panel{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface-2,#fcfcfd)}
+      .sup-panel h4{margin:0;font-size:13.5px;font-weight:700;color:var(--fm-text,#101828);display:flex;align-items:center;gap:8px}
       .sup-panel h4 .sup-btn{margin-left:auto}
       .sup-add-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-      .sup-add-col{display:flex;flex-direction:column;gap:8px;min-width:0}.sup-add-col>strong{font-size:12px;color:#475467}
+      .sup-add-col{display:flex;flex-direction:column;gap:8px;min-width:0}.sup-add-col>strong{font-size:12px;color:var(--fm-text-2,#475467)}
       .sup-found{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto}
-      .sup-found button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:12.5px;text-align:left;color:#344054;cursor:pointer}
-      .sup-found button:hover{background:#f2f4f7}.sup-found button small{margin-left:auto;color:#98a2b3;font-size:11px;white-space:nowrap}.sup-found button i{color:#98a2b3;font-size:11px}
+      .sup-found button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:12.5px;text-align:left;color:var(--fm-text-2,#344054);cursor:pointer}
+      .sup-found button:hover{background:var(--fm-surface-3,#f2f4f7)}.sup-found button small{margin-left:auto;color:var(--fm-text-4,#98a2b3);font-size:11px;white-space:nowrap}.sup-found button i{color:var(--fm-text-4,#98a2b3);font-size:11px}
       .sup-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       .sup-form .wide{grid-column:1 / -1}
-      .sup-field{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:650;color:#475467;min-width:0}
-      .sup-field select{height:36px;border:1px solid #d0d5dd;border-radius:9px;background:#fff;font:inherit;font-size:13px;color:#101828;padding:0 8px;min-width:0}
-      .sup-field small{font-weight:500;color:#98a2b3}
-      .sup-review table td.sup-rsheet{min-width:200px}.sup-review td.sup-rsheet small{display:block;color:#98a2b3;font-size:11px}
-      .sup-review td.sup-rmatch select{width:100%;min-width:180px;height:30px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;font:inherit;font-size:12.5px;padding:0 6px}
-      .sup-review td.sup-rmatch small{display:block;margin-top:2px;font-size:11px;color:#b54708}
+      .sup-field{display:flex;flex-direction:column;gap:4px;font-size:11.5px;font-weight:650;color:var(--fm-text-2,#475467);min-width:0}
+      .sup-field select{height:36px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:9px;background:var(--fm-surface,#fff);font:inherit;font-size:13px;color:var(--fm-text,#101828);padding:0 8px;min-width:0}
+      .sup-field small{font-weight:500;color:var(--fm-text-4,#98a2b3)}
+      .sup-review table td.sup-rsheet{min-width:200px}.sup-review td.sup-rsheet small{display:block;color:var(--fm-text-4,#98a2b3);font-size:11px}
+      .sup-review td.sup-rmatch select{width:100%;min-width:180px;height:30px;border:1px solid var(--fm-border-strong,#d0d5dd);border-radius:7px;background:var(--fm-surface,#fff);font:inherit;font-size:12.5px;padding:0 6px}
+      .sup-review td.sup-rmatch small{display:block;margin-top:2px;font-size:11px;color:var(--fm-warning,#b54708)}
       .sup-review tr.skip td{opacity:.5}
-      .sup-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#fffaeb;color:#b54708;font-size:10.5px;font-weight:700}
-      .sup-tag.new{background:#eff8ff;color:#175cd3}
+      .sup-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--fm-warning-soft,#fffaeb);color:var(--fm-warning,#b54708);font-size:10.5px;font-weight:700}
+      .sup-tag.new{background:var(--fm-info-soft,#eff8ff);color:var(--fm-info,#175cd3)}
 
       /* Ordering, delivery and details */
-      .sup-card{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #e4e7ec;border-radius:12px;background:#fff}
-      .sup-card h4{margin:0;font-size:13.5px;font-weight:700;color:#101828;display:flex;align-items:center;gap:8px}.sup-card h4 i{color:#98a2b3;font-size:12px}
-      .sup-card>p{margin:-6px 0 0;font-size:12.5px;color:#667085;line-height:1.45}
+      .sup-card{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--fm-border,#e4e7ec);border-radius:12px;background:var(--fm-surface,#fff)}
+      .sup-card h4{margin:0;font-size:13.5px;font-weight:700;color:var(--fm-text,#101828);display:flex;align-items:center;gap:8px}.sup-card h4 i{color:var(--fm-text-4,#98a2b3);font-size:12px}
+      .sup-card>p{margin:-6px 0 0;font-size:12.5px;color:var(--fm-text-3,#667085);line-height:1.45}
       .sup-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
-      .sup-money{position:relative}.sup-money>span{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#98a2b3;font-size:13px;pointer-events:none}.sup-money .sup-input{padding-left:22px}
+      .sup-money{position:relative}.sup-money>span{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--fm-text-4,#98a2b3);font-size:13px;pointer-events:none}.sup-money .sup-input{padding-left:22px}
       .sup-locs{display:flex;flex-direction:column;gap:6px}
-      .sup-loc{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #eaecf0;border-radius:10px;background:#fff;font:inherit;text-align:left;cursor:pointer;color:inherit}
-      .sup-loc:hover{border-color:#d0d5dd}.sup-loc[aria-current=true]{border-color:var(--sup-accent);background:rgba(var(--primary-rgb,217,48,37),.04)}
-      .sup-loc strong{font-size:13px;color:#101828}.sup-loc small{margin-left:auto;color:#667085;font-size:12px}.sup-loc i{color:#98a2b3}
+      .sup-loc{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--fm-border,#eaecf0);border-radius:10px;background:var(--fm-surface,#fff);font:inherit;text-align:left;cursor:pointer;color:inherit}
+      .sup-loc:hover{border-color:var(--fm-border-strong,#d0d5dd)}.sup-loc[aria-current=true]{border-color:var(--sup-accent);background:rgba(var(--primary-rgb,217,48,37),.04)}
+      .sup-loc strong{font-size:13px;color:var(--fm-text,#101828)}.sup-loc small{margin-left:auto;color:var(--fm-text-3,#667085);font-size:12px}.sup-loc i{color:var(--fm-text-4,#98a2b3)}
 
+      /* In a settings page (settings/pricebook.js), which has the title, Back and the saved line. */
+      .sup[data-layout=page]{font-size:13.5px}
+      .sup[data-layout=page] .sup-tabs{padding:0 26px}.sup[data-layout=page] .sup-tab:first-child{margin-left:-12px}.sup[data-layout=page] .sup-tab{font-weight:550}
+      .sup[data-layout=page] .sup-body{padding:18px 26px 34px}.sup[data-layout=page] .sup-body>*{max-width:860px}
+      .sup[data-layout=page] .sup-items thead th{font-size:12.5px;font-weight:550;letter-spacing:0;text-transform:none}
+      .sup[data-layout=page] .sup-card{box-shadow:none}.sup[data-layout=page] :is(.sup-card,.sup-panel) h4{font-weight:650}
+      .sup[data-layout=page] .sup-card>p{display:none}
+      .sup[data-layout=page] .sup-field{font-size:12.5px;font-weight:550;color:var(--fm-text-3,#667085)}
+      .fmst[data-size=small] .sup-tabs{padding:0 14px;overflow-x:auto;scrollbar-width:none}.fmst[data-size=small] .sup-body{padding:14px 14px 32px}.fmst[data-size=small] .sup-input{font-size:16px}
       .sup[data-layout=setup] .sup-dhead{padding:0 0 8px}.sup[data-layout=setup] .sup-tabs{padding:0}.sup[data-layout=setup] .sup-body{padding:14px 0 4px;overflow:visible}
       @media(max-width:760px){.sup-add-grid{grid-template-columns:1fr}.sup-items td.sup-sku{display:none}.sup-items thead th:nth-child(3){display:none}.sup-dhead{flex-wrap:wrap}.sup-tabs{overflow-x:auto}.sup-scope{margin-left:8px}}
     `;
@@ -170,7 +163,7 @@
       { id:'ordering', icon:'fa-truck-fast', label:() => t('materials_sup_tab_ordering', 'Ordering and delivery') },
       { id:'details', icon:'fa-address-card', label:() => t('materials_sup_tab_details', 'Details') }
     ].filter((tab) => !Array.isArray(options.tabs) || options.tabs.includes(tab.id));
-    const state = { suppliers: [], view: setup ? 'detail' : 'list', selectedId: '', tab: TABS[0]?.id || 'products', locationId: '', draft: null, loading: true, error: '', filter: 'carried', search: '', adding: null, review: null, newSupplier: null, cheaper: null, status: '', statusError: '', saveTimer: 0, saving: null, again: false, destroyed: false };
+    const state = { suppliers: [], selectedId: '', tab: TABS[0]?.id || 'products', locationId: '', draft: null, loading: true, error: '', filter: 'carried', search: '', adding: null, review: null, cheaper: null, status: '', statusError: '', saveTimer: 0, saving: null, again: false, destroyed: false };
     const pricebook = () => options.pricebook || root.FirstMatePricebook || null;
     const items = () => { const list = pricebook()?.getState?.().items; return Array.isArray(list) ? list : []; };
     const itemById = () => new Map(items().map((item) => [String(item.id), item]));
@@ -206,7 +199,7 @@
         const want = keep || state.selectedId || text(options.selectedId) || (setup ? visibleSuppliers()[0]?.id : '');
         const selected = state.suppliers.find((row) => row.id === want && (!setup || visibleSuppliers().includes(row))) || (setup ? visibleSuppliers()[0] : null) || null;
         state.selectedId = selected?.id || ''; state.draft = selected ? draftFrom(selected) : null;
-        if (!selected && !setup) state.view = 'list';
+        if (!selected && !setup) { options.onGone?.(); return; }
         if (!currentLocation()) state.locationId = '';
       } catch (error) { state.error = error?.message || t('materials_sup_load_failed', 'Suppliers could not be loaded.'); }
       state.loading = false; render();
@@ -215,6 +208,7 @@
     const emailOk = (value) => !text(value) || EMAIL.test(text(value));
     function setStatus(status, error = ''){
       state.status = status; state.statusError = error;
+      options.onStatus?.(status, error);
       const node = host.querySelector('[data-sup-status]');
       if (node) { node.className = `sup-status${error ? ' err' : ''}`; node.innerHTML = statusHtml(); }
     }
@@ -298,7 +292,7 @@
       const slot = host.querySelector('[data-sup-cheaper]'); if (slot) slot.innerHTML = cheaperHtml();
     }
     const cheaperHtml = () => !state.cheaper ? '' : `<div class="sup-banner" role="status"><i class="fas fa-arrow-trend-down" aria-hidden="true"></i><span>${esc(t('materials_sup_cheaper', '{n} of these costs are lower than (or missing from) your price book’s base cost.', { n: state.cheaper.size }))}</span><button type="button" class="sup-btn" data-sup-cheaper-apply>${esc(t('materials_sup_cheaper_apply', 'Use them as base costs'))}</button><button type="button" class="sup-btn ghost" data-sup-cheaper-dismiss>${esc(t('materials_sup_dismiss', 'Not now'))}</button></div>`;
-    function setLowestEverywhere(){
+    async function setLowestEverywhere(){
       const lowest = new Map();
       const consider = (id, cents) => { if (cents != null && (!lowest.has(id) || cents < lowest.get(id))) lowest.set(id, cents); };
       state.suppliers.forEach((supplier) => (supplier.id === state.draft?.id ? [] : supplier.offerings).forEach((row) => consider(row.item_id, row.price_cents)));
@@ -307,30 +301,7 @@
       const changes = new Map([...lowest].filter(([id, cents]) => book.has(id) && baseCents(book.get(id)) !== cents));
       if (!changes.size) { toast(t('materials_sup_lowest_none', 'Nothing to update'), t('materials_sup_lowest_none_body', 'Every priced item already matches its lowest supplier cost.'), true); return; }
       const down = [...changes].filter(([id, cents]) => baseCents(book.get(id)) == null || cents < baseCents(book.get(id))).length;
-      if (root.confirm(t('materials_sup_lowest_confirm', 'Set the price book base cost of {n} items to their lowest supplier cost? {down} will go down or be filled in and {up} will go up.', { n: changes.size, down, up: changes.size - down }))) toast(t('materials_sup_book_updated', 'Price book updated'), t('materials_sup_base_updated', '{n} base costs updated.', { n: applyBaseCosts(changes) }), true);
-    }
-
-    // ── The list ──────────────────────────────────────────────────────────
-    function rowFacts(supplier){
-      const priced = supplier.offerings.filter((row) => row.price_cents != null).length;
-      const fee = supplier.delivery_fee;
-      const facts = [
-        `<span><i class="fas fa-boxes-stacked" aria-hidden="true"></i>${esc(supplier.offerings.length ? t('materials_sup_n_products', '{n} products, {p} with a cost', { n: supplier.offerings.length, p: priced }) : t('materials_sup_no_products', 'No products yet'))}</span>`,
-        supplier.order_email ? `<span><i class="fas fa-envelope" aria-hidden="true"></i>${esc(supplier.order_email)}</span>` : `<span class="warn"><i class="fas fa-envelope" aria-hidden="true"></i>${esc(t('materials_sup_no_email', 'No order email'))}</span>`,
-        `<span><i class="fas fa-truck" aria-hidden="true"></i>${esc(fee ? (fee.free_above_cents != null ? t('materials_sup_fee_free', 'Delivery {fee}, free over {above}', { fee: money(fee.amount_cents), above: money(fee.free_above_cents) }) : t('materials_sup_fee', 'Delivery {fee}', { fee: money(fee.amount_cents) })) : t('materials_sup_no_fee', 'No delivery fee'))}</span>`,
-        supplier.locations.length ? `<span><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(t('materials_sup_n_locations', '{n} locations', { n: supplier.locations.length + 1 }))}</span>` : ''
-      ];
-      return facts.join('');
-    }
-    function listHtml(){
-      const rows = state.suppliers;
-      const form = state.newSupplier ? `<form class="sup-newform" data-sup-newform><input class="sup-input" name="name" maxlength="200" autocomplete="off" value="${esc(state.newSupplier.name)}" placeholder="${esc(t('materials_sup_new_placeholder', 'Supplier name, for example ABC Supply'))}" aria-label="${esc(t('materials_sup_name', 'Supplier name'))}"><button type="submit" class="sup-btn primary" ${state.newSupplier.busy ? 'disabled' : ''}>${esc(t('materials_sup_add', 'Add'))}</button><button type="button" class="sup-btn ghost" data-sup-newcancel>${esc(t('materials_sup_cancel', 'Cancel'))}</button></form>` : '';
-      return `<div class="sup-listview">
-        <div class="sup-listhead"><h3>${esc(t('materials_sup_title', 'Suppliers'))}</h3>${rows.length ? `<span>${esc(String(rows.length))}</span>` : ''}<button type="button" class="sup-btn primary" data-sup-new><i class="fas fa-plus" aria-hidden="true"></i>${esc(t('materials_sup_add_supplier', 'Add supplier'))}</button></div>
-        ${form}
-        ${rows.length ? `<div class="sup-rows">${rows.map((supplier) => `<button type="button" class="sup-row" data-sup-open="${esc(supplier.id)}">${logoMark(supplier)}<span class="sup-row-main"><strong>${esc(supplier.name)}</strong><span class="sup-row-facts">${rowFacts(supplier)}</span></span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>`).join('')}</div>`
-          : state.newSupplier ? '' : `<div class="sup-state"><i class="fas fa-truck sup-state-icon" aria-hidden="true"></i><strong>${esc(t('materials_sup_empty_title', 'No suppliers yet'))}</strong><p>${esc(t('materials_sup_empty_body', 'Add the companies you buy materials from. For each one you set what it carries and what it costs you, where orders are emailed and what it charges for delivery.'))}</p><div class="sup-actions"><button type="button" class="sup-btn primary" data-sup-new><i class="fas fa-plus" aria-hidden="true"></i>${esc(t('materials_sup_add_supplier', 'Add supplier'))}</button></div></div>`}
-      </div>`;
+      if (await root.confirm(t('materials_sup_lowest_confirm', 'Set the price book base cost of {n} items to their lowest supplier cost? {down} will go down or be filled in and {up} will go up.', { n: changes.size, down, up: changes.size - down }))) toast(t('materials_sup_book_updated', 'Price book updated'), t('materials_sup_base_updated', '{n} base costs updated.', { n: applyBaseCosts(changes) }), true);
     }
 
     // ── Products and costs ────────────────────────────────────────────────
@@ -446,8 +417,7 @@
     function detailHtml(){
       const draft = state.draft, location = currentLocation();
       const switcher = setup && visibleSuppliers().length > 1 ? `<div class="sup-switch" role="group" aria-label="${esc(t('materials_sup_title', 'Suppliers'))}">${visibleSuppliers().map((supplier) => `<button type="button" class="sup-pill" data-sup-open="${esc(supplier.id)}" aria-pressed="${supplier.id === draft.id}">${logoMark(supplier)}${esc(supplier.name)}<small>${esc(String(supplier.offerings.length))}</small></button>`).join('')}</div>` : '';
-      const head = setup ? `<div class="sup-dhead"><span class="sup-status" data-sup-status>${statusHtml()}</span></div>`
-        : `<div class="sup-dhead"><button type="button" class="sup-btn ghost" data-sup-back aria-label="${esc(t('materials_sup_back', 'All suppliers'))}"><i class="fas fa-arrow-left" aria-hidden="true"></i>${esc(t('materials_sup_title', 'Suppliers'))}</button><label class="sup-mark sup-logo${draft.logo ? '' : ' empty'}" title="${esc(draft.logo ? t('materials_sup_logo_change', 'Change the logo') : t('materials_sup_logo_add_title', 'Add a logo'))}">${draft.logo ? `<img src="${esc(draft.logo)}" alt="">` : '<i class="fas fa-image" aria-hidden="true"></i>'}<input type="file" accept="image/png,image/jpeg,image/webp" data-sup-logo aria-label="${esc(t('materials_sup_logo', 'Logo'))}"></label><input class="sup-name" data-sup-field="name" data-sup-owner="supplier" value="${esc(draft.name)}" maxlength="200" placeholder="${esc(t('materials_sup_name', 'Supplier name'))}" aria-label="${esc(t('materials_sup_name', 'Supplier name'))}"><span class="sup-status${state.statusError ? ' err' : ''}" data-sup-status>${statusHtml()}</span></div>`;
+      const head = setup ? `<div class="sup-dhead"><span class="sup-status" data-sup-status>${statusHtml()}</span></div>` : '';
       const tabs = TABS.length > 1 || draft.locations.length ? `<div class="sup-tabs" role="tablist">${TABS.length > 1 ? TABS.map((tab) => `<button type="button" class="sup-tab" role="tab" data-sup-tab="${tab.id}" aria-selected="${state.tab === tab.id}"><i class="fas ${tab.icon}" aria-hidden="true"></i>${esc(tab.label())}${tab.id === 'products' ? `<small>${esc(String(draft.offerings.size))}</small>` : ''}</button>`).join('') : ''}${draft.locations.length ? `<label class="sup-scope">${esc(t('materials_sup_showing', 'Showing'))}<select data-sup-scope><option value="">${esc(t('materials_sup_all_locations_short', 'All locations'))}</option>${draft.locations.map((entry) => `<option value="${esc(entry.id)}" ${entry === location ? 'selected' : ''}>${esc(entry.name || t('materials_sup_location', 'Location'))}</option>`).join('')}</select></label>` : ''}</div>` : '';
       const body = state.tab === 'ordering' ? orderingHtml() : state.tab === 'details' ? detailsHtml() : productsHtml();
       return `<div class="sup-detail">${switcher}${head}${tabs}<div class="sup-body" role="tabpanel">${body}</div></div>`;
@@ -458,11 +428,10 @@
       let html;
       if (state.loading && !state.suppliers.length) html = `<div class="sup-state" role="status"><i class="fas fa-circle-notch sup-spin" aria-hidden="true"></i>${esc(t('materials_sup_loading', 'Loading suppliers…'))}</div>`;
       else if (state.error) html = `<div class="sup-state" role="alert"><i class="fas fa-triangle-exclamation sup-state-icon" aria-hidden="true"></i><p>${esc(state.error)}</p><div class="sup-actions"><button type="button" class="sup-btn" data-sup-retry>${esc(t('materials_sup_retry', 'Try again'))}</button></div></div>`;
-      else if (state.view === 'detail' && state.draft) html = detailHtml();
-      else if (setup) html = `<div class="sup-state"><p>${esc(t('materials_sup_setup_none', 'Add a supplier first.'))}</p></div>`;
-      else html = listHtml();
+      else if (state.draft) html = detailHtml();
+      else html = `<div class="sup-state"><p>${esc(t('materials_sup_setup_none', 'Add a supplier first.'))}</p></div>`;
       const scroll = host.querySelector('.sup-body')?.scrollTop || 0;
-      host.innerHTML = `<div class="sup" data-layout="${setup ? 'setup' : 'settings'}">${html}</div>`;
+      host.innerHTML = `<div class="sup" data-layout="${setup ? 'setup' : 'page'}">${html}</div>`;
       const body = host.querySelector('.sup-body'); if (body && scroll) body.scrollTop = scroll;
     }
     const redrawBody = () => { const body = host.querySelector('.sup-body'); if (!body) return render(); const scroll = body.scrollTop; body.innerHTML = state.tab === 'ordering' ? orderingHtml() : state.tab === 'details' ? detailsHtml() : productsHtml(); body.scrollTop = scroll; };
@@ -470,19 +439,8 @@
     async function open(id){
       await flush();
       const supplier = state.suppliers.find((row) => row.id === id); if (!supplier) return;
-      state.selectedId = id; state.draft = draftFrom(supplier); state.view = 'detail'; state.locationId = ''; state.adding = null; state.review = null; state.cheaper = null; state.search = '';
+      state.selectedId = id; state.draft = draftFrom(supplier); state.locationId = ''; state.adding = null; state.review = null; state.cheaper = null; state.search = '';
       state.filter = supplier.offerings.length ? 'carried' : state.filter; setStatus(''); render();
-    }
-    async function createSupplier(name){
-      if (!text(name)) return;
-      if (state.suppliers.some((row) => row.name.toLowerCase() === text(name).toLowerCase())) { const match = state.suppliers.find((row) => row.name.toLowerCase() === text(name).toLowerCase()); state.newSupplier = null; return open(match.id); }
-      state.newSupplier = { name, busy: true }; render();
-      try {
-        const saved = (await api().create(orgId(), { name: text(name) })).supplier;
-        state.newSupplier = null; replaceSupplier(saved);
-        toast(t('materials_sup_added', 'Supplier added'), saved.name, true);
-        await open(saved.id);
-      } catch (error) { state.newSupplier = { name, busy: false }; render(); toast(t('materials_sup_add_failed', 'Could not add the supplier'), error?.message || '', false); }
     }
     function setCarried(itemId, carry){
       const location = currentLocation(), draft = state.draft;
@@ -543,10 +501,7 @@
       const button = event.target.closest('button'); if (!button || !host.contains(button)) return;
       const data = button.dataset, draft = state.draft;
       if ('supRetry' in data) load();
-      else if ('supNew' in data) { state.newSupplier = { name: '', busy: false }; render(); host.querySelector('[data-sup-newform] input')?.focus(); }
-      else if ('supNewcancel' in data) { state.newSupplier = null; render(); }
       else if (data.supOpen) open(data.supOpen);
-      else if ('supBack' in data) { await flush(); state.view = 'list'; state.draft = null; state.selectedId = ''; render(); }
       else if (data.supTab) { state.tab = data.supTab; state.adding = null; render(); }
       else if (data.supFilter) { state.filter = data.supFilter; redrawBody(); }
       else if ('supAddopen' in data) { state.adding = state.adding || { query: '', item: { name: '', cost: '', unit: 'ea', sku: '', category: 'misc' } }; redrawBody(); host.querySelector('[data-sup-addsearch]')?.focus(); }
@@ -579,20 +534,19 @@
         host.querySelector('.sup-locs ~ .sup-fields [data-sup-field="name"]')?.select();
       }
       else if ('supRemoveloc' in data) {
-        const location = currentLocation(); if (!location || !root.confirm(t('materials_sup_remove_location_confirm', 'Remove {name}?', { name: location.name || t('materials_sup_location', 'this location') }))) return;
+        const location = currentLocation(); if (!location || !await root.confirm(t('materials_sup_remove_location_confirm', 'Remove {name}?', { name: location.name || t('materials_sup_this_location', 'this location') }))) return;
         try { await flush(); if (!String(location.id).startsWith('new:')) await api().archiveLocation(orgId(), draft.id, location.id); draft.locations = draft.locations.filter((entry) => entry !== location); state.locationId = ''; render(); }
         catch (error) { toast(t('materials_sup_remove_location_failed', 'Could not remove the location'), error?.message || '', false); }
       }
       else if ('supLogoclear' in data) { draft.logo = ''; markDirty(null); render(); }
       else if ('supDelete' in data) {
-        if (!root.confirm(t('materials_sup_delete_confirm', 'Remove {name}? Its products, costs and locations are removed with it.', { name: draft.name }))) return;
-        try { clearTimeout(state.saveTimer); await api().archive(orgId(), draft.id); toast(t('materials_sup_removed', 'Supplier removed'), draft.name, true); state.view = 'list'; state.draft = null; state.selectedId = ''; await load(); }
+        if (!await root.confirm(t('materials_sup_delete_confirm', 'Remove {name}? Its products, costs and locations are removed with it.', { name: draft.name }))) return;
+        try { clearTimeout(state.saveTimer); await api().archive(orgId(), draft.id); toast(t('materials_sup_removed', 'Supplier removed'), draft.name, true); options.onGone?.(); }
         catch (error) { toast(t('materials_sup_remove_failed', 'Could not remove the supplier'), error?.message || '', false); }
       }
     });
     host.addEventListener('submit', (event) => {
       const form = event.target;
-      if (form.matches('[data-sup-newform]')) { event.preventDefault(); createSupplier(form.elements.name.value); return; }
       if (form.matches('[data-sup-newitem]')) {
         event.preventDefault();
         const name = text(form.elements.name.value); if (!name) { form.elements.name.focus(); return; }
@@ -646,7 +600,6 @@
       if (input.matches('[data-sup-addsearch]')) { state.adding.query = input.value; const found = host.querySelector('[data-sup-found]'); const fresh = document.createElement('div'); fresh.innerHTML = addPanelHtml(); const next = fresh.querySelector('[data-sup-found]'); if (found && next) found.innerHTML = next.innerHTML; return; }
       if (input.matches('[data-sup-rcost]')) { state.review.rows[Number(input.closest('[data-sup-rrow]').dataset.supRrow)].price_cents = toCents(input.value); return; }
       if (input.closest('[data-sup-newitem]')) { const form = input.closest('form'); state.adding.item = { name: form.elements.name.value, cost: form.elements.cost.value, unit: form.elements.unit.value, sku: form.elements.sku.value, category: form.elements.category.value }; return; }
-      if (input.closest('[data-sup-newform]')) { state.newSupplier.name = input.value; return; }
       if (input.dataset.supField) {
         const owner = input.dataset.supOwner === 'supplier' ? draft : location || draft;
         owner[input.dataset.supField] = input.value;

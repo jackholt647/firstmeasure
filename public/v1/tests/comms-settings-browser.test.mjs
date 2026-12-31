@@ -251,6 +251,7 @@ test('the Do not text list: a person puts a number back by confirming, and nobod
   await page.evaluate(() => window.settings.go?.('texts'));
   if (!await page.locator('.fmst-view[data-page=texts]').count()) await go('texts');
   const list = page.locator('[data-stopped]');
+  await list.getByRole('button', { name:'Resubscribe' }).nth(1).waitFor();
   assert.equal(await list.getByRole('button', { name:'Resubscribe' }).count(), 2);
   await list.getByRole('button', { name:'Resubscribe' }).first().click();
   const dialog = page.getByRole('dialog', { name:'Resubscribe to texts' });

@@ -1,6 +1,6 @@
 // Settings › Suppliers and the supplier carousel (GP-246). Run with CHROME_PATH set.
-// - The Operations settings' Suppliers tab is the supplier editor alone: no column carousel stacked above it.
-// - The editor is a list of suppliers, then one supplier with Products and costs, Ordering and delivery, Details.
+// - Settings › Pricebook › Suppliers (settings/pricebook.js, in Operations' settings too) lists them; one of them is the
+//   supplier editor alone, with Products and costs, Ordering and delivery, Details.
 // - Products are added from the price book or as new price book items, and a price sheet is read, reviewed and applied.
 // - The carousel shows the neighbours peeking in when there are more suppliers than fit, and pressing one brings it in.
 // - The supplier setup has the same steps as Settings, each drawn by supplier-setup.js.
@@ -16,10 +16,9 @@ const EDITOR = read('apps/settings/suppliers.js');
 const COLUMNS = read('guided-experiences/supplier-columns.js');
 
 test('the Suppliers tab mounts only the supplier editor, and the setup steps are supplier-setup.js', () => {
-  const settings = read('apps/materials/settings.js');
-  const mount = settings.slice(settings.indexOf('function mountSuppliers('), settings.indexOf('function mountDefaults('));
-  assert.match(mount, /FirstMateSupplierSettings\.mount\(panel,/);
-  assert.doesNotMatch(mount, /FirstMateSupplierTools|gxsc/, 'no carousel above the editor');
+  const page = read('apps/settings/pricebook.js');
+  assert.match(page, /FirstMateSupplierSettings\.mount\(view\.querySelector\('\[data-supplier\]'\),/);
+  assert.doesNotMatch(page, /FirstMateSupplierTools|gxsc/, 'no carousel above the editor');
   assert.doesNotMatch(COLUMNS, /FirstMateSupplierTools/);
   const player = read('flows/blocks/module.js');
   for (const id of ['supplier-pick', 'supplier-products', 'supplier-ordering']) assert.match(player, new RegExp(`'${id}': \\{ path: '\\./supplier-setup\\.js\\?v=`));
@@ -58,12 +57,8 @@ test('the supplier editor: list, one supplier with tabs, adding products and a r
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     const errors = []; page.on('pageerror', (error) => errors.push(error.message));
     page.on('dialog', (dialog) => dialog.accept());
-    await page.setContent(`<!doctype html><body><div id="host" style="height:760px"></div><script>${FIXTURE}</script><script>${EDITOR}</script><script>window.handle = FirstMateSupplierSettings.mount(document.getElementById('host'), { orgId: 'org_1' });</script></body>`);
-    await page.waitForSelector('[data-sup-open="s1"]');
-    assert.deepEqual(await page.$$eval('.sup-row strong', (rows) => rows.map((row) => row.textContent)), ['ABC Supply', 'SRS Distribution']);
-    assert.match(await page.textContent('[data-sup-open="s1"]'), /No order email/);
-
-    await page.click('[data-sup-open="s1"]');
+    await page.setContent(`<!doctype html><body><div id="host" style="height:760px"></div><script>${FIXTURE}</script><script>${EDITOR}</script><script>window.handle = FirstMateSupplierSettings.mount(document.getElementById('host'), { orgId: 'org_1', selectedId: 's1', onStatus: (state, error) => { window.said = [state, error]; }, onGone: () => { window.gone = true; } });</script></body>`);
+    await page.waitForSelector('.sup-tab');
     assert.deepEqual(await page.$$eval('.sup-tab', (tabs) => tabs.map((tab) => tab.dataset.supTab)), ['products', 'ordering', 'details']);
     assert.match(await page.textContent('.sup-body'), /No products yet/, 'a supplier with nothing says so, with ways to add');
 
@@ -101,11 +96,21 @@ test('the supplier editor: list, one supplier with tabs, adding products and a r
     await page.click('[data-sup-tab="ordering"]');
     await page.fill('[data-sup-field="order_email"]', 'orders@abc');
     await page.evaluate(() => window.handle.flush());
-    assert.match(await page.textContent('[data-sup-status]'), /isn’t an email address/);
+    assert.match((await page.evaluate(() => window.said)).join(' '), /isn’t an email address/, 'the page around it says why');
     await page.fill('[data-sup-field="order_email"]', 'orders@abc.example');
     await page.fill('[data-sup-field="fee"]', '75');
     await page.evaluate(() => window.handle.flush());
     assert.deepEqual(await page.evaluate(() => { const last = saves.at(-1); return [last.order_email, last.delivery_fee]; }), ['orders@abc.example', { amount_cents: 7500, free_above_cents: null }]);
+
+    // Removing asks first, and waits for the answer.
+    await page.evaluate(() => { window.MaterialsAPI.suppliers.archive = async (org, id) => { window.archived = id; }; window.confirm = async () => window.answer; window.answer = false; });
+    await page.click('[data-sup-tab="details"]');
+    await page.click('[data-sup-delete]');
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => window.archived), undefined);
+    await page.evaluate(() => { window.answer = true; });
+    await page.click('[data-sup-delete]');
+    await page.waitForFunction(() => window.archived === 's1' && window.gone);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

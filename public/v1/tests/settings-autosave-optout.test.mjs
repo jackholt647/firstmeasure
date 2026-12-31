@@ -31,7 +31,8 @@ function harness() {
 }
 
 test('feature flag drafts keep their explicit Save and Discard controls outside autosave', () => {
-  assert.match(company, /class="cap-sections" data-settings-autosave="off"/);
+  // Every category on the settings kit saves itself (settings/developer.js among them): the old autosave leaves its pane alone.
+  assert.match(company, /async function hostKitSettings\([\s\S]{0,400}pane\.dataset\.settingsAutosave = 'off'/);
   const ui = harness();
   const save = ui.button('Save Changes', true);
   ui.manageButton(save);

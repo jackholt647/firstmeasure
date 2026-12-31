@@ -55,7 +55,7 @@
       .pp-dtree-line>.pp-chip-dot{margin-left:3px}
       .pp-worker{display:grid;gap:10px;margin:0 0 16px;padding:0 0 14px;border-bottom:1px solid var(--pp-line-soft)}
       .pp-worker-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-      .pp-worker-line>h4{display:flex;align-items:center;gap:6px;min-width:110px;margin:0;color:var(--pp-muted);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+      .pp-worker-line>h4{display:flex;align-items:center;gap:6px;min-width:110px;margin:0;color:var(--pp-muted);font-size:12.5px;font-weight:600}
       .pp-worker-terms{display:flex;gap:8px;align-items:center}
       .pp-worker-terms select{width:auto}
       .pp-worker-terms input{width:80px}
@@ -66,7 +66,7 @@
       .pp-dtree-via{flex:none;color:var(--pp-faint);font-size:9.5px}
       .pp-dtree-tools{display:flex;align-items:center;gap:2px;margin-left:auto;flex:none}
       .pp-dtree-btn{flex:none;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border:1px solid var(--pp-line);border-radius:6px;background:var(--pp-panel);color:var(--pp-muted);font-size:11px;font-weight:650;cursor:pointer;transition:border-color .12s ease,color .12s ease}
-      .pp-dtree-btn:hover,.pp-dtree-btn[aria-expanded="true"]{border-color:var(--pp-role-line);color:var(--pp-role)}
+      .pp-dtree-btn:hover,.pp-dtree-btn[aria-expanded="true"]{border-color:var(--pp-line-strong);color:var(--pp-accent)}
       .pp-dtree-btn>i{font-size:9.5px}
       .pp-dtree-tools>.pp-dtree-remove{width:22px;height:22px;font-size:10.5px}
       .pp-dtree-spacer{flex:none;width:22px}
@@ -209,6 +209,7 @@
     ];
 
     const list = People.listPage.mount(container, {
+      frame:options.frame,
       icon:kit.ICONS.users,
       title:t('users', 'Users'),
       subtitle:'',

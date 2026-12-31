@@ -41,7 +41,7 @@ test('Company settings loads its shared Brand Kit before mounting through either
 test('Company font saves preserve branding and support separate or unified title fonts', async () => {
   const company = await source('libraries/apps/settings/company.js');
   const start = company.indexOf('  async function saveOrg(');
-  const end = company.indexOf('  async function saveReportSettings(', start);
+  const end = company.indexOf('\n  }\n', start) + 4;
   const saved = [];
   const window = { PlatformAPI: {
     branches: {
