@@ -13625,7 +13625,7 @@
       "message": "Benötigt je {n}: {signed} unterzeichnet, {not} nicht unterzeichnet",
       "format": "icu"
     },
-    "no_difference": "Kein klarer Unterschied",
+    "no_difference": "Noch kein klarer Unterschied",
     "in_sittings": {
       "message": "In {n} von {of} Präsentationen",
       "format": "icu"
@@ -13668,7 +13668,6 @@
     "saw": "Gesehen",
     "finished": "Abgeschlossen",
     "stopped": "Hier aufgehört",
-    "came_back": "Wieder angesehen",
     "on_it": "Auf dieser Folie",
     "slide": "Folie",
     "tried": {
@@ -13731,7 +13730,13 @@
     "visits_n": {
       "message": "{count, plural, one {# Besuch} other {# Besuche}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Zeit darauf",
+    "stopped_before": {
+      "message": "{count, plural, one {# Mal zuvor} other {# Mal zuvor}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Bei dieser Anzahl könnte der Unterschied Zufall sein"
   },
   "platform-offline": {
     "sync_presentation_activity": "Präsentationsaktivität"

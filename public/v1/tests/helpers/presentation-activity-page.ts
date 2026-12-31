@@ -60,11 +60,11 @@ export function activityCompany(): Promise<Json> {
 function pageHtml(org: Json, query: URLSearchParams, theme: string) {
   const has = (key: string) => query.get(key) || "", tile = has("tile"), size = tile ? `width:${has("w") || 520}px;height:${has("h") || 380}px;margin:24px;border:1px solid var(--fm-border);border-radius:14px;overflow:hidden` : "height:100vh";
   return `<!doctype html><html${has("dark") ? ' data-fm-theme="dark"' : ""}><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Presentation activity</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=block">
     <style>${theme}</style><style>:root{--primary:#c8372d;--primary-readable:#c8372d;--primary-rgb:200,55,45;--on-primary:#fff}html[data-fm-theme=dark]{--primary-readable-on-dark:#ff9d94}*{box-sizing:border-box}body{margin:0;background:var(--fm-bg);color:var(--fm-text);font-family:Inter,sans-serif}#host{position:relative;background:var(--fm-surface);${size}}</style>
     <body><div id="host"></div><script>
       const may=${JSON.stringify(has("who") === "member" ? { view_projects: true } : { "*": true })};window.said=[];window.places=[];
-      window.__APP={userOrgId:${JSON.stringify(org.ctx.orgId)},orgName:"Summit Roofing Co."};
+      window.__APP={userOrgId:${JSON.stringify(org.ctx.orgId)},orgName:"Summit Roofing Co.",platformApiBase:location.origin+"/v1/platform"};
       window.Portal={cfg:{orgId:window.__APP.userOrgId},currentUser:{permissions:may},ui:{showToast:(title,message,ok)=>said.push({title,message,ok})}};
       const files=new Map();window.FirstMateEmbeddableApps={need:async(name)=>window[name],ensureFiles:(urls)=>Promise.all(urls.map((url)=>{if(!files.has(url))files.set(url,new Promise((done,no)=>{const s=document.createElement('script');s.src=url;s.onload=done;s.onerror=no;document.head.append(s);}));return files.get(url);}))};
     </script>${FILES.map((file) => `<script src="/libraries/${file}"></script>`).join("")}<script>

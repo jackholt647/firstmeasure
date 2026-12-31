@@ -13633,7 +13633,7 @@
       "message": "Skal bruge {n} af hver: {signed} signeret, {not} ikke signeret endnu",
       "format": "icu"
     },
-    "no_difference": "Ingen klar forskel",
+    "no_difference": "Ingen klar forskel endnu",
     "in_sittings": {
       "message": "I {n} af {of} præsentationer",
       "format": "icu"
@@ -13676,7 +13676,6 @@
     "saw": "Så den",
     "finished": "Færdig",
     "stopped": "Stoppede her",
-    "came_back": "Ser hver",
     "on_it": "På denne slide",
     "slide": "Slide",
     "tried": {
@@ -13739,7 +13738,13 @@
     "visits_n": {
       "message": "{count, plural, one {# besøg} other {# besøg}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Tid på den",
+    "stopped_before": {
+      "message": "{count, plural, one {# gang før} other {# gange før}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Med så mange kunne forskellene være tilfældige"
   },
   "platform-offline": {
     "sync_presentation_activity": "Præsentationsaktivitet"

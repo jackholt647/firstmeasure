@@ -31195,12 +31195,14 @@
     "too_few": "too few",
     "holds": "Holds longest",
     "loses": "Most stop here",
-    "whole": "Whole presentation",
+    "time_on_it": "Time on it",
     "compare_needs": {
       "message": "Needs {n} of each: {signed} signed, {not} not signed so far",
       "format": "icu"
     },
-    "no_difference": "No clear difference",
+    "whole": "Whole presentation",
+    "no_difference_tip": "From this many, what differs could be chance",
+    "no_difference": "No clear difference yet",
     "in_sittings": {
       "message": "In {n} of {of} presentations",
       "format": "icu"
@@ -31243,7 +31245,6 @@
     "saw": "Saw it",
     "finished": "Finished",
     "stopped": "Stopped here",
-    "came_back": "Looks each",
     "on_it": "On this slide",
     "slide": "Slide",
     "tried": {
@@ -31267,6 +31268,10 @@
     "person": "Person",
     "stopped_since": {
       "message": "{count, plural, one {Last on {day}, # time before} other {Last on {day}, # times before}}",
+      "format": "icu"
+    },
+    "stopped_before": {
+      "message": "{count, plural, one {# time before} other {# times before}}",
       "format": "icu"
     },
     "today_at": {

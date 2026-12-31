@@ -14,7 +14,7 @@
 .fmpa-in h3,.fmpa-panel h3{margin:0 0 12px;color:var(--fm-text,#101828);font-size:15px;font-weight:700}
 .fmpa-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;margin-bottom:12px}
 .fmpa-head h3{margin:0}
-.fms-view-overview .fmdg{margin:0 calc(-1*var(--fms-pad))}
+.fms-view-overview .fmdg{margin:0 max(-16px,calc(-1*var(--fms-pad)))}
 
 /* Figures: a row that wraps, no boxes. */
 .fmpa-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:20px 24px}
@@ -25,7 +25,10 @@
 
 /* A length and what it is. */
 .fmpa-bar{display:flex;align-items:center;gap:8px;min-width:0;height:18px}
-.fmpa-bar>i{flex:0 1 auto;min-width:2px;height:8px;border-radius:0 4px 4px 0;background:var(--fmpa-1);transition:width .32s cubic-bezier(.22,.8,.24,1)}
+.fmpa-bar>i{flex:none;width:calc(100%*var(--part,0));min-width:2px;height:8px;border-radius:0 4px 4px 0;background:var(--fmpa-1);transition:width .32s cubic-bezier(.22,.8,.24,1)}
+.fmpa-bar.said>i{width:calc((100% - var(--fmpa-word,62px))*var(--part,0))}
+.fmpa-row>.fmpa-bar{--fmpa-word:44px}
+.fmpa-panel [data-key="signed"] .fmpa-bar,.fmpa-panel [data-key="not_signed"] .fmpa-bar{--fmpa-word:62px}
 .fmpa-bar>b{flex:none;color:var(--fm-text-2,#344054);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
 .fmpa-bar.not_signed>i{background:var(--fmpa-3)}
 .fmpa-pair{display:grid;gap:1px;min-width:0}
@@ -50,11 +53,12 @@
 .fmpa-days-names{display:flex;height:20px}
 .fmpa-days-names>span{position:relative;flex:1;min-width:0}
 .fmpa-days-names b{position:absolute;top:5px;inset-inline-start:0;color:var(--fm-text-3,#667085);font-size:11px;font-weight:500;white-space:nowrap}
+.fmpa-days-names b.end{inset-inline:auto 0}
 
 /* The slides, with their time on them. */
 .fmpa-slides{display:grid;grid-template-columns:repeat(auto-fill,minmax(208px,1fr));gap:22px 18px}
 .fmpa-slides.wait>i{aspect-ratio:4/3;border-radius:10px;background:var(--fm-surface-3,#f2f4f7);animation:fmdg-pulse 1.2s ease-in-out infinite alternate}
-.fmpa-slide{position:relative;display:grid;align-content:start;gap:3px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:start;cursor:pointer}
+.fmpa-slide{position:relative;display:grid;align-content:start;gap:3px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:start;font:inherit;cursor:pointer}
 fmpa-picture{position:relative;display:block;overflow:hidden;aspect-ratio:var(--fmpa-ratio,16/9);border-radius:10px;background:var(--fm-surface-3,#f2f4f7);box-shadow:0 0 0 1px var(--fm-border,#e4e7ec);transition:box-shadow .16s ease}
 .fmpa-slide:hover fmpa-picture{box-shadow:0 0 0 1px var(--fm-border-strong,#d0d5dd),0 6px 18px rgba(16,24,40,.12)}
 .fmpa-slide.open fmpa-picture,.fmpa-slide:focus-visible fmpa-picture{box-shadow:0 0 0 2px var(--primary-readable,#d93025)}
@@ -76,18 +80,19 @@ fmpa-picture{position:relative;display:block;overflow:hidden;aspect-ratio:var(--
 
 /* Rows: what it is, how much, and how often. */
 .fmpa-rows{display:grid}
-.fmpa-row,.fmpa-how{display:grid;grid-template-columns:32px minmax(120px,1fr) minmax(80px,1fr) minmax(76px,auto);align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 0;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;color:inherit;font-size:13px;text-align:start}
+.fmpa-row,.fmpa-how{display:grid;grid-template-columns:32px minmax(120px,1fr) minmax(80px,1fr) minmax(76px,auto);align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 0;border:0;border-top:1px solid var(--fm-border,#e4e7ec);background:none;color:inherit;font:inherit;font-size:13px;text-align:start}
 .fmpa-row:first-child,.fmpa-how:first-child{border-top-color:transparent}
 .fmpa-rows.two .fmpa-row{grid-template-columns:32px minmax(110px,2fr) minmax(130px,3fr)}
 .fmpa-choice .fmpa-row{grid-template-columns:minmax(110px,1fr) minmax(90px,1fr) minmax(76px,auto)}
 .fmpa-panel .fmpa-row{grid-template-columns:minmax(110px,1fr) minmax(90px,1fr)}
-.fmpa-panel section .fmpa-row{grid-template-columns:32px minmax(100px,1.4fr) minmax(56px,1fr) auto}
+.fmpa-panel section .fmpa-row{grid-template-columns:32px minmax(100px,1.2fr) minmax(92px,1fr) auto}
 .fmpa-how{grid-template-columns:32px minmax(0,1fr) auto}
 button.fmpa-row{cursor:pointer}
 button.fmpa-row:hover .fmpa-row-name{color:var(--primary-readable,#d93025)}
 button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:-2px;border-radius:8px}
 .fmpa-row-name{min-width:0;overflow:hidden;font-weight:650;overflow-wrap:anywhere;transition:color .14s ease}
 .fmpa-row-name>small,.fmpa-row-end>small{display:block;color:var(--fm-text-3,#667085);font-size:12px;font-weight:500}
+.fmpa-same{padding-top:12px}
 .fmpa-row-end{text-align:end;font-variant-numeric:tabular-nums}
 .fmpa-row-end>b{font-weight:650}
 .fmpa-choices,.fmpa-hows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:24px 48px}
@@ -104,7 +109,7 @@ button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid v
 .fmpa-panel .fmpa-figure>b{font-size:18px}
 .fmpa-panel.fmpa-visits{gap:0}
 .fmpa-visit+.fmpa-visit{border-top:1px solid var(--fm-border,#e4e7ec)}
-.fmpa-visit-head{display:grid;grid-template-columns:32px minmax(0,1fr) auto 12px;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 0;border:0;background:none;color:inherit;font-size:13px;text-align:start;cursor:pointer}
+.fmpa-visit-head{display:grid;grid-template-columns:32px minmax(0,1fr) auto 12px;align-items:center;gap:12px;width:100%;min-height:62px;padding:8px 0;border:0;background:none;color:inherit;font:inherit;font-size:13px;text-align:start;cursor:pointer}
 .fmpa-visit-head>i{color:var(--fm-text-4,#98a2b3);font-size:10px;transition:transform .22s cubic-bezier(.22,.8,.24,1)}
 .fmpa-visit-head[aria-expanded="true"]>i{transform:rotate(90deg)}
 .fmpa-visit-in{display:grid;gap:10px;padding:2px 0 18px}
@@ -117,7 +122,7 @@ button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid v
 
 /* One quiet line over a project's documents. */
 .fms.fmpa-strip-host{height:auto;background:none;container-type:normal}
-.fmpa-strip{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;margin:0 0 10px;padding:6px 12px;border:0;border-radius:9px;background:var(--fm-surface-2,#f8fafc);color:var(--fm-text-3,#667085);font-size:12.5px;text-align:start;cursor:pointer;transition:background-color .16s ease}
+.fmpa-strip{display:flex;align-items:center;gap:9px;width:100%;min-height:36px;margin:0 0 10px;padding:6px 12px;border:0;border-radius:9px;background:var(--fm-surface-2,#f8fafc);color:var(--fm-text-3,#667085);font:inherit;font-size:12.5px;text-align:start;cursor:pointer;transition:background-color .16s ease}
 .fmpa-strip:hover{background:var(--fm-surface-3,#f2f4f7)}
 .fmpa-strip:focus-visible{outline:2px solid var(--primary-readable,#d93025);outline-offset:2px}
 .fmpa-strip>b{flex:none;color:var(--fm-text,#101828);font-weight:650}
@@ -131,7 +136,7 @@ button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid v
 .fmpa-setting>span:first-child>i{margin-inline-start:5px;color:var(--fm-text-4,#98a2b3);font-size:12px}
 
 /* In a dashboard's tile. */
-.fms.in-widget .fmpa-in{gap:20px;padding:4px 16px 16px}
+.fms.in-widget .fmpa-in{gap:16px;padding:12px 16px 16px}
 .fms.in-widget.fms-view-overview .fmdg{margin:0 -16px}
 .fms.in-widget .fmpa-figure>b{font-size:19px}
 .fms.in-widget .fmpa-days-plot{height:112px}
@@ -152,7 +157,8 @@ button.fmpa-row:focus-visible,.fmpa-visit-head:focus-visible{outline:2px solid v
   .fmpa-rows.two .fmpa-row>.fmpa-pair{grid-column:2}
   .fmpa-choice .fmpa-row{grid-template-columns:minmax(0,1fr) auto}
   .fmpa-choice .fmpa-row>.fmpa-bar{grid-column:1/-1}
-  .fmpa-panel section .fmpa-row>.fmpa-bar{grid-column:auto;grid-row:auto}
+  .fmpa-panel .fmpa-row>.fmpa-bar{grid-column:auto;grid-row:auto}
 }
+@container fms (max-width:420px){.in-widget .fmpa-figure[data-key="value"]{display:none}.fmpa-days-names b.odd{display:none}}
 @media (max-width:560px){.fmpa-strip>em{display:none}}
 @media (prefers-reduced-motion:reduce){.fmpa-live{animation:none}.fmpa-bar>i,.fmpa-stage{transition:none}}

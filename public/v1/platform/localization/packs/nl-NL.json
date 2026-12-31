@@ -13645,7 +13645,7 @@
       "message": "Heeft {n} van elk nodig: {signed} getekend, {not} niet getekend",
       "format": "icu"
     },
-    "no_difference": "Geen duidelijk verschil",
+    "no_difference": "Nog geen duidelijk verschil",
     "in_sittings": {
       "message": "In {n} van {of} presentaties",
       "format": "icu"
@@ -13688,7 +13688,6 @@
     "saw": "Zag het",
     "finished": "Voltooid",
     "stopped": "Stopte hier",
-    "came_back": "Keek opnieuw",
     "on_it": "Op deze dia",
     "slide": "Dia",
     "tried": {
@@ -13751,7 +13750,13 @@
     "visits_n": {
       "message": "{count, plural, one {# bezoek} other {# bezoeken}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Tijd erop",
+    "stopped_before": {
+      "message": "{count, plural, one {# keer eerder} other {# keren eerder}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Bij dit aantal kan verschil toeval zijn"
   },
   "platform-offline": {
     "sync_presentation_activity": "Presentatieactiviteit"

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test, { after } from "node:test";
 import { activityCompany, closeActivityBrowser, openActivity, PEOPLE } from "./helpers/presentation-activity-page.js";
 
@@ -25,11 +24,12 @@ test("the page answers for the company: figures, days, presentations and people,
     assert.ok(calls.some((call) => call.includes("person=rep_maya")));
     await page.getByRole("button", { name: "Download" }).click();
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Presentations" }).click()]);
-    const csv = await readFile(await file.path(), "utf8"); assert.match(csv, /Roof replacement/); assert.match(file.suggestedFilename(), /\.csv$/);
+const asked = new URL(file.url()), csv = await org.app.inject({ method: "GET", url: asked.pathname + asked.search, headers: org.headers });
+    assert.match(asked.search, /person=rep_maya/); assert.equal(csv.statusCode, 200); assert.match(String(csv.headers["content-disposition"]), /\.csv/); assert.match(csv.body, /Roof replacement/);
     await page.locator(".fms-chip", { hasText: "Maya Ortiz" }).click(); await page.waitForFunction((all: number) => Number((document.querySelector("[data-figures] b, [data-figures] strong")?.textContent || "").replace(/\D/g, "")) === all, everyone);
     await page.locator('[data-grid="presentations"] >> text=Roof replacement').first().click();
     await page.locator(".fmpa-slide").first().waitFor(); assert.deepEqual(await page.evaluate("places"), [org.ids.itemized]);
-    await page.getByRole("button", { name: "Back" }).first().click(); await page.locator('[data-grid="people"]').waitFor();
+    await page.locator("[data-back]:visible").click(); await page.locator('[data-grid="people"]').waitFor();
   });
 });
 

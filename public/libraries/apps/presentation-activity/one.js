@@ -45,29 +45,27 @@
       const pair = (which, label) => { const own = slide[which]; return core.bar(num(own.typical_ms) / most, known(own.typical_ms) ? clock(own.typical_ms) : '\u2013', { cls:which, label:`${label}: ${known(own.typical_ms) ? lasted(own.typical_ms) : t('too_few', 'too few')}` }); };
       return `<button type="button" class="fmpa-slide${slide.seen ? '' : ' unseen'}" data-open="${esc(slide.id)}" data-key="${esc(slide.id)}" aria-label="${esc(says)}">
         <fmpa-picture data-key="pic" data-slide="${esc(slide.id)}"></fmpa-picture>
-        <span class="fmpa-on" data-key="on">${mark.holds === slide.id ? `<em class="holds"><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(t('holds', 'Holds longest'))}</em>` : ''}${mark.loses === slide.id ? `<em class="loses"><i class="fas fa-person-walking-arrow-right" aria-hidden="true"></i>${esc(t('loses', 'Most stop here'))}</em>` : ''}${time ? `<b>${esc(time)}</b>` : ''}</span>
+        <span class="fmpa-on" data-key="on">${mark.holds === slide.id ? `<em class="holds"><i class="fas fa-hourglass-half" aria-hidden="true"></i>${esc(t('holds', 'Holds longest'))}</em>` : ''}${mark.loses === slide.id ? `<em class="loses"><i class="fas fa-right-from-bracket" aria-hidden="true"></i>${esc(t('loses', 'Most stop here'))}</em>` : ''}${time ? `<b>${esc(time)}</b>` : ''}</span>
         <span class="fmpa-slide-name" data-key="name"><i>${esc(number(slide.index))}</i>${esc(slide.name)}</span>
         ${look === 'signed' ? `<span class="fmpa-pair" data-key="pair">${pair('signed', t('signed', 'Signed'))}${pair('not_signed', t('not_signed', 'Not signed'))}</span>` : `<span class="fmpa-pair" data-key="one">${core.bar(num(slide.typical_ms) / most, '')}</span>`}
         <small data-key="says">${esc([saw(slide), stopped(slide)].filter(Boolean).join(' \u00b7 '))}</small></button>`;
     }
 
     // ---- When they sign
-    /** What is most unlike between the ones who signed and the ones who did not, biggest first; only what enough of both rest on. */
+    /** What is unlike between the ones who signed and the ones who did not, biggest first: only what the server says is more than chance. */
     function unlike(){
-      const times = [], ratio = (row) => Math.abs(Math.log(Math.max(1000, row.signed) / Math.max(1000, row.not)));
-      for (const slide of arr(kept.slides)) if (known(slide.signed.typical_ms) && known(slide.not_signed.typical_ms)) times.push({ id:slide.id, name:slide.name, icon:'fa-desktop', signed:num(slide.signed.typical_ms), not:num(slide.not_signed.typical_ms), words:lasted });
-      const uses = USES.flatMap(([key, icon]) => arr(kept[key]).filter((row) => known(row.signed_share) && known(row.not_signed_share)).map((row) => ({ id:row.slide, name:row.name, icon, signed:num(row.signed_share), not:num(row.not_signed_share), words:share, of:100 })));
-      return [
-        ...(known(kept.signed.typical_ms) && known(kept.not_signed.typical_ms) ? [{ name:t('whole', 'Whole presentation'), icon:'fa-stopwatch', signed:num(kept.signed.typical_ms), not:num(kept.not_signed.typical_ms), words:lasted }] : []),
-        ...times.filter((row) => ratio(row) > .18).sort((a, b) => ratio(b) - ratio(a)).slice(0, 4), ...uses.filter((row) => Math.abs(row.signed - row.not) >= 8).sort((a, b) => Math.abs(b.signed - b.not) - Math.abs(a.signed - a.not)).slice(0, 4)
-      ];
+      const ratio = (row) => Math.abs(Math.log(Math.max(1000, row.signed) / Math.max(1000, row.not)));
+      const times = arr(kept.slides).filter((slide) => slide.differs && known(slide.signed.typical_ms) && known(slide.not_signed.typical_ms)).map((slide) => ({ id:slide.id, name:slide.name, under:t('time_on_it', 'Time on it'), icon:'fa-desktop', signed:num(slide.signed.typical_ms), not:num(slide.not_signed.typical_ms), words:lasted }));
+      const uses = USES.flatMap(([key, icon, word]) => arr(kept[key]).filter((row) => row.differs).map((row) => ({ id:row.slide, name:row.name, under:[word(), row.slide_name].filter(Boolean).join(' \u00b7 '), icon, signed:num(row.signed_share), not:num(row.not_signed_share), words:share, of:100 })));
+      return [...times.sort((a, b) => ratio(b) - ratio(a)).slice(0, 5), ...uses.sort((a, b) => Math.abs(b.signed - b.not) - Math.abs(a.signed - a.not)).slice(0, 5)];
     }
     function signedHtml(){
       const { signed, not_signed:not } = kept, needs = kept.needs.share_from;
       if (!kept.compares_outcomes) return `<p class="fmpa-few">${esc(t('compare_needs', 'Needs {n} of each: {signed} signed, {not} not signed so far', { n:number(needs), signed:number(signed.sittings), not:number(not.sittings) }))}</p>`;
-      const rows = unlike();
-      return `<div class="fmpa-legend"><span class="signed"><i></i>${esc(`${t('signed', 'Signed')} (${number(signed.sittings)})`)}</span><span class="not_signed"><i></i>${esc(`${t('not_signed', 'Not signed')} (${number(not.sittings)})`)}</span></div>
-        ${rows.length ? `<div class="fmpa-rows two">${rows.map((row, index) => { const most = row.of || Math.max(row.signed, row.not, 1); return `<${row.id ? `button type="button" data-open="${esc(row.id)}"` : 'div'} class="fmpa-row" data-key="u${index}">${ui.mark(row.icon)}<span class="fmpa-row-name">${esc(row.name)}</span><span class="fmpa-pair">${core.bar(row.signed / most, row.words(row.signed), { cls:'signed' })}${core.bar(row.not / most, row.words(row.not), { cls:'not_signed' })}</span></${row.id ? 'button' : 'div'}>`; }).join('')}</div>` : `<p class="fmpa-few">${esc(t('no_difference', 'No clear difference'))}</p>`}`;
+      const found = unlike(), rows = [...(known(signed.typical_ms) && known(not.typical_ms) ? [{ name:t('whole', 'Whole presentation'), under:t('typical', 'Typical time'), icon:'fa-stopwatch', signed:num(signed.typical_ms), not:num(not.typical_ms), words:lasted }] : []), ...found];
+      const of = (label, n) => esc(`${label} \u00b7 ${core.times(n)}`);
+      return `<div class="fmpa-legend"><span class="signed"><i></i>${of(t('signed', 'Signed'), signed.sittings)}</span><span class="not_signed"><i></i>${of(t('not_signed', 'Not signed'), not.sittings)}</span></div>
+        <div class="fmpa-rows two">${rows.map((row, index) => { const most = row.of || Math.max(row.signed, row.not, 1); return `<${row.id ? `button type="button" data-open="${esc(row.id)}"` : 'div'} class="fmpa-row" data-key="u${index}">${ui.mark(row.icon)}<span class="fmpa-row-name">${esc(row.name)}<small>${esc(row.under)}</small></span><span class="fmpa-pair">${core.bar(row.signed / most, row.words(row.signed), { cls:'signed' })}${core.bar(row.not / most, row.words(row.not), { cls:'not_signed' })}</span></${row.id ? 'button' : 'div'}>`; }).join('')}</div>${found.length || kept.whole_differs ? '' : `<p class="fmpa-few fmpa-same"${tip(t('no_difference_tip', 'From this many, what differs could be chance'))}>${esc(t('no_difference', 'No clear difference yet'))}</p>`}`;
     }
 
     // ---- What gets opened, and chosen
@@ -81,7 +79,7 @@
       return `<div class="fmpa-choice" data-key="${esc(group.id)}"><h4>${esc(group.name || t('extras', 'Extras'))}</h4><div class="fmpa-rows">${group.options.map((option) => `<div class="fmpa-row" data-key="${esc(option.value)}">
         <span class="fmpa-row-name">${esc(option.name)}<small>${esc(option.tried ? core.counted('tried', 'Tried {count} time', 'Tried {count} times', option.tried) : '')}</small></span>
         ${core.bar(known(option.chosen_share) ? option.chosen_share / 100 : option.chosen / most * .5, known(option.chosen_share) ? share(option.chosen_share) : outOf(option.chosen, group.customers), { label:t('chosen_by', 'Chosen by {n} of {of} customers', { n:number(option.chosen), of:number(group.customers) }) })}
-        <span class="fmpa-row-end"${tip(t('signed_with', 'Signed with it: {n}', { n:number(option.signed) }))}><b>${esc(S.moneyShort(option.signed_cents))}</b><small>${esc(t('n_signed', '{n} signed', { n:number(option.signed) }))}</small></span></div>`).join('')}</div></div>`;
+        <span class="fmpa-row-end"${tip(t('signed_with', 'Signed with it: {n}', { n:number(option.signed) }))}><b>${esc(t('n_signed', '{n} signed', { n:number(option.signed) }))}</b>${num(option.signed_cents) ? `<small>${esc(S.moneyShort(option.signed_cents))}</small>` : ''}</span></div>`).join('')}</div></div>`;
     }
     const howHtml = () => arr(kept.how).map((row) => { const [icon, word] = core.HOW[row.id]; return `<div class="fmpa-how" data-key="${row.id}">${ui.mark(icon)}<span class="fmpa-row-name">${esc(word())}<small>${esc(core.times(row.sittings))}</small></span><span class="fmpa-row-end"><b>${esc(known(row.typical_ms) ? lasted(row.typical_ms) : '\u2013')}</b><small>${esc(t('signed_n_of', '{n} signed', { n:outOf(row.signed, row.customers) }))}</small></span></div>`; }).join('');
 
@@ -143,8 +141,7 @@
         const facts = [
           core.figure({ key:'typical', label:t('typical', 'Typical time'), value:known(slide.typical_ms) ? lasted(slide.typical_ms) : '\u2013', under:known(slide.typical_ms) ? '' : t('needs', 'Needs {n}', { n:number(kept.needs.typical_from) }), tooltip:t('typical_tip', 'Half took less, half took more') }),
           core.figure({ key:'seen', label:t('saw', 'Saw it'), value:known(slide.seen_share) ? share(slide.seen_share) : number(slide.seen), under:outOf(slide.seen, kept.figures.sittings) }),
-          core.figure({ key:'left', label:last ? t('finished', 'Finished') : t('stopped', 'Stopped here'), value:known(slide.left_share) ? share(slide.left_share) : number(slide.left), under:outOf(slide.left, slide.seen) }),
-          core.figure({ key:'again', label:t('came_back', 'Looks each'), value:slide.seen ? new Intl.NumberFormat(S.locale(), { maximumFractionDigits:1 }).format(slide.times / slide.seen) : '\u2013', under:'' })
+          core.figure({ key:'left', label:last ? t('finished', 'Finished') : t('stopped', 'Stopped here'), value:known(slide.left_share) ? share(slide.left_share) : number(slide.left), under:outOf(slide.left, slide.seen) })
         ].join('');
         const pair = (which, word) => `<div class="fmpa-row" data-key="${which}"><span class="fmpa-row-name">${esc(word)}<small>${esc(known(slide[which].share) ? t('saw_it', '{part} saw it', { part:share(slide[which].share) }) : core.seen(slide[which].seen))}</small></span>${core.bar(num(slide[which].typical_ms) / most, known(slide[which].typical_ms) ? lasted(slide[which].typical_ms) : t('too_few', 'too few'), { cls:which })}</div>`;
         ui.patch(inner, `<fmpa-picture data-key="pic-${esc(now)}" data-slide="${esc(now)}"></fmpa-picture><div class="fmpa-figures" data-key="facts">${facts}</div>

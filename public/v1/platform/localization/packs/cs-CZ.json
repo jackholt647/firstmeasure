@@ -13142,7 +13142,7 @@
       "message": "Potřebuje {n} z každé: {signed} podepsáno, {not} nepodepsáno",
       "format": "icu"
     },
-    "no_difference": "Žádný jasný rozdíl",
+    "no_difference": "Zatím žádný jasný rozdíl",
     "in_sittings": {
       "message": "V {n} z {of} prezentací",
       "format": "icu"
@@ -13185,7 +13185,6 @@
     "saw": "Viděl",
     "finished": "Dokončil",
     "stopped": "Skončil tady",
-    "came_back": "Prohlédl víckrát",
     "on_it": "Na tomto snímku",
     "slide": "Snímek",
     "tried": {
@@ -13248,7 +13247,13 @@
     "visits_n": {
       "message": "{count, plural, one {# návštěva} other {# návštěv}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Čas na něm",
+    "stopped_before": {
+      "message": "{count, plural, one {#× předtím} few {#× předtím} many {#× předtím} other {#× předtím}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "U tohoto počtu může být rozdíl náhodný"
   },
   "platform-offline": {
     "sync_presentation_activity": "Aktivita prezentací"

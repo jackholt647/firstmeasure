@@ -13633,7 +13633,7 @@
       "message": "Reikia {n} kiekvieno: {signed} pasirašyta, {not} nepasirašyta kol kas",
       "format": "icu"
     },
-    "no_difference": "Aiškaus skirtumo nėra",
+    "no_difference": "Dar nėra aiškaus skirtumo",
     "in_sittings": {
       "message": "{n} iš {of} pristatymų",
       "format": "icu"
@@ -13676,7 +13676,6 @@
     "saw": "Matė",
     "finished": "Baigė",
     "stopped": "Sustojo čia",
-    "came_back": "Žiūri kiekvieną",
     "on_it": "Šioje skaidrėje",
     "slide": "Skaidrė",
     "tried": {
@@ -13739,7 +13738,13 @@
     "visits_n": {
       "message": "{count, plural, one {# apsilankymas} few {# apsilankymai} other {# apsilankymų}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Laikas jame",
+    "stopped_before": {
+      "message": "{count, plural, one {# kartą prieš} few {# kartus prieš} many {# kartų prieš} other {# kartų prieš}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Esant tokiam kiekiui, skirtumai gali būti atsitiktiniai"
   },
   "platform-offline": {
     "sync_presentation_activity": "Pristatymo veikla"

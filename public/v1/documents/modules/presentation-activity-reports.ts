@@ -81,6 +81,27 @@ export function typicalMs(rows: Array<{ bucket: string | number; n: number; ms: 
 /** Of a hundred. Null when there are too few for one more to not change the story. */
 const share = (part: number, whole: number, from = presentationActivityDefaults().report.share_from) => whole >= from ? Math.round(part / whole * 1000) / 10 : null;
 
+/**
+ * Whether two groups of times are unlike beyond chance, said with 95 % confidence (Mann-Whitney, over the steps the totals
+ * keep): the page only calls something different when they sign if this says so, however far apart the typical times are.
+ */
+export function timesDiffer(a: Array<{ bucket: string | number; n: number }>, b: Array<{ bucket: string | number; n: number }>): boolean {
+  const steps = new Map<number, [number, number]>(), add = (rows: typeof a, side: 0 | 1) => { for (const row of rows) { const step = steps.get(Number(row.bucket)) || [0, 0]; step[side] += row.n; steps.set(Number(row.bucket), step); } };
+  add(a, 0); add(b, 1);
+  const n = count(a), m = count(b), all = n + m;
+  if (!n || !m) return false;
+  let below = 0, ahead = 0, ties = 0;
+  for (const [, [x, y]] of [...steps].sort((one, two) => one[0] - two[0])) { ahead += x * (below + y / 2); below += y; ties += (x + y) ** 3 - (x + y); }
+  const spread = Math.sqrt(n * m / 12 * (all + 1 - ties / (all * (all - 1))));
+  return spread > 0 && (Math.abs(ahead - n * m / 2) - 0.5) / spread >= 1.96;
+}
+/** The same for how many of each did something. */
+export function sharesDiffer(part: number, whole: number, other: number, of: number): boolean {
+  if (!whole || !of) return false;
+  const pooled = (part + other) / (whole + of), spread = Math.sqrt(pooled * (1 - pooled) * (1 / whole + 1 / of));
+  return spread > 0 && (Math.abs(part / whole - other / of) - (1 / whole + 1 / of) / 2) / spread >= 1.96;
+}
+
 /** The figures everything is told in. */
 function figures(show: Sum[], customer: Sum[]) {
   const by = (outcome: string) => customer.filter((row) => row.outcome === outcome), customers = count(customer), signed = by("signed");
@@ -156,7 +177,7 @@ export async function readActivityPresentation(ctx: PlatformAuthContext, moduleI
     const rows = slideRows.get(id) || [], mine = rows.filter(wanted), gone = count((leftRows.get(id) || []).filter(wanted)), seen = count(mine);
     return {
       id, name, index, seen, seen_share: share(seen, whole.all), times: mine.reduce((sum, row) => sum + row.times, 0), typical_ms: typicalMs(mine as never), ms: mine.reduce((sum, row) => sum + row.ms, 0), left: gone, left_share: share(gone, seen),
-      signed: seenBy(rows.filter(signed), whole.signed), not_signed: seenBy(rows.filter(not), whole.not_signed)
+      signed: seenBy(rows.filter(signed), whole.signed), not_signed: seenBy(rows.filter(not), whole.not_signed), differs: compares && timesDiffer(rows.filter(signed) as never, rows.filter(not) as never)
     };
   };
   const current = new Set(deck.slides.map((slide) => slide.id));
@@ -175,7 +196,8 @@ export async function readActivityPresentation(ctx: PlatformAuthContext, moduleI
     }
     return [...out.values()].filter((row) => row.n).sort((a, b) => b.n - a.n || b.times - a.times).map((row) => ({
       slide: row.slide, slide_name: row.slide_name, node: row.node, what: row.what, value: row.value, name: row.name, sittings: row.n, times: row.times, ms: row.ms, share: share(row.n, whole.all),
-      signed_share: share(row.signed_n, whole.signed), not_signed_share: share(row.not_signed_n, whole.not_signed)
+      signed_share: share(row.signed_n, whole.signed), not_signed_share: share(row.not_signed_n, whole.not_signed),
+      differs: compares && sharesDiffer(row.signed_n, whole.signed, row.not_signed_n, whole.not_signed)
     }));
   };
   const outcomes = figures(shown, customer);
@@ -185,7 +207,7 @@ export async function readActivityPresentation(ctx: PlatformAuthContext, moduleI
     figures: outcomes, previous: figures(showBefore, customerBefore),
     days: [...split(days, "day")].map(([date, rows]) => ({ day: date, in_person: count(rows.filter((row) => row.how === "in_person")), link: count(rows.filter((row) => row.how === "link")) })),
     how: ["in_person", "link"].map((id) => ({ id, ...figures(shown.filter((row) => row.how === id), customer.filter((row) => row.how === id)) })).filter((row) => row.sittings || row.customers),
-    signed: { sittings: whole.signed, typical_ms: typicalMs(show.filter(signed) as never) }, not_signed: { sittings: whole.not_signed, typical_ms: typicalMs(show.filter(not) as never) },
+    signed: { sittings: whole.signed, typical_ms: typicalMs(show.filter(signed) as never) }, not_signed: { sittings: whole.not_signed, typical_ms: typicalMs(show.filter(not) as never) }, whole_differs: compares && timesDiffer(show.filter(signed) as never, show.filter(not) as never),
     slides: deck.slides.map((slide) => slideOf(slide.id, slide.name, slide.index)),
     removed_slides: [...slideRows.keys()].filter((id) => !current.has(id)).map((id) => slideOf(id, deck.page(id) || "Removed slide", 0)).filter((slide) => slide.seen).sort((a, b) => b.seen - a.seen),
     opened: using("open", (row) => deck.page(text(row.what))), videos: using("video", (row) => deck.node(text(row.node)) || "Video"),

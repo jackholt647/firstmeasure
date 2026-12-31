@@ -13649,7 +13649,7 @@
       "message": "各{n}件必要: 契約{signed}件、未契約{not}件",
       "format": "icu"
     },
-    "no_difference": "明確な差なし",
+    "no_difference": "明確な差はまだなし",
     "in_sittings": {
       "message": "{n} / {of} 提示",
       "format": "icu"
@@ -13692,7 +13692,6 @@
     "saw": "見た",
     "finished": "完了",
     "stopped": "ここで終了",
-    "came_back": "再確認",
     "on_it": "このスライド",
     "slide": "スライド",
     "tried": {
@@ -13755,7 +13754,13 @@
     "visits_n": {
       "message": "{count, plural, other {#回}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "表示時間",
+    "stopped_before": {
+      "message": "{count, plural, other {# 回前}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "この数では差は偶然の可能性"
   },
   "platform-offline": {
     "sync_presentation_activity": "提示履歴"

@@ -13641,7 +13641,7 @@
       "message": "Trenger {n} av hver: {signed} signert, {not} ikke signert så langt",
       "format": "icu"
     },
-    "no_difference": "Ingen tydelig forskjell",
+    "no_difference": "Ingen klar forskjell ennå",
     "in_sittings": {
       "message": "I {n} av {of} presentasjoner",
       "format": "icu"
@@ -13684,7 +13684,6 @@
     "saw": "Så det",
     "finished": "Fullført",
     "stopped": "Stoppet her",
-    "came_back": "Ser hver",
     "on_it": "På dette lysbildet",
     "slide": "Lysbilde",
     "tried": {
@@ -13747,7 +13746,13 @@
     "visits_n": {
       "message": "{count, plural, one {# besøk} other {# besøk}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Tid på den",
+    "stopped_before": {
+      "message": "{count, plural, one {# gang før} other {# ganger før}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Med så mange kan forskjeller være tilfeldige"
   },
   "platform-offline": {
     "sync_presentation_activity": "Presentasjonsaktivitet"

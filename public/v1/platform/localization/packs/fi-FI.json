@@ -13633,7 +13633,7 @@
       "message": "Tarvitsee {n} kumpaakin: {signed} allekirjoitettu, {not} ei allekirjoitettu",
       "format": "icu"
     },
-    "no_difference": "Ei selvää eroa",
+    "no_difference": "Ei selvää eroa vielä",
     "in_sittings": {
       "message": "{n} / {of} esityksessä",
       "format": "icu"
@@ -13676,7 +13676,6 @@
     "saw": "Nähty",
     "finished": "Valmis",
     "stopped": "Pysähtyi tähän",
-    "came_back": "Katsottu uudelleen",
     "on_it": "Tällä dialla",
     "slide": "Dia",
     "tried": {
@@ -13739,7 +13738,13 @@
     "visits_n": {
       "message": "{count, plural, one {# käynti} other {# käyntiä}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Aika siinä",
+    "stopped_before": {
+      "message": "{count, plural, one {# kerta ennen} other {# kertaa ennen}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Tällä määrällä ero voi olla sattumaa"
   },
   "platform-offline": {
     "sync_presentation_activity": "Esitystoiminta"

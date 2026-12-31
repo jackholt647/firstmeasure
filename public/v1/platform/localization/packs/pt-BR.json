@@ -13649,7 +13649,7 @@
       "message": "Precisa de {n} de cada: {signed} assinados, {not} não assinados até agora",
       "format": "icu"
     },
-    "no_difference": "Sem diferença clara",
+    "no_difference": "Sem diferença clara ainda",
     "in_sittings": {
       "message": "Em {n} de {of} apresentações",
       "format": "icu"
@@ -13692,7 +13692,6 @@
     "saw": "Viu",
     "finished": "Finalizou",
     "stopped": "Parou aqui",
-    "came_back": "Olha cada",
     "on_it": "Neste slide",
     "slide": "Slide",
     "tried": {
@@ -13755,7 +13754,13 @@
     "visits_n": {
       "message": "{count, plural, one {# visita} other {# visitas}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Tempo nele",
+    "stopped_before": {
+      "message": "{count, plural, one {# vez antes} other {# vezes antes}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Com essa quantidade, diferenças podem ser por acaso"
   },
   "platform-offline": {
     "sync_presentation_activity": "Atividade de apresentação"

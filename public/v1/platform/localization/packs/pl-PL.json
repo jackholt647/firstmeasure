@@ -13480,7 +13480,6 @@
     "saw": "Widziano",
     "finished": "Ukończono",
     "stopped": "Zatrzymano tu",
-    "came_back": "Powroty",
     "on_it": "Na tym slajdzie",
     "slide": "Slajd",
     "tried": {
@@ -13543,7 +13542,13 @@
     "visits_n": {
       "message": "{count, plural, one {# odwiedzina} few {# odwiedziny} many {# odwiedzin} other {# odwiedzin}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Czas na tym",
+    "stopped_before": {
+      "message": "{count, plural, one {# raz przed} few {# razy przed} many {# razy przed} other {# razy przed}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Przy tej liczbie różnice mogą być przypadkowe"
   },
   "platform-offline": {
     "sync_presentation_activity": "Aktywność prezentacji"

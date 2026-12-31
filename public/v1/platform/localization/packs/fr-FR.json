@@ -13492,7 +13492,7 @@
       "message": "Nécessite {n} de chaque : {signed} signés, {not} non signés pour l'instant",
       "format": "icu"
     },
-    "no_difference": "Aucune différence claire",
+    "no_difference": "Pas encore de différence claire",
     "in_sittings": {
       "message": "Dans {n} des {of} présentations",
       "format": "icu"
@@ -13535,7 +13535,6 @@
     "saw": "Vu",
     "finished": "Terminé",
     "stopped": "Arrêté ici",
-    "came_back": "Consultations",
     "on_it": "Sur cette diapositive",
     "slide": "Diapositive",
     "tried": {
@@ -13598,7 +13597,13 @@
     "visits_n": {
       "message": "{count, plural, one {# visite} other {# visites}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Temps passé",
+    "stopped_before": {
+      "message": "{count, plural, one {# fois avant} other {# fois avant}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Avec ce nombre, les différences peuvent être dues au hasard"
   },
   "platform-offline": {
     "sync_presentation_activity": "Activité de présentation"

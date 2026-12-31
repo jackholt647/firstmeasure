@@ -163,3 +163,14 @@ test("signing is known a moment later, on every day it had, and old events go wh
   const [sittings, kept] = [await count("sittings"), await count("totals")]; await purgeActivity(ago + 91 * 86_400_000); assert.deepEqual([await count("batches"), await count("sittings"), await count("totals")], [0, sittings, kept]);
   await purgeActivity(ago + 900 * 86_400_000); assert.deepEqual([await count("sittings"), await count("totals")], [0, kept]);
 });
+
+test("something is only called different when they sign if it is more than chance", async () => {
+  const { sharesDiffer, timesDiffer } = await import("../documents/modules/presentation-activity-reports.js");
+  const times = (...seconds: number[]) => seconds.map((bucket) => ({ bucket, n: 1 })), run = (from: number, step: number, n: number) => times(...Array.from({ length: n }, (_, at) => from + at * step));
+  assert.equal(timesDiffer(run(60, 5, 12), run(20, 5, 12)), true);
+  // Typical times twice as far apart, but as mixed as cards.
+  assert.equal(timesDiffer(times(10, 20, 30, 80, 90, 100, 15, 85, 25, 95), times(12, 22, 32, 42, 52, 88, 98, 18, 28, 38)), false);
+  assert.equal(timesDiffer(run(30, 0, 40), run(30, 0, 40)), false); assert.equal(timesDiffer([], run(1, 1, 40)), false);
+  // 3 of 11 against 2 of 35 is a handful of people; 40 of 100 against 20 of 100 is not.
+  assert.equal(sharesDiffer(3, 11, 2, 35), false); assert.equal(sharesDiffer(40, 100, 20, 100), true); assert.equal(sharesDiffer(0, 20, 0, 20), false);
+});

@@ -49,13 +49,13 @@
   // ---- Words -----------------------------------------------------------------------------------------------
 
   const formats = new Map();
-  const unit = (value, of) => { const key = `${of}|${S.locale() || ''}`; if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(S.locale(), { style:'unit', unit:of, unitDisplay:'short', maximumFractionDigits:0 })); return formats.get(key).format(value); };
+  const unit = (value, of) => { const key = `${of}|${S.locale() || ''}`; if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(S.locale(), { style:'unit', unit:of, unitDisplay:'narrow', maximumFractionDigits:0 })); return formats.get(key).format(value); };
   const number = (value) => { const key = `n|${S.locale() || ''}`; if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(S.locale())); return formats.get(key).format(num(value)); };
   /** "1 time", "12 times": `text` for one and `more` for others; the catalogs hold the one ICU text a language needs. */
   const counted = (key, one, more, count, values) => t(key, num(count) === 1 ? one : more, { ...values, count:num(count) === 1 || !root.PlatformLanguage?.text ? number(count) : num(count) });
   const times = (count) => counted('times', '{count} time', '{count} times', count), seen = (count) => counted('saw_it_n', 'Seen {count} time', 'Seen {count} times', count);
   const known = (value) => value !== null && value !== undefined;
-  /** 42 sec, 3 min 20 sec, 14 min, 1 hr 20 min. */
+  /** 42s, 3m 20s, 14m, 1h 20m. */
   function lasted(ms){
     const seconds = Math.max(0, Math.round(num(ms) / 1000)), minutes = Math.round(seconds / 60);
     if (seconds < 60) return unit(seconds, 'second');
@@ -98,7 +98,7 @@
     const set = (values) => { Object.assign(place, values); paint(); draw(); };
     function paint(){
       ui.patch(el, `${more.back ? ui.iconButton({ label:t('back', 'Back'), icon:'fa-arrow-left', attrs:'data-back data-key="back"' }) : ''}<h2 data-key="title">${esc(more.title())}</h2><span class="fms-gap" data-key="gap"></span>
-        ${ui.button({ label:find.dates(), icon:'fa-calendar', attrs:'data-dates data-key="dates" aria-haspopup="menu"' })}
+        ${ui.button({ label:find.dates(), icon:'fa-calendar', collapse:true, attrs:'data-dates data-key="dates" aria-haspopup="menu"' })}
         ${ui.iconButton({ label:t('filters', 'Filters'), icon:'fa-sliders', attrs:'data-filters data-key="filters" aria-haspopup="menu"' })}
         ${ui.iconButton({ label:t('download', 'Download'), icon:'fa-download', attrs:'data-files data-key="files" aria-haspopup="menu"' })}`);
       const on = groups().flatMap(([key, label, rows]) => (place[key] ? [[key, label, rows.find((row) => row.id === place[key])?.name || place[key]]] : []));
@@ -137,7 +137,7 @@
     ].join('');
   }
   /** One amount as a line's length, with what it is written beside it. */
-  const bar = (part, words, { cls = '', label = '' } = {}) => `<span class="fmpa-bar ${cls}"${label ? ` role="img" aria-label="${esc(label)}"${tip(label)}` : ''}><i style="width:${Math.max(0, Math.min(100, Math.round(num(part) * 1000) / 10))}%"></i>${words ? `<b>${esc(words)}</b>` : ''}</span>`;
+  const bar = (part, words, { cls = '', label = '' } = {}) => `<span class="fmpa-bar ${cls}${words ? ' said' : ''}"${label ? ` role="img" aria-label="${esc(label)}"${tip(label)}` : ''}><i style="--part:${Math.max(0, Math.min(1, Math.round(num(part) * 1000) / 1000))}"></i>${words ? `<b>${esc(words)}</b>` : ''}</span>`;
 
   /** How often it was shown, day by day; a long stretch by week or month. In person stands on the line, by link on top of it. */
   function daysChart(host, answer){
@@ -153,7 +153,7 @@
       <div class="fmpa-days" data-key="days"><div class="fmpa-days-plot" role="img" aria-label="${esc(`${t('shown', 'Shown')}: ${list.filter((row) => row.in_person + row.link).map(say).join('; ')}`)}">
         ${[top, ...(top >= 2 ? [top / 2] : [])].map((value) => `<span class="fmpa-days-line" style="bottom:${high(value)}"><b>${esc(number(value))}</b></span>`).join('')}
         <div class="fmpa-days-cols">${list.map((row) => `<span class="fmpa-day" data-fm-tooltip="${esc(say(row))}">${row.link ? `<i class="link" style="height:${high(row.link)}"></i>` : ''}${row.in_person ? `<i class="in_person" style="height:${high(row.in_person)}"></i>` : ''}</span>`).join('')}</div></div>
-        <div class="fmpa-days-names" aria-hidden="true">${list.map((row, index) => `<span>${index % every ? '' : `<b>${esc(step === 'month' ? monthLabel(`${row.from.slice(0, 7)}-01`).replace(/\s?\d{4}\s?/, '') : dateNear(row.from))}</b>`}</span>`).join('')}</div></div>`);
+        <div class="fmpa-days-names" aria-hidden="true">${list.map((row, index) => `<span>${index % every ? '' : `<b class="${index / every % 2 ? 'odd' : ''}${index > list.length * .86 ? ' end' : ''}">${esc(step === 'month' ? monthLabel(`${row.from.slice(0, 7)}-01`).replace(/\s?\d{4}\s?/, '') : dateNear(row.from))}</b>`}</span>`).join('')}</div></div>`);
   }
   /** Nothing to show, and why: nothing recorded, or nothing in these dates. */
   function nothing(ctx, answer){
@@ -182,8 +182,10 @@
       busy = true;
       requestAnimationFrame(() => setTimeout(() => { const el = waiting.shift(); if (el?.isConnected && !dead) paint(el); busy = false; next(); }, 0));
     }
+    // What only stands there once somebody taps an option ("See more") is not part of how the slide looks.
+    const asShown = (node) => ({ ...node, children:arr(node.children).filter((child) => obj(obj(child.props).part).role !== 'detail').map(asShown) });
     function paint(el){
-      const page = arr(layout.pages).find((one) => one.id === el.dataset.slide);
+      const slide = arr(layout.pages).find((one) => one.id === el.dataset.slide), page = slide && asShown(slide);
       if (!page || !root.FMDocRenderer) return;
       const stage = document.createElement('span');
       stage.className = 'fmpa-stage'; stage.inert = true;

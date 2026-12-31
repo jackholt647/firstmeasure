@@ -68,12 +68,12 @@
       }
       grid('presentations', {
         label:t('presentations', 'Presentations'), rows:shows, onOpen:params.open ? (row) => row.exists && params.open(row.id) : null,
-        columns:columns({ id:'name', lead:true, label:t('presentation', 'Presentation'), min:170, sortable:true, value:(row) => row.name, render:(row, { card }) => ui.name(row.name, card ? esc(detail(row)) : row.archived ? esc(t('archived', 'Archived')) : '', ui.mark('fa-desktop')) })
+        columns:columns({ id:'name', lead:true, label:t('presentation', 'Presentation'), min:200, sortable:true, value:(row) => row.name, render:(row, { card }) => ui.name(row.name, row.archived ? esc(t('archived', 'Archived')) : '', ui.mark('fa-desktop')) })
       });
       grid('people', {
         label:t('people', 'People'), rows:people, onOpen:find ? (row) => head.set({ person:row.id }) : null, groupOf:(row) => (row.stopped ? 'stopped' : 'now'),
         groups:people.some((row) => row.stopped) ? [{ id:'now', label:t('presenting', 'Presenting') }, { id:'stopped', label:t('has_stopped', 'Stopped presenting'), tooltip:t('has_stopped_tip', 'Presented in the days just before these, and not since') }] : undefined,
-        columns:columns({ id:'name', lead:true, label:t('person', 'Person'), min:150, sortable:true, value:(row) => row.name, render:(row, { card }) => ui.name(row.name, row.stopped ? esc(core.counted('stopped_since', 'Last on {day}, {count} time before', 'Last on {day}, {count} times before', row.previous_sittings, { day:dateNear(row.last_day) })) : card ? esc(detail(row)) : '', S.kit().avatar?.({ id:row.id, name:row.name }, 32) || ui.mark('fa-user')) })
+        columns:columns({ id:'name', lead:true, label:t('person', 'Person'), min:200, sortable:true, value:(row) => row.name, render:(row, { card }) => ui.name(row.name, row.stopped ? esc(card ? core.counted('stopped_since', 'Last on {day}, {count} time before', 'Last on {day}, {count} times before', row.previous_sittings, { day:dateNear(row.last_day) }) : core.counted('stopped_before', '{count} time before', '{count} times before', row.previous_sittings)) : '', S.kit().avatar?.({ id:row.id, name:row.name }, 32) || ui.mark('fa-user')) })
       });
       ctx.changed();
     }

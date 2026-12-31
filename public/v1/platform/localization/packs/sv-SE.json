@@ -13212,7 +13212,7 @@
       "message": "Behöver {n} av varje: {signed} signerade, {not} inte signerade hittills",
       "format": "icu"
     },
-    "no_difference": "Ingen tydlig skillnad",
+    "no_difference": "Ingen tydlig skillnad ännu",
     "in_sittings": {
       "message": "I {n} av {of} presentationer",
       "format": "icu"
@@ -13255,7 +13255,6 @@
     "saw": "Såg den",
     "finished": "Avslutade",
     "stopped": "Stannade här",
-    "came_back": "Tittar varje",
     "on_it": "På den här bilden",
     "slide": "Bild",
     "tried": {
@@ -13318,7 +13317,13 @@
     "visits_n": {
       "message": "{count, plural, one {# besök} other {# besök}}",
       "format": "icu"
-    }
+    },
+    "time_on_it": "Tid på den",
+    "stopped_before": {
+      "message": "{count, plural, one {# gång innan} other {# gånger innan}}",
+      "format": "icu"
+    },
+    "no_difference_tip": "Med så här många kan skillnader bero på slumpen"
   },
   "platform-offline": {
     "sync_presentation_activity": "Presentationsaktivitet"
