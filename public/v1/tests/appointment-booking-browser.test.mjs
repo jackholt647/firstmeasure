@@ -191,7 +191,7 @@ test('shared project selector searches remotely, remembers choices and supports 
 
 
 test('calendar location overrides show the office or custom address, and no-location stays empty',()=>{
-  const start=scheduling.indexOf('  function projectAddressValue('),end=scheduling.indexOf('  function missingAddressLabel()',start);
+  const start=scheduling.indexOf('  function projectAddressValue('),end=scheduling.indexOf('\n  }\n',start)+5;
   const address=new Function('clean',scheduling.slice(start,end)+';return projectAddressValue;')(value=>String(value??'').trim());
   const project={address:'Customer property'};
   assert.equal(address(project,{location_mode:'company_office',location:{address:'Company office address'}}),'Company office address');
