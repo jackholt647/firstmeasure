@@ -12,7 +12,7 @@
  */
 (function(){
   const NS = window.FirstMateCanvassing = window.FirstMateCanvassing || {};
-  const REV = '20261231-2';
+  const REV = '20261231-3';
   const FILES = ['weather', 'storm-layer', 'storm-marks', 'storm-strip', 'house-storms'].map((name) => `/libraries/platform-weather/${name}.js?v=${REV}`);
   const STORE_KEY = 'fm_canvassing_storms_v1';
   const TERRITORY_COLOR = '#db2777';
