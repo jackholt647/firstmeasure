@@ -115,7 +115,6 @@ body.dash-open.dash-schedule-mode { --fm-toast-compact-width: 320px; }
 /* the week and day grids fit the calendar's column at every
  * desktop width (the shared view's 920px minimum is for wide hosts), so
  * the calendar never scrolls sideways; narrower apps get the phone layout. */
-#dashEventCalendarView { --prs-day-min: 64px; }
 #dashEventCalendarView .prs-time-grid, #dashEventCalendarView .prs-all-day-grid { min-width: 0; }
 .dash-left, .dash-right { min-height: 0; overflow: auto; }
 .dash-body.events-mode .dash-left { display: flex; flex-direction: column; overflow: hidden; }

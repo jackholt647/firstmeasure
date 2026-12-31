@@ -51,6 +51,10 @@ buttons beside it. A phone's bottom trays (`sheetHtml`, the calendar's event tra
   fading copy (`moveEventChips`); the event just dropped by hand stays where it was let go. Nothing moves with reduced
   motion, on a hidden page or with more than 160 events.
 
+A view never scrolls sideways by a sliver. Its grid is as wide as its room, and a least width counts only when the room is
+well under it (`--prs-fit`; `size()` in Team). Nothing may stand past the last day's edge, hidden or not. Headless Chrome
+hides scrollbars, so check with `ignoreDefaultArgs: ['--hide-scrollbars']` (`tests/schedule-sliver-scroll-browser.test.mjs`).
+
 ## Writing a view
 
 ```js

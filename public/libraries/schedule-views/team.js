@@ -325,7 +325,11 @@
         grid.style.setProperty('--h', `${hour}px`);
         grid.style.minWidth = `${who + hour * ((model.days[0].end - model.days[0].start) / HOUR)}px`;
         if (hour !== before) scroll.scrollLeft = left * hour;
-      } else grid.style.minWidth = `${who + model.days.length * MIN_DAY * .86}px`;
+      } else {
+        // A room a little under the least width squeezes the days: a sliver of sideways scroll helps nobody.
+        const least = who + model.days.length * MIN_DAY * .86;
+        grid.style.minWidth = width >= least * .8 ? '' : `${least}px`;
+      }
     }
     const toHours = () => { if (!narrow() && isDay()) scroll.scrollLeft = Math.round(hours().first * hour); else scroll.scrollLeft = 0; };
 

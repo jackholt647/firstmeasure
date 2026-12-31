@@ -235,7 +235,7 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 #fm-booking-dialog:not(.fm-booking-steps) h2{flex:1;min-width:0;font-size:17px;font-weight:700;color:var(--fm-text,#101828);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fm-booking-dialog .fm-booking-head .fm-booking-advanced{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:0;border-radius:9px;background:transparent;box-shadow:none;color:var(--fm-text-2,#475467);font-size:12.5px;font-weight:600}#fm-booking-dialog .fm-booking-head .fm-booking-advanced:hover{background:var(--fm-hover,rgba(15,23,42,.06))}
 #fm-booking-dialog:not(.fm-booking-steps) [data-close]{flex:none;width:34px;height:34px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--fm-text-3,#667085);font-size:22px;line-height:1}#fm-booking-dialog:not(.fm-booking-steps) [data-close]:hover{background:var(--fm-hover,rgba(15,23,42,.06))}
 #fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page{flex:1;min-height:0;display:flex;flex-direction:column}
-#fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page>.fm-booking-columns[data-stage]{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);column-gap:16px;padding:0 16px 0 20px}
+#fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page>.fm-booking-columns[data-stage]{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,min(360px,34%)) minmax(0,1fr);column-gap:16px;padding:0 16px 0 20px}
 #fm-booking-dialog :is(.fm-booking-columns,.fm-booking-made,.fm-booking-bar,.fm-booking-choice,.fm-booking-choices,.fm-booking-sheet,.fm-booking-scrim)[hidden]{display:none!important}
 #fm-booking-dialog .fm-booking-col{min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .2s;overscroll-behavior:contain;display:flex;flex-direction:column;gap:28px;padding:16px 12px 24px}
 
@@ -306,7 +306,7 @@ button.fm-booking-chip{cursor:pointer;transition:background .15s}button.fm-booki
 #fm-booking-dialog:not(.fm-booking-steps) .fm-booking-sheet-head{padding:20px 20px 12px 24px}
 #fm-booking-dialog .fm-booking-staffing>i{color:var(--fm-warning,#dc6803)}
 /* A narrower window: one column that scrolls as a whole. */
-@container fmbk (max-width:860px){#fm-booking-dialog form.fm-booking-page>.fm-booking-columns[data-stage]{display:block;overflow:auto}#fm-booking-dialog .fm-booking-col{overflow:visible}#fm-booking-dialog .fm-booking-bar{display:none}}
+@container fmbk (max-width:860px){#fm-booking-dialog:not(.fm-booking-steps) form.fm-booking-page>.fm-booking-columns[data-stage]{display:block;overflow:hidden auto}#fm-booking-dialog .fm-booking-col{overflow:visible}#fm-booking-dialog .fm-booking-bar{display:none}}
 @media(prefers-reduced-motion:reduce){#fm-booking-dialog .fm-booking-sheet{transition:none}}
 /* The agentic workflows' look on a phone too (2026-12-20): the title, no rules above or below. */
 #fm-booking-dialog.fm-booking-steps .fm-booking-head{border:0;gap:10px}

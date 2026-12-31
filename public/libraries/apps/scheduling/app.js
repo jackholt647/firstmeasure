@@ -595,14 +595,25 @@
     if (sessionUser && typeof sessionUser === 'object') sessionUser.preferences = { ...(sessionUser.preferences || {}), scheduling };
     const me = currentUserDoc();
     if (!me?.id || !window.PlatformAPI?.documents?.setField || persistSchedulePreference._refused) return;
-    const preferences = { ...(me.preferences || {}), scheduling };
-    me.preferences = preferences;
-    try {
-      await window.PlatformAPI.documents.setField(orgId(), 'users', me.id, 'preferences', preferences, { kind:'user_preferences' });
-    } catch (error) {
-      if ([401, 403].includes(Number(error?.status))) persistSchedulePreference._refused = true;
-      console.warn('Could not save scheduling preference', error);
-    }
+    me.preferences = { ...(me.preferences || {}), scheduling };
+    // One save at a time, always of the newest state: one click can remember two things, and two saves sent together
+    // could arrive the wrong way round and bring the old choice back.
+    persistSchedulePreference._next = { id:me.id, preferences:me.preferences };
+    persistSchedulePreference._saving ||= (async () => {
+      await null;
+      while (persistSchedulePreference._next && !persistSchedulePreference._refused) {
+        const { id, preferences } = persistSchedulePreference._next;
+        persistSchedulePreference._next = null;
+        try {
+          await window.PlatformAPI.documents.setField(orgId(), 'users', id, 'preferences', preferences, { kind:'user_preferences' });
+        } catch (error) {
+          if ([401, 403].includes(Number(error?.status))) persistSchedulePreference._refused = true;
+          console.warn('Could not save scheduling preference', error);
+        }
+      }
+      persistSchedulePreference._saving = null;
+    })();
+    return persistSchedulePreference._saving;
   }
   const viewSwitchOn = (key) => {
     if (crewMode) return false;
