@@ -2522,7 +2522,7 @@
 
   // crm.css rides on this script's version; this script only gets a new one when its own text changes. Change
   // STYLE_REV with every crm.css edit, so the stylesheet's address changes with it and no browser keeps the old one.
-  const STYLE_REV = '20261231-gp774';
+  const STYLE_REV = '20261231-gp810';
   function ensureStyles(){
     if (document.getElementById('crm-app-styles')) return;
     const link = document.createElement('link');

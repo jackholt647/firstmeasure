@@ -107,3 +107,14 @@ test('app menus open over the docked column, not under it', () => {
   // The column comes after the tab panels, so at z-index 0 it is still over their own (unstacked) content.
   assert.match(SOURCE, /host\.append\(els\.drawer\);/);
 });
+
+// GP-810: over a map the column floats at z-index 60, and the Views app's menus (the view picker, its popovers) opened
+// under it. On a desktop they sit above that; on a phone nothing is docked and they are sheets with their own order.
+test('the Views app\'s menus open over the assistant floating on a map', () => {
+  const crm = readFileSync(new URL('../public/libraries/apps/crm/crm.css', import.meta.url), 'utf8');
+  const dock = Number(SOURCE.match(/\[data-edge=float\],\[data-edge=fade\]\)\{z-index:(\d+);\}/)[1]);
+  const rail = Number(crm.match(/@media \(min-width:821px\)\{[^@]*?\.crm-rail\{position:absolute;z-index:(\d+);/)[1]);
+  const pop = Number(crm.match(/^\.crm-pop\{position:absolute;z-index:(\d+);/m)[1]);
+  assert.ok(rail > dock, `the view picker (${rail}) is above the assistant (${dock})`);
+  assert.ok(pop > dock, `the popovers (${pop}) are above the assistant (${dock})`);
+});
