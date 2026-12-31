@@ -119,6 +119,25 @@ test('its header folds into one menu on its own width, not the window\'s', async
   await close();
 });
 
+test('at 320 px every widget and every layout keeps inside its own width', async () => {
+  for (const [kind, config] of [['schedule.view', { layout: 'calendar' }], ['schedule.view', { layout: 'team' }], ['schedule.view', { layout: 'timeline' }], ['schedule.today', {}], ['schedule.waiting', {}]]) {
+    const { page, errors, put, shot, close } = await open(336, 800, { hasTouch: true, isMobile: true }), name = `${kind} ${config.layout || ''}`.trim();
+    await put(kind, config, 320);
+    await page.waitForFunction((view) => (view ? document.querySelector('.fsw-body')?.innerText.trim() : document.querySelector('.fsw-row, [data-wait]')) && !document.querySelector('.fsw-cover'), kind === 'schedule.view');
+    await shot(`320-${name.replace(/\W+/g, '-')}`);
+    // The widget itself may not be wider than its place, nor a control be cut off or lie outside it.
+    const out = await page.evaluate(() => {
+      const box = document.querySelector('.fsw'), edge = box.getBoundingClientRect();
+      const cut = [...box.querySelectorAll('.fsw-head button, .fsw-row, [data-wait]')].filter((node) => { const at = node.getBoundingClientRect(); return at.width && (at.right > edge.right + 1 || at.left < edge.left - 1); });
+      return { width: edge.width, inside: box.scrollWidth, box: box.clientWidth, page: document.documentElement.scrollWidth, cut: cut.map((node) => node.outerHTML.slice(0, 120)) };
+    });
+    assert.ok(out.width <= 320 && out.inside <= out.box && out.page <= 336, `${name}: ${JSON.stringify(out)}`);
+    assert.deepEqual(out.cut, [], name);
+    assert.deepEqual(errors, [], name);
+    await close();
+  }
+});
+
 test('what waits is dragged onto a schedule beside it, and saved as one change', async () => {
   const { page, errors, put, shot, close } = await open(1280, 1000);
   await put('schedule.waiting', {}, 420);
