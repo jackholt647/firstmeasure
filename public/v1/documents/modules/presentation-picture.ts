@@ -6,6 +6,7 @@ import type { JsonObject } from "../../agents/util.js";
 import { documentPagesInput, drawDocumentPages } from "../editing-assistant.js";
 import { publicCompany } from "../marketing/public-data.js";
 import { FMDocModel } from "../schemas.js";
+import { visualsOnPages } from "../../visuals/widget.js";
 
 /** The company a slide shows: its name and logo (`org`) and its colors and fonts (`theme`, `theme_vars`). */
 export async function presentationCompany(orgId: string, target: "static" | "interactive") {
@@ -18,7 +19,7 @@ export async function presentationPagesInput(orgId: string, layout: JsonObject):
   const scope: JsonObject = { org, params: { org }, outputs: {}, computed: {}, customer, project: {} };
   const resolved = FMDocModel.resolveBindings(FMDocModel.deepClone(layout), scope) as JsonObject;
   return {
-    input: { resolved_definition: resolved, theme, themeContext: { overrides: theme_vars } as JsonObject, widgetData: {}, scope: { params: {}, outputs: {} } as JsonObject },
+    input: { organization_id: orgId, resolved_definition: resolved, theme, themeContext: { overrides: theme_vars } as JsonObject, widgetData: await visualsOnPages(orgId, resolved) as JsonObject, scope: { params: {}, outputs: {} } as JsonObject },
     paper: FMDocModel.paperDimensions(resolved) as Parameters<typeof drawDocumentPages>[1]
   };
 }

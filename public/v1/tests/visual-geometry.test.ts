@@ -144,3 +144,11 @@ test("walls face the open air, a small roof's sides are what they are, and no ch
   assert.equal(H.prepare({ faces: [{ id: "porch", ring, holes: [hole] }], edges: [], walls: [], openings: [] }).chimneys.length, 1);
   assert.equal(H.prepare({ faces: [{ id: "porch", ring, holes: [hole] }, { id: "top", ring: turret }], edges: [], walls: [], openings: [] }).chimneys.length, 0);
 });
+
+test("where many slopes meet, every one lifts its corner the same way, so no light shows between them", () => {
+  // Five slopes round one peak, no two alike: no point can stay on all of them.
+  const peak: P3 = [0, 0, 20], foot = [0, 1, 2, 3, 4].map((i) => { const turn = i * 1.2566, far = 14 + i * 2; return [Math.cos(turn) * far, Math.sin(turn) * far, 10 + (i % 2)] as P3; });
+  const roof = G.roofOf({ faces: foot.map((p, i) => ({ id: `s${i}`, ring: [p, foot[(i + 1) % 5]!, peak] })), edges: [] });
+  const leans = roof.map((face: { rings: P3[][]; lean: P3[][] }) => face.lean[0]![face.rings[0]!.findIndex((p) => p[2] === 20)]!);
+  for (const lean of leans) assert.deepEqual(lean, leans[0]);
+});

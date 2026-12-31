@@ -104,7 +104,7 @@ async function fileProblems(orgId: string, scene: VisualScene): Promise<string[]
   const file = await readMediaFile(orgId, scene.shape.file.slice(6)).catch(() => null);
   if (!file) return ["The 3D file is no longer there."];
   const found = file.bytes.length > MAX_ASSET_BYTES ? { problem: `A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.` } : readGlb(file.bytes);
-  if (found.problem !== "" || !("names" in found)) return [found.problem];
+  if (!("names" in found)) return [found.problem];
   const names = new Set(found.names);
   return Object.entries(scene.shape.parts).filter(([, meshes]) => !meshes.some((name) => names.has(name))).map(([part]) => `Nothing in the 3D file is the part ${part}.`);
 }

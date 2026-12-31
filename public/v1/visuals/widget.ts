@@ -21,3 +21,19 @@ export function registerVisualWidget() {
     return { ...bundle, ...(house ? { house } : {}) };
   }, { title: "Visualization", category: "media" });
 }
+
+/** The visualizations on a page nobody's home is on yet (a presentation as it is edited, listed or looked at): by node, on their own scenes. */
+export async function visualsOnPages(organizationId: string, definition: unknown): Promise<Record<string, unknown>> {
+  const sets = new Map<string, string>();
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    if (!node || typeof node !== "object") return;
+    const entry = node as { id?: unknown; props?: { widget?: unknown; config?: { set?: unknown } } };
+    if (String(entry.props?.widget || "").split("@")[0] === VISUAL_WIDGET) sets.set(String(entry.id), String(entry.props?.config?.set || ""));
+    Object.values(node).forEach(visit);
+  };
+  visit(definition);
+  if (!sets.size) return {};
+  const { organizationMediaUrl } = await import("./pictures.js"), visuals = await readVisuals(organizationId);
+  return Object.fromEntries([...sets].flatMap(([node, set]) => { const bundle = visualBundle(visuals, set, { media: (id) => organizationMediaUrl(organizationId, id) }); return bundle ? [[node, bundle]] : []; }));
+}
