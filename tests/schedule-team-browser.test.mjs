@@ -239,29 +239,28 @@ test('a phone: one person, their drives, a swipe to the next, and the tray gives
   await p.locator(`[data-give="${BOB}"]`).tap();
   await p.waitForTimeout(300);
   assert.deepEqual(await calls(p), [['move', 'Mill', '2027-01-04T20:30:00.000Z', '2027-01-04T21:30:00.000Z', ANN, BOB]]);
-  assert.equal(await p.locator('.fst-tray').count(), 0);
+  await p.locator('.fst-tray, .fst-tray-shade').first().waitFor({ state: 'detached' });
   const cdp = await p.context().newCDPSession(p), touch = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point[0], y: point[1] }] : [] });
   await touch('touchStart', [330, 400]);
   for (let step = 1; step <= 6; step += 1) await touch('touchMove', [330 - step * 40, 400]);
   await touch('touchEnd');
-  await p.waitForTimeout(300);
-  assert.equal(await p.locator('.fst-one').getAttribute('data-lane'), BOB);
+  await p.locator(`.fst-one[data-lane="${BOB}"]`).waitFor();
+  await p.waitForTimeout(260);
   // A finger that stays picks a visit up; a face takes it.
   const [x, y] = await middle(p, '[data-item="Mill"]'), face = await middle(p, '[data-pick=""]');
   await touch('touchStart', [x, y]);
-  await p.waitForTimeout(400);
+  await p.locator('.lifted').waitFor();
   for (let step = 1; step <= 6; step += 1) await touch('touchMove', [x + (face[0] - x) * step / 6, y + (face[1] - y) * step / 6]);
   await touch('touchEnd');
-  await p.waitForTimeout(80);
+  await p.waitForFunction(() => window.source.calls.length);
   assert.deepEqual((await calls(p)).map((call) => [call[0], call[1], call[4], call[5]]), [['move', 'Mill', BOB, null]]);
   // Held at the edge of the faces, the ones out of sight come in.
   await p.evaluate(() => { const strip = document.querySelector('.fst-faces'); strip.style.width = '150px'; strip.scrollLeft = 0; });
   const strip = await p.locator('.fst-faces').boundingBox(), free = await middle(p, '.fst-li[data-item]');
   await touch('touchStart', free);
-  await p.waitForTimeout(400);
+  await p.locator('.lifted').waitFor();
   await touch('touchMove', [strip.x + strip.width - 6, strip.y + 20]);
-  await p.waitForTimeout(400);
-  assert.ok(await p.evaluate(() => document.querySelector('.fst-faces').scrollLeft) > 20);
+  await p.waitForFunction(() => document.querySelector('.fst-faces').scrollLeft > 20);
   await touch('touchCancel');
   assert.deepEqual(p.problems, []);
 });
