@@ -127,6 +127,16 @@ out of what was tapped, and closes the way it came. On a phone it uses the scree
 trade would use comes back in `others`, for the closed "Other trades". Everything that can be added carries `trades`, `tags`
 and `terms`. `GET /v1/visuals/organizations/:orgId/library?q=&kinds=` answers with it.
 
+## The assistant
+
+It does what a person does here, on the open presentation's draft (`documents/modules/presentation-flow.ts`; the changes
+themselves are `presentation-interact.ts`): `presentation_find` (the one search; asked in a sentence it falls back to the
+closest), `presentation_interact` (add a visualization, widget, choices or button; a pop-up with its title and text laid
+out; taps, checked with `FMPresentActions.problem` and against the set's own layers, choices and views) and
+`presentation_make` (the company's own set, material or scene, saved with `saveOwnVisual`). A new widget needs no change
+there: its `guide` and `defaults` are what the assistant reads. Slides and pop-ups are kept apart in all of them; a copied
+slide gets its own pop-ups, and taps to something removed go with it. The how-to is `presentation_that_opens_up`.
+
 ## What is recorded
 
 The player says what happened (`onActivity`): a slide came up, a pop-up opened, a layer was looked at, an option chosen. The
@@ -136,7 +146,7 @@ typed, or a slide's text; a preview from the editor is not recorded.
 ## Checking a change
 
 `tests/visuals.test.ts`, `tests/visual-geometry.test.ts`, `tests/visuals-browser.test.mjs` (with `CHROME_PATH`),
-`tests/visuals-print-browser.test.ts` and
-`tests/doc-present-popups-browser.test.mjs` in `public/v1`. To look at one set by itself:
+`tests/visuals-print-browser.test.ts`, `tests/doc-present-popups-browser.test.mjs` and `tests/presentation-edit-flow.test.ts` (the
+assistant) in `public/v1`. To look at one set by itself:
 `/libraries/visuals/dev-visual.html?set=roof_layers` (`&still` leaves out the motion, `&scene=house_hip` lays it on another
 scene, `&house=<url>` on a report's house, `&dark` puts it on a dark slide).

@@ -275,10 +275,20 @@ def rolling_possible(service, target):
     return bool(children) and ROLLING_MARK.encode() in running and running == wanted
 
 
+def readable_journal(service):
+    """A node made from the pool image gets its own machine id after journald has started, so journald keeps writing under
+    the image's id and `journalctl` finds nothing: the rolling replace would wait for a line nobody can read, time out and
+    roll back every release (GP-801). Restarting journald moves it to the node's own id; services keep their output."""
+    seen = subprocess.run(["journalctl", "-u", service, "-n", "1", "--no-pager", "-o", "cat"], capture_output=True, text=True)
+    if "No journal files were found" in seen.stdout + seen.stderr:
+        subprocess.run(["systemctl", "restart", "systemd-journald"], capture_output=True)
+
+
 def rolling_replace(service, target):
     """SIGHUP to the primary, then wait for its log to say the replace onto `target` finished (or failed)."""
     expected = release_id_of(target)
     pid = main_pid(service)
+    readable_journal(service)
     time.sleep(1)  # journalctl --since has whole seconds: leave the second of an earlier replace's last line
     since = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
     subprocess.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGHUP", service], check=True)

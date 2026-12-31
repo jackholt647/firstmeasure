@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
 import { assetUrl, MAX_ASSET_BYTES } from "../config-library/assets.js";
 import { libraryEntries, libraryEntry } from "../config-library/library.js";
 import { readCompanyProfile } from "../company-profile/profile.js";
@@ -7,6 +6,7 @@ import type { PlatformAuthContext } from "../platform/auth.js";
 import { badRequest, conflict, notFound } from "../platform/errors.js";
 import { deleteDocument, listDocuments, readDocument, readMediaFile, upsertDocument, type JsonObject } from "../platform/storage.js";
 import { readGlb } from "./files.js";
+import { sharedLibrary } from "./shared.js";
 import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type VisualData, type VisualKind, type VisualMaterial, type VisualScene, type VisualSet, type VisualTrade } from "./schemas.js";
 
 /**
@@ -16,7 +16,7 @@ import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type Visual
 export const VISUAL_COLLECTION = "visual_library";
 export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean };
 type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string> };
-const { find } = createRequire(import.meta.url)("../../libraries/visuals/find.js") as { find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } };
+const { find } = sharedLibrary<{ find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } }>("visuals/find.js");
 export { find as findVisuals };
 
 type Row<K extends VisualKind = VisualKind> = { kind: K; id: string; data: VisualData[K]; own: boolean; revision: number };
@@ -103,9 +103,9 @@ async function fileProblems(orgId: string, scene: VisualScene): Promise<string[]
   if (scene.shape.type !== "file" || !scene.shape.file.startsWith("media:")) return [];
   const file = await readMediaFile(orgId, scene.shape.file.slice(6)).catch(() => null);
   if (!file) return ["The 3D file is no longer there."];
-  const found = file.bytes.length > MAX_ASSET_BYTES ? { problem: `A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.` } : readGlb(file.bytes);
+  const found: ReturnType<typeof readGlb> = file.bytes.length > MAX_ASSET_BYTES ? { problem: `A 3D file is at most ${MAX_ASSET_BYTES / 1024 / 1024} MB.` } : readGlb(file.bytes);
   if (!("names" in found)) return [found.problem];
-  const names = new Set(found.names);
+  const names = new Set<string>(found.names);
   return Object.entries(scene.shape.parts).filter(([, meshes]) => !meshes.some((name) => names.has(name))).map(([part]) => `Nothing in the 3D file is the part ${part}.`);
 }
 
