@@ -1166,7 +1166,6 @@
     const canComms = hasCommsApp || canLiveChat;
     // Your own notifications are there for everyone; the channels themselves for who runs them (settings/channels.js).
     const canChannels = appFlag('apps', 'channels');
-    const canCustomFields = canCompany && appFlag('platform', 'custom_fields');
     const canUsers   = canCompany || hasPerm('manage_company_users') || hasPerm('manage_company_user_permissions');
     const canPayroll = (canCompany || hasPerm('manage_payroll')) && appFlag('apps', 'payroll') && appBelongsInSettings('portal.payroll');
     const reportsEnabled = appFlag('apps', 'firstmeasure');
@@ -1186,7 +1185,6 @@
     const canCanvassing = canCompany && appFlag('canvassing', 'app');
     const canConfiguration = canCompany && appFlag('platform', 'configuration');
     const canScheduling = canCompany && appFlag('platform', 'scheduling') && appBelongsInSettings('portal.scheduling');
-    const canTerminology = canCompany && appFlag('platform', 'terminology_settings');
     const canScopeTemplates = canCompany && appFlag('platform', 'expanded_access') && appFlag('apps', 'projects');
     const canCallWorkflows = !hasCommsApp && canCompany && appFlag('calls', 'app');
     const canStorage = canCompany && storageLimitsEnabled();
@@ -1209,7 +1207,7 @@
       { id:'notifications', group:'you', allowed:appFlag('apps', 'notifications'), icon:'fas fa-bell', title:(globalThis.PlatformLanguage?.text("settings","m_5a9115e4033cb3","Notifications") ?? "Notifications"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c5f15c570faa05","Choose which updates appear here and on your phone.") ?? "Choose which updates appear here and on your phone."), tabId:'csTabNotifications', paneId:'csPaneNotifications' },
       { id:'company', group:'company', allowed:canCompany, icon:'fas fa-building', term:'settings.company_tab', title:(globalThis.PlatformLanguage?.text("settings","m_500872d3c049f6","Company") ?? "Company"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_b21fe34fffb4ad","Company identity, contact details, branding, and defaults.") ?? "Company identity, contact details, branding, and defaults."), tabId:'csTabCompany', paneId:'csPaneCompany' },
       { id:'money', group:'apps', many:true, allowed:canPayments, icon:'fas fa-chart-line', title:settingsText('financials', 'Financials'), subtitle:settingsText('financials_note', 'Online payments, invoices, reminders, costs and accounting.'), tabId:'csTabMoney', paneId:'csPaneMoney' },
-      { id:'calls', group:'work', many:true, allowed:canCallWorkflows, icon:'fas fa-phone', title:(globalThis.PlatformLanguage?.text("settings","phone_call_lists","Call Lists") ?? "Call Lists"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_cb8b711a9efc4a","Configure call lists, assignments, follow-ups, and outcomes.") ?? "Configure call lists, assignments, follow-ups, and outcomes."), tabId:'csTabCalls', paneId:'csPaneCalls' },
+      { id:'calls', group:'work', many:true, allowed:canCallWorkflows, icon:'fas fa-rotate-right', title:settingsText("follow_ups","Follow-ups"), subtitle:settingsText("follow_ups_note","When nobody answers, call back choices and how a call went."), tabId:'csTabCalls', paneId:'csPaneCalls' },
       { id:'contacts', group:'apps', many:true, allowed:canContacts, icon:'fas fa-address-book', term:'contacts.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6fe082da60f3b0","Contacts") ?? "Contacts"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_3b1e71af416b42","Import contacts and review prior imports.") ?? "Import contacts and review prior imports."), tabId:'csTabContacts', paneId:'csPaneContacts' },
       { id:'connections', group:'company', allowed:canCompany && appFlag('platform', 'connections'), icon:'fas fa-plug', title:'Connections', subtitle:'Manage API & agents, MCP, social posts, lead imports and calendar sync.', tabId:'csTabConnections', paneId:'csPaneConnections' },
       { id:'equipment', group:'apps', allowed:canEquipment, icon:'fas fa-truck-pickup', term:'equipment.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_2813f320a63b94","Equipment") ?? "Equipment"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_d081ea6e554702","Configure equipment types and operating defaults.") ?? "Configure equipment types and operating defaults."), tabId:'csTabEquipment', paneId:'csPaneEquipment' },
@@ -1231,7 +1229,7 @@
       { id:'scheduling', group:'apps', many:true, allowed:canScheduling, icon:'fas fa-calendar-days', term:'scheduling.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_4249990706c50e","Scheduling") ?? "Scheduling"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_25f4aecc27c9a1","Appointment confirmations, availability, and assignment rules.") ?? "Appointment confirmations, availability, and assignment rules."), tabId:'csTabScheduling', paneId:'csPaneScheduling' },
       { id:'project_scopes', group:'work', many:true, allowed:canScopeTemplates, icon:'fas fa-layer-group', title:(globalThis.PlatformLanguage?.text("settings","m_7932b921135406","Project Scopes") ?? "Project Scopes"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_eeffd1a4887236","Choose project scopes and configure each scope’s workflow, fields, resources, and automations.") ?? "Choose project scopes and configure each scope’s workflow, fields, resources, and automations."), tabId:'csTabScopeTemplates', paneId:'csPaneScopeTemplates' },
       { id:'storage', group:'company', allowed:false, icon:'fas fa-hard-drive', term:'settings.storage_tab', title:(globalThis.PlatformLanguage?.text("settings","m_6a8d5a5b6c23db","Storage") ?? "Storage"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_4926f46a0a9736","Review media usage and storage limits.") ?? "Review media usage and storage limits."), tabId:'csTabStorage', paneId:'csPaneStorage' },
-      { id:'sms', group:'work', allowed:canSmsSettings, icon:'fas fa-message', title:(globalThis.PlatformLanguage?.text("settings","phone_settings_title","Phone Settings") ?? "Phone Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_db381c7db3160e","Manage phone lines, voicemail, routing, messaging, and tracking numbers.") ?? "Manage phone lines, voicemail, routing, messaging, and tracking numbers."), tabId:'csTabSms', paneId:'csPaneSms' },
+      { id:'sms', group:'work', allowed:canSmsSettings, icon:'fas fa-message', title:settingsText("texts","Texts"), subtitle:settingsText("texts_note","Registering the company's number with the carriers."), tabId:'csTabSms', paneId:'csPaneSms' },
       { id:'domains', group:'company', allowed:canDomains, icon:'fas fa-globe', term:'settings.domains_tab', title:(globalThis.PlatformLanguage?.text("settings","m_7e6427ce4061f4","Domains & Hosting") ?? "Domains & Hosting"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c02d45f8191c42","Register, connect, and manage website domains.") ?? "Register, connect, and manage website domains."), tabId:'csTabDomains', paneId:'csPaneDomains' },
       { id:'app_flags', group:'dev', many:true, allowed:canAppFlags, icon:'fas fa-code', term:'settings.developer_settings_tab', title:(globalThis.PlatformLanguage?.text("settings","developer_settings_title","Developer Settings") ?? "Developer Settings"), subtitle:(globalThis.PlatformLanguage?.text("settings","developer_settings_subtitle","Developer tools, feature flags, and app configuration.") ?? "Developer tools, feature flags, and app configuration."), tabId:'csTabAppFlags', paneId:'csPaneAppFlags' },
       { id:'pricebook', group:'work', many:true, allowed:canPricebook, icon:'fas fa-book', term:'pricebook.settings_tab', title:(globalThis.PlatformLanguage?.text("settings","m_f574625863d5b7","Pricebook") ?? "Pricebook"), subtitle:(globalThis.PlatformLanguage?.text("settings","m_c23b3b22698ba1","Manage the organization price book, global references, variants, and artifact pricing rules.") ?? "Manage the organization price book, global references, variants, and artifact pricing rules."), tabId:'csTabPricebook', paneId:'csPanePricebook' },
@@ -1438,7 +1436,8 @@
       .cs-wrap[data-size=small] .cs-request>span{height:40px}
       .cs-wrap[data-size=small] .cs-request i{width:40px;font-size:17px}
       @media(prefers-reduced-motion:reduce){.cs-request>span,.cs-request b{transition:none}}
-      #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0}
+      #csPaneAutomationsApp>.fmau-shell{flex:1 1 auto;min-height:0;padding:0 26px}
+      .cs-wrap[data-size=small] #csPaneAutomationsApp>.fmau-shell{padding:0 14px}
       [data-settings-subtabs-source]{display:none!important}
       .cs-settings-search>i{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:12px;color:#98a2b3;pointer-events:none}
       .cs-settings-search input{width:100%;height:36px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 32px 0 32px;color:#101828;font:850 12px/1 inherit;outline:none}
@@ -1454,13 +1453,6 @@
       .cs-settings-result strong{font-size:11.5px;font-weight:950;line-height:1.25}
       .cs-settings-result small{font-size:10px;font-weight:800;color:var(--fm-text-3,#667085)}
       .cs-settings-empty{padding:16px 10px;color:#98a2b3;font-size:11px;font-weight:850;text-align:center}
-      .cfg-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:12px}
-      .cfg-option{border:1px solid #d8dde6;background:#fff;border-radius:14px;padding:14px;text-align:left;cursor:pointer;display:grid;gap:6px;transition:.14s ease;color:#111827}
-      .cfg-option:hover{border-color:rgba(var(--primary-rgb,217,48,37),.35);box-shadow:0 10px 24px rgba(15,23,42,.06)}
-      .cfg-option.active{border-color:var(--primary,#d93025);background:rgba(var(--primary-rgb,217,48,37),.06);box-shadow:0 0 0 3px rgba(var(--primary-rgb,217,48,37),.08)}
-      .cfg-option strong{font-size:13px;font-weight:1000}
-      .cfg-option span{font-size:12px;font-weight:800;color:#667085;line-height:1.45}
-      .cfg-actions{display:flex;align-items:center;gap:10px;margin-top:14px}
       .li-emailBox{ display:flex; flex-direction:column; gap:9px; padding:14px; border:1px solid var(--border,#dadce0); border-radius:14px; background:#f8fafc; }
       .li-emailCopyBox{ display:grid; grid-template-columns:1fr 44px; align-items:stretch; border:1px solid #d1d5db; border-radius:10px; background:#fff; overflow:hidden; }
       .li-emailText{ font-size:18px; font-weight:1000; color:#111827; overflow-wrap:anywhere; }
@@ -3344,14 +3336,10 @@
     const paneCompany = $('#csPaneCompany', panel);
     const paneMoney = $('#csPaneMoney', panel);
     const paneCalls = $('#csPaneCalls', panel);
-    const paneAutomations = $('#csPaneAutomations', panel);
     const paneComms = $('#csPaneComms', panel);
     const paneAssistant = $('#csPaneAssistant', panel);
-    let paneCustomFields = null;
     const panePayroll = $('#csPanePayroll', panel);
-    const paneConfiguration = $('#csPaneConfiguration', panel);
     const paneScheduling = $('#csPaneScheduling', panel);
-    let paneTerminology = null;
     const paneCallWorkflows = null;
     const paneSms = $('#csPaneSms', panel);
     const paneDomains = $('#csPaneDomains', panel);
@@ -3673,10 +3661,10 @@
       return kit.app(which);
     }, settingsText('page_failed', 'These settings could not be loaded.'), { toast:showToast });
     /** The apps whose settings pages are in settings-kit/apps.js: feed, contacts and the rest are drawn by their own files. */
-    const APP_SETTINGS = new Set(['feed', 'channels', 'contacts', 'documents', 'equipment', 'reports', 'checklists', 'canvassing']);
+    const APP_SETTINGS = new Set(['feed', 'channels', 'contacts', 'documents', 'equipment', 'reports', 'checklists', 'canvassing', 'configuration']);
     const renderAppSettings = (which) => hostKitSettings(which, $(`#${sectionFor(which)?.paneId}`, panel), () => window.FirstMateAppSettings.load(which), settingsText('app_settings_failed', 'These settings could not be loaded.'),
-      which === 'reports' ? { brand:() => ({ logo:logoKey(state.logo), primary:state.primary, secondary:state.secondary }) } : {});
-    const KIT_SECTIONS = new Set(['comms', 'money', 'my_settings', 'notifications', 'assistant', ...Object.keys(KIT_FILES), ...APP_SETTINGS]);
+      which === 'reports' ? { brand:() => ({ logo:logoKey(state.logo), primary:state.primary, secondary:state.secondary }) } : which === 'configuration' ? { onWords:refreshSettingsTabLabels } : {});
+    const KIT_SECTIONS = new Set(['comms', 'calls', 'sms', 'money', 'my_settings', 'notifications', 'assistant', ...Object.keys(KIT_FILES), ...APP_SETTINGS]);
     /** Pages that fill the space under the title and scroll in their own parts. */
     const FILL_SECTIONS = new Set(['automations', 'connections', 'lead_import', 'payroll']);
     const syncSettingsSubtabs = () => {
@@ -3688,16 +3676,7 @@
       if (inKit(activeTab)) { kitPages = kitFrames.get(activeTab)?.pages?.() || []; drawRail(); return; }
       kitPages = null;
       const activePane = panel.querySelector('[data-settings-pane].active');
-      const nestedIn = sectionFor(activeTab)?.parent;
-      if (nestedIn === 'configuration') renderConfiguration({ mountOnly:true });
-      const parentRow = nestedIn === 'configuration' ? paneConfiguration?.querySelector('.fm-settings-subtabs') : null;
-      parentRow?.querySelectorAll('button').forEach((button) => {
-        // Only real changes: this runs from the observer that watches these attributes.
-        const selected = button.dataset.configurationSection === activeTab;
-        if (button.classList.contains('active') !== selected) button.classList.toggle('active', selected);
-        if (button.getAttribute('aria-selected') !== String(selected)) button.setAttribute('aria-selected', String(selected));
-      });
-      const source = parentRow || (activePane
+      const source = (activePane
         ? Array.from(activePane.querySelectorAll(SETTINGS_SUBTAB_SELECTOR)).find((row) => row.querySelectorAll('button').length > 1)
         : null);
       if (source && source.dataset.settingsSubtabsSource !== 'true') { source.dataset.settingsSubtabsSource = 'true'; source.setAttribute('aria-hidden', 'true'); }
@@ -3810,7 +3789,6 @@
       }
     });
     function formatPhoneUS(raw){ return smsRegistration().formatPhoneUS(raw); }
-    function renderSmsSettings(){ return smsRegistration().renderSmsSettings(); }
     // The Financials app's own settings (apps/finance/settings.js). Links to the page that used to be here keep working:
     // payments and accounts were its two tabs, manage the processor's portal.
     async function renderMoneySettings(){
@@ -3820,118 +3798,6 @@
       if (workflow && embeddedSettings) embeddedRoute.workflow = '';
       await hostKitSettings('money', paneMoney, () => window.FirstMateFinance.settings(), settingsText('financials_failed', 'Financials settings failed to load.'), { context:{ orgId:currentOrgId() }, scope:{} });
       if (workflow === 'money_onboarding') void window.FirstMatePaymentsSetup?.open?.({ orgId:currentOrgId() });
-    }
-    async function renderLegacyConfiguration(){
-      if (!paneConfiguration) return;
-      const orgId = String(window.__APP?.userOrgId || '').trim();
-      const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
-      const moduleId = 'project_configuration';
-      const normalize = (config) => {
-        const mode = String(config?.title_mode || 'all_contacts').trim();
-        const celebrationMode = String(config?.celebrations_mode || config?.celebrations?.mode || 'on').trim();
-        return {
-          ...(config && typeof config === 'object' ? config : {}),
-          default_project_tray: String(config?.default_project_tray ?? 'notes'),
-          title_mode: ['all_contacts', 'customer_name', 'address', 'manual'].includes(mode) ? mode : 'all_contacts',
-          celebrations_mode: ['on', 'small_only', 'off'].includes(celebrationMode) ? celebrationMode : 'on'
-        };
-      };
-      let config = normalize(null);
-      paneConfiguration.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_a4749f5be449ec","Loading configuration...") ?? "Loading configuration...")}</div>`;
-      try {
-        if (!orgId || !window.PlatformAPI?.branchModules?.get || !window.PlatformAPI?.branchModules?.save) throw new Error('Platform API is unavailable.');
-        const doc = await window.PlatformAPI.branchModules.get(orgId, branchId, moduleId);
-        config = normalize(doc?.data || doc || {});
-      } catch (e) {
-        if (Number(e?.status || 0) !== 404) {
-          paneConfiguration.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_dfaed89f4e1139","Configuration could not be loaded.") ?? "Configuration could not be loaded.")}</div>`;
-          return;
-        }
-      }
-      const render = (saving = false) => {
-        const options = [
-          ['all_contacts', 'All Contacts', 'Use all contact names, grouping shared last names.'],
-          ['customer_name', 'Primary Contact', 'Use the primary contact name. Falls back to address when no name is available.'],
-          ['address', 'Address', 'Use the property address. Falls back to primary contact name when no address is available.'],
-          ['manual', 'Manual', 'Show an editable project title field and keep saved overrides.']
-        ];
-        const celebrationOptions = [
-          ['on', 'On', 'Allow small and large celebrations.'],
-          ['small_only', 'Small only', 'Demote large celebrations to the small ding.'],
-          ['off', 'Off', 'Suppress trigger-driven celebrations.']
-        ];
-        paneConfiguration.innerHTML = `
-          <div class="cs-section">
-            <h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_4f7d73a2b4076d","Project Titles") ?? "Project Titles")}</h3>
-            <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_791b98ba582df3","Choose how project titles render across this branch. Customer name is the default for new branches.") ?? "Choose how project titles render across this branch. Customer name is the default for new branches.")}</p>
-            <div class="cfg-options">
-              ${String(options.map(([value, label, description]) => `
-                <button type="button" class="cfg-option ${config.title_mode === value ? 'active' : ''}" data-title-mode="${escapeHtml(value)}">
-                  <strong>${escapeHtml(label)}</strong>
-                  <span>${escapeHtml(description)}</span>
-                </button>
-              `).join(''))}
-            </div>
-            <h3 style="margin-top:22px">${(globalThis.PlatformLanguage?.htmlText("settings","m_ef207345c8196c","Celebrations") ?? "Celebrations")}</h3>
-            <p class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_028b76f691b556","Control celebratory sounds and effects for this branch. Trigger-driven celebrations respect this setting.") ?? "Control celebratory sounds and effects for this branch. Trigger-driven celebrations respect this setting.")}</p>
-            <div class="cfg-options">
-              ${String(celebrationOptions.map(([value, label, description]) => `
-                <button type="button" class="cfg-option ${config.celebrations_mode === value ? 'active' : ''}" data-celebrations-mode="${escapeHtml(value)}">
-                  <strong>${escapeHtml(label)}</strong>
-                  <span>${escapeHtml(description)}</span>
-                </button>
-              `).join(''))}
-            </div>
-            <div class="cfg-actions">
-              <button type="button" class="cs-btn" id="cfgTestSmallCelebration"><i class="fas fa-music"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_99e39f6e41bb4b"," Test Small") ?? " Test Small")}</button>
-              <button type="button" class="cs-btn" id="cfgTestLargeCelebration"><i class="fas fa-wand-magic-sparkles"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_d8d5399e87e05e"," Test Large") ?? " Test Large")}</button>
-            </div>
-            <div class="cfg-actions">
-              <button type="button" class="cs-btn primary" id="cfgSaveTitleMode" ${String(saving ? 'disabled' : '')}>${String(saving ? '<i class="fas fa-spinner fa-spin"></i> Saving...' : '<i class="fas fa-save"></i> Save Configuration')}</button>
-              <span class="cs-note" id="cfgStatus"></span>
-            </div>
-          </div>
-        `;
-        const trayLabel=document.createElement('label');trayLabel.textContent='Default project tray ';
-        const traySelect=document.createElement('select');traySelect.setAttribute('aria-label','Default project tray');
-        for (const item of [{id:'off',label:'Off'},...(window.FirstMateProjectTrays?.definitions() || [])]) {const option=document.createElement('option');option.value=item.id;option.textContent=item.label;traySelect.append(option);}
-        traySelect.value=config.default_project_tray;traySelect.onchange=()=>{config.default_project_tray=traySelect.value;};trayLabel.append(traySelect);
-        paneConfiguration.querySelector('.cs-section').append(trayLabel);
-        paneConfiguration.querySelectorAll('[data-title-mode]').forEach((button) => {
-          button.addEventListener('click', () => {
-            config.title_mode = button.dataset.titleMode || 'all_contacts';
-            render(false);
-          });
-        });
-        paneConfiguration.querySelectorAll('[data-celebrations-mode]').forEach((button) => {
-          button.addEventListener('click', () => {
-            config.celebrations_mode = button.dataset.celebrationsMode || 'on';
-            window.PlatformCelebrations?.configure?.({ mode: config.celebrations_mode });
-            render(false);
-          });
-        });
-        $('#cfgTestSmallCelebration', paneConfiguration)?.addEventListener('click', () => window.PlatformCelebrations?.small?.({ force: true, text: 'Small celebration preview' }));
-        $('#cfgTestLargeCelebration', paneConfiguration)?.addEventListener('click', () => window.PlatformCelebrations?.large?.({ force: true, text: 'Large celebration preview' }));
-        $('#cfgSaveTitleMode', paneConfiguration)?.addEventListener('click', async () => {
-          render(true);
-          try {
-            await window.PlatformAPI.branchModules.save(orgId, branchId, moduleId, config, { kind: 'branch_project_configuration', source: 'company_settings' });
-            window.dispatchEvent(new CustomEvent('fm:project-config:updated', { detail: config }));
-            window.PlatformCelebrations?.configure?.({ mode: config.celebrations_mode });
-            render(false);
-            const status = $('#cfgStatus', paneConfiguration);
-            if (status) status.textContent = (globalThis.PlatformLanguage?.text("settings","m_47bbabb50774cf","Saved.") ?? "Saved.");
-          } catch (e) {
-            render(false);
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), e?.message || 'Could not save configuration.', false);
-          }
-        });
-      };
-      render(false);
-    }
-    async function renderTerminologySettings(){
-      if (!paneTerminology) return;
-      await window.PlatformTerminologyEditor.mount(paneTerminology,{orgId:currentOrgId(),branchId:currentBranchId(),onSaved:refreshSettingsTabLabels});
     }
 
     /* GP-603: Scheduling settings are lists of rows (label left, control right) under small group titles; extra
@@ -5001,7 +4867,7 @@
         return;
       }
       host.dataset.connectionsMounted='1';host.innerHTML='<div class="fmst is-pane"><div class="fmst-wait" role="status"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i></div></div>';
-      try {if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261227-gp744b';script.onload=resolve;script.onerror=reject;document.head.append(script);});
+      try {await loadConnectionsApp();
         host.connectionPanel=await window.FirstMateConnections.mount(host,{orgId:currentOrgId()});
       }catch(error){host.textContent=error.message||'Could not load connections.';delete host.dataset.connectionsMounted;}
     }
@@ -5028,7 +4894,6 @@
       if (which === 'api_access') void renderApiAccessSettings();
       if (which === 'payroll' && canPayroll) renderPayrollSettings();
       if (APP_SETTINGS.has(which)) void renderAppSettings(which);
-      if (which === 'configuration' && canConfiguration) renderConfiguration({ view:options.settingsView });
       if (which === 'scheduling' && canScheduling) renderSchedulingSettings();
       if (which === 'storage' && canStorage) renderStorage();
       if (which === 'sms' && canSmsSettings) renderSmsSettings();
@@ -5076,146 +4941,27 @@
     const renderMySettings = () => hostKitSettings('my_settings', paneMySettings, async () => (await personalPages()).my, settingsText('my_failed', 'Your settings could not be loaded.'),
       { may:{ language:canInterfaceLanguage && window.PlatformLanguage?.enabled?.() === true, translate:canMessageTranslation, column:canLeftColumnSettings } });
 
-    function renderCallsSettings(){
-      if (!paneCalls || paneCalls.dataset.crmMounted === '1') return;
-      if (!window.FirstMateCrmSettings?.mount) {
-        paneCalls.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_3d508053781a89","Calls settings failed to load.") ?? "Calls settings failed to load.")}</div>`;
-        return;
-      }
-      window.FirstMateCrmSettings.mount(paneCalls, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast,
-        fixedView:'calls',
-        views:['calls'],
-        routeSub:'calls'
-      });
+    // A company without the Communications app has follow-ups and texts as pages of their own: they are Communications' own pages.
+    const commsPage = (which, pane, page) => hostKitSettings(which, pane, () => window.Portal.CommunicationsUI.settings(), settingsText("m_7ece649be9adf9","Communications settings failed to load."), { only:page });
+    const renderCallsSettings = () => commsPage('calls', paneCalls, 'lists');
+    async function renderSmsSettings(){
+      const at = readSettingsRoute();
+      await commsPage('sms', paneSms, 'texts');
+      openRegistrationFrom('sms', at);
     }
-
-    const configurationViewIds = ['custom_fields', 'terminology', 'projects', 'celebrations', 'insights', 'apps'];
-    let configurationView = '';
-    function renderConfigurationApps(host){
-      if (!host) return;
-      const catalog = (window.Portal?.appCatalog?.list?.() || []).slice().sort((a, b) => String(a.label || '').localeCompare(String(b.label || '')));
-      injectCSS('configuration_apps', `
-        .configuration-apps{display:grid;gap:14px}.configuration-apps-head{display:grid;gap:5px}.configuration-apps-head h3{margin:0;color:#101828;font-size:20px}.configuration-apps-head p{margin:0;color:#667085;font-size:11px;font-weight:750;line-height:1.45}
-        .configuration-app-search{position:relative;display:flex;align-items:center;max-width:620px}.configuration-app-search i{position:absolute;left:13px;color:#98a2b3}.configuration-app-search input{width:100%;height:42px;box-sizing:border-box;border:1px solid #d0d5dd;border-radius:10px;background:#fff;padding:0 12px 0 38px;color:#101828;font:800 12px/1 inherit;outline:0}.configuration-app-search input:focus{border-color:#84adff;box-shadow:0 0 0 3px #d1e0ff}
-        .configuration-app-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:9px}.configuration-app{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;border:1px solid #e4e7ec;border-radius:11px;background:#fff;padding:11px;text-align:left;cursor:pointer}.configuration-app:hover,.configuration-app:focus-visible{border-color:#84adff;box-shadow:0 2px 8px rgba(16,24,40,.06);outline:0}.configuration-app-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#f2f4f7;color:#475467;font-size:16px}.configuration-app-copy{min-width:0}.configuration-app-copy strong{display:block;overflow:hidden;color:#344054;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.configuration-app-copy span{display:block;margin-top:3px;overflow:hidden;color:#667085;font-size:9.5px;font-weight:750;text-overflow:ellipsis;white-space:nowrap}.configuration-app-action{color:#667085;font-size:10px;font-weight:900}.configuration-app-empty{grid-column:1/-1;border:1px dashed #d0d5dd;border-radius:11px;background:#f9fafb;padding:28px;text-align:center;color:#667085;font-size:11px;font-weight:850}
-      `);
-      const draw = (query = '') => {
-        const needle = String(query || '').trim().toLowerCase();
-        const matches = catalog.filter((entry) => !needle || `${entry.label || ''} ${entry.description || ''} ${entry.stub || ''} ${entry.category || ''} ${entry.key || ''}`.toLowerCase().includes(needle));
-        const list = host.querySelector('[data-configuration-app-list]');
-        if (!list) return;
-        list.innerHTML = matches.map((entry) => `<button class="configuration-app" type="button" data-configuration-app="${escapeHtml(entry.key)}"><span class="configuration-app-icon"><i class="fas ${escapeHtml(entry.icon || 'fa-circle')}"></i></span><span class="configuration-app-copy"><strong>${escapeHtml(entry.label || entry.key)}</strong><span>${escapeHtml(entry.stub || entry.description || entry.category || '')}</span></span><span class="configuration-app-action">${entry.enabled && entry.tabId ? 'Open' : 'View'}</span></button>`).join('') || `<div class="configuration-app-empty">${(globalThis.PlatformLanguage?.htmlText("settings","m_31c05eed47e0eb","No apps match this search.") ?? "No apps match this search.")}</div>`;
-        list.querySelectorAll('[data-configuration-app]').forEach((button) => button.addEventListener('click', () => {
-          const entry = catalog.find((item) => item.key === button.dataset.configurationApp);
-          if (!entry) return;
-          const setupRequired = entry.enabled && entry.setup?.mode === 'required' && entry.setup?.status !== 'complete';
-          if (entry.enabled && entry.tabId && !setupRequired) window.Portal?.navigation?.navigate?.({ tab:entry.tabId, sub:null, settingsView:null, settingsEntity:null }, { source:'configuration-apps', ownedKeys:['tab'] });
-          else window.Portal?.appCatalog?.open?.(entry.key, { source:'configuration-apps' });
-        }));
-      };
-      host.innerHTML = `<section class="configuration-apps"><header class="configuration-apps-head"><h3>${(globalThis.PlatformLanguage?.htmlText("settings","m_66652419b041ca","Apps") ?? "Apps")}</h3><p>${(globalThis.PlatformLanguage?.htmlText("settings","m_4b67fa8b0a0635","Search the apps available to your organization and open the one you need.") ?? "Search the apps available to your organization and open the one you need.")}</p></header><label class="configuration-app-search"><i class="fas fa-magnifying-glass"></i><input type="search" placeholder="${(globalThis.PlatformLanguage?.htmlText("settings","m_8561fb5599f851","Search apps, like Canvassing or Web Editor") ?? "Search apps, like Canvassing or Web Editor")}" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_76dcd11f27c6fe","Search apps") ?? "Search apps")}" data-configuration-app-search></label><div class="configuration-app-list" data-configuration-app-list></div></section>`;
-      const search = host.querySelector('[data-configuration-app-search]');
-      search?.addEventListener('input', () => draw(search.value));
-      draw();
-    }
-    function renderConfiguration(options = {}){
-      if (!paneConfiguration) return;
-      const availableViews = [
-        ...(canCustomFields ? [{ id:'custom_fields', label:(globalThis.PlatformLanguage?.text("settings","m_3a9d40bf76584b","Custom Fields") ?? "Custom Fields") }] : []),
-        ...(canTerminology ? [{ id:'terminology', label:(globalThis.PlatformLanguage?.text("settings","m_172e88e9e61719","Terminology") ?? "Terminology") }] : []),
-        { id:'projects', label:(globalThis.PlatformLanguage?.text("settings","m_19156e80fc8a6e","Projects") ?? "Projects") },
-        { id:'celebrations', label:(globalThis.PlatformLanguage?.text("settings","m_ef207345c8196c","Celebrations") ?? "Celebrations") },
-        { id:'insights', label:(globalThis.PlatformLanguage?.text("settings","m_5430e6902b900e","Insights") ?? "Insights") },
-        { id:'apps', label:(globalThis.PlatformLanguage?.text("settings","m_66652419b041ca","Apps") ?? "Apps") }
-      ];
-      const nestedSections = availableSettingsSections.filter((section) => section.parent === 'configuration');
-      const requestedView = String(options.view || readSettingsRoute().settingsView || '').trim();
-      const nextView = availableViews.some((view) => view.id === requestedView)
-        ? requestedView
-        : (availableViews.some((view) => view.id === configurationView) ? configurationView : availableViews[0].id);
-      if (paneConfiguration.dataset.configurationMounted !== '1') {
-        paneConfiguration.dataset.configurationMounted = '1';
-        paneConfiguration.innerHTML = `<nav class="fm-settings-subtabs" role="tablist" aria-label="${(globalThis.PlatformLanguage?.htmlText("settings","m_030b523f2428e2","Configuration settings") ?? "Configuration settings")}">${String(availableViews.map((view) => `<button class="fm-settings-subtab" type="button" data-configuration-view="${view.id}">${view.label}</button>`).join(''))}${String(nestedSections.map((section) => `<button class="fm-settings-subtab" type="button" data-configuration-section="${section.id}">${escapeHtml(sectionTitle(section))}</button>`).join(''))}</nav><div data-configuration-pane="custom_fields" ${String(canCustomFields ? '' : 'hidden')}></div><div data-configuration-pane="terminology" ${String(canTerminology ? '' : 'hidden')}></div><div data-configuration-pane="projects"></div><div data-configuration-pane="celebrations"></div><div data-configuration-pane="insights"></div><div data-configuration-pane="apps"></div>`;
-        paneCustomFields = paneConfiguration.querySelector('[data-configuration-pane="custom_fields"]');
-        paneTerminology = paneConfiguration.querySelector('[data-configuration-pane="terminology"]');
-        paneConfiguration.querySelectorAll('[data-configuration-section]').forEach((button) => button.addEventListener('click', () => {
-          if (!window.Portal?.navigation?.applying) setSubTab(button.dataset.configurationSection);
-        }));
-        paneConfiguration.querySelectorAll('[data-configuration-view]').forEach((button) => button.addEventListener('click', () => {
-          if (window.Portal?.navigation?.applying) return;
-          // From a nested section (Project Scopes), a view button returns to Configuration first.
-          if (activeTab !== 'configuration') setSubTab('configuration', { settingsView:button.dataset.configurationView, updateRoute:false });
-          renderConfiguration({ view:button.dataset.configurationView });
-          writeSettingsRoute({ sub:'configuration', settingsView:button.dataset.configurationView, settingsEntity:'' }, { history:'push', source:'configuration-settings-view', ownedKeys:['sub','settingsView','settingsEntity'] });
-        }));
-      }
-      if (options.mountOnly) return;
-      configurationView = nextView;
-      paneConfiguration.querySelectorAll('[data-configuration-section]').forEach((button) => { button.classList.remove('active'); button.setAttribute('aria-selected', 'false'); });
-      paneConfiguration.querySelectorAll('[data-configuration-view]').forEach((button) => {
-        const selected = button.dataset.configurationView === nextView;
-        button.classList.toggle('active', selected);
-        button.setAttribute('aria-selected', String(selected));
-      });
-      paneConfiguration.querySelectorAll('[data-configuration-pane]').forEach((viewPane) => { viewPane.hidden = viewPane.dataset.configurationPane !== nextView; });
-      if (nextView === 'custom_fields') renderCustomFields();
-      if (nextView === 'terminology' && !paneTerminology.dataset.terminologyMounted) {
-        paneTerminology.dataset.terminologyMounted = '1';
-        renderTerminologySettings();
-      }
-      if (nextView === 'projects') {
-        const host = paneConfiguration.querySelector('[data-configuration-pane="projects"]');
-        if (window.FirstMateCrmSettings?.mount) window.FirstMateCrmSettings.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), showToast, fixedView:'projects', views:['projects'], routeSub:'configuration' });
-        else host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_ffe4aada26b473","Project configuration failed to load.") ?? "Project configuration failed to load.")}</div>`;
-      }
-      if (nextView === 'celebrations') {
-        const host = paneConfiguration.querySelector('[data-configuration-pane="celebrations"]');
-        if (window.FirstMateCrmSettings?.mount) window.FirstMateCrmSettings.mount(host, { orgId:currentOrgId(), branchId:currentBranchId(), showToast, fixedView:'misc', views:['misc'], routeSub:'configuration' });
-        else host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_f3f0eff9948a2f","Celebration configuration failed to load.") ?? "Celebration configuration failed to load.")}</div>`;
-      }
-      if (nextView === 'insights') {
-        const host = paneConfiguration.querySelector('[data-configuration-pane="insights"]');
-        if (host.dataset.insightsMounted !== '1') {
-          host.dataset.insightsMounted = '1';
-          if (window.FirstMateInsights?.mountSettings) {
-            window.FirstMateInsights.mountSettings(host, { orgId:currentOrgId(), branchId:currentBranchId() });
-          } else {
-            host.innerHTML = `<div class="cs-note">${(globalThis.PlatformLanguage?.htmlText("settings","m_2665fd40acaa87","Insights settings failed to load.") ?? "Insights settings failed to load.")}</div>`;
-          }
-        }
-      }
-      if (nextView === 'apps') {
-        const host = paneConfiguration.querySelector('[data-configuration-pane="apps"]');
-        if (host && host.dataset.appsMounted !== '1') { host.dataset.appsMounted = '1'; renderConfigurationApps(host); }
-      }
-      scheduleSettingsSubtabsSync();
-    }
-
-    function renderAutomationsSettings(){
-      if (!paneAutomations || paneAutomations.dataset.automationsMounted === '1') return;
-      if (!window.FirstMateAutomationsSettings?.mount) {
-        paneAutomations.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_27b2d1395677a6","Automation settings failed to load.") ?? "Automation settings failed to load.")}</div>`;
-        return;
-      }
-      window.FirstMateAutomationsSettings.mount(paneAutomations, {
-        orgId: currentOrgId(),
-        branchId: currentBranchId(),
-        showToast
-      });
+    // A link to the texting registration opens it once: reading the page again must not open it again.
+    function openRegistrationFrom(which, at){
+      if (at.workflow !== '10dlc') return;
+      writeSettingsRoute({ sub:which, settingsView:'texts', settingsEntity:'', workflow:'', workflow_step:'' }, { source:'sms-registration-opened' });
+      if (embeddedSettings) embeddedRoute.workflow = '';
+      kitFrames.get(which)?.press('register');
     }
 
     // Settings › Communications: the pages behind the gear in Communications (comms/settings.js), in this page.
     async function renderCommsSettings(){
       const at = readSettingsRoute();
       await hostKitSettings('comms', paneComms, () => window.Portal.CommunicationsUI.settings(), (globalThis.PlatformLanguage?.text("settings","m_7ece649be9adf9","Communications settings failed to load.") ?? "Communications settings failed to load."));
-      // A link to the texting registration opens it once: reading the page again must not open it again.
-      if (at.workflow !== '10dlc') return;
-      writeSettingsRoute({ sub:'comms', settingsView:'texts', settingsEntity:'', workflow:'', workflow_step:'' }, { source:'sms-registration-opened' });
-      if (embeddedSettings) embeddedRoute.workflow = '';
-      kitFrames.get('comms')?.press('register');
+      openRegistrationFrom('comms', at);
     }
 
     // Settings › AI Agents (GP-649). The company assistant cannot be turned off: a company limits what it may do and see.
@@ -5251,19 +4997,6 @@
         host.innerHTML = `<div class="cs-note">${escapeHtml(error?.message || '')}</div>`;
       }
     }
-    function renderCustomFields(){
-      if (!paneCustomFields || paneCustomFields.dataset.customFieldsMounted === '1') return;
-      paneCustomFields.dataset.customFieldsMounted = '1';
-      if (!window.FirstMateCustomFields?.mountSettings) {
-        paneCustomFields.innerHTML = `<div style="padding:24px;color:#b42318;font-weight:850">${(globalThis.PlatformLanguage?.htmlText("settings","m_363893ab04d742","Custom field settings failed to load.") ?? "Custom field settings failed to load.")}</div>`;
-        return;
-      }
-      window.FirstMateCustomFields.mountSettings(paneCustomFields, {
-        orgId:currentOrgId(),
-        branchId:currentBranchId(),
-        source:'company_settings'
-      });
-    }
 
     // Payroll's own settings (apps/settings/payroll.js), the same pages as behind its gear; its three places are listed
     // on the left like any other category's.
@@ -5287,96 +5020,18 @@
 
     // Lead Import (GP-588): the branch's lead inbox and the lead services (connections.js mountLeadSources). Its layout
     // rules in connections.js key on data-cs-tab=lead_import and #liPanelEmail.
+    // Lead Import is where leads come from and what each source sent (connections.js, mountLeadSources).
+    let leadSources = null;
     async function renderLeadImport(){
-      const leadPane = paneLeadImport;
-      if (!leadPane) return;
-      leadPane._leadSourcesController?.destroy();
-      const orgId = String(window.__APP?.userOrgId || '').trim();
-      const branchId = String(window.Portal?.branchModules?.currentBranchId?.() || window.__APP?.userBranchId || 'default').trim() || 'default';
-      const flags = leadImportFlagState();
-      if (!orgId || !window.EmailAPI?.leadImport) {
-        leadPane.innerHTML = `<div class="li-muted">${(globalThis.PlatformLanguage?.htmlText("settings","m_7bd18b4fc6179c","Lead import settings are unavailable.") ?? "Lead import settings are unavailable.")}</div>`;
-        return;
-      }
-      let leadSettings = null;
-      leadPane.innerHTML = '<div class="li-panel active" id="liPanelEmail"></div>';
-      const panelEmail = $('#liPanelEmail', leadPane);
-
-      const loadLeadSettings = async () => {
-        if(!flags.email){leadSettings={enabled:false};return leadSettings;}
-        leadSettings = (await window.EmailAPI.leadImport.get(orgId, branchId))?.settings || {};
-        return leadSettings;
-      };
-      const saveLeadSettings = async (patch) => {
-        const result = await window.EmailAPI.leadImport.patch(orgId, branchId, patch || {});
-        leadSettings = { ...(leadSettings || {}), ...(result?.settings || {}) };
-        renderAll();
-        return leadSettings;
-      };
-      const feedbackButton = (button, html, delay = 1200) => {
-        if (!button) return;
-        const previous = button.dataset.defaultHtml || button.innerHTML;
-        button.innerHTML = html;
-        button.classList.add('li-inline-feedback');
-        button.disabled = false;
-        window.setTimeout(() => {
-          button.innerHTML = previous;
-          button.classList.remove('li-inline-feedback');
-        }, delay);
-      };
-      let leadSourcesController=null;
-      const renderEmail = () => {
-        leadSourcesController?.destroy();
-        if (!panelEmail) return;
-        const email = leadSettings?.inbound_email || 'Unavailable';
-        panelEmail.innerHTML = `
-          <div class="cs-row" ${flags.email ? '' : 'hidden'}>
-            <div class="cs-lbl">${(globalThis.PlatformLanguage?.htmlText("settings","m_e75166ba736127","Unique Lead Inbox") ?? "Unique Lead Inbox")} <span class="fm-ui-help" tabindex="0" role="button" aria-label="About the unique lead inbox" data-fm-tooltip="${escapeHtml(globalThis.PlatformLanguage?.text("settings","m_b7c6e6fdcb1dc0","Give this unique inbox to lead providers. Any provider email sent here is imported as a new lead for this branch.") ?? "Give this unique inbox to lead providers. Any provider email sent here is imported as a new lead for this branch.")}">i</span></div>
-            <div class="li-emailCopyBox">
-                <div class="li-emailText" id="liInboundEmail">${String(escapeHtml(email))}</div>
-                <button class="li-copyIcon" id="liCopyEmail" type="button" aria-label="Copy lead inbox email" data-fm-tooltip="Copy lead inbox email"><i class="fas fa-copy"></i></button>
-            </div>
-            <div class="li-actions">
-              <button class="cs-btn ghost" id="liRefresh" type="button"><i class="fas fa-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_4f524800833039"," Refresh") ?? " Refresh")}</button>
-              <button class="cs-btn ghost" id="liRegenerate" type="button"><i class="fas fa-arrows-rotate"></i>${(globalThis.PlatformLanguage?.htmlText("settings","m_b9d6199d2904c0"," Regenerate") ?? " Regenerate")}</button>
-            </div>
-            <div class="li-muted" id="liStatus">${String(leadSettings?.enabled === false ? 'Email lead import is disabled.' : '')}</div>
-          </div>
-          <div data-lead-sources-panel></div>
-        `;
-        const sourceHost=panelEmail.querySelector('[data-lead-sources-panel]');
-        (async()=>{if(!window.FirstMateConnections)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/libraries/apps/settings/connections.js?v=20261227-gp744b';script.onload=resolve;script.onerror=reject;document.head.append(script);});if(sourceHost.isConnected){leadSourcesController=await window.FirstMateConnections.mountLeadSources(sourceHost,{orgId,branchId,inboxElement:panelEmail.querySelector('.cs-row')});if(!sourceHost.isConnected)leadSourcesController.destroy();else leadPane._leadSourcesController=leadSourcesController;}})().catch(error=>{sourceHost.textContent=error.message;});
-        $('#liCopyEmail', panelEmail)?.addEventListener('click', async () => {
-          const button = $('#liCopyEmail', panelEmail);
-          try {
-            await navigator.clipboard.writeText(String(leadSettings?.inbound_email || ''));
-            feedbackButton(button, '<i class="fas fa-check"></i>', 1000);
-          } catch(e) {
-            feedbackButton(button, '<i class="fas fa-triangle-exclamation"></i>', 1200);
-          }
-        });
-        $('#liRefresh', panelEmail)?.addEventListener('click', async () => {
-          try { await loadLeadSettings(); renderAll(); showToast((globalThis.PlatformLanguage?.text("settings","m_1c5bcbffd3fe03","Reloaded") ?? "Reloaded"), (globalThis.PlatformLanguage?.text("settings","m_46c9931fb48944","Lead import settings refreshed.") ?? "Lead import settings refreshed."), true); }
-          catch(e) { showToast((globalThis.PlatformLanguage?.text("settings","m_7e55f5dd31b9fd","Reload failed") ?? "Reload failed"), e?.message || 'Could not refresh lead settings.', false); }
-        });
-        $('#liRegenerate', panelEmail)?.addEventListener('click', async () => {
-          if (!(await (window.PlatformUI?.confirm?.((globalThis.PlatformLanguage?.text("settings","m_cba87b285ef433","Regenerate this branch lead inbox? Existing lead providers will need the new address.") ?? "Regenerate this branch lead inbox? Existing lead providers will need the new address."), { title: (globalThis.PlatformLanguage?.text("settings","m_d5baeda9bd8bce","Regenerate inbox") ?? "Regenerate inbox"), okLabel: 'Regenerate' }) || Promise.resolve(confirm((globalThis.PlatformLanguage?.text("settings","m_cba87b285ef433","Regenerate this branch lead inbox? Existing lead providers will need the new address.") ?? "Regenerate this branch lead inbox? Existing lead providers will need the new address.")))))) return;
-          try {
-            await saveLeadSettings({ regenerate: true });
-            showToast((globalThis.PlatformLanguage?.text("settings","m_6a171239c315c1","Updated") ?? "Updated"), (globalThis.PlatformLanguage?.text("settings","m_cf0ffc9a814e69","Lead inbox regenerated.") ?? "Lead inbox regenerated."), true);
-          } catch(e) {
-            showToast((globalThis.PlatformLanguage?.text("settings","m_c8b7bd7ca69f49","Save failed") ?? "Save failed"), e?.message || 'Could not regenerate lead inbox.', false);
-          }
-        });
-      };
-      const renderAll = () => renderEmail();
-      try {
-        await loadLeadSettings();
-        renderAll();
-      } catch(e) {
-        panelEmail.innerHTML = `<div class="li-muted">${escapeHtml(e?.message || 'Could not load lead import settings.')}</div>`;
-      }
+      if (!paneLeadImport) return;
+      if (leadSources) { void leadSources.refresh?.(); return; }
+      const host = document.createElement('div');
+      paneLeadImport.replaceChildren(host);
+      try { await loadConnectionsApp(); if (host.isConnected) leadSources = await window.FirstMateConnections.mountLeadSources(host, { orgId:currentOrgId(), branchId:currentBranchId() }); }
+      catch (error) { host.innerHTML = `<div style="padding:24px" role="alert">${escapeHtml(error?.message || settingsText('page_failed', 'These settings could not be loaded.'))}</div>`; }
     }
+    /** Connections and lead sources share a file; it is read when either is first opened. */
+    const loadConnectionsApp = () => window.FirstMateConnections ? Promise.resolve() : window.FirstMateEmbeddableApps.ensureFiles(['/libraries/apps/settings/connections.js']);
 
     // **** Company pane ----
     if (canCompany && paneCompany) {
@@ -7312,7 +6967,6 @@ ${String(window.PlatformAPI?.appFlags?.has?.('firstmeasure', 'report_localizatio
       if (activeTab === 'api_access') void renderApiAccessSettings();
       if (canComms && activeTab === 'comms') renderCommsSettings();
       if (canPayroll && activeTab === 'payroll') renderPayrollSettings();
-      if (canConfiguration && activeTab === 'configuration') renderConfiguration();
       if (canScheduling && activeTab === 'scheduling') renderSchedulingSettings();
       if (canStorage && activeTab === 'storage') renderStorage();
       if (canSmsSettings && activeTab === 'sms') renderSmsSettings();

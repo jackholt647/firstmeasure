@@ -18,7 +18,8 @@ after(async () => {
 const ORG = "org_app_settings";
 const flags = {
   "platform.photos_feed": true, "apps.channels": true, "platform.project_docs": true, "platform.documents": true, "documents.templates_studio": true,
-  "platform.materials": true, "canvassing.app": true, "apps.stats": true, "firstmeasure.report_localization": true
+  "platform.materials": true, "canvassing.app": true, "apps.stats": true, "firstmeasure.report_localization": true,
+  "platform.configuration": true, "platform.custom_fields": true, "platform.terminology_settings": true
 };
 const person = (permissions: Record<string, boolean>, userId = "owner", role = "owner") => ({
   orgId: ORG, userId, role, permissions, branchId: "default", identity: {}, user: { name: userId }, organization: { data: {} }, capabilities: { effectiveByKey: flags },
@@ -138,4 +139,42 @@ test("someone who may not open a page may not change it here either", async () =
   ] as const) await assert.rejects(run(id, input, crew), id);
   // Those who run one app change its settings without the company's.
   assert.ok(await run("reports.settings.read", {}, person({ manage_report_settings: true }, "reports", "user")));
+});
+
+test("configuration: how projects are named, celebrations and insights, and nothing else is touched", async () => {
+  await storage.saveBranchModule(ORG, "default", "project_configuration", { data: { title_mode: "address", kept: "as it was" } }, { replace: true });
+  assert.deepEqual(await run("configuration.settings.read"), { project_title: "address", project_tray: "notes", celebrations: "on", insights: true, insight_questions: false });
+  const now = await run("configuration.settings.save", { celebrations: "small_only", insight_questions: true });
+  assert.deepEqual(now, { project_title: "address", project_tray: "notes", celebrations: "small_only", insights: true, insight_questions: true });
+  assert.equal(((await storage.readBranchModule(ORG, "default", "project_configuration")).data as any).kept, "as it was");
+  assert.equal((await run("configuration.settings.save", { insights: false })).insight_questions, false, "nothing to ask when insights are off");
+  await assert.rejects(run("configuration.settings.save", {}), /Say what to change/);
+  await assert.rejects(run("configuration.settings.save", { celebrations: "off" }, person({}, "rep", "member")));
+});
+
+test("configuration: the company's own words, one language at a time", async () => {
+  const found = (await run("configuration.words.read", { search: "project" })).words, project = found.find((one: any) => one.usual === "Project");
+  assert.ok(project, "the word is found by what it says"); assert.equal(project.own, null);
+  const saved = await run("configuration.words.save", { words: [{ key: project.key, word: "Job" }] });
+  assert.deepEqual(saved.words, [{ key: project.key, usual: "Project", own: "Job" }]);
+  assert.deepEqual((await run("configuration.words.read", {})).words.map((one: any) => one.own), ["Job"], "only the changed ones without a search");
+  assert.deepEqual((await run("configuration.words.read", { language: "es-ES" })).words, [], "another language keeps its own");
+  await run("configuration.words.save", { words: [{ key: project.key, word: "" }] });
+  assert.deepEqual((await run("configuration.words.read", {})).words, [], "an empty word is the usual one again");
+  await assert.rejects(run("configuration.words.save", { words: [{ key: "projects.nothing_like_it", word: "X" }] }), /no word/);
+});
+
+test("configuration: a field is added, changed and deleted; the others stay", async () => {
+  const before = (await run("configuration.fields.read", { on: "project" })).fields.map((one: any) => one.key);
+  await assert.rejects(run("configuration.field.save", { on: "project", label: "Gate", type: "select" }), /choices/);
+  const made = (await run("configuration.field.save", { on: "project", label: "Gate code", type: "select", choices: ["Left", "Right"], hint: "At the side" })).field;
+  assert.deepEqual(made, { key: "gate_code", label: "Gate code", type: "select", choices: ["Left", "Right"], hint: "At the side", required: false, on: true });
+  const again = (await run("configuration.field.save", { on: "project", label: "Gate code" })).field;
+  assert.equal(again.key, "gate_code_2", "a second one of the same name is its own field");
+  const changed = (await run("configuration.field.save", { on: "project", key: "gate_code", label: "Gate", choices: ["Right", "None"] })).field;
+  assert.deepEqual([changed.key, changed.label, changed.choices, changed.hint], ["gate_code", "Gate", ["Right", "None"], "At the side"]);
+  assert.ok((await run("configuration.fields.read", { on: "contact" })).fields.every((one: any) => one.key !== "gate_code"));
+  await run("configuration.field.remove", { on: "project", key: "gate_code" }); await run("configuration.field.remove", { on: "project", key: "gate_code_2" });
+  assert.deepEqual(new Set((await run("configuration.fields.read", { on: "project" })).fields.map((one: any) => one.key).filter((key: string) => !before.includes(key) && key !== "cover_photo")), new Set());
+  await assert.rejects(run("configuration.field.remove", { on: "project", key: "cover_photo" }), /always there|no such field/);
 });

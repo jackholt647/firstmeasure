@@ -220,10 +220,11 @@ branchId, scope, focus })`; `scope` narrows it (`{ template_id }` from the CRM).
   **left**, the app on the right, both on the page's own background: the conversation is just
   its messages, a few suggested questions and the composer, with no column or panel colour of
   its own. It is the page's assistant while the app is open (`PlatformAssistant.dock.host`,
-  `tray: true`): the top bar's assistant button opens and closes it. Open by default; on a phone
-  one side at a time. In a narrow shell (Settings beside its nav) the conversation narrows first.
+  `tray: true`): the top bar's assistant button opens and closes it, and nothing in the app does.
+  Closed until a person opens it, and then kept as they left it (`fmau:chat`); while it is closed
+  the rows have no ticks. On a phone one side at a time. In a narrow shell (Settings beside its nav) the conversation narrows first.
 - **Header**: one compact row: search, the filters, **Missing a description** (with its count),
-  **Inactive** (only when there are any), Hide conversation and New automation. The filters are
+  **Inactive** (only when there are any) and New automation. The filters are
   where (a group, or a pipeline's stage), topic, origin and on/off; when the app is narrower
   than about 960px they fold behind one **Filters** button that counts what is chosen.
 - **Inactive**: an entry with `active: false` belongs to work the organization does not run

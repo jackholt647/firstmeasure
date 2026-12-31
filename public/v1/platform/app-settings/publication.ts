@@ -1,8 +1,9 @@
 /**
  * The settings behind the apps' gears (docs/architecture/settings.md, "What the assistant can change") as published
- * reads and actions: the Feed, Channels, documents, reports, canvassing and a stats view. Contacts, checklists,
- * equipment and financials publish their own. Each is the page's own writer run as the person, and changes only what is
- * given. Settings that no page shows are not here.
+ * reads and actions: Channels, documents, reports, canvassing, Configuration and a stats view. Contacts, checklists,
+ * equipment and financials publish their own; the fields of a role, team, company type or department are in
+ * custom_fields/publication.ts. Each is the page's own writer run as the person, and changes only what is given.
+ * Settings that no page shows are not here.
  */
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
@@ -10,6 +11,8 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import type { PlatformAuthContext } from "../auth.js";
 import { effectiveCapabilities, saveCapabilityValues } from "../capabilities.js";
 import { badRequest, forbidden, notFound } from "../errors.js";
+import { SUPPORTED_LOCALES } from "../localization/languages.js";
+import type { TerminologyMappings } from "../localization/terminology.js";
 import { registerAction } from "../publication/actions.js";
 import type { Effect, JsonSchema } from "../publication/contracts.js";
 import { backendImplementationDigest } from "../publication/implementation.js";
@@ -243,6 +246,126 @@ export function registerAppSettingsPublication() {
       if (input.appointment_type_ids) change.appointment_type_ids = input.appointment_type_ids;
       await service.saveCanvassingConfig(auth.orgId, branch(auth), change);
       return (await canvassing(auth)).shown;
+    }
+  });
+
+  // ---- Configuration: words, how projects are named and opened, celebrations and insights ---------------------------------------
+  const CONFIGURATION = { domain: "configuration", permission: "manage_company_settings", capabilities: ["platform.configuration"] };
+  const WORDS = { ...CONFIGURATION, capabilities: ["platform.configuration", "platform.terminology_settings"] };
+  const moduleData = async (auth: PlatformAuthContext, moduleId: string) => { try { return object((await readBranchModule(auth.orgId, branch(auth), moduleId)).data); } catch (error) { if ((error as { statusCode?: number }).statusCode === 404) return {}; throw error; } };
+  const titleMode = z.enum(["all_contacts", "customer_name", "address", "manual"]), celebration = z.enum(["on", "small_only", "off"]);
+  const configuration = async (auth: PlatformAuthContext) => {
+    const [projects, insights] = await Promise.all([moduleData(auth, "project_configuration"), moduleData(auth, "insights_settings")]);
+    const shown = {
+      project_title: titleMode.catch("all_contacts").parse(projects.title_mode), project_tray: String(projects.default_project_tray ?? "notes"),
+      celebrations: celebration.catch("on").parse(projects.celebrations_mode || object(projects.celebrations).mode), insights: insights.enabled !== false, insight_questions: insights.enabled !== false && insights.agent_enabled === true
+    };
+    return { projects, insights, shown };
+  };
+  publish({
+    ...CONFIGURATION, id: "configuration.settings.read", effect: "read", input: nothing,
+    description: "Read how projects are named (project_title), which tray opens beside one (project_tray; off is none), celebrations, and whether insights (recommendations) show and can be asked questions.",
+    run: async (auth) => (await configuration(auth)).shown
+  });
+  publish({
+    ...CONFIGURATION, id: "configuration.settings.save",
+    description: "Change how projects are named: all_contacts, customer_name (the first contact), address, or manual (typed). Also project_tray, the tray that opens beside a project (as configuration.settings.read names it; notes is the usual one, off for none), celebrations (on, small_only or off), insights, and insight_questions, which needs insights on.",
+    input: z.object({ project_title: titleMode.optional(), project_tray: z.string().regex(/^[a-z][a-z0-9_-]{0,59}$/).optional(), celebrations: celebration.optional(), insights: z.boolean().optional(), insight_questions: z.boolean().optional() }).strict().refine(some, NOTHING_TO_CHANGE),
+    run: async (auth, input) => {
+      const { projects, insights, shown } = await configuration(auth), next = { ...shown, ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) };
+      if (input.project_title || input.project_tray || input.celebrations) await saveBranchModule(auth.orgId, branch(auth), "project_configuration", { data: { ...projects, title_mode: next.project_title, default_project_tray: next.project_tray, celebrations_mode: next.celebrations }, metadata: { kind: "branch_project_configuration", source: "configuration_action" } }, { replace: true });
+      if (input.insights !== undefined || input.insight_questions !== undefined) await saveBranchModule(auth.orgId, branch(auth), "insights_settings", { data: { ...insights, enabled: next.insights, agent_enabled: next.insights && next.insight_questions }, metadata: { kind: "branch_insights_settings", source: "configuration_action" } }, { replace: true });
+      return (await configuration(auth)).shown;
+    }
+  });
+  const FIELDS = { ...CONFIGURATION, capabilities: ["platform.configuration", "platform.custom_fields"] };
+  const owner = z.enum(["project", "contact", "organization"]).describe("What the field is on: a project, a contact, or the company itself.");
+  const answer = z.enum(["text", "multiline", "email", "phone", "url", "number", "integer", "currency", "percentage", "date", "datetime", "toggle", "select", "radio", "multiselect"]).describe("The kind of answer; select, radio and multiselect take choices.");
+  const fields = async (auth: PlatformAuthContext) => {
+    const [mine, main] = await Promise.all([moduleData(auth, "custom_fields"), branch(auth) === "default" ? null : moduleData({ ...auth, branchId: "default" }, "custom_fields")]);
+    const list = (data: JsonObject | null) => (Array.isArray(data?.fields) ? data.fields : []).map(object), of = (one: JsonObject) => text(one.entity) || "project";
+    return { at: (entity: string) => entity === "organization" && main ? { branchId: "default", data: main, list: list(main) } : { branchId: branch(auth), data: mine, list: list(mine) }, of };
+  };
+  const fieldShown = (one: JsonObject) => ({
+    key: text(one.path || one.key), label: text(one.label), type: text(one.type) || "text", ...(Array.isArray(one.options) && one.options.length ? { choices: one.options.map((each) => typeof each === "string" ? each : text(object(each).label || object(each).value)) } : {}),
+    ...(text(one.description) ? { hint: text(one.description) } : {}), required: one.required === true, on: one.enabled !== false, ...(one.builtin ? { always_there: true } : {}), ...(one.calculation ? { filled_in_from_other_data: true } : {})
+  });
+  const putFields = async (auth: PlatformAuthContext, at: { branchId: string; data: JsonObject }, list: JsonObject[]) => { await saveBranchModule(auth.orgId, at.branchId, "custom_fields", { data: { ...at.data, version: 4, fields: list }, metadata: { kind: "branch_custom_fields", source: "configuration_action" } }, { replace: true }); };
+  publish({
+    ...FIELDS, id: "configuration.fields.read", effect: "read", input: z.object({ on: owner }).strict(),
+    description: "List the custom fields on projects, contacts or the company: key, label, the kind of answer and its choices. Fields of a role, team or department are custom-fields-homes.",
+    run: async (auth, input) => { const all = await fields(auth); return { fields: all.at(input.on).list.filter((one) => all.of(one) === input.on).map(fieldShown) }; }
+  });
+  publish({
+    ...FIELDS, id: "configuration.field.save",
+    description: "Add a custom field to projects, contacts or the company (label, no key), or change one (its key from configuration.fields.read, and only what changes). choices is the whole list in order; what is already chosen on a record stays. off hides it and keeps what was filled in.",
+    input: z.object({ on: owner, key: id.optional(), label: z.string().trim().min(1).max(160).optional(), type: answer.optional(), choices: z.array(z.string().trim().min(1).max(200)).min(1).max(200).optional(), hint: z.string().trim().max(500).optional(), required: z.boolean().optional(), off: z.boolean().optional() }).strict()
+      .refine(({ on: _on, key: _key, ...change }) => some(change), NOTHING_TO_CHANGE),
+    run: async (auth, input) => {
+      const all = await fields(auth), at = all.at(input.on), list = at.list.map((one) => ({ ...one })), same = (one: JsonObject) => all.of(one) === input.on;
+      let one = input.key ? list.find((each) => same(each) && text(each.path || each.key) === input.key) : undefined;
+      if (input.key && !one) throw notFound("custom_field_missing", "There is no such field. Read configuration.fields.read first.");
+      if (!one) {
+        if (!input.label) throw badRequest("custom_field_name", "A new field needs a name.");
+        const key = keyOf(input.label.slice(0, 60), new Set(list.filter(same).map((each) => text(each.path || each.key)))).replace(/-/g, "_");
+        one = { entity: input.on, path: key, key, type: "text", enabled: true, required: false, show_in_overview: true, order: list.length };
+        list.push(one);
+      }
+      if (one.calculation && input.type) throw badRequest("custom_field_calculated", "This field is filled in from other data; its kind of answer follows that.");
+      const before = (Array.isArray(one.options) ? one.options : []).map((each) => typeof each === "string" ? { value: each, label: each } : object(each));
+      if (input.label) one.label = input.label;
+      if (input.type) one.type = input.type;
+      if (input.hint !== undefined) one.description = input.hint;
+      if (input.required !== undefined) one.required = input.required;
+      if (input.off !== undefined) one.enabled = !input.off;
+      if (input.choices) one.options = input.choices.map((label) => before.find((each) => text(each.label) === label || text(each.value) === label) || { value: label, label });
+      if (["select", "radio", "multiselect"].includes(text(one.type)) && !(Array.isArray(one.options) && one.options.length)) throw badRequest("custom_field_choices", "Say what the choices are.");
+      await putFields(auth, at, list);
+      return { field: fieldShown(one) };
+    }
+  });
+  publish({
+    ...FIELDS, id: "configuration.field.remove",
+    description: "Delete a custom field from projects, contacts or the company. What was filled in is kept but no longer shown. Only when the person asked for this field to be deleted.",
+    input: z.object({ on: owner, key: id }).strict(),
+    run: async (auth, input) => {
+      const all = await fields(auth), at = all.at(input.on), mine = (one: JsonObject) => all.of(one) === input.on && text(one.path || one.key) === input.key, one = at.list.find(mine);
+      if (!one) throw notFound("custom_field_missing", "There is no such field.");
+      if (one.builtin) throw badRequest("custom_field_builtin", "This field is always there. It cannot be deleted.");
+      await putFields(auth, at, at.list.filter((each) => !mine(each)));
+      return { removed: input.key };
+    }
+  });
+  const language = z.enum(SUPPORTED_LOCALES).default("en-US").describe("The language the word is for.");
+  const words = async (auth: PlatformAuthContext, locale: string) => {
+    const { terminologyContract } = await import("../localization/terminology-defaults.js"), terms = await import("../localization/terminology.js"), data = await moduleData(auth, "variable_mappings"), all = terminologyContract();
+    const own = (key: string) => terms.terminologyOverride(key, locale, data as TerminologyMappings) || "";
+    return { data, all, canonical: terms.canonicalTerm, shown: (key: string) => ({ key, usual: all[key]!.label, own: own(key) || null }) };
+  };
+  publish({
+    ...WORDS, id: "configuration.words.read", effect: "read",
+    description: "Find the words the company can change (what a project, a customer, a tab or a page is called): key, the usual word and the company's own, if it has one. search looks in both; without it, only the changed ones are listed.",
+    input: z.object({ search: z.string().trim().max(80).optional(), language }).strict(),
+    run: async (auth, input) => {
+      const found = await words(auth, input.language), look = (input.search || "").toLowerCase();
+      const list = Object.keys(found.all).filter((key) => found.canonical(key) === key).map(found.shown).filter((one) => look ? [one.key, one.usual, one.own || ""].some((each) => each.toLowerCase().includes(look)) : one.own);
+      return { words: list.slice(0, 80), more: Math.max(0, list.length - 80) };
+    }
+  });
+  publish({
+    ...WORDS, id: "configuration.words.save",
+    description: "Change what things are called everywhere in FirstMate, in one language. Keys are from configuration.words.read; an empty word goes back to the usual one. A thing said both ways (project and projects) is two words: change both.",
+    input: z.object({ words: z.array(z.object({ key: z.string().trim().min(3).max(200), word: z.string().trim().max(160) }).strict()).min(1).max(40), language }).strict(),
+    run: async (auth, input) => {
+      const found = await words(auth, input.language), labels = structuredClone(object(object(found.data.localized_labels)[input.language])), keys: string[] = [];
+      for (const { key, word } of input.words) {
+        if (!found.all[key]) throw notFound("word_missing", `There is no word ${key}. Read configuration.words.read first.`);
+        const kept = found.canonical(key), dot = kept.indexOf("."), space = kept.slice(0, dot);
+        labels[space] = { ...object(labels[space]), [kept.slice(dot + 1)]: word }; keys.push(kept);
+      }
+      await saveBranchModule(auth.orgId, branch(auth), "variable_mappings", { data: { ...found.data, schema_version: 1, localized_labels: { ...object(found.data.localized_labels), [input.language]: labels } }, metadata: { kind: "branch_variable_mappings", source: "configuration_action" } }, { replace: true });
+      const now = await words(auth, input.language);
+      return { words: keys.map(now.shown) };
     }
   });
 
