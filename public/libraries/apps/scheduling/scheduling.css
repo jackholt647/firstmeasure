@@ -308,6 +308,7 @@ html.dash-rail-dragging, html.dash-rail-dragging * { cursor: grabbing!important;
 .dash-event-close, .dash-ev-icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--fm-text-3,#667085)!important; cursor: pointer; transition: background .15s, color .15s; }
 :is(.dash-event-close,.dash-ev-icon-btn):hover { background: var(--fm-surface-3,#f2f4f7); color: var(--fm-text,#101828)!important; }
 .dash-ev-icon-btn[aria-pressed="true"] { color: var(--fm-warning,#b54708)!important; }
+.dash-ev-icon-btn.is-finish[aria-pressed="true"] { color: var(--fm-success,#067647)!important; }
 .dash-ev-icon-btn.is-danger:hover { background: var(--fm-danger-soft,#fef3f2); color: var(--fm-danger,#b42318)!important; }
 .dash-ev-fold>i { font-size: 11px; transition: rotate .2s; }
 .dash-ev-fold[aria-expanded="true"]>i { rotate: 180deg; }

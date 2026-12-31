@@ -209,7 +209,7 @@
     saveRelatedRescheduleChanges, scheduleReadOnlyMessage, scheduleSky, scheduleSaveErrorLines, scheduleSaveErrorMessage,
     scheduleTypeRouteValue, scheduleTypesFromRoute, shouldAutoTitle, showToast, standaloneScheduleSurface, startOfDay,
     syncScheduleRoute, toggleScheduleEventLock, updateFloatingEvent, userDisplayName, validDate, visibleEvents,
-    visibleProjects, withScheduleUndo, withTimeout,
+    visibleProjects, withScheduleUndo, withTimeout, finishScheduleItems:(ids, on) => scheduleSource.actions.finish(ids, on),
     get CALENDAR_VIEWS(){ return CALENDAR_VIEWS; },
     get SALES_TEAM_SETUP_GUIDE(){ return SALES_TEAM_SETUP_GUIDE; },
     get VIEW_ONLY_TOAST(){ return VIEW_ONLY_TOAST; },
@@ -3852,11 +3852,13 @@
       link:(id, afterId, on = true) => linkScheduleItems(id, afterId, on),
       /** Says work is finished, or that it is not after all. One change, however many items. */
       async finish(ids, on = true){
-        const list = ids.map(scheduleEventById).filter(Boolean);
+        let list = ids.map(scheduleEventById).filter(Boolean);
         if (!list.length || !canEditSchedule()) return;
         await withScheduleUndo(T('sch_undo_finish', 'Finished'), ids, async () => {
+          const save = () => restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })), { reload:false });
           try {
-            await restoreScheduleItems(list.map((event) => ({ id:String(event.id), project_id:clean(event.project_id), floating:event.floating_event === true, event, fields:{ ...heldFields(event), ...window.PlatformScheduling.eventFinishedFields(on) } })), { reload:false });
+            // Changed in between: it is said of the item as it is now.
+            await save().catch(async (error) => { if (!isStaleSaveError(error)) throw error; await loadData({ force:true, background:true }); list = ids.map(scheduleEventById).filter(Boolean); await save(); });
             showToast(on ? T('sch_finished', 'Finished') : T('sch_not_finished', 'Not finished'), projectJobName(eventProject(list[0]), list[0]), true);
           } catch (error) { showToast((globalThis.PlatformLanguage?.text("scheduling","m_84ef35ed03b1c5","Scheduling failed") ?? "Scheduling failed"), scheduleSaveErrorMessage(error, ''), false);
             // Put back before this ends, so there is nothing to undo.

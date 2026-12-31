@@ -273,10 +273,12 @@
   };
   function typeDoc(ctx, id){
     const found = typeOf(ctx, id), value = found ? { ...clone(found), configuration:{ ...clone(FRESH), ...clone(found.configuration) } } : { label:'', configuration:clone(FRESH) };
+    let kept = null; // how it repeated before it was switched off, for when it is switched on again
     const settle = (one) => {
       const config = one.configuration, arrival = one.arrival || (config.window_minutes > config.duration_minutes ? 'window' : 'exact'), repeats = one.repeats ?? !!config.recurrence;
       if (arrival === 'exact') config.window_minutes = config.duration_minutes; else if (config.window_minutes <= config.duration_minutes) config.window_minutes = Math.min(1440, Math.max(240, config.duration_minutes + 30));
-      config.recurrence = repeats ? config.recurrence || { frequency:'weekly', interval:1, occurrence_count:8 } : null;
+      if (config.recurrence) kept = clone(config.recurrence);
+      config.recurrence = repeats ? config.recurrence || clone(kept) || { frequency:'weekly', interval:1, occurrence_count:8 } : null;
       return { ...one, arrival, repeats };
     };
     const texts = (config) => { const own = object(config.customer_texts); return { confirm:own.confirm ?? (object(ctx.data.messages).default_required === true), reminder:own.reminder ?? true, on_my_way:own.on_my_way ?? true }; };

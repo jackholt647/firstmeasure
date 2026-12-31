@@ -18,6 +18,14 @@ function days(timeZone) {
   return window.FirstMateScheduleViews;
 }
 
+test('what is over or finished is in nobody\'s way: it is no double booking', () => {
+  const at = (id, hour, more = {}) => ({ id, start: new Date(2027, 0, 4, hour), end: new Date(2027, 0, 4, hour + 2), assignees: [{ key: 'organization_user:ana' }], parent_id: '', all_day: false, ...more });
+  const { doubleBooked } = days('America/New_York');
+  assert.deepEqual([...doubleBooked([at('a', 9), at('b', 10)])].sort(), ['a', 'b']);
+  assert.equal(doubleBooked([at('a', 9, { finished: true }), at('b', 10)]).size, 0);
+  assert.equal(doubleBooked([at('a', 9, { done: true }), at('b', 10)]).size, 0);
+});
+
 test('every view the app offers has files, and its id is a scheduleView the link keeps for Scheduling and for crew', () => {
   const offered = [...app.slice(app.indexOf('const LIBRARY_VIEWS'), app.indexOf('};', app.indexOf('const LIBRARY_VIEWS'))).matchAll(/^\s*(\w+):\{ flag:/gm)].map((match) => match[1]);
   assert.deepEqual(offered, ['team', 'jobs']);

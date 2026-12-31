@@ -86,6 +86,10 @@ is updated in place (`configure`, then `refresh` with the new context), never mo
 entries whose `surfaces` include `dashboard`, whose `targets` fit what the dashboard gives, whose `scopeConfig` the
 scope fills and, when they list `hosts`, that include this dashboard's.
 
+An entry people should find by its name asks for a card of its own in "Add widgets": `"dashboard": { "group": "production",
+"span"?: 12 }` (a group of pool.json). It is offered where it fits, unless the dashboard has a kind of that title; the rest are
+chosen in the general Widget card.
+
 Three more catalog fields make a platform widget a full tile, with no kind of its own:
 - **Size.** The widget's context has `onSize({ preferred, min })`. A widget that calls it with what its content can use
   and the least it needs (from its content alone, never from the height it was given) is sized by that, and the

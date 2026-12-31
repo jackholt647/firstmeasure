@@ -832,7 +832,7 @@
       const room = Math.max(0, max - list.length);
       const adds = picked.slice(0, room).map((p) => {
         const def = defOf(p.kind);
-        const w = { id: '', kind: p.kind, span: span(def?.span ?? COLS), ...(p.style ? { style: p.style } : {}), ...obj(typeof def?.create === 'function' ? def.create(p) : null) };
+        const w = { id: '', kind: p.kind, span: span(def?.span ?? COLS), ...(p.style ? { style: p.style } : {}), ...obj(typeof def?.create === 'function' ? def.create(p) : null), ...obj(p.made) };
         return w;
       });
       if (!adds.length) return;
@@ -1157,15 +1157,26 @@
     }
     function openLibrary(at){
       const ids = offeredIds(), waiting = ids.filter((k) => !defOf(k));
+      // The library's own widgets are cards here too: read once, and never waited on for long.
+      if (ids.includes('platform_widget') && !platformEntries().length && platformCatalog && !at?.read) { Promise.race([platformCatalog, new Promise((go) => setTimeout(go, 1500))]).then(() => { if (!destroyed) openLibrary({ ...at, read: true }); }); return; }
       if (waiting.length && typeof kinds.load === 'function') { kinds.load(waiting).then(() => { if (!destroyed) drawLibrary(at, ids); }); return; }
       drawLibrary(at, ids);
+    }
+    /** Entries of the widget catalog that ask for a card of their own (`dashboard: { group, span? }`) and fit here. */
+    function ownCards(def, ids){
+      const scope = hostScope(), here = new Set([ALWAYS, ...provides()]);
+      // A dashboard with a kind of that name of its own offers that one.
+      const names = new Set(ids.map(defOf).filter(Boolean).map((one) => labelText(one.title, kindL(one, hostL))));
+      return platformEntries().filter((entry) => obj(entry.dashboard).group && !names.has(entry.title) && platformFits(entry, scope, here, options.host))
+        .map((entry) => ({ kind: def.kind, card: `platform_widget:${entry.id}`, title: entry.title, icon: entry.icon || def.icon, group: text(entry.dashboard.group), made: { options: { widget: `${entry.id}@${entry.version}` }, ...(entry.dashboard.span ? { span: span(entry.dashboard.span) } : {}) } }));
     }
     function drawLibrary(at, ids){
       closeLibrary(true); closeMenu();
       // A kind may say it has nothing to show this person (`available()`): its app is off, or not theirs.
-      const offered = ids.map(defOf).filter((def) => def && (typeof def.available !== 'function' || def.available() !== false));
+      const offered = ids.map(defOf).filter((def) => def && (typeof def.available !== 'function' || def.available() !== false)).flatMap((def) => (def.kind === 'platform_widget' ? [...ownCards(def, ids), def] : [def]));
+      const cards = new Map(offered.map((def) => [text(def.card || def.kind), def]));
       // Grouped by the pool's groups (Sales, Charts…) when there are several; the order within a group is the offer's.
-      const groupOf = (def) => declFor(def.kind).group;
+      const groupOf = (def) => def.group || declFor(def.kind).group;
       const groups = [...new Set(offered.map(groupOf))];
       const picked = new Map(); // kind -> style
       const scrim = document.createElement('div'); scrim.className = 'fmd-scrim';
@@ -1181,7 +1192,7 @@
         const L = kindL(def, hostL);
         const styles = arr(def.styles), title = labelText(def.title, L), desc = labelText(def.description, L);
         const style = def.defaultStyle || styles[0]?.id || '';
-        return `<div class="fmd-card" role="button" tabindex="0" aria-pressed="false" data-fmd-kind="${esc(def.kind)}" data-fmd-pick-style="${esc(style)}"><span class="fmd-check"><i class="fas fa-check" aria-hidden="true"></i></span><span class="fmd-thumb" data-fmd-thumb>${thumbnailOf(def, style, L) || `<i class="fas ${esc(def.icon || 'fa-square')}" style="font-size:26px" aria-hidden="true"></i>`}</span><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}${styles.length > 1 ? `<span class="fmd-styles" role="group" aria-label="${esc(L('dash_style', 'Style'))}">${styles.map((s) => `<button type="button" class="fmd-style" data-fmd-card-style="${esc(s.id)}" aria-pressed="${s.id === style}">${esc(labelText(s.label, L) || s.id)}</button>`).join('')}</span>` : ''}</div>`;
+        return `<div class="fmd-card" role="button" tabindex="0" aria-pressed="false" data-fmd-kind="${esc(def.card || def.kind)}" data-fmd-pick-style="${esc(style)}"><span class="fmd-check"><i class="fas fa-check" aria-hidden="true"></i></span><span class="fmd-thumb" data-fmd-thumb>${thumbnailOf(def, style, L) || `<i class="fas ${esc(def.icon || 'fa-square')}" style="font-size:26px" aria-hidden="true"></i>`}</span><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}${styles.length > 1 ? `<span class="fmd-styles" role="group" aria-label="${esc(L('dash_style', 'Style'))}">${styles.map((s) => `<button type="button" class="fmd-style" data-fmd-card-style="${esc(s.id)}" aria-pressed="${s.id === style}">${esc(labelText(s.label, L) || s.id)}</button>`).join('')}</span>` : ''}</div>`;
       };
       el.innerHTML = `<header><b>${esc(L('dash_library', 'Add widgets'))}</b><button type="button" class="fmd-ib" data-fmd-lib-close aria-label="${esc(L('dash_close', 'Close'))}"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>${groups.length > 1 ? '<div class="fmd-lib-body">' + groups.map((g) => `<h4 class="fmd-group">${esc(g ? pool.groupLabel(g, L) : L('dash_group_other', 'More'))}</h4><div class="fmd-cards">${offered.filter((d) => groupOf(d) === g).map(card).join('')}</div>`).join('') + '</div>' : `<div class="fmd-cards">${offered.map(card).join('')}</div>`}<footer><span data-fmd-lib-count></span><button type="button" class="fmd-btn is-ghost" data-fmd-lib-close>${esc(L('dash_cancel', 'Cancel'))}</button><button type="button" class="fmd-btn is-primary" data-fmd-lib-add disabled>${esc(L('dash_add', 'Add'))}</button></footer>`;
       document.body.append(scrim, el);
@@ -1203,7 +1214,7 @@
         if (event.target.closest('[data-fmd-lib-close]')) return closeLibrary();
         const st = event.target.closest('[data-fmd-card-style]');
         if (st) {
-          const c = st.closest('.fmd-card'), def = defOf(c.dataset.fmdKind);
+          const c = st.closest('.fmd-card'), def = cards.get(c.dataset.fmdKind);
           c.dataset.fmdPickStyle = st.dataset.fmdCardStyle;
           c.querySelectorAll('[data-fmd-card-style]').forEach((b) => b.setAttribute('aria-pressed', String(b === st)));
           const th = thumbnailOf(def, st.dataset.fmdCardStyle, L); if (th) c.querySelector('[data-fmd-thumb]').innerHTML = th;
@@ -1212,7 +1223,7 @@
         }
         const c = event.target.closest('.fmd-card'); if (c) return toggle(c);
         if (event.target.closest('[data-fmd-lib-add]')) {
-          const chosen = [...picked].map(([kind, style]) => ({ kind, style }));
+          const chosen = [...picked].map(([id, style]) => { const def = cards.get(id); return { kind: def.kind, style, ...(def.made ? { made: def.made } : {}) }; });
           closeLibrary();
           insertAt(chosen, at);
         }
