@@ -2,8 +2,9 @@
  * FMFind: one search over everything that can go on a slide (docs/architecture/presentation-visuals.md, "Finding things").
  *
  * The person's search box and the assistant's search tool both call this, so they find the same things in the same
- * order. An item is { id, kind, name, about?, trades?, tags?, terms?, brand?, own? }. The company's own trades come
- * first; what belongs only to other trades is returned apart, for the closed "Other trades" part of the list.
+ * order. An item is { id, kind, name, about?, trades?, tags?, terms?, choices?, brand?, own? }. The company's own trades
+ * come first; what belongs only to other trades is returned apart, for the closed "Other trades" part of the list.
+ * `slide` is what it is for: { text, estimate: [names of what the estimate lets the customer choose], here: [ids on it] }.
  * No DOM, no network: also required by the server.
  */
 (function (root, factory) {
@@ -36,7 +37,7 @@
     }
     return best;
   }
-  const FIELDS = [['name', 10], ['brand', 7], ['tags', 6], ['terms', 6], ['trades', 5], ['about', 2]];
+  const FIELDS = [['name', 10], ['brand', 7], ['choices', 7], ['tags', 6], ['terms', 6], ['trades', 5], ['about', 2]];
   /** 0 when a word of the search is nowhere in the item. */
   function score(item, query, names) {
     const asked = words(query).map(stem);
@@ -53,13 +54,26 @@
     }
     return total / asked.length + (plain(item.name).startsWith(plain(query)) ? 5 : 0);
   }
+  // Words every slide and estimate has: they say nothing about what fits.
+  const COMMON = new Set('a an and are as at be before after but by can do for from get have here how i if in is it its just like make me more my new no not of on one or our out see so than that the their them there these they this to up us was we what when where which who why will with work you your choose choice option pick add slide project job home house customer company 1 2 3 4 5'.split(' '));
+  const telling = (value) => [...new Set(words(value).map(stem))].filter((word) => word.length > 2 && !COMMON.has(word));
+  /** How well an item suits a slide, from its words and what the estimate has. 0: nothing says so. Under 3 is chance. */
+  function fit(item, slide) {
+    const about = slide || {}, said = telling(about.text), sold = telling(arr(about.estimate).join(' '));
+    if (arr(about.here).includes(item.id) || !(said.length || sold.length)) return 0;
+    const text = [['name', 3], ['choices', 3], ['tags', 2], ['terms', 2]].map(([field, weight]) => [arr(Array.isArray(item[field]) ? item[field] : [item[field]]).flatMap(words).map(stem), weight]);
+    const points = (word) => Math.max(0, ...text.map(([list, weight]) => (list.includes(word) ? weight : 0)));
+    const total = said.reduce((sum, word) => sum + points(word), 0) + sold.reduce((sum, word) => sum + points(word), 0) * 1.2;
+    // A thing with many words would otherwise match everything a little.
+    return total / Math.max(1, Math.sqrt(text.reduce((sum, [list]) => sum + list.length, 0) / 12));
+  }
   /**
-   * find(items, { query, trades, kinds, tags, names }) -> { items, others }
+   * find(items, { query, trades, kinds, tags, names, slide, recent }) -> { items, others }
    * `trades`: the company's own. An item with no trade suits everyone. `others` is what only another trade would use.
    */
   function find(items, options) {
-    const { query = '', trades = [], kinds = [], tags = [], names = {} } = options || {};
-    const mine = new Set(arr(trades)), rows = [];
+    const { query = '', trades = [], kinds = [], tags = [], names = {}, slide = null, recent = [] } = options || {};
+    const mine = new Set(arr(trades)), asked = !!plain(query), rows = [];
     arr(items).forEach((item, index) => {
       if (kinds.length && !kinds.includes(item.kind)) return;
       if (tags.length && !tags.every((tag) => arr(item.tags).includes(tag))) return;
@@ -68,10 +82,20 @@
       const place = arr(trades).findIndex((id) => arr(item.trades).includes(id));
       const other = arr(item.trades).length > 0 && place < 0 && mine.size > 0;
       // The company's first trade a little before its second; what it made itself before what came with FirstMate.
-      rows.push({ item, other, index, points: points + (place >= 0 ? 3 - Math.min(place, 10) * .1 : 0) + (item.own ? 1.5 : 0) + (item.recent ? 1 : 0) });
+      rows.push({ item, other, index, points: points + (place >= 0 ? 3 - Math.min(place, 10) * .1 : 0) + (item.own ? 1.5 : 0) + (item.recent || arr(recent).includes(item.id) ? 1 : 0) + (slide ? Math.min(fit(item, slide), 6) * (asked ? .3 : 1) : 0) });
     });
     rows.sort((a, b) => b.points - a.points || a.index - b.index);
     return { items: rows.filter((row) => !row.other).map((row) => row.item), others: rows.filter((row) => row.other).map((row) => row.item) };
   }
-  return { find, score };
+  /**
+   * What a person sees before typing: a few that fit this slide, the last few they used, then everything of the kind in
+   * order. arrange(items, options as in find + { few }) -> { fits, recent, items, others }
+   */
+  function arrange(items, options) {
+    const opts = Object.assign({}, options, { query: '' }), few = opts.few || 4, all = find(items, Object.assign({}, opts, { slide: null }));
+    const fits = opts.slide ? all.items.map((item, at) => ({ item, at, points: fit(item, opts.slide) })).filter((row) => row.points >= 3).sort((a, b) => b.points - a.points || a.at - b.at).slice(0, few).map((row) => row.item) : [];
+    const used = arr(opts.recent).map((id) => all.items.find((item) => item.id === id) || all.others.find((item) => item.id === id)).filter((item) => item && !fits.includes(item)).slice(0, few);
+    return { fits, recent: used, items: all.items, others: all.others };
+  }
+  return { find, arrange, fit, score };
 });

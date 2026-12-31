@@ -319,7 +319,8 @@
 
   /**
    * Wire every assembly under rootEl.
-   * options: { document, state, onInput(input) -> state | Promise<state> | void, navigate(target), readonly }
+   * options: { document, state, onInput(input) -> state | Promise<state> | void, navigate(target), readonly,
+   *            focus: { group, option } — the option whose details are open from the start (a picture of the details) }
    */
   function attach(rootEl, options) {
     ensureStyles();
@@ -327,7 +328,7 @@
     let state = obj(opts.state);
     let destroyed = false;
     // What is being looked at closer ("See more"): view state, never saved.
-    let focus = null;
+    let focus = opts.focus || null;
     const assemblies = () => obj(obj(opts.document).assemblies);
     const parts = (assemblyId, role, key) => Array.from(rootEl.querySelectorAll(`[data-part-assembly="${assemblyId}"][data-part-role="${role}"]`)).filter((el) => key === undefined || (el.getAttribute('data-part-key') || '') === String(key));
     const keysOf = (assemblyId, role) => Array.from(new Set(parts(assemblyId, role).map((el) => el.getAttribute('data-part-key') || ''))).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { assetUrl } from "../config-library/assets.js";
 import { libraryEntries, libraryEntry } from "../config-library/library.js";
@@ -13,8 +13,11 @@ import { splitRef, VISUAL_SCHEMAS, visualProblems, type VisualBrand, type Visual
  * (`visual_library`), read and searched the same way (docs/architecture/presentation-visuals.md).
  */
 export const VISUAL_COLLECTION = "visual_library";
-export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean };
-type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string> };
+export type Found = { id: string; kind: string; name: string; about?: string; trades?: string[]; tags?: string[]; terms?: string[]; brand?: string; own?: boolean; recent?: boolean; /** What it lets the customer choose, by name, and their ids in the same order. */ choices?: string[]; choice_ids?: string[];
+  /** Changes when anything drawn in it does: a kept picture of it is good until then. */ stamp?: string; revision?: number; scene?: string; source?: string; shape?: string; sort?: string; /** A material as a swatch: its first color, picture and how wide one repeat is. */ hex?: string; image?: string; w?: number; h?: number; colors?: Array<{ id: string; name: string; hex: string }> };
+/** What it is wanted for: the slide's words, what the estimate lets the customer choose, what is on the slide already. */
+export type Slide = { text?: string; estimate?: string[]; here?: string[] };
+type FindOptions = { query?: string; trades?: string[]; kinds?: string[]; tags?: string[]; names?: Record<string, string>; slide?: Slide | null; recent?: string[] };
 const { find } = createRequire(import.meta.url)("../../libraries/visuals/find.js") as { find<T extends Found>(items: T[], options: FindOptions): { items: T[]; others: T[] } };
 export { find as findVisuals };
 
@@ -48,11 +51,25 @@ export async function companyTrades(orgId: string): Promise<string[]> {
 }
 export const tradeNames = (visuals: Visuals) => Object.fromEntries(visuals.all("visual_trade").map((row) => [row.id, row.data.name]));
 
-/** Sets and materials as search rows. */
-export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set", "visual_material", "visual_scene"]): Found[] {
+/** Sets, materials and scenes as search rows, with what a list needs to draw them. */
+export function visualRows(visuals: Visuals, kinds: VisualKind[] = ["visual_set", "visual_material", "visual_scene"], pictures: Pictures = {}): Found[] {
+  const revisions = new Map((["visual_set", "visual_scene", "visual_material"] as const).flatMap((kind) => visuals.all(kind).map((row) => [`${kind}:${row.id}`, row.revision] as const)));
+  const sorts = new Map<string, string[]>();
+  for (const row of visuals.all("visual_material")) sorts.set(row.data.sort, [...(sorts.get(row.data.sort) || []), row.id]);
   return kinds.flatMap((kind) => visuals.all(kind).map((row): Found => {
     const data = row.data as VisualSet & VisualMaterial, brand = data.brand ? visuals.get("visual_brand", data.brand)?.name : undefined;
-    return { id: row.id, kind, name: data.name, about: data.about, trades: data.trades, tags: [...(data.tags || []), ...(data.sort ? [data.sort] : [])], terms: [...(data.terms || []), ...(data.colors || []).map((color) => color.name)], ...(brand ? { brand } : {}), ...(row.own ? { own: true } : {}) };
+    const base: Found = { id: row.id, kind, name: data.name, about: data.about, trades: data.trades, tags: [...(data.tags || []), ...(data.sort ? [data.sort] : [])], terms: [...(data.terms || []), ...(data.colors || []).map((color) => color.name)], revision: row.revision, ...(brand ? { brand } : {}), ...(row.own ? { own: true } : {}) };
+    if (kind === "visual_set") {
+      const set = row.data as VisualSet, used = [...set.layers.flatMap((layer) => layer.material ? [layer.material] : []), ...set.choices.flatMap((choice) => [...choice.options, ...choice.sorts.flatMap((sort) => sorts.get(sort) || [])])].map((ref) => splitRef(ref).id);
+      const stamp = [`visual_set:${row.id}`, `visual_scene:${set.scene}`, ...new Set(used.map((id) => `visual_material:${id}`))].map((id) => `${id}@${revisions.get(id) || 0}`).join(" ");
+      return { ...base, scene: set.scene, source: set.source, shape: visuals.get("visual_scene", set.scene)?.shape.type, choices: set.choices.map((choice) => choice.name), choice_ids: set.choices.map((choice) => choice.id), stamp: createHash("sha1").update(stamp).digest("hex").slice(0, 12) };
+    }
+    if (kind === "visual_scene") return { ...base, shape: (row.data as VisualScene).shape.type, stamp: String(row.revision) };
+    if (kind === "visual_material") {
+      const entry = drawn(row.data as VisualMaterial, pictures), first = entry.colors[0], look = first?.look || entry.look;
+      return { ...base, sort: entry.sort, stamp: String(row.revision), ...(first ? { hex: first.hex } : {}), ...(look.type === "image" && !look.tint ? { image: look.image } : {}), ...(look.type !== "color" ? { w: look.w, h: look.h } : {}), colors: entry.colors.map(({ id, name, hex }) => ({ id, name, hex })) };
+    }
+    return base;
   }));
 }
 
@@ -95,6 +112,12 @@ export function visualBundle(visuals: Visuals, setId: string, pictures: Pictures
     if (brand) brands[data.brand!] = brand;
   }
   return drawn({ id: setId, set: { ...set, choices }, scene, materials, brands }, pictures);
+}
+
+/** An entry as it is stored, and the same as a page draws it: a builder changes the first and shows the second. */
+export function visualEntry(visuals: Visuals, kind: VisualKind, id: string, pictures: Pictures = {}) {
+  const data = visuals.get(kind, id);
+  return data ? { id, kind, own: id.startsWith("org."), revision: visuals.all(kind).find((row) => row.id === id)?.revision || 1, data, drawn: drawn(data, pictures) } : null;
 }
 
 /** Saves one of the organization's own. The caller has checked who may. */

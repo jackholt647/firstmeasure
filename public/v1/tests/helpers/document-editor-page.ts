@@ -15,7 +15,7 @@ const ORIGIN = "http://fm.test";
 export const SHOTS = process.env.DOCUMENT_EDITOR_SHOTS || "";
 const FILES = ["platform-api/platform-api.js", "documents-api/documents-api.js", "doc-model/firstmate-doc-model.js", "doc-widgets/firstmate-doc-widgets.js", "doc-renderer/firstmate-doc-renderer.js", "doc-markdown/firstmate-markdown.js",
   "editor-frame/editor-frame.js", "doc-editor/firstmate-doc-editor.js", "doc-widgets/widget-previews.js", "doc-editor/sample-previews.js", "doc-editor/document-values.js", "doc-editor/widget-tray.js", "doc-fields/variable-blocks.js", "doc-fields/doc-fields.js",
-  "doc-inline-edit/doc-inline-edit.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js", "apps/documents/document-editor.js"];
+  "doc-inline-edit/doc-inline-edit.js", "visuals/find.js", "visuals/library.js", "visuals/picker.js", "visual-editor/firstmate-visual-editor.js", "apps/documents/template-editor.js", "apps/documents/document-editor.js"];
 const TYPES: Record<string, string> = { css: "text/css", js: "text/javascript", jpg: "image/jpeg", png: "image/png", webp: "image/webp", svg: "image/svg+xml", json: "application/json" };
 
 let browser: Browser | null = null, made: Promise<Json> | null = null, storageRoot = "";

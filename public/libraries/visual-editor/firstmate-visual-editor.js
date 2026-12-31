@@ -951,67 +951,6 @@
   scrollbar-width: none;
 }
 .fmwe-ch-elgrid::-webkit-scrollbar { display: none; }
-.fmwe-ch-widgetgrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: auto;
-  gap: 8px;
-  min-width: 0;
-  padding: 3px;
-  align-items: stretch;
-}
-.fmwe-ch-widgetgrid .fmwe-ch-el {
-  height: auto;
-  min-height: min-content;
-  aspect-ratio: 1 / 1;
-  flex-direction: column;
-  gap: 5px;
-  overflow: hidden;
-  padding: 7px 4px 5px;
-  border: 1px solid var(--fm-border,#e4e7ec);
-  border-radius: 10px;
-  background: var(--fm-surface-2,#fff);
-  color: var(--fm-text-2,#475467);
-}
-.fmwe-ch-widgetgrid .fmwe-ch-el:hover {
-  border-color: var(--fmwe-primary);
-  background: var(--fmwe-tint);
-  color: var(--fmwe-primary);
-}
-.fmwe-ch-widget-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
-  color: currentColor;
-  font-size: 27px;
-  line-height: 1;
-}
-.fmwe-ch-widget-icon > i,
-.fmwe-ch-widget-icon > svg {
-  display: block;
-  width: 30px;
-  height: 30px;
-  font-size: 27px;
-  line-height: 30px;
-}
-.fmwe-ch-widget-name {
-  display: -webkit-box;
-  flex: none;
-  max-width: calc(100% + 8px);
-  margin-inline: -4px;
-  letter-spacing: -.15px;
-  overflow: hidden;
-  color: currentColor;
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1.12;
-  text-align: center;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 .fmwe-ch-el-scroll { position: relative; min-width: 0; padding-block: 3px; }
 .fmwe-ch-el-scroll::before,
 .fmwe-ch-el-scroll::after {
@@ -1317,6 +1256,10 @@
   overflow: hidden;
   box-shadow: 0 14px 30px rgba(16, 24, 40, .2);
 }
+.fmwe-drag-ghost.real { display: block; padding: 0; max-width: none; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 18px 40px rgba(16, 24, 40, .26); opacity: .9; transition: width .16s ease, height .16s ease; }
+.fmwe-drag-ghost.real > * { transform-origin: 0 0; animation: none !important; display: block; }
+.fmwe-pick-svg { display: grid; place-items: center; width: 100%; height: 100%; }
+.fmwe-pick-svg > * { max-width: 78%; max-height: 78%; }
 .fmwe-drag-ghost i { color: var(--primary, #d93025); }
 .fmwe-fill-target { outline: 3px solid var(--primary, #2563eb) !important; outline-offset: -1px; }
 .fmwe-fill-target-box { position:fixed;z-index:9490;pointer-events:none;border:3px solid var(--primary,#2563eb);background:color-mix(in srgb,var(--primary,#2563eb) 8%,transparent);box-sizing:border-box; }
@@ -2142,6 +2085,8 @@
    *   banner: '<html>' | { html },              // optional host banner above the canvas
    *   templates: { groups(helpers) -> [{id,label,description,entries}] },   // default: built-in section registry
    *   elements: { widgets(helpers) -> [items] },                            // host-specific items appended to the shared Widgets tab/group
+   *   picker: { label, icon, groups, items(helpers) -> [picker items], ready() -> Promise, slide(), visual(row), recentKey },
+   *                                             // what a host adds to the Widgets tab's picker (libraries/visuals/picker.js)
    *   pages: 'document' | { list(), current(), select(id), add?(afterId, { anchor }), grid?(),
    *            move?(id, targetId, after), decorate?(cardEl, page) } | null,
    *                                             // move enables drag-to-reorder in the strip; decorate lets a host add to a card
@@ -2519,6 +2464,7 @@
     const markupOpts = chromeOpts.markup === null ? null : objectValue(chromeOpts.markup);
     const qrOpts = chromeOpts.qr === null ? null : objectValue(chromeOpts.qr);
     const brandOpts = chromeOpts.brand === null ? null : objectValue(chromeOpts.brand);
+    const chromePicker = objectValue(chromeOpts.picker);
     const elementsOpts = chromeOpts.elements && typeof chromeOpts.elements === 'object' ? chromeOpts.elements : null;
     if (state.chromeSearch.qr === undefined && qrOpts && cleanText(qrOpts.defaultUrl)) {
       state.chromeSearch.qr = cleanText(qrOpts.defaultUrl);
@@ -2533,7 +2479,7 @@
         order: Number.isFinite(Number(objectValue(tab).order)) ? Number(objectValue(tab).order) : 100 + index
       }))
       .filter((tab) => tab.id && typeof tab.render === 'function' && !CHROME_TABS.some((builtin) => builtin.id === tab.id));
-    const allTabs = CHROME_TABS.map((tab, index) => ({ ...tab, order: (index + 1) * 10 })).concat(customTabs)
+    const allTabs = CHROME_TABS.map((tab, index) => ({ ...tab, order: (index + 1) * 10, ...(tab.id === 'widgets' && chromePicker.label ? { label: chromePicker.label, icon: firstText(chromePicker.icon, tab.icon), order: 5 } : {}) })).concat(customTabs)
       .sort((a, b) => a.order - b.order);
     let tabIds = Array.isArray(chromeOpts.tabs) && chromeOpts.tabs.length
       ? chromeOpts.tabs.map(cleanText).filter((id) => allTabs.some((tab) => tab.id === id))
@@ -2938,7 +2884,9 @@
         // Widgets palettes (including the registry fallback used offline).
         .filter((def) => {
           const id = cleanText(def.id);
-          return id.startsWith('doc.') && id !== 'doc.photo' && id !== 'doc.video' && mayInsert !== false && (!Array.isArray(mayInsert) || mayInsert.includes(id));
+          let offered = true;
+          try { offered = objectValue(global.FMDocWidgets?.get?.(id, numberValue(def.version) || 1)).offer !== false; } catch (e) { /* a catalog's own */ }
+          return offered && id.startsWith('doc.') && id !== 'doc.photo' && id !== 'doc.video' && mayInsert !== false && (!Array.isArray(mayInsert) || mayInsert.includes(id));
         })
         .map((def) => {
           let registered = {};
@@ -2948,6 +2896,7 @@
           const widgetId = cleanText(def.id);
           return {
             id: `el_widget_${widgetId.replace(/[^a-z0-9]+/gi, '_')}`,
+            widget: widgetId, trades: registered.trades, tags: registered.tags, terms: registered.terms, about: registered.description,
             name: firstText(def.title, registered.title, widgetId),
             icon: firstText(documentWidgetIcons[widgetId], registered.icon, def.icon, 'fa-puzzle-piece'),
             build: () => boundTplWidget(widgetId, {
@@ -3094,6 +3043,7 @@
       // A strip's panel ends below the editor's row, however little room there is.
       const strip = panel.closest('.fmwe-ch-hstrip'), over = strip && state.palette === 'bottom' && root.querySelector('.fmwe-ch-canvas-column');
       panel.style.maxHeight = over ? `${Math.max(220, Math.round(strip.getBoundingClientRect().top - over.getBoundingClientRect().top - 12))}px` : '';
+      if (state.chromeTab !== 'widgets') { state.picker?.destroy(); state.picker = null; }
       // Only the panel's own thumbnails: the pages strip keeps its renders.
       state.chromeThumbHandles.forEach((handle) => { try { handle?.destroy?.(); } catch (e) { /* noop */ } });
       state.chromeThumbHandles = [];
@@ -3397,43 +3347,99 @@
       });
     }
 
+    /** Words people look a widget up by, beside its name. */
+    const WIDGET_TERMS = {
+      'doc.line_items': ['prices', 'estimate', 'scope', 'total', 'table'], 'doc.payment_schedule': ['payments', 'deposit', 'terms'], 'doc.pay_now': ['payment', 'card', 'checkout', 'deposit'],
+      'doc.signature': ['sign', 'accept', 'approve', 'contract', 'agreement'], 'doc.choice_group': ['options', 'pick'], 'doc.qr': ['code', 'scan', 'link'], 'doc.photo_grid': ['photos', 'pictures', 'gallery', 'before', 'after'],
+      'doc.photo_carousel': ['photos', 'pictures', 'gallery', 'slideshow'], 'doc.media_popup': ['photo', 'video', 'zoom'], 'doc.audio': ['sound', 'voice', 'recording'], 'doc.measurement_report': ['measurements', 'roof', 'report', 'area'],
+      'doc.layers_diagram': ['layers', 'diagram'], 'doc.financing': ['monthly', 'loan', 'payments'], 'doc.money_metrics': ['money', 'totals'], 'doc.form_field': ['form', 'question', 'input']
+    };
+    /**
+     * Everything the picker offers here (FMPicker, docs/architecture/presentation-visuals.md): this editor's widgets,
+     * each visualization set as a thing of its own, and what the host adds (chrome.picker.items: ready slides, buttons).
+     */
+    function pickerItems(sets){
+      const widgets = arrayValue(objectValue(elementCategories().find((entry) => entry.id === 'widgets')).items);
+      const visualAt = widgets.findIndex((item) => cleanText(item.widget) === 'doc.visual');
+      const own = widgets.filter((item, index) => index !== visualAt).map((item) => ({
+        ...item, kind: 'widget', terms: arrayValue(item.terms).concat(WIDGET_TERMS[item.widget] || []),
+        paint: (stage) => paintPicked(stage, item)
+      }));
+      const library = global.FMVisualLibrary?.of(orgId());
+      const shown = visualAt < 0 ? [] : arrayValue(sets).map((row) => ({
+        ...row, icon: 'fa-cube',
+        build: () => boundTplWidget('doc.visual', {}, { name: row.name, config: { set: row.id, ...objectValue(chromePicker.visual?.(row)) } }),
+        async paint(stage){ const url = await library.still(row); if (!url || !stage.isConnected) return; const img = doc.createElement('img'); img.alt = ''; img.draggable = false; img.src = url; stage.replaceChildren(img); }
+      }));
+      return [...shown, ...arrayValue(chromePicker.items?.({ ...adapterHelpers, paint: paintPicked })), ...own];
+    }
+    /** A tile's picture: the element itself, with sample data, as it would be placed. */
+    function paintPicked(stage, item){
+      if (typeof item.preview === 'string' && item.preview) { const holder = doc.createElement('span'); holder.className = 'fmwe-ch-el fmwe-pick-svg'; holder.innerHTML = item.preview; stage.replaceChildren(holder); return null; }
+      const node = item.build?.();
+      if (!node || !global.FMDocRenderer) return null;
+      const ref = cleanText(objectValue(node.props).widget), id = ref.split('@')[0];
+      let shown = null, sample = null;
+      try { shown = global.FMDocWidgets?.get?.(id, Number(ref.split('@')[1]) || 1); sample = global.FMDocWidgetPreviews?.sample?.(id) || objectValue(shown).sample || null; } catch (e) { /* its icon stays */ }
+      if (!sample && node.type === 'widget' && !objectValue(shown).sampleless) return null;
+      if (sample) node.props = { ...node.props, config: { ...objectValue(objectValue(node.props).config), ...objectValue(sample.config) } };
+      node.frame = { ...node.frame, x: 0, y: 0 };
+      return global.FMPicker.paintNodes(stage, { nodes: [node], w: numberValue(node.frame.w) || 300, h: numberValue(node.frame.h) || 120, theme: opts.theme, themeContext: thumbTheme(), widgetData: sample ? { [node.id]: sample.data } : {}, orgId: orgId(), after: () => fillThumbnail(stage) });
+    }
+    function placePicked(item, drop){
+      if (!requireEditor()) return;
+      const point = drop ? { clientX: drop.clientX, clientY: drop.clientY } : undefined;
+      let placedNode = null;
+      if (item.insert) placedNode = item.insert(point);
+      else if (item.section) appendSections([item.build()]);
+      else placedNode = insertNodeAtCenter(item.build(), point);
+      if (placedNode === false) return;
+      state.picker?.used(item.id);
+    }
     function renderWidgetsPanel(body){
-      const q = cleanText(state.chromeSearch.widgets).toLowerCase();
-      const category = elementCategories().find((entry) => entry.id === 'widgets');
-      const widgets = arrayValue(objectValue(category).items).filter((item) => !q || cleanText(item.name).toLowerCase().includes(q));
-      const itemButton = (item) => `
-        <button type="button" class="fmwe-ch-el" data-ch-widget-item="${esc(item.id)}" title="${esc(item.name)}" aria-label="${esc(item.name)}">
-          <span class="fmwe-ch-widget-icon" aria-hidden="true"><i class="fas ${esc(firstText(item.icon, 'fa-puzzle-piece'))}"></i></span>
-          <span class="fmwe-ch-widget-name">${esc(item.name)}</span>
-        </button>`;
-      body.innerHTML = `
-        <div class="fmwe-ch-head"><strong>${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_f5d5649c9ab16a","Widgets") ?? "Widgets")}</strong></div>
-        <div class="fmwe-ch-search">
-          <input type="search" data-ch-widget-search placeholder="${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_8e598201cad5db","Search widgets") ?? "Search widgets")}" value="${String(esc(firstText(state.chromeSearch.widgets)))}">
-        </div>
-        <div class="fmwe-ch-widgetgrid cards" data-ch-widget-grid>${String(widgets.map(itemButton).join(''))}</div>
-        ${String(widgets.length ? '' : `<span class="fmwe-ch-quiet">${(globalThis.PlatformLanguage?.htmlText("visual-editor","m_307895e7f32fcc","No widgets match that search.") ?? "No widgets match that search.")}</span>`)}`;
-      const search = body.querySelector('[data-ch-widget-search]');
-      search?.addEventListener('input', () => {
-        state.chromeSearch.widgets = search.value;
-        renderWidgetsPanel(body);
-        const next = body.querySelector('[data-ch-widget-search]');
-        if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+      state.picker?.destroy();
+      const label = firstText(chromePicker.label, tabs.find((tab) => tab.id === 'widgets')?.label, 'Widgets');
+      const offersVisuals = contentKind === 'document' && !!global.FMVisualLibrary && !!global.FMVisuals && arrayValue(objectValue(elementCategories().find((entry) => entry.id === 'widgets')).items).some((item) => cleanText(item.widget) === 'doc.visual');
+      state.picker = global.FMPicker.mount(body, {
+        title: label, value: firstText(state.chromeSearch.widgets), recentKey: firstText(chromePicker.recentKey, contentKind),
+        groups: arrayValue(chromePicker.groups).length ? chromePicker.groups : [
+          { id: 'three_d', name: globalThis.PlatformLanguage?.text("visuals","picker_3d","3D and layers") ?? "3D and layers", kinds: ['visual_set'] },
+          { id: 'widgets', name: globalThis.PlatformLanguage?.text("visual-editor","m_f5d5649c9ab16a","Widgets") ?? "Widgets", kinds: ['widget'] }
+        ],
+        fitsName: chromePicker.fitsName || (globalThis.PlatformLanguage?.text("visuals","picker_fits_page","Fits this page") ?? "Fits this page"),
+        slide: () => ({ text: pickerWords(), here: pickerHere(), ...objectValue(chromePicker.slide?.()) }),
+        onSearch: (value) => { state.chromeSearch.widgets = value; },
+        // What this page already knows is there at once; the library's sets and ready slides follow.
+        async items(early){
+          early(pickerItems([]));
+          const [library] = await Promise.all([offersVisuals ? global.FMVisualLibrary.of(orgId()).rows(['visual_set']).catch(() => null) : null, Promise.resolve(chromePicker.ready?.()).catch(() => null)]);
+          return { items: pickerItems(objectValue(library).items), trades: arrayValue(objectValue(library).trades), names: objectValue(objectValue(library).names) };
+        },
+        wire: (tile, item, shot) => wireInsertDrag(tile, {
+          onClick: () => placePicked(item),
+          ghost: () => shot.firstElementChild?.cloneNode(true), size: () => (item.size ? item.size() : objectValue(item.build?.()?.frame)),
+          onDrop: (drop) => placePicked(item, drop)
+        })
       });
-      body.querySelectorAll('[data-ch-widget-item]').forEach((el) => {
-        const item = arrayValue(objectValue(category).items).find((entry) => entry.id === el.dataset.chWidgetItem);
-        if (!item) return;
-        wireInsertDrag(el, {
-          onClick: () => insertElementItem(item),
-          ghost: `<i class="fas ${esc(item.icon)}"></i> ${esc(item.name)}`,
-          onDrop: (drop) => {
-            if (!requireEditor()) return;
-            if (item.section) { appendSections([item.build()]); recordRecentElement(item.id); return; }
-            const node = insertNodeAtCenter(item.build(), { clientX: drop.clientX, clientY: drop.clientY });
-            if (node) recordRecentElement(item.id);
-          }
-        });
-      });
+    }
+    /** The words on the page being looked at, and the visualizations already on it. */
+    function pickerPage(){
+      const d = editorReady() ? editorHandle.getDocument() : null;
+      if (!d) return null;
+      if (cleanText(d.kind) === 'view') return d.root;
+      return arrayValue(d.pages).find((page) => page.id === state.fmveActivePageId) || arrayValue(d.pages).find((page) => page.id === objectValue(pageEntries().find((entry) => entry.id === pagesApi?.current?.())).id) || arrayValue(d.pages)[0] || null;
+    }
+    function pickerWords(){
+      const page = pickerPage(), out = [];
+      const visit = (node) => { arrayValue(objectValue(objectValue(node).props).blocks).forEach((block) => arrayValue(objectValue(block).runs).forEach((run) => out.push(cleanText(run.text)))); arrayValue(objectValue(node).children).forEach(visit); };
+      if (page) visit(page);
+      return [cleanText(objectValue(page).name), ...out].join(' ').slice(0, 2000);
+    }
+    function pickerHere(){
+      const page = pickerPage(), out = [];
+      const visit = (node) => { const props = objectValue(objectValue(node).props); if (cleanText(props.widget).startsWith('doc.visual')) out.push(cleanText(objectValue(props.config).set)); arrayValue(objectValue(node).children).forEach(visit); };
+      if (page) visit(page);
+      return out;
     }
 
     // -------------------------------------------------- drag-from-panel
@@ -3538,10 +3544,18 @@
         const startY = event.clientY;
         let dragging = false;
         let finished = false;
+        // A finger scrolls the list; held still for a moment, it takes the thing with it.
+        const touch = event.pointerType === 'touch';
+        let held = !touch;
+        const hold = touch ? setTimeout(() => { if (finished) return; held = true; begin(startX, startY); global.navigator?.vibrate?.(8); }, 260) : null;
+        const still = (ev) => { if (held && ev.cancelable) ev.preventDefault(); };
         // A panel over the canvas steps aside once what is dragged has left it, so all of the page can be dropped on.
         const trayPanel = chromeOpts.paletteOver ? el.closest('.fmwe-ch-panel') : null;
         const cleanup = () => {
+          clearTimeout(hold);
           trayPanel?.classList.remove('dragged-out');
+          el.removeEventListener('touchmove', still);
+          global.removeEventListener('pointercancel', cancel);
           global.removeEventListener('pointermove', move);
           global.removeEventListener('pointerup', up);
           global.removeEventListener('keydown', keydown, true);
@@ -3560,19 +3574,36 @@
             setTimeout(() => { delete el.dataset.fmweDragged; }, 2000);
           }
         };
+        let picture = null;
+        const begin = (x, y) => {
+          dragging = true;
+          el.dataset.fmweDragged = '1';
+          removeDragGhost();
+          const ghost = doc.createElement('div');
+          ghost.className = `fmwe-drag-ghost${options.ghostClass ? ` ${cleanText(options.ghostClass)}` : ''}`;
+          // A tile's own picture goes along, at the size it will have where it lands.
+          const own = typeof options.ghost === 'function' ? options.ghost() : null;
+          if (own) { const from = el.getBoundingClientRect(), inner = el.querySelector('.fmpk-holder,img'); picture = { size: objectValue(options.size?.()), w: inner?.offsetWidth || from.width, h: inner?.offsetHeight || from.width * .75, el: own }; ghost.classList.add('real'); ghost.appendChild(own); }
+          else ghost.innerHTML = (typeof options.ghost === 'string' && options.ghost) || '<i class="fas fa-plus"></i>';
+          doc.body.appendChild(ghost);
+          state.dragGhost = ghost;
+          follow(x, y);
+        };
+        const follow = (x, y) => {
+          if (!picture) return;
+          const at = canvasScaleAt(x, y), w = at && numberValue(picture.size.w) ? picture.size.w * at : picture.w, h = at && numberValue(picture.size.h) ? picture.size.h * at : picture.h;
+          Object.assign(state.dragGhost.style, { width: `${w}px`, height: `${h}px`, left: `${x - w / 2}px`, top: `${y - h / 2}px` });
+          Object.assign(picture.el.style, { transform: `scale(${w / picture.w},${h / picture.h})` });
+        };
         const move = (ev) => {
           if (!dragging) {
-            if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
-            dragging = true;
-            el.dataset.fmweDragged = '1';
-            removeDragGhost();
-            const ghost = doc.createElement('div');
-            ghost.className = `fmwe-drag-ghost${options.ghostClass ? ` ${cleanText(options.ghostClass)}` : ''}`;
-            ghost.innerHTML = options.ghost || '<i class="fas fa-plus"></i>';
-            doc.body.appendChild(ghost);
-            state.dragGhost = ghost;
+            const far = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+            if (touch) { if (far > 9) cancel(); return; }
+            if (far < 6) return;
+            begin(ev.clientX, ev.clientY);
           }
-          if (state.dragGhost) {
+          if (picture) follow(ev.clientX, ev.clientY);
+          else if (state.dragGhost) {
             state.dragGhost.style.left = `${ev.clientX + 14}px`;
             state.dragGhost.style.top = `${ev.clientY + 14}px`;
           }
@@ -3608,10 +3639,22 @@
           ev.stopPropagation();
           cancel();
         };
+        el.addEventListener('touchmove', still, { passive: false });
+        global.addEventListener('pointercancel', cancel);
         global.addEventListener('pointermove', move);
         global.addEventListener('pointerup', up);
         global.addEventListener('keydown', keydown, true);
       });
+    }
+    /** Screen pixels to a point of the page under the pointer; 0 when it is not over the page. */
+    function canvasScaleAt(x, y){
+      const rect = canvasHolder()?.getBoundingClientRect();
+      if (!editorReady() || !rect || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return 0;
+      if ((doc.elementsFromPoint(x, y) || []).some((entry) => entry.closest?.('.fmwe-ch-panel:not(.dragged-out),.fmwe-ch-rail'))) return 0;
+      const d = editorHandle.getDocument();
+      if (cleanText(d.kind) !== 'view') { const page = pageInsertionTarget(x, y), paper = M().paperDimensions(d); return page && page.rect.width > 2 && paper.w_pt ? page.rect.width / paper.w_pt : 0; }
+      const section = sectionAtClientPoint(x, y)?.section;
+      return section ? shownPxPerPt(sectionEl(section)) : PT_TO_PX;
     }
 
     /** Media drop: over a shape/frame → image FILL on that node (no new
@@ -5857,6 +5900,8 @@
     handle.getChromeTab = () => state.chromeTab;
     handle.refreshChrome = () => { renderChromePanel(); renderPagesStrip(); };
     handle.refreshPages = renderPagesStrip;
+    /** Another page is looked at: the picker says what fits it. */
+    handle.refreshPicker = () => state.picker?.refresh();
     handle.setPalette = placePalette;
     handle.getPalette = () => state.palette || 'left';
     handle.sectionRect = (id) => {

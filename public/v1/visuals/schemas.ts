@@ -53,7 +53,7 @@ export const visualLookSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("color") }).strict()
 ]);
 export const visualMaterialSchema = z.object({
-  name: line(120), brand: key.optional(), about: z.string().trim().max(300).default(""), ...found,
+  name: line(120), brand: visualId.optional(), about: z.string().trim().max(300).default(""), ...found,
   /** What sort of product it is (shingle, underlayment, siding, countertop): sets offer materials by it. */
   sort: key,
   look: visualLookSchema,

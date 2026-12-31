@@ -14,7 +14,7 @@ const SHOTS = process.env.TEMPLATE_WORKSPACE_SHOTS || '';
 const ORIGIN = 'http://fm.test';
 const PUBLIC = new URL('../public/', import.meta.url);
 const SCRIPTS = ['doc-model/firstmate-doc-model.js', 'doc-widgets/firstmate-doc-widgets.js', 'doc-renderer/firstmate-doc-renderer.js', 'doc-markdown/firstmate-markdown.js',
-  'editor-frame/editor-frame.js', 'doc-editor/firstmate-doc-editor.js', 'doc-widgets/widget-previews.js', 'doc-editor/sample-previews.js', 'doc-editor/widget-tray.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
+  'editor-frame/editor-frame.js', 'doc-editor/firstmate-doc-editor.js', 'doc-widgets/widget-previews.js', 'doc-editor/sample-previews.js', 'doc-editor/widget-tray.js', 'visuals/find.js', 'visuals/library.js', 'visuals/picker.js', 'visual-editor/firstmate-visual-editor.js', 'platform-assistant/platform-assistant.js', 'flows/agentic.js',
   'apps/documents/template-editor.js', 'apps/documents/studio.js'];
 // The page starts from the model's own blank document, so its regions are the ones the editor expects.
 const PAGE_DOCUMENT = `((lines = 0, picture = false) => {
