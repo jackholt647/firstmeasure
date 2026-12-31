@@ -147,6 +147,10 @@ test("too few is said, not worked out, and people are compared only by who may",
     return reports.readActivitySummary({ ...(auth as Json) } as never, { person: "rep_two" }).then((theirs) => { assert.equal(all.figures.sittings, theirs.figures.sittings, "asking for somebody else's gives their own"); return all; });
   });
   assert.ok(figures.sittings > 0);
+  // Each operation is in a permission bundle: without one the assistant and the API cannot offer it.
+  const bundles = await import("../platform/publication/permission-bundles.js");
+  assert.deepEqual(["summary", "presentation", "visits"].map((name) => bundles.publishedDataPermission(`presentation-activity.${name}`)), ["view_projects", "view_projects", "view_projects"]);
+  assert.equal(bundles.publishedActionPermission("presentation-activity.settings.save"), "manage_company_settings");
   // The published data is the same answer.
   (await import("../platform/publication/bootstrap.js")).initializePublication();
   const { userPublicationContext } = await import("../platform/publication/context.js"), { readPublishedData } = await import("../platform/publication/providers.js") as Json, auth = await (await import("../platform/auth.js")).buildAuthContext(org.ctx.sessionId, org.ctx.session);
